@@ -3,6 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import AdmZip from 'adm-zip';
 import { fileURLToPath } from 'node:url';
+import { normalizeInputPath } from './input-path.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.resolve(path.dirname(SCRIPT_PATH), '..');
@@ -29,33 +30,6 @@ function repairOfflineShellIndexHtml(webRoot) {
   if (repaired !== original) {
     fs.writeFileSync(indexPath, repaired, 'utf8');
   }
-}
-
-function normalizeInputPath(inputPath) {
-  const raw = String(inputPath || '');
-  if (!raw) {
-    return raw;
-  }
-
-  if (process.platform === 'win32') {
-    const wslMatch = raw.match(/^\/mnt\/([a-z])\/(.*)$/i);
-    if (!wslMatch) {
-      return raw;
-    }
-
-    const driveLetter = wslMatch[1].toUpperCase();
-    const relativePath = wslMatch[2].replace(/\//g, '\\');
-    return `${driveLetter}:\\${relativePath}`;
-  }
-
-  const windowsMatch = raw.match(/^([a-z]):[\\/](.*)$/i);
-  if (!windowsMatch) {
-    return raw;
-  }
-
-  const driveLetter = windowsMatch[1].toLowerCase();
-  const relativePath = windowsMatch[2].replace(/\\/g, '/');
-  return `/mnt/${driveLetter}/${relativePath}`;
 }
 
 export function sanitizeSegment(value, fallback = 'app') {

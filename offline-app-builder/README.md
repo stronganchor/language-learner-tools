@@ -11,6 +11,7 @@ This folder turns an `LL Offline App Export` bundle into an Android APK.
 | Exported web shell and Study/Games launcher | `../templates/offline-app-shell-template.php`, `../offline-app/offline-app.js` |
 | Local progress queue and server synchronization | `../js/flashcard-widget/progress-tracker.js`, `../includes/offline-app-sync.php` |
 | Archive preparation and generated Capacitor configuration | `scripts/prepare-bundle.mjs` |
+| Shared Windows/WSL input-path conversion | `scripts/input-path.mjs`, `tests/input-path.test.mjs` |
 | Android project, package/version properties, toolchain detection and signing | `scripts/build-apk.mjs` |
 | Optional STT injection and launcher icon | `scripts/inject-stt-bundle.mjs`, `scripts/apply-app-icon.mjs` |
 | First-party Android STT plugin, model resolution and PCM checks | `android-overrides/app/src/main/java/com/lltools/offline/offline/quiz/stt/` and `android-overrides/app/src/main/jni/lltools_whisper_jni.c` |

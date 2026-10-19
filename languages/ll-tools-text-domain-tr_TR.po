@@ -2101,7 +2101,7 @@ msgid "Default weight for text answer options. This weight is also used for this
 msgstr "Metin yanıt seçenekleri için varsayılan ağırlık. Bu ağırlık, desteklendiği durumlarda bu kelime setinin ders/kelime tablosu kelime metni için de kullanılır."
 
 #: includes/pages/wordset-pages.php:111
-#: includes/taxonomies/wordset-taxonomy.php:6000
+#: includes/taxonomies/wordset-taxonomy.php:4801
 msgid "Default Word Set"
 msgstr "Varsayılan Kelime Seti"
 
@@ -27342,17 +27342,17 @@ msgstr "Bölgesel yazım profili"
 msgid "Select a regional profile only when this word set follows those spelling and lexical conventions."
 msgstr "Yalnızca bu kelime seti söz konusu yazım ve söz varlığı kurallarını izliyorsa bölgesel bir profil seç."
 
-#: includes/taxonomies/wordset-taxonomy.php:5358
+#: includes/lib/wordset-grammar.php:702
 #, php-format
 msgid "Grammar label update completed for wordset #%1$d: %2$d words checked, %3$d updated."
 msgstr "#%1$d numaralı kelime setinin dilbilgisi etiketi güncellendi: %2$d kelime kontrol edildi, %3$d kelime güncellendi."
 
-#: includes/taxonomies/wordset-taxonomy.php:5365
+#: includes/lib/wordset-grammar.php:709
 #, php-format
 msgid "Grammar label update failed for wordset #%1$d after checking %2$d words: %3$s"
 msgstr "#%1$d numaralı kelime setinin dilbilgisi etiketi güncellemesi %2$d kelime kontrol edildikten sonra başarısız oldu: %3$s"
 
-#: includes/taxonomies/wordset-taxonomy.php:5372
+#: includes/lib/wordset-grammar.php:716
 #, php-format
 msgid "Grammar label update is queued or running for wordset #%1$d: %2$d words checked, %3$d updated."
 msgstr "#%1$d numaralı kelime setinin dilbilgisi etiketi güncellemesi kuyrukta veya çalışıyor: %2$d kelime kontrol edildi, %3$d kelime güncellendi."

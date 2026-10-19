@@ -51,6 +51,19 @@ abstract class LL_Tools_TestCase extends WP_UnitTestCase
         parent::tearDown();
     }
 
+    /** Run a legacy-charset regression and restore every connection charset in finally. */
+    protected function withLatin1Connection(callable $callback): void
+    {
+        global $wpdb;
+        $previous = $wpdb->get_row('SELECT @@character_set_client AS client_charset, @@character_set_connection AS connection_charset, @@character_set_results AS results_charset, @@collation_connection AS connection_collation', ARRAY_A);
+        $wpdb->set_charset($wpdb->dbh, 'latin1', 'latin1_swedish_ci');
+        try { $callback(); }
+        finally {
+            $wpdb->set_charset($wpdb->dbh, $previous['client_charset']);
+            $wpdb->query($wpdb->prepare('SET character_set_connection = %s, character_set_results = %s, collation_connection = %s', $previous['connection_charset'], $previous['results_charset'], $previous['connection_collation']));
+        }
+    }
+
     /**
      * Execute pending coalesced cache/epoch finalizers before another simulated request.
      *

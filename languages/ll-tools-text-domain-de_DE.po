@@ -14201,7 +14201,7 @@ msgid "Game is unavailable right now."
 msgstr "Das Spiel ist im Moment nicht verfügbar."
 
 #: includes/pages/wordset-pages.php:111
-#: includes/taxonomies/wordset-taxonomy.php:6000
+#: includes/taxonomies/wordset-taxonomy.php:4801
 msgid "Default Word Set"
 msgstr "Standard-Vokabelset"
 
@@ -27425,17 +27425,17 @@ msgstr "Regionales Orthografieprofil"
 msgid "Select a regional profile only when this word set follows those spelling and lexical conventions."
 msgstr "Wähle nur dann ein regionales Profil aus, wenn dieses Vokabelset dessen Rechtschreib- und Wortschatzkonventionen folgt."
 
-#: includes/taxonomies/wordset-taxonomy.php:5358
+#: includes/lib/wordset-grammar.php:702
 #, php-format
 msgid "Grammar label update completed for wordset #%1$d: %2$d words checked, %3$d updated."
 msgstr "Aktualisierung der Grammatikbezeichnungen für Vokabelset Nr. %1$d abgeschlossen: %2$d Vokabeln geprüft, %3$d aktualisiert."
 
-#: includes/taxonomies/wordset-taxonomy.php:5365
+#: includes/lib/wordset-grammar.php:709
 #, php-format
 msgid "Grammar label update failed for wordset #%1$d after checking %2$d words: %3$s"
 msgstr "Aktualisierung der Grammatikbezeichnungen für Vokabelset Nr. %1$d nach der Prüfung von %2$d Vokabeln fehlgeschlagen: %3$s"
 
-#: includes/taxonomies/wordset-taxonomy.php:5372
+#: includes/lib/wordset-grammar.php:716
 #, php-format
 msgid "Grammar label update is queued or running for wordset #%1$d: %2$d words checked, %3$d updated."
 msgstr "Die Aktualisierung der Grammatikbezeichnungen für Vokabelset Nr. %1$d ist in der Warteschlange oder läuft: %2$d Vokabeln geprüft, %3$d aktualisiert."

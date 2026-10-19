@@ -3,6 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import AdmZip from 'adm-zip';
 import { fileURLToPath } from 'node:url';
+import { normalizeInputPath } from './input-path.mjs';
 import { prepareBundle } from './prepare-bundle.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -12,33 +13,6 @@ const WORKSPACE_DIR = path.join(ROOT_DIR, 'workspace');
 const BUNDLE_DIR = path.join(WORKSPACE_DIR, 'bundle');
 const STATE_PATH = path.join(WORKSPACE_DIR, 'bundle-state.json');
 const DEFAULT_TRAINING_DATA_MAX_BYTES = 128 * 1024 * 1024;
-
-function normalizeInputPath(inputPath) {
-  const raw = String(inputPath || '');
-  if (!raw) {
-    return raw;
-  }
-
-  if (process.platform === 'win32') {
-    const wslMatch = raw.match(/^\/mnt\/([a-z])\/(.*)$/i);
-    if (!wslMatch) {
-      return raw;
-    }
-
-    const driveLetter = wslMatch[1].toUpperCase();
-    const relativePath = wslMatch[2].replace(/\//g, '\\');
-    return `${driveLetter}:\\${relativePath}`;
-  }
-
-  const windowsMatch = raw.match(/^([a-z]):[\\/](.*)$/i);
-  if (!windowsMatch) {
-    return raw;
-  }
-
-  const driveLetter = windowsMatch[1].toLowerCase();
-  const relativePath = windowsMatch[2].replace(/\\/g, '/');
-  return `/mnt/${driveLetter}/${relativePath}`;
-}
 
 function resolveExistingPath(inputPath) {
   const normalizedInput = normalizeInputPath(inputPath);

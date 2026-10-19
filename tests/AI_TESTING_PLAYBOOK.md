@@ -149,6 +149,10 @@ Recommended `.env` keys to verify before debugging code:
      process alive; those identities must be read afresh for the next simulated
      request. Keep persistent cache invalidation assertions intact rather than
      substituting a global WordPress cache flush.
+   - For connection-encoding regressions, use the inherited
+     `$this->withLatin1Connection($callback)` fixture. It restores the real
+     connection charset, collation, and result charset in `finally`;
+     do not copy the connection manipulation into individual test classes.
 5. Run targeted test first, then full suite.
 
 Pattern:

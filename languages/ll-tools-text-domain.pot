@@ -19512,7 +19512,7 @@ msgid "Invalid game."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:111
-#: includes/taxonomies/wordset-taxonomy.php:6000
+#: includes/taxonomies/wordset-taxonomy.php:4801
 msgid "Default Word Set"
 msgstr ""
 
@@ -28809,15 +28809,15 @@ msgstr ""
 msgid "One option per line (for example: indicative, subjunctive, imperative)."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:5358
+#: includes/lib/wordset-grammar.php:702
 msgid "Grammar label update completed for wordset #%1$d: %2$d words checked, %3$d updated."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:5365
+#: includes/lib/wordset-grammar.php:709
 msgid "Grammar label update failed for wordset #%1$d after checking %2$d words: %3$s"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:5372
+#: includes/lib/wordset-grammar.php:716
 msgid "Grammar label update is queued or running for wordset #%1$d: %2$d words checked, %3$d updated."
 msgstr ""
 

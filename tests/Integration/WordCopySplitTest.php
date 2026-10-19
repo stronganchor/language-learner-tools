@@ -57,10 +57,7 @@ final class WordCopySplitTest extends LL_Tools_TestCase
 
     public function test_dotless_i_copy_completes_with_latin1_connection_and_reuses_the_same_saved_receipt(): void
     {
-        global $wpdb;
-        $previous = $wpdb->get_row('SELECT @@character_set_client AS client_charset, @@character_set_connection AS connection_charset, @@character_set_results AS results_charset, @@collation_connection AS connection_collation', ARRAY_A);
-        $wpdb->set_charset($wpdb->dbh, 'latin1', 'latin1_swedish_ci');
-        try {
+        $this->withLatin1Connection(function (): void {
             [$set, $word, $category] = $this->fixture();
             wp_update_post(['ID' => $word, 'post_title' => 'Rıştê']);
             $this->manager($set);
@@ -76,10 +73,7 @@ final class WordCopySplitTest extends LL_Tools_TestCase
             $receipt = ll_tools_mutation_job_read_option(ll_tools_word_copy_receipt_key($set, $word, $request));
             $this->assertSame('completed', $receipt['state']);
             $this->assertSame($result['new_word_id'], ll_tools_word_copy_result($receipt, $category)['new_word_id']);
-        } finally {
-            $wpdb->set_charset($wpdb->dbh, $previous['client_charset']);
-            $wpdb->query($wpdb->prepare('SET character_set_connection = %s, character_set_results = %s, collation_connection = %s', $previous['connection_charset'], $previous['results_charset'], $previous['connection_collation']));
-        }
+        });
     }
 
     public function test_audio_less_word_copies_title_metadata_and_current_category_without_source_identity(): void

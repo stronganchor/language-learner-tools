@@ -16,6 +16,7 @@ This directory contains the plugin test framework:
 - `bin/install-wp-tests.sh`: installs WordPress core + wordpress-tests-lib and writes `wp-tests-config.php`.
   - Refuses to target the live Local site database unless `ALLOW_LIVE_SITE_TEST_DB=1` is set explicitly.
 - `bin/php-local.sh`: PHP wrapper that supports Linux PHP or Windows `php.exe` with required extensions. Under WSL it prefers a PATH `php.exe` only when it meets PHPUnit 12's PHP floor and normally loads `mysqli`, so PHPUnit child-process tests can bootstrap; otherwise it falls back to the installed Local runtimes.
+- `bin/windows-php-runtime.sh`: shared path conversion and subprocess-command helpers for `php-local.sh`, `run-tests.sh`, and `install-wp-tests.sh`. Keep Git Bash/WSL conversion and Windows extension arguments here; mocked shell cases in `maintenance-doc-contracts.spec.js` cover converter priority, fallback, and paths containing spaces.
 - `bin/run-tests.sh`: installs test deps (if needed), repairs missing WordPress test libraries when possible, and runs PHPUnit.
   - When this repo is inside a Local site and `local-site.json` is available, it now auto-applies `bin/setup-local-env.sh` before bootstrap so stale `.env` DB ports do not keep pointing at an old Local runtime.
   - On PHPUnit 12+, it also patches the local `wordpress-tests-lib` bootstrap to replace WordPress' removed legacy annotation-parser calls.
@@ -117,6 +118,12 @@ are selected. These checks establish documentation
 and source contracts, not end-to-end WordPress behavior. The source/POT guard
 also needs a locally available WP-CLI executable/PHAR; see the playbook for
 discovery and overrides.
+
+The isolated offline launcher spec also needs no WordPress server. With Chromium
+already installed, run it from `tests/e2e` with
+`node node_modules/@playwright/test/cli.js test specs/offline-app-shell-launcher.spec.js --reporter=line`.
+It serves synthetic markup and loads the real local launcher/jQuery; the normal
+E2E wrapper still performs WordPress readiness for this browser spec.
 
 ### WordPress integration tests
 

@@ -44,6 +44,7 @@ and representative guards rather than every file.
 | Quiz payloads, selection and modes | `includes/lib/flashcard-payload-materializer.php`, `includes/taxonomies/word-category-taxonomy.php`, `js/flashcard-widget/{main,loader,selection,cards}.js`, `js/flashcard-widget/modes/` | `FlashcardPayloadMaterializerTest.php`, `LargeWordsetQuizHotPathBoundedTest.php`, `quiz-mode-transitions.spec.js`, `flashcard-loader-wordset-isolation.spec.js` |
 | Wordset home, settings, search and buttons | `includes/pages/wordset-pages.php`, `js/wordset-pages.js`, `includes/lib/wordset-category-search-index.php`, `includes/shortcodes/wordset-buttons-shortcode.php` | `WordsetPageDeferredStudyCatalogResourceTest.php`, `WordsetPageLazyCardsAjaxTest.php`, `WordsetButtonsShortcodeTest.php`, `WordsetSettingsCustomUiTest.php` |
 | Manual category order and first-lesson dates | `includes/taxonomies/wordset-taxonomy.php`; `ll_tools_wordset_get_category_manual_order`, `ll_tools_wordset_get_vocab_lesson_category_created_timestamps` | `WordsetManualOrderingResourceTest.php`, `WordsetCategoryOrderingAtomicSaveTest.php` |
+| Wordset grammar symbols, configuration and bounded grammar label rewrites | `includes/lib/wordset-grammar.php`, loaded by `includes/taxonomies/wordset-taxonomy.php` at the original registration boundary | `WordsetAdvancedGrammarSettingsParityTest.php`, `WordsetGrammarRewriteJobTest.php` |
 | Vocab lesson/grid, manager edits, bounded rank tables | `includes/pages/vocab-lesson-pages.php`, `includes/shortcodes/word-grid-shortcode.php`, `includes/lib/word-grid-bulk-operations.php`, `includes/shortcodes/ranked-word-list-shortcode.php`, `js/word-grid.js` | `VocabLessonDeferredGridTest.php`, `WordGridBulkEditStateTest.php`, `RankedWordListShortcodeTest.php`, `vocab-lesson-bulk-editor-mobile.spec.js` |
 | Recorder, upload, processing, transcription | `includes/shortcodes/audio-recording-shortcode.php`, `includes/lib/recording-history.php`, `includes/pages/wordset-transcription-review.php`, `includes/admin/uploads/`, `includes/admin/audio-processor-admin.php`, `includes/admin/ipa-keyboard-admin.php`, `js/audio-recorder.js`; [frontend tools](../FRONTEND_RECORDING_TOOLS.md) | `RecordingHistoryTest.php`, `WordsetTranscriptionReviewTest.php`, `AudioUploadMetadataPreservationTest.php`, `IpaKeyboardAdminAjaxTest.php`, `SecurityHardeningRegressionTest.php`, `recording-history.spec.js`, `wordset-transcription-review.spec.js`, `audio-processor-delete-all.spec.js` |
 | Copy/Split Word | `includes/lib/word-copy.php`, `includes/pages/wordset-editor.php`, `js/word-copy-dialog.js`; [frontend tools](../FRONTEND_RECORDING_TOOLS.md) | `WordCopySplitTest.php`, `SplitWordReturnFlowTest.php`, `word-copy-dialog.spec.js` |
@@ -68,10 +69,17 @@ and representative guards rather than every file.
   bootstrap include index is intentionally not a transitive module inventory.
 - `includes/api/word-metadata-plan-rest.php` is loaded by `automation-rest.php`.
   Follow delegated callbacks and lower-level writes when reviewing a route.
+- `includes/lib/wordset-grammar.php` is loaded by `wordset-taxonomy.php`, not
+  directly by bootstrap. Grammar term hooks and the rewrite worker retain that
+  load order; the taxonomy file owns forms and save orchestration.
 - `offline-app/offline-app.js` ships in the plugin; `offline-app-builder/` is
   repository-only packaging/native tooling. The offline context pack includes
   the builder README, preparation script, and filesystem hardening tests as
   explicit first-party inputs. Native/vendor code remains outside that pack.
+- Builder bundle paths are normalized by `offline-app-builder/scripts/input-path.mjs`
+  for both preparation and STT injection. Its Node tests cover the platform
+  boundary; `offline-app-shell-launcher.spec.js` uses isolated markup and the
+  shipped launcher, so it does not depend on an installed WordPress plugin URL.
 - `vendor/plugin-update-checker/` is a shipped dependency. The large embedded
   Whisper/GGML tree under the builder is upstream code; use its provenance
   record before attributing or changing it. Installed test dependencies and

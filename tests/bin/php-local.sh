@@ -69,27 +69,8 @@ find_php_bin() {
     return 1
 }
 
-has_windows_path_converter() {
-    command -v cygpath >/dev/null 2>&1 || command -v wslpath >/dev/null 2>&1
-}
-
-to_windows_path() {
-    # Git Bash can see Windows' wslpath.exe even when WSL cannot start. Prefer
-    # its native converter there; WSL installations normally have no cygpath.
-    if command -v cygpath >/dev/null 2>&1; then
-        cygpath -w "$1"
-        return
-    fi
-    wslpath -w "$1"
-}
-
-to_posix_path() {
-    if command -v cygpath >/dev/null 2>&1; then
-        cygpath -u "$1"
-        return
-    fi
-    wslpath -u "$1"
-}
+# shellcheck source=tests/bin/windows-php-runtime.sh
+source "$SCRIPT_DIR/windows-php-runtime.sh"
 
 convert_arg_for_windows_php() {
     local arg="$1"

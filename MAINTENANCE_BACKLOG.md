@@ -1,6 +1,6 @@
 # Maintenance Backlog
 
-Updated October 9, 2026 during the authorized maintenance follow-up.
+Updated October 19, 2026 during the authorized behavior-preserving maintenance review.
 The original September 18 evidence and line numbers below refer to
 `ed4405812767784e1d4e3eb688fc9ebbf632a41b` (6.7.39); current status notes identify
 the implemented follow-up without erasing that history. This maintenance pass
@@ -8,6 +8,68 @@ does not deploy the changes or authorize provider/live-site testing.
 
 This file is for worthwhile work that should be planned deliberately instead of
 being folded into a small opportunistic fix.
+
+## October 19 maintenance review
+
+Review baseline: clean `dev` at `958524761a517866af84e1281826763e935530a4`.
+The review inventoried all 2,062 tracked paths, including the 990-file upstream
+Whisper/GGML tree, 197 shipped vendor files, and 25 remaining builder files.
+Inventory is not line-by-line verification: deeper tracing focused on the
+changes below, grammar job checkpoints, recording metadata serialization,
+import recovery, progress transactions, and privacy/LMS ownership boundaries.
+The frontend pass covered module/asset loading, offline launch/sync/speech and
+first-party builder/native boundaries. Vendor/upstream code, generated catalogs,
+and binaries were classified separately; no provider, installed-device, or
+live-site verification is implied.
+
+### Completed maintenance
+
+- Extracted the existing 1,200-line grammar options, presentation and rewrite
+  block from `wordset-taxonomy.php` into `includes/lib/wordset-grammar.php`.
+  The block is unchanged and loaded at its former position; public function
+  names and hook registration order remain intact. The rewrite regression now
+  exercises the registered cron hook, including the bounded cursor assertions.
+- Consolidated Windows PHP path/command helpers in
+  `tests/bin/windows-php-runtime.sh`. Mocked shell behavior tests replace tests
+  that required three copied implementations to remain identical.
+- Consolidated builder path conversion in
+  `offline-app-builder/scripts/input-path.mjs`, with Windows/WSL, native,
+  relative, UNC and empty-input contracts. Archive/path validation remains in
+  the respective callers.
+- Removed the offline launcher test's hidden dependency on a real WordPress
+  page. Its isolated browser fixture loads the real launcher and jQuery, and
+  characterizes existing text/IPA scoring and display metadata without changing
+  scoring policy.
+- Consolidated the legacy-charset test boundary in
+  `LL_Tools_TestCase::withLatin1Connection()` across recording, mutation-job and
+  word-copy regressions, retaining their assertions and connection restoration.
+- Updated context packs, routing and ownership notes, corrected the misplaced
+  active-wordset comment, and refreshed four moved gettext source references.
+  Translation keys, translations and compiled catalog contents are unchanged.
+
+### Deliberate follow-up
+
+| Priority / status | Evidence and next action | Acceptance boundary |
+| --- | --- | --- |
+| P2 / reproduced, behavior change awaiting owner decision | The grammar rewrite worker uses non-atomic transient admission and releases it before merging/persisting its cursor. A deterministic reentrant-worker reproduction using canonical plurality maps for consecutive saves `[a,c] -> [b,d] -> [c,e]`, three `a` words and one-word batches finishes `[c,e,e]` instead of `[c,c,c]` when a stale outer checkpoint overwrites newer progress. Reproducers are local under `test-results/codebase-review/grammar-rewrite-*.php`; they invoke the actual worker with mocked storage, not a live site. | Serialize worker admission through checkpoint publication with an exact-owner lease; test contention on a second connection and reentry during the final checkpoint. Keep queue-append races and failed-checkpoint recovery explicit rather than claiming a worker lock solves them. No concurrency repair is included in the pure extraction. |
+| P3 / future bounded modularization | `wordset-pages.php`, `export-import.php`, `user-progress.php`, `wordset-pages.js`, `wordset-games.js` and `word-grid.js` remain large mixed modules. Their privacy, generation, checkpoint, and asset-order dependencies make arbitrary file-size splits risky. | Extract one cohesive ownership boundary at a time; preserve callable names/load order, include the new file in its context pack and exported asset graph, and characterize its real entry point before moving it. Transaction helpers that look similar have different ownership/failure contracts; do not merge them by textual resemblance. |
+
+### Verification
+
+- Full PHPUnit: 2,802 tests, 67,575 assertions, 10 skips, no failures
+  (11 minutes 59 seconds). Focused grammar/charset/copy coverage first passed
+  133 tests and 1,678 assertions.
+- Maintenance source/shell contracts: 39 passed. Isolated offline launcher
+  browser coverage: eight passed. Builder Node coverage: 25 passed.
+- All eight context-pack manifests passed; grammar routing selects the owning
+  pack. Source/POT freshness passed for all 6,408 keys, and Turkish/German
+  full-catalog plus compiled-artifact checks passed with no translation changes.
+- Changed PHP and shell files, frontend JavaScript syntax, and diff hygiene
+  passed. The installable archive contains the exact new grammar module and
+  continues to exclude test/builder files.
+
+These are local checks, including focused mocked browser coverage; the full
+browser matrix was not rerun. Plugin version and live installations are unchanged.
 
 ## October 9 maintenance follow-up (6.7.46)
 

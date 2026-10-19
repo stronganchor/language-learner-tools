@@ -346,6 +346,7 @@ includes/
     text-display.php          # Display text normalization/helpers
     entity-translations.php   # Locale-keyed wordset/category/lesson display text translations
     wordset-language-settings.php # Per-wordset target/title/translation language settings
+    wordset-grammar.php       # Grammar symbols/configuration and bounded grammar label rewrite job, loaded by wordset-taxonomy.php
     audio-originals.php       # Optional preserved-original audio helpers
     custom-stt-endpoint.php   # Wordset-scoped custom STT endpoint validation/storage
     internal-review-notes.php # Staff-only notes for words and prompt cards

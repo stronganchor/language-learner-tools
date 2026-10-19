@@ -6,6 +6,7 @@ const offlineAppSource = fs.readFileSync(
   path.resolve(__dirname, '../../../offline-app/offline-app.js'),
   'utf8'
 );
+const jquerySource = fs.readFileSync(require.resolve('jquery/dist/jquery.min.js'), 'utf8');
 
 function buildOfflineShellMarkup() {
   return `
@@ -100,12 +101,19 @@ function buildOfflineShellMarkup() {
 }
 
 async function mountOfflineLauncher(page, options = {}) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
   const errors = [];
   page.on('pageerror', (error) => {
     errors.push(error.message);
   });
-  await page.setContent(buildOfflineShellMarkup(), { waitUntil: 'domcontentloaded' });
+  // The shell uses real local assets and mocked services. Give localStorage a
+  // stable origin without inheriting WordPress scripts, timers or HTTP readiness.
+  const fixtureUrl = 'http://ll-tools-offline.test/';
+  await page.route(fixtureUrl, (route) => route.fulfill({
+    contentType: 'text/html',
+    body: buildOfflineShellMarkup()
+  }));
+  await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
+  await page.addScriptTag({ content: jquerySource });
   await page.evaluate((mountOptions) => {
     window.__offlineLaunches = [];
     window.__offlineSyncRequests = [];
@@ -392,6 +400,79 @@ test('offline app launcher filters, sorts, selects, and launches the real shell 
   expect(launch.lastLaunchPlan.session_word_ids).toEqual([]);
   expect(launch.userStudyState.wordset_id).toBe(777);
   expect(launch.userStudyState.category_ids).toEqual([11, 22]);
+});
+
+test('offline speaking bridge preserves text and IPA scoring contracts', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableGames: true });
+  await page.locator('#ll-offline-games-toggle').click();
+  await expect.poll(async () => page.evaluate(() => !!window.__offlineSpeakingBridge)).toBe(true);
+
+  const cases = [
+    { expected: ' <b>RED</b>\u00a0cat ', actual: 'red\tcat', field: 'title', score: 100, bucket: 'right', normalized: 'red cat' },
+    { expected: 'cat', actual: 'bat', field: 'title', score: 73.33, bucket: 'close', normalized: 'cat' },
+    { expected: 'red cat', actual: 'red bat', field: 'title', score: 67.86, bucket: 'close', normalized: 'red cat' },
+    { expected: '', actual: '', field: 'title', score: 0, bucket: 'wrong', normalized: '' },
+    { expected: 'cat', actual: '', field: 'title', score: 0, bucket: 'wrong', normalized: 'cat' },
+    { expected: '\u02c8p\u02cca', actual: 'pa', field: 'recording_ipa', score: 100, bucket: 'right', normalized: 'pa' },
+    { expected: 'p', actual: 'b', field: 'recording_ipa', score: 90, bucket: 'right', normalized: 'p' },
+    { expected: 'p', actual: 't', field: 'recording_ipa', score: 77.5, bucket: 'close', normalized: 'p' },
+    { expected: 'p', actual: 'k', field: 'recording_ipa', score: 64, bucket: 'wrong', normalized: 'p' },
+    { expected: 'p', actual: 'a', field: 'recording_ipa', score: 0, bucket: 'wrong', normalized: 'p' },
+    { expected: 'pʰ', actual: 'p', field: 'recording_ipa', score: 94.24, bucket: 'right', normalized: 'pʰ' },
+    { expected: 't͡ʃ', actual: 'tʃ', field: 'recording_ipa', score: 100, bucket: 'right', normalized: 't͡ʃ' },
+    { expected: 'p a', actual: 'p', field: 'recording_ipa', score: 50, bucket: 'wrong', normalized: 'p a' },
+    { expected: 'P', actual: 'p', field: 'recording_ipa', score: 0, bucket: 'wrong', normalized: 'P' }
+  ];
+  const results = await page.evaluate(async (fixtures) => Promise.all(fixtures.map((fixture) =>
+    window.__offlineSpeakingBridge.scoreSpeakingAttempt({
+      targetField: fixture.field,
+      prompt: { target: { speaking_target_text: fixture.expected } }
+    }, fixture.actual)
+  )), cases);
+
+  results.forEach((result, index) => {
+    const fixture = cases[index];
+    expect(result, `${fixture.field}: ${fixture.expected} / ${fixture.actual}`).toMatchObject({
+      score: fixture.score,
+      bucket: fixture.bucket,
+      target_text: fixture.expected,
+      target_field: fixture.field,
+      normalized_target_text: fixture.normalized
+    });
+  });
+  expect(results[0].normalized_transcript_text).toBe('red cat');
+});
+
+test('offline speaking score keeps target metadata and display fallbacks', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableGames: true });
+  await page.locator('#ll-offline-games-toggle').click();
+  const result = await page.evaluate(() => window.__offlineSpeakingBridge.scoreSpeakingAttempt({
+    prompt: {
+      target: {
+        id: '42',
+        speaking_target_field: 'recording_ipa',
+        speaking_display_texts: {
+          title: 'Word title', ipa: 'pʰ', target_text: 'pʰ', target_label: 'Pronunciation'
+        },
+        speaking_best_correct_audio_url: './content/audio/example.mp3'
+      }
+    }
+  }, 'pʰ'));
+  expect(result).toEqual({
+    word_id: 42,
+    target_field: 'recording_ipa',
+    target_label: 'Pronunciation',
+    target_text: 'pʰ',
+    normalized_target_text: 'pʰ',
+    normalized_transcript_text: 'pʰ',
+    score: 100,
+    bucket: 'right',
+    display_texts: {
+      title: 'Word title', ipa: 'pʰ', target_text: 'pʰ',
+      target_field: 'recording_ipa', target_label: 'Pronunciation'
+    },
+    best_correct_audio_url: './content/audio/example.mp3'
+  });
 });
 
 test('offline speaking bridge caps PCM duration before native transcription', async ({ page }) => {
