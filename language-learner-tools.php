@@ -1075,10 +1075,48 @@ add_action('admin_init', function () {
     }
 });
 
+/** Clear inventory rebuild transports while preserving their reusable snapshots. */
+function ll_tools_clear_inventory_rebuild_schedules(bool $network_wide = false): void {
+    $clear_current_site = static function (): void {
+        // These hooks have per-viewer/wordset arguments; remove every argument set.
+        if (defined('LL_TOOLS_ADMIN_QUIZ_COUNT_HOOK')) {
+            wp_unschedule_hook(LL_TOOLS_ADMIN_QUIZ_COUNT_HOOK);
+        }
+        if (defined('LL_TOOLS_IPA_INVENTORY_HOOK')) {
+            wp_unschedule_hook(LL_TOOLS_IPA_INVENTORY_HOOK);
+        }
+        if (defined('LL_TOOLS_WEBP_OPTIMIZER_SUMMARY_HOOK')) {
+            wp_unschedule_hook(LL_TOOLS_WEBP_OPTIMIZER_SUMMARY_HOOK);
+        }
+    };
+    if (!$network_wide || !is_multisite()) {
+        $clear_current_site();
+        return;
+    }
+
+    // Match the bounded site iteration used by media-cache deactivation.
+    $offset = 0;
+    do {
+        $site_ids = get_sites([
+            'network_id' => get_current_network_id(),
+            'fields' => 'ids', 'number' => 100, 'offset' => $offset,
+        ]);
+        foreach ($site_ids as $site_id) {
+            switch_to_blog((int) $site_id);
+            try {
+                $clear_current_site();
+            } finally {
+                restore_current_blog();
+            }
+        }
+        $offset += count($site_ids);
+    } while (count($site_ids) === 100);
+}
+
 /**
  * Removes 'view_ll_tools' capability on deactivation
  */
-register_deactivation_hook(__FILE__, function () {
+register_deactivation_hook(__FILE__, function ($network_wide = false) {
     $role = get_role('administrator');
     if ($role) {
         $role->remove_cap('view_ll_tools');
@@ -1112,6 +1150,7 @@ register_deactivation_hook(__FILE__, function () {
     if (defined('LL_TOOLS_VOCAB_LESSON_SYNC_EVENT')) {
         wp_clear_scheduled_hook(LL_TOOLS_VOCAB_LESSON_SYNC_EVENT);
     }
+    ll_tools_clear_inventory_rebuild_schedules((bool) $network_wide);
 });
 
 /**

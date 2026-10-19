@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
+require_once __DIR__ . '/complete-source-reads.php';
 
 /**
  * File-backed jobs need lifetime ownership independent of database reconnects.
@@ -105,62 +106,7 @@ function ll_tools_export_source_read_error(): WP_Error {
     return new WP_Error('ll_tools_export_source_unavailable', __('Could not read the export source data. Please retry this batch.', 'll-tools-text-domain'), ['status' => 503]);
 }
 
-/** Refuse partial source snapshots and evict only caches touched by the read. */
+/** Preserve the export-specific error contract around shared complete reads. */
 function ll_tools_export_with_complete_source_reads(callable $read) {
-    global $wpdb;
-    $failed = false;
-    $meta_ids = ['post' => [], 'term' => []];
-    $relationships = [];
-    $watch = static function (string $query) use (&$failed, $wpdb): string {
-        // query runs before wpdb flushes the preceding error. The last query
-        // is checked separately so success cannot mask an earlier failure.
-        $failed = $failed || $wpdb->last_error !== '';
-        return $query;
-    };
-    $post_meta = static function ($check, $ids) use (&$meta_ids) {
-        foreach ((array) $ids as $id) { $meta_ids['post'][(int) $id] = true; }
-        return $check;
-    };
-    $term_meta = static function ($check, $ids) use (&$meta_ids) {
-        foreach ((array) $ids as $id) { $meta_ids['term'][(int) $id] = true; }
-        return $check;
-    };
-    $object_terms = static function ($args, $ids, $taxonomies) use (&$relationships) {
-        foreach ((array) $taxonomies as $taxonomy) {
-            foreach ((array) $ids as $id) { $relationships[(string) $taxonomy][(int) $id] = true; }
-        }
-        return $args;
-    };
-    $wpdb->last_error = '';
-    add_filter('query', $watch, PHP_INT_MIN);
-    add_filter('update_post_metadata_cache', $post_meta, PHP_INT_MIN, 2);
-    add_filter('update_term_metadata_cache', $term_meta, PHP_INT_MIN, 2);
-    add_filter('wp_get_object_terms_args', $object_terms, PHP_INT_MIN, 3);
-    $exception = null;
-    $result = null;
-    try {
-        $result = $read();
-    } catch (Throwable $error) {
-        $exception = $error;
-    } finally {
-        $failed = $failed || $wpdb->last_error !== '';
-        remove_filter('query', $watch, PHP_INT_MIN);
-        remove_filter('update_post_metadata_cache', $post_meta, PHP_INT_MIN);
-        remove_filter('update_term_metadata_cache', $term_meta, PHP_INT_MIN);
-        remove_filter('wp_get_object_terms_args', $object_terms, PHP_INT_MIN);
-    }
-    if ($failed) {
-        // Core can cache an empty query/meta/relationship result on SQL error.
-        foreach ($meta_ids as $type => $ids) {
-            foreach (array_keys($ids) as $id) { wp_cache_delete($id, $type . '_meta'); }
-        }
-        foreach ($relationships as $taxonomy => $ids) {
-            foreach (array_keys($ids) as $id) { wp_cache_delete($id, $taxonomy . '_relationships'); }
-        }
-        wp_cache_set_posts_last_changed();
-        wp_cache_set_terms_last_changed();
-        return ll_tools_export_source_read_error();
-    }
-    if ($exception) { throw $exception; }
-    return $result;
+    return ll_tools_with_complete_source_reads($read, 'll_tools_export_source_read_error');
 }

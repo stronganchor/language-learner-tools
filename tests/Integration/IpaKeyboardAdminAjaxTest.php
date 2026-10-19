@@ -634,6 +634,7 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
         ]);
         update_post_meta($recording_id, 'recording_ipa', 'ʃa');
 
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
         $this->assertContains('ʃ', ll_tools_ipa_keyboard_get_keyboard_symbols($wordset_id, 'ipa'));
 
         wp_set_current_user($user_id);
@@ -1084,6 +1085,55 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
         $this->assertStringContainsString('2 recordings in Aggregate Notice Second have auto-generated transcription data that needs review', (string) $tasks_by_key['transcription_review_' . $second_wordset_id]['message']);
     }
 
+    public function test_notice_counts_preserve_duplicate_flag_and_validation_rows_with_viewer_privacy(): void
+    {
+        wp_set_current_user($this->create_viewer_user());
+        $beta = $this->create_wordset('Beta Notice');
+        $alpha = $this->create_wordset('Alpha Notice');
+        $private = $this->create_wordset('Private Notice');
+        update_term_meta($private, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        wp_set_object_terms($word, [$beta, $alpha, $private], 'wordset');
+        $recording = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+        $review_key = ll_tools_ipa_keyboard_auto_review_meta_key();
+        $issue_key = ll_tools_ipa_keyboard_validation_issue_count_meta_key();
+        $state_key = ll_tools_ipa_keyboard_validation_state_meta_key();
+        foreach (['1', '1', '0'] as $flag) { add_post_meta($recording, $review_key, $flag); }
+        foreach ([1, 2, 0] as $count) { add_post_meta($recording, $issue_key, $count); }
+        $active = ['schema_version' => ll_tools_ipa_keyboard_get_validation_schema_version(), 'active' => [['code' => 'test']], 'ignored' => []];
+        $ignored = ['schema_version' => ll_tools_ipa_keyboard_get_validation_schema_version(), 'active' => [], 'ignored' => [['code' => 'test']]];
+        // The first state is ignored, but any later matching state still counts.
+        add_post_meta($recording, $state_key, [$alpha => $ignored, $beta => $ignored, $private => $ignored]);
+        add_post_meta($recording, $state_key, [$alpha => $active, $beta => $active, $private => $active]);
+        add_post_meta($recording, $state_key, [$alpha => $active, $beta => $active, $private => $active]);
+
+        $review_only = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+        add_post_meta($review_only, $review_key, '1');
+        add_post_meta($review_only, $issue_key, 0);
+        add_post_meta($review_only, $state_key, [$alpha => $active, $beta => $active, $private => $active]);
+        $unflagged = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+        add_post_meta($unflagged, $review_key, '01');
+        add_post_meta($unflagged, $issue_key, 0);
+        add_post_meta($unflagged, $state_key, [$alpha => $active, $beta => $active, $private => $active]);
+
+        $counts = ll_tools_ipa_keyboard_get_admin_notice_recording_counts_by_wordset();
+        foreach (['auto_review' => 2, 'validation' => 1] as $kind => $expected) {
+            $this->assertSame([$alpha, $beta, $private], array_column($counts[$kind], 'wordset_id'));
+            $this->assertSame([$expected, $expected, $expected], array_column($counts[$kind], 'count'));
+        }
+        $viewer = self::factory()->user->create_and_get(['role' => 'subscriber']);
+        $viewer->add_cap('view_ll_tools');
+        wp_set_current_user($viewer->ID);
+        $this->assertFalse(ll_tools_ipa_keyboard_current_user_can_view_wordset($private));
+        $counts = ll_tools_ipa_keyboard_get_admin_notice_recording_counts_by_wordset();
+        foreach (['auto_review' => 2, 'validation' => 1] as $kind => $expected) {
+            $this->assertSame([$alpha, $beta], array_column($counts[$kind], 'wordset_id'));
+            $this->assertSame([$expected, $expected], array_column($counts[$kind], 'count'));
+        }
+        wp_set_current_user(0);
+        $this->assertSame(['auto_review' => [], 'validation' => []], ll_tools_ipa_keyboard_get_admin_notice_recording_counts_by_wordset());
+    }
+
     public function test_symbol_and_letter_summaries_use_a_bounded_resumable_aggregate(): void
     {
         $user_id = $this->create_viewer_user();
@@ -1121,7 +1171,7 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
             remove_filter('ll_tools_ipa_keyboard_aggregate_rebuild_batch_size', $batch_filter);
         }
 
-        $summary = get_term_meta($wordset_id, ll_tools_ipa_keyboard_symbol_summary_meta_key(), true);
+        $summary = ll_tools_ipa_inventory_symbol_summary($wordset_id);
         $this->assertIsArray($summary);
         $this->assertSame(4, (int) (($summary['recording_counts']["\u{026C}"] ?? 0)));
         $this->assertLessThanOrEqual(3, count((array) ($summary['sample_recording_ids']["\u{026C}"] ?? [])));

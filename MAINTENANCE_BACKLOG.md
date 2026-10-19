@@ -241,9 +241,9 @@ Plugin version and live installations are unchanged.
   failure requires a durable creation-identity/reconciliation design; do not
   infer it from worker locks or cursor retries.
 - Local teacher-test traces included successful admin responses taking roughly
-  49-115 seconds. The new leases are nonblocking; the source review did not
-  establish a cause. An existing pending dictionary rebuild can process its
-  default 250-entry batch synchronously on `admin_init` without a time budget,
+  49-115 seconds. The new leases are nonblocking; the source review at that
+  stage did not establish a cause. An existing pending dictionary rebuild can
+  process its default 250-entry batch synchronously on `admin_init` without a time budget,
   but its state during those requests was not captured. Measure request phases
   and rebuild state before changing scheduling/index-availability behavior;
   these Local timings are not production performance evidence. The broad
@@ -256,7 +256,11 @@ Plugin version and live installations are unchanged.
   unchanged isolated rerun passed: first byte 1,386 ms, DOM readiness 7,528 ms,
   actionable readiness 7,572 ms, and load 8,439 ms with all 18 cards. That
   recovery establishes timing variability, not a repaired server cause; the
-  unthrottled warmup still took 14.943 seconds.
+  unthrottled warmup still took 14.943 seconds. The later
+  [October 19 focused follow-up](#october-19-focused-modularization-and-compatibility-follow-up)
+  measured and removed two global notice scans and restored Local's configured
+  worker allocation. It does not establish the cause of every historical
+  teacher request or why the worker allocation had changed.
 - Exact hub counts are currently published for the full visible wordset scope.
   The private-access browser test exposed the cost on this Local dataset: 391
   published lessons across 18 visible wordsets required 50 existing eight-row
@@ -267,6 +271,265 @@ Plugin version and live installations are unchanged.
   with the existing bounded worker. Changing how individual public/private
   counts become visible sooner would require a deliberate cache/publication
   design; no count policy or browser assertion is relaxed in this pass.
+
+## October 19 focused modularization and compatibility follow-up
+
+Baseline: `756a760b`. The owner requested further cohesive modularization and
+limited class-membership correctness review; a membership-table migration stays
+deferred at the current handful-of-classes scale.
+
+- Moved 636 schema-maintenance lines and 3,496 recommendation lines unchanged
+  from `user-progress.php` into `user-progress-schema.php` and
+  `user-study-recommendations.php`. Public names and hook order stay intact;
+  generic user-meta compare-and-swap, analytics, selection-launch planning and
+  AJAX entry points remain in the coordinator. Reconstructing the original
+  source from these sections is byte-identical, and isolated loading preserves
+  all 236 callable names and 11 action registrations.
+- Reproduced a small-class correctness defect in the actual membership mutator:
+  a failed class-meta read replaced a two-learner roster with the newly assigned
+  learner, and a failed learner-meta read dropped an unrelated class. Fresh,
+  error-checked initial/readback reads now fail the transaction and evict
+  poisoned metadata caches. Four `TeacherClassesTest` cases cover both read
+  sides, empty-target verification, rollback and retry. The combined progress
+  schema/atomicity/recommendation/retention and teacher-class suites passed
+  87 tests and 3,919 assertions. No membership schema migration
+  or user-facing class workflow change is included.
+
+- Replaced per-wordset route registration with the three fixed canonical
+  `/wordsets/<slug>/...` rules in `includes/lib/content-routes.php`. Bounded
+  legacy resolution preserves saved wordset/lesson URLs, current privacy,
+  meaningful query parameters, embed routes and real-resource precedence;
+  the existing explicit conflict-override filter retains its contract.
+  Versioned soft rewrite migration verifies exact saved rules. Ordinary
+  wordset selection/slug edits no longer request a rewrite flush.
+- Moved shared IPA analysis/review parsers into `ipa-keyboard-analysis.php`
+  and added `ipa-keyboard-inventory.php`: admin/grid/modal use the same
+  whole-wordset symbols and letter aids, maintained by bounded recording
+  batches and coalesced invalidation. Compatible complete snapshots survive
+  retry; mode/language incompatibility hides old data. Manual maps and
+  blocklists remain live. This implements the inherited off-page IPA follow-up.
+  Focused IPA validation passed 58 tests and 645 assertions, including 25
+  new inventory cases.
+- Profiled the authenticated dashboard at 42.326 seconds and 41,894 queries;
+  the maintenance notice's global quiz-category eligibility scan dominated.
+  `admin-quiz-counts.php` now serves a current per-viewer complete snapshot or
+  a truthful preparing message. Bounded cron phases preserve exact category
+  and waiting-audio draft rules, while explicit Words filtering keeps its
+  prior semantics. Shared complete source reads latch failures and recover
+  touched caches; lease/CAS and signatures prevent partial/stale publication.
+  Matching prompt-card references resume after 25 per turn. Draft-only changes
+  and failed primary epoch writes invalidate through count-specific generations.
+  Explicit source incompleteness evicts touched caches even when a helper has
+  already cleared the SQL error. Count/Words/publish/prompt/export validation
+  passed 64 tests and 895 assertions; the draft freshness, epoch-write and
+  prompt-metadata retry defects failed their targeted pre-fix regressions.
+  Real Local preparation also showed that one step per cron event would need
+  hundreds of deliveries for 2,622 categories. A registered driver now advances
+  at most 20 existing steps, checks a two-second deadline between steps
+  and stops on failure/completion. Its three new hook cases plus surrounding
+  count/Words coverage passed 35 tests and 334 assertions.
+- The next cold dashboard profile isolated a second global notice scan:
+  WebP queue construction took 14.16 seconds and 29,865 queries. Its notice
+  now reads a per-viewer snapshot prepared by at most 25 image checks per
+  step; cron advances at most 20 steps and checks a two-second deadline
+  between checkpoints. An already-started bounded step finishes.
+  The shared item predicates, current visibility and source-read guarantees
+  remain authoritative. Summary repair uses a separate one-hour TTL, while
+  the explicit optimizer queue retains its two-minute cache. Focused WebP
+  validation passed 34 tests and 263 assertions, including failed nested
+  reads, checkpoint races and deletion/revocation cleanup. The new hook joins
+  scoped single-site/network deactivation cleanup; stored snapshots remain.
+- Further public-route profiling removed repeated cold aspect hydration and
+  negative route-conflict lookups. Saved/forced aspect ratios bypass full
+  statistics; unconfigured statistics preserve getters/filters while priming
+  posts/metadata in chunks of at most 100 and rejecting incomplete snapshots.
+  Route negative proofs are request-local, bounded to 100 names per query,
+  generation-bound and conservative; positive paths still require exact
+  hierarchy and actual permalink checks, including parent-owned attachments.
+  IPA scheduled delivery also advances up to 20 existing steps with a two-second
+  deadline checked between steps, while direct steps and six-hour refresh
+  retain their contracts. Combined routing/canonical, IPA and aspect validation
+  passed 79 tests and 762 assertions (32 route, 31 IPA inventory, 8 aspect,
+  8 canonical URL cases).
+- The remaining global IPA notice query now starts from indexed flagged
+  metadata candidates rather than joining every published recording to three
+  metadata aliases. Boolean flags deduplicate while any matching validation
+  row and distinct per-wordset recording counts retain their prior semantics.
+  Local alternating-query checks returned identical raw rows and measured
+  1,298/1,034 ms before versus 647/604 ms after; these are local query timings,
+  not a general request-latency guarantee. All 20 admin IPA tests passed with
+  352 assertions, including a duplicate-state/privacy contract that also
+  passed against the original query.
+- Wordset catalogs share a compact ten-minute detected-ratio snapshot across
+  users with the same category scope, avoiding both per-user media rescans and
+  per-category transient read/delete/rewrite work. Visibility and configured
+  image/ratio gates remain live. Bounded authoritative version reads synchronize
+  cached term metadata before statistics reads and fence publication, preventing
+  old statistics from being relabeled under a newer aggregate generation.
+  Request/object caches and ordinary admin persistent caches remain enabled;
+  existing expiry maintenance owns the new aggregate family and older rows.
+  Final shared-snapshot and surrounding coverage passed 95 tests and 1,831
+  assertions, including 16 aspect cases and real catalog integration. The
+  cross-user reuse contract crosses object-cache lifetimes and reads a durable
+  refreshed snapshot, so old per-category static caches cannot satisfy it.
+- Local's saved PHP service had one port although its service required two.
+  A normal site-only runtime restart with repaired port allocation restored
+  two PHP-CGI workers; testing guidance now describes worker availability
+  rather than assuming Local always has one worker. This environment repair
+  is separate from the plugin's eliminated synchronous notice scan. The cause
+  of the missing worker remains unproven; unrelated site entries were verified
+  unchanged. Local reassigned this site's database port to 10053 during its
+  normal restart.
+- Real Local snapshot readback matched the explicit maintenance helpers:
+  331 words outside quizzable categories and 343 images needing WebP work.
+  The whole-wordset IPA worker completed all 5,533 published recordings,
+  produced 91 keyboard symbols, cleared its dirty state and scheduled the
+  next refresh 21,600 seconds later. These are dataset-specific parity checks,
+  not fixed expected counts for another installation.
+- Final profiled dashboard PHP time was 855-903 ms with 258-265 SQL queries.
+  After removing the profiler, three normal authenticated HTTP dashboard
+  requests took 870/846/874 ms; the wordset catalog took 891/909/768 ms.
+  All 12 sampled content-page requests returned HTTP 200. Deliberately cold
+  catalog requests with diagnostic cache bypasses took 7,728/8,327/8,595 ms;
+  forcing outer catalog-row misses while retaining shared detected ratios
+  took 5,629/5,687/7,126 ms. These artificial conditions are separate from
+  normal warm requests and are not an identical-cache-state comparison to
+  the historical baseline. The truncated SQL profiles are not a complete
+  query inventory, and these Local timings do not establish live-site speed.
+  Evidence is retained under `test-results/local-latency-20261019/`, including
+  `final-latency-results.json` and `http-admin-unprofiled-final.json`.
+- Profiler cleanup verified the exact owned MU plugin and token configuration
+  were absent, with both preexisting MU files unchanged (`profiler-cleanup.json`).
+  The ordinary PHPUnit wrapper then detected and repaired its incomplete
+  Windows temporary core to WordPress 7.1.3 and bootstrapped the isolated
+  `local_test` database on port 10053. The earlier explicit WordPress 7.0.3
+  test runtime remains separate. Class-membership scaling remains deferred
+  as requested.
+- Full PHPUnit execution completed 3,033 tests and 70,204 assertions in
+  18:04.739 with one failure and 12 skips: nine multisite cases and three
+  environment/opt-in cases. The failure was an HTML assertion comparing a raw
+  query-string ampersand with WordPress's correctly escaped `&#038;` in the
+  recent-import lesson link. Both positive and negative destination assertions
+  now use `esc_url(get_permalink(...))`; production output and link targets
+  are unchanged. The complete `ImportHistoryUndoTest` rerun passed 19 tests
+  and 179 assertions in 1.887 seconds. Separate multisite execution passed
+  nine tests and 299 assertions in 2.244 seconds. This is a full run plus
+  a corrected focused rerun, not one clean full-suite invocation. Logs are
+  `test-results/codebase-review/continuation-php-full-20261019.log`,
+  `import-history-escaped-links-final-20261019.log` and
+  `multisite-registration-maintenance-final-20261019.log` in the same directory.
+- The full browser matrix completed 1,023 cases in 35.1 minutes: 1,021 passed,
+  one failed and the opt-in performance benchmark was skipped. Both unchanged
+  strict page-speed tests passed. The private-access case displayed the
+  authorized wordset but its count card remained `hydrating` instead of `ready`
+  through the existing 120-second assertion deadline. This records the initial
+  matrix result rather than treating a targeted repair as a clean matrix run. Evidence:
+  `test-results/codebase-review/continuation-e2e-full-20261019.log`.
+- The private fixture defect was reproduced across actual PHP processes:
+  preparation returned the exact 19 lessons, then queued shutdown invalidation
+  changed the wordset epoch from 8512 to 8513. A fresh request with the same
+  viewer/scope had no current count state; other generation components did
+  not change. Fixture setup now settles pending lesson/quiz finalizers before
+  count preparation. A separate marked/versioned inspection command reads
+  current generation and ready/count state without advancing work or draining
+  pending mutations. All seven helper contracts passed in 6.5 seconds, including
+  three added cases and a shutdown-lifecycle regression that failed before the
+  fixture repair. Actual readback after shutdown preserved the same generation,
+  exact count of 19, ready card and unchanged state; the strict private-access
+  browser rerun passed 1/1 in 2.3 minutes. Authoritative cleanup found zero marked
+  posts, terms or users. Production behavior and strict browser budgets are
+  unchanged. This closes the matrix failure through a fixture-only repair and
+  targeted rerun, not a second complete matrix invocation. Evidence is under
+  `test-results/codebase-review/private-count-lifecycle/`, including
+  `baseline-before-fix-20261019.json`, `repaired-after-fix-20261019.json`,
+  `helper-final-20261019.log`, `browser-final-20261019.log` and
+  `browser-cleanup-readback-20261019.json`.
+- The first separate benchmark ran the normal three samples per scenario and
+  passed all ten absolute budgets, but failed two historical comparisons:
+  small-wordset readiness was 8,572 ms versus 4,285 ms previously, and medium
+  was 6,641 ms versus 4,358 ms. Two changed scenario contracts were correctly
+  classified as new baselines rather than compared with incompatible history.
+  The failing report is retained as
+  `test-results/codebase-review/continuation-performance-20261019.json` (with
+  matching Markdown/log files); no history record was written. Trace review
+  placed 2.14/5.48/4.52 seconds of the small samples and 2.82/2.60/1.90 seconds
+  of the medium samples in the legacy-URL 301 response. Canonical static-cache
+  hits and identical assets then reached readiness in roughly 4.04-4.14 seconds
+  across all nine size samples. Separate serial HTTP readbacks took 120-158 ms
+  for the legacy redirect and 81-129 ms for warm canonical pages. These timings
+  identify the delayed request boundary, not the cause of the multi-second
+  spikes. The instrumented repeat passed all absolute budgets and all eight
+  comparable historical scenarios in 3.6 minutes; the other two retained their
+  new-baseline classification. Redirect PHP took 115-213 ms and shutdown 5-11 ms,
+  with no outbound HTTP or overlapping cron work establishing a cause for the
+  earlier delays. The owned profiler/token were then removed and both original
+  MU files verified unchanged (`performance-profiler-cleanup.json`).
+- Independent redirect/cache review confirmed a separate ordering defect:
+  static-cache priority 1 admitted a cold HTML build before the validated
+  priority-2 canonical redirect. That request could consume quota/acquire a
+  lease without publishing HTML, or return 429 before a legitimate bookmark
+  redirect; an old legacy HTML file could also suppress the redirect. The
+  static entry point now bypasses reads/admission only for the existing
+  validated redirect target, preserving earlier locale/recovery/auth branches
+  and normal canonical-page caching. Four `ContentRoutesTest` cases cover this
+  boundary; two failed against the original gate. Combined route/static-cache/
+  canonical coverage passed 103 tests and 1,061 assertions; separate password
+  access coverage passed four tests and 55 assertions. This is a confirmed
+  correctness repair, not an attribution of the earlier multi-second delays.
+- The subsequent normal, uninstrumented benchmark again passed all ten absolute
+  budgets but failed historical comparisons for small-wordset readiness
+  (5,952 ms versus 4,285 ms) and settings readiness (7,439 ms versus 4,387 ms).
+  Preserve this result alongside the earlier failure:
+  `test-results/codebase-review/continuation-performance-final-20261019.json`
+  and `benchmark-final-trace-20261019.zip`. Passive repeats with SQL recording
+  and without SQL recording both passed the absolute budgets and comparable
+  historical checks; the latter retained a browser trace. Their reports are
+  `continuation-performance-passive-20261019.json` and
+  `continuation-performance-passive-nosql-20261019.json` in the same directory.
+  Passing instrumented repeats do not replace the uninstrumented failures.
+- Correlation matched all 54 benchmark document requests to passive PHP records.
+  One `/ll-perf-large/` redirect waited 605.748 ms before PHP began; an expired
+  cleanup cron request on the same worker (PID 49412) overlapped 604.563 ms of
+  that interval. The worker began the redirect 1.185 ms after cron completed,
+  then spent 88.762 ms in PHP. This confirms worker queueing for that sample;
+  it does not attribute all earlier multi-second spikes. Evidence is
+  `test-results/local-latency-20261019/passive-nosql-trace-correlation-20261019.json`.
+  The former expired-cleanup candidate query took 1.4-1.7 seconds, exceeding
+  the worker's one-second work deadline and causing zero-progress rescheduling.
+- Expired cleanup now removes only prefix scans literally covered by another
+  allowed prefix, selects bounded oldest-first candidates through the unique
+  option-name index per remaining prefix, SQL-UNION-deduplicates overlaps, and
+  applies the exact global numeric-expiry/option-ID order and cap of 200 before
+  joining value rows. Grace, namespace classification, lease protection and
+  conditional deletion remain unchanged. Its runtime budget is explicitly a
+  soft deadline between attempts: even a slow selection permits one guarded
+  attempt, so recurring slow scans cannot alone starve cleanup. This is not a
+  hard one-second wall-clock ceiling, and renewed candidates remain protected.
+  Exact 200-row candidate parity was verified. Final matched query measurements
+  were variable: unpruned 1,272/731 ms versus pruned 801/178 ms. The earlier
+  post-UNION, pre-pruning worker completed 21 pairs / 42 rows in 1,022 ms under
+  the original one-second budget; authoritative candidate readback fell from
+  200 to 179. Related regression suites passed 38 tests / 374 assertions in
+  `test-results/codebase-review/expired-transient-query-pruned-final-20261019.log`,
+  including four added cases for selection semantics and slow-selection progress.
+  Query comparison and worker evidence are retained under
+  `test-results/local-latency-20261019/`. Runtime parity used Local's existing
+  MySQL engine; MySQL 5.7/MariaDB compatibility was source-reviewed, not tested
+  against those engines. The passive profiler and its configuration were removed
+  at 14:53:04 UTC with both original MU files unchanged; separate readback also
+  confirmed the temporary multisite installation was absent
+  (`passive-profiler-cleanup.json` and
+  `test-results/codebase-review/completed-cleanup-readback-20261019.json`). The
+  final normal benchmark after this optimization passed all ten absolute budgets
+  and all eight comparable historical checks in 3.0 minutes, without instrumentation,
+  history writes, or threshold changes. Each scenario retained three samples;
+  the two changed scenario contracts remained separate new baselines. Median
+  readiness was 4,220/4,207/4,228 ms for small/medium/large wordset pages and
+  4,039 ms for settings. Evidence is
+  `test-results/codebase-review/continuation-performance-after-cleanup-fix-20261019.json`
+  with matching Markdown/log files. The earlier failures remain part of the
+  evidence; this passing run does not prove every historical multi-second spike
+  shared the measured cleanup-queue cause, or explain the original missing worker.
 
 ## October 9 maintenance follow-up (6.7.46)
 
@@ -1570,39 +1833,18 @@ the normal regression suite.
   manual/staged checks because Chromium automation can reliably fake device
   errors but not every browser prompt/state combination users see in Chrome and
   OS-level privacy settings.
-- Wordset editor IPA keyboard metadata needs a larger cached-data design if
-  editors expect off-page IPA symbols and letter aids while browsing a paged
-  large wordset. The current modal path keeps `word_grid` rendering bounded by
-  visible `specific_word_ids`, so its IPA symbol inventory can omit symbols
-  that only appear on other pages. Do not fix this by restoring a synchronous
-  full-wordset `word_audio` scan in the editor modal. Prefer a materialized
-  wordset-level IPA inventory/letter-map cache, maintained by bounded
-  recording-save hooks or an explicit admin rebuild job, or lazy-load keyboard
-  metadata asynchronously when the editor opens. Existing wordset term meta
-  such as `ll_wordset_ipa_special_chars` and `ll_wordset_ipa_letter_map` can
-  be part of the read path, but only after invalidation/rebuild behavior is
-  clear enough for large wordsets.
+- The inherited off-page IPA inventory issue is implemented in the October 19
+  focused follow-up above. Continue to keep modal reads cache-only and rebuilds
+  bounded; do not restore synchronous full-wordset recording scans.
 
 ## Deferred Larger Projects
 
-1. Plan scalable wordset and vocab-lesson routing as its own migration project.
-   - Current root-level pretty routes are registered per enabled wordset in
-     `includes/pages/wordset-pages.php` and
-     `includes/pages/vocab-lesson-pages.php`.
-   - This is acceptable at the current scale, but it should be replaced or
-     supplemented before a large live site has many dozens of wordsets.
-   - Treat this as a deliberate compatibility migration, not an opportunistic
-     cleanup. Existing saved URLs and bookmarks must keep working or redirect
-     cleanly.
-   - The embed route is a hard compatibility constraint:
-     `/embed/<category>?wordset=<slug>&mode=practice|learning|listening|gender|self-check`
-     must keep working for Word Boat embedded quizzes.
-   - Add regression tests for root wordset URLs, vocab lesson URLs, canonical
-     query URLs, and embedded Biblical Hebrew quiz URLs before changing the
-     route shape.
-   - A likely target shape is a small fixed set of prefixed routes such as
-     `/learn/<wordset>/...`, with old root pretty URLs preserved through narrow
-     redirects.
+1. The routing migration described here was implemented in the October 19
+   focused follow-up. `includes/lib/content-routes.php` now owns the fixed
+   `/wordsets/` family and bounded legacy compatibility; keep the embed route,
+   real-resource precedence and existing explicit conflict filter covered
+   when extending it. This historical follow-up no longer describes current
+   per-wordset rewrite registration.
 
 2. Continue the tier-2 public UI translation rollout deliberately.
    - Run a QA pass over `languages/tier2-public-ui-strings.json` to reduce the

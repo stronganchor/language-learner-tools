@@ -289,6 +289,106 @@ final class ExpiredTransientMaintenanceTest extends LL_Tools_TestCase
         $this->assertFalse(get_option(LL_TOOLS_EXPIRED_TRANSIENT_MAINTENANCE_LOCK_OPTION, false));
     }
 
+    public function test_candidate_selection_keeps_global_numeric_order_and_deduplicates_overlapping_prefixes(): void
+    {
+        $suffix = $this->uniqueSuffix('selection');
+        $broad = 'll_dict_' . $suffix . '_';
+        $narrow = $broad . 'nested_';
+        $other = 'll_tools_aspect_stats_' . $suffix . '_';
+        $first = $other . 'first';
+        $second = $broad . 'second';
+        $third = $narrow . 'third';
+        $fourth = $broad . 'fourth';
+        $this->addOption('_transient_timeout_' . $first, '0005');
+        $this->addTransientRows($second, 'é🙂', 5);
+        $this->addTransientRows($third, 'nested-value', 6);
+        $this->addTransientRows($fourth, 'later-value', 7);
+        $this->addTransientRows($broad . 'future', 'future-value', 11);
+        foreach (['4x', '-1', '1e2', '1.0', ''] as $index => $invalid) {
+            $this->addOption('_transient_timeout_' . $broad . 'invalid_' . $index, $invalid);
+        }
+        $this->addTransientRows('ll_wsp_' . $suffix . '_excluded', 'excluded-value', 0);
+        $this->addValueRow($broad . 'value_only', 'value-only');
+
+        $selected = ll_tools_expired_transient_maintenance_select_candidates(10, 3, [$narrow, $other, $broad, $narrow]);
+
+        $this->assertSame([$first, $second, $third], array_column($selected, 'transient_key'));
+        $this->assertSame(['0005', '5', '6'], array_column($selected, 'timeout_value'));
+        $this->assertSame([4, 1, 1], array_column($selected, 'timeout_bytes'));
+        $this->assertSame([0, strlen('é🙂'), strlen('nested-value')], array_column($selected, 'value_bytes'));
+        $this->assertSame(0, $selected[0]['value_option_id']);
+        $this->assertSame(['aspect-stats-cache', 'dictionary-cache', 'dictionary-cache'], array_column($selected, 'namespace'));
+        $this->assertSame(
+            [$first, $second, $third, $fourth],
+            array_column(ll_tools_expired_transient_maintenance_select_candidates(10, 4, [$broad, $other]), 'transient_key')
+        );
+    }
+
+    public function test_candidate_selection_escapes_literal_prefix_wildcards_and_preserves_database_case_matching(): void
+    {
+        $suffix = $this->uniqueSuffix('literal');
+        $prefix = 'll_dict_' . $suffix . '_%_\\literal_';
+        $key = $prefix . 'owned';
+        $this->addTransientRows($key, 'literal-prefix', 5);
+        $this->addTransientRows('ll_dict_' . $suffix . '_anything_Xliteral_owned', 'lookalike', 1);
+        $this->addTransientRows('ll_dict_' . $suffix . '_%_literal_owned', 'missing-backslash', 2);
+
+        $selected = ll_tools_expired_transient_maintenance_select_candidates(10, 200, [$prefix]);
+        $this->assertSame([$key], array_column($selected, 'transient_key'));
+        $caseSelected = ll_tools_expired_transient_maintenance_select_candidates(10, 200, ['LL_DICT_' . substr($prefix, strlen('ll_dict_'))]);
+        $this->assertSame($selected, $caseSelected);
+    }
+
+    /** @return array<string,array{bool}> */
+    public static function slowCandidateOutcomes(): array
+    {
+        return ['expired candidate' => [false], 'renewed candidate' => [true]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('slowCandidateOutcomes')]
+    public function test_slow_candidate_selection_still_attempts_one_delete_before_the_soft_deadline_stops_work(bool $renewFirst): void
+    {
+        global $wpdb;
+
+        $suffix = $this->uniqueSuffix('slow_selection');
+        $first = 'll_dict_' . $suffix . '_first';
+        $second = 'll_dict_' . $suffix . '_second';
+        $this->addTransientRows($first, 'first-value', 1);
+        $this->addTransientRows($second, 'second-value', 2);
+        $this->addFilter('ll_tools_expired_transient_maintenance_batch_limit', static fn (): int => 2);
+        $this->addFilter('ll_tools_expired_transient_maintenance_runtime_seconds', static fn (): float => 0.05);
+        $selections = 0;
+        $renewed = false;
+        $this->addFilter('query', static function (string $query) use (&$selections, &$renewed, $renewFirst, $first, $wpdb): string {
+            if (strpos($query, 'SELECT timeout_row.option_id AS timeout_option_id') !== false) {
+                $selections++;
+                usleep(60000);
+            }
+            if ($renewFirst && !$renewed && strpos($query, 'DELETE timeout_row, value_row') !== false) {
+                $renewed = true;
+                $wpdb->update($wpdb->options, ['option_value' => (string) (time() + HOUR_IN_SECONDS)], ['option_name' => '_transient_timeout_' . $first]);
+                wp_cache_delete('_transient_timeout_' . $first, 'options');
+            }
+            return $query;
+        });
+        wp_clear_scheduled_hook(LL_TOOLS_EXPIRED_TRANSIENT_MAINTENANCE_CONTINUATION_HOOK);
+        try {
+            $telemetry = ll_tools_run_expired_transient_maintenance();
+
+            $this->assertSame(1, $selections);
+            $this->assertSame(2, $telemetry['selected_count']);
+            $this->assertSame(1, $telemetry['processed_count']);
+            $this->assertSame($renewFirst ? 0 : 1, $telemetry['deleted_transient_count']);
+            $this->assertSame($renewFirst ? 1 : 0, $telemetry['renewed_race_count']);
+            $this->assertSame(1, $telemetry['wall_time_stop_count']);
+            $this->assertSame(1, $telemetry['continuation_scheduled_count']);
+            $this->assertSame($renewFirst ? 'first-value' : false, get_option('_transient_' . $first, false));
+            $this->assertSame('second-value', get_option('_transient_' . $second));
+        } finally {
+            wp_clear_scheduled_hook(LL_TOOLS_EXPIRED_TRANSIENT_MAINTENANCE_CONTINUATION_HOOK);
+        }
+    }
+
     public function test_external_object_cache_cleans_direct_guard_rows_but_bypasses_general_cache_rows(): void
     {
         $key = 'll_vl_grid_' . $this->uniqueSuffix('external_cache');

@@ -59,7 +59,32 @@ test('private wordset route and lazy cards admit only the assigned manager', asy
     }
 
     expect(fixture.categoryCount).toBeGreaterThan(18);
+    // The seed process has exited, including its shutdown hooks. Read the
+    // prepared generation without rebuilding it before exercising browser UI.
+    const preparedCounts = runFixture(
+      'inspect-hub-counts', String(fixture.manager.id), String(fixture.wordsetId), fixture.fixtureVersion
+    );
+    expect(preparedCounts.managerId).toBe(fixture.manager.id);
+    expect(preparedCounts.wordsetId).toBe(fixture.wordsetId);
+    expect(preparedCounts.generation).toBe(fixture.hubCounts.generation);
+    expect(preparedCounts.complete).toBe(true);
+    expect(preparedCounts.lessonCount).toBe(fixture.categoryCount);
+    expect(preparedCounts.ready).toBe(true);
     await loginAs(page, fixture.manager);
+
+    for (const [legacyPath, canonicalPath] of [
+      [fixture.legacyPagePath, fixture.pagePath],
+      [fixture.legacyLessonPath, fixture.lessonPath]
+    ]) {
+      const bookmarked = new URL(legacyPath, page.url());
+      bookmarked.searchParams.set('lang', 'de');
+      const response = await page.request.get(bookmarked.href, { maxRedirects: 0 });
+      expect(response.status()).toBe(301);
+      const target = new URL(response.headers().location, page.url());
+      expect(target.origin).toBe(bookmarked.origin);
+      expect(target.pathname).toBe(new URL(canonicalPath, page.url()).pathname);
+      expect(target.searchParams.get('lang')).toBe('de');
+    }
 
     const managerHubResponse = await page.goto(fixture.hubPagePath, { waitUntil: 'domcontentloaded' });
     expect(managerHubResponse && managerHubResponse.status()).toBe(200);
@@ -119,6 +144,11 @@ test('private wordset route and lazy cards admit only the assigned manager', asy
     await expect(page.locator('.ll-wordset-page--missing')).toHaveCount(0);
 
     await loginAs(page, fixture.outsider);
+    for (const legacyPath of [fixture.legacyPagePath, fixture.legacyLessonPath]) {
+      const response = await page.request.get(legacyPath, { maxRedirects: 0 });
+      expect(response.status()).toBe(404);
+      expect(response.headers().location).toBeUndefined();
+    }
     const outsiderHubResponse = await page.goto(fixture.hubPagePath, { waitUntil: 'domcontentloaded' });
     expect(outsiderHubResponse && outsiderHubResponse.status()).toBe(200);
     const outsiderHubTarget = page.locator(
@@ -148,6 +178,11 @@ test('private wordset route and lazy cards admit only the assigned manager', asy
     page.off('request', outsiderRequestListener);
 
     await page.context().clearCookies();
+    for (const legacyPath of [fixture.legacyPagePath, fixture.legacyLessonPath]) {
+      const response = await page.request.get(legacyPath, { maxRedirects: 0 });
+      expect(response.status()).toBe(404);
+      expect(response.headers().location).toBeUndefined();
+    }
     const anonymousHubResponse = await page.goto(fixture.hubPagePath, { waitUntil: 'domcontentloaded' });
     expect(anonymousHubResponse && anonymousHubResponse.status()).toBe(200);
     const anonymousHubTarget = page.locator(

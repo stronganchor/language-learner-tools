@@ -806,14 +806,11 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     private function setValidWordsetRewriteRules(string $slug): void
     {
         update_option('permalink_structure', '/%postname%/');
-        update_option('rewrite_rules', [
-            '^' . preg_quote($slug, '/') . '/?$' => 'index.php?ll_wordset_page=' . $slug,
-            '^' . preg_quote($slug, '/') . '/progress/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=progress',
-            '^' . preg_quote($slug, '/') . '/hidden-categories/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=hidden-categories',
-            '^' . preg_quote($slug, '/') . '/settings/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=settings',
-            '^' . preg_quote($slug, '/') . '/games/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=games',
-            '^' . preg_quote($slug, '/') . '/classes/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=classes',
-        ]);
+        update_option('ll_vocab_lesson_wordsets', array_values(array_unique(array_merge(
+            ll_tools_normalize_vocab_lesson_wordset_ids(get_option('ll_vocab_lesson_wordsets', [])),
+            [(int) get_term_by('slug', $slug, 'wordset')->term_id]
+        ))));
+        update_option('rewrite_rules', ll_tools_content_route_rules());
     }
 
     private function getQueryArgFromUrl(string $url, string $key): string

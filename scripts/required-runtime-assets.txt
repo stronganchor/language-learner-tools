@@ -3,9 +3,17 @@
 # release safety tripwire, not a complete file manifest.
 language-learner-tools.php
 includes/lib/database-transactions.php
+includes/user-progress-schema.php
+includes/user-study-recommendations.php
 includes/lib/wordset-grammar.php
 includes/lib/mutation-job-state.php
 includes/lib/export-job-files.php
+includes/lib/complete-source-reads.php
+includes/lib/admin-quiz-counts.php
+includes/lib/webp-optimizer-summary.php
+includes/lib/content-routes.php
+includes/lib/ipa-keyboard-analysis.php
+includes/lib/ipa-keyboard-inventory.php
 css/language-learner-tools.css
 css/login-window.css
 css/frontend-utility-menu.css

@@ -30564,3 +30564,15 @@ msgstr "Silinen hesapların temizliği arka planda devam ediyor. Bu kontrol en f
 #: includes/admin/privacy-cleanup-health.php:90
 msgid "LL Tools account cleanup"
 msgstr "LL Tools hesap temizliği"
+
+#: includes/admin/audio-processor-admin.php:2886
+msgid "Preparing the count of words outside quizzable categories."
+msgstr "Quiz’e uygun kategorilerin dışındaki kelimelerin sayısı hazırlanıyor."
+
+#: includes/lib/ipa-keyboard-inventory.php:137
+msgid "The keyboard inventory could not be refreshed. Please retry."
+msgstr "Klavye karakter listesi yenilenemedi. Lütfen yeniden dene."
+
+#: includes/admin/audio-processor-admin.php:2854
+msgid "Preparing the count of images needing WebP optimization."
+msgstr "WebP optimizasyonu gereken görsellerin sayısı hazırlanıyor."

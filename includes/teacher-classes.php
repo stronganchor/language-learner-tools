@@ -682,6 +682,31 @@ if (!function_exists('ll_tools_teacher_class_establish_deletion_barrier')) {
     }
 }
 
+if (!function_exists('ll_tools_teacher_class_read_membership_ids')) {
+    /** Read a fresh membership side; a failed query is never an empty roster. */
+    function ll_tools_teacher_class_read_membership_ids(string $meta_type, int $object_id): ?array {
+        global $wpdb;
+
+        if ($object_id <= 0 || !in_array($meta_type, ['post', 'user'], true)) {
+            return null;
+        }
+
+        // WordPress can cache an empty metadata snapshot after a failed SELECT.
+        // Reads under the membership locks must not reuse that snapshot.
+        wp_cache_delete($object_id, $meta_type . '_meta');
+        $wpdb->last_error = '';
+        $raw = $meta_type === 'post'
+            ? get_post_meta($object_id, LL_TOOLS_TEACHER_CLASS_STUDENT_IDS_META, true)
+            : get_user_meta($object_id, LL_TOOLS_STUDENT_CLASS_IDS_META, true);
+        if ((string) $wpdb->last_error !== '') {
+            wp_cache_delete($object_id, $meta_type . '_meta');
+            return null;
+        }
+
+        return ll_tools_teacher_class_normalize_ids($raw);
+    }
+}
+
 if (!function_exists('ll_tools_teacher_class_mutate_student_membership')) {
     /**
      * Atomically update both sides of one learner/class membership.
@@ -717,12 +742,14 @@ if (!function_exists('ll_tools_teacher_class_mutate_student_membership')) {
                 return false;
             }
 
-            $student_ids = ll_tools_teacher_class_normalize_ids(
-                get_post_meta($class_id, LL_TOOLS_TEACHER_CLASS_STUDENT_IDS_META, true)
-            );
-            $class_ids = ll_tools_teacher_class_normalize_ids(
-                get_user_meta($user_id, LL_TOOLS_STUDENT_CLASS_IDS_META, true)
-            );
+            $student_ids = ll_tools_teacher_class_read_membership_ids('post', $class_id);
+            if ($student_ids === null) {
+                return false;
+            }
+            $class_ids = ll_tools_teacher_class_read_membership_ids('user', $user_id);
+            if ($class_ids === null) {
+                return false;
+            }
             if ($add) {
                 $target_student_ids = ll_tools_teacher_class_normalize_ids(array_merge($student_ids, [$user_id]));
                 $target_class_ids = ll_tools_teacher_class_normalize_ids(array_merge($class_ids, [$class_id]));
@@ -759,12 +786,11 @@ if (!function_exists('ll_tools_teacher_class_mutate_student_membership')) {
                 wp_cache_delete($user_id, 'user_meta');
                 clean_user_cache($user_id);
             }
-            $stored_student_ids = ll_tools_teacher_class_normalize_ids(
-                get_post_meta($class_id, LL_TOOLS_TEACHER_CLASS_STUDENT_IDS_META, true)
-            );
-            $stored_class_ids = ll_tools_teacher_class_normalize_ids(
-                get_user_meta($user_id, LL_TOOLS_STUDENT_CLASS_IDS_META, true)
-            );
+            $stored_student_ids = ll_tools_teacher_class_read_membership_ids('post', $class_id);
+            if ($stored_student_ids === null) {
+                return false;
+            }
+            $stored_class_ids = ll_tools_teacher_class_read_membership_ids('user', $user_id);
             if ($stored_student_ids !== $target_student_ids || $stored_class_ids !== $target_class_ids) {
                 return false;
             }

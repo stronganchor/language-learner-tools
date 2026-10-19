@@ -1,6 +1,8 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+require_once dirname(__DIR__) . '/lib/webp-optimizer-summary.php';
+
 if (!defined('LL_TOOLS_WEBP_OPTIMIZER_PAGE_SLUG')) {
     define('LL_TOOLS_WEBP_OPTIMIZER_PAGE_SLUG', 'll-image-webp-optimizer');
 }
@@ -378,9 +380,11 @@ function ll_tools_webp_optimizer_prepare_conversion_source(int $attachment_id) {
     ];
 }
 
-function ll_tools_webp_optimizer_get_categories_for_post(int $post_id): array {
+function ll_tools_webp_optimizer_get_categories_for_post(int $post_id, ?bool &$complete = null): array {
+    $complete = true;
     $terms = get_the_terms($post_id, 'word-category');
     if (empty($terms) || is_wp_error($terms)) {
+        $complete = !is_wp_error($terms);
         return [
             'ids' => [],
             'labels' => [],
@@ -391,7 +395,9 @@ function ll_tools_webp_optimizer_get_categories_for_post(int $post_id): array {
     $ids = [];
     $labels = [];
     foreach ($terms as $term) {
-        if (!($term instanceof WP_Term) || !ll_tools_webp_optimizer_can_view_category($term)) {
+        $term_complete = true;
+        if (!($term instanceof WP_Term) || !ll_tools_webp_optimizer_can_view_category($term, $term_complete)) {
+            $complete = $complete && $term_complete;
             continue;
         }
         $ids[] = (int) $term->term_id;
@@ -410,18 +416,19 @@ function ll_tools_webp_optimizer_get_categories_for_post(int $post_id): array {
     ];
 }
 
-function ll_tools_webp_optimizer_can_view_category(WP_Term $term): bool {
+function ll_tools_webp_optimizer_can_view_category(WP_Term $term, ?bool &$complete = null): bool {
     $complete = true;
     if (!ll_tools_user_can_view_category($term, get_current_user_id(), $complete) || !$complete) {
         return false;
     }
     $owner_id = ll_tools_get_category_wordset_owner_id((int) $term->term_id, $complete);
-    return $complete && ($owner_id <= 0 || ll_tools_user_can_view_wordset($owner_id, get_current_user_id()));
+    return $complete && ($owner_id <= 0 || ll_tools_user_can_view_wordset($owner_id, get_current_user_id(), $complete));
 }
 
 /** Check scope before resolving titles, categories, files, or attachment URLs. */
-function ll_tools_webp_optimizer_can_read_word_image(WP_Post $post): bool {
+function ll_tools_webp_optimizer_can_read_word_image(WP_Post $post, ?bool &$complete = null): bool {
     global $wpdb;
+    $complete = true;
     if ($post->post_type !== 'word_images' || !current_user_can('view_ll_tools')
         || !current_user_can('read_post', $post->ID)) {
         return false;
@@ -435,25 +442,28 @@ function ll_tools_webp_optimizer_can_read_word_image(WP_Post $post): bool {
     $wpdb->last_error = '';
     $owner_id = ll_tools_get_word_image_wordset_owner_id((int) $post->ID);
     if ($wpdb->last_error !== '') {
+        $complete = false;
         return false;
     }
-    if ($owner_id > 0 && !ll_tools_user_can_view_wordset($owner_id, $user_id)) {
+    if ($owner_id > 0 && !ll_tools_user_can_view_wordset($owner_id, $user_id, $complete)) {
         return false;
     }
     foreach (['wordset', 'word-category'] as $taxonomy) {
         $wpdb->last_error = '';
         $terms = wp_get_post_terms($post->ID, $taxonomy, ['suppress_filter' => true]);
         if (is_wp_error($terms) || $wpdb->last_error !== '') {
+            $complete = false;
             return false;
         }
         $visible = empty($terms);
         foreach ($terms as $term) {
             if ($term instanceof WP_Term && ($taxonomy === 'wordset'
-                ? ll_tools_user_can_view_wordset($term, $user_id)
-                : ll_tools_webp_optimizer_can_view_category($term))) {
+                ? ll_tools_user_can_view_wordset($term, $user_id, $complete)
+                : ll_tools_webp_optimizer_can_view_category($term, $complete))) {
                 $visible = true;
                 break;
             }
+            if (!$complete) { return false; }
         }
         if (!$visible) {
             return false;
@@ -492,17 +502,24 @@ function ll_tools_webp_optimizer_get_attachment_dimensions(int $attachment_id): 
     ];
 }
 
-function ll_tools_webp_optimizer_build_item(int $word_image_id): array {
+function ll_tools_webp_optimizer_build_item(int $word_image_id, ?bool &$complete = null): array {
+    global $wpdb;
+    $complete = true;
+    $wpdb->last_error = '';
     $post = get_post($word_image_id);
-    if (!($post instanceof WP_Post) || !ll_tools_webp_optimizer_can_read_word_image($post)) {
+    if ($wpdb->last_error !== '') { $complete = false; return []; }
+    if (!($post instanceof WP_Post) || !ll_tools_webp_optimizer_can_read_word_image($post, $complete)) {
         return [];
     }
 
     $attachment_id = (int) get_post_thumbnail_id($word_image_id);
+    if ($wpdb->last_error !== '') { $complete = false; return []; }
     if ($attachment_id > 0 && !current_user_can('read_post', $attachment_id)) {
         return [];
     }
-    $categories = ll_tools_webp_optimizer_get_categories_for_post($word_image_id);
+    $categories = ll_tools_webp_optimizer_get_categories_for_post($word_image_id, $complete);
+    if ($wpdb->last_error !== '') { $complete = false; }
+    if (!$complete) { return []; }
     $threshold_bytes = ll_tools_webp_optimizer_threshold_bytes();
     $animated_webp_threshold_bytes = ll_tools_webp_optimizer_animated_webp_threshold_bytes();
     $encoding_supported = ll_tools_webp_optimizer_can_encode_webp();
@@ -750,67 +767,6 @@ function ll_tools_webp_optimizer_item_matches_filters(array $item, array $args):
 
     return true;
 }
-
-function ll_tools_webp_optimizer_get_queue_index_cache_version(): int {
-    if (isset($GLOBALS['ll_tools_webp_optimizer_queue_index_cache_version'])) {
-        return max(1, (int) $GLOBALS['ll_tools_webp_optimizer_queue_index_cache_version']);
-    }
-
-    $version = (int) get_option((string) LL_TOOLS_WEBP_OPTIMIZER_QUEUE_INDEX_CACHE_VERSION_OPTION, 1);
-    $version = max(1, $version);
-    $GLOBALS['ll_tools_webp_optimizer_queue_index_cache_version'] = $version;
-
-    return $version;
-}
-
-function ll_tools_webp_optimizer_bump_queue_index_cache_version(): void {
-    $current = ll_tools_webp_optimizer_get_queue_index_cache_version();
-    $next = max($current + 1, time());
-    update_option((string) LL_TOOLS_WEBP_OPTIMIZER_QUEUE_INDEX_CACHE_VERSION_OPTION, $next, false);
-    $GLOBALS['ll_tools_webp_optimizer_queue_index_cache_version'] = $next;
-}
-
-function ll_tools_webp_optimizer_maybe_bump_queue_index_for_post(int $post_id): void {
-    $post_type = get_post_type($post_id);
-    if ($post_type === 'word_images' || $post_type === 'attachment') {
-        ll_tools_webp_optimizer_bump_queue_index_cache_version();
-    }
-}
-add_action('save_post_word_images', 'll_tools_webp_optimizer_maybe_bump_queue_index_for_post', 30, 1);
-add_action('save_post_attachment', 'll_tools_webp_optimizer_maybe_bump_queue_index_for_post', 30, 1);
-add_action('before_delete_post', 'll_tools_webp_optimizer_maybe_bump_queue_index_for_post', 30, 1);
-add_action('delete_post', 'll_tools_webp_optimizer_maybe_bump_queue_index_for_post', 30, 1);
-
-function ll_tools_webp_optimizer_maybe_bump_queue_index_for_terms($object_id, $terms, $tt_ids, $taxonomy): void {
-    if (!in_array((string) $taxonomy, ['word-category', 'wordset'], true)) {
-        return;
-    }
-
-    if (get_post_type((int) $object_id) !== 'word_images') {
-        return;
-    }
-
-    ll_tools_webp_optimizer_bump_queue_index_cache_version();
-}
-add_action('set_object_terms', 'll_tools_webp_optimizer_maybe_bump_queue_index_for_terms', 30, 4);
-
-function ll_tools_webp_optimizer_maybe_bump_queue_index_for_meta($meta_id, $object_id, $meta_key): void {
-    $watched_meta_keys = [
-        '_thumbnail_id',
-        '_wp_attached_file',
-        '_wp_attachment_metadata',
-        '_ll_tools_external_source_url',
-        LL_TOOLS_WORD_IMAGE_WORDSET_OWNER_META_KEY,
-    ];
-    if (!in_array((string) $meta_key, $watched_meta_keys, true)) {
-        return;
-    }
-
-    ll_tools_webp_optimizer_maybe_bump_queue_index_for_post((int) $object_id);
-}
-add_action('added_post_meta', 'll_tools_webp_optimizer_maybe_bump_queue_index_for_meta', 30, 3);
-add_action('updated_post_meta', 'll_tools_webp_optimizer_maybe_bump_queue_index_for_meta', 30, 3);
-add_action('deleted_post_meta', 'll_tools_webp_optimizer_maybe_bump_queue_index_for_meta', 30, 3);
 
 function ll_tools_webp_optimizer_queue_summary_template(): array {
     return [

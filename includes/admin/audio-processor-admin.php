@@ -2840,24 +2840,19 @@ function ll_tools_get_admin_maintenance_tasks(): array {
         }
     }
 
-    if (function_exists('ll_tools_webp_optimizer_get_queue') && function_exists('ll_tools_get_webp_optimizer_admin_url')) {
-        $webp_queue = [];
-        try {
-            $webp_queue = ll_tools_webp_optimizer_get_queue([
-                'ids_only' => true,
-                'include_non_flagged' => false,
-            ]);
-        } catch (Throwable $e) {
-            $webp_queue = [];
-        }
-        $webp_queued_count = (int) (($webp_queue['summary']['queued_count'] ?? 0));
-        if ($webp_queued_count > 0) {
+    if (function_exists('ll_tools_get_webp_optimizer_summary_snapshot') && function_exists('ll_tools_get_webp_optimizer_admin_url')) {
+        $webp_snapshot = ll_tools_get_webp_optimizer_summary_snapshot();
+        $webp_pending = ($webp_snapshot['status'] ?? '') === 'pending';
+        $webp_queued_count = (int) ($webp_snapshot['count'] ?? 0);
+        if ($webp_pending || $webp_queued_count > 0) {
             $tasks[] = [
                 'key' => 'image_webp_optimization',
                 'url' => ll_tools_get_webp_optimizer_admin_url(),
                 'screen_id' => 'tools_page_' . ll_tools_get_webp_optimizer_page_slug(),
                 'title' => __('WebP Image Optimizer', 'll-tools-text-domain'),
-                'message' => sprintf(
+                'message' => $webp_pending
+                    ? __('Preparing the count of images needing WebP optimization.', 'll-tools-text-domain')
+                    : sprintf(
                     /* translators: %d: number of word images */
                     _n(
                         '%d image needs WebP optimization',
@@ -2872,12 +2867,13 @@ function ll_tools_get_admin_maintenance_tasks(): array {
     }
 
     if (
-        function_exists('ll_tools_get_words_without_quizzable_categories_count')
+        function_exists('ll_tools_get_admin_quiz_count_snapshot')
         && function_exists('ll_tools_get_words_without_quizzable_categories_admin_url')
         && function_exists('ll_tools_get_words_no_quizzable_category_filter_value')
     ) {
-        $missing_quizzable_category_count = ll_tools_get_words_without_quizzable_categories_count();
-        if ($missing_quizzable_category_count > 0) {
+        $quiz_count = ll_tools_get_admin_quiz_count_snapshot();
+        $missing_quizzable_category_count = $quiz_count['count'];
+        if ($quiz_count['status'] === 'pending' || $missing_quizzable_category_count > 0) {
             $tasks[] = [
                 'key' => 'words_without_quizzable_category',
                 'url' => ll_tools_get_words_without_quizzable_categories_admin_url(),
@@ -2886,7 +2882,9 @@ function ll_tools_get_admin_maintenance_tasks(): array {
                     'll_quiz_category_status' => ll_tools_get_words_no_quizzable_category_filter_value(),
                 ],
                 'title' => __('Words', 'll-tools-text-domain'),
-                'message' => sprintf(
+                'message' => $quiz_count['status'] === 'pending'
+                    ? __('Preparing the count of words outside quizzable categories.', 'll-tools-text-domain')
+                    : sprintf(
                     /* translators: %d: number of words */
                     _n(
                         '%d word is not in any quizzable category',

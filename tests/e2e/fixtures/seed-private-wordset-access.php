@@ -5,6 +5,7 @@
  * Usage:
  *   wp eval-file seed-private-wordset-access.php seed
  *   wp eval-file seed-private-wordset-access.php cleanup
+ *   wp eval-file seed-private-wordset-access.php inspect-hub-counts MANAGER_ID WORDSET_ID VERSION
  */
 
 if (!defined('ABSPATH')) {
@@ -134,6 +135,11 @@ function ll_tools_private_wordset_e2e_prepare_hub_counts(int $manager_id, int $w
         ll_tools_private_wordset_e2e_fail('Refusing to prepare counts for a non-fixture manager or wordset.');
     }
 
+    // Seed writes leave coalesced invalidations queued for shutdown. Close that
+    // mutation generation before preparing counts that a later request reads.
+    ll_tools_finalize_wordset_page_lesson_cache_invalidation();
+    ll_tools_finalize_quiz_content_cache_invalidation();
+
     $previous_user_id = get_current_user_id();
     $started_at = microtime(true);
     $batches = 0;
@@ -151,24 +157,13 @@ function ll_tools_private_wordset_e2e_prepare_hub_counts(int $manager_id, int $w
                 continue;
             }
 
-            // Read the completed exact scope without advancing another batch.
-            $complete = false;
-            $retry_after_ms = 0;
-            $items = ll_tools_get_wordset_button_items(true, true, $complete, $retry_after_ms, false);
-            $fixture_count = null;
-            foreach ($items as $item) {
-                if ((int) ($item['term']->term_id ?? 0) === $wordset_id) {
-                    $fixture_count = (int) ($item['lesson_count'] ?? -1);
-                    break;
-                }
-            }
-            $ready = preg_match(
-                '~<a\b(?=[^>]*\bdata-ll-wordset-id="' . $wordset_id . '")'
-                . '(?=[^>]*\bdata-ll-wordset-card-state="ready")[^>]*>~',
-                (string) ($payload['html'] ?? '')
-            ) === 1;
-            if ($complete && $fixture_count === $expected_count && $ready) {
-                return ['batches' => $batches, 'lessonCount' => $fixture_count];
+            $snapshot = ll_tools_private_wordset_e2e_inspect_hub_counts($manager_id, $wordset_id);
+            if ($snapshot['complete'] && $snapshot['lessonCount'] === $expected_count && $snapshot['ready']) {
+                return [
+                    'batches' => $batches,
+                    'lessonCount' => $snapshot['lessonCount'],
+                    'generation' => $snapshot['generation'],
+                ];
             }
             $failure = 'Private-wordset fixture counts completed without the expected exact count and ready card.';
             break;
@@ -178,6 +173,63 @@ function ll_tools_private_wordset_e2e_prepare_hub_counts(int $manager_id, int $w
     }
     ll_tools_private_wordset_e2e_fail($failure);
     return [];
+}
+
+function ll_tools_private_wordset_e2e_hub_count_generation(): string {
+    $terms = ll_tools_get_wordset_button_visible_terms(true, $complete);
+    if (!$complete) {
+        ll_tools_private_wordset_e2e_fail('Unable to read the fixture manager count scope.');
+    }
+    return ll_tools_wordset_button_counts_generation_key(
+        ll_tools_wordset_button_normalize_wordset_ids(wp_list_pluck($terms, 'term_id')),
+        ll_tools_wordset_button_quiz_min_word_count()
+    );
+}
+
+/** Inspect only: never finalize seed writes or advance count work here. */
+function ll_tools_private_wordset_e2e_inspect_hub_counts(int $manager_id, int $wordset_id, string $version = ''): array {
+    if (!ll_tools_private_wordset_e2e_marker_matches($manager_id, 'user')
+        || !ll_tools_private_wordset_e2e_marker_matches($wordset_id, 'term')
+        || ($version !== '' && (
+            (string) get_user_meta($manager_id, LL_TOOLS_PRIVATE_WORDSET_E2E_VERSION_META_KEY, true) !== $version
+            || (string) get_term_meta($wordset_id, LL_TOOLS_PRIVATE_WORDSET_E2E_VERSION_META_KEY, true) !== $version
+        ))) {
+        ll_tools_private_wordset_e2e_fail('Refusing to inspect counts for a foreign fixture scope.');
+    }
+    $previous_user_id = get_current_user_id();
+    try {
+        wp_set_current_user($manager_id);
+        $generation = ll_tools_private_wordset_e2e_hub_count_generation();
+        $payload = ll_tools_wordset_buttons_shortcode_refresh_payload(
+            ['class' => 'll-e2e-private-wordset-hub', 'hide_empty' => '1'],
+            'll_wordset_buttons',
+            false
+        );
+        $items = ll_tools_get_wordset_button_items(true, true, $complete, $retry_after_ms, false);
+        $fixture_count = null;
+        foreach ($items as $item) {
+            if ((int) ($item['term']->term_id ?? 0) === $wordset_id) {
+                $fixture_count = (int) ($item['lesson_count'] ?? -1);
+                break;
+            }
+        }
+        $ready = preg_match(
+            '~<a\b(?=[^>]*\bdata-ll-wordset-id="' . $wordset_id . '")'
+            . '(?=[^>]*\bdata-ll-wordset-card-state="ready")[^>]*>~',
+            (string) ($payload['html'] ?? '')
+        ) === 1;
+        return [
+            'managerId' => $manager_id,
+            'wordsetId' => $wordset_id,
+            'generation' => $generation,
+            'complete' => $complete && !empty($payload['complete'])
+                && $generation === ll_tools_private_wordset_e2e_hub_count_generation(),
+            'lessonCount' => $fixture_count,
+            'ready' => $ready,
+        ];
+    } finally {
+        wp_set_current_user($previous_user_id);
+    }
 }
 
 /**
@@ -561,7 +613,10 @@ function ll_tools_private_wordset_e2e_seed(): array {
         'wordsetId' => $wordset_id,
         'wordsetName' => 'E2E Private Wordset',
         'wordsetSlug' => $wordset_slug,
-        'pagePath' => wp_make_link_relative(home_url('/' . $wordset_slug . '/')),
+        'pagePath' => wp_make_link_relative(ll_tools_get_wordset_page_view_url(get_term($wordset_id, 'wordset'))),
+        'legacyPagePath' => wp_make_link_relative(home_url('/' . $wordset_slug . '/')),
+        'lessonPath' => wp_make_link_relative(get_permalink($post_ids[0])),
+        'legacyLessonPath' => wp_make_link_relative(home_url('/' . $wordset_slug . '/ll-e2e-private-category-01/')),
         'hubPagePath' => wp_make_link_relative(home_url('/' . $hub_slug . '/')),
         'categoryCount' => $category_count,
         'hubCounts' => $hub_counts,
@@ -634,6 +689,16 @@ if ($command === 'cleanup') {
     $result = ll_tools_private_wordset_e2e_seed();
 } elseif ($command === 'inspect-lazy') {
     $result = ll_tools_private_wordset_e2e_inspect_lazy_payload((string) ($fixture_args[1] ?? ''));
+} elseif ($command === 'inspect-hub-counts') {
+    $version = (string) ($fixture_args[3] ?? '');
+    if ($version === '') {
+        ll_tools_private_wordset_e2e_fail('A fixture version is required for hub count inspection.');
+    }
+    $result = ll_tools_private_wordset_e2e_inspect_hub_counts(
+        (int) ($fixture_args[1] ?? 0),
+        (int) ($fixture_args[2] ?? 0),
+        $version
+    );
 } else {
     ll_tools_private_wordset_e2e_fail('Unknown private-wordset fixture command.');
 }

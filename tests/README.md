@@ -395,7 +395,11 @@ find tests/Integration -maxdepth 1 -name '*Test.php' | sort
   completion checkpoint recovery. `AiCrawlerSupportTest` covers uncached source
   failures, fresh epoch fences, cold-build budgets, exact-owner leases, and
   inexpensive cached/HEAD responses. `ExpiredTransientMaintenanceTest` includes
-  the crawler admission and build-lease namespaces.
+  the crawler admission and build-lease namespaces, exact oldest-first selection
+  across overlapping/literal-covered prefixes, expiry ties, raw timeout values,
+  escaped wildcard/case semantics and byte accounting. Delayed-selection cases
+  prove that the soft runtime deadline permits one conditional attempt before
+  stopping, while a concurrently renewed first candidate remains untouched.
 - `WordCopySplitTest::test_split_refreshes_cached_audio_in_every_source_wordset`
   warms a second source wordset before moving a recording and proves that its
   refreshed payload contains only the recordings that still belong there.
@@ -440,6 +444,13 @@ find tests/Integration -maxdepth 1 -name '*Test.php' | sort
 - `UserProgressRetentionTest` covers primary-key-bounded activity-retention batches, fixed high-water generations that cannot be starved by continuous inserts, advisory-lock overlap exclusion, cursor/continuation progress, preservation and later revisiting of fresh rows, ceiling/candidate read-error fail-closed behavior, deactivation cleanup, and the hard batch cap.
 - `WordsetProgressLoadingShellTest` verifies the deferred Progress page initially renders accessible 14-day graph and category/word table skeletons, including representative thumbnail/icon placeholders, without claiming that pending analytics is an empty result.
 - `UserProgressSchemaTest` and `UserProgressAtomicityTest` cover full progress-table column/index verification and repair, current installed/verified marker publication, marker-only runtime admission without repeated schema inspection, InnoDB preflight, and transactionally atomic ledger/derived writes. A failed full-width event-UUID index repair must leave the markers unpublished and block batch, server, and offline event mutations with retryable `progress_schema_unavailable` state while state-only offline sync remains available.
+  Schema implementation lives in `includes/user-progress-schema.php`;
+  `UserProgressRecommendationTest` exercises the queue/deferral/planning helpers
+  in `includes/user-study-recommendations.php` through their existing callable
+  APIs. Both modules load through `user-progress.php` at the original boundaries.
+- `TeacherClassesTest` also injects failed initial and verification metadata
+  reads into small-class membership mutations. Both sides must roll back,
+  unrelated memberships must survive, and retry must observe fresh metadata.
 - `UserProgressEventPayloadGuardTest` covers the exact encoded 64 KiB limit,
   depth and dynamic node ceilings, JSON escape expansion/non-finite values,
   post-enrichment rechecks, the strict per-event first-party key unions,
@@ -454,6 +465,13 @@ find tests/Integration -maxdepth 1 -name '*Test.php' | sort
 - `SecurityHardeningRegressionTest` covers the hosted-STT pre-read and bounded-read audio-size ceiling plus Audio Processor delete veto preservation, user-scoped idempotent receipts, durable non-autoloaded post-delete cleanup journals, delayed retry after short receipt expiry, retained cleanup-failure state, exact-owner lease takeover/release, and post-first/file-second deletion ordering. `AudioProcessorQueuePaginationTest` covers signed user/tab keyset cursors with the legacy direct deep-page fallback.
 - `InternalReviewNotesTest` covers bounded compare-and-set retries, same-key conflict detection, different-key preservation, idempotent retries, and failed-write readback for text-document review notes.
 - `VocabLessonCategorySettingsTest`, `WordsetTemplateBundleImportExportTest`, `AssignExistingCategoryCollisionImportTest`, and `ImportMetaKeyFilteringTest` cover exact-provenance category creation, concurrent duplicate-winner rejection, verified rollback/retained Undo evidence, forced template ownership with global isolation disabled, canonical imported settings, whole-chunk category rollback, deferred post-commit hooks, flat canonical Line-Up IDs, and checked regular term-meta deletion/add/readback with error propagation. `ImportHistoryUndoTest` covers fail-closed caller-owned attachment transactions; verified post, revision, relationship, comment, and taxonomy-count cleanup; idempotent counters; pre-thumbnail attachment evidence; transactional attachment file journals plus worker scheduling; retained unlink failures; and real top-level commit-to-worker recovery.
+- `AdminQuizCountSnapshotTest` drives the cron entry point through bounded category/raw-item and draft/prompt-reference phases; it compares the completed result with the explicit Words filter and guards pending notices, viewer/epoch freshness (including unpublished content), read/cache/checkpoint failures, reentry and scoped cron cleanup. A failed primary count epoch advances its own fallback; callback-reported source errors must evict touched caches before retry. Real registered-hook cases guard the 20-step cron driver, its two-second deadline checked between steps, failure stop and continuation while direct calls stay one step.
+- `WebpOptimizerSummaryTest` drives the global-notice background summary through bounded image pages, exact viewer visibility, checkpoint/read failures, deleted-viewer races and bounded cron delivery; `ImageWebpOptimizerAdminTest` retains the explicit optimizer queue behavior. Summary repair uses its separate one-hour TTL while the explicit queue retains two minutes.
+- `ImageAspectNormalizationEligibilityTest` checks the canonical ratio fast path, non-image gate, unconfigured detection and failed-meta cache recovery without whole-category statistics work, plus bounded post/meta hydration and incomplete-statistics retry. Its compact catalog snapshot contracts cover cross-request/user reuse for equal category scopes, live configuration gates, authoritative version synchronization and publication fencing, and incomplete-source retry. The catalog bypasses expired per-category transients while default callers still persist them.
+- `ContentRoutesTest` covers fixed canonical rules, bounded legacy compatibility, real-path precedence, query fallback and current privacy/publication. Validated redirects bypass static HTML lookup, cold-build quota and rebuild leases even under exhausted admission or existing legacy HTML; canonical/nonredirect and access guards retain their behavior. The private-wordset browser case exercises canonical navigation and authorized legacy redirects without relaxing outsider/guest assertions.
+- `IpaKeyboardInventoryTest` drives whole-wordset IPA snapshot preparation; detached modals and admin pages share the same complete inventory, preserve compatible data through retry, and keep manual symbols/maps/blocklists live.
+
+- `IpaKeyboardAdminAjaxTest` keeps the global review/validation aggregate equivalent with duplicate flags, multiple validation rows and private wordsets; candidate pruning must retain any matching state rather than select one serialized value.
 - Additional integration tests cover prompt cards, content lessons, teacher classes, wordset games availability and pool filtering, shared flashcard shell rendering, audio credit grid cache batching/stale-lock fallback, image copyright grid privacy/resource guards, import/export/archive boundary checks, media proxy behavior, user progress recommendations, wordset progress reset actions, and more.
 
 ## 6) Browser E2E tests (Playwright)
@@ -525,9 +543,11 @@ shard isolates a hung spec; if the unsharded command still stalls beyond 35
 minutes after shards pass, investigate suite-level state leakage or Local-site
 slowness.
 
-The current Windows Local stack uses one `php-cgi` worker and was empirically
-observed recycling it after roughly 500 dynamic requests. The larger current
-suite therefore uses eight release-validation shards. If a large shard catches
+An earlier Windows Local allocation had one `php-cgi` worker and was observed
+recycling it after roughly 500 dynamic requests. The October 19 runtime repair
+restored the configured two-worker allocation; verify current worker availability
+and request queues rather than assuming one worker. Eight release-validation
+shards remain useful for the larger suite. If a large shard catches
 one Nginx `502`, confirm simultaneous `WSARecv()` failures in the site's Nginx
 error log and a changed worker PID/start time, then rerun the exact failed spec
 or request-heavy file on the fresh worker. Keep 5xx assertions strict: do not
@@ -670,7 +690,7 @@ Representative E2E coverage areas:
   - Verifies lazy wordset-page card hydration from ID-only category shells and sparse registry defaults, deferred preview shells, unloaded category/content search hydration with bounded request chunks, inactive-category card actions including durable pending-to-complete deletion, and mixed content lesson order with category-only selection behavior.
 - `tests/e2e/specs/private-wordset-access-wp.spec.js`
   - Seeds a private wordset with enough categories to require lazy hydration, proves the assigned manager receives the route, complete bounded card set, and hydrated card navigation, and proves an unassigned user plus an anonymous visitor receive direct 404 responses without issuing the private lazy-card request.
-  - Setup prepares the exact fixture-manager count scope with the normal bounded worker, capped at 128 batches and 120 seconds. It requires the expected exact lesson count and ready card before returning, then restores the caller's user. Browser assertions and budgets stay unchanged; cold-manifest behavior remains covered by `WordsetButtonsShortcodeTest`. `private-wordset-fixture-counts.spec.js` checks this setup contract with PHP mocks and needs neither Local nor Chromium.
+  - Setup settles pending lesson/quiz invalidations before preparing the exact fixture-manager count scope with the normal bounded worker, capped at 128 batches and 120 seconds. It requires the expected exact lesson count, ready card and current generation before returning, then restores the caller's user. The separate `inspect-hub-counts` command verifies the marked fixture/version from a fresh process without finalizing mutations or advancing count work; a seed-process cache hit alone cannot prove next-request readiness. Browser assertions and budgets stay unchanged; cold-manifest behavior remains covered by `WordsetButtonsShortcodeTest`. `private-wordset-fixture-counts.spec.js` checks setup, shutdown-generation stability and nonadvancing inspection with PHP mocks and needs neither Local nor Chromium.
 - `tests/e2e/specs/wordset-page-progress-loading.spec.js`
   - Verifies initial Progress analytics uses accessible graph and table skeleton previews until success, confirmed-empty, or error settlement, including reduced-motion behavior and no premature empty copy. It also verifies the 2,714-ID Zazaca filtered snapshot is reused without a duplicate ID request, transported in one scalar request field, replanned into bounded server chunks, hydrates only the first candidate chunk at launch, and retains the full logical session identity for serial Practice continuation. A 2,184-word cold-launch regression holds exact-ID acquisition, planning, and initial hydration beyond the configured base deadline and requires the large-selection adaptive deadline to preserve one uninterrupted Practice commit; later chunks and ordinary small selections retain the base timeout and Retry contract. A separate 1,505-ID regression requires Listen, Gender, and Self Check to use that same bounded first-chunk startup; Listen and Self Check append verified chunks into uninterrupted sessions, while Gender carries homogeneous level metadata, pauses after Level 1, and permits automatic Level 2/3 continuation. Learning also proves first-chunk-only startup with explicit results-stage continuation. The popup and loader must appear in the original click turn, stage markers cover IDs/plan/hydration/commit, cached IDs invalidate on progress changes, active ID/plan/hydration requests really abort on selected-row Close/Escape, and same-mode replacements or immediate retries produce one non-overlapping launch. The same surface disables conflicting controls while active, rejects stale scope after a filter change, holds its inline loading state through flashcard commit, and exposes one inline Retry path after acquisition, planning, or hydration failure.
 - `tests/e2e/specs/site-tools-frontend.spec.js`
@@ -852,7 +872,7 @@ Network-throttled page-speed regression:
   - DOMContentLoaded: 7000 ms
   - first actionable control visible: 10000 ms
   - full load event: 15000 ms
-- Before measurement, the spec requires two successful sequential unthrottled target-page warmups, then waits for a configurable settle window (`LL_E2E_PAGE_SPEED_WARMUP_SETTLE_MS`, default 10000 ms). Local can start non-blocking WP-Cron work after a warmup returns, so this window lets the final bounded background batch release Local's single PHP-CGI worker before the cold-browser, cache-disabled throttled navigation. The performance budgets remain unchanged.
+- Before measurement, the spec requires two successful sequential unthrottled target-page warmups, then waits for a configurable settle window (`LL_E2E_PAGE_SPEED_WARMUP_SETTLE_MS`, default 10000 ms). Local can start non-blocking WP-Cron work after a warmup returns, so this window lets the final bounded background batch release the available PHP workers and drain queued requests before the cold-browser, cache-disabled throttled navigation. The performance budgets remain unchanged.
 - Run it directly:
 
 ```bash

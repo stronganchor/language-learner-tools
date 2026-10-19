@@ -70,6 +70,9 @@ final class WordsWithoutQuizzableCategoryAdminTaskTest extends LL_Tools_TestCase
 
     public function test_admin_maintenance_tasks_include_words_without_quizzable_category_task(): void
     {
+        $viewer = self::factory()->user->create_and_get(['role' => 'administrator']);
+        $viewer->add_cap('view_ll_tools');
+        wp_set_current_user($viewer->ID);
         add_filter('ll_tools_quiz_min_words', [$this, 'forceQuizMinWordsToThree']);
 
         $quizzable_category_id = $this->createCategory('Task Quizzable Category ' . (string) wp_rand(1000, 9999));
@@ -80,6 +83,14 @@ final class WordsWithoutQuizzableCategoryAdminTaskTest extends LL_Tools_TestCase
 
         $this->createWord('Task Missing Quizzable Category');
         $missing_count = ll_tools_get_words_without_quizzable_categories_count();
+
+        $this->completeLlToolsSimulatedRequest();
+        for ($batch = 0; $batch < 100; $batch++) {
+            $this->assertTrue(ll_tools_admin_quiz_count_rebuild($viewer->ID));
+            if (ll_tools_get_admin_quiz_count_snapshot()['status'] === 'ready') { break; }
+        }
+        $this->assertSame($missing_count, ll_tools_get_admin_quiz_count_snapshot()['count']);
+        wp_clear_scheduled_hook(LL_TOOLS_ADMIN_QUIZ_COUNT_HOOK, [$viewer->ID]);
 
         $tasks = ll_tools_get_admin_maintenance_tasks();
         $task = $this->findTaskByKey($tasks, 'words_without_quizzable_category');

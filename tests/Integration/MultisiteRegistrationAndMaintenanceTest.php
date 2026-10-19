@@ -128,6 +128,92 @@ final class MultisiteRegistrationAndMaintenanceTest extends LL_Tools_TestCase
         }
     }
 
+    public static function inventoryDeactivationScopes(): array
+    {
+        return ['site' => [false], 'network' => [true]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('inventoryDeactivationScopes')]
+    public function test_registered_deactivation_clears_inventory_jobs_in_its_site_scope_and_retains_snapshots(bool $network_wide): void
+    {
+        $original_blog_id = get_current_blog_id();
+        $second_blog_id = (int) self::factory()->blog->create();
+        $other_network_id = self::factory()->network->create();
+        $this->assertIsInt($other_network_id);
+        $other_network_blog_id = self::factory()->blog->create(['network_id' => $other_network_id]);
+        $this->assertIsInt($other_network_blog_id);
+        $site_ids = [$original_blog_id, $second_blog_id, $other_network_blog_id];
+        $hooks = [LL_TOOLS_ADMIN_QUIZ_COUNT_HOOK, LL_TOOLS_IPA_INVENTORY_HOOK, LL_TOOLS_WEBP_OPTIMIZER_SUMMARY_HOOK];
+        $args = [[81001], [81002]];
+        $unrelated_hook = 'll_tools_inventory_deactivation_unrelated_test';
+        $options = [ll_tools_admin_quiz_count_option(81001), ll_tools_ipa_inventory_option(81001), ll_tools_webp_optimizer_summary_option(81001)];
+        $snapshot = ['snapshot' => ['sentinel' => true]];
+        $capabilities = [];
+
+        try {
+            foreach ($site_ids as $site_id) {
+                switch_to_blog($site_id);
+                try {
+                    $role = get_role('administrator');
+                    $capabilities[$site_id] = $role && $role->has_cap('view_ll_tools');
+                    foreach ($options as $option) { update_option($option, $snapshot, false); }
+                    foreach ($hooks as $hook) {
+                        foreach ($args as $event_args) {
+                            $this->assertTrue(wp_schedule_single_event(time() + MINUTE_IN_SECONDS, $hook, $event_args));
+                        }
+                    }
+                    $this->assertTrue(wp_schedule_single_event(time() + MINUTE_IN_SECONDS, $unrelated_hook));
+                } finally {
+                    restore_current_blog();
+                }
+            }
+
+            // The real registered callback receives WordPress's network flag,
+            // including when invoked from an already switched site context.
+            switch_to_blog($second_blog_id);
+            try {
+                $stack_before = $GLOBALS['_wp_switched_stack'];
+                do_action('deactivate_' . plugin_basename(LL_TOOLS_MAIN_FILE), $network_wide);
+                $this->assertSame($second_blog_id, get_current_blog_id());
+                $this->assertSame($stack_before, $GLOBALS['_wp_switched_stack']);
+            } finally {
+                restore_current_blog();
+            }
+
+            foreach ($site_ids as $site_id) {
+                switch_to_blog($site_id);
+                try {
+                    foreach ($hooks as $hook) {
+                        foreach ($args as $event_args) {
+                            $scheduled = wp_next_scheduled($hook, $event_args);
+                            if (($network_wide && $site_id !== $other_network_blog_id) || $site_id === $second_blog_id) {
+                                $this->assertFalse($scheduled);
+                            } else {
+                                $this->assertNotFalse($scheduled);
+                            }
+                        }
+                    }
+                    foreach ($options as $option) { $this->assertSame($snapshot, get_option($option)); }
+                    $this->assertNotFalse(wp_next_scheduled($unrelated_hook));
+                } finally {
+                    restore_current_blog();
+                }
+            }
+            $this->assertSame($original_blog_id, get_current_blog_id());
+        } finally {
+            foreach ($site_ids as $site_id) {
+                switch_to_blog($site_id);
+                try {
+                    foreach (array_merge($hooks, [$unrelated_hook]) as $hook) { wp_unschedule_hook($hook); }
+                    foreach ($options as $option) { delete_option($option); }
+                    if (!empty($capabilities[$site_id])) { get_role('administrator')->add_cap('view_ll_tools'); }
+                } finally {
+                    restore_current_blog();
+                }
+            }
+        }
+    }
+
     public function test_network_user_deletion_fences_and_erases_lms_rows_on_every_site(): void
     {
         global $wpdb;

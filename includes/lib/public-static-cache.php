@@ -1641,6 +1641,13 @@ function ll_tools_serve_public_static_cache(): void {
         return;
     }
 
+    // Canonical redirects run after access enforcement at priority 2. They
+    // cannot publish HTML, and a legacy cache hit must not suppress them.
+    if (function_exists('ll_tools_content_route_get_redirect_url')
+        && ll_tools_content_route_get_redirect_url() !== '') {
+        return;
+    }
+
     if (ll_tools_public_static_cache_has_safe_request_shape()
         && !ll_tools_public_static_cache_has_supported_display_args()
         && ll_tools_public_static_cache_request_identity() !== null) {

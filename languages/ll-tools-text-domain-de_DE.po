@@ -30567,3 +30567,15 @@ msgstr "Die Bereinigung gelöschter Konten läuft im Hintergrund weiter. Diese P
 #: includes/admin/privacy-cleanup-health.php:90
 msgid "LL Tools account cleanup"
 msgstr "LL Tools-Kontenbereinigung"
+
+#: includes/admin/audio-processor-admin.php:2886
+msgid "Preparing the count of words outside quizzable categories."
+msgstr "Die Anzahl der Vokabeln außerhalb abfragbarer Kategorien wird ermittelt."
+
+#: includes/lib/ipa-keyboard-inventory.php:137
+msgid "The keyboard inventory could not be refreshed. Please retry."
+msgstr "Die Tastaturzeichen konnten nicht aktualisiert werden. Bitte versuche es erneut."
+
+#: includes/admin/audio-processor-admin.php:2854
+msgid "Preparing the count of images needing WebP optimization."
+msgstr "Die Anzahl der Bilder, die eine WebP-Optimierung benötigen, wird ermittelt."

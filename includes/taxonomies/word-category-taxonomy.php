@@ -11373,6 +11373,80 @@ function ll_can_category_generate_quiz(
     return false;
 }
 
+/** Shared raw eligibility prefilter; a supplied category page bounds worker work. */
+function ll_tools_get_quizzable_category_candidate_ids(array $wordset_ids, int $min_word_count, ?array $category_ids = null, ?bool &$complete = null): array {
+    global $wpdb;
+    $complete = true;
+    // A single aggregate query discards the many empty/small categories before
+    // exact mode-specific checks. Prompt-card categories stay eligible for the
+    // bounded pass even below the raw word minimum because their support rows
+    // can legitimately contribute quiz items.
+    $prompt_card_post_type = defined('LL_TOOLS_PROMPT_CARD_POST_TYPE')
+        ? LL_TOOLS_PROMPT_CARD_POST_TYPE
+        : 'll_prompt_card';
+    $category_where = '';
+    if ($category_ids !== null) {
+        $category_ids = array_values(array_unique(array_filter(array_map('intval', $category_ids))));
+        if (empty($category_ids)) { return []; }
+        $category_where = ' AND wc_tt.term_id IN (' . implode(',', $category_ids) . ')';
+    }
+    $wordset_join = '';
+    $wordset_where = '';
+    if (!empty($wordset_ids)) {
+        $wordset_placeholders = implode(',', array_fill(0, count($wordset_ids), '%d'));
+        $wordset_join = "
+            INNER JOIN {$wpdb->term_relationships} ws_tr ON ws_tr.object_id = p.ID
+            INNER JOIN {$wpdb->term_taxonomy} ws_tt
+                ON ws_tt.term_taxonomy_id = ws_tr.term_taxonomy_id
+               AND ws_tt.taxonomy = %s";
+        $wordset_where = " AND ws_tt.term_id IN ({$wordset_placeholders})";
+    }
+    $candidate_sql = "
+        SELECT wc_tt.term_id
+        FROM {$wpdb->posts} p
+        INNER JOIN {$wpdb->term_relationships} wc_tr ON wc_tr.object_id = p.ID
+        INNER JOIN {$wpdb->term_taxonomy} wc_tt
+            ON wc_tt.term_taxonomy_id = wc_tr.term_taxonomy_id
+           AND wc_tt.taxonomy = %s
+        {$wordset_join}
+        WHERE p.post_status = 'publish'
+          AND p.post_type IN (%s, %s)
+          {$wordset_where}
+          {$category_where}
+        GROUP BY wc_tt.term_id
+        HAVING COUNT(DISTINCT CASE WHEN p.post_type = %s THEN p.ID END) >= %d
+            OR COUNT(DISTINCT CASE WHEN p.post_type = %s THEN p.ID END) > 0
+    ";
+    if (!empty($wordset_ids)) {
+        // Placeholder order follows the JOIN before the WHERE clause.
+        $sql_args = array_merge(
+            ['word-category', 'wordset', 'words', $prompt_card_post_type],
+            $wordset_ids,
+            ['words', $min_word_count, $prompt_card_post_type]
+        );
+    } else {
+        $sql_args = [
+            'word-category',
+            'words',
+            $prompt_card_post_type,
+            'words',
+            $min_word_count,
+            $prompt_card_post_type,
+        ];
+    }
+    $wpdb->last_error = '';
+    $candidate_ids = $wpdb->get_col($wpdb->prepare($candidate_sql, $sql_args));
+    if ($wpdb->last_error !== '') {
+        $complete = false;
+        return [];
+    }
+    $candidate_ids = array_values(array_unique(array_filter(array_map('intval', (array) $candidate_ids), static function (int $term_id): bool {
+        return $term_id > 0;
+    })));
+    sort($candidate_ids, SORT_NUMERIC);
+    return $candidate_ids;
+}
+
 /**
  * Return the category IDs that currently meet quiz-generation requirements.
  *
@@ -11459,66 +11533,8 @@ function ll_tools_get_quizzable_category_ids($wordset_ids = [], int $min_word_co
         return $ids;
     }
 
-    // A single aggregate query discards the many empty/small categories before
-    // exact mode-specific checks. Prompt-card categories stay eligible for the
-    // bounded pass even below the raw word minimum because their support rows
-    // can legitimately contribute quiz items.
-    $prompt_card_post_type = defined('LL_TOOLS_PROMPT_CARD_POST_TYPE')
-        ? LL_TOOLS_PROMPT_CARD_POST_TYPE
-        : 'll_prompt_card';
-    $wordset_join = '';
-    $wordset_where = '';
-    if (!empty($wordset_ids)) {
-        $wordset_placeholders = implode(',', array_fill(0, count($wordset_ids), '%d'));
-        $wordset_join = "
-            INNER JOIN {$wpdb->term_relationships} ws_tr ON ws_tr.object_id = p.ID
-            INNER JOIN {$wpdb->term_taxonomy} ws_tt
-                ON ws_tt.term_taxonomy_id = ws_tr.term_taxonomy_id
-               AND ws_tt.taxonomy = %s";
-        $wordset_where = " AND ws_tt.term_id IN ({$wordset_placeholders})";
-    }
-    $candidate_sql = "
-        SELECT wc_tt.term_id
-        FROM {$wpdb->posts} p
-        INNER JOIN {$wpdb->term_relationships} wc_tr ON wc_tr.object_id = p.ID
-        INNER JOIN {$wpdb->term_taxonomy} wc_tt
-            ON wc_tt.term_taxonomy_id = wc_tr.term_taxonomy_id
-           AND wc_tt.taxonomy = %s
-        {$wordset_join}
-        WHERE p.post_status = 'publish'
-          AND p.post_type IN (%s, %s)
-          {$wordset_where}
-        GROUP BY wc_tt.term_id
-        HAVING COUNT(DISTINCT CASE WHEN p.post_type = %s THEN p.ID END) >= %d
-            OR COUNT(DISTINCT CASE WHEN p.post_type = %s THEN p.ID END) > 0
-    ";
-    if (!empty($wordset_ids)) {
-        // Placeholder order follows the JOIN before the WHERE clause.
-        $sql_args = array_merge(
-            ['word-category', 'wordset', 'words', $prompt_card_post_type],
-            $wordset_ids,
-            ['words', $min_word_count, $prompt_card_post_type]
-        );
-    } else {
-        $sql_args = [
-            'word-category',
-            'words',
-            $prompt_card_post_type,
-            'words',
-            $min_word_count,
-            $prompt_card_post_type,
-        ];
-    }
-    $wpdb->last_error = '';
-    $candidate_ids = $wpdb->get_col($wpdb->prepare($candidate_sql, $sql_args));
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return [];
-    }
-    $candidate_ids = array_values(array_unique(array_filter(array_map('intval', (array) $candidate_ids), static function (int $term_id): bool {
-        return $term_id > 0;
-    })));
-    sort($candidate_ids, SORT_NUMERIC);
+    $candidate_ids = ll_tools_get_quizzable_category_candidate_ids($wordset_ids, $min_word_count, null, $complete);
+    if (!$complete) { return []; }
     if (empty($candidate_ids)) {
         $payload = ['__ll_quizzable_category_ids_format' => 1, 'ids' => []];
         $request_cache[$request_cache_key] = [];

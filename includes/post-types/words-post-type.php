@@ -1,5 +1,6 @@
 <?php
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/../lib/admin-quiz-counts.php';
 
 // File: includes/post-types/words-post-type.php
 /** 
@@ -2151,12 +2152,12 @@ function ll_tools_get_words_admin_list_statuses(): array {
  *
  * @return array<string,mixed>|null
  */
-function ll_tools_get_words_without_quizzable_categories_tax_clause(): ?array {
-    if (!function_exists('ll_tools_get_quizzable_category_ids')) {
+function ll_tools_get_words_without_quizzable_categories_tax_clause(?array $quizzable_category_ids = null): ?array {
+    if ($quizzable_category_ids === null && !function_exists('ll_tools_get_quizzable_category_ids')) {
         return null;
     }
 
-    $quizzable_category_ids = ll_tools_get_quizzable_category_ids([]);
+    $quizzable_category_ids = $quizzable_category_ids ?? ll_tools_get_quizzable_category_ids([]);
     if (empty($quizzable_category_ids)) {
         return null;
     }
@@ -2172,10 +2173,15 @@ function ll_tools_get_words_without_quizzable_categories_tax_clause(): ?array {
 /**
  * Build query args for words that are not assigned to any currently quizzable category.
  *
+ * Precomputed arrays are only for a complete background count generation.
+ * Null retains the explicit Words screen's synchronous discovery.
+ *
  * @param array<string,mixed> $overrides
+ * @param int[]|null $quizzable_category_ids
+ * @param int[]|null $audio_waiting_ids
  * @return array<string,mixed>
  */
-function ll_tools_get_words_without_quizzable_categories_query_args(array $overrides = []): array {
+function ll_tools_get_words_without_quizzable_categories_query_args(array $overrides = [], ?array $quizzable_category_ids = null, ?array $audio_waiting_ids = null): array {
     $args = [
         'post_type'      => 'words',
         'post_status'    => ll_tools_get_words_admin_list_statuses(),
@@ -2185,12 +2191,12 @@ function ll_tools_get_words_without_quizzable_categories_query_args(array $overr
         'suppress_filters' => true,
     ];
 
-    $tax_clause = ll_tools_get_words_without_quizzable_categories_tax_clause();
+    $tax_clause = ll_tools_get_words_without_quizzable_categories_tax_clause($quizzable_category_ids);
     if (is_array($tax_clause) && !empty($tax_clause)) {
         $args['tax_query'] = [$tax_clause];
     }
 
-    return ll_tools_exclude_waiting_audio_drafts_from_no_quizzable_categories_query_args(array_merge($args, $overrides));
+    return ll_tools_exclude_waiting_audio_drafts_from_no_quizzable_categories_query_args(array_merge($args, $overrides), $audio_waiting_ids);
 }
 
 /**
@@ -3155,53 +3161,72 @@ function ll_tools_word_prompt_card_reference_allows_no_audio(int $word_id): bool
     }
 
     foreach ($prompt_card_ids as $prompt_card_id) {
-        $wordset_ids = wp_get_post_terms($prompt_card_id, 'wordset', ['fields' => 'ids']);
-        $wordset_ids = is_wp_error($wordset_ids)
-            ? []
-            : array_values(array_filter(array_map('intval', (array) $wordset_ids), static function (int $id): bool {
-                return $id > 0;
-            }));
+        if (ll_tools_prompt_card_reference_allows_no_audio($prompt_card_id)) { return true; }
+    }
 
-        if (
-            !empty($wordset_ids)
-            && function_exists('ll_tools_wordset_uses_sign_language_mode')
-            && ll_tools_wordset_uses_sign_language_mode($wordset_ids)
-        ) {
-            return true;
-        }
+    return false;
+}
 
-        $category_ids = wp_get_post_terms($prompt_card_id, 'word-category', ['fields' => 'ids']);
-        if (is_wp_error($category_ids) || empty($category_ids)) {
+/** Shared exact no-audio rule for one already-matched prompt-card reference. */
+function ll_tools_prompt_card_reference_allows_no_audio(int $prompt_card_id, ?bool &$complete = null): bool {
+    global $wpdb;
+    $complete = true;
+    $wordset_ids = wp_get_post_terms($prompt_card_id, 'wordset', ['fields' => 'ids']);
+    $complete = !is_wp_error($wordset_ids) && $wpdb->last_error === '';
+    $wordset_ids = is_wp_error($wordset_ids)
+        ? []
+        : array_values(array_filter(array_map('intval', (array) $wordset_ids), static function (int $id): bool {
+            return $id > 0;
+        }));
+
+    $read_complete = true;
+    if (
+        !empty($wordset_ids)
+        && function_exists('ll_tools_wordset_uses_sign_language_mode')
+        && ll_tools_wordset_uses_sign_language_mode($wordset_ids, $read_complete)
+    ) {
+        $complete = $complete && $read_complete;
+        return true;
+    }
+    $complete = $complete && $read_complete;
+
+    $category_ids = wp_get_post_terms($prompt_card_id, 'word-category', ['fields' => 'ids']);
+    $complete = $complete && !is_wp_error($category_ids) && $wpdb->last_error === '';
+    if (is_wp_error($category_ids) || empty($category_ids)) {
+        return false;
+    }
+
+    foreach ((array) $category_ids as $category_id) {
+        $category_id = (int) $category_id;
+        if ($category_id <= 0) {
             continue;
         }
 
-        foreach ((array) $category_ids as $category_id) {
-            $category_id = (int) $category_id;
-            if ($category_id <= 0) {
-                continue;
-            }
+        $read_complete = true;
+        if (function_exists('ll_tools_is_category_recording_disabled') && ll_tools_is_category_recording_disabled($category_id, $read_complete)) {
+            $complete = $complete && $read_complete;
+            return true;
+        }
+        $complete = $complete && $read_complete;
 
-            if (function_exists('ll_tools_is_category_recording_disabled') && ll_tools_is_category_recording_disabled($category_id)) {
-                return true;
-            }
+        if (!function_exists('ll_tools_get_category_quiz_config') || !function_exists('ll_tools_quiz_requires_audio')) {
+            continue;
+        }
 
-            if (!function_exists('ll_tools_get_category_quiz_config') || !function_exists('ll_tools_quiz_requires_audio')) {
-                continue;
-            }
+        $config = ll_tools_get_category_quiz_config($category_id, $read_complete);
+        $complete = $complete && $read_complete;
+        if (function_exists('ll_tools_apply_wordset_quiz_presentation_overrides')) {
+            $config = ll_tools_apply_wordset_quiz_presentation_overrides((array) $config, $wordset_ids, $read_complete);
+            $complete = $complete && $read_complete;
+        }
 
-            $config = ll_tools_get_category_quiz_config($category_id);
-            if (function_exists('ll_tools_apply_wordset_quiz_presentation_overrides')) {
-                $config = ll_tools_apply_wordset_quiz_presentation_overrides((array) $config, $wordset_ids);
-            }
-
-            $option_type = isset($config['option_type']) ? (string) $config['option_type'] : '';
-            $is_text_only = get_term_meta($category_id, 'use_word_titles_for_audio', true) === '1';
-            if (!ll_tools_quiz_requires_audio((array) $config, $option_type) || $is_text_only) {
-                return true;
-            }
+        $option_type = isset($config['option_type']) ? (string) $config['option_type'] : '';
+        $is_text_only = get_term_meta($category_id, 'use_word_titles_for_audio', true) === '1';
+        $complete = $complete && $wpdb->last_error === '';
+        if (!ll_tools_quiz_requires_audio((array) $config, $option_type) || $is_text_only) {
+            return true;
         }
     }
-
     return false;
 }
 
@@ -3211,43 +3236,56 @@ function ll_tools_word_prompt_card_reference_allows_no_audio(int $word_id): bool
  * @param int $post_id Word post ID.
  * @return bool True when audio is required; false when all categories quiz without audio.
  */
-function ll_word_requires_audio_to_publish($post_id) {
+function ll_word_requires_audio_to_publish($post_id, ?bool $prompt_reference_no_audio = null, ?bool &$complete = null) {
+    global $wpdb;
+    $complete = true;
     // Default to requiring audio if quiz helpers aren't available
     if (!function_exists('ll_tools_get_category_quiz_config') || !function_exists('ll_tools_quiz_requires_audio')) {
         return true;
     }
 
     $wordset_ids = wp_get_post_terms((int) $post_id, 'wordset', ['fields' => 'ids']);
+    $complete = !is_wp_error($wordset_ids) && $wpdb->last_error === '';
+    $read_complete = true;
     if (
         !is_wp_error($wordset_ids)
         && function_exists('ll_tools_wordset_uses_sign_language_mode')
-        && ll_tools_wordset_uses_sign_language_mode((array) $wordset_ids)
+        && ll_tools_wordset_uses_sign_language_mode((array) $wordset_ids, $read_complete)
     ) {
+        $complete = $complete && $read_complete;
         return false;
     }
+    $complete = $complete && $read_complete;
 
-    if (ll_tools_word_prompt_card_reference_allows_no_audio((int) $post_id)) {
+    if ($prompt_reference_no_audio ?? ll_tools_word_prompt_card_reference_allows_no_audio((int) $post_id)) {
         return false;
     }
 
     $cat_ids = wp_get_post_terms((int) $post_id, 'word-category', ['fields' => 'ids']);
+    $complete = $complete && !is_wp_error($cat_ids) && $wpdb->last_error === '';
     if (is_wp_error($cat_ids) || empty($cat_ids)) {
         return true;
     }
 
     $has_non_audio_category = false;
     foreach ($cat_ids as $tid) {
-        $cfg = ll_tools_get_category_quiz_config((int) $tid);
+        $cfg = ll_tools_get_category_quiz_config((int) $tid, $read_complete);
+        $complete = $complete && $read_complete;
         $needs_audio = ll_tools_quiz_requires_audio($cfg, isset($cfg['option_type']) ? $cfg['option_type'] : '');
 
         // If recording is explicitly disabled for the category, treat it as non-audio.
-        if (function_exists('ll_tools_is_category_recording_disabled') && ll_tools_is_category_recording_disabled((int) $tid)) {
+        if (function_exists('ll_tools_is_category_recording_disabled') && ll_tools_is_category_recording_disabled((int) $tid, $read_complete)) {
+            $complete = $complete && $read_complete;
             $has_non_audio_category = true;
             continue;
         }
 
+        $complete = $complete && $read_complete;
+
         // Legacy/text-only flag also signals no audio requirement.
         $is_text_only = get_term_meta((int) $tid, 'use_word_titles_for_audio', true) === '1';
+
+        $complete = $complete && $wpdb->last_error === '';
 
         if (!$needs_audio || $is_text_only) {
             $has_non_audio_category = true;
@@ -3303,22 +3341,31 @@ function ll_tools_word_has_published_audio($word_id): bool {
  * @param int $word_id Word post ID.
  * @return bool
  */
-function ll_tools_is_word_waiting_for_published_audio($word_id): bool {
+function ll_tools_is_word_waiting_for_published_audio($word_id, ?bool $prompt_reference_no_audio = null, ?bool &$complete = null): bool {
+    global $wpdb;
+    $complete = true;
     $word = get_post((int) $word_id);
+    $complete = $wpdb->last_error === '';
     if (!($word instanceof WP_Post) || $word->post_type !== 'words' || $word->post_status !== 'draft') {
         return false;
     }
 
     $category_ids = wp_get_post_terms($word->ID, 'word-category', ['fields' => 'ids']);
+    $complete = $complete && !is_wp_error($category_ids) && $wpdb->last_error === '';
     if (is_wp_error($category_ids) || empty($category_ids)) {
         return false;
     }
 
-    if (!ll_word_requires_audio_to_publish($word->ID)) {
+    $read_complete = true;
+    if (!ll_word_requires_audio_to_publish($word->ID, $prompt_reference_no_audio, $read_complete)) {
+        $complete = $complete && $read_complete;
         return false;
     }
+    $complete = $complete && $read_complete;
 
-    return !ll_tools_word_has_published_audio($word->ID);
+    $waiting = !ll_tools_word_has_published_audio($word->ID);
+    $complete = $complete && $wpdb->last_error === '';
+    return $waiting;
 }
 
 /**
@@ -3364,8 +3411,8 @@ function ll_tools_get_no_quizzable_categories_audio_waiting_word_ids(): array {
  * @param array<string,mixed> $query_args
  * @return array<string,mixed>
  */
-function ll_tools_exclude_waiting_audio_drafts_from_no_quizzable_categories_query_args(array $query_args): array {
-    $excluded_ids = ll_tools_get_no_quizzable_categories_audio_waiting_word_ids();
+function ll_tools_exclude_waiting_audio_drafts_from_no_quizzable_categories_query_args(array $query_args, ?array $excluded_ids = null): array {
+    $excluded_ids = $excluded_ids ?? ll_tools_get_no_quizzable_categories_audio_waiting_word_ids();
     if (empty($excluded_ids)) {
         return $query_args;
     }
