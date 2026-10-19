@@ -1,5 +1,6 @@
 <?php
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/database-transactions.php';
 
 if (!defined('LL_TOOLS_DICTIONARY_LOOKUP_TABLE_VERSION')) {
     define('LL_TOOLS_DICTIONARY_LOOKUP_TABLE_VERSION', '5');
@@ -814,24 +815,14 @@ function ll_tools_dictionary_sync_lookup_rows_for_entry(
         }
     }
     $table = ll_tools_dictionary_lookup_table_name();
-    $use_savepoint = ll_tools_dictionary_lookup_connection_in_transaction();
-    $savepoint = ll_tools_dictionary_lookup_unique_savepoint_name('sync', $entry_id);
-
-    $wpdb->last_error = '';
-    $transaction_started = $use_savepoint
-        ? $wpdb->query("SAVEPOINT {$savepoint}")
-        : $wpdb->query('START TRANSACTION');
-    if ($transaction_started === false || (string) $wpdb->last_error !== '') {
+    $transaction = ll_tools_database_begin_scope(
+        ll_tools_dictionary_lookup_unique_savepoint_name('sync', $entry_id)
+    );
+    if ($transaction === null) {
         return false;
     }
-
-    $rollback = static function () use ($wpdb, $use_savepoint, $savepoint): void {
-        if ($use_savepoint) {
-            $wpdb->query("ROLLBACK TO SAVEPOINT {$savepoint}");
-            $wpdb->query("RELEASE SAVEPOINT {$savepoint}");
-            return;
-        }
-        $wpdb->query('ROLLBACK');
+    $rollback = static function () use ($transaction): void {
+        ll_tools_database_rollback_scope($transaction);
     };
 
     $wpdb->last_error = '';
@@ -901,11 +892,7 @@ function ll_tools_dictionary_sync_lookup_rows_for_entry(
         }
     }
 
-    $wpdb->last_error = '';
-    $committed = $use_savepoint
-        ? $wpdb->query("RELEASE SAVEPOINT {$savepoint}")
-        : $wpdb->query('COMMIT');
-    if ($committed === false || (string) $wpdb->last_error !== '') {
+    if (!ll_tools_database_commit_scope($transaction)) {
         $rollback();
         return false;
     }

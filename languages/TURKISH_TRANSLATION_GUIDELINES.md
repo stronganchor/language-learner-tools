@@ -92,6 +92,9 @@ if (!is_string($poPath) || $poPath === '') {
     exit(1);
 }
 
+define('ABSPATH', $root . '/');
+define('WPINC', 'wp-includes');
+require $root . '/wp-includes/compat.php';
 require $root . '/wp-includes/pomo/translations.php';
 require $root . '/wp-includes/pomo/streams.php';
 require $root . '/wp-includes/pomo/entry.php';

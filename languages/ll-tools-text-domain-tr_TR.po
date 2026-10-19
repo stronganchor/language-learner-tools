@@ -13082,6 +13082,14 @@ msgstr "Çevrimdışı uygulama hazırlama dizini oluşturulamadı."
 msgid "Could not encode the offline bundle manifest."
 msgstr "Çevrimdışı paket bildirimi kodlanamadı."
 
+#: includes/admin/offline-app-export.php:3756
+msgid "Could not write the offline app bundle manifest."
+msgstr "Çevrimdışı uygulama paketinin bildirim dosyası yazılamadı."
+
+#: includes/admin/offline-app-export.php:3871
+msgid "Could not write offline app data."
+msgstr "Çevrimdışı uygulama verileri yazılamadı."
+
 #: includes/admin/offline-app-export.php:3052
 #: includes/admin/offline-app-export.php:3720
 msgid "LL Tools Offline App Bundle"
@@ -25967,9 +25975,9 @@ msgstr "STT dışa aktarma metadata.csv dosyası yazılamadı."
 msgid "Could not write STT export metadata files."
 msgstr "STT dışa aktarma meta veri dosyaları yazılamadı."
 
-#: includes/admin/export-import.php:15027
-msgid "This STT export batch is already running."
-msgstr "Bu STT dışa aktarma grubu zaten çalışıyor."
+#: includes/lib/export-job-files.php:105
+msgid "Could not read the export source data. Please retry this batch."
+msgstr "Dışa aktarma kaynak verileri okunamadı. Bu grubu yeniden dene."
 
 #: includes/admin/export-import.php:15045
 msgid "The STT export word set no longer exists."

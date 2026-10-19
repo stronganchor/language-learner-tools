@@ -8622,9 +8622,8 @@
             return;
         }
 
-        clearSpeakingTimeout(state, 'attemptAudioRevokeTimer');
-        state.attemptAudioRevokeTimer = root.setTimeout(function () {
-            state.attemptAudioRevokeTimer = 0;
+        // Each retired URL owns its cleanup; a quick retry must not cancel the previous one.
+        root.setTimeout(function () {
             if (state.attemptAudioUrl === url) {
                 return;
             }
@@ -8968,18 +8967,23 @@
         state.audioContext = null;
     }
 
-    function stopSpeakingStream(ctx) {
-        const state = speakingState(ctx);
-        if (!state || !state.mediaStream) {
-            return;
-        }
+    function stopSpeakingStreamTracks(stream) {
+        if (!stream) return;
         try {
-            state.mediaStream.getTracks().forEach(function (track) {
+            stream.getTracks().forEach(function (track) {
                 if (track && typeof track.stop === 'function') {
                     track.stop();
                 }
             });
         } catch (_) { /* no-op */ }
+    }
+
+    function stopSpeakingStream(ctx) {
+        const state = speakingState(ctx);
+        if (!state || !state.mediaStream) {
+            return;
+        }
+        stopSpeakingStreamTracks(state.mediaStream);
         state.mediaStream = null;
     }
 
@@ -8992,6 +8996,8 @@
         if (!state) {
             return;
         }
+        state.captureGeneration += 1;
+        state.capturePromise = null;
         clearSpeakingAutoStart(ctx);
         clearSpeakingTimeout(state, 'restartTimer');
         clearSpeakingTimeout(state, 'maxStopTimer');
@@ -9025,7 +9031,7 @@
         );
     }
 
-    function ensureSpeakingStream(ctx) {
+    function ensureSpeakingStream(ctx, isCurrentCapture) {
         const state = speakingState(ctx);
         if (!state) {
             return Promise.reject(new Error('missing_state'));
@@ -9034,6 +9040,10 @@
             return Promise.resolve(state.mediaStream);
         }
         return root.navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+            if (!isCurrentCapture()) {
+                stopSpeakingStreamTracks(stream);
+                return null;
+            }
             state.mediaStream = stream;
             return stream;
         });
@@ -9077,7 +9087,12 @@
 
         state.stopPromise = new Promise(function (resolve) {
             const recorder = state.mediaRecorder;
+            const generation = state.captureGeneration;
             const finalize = function () {
+                if (generation !== state.captureGeneration || state.mediaRecorder !== recorder) {
+                    resolve(null);
+                    return;
+                }
                 stopSpeakingMeterMonitoring(ctx);
                 const blob = state.audioChunks.length
                     ? new Blob(state.audioChunks.slice(), { type: recorder.mimeType || 'audio/webm' })
@@ -9119,6 +9134,7 @@
         }
 
         const run = ctx.run;
+        const generation = state.captureGeneration;
         const gameConfig = getGameConfig(ctx, run) || {};
         const dataArray = new Uint8Array(state.analyser.fftSize);
         state.meterTimer = root.setInterval(function () {
@@ -9157,7 +9173,7 @@
                     && (now - state.speechStartedAt) >= Math.max(100, toInt(gameConfig.minSpeechMs) || 160)
                 ) {
                     stopSpeakingCapture(ctx).then(function (blob) {
-                        if (blob) {
+                        if (blob && ctx.run === run && generation === state.captureGeneration) {
                             processSpeakingAttempt(ctx, blob);
                         }
                     });
@@ -9178,6 +9194,14 @@
         if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
             return Promise.resolve();
         }
+        clearSpeakingAutoStart(ctx);
+        if (state.capturePromise) {
+            return state.capturePromise;
+        }
+        const generation = ++state.captureGeneration;
+        const isCurrentCapture = function () {
+            return generation === state.captureGeneration && ctx.run === run && !run.ended && !run.paused;
+        };
 
         if (isSpeakingPracticeRun(ctx, run)) {
             resetSpeakingResultUi(ctx);
@@ -9188,7 +9212,8 @@
             });
         }
 
-        return ensureSpeakingStream(ctx).then(function (stream) {
+        const capturePromise = ensureSpeakingStream(ctx, isCurrentCapture).then(function (stream) {
+            if (!stream || !isCurrentCapture()) return;
             state.audioChunks = [];
             state.currentBlob = null;
             state.stopPromise = null;
@@ -9201,7 +9226,7 @@
                 ? new root.MediaRecorder(stream, { mimeType: mimeType })
                 : new root.MediaRecorder(stream);
             state.mediaRecorder.addEventListener('dataavailable', function (event) {
-                if (event && event.data && event.data.size > 0) {
+                if (isCurrentCapture() && event && event.data && event.data.size > 0) {
                     state.audioChunks.push(event.data);
                 }
             });
@@ -9209,13 +9234,20 @@
             startSpeakingMeterMonitoring(ctx);
             clearSpeakingTimeout(state, 'maxStopTimer');
             state.maxStopTimer = root.setTimeout(function () {
+                if (!isCurrentCapture()) return;
                 stopSpeakingCapture(ctx).then(function (blob) {
-                    if (blob) {
+                    if (blob && isCurrentCapture()) {
                         processSpeakingAttempt(ctx, blob);
                     }
                 });
             }, Math.max(1500, toInt((getGameConfig(ctx, run) || {}).maxRecordingMs) || 8000));
+        }).catch(function (error) {
+            if (isCurrentCapture()) throw error;
+        }).finally(function () {
+            if (state.capturePromise === capturePromise) state.capturePromise = null;
         });
+        state.capturePromise = capturePromise;
+        return capturePromise;
     }
 
     function buildFetchJsonError(message, response, payload) {
@@ -12265,7 +12297,8 @@
                 stopPromise: null,
                 currentBlob: null,
                 attemptAudioUrl: '',
-                attemptAudioRevokeTimer: 0,
+                captureGeneration: 0,
+                capturePromise: null,
                 recentLaunchWordIds: [],
                 transcribing: false
             }

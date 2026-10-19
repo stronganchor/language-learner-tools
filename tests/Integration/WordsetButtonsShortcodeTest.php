@@ -684,6 +684,135 @@ final class WordsetButtonsShortcodeTest extends LL_Tools_TestCase
         $this->assertSame([], $scanned_pairs);
     }
 
+    public function test_missing_public_manifest_keeps_authorized_private_navigation_without_publishing_counts(): void
+    {
+        wp_set_current_user(0);
+        $public_id = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Cold Public Navigation']);
+        $private_id = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Cold Private Navigation']);
+        update_term_meta($private_id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $manager_id = self::factory()->user->create(['role' => 'wordset_manager']);
+        $outsider_id = self::factory()->user->create(['role' => 'wordset_manager']);
+        $this->assertTrue(ll_tools_set_wordset_manager_user_ids($private_id, [$manager_id], $manager_id));
+        $this->createPublishedLessonForWordset($public_id, 'Cold Public Navigation Lesson');
+        $this->createPublishedLessonForWordset($private_id, 'Cold Private Navigation Lesson One');
+        $this->createPublishedLessonForWordset($private_id, 'Cold Private Navigation Lesson Two');
+        ll_tools_reset_wordset_buttons_navigation_manifests();
+        $atts = ['class' => 'cold-private-navigation', 'hide_empty' => '0'];
+        $tag = 'll_wordset_buttons';
+        $this->assertNull(ll_tools_wordset_buttons_navigation_manifest_get($atts, $tag));
+
+        $scanned_pairs = 0;
+        $raw_word_queries = [];
+        $capture_pair = static function () use (&$scanned_pairs): void { $scanned_pairs++; };
+        $capture_query = static function (string $sql) use (&$raw_word_queries): string {
+            if (preg_match('/\bpost_type\b[\s\S]*\x27(?:words|word_audio)\x27/', $sql)) {
+                $raw_word_queries[] = $sql;
+            }
+            return $sql;
+        };
+        add_action('ll_tools_wordset_buttons_shortcode_eligibility_pair_scanned', $capture_pair);
+        add_filter('query', $capture_query);
+        try {
+            wp_set_current_user($manager_id);
+            $complete = true;
+            $manifest_found = true;
+            $navigation = ll_tools_wordset_buttons_shortcode_navigation_html($atts, $tag, $complete, $manifest_found);
+            $this->assertTrue($complete);
+            $this->assertFalse($manifest_found, 'Private access does not manufacture a public manifest.');
+            $this->assertStringContainsString('data-ll-wordset-id="' . $private_id . '"', $navigation);
+            $this->assertStringNotContainsString('data-ll-wordset-id="' . $public_id . '"', $navigation);
+            $this->assertStringContainsString('data-ll-wordset-card-state="hydrating"', $navigation);
+            $this->assertStringContainsString('ll-wordset-buttons-shortcode__button--private', $navigation);
+            $this->assertStringContainsString('ll-wordset-buttons-shortcode__count--loading', $navigation);
+            $this->assertStringNotContainsString('1 lesson', $navigation);
+            $this->assertStringNotContainsString('2 lessons', $navigation);
+
+            $retry_after_ms = 0;
+            $html = ll_tools_wordset_buttons_shortcode_render($atts, $tag, true, $complete, $retry_after_ms, false);
+            $this->assertFalse($complete, 'Navigation must not claim that the count generation is complete.');
+            $this->assertStringContainsString('Cold Private Navigation', $html);
+            $this->assertStringNotContainsString('Cold Public Navigation', $html);
+            $this->assertStringContainsString('data-ll-wordset-card-state="hydrating"', $html);
+            $this->assertFalse(get_transient(ll_tools_wordset_buttons_shortcode_cache_key($atts, $tag)));
+            $this->assertNull(ll_tools_wordset_buttons_navigation_manifest_get($atts, $tag));
+
+            foreach ([0, $outsider_id] as $viewer_id) {
+                wp_set_current_user($viewer_id);
+                $this->assertSame('', ll_tools_wordset_buttons_shortcode_navigation_html($atts, $tag, $complete, $manifest_found));
+                $this->assertTrue($complete);
+                $this->assertFalse($manifest_found);
+            }
+            $this->assertTrue(ll_tools_set_wordset_manager_user_ids($private_id, []));
+            wp_set_current_user($manager_id);
+            $this->assertSame('', ll_tools_wordset_buttons_shortcode_navigation_html($atts, $tag, $complete, $manifest_found));
+            $this->assertTrue($complete);
+            $this->assertFalse($manifest_found);
+        } finally {
+            remove_filter('query', $capture_query);
+            remove_action('ll_tools_wordset_buttons_shortcode_eligibility_pair_scanned', $capture_pair);
+            wp_set_current_user(0);
+        }
+        $this->assertSame(0, $scanned_pairs);
+        $this->assertSame([], $raw_word_queries, 'Private navigation must not scan word/audio eligibility.');
+
+        // Exact count publication still follows the existing bounded worker.
+        $this->assertTrue(ll_tools_set_wordset_manager_user_ids($private_id, [$manager_id], $manager_id));
+        wp_set_current_user($manager_id);
+        try {
+            $this->warmCurrentWordsetButtonCounts();
+            $ready = ll_tools_wordset_buttons_shortcode_render($atts, $tag, true, $complete, $retry_after_ms, false);
+            $this->assertTrue($complete);
+            $this->assertStringContainsString('Cold Public Navigation', $ready);
+            $this->assertStringContainsString('Cold Private Navigation', $ready);
+            $this->assertStringContainsString('2 lessons', $ready);
+            $this->assertStringNotContainsString('data-ll-wordset-card-state="hydrating"', $ready);
+            $this->assertNull(ll_tools_wordset_buttons_navigation_manifest_get($atts, $tag));
+        } finally {
+            wp_set_current_user(0);
+        }
+    }
+
+    public function test_missing_public_manifest_private_navigation_fails_closed_on_visibility_read_error(): void
+    {
+        global $wpdb;
+        $private_id = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Cold Private Visibility Failure']);
+        update_term_meta($private_id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $manager_id = self::factory()->user->create(['role' => 'wordset_manager']);
+        $this->assertTrue(ll_tools_set_wordset_manager_user_ids($private_id, [$manager_id], $manager_id));
+        wp_set_current_user($manager_id);
+        ll_tools_reset_wordset_buttons_navigation_manifests();
+        wp_cache_delete($private_id, 'term_meta');
+        $injected = false;
+        $fail_visibility = static function (string $sql) use ($wpdb, &$injected): string {
+            if (str_contains($sql, "FROM {$wpdb->termmeta}") && str_starts_with(ltrim($sql), 'SELECT')) {
+                $injected = true;
+                return "SELECT term_id FROM {$wpdb->termmeta}_ll_missing_private_navigation";
+            }
+            return $sql;
+        };
+        $previous_suppress = $wpdb->suppress_errors(true);
+        add_filter('query', $fail_visibility);
+        try {
+            $complete = true;
+            $manifest_found = true;
+            $html = ll_tools_wordset_buttons_shortcode_navigation_html(
+                ['class' => 'cold-private-visibility-failure', 'hide_empty' => '0'],
+                'll_wordset_buttons',
+                $complete,
+                $manifest_found
+            );
+        } finally {
+            remove_filter('query', $fail_visibility);
+            $wpdb->suppress_errors($previous_suppress);
+            wp_cache_delete($private_id, 'term_meta');
+            wp_set_current_user(0);
+        }
+        $this->assertTrue($injected, 'A signed-in private supplement must resolve current visibility even without a public manifest.');
+        $this->assertFalse($complete);
+        $this->assertFalse($manifest_found);
+        $this->assertSame('', $html);
+    }
+
     public function test_last_complete_manifest_keeps_positive_cards_stable_while_exact_counts_rebuild(): void
     {
         wp_set_current_user(0);

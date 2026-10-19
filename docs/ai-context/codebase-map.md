@@ -39,18 +39,21 @@ and representative guards rather than every file.
 | Deferred schema and transient maintenance | `includes/lib/schema-maintenance.php`, `includes/lib/static-cache-maintenance.php`, `includes/lib/expired-transient-maintenance.php`; callback allowlist, exact-owner leases, static-file cleanup cooldowns, cron continuations | `SchemaMaintenanceAdmissionTest.php`, `PublicStaticCacheTest.php`, `ExpiredTransientMaintenanceTest.php`, `MultisiteRegistrationAndMaintenanceTest.php` |
 | Login/registration, roles, private wordsets | `includes/login-window.php`, `includes/lib/learner-registration-settings.php`, `includes/lib/public-ajax-resource-guards.php`, `includes/user-roles/`, `includes/taxonomies/wordset-taxonomy.php` | `LoginWindowLoginTest.php`, `LoginWindowRegistrationTest.php`, `CategoryPrivacyAccessTest.php`, `AdminToolCapabilityTest.php`, `private-wordset-access-wp.spec.js` |
 | Words/audio/images, categories, option rules | `includes/post-types/`, `includes/taxonomies/`, `includes/lib/word-option-rules.php`; `ll_tools_get_category_quiz_config`, `ll_tools_quiz_requires_audio` | `WordCategoryCountHelperRegressionTest.php`, `SpecificWrongAnswersPayloadTest.php`, `PromptCardQuizPayloadTest.php` |
-| Wordset ownership/isolation and generated-page reconciliation | `includes/wordset-isolation.php`, `includes/pages/quiz-pages.php`, `includes/pages/vocab-lesson-pages.php`; migration state, scoped epochs, deferred full sync | `WordsetIsolationMigrationTest.php`, `QuizPagesScopedContentEpochTest.php`, `VocabLessonReconciliationJobTest.php` |
+| Wordset ownership/isolation and generated-page reconciliation | `includes/wordset-isolation.php`, `includes/pages/quiz-pages.php`, `includes/pages/vocab-lesson-pages.php`; migration state, scoped epochs, deferred full sync; `ll_tools_mutation_job_is_locked` observes connection-owned children even after state becomes inactive | `WordsetIsolationMigrationTest.php`, `QuizPagesScopedContentEpochTest.php`, `VocabLessonReconciliationJobTest.php`, `PageReconciliationWorkerTest.php`, `QuizPageFailOpenMaintenanceTest.php`, `VocabLessonFailOpenMaintenanceTest.php` |
 | Quiz/embed routes and shell | `includes/pages/quiz-pages.php`, `includes/pages/embed-page.php`, `includes/flashcard-shell.php`, `includes/shortcodes/flashcard-widget.php`, `templates/quiz-page-template.php` | `FlashcardShellRendererTest.php`, `FlashcardWidgetFlowTest.php`, `quiz-popup-open-close.spec.js` |
 | Quiz payloads, selection and modes | `includes/lib/flashcard-payload-materializer.php`, `includes/taxonomies/word-category-taxonomy.php`, `js/flashcard-widget/{main,loader,selection,cards}.js`, `js/flashcard-widget/modes/` | `FlashcardPayloadMaterializerTest.php`, `LargeWordsetQuizHotPathBoundedTest.php`, `quiz-mode-transitions.spec.js`, `flashcard-loader-wordset-isolation.spec.js` |
 | Wordset home, settings, search and buttons | `includes/pages/wordset-pages.php`, `js/wordset-pages.js`, `includes/lib/wordset-category-search-index.php`, `includes/shortcodes/wordset-buttons-shortcode.php` | `WordsetPageDeferredStudyCatalogResourceTest.php`, `WordsetPageLazyCardsAjaxTest.php`, `WordsetButtonsShortcodeTest.php`, `WordsetSettingsCustomUiTest.php` |
+| Authorized private navigation while counts rebuild | `ll_tools_get_wordset_button_navigation_manifest_items`, `ll_tools_wordset_buttons_shortcode_navigation_html`; private hydrating cards do not require a public manifest, and `manifest_found` remains accurate | `WordsetButtonsShortcodeTest.php`, `private-wordset-access-wp.spec.js`; current visibility must be complete, provisional counts never publish, and fallback adds no word/audio scans |
 | Manual category order and first-lesson dates | `includes/taxonomies/wordset-taxonomy.php`; `ll_tools_wordset_get_category_manual_order`, `ll_tools_wordset_get_vocab_lesson_category_created_timestamps` | `WordsetManualOrderingResourceTest.php`, `WordsetCategoryOrderingAtomicSaveTest.php` |
-| Wordset grammar symbols, configuration and bounded grammar label rewrites | `includes/lib/wordset-grammar.php`, loaded by `includes/taxonomies/wordset-taxonomy.php` at the original registration boundary | `WordsetAdvancedGrammarSettingsParityTest.php`, `WordsetGrammarRewriteJobTest.php` |
+| Wordset grammar symbols, configuration and bounded grammar label rewrites | `includes/lib/wordset-grammar.php`, loaded by `includes/taxonomies/wordset-taxonomy.php` at the original registration boundary | `WordsetAdvancedGrammarSettingsParityTest.php`, `WordsetGrammarRewriteJobTest.php`, `WordsetGrammarRewriteReliabilityTest.php` |
 | Vocab lesson/grid, manager edits, bounded rank tables | `includes/pages/vocab-lesson-pages.php`, `includes/shortcodes/word-grid-shortcode.php`, `includes/lib/word-grid-bulk-operations.php`, `includes/shortcodes/ranked-word-list-shortcode.php`, `js/word-grid.js` | `VocabLessonDeferredGridTest.php`, `WordGridBulkEditStateTest.php`, `RankedWordListShortcodeTest.php`, `vocab-lesson-bulk-editor-mobile.spec.js` |
 | Recorder, upload, processing, transcription | `includes/shortcodes/audio-recording-shortcode.php`, `includes/lib/recording-history.php`, `includes/pages/wordset-transcription-review.php`, `includes/admin/uploads/`, `includes/admin/audio-processor-admin.php`, `includes/admin/ipa-keyboard-admin.php`, `js/audio-recorder.js`; [frontend tools](../FRONTEND_RECORDING_TOOLS.md) | `RecordingHistoryTest.php`, `WordsetTranscriptionReviewTest.php`, `AudioUploadMetadataPreservationTest.php`, `IpaKeyboardAdminAjaxTest.php`, `SecurityHardeningRegressionTest.php`, `recording-history.spec.js`, `wordset-transcription-review.spec.js`, `audio-processor-delete-all.spec.js` |
 | Copy/Split Word | `includes/lib/word-copy.php`, `includes/pages/wordset-editor.php`, `js/word-copy-dialog.js`; [frontend tools](../FRONTEND_RECORDING_TOOLS.md) | `WordCopySplitTest.php`, `SplitWordReturnFlowTest.php`, `word-copy-dialog.spec.js` |
 | Image matching, optimization and delivery | `includes/lib/{ll-matching,image-match-index,media-proxy}.php`, `includes/admin/{audio-image-matcher,image-webp-optimizer-admin,image-aspect-normalizer-admin}.php` | `AudioUploadImageMatchIndexTest.php`, `MediaProxyFallbackCacheTest.php`, `ImageWebpOptimizerAdminTest.php`, `image-webp-optimizer-mutations.spec.js` |
 | REST, metadata plans, imports/undo and site sync | `includes/api/{automation-rest,word-metadata-plan-rest}.php`, `includes/admin/export-import.php`, `includes/lib/site-sync.php`, `includes/cli/`, `bin/` | `AutomationRestApiTest.php`, `MetadataUpdateBatchJobTest.php`, `AdminImportAjaxJobFlowTest.php`, `ImportHistoryUndoTest.php`, `SiteSyncTest.php`, `site-sync-admin-orchestration.spec.js` |
 | Mutation ownership, durable checkpoints and recovery | `includes/lib/mutation-job-state.php`, `includes/admin/export-import.php`, `includes/api/word-metadata-plan-rest.php`, `js/export-import-admin.js` | `MutationJobReliabilityTest.php`, `import-job-recovery.spec.js` |
+| File-backed export admission, source reads and append recovery | `includes/lib/export-job-files.php`, loaded by `includes/admin/export-import.php`; retained per-token lock sidecars, atomic manifests, append offsets and `ll_tools_export_with_complete_source_reads` | `ExportWorkerReliabilityTest.php`, `ExportBundleRegressionTest.php` |
+| Nested database transaction ownership | `includes/lib/database-transactions.php`; `ll_tools_database_begin_scope`, `ll_tools_database_commit_scope`, `ll_tools_database_rollback_scope` | `DatabaseTransactionOwnershipTest.php`; failed savepoint probes must preserve the caller's pending writes |
 | Recording text and review write serialization | `includes/lib/recording-metadata.php`; `ll_tools_recording_write_run`, `ll_tools_recording_update_post_meta` | `RecordingMetadataWriteTest.php`, `WordsetTranscriptionReviewTest.php`, `IpaKeyboardAdminAjaxTest.php`; see [frontend tools](../FRONTEND_RECORDING_TOOLS.md) |
 | CLI resume identity and frozen target selection | `includes/cli/cli-support.php`, `includes/cli/class-ll-tools-cli-command.php`; `ll_tools_cli_bind_resume_plan`, `ll_tools_cli_resume_select_rows` | `CliResumePlanTest.php` |
 | Dictionary, static HTML cache, crawler exports | `includes/lib/dictionary-*.php`, `includes/lib/public-static-cache.php`, `includes/lib/ai-crawler-support.php`, `includes/shortcodes/dictionary-shortcode.php` | `DictionaryFeatureTest.php`, `PublicStaticCacheTest.php`, `AiCrawlerSupportTest.php`, `dictionary-shortcode-deferred-toolbar.spec.js` |
@@ -59,6 +62,9 @@ and representative guards rather than every file.
 | Games, content lessons, corpus review and legacy bridges | `includes/pages/wordset-games.php`, `includes/pages/content-lesson-pages.php`, `includes/content-lesson-progress.php`, `includes/lib/internal-review-notes.php`, `includes/migrations/legacy-content-lessons.php` | `WordsetGamesTest.php`, `ContentLessonProgressTest.php`, `InternalReviewNotesTest.php`, `LegacyContentLessonMigrationTest.php` |
 | Teacher classes, assignments, grade delivery, Classroom | `includes/teacher-classes.php`, `includes/lms/`, `includes/api/lms-rest.php`, `includes/admin/google-classroom-integration.php` | `TeacherClassesTest.php`, `LmsAssignmentFoundationTest.php`, `LmsRestApiTest.php`, `LmsGradeDeliveryTest.php`, `GoogleClassroomFoundationTest.php` |
 | Privacy lifecycle and offline sync/export | `includes/privacy.php`, `includes/offline-app-sync.php`, `includes/admin/offline-app-export.php`, `offline-app/offline-app.js`, `js/flashcard-widget/progress-tracker.js` | `LmsPrivacyLifecycleTest.php`, `UserProgressRetentionTest.php`, `OfflineAppSyncTest.php`, `OfflineAppExportTest.php`, `offline-app-sync-error-wp.spec.js` |
+| Offline shell assets and speaking score calculation | `ll_tools_offline_app_runtime_assets`, `ll_tools_offline_app_export_write_shell` in `includes/admin/offline-app-export.php`; `offline-app/speaking-score.js` before `offline-app/offline-app.js` | `OfflineAppExportTest.php`, `offline-app-shell-launcher.spec.js`; both export paths share copy inventory and shell ordering, and failed file writes cannot publish a successful bundle |
+| Pending browser audio requests | `js/flashcard-widget/audio-visualizer.js`, `js/wordset-games.js`; invalidate pending resume/microphone requests on stop, pause, replacement or close | `audio-visualizer-lifecycle.spec.js`, `wordset-games-space-shooter.spec.js` |
+| Local transcription cancellation | `js/word-grid.js`; callbacks retain their own abort controller so a canceled request cannot mutate or abort its successor | `vocab-lesson-transcription-batches.spec.js` |
 
 ## Boundaries that filenames can hide
 
@@ -72,6 +78,11 @@ and representative guards rather than every file.
 - `includes/lib/wordset-grammar.php` is loaded by `wordset-taxonomy.php`, not
   directly by bootstrap. Grammar term hooks and the rewrite worker retain that
   load order; the taxonomy file owns forms and save orchestration.
+- `includes/lib/database-transactions.php` is required by transaction-owning
+  modules. A failed savepoint probe must never justify `START TRANSACTION`;
+  begin a new transaction only after a successful missing-savepoint probe and
+  a verified autocommit connection. Grammar rewrite jobs separately depend on
+  `mutation-job-state.php` for checkpoint and lock ownership.
 - `offline-app/offline-app.js` ships in the plugin; `offline-app-builder/` is
   repository-only packaging/native tooling. The offline context pack includes
   the builder README, preparation script, and filesystem hardening tests as
@@ -80,6 +91,10 @@ and representative guards rather than every file.
   for both preparation and STT injection. Its Node tests cover the platform
   boundary; `offline-app-shell-launcher.spec.js` uses isolated markup and the
   shipped launcher, so it does not depend on an installed WordPress plugin URL.
+- `seed-flashcard-widget-start.php` owns the disposable wordset/page used by
+  widget startup and offline export progress browser tests. These tests assert
+  that fixture instead of searching incidental site content or skipping when
+  its controls are absent.
 - `vendor/plugin-update-checker/` is a shipped dependency. The large embedded
   Whisper/GGML tree under the builder is upstream code; use its provenance
   record before attributing or changing it. Installed test dependencies and
@@ -87,6 +102,22 @@ and representative guards rather than every file.
 - Tests include filesystem-only source contracts, mocked browser tests, local
   WordPress scenarios, and opt-in live/performance suites. Passing one layer
   does not establish another layer's behavior.
+- Test-core completeness belongs to `tests/bin/wordpress-test-core.sh`, shared
+  by installation and execution; keep multisite bootstrap dependencies in the
+  bounded check even when the current run uses the single-site config.
+- Browser fixture request guards use `helpers/request-guard.js` and
+  `fixtures/request-guard-mu.php` under `tests/e2e/`. Unique MU files affect only
+  their verified token/action/POST/expiry scope, with exact username/email for
+  signup-mail suppression. `owned-fixture-file.js` retains exclusive publication
+  and hash-checked cleanup; `fixture-file-ownership.spec.js` covers these rules.
+- Teacher fixtures use `tests/e2e/fixtures/seed-teacher-classes.php` for bounded
+  seed/inspect/cleanup with full ownership preflight. Establish category owner,
+  self-origin and text/text quiz settings before word insertion with both
+  `tax_input` scopes; retain published-status and exact-scope readback. Use
+  `helpers/teacher-fixture-cleanup.js` for teardown outside the expired body
+  context. `teacher-fixture-cleanup.spec.js` checks lifecycle and mocked PHP
+  ownership/publication hooks; `teacher-classes-frontend.spec.js` owns real
+  WordPress UI coverage.
 
 ## Current references versus review history
 

@@ -7,6 +7,7 @@ const offlineAppSource = fs.readFileSync(
   'utf8'
 );
 const jquerySource = fs.readFileSync(require.resolve('jquery/dist/jquery.min.js'), 'utf8');
+const speakingScoreSource = fs.readFileSync(path.resolve(__dirname, '../../../offline-app/speaking-score.js'), 'utf8');
 
 function buildOfflineShellMarkup() {
   return `
@@ -358,6 +359,7 @@ async function mountOfflineLauncher(page, options = {}) {
       }
     };
   }, options);
+  await page.addScriptTag({ content: speakingScoreSource });
   await page.addScriptTag({ content: offlineAppSource });
   const cardCount = await page.locator('#ll-offline-category-grid .ll-wordset-card').count();
   if (cardCount === 0 && errors.length) {

@@ -26,8 +26,8 @@
             "references": [
                 "includes/admin/dictionary-import-admin.php:2452",
                 "includes/admin/dictionary-import-admin.php:2615",
-                "includes/admin/export-import.php:1644",
-                "includes/admin/export-import.php:3828",
+                "includes/admin/export-import.php:1645",
+                "includes/admin/export-import.php:3861",
                 "includes/content-lesson-progress.php:278",
                 "includes/content-lesson-progress.php:391",
                 "includes/content-lesson-progress.php:419",
@@ -146,9 +146,9 @@
                 "includes/content-lesson-progress.php:497",
                 "includes/pages/content-lesson-pages.php:1297",
                 "includes/shortcodes/content-lesson-index-shortcode.php:390",
-                "includes/user-progress.php:3815",
-                "includes/user-progress.php:3843",
-                "includes/user-progress.php:4087"
+                "includes/user-progress.php:3764",
+                "includes/user-progress.php:3792",
+                "includes/user-progress.php:4036"
             ],
             "public_references": [
                 "includes/content-lesson-progress.php:486",
@@ -662,7 +662,7 @@
             "msgid": "Text",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:13869",
+                "includes/admin/export-import.php:13902",
                 "includes/admin/ipa-keyboard-admin.php:428",
                 "includes/lib/interlinear.php:1792",
                 "includes/lib/interlinear.php:2010",
@@ -825,8 +825,8 @@
             "references": [
                 "includes/admin/audio-processor-admin.php:1320",
                 "includes/admin/audio-processor-admin.php:156",
-                "includes/admin/export-import.php:13837",
-                "includes/admin/export-import.php:13872",
+                "includes/admin/export-import.php:13870",
+                "includes/admin/export-import.php:13905",
                 "includes/admin/user-progress-report.php:1158",
                 "includes/lib/interlinear.php:2007",
                 "includes/pages/wordset-editor.php:4879",
@@ -2248,8 +2248,8 @@
             "msgid": "Sign in",
             "msgid_plural": null,
             "references": [
-                "includes/admin/offline-app-export.php:2938",
-                "includes/admin/offline-app-export.php:3681",
+                "includes/admin/offline-app-export.php:3013",
+                "includes/admin/offline-app-export.php:3718",
                 "includes/login-window.php:2526",
                 "includes/login-window.php:2528",
                 "includes/login-window.php:2924",
@@ -2347,8 +2347,8 @@
             "msgid": "Username or email",
             "msgid_plural": null,
             "references": [
-                "includes/admin/offline-app-export.php:2936",
-                "includes/admin/offline-app-export.php:3679",
+                "includes/admin/offline-app-export.php:3011",
+                "includes/admin/offline-app-export.php:3716",
                 "includes/login-window.php:2746",
                 "includes/pages/wordset-pages.php:14907",
                 "includes/pages/wordset-pages.php:25041",
@@ -2365,8 +2365,8 @@
             "msgid": "Password",
             "msgid_plural": null,
             "references": [
-                "includes/admin/offline-app-export.php:2937",
-                "includes/admin/offline-app-export.php:3680",
+                "includes/admin/offline-app-export.php:3012",
+                "includes/admin/offline-app-export.php:3717",
                 "includes/login-window.php:2756",
                 "includes/login-window.php:2828",
                 "templates/offline-app-shell-template.php:676"
@@ -2814,11 +2814,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/embed-page.php:45",
-                "includes/pages/quiz-pages.php:733"
+                "includes/pages/quiz-pages.php:744"
             ],
             "public_references": [
                 "includes/pages/embed-page.php:45",
-                "includes/pages/quiz-pages.php:733"
+                "includes/pages/quiz-pages.php:744"
             ]
         },
         {
@@ -2827,13 +2827,13 @@
             "msgid": "Quiz Content",
             "msgid_plural": null,
             "references": [
-                "includes/pages/quiz-pages.php:1118",
-                "includes/pages/quiz-pages.php:2069",
+                "includes/pages/quiz-pages.php:1129",
+                "includes/pages/quiz-pages.php:2157",
                 "templates/quiz-page-template.php:39"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:1118",
-                "includes/pages/quiz-pages.php:2069",
+                "includes/pages/quiz-pages.php:1129",
+                "includes/pages/quiz-pages.php:2157",
                 "templates/quiz-page-template.php:39"
             ]
         },
@@ -2844,15 +2844,15 @@
             "msgid_plural": null,
             "references": [
                 "includes/flashcard-shell.php:151",
-                "includes/pages/quiz-pages.php:1119",
-                "includes/pages/quiz-pages.php:2071",
+                "includes/pages/quiz-pages.php:1130",
+                "includes/pages/quiz-pages.php:2159",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2397",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2401",
                 "templates/quiz-page-template.php:21"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:1119",
-                "includes/pages/quiz-pages.php:2071",
+                "includes/pages/quiz-pages.php:1130",
+                "includes/pages/quiz-pages.php:2159",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2397",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2401",
                 "templates/quiz-page-template.php:21"
@@ -2874,9 +2874,9 @@
                 "includes/lib/recording-history.php:279",
                 "includes/lib/word-copy.php:465",
                 "includes/pages/content-lesson-pages.php:1299",
-                "includes/pages/quiz-pages.php:1120",
-                "includes/pages/quiz-pages.php:2075",
-                "includes/pages/vocab-lesson-pages.php:4831",
+                "includes/pages/quiz-pages.php:1131",
+                "includes/pages/quiz-pages.php:2163",
+                "includes/pages/vocab-lesson-pages.php:4887",
                 "includes/pages/wordset-pages.php:13562",
                 "includes/pages/wordset-pages.php:24813",
                 "includes/pages/wordset-pages.php:24876",
@@ -2897,8 +2897,8 @@
                 "templates/vocab-lesson-template.php:429"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:1120",
-                "includes/pages/quiz-pages.php:2075",
+                "includes/pages/quiz-pages.php:1131",
+                "includes/pages/quiz-pages.php:2163",
                 "includes/pages/wordset-pages.php:13562",
                 "includes/pages/wordset-pages.php:27362",
                 "includes/pages/wordset-pages.php:27583",
@@ -2918,13 +2918,13 @@
             "msgid": "Open quiz in a new tab",
             "msgid_plural": null,
             "references": [
-                "includes/pages/quiz-pages.php:1121",
-                "includes/pages/quiz-pages.php:2076",
+                "includes/pages/quiz-pages.php:1132",
+                "includes/pages/quiz-pages.php:2164",
                 "templates/quiz-page-template.php:33"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:1121",
-                "includes/pages/quiz-pages.php:2076",
+                "includes/pages/quiz-pages.php:1132",
+                "includes/pages/quiz-pages.php:2164",
                 "templates/quiz-page-template.php:33"
             ]
         },
@@ -2934,21 +2934,21 @@
             "msgid": "Invalid category.",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:16318",
+                "includes/admin/export-import.php:16364",
                 "includes/lib/word-grid-bulk-operations.php:1120",
-                "includes/pages/quiz-pages.php:1131",
-                "includes/pages/vocab-lesson-pages.php:2974",
-                "includes/pages/vocab-lesson-pages.php:3179",
+                "includes/pages/quiz-pages.php:1168",
+                "includes/pages/vocab-lesson-pages.php:2985",
+                "includes/pages/vocab-lesson-pages.php:3219",
                 "includes/shortcodes/flashcard-widget.php:2505",
                 "includes/shortcodes/flashcard-widget.php:2564",
                 "includes/shortcodes/flashcard-widget.php:2739",
                 "includes/shortcodes/word-grid-shortcode.php:10494",
-                "includes/wordset-isolation.php:1630"
+                "includes/wordset-isolation.php:1632"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:1131",
-                "includes/pages/vocab-lesson-pages.php:2974",
-                "includes/pages/vocab-lesson-pages.php:3179",
+                "includes/pages/quiz-pages.php:1168",
+                "includes/pages/vocab-lesson-pages.php:2985",
+                "includes/pages/vocab-lesson-pages.php:3219",
                 "includes/shortcodes/flashcard-widget.php:2505",
                 "includes/shortcodes/flashcard-widget.php:2564",
                 "includes/shortcodes/flashcard-widget.php:2739"
@@ -2961,11 +2961,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/flashcard-shell.php:133",
-                "includes/pages/quiz-pages.php:2067",
+                "includes/pages/quiz-pages.php:2155",
                 "templates/vocab-lesson-template.php:1239"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:2067"
+                "includes/pages/quiz-pages.php:2155"
             ]
         },
         {
@@ -2977,14 +2977,14 @@
                 "includes/flashcard-shell.php:120",
                 "includes/flashcard-shell.php:134",
                 "includes/lib/word-copy.php:463",
-                "includes/pages/quiz-pages.php:2068",
-                "includes/pages/vocab-lesson-pages.php:4826",
+                "includes/pages/quiz-pages.php:2156",
+                "includes/pages/vocab-lesson-pages.php:4882",
                 "includes/pages/wordset-pages.php:13555",
                 "includes/shortcodes/audio-recording-shortcode.php:1882",
                 "includes/shortcodes/audio-recording-shortcode.php:1907"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:2068",
+                "includes/pages/quiz-pages.php:2156",
                 "includes/pages/wordset-pages.php:13555"
             ]
         },
@@ -2994,11 +2994,11 @@
             "msgid": "Exit this activity? Completed rounds are saved, but this activity will restart.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/quiz-pages.php:2070",
+                "includes/pages/quiz-pages.php:2158",
                 "includes/shortcodes/flashcard-widget.php:709"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:2070",
+                "includes/pages/quiz-pages.php:2158",
                 "includes/shortcodes/flashcard-widget.php:709"
             ]
         },
@@ -3008,10 +3008,10 @@
             "msgid": "Quiz ready.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/quiz-pages.php:2072"
+                "includes/pages/quiz-pages.php:2160"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:2072"
+                "includes/pages/quiz-pages.php:2160"
             ]
         },
         {
@@ -3020,10 +3020,10 @@
             "msgid": "The quiz could not be loaded.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/quiz-pages.php:2073"
+                "includes/pages/quiz-pages.php:2161"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:2073"
+                "includes/pages/quiz-pages.php:2161"
             ]
         },
         {
@@ -3032,10 +3032,10 @@
             "msgid": "The quiz is taking too long to load.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/quiz-pages.php:2074"
+                "includes/pages/quiz-pages.php:2162"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:2074"
+                "includes/pages/quiz-pages.php:2162"
             ]
         },
         {
@@ -3044,10 +3044,10 @@
             "msgid": "%1$s | %2$s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/quiz-pages.php:737"
+                "includes/pages/quiz-pages.php:748"
             ],
             "public_references": [
-                "includes/pages/quiz-pages.php:737"
+                "includes/pages/quiz-pages.php:748"
             ]
         },
         {
@@ -3056,12 +3056,12 @@
             "msgid": "Referenced item",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:1930",
-                "includes/pages/vocab-lesson-pages.php:2020"
+                "includes/pages/vocab-lesson-pages.php:1931",
+                "includes/pages/vocab-lesson-pages.php:2021"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:1930",
-                "includes/pages/vocab-lesson-pages.php:2020"
+                "includes/pages/vocab-lesson-pages.php:1931",
+                "includes/pages/vocab-lesson-pages.php:2021"
             ]
         },
         {
@@ -3070,12 +3070,12 @@
             "msgid": "Answer options",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:1946",
-                "includes/pages/vocab-lesson-pages.php:2020"
+                "includes/pages/vocab-lesson-pages.php:1947",
+                "includes/pages/vocab-lesson-pages.php:2021"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:1946",
-                "includes/pages/vocab-lesson-pages.php:2020"
+                "includes/pages/vocab-lesson-pages.php:1947",
+                "includes/pages/vocab-lesson-pages.php:2021"
             ]
         },
         {
@@ -3085,13 +3085,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/flashcard-shell.php:183",
-                "includes/pages/vocab-lesson-pages.php:1968",
-                "includes/pages/vocab-lesson-pages.php:2041",
+                "includes/pages/vocab-lesson-pages.php:1969",
+                "includes/pages/vocab-lesson-pages.php:2042",
                 "includes/pages/wordset-pages.php:13554"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:1968",
-                "includes/pages/vocab-lesson-pages.php:2041",
+                "includes/pages/vocab-lesson-pages.php:1969",
+                "includes/pages/vocab-lesson-pages.php:2042",
                 "includes/pages/wordset-pages.php:13554"
             ]
         },
@@ -3101,8 +3101,8 @@
             "msgid": "Wrong",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:1969",
-                "includes/pages/vocab-lesson-pages.php:2042",
+                "includes/pages/vocab-lesson-pages.php:1970",
+                "includes/pages/vocab-lesson-pages.php:2043",
                 "includes/pages/wordset-pages.php:13666",
                 "includes/pages/wordset-pages.php:27420",
                 "includes/pages/wordset-pages.php:27917",
@@ -3110,8 +3110,8 @@
                 "includes/pages/wordset-pages.php:27929"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:1969",
-                "includes/pages/vocab-lesson-pages.php:2042",
+                "includes/pages/vocab-lesson-pages.php:1970",
+                "includes/pages/vocab-lesson-pages.php:2043",
                 "includes/pages/wordset-pages.php:13666",
                 "includes/pages/wordset-pages.php:27420",
                 "includes/pages/wordset-pages.php:27917",
@@ -3125,8 +3125,8 @@
             "msgid": "Play audio",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:2012",
-                "includes/pages/vocab-lesson-pages.php:2033",
+                "includes/pages/vocab-lesson-pages.php:2013",
+                "includes/pages/vocab-lesson-pages.php:2034",
                 "includes/pages/wordset-pages.php:27410",
                 "includes/shortcodes/flashcard-widget.php:650",
                 "includes/shortcodes/flashcard-widget.php:655",
@@ -3136,8 +3136,8 @@
                 "includes/taxonomies/word-category-taxonomy.php:2900"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:2012",
-                "includes/pages/vocab-lesson-pages.php:2033",
+                "includes/pages/vocab-lesson-pages.php:2013",
+                "includes/pages/vocab-lesson-pages.php:2034",
                 "includes/pages/wordset-pages.php:27410",
                 "includes/shortcodes/flashcard-widget.php:650",
                 "includes/shortcodes/flashcard-widget.php:655",
@@ -3152,14 +3152,14 @@
             "msgid": "Invalid word set.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:2977",
-                "includes/pages/vocab-lesson-pages.php:3182",
+                "includes/pages/vocab-lesson-pages.php:2988",
+                "includes/pages/vocab-lesson-pages.php:3222",
                 "includes/pages/wordset-games.php:6663",
                 "includes/pages/wordset-games.php:6930"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:2977",
-                "includes/pages/vocab-lesson-pages.php:3182",
+                "includes/pages/vocab-lesson-pages.php:2988",
+                "includes/pages/vocab-lesson-pages.php:3222",
                 "includes/pages/wordset-games.php:6663",
                 "includes/pages/wordset-games.php:6930"
             ]
@@ -3170,12 +3170,12 @@
             "msgid": "Move earlier",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5455",
+                "includes/pages/vocab-lesson-pages.php:5511",
                 "includes/pages/wordset-pages.php:13525",
                 "includes/taxonomies/word-category-taxonomy.php:3651"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:5455",
+                "includes/pages/vocab-lesson-pages.php:5511",
                 "includes/pages/wordset-pages.php:13525"
             ]
         },
@@ -3185,12 +3185,12 @@
             "msgid": "Move later",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5456",
+                "includes/pages/vocab-lesson-pages.php:5512",
                 "includes/pages/wordset-pages.php:13526",
                 "includes/taxonomies/word-category-taxonomy.php:3652"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:5456",
+                "includes/pages/vocab-lesson-pages.php:5512",
                 "includes/pages/wordset-pages.php:13526"
             ]
         },
@@ -3200,10 +3200,10 @@
             "msgid": "Remove from print",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5457"
+                "includes/pages/vocab-lesson-pages.php:5513"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:5457"
+                "includes/pages/vocab-lesson-pages.php:5513"
             ]
         },
         {
@@ -3212,10 +3212,10 @@
             "msgid": "Add back to print",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5458"
+                "includes/pages/vocab-lesson-pages.php:5514"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:5458"
+                "includes/pages/vocab-lesson-pages.php:5514"
             ]
         },
         {
@@ -3224,11 +3224,11 @@
             "msgid": "Restore all",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5459",
+                "includes/pages/vocab-lesson-pages.php:5515",
                 "templates/vocab-lesson-print-template.php:136"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:5459",
+                "includes/pages/vocab-lesson-pages.php:5515",
                 "templates/vocab-lesson-print-template.php:136"
             ]
         },
@@ -3238,11 +3238,11 @@
             "msgid": "Removed",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5460",
+                "includes/pages/vocab-lesson-pages.php:5516",
                 "templates/vocab-lesson-print-template.php:145"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:5460",
+                "includes/pages/vocab-lesson-pages.php:5516",
                 "templates/vocab-lesson-print-template.php:145"
             ]
         },
@@ -3252,10 +3252,10 @@
             "msgid": "All words removed.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5461"
+                "includes/pages/vocab-lesson-pages.php:5517"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:5461"
+                "includes/pages/vocab-lesson-pages.php:5517"
             ]
         },
         {
@@ -3264,10 +3264,10 @@
             "msgid": "Restore one or more words to print this lesson.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5462"
+                "includes/pages/vocab-lesson-pages.php:5518"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:5462"
+                "includes/pages/vocab-lesson-pages.php:5518"
             ]
         },
         {
@@ -3276,10 +3276,10 @@
             "msgid": "Vocab: %1$s (%2$s)",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:843"
+                "includes/pages/vocab-lesson-pages.php:844"
             ],
             "public_references": [
-                "includes/pages/vocab-lesson-pages.php:843"
+                "includes/pages/vocab-lesson-pages.php:844"
             ]
         },
         {
@@ -3857,13 +3857,13 @@
             "references": [
                 "includes/pages/wordset-games.php:6648",
                 "includes/pages/wordset-games.php:6921",
-                "includes/user-progress.php:11475",
-                "includes/user-progress.php:11537",
-                "includes/user-progress.php:11582",
-                "includes/user-progress.php:11738",
-                "includes/user-progress.php:11807",
-                "includes/user-progress.php:13534",
-                "includes/user-progress.php:13620",
+                "includes/user-progress.php:11424",
+                "includes/user-progress.php:11486",
+                "includes/user-progress.php:11531",
+                "includes/user-progress.php:11687",
+                "includes/user-progress.php:11756",
+                "includes/user-progress.php:13483",
+                "includes/user-progress.php:13569",
                 "includes/user-study.php:1377",
                 "includes/user-study.php:1415",
                 "includes/user-study.php:1529"
@@ -3984,7 +3984,7 @@
             "references": [
                 "includes/pages/wordset-pages.php:118",
                 "includes/shortcodes/content-lesson-index-shortcode.php:587",
-                "includes/wordset-isolation.php:5482"
+                "includes/wordset-isolation.php:5490"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:118",
@@ -4247,7 +4247,7 @@
             "msgid": "Paused",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:1647",
+                "includes/admin/export-import.php:1648",
                 "includes/pages/wordset-pages.php:13498"
             ],
             "public_references": [
@@ -4927,15 +4927,15 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13556",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2529",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2566",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2580"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2530",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2567",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2581"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13556",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2529",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2566",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2580"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2530",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2567",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2581"
             ]
         },
         {
@@ -4976,7 +4976,7 @@
                 "includes/admin/audio-processor-admin.php:154",
                 "includes/admin/bulk-translation-admin.php:199",
                 "includes/admin/bulk-translation-admin.php:221",
-                "includes/admin/export-import.php:4636",
+                "includes/admin/export-import.php:4669",
                 "includes/admin/ipa-keyboard-admin.php:426",
                 "includes/admin/ipa-keyboard-admin.php:468",
                 "includes/admin/missing-audio-admin-page.php:939",
@@ -5277,7 +5277,7 @@
             "msgid": "New",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:4896",
+                "includes/admin/export-import.php:4929",
                 "includes/admin/user-progress-report.php:1092",
                 "includes/pages/wordset-pages.php:13651",
                 "includes/pages/wordset-pages.php:26308",
@@ -6489,7 +6489,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:27363",
-                "includes/user-progress.php:13104"
+                "includes/user-progress.php:13053"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27363"
@@ -6502,13 +6502,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:27364",
-                "includes/user-progress.php:12305",
-                "includes/user-progress.php:12715",
-                "includes/user-progress.php:13119",
-                "includes/user-progress.php:13148",
-                "includes/user-progress.php:13177",
-                "includes/user-progress.php:13386",
-                "includes/user-progress.php:13467"
+                "includes/user-progress.php:12254",
+                "includes/user-progress.php:12664",
+                "includes/user-progress.php:13068",
+                "includes/user-progress.php:13097",
+                "includes/user-progress.php:13126",
+                "includes/user-progress.php:13335",
+                "includes/user-progress.php:13416"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27364"
@@ -6597,17 +6597,17 @@
                 "includes/pages/wordset-pages.php:27371",
                 "includes/shortcodes/flashcard-widget.php:714",
                 "includes/shortcodes/quiz-pages-shortcodes.php:1871",
-                "includes/user-progress.php:11563",
-                "includes/user-progress.php:11719",
-                "includes/user-progress.php:11769",
-                "includes/user-progress.php:13135",
-                "includes/user-progress.php:13161",
-                "includes/user-progress.php:13234",
-                "includes/user-progress.php:13310",
-                "includes/user-progress.php:13375",
-                "includes/user-progress.php:13399",
-                "includes/user-progress.php:13516",
-                "includes/user-progress.php:13688",
+                "includes/user-progress.php:11512",
+                "includes/user-progress.php:11668",
+                "includes/user-progress.php:11718",
+                "includes/user-progress.php:13084",
+                "includes/user-progress.php:13110",
+                "includes/user-progress.php:13183",
+                "includes/user-progress.php:13259",
+                "includes/user-progress.php:13324",
+                "includes/user-progress.php:13348",
+                "includes/user-progress.php:13465",
+                "includes/user-progress.php:13637",
                 "includes/user-study.php:1489"
             ],
             "public_references": [
@@ -6866,7 +6866,7 @@
                 "includes/pages/wordset-pages.php:27648",
                 "includes/post-types/words-post-type.php:21",
                 "includes/post-types/words-post-type.php:26",
-                "includes/wordset-isolation.php:5478"
+                "includes/wordset-isolation.php:5486"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27400",
@@ -6965,7 +6965,7 @@
                 "includes/admin/ipa-keyboard-admin.php:591",
                 "includes/admin/split-word-admin.php:383",
                 "includes/admin/user-progress-report.php:1159",
-                "includes/lms/assignments.php:2039",
+                "includes/lms/assignments.php:1969",
                 "includes/pages/wordset-editor.php:4710",
                 "includes/pages/wordset-pages.php:27415",
                 "includes/pages/wordset-pages.php:27846",
@@ -8384,9 +8384,9 @@
             "msgid": "Your session expired. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5275",
-                "includes/pages/vocab-lesson-pages.php:6516",
-                "includes/pages/vocab-lesson-pages.php:6543",
+                "includes/pages/vocab-lesson-pages.php:5331",
+                "includes/pages/vocab-lesson-pages.php:6572",
+                "includes/pages/vocab-lesson-pages.php:6599",
                 "includes/pages/wordset-pages.php:10106",
                 "includes/pages/wordset-pages.php:11606",
                 "includes/pages/wordset-pages.php:11715",
@@ -8475,8 +8475,8 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/dictionary-import-admin.php:2424",
-                "includes/admin/export-import.php:3791",
-                "includes/admin/export-import.php:4384",
+                "includes/admin/export-import.php:3824",
+                "includes/admin/export-import.php:4417",
                 "includes/lib/dictionary-browser.php:7194",
                 "includes/shortcodes/audio-credit-grid-shortcode.php:381",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:257"
@@ -9341,7 +9341,7 @@
             "msgid": "Lesson words are still being prepared. Please try again in a moment.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:8984",
+                "includes/pages/vocab-lesson-pages.php:9040",
                 "includes/shortcodes/flashcard-widget.php:1973"
             ],
             "public_references": [
@@ -9393,7 +9393,7 @@
                 "includes/shortcodes/flashcard-widget.php:2416",
                 "includes/shortcodes/flashcard-widget.php:2433",
                 "includes/shortcodes/flashcard-widget.php:2533",
-                "includes/user-progress.php:885"
+                "includes/user-progress.php:886"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:2416",
@@ -9842,7 +9842,7 @@
             "msgid": "Play %s recording",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:4654",
+                "includes/admin/export-import.php:4687",
                 "includes/admin/ipa-keyboard-admin.php:1320",
                 "includes/admin/word-option-rules-admin.php:2318",
                 "includes/pages/wordset-editor.php:4198",
@@ -9866,7 +9866,7 @@
             "msgid": "Isolation",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:592",
+                "includes/admin/export-import.php:593",
                 "includes/admin/uploads/audio-upload-form.php:428",
                 "includes/shortcodes/audio-recording-shortcode.php:29",
                 "includes/shortcodes/editor-hub-shortcode.php:302",
@@ -9889,7 +9889,7 @@
             "msgid": "Introduction",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:593",
+                "includes/admin/export-import.php:594",
                 "includes/shortcodes/audio-recording-shortcode.php:31",
                 "includes/shortcodes/editor-hub-shortcode.php:303",
                 "includes/shortcodes/flashcard-widget.php:677",
@@ -10153,18 +10153,18 @@
                 "includes/shortcodes/flashcard-widget.php:713",
                 "includes/shortcodes/flashcard-widget.php:718",
                 "includes/shortcodes/flashcard-widget.php:720",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2528",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2565",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2579"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2529",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2566",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2580"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:712",
                 "includes/shortcodes/flashcard-widget.php:713",
                 "includes/shortcodes/flashcard-widget.php:718",
                 "includes/shortcodes/flashcard-widget.php:720",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2528",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2565",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2579"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2529",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2566",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2580"
             ]
         },
         {
@@ -10177,13 +10177,13 @@
                 "includes/admin/image-aspect-normalizer-admin.php:85",
                 "includes/admin/offline-app-export.php:920",
                 "includes/shortcodes/flashcard-widget.php:717",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2178",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2198"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2179",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2199"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:717",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2178",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2198"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2179",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2199"
             ]
         },
         {
@@ -10314,8 +10314,8 @@
             "msgid": "Word set",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:4319",
-                "includes/admin/export-import.php:4415",
+                "includes/admin/export-import.php:4352",
+                "includes/admin/export-import.php:4448",
                 "includes/admin/ipa-keyboard-admin.php:625",
                 "includes/admin/teacher-classes-page.php:743",
                 "includes/admin/word-option-rules-admin.php:1876",
@@ -10359,7 +10359,7 @@
             "msgid": "All categories",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:4193",
+                "includes/admin/export-import.php:4226",
                 "includes/admin/image-webp-optimizer-admin.php:1798",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:228"
             ],
@@ -10478,8 +10478,8 @@
                 "includes/admin/audio-processor-admin.php:153",
                 "includes/admin/audio-processor-admin.php:1560",
                 "includes/admin/missing-audio-admin-page.php:606",
-                "includes/admin/offline-app-export.php:2939",
-                "includes/admin/offline-app-export.php:3682",
+                "includes/admin/offline-app-export.php:3014",
+                "includes/admin/offline-app-export.php:3719",
                 "includes/admin/split-word-admin.php:178",
                 "includes/lib/word-copy.php:463",
                 "includes/shortcodes/language-switcher-shortcode.php:1066",
@@ -10498,21 +10498,21 @@
             "msgid": "Invalid request.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5489",
-                "includes/pages/vocab-lesson-pages.php:6229",
-                "includes/pages/vocab-lesson-pages.php:6244",
-                "includes/pages/vocab-lesson-pages.php:6260",
-                "includes/pages/vocab-lesson-pages.php:6275",
-                "includes/pages/vocab-lesson-pages.php:6290",
-                "includes/pages/vocab-lesson-pages.php:6305",
-                "includes/pages/vocab-lesson-pages.php:6338",
-                "includes/pages/vocab-lesson-pages.php:6388",
-                "includes/pages/vocab-lesson-pages.php:6503",
-                "includes/pages/vocab-lesson-pages.php:8640",
-                "includes/pages/vocab-lesson-pages.php:8645",
-                "includes/pages/vocab-lesson-pages.php:8651",
-                "includes/pages/vocab-lesson-pages.php:8768",
-                "includes/pages/vocab-lesson-pages.php:8834",
+                "includes/pages/vocab-lesson-pages.php:5545",
+                "includes/pages/vocab-lesson-pages.php:6285",
+                "includes/pages/vocab-lesson-pages.php:6300",
+                "includes/pages/vocab-lesson-pages.php:6316",
+                "includes/pages/vocab-lesson-pages.php:6331",
+                "includes/pages/vocab-lesson-pages.php:6346",
+                "includes/pages/vocab-lesson-pages.php:6361",
+                "includes/pages/vocab-lesson-pages.php:6394",
+                "includes/pages/vocab-lesson-pages.php:6444",
+                "includes/pages/vocab-lesson-pages.php:6559",
+                "includes/pages/vocab-lesson-pages.php:8696",
+                "includes/pages/vocab-lesson-pages.php:8701",
+                "includes/pages/vocab-lesson-pages.php:8707",
+                "includes/pages/vocab-lesson-pages.php:8824",
+                "includes/pages/vocab-lesson-pages.php:8890",
                 "includes/pages/wordset-transcription-review.php:106",
                 "includes/pages/wordset-transcription-review.php:167",
                 "includes/pages/wordset-transcription-review.php:237",
@@ -10538,13 +10538,13 @@
                 "includes/taxonomies/word-category-taxonomy.php:4082",
                 "includes/taxonomies/word-category-taxonomy.php:4096",
                 "includes/taxonomies/word-category-taxonomy.php:774",
-                "includes/user-progress.php:13084",
-                "includes/user-progress.php:13543",
-                "includes/user-progress.php:13553",
-                "includes/user-progress.php:13575",
-                "includes/user-progress.php:13584",
-                "includes/user-progress.php:13587",
-                "includes/user-progress.php:1815"
+                "includes/user-progress.php:13033",
+                "includes/user-progress.php:13492",
+                "includes/user-progress.php:13502",
+                "includes/user-progress.php:13524",
+                "includes/user-progress.php:13533",
+                "includes/user-progress.php:13536",
+                "includes/user-progress.php:1816"
             ],
             "public_references": [
                 "includes/shortcodes/quiz-pages-shortcodes.php:1862",
@@ -10802,8 +10802,8 @@
             "msgid": "Audio",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:4651",
-                "includes/admin/export-import.php:595",
+                "includes/admin/export-import.php:4684",
+                "includes/admin/export-import.php:596",
                 "includes/admin/orphan-media-admin.php:1785",
                 "includes/admin/orphan-media-admin.php:1855",
                 "includes/admin/site-sync-admin.php:1059",
@@ -10843,7 +10843,7 @@
             "msgid": "Question",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:591",
+                "includes/admin/export-import.php:592",
                 "includes/shortcodes/audio-recording-shortcode.php:30",
                 "includes/shortcodes/editor-hub-shortcode.php:301",
                 "includes/shortcodes/word-grid-shortcode.php:5374",
@@ -10863,7 +10863,7 @@
             "msgid": "Sentence",
             "msgid_plural": null,
             "references": [
-                "includes/admin/export-import.php:594",
+                "includes/admin/export-import.php:595",
                 "includes/shortcodes/word-grid-shortcode.php:5377",
                 "includes/shortcodes/word-grid-shortcode.php:5862",
                 "includes/shortcodes/word-grid-shortcode.php:7897"
@@ -10986,10 +10986,10 @@
             "msgid": "%d lesson",
             "msgid_plural": "%d lessons",
             "references": [
-                "includes/shortcodes/wordset-buttons-shortcode.php:2031"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2032"
             ],
             "public_references": [
-                "includes/shortcodes/wordset-buttons-shortcode.php:2031"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2032"
             ]
         },
         {
@@ -10998,10 +10998,10 @@
             "msgid": "Private word set",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/wordset-buttons-shortcode.php:2034"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2035"
             ],
             "public_references": [
-                "includes/shortcodes/wordset-buttons-shortcode.php:2034"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2035"
             ]
         },
         {
@@ -11010,12 +11010,12 @@
             "msgid": "%1$s, %2$s",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/wordset-buttons-shortcode.php:2039",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2054"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2040",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2055"
             ],
             "public_references": [
-                "includes/shortcodes/wordset-buttons-shortcode.php:2039",
-                "includes/shortcodes/wordset-buttons-shortcode.php:2054"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2040",
+                "includes/shortcodes/wordset-buttons-shortcode.php:2055"
             ]
         },
         {
@@ -11024,10 +11024,10 @@
             "msgid": "%1$s, private word set, %2$s",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/wordset-buttons-shortcode.php:2048"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2049"
             ],
             "public_references": [
-                "includes/shortcodes/wordset-buttons-shortcode.php:2048"
+                "includes/shortcodes/wordset-buttons-shortcode.php:2049"
             ]
         },
         {
@@ -11086,15 +11086,15 @@
             "msgid": "Lesson not found.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:5284",
-                "includes/pages/vocab-lesson-pages.php:5496",
-                "includes/pages/vocab-lesson-pages.php:6525",
-                "includes/pages/vocab-lesson-pages.php:8497",
-                "includes/pages/vocab-lesson-pages.php:8839",
-                "includes/pages/vocab-lesson-pages.php:8844",
-                "includes/pages/vocab-lesson-pages.php:8853",
-                "includes/pages/vocab-lesson-pages.php:8856",
-                "includes/pages/vocab-lesson-pages.php:8859",
+                "includes/pages/vocab-lesson-pages.php:5340",
+                "includes/pages/vocab-lesson-pages.php:5552",
+                "includes/pages/vocab-lesson-pages.php:6581",
+                "includes/pages/vocab-lesson-pages.php:8553",
+                "includes/pages/vocab-lesson-pages.php:8895",
+                "includes/pages/vocab-lesson-pages.php:8900",
+                "includes/pages/vocab-lesson-pages.php:8909",
+                "includes/pages/vocab-lesson-pages.php:8912",
+                "includes/pages/vocab-lesson-pages.php:8915",
                 "includes/taxonomies/word-category-taxonomy.php:4101",
                 "templates/content-lesson-template.php:32",
                 "templates/content-lesson-template.php:40",
@@ -11138,8 +11138,8 @@
             "msgid": "Connect to Sync",
             "msgid_plural": null,
             "references": [
-                "includes/admin/offline-app-export.php:2935",
-                "includes/admin/offline-app-export.php:3678",
+                "includes/admin/offline-app-export.php:3010",
+                "includes/admin/offline-app-export.php:3715",
                 "templates/offline-app-shell-template.php:670"
             ],
             "public_references": [
@@ -11152,8 +11152,8 @@
             "msgid": "Show password",
             "msgid_plural": null,
             "references": [
-                "includes/admin/offline-app-export.php:2942",
-                "includes/admin/offline-app-export.php:3685",
+                "includes/admin/offline-app-export.php:3017",
+                "includes/admin/offline-app-export.php:3722",
                 "templates/offline-app-shell-template.php:679"
             ],
             "public_references": [
@@ -11353,19 +11353,19 @@
             "msgid": "Unable to load this lesson right now.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:8136",
-                "includes/pages/vocab-lesson-pages.php:8142",
-                "includes/pages/vocab-lesson-pages.php:8189",
-                "includes/pages/vocab-lesson-pages.php:8203",
-                "includes/pages/vocab-lesson-pages.php:8210",
-                "includes/pages/vocab-lesson-pages.php:8241",
-                "includes/pages/vocab-lesson-pages.php:8294",
-                "includes/pages/vocab-lesson-pages.php:8327",
-                "includes/pages/vocab-lesson-pages.php:8596",
-                "includes/pages/vocab-lesson-pages.php:8610",
-                "includes/pages/vocab-lesson-pages.php:8794",
-                "includes/pages/vocab-lesson-pages.php:8888",
-                "includes/pages/vocab-lesson-pages.php:9034",
+                "includes/pages/vocab-lesson-pages.php:8192",
+                "includes/pages/vocab-lesson-pages.php:8198",
+                "includes/pages/vocab-lesson-pages.php:8245",
+                "includes/pages/vocab-lesson-pages.php:8259",
+                "includes/pages/vocab-lesson-pages.php:8266",
+                "includes/pages/vocab-lesson-pages.php:8297",
+                "includes/pages/vocab-lesson-pages.php:8350",
+                "includes/pages/vocab-lesson-pages.php:8383",
+                "includes/pages/vocab-lesson-pages.php:8652",
+                "includes/pages/vocab-lesson-pages.php:8666",
+                "includes/pages/vocab-lesson-pages.php:8850",
+                "includes/pages/vocab-lesson-pages.php:8944",
+                "includes/pages/vocab-lesson-pages.php:9090",
                 "templates/vocab-lesson-template.php:428"
             ],
             "public_references": [

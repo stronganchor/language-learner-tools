@@ -84,10 +84,22 @@ Pulling `dev` into `main` by itself is not enough for stable updates. The `main`
 If you need to rebuild a release zip manually from a specific git ref or tag, use:
 
    ```bash
-   ./scripts/build-release-package.sh v5.8.1
+   ./scripts/build-release-package.sh HEAD
    ```
 
 An optional second argument selects an output zip or directory. Under Git Bash on Windows, both `/c/path/...` and quoted native drive-letter paths such as `C:\tmp\release.zip` are accepted.
+
+For a pre-commit check of an already reviewed staging area, build its immutable
+tree without creating a commit or publishing:
+
+```bash
+release_tree="$(git write-tree)"
+./scripts/build-release-package.sh "$release_tree" dist/staged-validation.zip
+```
+
+The builder reads its required-asset manifest from the current checkout. Keep
+that file aligned with the staged tree; for an older release, run the builder
+from that release's checkout so its requirements match the archive.
 
 ## What The Script Does
 
@@ -96,6 +108,10 @@ An optional second argument selects an output zip or directory. Under Git Bash o
 - Forces the zip root directory to `language-learner-tools/`, which matches the installed plugin directory.
 - Validates required runtime assets, the single plugin root, and the absence of repository-only paths before retaining the zip or pushing `main`. The Bash builder can inspect the zip with either Python or `unzip` and removes unvalidated output on failure.
 
+`tests/e2e/specs/release-package-contracts.spec.js` runs both archive builders
+against disposable local Git repositories. It checks actual archive bytes,
+required assets, export exclusions and failure cleanup without publishing.
+
 ## Verification Checklist
 
 - The uploaded asset name starts with `language-learner-tools` and ends with `.zip`.
@@ -103,8 +119,8 @@ An optional second argument selects an output zip or directory. Under Git Bash o
 - The zip does not contain `offline-app-builder/`, `tests/`, or other export-ignored paths.
 - The zip does not contain `.codex-remote-attachments/`; conversation attachments are never runtime plugin assets.
 - The release scripts validate the required runtime asset manifest in
-  `scripts/required-runtime-assets.txt`. If a public/admin CSS, JS, or media
-  file is broadly enqueued, add it to that manifest so dev pushes and stable
+  `scripts/required-runtime-assets.txt`. Add new shared PHP dependencies and
+  broadly enqueued public/admin CSS, JS, or media files so dev pushes and stable
   release zips fail before publication when the asset is missing.
 - After updating a live site, check at least one core stylesheet and one core
   script over HTTPS before leaving the new plugin active:

@@ -58,18 +58,6 @@ final class ReleasePluginScriptTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Get-GitStagedStatusLines', $confirmation);
     }
 
-    public function test_release_archives_disable_checkout_line_ending_conversion(): void
-    {
-        $script = $this->releaseScriptContents();
-        $archiveCheck = $this->extractPowerShellFunction($script, 'Test-ReleaseArchiveFromRef');
-        $archiveBuild = $this->extractPowerShellFunction($script, 'Build-ReleaseZipFromRef');
-        $shellBuilder = (string) file_get_contents(dirname(__DIR__, 2) . '/scripts/build-release-package.sh');
-
-        $this->assertStringContainsString("'core.autocrlf=false'", $archiveCheck);
-        $this->assertStringContainsString("'core.autocrlf=false'", $archiveBuild);
-        $this->assertStringContainsString('git -C "${ROOT_DIR}" -c core.autocrlf=false archive', $shellBuilder);
-    }
-
     public function test_release_versions_are_validated_as_three_part_numeric_versions(): void
     {
         $script = $this->releaseScriptContents();
@@ -132,21 +120,11 @@ final class ReleasePluginScriptTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Do not assume another merge of `dev` will restore unchanged paths.', $mainSection);
     }
 
-    public function test_release_builders_reject_repository_only_paths_and_remove_unvalidated_output(): void
+    public function test_shell_release_builder_requires_an_archive_validator_before_writing(): void
     {
-        $script = $this->releaseScriptContents();
-        $archiveValidator = $this->extractPowerShellFunction($script, 'Assert-ReleaseZipContainsRequiredAssets');
-        $archiveBuild = $this->extractPowerShellFunction($script, 'Build-ReleaseZipFromRef');
+        // Actual archive bytes, export exclusions, required assets and cleanup
+        // are exercised by release-package-contracts.spec.js using both builders.
         $shellBuilder = (string) file_get_contents(dirname(__DIR__, 2) . '/scripts/build-release-package.sh');
-
-        $this->assertStringContainsString("'offline-app-builder/'", $archiveValidator);
-        $this->assertStringContainsString("'bin/'", $archiveValidator);
-        $this->assertStringContainsString("'docs/'", $archiveValidator);
-        $this->assertStringContainsString("'tests/'", $archiveValidator);
-        $this->assertStringContainsString("'build-offline-app-apk.bat'", $archiveValidator);
-        $this->assertStringContainsString('Release archive contains an invalid root or repository-only path', $archiveValidator);
-        $this->assertMatchesRegularExpression('/catch\s*\{.*?Remove-Item -LiteralPath \$zipPath -Force/s', $archiveBuild);
-
         $validatorPosition = strpos($shellBuilder, 'if command -v unzip');
         $archivePosition = strpos($shellBuilder, 'git -C "${ROOT_DIR}" -c core.autocrlf=false archive');
         $this->assertNotFalse($validatorPosition);
@@ -154,19 +132,6 @@ final class ReleasePluginScriptTest extends LL_Tools_TestCase
         $this->assertLessThan($archivePosition, $validatorPosition, 'A validator must be available before the shell builder writes a zip.');
         $this->assertStringContainsString("python3 -c 'import zipfile'", $shellBuilder);
         $this->assertStringContainsString("python -c 'import zipfile'", $shellBuilder);
-        $this->assertStringContainsString('Required runtime asset manifest is empty', $shellBuilder);
-        $this->assertStringContainsString('required_assets=()', $shellBuilder);
-        $this->assertStringContainsString('command -v cygpath', $shellBuilder);
-        $this->assertStringContainsString('A native Windows output path requires cygpath', $shellBuilder);
-        $this->assertStringContainsString('ARCHIVE_VALIDATED=0', $shellBuilder);
-        $this->assertStringContainsString('OUTPUT_OWNED == 1 && ARCHIVE_VALIDATED == 0', $shellBuilder);
-        $this->assertStringContainsString("'offline-app-builder/'", $shellBuilder);
-        $this->assertStringContainsString("'bin/'", $shellBuilder);
-        $this->assertStringContainsString("'docs/'", $shellBuilder);
-        $this->assertStringContainsString("'build-offline-app-apk.bat'", $shellBuilder);
-        $this->assertStringContainsString("VERSION_PATTERN='^(0|[1-9][0-9]*)", $shellBuilder);
-        $this->assertStringContainsString('INTERNAL_VERSION=', $shellBuilder);
-        $this->assertStringContainsString('if [[ "${INTERNAL_VERSION}" != "${VERSION}" ]]', $shellBuilder);
     }
 
     public function test_release_exports_exclude_development_only_tools_and_docs(): void

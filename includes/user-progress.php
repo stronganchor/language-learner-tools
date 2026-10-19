@@ -1,5 +1,6 @@
 <?php
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/lib/database-transactions.php';
 
 if (!defined('LL_TOOLS_USER_PROGRESS_SCHEMA_VERSION')) {
     define('LL_TOOLS_USER_PROGRESS_SCHEMA_VERSION', '1.3.3');
@@ -3640,8 +3641,6 @@ function ll_tools_apply_word_progress_event(int $user_id, array $event, string $
  * @return array{type:string,name:string}|null
  */
 function ll_tools_user_progress_begin_event_transaction(): ?array {
-    global $wpdb;
-
     static $sequence = 0;
     $sequence++;
     $entropy = substr(hash(
@@ -3649,33 +3648,7 @@ function ll_tools_user_progress_begin_event_transaction(): ?array {
         $sequence . '|' . microtime(true) . '|' . wp_rand()
     ), 0, 12);
     $savepoint_name = 'll_progress_event_' . $sequence . '_' . $entropy;
-    $previous_suppress_errors = $wpdb->suppress_errors(true);
-
-    $wpdb->last_error = '';
-    $savepoint_created = $wpdb->query("SAVEPOINT {$savepoint_name}");
-    $savepoint_error = (string) $wpdb->last_error;
-    if ($savepoint_created !== false && $savepoint_error === '') {
-        // Some older servers accept SAVEPOINT outside a useful transaction.
-        // A no-op rollback verifies that the savepoint is actually active.
-        $wpdb->last_error = '';
-        $savepoint_verified = $wpdb->query("ROLLBACK TO SAVEPOINT {$savepoint_name}");
-        $savepoint_error = (string) $wpdb->last_error;
-        if ($savepoint_verified !== false && $savepoint_error === '') {
-            $wpdb->suppress_errors($previous_suppress_errors);
-            return ['type' => 'savepoint', 'name' => $savepoint_name];
-        }
-        $wpdb->query("RELEASE SAVEPOINT {$savepoint_name}");
-    }
-
-    $wpdb->last_error = '';
-    $started = $wpdb->query('START TRANSACTION');
-    $start_error = (string) $wpdb->last_error;
-    $wpdb->suppress_errors($previous_suppress_errors);
-    if ($started === false || $start_error !== '') {
-        return null;
-    }
-
-    return ['type' => 'transaction', 'name' => ''];
+    return ll_tools_database_begin_scope($savepoint_name);
 }
 
 /**
@@ -3709,17 +3682,7 @@ function ll_tools_user_progress_lock_user_for_event(int $user_id): bool {
  * @param array{type:string,name:string} $transaction
  */
 function ll_tools_user_progress_commit_event_transaction(array $transaction): bool {
-    global $wpdb;
-
-    $wpdb->last_error = '';
-    if (($transaction['type'] ?? '') === 'savepoint') {
-        $name = (string) ($transaction['name'] ?? '');
-        $committed = $name !== '' ? $wpdb->query("RELEASE SAVEPOINT {$name}") : false;
-    } else {
-        $committed = $wpdb->query('COMMIT');
-    }
-
-    return $committed !== false && (string) $wpdb->last_error === '';
+    return ll_tools_database_commit_scope($transaction);
 }
 
 function ll_tools_user_progress_clear_user_cache(int $user_id): void {
@@ -3739,21 +3702,7 @@ function ll_tools_user_progress_clear_user_cache(int $user_id): void {
  * @param array{type:string,name:string} $transaction
  */
 function ll_tools_user_progress_rollback_event_transaction(array $transaction, int $user_id): void {
-    global $wpdb;
-
-    $previous_suppress_errors = $wpdb->suppress_errors(true);
-    if (($transaction['type'] ?? '') === 'savepoint') {
-        $name = (string) ($transaction['name'] ?? '');
-        if ($name !== '') {
-            $wpdb->query("ROLLBACK TO SAVEPOINT {$name}");
-            $wpdb->query("RELEASE SAVEPOINT {$name}");
-        }
-    } else {
-        $wpdb->query('ROLLBACK');
-    }
-    $wpdb->suppress_errors($previous_suppress_errors);
-    $wpdb->last_error = '';
-
+    ll_tools_database_rollback_scope($transaction);
     ll_tools_user_progress_clear_user_cache($user_id);
 }
 

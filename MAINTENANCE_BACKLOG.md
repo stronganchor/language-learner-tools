@@ -26,7 +26,8 @@ live-site verification is implied.
 
 - Extracted the existing 1,200-line grammar options, presentation and rewrite
   block from `wordset-taxonomy.php` into `includes/lib/wordset-grammar.php`.
-  The block is unchanged and loaded at its former position; public function
+  At first-pass commit `8d469ead`, the block was unchanged and loaded at its
+  former position; public function
   names and hook registration order remain intact. The rewrite regression now
   exercises the registered cron hook, including the bounded cursor assertions.
 - Consolidated Windows PHP path/command helpers in
@@ -51,7 +52,7 @@ live-site verification is implied.
 
 | Priority / status | Evidence and next action | Acceptance boundary |
 | --- | --- | --- |
-| P2 / reproduced, behavior change awaiting owner decision | The grammar rewrite worker uses non-atomic transient admission and releases it before merging/persisting its cursor. A deterministic reentrant-worker reproduction using canonical plurality maps for consecutive saves `[a,c] -> [b,d] -> [c,e]`, three `a` words and one-word batches finishes `[c,e,e]` instead of `[c,c,c]` when a stale outer checkpoint overwrites newer progress. Reproducers are local under `test-results/codebase-review/grammar-rewrite-*.php`; they invoke the actual worker with mocked storage, not a live site. | Serialize worker admission through checkpoint publication with an exact-owner lease; test contention on a second connection and reentry during the final checkpoint. Keep queue-append races and failed-checkpoint recovery explicit rather than claiming a worker lock solves them. No concurrency repair is included in the pure extraction. |
+| P2 / owner approved; repaired in the continued pass below | The original grammar rewrite worker uses non-atomic transient admission and releases it before merging/persisting its cursor. A deterministic reentrant-worker reproduction using canonical plurality maps for consecutive saves `[a,c] -> [b,d] -> [c,e]`, three `a` words and one-word batches finishes `[c,e,e]` instead of `[c,c,c]` when a stale outer checkpoint overwrites newer progress. Reproducers are local under `test-results/codebase-review/grammar-rewrite-*.php`; they invoke the actual worker with mocked storage, not a live site. | Serialize worker admission through checkpoint publication with an exact-owner lease; test contention on a second connection and reentry during the final checkpoint. Keep queue-append races and failed-checkpoint recovery explicit rather than claiming a worker lock solves them. No concurrency repair is included in the pure extraction. |
 | P3 / future bounded modularization | `wordset-pages.php`, `export-import.php`, `user-progress.php`, `wordset-pages.js`, `wordset-games.js` and `word-grid.js` remain large mixed modules. Their privacy, generation, checkpoint, and asset-order dependencies make arbitrary file-size splits risky. | Extract one cohesive ownership boundary at a time; preserve callable names/load order, include the new file in its context pack and exported asset graph, and characterize its real entry point before moving it. Transaction helpers that look similar have different ownership/failure contracts; do not merge them by textual resemblance. |
 
 ### Verification
@@ -68,8 +69,204 @@ live-site verification is implied.
   passed. The installable archive contains the exact new grammar module and
   continues to exclude test/builder files.
 
-These are local checks, including focused mocked browser coverage; the full
-browser matrix was not rerun. Plugin version and live installations are unchanged.
+These are the initial pass's local checks, including focused mocked browser
+coverage; that pass did not rerun the full browser matrix. See the continued
+pass below for subsequent validation. Plugin version and live installations are
+unchanged.
+
+## October 19 continued maintenance pass
+
+The owner approved the reproduced grammar race repair and a deeper autonomous
+pass, with uncertain product/interaction decisions deferred to the final report.
+Baseline for this continuation: `8d469ead` on `dev`. Normal feature flows, scoring
+policy, plugin version, and live installations remain unchanged.
+
+### Completed maintenance
+
+- Grammar worker admission now uses the existing exact-owner database lease
+  through checkpoint publication. Queue writers merge by compare-and-swap;
+  a bounded pending journal records before/after metadata so an interrupted
+  checkpoint cannot apply a non-idempotent rename twice. Source/read/write
+  failures retain retryable progress. External corrections and words moved out
+  of the original wordset are preserved, including moves inside metadata hooks.
+- `includes/lib/database-transactions.php` centralizes compatible nested
+  transaction scopes for progress, LMS assignments/Classroom, dictionary
+  indexing, and image matching. A failed savepoint probe cannot be mistaken for
+  an idle connection and implicitly commit its caller's pending work. The
+  separate top-level isolation/provider transaction contracts stay separate.
+- Offline text/IPA scoring is extracted unchanged into
+  `offline-app/speaking-score.js`. Both export paths use one runtime asset list
+  and shell renderer; required data/shell/manifest/readme write failures stop
+  export instead of reporting an incomplete bundle as successful.
+- Deferred audio-context callbacks are scoped to their playback. Speaking
+  capture and transcription callbacks are scoped to their active run; late
+  microphone permission, stop events, and stale rejections cannot revive a
+  closed interaction or replace a newer one. Retired object URLs retain their
+  own cleanup timers.
+- Standalone quiz startup and offline export progress browser checks create
+  owned disposable fixtures instead of depending on incidental site content.
+  Missing product markup and fixture failures fail the test; unavailable WP-CLI
+  remains an explicit environment skip.
+- The direct WordPress test installer reuses the canonical Local runtime
+  resolver and refuses unresolved Local database identities. The PHPUnit
+  wrapper delegates multiple targets/options to the installed runner rather
+  than maintaining an incomplete second argument parser.
+- Export batches use exact-token file admission through durable checkpoint
+  publication. CSV/JSONL and bundle append files retain committed byte offsets;
+  retries truncate only uncommitted tails and refuse a missing committed prefix.
+  Manifest replacement is atomic, and short stream writes are completed rather
+  than mistaken for successful full records. Failed source queries invalidate
+  the affected metadata/relationship caches and stop without advancing the job.
+- Quiz and vocabulary page workers retain their database lease through saved
+  progress and completion hooks. Checkpoints compare against the state from
+  which the batch was prepared, preserving newer queue generations. Failed
+  restarts cannot reuse completed cursors, and completion callbacks cannot
+  erase a new request's scheduled run. Quiz cleanup preserves pages when
+  category metadata cannot be read, and failed writes cannot advance its cursor.
+  The isolation coordinator observes those same connection-owned locks. Quiz
+  and vocabulary helpers report failed inventory queries, page updates,
+  restores, duplicate cleanup and identity repairs instead of claiming success;
+  successful partial vocabulary changes still invalidate the affected cache.
+  If identity metadata fails for a newly created page, that call removes and
+  verifies removal of only its own new post before returning the retryable
+  error. Existing/restored posts are preserved; failed cleanup includes the
+  created post ID in error data instead of claiming removal.
+- Import preview/undo tests inspect job state before executing the page's
+  auto-resume script. They refuse an unrelated active job and publish uniquely
+  named fixture archives without replacing existing files; cleanup verifies
+  ownership. The direct test installer publishes downloaded archives only after
+  successful, nonempty downloads. Executable release tests build real disposable
+  archives and check bytes, required/excluded paths, rejection, and cleanup.
+- The test installer and runner share `tests/bin/wordpress-test-core.sh` rather
+  than accepting a cached core with only two multisite query classes present.
+  Missing multisite bootstrap files trigger repair before PHPUnit starts.
+  Prompt-card upload fixtures reject unmarked existing users. Offline-sync
+  fault injection and learner-signup mail suppression use uniquely owned,
+  expiring MU files activated only for the exact test request; cleanup checks
+  ownership and leaves existing MU files untouched.
+- Teacher browser scenarios now seed their small fixture sets in one WP-CLI
+  batch and register ownership before setup mutates anything. Cleanup has its
+  own bounded Playwright fixture budget and a fresh context, so a timed-out
+  test cannot strand its users/classes just because its page has closed.
+  Exact identity, UUID markers, roles, authorship, taxonomy scope, and physical
+  absence are checked before/after cleanup. Signup marking is limited to the
+  exact guarded request. All 90 UI assertions and the existing 360-second
+  action budget are retained; username/email administrator login and session
+  switching remain supported. The batch fixture now defines category ownership,
+  self-origin, and text-to-text quiz settings before inserting words with both
+  taxonomy scopes, so normal publication and isolation hooks accept its data.
+  Hook-aware mock coverage reproduces both failures in the former setup order;
+  strict published-status and exact-scope checks remain in place.
+- Test-runtime selection distinguishes Local/HTTP readiness from Chromium
+  availability: filesystem contracts need neither, isolated teacher lifecycle
+  contracts need Chromium only, and ordinary browser workflows need both.
+  Executable wrapper contracts cover mixed selections and split option values.
+- A cold public navigation manifest no longer prevents an assigned manager's
+  existing private-card fallback from rendering. Both the item and HTML gates
+  now permit currently authorized private navigation while accurately reporting
+  that no public manifest exists. Guests, unrelated/revoked managers, and failed
+  visibility reads still receive no private card; provisional lesson counts are
+  neither displayed nor published. Two regressions reproduced the original
+  failures before this repair, including its bounded-query and exact-count
+  publication contracts.
+- Private-access fixture setup prepares its legitimate manager count scope with
+  the existing worker, bounded to 128 batches and 120 seconds. It verifies the
+  exact lesson count and ready-card HTML without advancing another batch, and
+  restores the caller even after failure. This separates unrelated Local data
+  warming from access assertions without changing production count policy.
+
+The complete single-site PHPUnit run passed 2,885 tests and 68,403 assertions
+with 10 explicit skips. The seven multisite-only cases then passed separately
+with 177 assertions against a complete isolated WordPress 7.0.3 runtime. The
+remaining skips are an opt-in queue profile, a runtime-dependent Hebrew legacy
+encoding sample, and a Unix-only filesystem contract. After the final
+creation-cleanup repair, 53 focused page/reconciliation tests passed with
+345 assertions; its seven-case baseline reproduced five failures. The final
+private-navigation repair passed all 40 wordset-button tests and 925 assertions,
+after both new regressions failed against the original code.
+
+The broad Playwright run completed 997 cases in 41.7 minutes: 993 passed, three
+failed, and the opt-in seeded performance benchmark was skipped. The failures
+were a test title changed during worker collection, the reproduced cold private
+navigation defect, and the large-wordset timing case described below. Final
+focused runs passed the corrected startup/tooling contracts, the unchanged
+private-access browser case (including all 19 lessons and denied outsider/guest
+access), and the unchanged performance thresholds. All four teacher browser
+cases passed in 2.4 minutes after the fixture correction. Final cleanup readback
+found no teacher-fixture users, terms, or posts, and the two preexisting MU files
+retained their original hashes with no temporary request-guard residue.
+
+Final discovery contains 1,023 cases across 133 files. Across the broad run and
+the subsequent focused runs, all 1,022 enabled cases passed; the one benchmark
+remains intentionally opt-in. This is combined coverage, not a claim that the
+final tree completed a single clean invocation of every case. The isolated
+tooling aggregate passed 116 cases before the last fixture additions; subsequent
+checks passed all 11 teacher lifecycle cases and 36 startup/ownership/private
+fixture contracts. The builder's 25 Node tests and all eight context packs
+passed. Source/POT freshness and Turkish/German full-catalog validation passed
+for all 6,410 keys; compiled catalogs and the 802-entry public manifest are
+current. Syntax and diff checks passed.
+
+The installable archive was rebuilt from the final staged tree: 544 shipped
+files in 589 entries, with all 48 required runtime assets. Every shipped file was
+compared byte-for-byte by Git blob hash, and release exclusions were verified.
+Tests, tooling, maintenance documentation, and the builder remain excluded.
+Plugin version and live installations are unchanged.
+
+### Decisions deliberately left unchanged
+
+- The initial offline-export start request has no deadline. Adding a deadline
+  with automatic retry needs a server-side idempotency contract so a late first
+  request cannot create a second export job. The bounded step requests already
+  have separate recovery behavior; this pass leaves the start interaction alone.
+- Android speech execution and Whisper model contexts have process-wide
+  lifetimes. Changing teardown or model retention needs installed-device and
+  Activity lifecycle evidence; local browser tests cannot establish that policy.
+- Several large modules still contain multiple responsibilities. Further
+  extraction should follow a tested ownership boundary, as the grammar,
+  transaction, export-file and scoring extractions do here. The small repeated
+  search-normalization snippets have different falsy-value coercion; they were
+  not combined merely because their text looks similar.
+- Exact-token export lock sidecars intentionally remain on disk: unlinking a
+  lock file can admit two workers with different file handles. A future bounded
+  retention mechanism must establish that no owner or late retry can use it.
+- Older export jobs without committed byte offsets adopt their current end of
+  file once. A new checkpoint cannot reconstruct whether an earlier-version
+  attempt left an uncommitted tail; this repair does not claim retroactive
+  recovery of that missing information.
+- Generated-page creation and its identifying metadata are separate writes.
+  Observed identity failures now clean up the just-created post and report
+  cleanup failures. An abrupt crash or a failed cleanup can still leave a post
+  without discoverable identity metadata. Automatic recovery of every creation
+  failure requires a durable creation-identity/reconciliation design; do not
+  infer it from worker locks or cursor retries.
+- Local teacher-test traces included successful admin responses taking roughly
+  49-115 seconds. The new leases are nonblocking; the source review did not
+  establish a cause. An existing pending dictionary rebuild can process its
+  default 250-entry batch synchronously on `admin_init` without a time budget,
+  but its state during those requests was not captured. Measure request phases
+  and rebuild state before changing scheduling/index-availability behavior;
+  these Local timings are not production performance evidence. The broad
+  browser run also recorded a large-wordset static-cache hit with a 10,832 ms
+  first byte, 15,054 ms DOM readiness and 15,106 ms actionable readiness against
+  the unchanged 12,000 ms limits (18 cards present; load 17,117 ms within its
+  20,000 ms limit). Its unthrottled warmup waited 16,616 ms for the response.
+  A cache hit still includes WordPress bootstrap/request queuing; the trace
+  cannot identify a specific hook or establish production performance. The
+  unchanged isolated rerun passed: first byte 1,386 ms, DOM readiness 7,528 ms,
+  actionable readiness 7,572 ms, and load 8,439 ms with all 18 cards. That
+  recovery establishes timing variability, not a repaired server cause; the
+  unthrottled warmup still took 14.943 seconds.
+- Exact hub counts are currently published for the full visible wordset scope.
+  The private-access browser test exposed the cost on this Local dataset: 391
+  published lessons across 18 visible wordsets required 50 existing eight-row
+  batches. Checkpoints advanced under one generation across three PHP processes,
+  then produced the exact 19 private lessons without source failures or backoff;
+  worker time was 11.469 seconds, but HTTP polling exceeded the test's 120-second
+  readiness wait. Functional fixture setup can prepare this legitimate scope
+  with the existing bounded worker. Changing how individual public/private
+  counts become visible sooner would require a deliberate cache/publication
+  design; no count policy or browser assertion is relaxed in this pass.
 
 ## October 9 maintenance follow-up (6.7.46)
 

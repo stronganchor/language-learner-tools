@@ -1,5 +1,6 @@
 <?php
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/mutation-job-state.php';
 
 /**
  * Wordset grammar options, presentation, and bounded label rewrites.
@@ -393,9 +394,93 @@ function ll_tools_wordset_build_gender_update_map(array $old_options, array $new
     return $map;
 }
 
+/** Read physical checkpoint bytes; option caches cannot coordinate worker/queue writers. */
+function ll_tools_wordset_grammar_rewrite_snapshot() {
+    global $wpdb;
+    $wpdb->last_error = '';
+    $row = $wpdb->get_row($wpdb->prepare(
+        "SELECT option_value, HEX(option_value) AS option_value_hex FROM {$wpdb->options} WHERE option_name = %s",
+        LL_TOOLS_WORDSET_GRAMMAR_REWRITE_STATE_OPTION
+    ), ARRAY_A);
+    if ($wpdb->last_error !== '') {
+        return ll_tools_mutation_job_recovery_error();
+    }
+    $states = is_array($row) ? maybe_unserialize($row['option_value']) : [];
+    if (!is_array($states)) {
+        return ll_tools_mutation_job_recovery_error();
+    }
+    return ['row' => $row, 'states' => $states];
+}
+
+/**
+ * Apply an idempotent checkpoint transform against the exact snapshot it read.
+ * Queue writers may append while a worker runs; retries merge those appends.
+ */
+function ll_tools_wordset_grammar_rewrite_mutate_states(callable $transform, array $lease = []) {
+    global $wpdb;
+    $option = LL_TOOLS_WORDSET_GRAMMAR_REWRITE_STATE_OPTION;
+    for ($attempt = 0; $attempt < 8; $attempt++) {
+        if ($lease && !ll_tools_mutation_job_owns($lease)) {
+            return ll_tools_mutation_job_recovery_error();
+        }
+        $snapshot = ll_tools_wordset_grammar_rewrite_snapshot();
+        if (is_wp_error($snapshot)) { return $snapshot; }
+        $before = $snapshot['states'];
+        $after = $transform($before);
+        if (is_wp_error($after)) { return $after; }
+        if (!is_array($after)) { return ll_tools_mutation_job_recovery_error(); }
+        if ($after === $before) { return $before; }
+        $old_value = is_array($snapshot['row']) ? $before : false;
+        $filtered = apply_filters("pre_update_option_{$option}", $after, $old_value, $option);
+        $filtered = apply_filters('pre_update_option', $filtered, $option, $old_value);
+        if ($filtered !== $after || ($lease && !ll_tools_mutation_job_owns($lease))) {
+            return ll_tools_mutation_job_recovery_error();
+        }
+        $fence = $lease ? ' AND CONNECTION_ID() = %d AND IS_USED_LOCK(%s) = %d' : '';
+        $fence_args = $lease ? [(int) $lease['connection_id'], $lease['name'], (int) $lease['connection_id']] : [];
+        if (is_array($snapshot['row'])) {
+            $sql = $wpdb->prepare(
+                "UPDATE {$wpdb->options} SET option_value = %s, autoload = 'off' WHERE option_name = %s AND BINARY option_value = UNHEX(%s)" . $fence,
+                array_merge([maybe_serialize($after), $option, $snapshot['row']['option_value_hex']], $fence_args)
+            );
+        } else {
+            $sql = $wpdb->prepare(
+                "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) SELECT %s, %s, 'off' FROM DUAL WHERE 1=1" . $fence,
+                array_merge([$option, maybe_serialize($after)], $fence_args)
+            );
+        }
+        $wpdb->last_error = '';
+        $written = $wpdb->query($sql);
+        $write_failed = $written === false || $wpdb->last_error !== '';
+        wp_cache_delete($option, 'options');
+        wp_cache_delete('notoptions', 'options');
+        wp_cache_delete('alloptions', 'options');
+        if ($write_failed || ($lease && !ll_tools_mutation_job_owns($lease))) {
+            return ll_tools_mutation_job_recovery_error();
+        }
+        if ($written !== 1) { continue; }
+        if (is_array($snapshot['row'])) {
+            do_action("update_option_{$option}", $before, $after, $option);
+            do_action('updated_option', $option, $before, $after);
+        } else {
+            do_action("add_option_{$option}", $option, $after);
+            do_action('added_option', $option, $after);
+        }
+        // A concurrent append may already be present. Reapplying the transform
+        // must be a no-op on the readback rather than requiring a stale equality.
+        $saved = ll_tools_wordset_grammar_rewrite_snapshot();
+        if (is_wp_error($saved)) { return $saved; }
+        $verified = $transform($saved['states']);
+        if (!is_wp_error($verified) && $verified === $saved['states']) {
+            return $saved['states'];
+        }
+    }
+    return ll_tools_mutation_job_recovery_error();
+}
+
 function ll_tools_wordset_get_grammar_rewrite_states(): array {
-    $states = get_option(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_STATE_OPTION, []);
-    return is_array($states) ? $states : [];
+    $snapshot = ll_tools_wordset_grammar_rewrite_snapshot();
+    return is_wp_error($snapshot) ? [] : $snapshot['states'];
 }
 
 function ll_tools_wordset_get_grammar_rewrite_state(int $wordset_id): array {
@@ -403,9 +488,18 @@ function ll_tools_wordset_get_grammar_rewrite_state(int $wordset_id): array {
     return isset($states[$wordset_id]) && is_array($states[$wordset_id]) ? $states[$wordset_id] : [];
 }
 
-function ll_tools_wordset_schedule_grammar_rewrite(): void {
+function ll_tools_wordset_schedule_grammar_rewrite(int $delay = 1): void {
     if (!wp_next_scheduled(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_HOOK)) {
-        wp_schedule_single_event(time() + 1, LL_TOOLS_WORDSET_GRAMMAR_REWRITE_HOOK);
+        wp_schedule_single_event(time() + max(1, $delay), LL_TOOLS_WORDSET_GRAMMAR_REWRITE_HOOK);
+    }
+}
+
+function ll_tools_wordset_schedule_pending_grammar_rewrites(array $states): void {
+    foreach ($states as $candidate) {
+        if (is_array($candidate) && in_array((string) ($candidate['status'] ?? ''), ['queued', 'running'], true)) {
+            ll_tools_wordset_schedule_grammar_rewrite();
+            return;
+        }
     }
 }
 
@@ -437,33 +531,7 @@ function ll_tools_wordset_queue_grammar_rewrite(
     }
 
     $now = time();
-    $states = ll_tools_wordset_get_grammar_rewrite_states();
-    foreach ($states as $state_wordset_id => $state) {
-        if (!is_array($state)) {
-            unset($states[$state_wordset_id]);
-            continue;
-        }
-        $completed_at = (int) ($state['completed_at'] ?? 0);
-        if ($completed_at > 0 && $completed_at < ($now - 7 * DAY_IN_SECONDS)) {
-            unset($states[$state_wordset_id]);
-        }
-    }
-
-    $state = isset($states[$wordset_id]) && is_array($states[$wordset_id]) ? $states[$wordset_id] : [];
-    if (empty($state) || in_array((string) ($state['status'] ?? ''), ['completed', 'failed'], true)) {
-        $state = [
-            'status' => 'queued',
-            'tasks' => [],
-            'processed' => 0,
-            'updated' => 0,
-            'queued_at' => $now,
-            'updated_at' => $now,
-            'completed_at' => 0,
-            'message' => '',
-        ];
-    }
-
-    $state['tasks'][] = [
+    $task = [
         'task_id' => wp_generate_uuid4(),
         'meta_key' => $meta_key,
         'map' => $normalized_map,
@@ -473,15 +541,40 @@ function ll_tools_wordset_queue_grammar_rewrite(
         'updated' => 0,
         'status' => 'queued',
     ];
-    $state['status'] = 'queued';
-    $state['updated_at'] = $now;
-    $state['completed_at'] = 0;
-    $state['message'] = '';
-    $states[$wordset_id] = $state;
-    update_option(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_STATE_OPTION, $states, false);
-    ll_tools_wordset_schedule_grammar_rewrite();
-
-    return $state;
+    $saved = ll_tools_wordset_grammar_rewrite_mutate_states(static function (array $states) use ($wordset_id, $now, $task): array {
+        foreach ($states as $state_wordset_id => $state) {
+            if (!is_array($state)) {
+                unset($states[$state_wordset_id]);
+                continue;
+            }
+            $completed_at = (int) ($state['completed_at'] ?? 0);
+            if (empty($state['pending_batch']) && $completed_at > 0 && $completed_at < ($now - 7 * DAY_IN_SECONDS)) {
+                unset($states[$state_wordset_id]);
+            }
+        }
+        $state = isset($states[$wordset_id]) && is_array($states[$wordset_id]) ? $states[$wordset_id] : [];
+        foreach ((array) ($state['tasks'] ?? []) as $existing) {
+            if (($existing['task_id'] ?? '') === $task['task_id']) { return $states; }
+        }
+        if (empty($state) || (empty($state['pending_batch']) && in_array((string) ($state['status'] ?? ''), ['completed', 'failed'], true))) {
+            $state = [
+                'status' => 'queued', 'tasks' => [], 'processed' => 0, 'updated' => 0,
+                'queued_at' => $now, 'updated_at' => $now, 'completed_at' => 0, 'message' => '',
+            ];
+        }
+        $state['tasks'][] = $task;
+        // A conflicted pending batch needs explicit recovery, never silent replay.
+        if (($state['status'] ?? '') !== 'failed') {
+            $state['status'] = 'queued';
+            $state['completed_at'] = 0;
+            $state['message'] = '';
+        }
+        $state['updated_at'] = $now;
+        $states[$wordset_id] = $state;
+        return $states;
+    });
+    ll_tools_wordset_schedule_grammar_rewrite(is_wp_error($saved) ? 60 : 1);
+    return is_wp_error($saved) ? [] : (array) ($saved[$wordset_id] ?? []);
 }
 
 function ll_tools_wordset_grammar_rewrite_category_ids(array $word_ids): array {
@@ -506,173 +599,274 @@ function ll_tools_wordset_grammar_rewrite_category_ids(array $word_ids): array {
     return array_values(array_filter(array_map('intval', (array) $wpdb->get_col($sql))));
 }
 
-function ll_tools_wordset_run_grammar_rewrite_batch(): array {
+/** Read one bounded metadata snapshot, retaining storage bytes for write fences. */
+function ll_tools_wordset_grammar_rewrite_meta_rows(array $word_ids, string $meta_key) {
     global $wpdb;
-
-    if (get_transient(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_LOCK)) {
-        return [];
-    }
-    set_transient(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_LOCK, 1, 5 * MINUTE_IN_SECONDS);
-
-    $states = ll_tools_wordset_get_grammar_rewrite_states();
-    $active_wordset_id = 0;
-    foreach ($states as $wordset_id => $candidate) {
-        if (is_array($candidate) && in_array((string) ($candidate['status'] ?? ''), ['queued', 'running'], true)) {
-            $active_wordset_id = (int) $wordset_id;
-            break;
-        }
-    }
-    if ($active_wordset_id <= 0) {
-        delete_transient(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_LOCK);
-        return [];
-    }
-
-    $state = $states[$active_wordset_id];
-    $state['status'] = 'running';
-    $state['message'] = '';
-    $state['updated_at'] = time();
-    $states[$active_wordset_id] = $state;
-    update_option(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_STATE_OPTION, $states, false);
-
-    try {
-        $task_index = null;
-        foreach ((array) ($state['tasks'] ?? []) as $index => $task) {
-            if (is_array($task) && (string) ($task['status'] ?? '') !== 'completed') {
-                $task_index = (int) $index;
-                break;
-            }
-        }
-        if ($task_index === null) {
-            $state['status'] = 'completed';
-            $state['completed_at'] = time();
-        } else {
-            $task = $state['tasks'][$task_index];
-            $batch_size = (int) apply_filters('ll_tools_wordset_grammar_rewrite_batch_size', 100, $active_wordset_id, $task);
-            $batch_size = max(1, min(250, $batch_size));
-            $word_ids = array_values(array_filter(array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
-                "SELECT DISTINCT p.ID
-                 FROM {$wpdb->posts} p
-                 INNER JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
-                 INNER JOIN {$wpdb->term_taxonomy} tt
-                    ON tt.term_taxonomy_id = tr.term_taxonomy_id
-                   AND tt.taxonomy = 'wordset'
-                   AND tt.term_id = %d
-                 INNER JOIN {$wpdb->postmeta} pm
-                    ON pm.post_id = p.ID
-                   AND pm.meta_key = %s
-                 WHERE p.post_type = 'words'
-                   AND p.ID > %d
-                 ORDER BY p.ID ASC
-                 LIMIT %d",
-                $active_wordset_id,
-                (string) $task['meta_key'],
-                (int) ($task['cursor'] ?? 0),
-                $batch_size + 1
-            )))));
-            $has_more = count($word_ids) > $batch_size;
-            $batch_ids = array_slice($word_ids, 0, $batch_size);
-            $changed_word_ids = [];
-            foreach ($batch_ids as $word_id) {
-                $current = trim((string) get_post_meta($word_id, (string) $task['meta_key'], true));
-                if ($current === '') {
-                    continue;
-                }
-                $lookup_value = !empty($task['strip_variation_selectors'])
-                    ? ll_tools_wordset_strip_variation_selectors($current)
-                    : $current;
-                $lookup_key = strtolower($lookup_value);
-                $map = (array) ($task['map'] ?? []);
-                if (!array_key_exists($lookup_key, $map)) {
-                    continue;
-                }
-                $new_value = (string) $map[$lookup_key];
-                if ($new_value === '') {
-                    delete_post_meta($word_id, (string) $task['meta_key']);
-                    $changed_word_ids[] = $word_id;
-                } elseif ($new_value !== $current) {
-                    update_post_meta($word_id, (string) $task['meta_key'], $new_value);
-                    $changed_word_ids[] = $word_id;
-                }
-            }
-
-            if (!empty($changed_word_ids) && function_exists('ll_tools_bump_word_quiz_cache_for_words')) {
-                ll_tools_bump_word_quiz_cache_for_words($changed_word_ids);
-            }
-
-            $processed_count = count($batch_ids);
-            $updated_count = count($changed_word_ids);
-            if (!empty($batch_ids)) {
-                $task['cursor'] = (int) end($batch_ids);
-            }
-            $task['processed'] = (int) ($task['processed'] ?? 0) + $processed_count;
-            $task['updated'] = (int) ($task['updated'] ?? 0) + $updated_count;
-            $state['processed'] = (int) ($state['processed'] ?? 0) + $processed_count;
-            $state['updated'] = (int) ($state['updated'] ?? 0) + $updated_count;
-            if ($has_more) {
-                $task['status'] = 'queued';
-                $state['status'] = 'queued';
-            } else {
-                $task['status'] = 'completed';
-                $has_pending_tasks = false;
-                foreach ((array) $state['tasks'] as $index => $pending_task) {
-                    if ((int) $index !== $task_index && (string) ($pending_task['status'] ?? '') !== 'completed') {
-                        $has_pending_tasks = true;
-                        break;
-                    }
-                }
-                $state['status'] = $has_pending_tasks ? 'queued' : 'completed';
-                if (!$has_pending_tasks) {
-                    $state['completed_at'] = time();
-                }
-            }
-            $state['tasks'][$task_index] = $task;
-        }
-    } catch (Throwable $error) {
-        $state['status'] = 'failed';
-        $state['completed_at'] = time();
-        $state['message'] = sanitize_text_field($error->getMessage());
-    } finally {
-        delete_transient(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_LOCK);
-    }
-
-    $latest_states = ll_tools_wordset_get_grammar_rewrite_states();
-    $latest_state = isset($latest_states[$active_wordset_id]) && is_array($latest_states[$active_wordset_id])
-        ? $latest_states[$active_wordset_id]
-        : [];
-    $known_task_ids = [];
-    foreach ((array) ($state['tasks'] ?? []) as $known_task) {
-        $task_id = (string) ($known_task['task_id'] ?? '');
-        if ($task_id !== '') {
-            $known_task_ids[$task_id] = true;
-        }
-    }
-    foreach ((array) ($latest_state['tasks'] ?? []) as $latest_task) {
-        $task_id = (string) ($latest_task['task_id'] ?? '');
-        if ($task_id !== '' && !isset($known_task_ids[$task_id])) {
-            $state['tasks'][] = $latest_task;
-            $state['status'] = 'queued';
-            $state['completed_at'] = 0;
-            $known_task_ids[$task_id] = true;
-        }
-    }
-
-    $state['updated_at'] = time();
-    $states = $latest_states;
-    $states[$active_wordset_id] = $state;
-    update_option(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_STATE_OPTION, $states, false);
-    if ($state['status'] === 'queued') {
-        ll_tools_wordset_schedule_grammar_rewrite();
-    } else {
-        foreach ($states as $candidate) {
-            if (is_array($candidate) && in_array((string) ($candidate['status'] ?? ''), ['queued', 'running'], true)) {
-                ll_tools_wordset_schedule_grammar_rewrite();
-                break;
-            }
-        }
-    }
-
-    return $state;
+    if (!$word_ids) { return []; }
+    $placeholders = implode(',', array_fill(0, count($word_ids), '%d'));
+    $wpdb->last_error = '';
+    $rows = $wpdb->get_results($wpdb->prepare(
+        "SELECT meta_id, post_id, meta_value, HEX(meta_value) AS meta_value_hex FROM {$wpdb->postmeta}
+         WHERE post_id IN ({$placeholders}) AND meta_key = %s ORDER BY meta_id LIMIT 1001",
+        array_merge($word_ids, [$meta_key])
+    ), ARRAY_A);
+    return $wpdb->last_error !== '' || !is_array($rows) || count($rows) > 1000
+        ? ll_tools_mutation_job_recovery_error() : $rows;
 }
+
+/** Freeze the next bounded batch before any word metadata can change. */
+function ll_tools_wordset_grammar_rewrite_prepare_batch(int $wordset_id, array $task) {
+    global $wpdb;
+    $batch_size = max(1, min(250, (int) apply_filters('ll_tools_wordset_grammar_rewrite_batch_size', 100, $wordset_id, $task)));
+    $wpdb->last_error = '';
+    $word_ids = $wpdb->get_col($wpdb->prepare(
+        "SELECT DISTINCT p.ID
+         FROM {$wpdb->posts} p
+         INNER JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
+         INNER JOIN {$wpdb->term_taxonomy} tt
+            ON tt.term_taxonomy_id = tr.term_taxonomy_id
+           AND tt.taxonomy = 'wordset'
+           AND tt.term_id = %d
+         INNER JOIN {$wpdb->postmeta} pm
+            ON pm.post_id = p.ID
+           AND pm.meta_key = %s
+         WHERE p.post_type = 'words'
+           AND p.ID > %d
+         ORDER BY p.ID ASC
+         LIMIT %d",
+        $wordset_id, (string) $task['meta_key'], (int) ($task['cursor'] ?? 0), $batch_size + 1
+    ));
+    if ($wpdb->last_error !== '' || !is_array($word_ids)) { return ll_tools_mutation_job_recovery_error(); }
+    $word_ids = array_values(array_filter(array_map('intval', $word_ids)));
+    $batch_ids = array_slice($word_ids, 0, $batch_size);
+    $rows = ll_tools_wordset_grammar_rewrite_meta_rows($batch_ids, (string) $task['meta_key']);
+    if (is_wp_error($rows)) { return $rows; }
+    $by_word = [];
+    foreach ($rows as $row) { $by_word[(int) $row['post_id']][] = $row; }
+    $operations = [];
+    foreach ($batch_ids as $word_id) {
+        $before = $by_word[$word_id] ?? [];
+        $current = trim((string) maybe_unserialize($before[0]['meta_value'] ?? ''));
+        if ($current === '') { continue; }
+        $lookup_value = !empty($task['strip_variation_selectors']) ? ll_tools_wordset_strip_variation_selectors($current) : $current;
+        $lookup_key = strtolower($lookup_value);
+        $map = (array) ($task['map'] ?? []);
+        if (!array_key_exists($lookup_key, $map)) { continue; }
+        $after = (string) $map[$lookup_key];
+        if ($after === $current) { continue; }
+        $operations[] = ['word_id' => $word_id, 'before' => $before, 'after' => $after];
+    }
+    return [
+        'id' => wp_generate_uuid4(), 'task_id' => (string) $task['task_id'],
+        'meta_key' => (string) $task['meta_key'], 'cursor_before' => (int) ($task['cursor'] ?? 0),
+        'cursor' => $batch_ids ? (int) end($batch_ids) : (int) ($task['cursor'] ?? 0),
+        'processed' => count($batch_ids), 'has_more' => count($word_ids) > $batch_size, 'operations' => $operations,
+    ];
+}
+
+/** Recheck the frozen batch's wordset boundary without trusting object caches. */
+function ll_tools_wordset_grammar_rewrite_scope_sql(int $word_id, int $wordset_id): string {
+    global $wpdb;
+    return $wpdb->prepare(
+        "EXISTS (SELECT 1 FROM {$wpdb->posts} grammar_word
+         INNER JOIN {$wpdb->term_relationships} grammar_relationship ON grammar_relationship.object_id = grammar_word.ID
+         INNER JOIN {$wpdb->term_taxonomy} grammar_taxonomy ON grammar_taxonomy.term_taxonomy_id = grammar_relationship.term_taxonomy_id
+         WHERE grammar_word.ID = %d AND grammar_word.post_type = 'words'
+           AND grammar_taxonomy.taxonomy = 'wordset' AND grammar_taxonomy.term_id = %d)",
+        $word_id, $wordset_id
+    );
+}
+
+/** Fence WordPress metadata SQL itself, including its reconnect retry. */
+function ll_tools_wordset_grammar_rewrite_fence_query(string $sql, array $lease, array $operation, string $meta_key, int $wordset_id): string {
+    global $wpdb;
+    $word_id = (int) $operation['word_id'];
+    $table = preg_quote($wpdb->postmeta, '/');
+    if (!preg_match('/^\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?' . $table . '`?\s/i', $sql, $match)) { return $sql; }
+    $kind = strtoupper(trim($match[1]));
+    if ($kind === 'INSERT INTO') {
+        if (str_contains($sql, $wpdb->prepare('VALUES (%d, %s,', $word_id, $meta_key))) {
+            throw new RuntimeException('grammar_metadata_disappeared');
+        }
+        return $sql;
+    }
+    if ($kind === 'UPDATE' && (!preg_match('/`post_id`\s*=\s*' . $word_id . '(?![0-9])/', $sql)
+        || !str_contains($sql, $wpdb->prepare('`meta_key` = %s', $meta_key)))) { return $sql; }
+    if ($kind === 'DELETE FROM' && !preg_match('/WHERE\s+meta_id\s+IN\s*\(([^)]*)\)/i', $sql)) { return $sql; }
+    $owner = $GLOBALS['ll_tools_mutation_job_owners'][$lease['name']] ?? null;
+    $fence = $owner === $lease
+        ? $wpdb->prepare('CONNECTION_ID() = %d AND IS_USED_LOCK(%s) = %d', (int) $lease['connection_id'], $lease['name'], (int) $lease['connection_id'])
+        : '1 = 0';
+    $fence .= ' AND ' . ll_tools_wordset_grammar_rewrite_scope_sql($word_id, $wordset_id);
+    $preimages = [];
+    foreach ($operation['before'] as $row) {
+        $value = $row['meta_value_hex'] === null ? 'NULL' : $wpdb->prepare('UNHEX(%s)', $row['meta_value_hex']);
+        $preimages[] = $wpdb->prepare('(meta_id = %d AND BINARY meta_value <=> ', (int) $row['meta_id']) . $value . ')';
+    }
+    $preimage = $preimages ? '(' . implode(' OR ', $preimages) . ')' : '1 = 0';
+    if ($kind === 'DELETE FROM') {
+        return $sql . $wpdb->prepare(' AND (post_id <> %d OR meta_key <> %s OR (', $word_id, $meta_key) . $fence . ' AND ' . $preimage . '))';
+    }
+    return $sql . ' AND (' . $fence . ') AND ' . $preimage;
+}
+
+function ll_tools_wordset_grammar_rewrite_rows_match_result(array $rows, array $operation): bool {
+    if ($operation['after'] === '') { return $rows === []; }
+    if (count($rows) !== count($operation['before'])) { return false; }
+    $expected = maybe_serialize($operation['after']);
+    foreach ($rows as $row) {
+        if ((string) $row['meta_value'] !== $expected) { return false; }
+    }
+    return true;
+}
+
+/** Replay only frozen operations; never apply the label map a second time. */
+function ll_tools_wordset_grammar_rewrite_apply_operation(array $operation, string $meta_key, array $lease, int $wordset_id) {
+    global $wpdb;
+    $word_id = (int) $operation['word_id'];
+    $wpdb->last_error = '';
+    $in_scope = $wpdb->get_var('SELECT ' . ll_tools_wordset_grammar_rewrite_scope_sql($word_id, $wordset_id));
+    if ($wpdb->last_error !== '' || $in_scope === null) { return ll_tools_mutation_job_recovery_error(); }
+    if ((string) $in_scope !== '1') {
+        return new WP_Error('ll_tools_grammar_rewrite_conflict', ll_tools_mutation_job_recovery_error()->get_error_message());
+    }
+    $rows = ll_tools_wordset_grammar_rewrite_meta_rows([$word_id], $meta_key);
+    if (is_wp_error($rows)) { return $rows; }
+    if (ll_tools_wordset_grammar_rewrite_rows_match_result($rows, $operation)) { return true; }
+    if ($rows !== $operation['before']) {
+        return new WP_Error('ll_tools_grammar_rewrite_conflict', ll_tools_mutation_job_recovery_error()->get_error_message());
+    }
+    if (!ll_tools_mutation_job_owns($lease)) { return ll_tools_mutation_job_recovery_error(); }
+    wp_cache_delete($word_id, 'post_meta');
+    $fence = static fn(string $sql): string => ll_tools_wordset_grammar_rewrite_fence_query($sql, $lease, $operation, $meta_key, $wordset_id);
+    add_filter('query', $fence, PHP_INT_MAX);
+    try {
+        if ($operation['after'] === '') { delete_post_meta($word_id, $meta_key); }
+        else { update_post_meta($word_id, $meta_key, wp_slash($operation['after'])); }
+    } finally {
+        remove_filter('query', $fence, PHP_INT_MAX);
+        wp_cache_delete($word_id, 'post_meta');
+    }
+    $after = ll_tools_wordset_grammar_rewrite_meta_rows([$word_id], $meta_key);
+    return !is_wp_error($after) && ll_tools_mutation_job_owns($lease) && ll_tools_wordset_grammar_rewrite_rows_match_result($after, $operation)
+        ? true : ll_tools_mutation_job_recovery_error();
+}
+
+function ll_tools_wordset_run_grammar_rewrite_batch(): array {
+    $lease = ll_tools_mutation_job_acquire('wordset_grammar_rewrite', 'batch');
+    if (is_wp_error($lease)) {
+        ll_tools_wordset_schedule_grammar_rewrite(60);
+        return [];
+    }
+    $active_wordset_id = 0;
+    $pending = [];
+    try {
+        $snapshot = ll_tools_wordset_grammar_rewrite_snapshot();
+        if (is_wp_error($snapshot)) { ll_tools_wordset_schedule_grammar_rewrite(60); return []; }
+        foreach ($snapshot['states'] as $wordset_id => $candidate) {
+            if (is_array($candidate) && in_array((string) ($candidate['status'] ?? ''), ['queued', 'running'], true)) {
+                $active_wordset_id = (int) $wordset_id;
+                break;
+            }
+        }
+        if ($active_wordset_id <= 0) { return []; }
+        $state = $snapshot['states'][$active_wordset_id];
+        $pending = (array) ($state['pending_batch'] ?? []);
+        if (!$pending) {
+            $task = null;
+            foreach ((array) ($state['tasks'] ?? []) as $candidate) {
+                if (is_array($candidate) && ($candidate['status'] ?? '') !== 'completed') { $task = $candidate; break; }
+            }
+            $pending = $task ? ll_tools_wordset_grammar_rewrite_prepare_batch($active_wordset_id, $task) : [
+                'id' => wp_generate_uuid4(), 'task_id' => '', 'meta_key' => '', 'cursor_before' => 0,
+                'cursor' => 0, 'processed' => 0, 'has_more' => false, 'operations' => [],
+            ];
+            if (is_wp_error($pending)) { ll_tools_wordset_schedule_grammar_rewrite(60); return $state; }
+            $now = time();
+            $saved = ll_tools_wordset_grammar_rewrite_mutate_states(static function (array $states) use ($active_wordset_id, $pending, $now) {
+                $current = $states[$active_wordset_id] ?? [];
+                if (($current['pending_batch']['id'] ?? '') === $pending['id']) { return $states; }
+                if (!empty($current['pending_batch'])) { return ll_tools_mutation_job_recovery_error(); }
+                if ($pending['task_id'] !== '') {
+                    $matches = array_filter((array) ($current['tasks'] ?? []), static fn($item): bool => ($item['task_id'] ?? '') === $pending['task_id'] && (int) ($item['cursor'] ?? 0) === $pending['cursor_before']);
+                    if (!$matches) { return ll_tools_mutation_job_recovery_error(); }
+                }
+                $current['pending_batch'] = $pending;
+                $current['status'] = 'running';
+                $current['message'] = '';
+                $current['updated_at'] = $now;
+                $states[$active_wordset_id] = $current;
+                return $states;
+            }, $lease);
+            if (is_wp_error($saved)) { ll_tools_wordset_schedule_grammar_rewrite(60); return ll_tools_wordset_get_grammar_rewrite_state($active_wordset_id); }
+        }
+        if (empty($pending['id']) || !is_array($pending['operations'] ?? null) || count($pending['operations']) > 250) {
+            throw new RuntimeException('grammar_pending_batch_invalid');
+        }
+        try {
+            foreach ($pending['operations'] as $operation) {
+                $result = ll_tools_wordset_grammar_rewrite_apply_operation($operation, (string) $pending['meta_key'], $lease, $active_wordset_id);
+                if (is_wp_error($result)) {
+                    $now = time();
+                    $failed = $result->get_error_code() === 'll_tools_grammar_rewrite_conflict';
+                    $saved = ll_tools_wordset_grammar_rewrite_mutate_states(static function (array $states) use ($active_wordset_id, $pending, $now, $failed, $result): array {
+                        if (($states[$active_wordset_id]['pending_batch']['id'] ?? '') === $pending['id']) {
+                            $states[$active_wordset_id]['status'] = $failed ? 'failed' : 'queued';
+                            $states[$active_wordset_id]['message'] = $result->get_error_message();
+                            $states[$active_wordset_id]['updated_at'] = $now;
+                            $states[$active_wordset_id]['completed_at'] = $failed ? $now : 0;
+                        }
+                        return $states;
+                    }, $lease);
+                    if (is_wp_error($saved) || !$failed) {
+                        ll_tools_wordset_schedule_grammar_rewrite(60);
+                    } else {
+                        ll_tools_wordset_schedule_pending_grammar_rewrites($saved);
+                    }
+                    return ll_tools_wordset_get_grammar_rewrite_state($active_wordset_id);
+                }
+            }
+        } finally {
+            if ($pending['operations'] && function_exists('ll_tools_bump_word_quiz_cache_for_words')) {
+                ll_tools_bump_word_quiz_cache_for_words(array_column($pending['operations'], 'word_id'));
+            }
+        }
+        $now = time();
+        $saved = ll_tools_wordset_grammar_rewrite_mutate_states(static function (array $states) use ($active_wordset_id, $pending, $now) {
+            $current = $states[$active_wordset_id] ?? [];
+            if (empty($current['pending_batch'])) { return $states; }
+            if (($current['pending_batch']['id'] ?? '') !== $pending['id']) { return ll_tools_mutation_job_recovery_error(); }
+            foreach ((array) ($current['tasks'] ?? []) as $index => $task) {
+                if (($task['task_id'] ?? '') !== $pending['task_id']) { continue; }
+                $task['cursor'] = $pending['cursor'];
+                $task['processed'] = (int) ($task['processed'] ?? 0) + $pending['processed'];
+                $task['updated'] = (int) ($task['updated'] ?? 0) + count($pending['operations']);
+                $task['status'] = $pending['has_more'] ? 'queued' : 'completed';
+                $current['tasks'][$index] = $task;
+                break;
+            }
+            $current['processed'] = (int) ($current['processed'] ?? 0) + $pending['processed'];
+            $current['updated'] = (int) ($current['updated'] ?? 0) + count($pending['operations']);
+            unset($current['pending_batch']);
+            $remaining = array_filter((array) ($current['tasks'] ?? []), static fn($task): bool => ($task['status'] ?? '') !== 'completed');
+            $current['status'] = $remaining ? 'queued' : 'completed';
+            $current['completed_at'] = $remaining ? 0 : $now;
+            $current['updated_at'] = $now;
+            $current['message'] = '';
+            $states[$active_wordset_id] = $current;
+            return $states;
+        }, $lease);
+        if (is_wp_error($saved)) { ll_tools_wordset_schedule_grammar_rewrite(60); return ll_tools_wordset_get_grammar_rewrite_state($active_wordset_id); }
+        ll_tools_wordset_schedule_pending_grammar_rewrites($saved);
+        return (array) ($saved[$active_wordset_id] ?? []);
+    } catch (Throwable $error) {
+        ll_tools_wordset_schedule_grammar_rewrite(60);
+        return $active_wordset_id > 0 ? ll_tools_wordset_get_grammar_rewrite_state($active_wordset_id) : [];
+    } finally {
+        ll_tools_mutation_job_release($lease);
+    }
+}
+
 add_action(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_HOOK, 'll_tools_wordset_run_grammar_rewrite_batch');
 
 function ll_tools_wordset_render_grammar_rewrite_notice(): void {

@@ -1,6 +1,8 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+require_once __DIR__ . '/lib/mutation-job-state.php';
+
 if (!defined('LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION')) {
     define('LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION', 'll_tools_wordset_isolation_enabled');
 }
@@ -5037,11 +5039,17 @@ function ll_tools_wordset_isolation_run_bounded_category_reconciliation(): void 
             : [];
         $quiz_active = ll_tools_wordset_isolation_reconciliation_state_is_active($quiz_state);
         $vocab_active = $vocab_enabled && ll_tools_wordset_isolation_reconciliation_state_is_active($vocab_state);
-        $quiz_locked = defined('LL_TOOLS_QUIZ_PAGE_SYNC_LOCK')
-            && (bool) get_transient(LL_TOOLS_QUIZ_PAGE_SYNC_LOCK);
-        $vocab_locked = $vocab_enabled
-            && defined('LL_TOOLS_VOCAB_LESSON_SYNC_LOCK')
-            && (bool) get_transient(LL_TOOLS_VOCAB_LESSON_SYNC_LOCK);
+        // Check the connection-owned leases, including the interval after a
+        // child's final checkpoint but before its worker releases ownership.
+        // Retain transient hints for compatibility with older active workers.
+        $quiz_locked = (defined('LL_TOOLS_QUIZ_PAGE_SYNC_LOCK') && (bool) get_transient(LL_TOOLS_QUIZ_PAGE_SYNC_LOCK))
+            || (defined('LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION')
+                && ll_tools_mutation_job_is_locked('page_reconciliation', LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION));
+        $vocab_locked = $vocab_enabled && (
+            (defined('LL_TOOLS_VOCAB_LESSON_SYNC_LOCK') && (bool) get_transient(LL_TOOLS_VOCAB_LESSON_SYNC_LOCK))
+            || (defined('LL_TOOLS_VOCAB_LESSON_SYNC_STATE_OPTION')
+                && ll_tools_mutation_job_is_locked('page_reconciliation', LL_TOOLS_VOCAB_LESSON_SYNC_STATE_OPTION))
+        );
 
         if ((string) ($request['status'] ?? '') === 'launched') {
             $quiz_complete = (string) ($quiz_state['status'] ?? '') === 'completed'

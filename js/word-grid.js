@@ -10156,9 +10156,11 @@
         }
 
         function processLocalTranscription($wrap, lessonId, state, next, recordingId, processNext) {
-            state.localAbortController = new window.AbortController();
-            transcribeRecordingWithLocalService(next, state.localAbortController.signal)
+            const controller = new window.AbortController();
+            state.localAbortController = controller;
+            transcribeRecordingWithLocalService(next, controller.signal)
                 .then(function (localTranscript) {
+                    if (state.localAbortController !== controller) { return; }
                     if (state.cancelled) {
                         finishTranscribe($wrap, transcribeMessages.cancelled, false);
                         return;
@@ -10208,6 +10210,7 @@
                     });
                 })
                 .catch(function (err) {
+                    if (state.localAbortController !== controller) { return; }
                     if (state.cancelled || (err && err.name === 'AbortError')) {
                         finishTranscribe($wrap, transcribeMessages.cancelled, false);
                         return;
@@ -10220,7 +10223,9 @@
                     processNext();
                 })
                 .finally(function () {
-                    state.localAbortController = null;
+                    if (state.localAbortController === controller) {
+                        state.localAbortController = null;
+                    }
                 });
         }
 

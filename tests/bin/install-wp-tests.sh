@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TESTS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PROJECT_ROOT="$(cd "$TESTS_DIR/.." && pwd)"
 BASH_RUNNER="${BASH:-bash}"
+# shellcheck source=tests/bin/wordpress-test-core.sh
+source "$SCRIPT_DIR/wordpress-test-core.sh"
 
 DB_NAME="${1:-${WP_TEST_DB_NAME:-wordpress_test}}"
 DB_USER="${2:-${WP_TEST_DB_USER:-root}}"
@@ -46,15 +48,28 @@ download() {
         echo "Reusing cached archive: $dest"
         return 0
     fi
+    local temporary status=0
+    temporary="$(mktemp "${dest}.tmp.XXXXXX")" || return 1
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL "$url" -o "$dest"
+        curl -fsSL "$url" -o "$temporary" || status=$?
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO "$temporary" "$url" || status=$?
+    else
+        echo "curl or wget is required to download WordPress test assets." >&2
+        status=1
+    fi
+    if [[ "$status" != "0" || ! -s "$temporary" ]]; then
+        rm -f -- "$temporary"
+        if [[ "$status" == "0" ]]; then
+            echo "Downloaded WordPress test archive is empty: $dest" >&2
+            status=1
+        fi
+        return "$status"
+    fi
+    if mv -f -- "$temporary" "$dest"; then
         return 0
     fi
-    if command -v wget >/dev/null 2>&1; then
-        wget -qO "$dest" "$url"
-        return 0
-    fi
-    echo "curl or wget is required to download WordPress test assets." >&2
+    rm -f -- "$temporary"
     return 1
 }
 
@@ -210,93 +225,36 @@ detect_live_site_db_target() {
         return 0
     fi
 
-    if ! command -v python3 >/dev/null 2>&1; then
-        return 1
-    fi
-
     local local_site_json
-    local site_root
     local_site_json="${LOCAL_SITE_JSON:-}"
     if [[ -z "$local_site_json" ]]; then
         local_site_json="$(find_up "local-site.json" "$PROJECT_ROOT" || true)"
     fi
-    if [[ -z "$local_site_json" || ! -f "$local_site_json" ]]; then
+    if [[ -z "$local_site_json" ]]; then
+        # An ordinary CI checkout has no Local site to protect.
         return 1
     fi
-
-    site_root="$(cd "$PROJECT_ROOT/../../.." && pwd -P)"
-
-    readarray -t parsed < <(python3 - "$local_site_json" "$site_root" <<'PY'
-import glob
-import json
-import pathlib
-import re
-import sys
-
-local_site_json = pathlib.Path(sys.argv[1])
-site_root = pathlib.Path(sys.argv[2]).resolve()
-data = json.loads(local_site_json.read_text(encoding="utf-8"))
-db = data.get("mysql", {})
-db_name = db.get("database", "local")
-
-port = ""
-services = data.get("services", {})
-mysql = services.get("mysql", {})
-ports = mysql.get("ports", {})
-if isinstance(ports, dict):
-    mysql_ports = ports.get("MYSQL")
-    if isinstance(mysql_ports, list) and mysql_ports:
-        port = str(mysql_ports[0])
-
-for conf_path in sorted(glob.glob("/mnt/c/Users/*/AppData/Roaming/Local/run/*/conf/nginx/site.conf")):
-    conf_file = pathlib.Path(conf_path)
-    try:
-        nginx_text = conf_file.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
-        continue
-
-    root_match = re.search(r'^\s*root\s+"([^"]+)";', nginx_text, re.MULTILINE)
-    if not root_match:
-        continue
-
-    root_win = root_match.group(1).replace("\\", "/")
-    if re.match(r"^[A-Za-z]:/", root_win):
-        root_unix = "/mnt/" + root_win[0].lower() + "/" + root_win[3:]
-    else:
-        root_unix = root_win
-
-    try:
-        root_path = pathlib.Path(root_unix).resolve()
-    except OSError:
-        continue
-
-    if root_path != site_root:
-        continue
-
-    mysql_conf = conf_file.parents[2] / "conf" / "mysql" / "my.cnf"
-    if not mysql_conf.is_file():
-        continue
-
-    try:
-        mysql_text = mysql_conf.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
-        continue
-
-    port_match = re.search(r'^\s*port\s*=\s*(\d+)\s*$', mysql_text, re.MULTILINE)
-    if port_match:
-        port = port_match.group(1)
-        break
-
-print(db_name)
-print(f"127.0.0.1:{port or '3306'}")
-PY
-)
-
-    if [[ ${#parsed[@]} -lt 2 ]]; then
-        return 1
+    if [[ ! -f "$local_site_json" ]]; then
+        echo "Local site metadata is unavailable; cannot verify the test database target." >&2
+        return 2
     fi
 
-    printf '%s\n%s\n' "${parsed[0]}" "$(normalize_db_target "${parsed[1]}")"
+    # Reuse the same runtime/loopback wp-config port resolver as run-tests.sh.
+    # Keep its credential-bearing exports inside a subshell and print only the
+    # live database identity. A present but unreadable Local fixture is unsafe.
+    (
+        local detected_env
+        if ! detected_env="$(LOCAL_SITE_JSON="$local_site_json" "$BASH_RUNNER" "$SCRIPT_DIR/setup-local-env.sh")"; then
+            echo "Could not resolve the Local database target; refusing to continue." >&2
+            exit 2
+        fi
+        eval "$detected_env"
+        if [[ -z "${LOCAL_LIVE_DB_NAME:-}" || -z "${LOCAL_LIVE_DB_HOST:-}" ]]; then
+            echo "Local database identity is incomplete; refusing to continue." >&2
+            exit 2
+        fi
+        printf '%s\n%s\n' "$LOCAL_LIVE_DB_NAME" "$(normalize_db_target "$LOCAL_LIVE_DB_HOST")"
+    )
 }
 
 ensure_safe_database_target() {
@@ -304,7 +262,16 @@ ensure_safe_database_target() {
     local live_db_host=""
     local current_target
 
-    readarray -t live_db < <(detect_live_site_db_target || true)
+    local detected_live_db detector_status
+    if detected_live_db="$(detect_live_site_db_target)"; then
+        readarray -t live_db <<< "$detected_live_db"
+    else
+        detector_status=$?
+        if [[ "$detector_status" != "1" ]]; then
+            exit "$detector_status"
+        fi
+        return 0
+    fi
     if [[ ${#live_db[@]} -ge 2 ]]; then
         live_db_name="${live_db[0]}"
         live_db_host="${live_db[1]}"
@@ -332,12 +299,7 @@ ensure_safe_database_target() {
 }
 
 install_wp_core() {
-    if [[
-        -d "$WP_CORE_DIR/wp-includes"
-        && -f "$WP_CORE_DIR/wp-settings.php"
-        && -f "$WP_CORE_DIR/wp-includes/class-wp-site-query.php"
-        && -f "$WP_CORE_DIR/wp-includes/class-wp-network-query.php"
-    ]]; then
+    if ll_tools_tests_core_is_complete "$WP_CORE_DIR"; then
         return
     fi
     rm -rf "$WP_CORE_DIR"

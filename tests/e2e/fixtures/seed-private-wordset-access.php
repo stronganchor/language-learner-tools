@@ -122,6 +122,65 @@ function ll_tools_private_wordset_e2e_assert_post_available(string $slug, string
 }
 
 /**
+ * Prepare real exact counts for this access test without depending on the size
+ * of unrelated Local content during its browser assertion timeout. Cold count
+ * navigation and continuation remain covered by WordsetButtonsShortcodeTest.
+ */
+function ll_tools_private_wordset_e2e_prepare_hub_counts(int $manager_id, int $wordset_id, int $expected_count): array {
+    if (
+        !ll_tools_private_wordset_e2e_marker_matches($manager_id, 'user')
+        || !ll_tools_private_wordset_e2e_marker_matches($wordset_id, 'term')
+    ) {
+        ll_tools_private_wordset_e2e_fail('Refusing to prepare counts for a non-fixture manager or wordset.');
+    }
+
+    $previous_user_id = get_current_user_id();
+    $started_at = microtime(true);
+    $batches = 0;
+    $failure = 'Private-wordset fixture counts did not complete within 128 batches or 120 seconds.';
+    try {
+        wp_set_current_user($manager_id);
+        $atts = ['class' => 'll-e2e-private-wordset-hub', 'hide_empty' => '1'];
+        while ($batches < 128 && microtime(true) - $started_at < 120) {
+            $batches++;
+            $payload = ll_tools_wordset_buttons_shortcode_refresh_payload($atts, 'll_wordset_buttons');
+            if (microtime(true) - $started_at >= 120) {
+                break;
+            }
+            if (empty($payload['complete'])) {
+                continue;
+            }
+
+            // Read the completed exact scope without advancing another batch.
+            $complete = false;
+            $retry_after_ms = 0;
+            $items = ll_tools_get_wordset_button_items(true, true, $complete, $retry_after_ms, false);
+            $fixture_count = null;
+            foreach ($items as $item) {
+                if ((int) ($item['term']->term_id ?? 0) === $wordset_id) {
+                    $fixture_count = (int) ($item['lesson_count'] ?? -1);
+                    break;
+                }
+            }
+            $ready = preg_match(
+                '~<a\b(?=[^>]*\bdata-ll-wordset-id="' . $wordset_id . '")'
+                . '(?=[^>]*\bdata-ll-wordset-card-state="ready")[^>]*>~',
+                (string) ($payload['html'] ?? '')
+            ) === 1;
+            if ($complete && $fixture_count === $expected_count && $ready) {
+                return ['batches' => $batches, 'lessonCount' => $fixture_count];
+            }
+            $failure = 'Private-wordset fixture counts completed without the expected exact count and ready card.';
+            break;
+        }
+    } finally {
+        wp_set_current_user($previous_user_id);
+    }
+    ll_tools_private_wordset_e2e_fail($failure);
+    return [];
+}
+
+/**
  * Delete only objects carrying this fixture's exact marker.
  *
  * @return array{posts:int,terms:int,users:int}
@@ -493,6 +552,7 @@ function ll_tools_private_wordset_e2e_seed(): array {
         ll_tools_reset_wordset_buttons_navigation_manifests();
     }
     flush_rewrite_rules(false);
+    $hub_counts = ll_tools_private_wordset_e2e_prepare_hub_counts((int) $manager['id'], $wordset_id, $category_count);
 
     return [
         'ok' => true,
@@ -504,6 +564,7 @@ function ll_tools_private_wordset_e2e_seed(): array {
         'pagePath' => wp_make_link_relative(home_url('/' . $wordset_slug . '/')),
         'hubPagePath' => wp_make_link_relative(home_url('/' . $hub_slug . '/')),
         'categoryCount' => $category_count,
+        'hubCounts' => $hub_counts,
         'firstCategoryName' => 'E2E Private Category 01',
         'lastCategoryName' => sprintf('E2E Private Category %02d', $category_count),
         'manager' => $manager,

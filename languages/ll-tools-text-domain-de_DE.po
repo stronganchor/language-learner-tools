@@ -7759,6 +7759,14 @@ msgstr "Das Offline-App-Staging-Verzeichnis konnte nicht erstellt werden."
 msgid "Could not encode the offline bundle manifest."
 msgstr "Das Manifest des Offline-Bündels konnte nicht kodiert werden."
 
+#: includes/admin/offline-app-export.php:3756
+msgid "Could not write the offline app bundle manifest."
+msgstr "Das Manifest des Offline-App-Pakets konnte nicht geschrieben werden."
+
+#: includes/admin/offline-app-export.php:3871
+msgid "Could not write offline app data."
+msgstr "Die Offline-App-Daten konnten nicht geschrieben werden."
+
 #: includes/admin/offline-app-export.php:3052
 #: includes/admin/offline-app-export.php:3720
 msgid "LL Tools Offline App Bundle"
@@ -25813,9 +25821,9 @@ msgstr "Die Datei metadata.csv für den STT-Export konnte nicht geschrieben werd
 msgid "Could not write STT export metadata files."
 msgstr "Die STT-Exportmetadatendateien konnten nicht geschrieben werden."
 
-#: includes/admin/export-import.php:15027
-msgid "This STT export batch is already running."
-msgstr "Dieser STT-Export-Batch wird bereits ausgeführt."
+#: includes/lib/export-job-files.php:105
+msgid "Could not read the export source data. Please retry this batch."
+msgstr "Die Quelldaten für den Export konnten nicht gelesen werden. Versuche diesen Batch erneut."
 
 #: includes/admin/export-import.php:15045
 msgid "The STT export word set no longer exists."

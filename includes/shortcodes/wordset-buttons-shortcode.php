@@ -1917,7 +1917,8 @@ function ll_tools_get_wordset_button_navigation_manifest_items(
     $manifest = ll_tools_wordset_buttons_navigation_manifest_get($atts, $tag);
     $manifest_found = is_array($manifest);
     $complete = true;
-    if (!$manifest_found) {
+    // Authorized private navigation does not depend on a shared public manifest.
+    if (!$manifest_found && get_current_user_id() <= 0) {
         return [];
     }
 
@@ -2230,7 +2231,7 @@ function ll_tools_wordset_buttons_shortcode_navigation_html(
         $complete,
         $manifest_found
     );
-    if (!$manifest_found || !$complete || empty($items)) {
+    if (!$complete || empty($items)) {
         return '';
     }
 

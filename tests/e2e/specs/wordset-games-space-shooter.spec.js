@@ -2257,6 +2257,149 @@ test('speaking practice records an attempt and renders API scoring result', asyn
   await closeRunPopup(page);
 });
 
+test('speaking practice releases microphone permission granted after its popup closes', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: { slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title', maxLoadedWords: 5, autoStartDelayMs: 60000 }
+    } }
+  });
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {
+      window.__grantDelayedMicrophone = () => resolve({
+        getTracks: () => [{ stop: () => window.__mediaRecorderLog.push('late-track-stop') }]
+      });
+    });
+  });
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__grantDelayedMicrophone)).toBe('function');
+  await closeRunPopup(page);
+  await page.evaluate(async () => {
+    window.__grantDelayedMicrophone();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await expect.poll(() => page.evaluate(() => window.__mediaRecorderLog)).toContain('late-track-stop');
+  expect(await page.evaluate(() => window.__mediaRecorderLog)).not.toContain('recorder-start');
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.speaking.mediaStream)).toBeNull();
+});
+
+test('speaking practice ignores recorder events from an attempt closed before stop completes', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: { slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title', maxLoadedWords: 5, autoStartDelayMs: 60000, maxRecordingMs: 1500 }
+    } }
+  });
+  await page.evaluate(() => {
+    const Recorder = window.MediaRecorder;
+    let count = 0;
+    window.MediaRecorder = class extends Recorder {
+      constructor(...args) { super(...args); this.first = ++count === 1; }
+      stop() {
+        if (!this.first) return super.stop();
+        this.state = 'inactive';
+        window.__finishOldRecording = () => {
+          const event = new Event('dataavailable');
+          Object.defineProperty(event, 'data', { value: new Blob(['obsolete recording']) });
+          this.dispatchEvent(event);
+          this.dispatchEvent(new Event('stop'));
+        };
+      }
+    };
+  });
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__finishOldRecording)).toBe('function');
+  await closeRunPopup(page);
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.speaking.mediaRecorder?.state)).toBe('recording');
+  const afterLateStop = await page.evaluate(async () => {
+    const state = window.LLWordsetGames.__ctx.speaking;
+    const currentRecorder = state.mediaRecorder;
+    window.__finishOldRecording();
+    await Promise.resolve();
+    await Promise.resolve();
+    return {
+      preservedRecorder: state.mediaRecorder === currentRecorder,
+      chunks: state.audioChunks.length,
+      currentBlob: state.currentBlob,
+      requests: window.__speakingFetchLog.filter(entry => entry.method === 'POST').length
+    };
+  });
+  expect(afterLateStop).toEqual({ preservedRecorder: true, chunks: 0, currentBlob: null, requests: 0 });
+  await closeRunPopup(page);
+});
+
+test('speaking practice keeps one pending microphone request when manual start precedes auto start', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: { slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title', maxLoadedWords: 5, autoStartDelayMs: 1000 }
+    } }
+  });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.evaluate(() => {
+    window.__microphoneRequests = 0;
+    navigator.mediaDevices.getUserMedia = () => {
+      window.__microphoneRequests += 1;
+      return new Promise(() => {});
+    };
+  });
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await page.clock.runFor(1100);
+  expect(await page.evaluate(() => window.__microphoneRequests)).toBe(1);
+  await closeRunPopup(page);
+});
+
+test('speaking practice revokes every retired attempt URL when retry and close happen within the cleanup delay', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: { slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title', maxLoadedWords: 5, autoStartDelayMs: 60000, minSpeechMs: 100, silenceWindowMs: 400 }
+    } }
+  });
+  await page.clock.install();
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await page.clock.runFor(700);
+  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible();
+  await page.locator('[data-ll-wordset-speaking-retry]').click();
+  await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await page.clock.runFor(700);
+  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible();
+  await closeRunPopup(page);
+  await page.clock.runFor(801);
+  const urls = await page.evaluate(() => {
+    const log = window.__mediaRecorderLog;
+    return {
+      created: log.filter(entry => entry.startsWith('create-object-url:')).map(entry => entry.slice('create-object-url:'.length)),
+      revoked: log.filter(entry => entry.startsWith('revoke-object-url:')).map(entry => entry.slice('revoke-object-url:'.length))
+    };
+  });
+  expect(urls.created).toHaveLength(2);
+  expect(urls.revoked.sort()).toEqual(urls.created.sort());
+});
+
 test('speaking practice recovers to retry state when microphone permission is denied', async ({ page }) => {
   await mountGamesPage(page, {
     isLoggedIn: true,

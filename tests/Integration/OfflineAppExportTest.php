@@ -5,6 +5,79 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
 {
     private const ONE_PIXEL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgQf4xX0AAAAASUVORK5CYII=';
 
+    public function test_web_bundle_staging_refuses_unwritable_data_and_shell_destinations(): void
+    {
+        foreach ([
+            'data/offline-data.js' => 'll_tools_offline_app_payload_write_failed',
+            'index.html' => 'll_tools_offline_app_template_failed',
+        ] as $blocked_path => $expected_code) {
+            $www_dir = trailingslashit(get_temp_dir()) . 'll-tools-offline-write-' . wp_generate_uuid4();
+            $this->assertTrue(wp_mkdir_p($www_dir . '/' . $blocked_path));
+            try {
+                $result = ll_tools_offline_app_stage_web_bundle($www_dir, [], [], [], [], []);
+                $this->assertWPError($result);
+                $this->assertSame($expected_code, $result->get_error_code());
+                if ($blocked_path === 'data/offline-data.js') {
+                    $this->assertFileDoesNotExist($www_dir . '/index.html');
+                }
+            } finally {
+                ll_tools_rrmdir($www_dir);
+            }
+        }
+    }
+
+    public function test_direct_bundle_and_resumable_writer_render_the_same_shell_and_runtime_order(): void
+    {
+        $root = trailingslashit(get_temp_dir()) . 'll-tools-offline-parity-' . wp_generate_uuid4();
+        $direct_dir = $root . '/direct';
+        $job_dir = $root . '/job';
+        $this->assertTrue(wp_mkdir_p($direct_dir));
+        $this->assertTrue(wp_mkdir_p($job_dir));
+        $payload = ['app' => ['title' => 'Runtime parity'], 'flashcards' => ['quiz_mode' => 'listening']];
+        try {
+            $this->assertTrue(ll_tools_offline_app_stage_web_bundle($direct_dir, $payload, [], [], ['Fixture warning'], []));
+            $this->assertTrue(ll_tools_offline_app_export_write_shell($job_dir, $payload, ['Fixture warning'], []));
+            $html = (string) file_get_contents($direct_dir . '/index.html');
+            $this->assertSame($html, file_get_contents($job_dir . '/index.html'));
+            preg_match_all('/<(?:script|link)\b[^>]*(?:src|href)="(\.\/[^\"]+)"/', $html, $matches);
+            $this->assertNotEmpty($matches[1]);
+            foreach ($matches[1] as $reference) {
+                $this->assertFileExists($direct_dir . '/' . substr($reference, 2), 'Shell asset must be staged: ' . $reference);
+            }
+            $score_position = strpos($html, 'src="./app/speaking-score.js"');
+            $bootstrap_position = strpos($html, 'src="./app/offline-app.js"');
+            $this->assertNotFalse($score_position);
+            $this->assertNotFalse($bootstrap_position);
+            $this->assertLessThan($bootstrap_position, $score_position);
+            $this->assertSame(
+                file_get_contents(LL_TOOLS_BASE_PATH . 'offline-app/speaking-score.js'),
+                file_get_contents($direct_dir . '/app/speaking-score.js')
+            );
+        } finally {
+            ll_tools_rrmdir($root);
+        }
+    }
+
+    private function assertArchiveRuntimeAssets(ZipArchive $zip): void
+    {
+        $html = $zip->getFromName('www/index.html');
+        $this->assertIsString($html);
+        preg_match_all('/<(?:script|link)\b[^>]*(?:src|href)="(\.\/[^\"]+)"/', $html, $matches);
+        $this->assertNotEmpty($matches[1]);
+        foreach ($matches[1] as $reference) {
+            $this->assertNotFalse($zip->locateName('www/' . substr($reference, 2)), 'Shell asset must be archived: ' . $reference);
+        }
+        $this->assertSame(
+            file_get_contents(LL_TOOLS_BASE_PATH . 'offline-app/speaking-score.js'),
+            $zip->getFromName('www/app/speaking-score.js')
+        );
+        $score_position = strpos($html, 'src="./app/speaking-score.js"');
+        $bootstrap_position = strpos($html, 'src="./app/offline-app.js"');
+        $this->assertNotFalse($score_position);
+        $this->assertNotFalse($bootstrap_position);
+        $this->assertLessThan($bootstrap_position, $score_position);
+    }
+
     public function test_offline_app_export_capability_defaults_to_manage_options_but_can_be_filtered(): void
     {
         ll_tools_register_or_refresh_audio_recorder_role();
@@ -492,6 +565,8 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $zip = new ZipArchive();
                 $this->assertTrue($zip->open($zip_path) === true);
 
+                $this->assertArchiveRuntimeAssets($zip);
+
                 $this->assertNotFalse($zip->locateName('bundle-manifest.json'));
                 $this->assertNotFalse($zip->locateName('README.txt'));
                 $this->assertNotFalse($zip->locateName('www/index.html'));
@@ -917,6 +992,7 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
             $this->assertFileExists($zip_path);
             $zip = new ZipArchive();
             $this->assertTrue($zip->open($zip_path) === true);
+            $this->assertArchiveRuntimeAssets($zip);
             $offline_data = $zip->getFromName('www/data/offline-data.js');
             $this->assertIsString($offline_data);
             $this->assertStringContainsString('Offline Job Translation 1-1', $offline_data);

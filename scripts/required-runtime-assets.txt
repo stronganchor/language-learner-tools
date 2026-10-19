@@ -1,7 +1,11 @@
 # Runtime assets that must be present in any installable plugin archive.
-# Keep this list focused on broadly enqueued public/admin assets; it is a
+# Keep this list focused on shared PHP dependencies and broadly enqueued assets; it is a
 # release safety tripwire, not a complete file manifest.
 language-learner-tools.php
+includes/lib/database-transactions.php
+includes/lib/wordset-grammar.php
+includes/lib/mutation-job-state.php
+includes/lib/export-job-files.php
 css/language-learner-tools.css
 css/login-window.css
 css/frontend-utility-menu.css
@@ -40,6 +44,8 @@ js/flashcard-widget/cards.js
 js/flashcard-widget/progress-tracker.js
 js/flashcard-widget/audio.js
 js/flashcard-widget/audio-visualizer.js
+offline-app/speaking-score.js
+offline-app/offline-app.js
 media/right-answer.mp3
 media/wrong-answer.mp3
 media/.htaccess

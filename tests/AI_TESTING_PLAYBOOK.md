@@ -99,6 +99,10 @@ tests/bin/run-performance-benchmark.sh
   does not authorize starting a local site. See `tests/README.md` for platform
   support, path overrides, and Local API compatibility.
 - Primary runtime values come from `tests/.env` (ignored by git).
+- The runner and installer share `bin/wordpress-test-core.sh` to reject incomplete
+  cached core trees before bootstrap. Preserve the bounded single-site and
+  multisite dependency check even for a single-site run; query classes alone
+  can be present while multisite bootstrap files are missing.
 - `tests/bin/run-tests.sh` and `tests/bin/run-e2e.sh` load `.env` automatically.
   - `tests/bin/run-tests.sh` also auto-applies `tests/bin/setup-local-env.sh` when it can detect this Local site, so stale `.env` DB ports should not win by default.
   - `tests/bin/run-tests.sh` also patches the local `wordpress-tests-lib` bootstrap when PHPUnit 12 needs WordPress' removed annotation-parser calls shimmed.
@@ -116,6 +120,10 @@ tests/bin/run-performance-benchmark.sh
 - If Local changed ports recently, `tests/bin/run-tests.sh` should refresh them automatically; use `eval "$(tests/bin/setup-local-env.sh)"` when you want to inspect the resolved values directly.
 - Set `LL_TOOLS_SKIP_AUTO_LOCAL_ENV=1` if you intentionally need `tests/.env` to stay authoritative.
 - Coordinate all Local-backed runs across tasks, including separate test databases on the same MySQL service. A broad PHPUnit run can slow browser navigation enough to invalidate timing checks. Keep release/browser validation alone on the shared stack, and leave another task's active services running until handoff.
+- Pass multiple focused PHP test paths to one `run-tests.sh` invocation. PHPUnit
+  owns option parsing and aggregates results/reports across those files. Use
+  `test-runner-contracts.spec.js` for filesystem-only wrapper regressions;
+  preserve fail-closed Local database detection in direct installer calls.
 - For an isolated worktree, keep its final directory named `language-learner-tools` so updater basename/archive contracts match the installed plugin. Use its own `WP_TEST_DB_NAME`, `WP_TESTS_DIR`, and `WP_CORE_DIR`, and regenerate its `wp-tests-config.php` before running; copying a test library also copies its old database/core paths. Keep runtime copies under the excluded `_codex_temp/` directory so POT extraction does not scan WordPress itself.
 
 Recommended `.env` keys to verify before debugging code:
@@ -179,9 +187,44 @@ final class MyFlowTest extends LL_Tools_TestCase
    - `process.env.LL_E2E_LEARN_PATH || '/learn/'`
    - For page-speed coverage, prefer configurable selectors/budgets over hardcoded timing values.
 4. Keep tests data-agnostic:
-   - Use first available quiz card rather than hardcoded category names.
+   - Regression tests should seed the exact required content and assert its
+     identity. `seed-flashcard-widget-start.php` supplies disposable widget
+     startup and offline export progress fixtures; cleanup runs in `finally`.
+   - General smoke tests may use the first available quiz card, but a missing
+     expected control or a fixture/PHP error must fail a regression instead of
+     becoming a skip. Skip only a proven unavailable optional environment.
 5. Validate cleanup:
    - If opening popups/modals, assert they can close and body classes reset.
+   - Import tests use `helpers/import-fixture-state.js` to inspect authenticated
+     HTML before executing auto-resume JavaScript; an unrelated active job is
+     an explicit fixture conflict, never setup work to discard. Use
+     `helpers/owned-fixture-file.js` for exclusive archive publication and
+     cleanup that refuses changed bytes. `fixture-file-ownership.spec.js`
+     exercises these contracts without WordPress.
+   - Temporary conflict injection or signup-mail suppression uses
+     `helpers/request-guard.js` and `fixtures/request-guard-mu.php`. Install a
+     unique, exclusively created MU file, verify its token with the readiness
+     probe before the mutating request, and clean up in `finally`. Guards apply
+     only to the exact token, action, POST method and expiry; signup guards also
+     require the exact fixture username/email. Never overwrite a shared MU file
+     or suppress mail globally. Reused fixture users must carry their owner marker.
+   - Teacher tests register owned fixture identity before setup mutations and use
+     `helpers/teacher-fixture-cleanup.js` for a separate 180-second teardown
+     budget and fresh browser context. Cleanup must survive body timeout or
+     partial setup failure; `teacher-fixture-cleanup.spec.js` checks this with
+     real nested Playwright cases against data URLs, without WordPress requests.
+     `fixtures/seed-teacher-classes.php` batches seed/inspect/cleanup through
+     WP-CLI, validates the configured origin/base path, and preflights every
+     marker, identity, role, taxonomy link and class member before cleanup.
+     Before inserting words, assign the fixture category's wordset owner and
+     self-origin plus `text_title`/`text_translation` quiz settings; pass both
+     taxonomy scopes in `tax_input` so normal publication and isolation hooks
+     see valid text-only words. Keep published-status and exact-scope readback.
+     Retain its fixed record bounds and exact identity lookup so partial setup
+     can be cleaned even when the caller received no IDs. PHP ownership checks
+     use `fixtures/teacher-fixture-mock.php`, including publication and isolation
+     hook order; only the frontend spec exercises
+     real WordPress signup, class management and progress.
 
 For network-sensitive regressions on Local sites:
 
@@ -470,6 +513,12 @@ Wordset-boundary changes should also include:
 1. `tests/bin/run-e2e.sh specs/flashcard-loader-wordset-isolation.spec.js`
 2. `tests/bin/run-e2e.sh specs/private-wordset-access-wp.spec.js` when private
    wordset routing, manager assignment, or lazy-card access changes.
+   Its fixture prepares the exact manager-scoped hub counts through the normal
+   bounded worker before browser timing begins (at most 128 batches or 120
+   seconds), requires exact count and ready-card readback, and restores the
+   caller's user in `finally`. Keep browser budgets and assertions strict.
+   `private-wordset-fixture-counts.spec.js` covers setup with PHP mocks;
+   `WordsetButtonsShortcodeTest` retains the cold-manifest regressions.
 
 Dictionary import/search changes should also include:
 

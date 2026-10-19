@@ -2367,51 +2367,127 @@ function ll_tools_offline_app_export_word_has_gender(array $word, array $gender_
     return $gender !== '' && (empty($normalized_options) || in_array(strtolower((string) $gender), $normalized_options, true));
 }
 
-function ll_tools_offline_app_export_register_static_assets(array &$job) {
-    $plugin_files = [
-        'css/language-learner-tools.css',
-        'css/wordset-pages.css',
-        'css/wordset-games.css',
-        'css/ipa-fonts.css',
-        'css/flashcard/base.css',
-        'css/self-check-shared.css',
-        'css/flashcard/mode-practice.css',
-        'css/flashcard/mode-learning.css',
-        'css/flashcard/mode-listening.css',
-        'css/flashcard/mode-gender.css',
-        'js/flashcard-widget/option-conflicts.js',
-        'js/flashcard-widget/audio.js',
-        'js/flashcard-widget/loader.js',
-        'js/flashcard-widget/options.js',
-        'js/flashcard-widget/util.js',
-        'js/locale-sort.js',
-        'js/self-check-shared.js',
-        'js/wordset-games.js',
-        'js/flashcard-widget/mode-config.js',
-        'js/flashcard-widget/state.js',
-        'js/flashcard-widget/progress-tracker.js',
-        'js/flashcard-widget/dom.js',
-        'js/flashcard-widget/audio-visualizer.js',
-        'js/flashcard-widget/effects.js',
-        'js/flashcard-widget/cards.js',
-        'js/flashcard-widget/selection.js',
-        'js/flashcard-widget/results.js',
-        'js/flashcard-widget/modes/practice.js',
-        'js/flashcard-widget/modes/learning.js',
-        'js/flashcard-widget/modes/self-check.js',
-        'js/flashcard-widget/modes/listening.js',
-        'js/flashcard-widget/modes/gender.js',
-        'js/flashcard-widget/main.js',
-        'js/flashcard-widget/category-selection.js',
-        'media/right-answer.mp3',
-        'media/wrong-answer.mp3',
-        'media/space-shooter-correct-hit.mp3',
-        'media/space-shooter-correct-hit.ogg',
-        'media/space-shooter-wrong-hit.mp3',
-        'media/space-shooter-wrong-hit.ogg',
-        'media/bubble-pop.mp3',
+/**
+ * Canonical copy inventory and shell dependency order for both export paths.
+ * Copy order intentionally retains the existing archive layout; shell order
+ * places games after its state/progress dependencies and app helpers first.
+ */
+function ll_tools_offline_app_runtime_assets(): array {
+    return [
+        'plugin_files' => [
+            'css/language-learner-tools.css',
+            'css/wordset-pages.css',
+            'css/wordset-games.css',
+            'css/ipa-fonts.css',
+            'css/flashcard/base.css',
+            'css/self-check-shared.css',
+            'css/flashcard/mode-practice.css',
+            'css/flashcard/mode-learning.css',
+            'css/flashcard/mode-listening.css',
+            'css/flashcard/mode-gender.css',
+            'js/flashcard-widget/option-conflicts.js',
+            'js/flashcard-widget/audio.js',
+            'js/flashcard-widget/loader.js',
+            'js/flashcard-widget/options.js',
+            'js/flashcard-widget/util.js',
+            'js/locale-sort.js',
+            'js/self-check-shared.js',
+            'js/wordset-games.js',
+            'js/flashcard-widget/mode-config.js',
+            'js/flashcard-widget/state.js',
+            'js/flashcard-widget/progress-tracker.js',
+            'js/flashcard-widget/dom.js',
+            'js/flashcard-widget/audio-visualizer.js',
+            'js/flashcard-widget/effects.js',
+            'js/flashcard-widget/cards.js',
+            'js/flashcard-widget/selection.js',
+            'js/flashcard-widget/results.js',
+            'js/flashcard-widget/modes/practice.js',
+            'js/flashcard-widget/modes/learning.js',
+            'js/flashcard-widget/modes/self-check.js',
+            'js/flashcard-widget/modes/listening.js',
+            'js/flashcard-widget/modes/gender.js',
+            'js/flashcard-widget/main.js',
+            'js/flashcard-widget/category-selection.js',
+            'media/right-answer.mp3',
+            'media/wrong-answer.mp3',
+            'media/space-shooter-correct-hit.mp3',
+            'media/space-shooter-correct-hit.ogg',
+            'media/space-shooter-wrong-hit.mp3',
+            'media/space-shooter-wrong-hit.ogg',
+            'media/bubble-pop.mp3',
+        ],
+        'styles' => [
+            './plugin/css/language-learner-tools.css',
+            './plugin/css/wordset-pages.css',
+            './plugin/css/wordset-games.css',
+            './plugin/css/flashcard/base.css',
+            './plugin/css/self-check-shared.css',
+            './plugin/css/flashcard/mode-practice.css',
+            './plugin/css/flashcard/mode-learning.css',
+            './plugin/css/flashcard/mode-listening.css',
+            './plugin/css/flashcard/mode-gender.css',
+        ],
+        'scripts' => [
+            './vendor/jquery/jquery.min.js',
+            './data/offline-data.js',
+            './plugin/js/flashcard-widget/option-conflicts.js',
+            './plugin/js/flashcard-widget/audio.js',
+            './plugin/js/flashcard-widget/loader.js',
+            './plugin/js/flashcard-widget/options.js',
+            './plugin/js/flashcard-widget/util.js',
+            './plugin/js/locale-sort.js',
+            './plugin/js/self-check-shared.js',
+            './plugin/js/flashcard-widget/mode-config.js',
+            './plugin/js/flashcard-widget/state.js',
+            './plugin/js/flashcard-widget/progress-tracker.js',
+            './plugin/js/wordset-games.js',
+            './plugin/js/flashcard-widget/dom.js',
+            './plugin/js/flashcard-widget/audio-visualizer.js',
+            './plugin/js/flashcard-widget/effects.js',
+            './plugin/js/flashcard-widget/cards.js',
+            './plugin/js/flashcard-widget/selection.js',
+            './plugin/js/flashcard-widget/results.js',
+            './plugin/js/flashcard-widget/modes/practice.js',
+            './plugin/js/flashcard-widget/modes/learning.js',
+            './plugin/js/flashcard-widget/modes/self-check.js',
+            './plugin/js/flashcard-widget/modes/listening.js',
+            './plugin/js/flashcard-widget/modes/gender.js',
+            './plugin/js/flashcard-widget/main.js',
+            './plugin/js/flashcard-widget/category-selection.js',
+            './app/speaking-score.js',
+            './app/offline-app.js',
+        ],
+        'app_scripts' => ['speaking-score.js', 'offline-app.js'],
     ];
-    foreach ($plugin_files as $relative_path) {
+}
+
+function ll_tools_offline_app_runtime_script_entries() {
+    $entries = [];
+    foreach (ll_tools_offline_app_runtime_assets()['app_scripts'] as $filename) {
+        $relative_source = 'offline-app/' . $filename;
+        $source_path = wp_normalize_path(LL_TOOLS_BASE_PATH . $relative_source);
+        if (!is_file($source_path)) {
+            if ($filename === 'offline-app.js') {
+                return new WP_Error('ll_tools_offline_app_bootstrap_missing', __('The offline app bootstrap script is missing from the plugin.', 'll-tools-text-domain'));
+            }
+            return new WP_Error(
+                'll_tools_offline_app_missing_asset',
+                sprintf(
+                    /* translators: %s: relative plugin path */
+                    __('The offline app bundle is missing required asset "%s".', 'll-tools-text-domain'),
+                    $relative_source
+                )
+            );
+        }
+        $entries[] = ['source_path' => $source_path, 'relative_path' => 'app/' . $filename];
+    }
+    return $entries;
+}
+
+function ll_tools_offline_app_export_register_static_assets(array &$job) {
+    $runtime_assets = ll_tools_offline_app_runtime_assets();
+    foreach ($runtime_assets['plugin_files'] as $relative_path) {
         $registered = ll_tools_offline_app_export_register_asset($job, [
             'source_path' => LL_TOOLS_BASE_PATH . $relative_path,
             'relative_path' => 'plugin/' . $relative_path,
@@ -2442,17 +2518,16 @@ function ll_tools_offline_app_export_register_static_assets(array &$job) {
     }
 
     $jquery_source = ll_tools_offline_app_find_jquery_source();
-    $bootstrap_source = wp_normalize_path(LL_TOOLS_BASE_PATH . 'offline-app/offline-app.js');
     if ($jquery_source === '' || !is_file($jquery_source)) {
         return new WP_Error('ll_tools_offline_app_missing_jquery', __('Could not find the local WordPress jQuery runtime for the offline app shell.', 'll-tools-text-domain'));
     }
-    if (!is_file($bootstrap_source)) {
-        return new WP_Error('ll_tools_offline_app_bootstrap_missing', __('The offline app bootstrap script is missing from the plugin.', 'll-tools-text-domain'));
+    $runtime_scripts = ll_tools_offline_app_runtime_script_entries();
+    if (is_wp_error($runtime_scripts)) {
+        return $runtime_scripts;
     }
-    foreach ([
+    foreach (array_merge([
         ['source_path' => $jquery_source, 'relative_path' => 'vendor/jquery/jquery.min.js'],
-        ['source_path' => $bootstrap_source, 'relative_path' => 'app/offline-app.js'],
-    ] as $entry) {
+    ], $runtime_scripts) as $entry) {
         $registered = ll_tools_offline_app_export_register_asset($job, $entry);
         if (is_wp_error($registered)) {
             return $registered;
@@ -2980,46 +3055,8 @@ function ll_tools_offline_app_export_write_shell(string $www_dir, array $payload
     $html = ll_tools_capture_template('offline-app-shell-template.php', [
         'app_title' => (string) ($app_config['title'] ?? get_bloginfo('name')),
         'wordset_name' => (string) ($app_config['wordsetName'] ?? ''),
-        'styles' => [
-            './plugin/css/language-learner-tools.css',
-            './plugin/css/wordset-pages.css',
-            './plugin/css/wordset-games.css',
-            './plugin/css/flashcard/base.css',
-            './plugin/css/self-check-shared.css',
-            './plugin/css/flashcard/mode-practice.css',
-            './plugin/css/flashcard/mode-learning.css',
-            './plugin/css/flashcard/mode-listening.css',
-            './plugin/css/flashcard/mode-gender.css',
-        ],
-        'scripts' => [
-            './vendor/jquery/jquery.min.js',
-            './data/offline-data.js',
-            './plugin/js/flashcard-widget/option-conflicts.js',
-            './plugin/js/flashcard-widget/audio.js',
-            './plugin/js/flashcard-widget/loader.js',
-            './plugin/js/flashcard-widget/options.js',
-            './plugin/js/flashcard-widget/util.js',
-            './plugin/js/locale-sort.js',
-            './plugin/js/self-check-shared.js',
-            './plugin/js/flashcard-widget/mode-config.js',
-            './plugin/js/flashcard-widget/state.js',
-            './plugin/js/flashcard-widget/progress-tracker.js',
-            './plugin/js/wordset-games.js',
-            './plugin/js/flashcard-widget/dom.js',
-            './plugin/js/flashcard-widget/audio-visualizer.js',
-            './plugin/js/flashcard-widget/effects.js',
-            './plugin/js/flashcard-widget/cards.js',
-            './plugin/js/flashcard-widget/selection.js',
-            './plugin/js/flashcard-widget/results.js',
-            './plugin/js/flashcard-widget/modes/practice.js',
-            './plugin/js/flashcard-widget/modes/learning.js',
-            './plugin/js/flashcard-widget/modes/self-check.js',
-            './plugin/js/flashcard-widget/modes/listening.js',
-            './plugin/js/flashcard-widget/modes/gender.js',
-            './plugin/js/flashcard-widget/main.js',
-            './plugin/js/flashcard-widget/category-selection.js',
-            './app/offline-app.js',
-        ],
+        'styles' => ll_tools_offline_app_runtime_assets()['styles'],
+        'scripts' => ll_tools_offline_app_runtime_assets()['scripts'],
         'startup_mode' => (string) ($flashcards['quiz_mode'] ?? 'practice'),
         'app_icon_url' => is_array($app_config['icon'] ?? null) ? (string) ($app_config['icon']['url'] ?? '') : '',
         'app_icon_mime' => is_array($app_config['icon'] ?? null) ? (string) ($app_config['icon']['mimeType'] ?? '') : '',
@@ -3035,7 +3072,7 @@ function ll_tools_offline_app_export_write_shell(string $www_dir, array $payload
             'genderOptions' => array_values((array) ($flashcards['genderOptions'] ?? [])),
         ],
     ]);
-    if ($html === '' || @file_put_contents(trailingslashit($www_dir) . 'index.html', $html, LOCK_EX) === false) {
+    if ($html === '' || @file_put_contents(trailingslashit($www_dir) . 'index.html', $html, LOCK_EX) !== strlen($html)) {
         return new WP_Error('ll_tools_offline_app_template_failed', __('Could not render the offline app shell template.', 'll-tools-text-domain'));
     }
     return true;
@@ -3714,7 +3751,10 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
         ll_tools_rrmdir($staging_dir);
         return new WP_Error('ll_tools_offline_app_manifest_failed', __('Could not encode the offline bundle manifest.', 'll-tools-text-domain'));
     }
-    file_put_contents($bundle_manifest_path, $manifest_json);
+    if (@file_put_contents($bundle_manifest_path, $manifest_json, LOCK_EX) !== strlen($manifest_json)) {
+        ll_tools_rrmdir($staging_dir);
+        return new WP_Error('ll_tools_offline_app_manifest_write_failed', __('Could not write the offline app bundle manifest.', 'll-tools-text-domain'));
+    }
 
     $readme_lines = [
         __('LL Tools Offline App Bundle', 'll-tools-text-domain'),
@@ -3761,7 +3801,11 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
             $readme_lines[] = '- ' . $warning;
         }
     }
-    file_put_contents(trailingslashit($staging_dir) . 'README.txt', implode("\n", $readme_lines) . "\n");
+    $readme_contents = implode("\n", $readme_lines) . "\n";
+    if (@file_put_contents(trailingslashit($staging_dir) . 'README.txt', $readme_contents, LOCK_EX) !== strlen($readme_contents)) {
+        ll_tools_rrmdir($staging_dir);
+        return new WP_Error('ll_tools_offline_app_readme_failed', __('Could not write the offline app bundle readme.', 'll-tools-text-domain'));
+    }
 
     $filename = 'll-tools-offline-app-' . sanitize_title((string) $wordset->slug) . '-' . gmdate('Ymd-His') . '.zip';
     if (!empty($options['skip_zip'])) {
@@ -3787,69 +3831,7 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
 }
 
 function ll_tools_offline_app_stage_web_bundle(string $www_dir, array $offline_payload, array $asset_entries, array $external_asset_entries, array $warnings, array $bundle_manifest) {
-    $style_files = [
-        'css/language-learner-tools.css',
-        'css/wordset-pages.css',
-        'css/wordset-games.css',
-        'css/ipa-fonts.css',
-        'css/flashcard/base.css',
-        'css/self-check-shared.css',
-        'css/flashcard/mode-practice.css',
-        'css/flashcard/mode-learning.css',
-        'css/flashcard/mode-listening.css',
-        'css/flashcard/mode-gender.css',
-    ];
-    $script_files = [
-        'js/flashcard-widget/option-conflicts.js',
-        'js/flashcard-widget/audio.js',
-        'js/flashcard-widget/loader.js',
-        'js/flashcard-widget/options.js',
-        'js/flashcard-widget/util.js',
-        'js/locale-sort.js',
-        'js/self-check-shared.js',
-        'js/wordset-games.js',
-        'js/flashcard-widget/mode-config.js',
-        'js/flashcard-widget/state.js',
-        'js/flashcard-widget/progress-tracker.js',
-        'js/flashcard-widget/dom.js',
-        'js/flashcard-widget/audio-visualizer.js',
-        'js/flashcard-widget/effects.js',
-        'js/flashcard-widget/cards.js',
-        'js/flashcard-widget/selection.js',
-        'js/flashcard-widget/results.js',
-        'js/flashcard-widget/modes/practice.js',
-        'js/flashcard-widget/modes/learning.js',
-        'js/flashcard-widget/modes/self-check.js',
-        'js/flashcard-widget/modes/listening.js',
-        'js/flashcard-widget/modes/gender.js',
-        'js/flashcard-widget/main.js',
-        'js/flashcard-widget/category-selection.js',
-    ];
-    $media_files = [
-        'media/right-answer.mp3',
-        'media/wrong-answer.mp3',
-        'media/space-shooter-correct-hit.mp3',
-        'media/space-shooter-correct-hit.ogg',
-        'media/space-shooter-wrong-hit.mp3',
-        'media/space-shooter-wrong-hit.ogg',
-        'media/bubble-pop.mp3',
-    ];
-
-    foreach ($style_files as $relative_path) {
-        $copy = ll_tools_offline_app_copy_plugin_asset($relative_path, $www_dir);
-        if (is_wp_error($copy)) {
-            return $copy;
-        }
-    }
-
-    foreach ($script_files as $relative_path) {
-        $copy = ll_tools_offline_app_copy_plugin_asset($relative_path, $www_dir);
-        if (is_wp_error($copy)) {
-            return $copy;
-        }
-    }
-
-    foreach ($media_files as $relative_path) {
+    foreach (ll_tools_offline_app_runtime_assets()['plugin_files'] as $relative_path) {
         $copy = ll_tools_offline_app_copy_plugin_asset($relative_path, $www_dir);
         if (is_wp_error($copy)) {
             return $copy;
@@ -3884,14 +3866,29 @@ function ll_tools_offline_app_stage_web_bundle(string $www_dir, array $offline_p
     if (!is_string($payload_json) || $payload_json === '') {
         return new WP_Error('ll_tools_offline_app_payload_failed', __('Could not encode offline app data.', 'll-tools-text-domain'));
     }
-    file_put_contents(trailingslashit($data_dir) . 'offline-data.js', 'window.llToolsOfflineData = ' . $payload_json . ';' . "\n");
-
-    $bootstrap_source = LL_TOOLS_BASE_PATH . 'offline-app/offline-app.js';
-    if (!is_file($bootstrap_source)) {
-        return new WP_Error('ll_tools_offline_app_bootstrap_missing', __('The offline app bootstrap script is missing from the plugin.', 'll-tools-text-domain'));
+    $payload_contents = 'window.llToolsOfflineData = ' . $payload_json . ';' . "\n";
+    if (@file_put_contents(trailingslashit($data_dir) . 'offline-data.js', $payload_contents, LOCK_EX) !== strlen($payload_contents)) {
+        return new WP_Error('ll_tools_offline_app_payload_write_failed', __('Could not write offline app data.', 'll-tools-text-domain'));
     }
-    if (!copy($bootstrap_source, trailingslashit($app_dir) . 'offline-app.js')) {
-        return new WP_Error('ll_tools_offline_app_bootstrap_copy_failed', __('Could not stage the offline app bootstrap script.', 'll-tools-text-domain'));
+
+    $runtime_scripts = ll_tools_offline_app_runtime_script_entries();
+    if (is_wp_error($runtime_scripts)) {
+        return $runtime_scripts;
+    }
+    foreach ($runtime_scripts as $entry) {
+        if (!copy($entry['source_path'], trailingslashit($www_dir) . $entry['relative_path'])) {
+            if ($entry['relative_path'] === 'app/offline-app.js') {
+                return new WP_Error('ll_tools_offline_app_bootstrap_copy_failed', __('Could not stage the offline app bootstrap script.', 'll-tools-text-domain'));
+            }
+            return new WP_Error(
+                'll_tools_offline_app_copy_failed',
+                sprintf(
+                    /* translators: %s: relative plugin path */
+                    __('Could not copy required offline asset "%s".', 'll-tools-text-domain'),
+                    $entry['relative_path']
+                )
+            );
+        }
     }
 
     foreach ($asset_entries as $asset_entry) {
@@ -3921,90 +3918,7 @@ function ll_tools_offline_app_stage_web_bundle(string $www_dir, array $offline_p
         }
     }
 
-    $app_config = (array) ($offline_payload['app'] ?? []);
-    $flashcards = (array) ($offline_payload['flashcards'] ?? []);
-    $games_payload = (array) ($offline_payload['games'] ?? []);
-    $games_catalog = is_array($games_payload['catalog'] ?? null) ? (array) $games_payload['catalog'] : [];
-    $games_shell_html = '';
-    $games_wordset_id = (int) ($bundle_manifest['wordset']['id'] ?? 0);
-    if ($games_wordset_id > 0 && !empty($games_catalog) && function_exists('ll_tools_render_wordset_games_shell')) {
-        $games_wordset_term = get_term($games_wordset_id, 'wordset');
-        if ($games_wordset_term instanceof WP_Term && !is_wp_error($games_wordset_term)) {
-            $games_shell_html = ll_tools_render_wordset_games_shell([
-                'wordset_term' => $games_wordset_term,
-                'games_catalog' => $games_catalog,
-                'is_study_user' => true,
-                'back_url' => '#ll-offline-study-view',
-                'as_modal' => false,
-                'is_open' => true,
-            ]);
-        }
-    }
-    $html = ll_tools_capture_template('offline-app-shell-template.php', [
-        'app_title'        => (string) ($app_config['title'] ?? get_bloginfo('name')),
-        'wordset_name'     => (string) ($app_config['wordsetName'] ?? ''),
-        'styles'           => [
-            './plugin/css/language-learner-tools.css',
-            './plugin/css/wordset-pages.css',
-            './plugin/css/wordset-games.css',
-            './plugin/css/flashcard/base.css',
-            './plugin/css/self-check-shared.css',
-            './plugin/css/flashcard/mode-practice.css',
-            './plugin/css/flashcard/mode-learning.css',
-            './plugin/css/flashcard/mode-listening.css',
-            './plugin/css/flashcard/mode-gender.css',
-        ],
-        'scripts'          => [
-            './vendor/jquery/jquery.min.js',
-            './data/offline-data.js',
-            './plugin/js/flashcard-widget/option-conflicts.js',
-            './plugin/js/flashcard-widget/audio.js',
-            './plugin/js/flashcard-widget/loader.js',
-            './plugin/js/flashcard-widget/options.js',
-            './plugin/js/flashcard-widget/util.js',
-            './plugin/js/locale-sort.js',
-            './plugin/js/self-check-shared.js',
-            './plugin/js/flashcard-widget/mode-config.js',
-            './plugin/js/flashcard-widget/state.js',
-            './plugin/js/flashcard-widget/progress-tracker.js',
-            './plugin/js/wordset-games.js',
-            './plugin/js/flashcard-widget/dom.js',
-            './plugin/js/flashcard-widget/audio-visualizer.js',
-            './plugin/js/flashcard-widget/effects.js',
-            './plugin/js/flashcard-widget/cards.js',
-            './plugin/js/flashcard-widget/selection.js',
-            './plugin/js/flashcard-widget/results.js',
-            './plugin/js/flashcard-widget/modes/practice.js',
-            './plugin/js/flashcard-widget/modes/learning.js',
-            './plugin/js/flashcard-widget/modes/self-check.js',
-            './plugin/js/flashcard-widget/modes/listening.js',
-            './plugin/js/flashcard-widget/modes/gender.js',
-            './plugin/js/flashcard-widget/main.js',
-            './plugin/js/flashcard-widget/category-selection.js',
-            './app/offline-app.js',
-        ],
-        'startup_mode'     => (string) ($flashcards['quiz_mode'] ?? 'practice'),
-        'app_icon_url'     => is_array($app_config['icon'] ?? null) ? (string) ($app_config['icon']['url'] ?? '') : '',
-        'app_icon_mime'    => is_array($app_config['icon'] ?? null) ? (string) ($app_config['icon']['mimeType'] ?? '') : '',
-        'warnings'         => $warnings,
-        'bundle_manifest'  => $bundle_manifest,
-        'mode_ui'          => is_array($flashcards['modeUi'] ?? null) ? (array) $flashcards['modeUi'] : [],
-        'games_enabled'    => !empty($games_catalog),
-        'games_shell_html' => $games_shell_html,
-        'll_config'        => [
-            'wordset'         => (string) ($flashcards['wordset'] ?? ''),
-            'wordsetFallback' => !empty($flashcards['wordsetFallback']),
-            'genderEnabled'   => !empty($flashcards['genderEnabled']),
-            'genderOptions'   => array_values((array) ($flashcards['genderOptions'] ?? [])),
-        ],
-    ]);
-
-    if ($html === '') {
-        return new WP_Error('ll_tools_offline_app_template_failed', __('Could not render the offline app shell template.', 'll-tools-text-domain'));
-    }
-    file_put_contents(trailingslashit($www_dir) . 'index.html', $html);
-
-    return true;
+    return ll_tools_offline_app_export_write_shell($www_dir, $offline_payload, $warnings, $bundle_manifest);
 }
 
 function ll_tools_offline_app_find_jquery_source(): string {

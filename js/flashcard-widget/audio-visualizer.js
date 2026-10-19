@@ -19,6 +19,7 @@
     let timeDomainData = null;
     let analyserConnected = false;
     let currentAudio = null;
+    let playbackGeneration = 0;
     let barLevels = [];
     let zeroEnergyFrames = 0;
     let noiseGateOpen = false;
@@ -315,6 +316,7 @@
     }
 
     function detachAudioEvents() {
+        playbackGeneration++;
         if (!currentAudio) return;
         currentAudio.removeEventListener('play', handlePlaying);
         currentAudio.removeEventListener('pause', handlePause);
@@ -325,6 +327,12 @@
     }
 
     function handlePlaying() {
+        const audio = currentAudio;
+        const generation = ++playbackGeneration;
+        const isCurrentPlayback = function () {
+            return generation === playbackGeneration && currentAudio === audio
+                && audio && !audio.paused && !audio.ended;
+        };
         revealVisualizer();
         const el = getContainer();
         if (el) {
@@ -338,6 +346,7 @@
         }
 
         const startIfRunning = function () {
+            if (!isCurrentPlayback()) return;
             if (isContextRunning()) {
                 activateJS();
                 startLoop();
@@ -348,7 +357,7 @@
 
         if (audioContext.state === 'suspended') {
             audioContext.resume().then(startIfRunning).catch(function () {
-                activateFallback();
+                if (isCurrentPlayback()) activateFallback();
             });
         } else {
             startIfRunning();
@@ -356,6 +365,7 @@
     }
 
     function handlePause() {
+        playbackGeneration++;
         if (!currentAudio) return;
         if (currentAudio.ended || (currentAudio.duration && Math.abs(currentAudio.currentTime - currentAudio.duration) < 0.05)) {
             handleEnded();
@@ -529,6 +539,7 @@
         let miniTimeData = null;
         let miniSource = null;
         let miniListeners = [];
+        let miniPlaybackGeneration = 0;
 
         function ensureMiniBars(container) {
             if (!container) { return []; }
@@ -581,6 +592,7 @@
         }
 
         function pauseMini() {
+            miniPlaybackGeneration++;
             cancelMiniLoop();
             resetMiniBars();
         }
@@ -697,13 +709,20 @@
             }
 
             const onPlay = function () {
+                const generation = ++miniPlaybackGeneration;
+                const isCurrentPlayback = function () {
+                    return generation === miniPlaybackGeneration && miniAudio === audio
+                        && miniContainer === container && !audio.paused && !audio.ended;
+                };
                 if (ctx.state === 'suspended') {
                     ctx.resume().then(function () {
+                        if (!isCurrentPlayback()) return;
                         if (cfg.activeClass) {
                             try { container.classList.add(cfg.activeClass); } catch (_) {}
                         }
                         startMini();
                     }).catch(function () {
+                        if (!isCurrentPlayback()) return;
                         if (cfg.activeClass) {
                             try { container.classList.remove(cfg.activeClass); } catch (_) {}
                         }

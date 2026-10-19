@@ -26,6 +26,26 @@ final class MutationJobReliabilityTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_expected_absent_checkpoint_rejects_a_stored_false_value(): void
+    {
+        global $wpdb;
+        $option = 'll_review_absent_' . str_replace('-', '_', wp_generate_uuid4());
+        $this->jobOptions[] = $option;
+        $this->assertSame(1, $wpdb->insert($wpdb->options, [
+            'option_name' => $option,
+            'option_value' => 'b:0;',
+            'autoload' => 'off',
+        ]));
+        $candidate = ['status' => 'queued'];
+
+        $this->assertWPError(ll_tools_mutation_job_write_option($option, $candidate, [], false));
+        $this->assertSame('b:0;', $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option)));
+        delete_option($option);
+        $this->assertSame($candidate, ll_tools_mutation_job_write_option($option, $candidate, [], false));
+        $this->assertWPError(ll_tools_mutation_job_write_option($option, $candidate, [], false));
+        $this->assertSame($candidate, ll_tools_mutation_job_read_option($option));
+    }
+
     public function test_unicode_checkpoints_update_and_delete_when_connection_and_storage_bytes_differ(): void
     {
         global $wpdb;

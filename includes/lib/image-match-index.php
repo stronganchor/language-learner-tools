@@ -1,5 +1,6 @@
 <?php
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/database-transactions.php';
 
 if (!defined('LL_TOOLS_IMAGE_MATCH_INDEX_VERSION')) {
     define('LL_TOOLS_IMAGE_MATCH_INDEX_VERSION', '2');
@@ -467,12 +468,10 @@ function ll_tools_image_match_index_sync_post(
     }
 
     // Preserve an enclosing transaction (including the WordPress test harness) with a savepoint.
-    $use_savepoint = ll_tools_image_match_index_connection_in_transaction();
-    $savepoint = ll_tools_image_match_index_unique_savepoint_name('sync', $image_id);
-    $transaction_started = $use_savepoint
-        ? $wpdb->query("SAVEPOINT {$savepoint}")
-        : $wpdb->query('START TRANSACTION');
-    if ($transaction_started === false) {
+    $transaction = ll_tools_database_begin_scope(
+        ll_tools_image_match_index_unique_savepoint_name('sync', $image_id)
+    );
+    if ($transaction === null) {
         return false;
     }
     $committed = false;
@@ -496,21 +495,13 @@ function ll_tools_image_match_index_sync_post(
             }
         }
 
-        $commit_result = $use_savepoint
-            ? $wpdb->query("RELEASE SAVEPOINT {$savepoint}")
-            : $wpdb->query('COMMIT');
-        if ($commit_result === false) {
+        if (!ll_tools_database_commit_scope($transaction)) {
             return false;
         }
         $committed = true;
     } finally {
         if (!$committed) {
-            if ($use_savepoint) {
-                $wpdb->query("ROLLBACK TO SAVEPOINT {$savepoint}");
-                $wpdb->query("RELEASE SAVEPOINT {$savepoint}");
-            } else {
-                $wpdb->query('ROLLBACK');
-            }
+            ll_tools_database_rollback_scope($transaction);
         }
     }
 
