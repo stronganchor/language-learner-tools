@@ -2394,10 +2394,18 @@
         }
 
         const desiredCount = Math.max(MINIMUM_QUIZ_OPTIONS, parseInt(targetCount, 10) || MINIMUM_QUIZ_OPTIONS);
+        const rejectedLayoutIds = new Set();
+        // Try a few shorter replacements without rendering an entire category
+        // when every remaining caption is too tall for the available space.
+        const maxLayoutRejections = 3;
+        const canAddOption = function () {
+            return rejectedLayoutIds.size < maxLayoutRejections && root.FlashcardOptions.canAddMoreCards();
+        };
         const addCandidate = function (candidate, rules) {
             if (!candidate || typeof candidate !== 'object') return false;
             const candidateId = String(candidate.id || '');
             if (!candidateId) return false;
+            if (rejectedLayoutIds.has(candidateId)) return false;
             const normalizedCandidateId = normalizeWordId(candidate.id);
             if (
                 normalizedCandidateId &&
@@ -2442,20 +2450,28 @@
                 if (hasOptionConflict) return false;
             }
 
+            prepareWordForOptionRendering(candidate, mode, promptType, activePromptRecordingType);
+            const $candidateCard = root.LLFlashcards.Cards.appendWordToContainer(candidate, mode, promptType);
+            if (mode === 'image_text_translation'
+                && typeof root.FlashcardOptions.canFitRenderedCards === 'function'
+                && !root.FlashcardOptions.canFitRenderedCards()) {
+                $candidateCard.remove();
+                rejectedLayoutIds.add(candidateId);
+                return false;
+            }
+
             chosen.push(candidate);
             if (isTextOptionMode) {
                 seenOptionTexts.add(normalizedText);
             }
-            prepareWordForOptionRendering(candidate, mode, promptType, activePromptRecordingType);
             queueWordPreload(candidate);
-            root.LLFlashcards.Cards.appendWordToContainer(candidate, mode, promptType);
             return true;
         };
         const fillFromAvailableWords = function (targetLength, rules) {
             const maxLength = Math.max(MINIMUM_QUIZ_OPTIONS, parseInt(targetLength, 10) || MINIMUM_QUIZ_OPTIONS);
             for (let candidate of availableWords) {
                 if (chosen.length >= maxLength) break;
-                if (!root.FlashcardOptions.canAddMoreCards()) break;
+                if (!canAddOption()) break;
                 addCandidate(candidate, rules);
             }
         };
@@ -2468,7 +2484,7 @@
         if (optionRequiresAudio && hasSpecificWrongAnswerIds) {
             const lookup = buildWordLookupById();
             specificWrongAnswerIds.forEach(function (wrongId) {
-                if (!root.FlashcardOptions.canAddMoreCards()) return;
+                if (!canAddOption()) return;
                 const candidate = findWordById(wrongId, lookup);
                 if (!candidate || String(candidate.id) === String(targetWord.id)) return;
                 addCandidate(candidate, {
@@ -2480,7 +2496,7 @@
             });
         } else if (hasSpecificWrongAnswerTexts) {
             specificWrongAnswerTexts.forEach(function (wrongText, index) {
-                if (!root.FlashcardOptions.canAddMoreCards()) return;
+                if (!canAddOption()) return;
                 const syntheticId = String(targetWord.id) + '-wrong-text-' + String(index + 1);
                 const syntheticOption = {
                     id: syntheticId,
@@ -2498,7 +2514,7 @@
         } else if (hasSpecificWrongAnswerIds) {
             const lookup = buildWordLookupById();
             specificWrongAnswerIds.forEach(function (wrongId) {
-                if (!root.FlashcardOptions.canAddMoreCards()) return;
+                if (!canAddOption()) return;
                 const candidate = findWordById(wrongId, lookup);
                 if (!candidate || String(candidate.id) === String(targetWord.id)) return;
                 addCandidate(candidate, {

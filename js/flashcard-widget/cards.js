@@ -404,19 +404,6 @@
         return 150;
     }
 
-    function getOuterHeightWithMargins($el) {
-        if (!$el || !$el.length || !$el[0]) {
-            return 0;
-        }
-        const rect = $el[0].getBoundingClientRect();
-        if (!rect || rect.height <= 0) {
-            return 0;
-        }
-        const styles = root.getComputedStyle ? root.getComputedStyle($el[0]) : null;
-        return rect.height
-            + (styles ? parseCssPixels(styles.marginTop, 0) + parseCssPixels(styles.marginBottom, 0) : 0);
-    }
-
     function getGridGapPx($grid) {
         if (!$grid || !$grid.length || !$grid[0] || !root.getComputedStyle) {
             return 0;
@@ -432,7 +419,9 @@
         $root
             .removeClass('ll-compact-quiz-layout ll-micro-quiz-layout ll-image-options-scaled')
             .removeAttr('data-ll-image-fit-size');
-        $root[0].style.removeProperty('--ll-answer-option-fit-size');
+        $root.add('#ll-tools-flashcard-popup').each(function () {
+            this.style.removeProperty('--ll-answer-option-fit-size');
+        });
     }
 
     function getMaxCaptionExtra($cards) {
@@ -451,39 +440,64 @@
         return Math.max(0, maxExtra);
     }
 
+    function getOptionContentBounds() {
+        const viewport = getViewportSize();
+        const visual = root.visualViewport || {};
+        const viewportTop = parseCssPixels(visual.offsetTop, 0);
+        const viewportLeft = parseCssPixels(visual.offsetLeft, 0);
+        const content = document.getElementById('ll-tools-flashcard-content');
+        if (!content) {
+            return { top: viewportTop, left: viewportLeft, bottom: viewportTop + viewport.height, right: viewportLeft + viewport.width };
+        }
+        const rect = content.getBoundingClientRect();
+        const styles = root.getComputedStyle(content);
+        const innerTop = rect.top + content.clientTop;
+        const innerLeft = rect.left + content.clientLeft;
+        return {
+            top: Math.max(viewportTop, innerTop) + parseCssPixels(styles.paddingTop, 0),
+            bottom: Math.min(viewportTop + viewport.height, innerTop + content.clientHeight) - parseCssPixels(styles.paddingBottom, 0),
+            left: Math.max(viewportLeft, innerLeft) + parseCssPixels(styles.paddingLeft, 0),
+            right: Math.min(viewportLeft + viewport.width, innerLeft + content.clientWidth) - parseCssPixels(styles.paddingRight, 0)
+        };
+    }
+
     function getAvailableOptionHeight($content, viewport) {
         if (!$content || !$content.length || !$content[0]) {
             return viewport.height;
         }
-        const contentEl = $content[0];
-        const styles = root.getComputedStyle ? root.getComputedStyle(contentEl) : null;
-        const paddingTop = styles ? parseCssPixels(styles.paddingTop, 0) : 0;
-        const paddingBottom = styles ? parseCssPixels(styles.paddingBottom, 0) : 0;
-        let height = Math.max(1, Math.floor(contentEl.clientHeight || contentEl.getBoundingClientRect().height || viewport.height));
-        height -= paddingTop + paddingBottom;
-
-        const $prompt = $('#ll-tools-prompt');
-        if ($prompt.length && $prompt[0].getClientRects().length) {
-            height -= getOuterHeightWithMargins($prompt);
-        }
-
-        return Math.max(1, Math.floor(height));
+        const bounds = getOptionContentBounds();
+        const grid = document.getElementById('ll-tools-flashcard');
+        const gridTop = grid ? grid.getBoundingClientRect().top : bounds.top;
+        // The real grid offset already includes the prompt, its margins and any gap.
+        return Math.max(1, Math.floor(bounds.bottom - Math.max(bounds.top, gridTop)));
     }
 
-    function imageOptionGridOverflows($grid, $content, viewport) {
+    function getImageOptionGridRect($grid) {
+        const rect = $grid[0].getBoundingClientRect();
+        const bounds = { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+        // Flex children can extend past a shrinking grid box. Include their actual
+        // edges so a wrapped caption cannot escape the overflow check.
+        $grid.find('.flashcard-container.ll-answer-option-image-card').each(function () {
+            if (!this.getClientRects().length) return;
+            const cardRect = this.getBoundingClientRect();
+            bounds.top = Math.min(bounds.top, cardRect.top);
+            bounds.bottom = Math.max(bounds.bottom, cardRect.bottom);
+            bounds.left = Math.min(bounds.left, cardRect.left);
+            bounds.right = Math.max(bounds.right, cardRect.right);
+        });
+        return bounds;
+    }
+
+    function imageOptionGridOverflows($grid) {
         if (!$grid || !$grid.length || !$grid[0] || !$grid[0].getClientRects().length) {
             return false;
         }
-        const gridRect = $grid[0].getBoundingClientRect();
-        const contentRect = ($content && $content.length && $content[0])
-            ? $content[0].getBoundingClientRect()
-            : { bottom: viewport.height, top: 0, left: 0, right: viewport.width };
-        const maxBottom = Math.min(viewport.height, contentRect.bottom) - 1;
-        const minTop = Math.max(0, contentRect.top) - 1;
-        return gridRect.bottom > maxBottom
-            || gridRect.top < minTop
-            || gridRect.left < -1
-            || gridRect.right > viewport.width + 1;
+        const gridRect = getImageOptionGridRect($grid);
+        const bounds = getOptionContentBounds();
+        return gridRect.bottom > bounds.bottom
+            || gridRect.top < bounds.top - 1
+            || gridRect.left < bounds.left - 1
+            || gridRect.right > bounds.right + 1;
     }
 
     function applyImageAnswerOptionFitPass() {
@@ -512,7 +526,7 @@
         const embeddedRuntime = isEmbeddedQuizRuntime();
         const constrainedViewport = viewport.width <= 520 || viewport.height <= 640;
         const constrainedEmbed = embeddedRuntime && (viewport.width <= 640 || viewport.height <= 700);
-        const overflowsAtBase = imageOptionGridOverflows($grid, $content, viewport);
+        const overflowsAtBase = imageOptionGridOverflows($grid);
         const shouldCompact = overflowsAtBase || constrainedViewport || constrainedEmbed;
 
         if (!shouldCompact) {
@@ -551,26 +565,26 @@
             $root
                 .addClass('ll-image-options-scaled')
                 .attr('data-ll-image-fit-size', String(fitSize));
-            $root[0].style.setProperty('--ll-answer-option-fit-size', fitSize + 'px');
+            // The full-screen popup is portaled to body. Mirror only the image
+            // size; standalone quizzes retain their existing control spacing.
+            $root.add('#ll-tools-flashcard-popup').each(function () {
+                this.style.setProperty('--ll-answer-option-fit-size', fitSize + 'px');
+            });
         }
 
-        if (imageOptionGridOverflows($grid, $content, viewport) && fitSize > hardMin) {
-            const gridRect = $grid[0].getBoundingClientRect();
-            const contentRect = $content.length && $content[0]
-                ? $content[0].getBoundingClientRect()
-                : { bottom: viewport.height };
-            const allowedBottom = Math.min(viewport.height, contentRect.bottom) - 1;
-            const overflowRatio = gridRect.height > 0
-                ? Math.max(0.35, Math.min(1, (allowedBottom - gridRect.top) / gridRect.height))
-                : 1;
-            const refinedSize = Math.max(hardMin, Math.floor(fitSize * overflowRatio));
-            if (refinedSize < fitSize) {
-                fitSize = refinedSize;
-                $root
-                    .addClass('ll-image-options-scaled')
-                    .attr('data-ll-image-fit-size', String(fitSize));
-                $root[0].style.setProperty('--ll-answer-option-fit-size', fitSize + 'px');
-            }
+        // Narrower media can wrap captions onto another line. Remeasure after
+        // each reduction, with a fixed pass limit independent of the wordset size.
+        for (let pass = 0; pass < 8 && fitSize > hardMin && imageOptionGridOverflows($grid); pass += 1) {
+            const gridRect = getImageOptionGridRect($grid);
+            const bounds = getOptionContentBounds();
+            const overflow = Math.max(0, gridRect.bottom - bounds.bottom);
+            fitSize = Math.max(hardMin, fitSize - Math.max(1, Math.ceil(overflow / targetRows)));
+            $root
+                .addClass('ll-image-options-scaled')
+                .attr('data-ll-image-fit-size', String(fitSize));
+            $root.add('#ll-tools-flashcard-popup').each(function () {
+                this.style.setProperty('--ll-answer-option-fit-size', fitSize + 'px');
+            });
         }
 
         return { fitSize: fitSize, compact: true };
@@ -935,6 +949,7 @@
         refitTextAnswerOptionCards,
         prepareTextAnswerOptionCardsForReveal,
         fitImageAnswerOptionCardsForViewport,
+        getOptionContentBounds,
         applyAnswerOptionContainerCssVars,
         applyAnswerOptionTextStyle
     };
