@@ -291,6 +291,7 @@ module list.
 - includes/admin/dictionary-sources-admin.php
 - includes/admin/export-import.php
 - includes/admin/offline-app-export.php
+- includes/admin/category-video-export.php
 - includes/admin/user-progress-report.php
 - includes/admin/teacher-classes-page.php
 - includes/admin/google-classroom-integration.php

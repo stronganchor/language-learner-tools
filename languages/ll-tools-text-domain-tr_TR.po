@@ -30683,3 +30683,383 @@ msgstr "Kaydedilmiş metni kontrol et"
 #: includes/shortcodes/audio-recording-shortcode.php:1660
 msgid "The saved word text could not be checked. Please try again."
 msgstr "Kaydedilmiş kelime metni kontrol edilemedi. Yeniden dene."
+
+#: includes/admin/admin-dashboard-menu.php:168
+#: includes/admin/admin-dashboard-menu.php:578
+#: includes/admin/category-video-export.php:9
+#: includes/admin/category-video-export.php:10
+#: includes/admin/category-video-export.php:96
+msgid "Category Video"
+msgstr "Kategori Videosu"
+
+#: includes/admin/admin-dashboard-menu.php:579
+msgid ""
+"Create vocabulary videos from category pictures and original recordings."
+msgstr ""
+"Kategori görsellerinden ve özgün ses kayıtlarından kelime videoları oluştur."
+
+#: includes/admin/category-video-export.php:31
+msgid "Choose a word set"
+msgstr "Bir kelime seti seç"
+
+#: includes/admin/category-video-export.php:32
+msgid "Choose a category"
+msgstr "Bir kategori seç"
+
+#: includes/admin/category-video-export.php:33
+msgid "Any speaker"
+msgstr "Tüm konuşmacılar"
+
+#: includes/admin/category-video-export.php:35
+msgid "Choose words, then prepare your preview."
+msgstr "Kelimeleri seç, ardından önizlemeyi hazırla."
+
+#: includes/admin/category-video-export.php:36
+msgid "%1$d of %2$d words selected"
+msgstr "%2$d kelimeden %1$d tanesi seçildi"
+
+#: includes/admin/category-video-export.php:37
+msgid ""
+"Select up to 30 words per video. Make another video for the remaining words."
+msgstr ""
+"Her video için en fazla 30 kelime seç. Kalan kelimeler için başka bir video "
+"oluştur."
+
+#: includes/admin/category-video-export.php:38
+msgid ""
+"No usable words were found in this batch. Check the skipped words or load "
+"the next batch."
+msgstr ""
+"Bu grupta kullanılabilir kelime bulunamadı. Atlanan kelimeleri kontrol et "
+"veya sonraki grubu yükle."
+
+#: includes/admin/category-video-export.php:39
+msgid "All words in this category have been checked."
+msgstr "Bu kategorideki tüm kelimeler kontrol edildi."
+
+#: includes/admin/category-video-export.php:40
+msgid "More words are available. Load the next batch to include them."
+msgstr "Başka kelimeler de var. Onları eklemek için sonraki grubu yükle."
+
+#: includes/admin/category-video-export.php:41
+msgid "Preparing media: %1$d / %2$d"
+msgstr "Medya hazırlanıyor: %1$d / %2$d"
+
+#: includes/admin/category-video-export.php:42
+msgid "Ready · %1$d words · %2$s"
+msgstr "Hazır · %1$d kelime · %2$s"
+
+#: includes/admin/category-video-export.php:43
+msgid "Previewing · %1$s / %2$s"
+msgstr "Önizleme oynatılıyor · %1$s / %2$s"
+
+#: includes/admin/category-video-export.php:44
+msgid "Creating video · %1$s / %2$s"
+msgstr "Video oluşturuluyor · %1$s / %2$s"
+
+#: includes/admin/category-video-export.php:45
+msgid "Your video is ready. Watch it below, then download it."
+msgstr "Videon hazır. Aşağıdan izle, ardından indir."
+
+#: includes/admin/category-video-export.php:46
+msgid "Download %s"
+msgstr "%s indir"
+
+#: includes/admin/category-video-export.php:47
+msgid "Stopped. You can prepare or play the video again."
+msgstr "Durduruldu. Videoyu yeniden hazırlayabilir veya oynatabilirsin."
+
+#: includes/admin/category-video-export.php:48
+msgid "Settings changed. Prepare a new preview to apply them."
+msgstr "Ayarlar değişti. Uygulamak için yeni bir önizleme hazırla."
+
+#: includes/admin/category-video-export.php:49
+msgid "Could not load this category. Please try again."
+msgstr "Bu kategori yüklenemedi. Yeniden dene."
+
+#: includes/admin/category-video-export.php:50
+msgid "This source list is too large to load at once."
+msgstr "Bu kaynak listesi tek seferde yüklenemeyecek kadar büyük."
+
+#: includes/admin/category-video-export.php:51
+msgid "Move up"
+msgstr "Yukarı taşı"
+
+#: includes/admin/category-video-export.php:52
+msgid "Move down"
+msgstr "Aşağı taşı"
+
+#: includes/admin/category-video-export.php:53
+msgid "Preview this word"
+msgstr "Bu kelimeyi önizle"
+
+#: includes/admin/category-video-export.php:54
+msgid "Skipped words (%d)"
+msgstr "Atlanan kelimeler (%d)"
+
+#: includes/admin/category-video-export.php:56
+msgid "No usable image"
+msgstr "Kullanılabilir görsel yok"
+
+#: includes/admin/category-video-export.php:57
+msgid "No published isolation recording for this speaker"
+msgstr ""
+"Bu konuşmacının kelimeyi tek başına söylediği yayımlanmış bir kayıt yok"
+
+#: includes/admin/category-video-export.php:58
+#: includes/admin/category-video-export.php:59
+msgid "Recording text needs review"
+msgstr "Kayıt metni incelenmeli"
+
+#: includes/admin/category-video-export.php:60
+msgid "Too many recordings to choose safely; narrow the speaker selection"
+msgstr ""
+"Güvenilir bir seçim için çok fazla kayıt var; belirli bir konuşmacı seç"
+
+#: includes/admin/category-video-export.php:61
+msgid "No target-language label"
+msgstr "Hedef dilde kelime metni yok"
+
+#: includes/admin/category-video-export.php:62
+msgid "Media or label unavailable"
+msgstr "Medya veya kelime metni kullanılamıyor"
+
+#: includes/admin/category-video-export.php:65
+msgid ""
+"This browser cannot create videos. Try a current desktop Chrome or Edge "
+"browser."
+msgstr ""
+"Bu tarayıcı video oluşturamıyor. Bilgisayarda güncel bir Chrome veya Edge "
+"tarayıcısı dene."
+
+#: includes/admin/category-video-export.php:66
+msgid "Choose between 1 and 30 words with pictures and audio."
+msgstr "Görseli ve ses kaydı olan 1 ila 30 kelime seç."
+
+#: includes/admin/category-video-export.php:67
+msgid "Check the video settings and try again."
+msgstr "Video ayarlarını kontrol edip yeniden dene."
+
+#: includes/admin/category-video-export.php:68
+msgid ""
+"A media file could not be loaded. Check its URL and cross-origin "
+"permissions, then retry."
+msgstr ""
+"Bir medya dosyası yüklenemedi. Dosyanın URL adresini ve kaynaklar arası "
+"erişim izinlerini kontrol edip yeniden dene."
+
+#: includes/admin/category-video-export.php:69
+msgid "A media file is too large for this browser video."
+msgstr "Bir medya dosyası tarayıcıda video oluşturmak için fazla büyük."
+
+#: includes/admin/category-video-export.php:70
+msgid "A picture could not be opened."
+msgstr "Bir görsel açılamadı."
+
+#: includes/admin/category-video-export.php:71
+msgid "An audio recording could not be opened."
+msgstr "Bir ses kaydı açılamadı."
+
+#: includes/admin/category-video-export.php:72
+msgid "Use recordings shorter than 30 seconds for this tool."
+msgstr "Bu araç için 30 saniyeden kısa kayıtlar kullan."
+
+#: includes/admin/category-video-export.php:73
+msgid "Keep each video under 10 minutes. Choose fewer words or repetitions."
+msgstr "Her videoyu 10 dakikadan kısa tut. Kelime veya tekrar sayısını azalt."
+
+#: includes/admin/category-video-export.php:74
+msgid "These media files need too much memory. Choose fewer words."
+msgstr "Bu medya dosyaları çok fazla bellek gerektiriyor. Daha az kelime seç."
+
+#: includes/admin/category-video-export.php:75
+msgid "Video creation failed. Please try again or use another browser."
+msgstr "Video oluşturulamadı. Yeniden dene veya başka bir tarayıcı kullan."
+
+#: includes/admin/category-video-export.php:76
+msgid "The browser returned an empty video. Please try again."
+msgstr "Tarayıcı boş bir video oluşturdu. Yeniden dene."
+
+#: includes/admin/category-video-export.php:77
+msgid "Video creation timed out. Please try a shorter video."
+msgstr ""
+"Video oluşturma işlemi zaman aşımına uğradı. Daha kısa bir video dene."
+
+#: includes/admin/category-video-export.php:78
+msgid ""
+"Video creation stopped because this tab was hidden. Keep this tab visible "
+"while creating a video."
+msgstr ""
+"Bu sekme gizlendiği için video oluşturma durdu. Video oluştururken bu "
+"sekmeyi görünür tut."
+
+#: includes/admin/category-video-export.php:79
+msgid "Audio playback was interrupted. Keep this tab active and try again."
+msgstr "Ses oynatma kesildi. Bu sekmeyi etkin tutup yeniden dene."
+
+#: includes/admin/category-video-export.php:80
+msgid "Prepare the preview first."
+msgstr "Önce önizlemeyi hazırla."
+
+#: includes/admin/category-video-export.php:81
+msgid "Wait for the current operation or stop it first."
+msgstr "Önce mevcut işlemin bitmesini bekle veya işlemi durdur."
+
+#: includes/admin/category-video-export.php:82
+msgid "Prepare a new preview and try again."
+msgstr "Yeni bir önizleme hazırlayıp yeniden dene."
+
+#: includes/admin/category-video-export.php:83
+msgid "Stopped."
+msgstr "Durduruldu."
+
+#: includes/admin/category-video-export.php:92
+msgid "You do not have permission to create category videos."
+msgstr "Kategori videosu oluşturma iznin yok."
+
+#: includes/admin/category-video-export.php:97
+msgid ""
+"Turn vocabulary pictures and original recordings into a short learning "
+"video."
+msgstr ""
+"Kelime görsellerini ve özgün ses kayıtlarını kısa bir öğrenme videosuna "
+"dönüştür."
+
+#: includes/admin/category-video-export.php:101
+msgid "1. Choose your words"
+msgstr "1. Kelimelerini seç"
+
+#: includes/admin/category-video-export.php:109
+msgid "Reload choices"
+msgstr "Seçenekleri yeniden yükle"
+
+#: includes/admin/category-video-export.php:111
+msgid ""
+"Uses published words with pictures and isolation recordings. Recordings with"
+" text awaiting review are excluded."
+msgstr ""
+"Görseli ve tek başına söylenmiş ses kaydı olan yayımlanmış kelimeler "
+"kullanılır. Metni inceleme bekleyen kayıtlar dahil edilmez."
+
+#: includes/admin/category-video-export.php:113
+msgid "Select first 30"
+msgstr "İlk 30 kelimeyi seç"
+
+#: includes/admin/category-video-export.php:121
+msgid "2. Set the pace"
+msgstr "2. Hızı ayarla"
+
+#: includes/admin/category-video-export.php:124
+msgid "Video title"
+msgstr "Video başlığı"
+
+#: includes/admin/category-video-export.php:125
+msgid "Shape"
+msgstr "Biçim"
+
+#: includes/admin/category-video-export.php:125
+msgid "Portrait · 9:16"
+msgstr "Dikey · 9:16"
+
+#: includes/admin/category-video-export.php:125
+msgid "Landscape · 16:9"
+msgstr "Yatay · 16:9"
+
+#: includes/admin/category-video-export.php:125
+msgid "Square · 1:1"
+msgstr "Kare · 1:1"
+
+#: includes/admin/category-video-export.php:126
+msgid "Play each word"
+msgstr "Her kelimeyi oynat"
+
+#: includes/admin/category-video-export.php:126
+msgid "Once"
+msgstr "Bir kez"
+
+#: includes/admin/category-video-export.php:126
+msgid "Twice"
+msgstr "İki kez"
+
+#: includes/admin/category-video-export.php:126
+msgid "Three times"
+msgstr "Üç kez"
+
+#: includes/admin/category-video-export.php:127
+msgid "Pause after audio (seconds)"
+msgstr "Sesten sonra bekleme (saniye)"
+
+#: includes/admin/category-video-export.php:128
+msgid "Thinking time before answer (seconds)"
+msgstr "Cevaptan önce düşünme süresi (saniye)"
+
+#: includes/admin/category-video-export.php:130
+msgid "Show the written word with the answer"
+msgstr "Cevapla birlikte kelimenin yazılı hâlini göster"
+
+#: includes/admin/category-video-export.php:132
+msgid ""
+"Thinking time shows the picture before revealing the word and playing its "
+"recording."
+msgstr ""
+"Düşünme süresinde yalnızca görsel gösterilir; ardından kelime görünür ve ses"
+" kaydı oynatılır."
+
+#: includes/admin/category-video-export.php:136
+msgid "3. Preview and create"
+msgstr "3. Önizle ve oluştur"
+
+#: includes/admin/category-video-export.php:137
+msgid "Vocabulary video preview"
+msgstr "Kelime videosu önizlemesi"
+
+#: includes/admin/category-video-export.php:139
+msgid "Prepare preview"
+msgstr "Önizlemeyi hazırla"
+
+#: includes/admin/category-video-export.php:140
+msgid "Play preview"
+msgstr "Önizlemeyi oynat"
+
+#: includes/admin/category-video-export.php:141
+msgid "Create video"
+msgstr "Video oluştur"
+
+#: includes/admin/category-video-export.php:142
+msgid "Stop"
+msgstr "Durdur"
+
+#: includes/admin/category-video-export.php:146
+msgid ""
+"Keep this tab visible during video creation. It takes about as long as the "
+"video. The file stays on your device; nothing is published."
+msgstr ""
+"Video oluşturulurken bu sekmeyi görünür tut. İşlem yaklaşık video süresi "
+"kadar sürer. Dosya cihazında kalır; hiçbir şey yayımlanmaz."
+
+#: includes/admin/category-video-export.php:147
+msgid ""
+"MP4 is used when your browser supports it; otherwise the download is WebM."
+msgstr ""
+"Tarayıcın destekliyorsa MP4 kullanılır; desteklemiyorsa dosya WebM olarak "
+"indirilir."
+
+#: includes/admin/category-video-export.php:151
+msgid "Enable JavaScript to create category videos."
+msgstr "Kategori videosu oluşturmak için JavaScript’i etkinleştir."
+
+#: includes/lib/category-video-data.php:7
+msgid "You do not have permission to create vocabulary videos."
+msgstr "Kelime videosu oluşturma iznin yok."
+
+#: includes/lib/category-video-data.php:8
+msgid "Select a valid word set and category."
+msgstr "Geçerli bir kelime seti ve kategori seç."
+
+#: includes/lib/category-video-data.php:9
+msgid "Could not load vocabulary video sources. Please retry."
+msgstr "Kelime videosu kaynakları yüklenemedi. Yeniden dene."
+
+#: includes/lib/category-video-data.php:98
+msgid "Speaker %d"
+msgstr "Konuşmacı %d"

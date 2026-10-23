@@ -30691,3 +30691,401 @@ msgid "The saved word text could not be checked. Please try again."
 msgstr ""
 "Der gespeicherte Vokabeltext konnte nicht geprüft werden. Versuche es "
 "erneut."
+
+#: includes/admin/admin-dashboard-menu.php:168
+#: includes/admin/admin-dashboard-menu.php:578
+#: includes/admin/category-video-export.php:9
+#: includes/admin/category-video-export.php:10
+#: includes/admin/category-video-export.php:96
+msgid "Category Video"
+msgstr "Kategorie-Video"
+
+#: includes/admin/admin-dashboard-menu.php:579
+msgid ""
+"Create vocabulary videos from category pictures and original recordings."
+msgstr ""
+"Erstelle Vokabelvideos aus den Bildern einer Kategorie und den "
+"Originalaufnahmen."
+
+#: includes/admin/category-video-export.php:31
+msgid "Choose a word set"
+msgstr "Vokabelset auswählen"
+
+#: includes/admin/category-video-export.php:32
+msgid "Choose a category"
+msgstr "Kategorie auswählen"
+
+#: includes/admin/category-video-export.php:33
+msgid "Any speaker"
+msgstr "Alle Sprechenden"
+
+#: includes/admin/category-video-export.php:35
+msgid "Choose words, then prepare your preview."
+msgstr "Wähle Vokabeln aus und bereite dann die Vorschau vor."
+
+#: includes/admin/category-video-export.php:36
+msgid "%1$d of %2$d words selected"
+msgstr "%1$d von %2$d Vokabeln ausgewählt"
+
+#: includes/admin/category-video-export.php:37
+msgid ""
+"Select up to 30 words per video. Make another video for the remaining words."
+msgstr ""
+"Wähle bis zu 30 Vokabeln pro Video aus. Erstelle für die übrigen Vokabeln "
+"ein weiteres Video."
+
+#: includes/admin/category-video-export.php:38
+msgid ""
+"No usable words were found in this batch. Check the skipped words or load "
+"the next batch."
+msgstr ""
+"In diesem Stapel wurden keine verwendbaren Vokabeln gefunden. Prüfe die "
+"übersprungenen Vokabeln oder lade den nächsten Stapel."
+
+#: includes/admin/category-video-export.php:39
+msgid "All words in this category have been checked."
+msgstr "Alle Vokabeln dieser Kategorie wurden geprüft."
+
+#: includes/admin/category-video-export.php:40
+msgid "More words are available. Load the next batch to include them."
+msgstr ""
+"Weitere Vokabeln sind verfügbar. Lade den nächsten Stapel, um sie "
+"hinzuzufügen."
+
+#: includes/admin/category-video-export.php:41
+msgid "Preparing media: %1$d / %2$d"
+msgstr "Medien werden vorbereitet: %1$d / %2$d"
+
+#: includes/admin/category-video-export.php:42
+msgid "Ready · %1$d words · %2$s"
+msgstr "Bereit · %1$d Vokabeln · %2$s"
+
+#: includes/admin/category-video-export.php:43
+msgid "Previewing · %1$s / %2$s"
+msgstr "Vorschau läuft · %1$s / %2$s"
+
+#: includes/admin/category-video-export.php:44
+msgid "Creating video · %1$s / %2$s"
+msgstr "Video wird erstellt · %1$s / %2$s"
+
+#: includes/admin/category-video-export.php:45
+msgid "Your video is ready. Watch it below, then download it."
+msgstr ""
+"Dein Video ist fertig. Sieh es dir unten an und lade es dann herunter."
+
+#: includes/admin/category-video-export.php:46
+msgid "Download %s"
+msgstr "%s herunterladen"
+
+#: includes/admin/category-video-export.php:47
+msgid "Stopped. You can prepare or play the video again."
+msgstr "Gestoppt. Du kannst das Video erneut vorbereiten oder abspielen."
+
+#: includes/admin/category-video-export.php:48
+msgid "Settings changed. Prepare a new preview to apply them."
+msgstr ""
+"Die Einstellungen wurden geändert. Bereite eine neue Vorschau vor, um sie "
+"anzuwenden."
+
+#: includes/admin/category-video-export.php:49
+msgid "Could not load this category. Please try again."
+msgstr "Diese Kategorie konnte nicht geladen werden. Versuche es erneut."
+
+#: includes/admin/category-video-export.php:50
+msgid "This source list is too large to load at once."
+msgstr "Diese Quellenliste ist zu groß, um sie auf einmal zu laden."
+
+#: includes/admin/category-video-export.php:51
+msgid "Move up"
+msgstr "Nach oben verschieben"
+
+#: includes/admin/category-video-export.php:52
+msgid "Move down"
+msgstr "Nach unten verschieben"
+
+#: includes/admin/category-video-export.php:53
+msgid "Preview this word"
+msgstr "Vorschau dieser Vokabel"
+
+#: includes/admin/category-video-export.php:54
+msgid "Skipped words (%d)"
+msgstr "Übersprungene Vokabeln (%d)"
+
+#: includes/admin/category-video-export.php:56
+msgid "No usable image"
+msgstr "Kein verwendbares Bild"
+
+#: includes/admin/category-video-export.php:57
+msgid "No published isolation recording for this speaker"
+msgstr "Keine veröffentlichte Einzelwortaufnahme für diese Person"
+
+#: includes/admin/category-video-export.php:58
+#: includes/admin/category-video-export.php:59
+msgid "Recording text needs review"
+msgstr "Aufnahmetext muss geprüft werden"
+
+#: includes/admin/category-video-export.php:60
+msgid "Too many recordings to choose safely; narrow the speaker selection"
+msgstr ""
+"Zu viele Aufnahmen für eine zuverlässige Auswahl; schränke die Auswahl der "
+"Sprechenden ein"
+
+#: includes/admin/category-video-export.php:61
+msgid "No target-language label"
+msgstr "Keine Beschriftung in der Zielsprache"
+
+#: includes/admin/category-video-export.php:62
+msgid "Media or label unavailable"
+msgstr "Medien oder Beschriftung nicht verfügbar"
+
+#: includes/admin/category-video-export.php:65
+msgid ""
+"This browser cannot create videos. Try a current desktop Chrome or Edge "
+"browser."
+msgstr ""
+"Dieser Browser kann keine Videos erstellen. Versuche es mit einer aktuellen "
+"Desktop-Version von Chrome oder Edge."
+
+#: includes/admin/category-video-export.php:66
+msgid "Choose between 1 and 30 words with pictures and audio."
+msgstr "Wähle 1 bis 30 Vokabeln mit Bildern und Audio aus."
+
+#: includes/admin/category-video-export.php:67
+msgid "Check the video settings and try again."
+msgstr "Prüfe die Videoeinstellungen und versuche es erneut."
+
+#: includes/admin/category-video-export.php:68
+msgid ""
+"A media file could not be loaded. Check its URL and cross-origin "
+"permissions, then retry."
+msgstr ""
+"Eine Mediendatei konnte nicht geladen werden. Prüfe ihre URL und die "
+"Berechtigungen für ursprungsübergreifende Zugriffe und versuche es erneut."
+
+#: includes/admin/category-video-export.php:69
+msgid "A media file is too large for this browser video."
+msgstr "Eine Mediendatei ist für die Videoerstellung im Browser zu groß."
+
+#: includes/admin/category-video-export.php:70
+msgid "A picture could not be opened."
+msgstr "Ein Bild konnte nicht geöffnet werden."
+
+#: includes/admin/category-video-export.php:71
+msgid "An audio recording could not be opened."
+msgstr "Eine Audioaufnahme konnte nicht geöffnet werden."
+
+#: includes/admin/category-video-export.php:72
+msgid "Use recordings shorter than 30 seconds for this tool."
+msgstr "Verwende für dieses Werkzeug Aufnahmen unter 30 Sekunden."
+
+#: includes/admin/category-video-export.php:73
+msgid "Keep each video under 10 minutes. Choose fewer words or repetitions."
+msgstr ""
+"Halte jedes Video unter 10 Minuten. Wähle weniger Vokabeln oder "
+"Wiederholungen."
+
+#: includes/admin/category-video-export.php:74
+msgid "These media files need too much memory. Choose fewer words."
+msgstr ""
+"Diese Mediendateien benötigen zu viel Arbeitsspeicher. Wähle weniger "
+"Vokabeln aus."
+
+#: includes/admin/category-video-export.php:75
+msgid "Video creation failed. Please try again or use another browser."
+msgstr ""
+"Das Video konnte nicht erstellt werden. Versuche es erneut oder verwende "
+"einen anderen Browser."
+
+#: includes/admin/category-video-export.php:76
+msgid "The browser returned an empty video. Please try again."
+msgstr "Der Browser hat ein leeres Video zurückgegeben. Versuche es erneut."
+
+#: includes/admin/category-video-export.php:77
+msgid "Video creation timed out. Please try a shorter video."
+msgstr ""
+"Die Videoerstellung hat zu lange gedauert. Versuche es mit einem kürzeren "
+"Video."
+
+#: includes/admin/category-video-export.php:78
+msgid ""
+"Video creation stopped because this tab was hidden. Keep this tab visible "
+"while creating a video."
+msgstr ""
+"Die Videoerstellung wurde gestoppt, weil dieser Tab ausgeblendet wurde. "
+"Halte den Tab während der Videoerstellung sichtbar."
+
+#: includes/admin/category-video-export.php:79
+msgid "Audio playback was interrupted. Keep this tab active and try again."
+msgstr ""
+"Die Audiowiedergabe wurde unterbrochen. Lass diesen Tab aktiv und versuche "
+"es erneut."
+
+#: includes/admin/category-video-export.php:80
+msgid "Prepare the preview first."
+msgstr "Bereite zuerst die Vorschau vor."
+
+#: includes/admin/category-video-export.php:81
+msgid "Wait for the current operation or stop it first."
+msgstr ""
+"Warte, bis der aktuelle Vorgang abgeschlossen ist, oder stoppe ihn zuerst."
+
+#: includes/admin/category-video-export.php:82
+msgid "Prepare a new preview and try again."
+msgstr "Bereite eine neue Vorschau vor und versuche es erneut."
+
+#: includes/admin/category-video-export.php:83
+msgid "Stopped."
+msgstr "Gestoppt."
+
+#: includes/admin/category-video-export.php:92
+msgid "You do not have permission to create category videos."
+msgstr "Du hast keine Berechtigung, Kategorie-Videos zu erstellen."
+
+#: includes/admin/category-video-export.php:97
+msgid ""
+"Turn vocabulary pictures and original recordings into a short learning "
+"video."
+msgstr ""
+"Erstelle aus Vokabelbildern und Originalaufnahmen ein kurzes Lernvideo."
+
+#: includes/admin/category-video-export.php:101
+msgid "1. Choose your words"
+msgstr "1. Vokabeln auswählen"
+
+#: includes/admin/category-video-export.php:109
+msgid "Reload choices"
+msgstr "Auswahlmöglichkeiten neu laden"
+
+#: includes/admin/category-video-export.php:111
+msgid ""
+"Uses published words with pictures and isolation recordings. Recordings with"
+" text awaiting review are excluded."
+msgstr ""
+"Verwendet veröffentlichte Vokabeln mit Bildern und Einzelwortaufnahmen. "
+"Aufnahmen mit noch zu prüfendem Text werden ausgeschlossen."
+
+#: includes/admin/category-video-export.php:113
+msgid "Select first 30"
+msgstr "Erste 30 auswählen"
+
+#: includes/admin/category-video-export.php:121
+msgid "2. Set the pace"
+msgstr "2. Tempo festlegen"
+
+#: includes/admin/category-video-export.php:124
+msgid "Video title"
+msgstr "Videotitel"
+
+#: includes/admin/category-video-export.php:125
+msgid "Shape"
+msgstr "Format"
+
+#: includes/admin/category-video-export.php:125
+msgid "Portrait · 9:16"
+msgstr "Hochformat · 9:16"
+
+#: includes/admin/category-video-export.php:125
+msgid "Landscape · 16:9"
+msgstr "Querformat · 16:9"
+
+#: includes/admin/category-video-export.php:125
+msgid "Square · 1:1"
+msgstr "Quadratisch · 1:1"
+
+#: includes/admin/category-video-export.php:126
+msgid "Play each word"
+msgstr "Jede Vokabel abspielen"
+
+#: includes/admin/category-video-export.php:126
+msgid "Once"
+msgstr "Einmal"
+
+#: includes/admin/category-video-export.php:126
+msgid "Twice"
+msgstr "Zweimal"
+
+#: includes/admin/category-video-export.php:126
+msgid "Three times"
+msgstr "Dreimal"
+
+#: includes/admin/category-video-export.php:127
+msgid "Pause after audio (seconds)"
+msgstr "Pause nach dem Audio (Sekunden)"
+
+#: includes/admin/category-video-export.php:128
+msgid "Thinking time before answer (seconds)"
+msgstr "Bedenkzeit vor der Antwort (Sekunden)"
+
+#: includes/admin/category-video-export.php:130
+msgid "Show the written word with the answer"
+msgstr "Die geschriebene Vokabel mit der Antwort anzeigen"
+
+#: includes/admin/category-video-export.php:132
+msgid ""
+"Thinking time shows the picture before revealing the word and playing its "
+"recording."
+msgstr ""
+"Während der Bedenkzeit wird das Bild gezeigt, bevor die Vokabel eingeblendet"
+" und ihre Aufnahme abgespielt wird."
+
+#: includes/admin/category-video-export.php:136
+msgid "3. Preview and create"
+msgstr "3. Vorschau und Erstellung"
+
+#: includes/admin/category-video-export.php:137
+msgid "Vocabulary video preview"
+msgstr "Vorschau des Vokabelvideos"
+
+#: includes/admin/category-video-export.php:139
+msgid "Prepare preview"
+msgstr "Vorschau vorbereiten"
+
+#: includes/admin/category-video-export.php:140
+msgid "Play preview"
+msgstr "Vorschau abspielen"
+
+#: includes/admin/category-video-export.php:141
+msgid "Create video"
+msgstr "Video erstellen"
+
+#: includes/admin/category-video-export.php:142
+msgid "Stop"
+msgstr "Stoppen"
+
+#: includes/admin/category-video-export.php:146
+msgid ""
+"Keep this tab visible during video creation. It takes about as long as the "
+"video. The file stays on your device; nothing is published."
+msgstr ""
+"Halte diesen Tab während der Videoerstellung sichtbar. Die Erstellung dauert"
+" ungefähr so lange wie das Video. Die Datei bleibt auf deinem Gerät; es wird"
+" nichts veröffentlicht."
+
+#: includes/admin/category-video-export.php:147
+msgid ""
+"MP4 is used when your browser supports it; otherwise the download is WebM."
+msgstr ""
+"Wenn dein Browser MP4 unterstützt, wird dieses Format verwendet; andernfalls"
+" wird die Datei als WebM heruntergeladen."
+
+#: includes/admin/category-video-export.php:151
+msgid "Enable JavaScript to create category videos."
+msgstr "Aktiviere JavaScript, um Kategorie-Videos zu erstellen."
+
+#: includes/lib/category-video-data.php:7
+msgid "You do not have permission to create vocabulary videos."
+msgstr "Du hast keine Berechtigung, Vokabelvideos zu erstellen."
+
+#: includes/lib/category-video-data.php:8
+msgid "Select a valid word set and category."
+msgstr "Wähle ein gültiges Vokabelset und eine gültige Kategorie aus."
+
+#: includes/lib/category-video-data.php:9
+msgid "Could not load vocabulary video sources. Please retry."
+msgstr ""
+"Die Quellen für das Vokabelvideo konnten nicht geladen werden. Versuche es "
+"erneut."
+
+#: includes/lib/category-video-data.php:98
+msgid "Speaker %d"
+msgstr "Sprechende Person %d"

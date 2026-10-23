@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-23T14:13:59+00:00\n"
+"POT-Creation-Date: 2026-10-23T16:01:49+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -46,160 +46,168 @@ msgid "LL Tools"
 msgstr ""
 
 #: includes/admin/admin-dashboard-menu.php:43
-#: includes/admin/admin-dashboard-menu.php:154
-#: includes/admin/admin-dashboard-menu.php:768
-#: includes/admin/admin-dashboard-menu.php:853
-#: includes/admin/admin-dashboard-menu.php:946
+#: includes/admin/admin-dashboard-menu.php:155
+#: includes/admin/admin-dashboard-menu.php:780
+#: includes/admin/admin-dashboard-menu.php:865
+#: includes/admin/admin-dashboard-menu.php:958
 msgid "LL Tools Utilities"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:153
-#: includes/admin/admin-dashboard-menu.php:322
-#: includes/admin/admin-dashboard-menu.php:412
-#: includes/admin/admin-dashboard-menu.php:758
+#: includes/admin/admin-dashboard-menu.php:154
+#: includes/admin/admin-dashboard-menu.php:324
+#: includes/admin/admin-dashboard-menu.php:414
+#: includes/admin/admin-dashboard-menu.php:770
 #: includes/admin/settings.php:26
 msgid "Language Learning Tools"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:155
-#: includes/admin/admin-dashboard-menu.php:844
+#: includes/admin/admin-dashboard-menu.php:156
+#: includes/admin/admin-dashboard-menu.php:856
 #: includes/admin/settings.php:25
 #: includes/admin/settings.php:348
 msgid "Language Learning Tools Settings"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:156
-#: includes/admin/admin-dashboard-menu.php:468
+#: includes/admin/admin-dashboard-menu.php:157
+#: includes/admin/admin-dashboard-menu.php:470
 #: includes/admin/audio-processor-admin.php:1456
 #: includes/admin/audio-processor-admin.php:2802
 msgid "Audio Processor"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:157
-#: includes/admin/admin-dashboard-menu.php:477
+#: includes/admin/admin-dashboard-menu.php:158
+#: includes/admin/admin-dashboard-menu.php:479
 msgid "Audio/Image Matcher"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:158
-#: includes/admin/admin-dashboard-menu.php:486
+#: includes/admin/admin-dashboard-menu.php:159
+#: includes/admin/admin-dashboard-menu.php:488
 msgid "Missing Audio"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:159
-#: includes/admin/admin-dashboard-menu.php:495
+#: includes/admin/admin-dashboard-menu.php:160
+#: includes/admin/admin-dashboard-menu.php:497
 msgid "Bulk Word Import"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:160
-#: includes/admin/admin-dashboard-menu.php:504
+#: includes/admin/admin-dashboard-menu.php:161
+#: includes/admin/admin-dashboard-menu.php:506
 msgid "Dictionary Manager"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:161
-#: includes/admin/admin-dashboard-menu.php:513
+#: includes/admin/admin-dashboard-menu.php:162
+#: includes/admin/admin-dashboard-menu.php:515
 #: includes/admin/dictionary-import-admin.php:2921
 msgid "Dictionary Sources"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:162
-#: includes/admin/admin-dashboard-menu.php:522
+#: includes/admin/admin-dashboard-menu.php:163
+#: includes/admin/admin-dashboard-menu.php:524
 msgid "Bulk Translations"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:163
-#: includes/admin/admin-dashboard-menu.php:540
+#: includes/admin/admin-dashboard-menu.php:164
+#: includes/admin/admin-dashboard-menu.php:542
 #: includes/admin/export-import.php:4212
 #: includes/admin/word-option-rules-admin.php:2596
 msgid "Export"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:164
-#: includes/admin/admin-dashboard-menu.php:549
+#: includes/admin/admin-dashboard-menu.php:165
+#: includes/admin/admin-dashboard-menu.php:551
 #: includes/admin/export-import.php:4511
 #: includes/admin/word-option-rules-admin.php:2608
 #: includes/pages/wordset-pages.php:14098
 msgid "Import"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:165
-#: includes/admin/admin-dashboard-menu.php:558
+#: includes/admin/admin-dashboard-menu.php:166
+#: includes/admin/admin-dashboard-menu.php:560
 msgid "Site Sync"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:166
-#: includes/admin/admin-dashboard-menu.php:567
+#: includes/admin/admin-dashboard-menu.php:167
+#: includes/admin/admin-dashboard-menu.php:569
 #: includes/pages/wordset-pages.php:14167
 msgid "Offline App Export"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:167
-#: includes/admin/admin-dashboard-menu.php:576
+#: includes/admin/admin-dashboard-menu.php:168
+#: includes/admin/admin-dashboard-menu.php:578
+#: includes/admin/category-video-export.php:9
+#: includes/admin/category-video-export.php:10
+#: includes/admin/category-video-export.php:96
+msgid "Category Video"
+msgstr ""
+
+#: includes/admin/admin-dashboard-menu.php:169
+#: includes/admin/admin-dashboard-menu.php:587
 #: includes/admin/login-blocks-admin.php:40
 #: includes/admin/login-blocks-admin.php:41
 #: includes/admin/login-blocks-admin.php:181
 msgid "Login Blocks"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:168
-#: includes/admin/admin-dashboard-menu.php:585
+#: includes/admin/admin-dashboard-menu.php:170
+#: includes/admin/admin-dashboard-menu.php:596
 #: includes/admin/ipa-keyboard-admin.php:14
 #: includes/admin/ipa-keyboard-admin.php:621
 msgid "Transcription Manager"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:169
-#: includes/admin/admin-dashboard-menu.php:594
+#: includes/admin/admin-dashboard-menu.php:171
+#: includes/admin/admin-dashboard-menu.php:605
 #: includes/admin/word-option-rules-admin.php:9
 #: includes/admin/word-option-rules-admin.php:1828
 #: includes/admin/word-option-rules-admin.php:1840
 msgid "Word Option Rules"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:170
+#: includes/admin/admin-dashboard-menu.php:172
 #: includes/admin/audio-processor-admin.php:2828
 #: includes/admin/image-aspect-normalizer-admin.php:129
 msgid "Image Aspect Normalizer"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:171
+#: includes/admin/admin-dashboard-menu.php:173
 #: includes/admin/audio-processor-admin.php:2852
 #: includes/admin/image-webp-optimizer-admin.php:1734
 msgid "WebP Image Optimizer"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:172
+#: includes/admin/admin-dashboard-menu.php:174
 #: includes/admin/orphan-media-admin.php:1242
 msgid "Orphaned Media"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:173
-#: includes/admin/admin-dashboard-menu.php:621
+#: includes/admin/admin-dashboard-menu.php:175
+#: includes/admin/admin-dashboard-menu.php:632
 msgid "Fix Word Images"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:174
-#: includes/admin/admin-dashboard-menu.php:668
+#: includes/admin/admin-dashboard-menu.php:176
+#: includes/admin/admin-dashboard-menu.php:679
 #: includes/admin/recording-types-admin.php:12
 msgid "LL Recording Types"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:175
-#: includes/admin/admin-dashboard-menu.php:531
+#: includes/admin/admin-dashboard-menu.php:177
+#: includes/admin/admin-dashboard-menu.php:533
 #: includes/admin/user-progress-report.php:30
 #: includes/admin/user-progress-report.php:31
 #: includes/admin/user-progress-report.php:803
 msgid "Learner Progress"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:176
+#: includes/admin/admin-dashboard-menu.php:178
 #: includes/admin/google-classroom-integration.php:46
 #: includes/admin/google-classroom-integration.php:47
 #: includes/admin/google-classroom-integration.php:246
 msgid "Google Classroom"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:177
-#: includes/admin/admin-dashboard-menu.php:679
+#: includes/admin/admin-dashboard-menu.php:179
+#: includes/admin/admin-dashboard-menu.php:690
 #: includes/admin/api/deepl-api.php:23
 #: includes/admin/api/deepl-api.php:24
 #: includes/admin/api/deepl-api.php:50
@@ -208,22 +216,22 @@ msgstr ""
 msgid "DeepL API Key"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:178
-#: includes/admin/admin-dashboard-menu.php:688
+#: includes/admin/admin-dashboard-menu.php:180
+#: includes/admin/admin-dashboard-menu.php:699
 #: includes/admin/api/assemblyai-api.php:19
 #: includes/admin/api/assemblyai-api.php:20
 #: includes/admin/api/assemblyai-api.php:46
 msgid "AssemblyAI API Key"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:179
-#: includes/admin/admin-dashboard-menu.php:697
+#: includes/admin/admin-dashboard-menu.php:181
+#: includes/admin/admin-dashboard-menu.php:708
 #: includes/taxonomies/language-taxonomy.php:239
 msgid "LL Tools Languages"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:183
-#: includes/admin/admin-dashboard-menu.php:385
+#: includes/admin/admin-dashboard-menu.php:185
+#: includes/admin/admin-dashboard-menu.php:387
 #: includes/admin/teacher-classes-page.php:36
 #: includes/admin/teacher-classes-page.php:37
 #: includes/admin/teacher-classes-page.php:674
@@ -235,12 +243,12 @@ msgstr ""
 msgid "Classes"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:323
+#: includes/admin/admin-dashboard-menu.php:325
 msgid "Settings page is unavailable."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:328
-#: includes/admin/admin-dashboard-menu.php:937
+#: includes/admin/admin-dashboard-menu.php:330
+#: includes/admin/admin-dashboard-menu.php:949
 #: includes/admin/duplicate-category-words-admin.php:732
 #: includes/admin/image-aspect-normalizer-admin.php:125
 #: includes/admin/image-webp-optimizer-admin.php:1718
@@ -251,9 +259,9 @@ msgstr ""
 msgid "You do not have permission to access this page."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:333
-#: includes/admin/admin-dashboard-menu.php:788
-#: includes/admin/admin-dashboard-menu.php:789
+#: includes/admin/admin-dashboard-menu.php:335
+#: includes/admin/admin-dashboard-menu.php:800
+#: includes/admin/admin-dashboard-menu.php:801
 #: includes/admin/uploads/upload-scope.php:83
 #: includes/taxonomies/wordset-taxonomy.php:1475
 #: includes/taxonomies/wordset-taxonomy.php:1492
@@ -261,26 +269,26 @@ msgstr ""
 msgid "Word Sets"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:334
+#: includes/admin/admin-dashboard-menu.php:336
 msgid "Manage the main set grouping for words and quiz filters."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:340
-#: includes/admin/admin-dashboard-menu.php:796
-#: includes/admin/admin-dashboard-menu.php:797
+#: includes/admin/admin-dashboard-menu.php:342
+#: includes/admin/admin-dashboard-menu.php:808
+#: includes/admin/admin-dashboard-menu.php:809
 #: includes/taxonomies/word-category-taxonomy.php:997
 #: includes/taxonomies/word-category-taxonomy.php:1002
 msgid "Word Categories"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:341
+#: includes/admin/admin-dashboard-menu.php:343
 msgid "Create and organize categories used to build quizzes and pages."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:347
-#: includes/admin/admin-dashboard-menu.php:650
-#: includes/admin/admin-dashboard-menu.php:804
-#: includes/admin/admin-dashboard-menu.php:805
+#: includes/admin/admin-dashboard-menu.php:349
+#: includes/admin/admin-dashboard-menu.php:661
+#: includes/admin/admin-dashboard-menu.php:816
+#: includes/admin/admin-dashboard-menu.php:817
 #: includes/pages/quiz-pages.php:37
 #: includes/pages/quiz-pages.php:39
 #: includes/pages/quiz-pages.php:46
@@ -288,13 +296,13 @@ msgstr ""
 msgid "Quiz Pages"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:348
+#: includes/admin/admin-dashboard-menu.php:350
 msgid "Review generated public quiz pages without mixing them into normal Pages."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:354
-#: includes/admin/admin-dashboard-menu.php:812
-#: includes/admin/admin-dashboard-menu.php:813
+#: includes/admin/admin-dashboard-menu.php:356
+#: includes/admin/admin-dashboard-menu.php:824
+#: includes/admin/admin-dashboard-menu.php:825
 #: includes/admin/audio-processor-admin.php:2884
 #: includes/admin/bulk-translation-admin.php:147
 #: includes/admin/image-aspect-normalizer-admin.php:111
@@ -308,13 +316,13 @@ msgstr ""
 msgid "Words"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:355
+#: includes/admin/admin-dashboard-menu.php:357
 msgid "Add and edit vocabulary entries, meanings, and metadata."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:361
-#: includes/admin/admin-dashboard-menu.php:820
-#: includes/admin/admin-dashboard-menu.php:821
+#: includes/admin/admin-dashboard-menu.php:363
+#: includes/admin/admin-dashboard-menu.php:832
+#: includes/admin/admin-dashboard-menu.php:833
 #: includes/admin/bulk-translation-admin.php:148
 #: includes/admin/image-aspect-normalizer-admin.php:112
 #: includes/post-types/word-image-post-type.php:7
@@ -322,156 +330,160 @@ msgstr ""
 msgid "Word Images"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:362
+#: includes/admin/admin-dashboard-menu.php:364
 msgid "Manage image records linked to vocabulary words."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:368
-#: includes/admin/admin-dashboard-menu.php:828
-#: includes/admin/admin-dashboard-menu.php:829
+#: includes/admin/admin-dashboard-menu.php:370
+#: includes/admin/admin-dashboard-menu.php:840
+#: includes/admin/admin-dashboard-menu.php:841
 #: includes/admin/orphan-media-admin.php:853
 #: includes/post-types/word-audio-post-type.php:12
 msgid "Word Audio"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:369
+#: includes/admin/admin-dashboard-menu.php:371
 msgid "Review and edit published audio posts used across the site."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:375
-#: includes/admin/admin-dashboard-menu.php:836
-#: includes/admin/admin-dashboard-menu.php:837
+#: includes/admin/admin-dashboard-menu.php:377
+#: includes/admin/admin-dashboard-menu.php:848
+#: includes/admin/admin-dashboard-menu.php:849
 #: includes/post-types/dictionary-entry-post-type.php:703
 #: includes/post-types/dictionary-entry-post-type.php:712
 #: includes/post-types/dictionary-entry-post-type.php:716
 msgid "Dictionary Entries"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:376
+#: includes/admin/admin-dashboard-menu.php:378
 msgid "Maintain dictionary-style reference entries and supporting details."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:386
+#: includes/admin/admin-dashboard-menu.php:388
 msgid "Create teacher classes, invite learners, and review student progress."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:397
+#: includes/admin/admin-dashboard-menu.php:399
 msgid "Open the utilities menu for import/export, processing, and maintenance workflows."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:403
-#: includes/admin/admin-dashboard-menu.php:845
+#: includes/admin/admin-dashboard-menu.php:405
+#: includes/admin/admin-dashboard-menu.php:857
 #: includes/pages/wordset-pages.php:14125
 #: language-learner-tools.php:1208
 msgid "Settings"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:404
+#: includes/admin/admin-dashboard-menu.php:406
 msgid "Configure global plugin behavior, languages, and operational defaults."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:413
+#: includes/admin/admin-dashboard-menu.php:415
 msgid "Use this dashboard to jump to each main area of the plugin. Tools opens workflow utilities; Settings controls global behavior."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:416
+#: includes/admin/admin-dashboard-menu.php:418
 #: includes/pages/wordset-editor.php:959
 msgid "Content"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:417
+#: includes/admin/admin-dashboard-menu.php:419
 msgid "Primary content management pages for vocabulary, media, and dictionary data."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:422
+#: includes/admin/admin-dashboard-menu.php:424
 msgid "Administration"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:423
+#: includes/admin/admin-dashboard-menu.php:425
 msgid "Utility and configuration pages used less frequently."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:469
+#: includes/admin/admin-dashboard-menu.php:471
 msgid "Review queued recordings, clean audio, and publish approved files."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:478
+#: includes/admin/admin-dashboard-menu.php:480
 msgid "Match uploaded audio and images to the correct words and categories."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:487
+#: includes/admin/admin-dashboard-menu.php:489
 msgid "Find words without audio and resolve gaps in recording coverage."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:496
+#: includes/admin/admin-dashboard-menu.php:498
 msgid "Create many draft word posts at once from pasted text."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:505
+#: includes/admin/admin-dashboard-menu.php:507
 msgid "Import TSV dictionaries or export and restore whole-site dictionary snapshots."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:514
+#: includes/admin/admin-dashboard-menu.php:516
 msgid "Maintain reusable source labels, attribution text, source-page URLs, and default dialects used by dictionary entries."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:523
+#: includes/admin/admin-dashboard-menu.php:525
 msgid "Generate translations in bulk using your configured translation services."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:532
+#: includes/admin/admin-dashboard-menu.php:534
 msgid "Review learner activity and progress summaries by word set."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:541
+#: includes/admin/admin-dashboard-menu.php:543
 msgid "Download category bundles and CSV text exports for transfer or backup."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:550
+#: includes/admin/admin-dashboard-menu.php:552
 msgid "Preview and import zip bundles into local categories, words, and audio."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:559
+#: includes/admin/admin-dashboard-menu.php:561
 msgid "Pull a live word set into staging, preview local transcription changes, and push clean updates back to live."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:568
+#: includes/admin/admin-dashboard-menu.php:570
 msgid "Build a one-wordset offline quiz bundle that can be turned into an Android APK."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:577
+#: includes/admin/admin-dashboard-menu.php:579
+msgid "Create vocabulary videos from category pictures and original recordings."
+msgstr ""
+
+#: includes/admin/admin-dashboard-menu.php:588
 msgid "Release frontend login and sign-up rate-limit blocks for a connection."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:586
+#: includes/admin/admin-dashboard-menu.php:597
 msgid "Review transcriptions by word set, search recordings, and catch likely IPA issues."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:595
+#: includes/admin/admin-dashboard-menu.php:606
 msgid "Control grouped options and blocked pairs for quiz wrong answers."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:603
+#: includes/admin/admin-dashboard-menu.php:614
 msgid "Normalize Image Ratios"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:604
+#: includes/admin/admin-dashboard-menu.php:615
 msgid "Detect category image ratio mismatches and apply guided fixed-ratio crops."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:612
+#: includes/admin/admin-dashboard-menu.php:623
 msgid "Optimize Images (WebP)"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:613
+#: includes/admin/admin-dashboard-menu.php:624
 msgid "Flag oversized or non-WebP word images and batch-optimize them with progress tracking."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:622
+#: includes/admin/admin-dashboard-menu.php:633
 msgid "Repair legacy image links and recreate missing word image posts."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:632
+#: includes/admin/admin-dashboard-menu.php:643
 #: includes/pages/wordset-pages.php:25501
 #: includes/post-types/content-lesson-post-type.php:64
 #: includes/post-types/content-lesson-post-type.php:73
@@ -479,11 +491,11 @@ msgstr ""
 msgid "Content Lessons"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:633
+#: includes/admin/admin-dashboard-menu.php:644
 msgid "Edit main audio/video lessons and synced transcript content."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:641
+#: includes/admin/admin-dashboard-menu.php:652
 #: includes/lib/ai-crawler-support.php:1530
 #: includes/post-types/vocab-lesson-post-type.php:10
 #: includes/post-types/vocab-lesson-post-type.php:19
@@ -491,80 +503,80 @@ msgstr ""
 msgid "Vocab Lessons"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:642
+#: includes/admin/admin-dashboard-menu.php:653
 msgid "Edit lesson post content and ordering used for vocab lesson pages."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:651
+#: includes/admin/admin-dashboard-menu.php:662
 msgid "Review generated quiz pages and open their public URLs without editing normal Pages."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:659
+#: includes/admin/admin-dashboard-menu.php:670
 #: includes/taxonomies/part-of-speech-taxonomy.php:8
 msgid "Parts of Speech"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:660
+#: includes/admin/admin-dashboard-menu.php:671
 msgid "Maintain part-of-speech taxonomy values used on word entries."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:669
+#: includes/admin/admin-dashboard-menu.php:680
 msgid "Define recording type labels used by recording and export workflows."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:680
+#: includes/admin/admin-dashboard-menu.php:691
 msgid "Set and update DeepL credentials for automated translation tasks."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:689
+#: includes/admin/admin-dashboard-menu.php:700
 msgid "Set and update AssemblyAI credentials for transcription workflows."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:698
+#: includes/admin/admin-dashboard-menu.php:709
 msgid "Manage language taxonomy options and plugin language metadata."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:780
-#: includes/admin/admin-dashboard-menu.php:783
-#: includes/admin/admin-dashboard-menu.php:854
+#: includes/admin/admin-dashboard-menu.php:792
+#: includes/admin/admin-dashboard-menu.php:795
+#: includes/admin/admin-dashboard-menu.php:866
 msgid "Overview"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:931
+#: includes/admin/admin-dashboard-menu.php:943
 msgid "No tools are available with your current permissions."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:947
+#: includes/admin/admin-dashboard-menu.php:959
 msgid "Choose a tool below to run a workflow. Each card includes a quick summary to help you find the right utility at a glance."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:950
+#: includes/admin/admin-dashboard-menu.php:962
 msgid "Workflows"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:951
+#: includes/admin/admin-dashboard-menu.php:963
 msgid "Daily operational tools for processing content, media, and quiz behavior."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:956
+#: includes/admin/admin-dashboard-menu.php:968
 msgid "Content Admin"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:957
+#: includes/admin/admin-dashboard-menu.php:969
 msgid "Lower-frequency admin pages for lesson and taxonomy maintenance."
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:962
+#: includes/admin/admin-dashboard-menu.php:974
 #: includes/pages/wordset-pages.php:14095
 msgid "Advanced"
 msgstr ""
 
-#: includes/admin/admin-dashboard-menu.php:963
+#: includes/admin/admin-dashboard-menu.php:975
 msgid "Configuration and taxonomy pages used for setup and maintenance."
 msgstr ""
 
 #. translators: 1: Admin page title, 2: Site name
-#: includes/admin/admin-dashboard-menu.php:1158
+#: includes/admin/admin-dashboard-menu.php:1170
 msgid "%1$s ‹ %2$s — WordPress"
 msgstr ""
 
@@ -656,6 +668,7 @@ msgid "Loading categories…"
 msgstr ""
 
 #: includes/admin/audio-image-matcher.php:59
+#: includes/admin/category-video-export.php:34
 #: includes/lib/word-copy.php:460
 #: includes/pages/wordset-transcription-review.php:283
 #: includes/shortcodes/editor-hub-shortcode.php:1066
@@ -1689,6 +1702,7 @@ msgid "Words + Images"
 msgstr ""
 
 #: includes/admin/bulk-translation-admin.php:151
+#: includes/admin/category-video-export.php:104
 #: includes/admin/image-webp-optimizer-admin.php:1752
 #: includes/admin/user-progress-report.php:1118
 #: includes/admin/word-option-rules-admin.php:1888
@@ -2085,6 +2099,362 @@ msgstr ""
 
 #: includes/admin/bulk-word-import-admin.php:636
 msgid "Import words"
+msgstr ""
+
+#: includes/admin/category-video-export.php:31
+msgid "Choose a word set"
+msgstr ""
+
+#: includes/admin/category-video-export.php:32
+msgid "Choose a category"
+msgstr ""
+
+#: includes/admin/category-video-export.php:33
+msgid "Any speaker"
+msgstr ""
+
+#: includes/admin/category-video-export.php:35
+msgid "Choose words, then prepare your preview."
+msgstr ""
+
+#: includes/admin/category-video-export.php:36
+msgid "%1$d of %2$d words selected"
+msgstr ""
+
+#: includes/admin/category-video-export.php:37
+msgid "Select up to 30 words per video. Make another video for the remaining words."
+msgstr ""
+
+#: includes/admin/category-video-export.php:38
+msgid "No usable words were found in this batch. Check the skipped words or load the next batch."
+msgstr ""
+
+#: includes/admin/category-video-export.php:39
+msgid "All words in this category have been checked."
+msgstr ""
+
+#: includes/admin/category-video-export.php:40
+msgid "More words are available. Load the next batch to include them."
+msgstr ""
+
+#: includes/admin/category-video-export.php:41
+msgid "Preparing media: %1$d / %2$d"
+msgstr ""
+
+#: includes/admin/category-video-export.php:42
+msgid "Ready · %1$d words · %2$s"
+msgstr ""
+
+#: includes/admin/category-video-export.php:43
+msgid "Previewing · %1$s / %2$s"
+msgstr ""
+
+#: includes/admin/category-video-export.php:44
+msgid "Creating video · %1$s / %2$s"
+msgstr ""
+
+#: includes/admin/category-video-export.php:45
+msgid "Your video is ready. Watch it below, then download it."
+msgstr ""
+
+#: includes/admin/category-video-export.php:46
+msgid "Download %s"
+msgstr ""
+
+#: includes/admin/category-video-export.php:47
+msgid "Stopped. You can prepare or play the video again."
+msgstr ""
+
+#: includes/admin/category-video-export.php:48
+msgid "Settings changed. Prepare a new preview to apply them."
+msgstr ""
+
+#: includes/admin/category-video-export.php:49
+msgid "Could not load this category. Please try again."
+msgstr ""
+
+#: includes/admin/category-video-export.php:50
+msgid "This source list is too large to load at once."
+msgstr ""
+
+#: includes/admin/category-video-export.php:51
+msgid "Move up"
+msgstr ""
+
+#: includes/admin/category-video-export.php:52
+msgid "Move down"
+msgstr ""
+
+#: includes/admin/category-video-export.php:53
+msgid "Preview this word"
+msgstr ""
+
+#: includes/admin/category-video-export.php:54
+msgid "Skipped words (%d)"
+msgstr ""
+
+#: includes/admin/category-video-export.php:56
+msgid "No usable image"
+msgstr ""
+
+#: includes/admin/category-video-export.php:57
+msgid "No published isolation recording for this speaker"
+msgstr ""
+
+#: includes/admin/category-video-export.php:58
+#: includes/admin/category-video-export.php:59
+msgid "Recording text needs review"
+msgstr ""
+
+#: includes/admin/category-video-export.php:60
+msgid "Too many recordings to choose safely; narrow the speaker selection"
+msgstr ""
+
+#: includes/admin/category-video-export.php:61
+msgid "No target-language label"
+msgstr ""
+
+#: includes/admin/category-video-export.php:62
+msgid "Media or label unavailable"
+msgstr ""
+
+#: includes/admin/category-video-export.php:65
+msgid "This browser cannot create videos. Try a current desktop Chrome or Edge browser."
+msgstr ""
+
+#: includes/admin/category-video-export.php:66
+msgid "Choose between 1 and 30 words with pictures and audio."
+msgstr ""
+
+#: includes/admin/category-video-export.php:67
+msgid "Check the video settings and try again."
+msgstr ""
+
+#: includes/admin/category-video-export.php:68
+msgid "A media file could not be loaded. Check its URL and cross-origin permissions, then retry."
+msgstr ""
+
+#: includes/admin/category-video-export.php:69
+msgid "A media file is too large for this browser video."
+msgstr ""
+
+#: includes/admin/category-video-export.php:70
+msgid "A picture could not be opened."
+msgstr ""
+
+#: includes/admin/category-video-export.php:71
+msgid "An audio recording could not be opened."
+msgstr ""
+
+#: includes/admin/category-video-export.php:72
+msgid "Use recordings shorter than 30 seconds for this tool."
+msgstr ""
+
+#: includes/admin/category-video-export.php:73
+msgid "Keep each video under 10 minutes. Choose fewer words or repetitions."
+msgstr ""
+
+#: includes/admin/category-video-export.php:74
+msgid "These media files need too much memory. Choose fewer words."
+msgstr ""
+
+#: includes/admin/category-video-export.php:75
+msgid "Video creation failed. Please try again or use another browser."
+msgstr ""
+
+#: includes/admin/category-video-export.php:76
+msgid "The browser returned an empty video. Please try again."
+msgstr ""
+
+#: includes/admin/category-video-export.php:77
+msgid "Video creation timed out. Please try a shorter video."
+msgstr ""
+
+#: includes/admin/category-video-export.php:78
+msgid "Video creation stopped because this tab was hidden. Keep this tab visible while creating a video."
+msgstr ""
+
+#: includes/admin/category-video-export.php:79
+msgid "Audio playback was interrupted. Keep this tab active and try again."
+msgstr ""
+
+#: includes/admin/category-video-export.php:80
+msgid "Prepare the preview first."
+msgstr ""
+
+#: includes/admin/category-video-export.php:81
+msgid "Wait for the current operation or stop it first."
+msgstr ""
+
+#: includes/admin/category-video-export.php:82
+msgid "Prepare a new preview and try again."
+msgstr ""
+
+#: includes/admin/category-video-export.php:83
+msgid "Stopped."
+msgstr ""
+
+#: includes/admin/category-video-export.php:92
+msgid "You do not have permission to create category videos."
+msgstr ""
+
+#: includes/admin/category-video-export.php:97
+msgid "Turn vocabulary pictures and original recordings into a short learning video."
+msgstr ""
+
+#: includes/admin/category-video-export.php:101
+msgid "1. Choose your words"
+msgstr ""
+
+#: includes/admin/category-video-export.php:103
+#: includes/admin/export-import.php:4352
+#: includes/admin/export-import.php:4448
+#: includes/admin/ipa-keyboard-admin.php:626
+#: includes/admin/teacher-classes-page.php:743
+#: includes/admin/word-option-rules-admin.php:1876
+#: includes/pages/wordset-pages.php:12761
+#: includes/post-types/content-lesson-post-type.php:1930
+#: includes/privacy.php:470
+#: includes/privacy.php:850
+#: includes/privacy.php:939
+#: includes/privacy.php:1021
+#: includes/shortcodes/audio-recording-shortcode.php:1740
+#: includes/shortcodes/image-copyright-grid-shortcode.php:207
+#: templates/content-lesson-template.php:131
+#: templates/content-lesson-template.php:137
+#: templates/vocab-lesson-template.php:580
+#: templates/vocab-lesson-template.php:586
+msgid "Word set"
+msgstr ""
+
+#: includes/admin/category-video-export.php:105
+#: includes/post-types/word-audio-post-type.php:116
+#: includes/shortcodes/audio-credit-grid-shortcode.php:373
+msgid "Speaker"
+msgstr ""
+
+#: includes/admin/category-video-export.php:108
+#: includes/admin/word-option-rules-admin.php:1899
+msgid "Load words"
+msgstr ""
+
+#: includes/admin/category-video-export.php:109
+msgid "Reload choices"
+msgstr ""
+
+#: includes/admin/category-video-export.php:111
+msgid "Uses published words with pictures and isolation recordings. Recordings with text awaiting review are excluded."
+msgstr ""
+
+#: includes/admin/category-video-export.php:113
+msgid "Select first 30"
+msgstr ""
+
+#: includes/admin/category-video-export.php:113
+#: includes/admin/ipa-keyboard-admin.php:588
+#: includes/pages/wordset-pages.php:27820
+#: includes/pages/wordset-pages.php:28354
+#: includes/shortcodes/flashcard-widget.php:726
+#: templates/offline-app-shell-template.php:832
+msgid "Clear selection"
+msgstr ""
+
+#: includes/admin/category-video-export.php:116
+#: includes/pages/wordset-pages.php:27241
+#: includes/pages/wordset-pages.php:27798
+msgid "Load more words"
+msgstr ""
+
+#: includes/admin/category-video-export.php:121
+msgid "2. Set the pace"
+msgstr ""
+
+#: includes/admin/category-video-export.php:124
+msgid "Video title"
+msgstr ""
+
+#: includes/admin/category-video-export.php:125
+msgid "Shape"
+msgstr ""
+
+#: includes/admin/category-video-export.php:125
+msgid "Portrait · 9:16"
+msgstr ""
+
+#: includes/admin/category-video-export.php:125
+msgid "Landscape · 16:9"
+msgstr ""
+
+#: includes/admin/category-video-export.php:125
+msgid "Square · 1:1"
+msgstr ""
+
+#: includes/admin/category-video-export.php:126
+msgid "Play each word"
+msgstr ""
+
+#: includes/admin/category-video-export.php:126
+msgid "Once"
+msgstr ""
+
+#: includes/admin/category-video-export.php:126
+msgid "Twice"
+msgstr ""
+
+#: includes/admin/category-video-export.php:126
+msgid "Three times"
+msgstr ""
+
+#: includes/admin/category-video-export.php:127
+msgid "Pause after audio (seconds)"
+msgstr ""
+
+#: includes/admin/category-video-export.php:128
+msgid "Thinking time before answer (seconds)"
+msgstr ""
+
+#: includes/admin/category-video-export.php:130
+msgid "Show the written word with the answer"
+msgstr ""
+
+#: includes/admin/category-video-export.php:132
+msgid "Thinking time shows the picture before revealing the word and playing its recording."
+msgstr ""
+
+#: includes/admin/category-video-export.php:136
+msgid "3. Preview and create"
+msgstr ""
+
+#: includes/admin/category-video-export.php:137
+msgid "Vocabulary video preview"
+msgstr ""
+
+#: includes/admin/category-video-export.php:139
+msgid "Prepare preview"
+msgstr ""
+
+#: includes/admin/category-video-export.php:140
+msgid "Play preview"
+msgstr ""
+
+#: includes/admin/category-video-export.php:141
+msgid "Create video"
+msgstr ""
+
+#: includes/admin/category-video-export.php:142
+msgid "Stop"
+msgstr ""
+
+#: includes/admin/category-video-export.php:146
+msgid "Keep this tab visible during video creation. It takes about as long as the video. The file stays on your device; nothing is published."
+msgstr ""
+
+#: includes/admin/category-video-export.php:147
+msgid "MP4 is used when your browser supports it; otherwise the download is WebM."
+msgstr ""
+
+#: includes/admin/category-video-export.php:151
+msgid "Enable JavaScript to create category videos."
 msgstr ""
 
 #: includes/admin/dictionary-import-admin.php:92
@@ -4392,26 +4762,6 @@ msgstr ""
 
 #: includes/admin/export-import.php:4349
 msgid "All supported word and recording text fields are selected by default for the chosen word set. Uncheck anything you do not want to include."
-msgstr ""
-
-#: includes/admin/export-import.php:4352
-#: includes/admin/export-import.php:4448
-#: includes/admin/ipa-keyboard-admin.php:626
-#: includes/admin/teacher-classes-page.php:743
-#: includes/admin/word-option-rules-admin.php:1876
-#: includes/pages/wordset-pages.php:12761
-#: includes/post-types/content-lesson-post-type.php:1930
-#: includes/privacy.php:470
-#: includes/privacy.php:850
-#: includes/privacy.php:939
-#: includes/privacy.php:1021
-#: includes/shortcodes/audio-recording-shortcode.php:1740
-#: includes/shortcodes/image-copyright-grid-shortcode.php:207
-#: templates/content-lesson-template.php:131
-#: templates/content-lesson-template.php:137
-#: templates/vocab-lesson-template.php:580
-#: templates/vocab-lesson-template.php:586
-msgid "Word set"
 msgstr ""
 
 #: includes/admin/export-import.php:4364
@@ -7651,14 +8001,6 @@ msgstr ""
 #: includes/shortcodes/flashcard-widget.php:727
 #: templates/offline-app-shell-template.php:809
 msgid "Select all"
-msgstr ""
-
-#: includes/admin/ipa-keyboard-admin.php:588
-#: includes/pages/wordset-pages.php:27820
-#: includes/pages/wordset-pages.php:28354
-#: includes/shortcodes/flashcard-widget.php:726
-#: templates/offline-app-shell-template.php:832
-msgid "Clear selection"
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:589
@@ -12264,10 +12606,6 @@ msgstr ""
 msgid "Unable to import word option settings."
 msgstr ""
 
-#: includes/admin/word-option-rules-admin.php:1899
-msgid "Load words"
-msgstr ""
-
 #: includes/admin/word-option-rules-admin.php:1905
 msgid "This lesson is missing its word set or category link."
 msgstr ""
@@ -14228,6 +14566,22 @@ msgstr ""
 
 #: includes/lib/ai-crawler-support.php:1729
 msgid "Treat robots.txt and response headers as the authority for crawl and training policy where the site defines them."
+msgstr ""
+
+#: includes/lib/category-video-data.php:7
+msgid "You do not have permission to create vocabulary videos."
+msgstr ""
+
+#: includes/lib/category-video-data.php:8
+msgid "Select a valid word set and category."
+msgstr ""
+
+#: includes/lib/category-video-data.php:9
+msgid "Could not load vocabulary video sources. Please retry."
+msgstr ""
+
+#: includes/lib/category-video-data.php:98
+msgid "Speaker %d"
 msgstr ""
 
 #: includes/lib/custom-stt-endpoint.php:186
@@ -23061,11 +23415,6 @@ msgstr ""
 msgid "Showing %1$d of %2$d matching words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27241
-#: includes/pages/wordset-pages.php:27798
-msgid "Load more words"
-msgstr ""
-
 #: includes/pages/wordset-pages.php:27242
 msgid "Loading words..."
 msgstr ""
@@ -24146,11 +24495,6 @@ msgstr ""
 
 #: includes/post-types/word-audio-post-type.php:88
 msgid "Describe any edits you made to the sourced recording before publishing it here, such as loudness normalization or silence trimming."
-msgstr ""
-
-#: includes/post-types/word-audio-post-type.php:116
-#: includes/shortcodes/audio-credit-grid-shortcode.php:373
-msgid "Speaker"
 msgstr ""
 
 #: includes/post-types/word-audio-post-type.php:118

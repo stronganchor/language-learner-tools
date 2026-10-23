@@ -90,6 +90,12 @@ configuration and is not a setup step for this checkout.
 
 ## 4) Run tests
 
+Category video source selection is covered by `Integration/CategoryVideoDataTest.php`.
+`e2e/specs/category-video-export.spec.js` exercises the real browser video/audio
+encoder without WordPress; `e2e/specs/category-video-admin.spec.js` uses the local
+authenticated admin shell with controlled source responses. See
+`../docs/CATEGORY_VIDEO.md` for the renderer and source contract.
+
 Static-cache maintenance and overlap guards are in
 `Integration/PublicStaticCacheTest.php`. Password and vocabulary privacy guards
 are in `Integration/VocabLessonPasswordAccessTest.php` and

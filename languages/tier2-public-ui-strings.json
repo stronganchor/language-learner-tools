@@ -6723,6 +6723,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/bulk-translation-admin.php:151",
+                "includes/admin/category-video-export.php:104",
                 "includes/admin/image-webp-optimizer-admin.php:1752",
                 "includes/admin/user-progress-report.php:1118",
                 "includes/admin/word-option-rules-admin.php:1888",
@@ -6856,9 +6857,9 @@
             "msgid": "Words",
             "msgid_plural": null,
             "references": [
-                "includes/admin/admin-dashboard-menu.php:354",
-                "includes/admin/admin-dashboard-menu.php:812",
-                "includes/admin/admin-dashboard-menu.php:813",
+                "includes/admin/admin-dashboard-menu.php:356",
+                "includes/admin/admin-dashboard-menu.php:824",
+                "includes/admin/admin-dashboard-menu.php:825",
                 "includes/admin/audio-processor-admin.php:2884",
                 "includes/admin/bulk-translation-admin.php:147",
                 "includes/admin/image-aspect-normalizer-admin.php:111",
@@ -7225,6 +7226,7 @@
             "msgid": "Load more words",
             "msgid_plural": null,
             "references": [
+                "includes/admin/category-video-export.php:116",
                 "includes/pages/wordset-pages.php:27241",
                 "includes/pages/wordset-pages.php:27798"
             ],
@@ -7831,6 +7833,7 @@
             "msgid": "Clear selection",
             "msgid_plural": null,
             "references": [
+                "includes/admin/category-video-export.php:113",
                 "includes/admin/ipa-keyboard-admin.php:588",
                 "includes/pages/wordset-pages.php:27820",
                 "includes/pages/wordset-pages.php:28354",
@@ -8451,6 +8454,7 @@
             "msgid": "Speaker",
             "msgid_plural": null,
             "references": [
+                "includes/admin/category-video-export.php:105",
                 "includes/post-types/word-audio-post-type.php:116",
                 "includes/shortcodes/audio-credit-grid-shortcode.php:373"
             ],
@@ -10316,6 +10320,7 @@
             "msgid": "Word set",
             "msgid_plural": null,
             "references": [
+                "includes/admin/category-video-export.php:103",
                 "includes/admin/export-import.php:4352",
                 "includes/admin/export-import.php:4448",
                 "includes/admin/ipa-keyboard-admin.php:626",

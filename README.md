@@ -68,6 +68,7 @@ when changing those requirements.
   - **Audio Processor**: Batch-process uploaded audio files and attach them to words.
   - **Audio-Image Matcher**: Match audio files to images with scoring and usage tracking.
   - **Offline App Export**: Build a single-wordset offline quiz bundle with media, optional local STT games, and local-first progress sync back to the site.
+  - **Category Video**: Select category words and a speaker, preview original recordings with pictures, and create a portrait, landscape, or square video in your browser. See [category videos](docs/CATEGORY_VIDEO.md).
   - Wordset manager workflows via the plugin’s custom wordset pages.
   - **Copy/Split Word** in the Wordset Editor, including copies without moving recordings.
   - **Transcription Review** in Word Set Tools: scoped recording search, playback, transcription/IPA edits, and autosaved review notes. See [frontend recording tools](docs/FRONTEND_RECORDING_TOOLS.md).
