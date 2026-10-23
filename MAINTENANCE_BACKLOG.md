@@ -1,6 +1,6 @@
 # Maintenance Backlog
 
-Updated October 19, 2026 during the authorized behavior-preserving maintenance review.
+Updated October 23, 2026 during the authorized audit follow-up.
 The original September 18 evidence and line numbers below refer to
 `ed4405812767784e1d4e3eb688fc9ebbf632a41b` (6.7.39); current status notes identify
 the implemented follow-up without erasing that history. This maintenance pass
@@ -8,6 +8,117 @@ does not deploy the changes or authorize provider/live-site testing.
 
 This file is for worthwhile work that should be planned deliberately instead of
 being folded into a small opportunistic fix.
+
+## October 23 audit follow-up
+
+Baseline: `ea473a8da8c4e8d9f19dc95d9b7f602e8f83f722` (6.7.51). The owner
+authorized the safe follow-ups from the completed October 23 audit. This is a
+local code change; no named live site or deployment is part of the request.
+
+### Implemented fixes
+
+- **AUDIT-2026-10-23-01:** Explicit recorder translation deletion reaches the
+  canonical clear-capable helper; omitted fields preserve existing values.
+  Server acknowledgements include canonical target text. Regression coverage
+  checks both title-role configurations and retained non-default translations.
+- **AUDIT-2026-10-16-01:** Prepared-word text writes serialize/coalesce within
+  the page, fence stale word/draft acknowledgements, and finish before audio
+  Save. Status reflects the acknowledged draft rather than an older request.
+  Cross-tab conflict detection remains a separate protocol decision below.
+- **AUDIT-2026-10-16-02 (safe portion):** Retained recordings can be retried
+  after an explicit pre-creation rejection or with a known prepared word.
+  Unknown creation outcomes stay blocked rather than risk duplicate drafts.
+- **AUDIT-2026-10-09-02 (remaining scoped reads):** Grid/audio context carries
+  visibility completeness, uncertain reads receive 503/no-store/private, and
+  lesson ordering does not checkpoint incomplete access metadata. Actual
+  privacy denial retains its existing empty/plain rendering semantics.
+- **CR-010 / AUDIT-2026-10-16-03:** STT injection prepares, validates and builds
+  the ZIP before publishing bundle/config/state/archive replacements together.
+  Failed I/O rolls back prior outputs; failed rollback retains named backups.
+  Model/IPA/bundle inputs cannot overlap publication targets or staging
+  ancestors. Model roots/nested entries reject symlinks and junctions so staged
+  manifest generation cannot write into original or external input. ZIP staging
+  and backup stay on the destination filesystem.
+  Hard process termination and simultaneous invocations remain outside this
+  rollback contract; a real second-volume build was not exercised.
+- **AUDIT-2026-10-23-02:** Nested teacher lifecycle tests isolate all three
+  JSON reporter output variables and parse a dedicated child report. Tests
+  retain intentional inner failures/teardown and verify parent report bytes.
+- **AUDIT-2026-09-18-06 (exact recorder remainder):** Native browser transport
+  errors use localized fallbacks; structured server messages remain visible.
+  Three Turkish commands use the established informal tone.
+- **AUDIT-2026-10-16-06:** Removed the five confirmed unused private recorder
+  and wordset helpers and consolidated recorder server-message parsing. This
+  is maintenance cleanup, not a measured page-speed improvement.
+
+### Recorder performance evidence
+
+**AUDIT-2026-09-18-08 (controlled measurement completed; attribution remains):**
+The checksum/tag-guarded Genç fixture completed all 209 categories in 53.284
+seconds cold (36 summary requests, maximum concurrency one) and 6.070 seconds
+warm (no summary AJAX), within the unchanged 120-second budget. The cold arm
+started after the exact 211-key reset; the warm arm used a fresh browser
+process. Test-only instrumentation separates network wait/body, JSON decode,
+DOM observation, next-frame opportunity, and benchmark scheduling gaps.
+See `tests/performance/README.md` for the command, phase statistics and artifact
+paths. The fixture uses generated small images/silent audio, so this one pair
+does not establish production media performance or a historical speedup.
+Repeated varied-access measurements and HTTP-server/PHP/database attribution
+remain investigation work; no protocol rewrite follows from this sample.
+
+### Verification
+
+- Full PHP regression: 3,048 tests, 70,456 assertions, 12 expected opt-in/
+  platform skips, zero failures/errors (13 minutes 40 seconds). Report:
+  `test-results/audit-fixes-full-phpunit.xml`.
+- Recorder PHP plus capability/privacy/canonical-text neighbors: 78 tests,
+  658 assertions, one platform-dependent skip. Final storage-failure/privacy/
+  locale subset: 110 tests, 14,670 assertions, one platform-dependent skip.
+- Recorder isolated browser flows: 63/63 passed, including 15 new regressions
+  for serialization, clearing, retained audio, upload transitions, ambiguous
+  creation, and native-error localization.
+- Builder Node suite: 35/35. Teacher lifecycle/report isolation: 15/15.
+  Documentation/runner/release contracts: 74/74. HTTP phase probe: 3/3.
+- Existing progress-selection browser regressions after dead-helper removal:
+  19/19, including filtered launches, recovery, large selections and unstar.
+- All eight context manifests and source/POT freshness passed. Turkish/German
+  each cover all 6,414 current strings with matching MO/PHP artifacts; the
+  public manifest remains 802 strings.
+
+The full browser matrix was not repeated in this follow-up; the affected
+browser flows and diagnostic/tooling contracts above were run directly.
+The plugin version remains 6.7.51. No live-site check, push or deployment is
+included; the pre-existing local/remote branch divergence is preserved.
+
+An initial browser launch and PHP tooling run were blocked by sandbox runtime
+visibility, then succeeded using the installed browser cache and normal PHP/
+Git Bash permissions. The initial new privacy tests incorrectly observed a
+header hook that CLI suppresses after output; they now verify the actual shared
+header policy, including legacy cacheable headers, and the fault/retry behavior.
+No behavior assertions or timing budgets were weakened.
+
+### Decisions still needed
+
+1. **AUDIT-2026-10-09-03:** Choose static-cache disk limits and stale-generation
+   retention policy before implementing resumable reclamation. The design must
+   fence active publication/leases, preserve valid stale availability, and
+   bound visits, bytes and elapsed work across interrupted cleanup passes.
+2. **Recorder mutation protocol:** Decide whether to add server revisions for
+   cross-tab edits and persisted operation receipts/status lookup for unknown
+   draft creation. The current follow-up only promises same-page serialization
+   and explicit recovery where the word identity or non-creation is known.
+   Canonical readback verifies the acknowledged values; it does not make the
+   multi-field save transactional or roll back a partially applied mutation.
+3. **AUDIT-2026-10-16-04:** Lesson-name resolution currently matches both slug
+   and filtered `get_the_title()` output in title order. A bounded raw-title
+   query cannot preserve arbitrary WordPress title filters or that combined
+   first-match order. Keep the existing behavior until the API can explicitly
+   define stored-title/slug identity or require IDs; IDs already avoid the full
+   catalog scan. GET catalog pagination is a separate compatibility decision.
+
+Broad native-language fluency review, installed-device microphone/playback,
+hosted providers, signed APK/update acceptance and per-word password/embed
+policy remain outside these narrow fixes.
 
 ## October 19 maintenance review
 

@@ -25,6 +25,12 @@
     let newWordCategoryTypeRequest = null;
     let newWordCategoryTypeRequestGeneration = 0;
     let newWordLastSaved = { target: '', translation: '' };
+    let newWordTextSavePromise = null;
+    let newWordTextSaveTimer = null;
+    let newWordTextSaveGeneration = 0;
+    let newWordPreparationUncertain = false;
+    let newWordSubmitInFlight = false;
+    let newWordUploadTransition = false;
     let newWordDraftBeforeRecording = {
         target: '',
         translation: '',
@@ -403,7 +409,7 @@
         const { response, payload } = await fetchJsonWithDeadline(ajaxUrl, { method: 'POST', body: formData });
         if (!response.ok) {
             const error = new Error(`HTTP ${response.status}: ${response.statusText}`);
-            const message = getRecorderServerMessage(payload);
+            const message = getAjaxErrorMessage(payload);
             if (message) error.llToolsUserMessage = message;
             throw error;
         }
@@ -416,15 +422,18 @@
         return payload;
     }
 
-    function getRecorderServerMessage(payload) {
-        if (typeof payload?.data === 'string' && payload.data.trim()) return payload.data.trim();
-        if (typeof payload?.data?.message === 'string' && payload.data.message.trim()) return payload.data.message.trim();
-        if (typeof payload?.message === 'string' && payload.message.trim()) return payload.message.trim();
-        return '';
+    function recorderServerError(payload, fallback = '') {
+        const error = new Error('recorder_request_failed');
+        error.llToolsUserMessage = getAjaxErrorMessage(payload, fallback);
+        return error;
     }
 
     function getRecorderReadErrorMessage(error) {
         return error?.llToolsUserMessage || i18n.category_read_failed || i18n.switch_failed_message || i18n.request_failed || '';
+    }
+
+    function getRecorderMutationErrorMessage(error, fallback) {
+        return error?.llToolsUserMessage || fallback || i18n.request_failed || '';
     }
 
     function applyRecordingCategoryPagePayload(payload, category, replace) {
@@ -513,7 +522,7 @@
                 }
                 if (!data?.success) {
                     const error = new Error('recorder_category_read_failed');
-                    error.llToolsUserMessage = getRecorderServerMessage(data);
+                    error.llToolsUserMessage = getAjaxErrorMessage(data);
                     throw error;
                 }
 
@@ -1289,14 +1298,6 @@
                 stopRecordingNow(pending.controls);
             }, recordingStopDelayMs)
         };
-    }
-
-    function setNewWordActionState(disabled) {
-        const el = window.llRecorder;
-        if (el.newWordStartBtn) el.newWordStartBtn.disabled = !!disabled;
-        if (el.newWordBackBtn) el.newWordBackBtn.disabled = !!disabled;
-        if (el.newWordRecordBtn) el.newWordRecordBtn.disabled = !!disabled;
-        if (el.newWordRedoBtn) el.newWordRedoBtn.disabled = !!disabled;
     }
 
     function isCompactCategoryViewport() {
@@ -2102,6 +2103,7 @@
             el.newWordTextTarget.addEventListener('input', () => {
                 setNewWordFieldManualState(el.newWordTextTarget, true);
                 clearNewWordFieldError(el.newWordTextTarget);
+                scheduleNewWordTextSave();
             });
             el.newWordTextTarget.addEventListener('blur', handleTargetBlur);
         }
@@ -2109,6 +2111,7 @@
             el.newWordTextTranslation.addEventListener('input', () => {
                 setNewWordFieldManualState(el.newWordTextTranslation, true);
                 clearNewWordFieldError(el.newWordTextTranslation);
+                scheduleNewWordTextSave();
             });
             el.newWordTextTranslation.addEventListener('blur', handleTranslationBlur);
         }
@@ -2665,6 +2668,7 @@
         newWordStage = 'inactive';
         newWordUsingPanel = false;
         newWordPrepared = false;
+        resetNewWordTextSave();
         newWordTranscriptionDone = false;
         newWordTranscriptionInFlight = false;
         newWordTranslationInFlight = false;
@@ -2764,6 +2768,8 @@
 
     function resetNewWordForm() {
         const el = window.llRecorder;
+        resetNewWordTextSave();
+        newWordPreparationUncertain = false;
         newWordPrepared = false;
         newWordTranscriptionDone = false;
         newWordTranscriptionInFlight = false;
@@ -2912,8 +2918,9 @@
 
     function setNewWordTextFieldsDisabled(disabled) {
         const el = window.llRecorder;
-        if (el.newWordTextTarget) el.newWordTextTarget.disabled = !!disabled;
-        if (el.newWordTextTranslation) el.newWordTextTranslation.disabled = !!disabled;
+        const locked = !!disabled || !!uploadLockState || newWordSubmitInFlight || newWordUploadTransition;
+        if (el.newWordTextTarget) el.newWordTextTarget.disabled = locked;
+        if (el.newWordTextTranslation) el.newWordTextTranslation.disabled = locked;
     }
 
     function clearNewWordAutoTimer() {
@@ -3109,6 +3116,7 @@
     }
 
     async function handleNewWordRecordToggle() {
+        if (newWordUploadTransition || newWordSubmitInFlight) return;
         if (isRecordingStopPending()) {
             return;
         }
@@ -3193,61 +3201,110 @@
         }
     }
 
-    async function maybeUpdateNewWordText(force) {
-        if (!newWordPrepared) return true;
+    function resetNewWordTextSave() {
+        newWordTextSaveGeneration += 1;
+        newWordUploadTransition = false;
+        window.clearTimeout(newWordTextSaveTimer);
+        newWordTextSaveTimer = null;
+        // The server may still commit the old word. Its response must never
+        // update a newly opened word or the restored existing-word queue.
+        newWordTextSavePromise = null;
+    }
+
+    function scheduleNewWordTextSave() {
+        if (!newWordPrepared) return;
+        window.clearTimeout(newWordTextSaveTimer);
+        showNewWordStatus(i18n.new_word_saving || '', 'info');
+        newWordTextSaveTimer = window.setTimeout(() => maybeUpdateNewWordText(), 250);
+    }
+
+    function syncNewWordSaveButton() {
         const el = window.llRecorder;
-        const targetText = (el.newWordTextTarget?.value || '').trim();
-        const translationText = (el.newWordTextTranslation?.value || '').trim();
-        if (!force && targetText === newWordLastSaved.target && translationText === newWordLastSaved.translation) {
-            return true;
+        if (isNewWordPanelActive() && el?.newWordStartBtn) {
+            el.newWordStartBtn.disabled = !currentBlob || !!uploadLockState
+                || newWordSubmitInFlight || newWordPreparationUncertain;
         }
+    }
 
-        const wordId = images[currentImageIndex]?.word_id || images[0]?.word_id || 0;
+    function maybeUpdateNewWordText(force) {
+        window.clearTimeout(newWordTextSaveTimer);
+        newWordTextSaveTimer = null;
+        if (!newWordPrepared) return Promise.resolve(true);
+        if (newWordTextSavePromise) return newWordTextSavePromise;
+
+        const el = window.llRecorder;
+        const generation = newWordTextSaveGeneration;
+        const wordId = images[currentImageIndex]?.word_id || 0;
+        const isCurrentWord = () => generation === newWordTextSaveGeneration
+            && newWordMode && newWordPrepared && images[currentImageIndex]?.word_id === wordId;
         if (!wordId) {
-            flashNewWordAutoStatus('error', i18n.new_word_failed || 'New word setup failed:');
-            return false;
+            flashNewWordAutoStatus('error', i18n.new_word_failed || '');
+            return Promise.resolve(false);
         }
 
-        const formData = new FormData();
-        formData.append('action', 'll_update_new_word_text');
-        formData.append('nonce', nonce);
-        appendRequestLocale(formData);
-        formData.append('word_id', wordId);
-        formData.append('word_text_target', targetText);
-        formData.append('word_text_translation', translationText);
+        const save = async () => {
+            let mustSave = !!force;
+            while (isCurrentWord()) {
+                const targetText = (el.newWordTextTarget?.value || '').trim();
+                const translationText = (el.newWordTextTranslation?.value || '').trim();
+                if (!mustSave && targetText === newWordLastSaved.target && translationText === newWordLastSaved.translation) {
+                    window.clearTimeout(newWordTextSaveTimer);
+                    newWordTextSaveTimer = null;
+                    showNewWordStatus(i18n.new_word_saved || '', 'success');
+                    return true;
+                }
+                mustSave = false;
+                showNewWordStatus(i18n.new_word_saving || '', 'info');
+                const formData = new FormData();
+                formData.append('action', 'll_update_new_word_text');
+                formData.append('nonce', nonce);
+                appendRequestLocale(formData);
+                formData.append('word_id', wordId);
+                formData.append('word_text_target', targetText);
+                formData.append('word_text_translation', translationText);
 
-        try {
-            const response = await fetchCommitSensitiveRequest(ajaxUrl, { method: 'POST', body: formData });
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                try {
+                    const response = await fetchCommitSensitiveRequest(ajaxUrl, { method: 'POST', body: formData });
+                    const data = await response.json();
+                    if (!response.ok || !data?.success) {
+                        throw recorderServerError(data, i18n.new_word_update_text_failed);
+                    }
+                    if (!isCurrentWord()) return false;
+                    const responseData = data.data || {};
+                    const savedTarget = typeof responseData.word_text_target === 'string' ? responseData.word_text_target : targetText;
+                    const savedTranslation = typeof responseData.word_translation === 'string' ? responseData.word_translation : translationText;
+                    newWordLastSaved = { target: savedTarget, translation: savedTranslation };
+                    const draftUnchanged = (el.newWordTextTarget?.value || '').trim() === targetText
+                        && (el.newWordTextTranslation?.value || '').trim() === translationText;
+                    if (draftUnchanged) {
+                        if (el.newWordTextTarget) el.newWordTextTarget.value = savedTarget;
+                        if (el.newWordTextTranslation) el.newWordTextTranslation.value = savedTranslation;
+                        applyNewWordTextToState({
+                            targetText: savedTarget,
+                            translationText: savedTranslation,
+                            postTitle: typeof responseData.post_title === 'string' ? responseData.post_title : '',
+                            savedTranslation,
+                            storeInTitle: typeof responseData.store_in_title === 'boolean' ? responseData.store_in_title : null
+                        });
+                        refreshCurrentImageDisplay();
+                    }
+                    // Read the latest fields only after the prior write settled.
+                    // Save also awaits this loop, including a newer queued draft.
+                } catch (err) {
+                    if (!isCurrentWord()) return false;
+                    window.clearTimeout(newWordTextSaveTimer);
+                    newWordTextSaveTimer = null;
+                    flashNewWordAutoStatus('error', getRecorderMutationErrorMessage(err, i18n.new_word_update_text_failed));
+                    return false;
+                }
             }
-            const contentType = response.headers.get('content-type') || '';
-            if (!contentType.includes('application/json')) {
-                throw new Error(i18n.invalid_response || 'Server returned invalid response format');
-            }
-            const data = await response.json();
-            if (!data.success) {
-                throw new Error(data.data || data.message || (i18n.new_word_update_text_failed || 'Failed to update word text'));
-            }
-            const responseData = data.data || {};
-            const postTitle = typeof responseData.post_title === 'string' ? responseData.post_title : '';
-            const savedTranslation = typeof responseData.word_translation === 'string' ? responseData.word_translation : '';
-            const storeInTitle = typeof responseData.store_in_title === 'boolean' ? responseData.store_in_title : null;
-
-            newWordLastSaved = { target: targetText, translation: translationText };
-            applyNewWordTextToState({
-                targetText,
-                translationText,
-                postTitle,
-                savedTranslation,
-                storeInTitle
-            });
-            refreshCurrentImageDisplay();
-            return true;
-        } catch (err) {
-            flashNewWordAutoStatus('error', (i18n.new_word_failed || 'New word setup failed:') + ' ' + (err.message || ''));
             return false;
-        }
+        };
+        const pending = save().finally(() => {
+            if (newWordTextSavePromise === pending) newWordTextSavePromise = null;
+        });
+        newWordTextSavePromise = pending;
+        return pending;
     }
 
     function applyNewWordTextToState(payload) {
@@ -3337,7 +3394,7 @@
 
     async function pollNewWordTranscription(transcriptId, wordsetIds, wordsetLegacy, signal) {
         if (!transcriptId) {
-            throw new Error(i18n.transcription_timeout || 'Transcription is still processing. Please try again in a moment.');
+            throw recorderServerError(null, i18n.transcription_timeout);
         }
 
         for (let attempt = 0; attempt < transcribePollAttempts; attempt++) {
@@ -3357,24 +3414,13 @@
             formData.append('wordset_ids', JSON.stringify(wordsetIds));
             formData.append('wordset', wordsetLegacy);
 
-            const response = await fetchWithDeadline(ajaxUrl, {
+            const { response, payload: data } = await fetchJsonWithDeadline(ajaxUrl, {
                 method: 'POST',
                 body: formData,
                 signal
             });
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-            }
-
-            const contentType = response.headers.get('content-type') || '';
-            if (!contentType.includes('application/json')) {
-                throw new Error(i18n.invalid_response || 'Server returned invalid response format');
-            }
-
-            const data = await response.json();
-            if (!data.success) {
-                const message = data.data?.message || data.data || data.message || (i18n.transcription_request_failed || 'Transcription failed');
-                throw new Error(message);
+            if (!response.ok || !data?.success) {
+                throw recorderServerError(data, i18n.transcription_request_failed);
             }
 
             const payload = data.data || {};
@@ -3383,7 +3429,7 @@
             }
         }
 
-        throw new Error(i18n.transcription_timeout || 'Transcription is still processing. Please try again in a moment.');
+        throw recorderServerError(null, i18n.transcription_timeout);
     }
 
     async function maybeTranslateTargetText(text) {
@@ -3417,17 +3463,9 @@
                 body: formData,
                 signal: translateController.signal
             });
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-            }
-            const contentType = response.headers.get('content-type') || '';
-            if (!contentType.includes('application/json')) {
-                throw new Error(i18n.invalid_response || 'Server returned invalid response format');
-            }
             const data = await response.json();
-            if (!data.success) {
-                const message = data.data?.message || data.data || data.message || (i18n.translation_request_failed || 'Translation failed');
-                throw new Error(message);
+            if (!response.ok || !data?.success) {
+                throw recorderServerError(data, i18n.translation_request_failed);
             }
 
             if (newWordAutoCancelled || translateController.signal.aborted) {
@@ -3449,7 +3487,7 @@
             if (err && err.name === 'AbortError') {
                 return;
             }
-            flashNewWordAutoStatus('error', (i18n.translation_failed || 'Translation failed:') + ' ' + (err.message || ''));
+            flashNewWordAutoStatus('error', getRecorderMutationErrorMessage(err, i18n.translation_request_failed));
         } finally {
             newWordTranslationInFlight = false;
             if (newWordTranslateAbort === translateController) {
@@ -3495,17 +3533,9 @@
                 body: formData,
                 signal: transcribeController.signal
             });
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-            }
-            const contentType = response.headers.get('content-type') || '';
-            if (!contentType.includes('application/json')) {
-                throw new Error(i18n.invalid_response || 'Server returned invalid response format');
-            }
             const data = await response.json();
-            if (!data.success) {
-                const message = data.data?.message || data.data || data.message || (i18n.transcription_request_failed || 'Transcription failed');
-                throw new Error(message);
+            if (!response.ok || !data?.success) {
+                throw recorderServerError(data, i18n.transcription_request_failed);
             }
 
             let resultData = data.data || {};
@@ -3548,7 +3578,7 @@
             if (err && err.name === 'AbortError') {
                 return;
             }
-            flashNewWordAutoStatus('error', (i18n.transcription_failed || 'Transcription failed:') + ' ' + (err.message || ''));
+            flashNewWordAutoStatus('error', getRecorderMutationErrorMessage(err, i18n.transcription_request_failed));
         } finally {
             newWordTranscriptionInFlight = false;
             if (newWordTranscribeAbort === transcribeController) {
@@ -3975,6 +4005,10 @@
         const el = window.llRecorder;
         if (!el.newWordPanel || !allowNewWords) return false;
         if (newWordPrepared) return true;
+        if (newWordPreparationUncertain) {
+            flashNewWordAutoStatus('error', i18n.new_word_prepare_unknown || i18n.new_word_prepare_failed || '');
+            return false;
+        }
 
         const createCategory = !!el.newWordCreateCategory?.checked;
         const newCategoryName = (el.newWordCategoryName?.value || '').trim();
@@ -4021,24 +4055,27 @@
             });
         }
 
+        // Only an explicit pre-creation rejection can make another creation
+        // request safe. A lost response may already have created the draft.
+        newWordPreparationUncertain = true;
         try {
             const response = await fetchCommitSensitiveRequest(ajaxUrl, { method: 'POST', body: formData });
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-            }
-            const contentType = response.headers.get('content-type') || '';
-            if (!contentType.includes('application/json')) {
-                throw new Error(i18n.invalid_response || 'Server returned invalid response format');
-            }
             const data = await response.json();
-            if (!data.success) {
-                throw new Error(data.data || data.message || (i18n.new_word_prepare_failed || 'Failed to prepare new word'));
+            if (!data?.success || !response.ok) {
+                if (data?.success === false && data.safe_to_retry === true) newWordPreparationUncertain = false;
+                throw recorderServerError(data, i18n.new_word_prepare_failed);
             }
 
             const word = data.data?.word;
-            if (!word) {
+            const rawWordId = word?.word_id;
+            const hasNumericWordId = typeof rawWordId === 'number'
+                || (typeof rawWordId === 'string' && /^[0-9]+$/.test(rawWordId));
+            const preparedWordId = hasNumericWordId ? Number(rawWordId) : 0;
+            if (!word || typeof word !== 'object' || Array.isArray(word)
+                || !Number.isSafeInteger(preparedWordId) || preparedWordId <= 0) {
                 throw new Error(i18n.new_word_missing_data || 'Missing word data');
             }
+            word.word_id = preparedWordId;
             const recordingTypes = sortRecordingTypes(data.data?.recording_types || []);
             normalizeImageRecordingTypeState(word);
 
@@ -4066,6 +4103,7 @@
             syncLockedRecordingContextValues();
 
             newWordPrepared = true;
+            newWordPreparationUncertain = false;
             newWordStage = 'recording';
             newWordUsingPanel = !!keepPanel;
             newWordTranscriptionDone = false;
@@ -4098,10 +4136,12 @@
             }
             return true;
         } catch (err) {
-            flashNewWordAutoStatus('error', (i18n.new_word_failed || 'New word setup failed:') + ' ' + (err.message || ''));
+            flashNewWordAutoStatus('error', newWordPreparationUncertain
+                ? (i18n.new_word_prepare_unknown || i18n.new_word_prepare_failed || '')
+                : getRecorderMutationErrorMessage(err, i18n.new_word_prepare_failed));
             return false;
         } finally {
-            if (el.newWordStartBtn) el.newWordStartBtn.disabled = true;
+            syncNewWordSaveButton();
             if (el.newWordBackBtn) el.newWordBackBtn.disabled = false;
             if (el.newWordRecordBtn) el.newWordRecordBtn.disabled = false;
         }
@@ -4324,6 +4364,8 @@
             el.newWordBackBtn,
             el.newWordRecordBtn,
             el.newWordRedoBtn,
+            el.newWordTextTarget,
+            el.newWordTextTranslation,
         ].filter(Boolean);
 
         uploadLockState = controls.map(control => ({
@@ -4476,6 +4518,8 @@
         currentImage.missing_types = remainingTypes;
 
         if (requireAll && remainingTypes.length > 0) {
+            newWordUploadTransition = false;
+            setNewWordTextFieldsDisabled(false);
             if (isNewWordPanelActive() && recorderView !== 'overview' && el.mainScreen) {
                 newWordUsingPanel = false;
                 if (el.newWordOverlay) el.newWordOverlay.setAttribute('hidden', 'hidden');
@@ -4499,9 +4543,19 @@
         const successMessage = autoProcessed
             ? (i18n.success_processed || 'Success! Recording published.')
             : (i18n.success || 'Success! Recording will be processed later.');
+        newWordUploadTransition = newWordMode;
+        setNewWordTextFieldsDisabled(newWordUploadTransition);
+        const completedGeneration = newWordTextSaveGeneration;
         resetRecordingState();
         showStatus(successMessage, 'success');
-        setTimeout(() => loadImage(currentImageIndex + 1), 800);
+        if (newWordUploadTransition) {
+            [el.newWordRecordBtn, el.newWordRedoBtn, el.newWordBackBtn,
+                el.recordBtn, el.redoBtn, el.skipBtn, el.hideBtn].filter(Boolean).forEach(control => { control.disabled = true; });
+        }
+        setTimeout(() => {
+            if (completedGeneration !== newWordTextSaveGeneration || images[currentImageIndex] !== currentImage) return;
+            loadImage(currentImageIndex + 1);
+        }, 800);
         return false; // Signal that we're moving to next image
     }
 
@@ -4563,6 +4617,15 @@
             if (!event || event.persisted !== true) {
                 revokeRecorderBlobUrls();
             }
+        });
+        window.addEventListener('beforeunload', event => {
+            if (!newWordPrepared) return;
+            const el = window.llRecorder;
+            if (!newWordTextSavePromise && !newWordTextSaveTimer
+                && (el.newWordTextTarget?.value || '').trim() === newWordLastSaved.target
+                && (el.newWordTextTranslation?.value || '').trim() === newWordLastSaved.translation) return;
+            event.preventDefault();
+            event.returnValue = '';
         });
     }
 
@@ -5366,7 +5429,7 @@
             controls.hideBtn.disabled = false;
         }
         if (isNewWordPanelActive() && el.newWordStartBtn) {
-            el.newWordStartBtn.disabled = false;
+            syncNewWordSaveButton();
         }
         if (isNewWordPanelActive() && el.newWordBackBtn && !isRecordingContextLocked()) {
             el.newWordBackBtn.disabled = false;
@@ -5541,6 +5604,7 @@
     }
 
     function redo() {
+        if (newWordMode && (newWordUploadTransition || newWordSubmitInFlight)) return;
         if (newWordMode) {
             newWordTranscriptionDone = false;
             newWordTranscriptionInFlight = false;
@@ -5702,6 +5766,25 @@
     }
 
     async function submitAndNext() {
+        if (uploadLockState || newWordSubmitInFlight) return;
+        const isNewWordSubmission = newWordMode;
+        if (isNewWordSubmission) {
+            newWordSubmitInFlight = true;
+            syncNewWordSaveButton();
+            setNewWordTextFieldsDisabled(false);
+        }
+        try {
+            await submitAndNextInternal();
+        } finally {
+            if (isNewWordSubmission) {
+                newWordSubmitInFlight = false;
+                syncNewWordSaveButton();
+                setNewWordTextFieldsDisabled(false);
+            }
+        }
+    }
+
+    async function submitAndNextInternal() {
         if (uploadLockState) {
             return;
         }
@@ -5952,23 +6035,6 @@
         }
 
         return div;
-    }
-
-    function wireReviewEvents(container) {
-        const trim = container.querySelector('.ll-file-trim');
-        const noise = container.querySelector('.ll-file-noise');
-        const loudness = container.querySelector('.ll-file-loudness');
-
-        [trim, noise, loudness].forEach(control => {
-            if (control) {
-                control.addEventListener('change', () => updateProcessedAudio(container));
-            }
-        });
-
-        const reprocessBtn = container.querySelector('.ll-reprocess-btn');
-        if (reprocessBtn) {
-            reprocessBtn.addEventListener('click', () => reprocessCurrentRecording(container));
-        }
     }
 
     function getProcessingContext() {
@@ -6586,7 +6652,7 @@
 
                 showStatus(i18n.category_switched || 'Category switched. Ready to record.', 'success');
             } else {
-                const errorMsg = getRecorderServerMessage(data) || getRecorderReadErrorMessage(null);
+                const errorMsg = getAjaxErrorMessage(data) || getRecorderReadErrorMessage(null);
                 if (previousCategory) {
                     el.categorySelect.value = previousCategory;
                     syncCategorySelectorUi();

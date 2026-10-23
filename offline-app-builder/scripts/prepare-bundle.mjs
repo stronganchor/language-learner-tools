@@ -191,27 +191,30 @@ export function writeCapacitorConfig(manifest, options = {}) {
   fs.writeJsonSync(CAPACITOR_CONFIG_PATH, config, { spaces: 2 });
 }
 
-function pathContains(parent, candidate) {
+export function pathContains(parent, candidate) {
   const normalize = (value) => process.platform === 'win32' ? value.toLowerCase() : value;
   const base = normalize(path.resolve(parent));
   const target = normalize(path.resolve(candidate));
   return target === base || target.startsWith(`${base}${path.sep}`);
 }
 
-function canonicalPath(candidate) {
+export function canonicalPath(candidate) {
   if (fs.existsSync(candidate)) {
     return fs.realpathSync(candidate);
   }
   return path.join(canonicalPath(path.dirname(candidate)), path.basename(candidate));
 }
 
-// Publish only fully prepared replacements. Keep the previous three outputs
+// Publish only fully prepared replacements. Keep the previous outputs
 // until every rename succeeds, and restore them together if publication fails.
-function publishPreparedBundle(stageDir, replacements) {
+export function publishPreparedBundle(stageDir, replacements) {
   const moved = [];
   try {
-    for (const [index, { source, target }] of replacements.entries()) {
-      const backup = path.join(stageDir, `previous-${index}`);
+    for (const [index, replacement] of replacements.entries()) {
+      const { source, target } = replacement;
+      // An output ZIP may live on another volume. Its staged replacement and
+      // backup must stay beside that destination so publication uses renames.
+      const backup = replacement.backup || path.join(stageDir, `previous-${index}`);
       const entry = { source, target, backup, backedUp: false, installed: false };
       moved.push(entry);
       if (fs.existsSync(target)) {
@@ -238,10 +241,27 @@ function publishPreparedBundle(stageDir, replacements) {
     if (rollbackError) {
       // Retain backups if the filesystem also refuses restoration.
       error.preserveStage = true;
-      error.message += ` Previous preparation backups remain in ${stageDir}: ${rollbackError.message}`;
+      const backupPaths = moved.filter((entry) => entry.backedUp && fs.existsSync(entry.backup)).map((entry) => entry.backup);
+      error.message += ` Previous preparation backups remain in ${stageDir}: ${rollbackError.message}. Backup paths: ${backupPaths.join(', ')}`;
     }
     throw error;
   }
+}
+
+export function assertBundleInputOutsideWorkspace(resolvedInput, rootDir, sourceLabel = 'source bundle') {
+  const inputStats = fs.statSync(resolvedInput);
+  const inputReal = canonicalPath(resolvedInput);
+  const workspaceReal = canonicalPath(path.join(rootDir, 'workspace'));
+  const preparedOutputs = [
+    path.join(rootDir, 'workspace', 'bundle'),
+    path.join(rootDir, 'workspace', 'bundle-state.json'),
+    path.join(rootDir, 'capacitor.config.json'),
+  ];
+  if (preparedOutputs.some((output) => pathContains(canonicalPath(output), inputReal))
+      || (inputStats.isDirectory() && pathContains(inputReal, workspaceReal))) {
+    throw new Error(`Keep the ${sourceLabel} outside the prepared bundle, state, configuration and workspace ancestors.`);
+  }
+  return inputStats;
 }
 
 export function prepareBundle(inputPath, options = {}) {
@@ -257,20 +277,13 @@ export function prepareBundle(inputPath, options = {}) {
     throw new Error(`Bundle input not found: ${resolvedInput}`);
   }
 
-  const inputStats = fs.statSync(resolvedInput);
   // A separate root also lets callers prepare independent builder workspaces.
   const rootDir = path.resolve(options.rootDir || ROOT_DIR);
+  const inputStats = assertBundleInputOutsideWorkspace(resolvedInput, rootDir);
   const workspaceDir = path.join(rootDir, 'workspace');
   const bundleDir = path.join(workspaceDir, 'bundle');
   const statePath = path.join(workspaceDir, 'bundle-state.json');
   const configPath = path.join(rootDir, 'capacitor.config.json');
-  const inputReal = canonicalPath(resolvedInput);
-  const bundleReal = canonicalPath(bundleDir);
-  const workspaceReal = canonicalPath(workspaceDir);
-  if (pathContains(bundleReal, inputReal)
-      || (inputStats.isDirectory() && pathContains(inputReal, workspaceReal))) {
-    throw new Error('Keep the source bundle outside the prepared bundle and its workspace ancestors.');
-  }
   const archiveLimits = options?.archiveLimits && typeof options.archiveLimits === 'object'
     ? options.archiveLimits
     : {};

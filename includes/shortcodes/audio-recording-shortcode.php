@@ -1647,6 +1647,9 @@ function ll_audio_recording_interface_shortcode($atts) {
             'new_word_failed'     => __('New word setup failed:', 'll-tools-text-domain'),
             'new_word_update_text_failed' => __('Failed to update word text', 'll-tools-text-domain'),
             'new_word_prepare_failed' => __('Failed to prepare new word', 'll-tools-text-domain'),
+            'new_word_prepare_unknown' => __('New word creation could not be confirmed. Check for an existing draft before recording this word again.', 'll-tools-text-domain'),
+            'new_word_saving' => __('Saving...', 'll-tools-text-domain'),
+            'new_word_saved' => __('Saved', 'll-tools-text-domain'),
             'new_word_missing_data' => __('Missing word data', 'll-tools-text-domain'),
             'new_word_label'      => __('New word', 'll-tools-text-domain'),
             'new_word_missing_category' => __('Enter a category name or disable "Create new category".', 'll-tools-text-domain'),
@@ -5018,22 +5021,36 @@ function ll_get_recording_types_for_category_handler() {
 // AJAX: prepare a new word (and optional category) for recording
 add_action('wp_ajax_ll_prepare_new_word_recording', 'll_prepare_new_word_recording_handler');
 
+/**
+ * Reject preparation before a draft exists without changing legacy error data.
+ *
+ * Category setup may have happened already; the marker authorizes only an
+ * explicit retry of draft preparation, never automatic mutation replay.
+ */
+function ll_tools_recorder_send_prepare_error($data, $status_code = null): void {
+    wp_send_json([
+        'success' => false,
+        'data' => $data,
+        'safe_to_retry' => true,
+    ], $status_code);
+}
+
 function ll_prepare_new_word_recording_handler() {
     check_ajax_referer('ll_upload_recording', 'nonce');
     ll_tools_recorder_apply_ajax_locale();
 
     if (!is_user_logged_in()) {
-        wp_send_json_error(__('You must be logged in.', 'll-tools-text-domain'));
+        ll_tools_recorder_send_prepare_error(__('You must be logged in.', 'll-tools-text-domain'));
     }
 
     if (!ll_tools_user_can_record()) {
-        wp_send_json_error(__('You do not have permission to record audio.', 'll-tools-text-domain'));
+        ll_tools_recorder_send_prepare_error(__('You do not have permission to record audio.', 'll-tools-text-domain'));
     }
 
     $config = function_exists('ll_get_user_recording_config') ? ll_get_user_recording_config(get_current_user_id()) : [];
     $allow_new = is_array($config) && !empty($config['allow_new_words']);
     if (!$allow_new && !current_user_can('manage_options')) {
-        wp_send_json_error(__('New word recording is not enabled for your account.', 'll-tools-text-domain'));
+        ll_tools_recorder_send_prepare_error(__('New word recording is not enabled for your account.', 'll-tools-text-domain'));
     }
 
     $target_text_raw = sanitize_text_field($_POST['word_text_target'] ?? '');
@@ -5050,7 +5067,7 @@ function ll_prepare_new_word_recording_handler() {
     $type_filters = ll_tools_get_recording_type_filters_from_request();
     $all_types = $type_filters['all_types'];
     if (empty($all_types)) {
-        wp_send_json_error(__('No recording types are configured.', 'll-tools-text-domain'));
+        ll_tools_recorder_send_prepare_error(__('No recording types are configured.', 'll-tools-text-domain'));
     }
 
     $category_term = null;
@@ -5061,13 +5078,13 @@ function ll_prepare_new_word_recording_handler() {
 
     if ($create_category) {
         if ($new_category_name === '') {
-            wp_send_json_error(__('Missing new category name.', 'll-tools-text-domain'));
+            ll_tools_recorder_send_prepare_error(__('Missing new category name.', 'll-tools-text-domain'));
         }
         $target_wordset_id = (int) ($posted_ids[0] ?? 0);
         if (function_exists('ll_tools_create_or_get_wordset_category')) {
             $created = ll_tools_create_or_get_wordset_category($new_category_name, $target_wordset_id);
             if (is_wp_error($created)) {
-                wp_send_json_error(sprintf(
+                ll_tools_recorder_send_prepare_error(sprintf(
                     /* translators: %s: category creation error message */
                     __('Failed to create category: %s', 'll-tools-text-domain'),
                     $created->get_error_message()
@@ -5084,7 +5101,7 @@ function ll_prepare_new_word_recording_handler() {
             } else {
                 $created = wp_insert_term($new_category_name, 'word-category');
                 if (is_wp_error($created)) {
-                    wp_send_json_error(sprintf(
+                    ll_tools_recorder_send_prepare_error(sprintf(
                         /* translators: %s: category creation error message */
                         __('Failed to create category: %s', 'll-tools-text-domain'),
                         $created->get_error_message()
@@ -5097,7 +5114,7 @@ function ll_prepare_new_word_recording_handler() {
 
         if (!$created_category && $category_term_id > 0 && function_exists('ll_tools_user_can_view_category')) {
             if (!ll_tools_user_can_view_category($category_term_id, get_current_user_id())) {
-                wp_send_json_error(__('You do not have access to that category.', 'll-tools-text-domain'), 403);
+                ll_tools_recorder_send_prepare_error(__('You do not have access to that category.', 'll-tools-text-domain'), 403);
             }
         }
 
@@ -5128,7 +5145,7 @@ function ll_prepare_new_word_recording_handler() {
         if (is_wp_error($settings_result)) {
             $error_data = $settings_result->get_error_data();
             $status = is_array($error_data) ? (int) ($error_data['status'] ?? 503) : 503;
-            wp_send_json_error([
+            ll_tools_recorder_send_prepare_error([
                 'message' => $settings_result->get_error_message(),
                 'error' => ll_tools_get_vocab_lesson_category_settings_error_code($settings_result),
             ], max(400, min(599, $status)));
@@ -5152,12 +5169,12 @@ function ll_prepare_new_word_recording_handler() {
 
     if ($category_term_id > 0 && function_exists('ll_tools_user_can_view_category')) {
         if (!ll_tools_user_can_view_category($category_term_id, get_current_user_id())) {
-            wp_send_json_error(__('You do not have access to that category.', 'll-tools-text-domain'), 403);
+            ll_tools_recorder_send_prepare_error(__('You do not have access to that category.', 'll-tools-text-domain'), 403);
         }
     }
 
     if ($category_term_id && function_exists('ll_tools_is_category_recording_disabled') && ll_tools_is_category_recording_disabled($category_term_id)) {
-        wp_send_json_error(__('Recording is disabled for this category.', 'll-tools-text-domain'));
+        ll_tools_recorder_send_prepare_error(__('Recording is disabled for this category.', 'll-tools-text-domain'));
     }
 
     $desired_types = [];
@@ -5171,7 +5188,7 @@ function ll_prepare_new_word_recording_handler() {
     $filtered_types = ll_sort_recording_type_slugs(array_values(array_intersect($desired_types, $type_filters['filtered_types'])));
 
     if (empty($filtered_types)) {
-        wp_send_json_error(__('No recording types are available for this category.', 'll-tools-text-domain'));
+        ll_tools_recorder_send_prepare_error(__('No recording types are available for this category.', 'll-tools-text-domain'));
     }
 
     $placeholder = sprintf(
@@ -5188,7 +5205,7 @@ function ll_prepare_new_word_recording_handler() {
 
     if (is_wp_error($word_id) || !$word_id) {
         $err = is_wp_error($word_id) ? $word_id->get_error_message() : 'Unknown error';
-        wp_send_json_error(sprintf(
+        ll_tools_recorder_send_prepare_error(sprintf(
             /* translators: %s: word creation error */
             __('Failed to create word: %s', 'll-tools-text-domain'),
             $err
@@ -5553,9 +5570,11 @@ function ll_update_new_word_text_handler() {
         }
     }
 
-    if ($translation_text !== '') {
+    if (array_key_exists('word_text_translation', $_POST)) {
         if (function_exists('ll_tools_update_word_default_translation_text')) {
             ll_tools_update_word_default_translation_text($word_id, $translation_text, true);
+        } elseif ($translation_text === '') {
+            delete_post_meta($word_id, 'word_translation');
         } else {
             update_post_meta($word_id, 'word_translation', $translation_text);
         }
@@ -5569,8 +5588,21 @@ function ll_update_new_word_text_handler() {
             'store_in_title' => true,
         ];
 
+    $expected_target = function_exists('ll_tools_sanitize_word_target_text')
+        ? ll_tools_sanitize_word_target_text($target_text)
+        : $target_text;
+    $expected_translation = function_exists('ll_tools_sanitize_word_translation_text')
+        ? ll_tools_sanitize_word_translation_text($translation_text)
+        : $translation_text;
+    if (($target_text !== '' && (string) ($display_values['word_text'] ?? '') !== $expected_target)
+        || (array_key_exists('word_text_translation', $_POST)
+            && (string) ($display_values['translation_text'] ?? '') !== $expected_translation)) {
+        wp_send_json_error(__('Failed to update word text', 'll-tools-text-domain'), 503);
+    }
+
     wp_send_json_success([
         'word_id'         => $word_id,
+        'word_text_target'=> (string) ($display_values['word_text'] ?? $target_text),
         'post_title'      => (string) get_the_title($word_id),
         'word_translation'=> (string) ($display_values['translation_text'] ?? ''),
         'store_in_title'  => (bool) ($display_values['store_in_title'] ?? true),

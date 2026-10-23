@@ -979,6 +979,27 @@ function ll_tools_user_can_view_vocab_post($post, int $user_id = 0, ?bool &$comp
     return !empty(ll_tools_filter_viewable_vocab_posts([$resolved_post], $user_id, $complete));
 }
 
+/** Keep the recovery response uncacheable on older WordPress releases too. */
+function ll_tools_vocab_visibility_incomplete_response_headers(): array {
+    $headers = wp_get_nocache_headers();
+    $headers['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0, private';
+    unset($headers['Last-Modified']);
+    return $headers;
+}
+
+/** An uncertain privacy read must not become a successful cached empty page. */
+function ll_tools_mark_vocab_visibility_response_incomplete(): void {
+    status_header(503);
+    $headers = ll_tools_vocab_visibility_incomplete_response_headers();
+    if (headers_sent()) {
+        return;
+    }
+    header_remove('Last-Modified');
+    foreach ($headers as $name => $value) {
+        header($name . ': ' . $value, true);
+    }
+}
+
 /**
  * Filter already-selected vocab posts without one relationship query per word.
  * Read raw memberships in bounded batches: an empty/error-filtered term list

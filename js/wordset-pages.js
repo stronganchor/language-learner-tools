@@ -4058,24 +4058,6 @@
         clearProgressAllFilteredSelection();
     }
 
-    function pruneProgressSelectionWordIfHidden(wordId) {
-        const wid = parseInt(wordId, 10) || 0;
-        if (!wid) { return; }
-        const selectedIds = getProgressSelectedWordIds();
-        if (selectedIds.indexOf(wid) === -1) {
-            return;
-        }
-        const stillVisible = buildProgressWordRowsForDisplay().some(function (row) {
-            return (parseInt(row && row.id, 10) || 0) === wid;
-        });
-        if (stillVisible) {
-            return;
-        }
-        progressSelectedWordIds = selectedIds.filter(function (id) {
-            return id !== wid;
-        });
-    }
-
     function triggerProgressKpiFeedback($button) {
         if (!$button || !$button.length) { return; }
         const $cards = $progressSummary.find('[data-ll-wordset-progress-kpi-filter]');
@@ -8495,19 +8477,6 @@
             return categoryIdIsLaunchable(id);
         });
         return ids.length > 0;
-    }
-
-    function getHardWordLookup() {
-        const lookup = {};
-        const rows = Array.isArray(analytics.words) ? analytics.words : [];
-        rows.forEach(function (row) {
-            const wordId = parseInt(row && row.id, 10) || 0;
-            if (!wordId) { return; }
-            if (analyticsWordIsDifficult(row)) {
-                lookup[wordId] = true;
-            }
-        });
-        return lookup;
     }
 
     function buildSelectionHardWordLookup(categoryIds) {
@@ -14547,17 +14516,6 @@
         if (opts.refreshRecommendation) {
             refreshRecommendation({ forceRefresh: true });
         }
-    }
-
-    function getCategoryIdsFromCheckedUI() {
-        const ids = [];
-        $root.find('[data-ll-wordset-select]:checked').each(function () {
-            const id = parseInt($(this).val(), 10) || 0;
-            if (id > 0) {
-                ids.push(id);
-            }
-        });
-        return uniqueIntList(ids);
     }
 
     function removeHiddenCategoryFromSelection(catId) {

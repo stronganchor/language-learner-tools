@@ -1,6 +1,7 @@
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 const { ensureLoggedIntoAdmin, hasAdminCredentials } = require('../helpers/admin');
+const { installRecorderHttpPhaseProbe, combineRecorderHttpPhases } = require('../helpers/recorder-http-phases');
 const {
   DEFAULT_HISTORY,
   DEFAULT_REPORT,
@@ -207,6 +208,12 @@ async function runScenarioAction(page, scenario, actionContext = {}) {
       const interactionRequestTimings = requestTimings.filter(
         (timing) => Number(timing.startedAtEpochMs || 0) >= interactionStartedAtEpochMs
       );
+      const completedRequests = requestTimings.filter((timing) => !timing.inFlight
+        && Number.isFinite(timing.networkStartedAtEpochMs) && Number.isFinite(timing.responseEndMs))
+        .sort((left, right) => left.networkStartedAtEpochMs - right.networkStartedAtEpochMs);
+      const schedulingGaps = completedRequests.slice(1).map((timing, index) => Math.max(0,
+        timing.networkStartedAtEpochMs - completedRequests[index].networkStartedAtEpochMs
+        - completedRequests[index].responseEndMs));
       const safeCount = async (locator) => {
         try {
           return await locator.count();
@@ -215,8 +222,11 @@ async function runScenarioAction(page, scenario, actionContext = {}) {
         }
       };
       let resourceProfile = {};
+      let clientPhases = [];
       try {
         resourceProfile = await collectRecorderQueueResourceProfile(page, interactionStartedAt);
+        clientPhases = await page.evaluate(() => window.__llRecorderHttpPhaseProbe
+          ? window.__llRecorderHttpPhaseProbe.snapshot() : []);
       } catch (error) {
         resourceProfile = { resourceProfileUnavailable: true };
       }
@@ -233,6 +243,11 @@ async function runScenarioAction(page, scenario, actionContext = {}) {
           : 0,
         summaryRequestDuration: summarizeTimings(requestTimings.map((timing) => timing.durationMs)),
         summaryRequestResponseStart: summarizeTimings(requestTimings.map((timing) => timing.responseStartMs)),
+        summaryRequestWait: summarizeTimings(requestTimings.map((timing) => timing.responseWaitMs)),
+        summaryResponseBodyDownload: summarizeTimings(requestTimings.map((timing) => timing.bodyDownloadMs)),
+        responseToNextRequestSchedulingGap: summarizeTimings(schedulingGaps),
+        clientPhaseTimings: combineRecorderHttpPhases(requestTimings, clientPhases),
+        clientPhaseMeaning: 'JSON decode; decode-to-DOM-observed includes response callbacks/microtasks; next-frame opportunity is not completed paint. Gaps include the scrolling benchmark driver.',
         summaryRequestTimings: requestTimings,
         interactionSummaryRequestDuration: summarizeTimings(
           interactionRequestTimings.map((timing) => timing.durationMs)
@@ -388,6 +403,9 @@ async function measureScenarioRun(page, request, scenario) {
     retryDelayMs: WARMUP_RETRY_DELAY_MS,
     timeoutMs: navigationTimeoutMs
   });
+  if (RECORDER_DIAGNOSTIC_PROFILE && scenario.action === 'recorder-queue-lazy-completion') {
+    await page.addInitScript(installRecorderHttpPhaseProbe);
+  }
 
   let recorderQueueBatchRequestCount = 0;
   let recorderQueueMaxConcurrentBatchRequestCount = 0;
@@ -419,12 +437,20 @@ async function measureScenarioRun(page, request, scenario) {
       const timing = browserRequest.timing();
       const responseEnd = Number(timing.responseEnd);
       const responseStart = Number(timing.responseStart);
+      const requestStart = Number(timing.requestStart);
       recorderQueueBatchRequestTimings.push({
         startedAtEpochMs: recorderQueueRequestStartedAt.get(browserRequest),
+        networkStartedAtEpochMs: Number(timing.startTime),
+        requestStartMs: requestStart >= 0 ? requestStart : null,
+        responseEndMs: responseEnd >= 0 ? responseEnd : null,
         durationMs: responseEnd >= 0
           ? Math.round(responseEnd)
           : Math.max(0, Date.now() - recorderQueueRequestStartedAt.get(browserRequest)),
         responseStartMs: responseStart >= 0 ? Math.round(responseStart) : 0,
+        responseWaitMs: requestStart >= 0 && responseStart >= requestStart
+          ? responseStart - requestStart : null,
+        bodyDownloadMs: responseStart >= 0 && responseEnd >= responseStart
+          ? responseEnd - responseStart : null,
         failed: browserRequest.failure() !== null
       });
       recorderQueueRequestStartedAt.delete(browserRequest);
@@ -433,8 +459,9 @@ async function measureScenarioRun(page, request, scenario) {
   };
   const getRecorderQueueBatchRequestTimings = () => [
     ...recorderQueueBatchRequestTimings,
-    ...Array.from(recorderQueueRequestStartedAt.values()).map((startedAtEpochMs) => ({
+    ...Array.from(recorderQueueRequestStartedAt.entries()).map(([browserRequest, startedAtEpochMs]) => ({
       startedAtEpochMs,
+      networkStartedAtEpochMs: Number(browserRequest.timing().startTime),
       durationMs: Math.max(0, Date.now() - startedAtEpochMs),
       responseStartMs: 0,
       failed: false,

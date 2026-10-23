@@ -74,6 +74,19 @@ npm run inject:stt -- --bundle /absolute/path/to/ll-tools-offline-app.zip --stt-
 
 This updates the prepared bundle in `workspace/bundle/`, copies the STT model under `www/content/stt-models/...`, rebuilds the offline speaking-game catalog from the supplied IPA training zips, and writes a new `-with-stt.zip` next to the original export.
 
+Injection validates the IPA targets and builds the complete replacement in
+temporary storage before publishing the bundle, configuration, state and ZIP
+together. Validation, model-copy, rewrite, ZIP-write and publication failures
+preserve the previous outputs. ZIP staging and backups stay beside the output
+ZIP so it may be on another volume. If the filesystem also refuses rollback,
+the error lists retained backup paths for recovery. Missing STT manifests are
+generated only in the staged model copy; original model inputs stay unchanged.
+Keep the output ZIP outside the input bundle/model/IPA directories and the
+prepared workspace/configuration. Bundle, model and IPA inputs must also stay
+outside the published bundle, state, configuration and workspace ancestors.
+Model inputs must not contain symbolic links or directory junctions, including
+at the model root; injection rejects them before writing into the staged copy.
+
 ## Build a debug APK
 
 ```bash

@@ -44,6 +44,21 @@ read_first:
 
 # Overview (30-second tour)
 
+Prepared recorder words serialize text autosaves within the current page and
+only apply an acknowledgement to the draft it saved. Explicit blank helper
+translations clear the canonical value; omitted fields preserve it. Audio Save
+waits for the current text draft. Retained audio can be retried after a verified
+pre-creation rejection or with a known prepared-word identity, while an unknown
+creation outcome remains blocked pending readback. See `RecordingWorkflowTest`
+and `audio-recorder-new-word-submit.spec.js` for the mutation contract.
+
+Scoped grid and audio shortcodes carry visibility-read completeness separately
+from a confirmed access denial. `ll_tools_mark_vocab_visibility_response_incomplete()`
+sets a retryable 503 and no-store/private policy before incomplete fallback
+output can become a cached empty page; lesson order preparation must not publish
+or advance its checkpoint from that context. `VocabShortcodePrivacyTest` owns
+the fault/recovery and genuine-denial regressions.
+
 Learner save contention: `ll_tools_user_study_recommendation_payload()` owns the
 bounded recommendation window for settings, study-state saves, progress batches,
 queue removal, and explicit refreshes. These operations retain the shared user

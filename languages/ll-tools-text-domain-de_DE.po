@@ -30585,3 +30585,7 @@ msgstr "Die Tastaturzeichen konnten nicht aktualisiert werden. Bitte versuche es
 #: includes/admin/audio-processor-admin.php:2854
 msgid "Preparing the count of images needing WebP optimization."
 msgstr "Die Anzahl der Bilder, die eine WebP-Optimierung benötigen, wird ermittelt."
+
+#: includes/shortcodes/audio-recording-shortcode.php:1650
+msgid "New word creation could not be confirmed. Check for an existing draft before recording this word again."
+msgstr "Es konnte nicht bestätigt werden, ob die neue Vokabel angelegt wurde. Prüfe, ob bereits ein Entwurf vorhanden ist, bevor du diese Vokabel erneut aufnimmst."

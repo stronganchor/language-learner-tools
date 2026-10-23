@@ -669,7 +669,7 @@
                 "includes/pages/wordset-editor.php:5029",
                 "includes/shortcodes/editor-hub-shortcode.php:1079",
                 "includes/shortcodes/editor-hub-shortcode.php:660",
-                "includes/shortcodes/word-grid-shortcode.php:5642",
+                "includes/shortcodes/word-grid-shortcode.php:5656",
                 "templates/vocab-lesson-print-template.php:127",
                 "templates/vocab-lesson-template.php:1401"
             ],
@@ -738,7 +738,7 @@
                 "includes/lib/interlinear.php:1829",
                 "includes/pages/wordset-pages.php:14496",
                 "includes/pages/wordset-pages.php:4240",
-                "includes/taxonomies/wordset-taxonomy.php:3792"
+                "includes/taxonomies/wordset-taxonomy.php:3813"
             ],
             "public_references": [
                 "includes/lib/interlinear.php:1829",
@@ -842,13 +842,13 @@
                 "includes/shortcodes/editor-hub-shortcode.php:668",
                 "includes/shortcodes/ranked-word-list-shortcode.php:636",
                 "includes/shortcodes/ranked-word-list-shortcode.php:654",
-                "includes/shortcodes/word-grid-shortcode.php:5620"
+                "includes/shortcodes/word-grid-shortcode.php:5634"
             ],
             "public_references": [
                 "includes/lib/interlinear.php:2007",
                 "includes/shortcodes/ranked-word-list-shortcode.php:636",
                 "includes/shortcodes/ranked-word-list-shortcode.php:654",
-                "includes/shortcodes/word-grid-shortcode.php:5620"
+                "includes/shortcodes/word-grid-shortcode.php:5634"
             ]
         },
         {
@@ -1877,8 +1877,8 @@
                 "includes/shortcodes/editor-hub-shortcode.php:644",
                 "includes/shortcodes/editor-hub-shortcode.php:645",
                 "includes/shortcodes/interlinear-shortcode.php:304",
-                "includes/shortcodes/word-grid-shortcode.php:5598",
-                "includes/shortcodes/word-grid-shortcode.php:5609"
+                "includes/shortcodes/word-grid-shortcode.php:5612",
+                "includes/shortcodes/word-grid-shortcode.php:5623"
             ],
             "public_references": [
                 "includes/lib/wordset-language-settings.php:896",
@@ -1886,8 +1886,8 @@
                 "includes/pages/wordset-games.php:5805",
                 "includes/pages/wordset-pages.php:13361",
                 "includes/pages/wordset-pages.php:29291",
-                "includes/shortcodes/word-grid-shortcode.php:5598",
-                "includes/shortcodes/word-grid-shortcode.php:5609"
+                "includes/shortcodes/word-grid-shortcode.php:5612",
+                "includes/shortcodes/word-grid-shortcode.php:5623"
             ]
         },
         {
@@ -2887,7 +2887,7 @@
                 "includes/pages/wordset-pages.php:28313",
                 "includes/pages/wordset-pages.php:29307",
                 "includes/shortcodes/audio-recording-shortcode.php:1644",
-                "includes/shortcodes/audio-recording-shortcode.php:1863",
+                "includes/shortcodes/audio-recording-shortcode.php:1866",
                 "includes/shortcodes/dictionary-shortcode.php:345",
                 "includes/shortcodes/flashcard-widget.php:715",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2403",
@@ -2942,7 +2942,7 @@
                 "includes/shortcodes/flashcard-widget.php:2505",
                 "includes/shortcodes/flashcard-widget.php:2564",
                 "includes/shortcodes/flashcard-widget.php:2739",
-                "includes/shortcodes/word-grid-shortcode.php:10210",
+                "includes/shortcodes/word-grid-shortcode.php:10224",
                 "includes/wordset-isolation.php:1632"
             ],
             "public_references": [
@@ -2980,8 +2980,8 @@
                 "includes/pages/quiz-pages.php:2156",
                 "includes/pages/vocab-lesson-pages.php:4720",
                 "includes/pages/wordset-pages.php:13356",
-                "includes/shortcodes/audio-recording-shortcode.php:1882",
-                "includes/shortcodes/audio-recording-shortcode.php:1907"
+                "includes/shortcodes/audio-recording-shortcode.php:1885",
+                "includes/shortcodes/audio-recording-shortcode.php:1910"
             ],
             "public_references": [
                 "includes/pages/quiz-pages.php:2156",
@@ -3132,7 +3132,7 @@
                 "includes/shortcodes/flashcard-widget.php:655",
                 "includes/shortcodes/ranked-word-list-shortcode.php:377",
                 "includes/shortcodes/ranked-word-list-shortcode.php:383",
-                "includes/shortcodes/word-audio-shortcode.php:211",
+                "includes/shortcodes/word-audio-shortcode.php:220",
                 "includes/taxonomies/word-category-taxonomy.php:2900"
             ],
             "public_references": [
@@ -3143,7 +3143,7 @@
                 "includes/shortcodes/flashcard-widget.php:655",
                 "includes/shortcodes/ranked-word-list-shortcode.php:377",
                 "includes/shortcodes/ranked-word-list-shortcode.php:383",
-                "includes/shortcodes/word-audio-shortcode.php:211"
+                "includes/shortcodes/word-audio-shortcode.php:220"
             ]
         },
         {
@@ -3904,7 +3904,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-games.php:6726",
-                "includes/shortcodes/audio-recording-shortcode.php:5806"
+                "includes/shortcodes/audio-recording-shortcode.php:5838"
             ],
             "public_references": [
                 "includes/pages/wordset-games.php:6726"
@@ -3919,9 +3919,9 @@
                 "includes/admin/audio-processor-admin.php:1707",
                 "includes/pages/wordset-games.php:6734",
                 "includes/shortcodes/audio-recording-shortcode.php:462",
-                "includes/shortcodes/audio-recording-shortcode.php:5814",
-                "includes/shortcodes/audio-recording-shortcode.php:9710",
-                "includes/shortcodes/word-grid-shortcode.php:7920"
+                "includes/shortcodes/audio-recording-shortcode.php:5846",
+                "includes/shortcodes/audio-recording-shortcode.php:9742",
+                "includes/shortcodes/word-grid-shortcode.php:7934"
             ],
             "public_references": [
                 "includes/pages/wordset-games.php:6734"
@@ -4757,7 +4757,7 @@
             "references": [
                 "includes/pages/wordset-pages.php:13341",
                 "includes/pages/wordset-pages.php:29179",
-                "includes/shortcodes/audio-recording-shortcode.php:2091",
+                "includes/shortcodes/audio-recording-shortcode.php:2094",
                 "includes/shortcodes/editor-hub-shortcode.php:1073",
                 "includes/shortcodes/editor-hub-shortcode.php:1146",
                 "templates/audio-image-matcher-template.php:52"
@@ -4884,8 +4884,8 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13352",
-                "includes/shortcodes/audio-recording-shortcode.php:1654",
-                "includes/shortcodes/word-grid-shortcode.php:3909"
+                "includes/shortcodes/audio-recording-shortcode.php:1657",
+                "includes/shortcodes/word-grid-shortcode.php:3915"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13352"
@@ -4998,7 +4998,7 @@
                 "includes/shortcodes/editor-hub-shortcode.php:510",
                 "includes/shortcodes/ranked-word-list-shortcode.php:635",
                 "includes/shortcodes/ranked-word-list-shortcode.php:652",
-                "includes/shortcodes/word-grid-shortcode.php:5619"
+                "includes/shortcodes/word-grid-shortcode.php:5633"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13360",
@@ -5008,7 +5008,7 @@
                 "includes/pages/wordset-pages.php:29287",
                 "includes/shortcodes/ranked-word-list-shortcode.php:635",
                 "includes/shortcodes/ranked-word-list-shortcode.php:652",
-                "includes/shortcodes/word-grid-shortcode.php:5619"
+                "includes/shortcodes/word-grid-shortcode.php:5633"
             ]
         },
         {
@@ -5679,7 +5679,7 @@
                 "includes/post-types/word-image-post-type.php:1220",
                 "includes/post-types/words-post-type.php:2005",
                 "includes/shortcodes/flashcard-widget.php:640",
-                "includes/shortcodes/word-grid-shortcode.php:5624"
+                "includes/shortcodes/word-grid-shortcode.php:5638"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:25303",
@@ -5688,7 +5688,7 @@
                 "includes/pages/wordset-pages.php:27200",
                 "includes/pages/wordset-pages.php:27448",
                 "includes/shortcodes/flashcard-widget.php:640",
-                "includes/shortcodes/word-grid-shortcode.php:5624"
+                "includes/shortcodes/word-grid-shortcode.php:5638"
             ]
         },
         {
@@ -5980,7 +5980,7 @@
                 "includes/shortcodes/flashcard-widget.php:733",
                 "includes/shortcodes/flashcard-widget.php:821",
                 "includes/shortcodes/flashcard-widget.php:822",
-                "includes/shortcodes/word-grid-shortcode.php:6360",
+                "includes/shortcodes/word-grid-shortcode.php:6374",
                 "templates/offline-app-shell-template.php:826",
                 "templates/vocab-lesson-template.php:196",
                 "templates/vocab-lesson-template.php:783",
@@ -6459,9 +6459,10 @@
                 "includes/pages/content-lesson-pages.php:1295",
                 "includes/pages/wordset-pages.php:27161",
                 "includes/pages/wordset-pages.php:27274",
+                "includes/shortcodes/audio-recording-shortcode.php:1651",
                 "includes/shortcodes/content-lesson-index-shortcode.php:388",
                 "includes/shortcodes/dictionary-shortcode.php:342",
-                "includes/shortcodes/word-grid-shortcode.php:3822",
+                "includes/shortcodes/word-grid-shortcode.php:3828",
                 "templates/vocab-lesson-template.php:443"
             ],
             "public_references": [
@@ -6476,7 +6477,8 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:27162",
-                "includes/pages/wordset-transcription-review.php:284"
+                "includes/pages/wordset-transcription-review.php:284",
+                "includes/shortcodes/audio-recording-shortcode.php:1652"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27162"
@@ -6734,11 +6736,11 @@
                 "includes/privacy.php:1019",
                 "includes/privacy.php:848",
                 "includes/privacy.php:937",
-                "includes/shortcodes/audio-recording-shortcode.php:1925",
+                "includes/shortcodes/audio-recording-shortcode.php:1928",
                 "includes/shortcodes/editor-hub-shortcode.php:1077",
                 "includes/shortcodes/editor-hub-shortcode.php:1109",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:222",
-                "includes/taxonomies/wordset-taxonomy.php:2991",
+                "includes/taxonomies/wordset-taxonomy.php:3012",
                 "templates/vocab-lesson-template.php:1084"
             ],
             "public_references": [
@@ -6760,7 +6762,7 @@
                 "includes/post-types/dictionary-entry-post-type.php:1487",
                 "includes/shortcodes/editor-hub-shortcode.php:1058",
                 "includes/shortcodes/editor-hub-shortcode.php:514",
-                "includes/shortcodes/word-grid-shortcode.php:6340",
+                "includes/shortcodes/word-grid-shortcode.php:6354",
                 "templates/vocab-lesson-template.php:762"
             ],
             "public_references": [
@@ -6917,14 +6919,14 @@
             "references": [
                 "includes/pages/wordset-pages.php:27212",
                 "includes/shortcodes/flashcard-widget.php:659",
-                "includes/shortcodes/word-grid-shortcode.php:3816",
-                "includes/shortcodes/word-grid-shortcode.php:6104"
+                "includes/shortcodes/word-grid-shortcode.php:3822",
+                "includes/shortcodes/word-grid-shortcode.php:6118"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27212",
                 "includes/shortcodes/flashcard-widget.php:659",
-                "includes/shortcodes/word-grid-shortcode.php:3816",
-                "includes/shortcodes/word-grid-shortcode.php:6104"
+                "includes/shortcodes/word-grid-shortcode.php:3822",
+                "includes/shortcodes/word-grid-shortcode.php:6118"
             ]
         },
         {
@@ -6934,13 +6936,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:27213",
-                "includes/shortcodes/word-grid-shortcode.php:3817",
-                "includes/shortcodes/word-grid-shortcode.php:6103"
+                "includes/shortcodes/word-grid-shortcode.php:3823",
+                "includes/shortcodes/word-grid-shortcode.php:6117"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27213",
-                "includes/shortcodes/word-grid-shortcode.php:3817",
-                "includes/shortcodes/word-grid-shortcode.php:6103"
+                "includes/shortcodes/word-grid-shortcode.php:3823",
+                "includes/shortcodes/word-grid-shortcode.php:6117"
             ]
         },
         {
@@ -7413,7 +7415,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:27259",
-                "includes/taxonomies/wordset-taxonomy.php:2992",
+                "includes/taxonomies/wordset-taxonomy.php:3013",
                 "templates/vocab-lesson-template.php:1198"
             ],
             "public_references": [
@@ -7653,12 +7655,12 @@
                 "includes/pages/wordset-pages.php:17315",
                 "includes/pages/wordset-pages.php:27475",
                 "includes/pages/wordset-pages.php:27481",
-                "includes/shortcodes/word-grid-shortcode.php:5625"
+                "includes/shortcodes/word-grid-shortcode.php:5639"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27475",
                 "includes/pages/wordset-pages.php:27481",
-                "includes/shortcodes/word-grid-shortcode.php:5625"
+                "includes/shortcodes/word-grid-shortcode.php:5639"
             ]
         },
         {
@@ -7671,7 +7673,7 @@
                 "includes/admin/word-option-rules-admin.php:2381",
                 "includes/admin/word-option-rules-admin.php:2397",
                 "includes/pages/wordset-pages.php:27560",
-                "includes/shortcodes/word-grid-shortcode.php:5667",
+                "includes/shortcodes/word-grid-shortcode.php:5681",
                 "includes/taxonomies/word-category-taxonomy.php:3642"
             ],
             "public_references": [
@@ -7950,14 +7952,14 @@
             "references": [
                 "includes/pages/wordset-pages.php:28247",
                 "includes/pages/wordset-pages.php:28248",
-                "includes/shortcodes/word-grid-shortcode.php:5626",
+                "includes/shortcodes/word-grid-shortcode.php:5640",
                 "templates/offline-app-shell-template.php:762",
                 "templates/offline-app-shell-template.php:763"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28247",
                 "includes/pages/wordset-pages.php:28248",
-                "includes/shortcodes/word-grid-shortcode.php:5626",
+                "includes/shortcodes/word-grid-shortcode.php:5640",
                 "templates/offline-app-shell-template.php:762",
                 "templates/offline-app-shell-template.php:763"
             ]
@@ -7983,12 +7985,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:28262",
-                "includes/shortcodes/word-grid-shortcode.php:5628",
+                "includes/shortcodes/word-grid-shortcode.php:5642",
                 "templates/offline-app-shell-template.php:782"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28262",
-                "includes/shortcodes/word-grid-shortcode.php:5628",
+                "includes/shortcodes/word-grid-shortcode.php:5642",
                 "templates/offline-app-shell-template.php:782"
             ]
         },
@@ -9341,7 +9343,7 @@
             "msgid": "Lesson words are still being prepared. Please try again in a moment.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/vocab-lesson-pages.php:8878",
+                "includes/pages/vocab-lesson-pages.php:8881",
                 "includes/shortcodes/flashcard-widget.php:1973"
             ],
             "public_references": [
@@ -9800,11 +9802,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/flashcard-widget.php:658",
-                "includes/shortcodes/word-audio-shortcode.php:212"
+                "includes/shortcodes/word-audio-shortcode.php:221"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:658",
-                "includes/shortcodes/word-audio-shortcode.php:212"
+                "includes/shortcodes/word-audio-shortcode.php:221"
             ]
         },
         {
@@ -9847,16 +9849,16 @@
                 "includes/admin/word-option-rules-admin.php:2318",
                 "includes/pages/wordset-editor.php:4198",
                 "includes/shortcodes/flashcard-widget.php:675",
-                "includes/shortcodes/word-grid-shortcode.php:5096",
-                "includes/shortcodes/word-grid-shortcode.php:5614",
-                "includes/shortcodes/word-grid-shortcode.php:8026",
-                "includes/shortcodes/word-grid-shortcode.php:8676",
+                "includes/shortcodes/word-grid-shortcode.php:5106",
+                "includes/shortcodes/word-grid-shortcode.php:5628",
+                "includes/shortcodes/word-grid-shortcode.php:8040",
+                "includes/shortcodes/word-grid-shortcode.php:8690",
                 "templates/vocab-lesson-template.php:1779"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:675",
-                "includes/shortcodes/word-grid-shortcode.php:5096",
-                "includes/shortcodes/word-grid-shortcode.php:5614",
+                "includes/shortcodes/word-grid-shortcode.php:5106",
+                "includes/shortcodes/word-grid-shortcode.php:5628",
                 "templates/vocab-lesson-template.php:1779"
             ]
         },
@@ -9871,16 +9873,16 @@
                 "includes/shortcodes/audio-recording-shortcode.php:29",
                 "includes/shortcodes/editor-hub-shortcode.php:302",
                 "includes/shortcodes/flashcard-widget.php:676",
-                "includes/shortcodes/word-grid-shortcode.php:5091",
-                "includes/shortcodes/word-grid-shortcode.php:5576",
-                "includes/shortcodes/word-grid-shortcode.php:7611",
+                "includes/shortcodes/word-grid-shortcode.php:5101",
+                "includes/shortcodes/word-grid-shortcode.php:5590",
+                "includes/shortcodes/word-grid-shortcode.php:7625",
                 "includes/taxonomies/recording-type-taxonomy.php:41"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:676",
-                "includes/shortcodes/word-grid-shortcode.php:5091",
-                "includes/shortcodes/word-grid-shortcode.php:5576",
-                "includes/shortcodes/word-grid-shortcode.php:7611"
+                "includes/shortcodes/word-grid-shortcode.php:5101",
+                "includes/shortcodes/word-grid-shortcode.php:5590",
+                "includes/shortcodes/word-grid-shortcode.php:7625"
             ]
         },
         {
@@ -9893,16 +9895,16 @@
                 "includes/shortcodes/audio-recording-shortcode.php:31",
                 "includes/shortcodes/editor-hub-shortcode.php:303",
                 "includes/shortcodes/flashcard-widget.php:677",
-                "includes/shortcodes/word-grid-shortcode.php:5092",
-                "includes/shortcodes/word-grid-shortcode.php:5577",
-                "includes/shortcodes/word-grid-shortcode.php:7612",
+                "includes/shortcodes/word-grid-shortcode.php:5102",
+                "includes/shortcodes/word-grid-shortcode.php:5591",
+                "includes/shortcodes/word-grid-shortcode.php:7626",
                 "includes/taxonomies/recording-type-taxonomy.php:43"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:677",
-                "includes/shortcodes/word-grid-shortcode.php:5092",
-                "includes/shortcodes/word-grid-shortcode.php:5577",
-                "includes/shortcodes/word-grid-shortcode.php:7612"
+                "includes/shortcodes/word-grid-shortcode.php:5102",
+                "includes/shortcodes/word-grid-shortcode.php:5591",
+                "includes/shortcodes/word-grid-shortcode.php:7626"
             ]
         },
         {
@@ -9915,10 +9917,10 @@
                 "includes/pages/wordset-transcription-review.php:307",
                 "includes/shortcodes/editor-hub-shortcode.php:1063",
                 "includes/shortcodes/flashcard-widget.php:678",
-                "includes/shortcodes/word-grid-shortcode.php:3841",
-                "includes/shortcodes/word-grid-shortcode.php:5639",
-                "includes/shortcodes/word-grid-shortcode.php:6703",
-                "includes/shortcodes/word-grid-shortcode.php:6768"
+                "includes/shortcodes/word-grid-shortcode.php:3847",
+                "includes/shortcodes/word-grid-shortcode.php:5653",
+                "includes/shortcodes/word-grid-shortcode.php:6717",
+                "includes/shortcodes/word-grid-shortcode.php:6782"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:678"
@@ -10325,7 +10327,7 @@
                 "includes/privacy.php:470",
                 "includes/privacy.php:850",
                 "includes/privacy.php:939",
-                "includes/shortcodes/audio-recording-shortcode.php:1727",
+                "includes/shortcodes/audio-recording-shortcode.php:1730",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:207",
                 "templates/content-lesson-template.php:131",
                 "templates/content-lesson-template.php:137",
@@ -10432,7 +10434,7 @@
                 "includes/shortcodes/language-switcher-shortcode.php:1197",
                 "includes/shortcodes/language-switcher-shortcode.php:1207",
                 "includes/taxonomies/language-taxonomy.php:12",
-                "includes/taxonomies/wordset-taxonomy.php:1529"
+                "includes/taxonomies/wordset-taxonomy.php:1550"
             ],
             "public_references": [
                 "includes/shortcodes/language-switcher-shortcode.php:1031",
@@ -10483,7 +10485,7 @@
                 "includes/admin/split-word-admin.php:178",
                 "includes/lib/word-copy.php:463",
                 "includes/shortcodes/language-switcher-shortcode.php:1066",
-                "includes/shortcodes/word-grid-shortcode.php:5675",
+                "includes/shortcodes/word-grid-shortcode.php:5689",
                 "templates/offline-app-shell-template.php:691",
                 "templates/vocab-lesson-template.php:668"
             ],
@@ -10508,11 +10510,11 @@
                 "includes/pages/vocab-lesson-pages.php:6232",
                 "includes/pages/vocab-lesson-pages.php:6282",
                 "includes/pages/vocab-lesson-pages.php:6397",
-                "includes/pages/vocab-lesson-pages.php:8534",
-                "includes/pages/vocab-lesson-pages.php:8539",
-                "includes/pages/vocab-lesson-pages.php:8545",
-                "includes/pages/vocab-lesson-pages.php:8662",
-                "includes/pages/vocab-lesson-pages.php:8728",
+                "includes/pages/vocab-lesson-pages.php:8537",
+                "includes/pages/vocab-lesson-pages.php:8542",
+                "includes/pages/vocab-lesson-pages.php:8548",
+                "includes/pages/vocab-lesson-pages.php:8665",
+                "includes/pages/vocab-lesson-pages.php:8731",
                 "includes/pages/wordset-transcription-review.php:106",
                 "includes/pages/wordset-transcription-review.php:167",
                 "includes/pages/wordset-transcription-review.php:237",
@@ -10846,15 +10848,15 @@
                 "includes/admin/export-import.php:592",
                 "includes/shortcodes/audio-recording-shortcode.php:30",
                 "includes/shortcodes/editor-hub-shortcode.php:301",
-                "includes/shortcodes/word-grid-shortcode.php:5090",
-                "includes/shortcodes/word-grid-shortcode.php:5575",
-                "includes/shortcodes/word-grid-shortcode.php:7610",
+                "includes/shortcodes/word-grid-shortcode.php:5100",
+                "includes/shortcodes/word-grid-shortcode.php:5589",
+                "includes/shortcodes/word-grid-shortcode.php:7624",
                 "includes/taxonomies/recording-type-taxonomy.php:42"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:5090",
-                "includes/shortcodes/word-grid-shortcode.php:5575",
-                "includes/shortcodes/word-grid-shortcode.php:7610"
+                "includes/shortcodes/word-grid-shortcode.php:5100",
+                "includes/shortcodes/word-grid-shortcode.php:5589",
+                "includes/shortcodes/word-grid-shortcode.php:7624"
             ]
         },
         {
@@ -10864,14 +10866,14 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/export-import.php:595",
-                "includes/shortcodes/word-grid-shortcode.php:5093",
-                "includes/shortcodes/word-grid-shortcode.php:5578",
-                "includes/shortcodes/word-grid-shortcode.php:7613"
+                "includes/shortcodes/word-grid-shortcode.php:5103",
+                "includes/shortcodes/word-grid-shortcode.php:5592",
+                "includes/shortcodes/word-grid-shortcode.php:7627"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:5093",
-                "includes/shortcodes/word-grid-shortcode.php:5578",
-                "includes/shortcodes/word-grid-shortcode.php:7613"
+                "includes/shortcodes/word-grid-shortcode.php:5103",
+                "includes/shortcodes/word-grid-shortcode.php:5592",
+                "includes/shortcodes/word-grid-shortcode.php:7627"
             ]
         },
         {
@@ -10880,14 +10882,14 @@
             "msgid": "In sentence",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/word-grid-shortcode.php:5094",
-                "includes/shortcodes/word-grid-shortcode.php:5579",
-                "includes/shortcodes/word-grid-shortcode.php:7614"
+                "includes/shortcodes/word-grid-shortcode.php:5104",
+                "includes/shortcodes/word-grid-shortcode.php:5593",
+                "includes/shortcodes/word-grid-shortcode.php:7628"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:5094",
-                "includes/shortcodes/word-grid-shortcode.php:5579",
-                "includes/shortcodes/word-grid-shortcode.php:7614"
+                "includes/shortcodes/word-grid-shortcode.php:5104",
+                "includes/shortcodes/word-grid-shortcode.php:5593",
+                "includes/shortcodes/word-grid-shortcode.php:7628"
             ]
         },
         {
@@ -10897,11 +10899,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-language-settings.php:1332",
-                "includes/shortcodes/word-grid-shortcode.php:5602",
-                "includes/shortcodes/word-grid-shortcode.php:6645"
+                "includes/shortcodes/word-grid-shortcode.php:5616",
+                "includes/shortcodes/word-grid-shortcode.php:6659"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:5602"
+                "includes/shortcodes/word-grid-shortcode.php:5616"
             ]
         },
         {
@@ -10915,11 +10917,11 @@
                 "includes/admin/ipa-keyboard-admin.php:802",
                 "includes/lib/wordset-language-settings.php:1333",
                 "includes/lib/wordset-language-settings.php:1337",
-                "includes/shortcodes/word-grid-shortcode.php:5603",
-                "includes/shortcodes/word-grid-shortcode.php:6649"
+                "includes/shortcodes/word-grid-shortcode.php:5617",
+                "includes/shortcodes/word-grid-shortcode.php:6663"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:5603"
+                "includes/shortcodes/word-grid-shortcode.php:5617"
             ]
         },
         {
@@ -10928,10 +10930,10 @@
             "msgid": "Wordset order",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/word-grid-shortcode.php:5627"
+                "includes/shortcodes/word-grid-shortcode.php:5641"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:5627"
+                "includes/shortcodes/word-grid-shortcode.php:5641"
             ]
         },
         {
@@ -10940,10 +10942,10 @@
             "msgid": "No categories match.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/word-grid-shortcode.php:5629"
+                "includes/shortcodes/word-grid-shortcode.php:5643"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:5629"
+                "includes/shortcodes/word-grid-shortcode.php:5643"
             ]
         },
         {
@@ -10952,10 +10954,10 @@
             "msgid": "No words found in this category.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/word-grid-shortcode.php:6787"
+                "includes/shortcodes/word-grid-shortcode.php:6801"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:6787"
+                "includes/shortcodes/word-grid-shortcode.php:6801"
             ]
         },
         {
@@ -10973,11 +10975,11 @@
                 "includes/post-types/words-post-type.php:2063",
                 "includes/post-types/words-post-type.php:2066",
                 "includes/shortcodes/editor-hub-shortcode.php:653",
-                "includes/shortcodes/word-grid-shortcode.php:7601",
+                "includes/shortcodes/word-grid-shortcode.php:7615",
                 "templates/vocab-lesson-template.php:1292"
             ],
             "public_references": [
-                "includes/shortcodes/word-grid-shortcode.php:7601"
+                "includes/shortcodes/word-grid-shortcode.php:7615"
             ]
         },
         {
@@ -11089,12 +11091,12 @@
                 "includes/pages/vocab-lesson-pages.php:5178",
                 "includes/pages/vocab-lesson-pages.php:5390",
                 "includes/pages/vocab-lesson-pages.php:6419",
-                "includes/pages/vocab-lesson-pages.php:8391",
-                "includes/pages/vocab-lesson-pages.php:8733",
-                "includes/pages/vocab-lesson-pages.php:8738",
-                "includes/pages/vocab-lesson-pages.php:8747",
+                "includes/pages/vocab-lesson-pages.php:8394",
+                "includes/pages/vocab-lesson-pages.php:8736",
+                "includes/pages/vocab-lesson-pages.php:8741",
                 "includes/pages/vocab-lesson-pages.php:8750",
                 "includes/pages/vocab-lesson-pages.php:8753",
+                "includes/pages/vocab-lesson-pages.php:8756",
                 "includes/taxonomies/word-category-taxonomy.php:4101",
                 "templates/content-lesson-template.php:32",
                 "templates/content-lesson-template.php:40",
@@ -11361,11 +11363,12 @@
                 "includes/pages/vocab-lesson-pages.php:8135",
                 "includes/pages/vocab-lesson-pages.php:8188",
                 "includes/pages/vocab-lesson-pages.php:8221",
-                "includes/pages/vocab-lesson-pages.php:8490",
-                "includes/pages/vocab-lesson-pages.php:8504",
-                "includes/pages/vocab-lesson-pages.php:8688",
-                "includes/pages/vocab-lesson-pages.php:8782",
-                "includes/pages/vocab-lesson-pages.php:8928",
+                "includes/pages/vocab-lesson-pages.php:8391",
+                "includes/pages/vocab-lesson-pages.php:8493",
+                "includes/pages/vocab-lesson-pages.php:8507",
+                "includes/pages/vocab-lesson-pages.php:8691",
+                "includes/pages/vocab-lesson-pages.php:8785",
+                "includes/pages/vocab-lesson-pages.php:8931",
                 "templates/vocab-lesson-template.php:428"
             ],
             "public_references": [
@@ -11378,7 +11381,7 @@
             "msgid": "Star all",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/word-grid-shortcode.php:3818",
+                "includes/shortcodes/word-grid-shortcode.php:3824",
                 "templates/vocab-lesson-template.php:593"
             ],
             "public_references": [

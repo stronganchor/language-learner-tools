@@ -207,9 +207,69 @@ arms both started at zero loaded / 209 placeholders after independent guarded
 211-key resets. Both missed 120 seconds: normal reached 171/209 with 2,280,301
 media bytes and a 3,845 ms summary-request median; blocked reached 99/209 with
 zero media bytes and a 5,879 ms median. Concurrency stayed at one. This pair
-does not establish a causal media speedup or regression: fresh-process AJAX
-phase profiling and repeated matched runs are still needed. See
-`MAINTENANCE_BACKLOG.md` issue `AUDIT-2026-09-18-08` for the next measurement.
+does not establish a causal media speedup or regression. The October 23 HTTP
+diagnostic below adds phase evidence; repeated matched runs and broader scopes
+remain under `MAINTENANCE_BACKLOG.md` issue `AUDIT-2026-09-18-08`.
+
+#### Recorder HTTP phase diagnostic
+
+Recorder-only and media-blocked diagnostics also install a test-only browser
+probe from `tests/e2e/helpers/recorder-http-phases.js`. It forwards `JSON.parse`
+arguments, revivers, results and exceptions unchanged, records only the shape
+of successful recorder-summary responses, and observes when their expected
+cards have reached the DOM. It does not change the production recorder code.
+The regular benchmark does not install the probe. The isolated
+`recorder-http-phases.spec.js` verifies parser compatibility, applied/pending
+card behavior, and exclusion of failed or unfinished network samples.
+
+The diagnostic records these separate observations:
+
+- Request-start to response-start wait, and response-start to response-end
+  body download, using Playwright network timings. Waiting includes throttling,
+  transport and server queue/request work; it is not a PHP-only timer.
+- Native JSON decode duration, and the interval from decode completion until
+  a mutation observer sees the expected cards. The latter includes response
+  callbacks and microtask scheduling, rather than claiming isolated render time.
+- The next animation-frame opportunity after DOM application. This is a
+  pre-paint callback and does not prove that painting has completed.
+- Gaps from one response end to the next request start. These include the
+  scrolling benchmark driver and must not be attributed solely to runtime
+  scheduling. Network/client correlation remains null when the clocks or
+  response state do not establish a valid match.
+
+For a cold/warm pair, run the guarded `reset` command above once, then run this
+command twice in separate processes without another reset. Preserve the first
+report before the second overwrites the diagnostic report path:
+
+```bash
+LL_PERF_PROFILE=genc LL_PERF_SKIP_SEED=1 LL_E2E_PERF_RUNS=1 LL_E2E_PERF_RECORDER_ONLY=1 LL_E2E_PERF_WRITE_HISTORY=0 LL_E2E_PERF_COMPARE_HISTORY=0 tests/bin/run-performance-benchmark.sh
+```
+
+On October 23, a working tree based on `ea473a8d` completed this pair with the
+unchanged 120-second budget and the standard 150-ms/1600-kbps profile:
+
+| Initial recorder cache | Initial loaded / placeholders | Final loaded | AJAX requests / max concurrency | Navigation to completion |
+| --- | --- | --- | --- | --- |
+| Cold, after exact 211-key reset | 0 / 209 | 209 | 36 / 1 | 53.284 s |
+| Warm, fresh browser process | 209 / 0 | 209 | 0 / 0 | 6.070 s |
+
+The cold arm captured 36 decode/DOM samples. Its rounded network summaries
+reported 952-ms median request wait (42.167 seconds summed), 1-ms median body
+download (58 ms summed), and 162-ms median inter-request gap (5.893 seconds
+summed). Native decode had a 0-ms median and 0.4-ms maximum; decode-to-DOM had a
+2.1-ms median and 4.7-ms maximum. Thirty-five samples correlated to response end;
+the first unmatched sample stays null. The warm arm needed no summary AJAX,
+so it supplies no warm per-batch network/decode sample.
+
+The canonical `2026-09-25-genc.2` fixture was reseeded through the owned-fixture
+guard because the prior stored profile did not match. It retained 209 categories,
+2,717 words and 8,151 audio rows, but used generated 64-by-64 PNG and silent WAV
+fallback media because no external source pool was configured. These timings
+therefore describe this Local fixture and one cold/warm pair, not production
+media performance, an improvement over September's different media, or proof of
+all access scopes. Reports, logs and the exact reset result are under ignored
+`test-results/recorder-http-phases-20261023/`; no history was written. Separate
+HTTP-server/PHP/database attribution and repeated varied-scope runs remain open.
 
 #### Fresh-process recorder request profile
 

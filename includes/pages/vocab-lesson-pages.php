@@ -8387,6 +8387,9 @@ function ll_tools_vocab_lesson_grid_advance_order_state(
             $wordset,
             $category
         );
+        if (isset($context['access_complete']) && !$context['access_complete']) {
+            return new WP_Error('visibility_unavailable', __('Unable to load this lesson right now.', 'll-tools-text-domain'), ['retry_after' => 5]);
+        }
         if (!empty($context['access_denied'])) {
             return new WP_Error('access_denied', __('Lesson not found.', 'll-tools-text-domain'));
         }

@@ -126,12 +126,17 @@ echo json_encode($writes);
   } finally { guard.cleanup(); }
 });
 
-test('teacher teardown survives a body timeout and partial setup failure in an independent context', async ({}, testInfo) => {
+for (const reporterEnvironment of ['none', 'file', 'dir', 'name', 'all']) {
+test(`teacher teardown survives a body timeout and partial setup failure in an independent context (${reporterEnvironment} reporter environment)`, async ({}, testInfo) => {
   const directory = testInfo.outputPath('isolated-run');
   fs.mkdirSync(directory, { recursive: true });
   const eventsPath = path.join(directory, 'cleanup-events.jsonl');
+  const reportPath = path.join(directory, 'child-report.json');
+  const parentReportPath = path.join(directory, 'report.json');
+  const parentReport = 'Parent report must remain untouched.\n';
+  fs.writeFileSync(parentReportPath, parentReport);
   const helperPath = path.resolve(__dirname, '../helpers/teacher-fixture-cleanup');
-  fs.writeFileSync(path.join(directory, 'playwright.config.js'), `module.exports = { testDir: '.', timeout: 3000, workers: 1, retries: 0, reporter: 'json', outputDir: ${JSON.stringify(path.join(directory, 'output'))} };`);
+  fs.writeFileSync(path.join(directory, 'playwright.config.js'), `module.exports = { testDir: '.', timeout: 3000, workers: 1, retries: 0, reporter: [['json', { outputFile: ${JSON.stringify(reportPath)} }]], outputDir: ${JSON.stringify(path.join(directory, 'output'))} };`);
   fs.writeFileSync(path.join(directory, 'lifecycle.spec.js'), `
 const { test: base } = require(${JSON.stringify(require.resolve('@playwright/test'))});
 const fs = require('node:fs');
@@ -158,13 +163,27 @@ test('partial setup error stays visible', async ({ page, owned }) => {
   throw new Error('intentional-partial-setup-error');
 });
 `);
+  const childEnvironment = { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' };
+  // Reproduce each inherited parent output setting, including their combination.
+  const parentOutputs = { FILE: parentReportPath, DIR: directory, NAME: 'report.json' };
+  for (const [suffix, value] of Object.entries(parentOutputs)) {
+    if (reporterEnvironment === 'all' || reporterEnvironment === suffix.toLowerCase()) {
+      childEnvironment[`PLAYWRIGHT_JSON_OUTPUT_${suffix}`] = value;
+    }
+  }
+  // The child owns its report; inherited output paths can overwrite the parent
+  // report and redirect JSON away from stdout even when its reporter is json.
+  for (const suffix of Object.keys(parentOutputs)) {
+    delete childEnvironment[`PLAYWRIGHT_JSON_OUTPUT_${suffix}`];
+  }
   const result = spawnSync(process.execPath, [require.resolve('@playwright/test/cli'), 'test', '--config', path.join(directory, 'playwright.config.js')], {
-    cwd: path.resolve(__dirname, '..'), encoding: 'utf8', timeout: 25000,
-    env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }
+    cwd: directory, encoding: 'utf8', timeout: 25000,
+    env: childEnvironment
   });
   expect(result.error, result.error?.message).toBeUndefined();
   expect(result.status, result.stdout + result.stderr).toBe(1);
-  const report = JSON.parse(result.stdout);
+  expect(fs.readFileSync(parentReportPath, 'utf8')).toBe(parentReport);
+  const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   expect(report.errors, result.stdout + result.stderr).toEqual([]);
   const results = report.suites[0].specs.map((spec) => spec.tests[0].results[0]);
   expect(results.map((entry) => entry.status)).toEqual(['timedOut', 'failed']);
@@ -176,3 +195,4 @@ test('partial setup error stays visible', async ({ page, owned }) => {
   ]);
   expect(events.filter((event) => event.event === 'closed').map((event) => event.id)).toEqual([17, 18]);
 });
+}

@@ -208,6 +208,7 @@ async function mountRecorder(page, options = {}) {
 
     window.__llTestState = {
       prepareRequests: 0,
+      preparedWordCount: 0,
       updateTextRequests: 0,
       transcribeRequests: 0,
       uploadRequests: 0,
@@ -261,6 +262,24 @@ async function mountRecorder(page, options = {}) {
 
       if (action === 'll_prepare_new_word_recording') {
         window.__llTestState.prepareRequests += 1;
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareError) {
+          return Promise.resolve(makeJsonResponse({ success: false, data: mountOptions.firstPrepareError, safe_to_retry: true }));
+        }
+        window.__llTestState.preparedWordCount += 1;
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'transport') {
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'json') {
+          const response = makeJsonResponse({});
+          response.json = async () => { throw new SyntaxError('Unexpected token in JSON'); };
+          return Promise.resolve(response);
+        }
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'malformed') {
+          return Promise.resolve(makeJsonResponse({ success: true, data: { word: {}, recording_types: [] } }));
+        }
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'boolean_id') {
+          return Promise.resolve(makeJsonResponse({ success: true, data: { word: { word_id: true }, recording_types: [] } }));
+        }
         const targetText = String(body.get('word_text_target') || '').trim();
         const translationText = String(body.get('word_text_translation') || '').trim();
         const categoryName = String(body.get('new_category_name') || 'Uncategorized').trim() || 'Uncategorized';
@@ -428,6 +447,13 @@ async function mountRecorder(page, options = {}) {
         }
 
         window.__llTestState.uploadRequests += 1;
+        if (window.__llTestState.uploadRequests === 1 && mountOptions.firstUploadError) {
+          this.status = 400;
+          this.statusText = 'Bad Request';
+          this.responseText = JSON.stringify({ success: false, data: mountOptions.firstUploadError });
+          this.dispatch('load');
+          return;
+        }
         const recordingType = String(formData.get('recording_type') || 'isolation');
         const uploadPayload = {};
         if (formData && typeof formData.entries === 'function') {
@@ -594,8 +620,8 @@ async function mountRecorder(page, options = {}) {
         default: ''
       },
       allow_new_words: true,
-      assembly_enabled: true,
-      deepl_enabled: false,
+      assembly_enabled: mountOptions.assemblyEnabled !== false,
+      deepl_enabled: mountOptions.deeplEnabled === true,
       user_display_name: 'Recorder Tester',
       require_all_types: true,
       initial_category: 'uncategorized',
@@ -609,7 +635,7 @@ async function mountRecorder(page, options = {}) {
       current_user_id: 10,
       hidden_words: [],
       hidden_count: 0,
-      i18n: {
+      i18n: Object.assign({
         category: 'Category:',
         uncategorized: 'Uncategorized',
         transcribing: 'Transcribing...',
@@ -618,8 +644,11 @@ async function mountRecorder(page, options = {}) {
         recording_prompt_label: 'Say:',
         success: 'Success! Recording will be processed later.',
         new_word_prepare_failed: 'Failed to prepare new word',
-        new_word_update_text_failed: 'Failed to update word text'
-      }
+        new_word_update_text_failed: 'Failed to update word text',
+        new_word_prepare_unknown: 'New word creation could not be confirmed. Check for an existing draft before recording this word again.',
+        new_word_saving: 'Saving...',
+        new_word_saved: 'Saved'
+      }, mountOptions.i18n || {})
     };
   }, options);
 
@@ -639,6 +668,238 @@ async function recordAndSubmitCurrentType(page) {
   await expect(page.locator('#ll-submit-btn')).toBeVisible();
 
   await page.locator('#ll-submit-btn').click();
+}
+
+async function recordNewWord(page) {
+  await page.locator('#ll-new-word-toggle').click();
+  await page.locator('#ll-new-word-text-target').fill('Initial word');
+  await page.locator('#ll-new-word-text-translation').fill('Initial translation');
+  const record = page.locator('#ll-new-word-record-btn');
+  await record.click();
+  await expect(record).toHaveClass(/recording/);
+  await record.click();
+  await expect(page.locator('#ll-new-word-start')).toBeVisible();
+  await expect(page.locator('#ll-new-word-start')).toBeEnabled();
+}
+
+async function prepareRetainedNewWord(page, options = {}) {
+  await mountRecorder(page, Object.assign({ assemblyEnabled: false, stopDelayMs: 100, firstUploadError: 'Upload rejected' }, options));
+  await recordNewWord(page);
+  await page.locator('#ll-new-word-start').click();
+  await expect(page.locator('#ll-new-word-status')).toContainText('Upload rejected');
+  await expect(page.locator('#ll-new-word-start')).toBeEnabled();
+}
+
+async function deferPreparedTextWrites(page) {
+  await page.evaluate(() => {
+    const originalFetch = window.fetch;
+    window.__llPendingTextWrites = [];
+    window.fetch = (url, options = {}) => {
+      if (options.body?.get('action') !== 'll_update_new_word_text') return originalFetch(url, options);
+      const target = String(options.body.get('word_text_target') || '');
+      const translation = String(options.body.get('word_text_translation') || '');
+      return new Promise((resolve, reject) => {
+        window.__llPendingTextWrites.push({
+          target,
+          translation,
+          reject,
+          resolve(overrides = {}) {
+            resolve({ ok: true, json: async () => ({ success: true, data: Object.assign({
+              word_id: 501,
+              post_title: target,
+              word_text_target: target,
+              word_translation: translation,
+              store_in_title: true
+            }, overrides) }) });
+          }
+        });
+      });
+    };
+  });
+}
+
+test('prepared-word autosaves coalesce newer edits and Save waits for the latest acknowledgement', async ({ page }) => {
+  await prepareRetainedNewWord(page);
+  await deferPreparedTextWrites(page);
+  const target = page.locator('#ll-new-word-text-target');
+  await target.fill('Older');
+  await target.blur();
+  await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+  await target.fill('Intermediate');
+  await target.blur();
+  await target.fill('Newest');
+  await target.blur();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+  await expect(page.locator('#ll-new-word-status')).toHaveText('Saving...');
+
+  await page.locator('#ll-new-word-start').click();
+  expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+  await page.evaluate(() => window.__llPendingTextWrites[0].resolve());
+  await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(2);
+  await expect(target).toHaveValue('Newest');
+  expect(await page.evaluate(() => window.ll_recorder_data.images[0].word_title)).toBe('Initial word');
+  expect(await page.evaluate(() => window.__llPendingTextWrites[1].target)).toBe('Newest');
+  expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+  await page.evaluate(() => window.__llPendingTextWrites[1].resolve());
+  await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(2);
+  expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
+  expect(await page.evaluate(() => window.ll_recorder_data.images[0].word_title)).toBe('Newest');
+});
+
+test('prepared-word translation clearing reconciles canonical acknowledgements without a save loop', async ({ page }) => {
+  await prepareRetainedNewWord(page);
+  await deferPreparedTextWrites(page);
+  const translation = page.locator('#ll-new-word-text-translation');
+  await translation.fill('');
+  await translation.blur();
+  await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+  await page.evaluate(() => window.__llPendingTextWrites[0].resolve({ word_text_target: 'Normalized target', post_title: 'Normalized target' }));
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Normalized target');
+  await expect(translation).toHaveValue('');
+  await expect(page.locator('#ll-new-word-status')).toHaveText('Saved');
+  expect(await page.evaluate(() => window.ll_recorder_data.images[0].word_translation)).toBe('');
+  await translation.focus();
+  await translation.blur();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+});
+
+test('an upload locks prepared text fields until its response settles', async ({ page }) => {
+  await prepareRetainedNewWord(page);
+  await expect(page.locator('#ll-new-word-text-target')).toBeEnabled();
+  await expect(page.locator('#ll-new-word-text-translation')).toBeEnabled();
+  await page.evaluate(() => {
+    const originalSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (formData) {
+      window.__llReleaseHeldUpload = () => originalSend.call(this, formData);
+    };
+  });
+  await page.locator('#ll-new-word-start').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__llReleaseHeldUpload)).toBe('function');
+  await expect(page.locator('#ll-new-word-text-target')).toBeDisabled();
+  await expect(page.locator('#ll-new-word-text-translation')).toBeDisabled();
+  await page.evaluate(() => window.__llReleaseHeldUpload());
+  await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(2);
+  await expect(page.locator('#ll-new-word-text-target')).toBeEnabled();
+  await expect(page.locator('#ll-new-word-text-translation')).toBeEnabled();
+});
+
+test('a final successful upload keeps edits and capture locked until the next form opens', async ({ page }) => {
+  await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, uploadRemainingTypes: [] });
+  await recordNewWord(page);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.locator('#ll-new-word-start').click();
+  await page.clock.runFor(20);
+  await expect(page.locator('#ll-new-word-status')).toContainText('Success!');
+  await expect(page.locator('#ll-new-word-text-target')).toBeDisabled();
+  await expect(page.locator('#ll-new-word-text-translation')).toBeDisabled();
+  await expect(page.locator('#ll-new-word-record-btn')).toBeDisabled();
+  await expect(page.locator('#ll-new-word-back')).toBeDisabled();
+  await page.clock.runFor(800);
+  await expect(page.locator('#ll-new-word-text-target')).toBeEnabled();
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('');
+  await expect(page.locator('#ll-new-word-record-btn')).toBeEnabled();
+  expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
+});
+
+test('an old prepared-word acknowledgement cannot mutate a newly opened draft', async ({ page }) => {
+  await prepareRetainedNewWord(page);
+  await deferPreparedTextWrites(page);
+  await page.locator('#ll-new-word-text-target').fill('Retired word');
+  await page.locator('#ll-new-word-text-target').blur();
+  await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+  await page.locator('#ll-new-word-redo-btn').click();
+  await page.locator('#ll-new-word-back').click();
+  await page.locator('#ll-new-word-toggle').click();
+  await page.locator('#ll-new-word-text-target').fill('New draft');
+  await page.evaluate(() => window.__llPendingTextWrites[0].resolve());
+  await page.waitForTimeout(300);
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('New draft');
+  await expect(page.locator('#ll-new-word-status')).toBeHidden();
+  expect(await page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+});
+
+test('prepared-word native save failures retain the latest draft and require an explicit retry', async ({ page }) => {
+  await prepareRetainedNewWord(page, { i18n: { new_word_update_text_failed: 'Kelime metni güncellenemedi' } });
+  await deferPreparedTextWrites(page);
+  await page.locator('#ll-new-word-text-target').fill('Retained edit');
+  await page.locator('#ll-new-word-text-target').blur();
+  await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+  await page.evaluate(() => window.__llPendingTextWrites[0].reject(new TypeError('Failed to fetch')));
+  await expect(page.locator('#ll-new-word-status')).toHaveText('Kelime metni güncellenemedi');
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Retained edit');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+  await page.locator('#ll-new-word-start').click();
+  await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(2);
+  await page.evaluate(() => window.__llPendingTextWrites[1].resolve());
+  await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(2);
+});
+
+test('a precreation rejection can retry the retained recording without creating duplicate drafts', async ({ page }) => {
+  await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, firstPrepareError: 'Choose another category' });
+  await recordNewWord(page);
+  const audio = page.locator('#ll-new-word-playback-audio');
+  const recordingUrl = await audio.getAttribute('src');
+  await page.locator('#ll-new-word-start').click();
+  await expect(page.locator('#ll-new-word-status')).toHaveText('Choose another category');
+  await expect(page.locator('#ll-new-word-start')).toBeEnabled();
+  await expect(audio).toHaveAttribute('src', recordingUrl);
+  await page.locator('#ll-new-word-start').click();
+  await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+  expect(await page.evaluate(() => ({ requests: window.__llTestState.prepareRequests, created: window.__llTestState.preparedWordCount }))).toEqual({ requests: 2, created: 1 });
+});
+
+for (const failure of ['transport', 'json', 'malformed', 'boolean_id']) {
+  test(`ambiguous ${failure} preparation failure retains audio and refuses another creation request`, async ({ page }) => {
+    await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, firstPrepareFailure: failure,
+      i18n: { new_word_prepare_unknown: 'Taslak oluşturma doğrulanamadı' } });
+    await recordNewWord(page);
+    const recordingUrl = await page.locator('#ll-new-word-playback-audio').getAttribute('src');
+    await page.locator('#ll-new-word-start').click();
+    await expect(page.locator('#ll-new-word-status')).toHaveText('Taslak oluşturma doğrulanamadı');
+    await expect(page.locator('#ll-new-word-start')).toBeDisabled();
+    await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
+    await page.evaluate(() => document.getElementById('ll-new-word-start').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
+    expect(await page.evaluate(() => window.__llTestState.preparedWordCount)).toBe(1);
+    expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(0);
+  });
+
+  if (!['transport', 'json'].includes(failure)) continue;
+  for (const provider of ['translation', 'transcription']) {
+    test(`new-word ${provider} ${failure} errors use localized feedback and retain entered text`, async ({ page }) => {
+      const message = provider === 'translation' ? 'Çeviri yapılamadı' : 'Transkripsiyon yapılamadı';
+      await mountRecorder(page, {
+        assemblyEnabled: provider === 'transcription',
+        deeplEnabled: provider === 'translation',
+        stopDelayMs: 100,
+        i18n: { [`${provider}_request_failed`]: message }
+      });
+      await page.evaluate(({ provider, failure }) => {
+        const originalFetch = window.fetch;
+        const action = provider === 'translation' ? 'll_translate_recording_text' : 'll_transcribe_recording';
+        window.fetch = (url, options = {}) => {
+          if (options.body?.get('action') !== action) return originalFetch(url, options);
+          if (failure === 'transport') return Promise.reject(new TypeError('Failed to fetch'));
+          return Promise.resolve({ ok: true, json: async () => { throw new SyntaxError('Unexpected token in JSON'); } });
+        };
+      }, { provider, failure });
+      if (provider === 'transcription') {
+        await recordNewWord(page);
+      } else {
+        await page.locator('#ll-new-word-toggle').click();
+        await page.locator('#ll-new-word-text-target').fill('Initial word');
+        await page.locator('#ll-new-word-text-target').blur();
+      }
+      await expect(page.locator('#ll-new-word-status')).toHaveText(message);
+      await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Initial word');
+      await expect(page.locator('#ll-new-word-text-target')).toBeEnabled();
+    });
+  }
 }
 
 test('new-word category type preflight includes the selected wordset scope', async ({ page }) => {

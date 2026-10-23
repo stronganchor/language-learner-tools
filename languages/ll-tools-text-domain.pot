@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-19T14:19:51+00:00\n"
+"POT-Creation-Date: 2026-10-23T07:45:38+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -255,9 +255,9 @@ msgstr ""
 #: includes/admin/admin-dashboard-menu.php:788
 #: includes/admin/admin-dashboard-menu.php:789
 #: includes/admin/uploads/upload-scope.php:83
-#: includes/taxonomies/wordset-taxonomy.php:1454
-#: includes/taxonomies/wordset-taxonomy.php:1471
-#: includes/taxonomies/wordset-taxonomy.php:1478
+#: includes/taxonomies/wordset-taxonomy.php:1475
+#: includes/taxonomies/wordset-taxonomy.php:1492
+#: includes/taxonomies/wordset-taxonomy.php:1499
 msgid "Word Sets"
 msgstr ""
 
@@ -612,9 +612,9 @@ msgid "AssemblyAI transcript status check failed."
 msgstr ""
 
 #: includes/admin/api/assemblyai-api.php:296
-#: includes/shortcodes/audio-recording-shortcode.php:5850
-#: includes/shortcodes/audio-recording-shortcode.php:5909
-#: includes/shortcodes/word-grid-shortcode.php:11222
+#: includes/shortcodes/audio-recording-shortcode.php:5882
+#: includes/shortcodes/audio-recording-shortcode.php:5941
+#: includes/shortcodes/word-grid-shortcode.php:11236
 msgid "AssemblyAI transcription failed."
 msgstr ""
 
@@ -761,7 +761,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:28313
 #: includes/pages/wordset-pages.php:29307
 #: includes/shortcodes/audio-recording-shortcode.php:1644
-#: includes/shortcodes/audio-recording-shortcode.php:1863
+#: includes/shortcodes/audio-recording-shortcode.php:1866
 #: includes/shortcodes/dictionary-shortcode.php:345
 #: includes/shortcodes/flashcard-widget.php:715
 #: includes/shortcodes/quiz-pages-shortcodes.php:2403
@@ -828,23 +828,23 @@ msgstr ""
 #: includes/lib/word-grid-bulk-operations.php:1125
 #: includes/pages/wordset-transcription-review.php:268
 #: includes/shortcodes/editor-hub-shortcode.php:975
-#: includes/shortcodes/word-grid-shortcode.php:7907
-#: includes/shortcodes/word-grid-shortcode.php:8055
-#: includes/shortcodes/word-grid-shortcode.php:8175
-#: includes/shortcodes/word-grid-shortcode.php:8858
-#: includes/shortcodes/word-grid-shortcode.php:8865
-#: includes/shortcodes/word-grid-shortcode.php:8935
-#: includes/shortcodes/word-grid-shortcode.php:9023
-#: includes/shortcodes/word-grid-shortcode.php:9097
-#: includes/shortcodes/word-grid-shortcode.php:9170
-#: includes/shortcodes/word-grid-shortcode.php:9173
-#: includes/shortcodes/word-grid-shortcode.php:9195
-#: includes/shortcodes/word-grid-shortcode.php:9224
-#: includes/shortcodes/word-grid-shortcode.php:9227
-#: includes/shortcodes/word-grid-shortcode.php:10043
-#: includes/shortcodes/word-grid-shortcode.php:10709
-#: includes/shortcodes/word-grid-shortcode.php:10793
-#: includes/shortcodes/word-grid-shortcode.php:11040
+#: includes/shortcodes/word-grid-shortcode.php:7921
+#: includes/shortcodes/word-grid-shortcode.php:8069
+#: includes/shortcodes/word-grid-shortcode.php:8189
+#: includes/shortcodes/word-grid-shortcode.php:8872
+#: includes/shortcodes/word-grid-shortcode.php:8879
+#: includes/shortcodes/word-grid-shortcode.php:8949
+#: includes/shortcodes/word-grid-shortcode.php:9037
+#: includes/shortcodes/word-grid-shortcode.php:9111
+#: includes/shortcodes/word-grid-shortcode.php:9184
+#: includes/shortcodes/word-grid-shortcode.php:9187
+#: includes/shortcodes/word-grid-shortcode.php:9209
+#: includes/shortcodes/word-grid-shortcode.php:9238
+#: includes/shortcodes/word-grid-shortcode.php:9241
+#: includes/shortcodes/word-grid-shortcode.php:10057
+#: includes/shortcodes/word-grid-shortcode.php:10723
+#: includes/shortcodes/word-grid-shortcode.php:10807
+#: includes/shortcodes/word-grid-shortcode.php:11054
 msgid "Forbidden"
 msgstr ""
 
@@ -893,9 +893,10 @@ msgstr ""
 #: includes/pages/content-lesson-pages.php:1295
 #: includes/pages/wordset-pages.php:27161
 #: includes/pages/wordset-pages.php:27274
+#: includes/shortcodes/audio-recording-shortcode.php:1651
 #: includes/shortcodes/content-lesson-index-shortcode.php:388
 #: includes/shortcodes/dictionary-shortcode.php:342
-#: includes/shortcodes/word-grid-shortcode.php:3822
+#: includes/shortcodes/word-grid-shortcode.php:3828
 #: templates/vocab-lesson-template.php:443
 msgid "Saving..."
 msgstr ""
@@ -942,7 +943,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:524
 #: includes/pages/wordset-editor.php:4930
 #: includes/pages/wordset-pages.php:23433
-#: includes/shortcodes/word-grid-shortcode.php:5616
+#: includes/shortcodes/word-grid-shortcode.php:5630
 msgid "Edit word"
 msgstr ""
 
@@ -960,7 +961,7 @@ msgstr ""
 #: includes/admin/split-word-admin.php:178
 #: includes/lib/word-copy.php:463
 #: includes/shortcodes/language-switcher-shortcode.php:1066
-#: includes/shortcodes/word-grid-shortcode.php:5675
+#: includes/shortcodes/word-grid-shortcode.php:5689
 #: templates/offline-app-shell-template.php:691
 #: templates/vocab-lesson-template.php:668
 msgid "Cancel"
@@ -992,7 +993,7 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1052
 #: includes/shortcodes/ranked-word-list-shortcode.php:635
 #: includes/shortcodes/ranked-word-list-shortcode.php:652
-#: includes/shortcodes/word-grid-shortcode.php:5619
+#: includes/shortcodes/word-grid-shortcode.php:5633
 msgid "Word"
 msgstr ""
 
@@ -1020,7 +1021,7 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1080
 #: includes/shortcodes/ranked-word-list-shortcode.php:636
 #: includes/shortcodes/ranked-word-list-shortcode.php:654
-#: includes/shortcodes/word-grid-shortcode.php:5620
+#: includes/shortcodes/word-grid-shortcode.php:5634
 msgid "Translation"
 msgstr ""
 
@@ -1150,7 +1151,7 @@ msgstr ""
 
 #: includes/admin/audio-processor-admin.php:194
 #: includes/admin/uploads/audio-upload-form.php:414
-#: includes/shortcodes/audio-recording-shortcode.php:2058
+#: includes/shortcodes/audio-recording-shortcode.php:2061
 #: includes/taxonomies/recording-type-taxonomy.php:11
 msgid "Recording Type"
 msgstr ""
@@ -1425,7 +1426,7 @@ msgid "Process Selected"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:1490
-#: includes/shortcodes/audio-recording-shortcode.php:1689
+#: includes/shortcodes/audio-recording-shortcode.php:1692
 msgid "Processing..."
 msgstr ""
 
@@ -1450,7 +1451,7 @@ msgid "Reprocess"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:1555
-#: includes/shortcodes/audio-recording-shortcode.php:2142
+#: includes/shortcodes/audio-recording-shortcode.php:2145
 msgid "Review Processed Audio"
 msgstr ""
 
@@ -1489,9 +1490,9 @@ msgstr ""
 #: includes/admin/audio-processor-admin.php:1707
 #: includes/pages/wordset-games.php:6734
 #: includes/shortcodes/audio-recording-shortcode.php:462
-#: includes/shortcodes/audio-recording-shortcode.php:5814
-#: includes/shortcodes/audio-recording-shortcode.php:9710
-#: includes/shortcodes/word-grid-shortcode.php:7920
+#: includes/shortcodes/audio-recording-shortcode.php:5846
+#: includes/shortcodes/audio-recording-shortcode.php:9742
+#: includes/shortcodes/word-grid-shortcode.php:7934
 msgid "Invalid audio upload."
 msgstr ""
 
@@ -1502,15 +1503,15 @@ msgstr ""
 
 #. translators: %s: upload subsystem error message
 #: includes/admin/audio-processor-admin.php:1755
-#: includes/shortcodes/audio-recording-shortcode.php:8894
-#: includes/shortcodes/audio-recording-shortcode.php:9920
-#: includes/shortcodes/word-grid-shortcode.php:7979
+#: includes/shortcodes/audio-recording-shortcode.php:8926
+#: includes/shortcodes/audio-recording-shortcode.php:9952
+#: includes/shortcodes/word-grid-shortcode.php:7993
 msgid "Failed to save file: %s"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:1761
-#: includes/shortcodes/audio-recording-shortcode.php:8897
-#: includes/shortcodes/audio-recording-shortcode.php:9926
+#: includes/shortcodes/audio-recording-shortcode.php:8929
+#: includes/shortcodes/audio-recording-shortcode.php:9958
 msgid "Failed to save file"
 msgstr ""
 
@@ -1523,8 +1524,8 @@ msgid "Invalid word post"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:1844
-#: includes/shortcodes/word-grid-shortcode.php:4066
-#: includes/shortcodes/word-grid-shortcode.php:4069
+#: includes/shortcodes/word-grid-shortcode.php:4076
+#: includes/shortcodes/word-grid-shortcode.php:4079
 msgid "Insufficient permissions to edit this word."
 msgstr ""
 
@@ -1701,11 +1702,11 @@ msgstr ""
 #: includes/privacy.php:848
 #: includes/privacy.php:937
 #: includes/privacy.php:1019
-#: includes/shortcodes/audio-recording-shortcode.php:1925
+#: includes/shortcodes/audio-recording-shortcode.php:1928
 #: includes/shortcodes/editor-hub-shortcode.php:1077
 #: includes/shortcodes/editor-hub-shortcode.php:1109
 #: includes/shortcodes/image-copyright-grid-shortcode.php:222
-#: includes/taxonomies/wordset-taxonomy.php:2991
+#: includes/taxonomies/wordset-taxonomy.php:3012
 #: templates/vocab-lesson-template.php:1084
 msgid "Category"
 msgstr ""
@@ -1820,7 +1821,7 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:2273
 #: includes/pages/wordset-editor.php:4720
 #: includes/shortcodes/editor-hub-shortcode.php:1083
-#: includes/shortcodes/word-grid-shortcode.php:5630
+#: includes/shortcodes/word-grid-shortcode.php:5644
 msgid "Image"
 msgstr ""
 
@@ -1834,7 +1835,7 @@ msgstr ""
 #: includes/admin/recording-types-admin.php:207
 #: includes/shortcodes/word-grid-shortcode.php:1989
 #: includes/shortcodes/word-grid-shortcode.php:1990
-#: includes/shortcodes/word-grid-shortcode.php:5674
+#: includes/shortcodes/word-grid-shortcode.php:5688
 msgid "Save"
 msgstr ""
 
@@ -2709,7 +2710,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:25713
 #: includes/post-types/dictionary-entry-post-type.php:1961
 #: includes/post-types/words-post-type.php:2007
-#: includes/taxonomies/wordset-taxonomy.php:1455
+#: includes/taxonomies/wordset-taxonomy.php:1476
 #: includes/user-roles/audio-recorder-role.php:134
 #: includes/user-roles/audio-recorder-role.php:268
 msgid "Word Set"
@@ -3019,7 +3020,7 @@ msgstr ""
 #: includes/pages/vocab-lesson-pages.php:6871
 #: includes/pages/wordset-editor.php:423
 #: includes/pages/wordset-pages.php:10084
-#: includes/shortcodes/audio-recording-shortcode.php:5120
+#: includes/shortcodes/audio-recording-shortcode.php:5137
 #: includes/taxonomies/word-category-taxonomy.php:782
 #: includes/taxonomies/word-category-taxonomy.php:796
 #: includes/taxonomies/word-category-taxonomy.php:815
@@ -3205,7 +3206,7 @@ msgstr ""
 #: includes/admin/duplicate-category-words-admin.php:1036
 #: includes/api/word-metadata-plan-rest.php:619
 #: includes/cli/cli-support.php:958
-#: includes/shortcodes/word-grid-shortcode.php:10512
+#: includes/shortcodes/word-grid-shortcode.php:10526
 msgid "Plurality is not enabled for this word set."
 msgstr ""
 
@@ -3432,9 +3433,9 @@ msgstr ""
 #: includes/admin/export-import.php:592
 #: includes/shortcodes/audio-recording-shortcode.php:30
 #: includes/shortcodes/editor-hub-shortcode.php:301
-#: includes/shortcodes/word-grid-shortcode.php:5090
-#: includes/shortcodes/word-grid-shortcode.php:5575
-#: includes/shortcodes/word-grid-shortcode.php:7610
+#: includes/shortcodes/word-grid-shortcode.php:5100
+#: includes/shortcodes/word-grid-shortcode.php:5589
+#: includes/shortcodes/word-grid-shortcode.php:7624
 #: includes/taxonomies/recording-type-taxonomy.php:42
 msgid "Question"
 msgstr ""
@@ -3444,9 +3445,9 @@ msgstr ""
 #: includes/shortcodes/audio-recording-shortcode.php:29
 #: includes/shortcodes/editor-hub-shortcode.php:302
 #: includes/shortcodes/flashcard-widget.php:676
-#: includes/shortcodes/word-grid-shortcode.php:5091
-#: includes/shortcodes/word-grid-shortcode.php:5576
-#: includes/shortcodes/word-grid-shortcode.php:7611
+#: includes/shortcodes/word-grid-shortcode.php:5101
+#: includes/shortcodes/word-grid-shortcode.php:5590
+#: includes/shortcodes/word-grid-shortcode.php:7625
 #: includes/taxonomies/recording-type-taxonomy.php:41
 msgid "Isolation"
 msgstr ""
@@ -3455,17 +3456,17 @@ msgstr ""
 #: includes/shortcodes/audio-recording-shortcode.php:31
 #: includes/shortcodes/editor-hub-shortcode.php:303
 #: includes/shortcodes/flashcard-widget.php:677
-#: includes/shortcodes/word-grid-shortcode.php:5092
-#: includes/shortcodes/word-grid-shortcode.php:5577
-#: includes/shortcodes/word-grid-shortcode.php:7612
+#: includes/shortcodes/word-grid-shortcode.php:5102
+#: includes/shortcodes/word-grid-shortcode.php:5591
+#: includes/shortcodes/word-grid-shortcode.php:7626
 #: includes/taxonomies/recording-type-taxonomy.php:43
 msgid "Introduction"
 msgstr ""
 
 #: includes/admin/export-import.php:595
-#: includes/shortcodes/word-grid-shortcode.php:5093
-#: includes/shortcodes/word-grid-shortcode.php:5578
-#: includes/shortcodes/word-grid-shortcode.php:7613
+#: includes/shortcodes/word-grid-shortcode.php:5103
+#: includes/shortcodes/word-grid-shortcode.php:5592
+#: includes/shortcodes/word-grid-shortcode.php:7627
 msgid "Sentence"
 msgstr ""
 
@@ -3974,7 +3975,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:17624
 #: includes/pages/wordset-pages.php:26519
 #: includes/pages/wordset-transcription-review.php:289
-#: includes/shortcodes/word-grid-shortcode.php:3842
+#: includes/shortcodes/word-grid-shortcode.php:3848
 msgid "Recording text"
 msgstr ""
 
@@ -4309,7 +4310,7 @@ msgstr ""
 #: includes/admin/export-import.php:4355
 #: includes/admin/export-import.php:4451
 #: includes/admin/export-import.php:4739
-#: includes/taxonomies/wordset-taxonomy.php:1466
+#: includes/taxonomies/wordset-taxonomy.php:1487
 msgid "No word sets found"
 msgstr ""
 
@@ -4404,7 +4405,7 @@ msgstr ""
 #: includes/privacy.php:850
 #: includes/privacy.php:939
 #: includes/privacy.php:1021
-#: includes/shortcodes/audio-recording-shortcode.php:1727
+#: includes/shortcodes/audio-recording-shortcode.php:1730
 #: includes/shortcodes/image-copyright-grid-shortcode.php:207
 #: templates/content-lesson-template.php:131
 #: templates/content-lesson-template.php:137
@@ -4596,10 +4597,10 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:2318
 #: includes/pages/wordset-editor.php:4198
 #: includes/shortcodes/flashcard-widget.php:675
-#: includes/shortcodes/word-grid-shortcode.php:5096
-#: includes/shortcodes/word-grid-shortcode.php:5614
-#: includes/shortcodes/word-grid-shortcode.php:8026
-#: includes/shortcodes/word-grid-shortcode.php:8676
+#: includes/shortcodes/word-grid-shortcode.php:5106
+#: includes/shortcodes/word-grid-shortcode.php:5628
+#: includes/shortcodes/word-grid-shortcode.php:8040
+#: includes/shortcodes/word-grid-shortcode.php:8690
 #: templates/vocab-lesson-template.php:1779
 msgid "Play %s recording"
 msgstr ""
@@ -5273,7 +5274,7 @@ msgstr ""
 #: includes/admin/export-import.php:9015
 #: includes/pages/wordset-pages.php:1765
 #: includes/post-types/words-post-type.php:1748
-#: includes/shortcodes/word-grid-shortcode.php:7427
+#: includes/shortcodes/word-grid-shortcode.php:7441
 msgid "Word #%d"
 msgstr ""
 
@@ -5629,7 +5630,7 @@ msgstr ""
 #: includes/pages/wordset-editor.php:5029
 #: includes/shortcodes/editor-hub-shortcode.php:660
 #: includes/shortcodes/editor-hub-shortcode.php:1079
-#: includes/shortcodes/word-grid-shortcode.php:5642
+#: includes/shortcodes/word-grid-shortcode.php:5656
 #: templates/vocab-lesson-print-template.php:127
 #: templates/vocab-lesson-template.php:1401
 msgid "Text"
@@ -5799,7 +5800,7 @@ msgstr ""
 #: includes/shortcodes/flashcard-widget.php:2505
 #: includes/shortcodes/flashcard-widget.php:2564
 #: includes/shortcodes/flashcard-widget.php:2739
-#: includes/shortcodes/word-grid-shortcode.php:10210
+#: includes/shortcodes/word-grid-shortcode.php:10224
 #: includes/wordset-isolation.php:1632
 msgid "Invalid category."
 msgstr ""
@@ -6843,13 +6844,13 @@ msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:388
 #: includes/pages/content-lesson-pages.php:1314
-#: includes/shortcodes/word-grid-shortcode.php:3799
+#: includes/shortcodes/word-grid-shortcode.php:3805
 msgid "Saving review note..."
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:389
 #: includes/pages/content-lesson-pages.php:1315
-#: includes/shortcodes/word-grid-shortcode.php:3800
+#: includes/shortcodes/word-grid-shortcode.php:3806
 msgid "Review note saved."
 msgstr ""
 
@@ -6857,7 +6858,7 @@ msgstr ""
 #: includes/lib/interlinear.php:1040
 #: includes/lib/interlinear.php:1108
 #: includes/pages/content-lesson-pages.php:1316
-#: includes/shortcodes/word-grid-shortcode.php:3801
+#: includes/shortcodes/word-grid-shortcode.php:3807
 msgid "Unable to save the review note."
 msgstr ""
 
@@ -6871,8 +6872,8 @@ msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:397
 #: includes/shortcodes/editor-hub-shortcode.php:1068
-#: includes/shortcodes/word-grid-shortcode.php:3825
-#: includes/shortcodes/word-grid-shortcode.php:3872
+#: includes/shortcodes/word-grid-shortcode.php:3831
+#: includes/shortcodes/word-grid-shortcode.php:3878
 msgid "Saved."
 msgstr ""
 
@@ -7014,7 +7015,7 @@ msgstr ""
 #: includes/post-types/words-post-type.php:2063
 #: includes/post-types/words-post-type.php:2066
 #: includes/shortcodes/editor-hub-shortcode.php:653
-#: includes/shortcodes/word-grid-shortcode.php:7601
+#: includes/shortcodes/word-grid-shortcode.php:7615
 #: templates/vocab-lesson-template.php:1292
 msgid "Recording"
 msgstr ""
@@ -7048,7 +7049,7 @@ msgid "Blocked mappings"
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:437
-#: includes/pages/vocab-lesson-pages.php:9015
+#: includes/pages/vocab-lesson-pages.php:9018
 #: includes/pages/wordset-editor.php:5161
 #: templates/vocab-lesson-template.php:717
 msgid "Undo"
@@ -7196,7 +7197,7 @@ msgstr ""
 #: includes/post-types/word-image-post-type.php:1220
 #: includes/post-types/words-post-type.php:2005
 #: includes/shortcodes/flashcard-widget.php:640
-#: includes/shortcodes/word-grid-shortcode.php:5624
+#: includes/shortcodes/word-grid-shortcode.php:5638
 msgid "Categories"
 msgstr ""
 
@@ -7207,7 +7208,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:474
 #: includes/admin/site-sync-admin.php:1785
 #: includes/admin/word-option-rules-admin.php:2300
-#: includes/shortcodes/word-grid-shortcode.php:5635
+#: includes/shortcodes/word-grid-shortcode.php:5649
 msgid "No image"
 msgstr ""
 
@@ -7384,12 +7385,12 @@ msgid "Mark pronunciation reviewed"
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:520
-#: includes/shortcodes/word-grid-shortcode.php:5644
+#: includes/shortcodes/word-grid-shortcode.php:5658
 msgid "Mark text for review"
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:521
-#: includes/shortcodes/word-grid-shortcode.php:5646
+#: includes/shortcodes/word-grid-shortcode.php:5660
 msgid "Mark pronunciation for review"
 msgstr ""
 
@@ -7410,9 +7411,10 @@ msgid "Word editor opened."
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:527
-#: includes/shortcodes/word-grid-shortcode.php:3995
-#: includes/shortcodes/word-grid-shortcode.php:3996
-#: includes/shortcodes/word-grid-shortcode.php:4074
+#: includes/shortcodes/word-grid-shortcode.php:4001
+#: includes/shortcodes/word-grid-shortcode.php:4002
+#: includes/shortcodes/word-grid-shortcode.php:4068
+#: includes/shortcodes/word-grid-shortcode.php:4084
 msgid "Unable to open the word editor."
 msgstr ""
 
@@ -7837,8 +7839,8 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1039
 #: includes/shortcodes/editor-hub-shortcode.php:1040
 #: includes/shortcodes/interlinear-shortcode.php:304
-#: includes/shortcodes/word-grid-shortcode.php:5598
-#: includes/shortcodes/word-grid-shortcode.php:5609
+#: includes/shortcodes/word-grid-shortcode.php:5612
+#: includes/shortcodes/word-grid-shortcode.php:5623
 msgid "IPA"
 msgstr ""
 
@@ -7846,18 +7848,18 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:798
 #: includes/lib/sort.php:1037
 #: includes/lib/wordset-language-settings.php:1324
-#: includes/shortcodes/word-grid-shortcode.php:3671
-#: includes/shortcodes/word-grid-shortcode.php:3859
-#: includes/shortcodes/word-grid-shortcode.php:3862
+#: includes/shortcodes/word-grid-shortcode.php:3677
+#: includes/shortcodes/word-grid-shortcode.php:3865
+#: includes/shortcodes/word-grid-shortcode.php:3868
 msgid "Diacritics and signs"
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:746
 #: includes/lib/wordset-language-settings.php:1325
 #: includes/lib/wordset-language-settings.php:1404
-#: includes/shortcodes/word-grid-shortcode.php:3672
-#: includes/shortcodes/word-grid-shortcode.php:3860
-#: includes/shortcodes/word-grid-shortcode.php:3863
+#: includes/shortcodes/word-grid-shortcode.php:3678
+#: includes/shortcodes/word-grid-shortcode.php:3866
+#: includes/shortcodes/word-grid-shortcode.php:3869
 msgid "Wordset symbols"
 msgstr ""
 
@@ -7890,8 +7892,8 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:802
 #: includes/lib/wordset-language-settings.php:1333
 #: includes/lib/wordset-language-settings.php:1337
-#: includes/shortcodes/word-grid-shortcode.php:5603
-#: includes/shortcodes/word-grid-shortcode.php:6649
+#: includes/shortcodes/word-grid-shortcode.php:5617
+#: includes/shortcodes/word-grid-shortcode.php:6663
 msgid "IPA symbols"
 msgstr ""
 
@@ -8053,9 +8055,9 @@ msgid "Failed to save the converted recording text."
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:6681
-#: includes/shortcodes/word-grid-shortcode.php:7896
-#: includes/shortcodes/word-grid-shortcode.php:8921
-#: includes/shortcodes/word-grid-shortcode.php:9002
+#: includes/shortcodes/word-grid-shortcode.php:7910
+#: includes/shortcodes/word-grid-shortcode.php:8935
+#: includes/shortcodes/word-grid-shortcode.php:9016
 msgid "Invalid recording."
 msgstr ""
 
@@ -8181,8 +8183,8 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:9755
 #: includes/admin/ipa-keyboard-admin.php:9795
 #: includes/admin/ipa-keyboard-admin.php:9916
-#: includes/shortcodes/audio-recording-shortcode.php:9702
-#: includes/shortcodes/word-grid-shortcode.php:11027
+#: includes/shortcodes/audio-recording-shortcode.php:9734
+#: includes/shortcodes/word-grid-shortcode.php:11041
 msgid "Missing data"
 msgstr ""
 
@@ -8199,7 +8201,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:9924
 #: includes/admin/ipa-keyboard-admin.php:9929
 #: includes/admin/ipa-keyboard-admin.php:9934
-#: includes/shortcodes/word-grid-shortcode.php:11052
+#: includes/shortcodes/word-grid-shortcode.php:11066
 msgid "Invalid recording"
 msgstr ""
 
@@ -8343,11 +8345,11 @@ msgstr ""
 #: includes/admin/metabox-word-audio-parent.php:35
 #: includes/post-types/dictionary-entry-post-type.php:1489
 #: includes/shortcodes/editor-hub-shortcode.php:1065
-#: includes/shortcodes/word-grid-shortcode.php:6342
-#: includes/shortcodes/word-grid-shortcode.php:6362
-#: includes/shortcodes/word-grid-shortcode.php:6395
-#: includes/shortcodes/word-grid-shortcode.php:6422
-#: includes/shortcodes/word-grid-shortcode.php:6449
+#: includes/shortcodes/word-grid-shortcode.php:6356
+#: includes/shortcodes/word-grid-shortcode.php:6376
+#: includes/shortcodes/word-grid-shortcode.php:6409
+#: includes/shortcodes/word-grid-shortcode.php:6436
+#: includes/shortcodes/word-grid-shortcode.php:6463
 msgid "None"
 msgstr ""
 
@@ -10436,7 +10438,7 @@ msgstr ""
 #: includes/pages/wordset-editor.php:976
 #: includes/pages/wordset-editor.php:4641
 #: includes/pages/wordset-transcription-review.php:289
-#: includes/shortcodes/word-grid-shortcode.php:5648
+#: includes/shortcodes/word-grid-shortcode.php:5662
 msgid "Review note"
 msgstr ""
 
@@ -10445,8 +10447,8 @@ msgid "Sync IDs"
 msgstr ""
 
 #: includes/admin/site-sync-admin.php:1062
-#: includes/shortcodes/audio-recording-shortcode.php:1999
-#: includes/shortcodes/audio-recording-shortcode.php:2088
+#: includes/shortcodes/audio-recording-shortcode.php:2002
+#: includes/shortcodes/audio-recording-shortcode.php:2091
 msgid "Record"
 msgstr ""
 
@@ -11491,7 +11493,7 @@ msgstr ""
 
 #: includes/admin/uploads/audio-upload-form.php:535
 #: includes/admin/uploads/image-upload-form.php:604
-#: includes/shortcodes/audio-recording-shortcode.php:1954
+#: includes/shortcodes/audio-recording-shortcode.php:1957
 msgid "New Category Name"
 msgstr ""
 
@@ -11626,7 +11628,7 @@ msgstr ""
 
 #: includes/admin/uploads/audio-upload-form.php:577
 #: includes/admin/uploads/image-upload-form.php:646
-#: includes/shortcodes/audio-recording-shortcode.php:1958
+#: includes/shortcodes/audio-recording-shortcode.php:1961
 #: includes/taxonomies/word-category-taxonomy.php:4953
 #: includes/taxonomies/word-category-taxonomy.php:4996
 msgid "Desired Recording Types"
@@ -11668,7 +11670,7 @@ msgstr ""
 #: includes/admin/uploads/audio-upload-form.php:696
 #: includes/pages/wordset-pages.php:23850
 #: includes/post-types/content-lesson-post-type.php:949
-#: includes/shortcodes/audio-recording-shortcode.php:1694
+#: includes/shortcodes/audio-recording-shortcode.php:1697
 msgid "%1$s (%2$s)"
 msgstr ""
 
@@ -12279,7 +12281,7 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:2381
 #: includes/admin/word-option-rules-admin.php:2397
 #: includes/pages/wordset-pages.php:27560
-#: includes/shortcodes/word-grid-shortcode.php:5667
+#: includes/shortcodes/word-grid-shortcode.php:5681
 #: includes/taxonomies/word-category-taxonomy.php:3642
 msgid "Search words"
 msgstr ""
@@ -12754,8 +12756,8 @@ msgstr ""
 #: includes/api/automation-rest.php:3897
 #: includes/api/automation-rest.php:4497
 #: includes/api/word-metadata-plan-rest.php:1747
-#: includes/shortcodes/audio-recording-shortcode.php:5525
-#: includes/shortcodes/word-grid-shortcode.php:8849
+#: includes/shortcodes/audio-recording-shortcode.php:5542
+#: includes/shortcodes/word-grid-shortcode.php:8863
 msgid "Missing word ID."
 msgstr ""
 
@@ -13406,7 +13408,7 @@ msgstr ""
 
 #: includes/api/word-metadata-plan-rest.php:636
 #: includes/cli/cli-support.php:993
-#: includes/shortcodes/word-grid-shortcode.php:10552
+#: includes/shortcodes/word-grid-shortcode.php:10566
 msgid "Verb tense is not enabled for this word set."
 msgstr ""
 
@@ -13421,7 +13423,7 @@ msgstr ""
 
 #: includes/api/word-metadata-plan-rest.php:653
 #: includes/cli/cli-support.php:1028
-#: includes/shortcodes/word-grid-shortcode.php:10592
+#: includes/shortcodes/word-grid-shortcode.php:10606
 msgid "Verb mood is not enabled for this word set."
 msgstr ""
 
@@ -13586,14 +13588,14 @@ msgstr ""
 #: includes/shortcodes/audio-recording-shortcode.php:1392
 #: includes/shortcodes/audio-recording-shortcode.php:1431
 #: includes/shortcodes/audio-recording-shortcode.php:1621
-#: includes/shortcodes/audio-recording-shortcode.php:1928
-#: includes/shortcodes/audio-recording-shortcode.php:2183
-#: includes/shortcodes/audio-recording-shortcode.php:3627
-#: includes/shortcodes/audio-recording-shortcode.php:5057
-#: includes/shortcodes/audio-recording-shortcode.php:6182
-#: includes/shortcodes/audio-recording-shortcode.php:6543
-#: includes/shortcodes/audio-recording-shortcode.php:6786
-#: includes/shortcodes/audio-recording-shortcode.php:7177
+#: includes/shortcodes/audio-recording-shortcode.php:1931
+#: includes/shortcodes/audio-recording-shortcode.php:2186
+#: includes/shortcodes/audio-recording-shortcode.php:3630
+#: includes/shortcodes/audio-recording-shortcode.php:5074
+#: includes/shortcodes/audio-recording-shortcode.php:6214
+#: includes/shortcodes/audio-recording-shortcode.php:6575
+#: includes/shortcodes/audio-recording-shortcode.php:6818
+#: includes/shortcodes/audio-recording-shortcode.php:7209
 #: includes/shortcodes/editor-hub-shortcode.php:199
 #: includes/shortcodes/editor-hub-shortcode.php:742
 #: includes/shortcodes/editor-hub-shortcode.php:776
@@ -13765,7 +13767,7 @@ msgstr ""
 #: includes/shortcodes/flashcard-widget.php:733
 #: includes/shortcodes/flashcard-widget.php:821
 #: includes/shortcodes/flashcard-widget.php:822
-#: includes/shortcodes/word-grid-shortcode.php:6360
+#: includes/shortcodes/word-grid-shortcode.php:6374
 #: templates/offline-app-shell-template.php:826
 #: templates/vocab-lesson-template.php:196
 #: templates/vocab-lesson-template.php:783
@@ -13799,8 +13801,8 @@ msgstr ""
 #: includes/pages/quiz-pages.php:2156
 #: includes/pages/vocab-lesson-pages.php:4720
 #: includes/pages/wordset-pages.php:13356
-#: includes/shortcodes/audio-recording-shortcode.php:1882
-#: includes/shortcodes/audio-recording-shortcode.php:1907
+#: includes/shortcodes/audio-recording-shortcode.php:1885
+#: includes/shortcodes/audio-recording-shortcode.php:1910
 msgid "Close"
 msgstr ""
 
@@ -13811,7 +13813,7 @@ msgid "Quiz"
 msgstr ""
 
 #: includes/flashcard-shell.php:144
-#: includes/shortcodes/audio-recording-shortcode.php:1688
+#: includes/shortcodes/audio-recording-shortcode.php:1691
 msgid "Play"
 msgstr ""
 
@@ -14781,7 +14783,7 @@ msgstr ""
 #: includes/lib/interlinear.php:1829
 #: includes/pages/wordset-pages.php:4240
 #: includes/pages/wordset-pages.php:14496
-#: includes/taxonomies/wordset-taxonomy.php:3792
+#: includes/taxonomies/wordset-taxonomy.php:3813
 msgid "Translation language"
 msgstr ""
 
@@ -15015,14 +15017,14 @@ msgstr ""
 #: includes/pages/wordset-editor.php:4124
 #: includes/pages/wordset-editor.php:4713
 #: includes/shortcodes/site-tools-shortcode.php:1528
-#: includes/shortcodes/word-grid-shortcode.php:6288
+#: includes/shortcodes/word-grid-shortcode.php:6302
 msgid "Published"
 msgstr ""
 
 #: includes/lib/recording-history.php:161
 #: includes/pages/wordset-editor.php:4127
 #: includes/pages/wordset-editor.php:4714
-#: includes/shortcodes/word-grid-shortcode.php:6169
+#: includes/shortcodes/word-grid-shortcode.php:6183
 msgid "Draft"
 msgstr ""
 
@@ -15037,7 +15039,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:26580
 #: includes/taxonomies/word-category-taxonomy.php:2561
 #: includes/taxonomies/word-category-taxonomy.php:2602
-#: includes/taxonomies/wordset-taxonomy.php:3876
+#: includes/taxonomies/wordset-taxonomy.php:3897
 #: templates/vocab-lesson-template.php:1122
 msgid "Private"
 msgstr ""
@@ -15899,8 +15901,8 @@ msgid "Rollback data for this bulk operation is incomplete."
 msgstr ""
 
 #: includes/lib/word-grid-bulk-operations.php:841
-#: includes/shortcodes/word-grid-shortcode.php:10137
-#: includes/shortcodes/word-grid-shortcode.php:10353
+#: includes/shortcodes/word-grid-shortcode.php:10151
+#: includes/shortcodes/word-grid-shortcode.php:10367
 msgid "Another bulk request took over this operation. Reload before continuing."
 msgstr ""
 
@@ -15918,29 +15920,29 @@ msgid "The rollback was applied, but its progress could not be saved. Reload to 
 msgstr ""
 
 #: includes/lib/word-grid-bulk-operations.php:1111
-#: includes/shortcodes/audio-recording-shortcode.php:4686
-#: includes/shortcodes/audio-recording-shortcode.php:4864
-#: includes/shortcodes/audio-recording-shortcode.php:4922
-#: includes/shortcodes/audio-recording-shortcode.php:4955
-#: includes/shortcodes/audio-recording-shortcode.php:5026
-#: includes/shortcodes/audio-recording-shortcode.php:5516
-#: includes/shortcodes/audio-recording-shortcode.php:5798
-#: includes/shortcodes/audio-recording-shortcode.php:5872
-#: includes/shortcodes/audio-recording-shortcode.php:5931
+#: includes/shortcodes/audio-recording-shortcode.php:4689
+#: includes/shortcodes/audio-recording-shortcode.php:4867
+#: includes/shortcodes/audio-recording-shortcode.php:4925
+#: includes/shortcodes/audio-recording-shortcode.php:4958
+#: includes/shortcodes/audio-recording-shortcode.php:5043
+#: includes/shortcodes/audio-recording-shortcode.php:5533
+#: includes/shortcodes/audio-recording-shortcode.php:5830
+#: includes/shortcodes/audio-recording-shortcode.php:5904
+#: includes/shortcodes/audio-recording-shortcode.php:5963
 msgid "You must be logged in."
 msgstr ""
 
 #: includes/lib/word-grid-bulk-operations.php:1117
-#: includes/shortcodes/word-grid-shortcode.php:9255
-#: includes/shortcodes/word-grid-shortcode.php:10205
+#: includes/shortcodes/word-grid-shortcode.php:9269
+#: includes/shortcodes/word-grid-shortcode.php:10219
 msgid "Missing word set or category."
 msgstr ""
 
 #: includes/lib/word-translations.php:206
 #: includes/post-types/dictionary-entry-post-type.php:1023
-#: includes/shortcodes/audio-recording-shortcode.php:5530
-#: includes/shortcodes/audio-recording-shortcode.php:6039
-#: includes/shortcodes/audio-recording-shortcode.php:9043
+#: includes/shortcodes/audio-recording-shortcode.php:5547
+#: includes/shortcodes/audio-recording-shortcode.php:6071
+#: includes/shortcodes/audio-recording-shortcode.php:9075
 msgid "Invalid word ID."
 msgstr ""
 
@@ -16228,8 +16230,8 @@ msgid "Secondary transcription field (%s)"
 msgstr ""
 
 #: includes/lib/wordset-language-settings.php:1332
-#: includes/shortcodes/word-grid-shortcode.php:5602
-#: includes/shortcodes/word-grid-shortcode.php:6645
+#: includes/shortcodes/word-grid-shortcode.php:5616
+#: includes/shortcodes/word-grid-shortcode.php:6659
 msgid "IPA suggestions"
 msgstr ""
 
@@ -17790,7 +17792,7 @@ msgid "Creating page..."
 msgstr ""
 
 #: includes/pages/default-shortcode-page-helper.php:357
-#: includes/pages/vocab-lesson-pages.php:9270
+#: includes/pages/vocab-lesson-pages.php:9273
 #: includes/wordset-isolation.php:5500
 msgid "Unknown error."
 msgstr ""
@@ -18147,7 +18149,7 @@ msgstr ""
 #: includes/shortcodes/flashcard-widget.php:655
 #: includes/shortcodes/ranked-word-list-shortcode.php:377
 #: includes/shortcodes/ranked-word-list-shortcode.php:383
-#: includes/shortcodes/word-audio-shortcode.php:211
+#: includes/shortcodes/word-audio-shortcode.php:220
 #: includes/taxonomies/word-category-taxonomy.php:2900
 msgid "Play audio"
 msgstr ""
@@ -18258,12 +18260,12 @@ msgstr ""
 #: includes/pages/vocab-lesson-pages.php:5178
 #: includes/pages/vocab-lesson-pages.php:5390
 #: includes/pages/vocab-lesson-pages.php:6419
-#: includes/pages/vocab-lesson-pages.php:8391
-#: includes/pages/vocab-lesson-pages.php:8733
-#: includes/pages/vocab-lesson-pages.php:8738
-#: includes/pages/vocab-lesson-pages.php:8747
+#: includes/pages/vocab-lesson-pages.php:8394
+#: includes/pages/vocab-lesson-pages.php:8736
+#: includes/pages/vocab-lesson-pages.php:8741
 #: includes/pages/vocab-lesson-pages.php:8750
 #: includes/pages/vocab-lesson-pages.php:8753
+#: includes/pages/vocab-lesson-pages.php:8756
 #: includes/taxonomies/word-category-taxonomy.php:4101
 #: templates/content-lesson-template.php:32
 #: templates/content-lesson-template.php:40
@@ -18334,7 +18336,7 @@ msgid "Restore one or more words to print this lesson."
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:5377
-#: includes/pages/vocab-lesson-pages.php:8725
+#: includes/pages/vocab-lesson-pages.php:8728
 msgid "Missing lesson."
 msgstr ""
 
@@ -18348,11 +18350,11 @@ msgstr ""
 #: includes/pages/vocab-lesson-pages.php:6232
 #: includes/pages/vocab-lesson-pages.php:6282
 #: includes/pages/vocab-lesson-pages.php:6397
-#: includes/pages/vocab-lesson-pages.php:8534
-#: includes/pages/vocab-lesson-pages.php:8539
-#: includes/pages/vocab-lesson-pages.php:8545
-#: includes/pages/vocab-lesson-pages.php:8662
-#: includes/pages/vocab-lesson-pages.php:8728
+#: includes/pages/vocab-lesson-pages.php:8537
+#: includes/pages/vocab-lesson-pages.php:8542
+#: includes/pages/vocab-lesson-pages.php:8548
+#: includes/pages/vocab-lesson-pages.php:8665
+#: includes/pages/vocab-lesson-pages.php:8731
 #: includes/pages/wordset-transcription-review.php:106
 #: includes/pages/wordset-transcription-review.php:167
 #: includes/pages/wordset-transcription-review.php:237
@@ -18447,124 +18449,125 @@ msgstr ""
 #: includes/pages/vocab-lesson-pages.php:8135
 #: includes/pages/vocab-lesson-pages.php:8188
 #: includes/pages/vocab-lesson-pages.php:8221
-#: includes/pages/vocab-lesson-pages.php:8490
-#: includes/pages/vocab-lesson-pages.php:8504
-#: includes/pages/vocab-lesson-pages.php:8688
-#: includes/pages/vocab-lesson-pages.php:8782
-#: includes/pages/vocab-lesson-pages.php:8928
+#: includes/pages/vocab-lesson-pages.php:8391
+#: includes/pages/vocab-lesson-pages.php:8493
+#: includes/pages/vocab-lesson-pages.php:8507
+#: includes/pages/vocab-lesson-pages.php:8691
+#: includes/pages/vocab-lesson-pages.php:8785
+#: includes/pages/vocab-lesson-pages.php:8931
 #: templates/vocab-lesson-template.php:428
 msgid "Unable to load this lesson right now."
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:8044
-#: includes/pages/vocab-lesson-pages.php:8759
-#: includes/shortcodes/word-grid-shortcode.php:8062
-#: includes/shortcodes/word-grid-shortcode.php:8074
+#: includes/pages/vocab-lesson-pages.php:8762
+#: includes/shortcodes/word-grid-shortcode.php:8076
+#: includes/shortcodes/word-grid-shortcode.php:8088
 msgid "Lesson terms are missing."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8617
-#: includes/pages/vocab-lesson-pages.php:8858
+#: includes/pages/vocab-lesson-pages.php:8620
+#: includes/pages/vocab-lesson-pages.php:8861
 msgid "Too many lesson grid requests. Please wait a few minutes and try again."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8744
+#: includes/pages/vocab-lesson-pages.php:8747
 msgid "Lesson metadata is missing."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8878
+#: includes/pages/vocab-lesson-pages.php:8881
 #: includes/shortcodes/flashcard-widget.php:1973
 msgid "Lesson words are still being prepared. Please try again in a moment."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8968
+#: includes/pages/vocab-lesson-pages.php:8971
 msgid "%d vocab lesson page was restored."
 msgid_plural "%d vocab lesson pages were restored."
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: restored lesson page count, 2: failed lesson page count
-#: includes/pages/vocab-lesson-pages.php:8979
+#: includes/pages/vocab-lesson-pages.php:8982
 msgid "Restored %1$d vocab lesson pages. %2$d could not be restored."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8984
+#: includes/pages/vocab-lesson-pages.php:8987
 msgid "No trashed vocab lesson pages were waiting to be restored."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8986
+#: includes/pages/vocab-lesson-pages.php:8989
 msgid "Vocab lesson pages could not be restored right now."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9017
+#: includes/pages/vocab-lesson-pages.php:9020
 msgid "View Trash"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9022
+#: includes/pages/vocab-lesson-pages.php:9025
 msgid "Dismiss"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9032
+#: includes/pages/vocab-lesson-pages.php:9035
 msgid "You do not have permission to restore vocab lesson pages."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9099
+#: includes/pages/vocab-lesson-pages.php:9102
 msgid "You do not have permission to dismiss vocab lesson page notices."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9191
+#: includes/pages/vocab-lesson-pages.php:9194
 msgid "You do not have permission to update vocab lesson settings."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9195
+#: includes/pages/vocab-lesson-pages.php:9198
 msgid "Invalid vocab lesson settings request."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9240
+#: includes/pages/vocab-lesson-pages.php:9243
 msgid "Vocab lesson sync completed. %d created, %d updated, %d removed."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9252
+#: includes/pages/vocab-lesson-pages.php:9255
 msgid "checking existing pages"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9253
+#: includes/pages/vocab-lesson-pages.php:9256
 msgid "creating and refreshing lesson pages"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9259
+#: includes/pages/vocab-lesson-pages.php:9262
 msgid "Vocab lesson sync is running in bounded background batches. Phase: %1$s. %2$d items checked, %3$d created, %4$d updated, %5$d removed. Reload this screen to refresh progress."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9275
+#: includes/pages/vocab-lesson-pages.php:9278
 msgid "Vocab lesson sync failed: %s"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9288
+#: includes/pages/vocab-lesson-pages.php:9291
 msgid "Vocab Lesson Settings"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9289
+#: includes/pages/vocab-lesson-pages.php:9292
 msgid "Choose which word sets should get vocab lesson pages at /{wordset}/{category} (and a wordset landing page at /{wordset}). Saving will sync pages automatically."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9304
+#: includes/pages/vocab-lesson-pages.php:9307
 msgid "No word sets found yet."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9308
+#: includes/pages/vocab-lesson-pages.php:9311
 msgid "No word sets are enabled yet, so no vocab lesson pages will be generated."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9312
+#: includes/pages/vocab-lesson-pages.php:9315
 msgid "Save Settings & Sync"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9314
+#: includes/pages/vocab-lesson-pages.php:9317
 msgid "Retry Sync"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9315
+#: includes/pages/vocab-lesson-pages.php:9318
 msgid "Sync Now"
 msgstr ""
 
@@ -18610,7 +18613,7 @@ msgstr ""
 
 #: includes/pages/wordset-editor.php:148
 #: includes/pages/wordset-editor.php:153
-#: includes/shortcodes/audio-recording-shortcode.php:9558
+#: includes/shortcodes/audio-recording-shortcode.php:9590
 msgid "Unknown user"
 msgstr ""
 
@@ -18664,7 +18667,7 @@ msgstr ""
 
 #: includes/pages/wordset-editor.php:500
 #: includes/shortcodes/word-grid-shortcode.php:3303
-#: includes/shortcodes/word-grid-shortcode.php:8246
+#: includes/shortcodes/word-grid-shortcode.php:8260
 msgid "Select categories from this word set."
 msgstr ""
 
@@ -18687,7 +18690,7 @@ msgstr ""
 #: includes/pages/wordset-editor.php:954
 #: includes/shortcodes/editor-hub-shortcode.php:512
 #: includes/shortcodes/editor-hub-shortcode.php:1054
-#: includes/shortcodes/word-grid-shortcode.php:5623
+#: includes/shortcodes/word-grid-shortcode.php:5637
 msgid "Note"
 msgstr ""
 
@@ -18698,7 +18701,7 @@ msgstr ""
 #: includes/pages/wordset-editor.php:971
 #: includes/shortcodes/editor-hub-shortcode.php:513
 #: includes/shortcodes/editor-hub-shortcode.php:1056
-#: includes/shortcodes/word-grid-shortcode.php:6334
+#: includes/shortcodes/word-grid-shortcode.php:6348
 msgid "Dictionary entry"
 msgstr ""
 
@@ -18712,8 +18715,8 @@ msgstr ""
 #: includes/pages/wordset-editor.php:1039
 #: includes/shortcodes/editor-hub-shortcode.php:516
 #: includes/shortcodes/editor-hub-shortcode.php:1060
-#: includes/shortcodes/word-grid-shortcode.php:6393
-#: includes/taxonomies/wordset-taxonomy.php:4066
+#: includes/shortcodes/word-grid-shortcode.php:6407
+#: includes/taxonomies/wordset-taxonomy.php:4087
 #: templates/vocab-lesson-template.php:838
 #: templates/vocab-lesson-template.php:863
 msgid "Plurality"
@@ -18752,12 +18755,12 @@ msgid "Quick edited \"%s\"."
 msgstr ""
 
 #: includes/pages/wordset-editor.php:3620
-#: includes/shortcodes/word-grid-shortcode.php:8966
+#: includes/shortcodes/word-grid-shortcode.php:8980
 msgid "Moved a recording from \"%s\" to Trash."
 msgstr ""
 
 #: includes/pages/wordset-editor.php:3653
-#: includes/shortcodes/word-grid-shortcode.php:9054
+#: includes/shortcodes/word-grid-shortcode.php:9068
 msgid "Moved a recording from \"%1$s\" to \"%2$s\"."
 msgstr ""
 
@@ -18869,14 +18872,14 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/pages/wordset-editor.php:4097
-#: includes/shortcodes/word-grid-shortcode.php:3851
-#: includes/shortcodes/word-grid-shortcode.php:8977
+#: includes/shortcodes/word-grid-shortcode.php:3857
+#: includes/shortcodes/word-grid-shortcode.php:8991
 msgid "Recording moved to Trash."
 msgstr ""
 
 #: includes/pages/wordset-editor.php:4099
-#: includes/shortcodes/word-grid-shortcode.php:3854
-#: includes/shortcodes/word-grid-shortcode.php:9068
+#: includes/shortcodes/word-grid-shortcode.php:3860
+#: includes/shortcodes/word-grid-shortcode.php:9082
 msgid "Recording moved."
 msgstr ""
 
@@ -19240,12 +19243,12 @@ msgid "Select %s"
 msgstr ""
 
 #: includes/pages/wordset-editor.php:4934
-#: includes/shortcodes/word-grid-shortcode.php:6674
+#: includes/shortcodes/word-grid-shortcode.php:6688
 msgid "Copy or split word"
 msgstr ""
 
 #: includes/pages/wordset-editor.php:4935
-#: includes/shortcodes/word-grid-shortcode.php:6674
+#: includes/shortcodes/word-grid-shortcode.php:6688
 msgid "Copy / Split"
 msgstr ""
 
@@ -19253,10 +19256,10 @@ msgstr ""
 #: includes/pages/wordset-transcription-review.php:307
 #: includes/shortcodes/editor-hub-shortcode.php:1063
 #: includes/shortcodes/flashcard-widget.php:678
-#: includes/shortcodes/word-grid-shortcode.php:3841
-#: includes/shortcodes/word-grid-shortcode.php:5639
-#: includes/shortcodes/word-grid-shortcode.php:6703
-#: includes/shortcodes/word-grid-shortcode.php:6768
+#: includes/shortcodes/word-grid-shortcode.php:3847
+#: includes/shortcodes/word-grid-shortcode.php:5653
+#: includes/shortcodes/word-grid-shortcode.php:6717
+#: includes/shortcodes/word-grid-shortcode.php:6782
 msgid "Recordings"
 msgstr ""
 
@@ -19269,7 +19272,7 @@ msgid "Move this recording to Trash?"
 msgstr ""
 
 #: includes/pages/wordset-editor.php:5049
-#: includes/shortcodes/word-grid-shortcode.php:5670
+#: includes/shortcodes/word-grid-shortcode.php:5684
 msgid "Move recording to Trash"
 msgstr ""
 
@@ -19528,7 +19531,7 @@ msgid "This speaking set is not configured for server-side transcription."
 msgstr ""
 
 #: includes/pages/wordset-games.php:6726
-#: includes/shortcodes/audio-recording-shortcode.php:5806
+#: includes/shortcodes/audio-recording-shortcode.php:5838
 msgid "Missing audio file."
 msgstr ""
 
@@ -19550,7 +19553,7 @@ msgid "Invalid game."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:111
-#: includes/taxonomies/wordset-taxonomy.php:4801
+#: includes/taxonomies/wordset-taxonomy.php:4822
 msgid "Default Word Set"
 msgstr ""
 
@@ -19671,7 +19674,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:11519
 #: includes/taxonomies/wordset-taxonomy.php:612
 #: includes/taxonomies/wordset-taxonomy.php:617
-#: includes/taxonomies/wordset-taxonomy.php:2105
+#: includes/taxonomies/wordset-taxonomy.php:2126
 msgid "Unable to find that word set."
 msgstr ""
 
@@ -20414,7 +20417,7 @@ msgid "You do not have permission to view this recorder queue."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:12281
-#: includes/shortcodes/audio-recording-shortcode.php:4809
+#: includes/shortcodes/audio-recording-shortcode.php:4812
 msgid "No queue categories were requested."
 msgstr ""
 
@@ -20758,7 +20761,7 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:13341
 #: includes/pages/wordset-pages.php:29179
-#: includes/shortcodes/audio-recording-shortcode.php:2091
+#: includes/shortcodes/audio-recording-shortcode.php:2094
 #: includes/shortcodes/editor-hub-shortcode.php:1073
 #: includes/shortcodes/editor-hub-shortcode.php:1146
 #: templates/audio-image-matcher-template.php:52
@@ -20803,8 +20806,8 @@ msgid "Listening..."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13352
-#: includes/shortcodes/audio-recording-shortcode.php:1654
-#: includes/shortcodes/word-grid-shortcode.php:3909
+#: includes/shortcodes/audio-recording-shortcode.php:1657
+#: includes/shortcodes/word-grid-shortcode.php:3915
 msgid "Transcribing..."
 msgstr ""
 
@@ -21013,7 +21016,7 @@ msgstr ""
 #: includes/shortcodes/language-switcher-shortcode.php:1197
 #: includes/shortcodes/language-switcher-shortcode.php:1207
 #: includes/taxonomies/language-taxonomy.php:12
-#: includes/taxonomies/wordset-taxonomy.php:1529
+#: includes/taxonomies/wordset-taxonomy.php:1550
 msgid "Language"
 msgstr ""
 
@@ -21165,20 +21168,20 @@ msgid "Choose a tool for this word set."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14428
-#: includes/taxonomies/wordset-taxonomy.php:3749
+#: includes/taxonomies/wordset-taxonomy.php:3770
 msgid "target language"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14429
-#: includes/taxonomies/wordset-taxonomy.php:3750
+#: includes/taxonomies/wordset-taxonomy.php:3771
 msgid "translation language"
 msgstr ""
 
 #. translators: 1: source language label, 2: destination language label
 #: includes/pages/wordset-pages.php:14433
 #: includes/pages/wordset-pages.php:14435
-#: includes/taxonomies/wordset-taxonomy.php:3753
-#: includes/taxonomies/wordset-taxonomy.php:3755
+#: includes/taxonomies/wordset-taxonomy.php:3774
+#: includes/taxonomies/wordset-taxonomy.php:3776
 msgid "%1$s to %2$s"
 msgstr ""
 
@@ -21191,12 +21194,12 @@ msgid "Word set languages"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14481
-#: includes/taxonomies/wordset-taxonomy.php:3783
+#: includes/taxonomies/wordset-taxonomy.php:3804
 msgid "Target language"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14491
-#: includes/taxonomies/wordset-taxonomy.php:3786
+#: includes/taxonomies/wordset-taxonomy.php:3807
 msgid "Enter the language being learned in this word set."
 msgstr ""
 
@@ -21209,12 +21212,12 @@ msgid "Storage and recording text"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14515
-#: includes/taxonomies/wordset-taxonomy.php:3801
+#: includes/taxonomies/wordset-taxonomy.php:3822
 msgid "Word title language"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14517
-#: includes/taxonomies/wordset-taxonomy.php:3803
+#: includes/taxonomies/wordset-taxonomy.php:3824
 msgid "Target (language being learned)"
 msgstr ""
 
@@ -21227,32 +21230,32 @@ msgid "Controls whether word post titles are stored in the target language or th
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14526
-#: includes/taxonomies/wordset-taxonomy.php:3813
+#: includes/taxonomies/wordset-taxonomy.php:3834
 msgid "Recording pronunciation text"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14528
-#: includes/taxonomies/wordset-taxonomy.php:3815
+#: includes/taxonomies/wordset-taxonomy.php:3836
 msgid "Off (basic recording text only)"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14529
-#: includes/taxonomies/wordset-taxonomy.php:3816
+#: includes/taxonomies/wordset-taxonomy.php:3837
 msgid "IPA (phonetic)"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14530
-#: includes/taxonomies/wordset-taxonomy.php:3817
+#: includes/taxonomies/wordset-taxonomy.php:3838
 msgid "Transliteration (romanized text)"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14531
-#: includes/taxonomies/wordset-taxonomy.php:3818
+#: includes/taxonomies/wordset-taxonomy.php:3839
 msgid "Transcription (other notation)"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14534
-#: includes/taxonomies/wordset-taxonomy.php:3821
+#: includes/taxonomies/wordset-taxonomy.php:3842
 msgid "Keep this off for most word sets. Turn it on only when this word set needs IPA, transliteration, or another secondary transcription field."
 msgstr ""
 
@@ -21281,7 +21284,7 @@ msgid "Category labels"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14577
-#: includes/taxonomies/wordset-taxonomy.php:3853
+#: includes/taxonomies/wordset-taxonomy.php:3874
 msgid "Enable translated category names for this word set."
 msgstr ""
 
@@ -21290,12 +21293,12 @@ msgid "When enabled, learners can see category names from the translated categor
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14583
-#: includes/taxonomies/wordset-taxonomy.php:3861
+#: includes/taxonomies/wordset-taxonomy.php:3882
 msgid "Translate category names from"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14589
-#: includes/taxonomies/wordset-taxonomy.php:3867
+#: includes/taxonomies/wordset-taxonomy.php:3888
 msgid "Choose whether this word set’s category titles start in the target language or the translation language."
 msgstr ""
 
@@ -21306,7 +21309,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:14626
 #: includes/taxonomies/word-category-taxonomy.php:2558
 #: includes/taxonomies/word-category-taxonomy.php:2597
-#: includes/taxonomies/wordset-taxonomy.php:3873
+#: includes/taxonomies/wordset-taxonomy.php:3894
 #: templates/vocab-lesson-template.php:1119
 msgid "Visibility"
 msgstr ""
@@ -21319,7 +21322,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:26580
 #: includes/taxonomies/word-category-taxonomy.php:2560
 #: includes/taxonomies/word-category-taxonomy.php:2601
-#: includes/taxonomies/wordset-taxonomy.php:3875
+#: includes/taxonomies/wordset-taxonomy.php:3896
 #: templates/vocab-lesson-template.php:1121
 msgid "Public"
 msgstr ""
@@ -21382,13 +21385,13 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:14914
 #: includes/pages/wordset-pages.php:26619
-#: includes/taxonomies/wordset-taxonomy.php:2926
+#: includes/taxonomies/wordset-taxonomy.php:2947
 msgid "Manual order"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14915
 #: includes/pages/wordset-pages.php:26621
-#: includes/taxonomies/wordset-taxonomy.php:2993
+#: includes/taxonomies/wordset-taxonomy.php:3014
 #: templates/vocab-lesson-template.php:1188
 msgid "Prerequisites"
 msgstr ""
@@ -21426,7 +21429,7 @@ msgid "No image selected yet."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14998
-#: includes/shortcodes/word-grid-shortcode.php:5631
+#: includes/shortcodes/word-grid-shortcode.php:5645
 msgid "Choose image"
 msgstr ""
 
@@ -21464,17 +21467,17 @@ msgid "Games and Answer Cards"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15036
-#: includes/taxonomies/wordset-taxonomy.php:3925
+#: includes/taxonomies/wordset-taxonomy.php:3946
 msgid "Word games image size"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15038
-#: includes/taxonomies/wordset-taxonomy.php:3927
+#: includes/taxonomies/wordset-taxonomy.php:3948
 msgid "Default (4 picture cards)"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15039
-#: includes/taxonomies/wordset-taxonomy.php:3928
+#: includes/taxonomies/wordset-taxonomy.php:3949
 msgid "Large (3 picture cards)"
 msgstr ""
 
@@ -21483,12 +21486,12 @@ msgid "Controls Space Shooter and Bubble Pop. Large uses 3 picture cards at a ti
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15047
-#: includes/taxonomies/wordset-taxonomy.php:3969
+#: includes/taxonomies/wordset-taxonomy.php:3990
 msgid "Answer option text font"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15049
-#: includes/taxonomies/wordset-taxonomy.php:3939
+#: includes/taxonomies/wordset-taxonomy.php:3960
 msgid "Default (site/theme/device font)"
 msgstr ""
 
@@ -21497,7 +21500,7 @@ msgid "No site fonts were detected on this screen yet. Add a font via theme/Use 
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15063
-#: includes/taxonomies/wordset-taxonomy.php:3948
+#: includes/taxonomies/wordset-taxonomy.php:3969
 msgid "Saved font \"%s\" is not currently detected on this site, so it is not selectable until the font is loaded again."
 msgstr ""
 
@@ -21506,7 +21509,7 @@ msgid "This font is also used for this word set’s lesson and word-grid word te
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15075
-#: includes/taxonomies/wordset-taxonomy.php:3978
+#: includes/taxonomies/wordset-taxonomy.php:3999
 msgid "Answer option text weight"
 msgstr ""
 
@@ -21515,7 +21518,7 @@ msgid "Default weight for text answer options and supported lesson text."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15089
-#: includes/taxonomies/wordset-taxonomy.php:3987
+#: includes/taxonomies/wordset-taxonomy.php:4008
 msgid "Answer option text size"
 msgstr ""
 
@@ -21540,7 +21543,7 @@ msgid "Adds gender controls, badges, and bulk-edit options for this word set."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15121
-#: includes/taxonomies/wordset-taxonomy.php:4012
+#: includes/taxonomies/wordset-taxonomy.php:4033
 msgid "Gender options"
 msgstr ""
 
@@ -21557,7 +21560,7 @@ msgid "Adds singular/plural-style tags to the editor for this word set."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15134
-#: includes/taxonomies/wordset-taxonomy.php:4074
+#: includes/taxonomies/wordset-taxonomy.php:4095
 msgid "Plurality options"
 msgstr ""
 
@@ -21574,7 +21577,7 @@ msgid "Adds tense tags and bulk-edit helpers for verbs in this word set."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15147
-#: includes/taxonomies/wordset-taxonomy.php:4091
+#: includes/taxonomies/wordset-taxonomy.php:4112
 msgid "Verb tense options"
 msgstr ""
 
@@ -21591,7 +21594,7 @@ msgid "Adds mood tags and bulk-edit helpers for verbs in this word set."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15160
-#: includes/taxonomies/wordset-taxonomy.php:4108
+#: includes/taxonomies/wordset-taxonomy.php:4129
 msgid "Verb mood options"
 msgstr ""
 
@@ -21604,52 +21607,52 @@ msgid "Gender Symbols and Colors"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15173
-#: includes/taxonomies/wordset-taxonomy.php:4021
+#: includes/taxonomies/wordset-taxonomy.php:4042
 msgid "Masculine symbol"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15176
-#: includes/taxonomies/wordset-taxonomy.php:4024
+#: includes/taxonomies/wordset-taxonomy.php:4045
 msgid "Paste an SVG, emoji, or text. Leave empty to use the default masculine icon."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15181
-#: includes/taxonomies/wordset-taxonomy.php:4030
+#: includes/taxonomies/wordset-taxonomy.php:4051
 msgid "Feminine symbol"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15184
-#: includes/taxonomies/wordset-taxonomy.php:4033
+#: includes/taxonomies/wordset-taxonomy.php:4054
 msgid "Paste an SVG, emoji, or text. Leave empty to use the default feminine icon."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15189
-#: includes/taxonomies/wordset-taxonomy.php:4039
+#: includes/taxonomies/wordset-taxonomy.php:4060
 msgid "Masculine color"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15192
-#: includes/taxonomies/wordset-taxonomy.php:4042
+#: includes/taxonomies/wordset-taxonomy.php:4063
 msgid "Color used for masculine gender badges."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15197
-#: includes/taxonomies/wordset-taxonomy.php:4048
+#: includes/taxonomies/wordset-taxonomy.php:4069
 msgid "Feminine color"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15200
-#: includes/taxonomies/wordset-taxonomy.php:4051
+#: includes/taxonomies/wordset-taxonomy.php:4072
 msgid "Color used for feminine gender badges."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15205
-#: includes/taxonomies/wordset-taxonomy.php:4057
+#: includes/taxonomies/wordset-taxonomy.php:4078
 msgid "Additional gender color"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15208
-#: includes/taxonomies/wordset-taxonomy.php:4060
+#: includes/taxonomies/wordset-taxonomy.php:4081
 msgid "Color used for custom gender options beyond masculine and feminine."
 msgstr ""
 
@@ -21755,7 +21758,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:17315
 #: includes/pages/wordset-pages.php:27475
 #: includes/pages/wordset-pages.php:27481
-#: includes/shortcodes/word-grid-shortcode.php:5625
+#: includes/shortcodes/word-grid-shortcode.php:5639
 msgid "Search categories"
 msgstr ""
 
@@ -21990,8 +21993,8 @@ msgid "No category (optional)"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:17854
-#: includes/shortcodes/audio-recording-shortcode.php:1779
-#: includes/shortcodes/word-grid-shortcode.php:6169
+#: includes/shortcodes/audio-recording-shortcode.php:1782
+#: includes/shortcodes/word-grid-shortcode.php:6183
 msgid "Hidden"
 msgstr ""
 
@@ -22084,7 +22087,7 @@ msgid "Recorder processes audio"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:23329
-#: includes/shortcodes/audio-recording-shortcode.php:1683
+#: includes/shortcodes/audio-recording-shortcode.php:1686
 msgid "Unhide"
 msgstr ""
 
@@ -22126,22 +22129,22 @@ msgid "Loading..."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:24044
-#: includes/taxonomies/wordset-taxonomy.php:3894
+#: includes/taxonomies/wordset-taxonomy.php:3915
 msgid "Recorder text visibility"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:24046
-#: includes/taxonomies/wordset-taxonomy.php:3896
+#: includes/taxonomies/wordset-taxonomy.php:3917
 msgid "Follow lesson/grid text setting"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:24047
-#: includes/taxonomies/wordset-taxonomy.php:3897
+#: includes/taxonomies/wordset-taxonomy.php:3918
 msgid "Show word text in recorder"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:24048
-#: includes/taxonomies/wordset-taxonomy.php:3898
+#: includes/taxonomies/wordset-taxonomy.php:3919
 msgid "Hide word text in recorder"
 msgstr ""
 
@@ -22260,8 +22263,8 @@ msgid "Open Recorder Access"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:24568
-#: includes/shortcodes/audio-recording-shortcode.php:1709
-#: includes/shortcodes/audio-recording-shortcode.php:1715
+#: includes/shortcodes/audio-recording-shortcode.php:1712
+#: includes/shortcodes/audio-recording-shortcode.php:1718
 msgid "Back to categories"
 msgstr ""
 
@@ -22568,12 +22571,12 @@ msgid "Categories default to image prompts with image answer options. Category q
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25476
-#: includes/taxonomies/wordset-taxonomy.php:3917
+#: includes/taxonomies/wordset-taxonomy.php:3938
 msgid "Automatically play the audio for text + audio answer options during quizzes."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25479
-#: includes/taxonomies/wordset-taxonomy.php:3919
+#: includes/taxonomies/wordset-taxonomy.php:3940
 msgid "When this is off, learners can play text + audio answer options manually. Audio-only answer options still auto-play."
 msgstr ""
 
@@ -22586,7 +22589,7 @@ msgid "Hide word text on lesson pages and word grids when the category quiz uses
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25496
-#: includes/taxonomies/wordset-taxonomy.php:3888
+#: includes/taxonomies/wordset-taxonomy.php:3909
 msgid "Categories can override this in their quiz settings."
 msgstr ""
 
@@ -22774,6 +22777,7 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:27162
 #: includes/pages/wordset-transcription-review.php:284
+#: includes/shortcodes/audio-recording-shortcode.php:1652
 msgid "Saved"
 msgstr ""
 
@@ -22858,7 +22862,7 @@ msgstr ""
 #: includes/post-types/dictionary-entry-post-type.php:1487
 #: includes/shortcodes/editor-hub-shortcode.php:514
 #: includes/shortcodes/editor-hub-shortcode.php:1058
-#: includes/shortcodes/word-grid-shortcode.php:6340
+#: includes/shortcodes/word-grid-shortcode.php:6354
 #: templates/vocab-lesson-template.php:762
 msgid "Part of speech"
 msgstr ""
@@ -22905,14 +22909,14 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:27212
 #: includes/shortcodes/flashcard-widget.php:659
-#: includes/shortcodes/word-grid-shortcode.php:3816
-#: includes/shortcodes/word-grid-shortcode.php:6104
+#: includes/shortcodes/word-grid-shortcode.php:3822
+#: includes/shortcodes/word-grid-shortcode.php:6118
 msgid "Star word"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:27213
-#: includes/shortcodes/word-grid-shortcode.php:3817
-#: includes/shortcodes/word-grid-shortcode.php:6103
+#: includes/shortcodes/word-grid-shortcode.php:3823
+#: includes/shortcodes/word-grid-shortcode.php:6117
 msgid "Unstar word"
 msgstr ""
 
@@ -23058,7 +23062,7 @@ msgid "Gender progress"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:27259
-#: includes/taxonomies/wordset-taxonomy.php:2992
+#: includes/taxonomies/wordset-taxonomy.php:3013
 #: templates/vocab-lesson-template.php:1198
 msgid "Level"
 msgstr ""
@@ -23253,7 +23257,7 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:28247
 #: includes/pages/wordset-pages.php:28248
-#: includes/shortcodes/word-grid-shortcode.php:5626
+#: includes/shortcodes/word-grid-shortcode.php:5640
 #: templates/offline-app-shell-template.php:762
 #: templates/offline-app-shell-template.php:763
 msgid "Sort categories"
@@ -23265,7 +23269,7 @@ msgid "Default"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:28262
-#: includes/shortcodes/word-grid-shortcode.php:5628
+#: includes/shortcodes/word-grid-shortcode.php:5642
 #: templates/offline-app-shell-template.php:782
 msgid "A-Z"
 msgstr ""
@@ -23766,7 +23770,7 @@ msgstr[1] ""
 
 #: includes/post-types/dictionary-entry-post-type.php:2243
 #: includes/post-types/words-post-type.php:2270
-#: includes/taxonomies/wordset-taxonomy.php:1472
+#: includes/taxonomies/wordset-taxonomy.php:1493
 msgid "All Word Sets"
 msgstr ""
 
@@ -24173,8 +24177,8 @@ msgstr ""
 
 #: includes/post-types/word-image-post-type.php:810
 #: includes/post-types/word-image-post-type.php:829
-#: includes/shortcodes/word-grid-shortcode.php:4056
-#: includes/shortcodes/word-grid-shortcode.php:8854
+#: includes/shortcodes/word-grid-shortcode.php:4062
+#: includes/shortcodes/word-grid-shortcode.php:8868
 msgid "Invalid word."
 msgstr ""
 
@@ -24195,7 +24199,7 @@ msgid "Copyright Info:"
 msgstr ""
 
 #: includes/post-types/word-image-post-type.php:996
-#: includes/shortcodes/word-grid-shortcode.php:5637
+#: includes/shortcodes/word-grid-shortcode.php:5651
 msgid "Edit or add any copyright or source info for this image."
 msgstr ""
 
@@ -24204,7 +24208,7 @@ msgid "Replacing this featured image also updates connected word posts automatic
 msgstr ""
 
 #: includes/post-types/word-image-post-type.php:1221
-#: includes/shortcodes/word-grid-shortcode.php:5636
+#: includes/shortcodes/word-grid-shortcode.php:5650
 msgid "Copyright Info"
 msgstr ""
 
@@ -24956,7 +24960,7 @@ msgid "Starting..."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1625
-#: includes/shortcodes/word-grid-shortcode.php:3827
+#: includes/shortcodes/word-grid-shortcode.php:3833
 msgid "Processing audio..."
 msgstr ""
 
@@ -25021,7 +25025,7 @@ msgid "Switch failed"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1641
-#: includes/shortcodes/audio-recording-shortcode.php:1858
+#: includes/shortcodes/audio-recording-shortcode.php:1861
 msgid "Loading recording queues..."
 msgstr ""
 
@@ -25030,12 +25034,12 @@ msgid "Recording queues loaded."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1643
-#: includes/shortcodes/audio-recording-shortcode.php:1856
+#: includes/shortcodes/audio-recording-shortcode.php:1859
 msgid "Some recording queues could not be loaded."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1645
-#: includes/shortcodes/audio-recording-shortcode.php:1850
+#: includes/shortcodes/audio-recording-shortcode.php:1853
 msgid "No words currently need recordings."
 msgstr ""
 
@@ -25048,6 +25052,7 @@ msgid "New word setup failed:"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1648
+#: includes/shortcodes/audio-recording-shortcode.php:5600
 msgid "Failed to update word text"
 msgstr ""
 
@@ -25056,638 +25061,642 @@ msgid "Failed to prepare new word"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1650
-msgid "Missing word data"
-msgstr ""
-
-#: includes/shortcodes/audio-recording-shortcode.php:1651
-#: includes/shortcodes/word-grid-shortcode.php:8080
-msgid "New word"
-msgstr ""
-
-#: includes/shortcodes/audio-recording-shortcode.php:1652
-msgid "Enter a category name or disable \"Create new category\"."
+msgid "New word creation could not be confirmed. Check for an existing draft before recording this word again."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1653
-msgid "Record audio before saving this word."
+msgid "Missing word data"
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1654
+#: includes/shortcodes/word-grid-shortcode.php:8094
+msgid "New word"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1655
-msgid "Translating..."
+msgid "Enter a category name or disable \"Create new category\"."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1656
-msgid "Transcription failed:"
-msgstr ""
-
-#: includes/shortcodes/audio-recording-shortcode.php:1657
-msgid "Transcription failed"
+msgid "Record audio before saving this word."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1658
-msgid "Transcription is still processing. Please try again in a moment."
+msgid "Translating..."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1659
-msgid "Speech-to-text is not available. Please enter the word manually."
+msgid "Transcription failed:"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1660
-msgid "Translation failed:"
+msgid "Transcription failed"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1661
-msgid "Translation failed"
+msgid "Transcription is still processing. Please try again in a moment."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1662
-msgid "Translation ready."
+msgid "Speech-to-text is not available. Please enter the word manually."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1663
-msgid "Microphone requires a secure connection. Please use HTTPS or localhost."
+msgid "Translation failed:"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1664
-msgid "Microphone permission is blocked for this site. Click the lock icon in the address bar → Site settings → allow Microphone, then reload."
+msgid "Translation failed"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1665
-msgid "No microphone input devices detected. Check Windows microphone privacy and Sound settings."
+msgid "Translation ready."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1666
-msgid "Microphone requires a secure connection. Open this page over HTTPS or localhost and try again."
+msgid "Microphone requires a secure connection. Please use HTTPS or localhost."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1667
-msgid "Microphone permission is blocked for this site. Click the lock icon → Site settings → set Microphone to Allow, then reload the page."
+msgid "Microphone permission is blocked for this site. Click the lock icon in the address bar → Site settings → allow Microphone, then reload."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1668
-msgid "Microphone access was not granted. If no browser prompt appears, open Site settings from the lock icon and allow Microphone for this site, then reload."
+msgid "No microphone input devices detected. Check Windows microphone privacy and Sound settings."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1669
-msgid "Microphone is in use by another app or blocked by the OS. Close apps that use the mic (Zoom/Teams/Discord), then try again."
+msgid "Microphone requires a secure connection. Open this page over HTTPS or localhost and try again."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1670
-msgid "No microphone found. Connect a microphone and check Windows Privacy & Sound settings."
+msgid "Microphone permission is blocked for this site. Click the lock icon → Site settings → set Microphone to Allow, then reload the page."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1671
-msgid "The selected microphone doesn’t meet the requested constraints. Set your default input device in system settings and try again."
+msgid "Microphone access was not granted. If no browser prompt appears, open Site settings from the lock icon and allow Microphone for this site, then reload."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1672
-msgid "Browser blocked access due to security policy. Ensure you are on HTTPS and try again."
+msgid "Microphone is in use by another app or blocked by the OS. Close apps that use the mic (Zoom/Teams/Discord), then try again."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1673
-msgid "Audio capture aborted unexpectedly. Try again."
+msgid "No microphone found. Connect a microphone and check Windows Privacy & Sound settings."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1674
-msgid "Windows/Chrome: Click the lock icon → Site settings → Microphone: Allow."
+msgid "The selected microphone doesn’t meet the requested constraints. Set your default input device in system settings and try again."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1675
-msgid "No input devices detected: Windows Settings → Privacy & Security → Microphone → allow apps and desktop apps; then check Sound settings for the default input."
+msgid "Browser blocked access due to security policy. Ensure you are on HTTPS and try again."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1676
-msgid "Browser does not support required audio formats for recording"
+msgid "Audio capture aborted unexpectedly. Try again."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1677
-msgid "Hiding..."
+msgid "Windows/Chrome: Click the lock icon → Site settings → Microphone: Allow."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1678
-msgid "Hide failed:"
+msgid "No input devices detected: Windows Settings → Privacy & Security → Microphone → allow apps and desktop apps; then check Sound settings for the default input."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1679
-msgid "Word hidden. Moving to the next item."
+msgid "Browser does not support required audio formats for recording"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1680
-msgid "Stop recording before hiding this word."
+msgid "Hiding..."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1681
-#: includes/shortcodes/audio-recording-shortcode.php:1770
-#: includes/shortcodes/audio-recording-shortcode.php:1881
-msgid "Hidden words"
+msgid "Hide failed:"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1682
-#: includes/shortcodes/audio-recording-shortcode.php:1889
-msgid "No hidden words yet."
+msgid "Word hidden. Moving to the next item."
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1683
+msgid "Stop recording before hiding this word."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1684
-msgid "Unhide failed:"
+#: includes/shortcodes/audio-recording-shortcode.php:1773
+#: includes/shortcodes/audio-recording-shortcode.php:1884
+msgid "Hidden words"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1685
-msgid "Word unhidden."
-msgstr ""
-
-#: includes/shortcodes/audio-recording-shortcode.php:1686
-msgid "HTTP 500 (no recording found)"
+#: includes/shortcodes/audio-recording-shortcode.php:1892
+msgid "No hidden words yet."
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1687
-msgid "Verify failed"
+msgid "Unhide failed:"
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1688
+msgid "Word unhidden."
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1689
+msgid "HTTP 500 (no recording found)"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1690
-msgid "Selected"
-msgstr ""
-
-#: includes/shortcodes/audio-recording-shortcode.php:1691
-msgid "Recorded by you"
-msgstr ""
-
-#: includes/shortcodes/audio-recording-shortcode.php:1692
-msgid "Needs recording"
+msgid "Verify failed"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1693
-msgid "Available"
+msgid "Selected"
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1694
+msgid "Recorded by you"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1695
+msgid "Needs recording"
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1696
+msgid "Available"
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1698
 msgid "Say:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1726
+#: includes/shortcodes/audio-recording-shortcode.php:1729
 msgid "Set"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1742
+#: includes/shortcodes/audio-recording-shortcode.php:1745
 #: includes/shortcodes/editor-hub-shortcode.php:1076
 #: includes/shortcodes/editor-hub-shortcode.php:1129
 msgid "Set:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1757
+#: includes/shortcodes/audio-recording-shortcode.php:1760
 msgid "Record New Word"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1900
+#: includes/shortcodes/audio-recording-shortcode.php:1903
 msgid "Record a New Word"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1905
+#: includes/shortcodes/audio-recording-shortcode.php:1908
 msgid "Cancel automatic transcription"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1920
+#: includes/shortcodes/audio-recording-shortcode.php:1923
 msgid "Create a new category for these words"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1955
+#: includes/shortcodes/audio-recording-shortcode.php:1958
 msgid "e.g., Food"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1978
+#: includes/shortcodes/audio-recording-shortcode.php:1981
 msgid "No recording types available."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1985
+#: includes/shortcodes/audio-recording-shortcode.php:1988
 msgid "Target Word (optional)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1986
+#: includes/shortcodes/audio-recording-shortcode.php:1989
 msgid "Enter the word in the target language"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1989
+#: includes/shortcodes/audio-recording-shortcode.php:1992
 msgid "Translation (optional)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1990
+#: includes/shortcodes/audio-recording-shortcode.php:1993
 msgid "Enter the translation"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2023
-#: includes/shortcodes/audio-recording-shortcode.php:2125
-#: includes/shortcodes/audio-recording-shortcode.php:2145
+#: includes/shortcodes/audio-recording-shortcode.php:2026
+#: includes/shortcodes/audio-recording-shortcode.php:2128
+#: includes/shortcodes/audio-recording-shortcode.php:2148
 msgid "Record again"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2024
-#: includes/shortcodes/audio-recording-shortcode.php:2127
-#: includes/shortcodes/audio-recording-shortcode.php:2146
+#: includes/shortcodes/audio-recording-shortcode.php:2027
+#: includes/shortcodes/audio-recording-shortcode.php:2130
+#: includes/shortcodes/audio-recording-shortcode.php:2149
 msgid "Save and continue"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2097
+#: includes/shortcodes/audio-recording-shortcode.php:2100
 msgid "Hide this word"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2157
+#: includes/shortcodes/audio-recording-shortcode.php:2160
 msgid "recordings completed"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2273
+#: includes/shortcodes/audio-recording-shortcode.php:2276
 msgid "%1$s (%2$d)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4569
+#: includes/shortcodes/audio-recording-shortcode.php:4572
 msgid "No word images have been created yet. Please create some word images first."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4573
+#: includes/shortcodes/audio-recording-shortcode.php:4576
 msgid "Create a word image"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4596
+#: includes/shortcodes/audio-recording-shortcode.php:4599
 msgid "You have %d word image(s), but none have a featured image set."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4599
+#: includes/shortcodes/audio-recording-shortcode.php:4602
 msgid "<strong>To fix this:</strong> Edit each word image and set a featured image using the \"Featured Image\" panel on the right side of the editor."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4603
-#: includes/shortcodes/audio-recording-shortcode.php:4633
+#: includes/shortcodes/audio-recording-shortcode.php:4606
+#: includes/shortcodes/audio-recording-shortcode.php:4636
 msgid "Edit Word Images"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4626
+#: includes/shortcodes/audio-recording-shortcode.php:4629
 msgid "You have %d word image(s) with featured images, but none are assigned to any word categories."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4629
+#: includes/shortcodes/audio-recording-shortcode.php:4632
 msgid "<strong>To fix this:</strong> Edit each word image and assign it to at least one word category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4648
+#: includes/shortcodes/audio-recording-shortcode.php:4651
 msgid "No recording types are configured in your system."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4652
+#: includes/shortcodes/audio-recording-shortcode.php:4655
 msgid "Set Up Recording Types"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4659
+#: includes/shortcodes/audio-recording-shortcode.php:4662
 msgid "You have %d word image(s) with featured images in categories (%s), but all images in the selected wordset already have recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4667
+#: includes/shortcodes/audio-recording-shortcode.php:4670
 msgid "Current wordset filter: <strong>%s</strong>"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4671
+#: includes/shortcodes/audio-recording-shortcode.php:4674
 msgid "This means all available images already have the required recording types. Great work!"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4689
-#: includes/shortcodes/audio-recording-shortcode.php:4867
-#: includes/shortcodes/audio-recording-shortcode.php:4925
-#: includes/shortcodes/audio-recording-shortcode.php:4959
-#: includes/shortcodes/audio-recording-shortcode.php:5030
+#: includes/shortcodes/audio-recording-shortcode.php:4692
+#: includes/shortcodes/audio-recording-shortcode.php:4870
+#: includes/shortcodes/audio-recording-shortcode.php:4928
+#: includes/shortcodes/audio-recording-shortcode.php:4962
+#: includes/shortcodes/audio-recording-shortcode.php:5047
 msgid "You do not have permission to record audio."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4693
+#: includes/shortcodes/audio-recording-shortcode.php:4696
 msgid "Missing parameters."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4703
-#: includes/shortcodes/audio-recording-shortcode.php:4793
+#: includes/shortcodes/audio-recording-shortcode.php:4706
+#: includes/shortcodes/audio-recording-shortcode.php:4796
 msgid "No recording word set is assigned for this account."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4778
+#: includes/shortcodes/audio-recording-shortcode.php:4781
 msgid "You do not have permission to view recording queues."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4814
+#: includes/shortcodes/audio-recording-shortcode.php:4817
 msgid "Recording queues are not available right now."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4883
-#: includes/shortcodes/audio-recording-shortcode.php:4936
+#: includes/shortcodes/audio-recording-shortcode.php:4886
+#: includes/shortcodes/audio-recording-shortcode.php:4939
 msgid "Missing hide key."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4965
+#: includes/shortcodes/audio-recording-shortcode.php:4968
 msgid "No accessible recording word set was selected."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4970
-#: includes/shortcodes/audio-recording-shortcode.php:5053
+#: includes/shortcodes/audio-recording-shortcode.php:4973
+#: includes/shortcodes/audio-recording-shortcode.php:5070
 msgid "No recording types are configured."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4988
-#: includes/shortcodes/audio-recording-shortcode.php:5100
-#: includes/shortcodes/audio-recording-shortcode.php:5155
-#: includes/shortcodes/audio-recording-shortcode.php:9728
-#: includes/shortcodes/audio-recording-shortcode.php:9752
-#: includes/shortcodes/audio-recording-shortcode.php:9775
-#: includes/shortcodes/audio-recording-shortcode.php:9796
+#: includes/shortcodes/audio-recording-shortcode.php:4991
+#: includes/shortcodes/audio-recording-shortcode.php:5117
+#: includes/shortcodes/audio-recording-shortcode.php:5172
+#: includes/shortcodes/audio-recording-shortcode.php:9760
+#: includes/shortcodes/audio-recording-shortcode.php:9784
+#: includes/shortcodes/audio-recording-shortcode.php:9807
+#: includes/shortcodes/audio-recording-shortcode.php:9828
 msgid "You do not have access to that category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4993
-#: includes/shortcodes/audio-recording-shortcode.php:5160
+#: includes/shortcodes/audio-recording-shortcode.php:4996
+#: includes/shortcodes/audio-recording-shortcode.php:5177
 msgid "Recording is disabled for this category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5008
-#: includes/shortcodes/audio-recording-shortcode.php:5174
+#: includes/shortcodes/audio-recording-shortcode.php:5011
+#: includes/shortcodes/audio-recording-shortcode.php:5191
 msgid "No recording types are available for this category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5036
+#: includes/shortcodes/audio-recording-shortcode.php:5053
 msgid "New word recording is not enabled for your account."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5064
+#: includes/shortcodes/audio-recording-shortcode.php:5081
 msgid "Missing new category name."
 msgstr ""
 
 #. translators: %s: category creation error message
-#: includes/shortcodes/audio-recording-shortcode.php:5072
 #: includes/shortcodes/audio-recording-shortcode.php:5089
+#: includes/shortcodes/audio-recording-shortcode.php:5106
 msgid "Failed to create category: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5178
+#: includes/shortcodes/audio-recording-shortcode.php:5195
 msgid "New word %s"
 msgstr ""
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:5193
-#: includes/shortcodes/audio-recording-shortcode.php:6046
+#: includes/shortcodes/audio-recording-shortcode.php:5210
+#: includes/shortcodes/audio-recording-shortcode.php:6078
 msgid "Failed to create word: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5520
 #: includes/shortcodes/audio-recording-shortcode.php:5537
-#: includes/shortcodes/audio-recording-shortcode.php:5802
-#: includes/shortcodes/audio-recording-shortcode.php:5876
-#: includes/shortcodes/audio-recording-shortcode.php:5935
+#: includes/shortcodes/audio-recording-shortcode.php:5554
+#: includes/shortcodes/audio-recording-shortcode.php:5834
+#: includes/shortcodes/audio-recording-shortcode.php:5908
+#: includes/shortcodes/audio-recording-shortcode.php:5967
 msgid "Forbidden."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5739
+#: includes/shortcodes/audio-recording-shortcode.php:5771
 msgid "Unknown recorder error."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5759
+#: includes/shortcodes/audio-recording-shortcode.php:5791
 msgid "No transcript text returned."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5823
-#: includes/shortcodes/audio-recording-shortcode.php:5885
+#: includes/shortcodes/audio-recording-shortcode.php:5855
+#: includes/shortcodes/audio-recording-shortcode.php:5917
 msgid "AssemblyAI integration not available."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5881
+#: includes/shortcodes/audio-recording-shortcode.php:5913
 msgid "Missing transcript ID."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5940
+#: includes/shortcodes/audio-recording-shortcode.php:5972
 msgid "Missing text."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5947
+#: includes/shortcodes/audio-recording-shortcode.php:5979
 msgid "DeepL API key not configured."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5955
+#: includes/shortcodes/audio-recording-shortcode.php:5987
 msgid "Translation language is not configured."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5960
+#: includes/shortcodes/audio-recording-shortcode.php:5992
 msgid "Translation failed."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5978
+#: includes/shortcodes/audio-recording-shortcode.php:6010
 msgid "You must be logged in to verify recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5981
+#: includes/shortcodes/audio-recording-shortcode.php:6013
 msgid "You do not have permission to verify recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5996
-#: includes/shortcodes/audio-recording-shortcode.php:8791
+#: includes/shortcodes/audio-recording-shortcode.php:6028
+#: includes/shortcodes/audio-recording-shortcode.php:8823
 msgid "You do not have access to that prompt card."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6017
-#: includes/shortcodes/audio-recording-shortcode.php:9021
+#: includes/shortcodes/audio-recording-shortcode.php:6049
+#: includes/shortcodes/audio-recording-shortcode.php:9053
 msgid "Missing image_id or word_id."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6024
-#: includes/shortcodes/audio-recording-shortcode.php:9028
+#: includes/shortcodes/audio-recording-shortcode.php:6056
+#: includes/shortcodes/audio-recording-shortcode.php:9060
 msgid "Invalid image ID."
 msgstr ""
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:6030
+#: includes/shortcodes/audio-recording-shortcode.php:6062
 msgid "Failed to find/create word: %s"
 msgstr ""
 
 #. translators: %d: prompt card post ID
-#: includes/shortcodes/audio-recording-shortcode.php:6993
-#: includes/shortcodes/audio-recording-shortcode.php:8852
+#: includes/shortcodes/audio-recording-shortcode.php:7025
+#: includes/shortcodes/audio-recording-shortcode.php:8884
 msgid "Prompt card #%d"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:8841
-#: includes/shortcodes/audio-recording-shortcode.php:9820
+#: includes/shortcodes/audio-recording-shortcode.php:8873
+#: includes/shortcodes/audio-recording-shortcode.php:9852
 msgid "This recording is already uploading. Please wait a moment and try again."
 msgstr ""
 
 #. translators: %s: prompt text or prompt card title
-#: includes/shortcodes/audio-recording-shortcode.php:8912
+#: includes/shortcodes/audio-recording-shortcode.php:8944
 msgid "Prompt audio: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:8931
+#: includes/shortcodes/audio-recording-shortcode.php:8963
 msgid "Unknown insert failure"
 msgstr ""
 
 #. translators: %s: attachment creation error
-#: includes/shortcodes/audio-recording-shortcode.php:8934
+#: includes/shortcodes/audio-recording-shortcode.php:8966
 msgid "Failed to create prompt audio attachment: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9005
+#: includes/shortcodes/audio-recording-shortcode.php:9037
 msgid "You must be logged in to skip recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9008
+#: includes/shortcodes/audio-recording-shortcode.php:9040
 msgid "You do not have permission to skip recordings."
 msgstr ""
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:9034
-#: includes/shortcodes/audio-recording-shortcode.php:9760
+#: includes/shortcodes/audio-recording-shortcode.php:9066
+#: includes/shortcodes/audio-recording-shortcode.php:9792
 msgid "Failed to find/create word post: %s"
 msgstr ""
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:9050
-#: includes/shortcodes/audio-recording-shortcode.php:9784
+#: includes/shortcodes/audio-recording-shortcode.php:9082
+#: includes/shortcodes/audio-recording-shortcode.php:9816
 msgid "Failed to create word post: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9206
+#: includes/shortcodes/audio-recording-shortcode.php:9238
 msgid "Admin Notification Email"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9216
+#: includes/shortcodes/audio-recording-shortcode.php:9248
 msgid "Used for recording summaries and user registration alerts."
 msgstr ""
 
 #. translators: %s: admin email address
-#: includes/shortcodes/audio-recording-shortcode.php:9223
+#: includes/shortcodes/audio-recording-shortcode.php:9255
 msgid "Leave blank to use the site admin email (%s)."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9227
+#: includes/shortcodes/audio-recording-shortcode.php:9259
 msgid "Leave blank to use the site admin email."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9244
+#: includes/shortcodes/audio-recording-shortcode.php:9276
 msgid "Recording Notification First Email Delay (minutes)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9256
+#: includes/shortcodes/audio-recording-shortcode.php:9288
 msgid "For the first recording email sent each day, wait this many quiet minutes after the most recent upload."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9259
+#: includes/shortcodes/audio-recording-shortcode.php:9291
 msgid "After the first email is sent that day, follow-up summaries wait about 2 hours after recording activity stops."
 msgstr ""
 
 #. translators: %d: term ID
-#: includes/shortcodes/audio-recording-shortcode.php:9306
+#: includes/shortcodes/audio-recording-shortcode.php:9338
 msgid "Category #%d"
 msgstr ""
 
 #. translators: 1: total distinct categories, 2: shown category names, 3: remaining category count
-#: includes/shortcodes/audio-recording-shortcode.php:9371
+#: includes/shortcodes/audio-recording-shortcode.php:9403
 msgid "Categories (%1$d total): %2$s (+%3$d more category)"
 msgid_plural "Categories (%1$d total): %2$s (+%3$d more categories)"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: total distinct categories, 2: category names
-#: includes/shortcodes/audio-recording-shortcode.php:9384
+#: includes/shortcodes/audio-recording-shortcode.php:9416
 msgid "Categories (%1$d total): %2$s"
 msgstr ""
 
 #. translators: %d: recording count
-#: includes/shortcodes/audio-recording-shortcode.php:9396
+#: includes/shortcodes/audio-recording-shortcode.php:9428
 msgid "Uncategorized recording: %d"
 msgid_plural "Uncategorized recordings: %d"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: user ID
-#: includes/shortcodes/audio-recording-shortcode.php:9469
+#: includes/shortcodes/audio-recording-shortcode.php:9501
 msgid "User #%d"
 msgstr ""
 
 #. translators: 1: site name, 2: number of recordings
-#: includes/shortcodes/audio-recording-shortcode.php:9527
+#: includes/shortcodes/audio-recording-shortcode.php:9559
 msgid "[%1$s] %2$d new recording is ready for processing"
 msgid_plural "[%1$s] %2$d new recordings are ready for processing"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of new recordings
-#: includes/shortcodes/audio-recording-shortcode.php:9545
+#: includes/shortcodes/audio-recording-shortcode.php:9577
 msgid "%d new audio recording was uploaded through the recording interface."
 msgid_plural "%d new audio recordings were uploaded through the recording interface."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9556
+#: includes/shortcodes/audio-recording-shortcode.php:9588
 msgid "Recorders:"
 msgstr ""
 
 #. translators: 1: display name, 2: recording count
-#: includes/shortcodes/audio-recording-shortcode.php:9562
+#: includes/shortcodes/audio-recording-shortcode.php:9594
 msgid "- %1$s (%2$d recording)"
 msgid_plural "- %1$s (%2$d recordings)"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: date/time
-#: includes/shortcodes/audio-recording-shortcode.php:9586
+#: includes/shortcodes/audio-recording-shortcode.php:9618
 msgid "Batch started: %s"
 msgstr ""
 
 #. translators: %s: date/time
-#: includes/shortcodes/audio-recording-shortcode.php:9593
+#: includes/shortcodes/audio-recording-shortcode.php:9625
 msgid "Most recent upload: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9598
+#: includes/shortcodes/audio-recording-shortcode.php:9630
 msgid "Review and process recordings:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9625
+#: includes/shortcodes/audio-recording-shortcode.php:9657
 msgid "Invalid original audio upload."
 msgstr ""
 
 #. translators: %s: upload subsystem error message
-#: includes/shortcodes/audio-recording-shortcode.php:9656
+#: includes/shortcodes/audio-recording-shortcode.php:9688
 msgid "Failed to save original audio: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9659
+#: includes/shortcodes/audio-recording-shortcode.php:9691
 msgid "Failed to save original audio."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9683
+#: includes/shortcodes/audio-recording-shortcode.php:9715
 msgid "You must be logged in to upload recordings"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9686
-#: includes/shortcodes/audio-recording-shortcode.php:9689
+#: includes/shortcodes/audio-recording-shortcode.php:9718
+#: includes/shortcodes/audio-recording-shortcode.php:9721
 msgid "You do not have permission to upload recordings"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9739
+#: includes/shortcodes/audio-recording-shortcode.php:9771
 msgid "Missing image_id or word_id"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9747
+#: includes/shortcodes/audio-recording-shortcode.php:9779
 msgid "Invalid image ID"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9770
-#: includes/shortcodes/word-grid-shortcode.php:8170
+#: includes/shortcodes/audio-recording-shortcode.php:9802
+#: includes/shortcodes/word-grid-shortcode.php:8184
 msgid "Invalid word ID"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9866
+#: includes/shortcodes/audio-recording-shortcode.php:9898
 msgid "Original audio source was not included with the processed upload."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9956
+#: includes/shortcodes/audio-recording-shortcode.php:9988
 msgid "Failed to create word_audio post: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10187
+#: includes/shortcodes/audio-recording-shortcode.php:10219
 msgid "Image has no attachment"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10324
+#: includes/shortcodes/audio-recording-shortcode.php:10356
 msgid "Missing word title"
 msgstr ""
 
@@ -25979,8 +25988,8 @@ msgstr ""
 
 #: includes/shortcodes/editor-hub-shortcode.php:517
 #: includes/shortcodes/editor-hub-shortcode.php:1061
-#: includes/shortcodes/word-grid-shortcode.php:6420
-#: includes/taxonomies/wordset-taxonomy.php:4083
+#: includes/shortcodes/word-grid-shortcode.php:6434
+#: includes/taxonomies/wordset-taxonomy.php:4104
 #: templates/vocab-lesson-template.php:888
 #: templates/vocab-lesson-template.php:911
 #: templates/vocab-lesson-template.php:913
@@ -25989,8 +25998,8 @@ msgstr ""
 
 #: includes/shortcodes/editor-hub-shortcode.php:518
 #: includes/shortcodes/editor-hub-shortcode.php:1062
-#: includes/shortcodes/word-grid-shortcode.php:6447
-#: includes/taxonomies/wordset-taxonomy.php:4100
+#: includes/shortcodes/word-grid-shortcode.php:6461
+#: includes/taxonomies/wordset-taxonomy.php:4121
 #: templates/vocab-lesson-template.php:938
 #: templates/vocab-lesson-template.php:961
 #: templates/vocab-lesson-template.php:963
@@ -26025,12 +26034,12 @@ msgid "No word set is available for Editor Hub."
 msgstr ""
 
 #: includes/shortcodes/editor-hub-shortcode.php:1055
-#: includes/shortcodes/word-grid-shortcode.php:5638
+#: includes/shortcodes/word-grid-shortcode.php:5652
 msgid "Wrong answer options (one per line)"
 msgstr ""
 
 #: includes/shortcodes/editor-hub-shortcode.php:1057
-#: includes/shortcodes/word-grid-shortcode.php:6335
+#: includes/shortcodes/word-grid-shortcode.php:6349
 msgid "Type to select or create dictionary entry"
 msgstr ""
 
@@ -26040,7 +26049,7 @@ msgid "Missing"
 msgstr ""
 
 #: includes/shortcodes/editor-hub-shortcode.php:1069
-#: includes/shortcodes/word-grid-shortcode.php:3826
+#: includes/shortcodes/word-grid-shortcode.php:3832
 msgid "Unable to save changes."
 msgstr ""
 
@@ -26185,7 +26194,7 @@ msgid "Play option audio"
 msgstr ""
 
 #: includes/shortcodes/flashcard-widget.php:658
-#: includes/shortcodes/word-audio-shortcode.php:212
+#: includes/shortcodes/word-audio-shortcode.php:221
 msgid "Pause audio"
 msgstr ""
 
@@ -27153,824 +27162,824 @@ msgstr ""
 msgid "Not public: quiz does not use pictures."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3818
+#: includes/shortcodes/word-grid-shortcode.php:3824
 #: templates/vocab-lesson-template.php:593
 msgid "Star all"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3819
+#: includes/shortcodes/word-grid-shortcode.php:3825
 msgid "Unstar all"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3823
+#: includes/shortcodes/word-grid-shortcode.php:3829
 msgid "Saving in background..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3824
+#: includes/shortcodes/word-grid-shortcode.php:3830
 msgid "Save changes before copying or splitting this word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3828
-#: includes/shortcodes/word-grid-shortcode.php:8019
+#: includes/shortcodes/word-grid-shortcode.php:3834
+#: includes/shortcodes/word-grid-shortcode.php:8033
 msgid "Audio processed."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3829
-#: includes/shortcodes/word-grid-shortcode.php:5651
+#: includes/shortcodes/word-grid-shortcode.php:3835
+#: includes/shortcodes/word-grid-shortcode.php:5665
 msgid "Process audio"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3830
-#: includes/shortcodes/word-grid-shortcode.php:5652
+#: includes/shortcodes/word-grid-shortcode.php:3836
+#: includes/shortcodes/word-grid-shortcode.php:5666
 msgid "Reprocess audio"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3831
+#: includes/shortcodes/word-grid-shortcode.php:3837
 msgid "Unable to process audio."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3832
+#: includes/shortcodes/word-grid-shortcode.php:3838
 msgid "Unable to read this audio file in the browser."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3833
+#: includes/shortcodes/word-grid-shortcode.php:3839
 msgid "This browser cannot process audio here."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3834
-#: includes/shortcodes/word-grid-shortcode.php:5662
+#: includes/shortcodes/word-grid-shortcode.php:3840
+#: includes/shortcodes/word-grid-shortcode.php:5676
 msgid "Using saved original audio"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3835
-#: includes/shortcodes/word-grid-shortcode.php:5663
+#: includes/shortcodes/word-grid-shortcode.php:3841
+#: includes/shortcodes/word-grid-shortcode.php:5677
 msgid "Using current audio"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3836
-#: includes/shortcodes/word-grid-shortcode.php:5656
+#: includes/shortcodes/word-grid-shortcode.php:3842
+#: includes/shortcodes/word-grid-shortcode.php:5670
 msgid "Play clip"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3837
+#: includes/shortcodes/word-grid-shortcode.php:3843
 msgid "Pause clip"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3838
-#: includes/shortcodes/word-grid-shortcode.php:5664
+#: includes/shortcodes/word-grid-shortcode.php:3844
+#: includes/shortcodes/word-grid-shortcode.php:5678
 msgid "Download audio"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3839
-#: includes/shortcodes/word-grid-shortcode.php:5658
+#: includes/shortcodes/word-grid-shortcode.php:3845
+#: includes/shortcodes/word-grid-shortcode.php:5672
 msgid "Loading waveform..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3840
-#: includes/shortcodes/word-grid-shortcode.php:5659
+#: includes/shortcodes/word-grid-shortcode.php:3846
+#: includes/shortcodes/word-grid-shortcode.php:5673
 msgid "Waveform unavailable."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3843
+#: includes/shortcodes/word-grid-shortcode.php:3849
 msgid "Deleting word..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3844
-#: includes/shortcodes/word-grid-shortcode.php:8898
+#: includes/shortcodes/word-grid-shortcode.php:3850
+#: includes/shortcodes/word-grid-shortcode.php:8912
 msgid "Word moved to Trash."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3845
-#: includes/shortcodes/word-grid-shortcode.php:8870
+#: includes/shortcodes/word-grid-shortcode.php:3851
+#: includes/shortcodes/word-grid-shortcode.php:8884
 msgid "Unable to delete word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3846
+#: includes/shortcodes/word-grid-shortcode.php:3852
 msgid "Adding word..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3847
+#: includes/shortcodes/word-grid-shortcode.php:3853
 msgid "Word added."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3848
+#: includes/shortcodes/word-grid-shortcode.php:3854
 msgid "Unable to add word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3849
+#: includes/shortcodes/word-grid-shortcode.php:3855
 msgid "Lesson words are still loading."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3850
+#: includes/shortcodes/word-grid-shortcode.php:3856
 msgid "Deleting recording..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3852
-#: includes/shortcodes/word-grid-shortcode.php:8943
+#: includes/shortcodes/word-grid-shortcode.php:3858
+#: includes/shortcodes/word-grid-shortcode.php:8957
 msgid "Unable to delete recording."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3853
+#: includes/shortcodes/word-grid-shortcode.php:3859
 msgid "Moving recording..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3855
-#: includes/shortcodes/word-grid-shortcode.php:9038
+#: includes/shortcodes/word-grid-shortcode.php:3861
+#: includes/shortcodes/word-grid-shortcode.php:9052
 msgid "Unable to move recording."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3856
+#: includes/shortcodes/word-grid-shortcode.php:3862
 msgid "Choose a target word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3857
+#: includes/shortcodes/word-grid-shortcode.php:3863
 msgid "No matching words."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3866
+#: includes/shortcodes/word-grid-shortcode.php:3872
 msgid "Saving order..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3867
+#: includes/shortcodes/word-grid-shortcode.php:3873
 msgid "Order saved."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3868
+#: includes/shortcodes/word-grid-shortcode.php:3874
 msgid "Unable to save the lesson order."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3871
+#: includes/shortcodes/word-grid-shortcode.php:3877
 msgid "Updating..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3873
+#: includes/shortcodes/word-grid-shortcode.php:3879
 msgid "Continuing bulk change..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3874
+#: includes/shortcodes/word-grid-shortcode.php:3880
 msgid "Bulk change interrupted. Continue or undo it."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3875
+#: includes/shortcodes/word-grid-shortcode.php:3881
 #: templates/vocab-lesson-template.php:716
 msgid "Undo last bulk change"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3876
-#: includes/shortcodes/word-grid-shortcode.php:10665
+#: includes/shortcodes/word-grid-shortcode.php:3882
+#: includes/shortcodes/word-grid-shortcode.php:10679
 msgid "Bulk changes undone."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3877
+#: includes/shortcodes/word-grid-shortcode.php:3883
 msgid "Rollback skipped %d words changed after the bulk operation."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3878
-#: includes/shortcodes/word-grid-shortcode.php:10309
+#: includes/shortcodes/word-grid-shortcode.php:3884
+#: includes/shortcodes/word-grid-shortcode.php:10323
 msgid "Unable to undo bulk changes."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3879
+#: includes/shortcodes/word-grid-shortcode.php:3885
 msgid "Updated %d words."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3880
-#: includes/shortcodes/word-grid-shortcode.php:3881
+#: includes/shortcodes/word-grid-shortcode.php:3886
+#: includes/shortcodes/word-grid-shortcode.php:3887
 msgid "Updated %d nouns."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3882
-#: includes/shortcodes/word-grid-shortcode.php:3883
+#: includes/shortcodes/word-grid-shortcode.php:3888
+#: includes/shortcodes/word-grid-shortcode.php:3889
 msgid "Updated %d verbs."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3884
+#: includes/shortcodes/word-grid-shortcode.php:3890
 msgid "Choose a part of speech."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3885
+#: includes/shortcodes/word-grid-shortcode.php:3891
 msgid "Choose a gender."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3886
+#: includes/shortcodes/word-grid-shortcode.php:3892
 msgid "Choose a plurality option."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3887
+#: includes/shortcodes/word-grid-shortcode.php:3893
 msgid "Choose a verb tense option."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3888
+#: includes/shortcodes/word-grid-shortcode.php:3894
 msgid "Choose a verb mood option."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3889
+#: includes/shortcodes/word-grid-shortcode.php:3895
 msgid "Unable to update words."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3892
+#: includes/shortcodes/word-grid-shortcode.php:3898
 msgid "Saving prerequisites..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3893
-#: includes/shortcodes/word-grid-shortcode.php:9409
+#: includes/shortcodes/word-grid-shortcode.php:3899
+#: includes/shortcodes/word-grid-shortcode.php:9423
 msgid "Prerequisites saved."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3894
+#: includes/shortcodes/word-grid-shortcode.php:3900
 msgid "Unable to save prerequisites."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3895
+#: includes/shortcodes/word-grid-shortcode.php:3901
 msgid "No prerequisites selected."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3896
-#: includes/shortcodes/word-grid-shortcode.php:3898
+#: includes/shortcodes/word-grid-shortcode.php:3902
+#: includes/shortcodes/word-grid-shortcode.php:3904
 msgid "Remove %s"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3897
+#: includes/shortcodes/word-grid-shortcode.php:3903
 msgid "Add %s"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3899
+#: includes/shortcodes/word-grid-shortcode.php:3905
 msgid "Cannot add %s because it would create a loop."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3900
+#: includes/shortcodes/word-grid-shortcode.php:3906
 msgid "Would create a prerequisite loop."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3901
+#: includes/shortcodes/word-grid-shortcode.php:3907
 msgid "No matching categories."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3902
+#: includes/shortcodes/word-grid-shortcode.php:3908
 msgid "Cycle"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3903
+#: includes/shortcodes/word-grid-shortcode.php:3909
 msgid "—"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3906
+#: includes/shortcodes/word-grid-shortcode.php:3912
 msgid "Transcribe missing recordings for this lesson?"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3907
+#: includes/shortcodes/word-grid-shortcode.php:3913
 msgid "Replace transcription for this lesson?"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3908
+#: includes/shortcodes/word-grid-shortcode.php:3914
 msgid "Clear transcription for this lesson?"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3910
+#: includes/shortcodes/word-grid-shortcode.php:3916
 msgid "Transcribing %1$d of %2$d..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3911
+#: includes/shortcodes/word-grid-shortcode.php:3917
 msgid "Transcription complete."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3912
+#: includes/shortcodes/word-grid-shortcode.php:3918
 msgid "No recordings need transcription."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3913
+#: includes/shortcodes/word-grid-shortcode.php:3919
 msgid "Clearing transcription..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3914
+#: includes/shortcodes/word-grid-shortcode.php:3920
 msgid "Transcription cleared."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3915
+#: includes/shortcodes/word-grid-shortcode.php:3921
 msgid "Transcription cancelled."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3916
+#: includes/shortcodes/word-grid-shortcode.php:3922
 msgid "Unable to transcribe recordings."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3917
+#: includes/shortcodes/word-grid-shortcode.php:3923
 msgid "Unable to reach the local transcription service."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3918
+#: includes/shortcodes/word-grid-shortcode.php:3924
 msgid "Unable to fetch the recording audio in this browser."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3997
+#: includes/shortcodes/word-grid-shortcode.php:4003
 msgid "Word editor modal is not available on this page."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3998
+#: includes/shortcodes/word-grid-shortcode.php:4004
 msgid "Loading word editor..."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:3999
+#: includes/shortcodes/word-grid-shortcode.php:4005
 msgid "Loading word editor"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:4061
+#: includes/shortcodes/word-grid-shortcode.php:4071
 msgid "Invalid word editor context."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:4202
+#: includes/shortcodes/word-grid-shortcode.php:4212
 msgid "Word image #%d"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:4562
+#: includes/shortcodes/word-grid-shortcode.php:4572
 msgid "Please choose an image to upload."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:4566
-#: includes/shortcodes/word-grid-shortcode.php:4594
+#: includes/shortcodes/word-grid-shortcode.php:4576
+#: includes/shortcodes/word-grid-shortcode.php:4604
 msgid "Image uploads are not available right now."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:4584
-#: includes/shortcodes/word-grid-shortcode.php:4617
+#: includes/shortcodes/word-grid-shortcode.php:4594
+#: includes/shortcodes/word-grid-shortcode.php:4627
 msgid "Image upload failed. Please try again."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:4586
+#: includes/shortcodes/word-grid-shortcode.php:4596
 msgid "Please upload a valid JPG, PNG, GIF, or WebP image."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:4626
+#: includes/shortcodes/word-grid-shortcode.php:4636
 msgid "Lesson image"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:4640
+#: includes/shortcodes/word-grid-shortcode.php:4650
 msgid "Could not save the uploaded image."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5094
-#: includes/shortcodes/word-grid-shortcode.php:5579
-#: includes/shortcodes/word-grid-shortcode.php:7614
+#: includes/shortcodes/word-grid-shortcode.php:5104
+#: includes/shortcodes/word-grid-shortcode.php:5593
+#: includes/shortcodes/word-grid-shortcode.php:7628
 msgid "In sentence"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5617
+#: includes/shortcodes/word-grid-shortcode.php:5631
 msgid "Edit %s"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5618
-#: includes/shortcodes/word-grid-shortcode.php:8027
-#: includes/shortcodes/word-grid-shortcode.php:8677
+#: includes/shortcodes/word-grid-shortcode.php:5632
+#: includes/shortcodes/word-grid-shortcode.php:8041
+#: includes/shortcodes/word-grid-shortcode.php:8691
 msgid "Edit %s recording"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5621
+#: includes/shortcodes/word-grid-shortcode.php:5635
 #: templates/vocab-lesson-template.php:1852
 msgid "Add word"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5622
+#: includes/shortcodes/word-grid-shortcode.php:5636
 msgid "Add translation"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5627
+#: includes/shortcodes/word-grid-shortcode.php:5641
 msgid "Wordset order"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5629
+#: includes/shortcodes/word-grid-shortcode.php:5643
 msgid "No categories match."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5632
+#: includes/shortcodes/word-grid-shortcode.php:5646
 msgid "Existing image"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5633
+#: includes/shortcodes/word-grid-shortcode.php:5647
 msgid "Search word set images"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5634
+#: includes/shortcodes/word-grid-shortcode.php:5648
 msgid "Upload a new image or select an existing word image."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5640
+#: includes/shortcodes/word-grid-shortcode.php:5654
 msgid "Recording type"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5641
+#: includes/shortcodes/word-grid-shortcode.php:5655
 msgid "No recording types available"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5645
+#: includes/shortcodes/word-grid-shortcode.php:5659
 msgid "Clear text review flag"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5647
+#: includes/shortcodes/word-grid-shortcode.php:5661
 msgid "Clear pronunciation review flag"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5649
+#: includes/shortcodes/word-grid-shortcode.php:5663
 msgid "Superscript selection"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5650
+#: includes/shortcodes/word-grid-shortcode.php:5664
 msgid "Audio processing"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5653
+#: includes/shortcodes/word-grid-shortcode.php:5667
 msgid "Auto trim"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5654
+#: includes/shortcodes/word-grid-shortcode.php:5668
 msgid "Noise reduction"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5655
+#: includes/shortcodes/word-grid-shortcode.php:5669
 msgid "Normalize volume"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5657
+#: includes/shortcodes/word-grid-shortcode.php:5671
 msgid "Audio clip boundaries"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5660
+#: includes/shortcodes/word-grid-shortcode.php:5674
 msgid "Start boundary"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5661
+#: includes/shortcodes/word-grid-shortcode.php:5675
 msgid "End boundary"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5665
+#: includes/shortcodes/word-grid-shortcode.php:5679
 msgid "Move recording"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5666
+#: includes/shortcodes/word-grid-shortcode.php:5680
 msgid "Move to word"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5668
+#: includes/shortcodes/word-grid-shortcode.php:5682
 msgid "Delete recording"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5669
+#: includes/shortcodes/word-grid-shortcode.php:5683
 msgid "Delete this recording?"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5671
+#: includes/shortcodes/word-grid-shortcode.php:5685
 msgid "Delete word"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5672
+#: includes/shortcodes/word-grid-shortcode.php:5686
 msgid "Delete this word?"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:5673
+#: includes/shortcodes/word-grid-shortcode.php:5687
 msgid "Move word to Trash"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:6041
-#: includes/shortcodes/word-grid-shortcode.php:6528
-#: includes/shortcodes/word-grid-shortcode.php:6725
+#: includes/shortcodes/word-grid-shortcode.php:6055
+#: includes/shortcodes/word-grid-shortcode.php:6542
+#: includes/shortcodes/word-grid-shortcode.php:6739
 msgid "Secondary"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:6093
+#: includes/shortcodes/word-grid-shortcode.php:6107
 msgid "Drag to reorder word"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:6268
+#: includes/shortcodes/word-grid-shortcode.php:6282
 msgid "Word count unavailable"
 msgstr ""
 
 #. translators: %d is the number of published words in this category and word set.
-#: includes/shortcodes/word-grid-shortcode.php:6271
+#: includes/shortcodes/word-grid-shortcode.php:6285
 msgid "%d published word"
 msgid_plural "%d published words"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/shortcodes/word-grid-shortcode.php:6637
+#: includes/shortcodes/word-grid-shortcode.php:6651
 msgid "Transcription guide"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:6638
+#: includes/shortcodes/word-grid-shortcode.php:6652
 msgid "Previous letter"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:6640
+#: includes/shortcodes/word-grid-shortcode.php:6654
 msgid "Next letter"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:6787
+#: includes/shortcodes/word-grid-shortcode.php:6801
 msgid "No words found in this category."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:7886
-#: includes/shortcodes/word-grid-shortcode.php:8041
-#: includes/shortcodes/word-grid-shortcode.php:8160
-#: includes/shortcodes/word-grid-shortcode.php:8843
-#: includes/shortcodes/word-grid-shortcode.php:8910
-#: includes/shortcodes/word-grid-shortcode.php:8990
-#: includes/shortcodes/word-grid-shortcode.php:9083
-#: includes/shortcodes/word-grid-shortcode.php:9149
-#: includes/shortcodes/word-grid-shortcode.php:9190
-#: includes/shortcodes/word-grid-shortcode.php:9212
-#: includes/shortcodes/word-grid-shortcode.php:10031
-#: includes/shortcodes/word-grid-shortcode.php:10692
-#: includes/shortcodes/word-grid-shortcode.php:10779
-#: includes/shortcodes/word-grid-shortcode.php:11018
+#: includes/shortcodes/word-grid-shortcode.php:7900
+#: includes/shortcodes/word-grid-shortcode.php:8055
+#: includes/shortcodes/word-grid-shortcode.php:8174
+#: includes/shortcodes/word-grid-shortcode.php:8857
+#: includes/shortcodes/word-grid-shortcode.php:8924
+#: includes/shortcodes/word-grid-shortcode.php:9004
+#: includes/shortcodes/word-grid-shortcode.php:9097
+#: includes/shortcodes/word-grid-shortcode.php:9163
+#: includes/shortcodes/word-grid-shortcode.php:9204
+#: includes/shortcodes/word-grid-shortcode.php:9226
+#: includes/shortcodes/word-grid-shortcode.php:10045
+#: includes/shortcodes/word-grid-shortcode.php:10706
+#: includes/shortcodes/word-grid-shortcode.php:10793
+#: includes/shortcodes/word-grid-shortcode.php:11032
 msgid "You must be logged in"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:7891
+#: includes/shortcodes/word-grid-shortcode.php:7905
 msgid "Missing required audio data."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:7902
+#: includes/shortcodes/word-grid-shortcode.php:7916
 msgid "Invalid parent word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:7911
+#: includes/shortcodes/word-grid-shortcode.php:7925
 msgid "Audio upload validation is unavailable."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:7929
+#: includes/shortcodes/word-grid-shortcode.php:7943
 msgid "Upload directory is unavailable."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:7938
-#: includes/shortcodes/word-grid-shortcode.php:8211
+#: includes/shortcodes/word-grid-shortcode.php:7952
+#: includes/shortcodes/word-grid-shortcode.php:8225
 msgid "Invalid recording type."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:7982
+#: includes/shortcodes/word-grid-shortcode.php:7996
 msgid "Failed to save file."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8047
-#: includes/shortcodes/word-grid-shortcode.php:9089
-#: includes/shortcodes/word-grid-shortcode.php:10701
-#: includes/shortcodes/word-grid-shortcode.php:10785
-#: includes/shortcodes/word-grid-shortcode.php:11032
+#: includes/shortcodes/word-grid-shortcode.php:8061
+#: includes/shortcodes/word-grid-shortcode.php:9103
+#: includes/shortcodes/word-grid-shortcode.php:10715
+#: includes/shortcodes/word-grid-shortcode.php:10799
+#: includes/shortcodes/word-grid-shortcode.php:11046
 msgid "Invalid lesson"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8052
-#: includes/shortcodes/word-grid-shortcode.php:9094
-#: includes/shortcodes/word-grid-shortcode.php:10706
-#: includes/shortcodes/word-grid-shortcode.php:10790
-#: includes/shortcodes/word-grid-shortcode.php:11037
+#: includes/shortcodes/word-grid-shortcode.php:8066
+#: includes/shortcodes/word-grid-shortcode.php:9108
+#: includes/shortcodes/word-grid-shortcode.php:10720
+#: includes/shortcodes/word-grid-shortcode.php:10804
+#: includes/shortcodes/word-grid-shortcode.php:11051
 msgid "Missing lesson metadata"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8077
+#: includes/shortcodes/word-grid-shortcode.php:8091
 msgid "This category is outside the lesson word set."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8090
+#: includes/shortcodes/word-grid-shortcode.php:8104
 msgid "Unable to create the word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8134
+#: includes/shortcodes/word-grid-shortcode.php:8148
 msgid "Created a new word in \"%s\"."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8144
+#: includes/shortcodes/word-grid-shortcode.php:8158
 msgid "Word created."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8165
+#: includes/shortcodes/word-grid-shortcode.php:8179
 msgid "Missing word ID"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8204
+#: includes/shortcodes/word-grid-shortcode.php:8218
 msgid "Choose a recording type."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8273
+#: includes/shortcodes/word-grid-shortcode.php:8287
 msgid "You do not have permission to upload images."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8286
+#: includes/shortcodes/word-grid-shortcode.php:8300
 msgid "Unable to upload the image."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8299
+#: includes/shortcodes/word-grid-shortcode.php:8313
 msgid "Select an image from this word set."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8693
+#: includes/shortcodes/word-grid-shortcode.php:8707
 msgid "Image syncing is not available right now."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8701
+#: includes/shortcodes/word-grid-shortcode.php:8715
 msgid "Could not update the linked word image."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8733
+#: includes/shortcodes/word-grid-shortcode.php:8747
 msgid "The selected word image does not have an image file."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8888
+#: includes/shortcodes/word-grid-shortcode.php:8902
 msgid "Moved \"%s\" to Trash."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8916
+#: includes/shortcodes/word-grid-shortcode.php:8930
 msgid "Missing recording ID."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8926
+#: includes/shortcodes/word-grid-shortcode.php:8940
 msgid "Invalid recording parent."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8932
+#: includes/shortcodes/word-grid-shortcode.php:8946
 msgid "Recording is outside this word set."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:8997
+#: includes/shortcodes/word-grid-shortcode.php:9011
 msgid "Choose a recording and target word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9007
+#: includes/shortcodes/word-grid-shortcode.php:9021
 msgid "Choose a different target word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9013
+#: includes/shortcodes/word-grid-shortcode.php:9027
 msgid "Invalid target word."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9020
+#: includes/shortcodes/word-grid-shortcode.php:9034
 msgid "Move recordings within the same word set."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9247
+#: includes/shortcodes/word-grid-shortcode.php:9261
 msgid "You must be logged in to edit prerequisites."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9260
+#: includes/shortcodes/word-grid-shortcode.php:9274
 msgid "You do not have permission to edit prerequisites for this word set."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9268
+#: includes/shortcodes/word-grid-shortcode.php:9282
 msgid "This word set is not using prerequisite ordering."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9280
+#: includes/shortcodes/word-grid-shortcode.php:9294
 msgid "Prerequisite editing is unavailable right now."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9288
+#: includes/shortcodes/word-grid-shortcode.php:9302
 msgid "This lesson category is not available for prerequisite ordering."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9379
+#: includes/shortcodes/word-grid-shortcode.php:9393
 msgid "Prerequisites were not saved because they create a loop: %s"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9391
+#: includes/shortcodes/word-grid-shortcode.php:9405
 msgid "Prerequisites were not saved because they create a loop."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9786
+#: includes/shortcodes/word-grid-shortcode.php:9800
 msgid "Missing part of speech"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9790
+#: includes/shortcodes/word-grid-shortcode.php:9804
 msgid "Invalid part of speech"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9804
+#: includes/shortcodes/word-grid-shortcode.php:9818
 msgid "Gender not enabled"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9805
+#: includes/shortcodes/word-grid-shortcode.php:9819
 msgid "Missing gender"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9806
+#: includes/shortcodes/word-grid-shortcode.php:9820
 msgid "Invalid gender"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9812
+#: includes/shortcodes/word-grid-shortcode.php:9826
 msgid "Plurality not enabled"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9813
+#: includes/shortcodes/word-grid-shortcode.php:9827
 msgid "Missing plurality"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9814
+#: includes/shortcodes/word-grid-shortcode.php:9828
 msgid "Invalid plurality"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9820
+#: includes/shortcodes/word-grid-shortcode.php:9834
 msgid "Verb tense not enabled"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9821
+#: includes/shortcodes/word-grid-shortcode.php:9835
 msgid "Missing verb tense"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9822
+#: includes/shortcodes/word-grid-shortcode.php:9836
 msgid "Invalid verb tense"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9828
+#: includes/shortcodes/word-grid-shortcode.php:9842
 msgid "Verb mood not enabled"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9829
+#: includes/shortcodes/word-grid-shortcode.php:9843
 msgid "Missing verb mood"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9830
+#: includes/shortcodes/word-grid-shortcode.php:9844
 msgid "Invalid verb mood"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:9835
-#: includes/shortcodes/word-grid-shortcode.php:10048
+#: includes/shortcodes/word-grid-shortcode.php:9849
+#: includes/shortcodes/word-grid-shortcode.php:10062
 msgid "Invalid mode"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10037
+#: includes/shortcodes/word-grid-shortcode.php:10051
 msgid "Missing wordset or category"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10040
+#: includes/shortcodes/word-grid-shortcode.php:10054
 msgid "Invalid category"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10169
+#: includes/shortcodes/word-grid-shortcode.php:10183
 msgid "Some words could not be updated. Reload to retry or undo."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10197
+#: includes/shortcodes/word-grid-shortcode.php:10211
 msgid "You must be logged in to undo bulk changes."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10215
+#: includes/shortcodes/word-grid-shortcode.php:10229
 msgid "You do not have permission to undo bulk changes for this word set."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10222
+#: includes/shortcodes/word-grid-shortcode.php:10236
 msgid "Invalid bulk edit mode."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10258
-#: includes/shortcodes/word-grid-shortcode.php:10342
+#: includes/shortcodes/word-grid-shortcode.php:10272
+#: includes/shortcodes/word-grid-shortcode.php:10356
 msgid "Nothing was available to undo."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10281
-#: includes/shortcodes/word-grid-shortcode.php:10331
+#: includes/shortcodes/word-grid-shortcode.php:10295
+#: includes/shortcodes/word-grid-shortcode.php:10345
 msgid "Bulk rollback skipped words changed after the bulk operation."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10294
+#: includes/shortcodes/word-grid-shortcode.php:10308
 msgid "This older bulk rollback is no longer available. Reload before making another change."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10475
+#: includes/shortcodes/word-grid-shortcode.php:10489
 msgid "Gender is not enabled for this word set."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10650
+#: includes/shortcodes/word-grid-shortcode.php:10664
 msgid "Some words could not be restored. Reload to retry the rollback."
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10720
-#: includes/shortcodes/word-grid-shortcode.php:11043
+#: includes/shortcodes/word-grid-shortcode.php:10734
+#: includes/shortcodes/word-grid-shortcode.php:11057
 msgid "Transcription service not configured"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:10865
-#: includes/shortcodes/word-grid-shortcode.php:10979
+#: includes/shortcodes/word-grid-shortcode.php:10879
+#: includes/shortcodes/word-grid-shortcode.php:10993
 msgid "Empty transcript"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:11047
+#: includes/shortcodes/word-grid-shortcode.php:11061
 msgid "Recording not in lesson"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:11077
+#: includes/shortcodes/word-grid-shortcode.php:11091
 msgid "Local transcript missing"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:11100
-#: includes/shortcodes/word-grid-shortcode.php:11183
+#: includes/shortcodes/word-grid-shortcode.php:11114
+#: includes/shortcodes/word-grid-shortcode.php:11197
 msgid "Audio file missing"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:11141
+#: includes/shortcodes/word-grid-shortcode.php:11155
 msgid "AssemblyAI integration not available"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:11152
+#: includes/shortcodes/word-grid-shortcode.php:11166
 msgid "Transcription session expired"
 msgstr ""
 
-#: includes/shortcodes/word-grid-shortcode.php:11155
+#: includes/shortcodes/word-grid-shortcode.php:11169
 msgid "Transcription session mismatch"
 msgstr ""
 
@@ -28452,398 +28461,398 @@ msgstr ""
 msgid "Word set manager assignment could not be updated."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1308
+#: includes/taxonomies/wordset-taxonomy.php:1329
 msgid "Sorry, you are not allowed to view this item."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1456
+#: includes/taxonomies/wordset-taxonomy.php:1477
 msgid "Add New Word Set"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1457
+#: includes/taxonomies/wordset-taxonomy.php:1478
 msgid "Enter a name for the word set."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1458
+#: includes/taxonomies/wordset-taxonomy.php:1479
 msgid "Edit Word Set"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1459
+#: includes/taxonomies/wordset-taxonomy.php:1480
 msgid "Go to Word Sets"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1460
+#: includes/taxonomies/wordset-taxonomy.php:1481
 msgid "View Word Set"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1461
+#: includes/taxonomies/wordset-taxonomy.php:1482
 msgid "Update Word Set"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1462
+#: includes/taxonomies/wordset-taxonomy.php:1483
 msgid "Add or remove word sets"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1463
+#: includes/taxonomies/wordset-taxonomy.php:1484
 msgid "Choose from the most used word sets"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1464
+#: includes/taxonomies/wordset-taxonomy.php:1485
 msgid "Popular Word Sets"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1465
+#: includes/taxonomies/wordset-taxonomy.php:1486
 msgid "Search Word Sets"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1467
+#: includes/taxonomies/wordset-taxonomy.php:1488
 msgid "No word sets"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1468
+#: includes/taxonomies/wordset-taxonomy.php:1489
 msgid "Word sets list navigation"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1469
+#: includes/taxonomies/wordset-taxonomy.php:1490
 msgid "Word sets list"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1470
+#: includes/taxonomies/wordset-taxonomy.php:1491
 msgid "← Back to Word Sets"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1473
+#: includes/taxonomies/wordset-taxonomy.php:1494
 msgid "Parent Word Set"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1474
+#: includes/taxonomies/wordset-taxonomy.php:1495
 msgid "Parent Word Set:"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:1533
+#: includes/taxonomies/wordset-taxonomy.php:1554
 msgid "Managers"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2079
+#: includes/taxonomies/wordset-taxonomy.php:2100
 msgid "cycle detected"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2085
+#: includes/taxonomies/wordset-taxonomy.php:2106
 msgid "Category prerequisites were not saved because they contain a loop (%s). Remove the cycle and save again."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2094
+#: includes/taxonomies/wordset-taxonomy.php:2115
 msgid "Category ordering and prerequisites were not saved because the submitted settings were incomplete. Refresh and save again."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2131
-#: includes/taxonomies/wordset-taxonomy.php:2144
+#: includes/taxonomies/wordset-taxonomy.php:2152
 #: includes/taxonomies/wordset-taxonomy.php:2165
-#: includes/taxonomies/wordset-taxonomy.php:2248
-#: includes/taxonomies/wordset-taxonomy.php:2283
+#: includes/taxonomies/wordset-taxonomy.php:2186
+#: includes/taxonomies/wordset-taxonomy.php:2269
+#: includes/taxonomies/wordset-taxonomy.php:2304
 msgid "The category list changed after this form loaded. Refresh and save again."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2221
-#: includes/taxonomies/wordset-taxonomy.php:2229
-#: includes/taxonomies/wordset-taxonomy.php:2237
+#: includes/taxonomies/wordset-taxonomy.php:2242
+#: includes/taxonomies/wordset-taxonomy.php:2250
 #: includes/taxonomies/wordset-taxonomy.php:2258
-#: includes/taxonomies/wordset-taxonomy.php:2268
-#: includes/taxonomies/wordset-taxonomy.php:2274
+#: includes/taxonomies/wordset-taxonomy.php:2279
+#: includes/taxonomies/wordset-taxonomy.php:2289
+#: includes/taxonomies/wordset-taxonomy.php:2295
 msgid "Category prerequisites were not saved because the submitted prerequisite data was incomplete. Refresh and save again."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2453
+#: includes/taxonomies/wordset-taxonomy.php:2474
 msgid "Category ordering and prerequisites could not be saved. Refresh and try again."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2454
+#: includes/taxonomies/wordset-taxonomy.php:2475
 msgid "Category ordering and prerequisites could not be saved or fully restored. Review them before trying again."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2475
+#: includes/taxonomies/wordset-taxonomy.php:2496
 msgid "Other word set settings were saved, but category ordering and prerequisites could not be saved or fully restored. Review them before trying again."
 msgstr ""
 
 #. translators: %s: Specific validation or storage error for category ordering and prerequisites.
-#: includes/taxonomies/wordset-taxonomy.php:2480
+#: includes/taxonomies/wordset-taxonomy.php:2501
 msgid "Other word set settings were saved, but category ordering and prerequisites were left unchanged. %s"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2923
+#: includes/taxonomies/wordset-taxonomy.php:2944
 msgid "Category ordering mode"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2925
+#: includes/taxonomies/wordset-taxonomy.php:2946
 msgid "No logical ordering (alphabetical)"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2927
+#: includes/taxonomies/wordset-taxonomy.php:2948
 msgid "Prerequisite-based"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2929
+#: includes/taxonomies/wordset-taxonomy.php:2950
 msgid "Controls category ordering on wordset pages. Alphabetical is used when no logical ordering is selected."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2933
+#: includes/taxonomies/wordset-taxonomy.php:2954
 msgid "Save the word set first, then return to configure category ordering and prerequisites."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2940
+#: includes/taxonomies/wordset-taxonomy.php:2961
 msgid "No quizzable categories were found for this word set yet. Add words/categories first, then refresh this page."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2943
+#: includes/taxonomies/wordset-taxonomy.php:2964
 msgid "Manual order defaults to category age (older first, newer later). You can reorder by age or name first, then drag categories or use the arrow buttons to fine-tune."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2945
+#: includes/taxonomies/wordset-taxonomy.php:2966
 msgid "Manual sort field"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2947
+#: includes/taxonomies/wordset-taxonomy.php:2968
 msgid "Age"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2948
+#: includes/taxonomies/wordset-taxonomy.php:2969
 msgid "Name (alphabetical)"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2950
+#: includes/taxonomies/wordset-taxonomy.php:2971
 msgid "Manual sort direction"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2952
+#: includes/taxonomies/wordset-taxonomy.php:2973
 msgid "Ascending"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2953
+#: includes/taxonomies/wordset-taxonomy.php:2974
 msgid "Descending"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2956
+#: includes/taxonomies/wordset-taxonomy.php:2977
 msgid "Reorder list"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2975
+#: includes/taxonomies/wordset-taxonomy.php:2996
 msgid "Move %s up"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2975
+#: includes/taxonomies/wordset-taxonomy.php:2996
 #: templates/vocab-lesson-template.php:1337
 msgid "Up"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2976
+#: includes/taxonomies/wordset-taxonomy.php:2997
 msgid "Move %s down"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2976
+#: includes/taxonomies/wordset-taxonomy.php:2997
 #: templates/vocab-lesson-template.php:1338
 msgid "Down"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2983
+#: includes/taxonomies/wordset-taxonomy.php:3004
 msgid "Set prerequisites for each category. Categories are recommended in prerequisite order (lower levels first). Select multiple prerequisites with Ctrl/Command + click."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:2985
+#: includes/taxonomies/wordset-taxonomy.php:3006
 msgid "A prerequisite loop is currently stored. Ordering falls back to alphabetical until the loop is removed."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3010
+#: includes/taxonomies/wordset-taxonomy.php:3031
 msgid "Cycle detected"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3031
+#: includes/taxonomies/wordset-taxonomy.php:3052
 msgid "%1$s (manual #%2$d)"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3428
+#: includes/taxonomies/wordset-taxonomy.php:3449
 msgid "Random sample 1"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3429
+#: includes/taxonomies/wordset-taxonomy.php:3450
 msgid "Random sample 2"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3434
-#: includes/taxonomies/wordset-taxonomy.php:3460
-#: includes/taxonomies/wordset-taxonomy.php:3467
+#: includes/taxonomies/wordset-taxonomy.php:3455
+#: includes/taxonomies/wordset-taxonomy.php:3481
+#: includes/taxonomies/wordset-taxonomy.php:3488
 msgid "Sample"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3435
-#: includes/taxonomies/wordset-taxonomy.php:3461
+#: includes/taxonomies/wordset-taxonomy.php:3456
+#: includes/taxonomies/wordset-taxonomy.php:3482
 msgid "Preview answer option"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3436
+#: includes/taxonomies/wordset-taxonomy.php:3457
 msgid "Longer preview answer option text"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3437
+#: includes/taxonomies/wordset-taxonomy.php:3458
 msgid "Another example"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3584
+#: includes/taxonomies/wordset-taxonomy.php:3605
 msgid "Random sample"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3596
+#: includes/taxonomies/wordset-taxonomy.php:3617
 msgid "chars"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3604
+#: includes/taxonomies/wordset-taxonomy.php:3625
 msgid "Show 2 Other Words"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3612
+#: includes/taxonomies/wordset-taxonomy.php:3633
 msgid "Preview cards use random real answer-option text from text-based quiz categories in this word set and auto-fit text like quiz text answer cards."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3614
+#: includes/taxonomies/wordset-taxonomy.php:3635
 msgid "No text-based answer option labels were found in this word set yet. Add words to a text-based quiz category to preview real examples here."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3616
+#: includes/taxonomies/wordset-taxonomy.php:3637
 msgid "Save the word set first to preview real words from this word set."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3621
+#: includes/taxonomies/wordset-taxonomy.php:3642
 msgid "These settings are used for quiz answer-option text. Font family and font weight are also applied to this word set's lesson/word-grid word text where supported."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3795
+#: includes/taxonomies/wordset-taxonomy.php:3816
 msgid "Enter the helper/known language used for translations in this word set."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3804
+#: includes/taxonomies/wordset-taxonomy.php:3825
 msgid "Translation (helper/known language)"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3807
+#: includes/taxonomies/wordset-taxonomy.php:3828
 msgid "Controls whether word post titles are stored in the target language or the translation/helper language for this word set."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3825
+#: includes/taxonomies/wordset-taxonomy.php:3846
 msgid "None (generic language rules)"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3841
+#: includes/taxonomies/wordset-taxonomy.php:3862
 msgid "Regional orthography profile"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3846
+#: includes/taxonomies/wordset-taxonomy.php:3867
 msgid "Select a regional profile only when this word set follows those spelling and lexical conventions."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3852
+#: includes/taxonomies/wordset-taxonomy.php:3873
 msgid "Category name translations"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3855
+#: includes/taxonomies/wordset-taxonomy.php:3876
 msgid "When enabled, this word set can display category names from the translated category field."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3879
+#: includes/taxonomies/wordset-taxonomy.php:3900
 msgid "Private word sets are visible only to users who can manage that word set (or administrators)."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3885
+#: includes/taxonomies/wordset-taxonomy.php:3906
 msgid "Lesson/grid text visibility"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3886
+#: includes/taxonomies/wordset-taxonomy.php:3907
 msgid "Hide word text on lesson pages/word grids when the category quiz shows only images/audio."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3901
+#: includes/taxonomies/wordset-taxonomy.php:3922
 msgid "Use Hide for image-based recording queues where recorders should rely on the picture instead of reading the word."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3907
+#: includes/taxonomies/wordset-taxonomy.php:3928
 msgid "Sign language presentation"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3908
+#: includes/taxonomies/wordset-taxonomy.php:3929
 msgid "Treat this as a sign language word set and disable audio requirements for quiz availability."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3910
+#: includes/taxonomies/wordset-taxonomy.php:3931
 msgid "Categories default to image prompts with image answer options; use a category quiz override for image prompts with text answers."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3916
+#: includes/taxonomies/wordset-taxonomy.php:3937
 msgid "Text + audio option autoplay"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3931
+#: includes/taxonomies/wordset-taxonomy.php:3952
 msgid "Controls Space Shooter and Bubble Pop. Large uses 3 picture cards at a time instead of 4 so images can render bigger."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3945
+#: includes/taxonomies/wordset-taxonomy.php:3966
 msgid "No site fonts were detected on this screen yet. Add a font via theme/Use Any Font, or set LL Tools Font stylesheet URL in settings, then reload this page."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3960
+#: includes/taxonomies/wordset-taxonomy.php:3981
 msgid "Answer option text preview"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3963
+#: includes/taxonomies/wordset-taxonomy.php:3984
 msgid "Preview shows 2 random answer-option labels from text-based quiz categories in this word set. Use the button to cycle to 2 more examples. The quiz still auto-resizes text to fit each answer card."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3972
+#: includes/taxonomies/wordset-taxonomy.php:3993
 msgid "Choose from fonts currently available on this site. Leave empty for the theme/device default. This font is also used for this word set's lesson/word-grid word text where supported."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3981
+#: includes/taxonomies/wordset-taxonomy.php:4002
 msgid "Default weight for text answer options. This weight is also used for this word set's lesson/word-grid word text where supported."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3990
+#: includes/taxonomies/wordset-taxonomy.php:4011
 msgid "Preferred size for quiz text answer cards (in px). The quiz still scales text down when needed to fit smaller screens or longer words."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:3996
+#: includes/taxonomies/wordset-taxonomy.php:4017
 msgid "Category ordering"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4004
+#: includes/taxonomies/wordset-taxonomy.php:4025
 msgid "Grammatical gender"
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4005
+#: includes/taxonomies/wordset-taxonomy.php:4026
 msgid "Enable grammatical gender for this word set."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4015
+#: includes/taxonomies/wordset-taxonomy.php:4036
 msgid "One option per line (for example: masculine, feminine, neuter)."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4067
+#: includes/taxonomies/wordset-taxonomy.php:4088
 msgid "Enable plurality for this word set."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4077
+#: includes/taxonomies/wordset-taxonomy.php:4098
 msgid "One option per line (for example: singular, plural, dual)."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4084
+#: includes/taxonomies/wordset-taxonomy.php:4105
 msgid "Enable verb tense tags for this word set."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4094
+#: includes/taxonomies/wordset-taxonomy.php:4115
 msgid "One option per line (for example: present, past, future)."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4101
+#: includes/taxonomies/wordset-taxonomy.php:4122
 msgid "Enable verb mood tags for this word set."
 msgstr ""
 
-#: includes/taxonomies/wordset-taxonomy.php:4111
+#: includes/taxonomies/wordset-taxonomy.php:4132
 msgid "One option per line (for example: indicative, subjunctive, imperative)."
 msgstr ""
 

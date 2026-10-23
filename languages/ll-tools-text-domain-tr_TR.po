@@ -30549,7 +30549,7 @@ msgstr "LL Tools hesap temizleme durumu kontrol edilemedi"
 
 #: includes/admin/privacy-cleanup-health.php:71
 msgid "The cleanup queue could not be read. Try Site Health again after resolving the database error."
-msgstr "Temizleme kuyruğu okunamadı. Veritabanı hatasını giderdikten sonra Site Sağlığı kontrolünü yeniden deneyin."
+msgstr "Temizleme kuyruğu okunamadı. Veritabanı hatasını giderdikten sonra Site Sağlığı kontrolünü yeniden dene."
 
 #: includes/admin/privacy-cleanup-health.php:74
 msgid "LL Tools account cleanup needs database maintenance"
@@ -30557,7 +30557,7 @@ msgstr "LL Tools hesap temizliği için veritabanı bakımı gerekiyor"
 
 #: includes/admin/privacy-cleanup-health.php:75
 msgid "Some deleted-account cleanup jobs are blocked by database storage requirements. Their cleanup protections remain active, and retries use longer intervals. Review the affected tables with your site administrator before converting them to InnoDB."
-msgstr "Silinen hesapların bazı temizleme görevleri veritabanı depolama gereksinimleri nedeniyle engelleniyor. Bu görevlerin temizleme korumaları etkin kalır ve görevler daha uzun aralıklarla yeniden denenir. Tabloları InnoDB'ye dönüştürmeden önce etkilenen tabloları site yöneticinizle birlikte inceleyin."
+msgstr "Silinen hesapların bazı temizleme görevleri veritabanı depolama gereksinimleri nedeniyle engelleniyor. Bu görevlerin temizleme korumaları etkin kalır ve görevler daha uzun aralıklarla yeniden denenir. Tabloları InnoDB'ye dönüştürmeden önce etkilenen tabloları site yöneticinle birlikte incele."
 
 #: includes/admin/privacy-cleanup-health.php:81
 msgid "LL Tools account cleanup is pending"
@@ -30565,7 +30565,7 @@ msgstr "LL Tools hesap temizliği bekliyor"
 
 #: includes/admin/privacy-cleanup-health.php:82
 msgid "Deleted-account cleanup continues in the background. This check reads at most 50 jobs; check again after the scheduled workers run."
-msgstr "Silinen hesapların temizliği arka planda devam ediyor. Bu kontrol en fazla 50 görevi okur; zamanlanmış işlemler çalıştıktan sonra yeniden kontrol edin."
+msgstr "Silinen hesapların temizliği arka planda devam ediyor. Bu kontrol en fazla 50 görevi okur; zamanlanmış işlemler çalıştıktan sonra yeniden kontrol et."
 
 #: includes/admin/privacy-cleanup-health.php:90
 msgid "LL Tools account cleanup"
@@ -30582,3 +30582,7 @@ msgstr "Klavye karakter listesi yenilenemedi. Lütfen yeniden dene."
 #: includes/admin/audio-processor-admin.php:2854
 msgid "Preparing the count of images needing WebP optimization."
 msgstr "WebP optimizasyonu gereken görsellerin sayısı hazırlanıyor."
+
+#: includes/shortcodes/audio-recording-shortcode.php:1650
+msgid "New word creation could not be confirmed. Check for an existing draft before recording this word again."
+msgstr "Yeni kelimenin oluşturulduğu doğrulanamadı. Bu kelimeyi yeniden kaydetmeden önce mevcut bir taslak olup olmadığını kontrol et."

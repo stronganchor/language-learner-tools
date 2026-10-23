@@ -123,7 +123,11 @@ and/or `teacher-fixture-cleanup.spec.js` are
 selected. The teacher cleanup regression needs Chromium, which the wrapper
 checks and installs separately from Local readiness. It runs
 nested Playwright cases against data URLs to prove teardown after timeout and
-partial setup failure, plus an in-memory PHP double for the bounded teacher
+partial setup failure. Each child owns a dedicated JSON report and strips
+`PLAYWRIGHT_JSON_OUTPUT_FILE`, `PLAYWRIGHT_JSON_OUTPUT_DIR`, and
+`PLAYWRIGHT_JSON_OUTPUT_NAME` inherited from its parent. The contract exercises
+each setting and their combination while preserving a sentinel parent report.
+It also uses an in-memory PHP double for the bounded teacher
 seeder's ownership, publication and isolation-hook checks, without contacting
 WordPress. The seeder establishes category ownership and text/text quiz settings
 before inserting scoped words, then verifies published status and exact taxonomy

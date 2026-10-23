@@ -3508,9 +3508,10 @@ function ll_tools_word_grid_resolve_context($atts): array {
     }
 
     $category_term = null;
+    $access_complete = true;
     $access_denied = $wordset_id > 0
         && function_exists('ll_tools_user_can_view_wordset')
-        && !ll_tools_user_can_view_wordset($wordset_id);
+        && !ll_tools_user_can_view_wordset($wordset_id, 0, $access_complete);
     $is_text_based = false;
     $has_text_only_answer_options = false;
     $hide_lesson_grid_text = false;
@@ -3531,8 +3532,12 @@ function ll_tools_word_grid_resolve_context($atts): array {
 
         if ($category_term instanceof WP_Term && !is_wp_error($category_term)) {
             $sanitized_category = (string) $category_term->slug;
-            if (function_exists('ll_tools_user_can_view_category') && !ll_tools_user_can_view_category($category_term)) {
-                $access_denied = true;
+            if (function_exists('ll_tools_user_can_view_category')) {
+                $category_access_complete = true;
+                if (!ll_tools_user_can_view_category($category_term, 0, $category_access_complete)) {
+                    $access_denied = true;
+                }
+                $access_complete = $access_complete && $category_access_complete;
             }
         } else {
             $sanitized_category = sanitize_title($sanitized_category);
@@ -3621,6 +3626,7 @@ function ll_tools_word_grid_resolve_context($atts): array {
         'deepest_only'                 => $deepest_only,
         'lesson_id'                    => $lesson_id,
         'access_denied'                => $access_denied,
+        'access_complete'              => $access_complete,
         'category_term'                => $category_term,
         'wordset_term'                 => $wordset_term,
         'wordset_id'                   => $wordset_id,
@@ -4057,6 +4063,10 @@ function ll_tools_word_edit_modal_grid_handler() {
     }
 
     $context = ll_tools_word_edit_modal_build_grid_context($word_id, $wordset_id, $category_id);
+    if (isset($context['access_complete']) && !$context['access_complete']) {
+        ll_tools_mark_vocab_visibility_response_incomplete();
+        wp_send_json_error(__('Unable to open the word editor.', 'll-tools-text-domain'), 503);
+    }
     if (empty($context) || !empty($context['access_denied'])) {
         wp_send_json_error(__('Invalid word editor context.', 'll-tools-text-domain'), 400);
     }
@@ -5291,6 +5301,11 @@ function ll_tools_word_grid_get_shell_spec(array $context): array {
 function ll_tools_word_grid_shortcode($atts, $content = null, $tag = '', ?bool &$visibility_complete = null) {
     $visibility_complete = true;
     $context = ll_tools_word_grid_resolve_context($atts);
+    if (isset($context['access_complete']) && !$context['access_complete']) {
+        $visibility_complete = false;
+        ll_tools_mark_vocab_visibility_response_incomplete();
+        return '';
+    }
     if (!empty($context['access_denied'])) {
         return '';
     }
@@ -5412,8 +5427,7 @@ function ll_tools_word_grid_shortcode($atts, $content = null, $tag = '', ?bool &
         if (!$visibility_complete) {
             // The static cache already excludes non-success responses. Do not
             // persist a temporary privacy-read failure as an empty public grid.
-            status_header(503);
-            nocache_headers();
+            ll_tools_mark_vocab_visibility_response_incomplete();
             ob_end_clean();
             return '';
         }
