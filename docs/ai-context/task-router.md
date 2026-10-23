@@ -13,6 +13,12 @@ Static-cache quarantine/purge overlap and legacy-schema cleanup belong to
 `ll_tools_public_static_cache_begin_purge`, `ll_tools_public_static_cache_finish_purge`,
 and `PublicStaticCacheTest`. Public initialization only schedules cleanup;
 maintenance retries retain a durable cooldown and exact-owner admission.
+Public-cache disk growth, hash-shard adoption and abandoned publication files
+also use `public-static-cache-lifecycle.php` and `PublicStaticCacheLifecycleTest`.
+Preserve usable current-generation fallback, publication/lease ownership,
+filesystem containment and durable inventory before moving/deleting files.
+The automatic cleanup targets are soft; explicit purge and dictionary cleanup
+remain separate boundaries.
 For a copied word invalidating a large lesson cursor, use `wordset-vocab-manager`
 and `vocab-lesson-deferred-grid.spec.js`: restart with bounded replacement,
 retain the copied card/focus, fence old responses, and avoid duplicate cards.
@@ -37,7 +43,8 @@ If the suggested pack looks wrong, update the `signals` for the relevant pack in
 
 | Task signal | Start with pack | Search next |
 | --- | --- | --- |
-| Recorder translation clear reappears, overlapping prepared-word text saves, retained recording cannot retry | `recording-media-transcription` | `ll_update_new_word_text_handler`, `maybeUpdateNewWordText`, `audio-recorder-new-word-submit.spec.js`; distinguish omitted translation from explicit blank, serialize same-tab saves, fence acknowledgements against newer drafts, and retain audio through recoverable errors; uncertain creation needs a confirmed identity before replay |
+| Recorder translation clear reappears, lost creation reply, cross-tab conflict, retained recording cannot retry | `recording-media-transcription` | `recorder-mutations.php`, `ll_update_new_word_text_handler`, `ll_get_new_word_text`, `RecorderMutationProtocolTest`, `audio-recorder-new-word-submit.spec.js`; exact-request durable receipts recover completed creation, pending/expired identities fail closed, conditional revisions preserve local drafts for explicit conflict review |
+| Automation lesson name scan, filtered title lookup, stable lesson slug | `automation-import-sync` | `ll_tools_rest_automation_translation_resolve_lesson`, `AutomationTranslationLessonLookupTest`, `docs/REST_AUTOMATION.md`; prefer IDs or explicit lookup=slug, cap legacy title/slug scans per request and resolve every item before mutation |
 | Scoped grid/audio shortcode becomes a cached blank after a visibility read failure | `wordset-vocab-manager` | `ll_tools_word_grid_resolve_context`, `ll_tools_mark_vocab_visibility_response_incomplete`, `ll_word_audio_extract_context`, `VocabShortcodePrivacyTest`; propagate source completeness separately from a genuine access denial and return 503/no-store on uncertain reads |
 | Nested teacher cleanup test fails JSON parsing or overwrites parent report | `core-runtime-data-model` | `teacher-fixture-cleanup.spec.js`; isolate all three PLAYWRIGHT_JSON_OUTPUT variables and parse the child's dedicated report while retaining intentional inner failures and completed teardown |
 | Nested transaction commits caller writes, failed savepoint probe, index sync rollback | `offline-games-content-progress` | `includes/lib/database-transactions.php`, `ll_tools_database_begin_scope`, `DatabaseTransactionOwnershipTest`; progress, assignments, Classroom and dictionary/image index sync share transaction ownership, and probe failure must retain the caller's rollback boundary |

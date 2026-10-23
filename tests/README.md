@@ -102,6 +102,26 @@ for these WordPress-dependent guards. Client recovery fixtures are
 `e2e/specs/word-copy-popup.spec.js`; they use isolated markup and mocked transport
 and can run directly through the installed Playwright CLI.
 
+Recorder creation receipts and text revisions are covered by
+`Integration/RecorderMutationProtocolTest.php`: completed-response replay,
+immutable request binding, pending/expired refusal, receipt storage faults,
+cross-tab conflicts, read-only recovery, failed source reads and a competing
+database connection. Run with `RecordingWorkflowTest.php` and
+`SecurityHardeningRegressionTest.php`; the mocked browser counterpart is
+`audio-recorder-new-word-submit.spec.js`, including later recording types and
+stale recovery responses. Browser mocks and PHP handler tests cover separate
+layers; neither substitutes for physical microphone/device acceptance.
+
+`Integration/AutomationTranslationLessonLookupTest.php` owns exact slug lookup,
+legacy filtered-title compatibility, shared request budgets and no-write source
+failures. Run it with `AutomationRestApiTest.php` after changing translation
+selectors or batch limits.
+
+`Integration/PublicStaticCacheLifecycleTest.php` covers bounded disk cleanup,
+legacy adoption, protected fallback, publication/lease overlap, inventory faults
+and filesystem containment. Run it with `PublicStaticCacheTest.php` so layout
+changes also exercise existing HIT/STALE, purge and quarantine behavior.
+
 ### Documentation and source review without WordPress
 
 From the plugin root, with local dependencies already installed:

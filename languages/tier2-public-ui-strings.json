@@ -1781,10 +1781,10 @@
             "msgid": "Clear LL cache",
             "msgid_plural": null,
             "references": [
-                "includes/lib/public-static-cache.php:2718"
+                "includes/lib/public-static-cache.php:2735"
             ],
             "public_references": [
-                "includes/lib/public-static-cache.php:2718"
+                "includes/lib/public-static-cache.php:2735"
             ]
         },
         {
@@ -1793,10 +1793,10 @@
             "msgid": "LL cache cleared (%d)",
             "msgid_plural": null,
             "references": [
-                "includes/lib/public-static-cache.php:2723"
+                "includes/lib/public-static-cache.php:2740"
             ],
             "public_references": [
-                "includes/lib/public-static-cache.php:2723"
+                "includes/lib/public-static-cache.php:2740"
             ]
         },
         {
@@ -1805,10 +1805,10 @@
             "msgid": "You are not allowed to clear LL Tools caches.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/public-static-cache.php:2742"
+                "includes/lib/public-static-cache.php:2759"
             ],
             "public_references": [
-                "includes/lib/public-static-cache.php:2742"
+                "includes/lib/public-static-cache.php:2759"
             ]
         },
         {
@@ -1817,10 +1817,10 @@
             "msgid": "Cleared LL Tools static caches. %d cache file was removed.",
             "msgid_plural": "Cleared LL Tools static caches. %d cache files were removed.",
             "references": [
-                "includes/lib/public-static-cache.php:2778"
+                "includes/lib/public-static-cache.php:2795"
             ],
             "public_references": [
-                "includes/lib/public-static-cache.php:2778"
+                "includes/lib/public-static-cache.php:2795"
             ]
         },
         {
@@ -1829,10 +1829,10 @@
             "msgid": "Too many requests. Please wait a moment and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/public-static-cache.php:545"
+                "includes/lib/public-static-cache.php:546"
             ],
             "public_references": [
-                "includes/lib/public-static-cache.php:545"
+                "includes/lib/public-static-cache.php:546"
             ]
         },
         {
@@ -2309,8 +2309,8 @@
             "references": [
                 "includes/login-window.php:2646",
                 "includes/login-window.php:2654",
-                "includes/shortcodes/audio-recording-shortcode.php:1261",
-                "includes/shortcodes/audio-recording-shortcode.php:1263"
+                "includes/shortcodes/audio-recording-shortcode.php:1263",
+                "includes/shortcodes/audio-recording-shortcode.php:1265"
             ],
             "public_references": [
                 "includes/login-window.php:2646",
@@ -2886,8 +2886,8 @@
                 "includes/pages/wordset-pages.php:27806",
                 "includes/pages/wordset-pages.php:28313",
                 "includes/pages/wordset-pages.php:29307",
-                "includes/shortcodes/audio-recording-shortcode.php:1644",
-                "includes/shortcodes/audio-recording-shortcode.php:1866",
+                "includes/shortcodes/audio-recording-shortcode.php:1646",
+                "includes/shortcodes/audio-recording-shortcode.php:1876",
                 "includes/shortcodes/dictionary-shortcode.php:345",
                 "includes/shortcodes/flashcard-widget.php:715",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2403",
@@ -2980,8 +2980,8 @@
                 "includes/pages/quiz-pages.php:2156",
                 "includes/pages/vocab-lesson-pages.php:4720",
                 "includes/pages/wordset-pages.php:13356",
-                "includes/shortcodes/audio-recording-shortcode.php:1885",
-                "includes/shortcodes/audio-recording-shortcode.php:1910"
+                "includes/shortcodes/audio-recording-shortcode.php:1895",
+                "includes/shortcodes/audio-recording-shortcode.php:1920"
             ],
             "public_references": [
                 "includes/pages/quiz-pages.php:2156",
@@ -3904,7 +3904,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-games.php:6726",
-                "includes/shortcodes/audio-recording-shortcode.php:5838"
+                "includes/shortcodes/audio-recording-shortcode.php:5928"
             ],
             "public_references": [
                 "includes/pages/wordset-games.php:6726"
@@ -3918,9 +3918,9 @@
             "references": [
                 "includes/admin/audio-processor-admin.php:1707",
                 "includes/pages/wordset-games.php:6734",
-                "includes/shortcodes/audio-recording-shortcode.php:462",
-                "includes/shortcodes/audio-recording-shortcode.php:5846",
-                "includes/shortcodes/audio-recording-shortcode.php:9742",
+                "includes/shortcodes/audio-recording-shortcode.php:464",
+                "includes/shortcodes/audio-recording-shortcode.php:5936",
+                "includes/shortcodes/audio-recording-shortcode.php:9832",
                 "includes/shortcodes/word-grid-shortcode.php:7934"
             ],
             "public_references": [
@@ -4757,7 +4757,7 @@
             "references": [
                 "includes/pages/wordset-pages.php:13341",
                 "includes/pages/wordset-pages.php:29179",
-                "includes/shortcodes/audio-recording-shortcode.php:2094",
+                "includes/shortcodes/audio-recording-shortcode.php:2104",
                 "includes/shortcodes/editor-hub-shortcode.php:1073",
                 "includes/shortcodes/editor-hub-shortcode.php:1146",
                 "templates/audio-image-matcher-template.php:52"
@@ -4884,7 +4884,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13352",
-                "includes/shortcodes/audio-recording-shortcode.php:1657",
+                "includes/shortcodes/audio-recording-shortcode.php:1667",
                 "includes/shortcodes/word-grid-shortcode.php:3915"
             ],
             "public_references": [
@@ -6170,7 +6170,7 @@
                 "includes/pages/wordset-pages.php:27134",
                 "includes/pages/wordset-pages.php:27331",
                 "includes/pages/wordset-pages.php:29078",
-                "includes/shortcodes/audio-recording-shortcode.php:1258",
+                "includes/shortcodes/audio-recording-shortcode.php:1260",
                 "includes/shortcodes/editor-hub-shortcode.php:1007",
                 "includes/shortcodes/site-tools-shortcode.php:950",
                 "templates/vocab-lesson-template.php:715"
@@ -6459,7 +6459,7 @@
                 "includes/pages/content-lesson-pages.php:1295",
                 "includes/pages/wordset-pages.php:27161",
                 "includes/pages/wordset-pages.php:27274",
-                "includes/shortcodes/audio-recording-shortcode.php:1651",
+                "includes/shortcodes/audio-recording-shortcode.php:1661",
                 "includes/shortcodes/content-lesson-index-shortcode.php:388",
                 "includes/shortcodes/dictionary-shortcode.php:342",
                 "includes/shortcodes/word-grid-shortcode.php:3828",
@@ -6478,7 +6478,7 @@
             "references": [
                 "includes/pages/wordset-pages.php:27162",
                 "includes/pages/wordset-transcription-review.php:284",
-                "includes/shortcodes/audio-recording-shortcode.php:1652"
+                "includes/shortcodes/audio-recording-shortcode.php:1662"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27162"
@@ -6736,7 +6736,7 @@
                 "includes/privacy.php:1019",
                 "includes/privacy.php:848",
                 "includes/privacy.php:937",
-                "includes/shortcodes/audio-recording-shortcode.php:1928",
+                "includes/shortcodes/audio-recording-shortcode.php:1938",
                 "includes/shortcodes/editor-hub-shortcode.php:1077",
                 "includes/shortcodes/editor-hub-shortcode.php:1109",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:222",
@@ -9870,7 +9870,7 @@
             "references": [
                 "includes/admin/export-import.php:593",
                 "includes/admin/uploads/audio-upload-form.php:428",
-                "includes/shortcodes/audio-recording-shortcode.php:29",
+                "includes/shortcodes/audio-recording-shortcode.php:31",
                 "includes/shortcodes/editor-hub-shortcode.php:302",
                 "includes/shortcodes/flashcard-widget.php:676",
                 "includes/shortcodes/word-grid-shortcode.php:5101",
@@ -9892,7 +9892,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/export-import.php:594",
-                "includes/shortcodes/audio-recording-shortcode.php:31",
+                "includes/shortcodes/audio-recording-shortcode.php:33",
                 "includes/shortcodes/editor-hub-shortcode.php:303",
                 "includes/shortcodes/flashcard-widget.php:677",
                 "includes/shortcodes/word-grid-shortcode.php:5102",
@@ -10327,7 +10327,7 @@
                 "includes/privacy.php:470",
                 "includes/privacy.php:850",
                 "includes/privacy.php:939",
-                "includes/shortcodes/audio-recording-shortcode.php:1730",
+                "includes/shortcodes/audio-recording-shortcode.php:1740",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:207",
                 "templates/content-lesson-template.php:131",
                 "templates/content-lesson-template.php:137",
@@ -10846,7 +10846,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/export-import.php:592",
-                "includes/shortcodes/audio-recording-shortcode.php:30",
+                "includes/shortcodes/audio-recording-shortcode.php:32",
                 "includes/shortcodes/editor-hub-shortcode.php:301",
                 "includes/shortcodes/word-grid-shortcode.php:5100",
                 "includes/shortcodes/word-grid-shortcode.php:5589",

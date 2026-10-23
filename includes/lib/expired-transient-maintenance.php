@@ -45,6 +45,7 @@ if (!defined('LL_TOOLS_MEDIA_PROXY_CACHE_MAINTENANCE_CONTINUATION_HOOK')) {
  */
 function ll_tools_expired_transient_maintenance_direct_db_namespaces(): array {
     return [
+        'recorder-prepare-receipt' => 'll_recorder_prepare_',
         'ai-export-build-lock' => 'll_ai_export_build_',
         'ai-export-client-inflight' => 'll_ai_export_inflight_',
         'ai-export-rate-limit' => 'll_ai_export_miss_',

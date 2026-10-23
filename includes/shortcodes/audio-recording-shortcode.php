@@ -6,6 +6,8 @@
 
 if (!defined('WPINC')) { die; }
 
+require_once dirname(__DIR__) . '/lib/recorder-mutations.php';
+
 /**
  * Get translatable name for a recording type by slug
  */
@@ -1648,6 +1650,14 @@ function ll_audio_recording_interface_shortcode($atts) {
             'new_word_update_text_failed' => __('Failed to update word text', 'll-tools-text-domain'),
             'new_word_prepare_failed' => __('Failed to prepare new word', 'll-tools-text-domain'),
             'new_word_prepare_unknown' => __('New word creation could not be confirmed. Check for an existing draft before recording this word again.', 'll-tools-text-domain'),
+            'new_word_prepare_retry' => __('Retry preparation', 'll-tools-text-domain'),
+            'new_word_prepare_recovering' => __('Checking new word...', 'll-tools-text-domain'),
+            'new_word_text_conflict' => __('This word changed elsewhere. Review the saved text before choosing which changes to keep.', 'll-tools-text-domain'),
+            'new_word_saved_text' => __('Current saved text', 'll-tools-text-domain'),
+            'new_word_use_saved_text' => __('Use saved text', 'll-tools-text-domain'),
+            'new_word_save_my_changes' => __('Save my changes', 'll-tools-text-domain'),
+            'new_word_check_saved_text' => __('Check saved text', 'll-tools-text-domain'),
+            'new_word_text_read_failed' => __('The saved word text could not be checked. Please try again.', 'll-tools-text-domain'),
             'new_word_saving' => __('Saving...', 'll-tools-text-domain'),
             'new_word_saved' => __('Saved', 'll-tools-text-domain'),
             'new_word_missing_data' => __('Missing word data', 'll-tools-text-domain'),
@@ -5038,6 +5048,40 @@ function ll_tools_recorder_send_prepare_error($data, $status_code = null): void 
 function ll_prepare_new_word_recording_handler() {
     check_ajax_referer('ll_upload_recording', 'nonce');
     ll_tools_recorder_apply_ajax_locale();
+    if (!is_user_logged_in() || !ll_tools_user_can_record()) {
+        ll_tools_recorder_send_prepare_error(__('Forbidden.', 'll-tools-text-domain'), 403);
+    }
+    $config = ll_get_user_recording_config(get_current_user_id());
+    if (empty($config['allow_new_words']) && !current_user_can('manage_options')) {
+        ll_tools_recorder_send_prepare_error(__('New word recording is not enabled for your account.', 'll-tools-text-domain'), 403);
+    }
+    $context = ll_tools_recorder_prepare_begin($_POST);
+    if (is_wp_error($context)) {
+        ll_tools_recorder_send_protocol_error($context);
+    }
+    try {
+        if (isset($context['response'])) {
+            wp_send_json_success($context['response']);
+        }
+        $response = ll_tools_recorder_prepare_new_word_payload();
+        if ($context) {
+            $receipt = $context['receipt'];
+            $receipt['state'] = 'complete';
+            $receipt['response'] = $response;
+            if (!ll_tools_recorder_prepare_receipt_write($context['key'], $receipt, $context['receipt'])) {
+                ll_tools_recorder_send_protocol_error(ll_tools_recorder_protocol_error('recorder_receipt_unavailable',
+                    __('New word creation could not be confirmed. Check for an existing draft before recording this word again.', 'll-tools-text-domain')));
+            }
+        }
+        wp_send_json_success($response);
+    } finally {
+        ll_tools_recorder_mutation_unlock((string) ($context['lock'] ?? ''));
+    }
+}
+
+function ll_tools_recorder_prepare_new_word_payload(): array {
+    check_ajax_referer('ll_upload_recording', 'nonce');
+    ll_tools_recorder_apply_ajax_locale();
 
     if (!is_user_logged_in()) {
         ll_tools_recorder_send_prepare_error(__('You must be logged in.', 'll-tools-text-domain'));
@@ -5252,7 +5296,25 @@ function ll_prepare_new_word_recording_handler() {
         'is_text_only'     => true,
     ];
 
-    wp_send_json_success([
+    $snapshot = ll_tools_recorder_word_text_snapshot((int) $word_id);
+    if (is_wp_error($snapshot)) {
+        ll_tools_recorder_send_protocol_error($snapshot);
+    }
+    $saved_categories = wp_get_object_terms((int) $word_id, 'word-category', ['fields' => 'ids']);
+    $saved_wordsets = wp_get_object_terms((int) $word_id, 'wordset', ['fields' => 'ids']);
+    if (is_wp_error($saved_categories) || is_wp_error($saved_wordsets)
+        || ($category_term_id && !in_array($category_term_id, array_map('intval', $saved_categories), true))
+        || array_diff(array_map('intval', $posted_ids), array_map('intval', $saved_wordsets))
+        || ($target_text !== '' && $snapshot['word_text_target'] !== ll_tools_sanitize_word_target_text($target_text))
+        || $snapshot['word_translation'] !== ll_tools_sanitize_word_translation_text($translation_text)) {
+        ll_tools_recorder_send_protocol_error(ll_tools_recorder_protocol_error('recorder_preparation_incomplete',
+            __('New word creation could not be confirmed. Check for an existing draft before recording this word again.', 'll-tools-text-domain')));
+    }
+    $item['word_text_target'] = $snapshot['word_text_target'];
+    $item['word_translation'] = $snapshot['word_translation'];
+    $item['text_revision'] = $snapshot['text_revision'];
+
+    return [
         'word' => $item,
         'recording_types' => $dropdown_types,
         'category' => [
@@ -5260,7 +5322,7 @@ function ll_prepare_new_word_recording_handler() {
             'name' => $category_name,
             'term_id' => $category_term_id,
         ],
-    ]);
+    ];
 }
 
 /**
@@ -5554,6 +5616,32 @@ function ll_update_new_word_text_handler() {
         wp_send_json_error(__('Forbidden.', 'll-tools-text-domain'), 403);
     }
 
+    $lock = ll_tools_recorder_mutation_lock('word:' . $word_id);
+    if ($lock === '') {
+        ll_tools_recorder_send_protocol_error(ll_tools_recorder_protocol_error('recorder_text_busy', __('Failed to update word text', 'll-tools-text-domain')));
+    }
+    try {
+        $before = ll_tools_recorder_word_text_snapshot($word_id);
+        if (is_wp_error($before)) {
+            ll_tools_recorder_send_protocol_error($before);
+        }
+        if (array_key_exists('expected_text_revision', $_POST)
+            && (!is_string($_POST['expected_text_revision'])
+                || !hash_equals($before['text_revision'], $_POST['expected_text_revision']))) {
+            wp_send_json_error([
+                'code' => 'recorder_text_conflict',
+                'message' => __('This word changed elsewhere. Review the saved text before choosing which changes to keep.', 'll-tools-text-domain'),
+                'current' => $before,
+            ], 409);
+        }
+        ll_tools_recorder_update_new_word_text_payload($word_id, $word_post);
+    } finally {
+        ll_tools_recorder_mutation_unlock($lock);
+    }
+}
+
+function ll_tools_recorder_update_new_word_text_payload(int $word_id, WP_Post $word_post): void {
+
     $target_text_raw = sanitize_text_field($_POST['word_text_target'] ?? '');
     $target_text = ll_sanitize_word_title_text($target_text_raw);
     $translation_text = sanitize_text_field($_POST['word_text_translation'] ?? '');
@@ -5600,13 +5688,15 @@ function ll_update_new_word_text_handler() {
         wp_send_json_error(__('Failed to update word text', 'll-tools-text-domain'), 503);
     }
 
-    wp_send_json_success([
-        'word_id'         => $word_id,
-        'word_text_target'=> (string) ($display_values['word_text'] ?? $target_text),
-        'post_title'      => (string) get_the_title($word_id),
-        'word_translation'=> (string) ($display_values['translation_text'] ?? ''),
-        'store_in_title'  => (bool) ($display_values['store_in_title'] ?? true),
-    ]);
+    $snapshot = ll_tools_recorder_word_text_snapshot($word_id);
+    if (is_wp_error($snapshot)) {
+        ll_tools_recorder_send_protocol_error($snapshot);
+    }
+    if (($target_text !== '' && $snapshot['word_text_target'] !== $expected_target)
+        || (array_key_exists('word_text_translation', $_POST) && $snapshot['word_translation'] !== $expected_translation)) {
+        wp_send_json_error(__('Failed to update word text', 'll-tools-text-domain'), 503);
+    }
+    wp_send_json_success($snapshot);
 }
 
 /**

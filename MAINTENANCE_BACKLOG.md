@@ -24,10 +24,11 @@ local code change; no named live site or deployment is part of the request.
 - **AUDIT-2026-10-16-01:** Prepared-word text writes serialize/coalesce within
   the page, fence stale word/draft acknowledgements, and finish before audio
   Save. Status reflects the acknowledged draft rather than an older request.
-  Cross-tab conflict detection remains a separate protocol decision below.
+  The separately authorized protocol extension below adds cross-tab detection.
 - **AUDIT-2026-10-16-02 (safe portion):** Retained recordings can be retried
   after an explicit pre-creation rejection or with a known prepared word.
-  Unknown creation outcomes stay blocked rather than risk duplicate drafts.
+  Initially, unknown creation outcomes stayed blocked; the protocol extension
+  below now recovers completed receipts while keeping interrupted work blocked.
 - **AUDIT-2026-10-09-02 (remaining scoped reads):** Grid/audio context carries
   visibility completeness, uncertain reads receive 503/no-store/private, and
   lesson ordering does not checkpoint incomplete access metadata. Actual
@@ -97,24 +98,64 @@ header hook that CLI suppresses after output; they now verify the actual shared
 header policy, including legacy cacheable headers, and the fault/retry behavior.
 No behavior assertions or timing budgets were weakened.
 
-### Decisions still needed
+### Further implementation authorized October 23
 
-1. **AUDIT-2026-10-09-03:** Choose static-cache disk limits and stale-generation
-   retention policy before implementing resumable reclamation. The design must
-   fence active publication/leases, preserve valid stale availability, and
-   bound visits, bytes and elapsed work across interrupted cleanup passes.
-2. **Recorder mutation protocol:** Decide whether to add server revisions for
-   cross-tab edits and persisted operation receipts/status lookup for unknown
-   draft creation. The current follow-up only promises same-page serialization
-   and explicit recovery where the word identity or non-creation is known.
-   Canonical readback verifies the acknowledged values; it does not make the
-   multi-field save transactional or roll back a partially applied mutation.
-3. **AUDIT-2026-10-16-04:** Lesson-name resolution currently matches both slug
-   and filtered `get_the_title()` output in title order. A bounded raw-title
-   query cannot preserve arbitrary WordPress title filters or that combined
-   first-match order. Keep the existing behavior until the API can explicitly
-   define stored-title/slug identity or require IDs; IDs already avoid the full
-   catalog scan. GET catalog pagination is a separate compatibility decision.
+The owner delegated these technical choices after the first local commit
+`7dae15a2`, including choosing limits from measured usage and inspecting
+automation callers. None of these choices still requires owner input.
+
+1. **AUDIT-2026-10-09-03, public-cache lifecycle:** The Local checkout had 52
+   public-cache files (one empty index and 51 empty lock sidecars), one empty
+   dictionary-cache index, and no HTML payload bytes. C: had 216,936,955,904
+   bytes free (about 202 GiB). This is a Local measurement, not production
+   sizing. The chosen public-cache targets are a conservative 256 MiB / 10,000
+   entries, with seven-day obsolete-generation retention and one-hour abandoned
+   temporary retention. Current-generation usable stale fallback, active leases
+   and uncertain files remain protected even above the target. Background work
+   is bounded by keyset batches, filesystem visits, signature bytes and elapsed
+   time; hash shards and publication journals support resumable cleanup/adoption.
+   Explicit purge remains synchronous and the separately fenced dictionary
+   cache is outside this lifecycle. Those remaining engineering boundaries are
+   follow-ups, not a request for arbitrary owner-selected limits.
+2. **Recorder mutation protocol:** Seven-day timestamped operation identities
+   bind the original request to non-autoloaded database receipts retained eight
+   days and reclaimed by bounded transient maintenance. An explicit retry after
+   a lost completed response returns the same word and original revision.
+   Pending/interrupted creation stays blocked to prevent duplicate drafts;
+   expired identities cannot become fresh creations after receipt cleanup.
+   Canonical content revisions and connection-owned locks reject stale recorder
+   writes, while read-only recovery and explicit conflict review retain local
+   text/audio. Save checks the revision before every audio upload. This does
+   not make multi-field writes transactional, cover unrelated editors' concurrent
+   writes, automatically replay ambiguous audio uploads, or persist the browser's
+   audio/operation identity through reload or browser termination.
+3. **AUDIT-2026-10-16-04:** Existing test callers use lesson IDs. Scoped searches
+   of repository scripts, automation definitions, Language/Z and Websites found
+   no active external translation-route caller to migrate; archived plugin
+   copies were excluded. IDs remain preferred, and `lookup: "slug"` adds an
+   exact scoped selector. Legacy filtered-title/slug first-match behavior is
+   retained with one shared 1,000-row plus continuation budget per write, in
+   100-row pages. Requests cap at 100 items and resolve all identities before
+   writing. Unresolved names beyond the budget reject the write with instructions
+   to use IDs/slugs. Full GET/after catalog pagination remains separate work.
+
+Second implementation validation:
+
+- Full local PHPUnit regression suite: 3,082 tests, 70,825 assertions, zero
+  failures/errors, 12 skips, 21m25s wall time. The skipped cases cover opt-in
+  large-queue performance, Windows-1255 runtime compatibility, multisite-only behavior
+  and Unix-only path casing. Result: `test-results/audit-decisions-full-phpunit.xml`.
+- Public-cache lifecycle and prior cache behavior: 75 tests, 739 assertions,
+  no failures/warnings/skips, including a real Windows junction fixture.
+- Recorder browser flows: 77/77 passed, including receipt replay, repeated
+  conflicts, lost committed-save responses, read-generation fences, unavailable
+  cryptography, terminal IDs and recovery after the first recording type.
+- Lesson-lookup contracts: 7/7 tests, 47 assertions. Recorder, API, expiry and
+  locale focused run: all behavior checks passed; its sole failure was stale
+  POT line references during concurrent source editing, subsequently refreshed.
+- Final source/POT freshness: 6,429 keys/references; Turkish and German complete
+  with matching compiled artifacts. Public manifest remains 802 strings.
+- All eight context packs and 39 documentation/runtime contract checks passed.
 
 Broad native-language fluency review, installed-device microphone/playback,
 hosted providers, signed APK/update acceptance and per-word password/embed

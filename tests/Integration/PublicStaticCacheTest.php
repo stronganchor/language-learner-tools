@@ -935,7 +935,7 @@ final class PublicStaticCacheTest extends LL_Tools_TestCase
         $collision = [];
         for ($index = 0; $index <= 256; $index++) {
             $file = trailingslashit($dir) . 'public-stripe-' . $index . '.html';
-            $stripe = substr(hash('sha256', wp_normalize_path($file)), 0, 2);
+            $stripe = substr(hash('sha256', basename($file)), 0, 2);
             if (isset($file_by_stripe[$stripe])) {
                 $collision = [$file_by_stripe[$stripe], $file];
                 break;
@@ -1033,10 +1033,11 @@ final class PublicStaticCacheTest extends LL_Tools_TestCase
         $this->assertNotSame('', $dir);
         $this->assertTrue(wp_mkdir_p($dir));
 
-        $file = trailingslashit($dir) . 'public-store-test.html';
+        $key = md5('public-store-test');
+        $file = ll_tools_public_static_cache_file_path($key);
+        $this->assertTrue(wp_mkdir_p(dirname($file)));
         @unlink($file);
 
-        $key = md5('public-store-test');
         $lock_option = ll_tools_public_static_cache_rebuild_lock_option($key);
         delete_option($lock_option);
         $this->assertTrue(ll_tools_public_static_cache_acquire_rebuild_lock($key));
@@ -1087,9 +1088,10 @@ final class PublicStaticCacheTest extends LL_Tools_TestCase
         $this->assertNotSame('', $dir);
         $this->assertTrue(wp_mkdir_p($dir));
 
-        $file = trailingslashit($dir) . 'public-generation-fence-test.html';
-        @unlink($file);
         $key = md5('public-generation-fence-test');
+        $file = ll_tools_public_static_cache_file_path($key);
+        $this->assertTrue(wp_mkdir_p(dirname($file)));
+        @unlink($file);
         $this->assertTrue(ll_tools_public_static_cache_acquire_rebuild_lock($key));
 
         $_SERVER['REQUEST_METHOD'] = 'GET';
@@ -1137,9 +1139,10 @@ final class PublicStaticCacheTest extends LL_Tools_TestCase
         $this->assertNotSame('', $dir);
         $this->assertTrue(wp_mkdir_p($dir));
 
-        $file = trailingslashit($dir) . 'public-successor-publication-test.html';
-        @unlink($file);
         $key = md5('public-successor-publication-test');
+        $file = ll_tools_public_static_cache_file_path($key);
+        $this->assertTrue(wp_mkdir_p(dirname($file)));
+        @unlink($file);
         $identity = [
             'type' => 'wordset_main',
             'id' => 42,
@@ -1195,9 +1198,10 @@ final class PublicStaticCacheTest extends LL_Tools_TestCase
         $this->assertNotSame('', $dir);
         $this->assertTrue(wp_mkdir_p($dir));
 
-        $file = trailingslashit($dir) . 'public-mid-publish-lease-turnover-test.html';
-        @unlink($file);
         $key = md5('public-mid-publish-lease-turnover-test');
+        $file = ll_tools_public_static_cache_file_path($key);
+        $this->assertTrue(wp_mkdir_p(dirname($file)));
+        @unlink($file);
         $identity = [
             'type' => 'wordset_main',
             'id' => 43,

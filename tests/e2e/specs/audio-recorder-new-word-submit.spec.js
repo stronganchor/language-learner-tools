@@ -209,6 +209,11 @@ async function mountRecorder(page, options = {}) {
     window.__llTestState = {
       prepareRequests: 0,
       preparedWordCount: 0,
+      preparePayloads: [],
+      prepareReceipts: {},
+      textReadRequests: 0,
+      textPayloads: [],
+      textServer: { target: '', translation: '', revision: 0 },
       updateTextRequests: 0,
       transcribeRequests: 0,
       uploadRequests: 0,
@@ -219,9 +224,9 @@ async function mountRecorder(page, options = {}) {
       uploadRemainingTypesSequence
     };
 
-    const makeJsonResponse = (payload) => ({
-      ok: true,
-      status: 200,
+    const makeJsonResponse = (payload, status = 200) => ({
+      ok: status >= 200 && status < 300,
+      status,
       statusText: 'OK',
       headers: {
         get(name) {
@@ -229,7 +234,7 @@ async function mountRecorder(page, options = {}) {
         }
       },
       async json() {
-        return payload;
+        return JSON.parse(JSON.stringify(payload));
       },
       async text() {
         return JSON.stringify(payload);
@@ -260,36 +265,40 @@ async function mountRecorder(page, options = {}) {
         }));
       }
 
+      const currentText = () => ({
+        word_id: 501,
+        word_text_target: window.__llTestState.textServer.target,
+        word_translation: window.__llTestState.textServer.translation,
+        post_title: window.__llTestState.textServer.target,
+        store_in_title: true,
+        text_revision: 'revision-' + window.__llTestState.textServer.revision
+      });
       if (action === 'll_prepare_new_word_recording') {
         window.__llTestState.prepareRequests += 1;
+        window.__llTestState.preparePayloads.push(Array.from(body.entries()));
+        if (mountOptions.preparationProtocolError) {
+          return Promise.resolve(makeJsonResponse({ success: false, data: {
+            code: mountOptions.preparationProtocolError, message: 'Server preparation needs review'
+          } }, 409));
+        }
+        const preparationId = String(body.get('preparation_id') || '');
+        if (window.__llTestState.prepareReceipts[preparationId]) {
+          return Promise.resolve(makeJsonResponse(window.__llTestState.prepareReceipts[preparationId]));
+        }
         if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareError) {
           return Promise.resolve(makeJsonResponse({ success: false, data: mountOptions.firstPrepareError, safe_to_retry: true }));
         }
         window.__llTestState.preparedWordCount += 1;
-        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'transport') {
-          return Promise.reject(new TypeError('Failed to fetch'));
-        }
-        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'json') {
-          const response = makeJsonResponse({});
-          response.json = async () => { throw new SyntaxError('Unexpected token in JSON'); };
-          return Promise.resolve(response);
-        }
-        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'malformed') {
-          return Promise.resolve(makeJsonResponse({ success: true, data: { word: {}, recording_types: [] } }));
-        }
-        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'boolean_id') {
-          return Promise.resolve(makeJsonResponse({ success: true, data: { word: { word_id: true }, recording_types: [] } }));
-        }
         const targetText = String(body.get('word_text_target') || '').trim();
         const translationText = String(body.get('word_text_translation') || '').trim();
         const categoryName = String(body.get('new_category_name') || 'Uncategorized').trim() || 'Uncategorized';
         const selectedTypes = body.getAll('new_category_types[]');
         const recordingTypes = selectedTypes.length ? selectedTypes : ['isolation', 'introduction'];
-
-        const response = makeJsonResponse({
+        window.__llTestState.textServer = { target: targetText || 'Placeholder', translation: translationText, revision: 1 };
+        const payload = {
           success: true,
           data: {
-            word: {
+            word: Object.assign({
               id: 0,
               title: targetText || 'Placeholder',
               image_url: '',
@@ -304,37 +313,56 @@ async function mountRecorder(page, options = {}) {
               prompt_types: recordingTypes,
               my_existing_types: [],
               is_text_only: true
-            },
+            }, currentText()),
             recording_types: recordingTypes.map((slug) => ({
               slug,
               name: slug === 'introduction' ? 'Introduction' : 'Isolation',
               label: slug === 'introduction' ? 'Introduction' : 'Isolation',
               icon: ''
             })),
-            category: {
-              slug: 'debug-category',
-              name: categoryName,
-              term_id: 91
-            }
+            category: { slug: 'debug-category', name: categoryName, term_id: 91 }
           }
-        });
+        };
+        if (mountOptions.legacyPrepare) delete payload.data.word.text_revision;
+        window.__llTestState.prepareReceipts[preparationId] = JSON.parse(JSON.stringify(payload));
+        if (mountOptions.mutateAfterPrepare) {
+          Object.assign(window.__llTestState.textServer, mountOptions.mutateAfterPrepare);
+          window.__llTestState.textServer.revision += 1;
+        }
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'transport') {
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'json') {
+          const response = makeJsonResponse({});
+          response.json = async () => { throw new SyntaxError('Unexpected token in JSON'); };
+          return Promise.resolve(response);
+        }
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'malformed') {
+          return Promise.resolve(makeJsonResponse({ success: true, data: { word: {}, recording_types: [] } }));
+        }
+        if (window.__llTestState.prepareRequests === 1 && mountOptions.firstPrepareFailure === 'boolean_id') {
+          return Promise.resolve(makeJsonResponse({ success: true, data: { word: { word_id: true }, recording_types: [] } }));
+        }
         const delayMs = Number(mountOptions.prepareDelayMs || 0);
-        return delayMs > 0
-          ? new Promise((resolve) => setTimeout(() => resolve(response), delayMs))
-          : Promise.resolve(response);
+        const response = makeJsonResponse(payload);
+        return delayMs > 0 ? new Promise(resolve => setTimeout(() => resolve(response), delayMs)) : Promise.resolve(response);
       }
-
+      if (action === 'll_get_new_word_text') {
+        window.__llTestState.textReadRequests += 1;
+        return Promise.resolve(makeJsonResponse({ success: true, data: currentText() }));
+      }
       if (action === 'll_update_new_word_text') {
         window.__llTestState.updateTextRequests += 1;
-        return Promise.resolve(makeJsonResponse({
-          success: true,
-          data: {
-            word_id: 501,
-            post_title: String(body.get('word_text_target') || ''),
-            word_translation: String(body.get('word_text_translation') || ''),
-            store_in_title: true
-          }
-        }));
+        window.__llTestState.textPayloads.push(Object.fromEntries(body.entries()));
+        if (String(body.get('expected_text_revision') || '') !== currentText().text_revision) {
+          return Promise.resolve(makeJsonResponse({ success: false, data: {
+            code: 'recorder_text_conflict', message: 'Word text changed elsewhere', current: currentText()
+          } }, 409));
+        }
+        window.__llTestState.textServer.target = String(body.get('word_text_target') || '').trim() || window.__llTestState.textServer.target;
+        window.__llTestState.textServer.translation = String(body.get('word_text_translation') || '').trim();
+        window.__llTestState.textServer.revision += 1;
+        return Promise.resolve(makeJsonResponse({ success: true, data: currentText() }));
       }
 
       if (action === 'll_transcribe_recording') {
@@ -647,7 +675,15 @@ async function mountRecorder(page, options = {}) {
         new_word_update_text_failed: 'Failed to update word text',
         new_word_prepare_unknown: 'New word creation could not be confirmed. Check for an existing draft before recording this word again.',
         new_word_saving: 'Saving...',
-        new_word_saved: 'Saved'
+        new_word_saved: 'Saved',
+        new_word_prepare_retry: 'Retry preparation',
+        new_word_prepare_recovering: 'Checking new word...',
+        new_word_text_conflict: 'This word changed elsewhere. Review the saved text before choosing which changes to keep.',
+        new_word_saved_text: 'Current saved text',
+        new_word_use_saved_text: 'Use saved text',
+        new_word_save_my_changes: 'Save my changes',
+        new_word_check_saved_text: 'Check saved text',
+        new_word_text_read_failed: 'The saved word text could not be checked. Please try again.'
       }, mountOptions.i18n || {})
     };
   }, options);
@@ -698,10 +734,12 @@ async function deferPreparedTextWrites(page) {
       if (options.body?.get('action') !== 'll_update_new_word_text') return originalFetch(url, options);
       const target = String(options.body.get('word_text_target') || '');
       const translation = String(options.body.get('word_text_translation') || '');
+      const revision = String(options.body.get('expected_text_revision') || '');
       return new Promise((resolve, reject) => {
         window.__llPendingTextWrites.push({
           target,
           translation,
+          revision,
           reject,
           resolve(overrides = {}) {
             resolve({ ok: true, json: async () => ({ success: true, data: Object.assign({
@@ -709,7 +747,8 @@ async function deferPreparedTextWrites(page) {
               post_title: target,
               word_text_target: target,
               word_translation: translation,
-              store_in_title: true
+              store_in_title: true,
+              text_revision: revision + '-next'
             }, overrides) }) });
           }
         });
@@ -821,7 +860,7 @@ test('an old prepared-word acknowledgement cannot mutate a newly opened draft', 
   expect(await page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
 });
 
-test('prepared-word native save failures retain the latest draft and require an explicit retry', async ({ page }) => {
+test('prepared-word native save failures require a read and explicit revision review before retry', async ({ page }) => {
   await prepareRetainedNewWord(page, { i18n: { new_word_update_text_failed: 'Kelime metni güncellenemedi' } });
   await deferPreparedTextWrites(page);
   await page.locator('#ll-new-word-text-target').fill('Retained edit');
@@ -832,10 +871,15 @@ test('prepared-word native save failures retain the latest draft and require an 
   await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Retained edit');
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
-  await page.locator('#ll-new-word-start').click();
+  await expect(page.locator('#ll-new-word-start')).toBeDisabled();
+  await page.locator('[data-ll-new-word-check-saved]').click();
+  await expect(page.locator('.ll-new-word-recovery-text')).toContainText('Initial word');
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Retained edit');
+  await page.locator('[data-ll-new-word-save-local]').click();
   await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(2);
   await page.evaluate(() => window.__llPendingTextWrites[1].resolve());
-  await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(2);
+  await expect(page.locator('#ll-new-word-status')).toHaveText('Saved');
+  expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
 });
 
 test('a precreation rejection can retry the retained recording without creating duplicate drafts', async ({ page }) => {
@@ -852,8 +896,230 @@ test('a precreation rejection can retry the retained recording without creating 
   expect(await page.evaluate(() => ({ requests: window.__llTestState.prepareRequests, created: window.__llTestState.preparedWordCount }))).toEqual({ requests: 2, created: 1 });
 });
 
+test('preparation fails closed without cryptographic operation IDs and retains the recording', async ({ page }) => {
+  await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100 });
+  await recordNewWord(page);
+  const recordingUrl = await page.locator('#ll-new-word-playback-audio').getAttribute('src');
+  await page.evaluate(() => Object.defineProperty(window.crypto, 'getRandomValues', { configurable: true, value: undefined }));
+  await page.locator('#ll-new-word-start').click();
+  await expect(page.locator('#ll-new-word-status')).toHaveText('Failed to prepare new word');
+  expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(0);
+  await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
+});
+
+test('concurrent word edits require explicit review and every overwrite remains conditional', async ({ page }) => {
+  await prepareRetainedNewWord(page);
+  const recordingUrl = await page.locator('#ll-new-word-playback-audio').getAttribute('src');
+  await page.evaluate(() => {
+    Object.assign(window.__llTestState.textServer, { target: 'Other tab text', translation: 'Other tab translation' });
+    window.__llTestState.textServer.revision += 1;
+  });
+  await page.locator('#ll-new-word-text-target').fill('My retained edit');
+  await page.locator('#ll-new-word-text-target').blur();
+  await expect(page.locator('.ll-new-word-recovery-text')).toContainText('Other tab text');
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('My retained edit');
+  await expect(page.locator('#ll-new-word-start')).toBeDisabled();
+  await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__llTestState.updateTextRequests)).toBe(2);
+
+  await page.evaluate(() => {
+    window.__llTestState.textServer.target = 'Newer other tab text';
+    window.__llTestState.textServer.revision += 1;
+  });
+  await page.locator('[data-ll-new-word-save-local]').click();
+  await expect(page.locator('.ll-new-word-recovery-text')).toContainText('Newer other tab text');
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('My retained edit');
+  expect(await page.evaluate(() => window.__llTestState.textServer.target)).toBe('Newer other tab text');
+  await page.locator('[data-ll-new-word-save-local]').click();
+  await expect(page.locator('#ll-new-word-status')).toHaveText('Saved');
+  expect(await page.evaluate(() => window.__llTestState.textServer.target)).toBe('My retained edit');
+  expect(await page.evaluate(() => window.__llTestState.textPayloads.map(payload => payload.expected_text_revision)))
+    .toEqual(['revision-1', 'revision-2', 'revision-3', 'revision-4']);
+  await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
+  expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+});
+
+for (const failure of ['transport', 'body']) {
+  test(`a committed text save with a lost ${failure} response is acknowledged by a bounded read without replay`, async ({ page }) => {
+    await prepareRetainedNewWord(page, { requestTimeoutMs: 75 });
+    const recordingUrl = await page.locator('#ll-new-word-playback-audio').getAttribute('src');
+    await page.evaluate(({ failure }) => {
+      const originalFetch = window.fetch;
+      let failed = false;
+      window.fetch = async (url, options = {}) => {
+        const response = await originalFetch(url, options);
+        if (options.body?.get('action') !== 'll_update_new_word_text' || failed) return response;
+        failed = true;
+        if (failure === 'transport') throw new TypeError('Failed to fetch');
+        return Object.assign({}, response, { json: () => new Promise(() => {}) });
+      };
+    }, { failure });
+    await page.locator('#ll-new-word-text-target').fill('Committed edit');
+    await page.locator('#ll-new-word-text-target').blur();
+    await expect(page.locator('[data-ll-new-word-check-saved]')).toBeEnabled();
+    await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Committed edit');
+    expect(await page.evaluate(() => window.__llTestState.updateTextRequests)).toBe(2);
+    await page.locator('[data-ll-new-word-check-saved]').click();
+    await expect(page.locator('#ll-new-word-status')).toHaveText('Saved');
+    expect(await page.evaluate(() => window.__llTestState.updateTextRequests)).toBe(2);
+    expect(await page.evaluate(() => window.__llTestState.textReadRequests)).toBe(1);
+    await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
+    await page.locator('#ll-new-word-start').click();
+    await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(2);
+    expect(await page.evaluate(() => window.__llTestState.textPayloads.at(-1).expected_text_revision)).toBe('revision-3');
+    expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
+  });
+}
+
+test('legacy preparation bootstraps a revision only while its original text baseline still matches', async ({ page }) => {
+  await prepareRetainedNewWord(page, { legacyPrepare: true });
+  expect(await page.evaluate(() => window.__llTestState.textReadRequests)).toBe(1);
+  expect(await page.evaluate(() => window.__llTestState.textPayloads[0].expected_text_revision)).toBe('revision-1');
+});
+
+test('legacy revision bootstrap preserves the local draft when another writer changed the saved text', async ({ page }) => {
+  await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, legacyPrepare: true,
+    mutateAfterPrepare: { target: 'Other tab baseline', translation: 'Other translation' } });
+  await recordNewWord(page);
+  const recordingUrl = await page.locator('#ll-new-word-playback-audio').getAttribute('src');
+  await page.locator('#ll-new-word-start').click();
+  await expect(page.locator('.ll-new-word-recovery-text')).toContainText('Other tab baseline');
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Initial word');
+  expect(await page.evaluate(() => window.__llTestState.updateTextRequests)).toBe(0);
+  expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(0);
+  await page.locator('[data-ll-new-word-use-saved]').click();
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Other tab baseline');
+  await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
+  await page.locator('#ll-new-word-start').click();
+  await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+  expect(await page.evaluate(() => window.__llTestState.textPayloads[0].expected_text_revision)).toBe('revision-2');
+});
+
+test('a replayed creation receipt checks its original revision before uploading even unchanged text', async ({ page }) => {
+  await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, firstPrepareFailure: 'transport',
+    mutateAfterPrepare: { target: 'Other tab after creation', translation: 'Other translation' } });
+  await recordNewWord(page);
+  await page.locator('#ll-new-word-start').click();
+  await page.locator('[data-ll-new-word-retry-prepare]').click();
+  await expect(page.locator('.ll-new-word-recovery-text')).toContainText('Other tab after creation');
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Initial word');
+  expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(0);
+  expect(await page.evaluate(() => window.__llTestState.textPayloads[0].expected_text_revision)).toBe('revision-1');
+  expect(await page.evaluate(() => window.__llTestState.preparedWordCount)).toBe(1);
+});
+
+test('a later recording type opens visible conflict review without discarding its captured audio', async ({ page }) => {
+  await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100 });
+  await recordNewWord(page);
+  await page.locator('#ll-new-word-start').click();
+  await expect(page.locator('.ll-recording-main')).toBeVisible();
+  await expect(page.locator('#ll-recording-type')).toHaveValue('introduction');
+  await page.locator('#ll-record-btn').click();
+  await expect(page.locator('#ll-record-btn')).toHaveClass(/recording/);
+  await page.locator('#ll-record-btn').click();
+  await expect(page.locator('#ll-submit-btn')).toBeVisible();
+  await page.evaluate(() => {
+    window.__llTestState.textServer.target = 'Other tab during next type';
+    window.__llTestState.textServer.revision += 1;
+  });
+  await page.locator('#ll-submit-btn').click();
+  await expect(page.locator('#ll-new-word-panel')).toBeVisible();
+  await expect(page.locator('.ll-new-word-recovery-text')).toContainText('Other tab during next type');
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Initial word');
+  await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', /^blob:/);
+  expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+  await page.locator('[data-ll-new-word-save-local]').click();
+  await expect(page.locator('#ll-new-word-status')).toHaveText('Saved');
+  await page.locator('#ll-new-word-start').click();
+  await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(2);
+  expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
+});
+
+for (const code of ['recorder_preparation_expired', 'recorder_preparation_incomplete', 'recorder_preparation_mismatch']) {
+  test(`${code} retains audio without inviting a new operation or automatic retries`, async ({ page }) => {
+    await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, preparationProtocolError: code });
+    await recordNewWord(page);
+    const recordingUrl = await page.locator('#ll-new-word-playback-audio').getAttribute('src');
+    await page.locator('#ll-new-word-start').click();
+    await expect(page.locator('#ll-new-word-status')).toHaveText('Server preparation needs review');
+    await expect(page.locator('[data-ll-new-word-retry-prepare]')).toHaveCount(0);
+    await expect(page.locator('#ll-new-word-start')).toBeDisabled();
+    await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
+  });
+}
+
+test('a busy creation receipt retries only on demand and keeps the same operation payload', async ({ page }) => {
+  await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, preparationProtocolError: 'recorder_preparation_busy' });
+  await recordNewWord(page);
+  await page.locator('#ll-new-word-start').click();
+  await expect(page.locator('[data-ll-new-word-retry-prepare]')).toBeEnabled();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
+  await page.locator('[data-ll-new-word-retry-prepare]').click();
+  await expect.poll(() => page.evaluate(() => window.__llTestState.prepareRequests)).toBe(2);
+  const payloads = await page.evaluate(() => window.__llTestState.preparePayloads);
+  expect(payloads[1]).toEqual(payloads[0]);
+});
+
+test('a late read-only recovery response cannot replace a newer draft', async ({ page }) => {
+  await prepareRetainedNewWord(page);
+  await deferPreparedTextWrites(page);
+  await page.locator('#ll-new-word-text-target').fill('Retained before redo');
+  await page.locator('#ll-new-word-text-target').blur();
+  await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+  await page.evaluate(() => window.__llPendingTextWrites[0].reject(new TypeError('Failed to fetch')));
+  await page.evaluate(() => {
+    const originalFetch = window.fetch;
+    window.fetch = (url, options = {}) => {
+      if (options.body?.get('action') !== 'll_get_new_word_text') return originalFetch(url, options);
+      return new Promise(resolve => {
+        window.__llResolveOldTextRead = () => resolve({ ok: true, json: async () => ({ success: true, data: {
+          word_id: 501, word_text_target: 'Retired text', word_translation: 'Retired translation', text_revision: 'retired-revision'
+        } }) });
+      });
+    };
+  });
+  await page.locator('[data-ll-new-word-check-saved]').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__llResolveOldTextRead)).toBe('function');
+  await page.locator('#ll-new-word-redo-btn').click();
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Retained before redo');
+  await page.locator('#ll-new-word-back').click();
+  await page.locator('#ll-new-word-toggle').click();
+  await page.locator('#ll-new-word-text-target').fill('New draft');
+  await page.evaluate(() => window.__llResolveOldTextRead());
+  await page.waitForTimeout(300);
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('New draft');
+  await expect(page.locator('[data-ll-new-word-recovery]')).toHaveCount(0);
+});
+
+test('a recovery read body deadline preserves the local draft and exposes one manual retry', async ({ page }) => {
+  await prepareRetainedNewWord(page, { requestTimeoutMs: 75 });
+  await deferPreparedTextWrites(page);
+  await page.locator('#ll-new-word-text-target').fill('Read failure draft');
+  await page.locator('#ll-new-word-text-target').blur();
+  await expect.poll(() => page.evaluate(() => window.__llPendingTextWrites.length)).toBe(1);
+  await page.evaluate(() => window.__llPendingTextWrites[0].reject(new TypeError('Failed to fetch')));
+  await page.evaluate(() => {
+    const originalFetch = window.fetch;
+    window.fetch = async (url, options = {}) => {
+      const response = await originalFetch(url, options);
+      return options.body?.get('action') === 'll_get_new_word_text'
+        ? Object.assign({}, response, { json: () => new Promise(() => {}) }) : response;
+    };
+  });
+  await page.locator('[data-ll-new-word-check-saved]').click();
+  await expect(page.locator('#ll-new-word-status')).toHaveText('The saved word text could not be checked. Please try again.');
+  await expect(page.locator('[data-ll-new-word-check-saved]')).toBeEnabled();
+  await expect(page.locator('#ll-new-word-text-target')).toHaveValue('Read failure draft');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__llTestState.textReadRequests)).toBe(1);
+});
+
 for (const failure of ['transport', 'json', 'malformed', 'boolean_id']) {
-  test(`ambiguous ${failure} preparation failure retains audio and refuses another creation request`, async ({ page }) => {
+  test(`ambiguous ${failure} preparation failure replays the frozen receipt only after explicit recovery`, async ({ page }) => {
     await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, firstPrepareFailure: failure,
       i18n: { new_word_prepare_unknown: 'Taslak oluşturma doğrulanamadı' } });
     await recordNewWord(page);
@@ -862,11 +1128,25 @@ for (const failure of ['transport', 'json', 'malformed', 'boolean_id']) {
     await expect(page.locator('#ll-new-word-status')).toHaveText('Taslak oluşturma doğrulanamadı');
     await expect(page.locator('#ll-new-word-start')).toBeDisabled();
     await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
-    await page.evaluate(() => document.getElementById('ll-new-word-start').dispatchEvent(new MouseEvent('click', { bubbles: true })));
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
     expect(await page.evaluate(() => window.__llTestState.preparedWordCount)).toBe(1);
     expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(0);
+    await page.locator('#ll-new-word-text-target').fill('Edited while recovering');
+    await page.locator('[data-ll-new-word-retry-prepare]').click();
+    await expect.poll(() => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+    const state = await page.evaluate(() => ({
+      payloads: window.__llTestState.preparePayloads,
+      created: window.__llTestState.preparedWordCount,
+      target: window.__llTestState.textServer.target,
+      expected: window.__llTestState.textPayloads[0].expected_text_revision
+    }));
+    expect(state.payloads).toHaveLength(2);
+    expect(state.payloads[1]).toEqual(state.payloads[0]);
+    expect(Object.fromEntries(state.payloads[0]).preparation_id).toMatch(/^\d+-[a-f0-9]{32}$/);
+    expect(state.created).toBe(1);
+    expect(state.target).toBe('Edited while recovering');
+    expect(state.expected).toBe('revision-1');
   });
 
   if (!['transport', 'json'].includes(failure)) continue;
@@ -1149,7 +1429,7 @@ test('pending new-word transcription does not block save and advances to the int
   await expect(page.locator('#ll-new-word-overlay')).toHaveAttribute('hidden', 'hidden');
 });
 
-test('slow draft creation is not abandoned at the generic read deadline', async ({ page }) => {
+test('slow idempotent creation has a bounded deadline and reuses its receipt on explicit recovery', async ({ page }) => {
   await mountRecorder(page, {
     prepareDelayMs: 150,
     requestTimeoutMs: 50
@@ -1170,6 +1450,8 @@ test('slow draft creation is not abandoned at the generic read deadline', async 
   await expect.poll(async () => page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
   await page.waitForTimeout(100);
   expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);
+  expect(await page.evaluate(() => window.__llTestState.uploadRequests)).toBe(0);
+  await page.locator('[data-ll-new-word-retry-prepare]').click();
 
   await expect.poll(async () => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
   expect(await page.evaluate(() => ({
@@ -1177,7 +1459,7 @@ test('slow draft creation is not abandoned at the generic read deadline', async 
     updateTextRequests: window.__llTestState.updateTextRequests,
     uploadRequests: window.__llTestState.uploadRequests
   }))).toEqual({
-    prepareRequests: 1,
+    prepareRequests: 2,
     updateTextRequests: 1,
     uploadRequests: 1
   });

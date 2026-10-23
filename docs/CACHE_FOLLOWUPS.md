@@ -31,6 +31,23 @@
 
 ## Future Work
 
+Public static HTML now has bounded background disk cleanup with durable
+inventory and publication journals. Defaults are a soft 256 MiB/10,000-entry
+target, seven-day obsolete retention and one-hour abandoned-temp retention.
+Current-generation usable stale fallback and uncertain files remain protected;
+the target never authorizes deleting current content. New writes use hash
+shards, while legacy root files move in bounded maintenance batches. See
+`PublicStaticCacheLifecycleTest` and `CODEBASE_ARCHITECTURE.md` for the exact
+publication/lease and I/O-budget contracts.
+
+Remaining lifecycle work: migrate explicit security purge to a resumable
+quarantine protocol before claiming bounded purge latency; design equivalent
+publication fencing for the separate dictionary cache; expose inventory totals,
+protected over-budget content and blocked foreign legacy prefixes in diagnostics.
+The October 23 Local measurement contained no HTML payloads and about 202 GiB
+free disk space. Production limits should be tuned from production measurements
+when deployment/operations work is requested.
+
 - Add bounded prewarming after explicit cache purges or dictionary content changes. Start with canonical dictionary landing and letter pages, not arbitrary search/result combinations.
 - Add LL-owned static caching for public blog/article pages that contain LL shortcodes. These pages are intentionally excluded from generic page caches today, but a plugin-owned cache could safely refresh LL nonce placeholders while avoiding full PHP renders for mostly static article content.
 - Add an admin cache diagnostic panel that shows current LL cache status, page-cache bypass reason, cache directory size, and last purge/prewarm time.

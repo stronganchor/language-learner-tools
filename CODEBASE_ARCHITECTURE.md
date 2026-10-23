@@ -47,10 +47,21 @@ read_first:
 Prepared recorder words serialize text autosaves within the current page and
 only apply an acknowledgement to the draft it saved. Explicit blank helper
 translations clear the canonical value; omitted fields preserve it. Audio Save
-waits for the current text draft. Retained audio can be retried after a verified
-pre-creation rejection or with a known prepared-word identity, while an unknown
-creation outcome remains blocked pending readback. See `RecordingWorkflowTest`
-and `audio-recorder-new-word-submit.spec.js` for the mutation contract.
+waits for the current text draft and verifies its revision before upload.
+`includes/lib/recorder-mutations.php` owns connection locks, seven-day creation
+identities, durable database receipts and `ll_get_new_word_text` recovery reads.
+The browser retains its operation identity and audio for the current form
+session; this is not persisted audio recovery after a reload or browser crash.
+Explicit preparation retry reuses the exact request/identity and recovers the
+original completed response; interrupted pending receipts never create another
+word. Expired identities fail closed even after receipt cleanup. Conditional
+text writes reject stale revisions with the current canonical text. The UI
+retains local text/audio and requires explicit review before adopting saved text
+or saving against its newly displayed revision. Legacy clients may omit revisions;
+this is recorder-endpoint concurrency protection, not a transaction across every
+editor or a promise to roll back partially applied multi-field writes.
+See `RecorderMutationProtocolTest`, `RecordingWorkflowTest` and
+`audio-recorder-new-word-submit.spec.js` for the mutation contract.
 
 Scoped grid and audio shortcodes carry visibility-read completeness separately
 from a confirmed access denial. `ll_tools_mark_vocab_visibility_response_incomplete()`
@@ -956,6 +967,19 @@ wordset can opt into it.
 - Recorder prewarming is bounded background work, never an unbounded page-render scan. Identical no-progress scans back off before a longer pause; foreground recovery may proceed independently. Upgrade scheduling keeps a durable exact-owner checkpoint, walks recorder users by ascending ID rather than offset, retains failed child work, and acknowledges completion only after a durable completed state. Recorder shortcode summary hydration preserves its focused native link.
 - Word Options autosave tracks failed dirty scopes separately from queued edits: a sibling scope may save, but global Saved requires all work acknowledged. Failed work needs explicit Retry and navigation protection. Dictionary read deadlines include body parsing, and dictionary/Line-Up terminal read failures expose localized independent recovery without replaying uncertain relative mutations.
 - Public static cache writes must keep the configured max-byte guard, and MISS responses should not receive public cache headers until storage succeeds.
+- Public-cache disk lifecycle lives in `includes/lib/public-static-cache-lifecycle.php`.
+  New files use `files/<hash-prefix>/`; exact-key legacy reads remain available
+  during bounded physical adoption. Non-autoloaded inventory and temporary-file
+  journals support keyset cleanup without public directory enumeration. Default
+  targets are 256 MiB/10,000 entries, seven-day obsolete retention and one-hour
+  abandoned-temp retention, configurable with `ll_tools_public_static_cache_gc_limits`.
+  Each worker admits at most 100 inventory rows, 1,024 legacy visits, 32 MiB of
+  signature reads and one second of work (an admitted syscall can finish later).
+  Current-generation usable fresh/stale content and uncertain/oversized files are
+  protected, so these are soft targets. Reclamation holds the shared publication
+  stripe and an authoritative rebuild lease; failure or quarantine never becomes
+  permission to delete. Explicit purge covers both layouts but retains its
+  synchronous security semantics. The dictionary cache uses a separate lifecycle.
   - Static variants are finite: locale already varies the key; wordset/vocab routes ignore unused display selectors, and content lessons add only canonical interlinear/sources views. Nonempty book sections, extension-defined selectors, nonscalar values, or selectors over 128 bytes bypass static files. Both misses and these dynamic fallbacks share atomic cross-key client/site cold-work admission; completed, stale, and waited responses spend no budget. A refusal releases its exact rebuild owner, serves a safe stale result if available, or returns no-store HTTP 429 with `Retry-After`. Preserve normal crawlable cached routes. `PublicStaticCacheTest` guards variant bounds and admission.
   - A request with a validated `ll_tools_content_route_get_redirect_url()` target bypasses static HTML lookup and cold-miss admission before the existing canonical redirect callback runs. Legacy redirects cannot populate HTML, spend cold-build quota or acquire rebuild leases; an old legacy-path cache file must not suppress the redirect. Existing locale/recovery/auth guards remain first, and canonical pages retain normal cache admission. `ContentRoutesTest` covers exhausted budgets, stale legacy HTML and nonredirect/access guards.
 - Anonymous public AJAX surfaces that can rebuild expensive payloads should be cache-aware and resource-guarded: preserve cheap cache hits, but throttle or cap cache misses and oversized batch requests.

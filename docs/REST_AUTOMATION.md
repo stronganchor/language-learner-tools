@@ -352,6 +352,23 @@ Routes:
 - `POST /corpus-texts/import`
 - `GET /corpus-texts/{slug}`
 
+Translation automation should identify lessons by `id` (preferred) or by an
+explicit stable slug selector, for example:
+
+```json
+{"type":"lesson","lookup":"slug","lesson_slug":"stable-slug","fields":{"title":"Translated title"}}
+```
+
+Place these objects in the translation route's `items` array; keep requests to
+100 items or fewer. Explicit slug lookup reads at most one scoped result and
+does not match display titles. The default legacy name selector still matches a
+sanitized slug or filtered display title in stored-title order, with an ID tie
+break; its shared request budget is 1,000 lessons plus one continuation probe.
+If an unresolved name needs more than that budget, the entire write is rejected
+before mutation: resend with IDs or `lookup: "slug"`. Source-read failures return
+503, and every item resolves before any translation is applied. Existing ID
+calls, dry runs, and the full GET/after catalog response shape are unchanged.
+
 Word-option-rule updates should use `POST
 /wordsets/{wordset}/word-option-rules` instead of wp-admin form replay around
 `ll_tools_save_word_option_rules_async`.
