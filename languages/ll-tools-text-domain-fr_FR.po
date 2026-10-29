@@ -236,7 +236,7 @@ msgid "Next"
 msgstr "Suivant"
 
 #. ll-tools-public-key: df914cf107967255af1985b03832b793aec988d3
-#: includes/admin/export-import.php:13902 includes/admin/ipa-keyboard-admin.php:429 includes/lib/interlinear.php:1792 includes/lib/interlinear.php:2010 includes/pages/wordset-editor.php:5029 includes/shortcodes/editor-hub-shortcode.php:1079 includes/shortcodes/editor-hub-shortcode.php:660 includes/shortcodes/word-grid-shortcode.php:5642 templates/vocab-lesson-print-template.php:127 templates/vocab-lesson-template.php:1401
+#: includes/admin/export-import.php:13902 includes/admin/ipa-keyboard-admin.php:429 includes/lib/interlinear.php:1792 includes/lib/interlinear.php:2010 includes/pages/wordset-editor.php:5029 includes/shortcodes/editor-hub-shortcode.php:1079 includes/shortcodes/editor-hub-shortcode.php:660 includes/shortcodes/word-grid-shortcode.php:5656 templates/vocab-lesson-print-template.php:127 templates/vocab-lesson-template.php:1401
 msgid "Text"
 msgstr "Texte"
 
@@ -256,7 +256,7 @@ msgid "Text view"
 msgstr "Affichage du texte"
 
 #. ll-tools-public-key: fc0576df834dd2bfb64bba847cc23276ddf70ad4
-#: includes/lib/interlinear.php:1829 includes/pages/wordset-pages.php:14496 includes/pages/wordset-pages.php:4240 includes/taxonomies/wordset-taxonomy.php:3792
+#: includes/lib/interlinear.php:1829 includes/pages/wordset-pages.php:14496 includes/pages/wordset-pages.php:4240 includes/taxonomies/wordset-taxonomy.php:3813
 msgid "Translation language"
 msgstr "Langue de traduction"
 
@@ -291,7 +291,7 @@ msgid "Text background"
 msgstr "Contexte du texte"
 
 #. ll-tools-public-key: 86e7242f1c2038bda9953a1e9673923f5d1d06a9
-#: includes/admin/audio-processor-admin.php:1320 includes/admin/audio-processor-admin.php:156 includes/admin/export-import.php:13870 includes/admin/export-import.php:13905 includes/admin/user-progress-report.php:1158 includes/lib/interlinear.php:2007 includes/pages/wordset-editor.php:4879 includes/pages/wordset-editor.php:5030 includes/pages/wordset-editor.php:929 includes/post-types/dictionary-entry-post-type.php:1328 includes/post-types/dictionary-entry-post-type.php:1471 includes/post-types/dictionary-entry-post-type.php:1958 includes/post-types/words-post-type.php:2004 includes/shortcodes/editor-hub-shortcode.php:1053 includes/shortcodes/editor-hub-shortcode.php:1080 includes/shortcodes/editor-hub-shortcode.php:511 includes/shortcodes/editor-hub-shortcode.php:668 includes/shortcodes/ranked-word-list-shortcode.php:636 includes/shortcodes/ranked-word-list-shortcode.php:654 includes/shortcodes/word-grid-shortcode.php:5620
+#: includes/admin/audio-processor-admin.php:1320 includes/admin/audio-processor-admin.php:156 includes/admin/export-import.php:13870 includes/admin/export-import.php:13905 includes/admin/user-progress-report.php:1158 includes/lib/interlinear.php:2007 includes/pages/wordset-editor.php:4879 includes/pages/wordset-editor.php:5030 includes/pages/wordset-editor.php:929 includes/post-types/dictionary-entry-post-type.php:1328 includes/post-types/dictionary-entry-post-type.php:1471 includes/post-types/dictionary-entry-post-type.php:1958 includes/post-types/words-post-type.php:2004 includes/shortcodes/editor-hub-shortcode.php:1053 includes/shortcodes/editor-hub-shortcode.php:1080 includes/shortcodes/editor-hub-shortcode.php:511 includes/shortcodes/editor-hub-shortcode.php:668 includes/shortcodes/ranked-word-list-shortcode.php:636 includes/shortcodes/ranked-word-list-shortcode.php:654 includes/shortcodes/word-grid-shortcode.php:5634
 msgid "Translation"
 msgstr "Traduction"
 
@@ -616,22 +616,22 @@ msgid "lexical item"
 msgstr "unité lexicale"
 
 #. ll-tools-public-key: 17f3a91818bc03548abcb49752480d8c44ba9172
-#: includes/lib/public-static-cache.php:2718
+#: includes/lib/public-static-cache.php:2735
 msgid "Clear LL cache"
 msgstr "Vider le cache LL"
 
 #. ll-tools-public-key: 91216c1ae49b68c7c81e12dbebe3a91dbde2d288
-#: includes/lib/public-static-cache.php:2723
+#: includes/lib/public-static-cache.php:2740
 msgid "LL cache cleared (%d)"
 msgstr "Cache LL effacé (%d)"
 
 #. ll-tools-public-key: 99fcc4ea844b7c7c3385b8a713ab68180b173065
-#: includes/lib/public-static-cache.php:2742
+#: includes/lib/public-static-cache.php:2759
 msgid "You are not allowed to clear LL Tools caches."
 msgstr "Vous n'êtes pas autorisé à vider les caches de LL Tools."
 
 #. ll-tools-public-key: bf71b67e39871197f8660889032d4ee168f1b956
-#: includes/lib/public-static-cache.php:2778
+#: includes/lib/public-static-cache.php:2795
 msgid "Cleared LL Tools static caches. %d cache file was removed."
 msgid_plural "Cleared LL Tools static caches. %d cache files were removed."
 msgstr[0] "Les caches statiques de LL Tools ont été vidés. %d fichier de cache a été supprimé."
@@ -643,7 +643,7 @@ msgid "Cached reference STT"
 msgstr "Transcription de référence en cache"
 
 #. ll-tools-public-key: 643ad0bb1f223ad4f36f01310668a409627def0f
-#: includes/admin/ipa-keyboard-admin.php:738 includes/admin/ipa-keyboard-admin.php:752 includes/admin/site-sync-admin.php:1055 includes/lib/wordset-language-settings.php:1316 includes/lib/wordset-language-settings.php:1317 includes/lib/wordset-language-settings.php:1331 includes/lib/wordset-language-settings.php:1336 includes/lib/wordset-language-settings.php:896 includes/lib/wordset-language-settings.php:932 includes/pages/wordset-editor.php:1261 includes/pages/wordset-games.php:5805 includes/pages/wordset-pages.php:13361 includes/pages/wordset-pages.php:26526 includes/pages/wordset-pages.php:29291 includes/pages/wordset-transcription-review.php:280 includes/shortcodes/editor-hub-shortcode.php:1039 includes/shortcodes/editor-hub-shortcode.php:1040 includes/shortcodes/editor-hub-shortcode.php:644 includes/shortcodes/editor-hub-shortcode.php:645 includes/shortcodes/interlinear-shortcode.php:304 includes/shortcodes/word-grid-shortcode.php:5598 includes/shortcodes/word-grid-shortcode.php:5609
+#: includes/admin/ipa-keyboard-admin.php:738 includes/admin/ipa-keyboard-admin.php:752 includes/admin/site-sync-admin.php:1055 includes/lib/wordset-language-settings.php:1316 includes/lib/wordset-language-settings.php:1317 includes/lib/wordset-language-settings.php:1331 includes/lib/wordset-language-settings.php:1336 includes/lib/wordset-language-settings.php:896 includes/lib/wordset-language-settings.php:932 includes/pages/wordset-editor.php:1261 includes/pages/wordset-games.php:5805 includes/pages/wordset-pages.php:13361 includes/pages/wordset-pages.php:26526 includes/pages/wordset-pages.php:29291 includes/pages/wordset-transcription-review.php:280 includes/shortcodes/editor-hub-shortcode.php:1039 includes/shortcodes/editor-hub-shortcode.php:1040 includes/shortcodes/editor-hub-shortcode.php:644 includes/shortcodes/editor-hub-shortcode.php:645 includes/shortcodes/interlinear-shortcode.php:304 includes/shortcodes/word-grid-shortcode.php:5612 includes/shortcodes/word-grid-shortcode.php:5623
 msgid "IPA"
 msgstr "API"
 
@@ -773,7 +773,7 @@ msgid "Create account"
 msgstr "Créer un compte"
 
 #. ll-tools-public-key: 184f970a9e85680e500b2575b3dd5a486a985c36
-#: includes/login-window.php:2646 includes/login-window.php:2654 includes/shortcodes/audio-recording-shortcode.php:1261 includes/shortcodes/audio-recording-shortcode.php:1263
+#: includes/login-window.php:2646 includes/login-window.php:2654 includes/shortcodes/audio-recording-shortcode.php:1263 includes/shortcodes/audio-recording-shortcode.php:1265
 msgid "Create recorder account"
 msgstr "Créer un compte de contributeur audio"
 
@@ -990,7 +990,7 @@ msgid "Quiz"
 msgstr "Quiz"
 
 #. ll-tools-public-key: f54cf4c2f6fb2461f3e87ab689a60009667b248b
-#: includes/flashcard-shell.php:120 includes/flashcard-shell.php:134 includes/lib/word-copy.php:463 includes/pages/quiz-pages.php:2156 includes/pages/vocab-lesson-pages.php:4720 includes/pages/wordset-pages.php:13356 includes/shortcodes/audio-recording-shortcode.php:1882 includes/shortcodes/audio-recording-shortcode.php:1907
+#: includes/flashcard-shell.php:120 includes/flashcard-shell.php:134 includes/lib/word-copy.php:463 includes/pages/quiz-pages.php:2156 includes/pages/vocab-lesson-pages.php:4720 includes/pages/wordset-pages.php:13356 includes/shortcodes/audio-recording-shortcode.php:1895 includes/shortcodes/audio-recording-shortcode.php:1920
 msgid "Close"
 msgstr "Fermer"
 
@@ -1015,7 +1015,7 @@ msgid "Loading quiz..."
 msgstr "Chargement du quiz..."
 
 #. ll-tools-public-key: a08b1cec78d61dc91c5c0cb188c06df9401f2316
-#: includes/admin/export-import.php:16364 includes/lib/word-grid-bulk-operations.php:1120 includes/pages/quiz-pages.php:1168 includes/pages/vocab-lesson-pages.php:2984 includes/pages/vocab-lesson-pages.php:3218 includes/shortcodes/flashcard-widget.php:2505 includes/shortcodes/flashcard-widget.php:2564 includes/shortcodes/flashcard-widget.php:2739 includes/shortcodes/word-grid-shortcode.php:10210 includes/wordset-isolation.php:1632
+#: includes/admin/export-import.php:16364 includes/lib/word-grid-bulk-operations.php:1120 includes/pages/quiz-pages.php:1168 includes/pages/vocab-lesson-pages.php:2984 includes/pages/vocab-lesson-pages.php:3218 includes/shortcodes/flashcard-widget.php:2505 includes/shortcodes/flashcard-widget.php:2564 includes/shortcodes/flashcard-widget.php:2739 includes/shortcodes/word-grid-shortcode.php:10224 includes/wordset-isolation.php:1632
 msgid "Invalid category."
 msgstr "Catégorie non valide."
 
@@ -1040,7 +1040,7 @@ msgid "Wrong"
 msgstr "Faux"
 
 #. ll-tools-public-key: aeb6743c42e56deec715bceece77a85f9cc93915
-#: includes/pages/vocab-lesson-pages.php:2012 includes/pages/vocab-lesson-pages.php:2033 includes/pages/wordset-pages.php:27211 includes/shortcodes/flashcard-widget.php:650 includes/shortcodes/flashcard-widget.php:655 includes/shortcodes/ranked-word-list-shortcode.php:377 includes/shortcodes/ranked-word-list-shortcode.php:383 includes/shortcodes/word-audio-shortcode.php:211 includes/taxonomies/word-category-taxonomy.php:2900
+#: includes/pages/vocab-lesson-pages.php:2012 includes/pages/vocab-lesson-pages.php:2033 includes/pages/wordset-pages.php:27211 includes/shortcodes/flashcard-widget.php:650 includes/shortcodes/flashcard-widget.php:655 includes/shortcodes/ranked-word-list-shortcode.php:377 includes/shortcodes/ranked-word-list-shortcode.php:383 includes/shortcodes/word-audio-shortcode.php:220 includes/taxonomies/word-category-taxonomy.php:2900
 msgid "Play audio"
 msgstr "Écouter le fichier audio"
 
@@ -1315,12 +1315,12 @@ msgid "This speaking set is not configured for server-side transcription."
 msgstr "Cet ensemble oral n'est pas configuré pour la transcription côté serveur."
 
 #. ll-tools-public-key: d8b21674c846cc1e78829e4caada08ec1150201b
-#: includes/pages/wordset-games.php:6726 includes/shortcodes/audio-recording-shortcode.php:5806
+#: includes/pages/wordset-games.php:6726 includes/shortcodes/audio-recording-shortcode.php:5928
 msgid "Missing audio file."
 msgstr "Fichier audio manquant."
 
 #. ll-tools-public-key: 461449a100dbb551c5d030560afd1815415cac95
-#: includes/admin/audio-processor-admin.php:1707 includes/pages/wordset-games.php:6734 includes/shortcodes/audio-recording-shortcode.php:462 includes/shortcodes/audio-recording-shortcode.php:5814 includes/shortcodes/audio-recording-shortcode.php:9710 includes/shortcodes/word-grid-shortcode.php:7920
+#: includes/admin/audio-processor-admin.php:1707 includes/pages/wordset-games.php:6734 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:5936 includes/shortcodes/audio-recording-shortcode.php:9832 includes/shortcodes/word-grid-shortcode.php:7934
 msgid "Invalid audio upload."
 msgstr "Le téléchargement du fichier audio a échoué."
 
@@ -1636,7 +1636,7 @@ msgid "Solved."
 msgstr "Problème résolu."
 
 #. ll-tools-public-key: 29509126528c8a74c8487b5ba411e5bc054945c2
-#: includes/pages/wordset-pages.php:13341 includes/pages/wordset-pages.php:29179 includes/shortcodes/audio-recording-shortcode.php:2091 includes/shortcodes/editor-hub-shortcode.php:1073 includes/shortcodes/editor-hub-shortcode.php:1146 templates/audio-image-matcher-template.php:52
+#: includes/pages/wordset-pages.php:13341 includes/pages/wordset-pages.php:29179 includes/shortcodes/audio-recording-shortcode.php:2104 includes/shortcodes/editor-hub-shortcode.php:1073 includes/shortcodes/editor-hub-shortcode.php:1146 templates/audio-image-matcher-template.php:52
 msgid "Skip"
 msgstr "Passer"
 
@@ -1686,7 +1686,7 @@ msgid "Listening..."
 msgstr "À l'écoute..."
 
 #. ll-tools-public-key: ed2d5fad92368540db33ac8cf194b9cfd7ca09c3
-#: includes/pages/wordset-pages.php:13352 includes/shortcodes/audio-recording-shortcode.php:1654 includes/shortcodes/word-grid-shortcode.php:3909
+#: includes/pages/wordset-pages.php:13352 includes/shortcodes/audio-recording-shortcode.php:1667 includes/shortcodes/word-grid-shortcode.php:3915
 msgid "Transcribing..."
 msgstr "Transcription en cours..."
 
@@ -1716,7 +1716,7 @@ msgid "Target"
 msgstr "Référence"
 
 #. ll-tools-public-key: f15201948e422eef35673a517a0911cc51146033
-#: includes/admin/audio-processor-admin.php:1306 includes/admin/audio-processor-admin.php:154 includes/admin/bulk-translation-admin.php:199 includes/admin/bulk-translation-admin.php:221 includes/admin/export-import.php:4669 includes/admin/ipa-keyboard-admin.php:427 includes/admin/ipa-keyboard-admin.php:469 includes/admin/missing-audio-admin-page.php:939 includes/admin/orphan-media-admin.php:854 includes/admin/user-progress-report.php:1157 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4878 includes/pages/wordset-editor.php:4917 includes/pages/wordset-pages.php:13360 includes/pages/wordset-pages.php:27183 includes/pages/wordset-pages.php:27603 includes/pages/wordset-pages.php:27605 includes/pages/wordset-pages.php:29287 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:23 includes/privacy.php:1015 includes/privacy.php:846 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5619
+#: includes/admin/audio-processor-admin.php:1306 includes/admin/audio-processor-admin.php:154 includes/admin/bulk-translation-admin.php:199 includes/admin/bulk-translation-admin.php:221 includes/admin/export-import.php:4669 includes/admin/ipa-keyboard-admin.php:427 includes/admin/ipa-keyboard-admin.php:469 includes/admin/missing-audio-admin-page.php:939 includes/admin/orphan-media-admin.php:854 includes/admin/user-progress-report.php:1157 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4878 includes/pages/wordset-editor.php:4917 includes/pages/wordset-pages.php:13360 includes/pages/wordset-pages.php:27183 includes/pages/wordset-pages.php:27603 includes/pages/wordset-pages.php:27605 includes/pages/wordset-pages.php:29287 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:23 includes/privacy.php:1015 includes/privacy.php:846 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5633
 msgid "Word"
 msgstr "Mot"
 
@@ -1726,7 +1726,7 @@ msgid "Similarity"
 msgstr "Similitude"
 
 #. ll-tools-public-key: e0074b8b19544bd789cefcb9f4cbf174f333771f
-#: includes/admin/audio-image-matcher.php:76 includes/admin/audio-processor-admin.php:1409 includes/admin/audio-processor-admin.php:213 includes/admin/ipa-keyboard-admin.php:451 includes/admin/site-sync-admin.php:1934 includes/admin/site-sync-admin.php:655 includes/admin/word-option-rules-admin.php:297 includes/lib/recording-history.php:279 includes/lib/word-copy.php:465 includes/pages/content-lesson-pages.php:1299 includes/pages/quiz-pages.php:1131 includes/pages/quiz-pages.php:2163 includes/pages/vocab-lesson-pages.php:4725 includes/pages/wordset-pages.php:13363 includes/pages/wordset-pages.php:24614 includes/pages/wordset-pages.php:24677 includes/pages/wordset-pages.php:27163 includes/pages/wordset-pages.php:27280 includes/pages/wordset-pages.php:27384 includes/pages/wordset-pages.php:27806 includes/pages/wordset-pages.php:28313 includes/pages/wordset-pages.php:29307 includes/shortcodes/audio-recording-shortcode.php:1644 includes/shortcodes/audio-recording-shortcode.php:1863 includes/shortcodes/dictionary-shortcode.php:345 includes/shortcodes/flashcard-widget.php:715 includes/shortcodes/quiz-pages-shortcodes.php:2403 includes/taxonomies/word-category-taxonomy.php:3654 templates/audio-image-matcher-template.php:57 templates/quiz-page-template.php:25 templates/vocab-lesson-template.php:429
+#: includes/admin/audio-image-matcher.php:76 includes/admin/audio-processor-admin.php:1409 includes/admin/audio-processor-admin.php:213 includes/admin/ipa-keyboard-admin.php:451 includes/admin/site-sync-admin.php:1934 includes/admin/site-sync-admin.php:655 includes/admin/word-option-rules-admin.php:297 includes/lib/recording-history.php:279 includes/lib/word-copy.php:465 includes/pages/content-lesson-pages.php:1299 includes/pages/quiz-pages.php:1131 includes/pages/quiz-pages.php:2163 includes/pages/vocab-lesson-pages.php:4725 includes/pages/wordset-pages.php:13363 includes/pages/wordset-pages.php:24614 includes/pages/wordset-pages.php:24677 includes/pages/wordset-pages.php:27163 includes/pages/wordset-pages.php:27280 includes/pages/wordset-pages.php:27384 includes/pages/wordset-pages.php:27806 includes/pages/wordset-pages.php:28313 includes/pages/wordset-pages.php:29307 includes/shortcodes/audio-recording-shortcode.php:1646 includes/shortcodes/audio-recording-shortcode.php:1876 includes/shortcodes/dictionary-shortcode.php:345 includes/shortcodes/flashcard-widget.php:715 includes/shortcodes/quiz-pages-shortcodes.php:2403 includes/taxonomies/word-category-taxonomy.php:3654 templates/audio-image-matcher-template.php:57 templates/quiz-page-template.php:25 templates/vocab-lesson-template.php:429
 msgid "Retry"
 msgstr "Réessayer"
 
@@ -1956,7 +1956,7 @@ msgid "Upcoming activities"
 msgstr "Prochaines activités"
 
 #. ll-tools-public-key: 30ce486d6dbba8f52ebccbf3437ebbc8df65ccbf
-#: includes/admin/ipa-keyboard-admin.php:472 includes/admin/offline-app-export.php:759 includes/admin/user-progress-report.php:1111 includes/flashcard-shell.php:107 includes/flashcard-shell.php:224 includes/pages/wordset-editor.php:4882 includes/pages/wordset-editor.php:4941 includes/pages/wordset-pages.php:14089 includes/pages/wordset-pages.php:17234 includes/pages/wordset-pages.php:25016 includes/pages/wordset-pages.php:25303 includes/pages/wordset-pages.php:27120 includes/pages/wordset-pages.php:27135 includes/pages/wordset-pages.php:27200 includes/pages/wordset-pages.php:27448 includes/post-types/word-audio-post-type.php:115 includes/post-types/word-image-post-type.php:1220 includes/post-types/words-post-type.php:2005 includes/shortcodes/flashcard-widget.php:640 includes/shortcodes/word-grid-shortcode.php:5624
+#: includes/admin/ipa-keyboard-admin.php:472 includes/admin/offline-app-export.php:759 includes/admin/user-progress-report.php:1111 includes/flashcard-shell.php:107 includes/flashcard-shell.php:224 includes/pages/wordset-editor.php:4882 includes/pages/wordset-editor.php:4941 includes/pages/wordset-pages.php:14089 includes/pages/wordset-pages.php:17234 includes/pages/wordset-pages.php:25016 includes/pages/wordset-pages.php:25303 includes/pages/wordset-pages.php:27120 includes/pages/wordset-pages.php:27135 includes/pages/wordset-pages.php:27200 includes/pages/wordset-pages.php:27448 includes/post-types/word-audio-post-type.php:115 includes/post-types/word-image-post-type.php:1220 includes/post-types/words-post-type.php:2005 includes/shortcodes/flashcard-widget.php:640 includes/shortcodes/word-grid-shortcode.php:5638
 msgid "Categories"
 msgstr "Catégories"
 
@@ -2031,7 +2031,7 @@ msgid "Self check"
 msgstr "Auto-évaluation"
 
 #. ll-tools-public-key: abf10c1dc060cf4bc1353fe7f9a32f94ea089f55
-#: includes/flashcard-shell.php:77 includes/flashcard-shell.php:94 includes/pages/wordset-editor.php:1024 includes/pages/wordset-pages.php:25786 includes/pages/wordset-pages.php:27248 includes/pages/wordset-pages.php:27258 includes/pages/wordset-pages.php:27267 includes/pages/wordset-pages.php:27438 includes/pages/wordset-pages.php:6800 includes/shortcodes/editor-hub-shortcode.php:1059 includes/shortcodes/editor-hub-shortcode.php:515 includes/shortcodes/flashcard-widget.php:664 includes/shortcodes/flashcard-widget.php:669 includes/shortcodes/flashcard-widget.php:674 includes/shortcodes/flashcard-widget.php:733 includes/shortcodes/flashcard-widget.php:821 includes/shortcodes/flashcard-widget.php:822 includes/shortcodes/word-grid-shortcode.php:6360 templates/offline-app-shell-template.php:826 templates/vocab-lesson-template.php:196 templates/vocab-lesson-template.php:783 templates/vocab-lesson-template.php:808
+#: includes/flashcard-shell.php:77 includes/flashcard-shell.php:94 includes/pages/wordset-editor.php:1024 includes/pages/wordset-pages.php:25786 includes/pages/wordset-pages.php:27248 includes/pages/wordset-pages.php:27258 includes/pages/wordset-pages.php:27267 includes/pages/wordset-pages.php:27438 includes/pages/wordset-pages.php:6800 includes/shortcodes/editor-hub-shortcode.php:1059 includes/shortcodes/editor-hub-shortcode.php:515 includes/shortcodes/flashcard-widget.php:664 includes/shortcodes/flashcard-widget.php:669 includes/shortcodes/flashcard-widget.php:674 includes/shortcodes/flashcard-widget.php:733 includes/shortcodes/flashcard-widget.php:821 includes/shortcodes/flashcard-widget.php:822 includes/shortcodes/word-grid-shortcode.php:6374 templates/offline-app-shell-template.php:826 templates/vocab-lesson-template.php:196 templates/vocab-lesson-template.php:783 templates/vocab-lesson-template.php:808
 msgid "Gender"
 msgstr "Genre"
 
@@ -2090,7 +2090,7 @@ msgid "Repeat"
 msgstr "Répéter"
 
 #. ll-tools-public-key: 7da5d741f780ffec42b9c6594c02b236dbb05d2d
-#: includes/admin/missing-audio-admin-page.php:601 includes/admin/word-images-fixer.php:159 includes/admin/word-option-rules-admin.php:2628 includes/pages/wordset-pages.php:27134 includes/pages/wordset-pages.php:27331 includes/pages/wordset-pages.php:29078 includes/shortcodes/audio-recording-shortcode.php:1258 includes/shortcodes/editor-hub-shortcode.php:1007 includes/shortcodes/site-tools-shortcode.php:950 templates/vocab-lesson-template.php:715
+#: includes/admin/missing-audio-admin-page.php:601 includes/admin/word-images-fixer.php:159 includes/admin/word-option-rules-admin.php:2628 includes/pages/wordset-pages.php:27134 includes/pages/wordset-pages.php:27331 includes/pages/wordset-pages.php:29078 includes/shortcodes/audio-recording-shortcode.php:1260 includes/shortcodes/editor-hub-shortcode.php:1007 includes/shortcodes/site-tools-shortcode.php:950 templates/vocab-lesson-template.php:715
 msgid "Continue"
 msgstr "Continuer"
 
@@ -2255,7 +2255,7 @@ msgid "Category"
 msgstr "Catégorie"
 
 #. ll-tools-public-key: 403ed02469c3d2e96cc3b57b873f15467f31cef8
-#: includes/pages/wordset-pages.php:27185 includes/pages/wordset-pages.php:27636 includes/post-types/dictionary-entry-post-type.php:1487 includes/shortcodes/editor-hub-shortcode.php:1058 includes/shortcodes/editor-hub-shortcode.php:514 includes/shortcodes/word-grid-shortcode.php:6340 templates/vocab-lesson-template.php:762
+#: includes/pages/wordset-pages.php:27185 includes/pages/wordset-pages.php:27636 includes/post-types/dictionary-entry-post-type.php:1487 includes/shortcodes/editor-hub-shortcode.php:1058 includes/shortcodes/editor-hub-shortcode.php:514 includes/shortcodes/word-grid-shortcode.php:6354 templates/vocab-lesson-template.php:762
 msgid "Part of speech"
 msgstr "Catégorie grammaticale"
 
@@ -2280,7 +2280,7 @@ msgid "No activity yet."
 msgstr "Aucune activité pour l'instant."
 
 #. ll-tools-public-key: 24c1a2ab72a89beccebe410ab92a273a599fca49
-#: includes/admin/admin-dashboard-menu.php:354 includes/admin/admin-dashboard-menu.php:812 includes/admin/admin-dashboard-menu.php:813 includes/admin/audio-processor-admin.php:2884 includes/admin/bulk-translation-admin.php:147 includes/admin/image-aspect-normalizer-admin.php:111 includes/admin/user-progress-report.php:1119 includes/pages/wordset-editor.php:4657 includes/pages/wordset-pages.php:27201 includes/pages/wordset-pages.php:27449 includes/post-types/words-post-type.php:22 includes/post-types/words-post-type.php:27 includes/wordset-isolation.php:5486
+#: includes/admin/admin-dashboard-menu.php:356 includes/admin/admin-dashboard-menu.php:824 includes/admin/admin-dashboard-menu.php:825 includes/admin/audio-processor-admin.php:2884 includes/admin/bulk-translation-admin.php:147 includes/admin/image-aspect-normalizer-admin.php:111 includes/admin/user-progress-report.php:1119 includes/pages/wordset-editor.php:4657 includes/pages/wordset-pages.php:27201 includes/pages/wordset-pages.php:27449 includes/post-types/words-post-type.php:22 includes/post-types/words-post-type.php:27 includes/wordset-isolation.php:5486
 msgid "Words"
 msgstr "Mots"
 
@@ -2300,12 +2300,12 @@ msgid "Play audio for %s"
 msgstr "Écouter le fichier audio de « %s »"
 
 #. ll-tools-public-key: 832189150fd2b0a735cde3e80c49389c04067c22
-#: includes/pages/wordset-pages.php:27212 includes/shortcodes/flashcard-widget.php:659 includes/shortcodes/word-grid-shortcode.php:3816 includes/shortcodes/word-grid-shortcode.php:6104
+#: includes/pages/wordset-pages.php:27212 includes/shortcodes/flashcard-widget.php:659 includes/shortcodes/word-grid-shortcode.php:3822 includes/shortcodes/word-grid-shortcode.php:6118
 msgid "Star word"
 msgstr "Ajouter aux favoris"
 
 #. ll-tools-public-key: c79a116c9854b71566ab47e47d385c2cd01fc27a
-#: includes/pages/wordset-pages.php:27213 includes/shortcodes/word-grid-shortcode.php:3817 includes/shortcodes/word-grid-shortcode.php:6103
+#: includes/pages/wordset-pages.php:27213 includes/shortcodes/word-grid-shortcode.php:3823 includes/shortcodes/word-grid-shortcode.php:6117
 msgid "Unstar word"
 msgstr "Retirer des favoris"
 
@@ -2480,7 +2480,7 @@ msgid "Gender progress"
 msgstr "Progression du genre grammatical"
 
 #. ll-tools-public-key: b93dd89c9ca1b022ab71a1fc0404006fc3247b41
-#: includes/pages/wordset-pages.php:27259 includes/taxonomies/wordset-taxonomy.php:2992 templates/vocab-lesson-template.php:1198
+#: includes/pages/wordset-pages.php:27259 includes/taxonomies/wordset-taxonomy.php:3013 templates/vocab-lesson-template.php:1198
 msgid "Level"
 msgstr "Niveau"
 
@@ -2560,12 +2560,12 @@ msgid "Reset all categories"
 msgstr "Réinitialiser toutes les catégories"
 
 #. ll-tools-public-key: 526fa0931116208a605c00e854273b8d39a7a7eb
-#: includes/pages/wordset-pages.php:17315 includes/pages/wordset-pages.php:27475 includes/pages/wordset-pages.php:27481 includes/shortcodes/word-grid-shortcode.php:5625
+#: includes/pages/wordset-pages.php:17315 includes/pages/wordset-pages.php:27475 includes/pages/wordset-pages.php:27481 includes/shortcodes/word-grid-shortcode.php:5639
 msgid "Search categories"
 msgstr "Rechercher des catégories"
 
 #. ll-tools-public-key: 00f29fc224393ebcdacf87ebc47d66da82e6dd6b
-#: includes/admin/word-option-rules-admin.php:1941 includes/admin/word-option-rules-admin.php:2381 includes/admin/word-option-rules-admin.php:2397 includes/pages/wordset-pages.php:27560 includes/shortcodes/word-grid-shortcode.php:5667 includes/taxonomies/word-category-taxonomy.php:3642
+#: includes/admin/word-option-rules-admin.php:1941 includes/admin/word-option-rules-admin.php:2381 includes/admin/word-option-rules-admin.php:2397 includes/pages/wordset-pages.php:27560 includes/shortcodes/word-grid-shortcode.php:5681 includes/taxonomies/word-category-taxonomy.php:3642
 msgid "Search words"
 msgstr "Rechercher des mots"
 
@@ -2660,7 +2660,7 @@ msgid "Clear search"
 msgstr "Effacer la recherche"
 
 #. ll-tools-public-key: 10cb1d0010e5466c84801be639f3ea46a761d113
-#: includes/pages/wordset-pages.php:28247 includes/pages/wordset-pages.php:28248 includes/shortcodes/word-grid-shortcode.php:5626 templates/offline-app-shell-template.php:762 templates/offline-app-shell-template.php:763
+#: includes/pages/wordset-pages.php:28247 includes/pages/wordset-pages.php:28248 includes/shortcodes/word-grid-shortcode.php:5640 templates/offline-app-shell-template.php:762 templates/offline-app-shell-template.php:763
 msgid "Sort categories"
 msgstr "Trier les catégories"
 
@@ -2670,7 +2670,7 @@ msgid "Default"
 msgstr "Par défaut"
 
 #. ll-tools-public-key: 44ce059c39b8eac2e7f49f57b35530c6914c4c51
-#: includes/pages/wordset-pages.php:28262 includes/shortcodes/word-grid-shortcode.php:5628 templates/offline-app-shell-template.php:782
+#: includes/pages/wordset-pages.php:28262 includes/shortcodes/word-grid-shortcode.php:5642 templates/offline-app-shell-template.php:782
 msgid "A-Z"
 msgstr "De A à Z"
 
@@ -3187,7 +3187,7 @@ msgid "Too many flashcard category requests. Please try again shortly."
 msgstr "Trop de demandes de catégories de cartes. Réessaie dans un instant."
 
 #. ll-tools-public-key: 9533ce6da037b022fb7116a7d8d43889ba2a58f4
-#: includes/pages/vocab-lesson-pages.php:8878 includes/shortcodes/flashcard-widget.php:1973
+#: includes/pages/vocab-lesson-pages.php:8881 includes/shortcodes/flashcard-widget.php:1973
 msgid "Lesson words are still being prepared. Please try again in a moment."
 msgstr "Les mots de la leçon sont encore en cours de préparation. Réessayez dans un instant."
 
@@ -3372,7 +3372,7 @@ msgid "Play option audio"
 msgstr "Écouter l'audio de l'option"
 
 #. ll-tools-public-key: 2031350e8db57efba443a4b140e98c17675e46f6
-#: includes/shortcodes/flashcard-widget.php:658 includes/shortcodes/word-audio-shortcode.php:212
+#: includes/shortcodes/flashcard-widget.php:658 includes/shortcodes/word-audio-shortcode.php:221
 msgid "Pause audio"
 msgstr "Mettre le son en pause"
 
@@ -3387,22 +3387,22 @@ msgid "Learning"
 msgstr "Apprentissage"
 
 #. ll-tools-public-key: a09d64b5249c44b39b840b47ad5a7d663d112cc2
-#: includes/admin/export-import.php:4687 includes/admin/ipa-keyboard-admin.php:1224 includes/admin/word-option-rules-admin.php:2318 includes/pages/wordset-editor.php:4198 includes/shortcodes/flashcard-widget.php:675 includes/shortcodes/word-grid-shortcode.php:5096 includes/shortcodes/word-grid-shortcode.php:5614 includes/shortcodes/word-grid-shortcode.php:8026 includes/shortcodes/word-grid-shortcode.php:8676 templates/vocab-lesson-template.php:1779
+#: includes/admin/export-import.php:4687 includes/admin/ipa-keyboard-admin.php:1224 includes/admin/word-option-rules-admin.php:2318 includes/pages/wordset-editor.php:4198 includes/shortcodes/flashcard-widget.php:675 includes/shortcodes/word-grid-shortcode.php:5106 includes/shortcodes/word-grid-shortcode.php:5628 includes/shortcodes/word-grid-shortcode.php:8040 includes/shortcodes/word-grid-shortcode.php:8690 templates/vocab-lesson-template.php:1779
 msgid "Play %s recording"
 msgstr "Écouter l'enregistrement : %s"
 
 #. ll-tools-public-key: 3d982e68acb7db26a8dda35e0824320c8a38bee9
-#: includes/admin/export-import.php:593 includes/admin/uploads/audio-upload-form.php:428 includes/shortcodes/audio-recording-shortcode.php:29 includes/shortcodes/editor-hub-shortcode.php:302 includes/shortcodes/flashcard-widget.php:676 includes/shortcodes/word-grid-shortcode.php:5091 includes/shortcodes/word-grid-shortcode.php:5576 includes/shortcodes/word-grid-shortcode.php:7611 includes/taxonomies/recording-type-taxonomy.php:41
+#: includes/admin/export-import.php:593 includes/admin/uploads/audio-upload-form.php:428 includes/shortcodes/audio-recording-shortcode.php:31 includes/shortcodes/editor-hub-shortcode.php:302 includes/shortcodes/flashcard-widget.php:676 includes/shortcodes/word-grid-shortcode.php:5101 includes/shortcodes/word-grid-shortcode.php:5590 includes/shortcodes/word-grid-shortcode.php:7625 includes/taxonomies/recording-type-taxonomy.php:41
 msgid "Isolation"
 msgstr "Mot isolé"
 
 #. ll-tools-public-key: 71f59379d65dd4743e2338d029b7cb7f24be5ab9
-#: includes/admin/export-import.php:594 includes/shortcodes/audio-recording-shortcode.php:31 includes/shortcodes/editor-hub-shortcode.php:303 includes/shortcodes/flashcard-widget.php:677 includes/shortcodes/word-grid-shortcode.php:5092 includes/shortcodes/word-grid-shortcode.php:5577 includes/shortcodes/word-grid-shortcode.php:7612 includes/taxonomies/recording-type-taxonomy.php:43
+#: includes/admin/export-import.php:594 includes/shortcodes/audio-recording-shortcode.php:33 includes/shortcodes/editor-hub-shortcode.php:303 includes/shortcodes/flashcard-widget.php:677 includes/shortcodes/word-grid-shortcode.php:5102 includes/shortcodes/word-grid-shortcode.php:5591 includes/shortcodes/word-grid-shortcode.php:7626 includes/taxonomies/recording-type-taxonomy.php:43
 msgid "Introduction"
 msgstr "Introduction"
 
 #. ll-tools-public-key: 76695a6a262818fcb412853af8ba69ec59d53a7b
-#: includes/pages/wordset-editor.php:5001 includes/pages/wordset-transcription-review.php:307 includes/shortcodes/editor-hub-shortcode.php:1063 includes/shortcodes/flashcard-widget.php:678 includes/shortcodes/word-grid-shortcode.php:3841 includes/shortcodes/word-grid-shortcode.php:5639 includes/shortcodes/word-grid-shortcode.php:6703 includes/shortcodes/word-grid-shortcode.php:6768
+#: includes/pages/wordset-editor.php:5001 includes/pages/wordset-transcription-review.php:307 includes/shortcodes/editor-hub-shortcode.php:1063 includes/shortcodes/flashcard-widget.php:678 includes/shortcodes/word-grid-shortcode.php:3847 includes/shortcodes/word-grid-shortcode.php:5653 includes/shortcodes/word-grid-shortcode.php:6717 includes/shortcodes/word-grid-shortcode.php:6782
 msgid "Recordings"
 msgstr "Enregistrements"
 
@@ -3597,12 +3597,12 @@ msgid "Language: %s"
 msgstr "Langue : %s"
 
 #. ll-tools-public-key: 99ed0fd095dfbabe164de5fd94264522ba85fb11
-#: includes/pages/wordset-pages.php:14083 includes/shortcodes/language-switcher-shortcode.php:1031 includes/shortcodes/language-switcher-shortcode.php:1055 includes/shortcodes/language-switcher-shortcode.php:1061 includes/shortcodes/language-switcher-shortcode.php:1197 includes/shortcodes/language-switcher-shortcode.php:1207 includes/taxonomies/language-taxonomy.php:12 includes/taxonomies/wordset-taxonomy.php:1529
+#: includes/pages/wordset-pages.php:14083 includes/shortcodes/language-switcher-shortcode.php:1031 includes/shortcodes/language-switcher-shortcode.php:1055 includes/shortcodes/language-switcher-shortcode.php:1061 includes/shortcodes/language-switcher-shortcode.php:1197 includes/shortcodes/language-switcher-shortcode.php:1207 includes/taxonomies/language-taxonomy.php:12 includes/taxonomies/wordset-taxonomy.php:1550
 msgid "Language"
 msgstr "Langue"
 
 #. ll-tools-public-key: 85c8cd3d0dce8ebcc5b1ee9318ddb051015f1e2b
-#: includes/admin/audio-processor-admin.php:1336 includes/admin/audio-processor-admin.php:153 includes/admin/audio-processor-admin.php:1560 includes/admin/missing-audio-admin-page.php:606 includes/admin/offline-app-export.php:3014 includes/admin/offline-app-export.php:3719 includes/admin/split-word-admin.php:178 includes/lib/word-copy.php:463 includes/shortcodes/language-switcher-shortcode.php:1066 includes/shortcodes/word-grid-shortcode.php:5675 templates/offline-app-shell-template.php:691 templates/vocab-lesson-template.php:668
+#: includes/admin/audio-processor-admin.php:1336 includes/admin/audio-processor-admin.php:153 includes/admin/audio-processor-admin.php:1560 includes/admin/missing-audio-admin-page.php:606 includes/admin/offline-app-export.php:3014 includes/admin/offline-app-export.php:3719 includes/admin/split-word-admin.php:178 includes/lib/word-copy.php:463 includes/shortcodes/language-switcher-shortcode.php:1066 includes/shortcodes/word-grid-shortcode.php:5689 templates/offline-app-shell-template.php:691 templates/vocab-lesson-template.php:668
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -3612,7 +3612,7 @@ msgid "Other languages"
 msgstr "Autres langues"
 
 #. ll-tools-public-key: 777b49cec0c0fded580dc0382067f4051e159310
-#: includes/pages/vocab-lesson-pages.php:5383 includes/pages/vocab-lesson-pages.php:6123 includes/pages/vocab-lesson-pages.php:6138 includes/pages/vocab-lesson-pages.php:6154 includes/pages/vocab-lesson-pages.php:6169 includes/pages/vocab-lesson-pages.php:6184 includes/pages/vocab-lesson-pages.php:6199 includes/pages/vocab-lesson-pages.php:6232 includes/pages/vocab-lesson-pages.php:6282 includes/pages/vocab-lesson-pages.php:6397 includes/pages/vocab-lesson-pages.php:8534 includes/pages/vocab-lesson-pages.php:8539 includes/pages/vocab-lesson-pages.php:8545 includes/pages/vocab-lesson-pages.php:8662 includes/pages/vocab-lesson-pages.php:8728 includes/pages/wordset-transcription-review.php:106 includes/pages/wordset-transcription-review.php:167 includes/pages/wordset-transcription-review.php:237 includes/post-types/word-audio-post-type.php:491 includes/post-types/word-audio-post-type.php:507 includes/post-types/word-audio-post-type.php:517 includes/shortcodes/dictionary-shortcode.php:161 includes/shortcodes/dictionary-shortcode.php:170 includes/shortcodes/dictionary-shortcode.php:183 includes/shortcodes/dictionary-shortcode.php:193 includes/shortcodes/dictionary-shortcode.php:208 includes/shortcodes/dictionary-shortcode.php:217 includes/shortcodes/dictionary-shortcode.php:3834 includes/shortcodes/quiz-pages-shortcodes.php:1862 includes/shortcodes/quiz-pages-shortcodes.php:1890 includes/taxonomies/word-category-taxonomy.php:11651 includes/taxonomies/word-category-taxonomy.php:11667 includes/taxonomies/word-category-taxonomy.php:11677 includes/taxonomies/word-category-taxonomy.php:1722 includes/taxonomies/word-category-taxonomy.php:1738 includes/taxonomies/word-category-taxonomy.php:1742 includes/taxonomies/word-category-taxonomy.php:3830 includes/taxonomies/word-category-taxonomy.php:4082 includes/taxonomies/word-category-taxonomy.php:4096 includes/taxonomies/word-category-taxonomy.php:774 includes/user-progress.php:1182 includes/user-progress.php:8905 includes/user-progress.php:9364 includes/user-progress.php:9374 includes/user-progress.php:9396 includes/user-progress.php:9405 includes/user-progress.php:9408
+#: includes/pages/vocab-lesson-pages.php:5383 includes/pages/vocab-lesson-pages.php:6123 includes/pages/vocab-lesson-pages.php:6138 includes/pages/vocab-lesson-pages.php:6154 includes/pages/vocab-lesson-pages.php:6169 includes/pages/vocab-lesson-pages.php:6184 includes/pages/vocab-lesson-pages.php:6199 includes/pages/vocab-lesson-pages.php:6232 includes/pages/vocab-lesson-pages.php:6282 includes/pages/vocab-lesson-pages.php:6397 includes/pages/vocab-lesson-pages.php:8537 includes/pages/vocab-lesson-pages.php:8542 includes/pages/vocab-lesson-pages.php:8548 includes/pages/vocab-lesson-pages.php:8665 includes/pages/vocab-lesson-pages.php:8731 includes/pages/wordset-transcription-review.php:106 includes/pages/wordset-transcription-review.php:167 includes/pages/wordset-transcription-review.php:237 includes/post-types/word-audio-post-type.php:491 includes/post-types/word-audio-post-type.php:507 includes/post-types/word-audio-post-type.php:517 includes/shortcodes/dictionary-shortcode.php:161 includes/shortcodes/dictionary-shortcode.php:170 includes/shortcodes/dictionary-shortcode.php:183 includes/shortcodes/dictionary-shortcode.php:193 includes/shortcodes/dictionary-shortcode.php:208 includes/shortcodes/dictionary-shortcode.php:217 includes/shortcodes/dictionary-shortcode.php:3834 includes/shortcodes/quiz-pages-shortcodes.php:1862 includes/shortcodes/quiz-pages-shortcodes.php:1890 includes/taxonomies/word-category-taxonomy.php:11651 includes/taxonomies/word-category-taxonomy.php:11667 includes/taxonomies/word-category-taxonomy.php:11677 includes/taxonomies/word-category-taxonomy.php:1722 includes/taxonomies/word-category-taxonomy.php:1738 includes/taxonomies/word-category-taxonomy.php:1742 includes/taxonomies/word-category-taxonomy.php:3830 includes/taxonomies/word-category-taxonomy.php:4082 includes/taxonomies/word-category-taxonomy.php:4096 includes/taxonomies/word-category-taxonomy.php:774 includes/user-progress.php:1182 includes/user-progress.php:8905 includes/user-progress.php:9364 includes/user-progress.php:9374 includes/user-progress.php:9396 includes/user-progress.php:9405 includes/user-progress.php:9408
 msgid "Invalid request."
 msgstr "Demande non valide."
 
@@ -3732,47 +3732,47 @@ msgid "No translation available"
 msgstr "Aucune traduction disponible"
 
 #. ll-tools-public-key: acfb4faef880cf553926018fec3690ec6371a349
-#: includes/admin/export-import.php:592 includes/shortcodes/audio-recording-shortcode.php:30 includes/shortcodes/editor-hub-shortcode.php:301 includes/shortcodes/word-grid-shortcode.php:5090 includes/shortcodes/word-grid-shortcode.php:5575 includes/shortcodes/word-grid-shortcode.php:7610 includes/taxonomies/recording-type-taxonomy.php:42
+#: includes/admin/export-import.php:592 includes/shortcodes/audio-recording-shortcode.php:32 includes/shortcodes/editor-hub-shortcode.php:301 includes/shortcodes/word-grid-shortcode.php:5100 includes/shortcodes/word-grid-shortcode.php:5589 includes/shortcodes/word-grid-shortcode.php:7624 includes/taxonomies/recording-type-taxonomy.php:42
 msgid "Question"
 msgstr "Question"
 
 #. ll-tools-public-key: dbc208ad1d4f711a5330ed59025d6bb26d684a44
-#: includes/admin/export-import.php:595 includes/shortcodes/word-grid-shortcode.php:5093 includes/shortcodes/word-grid-shortcode.php:5578 includes/shortcodes/word-grid-shortcode.php:7613
+#: includes/admin/export-import.php:595 includes/shortcodes/word-grid-shortcode.php:5103 includes/shortcodes/word-grid-shortcode.php:5592 includes/shortcodes/word-grid-shortcode.php:7627
 msgid "Sentence"
 msgstr "Phrase"
 
 #. ll-tools-public-key: 2553763c133a7c8d34d66113b55059e1fd454fac
-#: includes/shortcodes/word-grid-shortcode.php:5094 includes/shortcodes/word-grid-shortcode.php:5579 includes/shortcodes/word-grid-shortcode.php:7614
+#: includes/shortcodes/word-grid-shortcode.php:5104 includes/shortcodes/word-grid-shortcode.php:5593 includes/shortcodes/word-grid-shortcode.php:7628
 msgid "In sentence"
 msgstr "Dans une phrase"
 
 #. ll-tools-public-key: dc629fc8187fa34415803ccd6ad0e783d3e85e1a
-#: includes/lib/wordset-language-settings.php:1332 includes/shortcodes/word-grid-shortcode.php:5602 includes/shortcodes/word-grid-shortcode.php:6645
+#: includes/lib/wordset-language-settings.php:1332 includes/shortcodes/word-grid-shortcode.php:5616 includes/shortcodes/word-grid-shortcode.php:6659
 msgid "IPA suggestions"
 msgstr "Suggestions API"
 
 #. ll-tools-public-key: 6ddb4593b902eef78c290cdfd8861a3c5c5703e6
-#: includes/admin/ipa-keyboard-admin.php:756 includes/admin/ipa-keyboard-admin.php:759 includes/admin/ipa-keyboard-admin.php:802 includes/lib/wordset-language-settings.php:1333 includes/lib/wordset-language-settings.php:1337 includes/shortcodes/word-grid-shortcode.php:5603 includes/shortcodes/word-grid-shortcode.php:6649
+#: includes/admin/ipa-keyboard-admin.php:756 includes/admin/ipa-keyboard-admin.php:759 includes/admin/ipa-keyboard-admin.php:802 includes/lib/wordset-language-settings.php:1333 includes/lib/wordset-language-settings.php:1337 includes/shortcodes/word-grid-shortcode.php:5617 includes/shortcodes/word-grid-shortcode.php:6663
 msgid "IPA symbols"
 msgstr "Symboles API"
 
 #. ll-tools-public-key: 246cbe8c3c33b986eb9e64d8235dcf4651d8f996
-#: includes/shortcodes/word-grid-shortcode.php:5627
+#: includes/shortcodes/word-grid-shortcode.php:5641
 msgid "Wordset order"
 msgstr "Ordre des mots"
 
 #. ll-tools-public-key: 03d7ae4d72ab1cd6d56cf36ae0b3378fdfb5430f
-#: includes/shortcodes/word-grid-shortcode.php:5629
+#: includes/shortcodes/word-grid-shortcode.php:5643
 msgid "No categories match."
 msgstr "Aucune catégorie ne correspond."
 
 #. ll-tools-public-key: 9f8cfdc71b4666353aa6e93e29ac7f742be5367f
-#: includes/shortcodes/word-grid-shortcode.php:6787
+#: includes/shortcodes/word-grid-shortcode.php:6801
 msgid "No words found in this category."
 msgstr "Aucun mot n'a été trouvé dans cette catégorie."
 
 #. ll-tools-public-key: d1f65032db9e5b793e434c7d0be330b12172d644
-#: includes/admin/ipa-keyboard-admin.php:1221 includes/admin/ipa-keyboard-admin.php:428 includes/admin/split-word-admin.php:381 includes/admin/split-word-admin.php:393 includes/admin/split-word-admin.php:400 includes/pages/wordset-editor.php:4728 includes/post-types/words-post-type.php:2063 includes/post-types/words-post-type.php:2066 includes/shortcodes/editor-hub-shortcode.php:653 includes/shortcodes/word-grid-shortcode.php:7601 templates/vocab-lesson-template.php:1292
+#: includes/admin/ipa-keyboard-admin.php:1221 includes/admin/ipa-keyboard-admin.php:428 includes/admin/split-word-admin.php:381 includes/admin/split-word-admin.php:393 includes/admin/split-word-admin.php:400 includes/pages/wordset-editor.php:4728 includes/post-types/words-post-type.php:2063 includes/post-types/words-post-type.php:2066 includes/shortcodes/editor-hub-shortcode.php:653 includes/shortcodes/word-grid-shortcode.php:7615 templates/vocab-lesson-template.php:1292
 msgid "Recording"
 msgstr "Enregistrement"
 
@@ -3821,7 +3821,7 @@ msgid "Notes"
 msgstr "Remarques"
 
 #. ll-tools-public-key: 24e0d23a3989f89094aff2bbff4a55173845476f
-#: includes/pages/vocab-lesson-pages.php:5178 includes/pages/vocab-lesson-pages.php:5390 includes/pages/vocab-lesson-pages.php:6419 includes/pages/vocab-lesson-pages.php:8391 includes/pages/vocab-lesson-pages.php:8733 includes/pages/vocab-lesson-pages.php:8738 includes/pages/vocab-lesson-pages.php:8747 includes/pages/vocab-lesson-pages.php:8750 includes/pages/vocab-lesson-pages.php:8753 includes/taxonomies/word-category-taxonomy.php:4101 templates/content-lesson-template.php:32 templates/content-lesson-template.php:40 templates/vocab-lesson-print-template.php:107 templates/vocab-lesson-template.php:101
+#: includes/pages/vocab-lesson-pages.php:5178 includes/pages/vocab-lesson-pages.php:5390 includes/pages/vocab-lesson-pages.php:6419 includes/pages/vocab-lesson-pages.php:8394 includes/pages/vocab-lesson-pages.php:8736 includes/pages/vocab-lesson-pages.php:8741 includes/pages/vocab-lesson-pages.php:8750 includes/pages/vocab-lesson-pages.php:8753 includes/pages/vocab-lesson-pages.php:8756 includes/taxonomies/word-category-taxonomy.php:4101 templates/content-lesson-template.php:32 templates/content-lesson-template.php:40 templates/vocab-lesson-print-template.php:107 templates/vocab-lesson-template.php:101
 msgid "Lesson not found."
 msgstr "Leçon introuvable."
 
@@ -3926,7 +3926,7 @@ msgid "Unable to load this lesson right now."
 msgstr "Impossible de charger cette leçon pour le moment."
 
 #. ll-tools-public-key: 829b4b30882c4fcb32cf1e539861a370686fafde
-#: includes/shortcodes/word-grid-shortcode.php:3818 templates/vocab-lesson-template.php:593
+#: includes/shortcodes/word-grid-shortcode.php:3824 templates/vocab-lesson-template.php:593
 msgid "Star all"
 msgstr "Tout ajouter aux favoris"
 
@@ -3981,7 +3981,7 @@ msgid "Dictionary entry not found."
 msgstr "Entrée introuvable dans le dictionnaire."
 
 #. ll-tools-public-key: e0227d6777558fc70bfedb6f41276b862cc65c80
-#: includes/flashcard-shell.php:144 includes/shortcodes/audio-recording-shortcode.php:1688
+#: includes/flashcard-shell.php:144 includes/shortcodes/audio-recording-shortcode.php:1701
 msgid "Play"
 msgstr "Jouer"
 
@@ -4051,97 +4051,97 @@ msgid "LL Tools"
 msgstr "LL Tools"
 
 #. ll-tools-public-key: 8af9dbc4947b39cfef0209cfcd1e4119f36a085d
-#: includes/admin/admin-dashboard-menu.php:154 includes/admin/admin-dashboard-menu.php:43 includes/admin/admin-dashboard-menu.php:768 includes/admin/admin-dashboard-menu.php:853 includes/admin/admin-dashboard-menu.php:946
+#: includes/admin/admin-dashboard-menu.php:155 includes/admin/admin-dashboard-menu.php:43 includes/admin/admin-dashboard-menu.php:780 includes/admin/admin-dashboard-menu.php:865 includes/admin/admin-dashboard-menu.php:958
 msgid "LL Tools Utilities"
 msgstr "Utilitaires LL Tools"
 
 #. ll-tools-public-key: 2b2a091ce31b71cb10cddd1f0185067df2544955
-#: includes/admin/admin-dashboard-menu.php:153 includes/admin/admin-dashboard-menu.php:322 includes/admin/admin-dashboard-menu.php:412 includes/admin/admin-dashboard-menu.php:758 includes/admin/settings.php:26
+#: includes/admin/admin-dashboard-menu.php:154 includes/admin/admin-dashboard-menu.php:324 includes/admin/admin-dashboard-menu.php:414 includes/admin/admin-dashboard-menu.php:770 includes/admin/settings.php:26
 msgid "Language Learning Tools"
 msgstr "Outils d’apprentissage des langues"
 
 #. ll-tools-public-key: 88434968bf05c06cd505fa55ec15973470d63faa
-#: includes/admin/admin-dashboard-menu.php:155 includes/admin/admin-dashboard-menu.php:844 includes/admin/settings.php:25 includes/admin/settings.php:348
+#: includes/admin/admin-dashboard-menu.php:156 includes/admin/admin-dashboard-menu.php:856 includes/admin/settings.php:25 includes/admin/settings.php:348
 msgid "Language Learning Tools Settings"
 msgstr "Réglages des outils d’apprentissage des langues"
 
 #. ll-tools-public-key: 31bdfaa959c21f9844bb6b1ac3c5c05e2448d66e
-#: includes/admin/admin-dashboard-menu.php:156 includes/admin/admin-dashboard-menu.php:468 includes/admin/audio-processor-admin.php:1456 includes/admin/audio-processor-admin.php:2802
+#: includes/admin/admin-dashboard-menu.php:157 includes/admin/admin-dashboard-menu.php:470 includes/admin/audio-processor-admin.php:1456 includes/admin/audio-processor-admin.php:2802
 msgid "Audio Processor"
 msgstr "Processeur audio"
 
 #. ll-tools-public-key: 2deda7425dd17275d411d39d234d1a726093e60e
-#: includes/admin/admin-dashboard-menu.php:157 includes/admin/admin-dashboard-menu.php:477
+#: includes/admin/admin-dashboard-menu.php:158 includes/admin/admin-dashboard-menu.php:479
 msgid "Audio/Image Matcher"
 msgstr "Association audio/images"
 
 #. ll-tools-public-key: 3713852362bcaa0dd2cf12b11316413dde91a6cd
-#: includes/admin/admin-dashboard-menu.php:158 includes/admin/admin-dashboard-menu.php:486
+#: includes/admin/admin-dashboard-menu.php:159 includes/admin/admin-dashboard-menu.php:488
 msgid "Missing Audio"
 msgstr "Audio manquant"
 
 #. ll-tools-public-key: e371ff596fa47cbb6491f89417094e7d0be6a85d
-#: includes/admin/admin-dashboard-menu.php:159 includes/admin/admin-dashboard-menu.php:495
+#: includes/admin/admin-dashboard-menu.php:160 includes/admin/admin-dashboard-menu.php:497
 msgid "Bulk Word Import"
 msgstr "Importation groupée de vocabulaire"
 
 #. ll-tools-public-key: 85bedd5d4524eab9f9cbb6c2853d46364717deeb
-#: includes/admin/admin-dashboard-menu.php:160 includes/admin/admin-dashboard-menu.php:504
+#: includes/admin/admin-dashboard-menu.php:161 includes/admin/admin-dashboard-menu.php:506
 msgid "Dictionary Manager"
 msgstr "Gestionnaire de dictionnaire"
 
 #. ll-tools-public-key: 410a16a12e8716e927f1e67594e5dff8fafe5927
-#: includes/admin/admin-dashboard-menu.php:161 includes/admin/admin-dashboard-menu.php:513 includes/admin/dictionary-import-admin.php:2921
+#: includes/admin/admin-dashboard-menu.php:162 includes/admin/admin-dashboard-menu.php:515 includes/admin/dictionary-import-admin.php:2921
 msgid "Dictionary Sources"
 msgstr "Sources du dictionnaire"
 
 #. ll-tools-public-key: 713171808170bc0c9c94cb4f51c2eb2346fd9abb
-#: includes/admin/admin-dashboard-menu.php:162 includes/admin/admin-dashboard-menu.php:522
+#: includes/admin/admin-dashboard-menu.php:163 includes/admin/admin-dashboard-menu.php:524
 msgid "Bulk Translations"
 msgstr "Traductions groupées"
 
 #. ll-tools-public-key: 509914c9aecfdbf09878960e9ff28d46f2bf4f71
-#: includes/admin/admin-dashboard-menu.php:163 includes/admin/admin-dashboard-menu.php:540 includes/admin/export-import.php:4212 includes/admin/word-option-rules-admin.php:2596
+#: includes/admin/admin-dashboard-menu.php:164 includes/admin/admin-dashboard-menu.php:542 includes/admin/export-import.php:4212 includes/admin/word-option-rules-admin.php:2596
 msgid "Export"
 msgstr "Exporter"
 
 #. ll-tools-public-key: f1cc6db1617aea3c30dab873ceb2b7e230b38dd3
-#: includes/admin/admin-dashboard-menu.php:164 includes/admin/admin-dashboard-menu.php:549 includes/admin/export-import.php:4511 includes/admin/word-option-rules-admin.php:2608 includes/pages/wordset-pages.php:14098
+#: includes/admin/admin-dashboard-menu.php:165 includes/admin/admin-dashboard-menu.php:551 includes/admin/export-import.php:4511 includes/admin/word-option-rules-admin.php:2608 includes/pages/wordset-pages.php:14098
 msgid "Import"
 msgstr "Importer"
 
 #. ll-tools-public-key: 6f0509e8c91c388406ce4964eecf791f8f19386d
-#: includes/admin/admin-dashboard-menu.php:165 includes/admin/admin-dashboard-menu.php:558
+#: includes/admin/admin-dashboard-menu.php:166 includes/admin/admin-dashboard-menu.php:560
 msgid "Site Sync"
 msgstr "Synchronisation du site"
 
 #. ll-tools-public-key: 2c0f5f0ef656610389998ef38775ebcdd8c1e7ae
-#: includes/admin/admin-dashboard-menu.php:166 includes/admin/admin-dashboard-menu.php:567 includes/pages/wordset-pages.php:14167
+#: includes/admin/admin-dashboard-menu.php:167 includes/admin/admin-dashboard-menu.php:569 includes/pages/wordset-pages.php:14167
 msgid "Offline App Export"
 msgstr "Export de l'application hors ligne"
 
 #. ll-tools-public-key: 78ceed9d4405cf669ac8439d137bec28e101015a
-#: includes/admin/admin-dashboard-menu.php:168 includes/admin/admin-dashboard-menu.php:585 includes/admin/ipa-keyboard-admin.php:14 includes/admin/ipa-keyboard-admin.php:621
+#: includes/admin/admin-dashboard-menu.php:170 includes/admin/admin-dashboard-menu.php:596 includes/admin/ipa-keyboard-admin.php:14 includes/admin/ipa-keyboard-admin.php:621
 msgid "Transcription Manager"
 msgstr "Gestionnaire de transcription"
 
 #. ll-tools-public-key: b7a80317ff0f9ead59830b7b988f1abee71ac3a6
-#: includes/admin/admin-dashboard-menu.php:169 includes/admin/admin-dashboard-menu.php:594 includes/admin/word-option-rules-admin.php:1828 includes/admin/word-option-rules-admin.php:1840 includes/admin/word-option-rules-admin.php:9
+#: includes/admin/admin-dashboard-menu.php:171 includes/admin/admin-dashboard-menu.php:605 includes/admin/word-option-rules-admin.php:1828 includes/admin/word-option-rules-admin.php:1840 includes/admin/word-option-rules-admin.php:9
 msgid "Word Option Rules"
 msgstr "Règles des options de réponse"
 
 #. ll-tools-public-key: 86ba08266d36dc6b4c67dd32eb5c016b386cdc39
-#: includes/admin/admin-dashboard-menu.php:170 includes/admin/audio-processor-admin.php:2828 includes/admin/image-aspect-normalizer-admin.php:129
+#: includes/admin/admin-dashboard-menu.php:172 includes/admin/audio-processor-admin.php:2828 includes/admin/image-aspect-normalizer-admin.php:129
 msgid "Image Aspect Normalizer"
 msgstr "Normaliseur de proportions d'image"
 
 #. ll-tools-public-key: 5c3a8c5346b8618db0d081e7bf601892ce167c3f
-#: includes/admin/admin-dashboard-menu.php:171 includes/admin/audio-processor-admin.php:2852 includes/admin/image-webp-optimizer-admin.php:1734
+#: includes/admin/admin-dashboard-menu.php:173 includes/admin/audio-processor-admin.php:2852 includes/admin/image-webp-optimizer-admin.php:1734
 msgid "WebP Image Optimizer"
 msgstr "Optimiseur d'images WebP"
 
 #. ll-tools-public-key: 41225e38311de355cf439ad742ad81eb310d03f7
-#: includes/admin/admin-dashboard-menu.php:172 includes/admin/orphan-media-admin.php:1242
+#: includes/admin/admin-dashboard-menu.php:174 includes/admin/orphan-media-admin.php:1242
 msgid "Orphaned Media"
 msgstr "Médias orphelins"
 
@@ -4166,7 +4166,7 @@ msgid "Recorder"
 msgstr "Enregistreur"
 
 #. ll-tools-public-key: 972b97d4bb4862c9faefa4e85c375b0828409203
-#: includes/admin/admin-dashboard-menu.php:183 includes/admin/admin-dashboard-menu.php:385 includes/admin/teacher-classes-page.php:36 includes/admin/teacher-classes-page.php:37 includes/admin/teacher-classes-page.php:674 includes/pages/wordset-pages.php:12687 includes/pages/wordset-pages.php:12792 includes/pages/wordset-pages.php:13888 includes/pages/wordset-pages.php:28059 includes/teacher-classes.php:26
+#: includes/admin/admin-dashboard-menu.php:185 includes/admin/admin-dashboard-menu.php:387 includes/admin/teacher-classes-page.php:36 includes/admin/teacher-classes-page.php:37 includes/admin/teacher-classes-page.php:674 includes/pages/wordset-pages.php:12687 includes/pages/wordset-pages.php:12792 includes/pages/wordset-pages.php:13888 includes/pages/wordset-pages.php:28059 includes/teacher-classes.php:26
 msgid "Classes"
 msgstr "Classes"
 
@@ -4336,17 +4336,17 @@ msgid "Word set tools"
 msgstr "Outils de l’ensemble de mots"
 
 #. ll-tools-public-key: eca7c992f131636f870f6e2583f55bf25ecc40c5
-#: includes/shortcodes/word-grid-shortcode.php:6637
+#: includes/shortcodes/word-grid-shortcode.php:6651
 msgid "Transcription guide"
 msgstr "Guide de transcription"
 
 #. ll-tools-public-key: bc7d7be5aa7004fc20f6bd886d6f7efe9bd48e03
-#: includes/shortcodes/word-grid-shortcode.php:6638
+#: includes/shortcodes/word-grid-shortcode.php:6652
 msgid "Previous letter"
 msgstr "Lettre précédente"
 
 #. ll-tools-public-key: 83b7f3d3e18b7f59b7520b6685a52278c8f45d2e
-#: includes/shortcodes/word-grid-shortcode.php:6640
+#: includes/shortcodes/word-grid-shortcode.php:6654
 msgid "Next letter"
 msgstr "Lettre suivante"
 
@@ -4376,7 +4376,7 @@ msgid "Enable lesson pages"
 msgstr "Activer les pages de leçon"
 
 #. ll-tools-public-key: 043f68fceaa4b3a7ec14d3bfea78d474e9168538
-#: includes/admin/ipa-keyboard-admin.php:388 includes/pages/content-lesson-pages.php:1314 includes/shortcodes/word-grid-shortcode.php:3799
+#: includes/admin/ipa-keyboard-admin.php:388 includes/pages/content-lesson-pages.php:1314 includes/shortcodes/word-grid-shortcode.php:3805
 msgid "Saving review note..."
 msgstr "Enregistrement de la note de révision..."
 
@@ -4391,62 +4391,62 @@ msgid "Category updated."
 msgstr "Catégorie mise à jour."
 
 #. ll-tools-public-key: bdf8de8bab05a5f978f13316c8473541075fb02a
-#: includes/admin/admin-dashboard-menu.php:167 includes/admin/admin-dashboard-menu.php:576 includes/admin/login-blocks-admin.php:181 includes/admin/login-blocks-admin.php:40 includes/admin/login-blocks-admin.php:41
+#: includes/admin/admin-dashboard-menu.php:169 includes/admin/admin-dashboard-menu.php:587 includes/admin/login-blocks-admin.php:181 includes/admin/login-blocks-admin.php:40 includes/admin/login-blocks-admin.php:41
 msgid "Login Blocks"
 msgstr "Blocs de connexion"
 
 #. ll-tools-public-key: dd6226312a7a9074157b6bbb1082dc82a655784b
-#: includes/admin/admin-dashboard-menu.php:173 includes/admin/admin-dashboard-menu.php:621
+#: includes/admin/admin-dashboard-menu.php:175 includes/admin/admin-dashboard-menu.php:632
 msgid "Fix Word Images"
 msgstr "Corriger les images de mots"
 
 #. ll-tools-public-key: 8c1f7bb4b511210adbf30a3d89ea67a33a6a43dc
-#: includes/admin/admin-dashboard-menu.php:174 includes/admin/admin-dashboard-menu.php:668 includes/admin/recording-types-admin.php:12
+#: includes/admin/admin-dashboard-menu.php:176 includes/admin/admin-dashboard-menu.php:679 includes/admin/recording-types-admin.php:12
 msgid "LL Recording Types"
 msgstr "Types d'enregistrement LL"
 
 #. ll-tools-public-key: 457b504f017c8cf2d51b247b129a02529166b0a3
-#: includes/admin/admin-dashboard-menu.php:175 includes/admin/admin-dashboard-menu.php:531 includes/admin/user-progress-report.php:30 includes/admin/user-progress-report.php:31 includes/admin/user-progress-report.php:803
+#: includes/admin/admin-dashboard-menu.php:177 includes/admin/admin-dashboard-menu.php:533 includes/admin/user-progress-report.php:30 includes/admin/user-progress-report.php:31 includes/admin/user-progress-report.php:803
 msgid "Learner Progress"
 msgstr "Progression de l'apprenant"
 
 #. ll-tools-public-key: bbe64465351343d0f7d5fa2ba4c0a4cdc494be0b
-#: includes/admin/admin-dashboard-menu.php:177 includes/admin/admin-dashboard-menu.php:679 includes/admin/api/deepl-api.php:23 includes/admin/api/deepl-api.php:24 includes/admin/api/deepl-api.php:50 includes/admin/bulk-translation-admin.php:49 includes/admin/bulk-translation-admin.php:67
+#: includes/admin/admin-dashboard-menu.php:179 includes/admin/admin-dashboard-menu.php:690 includes/admin/api/deepl-api.php:23 includes/admin/api/deepl-api.php:24 includes/admin/api/deepl-api.php:50 includes/admin/bulk-translation-admin.php:49 includes/admin/bulk-translation-admin.php:67
 msgid "DeepL API Key"
 msgstr "Clé d'API DeepL"
 
 #. ll-tools-public-key: fcefc172e96d4aff5822732a3d2da42975139ea5
-#: includes/admin/admin-dashboard-menu.php:178 includes/admin/admin-dashboard-menu.php:688 includes/admin/api/assemblyai-api.php:19 includes/admin/api/assemblyai-api.php:20 includes/admin/api/assemblyai-api.php:46
+#: includes/admin/admin-dashboard-menu.php:180 includes/admin/admin-dashboard-menu.php:699 includes/admin/api/assemblyai-api.php:19 includes/admin/api/assemblyai-api.php:20 includes/admin/api/assemblyai-api.php:46
 msgid "AssemblyAI API Key"
 msgstr "Clé d'API AssemblyAI"
 
 #. ll-tools-public-key: fba7acd8387871e4fc660d20b7f580dd7732194f
-#: includes/admin/admin-dashboard-menu.php:179 includes/admin/admin-dashboard-menu.php:697 includes/taxonomies/language-taxonomy.php:239
+#: includes/admin/admin-dashboard-menu.php:181 includes/admin/admin-dashboard-menu.php:708 includes/taxonomies/language-taxonomy.php:239
 msgid "LL Tools Languages"
 msgstr "Langues de LL Tools"
 
 #. ll-tools-public-key: 873ec1e1ef9634d9d2f0a6d3c26287988189f9c7
-#: includes/admin/admin-dashboard-menu.php:323
+#: includes/admin/admin-dashboard-menu.php:325
 msgid "Settings page is unavailable."
 msgstr "La page des réglages n'est pas disponible."
 
 #. ll-tools-public-key: 0846bc07ee67325d7366ec71f0970508a00f03bf
-#: includes/admin/admin-dashboard-menu.php:328 includes/admin/admin-dashboard-menu.php:937 includes/admin/duplicate-category-words-admin.php:732 includes/admin/image-aspect-normalizer-admin.php:125 includes/admin/image-webp-optimizer-admin.php:1718 includes/admin/missing-audio-admin-page.php:234 includes/admin/split-word-admin.php:289 includes/admin/teacher-classes-page.php:142 includes/admin/user-progress-report.php:738
+#: includes/admin/admin-dashboard-menu.php:330 includes/admin/admin-dashboard-menu.php:949 includes/admin/duplicate-category-words-admin.php:732 includes/admin/image-aspect-normalizer-admin.php:125 includes/admin/image-webp-optimizer-admin.php:1718 includes/admin/missing-audio-admin-page.php:234 includes/admin/split-word-admin.php:289 includes/admin/teacher-classes-page.php:142 includes/admin/user-progress-report.php:738
 msgid "You do not have permission to access this page."
 msgstr "Vous n'avez pas l'autorisation d'accéder à cette page."
 
 #. ll-tools-public-key: 6614e67197f29ec2ab387f585436e0872545b9e7
-#: includes/admin/admin-dashboard-menu.php:333 includes/admin/admin-dashboard-menu.php:788 includes/admin/admin-dashboard-menu.php:789 includes/admin/uploads/upload-scope.php:83 includes/taxonomies/wordset-taxonomy.php:1454 includes/taxonomies/wordset-taxonomy.php:1471 includes/taxonomies/wordset-taxonomy.php:1478
+#: includes/admin/admin-dashboard-menu.php:335 includes/admin/admin-dashboard-menu.php:800 includes/admin/admin-dashboard-menu.php:801 includes/admin/uploads/upload-scope.php:83 includes/taxonomies/wordset-taxonomy.php:1475 includes/taxonomies/wordset-taxonomy.php:1492 includes/taxonomies/wordset-taxonomy.php:1499
 msgid "Word Sets"
 msgstr "Ensembles de mots"
 
 #. ll-tools-public-key: b9ad7458210719f51669ff0c2cc23837a8cdb1dd
-#: includes/admin/admin-dashboard-menu.php:334
+#: includes/admin/admin-dashboard-menu.php:336
 msgid "Manage the main set grouping for words and quiz filters."
 msgstr "Gérez le groupement principal des ensembles pour les mots et les filtres de quiz."
 
 #. ll-tools-public-key: ceed914f0fc978b934c9444c5cc6587093b9e69f
-#: includes/admin/admin-dashboard-menu.php:340 includes/admin/admin-dashboard-menu.php:796 includes/admin/admin-dashboard-menu.php:797 includes/taxonomies/word-category-taxonomy.php:1002 includes/taxonomies/word-category-taxonomy.php:997
+#: includes/admin/admin-dashboard-menu.php:342 includes/admin/admin-dashboard-menu.php:808 includes/admin/admin-dashboard-menu.php:809 includes/taxonomies/word-category-taxonomy.php:1002 includes/taxonomies/word-category-taxonomy.php:997
 msgid "Word Categories"
 msgstr "Catégories de mots"
 
@@ -4651,7 +4651,7 @@ msgid "Recorder text"
 msgstr "Texte d’enregistrement"
 
 #. ll-tools-public-key: 2ed2d6c1c0c2d05829c80219fb99a7ea207884a3
-#: includes/pages/wordset-pages.php:24044 includes/taxonomies/wordset-taxonomy.php:3894
+#: includes/pages/wordset-pages.php:24044 includes/taxonomies/wordset-taxonomy.php:3915
 msgid "Recorder text visibility"
 msgstr "Visibilité du texte d’enregistrement"
 
@@ -4693,7 +4693,7 @@ msgid "Remove"
 msgstr "Retirer"
 
 #. ll-tools-public-key: a6eb098818c5ee119324c34d2c923d81b45c6d29
-#: includes/admin/admin-dashboard-menu.php:347 includes/admin/admin-dashboard-menu.php:650 includes/admin/admin-dashboard-menu.php:804 includes/admin/admin-dashboard-menu.php:805 includes/pages/quiz-pages.php:37 includes/pages/quiz-pages.php:39 includes/pages/quiz-pages.php:46 includes/pages/quiz-pages.php:53
+#: includes/admin/admin-dashboard-menu.php:349 includes/admin/admin-dashboard-menu.php:661 includes/admin/admin-dashboard-menu.php:816 includes/admin/admin-dashboard-menu.php:817 includes/pages/quiz-pages.php:37 includes/pages/quiz-pages.php:39 includes/pages/quiz-pages.php:46 includes/pages/quiz-pages.php:53
 msgid "Quiz Pages"
 msgstr "Pages de quiz"
 
@@ -4938,7 +4938,7 @@ msgid "Not public: quiz does not use pictures."
 msgstr "Non public : le quiz n’utilise pas d’images."
 
 #. ll-tools-public-key: c99ea454c18e6d61c16eeab79b6c87efa4e95724
-#: includes/shortcodes/editor-hub-shortcode.php:1062 includes/shortcodes/editor-hub-shortcode.php:518 includes/shortcodes/word-grid-shortcode.php:6447 includes/taxonomies/wordset-taxonomy.php:4100 templates/vocab-lesson-template.php:938 templates/vocab-lesson-template.php:961 templates/vocab-lesson-template.php:963
+#: includes/shortcodes/editor-hub-shortcode.php:1062 includes/shortcodes/editor-hub-shortcode.php:518 includes/shortcodes/word-grid-shortcode.php:6461 includes/taxonomies/wordset-taxonomy.php:4121 templates/vocab-lesson-template.php:938 templates/vocab-lesson-template.php:961 templates/vocab-lesson-template.php:963
 msgid "Verb mood"
 msgstr "Mode verbal"
 
@@ -4948,12 +4948,12 @@ msgid "Text + audio pairs"
 msgstr "Paires texte + audio"
 
 #. ll-tools-public-key: 38c18b2774f29a89d525b5ac5eaa7a67751c2b75
-#: includes/pages/wordset-pages.php:25476 includes/taxonomies/wordset-taxonomy.php:3917
+#: includes/pages/wordset-pages.php:25476 includes/taxonomies/wordset-taxonomy.php:3938
 msgid "Automatically play the audio for text + audio answer options during quizzes."
 msgstr "Lire automatiquement l'audio des options de réponse texte + audio pendant les quiz."
 
 #. ll-tools-public-key: 8d58bf3d39c63086b9130b59df833134ac1a6759
-#: includes/pages/wordset-pages.php:25479 includes/taxonomies/wordset-taxonomy.php:3919
+#: includes/pages/wordset-pages.php:25479 includes/taxonomies/wordset-taxonomy.php:3940
 msgid "When this is off, learners can play text + audio answer options manually. Audio-only answer options still auto-play."
 msgstr "Lorsque cette option est désactivée, les apprenants peuvent lire manuellement les options de réponse texte + audio. Les options audio uniquement se lisent toujours automatiquement."
 
@@ -4968,7 +4968,7 @@ msgid "Hide word text on lesson pages and word grids when the category quiz uses
 msgstr "Masquer le texte des mots sur les pages de leçon et les grilles de mots lorsque le quiz de la catégorie utilise uniquement des images ou de l'audio."
 
 #. ll-tools-public-key: bc80d553aab8d97f379adcd62bc1a130ddbe7f1a
-#: includes/pages/wordset-pages.php:25496 includes/taxonomies/wordset-taxonomy.php:3888
+#: includes/pages/wordset-pages.php:25496 includes/taxonomies/wordset-taxonomy.php:3909
 msgid "Categories can override this in their quiz settings."
 msgstr "Les catégories peuvent remplacer ce réglage dans leurs paramètres de quiz."
 
@@ -5053,12 +5053,12 @@ msgstr[0] "%d masqué"
 msgstr[1] "%d masqués"
 
 #. ll-tools-public-key: b3e8a9933c442dc107182fd506f5aa4e5adf73a0
-#: includes/pages/wordset-pages.php:14914 includes/pages/wordset-pages.php:26619 includes/taxonomies/wordset-taxonomy.php:2926
+#: includes/pages/wordset-pages.php:14914 includes/pages/wordset-pages.php:26619 includes/taxonomies/wordset-taxonomy.php:2947
 msgid "Manual order"
 msgstr "Ordre manuel"
 
 #. ll-tools-public-key: ddf8cbedc0a12a287bc38cc5353c4962f7a5f03a
-#: includes/pages/wordset-pages.php:14915 includes/pages/wordset-pages.php:26621 includes/taxonomies/wordset-taxonomy.php:2993 templates/vocab-lesson-template.php:1188
+#: includes/pages/wordset-pages.php:14915 includes/pages/wordset-pages.php:26621 includes/taxonomies/wordset-taxonomy.php:3014 templates/vocab-lesson-template.php:1188
 msgid "Prerequisites"
 msgstr "Prérequis"
 
@@ -5095,17 +5095,17 @@ msgid "Disabled"
 msgstr "Désactivé"
 
 #. ll-tools-public-key: 73df9b4032a80156f0990cf45a7396096fbd6859
-#: includes/admin/export-import.php:14359 includes/admin/export-import.php:14391 includes/admin/export-import.php:3397 includes/lib/wordset-language-settings.php:1261 includes/pages/wordset-pages.php:17624 includes/pages/wordset-pages.php:26519 includes/pages/wordset-transcription-review.php:289 includes/shortcodes/word-grid-shortcode.php:3842
+#: includes/admin/export-import.php:14359 includes/admin/export-import.php:14391 includes/admin/export-import.php:3397 includes/lib/wordset-language-settings.php:1261 includes/pages/wordset-pages.php:17624 includes/pages/wordset-pages.php:26519 includes/pages/wordset-transcription-review.php:289 includes/shortcodes/word-grid-shortcode.php:3848
 msgid "Recording text"
 msgstr "Texte d’enregistrement"
 
 #. ll-tools-public-key: d3367c646e56edaa6704f7bc64bad2acdc2f0d0f
-#: includes/lib/recording-history.php:163 includes/pages/wordset-editor.php:4133 includes/pages/wordset-editor.php:4716 includes/pages/wordset-pages.php:14630 includes/pages/wordset-pages.php:26580 includes/taxonomies/word-category-taxonomy.php:2561 includes/taxonomies/word-category-taxonomy.php:2602 includes/taxonomies/wordset-taxonomy.php:3876 templates/vocab-lesson-template.php:1122
+#: includes/lib/recording-history.php:163 includes/pages/wordset-editor.php:4133 includes/pages/wordset-editor.php:4716 includes/pages/wordset-pages.php:14630 includes/pages/wordset-pages.php:26580 includes/taxonomies/word-category-taxonomy.php:2561 includes/taxonomies/word-category-taxonomy.php:2602 includes/taxonomies/wordset-taxonomy.php:3897 templates/vocab-lesson-template.php:1122
 msgid "Private"
 msgstr "Privé"
 
 #. ll-tools-public-key: 2d4748184f86c6be58e19132ed4d500fc9295cb4
-#: includes/pages/wordset-pages.php:14629 includes/pages/wordset-pages.php:26580 includes/taxonomies/word-category-taxonomy.php:2560 includes/taxonomies/word-category-taxonomy.php:2601 includes/taxonomies/wordset-taxonomy.php:3875 templates/vocab-lesson-template.php:1121
+#: includes/pages/wordset-pages.php:14629 includes/pages/wordset-pages.php:26580 includes/taxonomies/word-category-taxonomy.php:2560 includes/taxonomies/word-category-taxonomy.php:2601 includes/taxonomies/wordset-taxonomy.php:3896 templates/vocab-lesson-template.php:1121
 msgid "Public"
 msgstr "Public"
 
@@ -5150,72 +5150,72 @@ msgid "Dictionary row entry is required."
 msgstr "L’entrée de la ligne de dictionnaire est requise."
 
 #. ll-tools-public-key: 197524acad12412d866ab667b316e66a20ec7de9
-#: includes/shortcodes/word-grid-shortcode.php:6093
+#: includes/shortcodes/word-grid-shortcode.php:6107
 msgid "Drag to reorder word"
 msgstr "Faites glisser pour réordonner le mot"
 
 #. ll-tools-public-key: d59a4d6be14c30c9917bcb64f3f18723285fd11e
-#: includes/admin/admin-dashboard-menu.php:361 includes/admin/admin-dashboard-menu.php:820 includes/admin/admin-dashboard-menu.php:821 includes/admin/bulk-translation-admin.php:148 includes/admin/image-aspect-normalizer-admin.php:112 includes/post-types/word-image-post-type.php:12 includes/post-types/word-image-post-type.php:7
+#: includes/admin/admin-dashboard-menu.php:363 includes/admin/admin-dashboard-menu.php:832 includes/admin/admin-dashboard-menu.php:833 includes/admin/bulk-translation-admin.php:148 includes/admin/image-aspect-normalizer-admin.php:112 includes/post-types/word-image-post-type.php:12 includes/post-types/word-image-post-type.php:7
 msgid "Word Images"
 msgstr "Images de mots"
 
 #. ll-tools-public-key: b2ccc99f91d0513c668cf0b87003c774da2f4963
-#: includes/admin/admin-dashboard-menu.php:362
+#: includes/admin/admin-dashboard-menu.php:364
 msgid "Manage image records linked to vocabulary words."
 msgstr "Gérez les enregistrements d’images liés aux mots de vocabulaire."
 
 #. ll-tools-public-key: 7fce5bb5d8fe7bc678b882bde7cf674aae5ec88e
-#: includes/admin/admin-dashboard-menu.php:368 includes/admin/admin-dashboard-menu.php:828 includes/admin/admin-dashboard-menu.php:829 includes/admin/orphan-media-admin.php:853 includes/post-types/word-audio-post-type.php:12
+#: includes/admin/admin-dashboard-menu.php:370 includes/admin/admin-dashboard-menu.php:840 includes/admin/admin-dashboard-menu.php:841 includes/admin/orphan-media-admin.php:853 includes/post-types/word-audio-post-type.php:12
 msgid "Word Audio"
 msgstr "Audio des mots"
 
 #. ll-tools-public-key: 88cd0ee2f9fef7e9225197c6a78f38b110955c1e
-#: includes/admin/admin-dashboard-menu.php:369
+#: includes/admin/admin-dashboard-menu.php:371
 msgid "Review and edit published audio posts used across the site."
 msgstr "Vérifiez et modifiez les contenus audio publiés utilisés sur tout le site."
 
 #. ll-tools-public-key: 183fb57179001984c958ff5575d0b1722ed48a12
-#: includes/admin/admin-dashboard-menu.php:375 includes/admin/admin-dashboard-menu.php:836 includes/admin/admin-dashboard-menu.php:837 includes/post-types/dictionary-entry-post-type.php:703 includes/post-types/dictionary-entry-post-type.php:712 includes/post-types/dictionary-entry-post-type.php:716
+#: includes/admin/admin-dashboard-menu.php:377 includes/admin/admin-dashboard-menu.php:848 includes/admin/admin-dashboard-menu.php:849 includes/post-types/dictionary-entry-post-type.php:703 includes/post-types/dictionary-entry-post-type.php:712 includes/post-types/dictionary-entry-post-type.php:716
 msgid "Dictionary Entries"
 msgstr "Entrées du dictionnaire"
 
 #. ll-tools-public-key: 7c71ec11b30d188f2fb56c397659657afee09b04
-#: includes/admin/admin-dashboard-menu.php:376
+#: includes/admin/admin-dashboard-menu.php:378
 msgid "Maintain dictionary-style reference entries and supporting details."
 msgstr "Gérez les entrées de référence de type dictionnaire et les détails associés."
 
 #. ll-tools-public-key: 2d7a6c87be21a3d02c6c149434d86031a83bdb86
-#: includes/admin/admin-dashboard-menu.php:341
+#: includes/admin/admin-dashboard-menu.php:343
 msgid "Create and organize categories used to build quizzes and pages."
 msgstr "Créez et organisez les catégories utilisées pour créer des quiz et des pages."
 
 #. ll-tools-public-key: 55f102763cadb9efbf93b06e411e5e88c570d9cc
-#: includes/admin/admin-dashboard-menu.php:348
+#: includes/admin/admin-dashboard-menu.php:350
 msgid "Review generated public quiz pages without mixing them into normal Pages."
 msgstr "Vérifiez les pages publiques de quiz générées sans les mélanger aux pages normales."
 
 #. ll-tools-public-key: 123cea713bfea17353130a9341e40b6a5c61dd0a
-#: includes/admin/admin-dashboard-menu.php:355
+#: includes/admin/admin-dashboard-menu.php:357
 msgid "Add and edit vocabulary entries, meanings, and metadata."
 msgstr "Ajoutez et modifiez des entrées de vocabulaire, leurs sens et leurs métadonnées."
 
 #. ll-tools-public-key: 0e864442cb076808c43786af28cd5a4442fff42f
-#: includes/admin/admin-dashboard-menu.php:386
+#: includes/admin/admin-dashboard-menu.php:388
 msgid "Create teacher classes, invite learners, and review student progress."
 msgstr "Créez des classes, invitez des apprenants et consultez la progression des élèves."
 
 #. ll-tools-public-key: c0a0dbf705389ae5498e2d1f049aa2c0e3820290
-#: includes/admin/admin-dashboard-menu.php:397
+#: includes/admin/admin-dashboard-menu.php:399
 msgid "Open the utilities menu for import/export, processing, and maintenance workflows."
 msgstr "Ouvrez le menu des utilitaires pour les flux d’importation/exportation, de traitement et de maintenance."
 
 #. ll-tools-public-key: a134aa0b0a53ca371362e01986a2512120a0c156
-#: includes/admin/admin-dashboard-menu.php:403 includes/admin/admin-dashboard-menu.php:845 includes/pages/wordset-pages.php:14125 language-learner-tools.php:1208
+#: includes/admin/admin-dashboard-menu.php:405 includes/admin/admin-dashboard-menu.php:857 includes/pages/wordset-pages.php:14125 language-learner-tools.php:1208
 msgid "Settings"
 msgstr "Réglages"
 
 #. ll-tools-public-key: 29a6d3b2f58380d9888b4219d3bc8ce48d9819c2
-#: includes/admin/dictionary-import-admin.php:3010 includes/admin/duplicate-category-words-admin.php:849 includes/admin/offline-app-export.php:743 includes/admin/teacher-classes-page.php:837 includes/admin/teacher-classes-page.php:908 includes/admin/uploads/upload-scope.php:71 includes/pages/wordset-pages.php:14086 includes/pages/wordset-pages.php:14616 includes/pages/wordset-pages.php:25713 includes/post-types/dictionary-entry-post-type.php:1961 includes/post-types/words-post-type.php:2007 includes/taxonomies/wordset-taxonomy.php:1455 includes/user-roles/audio-recorder-role.php:134 includes/user-roles/audio-recorder-role.php:268
+#: includes/admin/dictionary-import-admin.php:3010 includes/admin/duplicate-category-words-admin.php:849 includes/admin/offline-app-export.php:743 includes/admin/teacher-classes-page.php:837 includes/admin/teacher-classes-page.php:908 includes/admin/uploads/upload-scope.php:71 includes/pages/wordset-pages.php:14086 includes/pages/wordset-pages.php:14616 includes/pages/wordset-pages.php:25713 includes/post-types/dictionary-entry-post-type.php:1961 includes/post-types/words-post-type.php:2007 includes/taxonomies/wordset-taxonomy.php:1476 includes/user-roles/audio-recorder-role.php:134 includes/user-roles/audio-recorder-role.php:268
 msgid "Word Set"
 msgstr "Ensemble de mots"
 
@@ -5232,32 +5232,32 @@ msgstr[0] "Téléversement d’image : %d fichier réussi."
 msgstr[1] "Téléversement d’images : %d fichiers réussis."
 
 #. ll-tools-public-key: 0d2005c9df6ba5f2d62a3d2fe4903fd0711e5ed7
-#: includes/admin/admin-dashboard-menu.php:404
+#: includes/admin/admin-dashboard-menu.php:406
 msgid "Configure global plugin behavior, languages, and operational defaults."
 msgstr "Configure le comportement global de l'extension, les langues et les valeurs opérationnelles par défaut."
 
 #. ll-tools-public-key: 7f706163123318a8c6b8c7b9f1e7638cc8cea75f
-#: includes/admin/admin-dashboard-menu.php:413
+#: includes/admin/admin-dashboard-menu.php:415
 msgid "Use this dashboard to jump to each main area of the plugin. Tools opens workflow utilities; Settings controls global behavior."
 msgstr "Utilisez ce tableau de bord pour accéder à chaque zone principale de l'extension. Outils ouvre les utilitaires de flux de travail; Réglages contrôle le comportement global."
 
 #. ll-tools-public-key: 8b86c284a194428e3dc9cfe19f8a5e24f764b99d
-#: includes/admin/admin-dashboard-menu.php:416 includes/pages/wordset-editor.php:959
+#: includes/admin/admin-dashboard-menu.php:418 includes/pages/wordset-editor.php:959
 msgid "Content"
 msgstr "Contenu"
 
 #. ll-tools-public-key: d7b3342c42b9ac9c39dfcdd51100d1a804242117
-#: includes/admin/admin-dashboard-menu.php:417
+#: includes/admin/admin-dashboard-menu.php:419
 msgid "Primary content management pages for vocabulary, media, and dictionary data."
 msgstr "Pages principales de gestion de contenu pour le vocabulaire, les médias et les données du dictionnaire."
 
 #. ll-tools-public-key: 9de0a60e82ad1f8e1cbc0c48571b916680b5404f
-#: includes/admin/admin-dashboard-menu.php:422
+#: includes/admin/admin-dashboard-menu.php:424
 msgid "Administration"
 msgstr "Administration"
 
 #. ll-tools-public-key: 31b1b1e849ddea9d5f694dd12cb2e04002f09f5f
-#: includes/admin/admin-dashboard-menu.php:423
+#: includes/admin/admin-dashboard-menu.php:425
 msgid "Utility and configuration pages used less frequently."
 msgstr "Pages d'utilitaires et de configuration utilisées moins souvent."
 
@@ -5332,32 +5332,32 @@ msgid "This generated index points AI agents at compact public LL Tools content.
 msgstr "Cet index généré oriente les agents IA vers du contenu public compact de LL Tools. Il est volontairement en lecture seule et limité; les pages HTML liées restent la source canonique pour les citations."
 
 #. ll-tools-public-key: 8654040bb5e0a18d4542ff72390b6a2866eef298
-#: includes/admin/admin-dashboard-menu.php:469
+#: includes/admin/admin-dashboard-menu.php:471
 msgid "Review queued recordings, clean audio, and publish approved files."
 msgstr "Passez en revue les enregistrements en file d'attente, nettoyez l'audio et publiez les fichiers approuvés."
 
 #. ll-tools-public-key: 7c8844a3e0afde14e4281b9fe1708b34420210b2
-#: includes/admin/admin-dashboard-menu.php:478
+#: includes/admin/admin-dashboard-menu.php:480
 msgid "Match uploaded audio and images to the correct words and categories."
 msgstr "Associez les fichiers audio et les images téléversés aux mots et catégories corrects."
 
 #. ll-tools-public-key: fa9ab0df4d273fe268af369cf9ad9b22f1507e53
-#: includes/admin/admin-dashboard-menu.php:487
+#: includes/admin/admin-dashboard-menu.php:489
 msgid "Find words without audio and resolve gaps in recording coverage."
 msgstr "Repérez les mots sans audio et comblez les lacunes de couverture des enregistrements."
 
 #. ll-tools-public-key: 7f7981fc9f9f8c84f034ebe3d5d2897535f559e4
-#: includes/admin/admin-dashboard-menu.php:496
+#: includes/admin/admin-dashboard-menu.php:498
 msgid "Create many draft word posts at once from pasted text."
 msgstr "Créez de nombreux brouillons de mots à la fois à partir du texte collé."
 
 #. ll-tools-public-key: c6fdaa37b027bf6719c09b7e061798808edb8af4
-#: includes/admin/admin-dashboard-menu.php:505
+#: includes/admin/admin-dashboard-menu.php:507
 msgid "Import TSV dictionaries or export and restore whole-site dictionary snapshots."
 msgstr "Importez des dictionnaires TSV ou exportez et restaurez des instantanés du dictionnaire de tout le site."
 
 #. ll-tools-public-key: 5162d128475036919d9735582eb5028d065bdd47
-#: includes/admin/admin-dashboard-menu.php:514
+#: includes/admin/admin-dashboard-menu.php:516
 msgid "Maintain reusable source labels, attribution text, source-page URLs, and default dialects used by dictionary entries."
 msgstr "Maintenez les libellés de source réutilisables, le texte d'attribution, les URL de pages sources et les dialectes par défaut utilisés par les entrées du dictionnaire."
 
@@ -5402,32 +5402,32 @@ msgid "Too many word audio speaker updates in one request. Maximum is %d."
 msgstr "Trop de mises à jour du locuteur des audios de mots dans une seule requête. Le maximum est %d."
 
 #. ll-tools-public-key: 29729411743b4d2cc35fa4929d8305b9bc7577da
-#: includes/admin/admin-dashboard-menu.php:523
+#: includes/admin/admin-dashboard-menu.php:525
 msgid "Generate translations in bulk using your configured translation services."
 msgstr "Générez des traductions par lots avec vos services de traduction configurés."
 
 #. ll-tools-public-key: bd8fb9b2067bff3bed9763985126bfbb1dd47ba5
-#: includes/admin/admin-dashboard-menu.php:532
+#: includes/admin/admin-dashboard-menu.php:534
 msgid "Review learner activity and progress summaries by word set."
 msgstr "Consultez l’activité des apprenants et les récapitulatifs de progression par ensemble de mots."
 
 #. ll-tools-public-key: 3acad30519da5217be1b85f87926136b01890743
-#: includes/admin/admin-dashboard-menu.php:541
+#: includes/admin/admin-dashboard-menu.php:543
 msgid "Download category bundles and CSV text exports for transfer or backup."
 msgstr "Téléchargez des lots de catégories et des exports texte CSV pour transfert ou sauvegarde."
 
 #. ll-tools-public-key: 5e8150848b064e63baab978a0bfb5cf8e0649a9c
-#: includes/admin/admin-dashboard-menu.php:550
+#: includes/admin/admin-dashboard-menu.php:552
 msgid "Preview and import zip bundles into local categories, words, and audio."
 msgstr "Prévisualisez et importez des lots zip dans les catégories, mots et audios locaux."
 
 #. ll-tools-public-key: 790c9db2b8897369b5a5d0985183694e5a35150a
-#: includes/admin/admin-dashboard-menu.php:559
+#: includes/admin/admin-dashboard-menu.php:561
 msgid "Pull a live word set into staging, preview local transcription changes, and push clean updates back to live."
 msgstr "Importez un ensemble de mots en production vers l’environnement de staging, prévisualisez les modifications locales de transcription, puis renvoyez les mises à jour propres en production."
 
 #. ll-tools-public-key: 050678707d3ddcbf81e79839636dbb5472deadba
-#: includes/admin/admin-dashboard-menu.php:568
+#: includes/admin/admin-dashboard-menu.php:570
 msgid "Build a one-wordset offline quiz bundle that can be turned into an Android APK."
 msgstr "Créez un paquet de quiz hors ligne pour un seul ensemble de mots pouvant être transformé en APK Android."
 
@@ -5587,7 +5587,7 @@ msgstr "Il y a plus de 30 jours"
 msgid "Dictionary results could not be loaded."
 msgstr "Impossible de charger les résultats du dictionnaire."
 
-#: includes/lib/public-static-cache.php:545
+#: includes/lib/public-static-cache.php:546
 msgid "Too many requests. Please wait a moment and try again."
 msgstr "Trop de demandes. Attends un instant et réessaie."
 

@@ -134,7 +134,7 @@ msgid "%1$s | %2$s"
 msgstr "%1$s | %2$s"
 
 #. translators: 1: Admin page title, 2: Site name
-#: includes/admin/admin-dashboard-menu.php:1158
+#: includes/admin/admin-dashboard-menu.php:1170
 #, php-format
 msgid "%1$s ‹ %2$s — WordPress"
 msgstr "%1$s ‹ %2$s — WordPress"
@@ -537,7 +537,7 @@ msgstr "Ekle"
 msgid "Add %s"
 msgstr "%s ekle"
 
-#: includes/admin/admin-dashboard-menu.php:355
+#: includes/admin/admin-dashboard-menu.php:357
 msgid "Add and edit vocabulary entries, meanings, and metadata."
 msgstr "Kelime girişleri, anlamlar ve meta veriler ekle ve düzenle."
 
@@ -605,7 +605,7 @@ msgstr "Semboller ekle"
 msgid "Additional gender color"
 msgstr "Ek cinsiyet rengi"
 
-#: includes/admin/admin-dashboard-menu.php:422
+#: includes/admin/admin-dashboard-menu.php:424
 msgid "Administration"
 msgstr "Yönetim"
 
@@ -613,7 +613,7 @@ msgstr "Yönetim"
 msgid "Advance to the next gender level with the same words."
 msgstr "Aynı kelimelerle bir sonraki cinsiyet seviyesine geç."
 
-#: includes/admin/admin-dashboard-menu.php:962
+#: includes/admin/admin-dashboard-menu.php:974
 #: includes/pages/wordset-pages.php:14095
 msgid "Advanced"
 msgstr "Gelişmiş"
@@ -854,8 +854,8 @@ msgstr "Bu kayıt türünü silmek istediğinden emin misin? Bu işlem geri alı
 msgid "Ascending"
 msgstr "Yükselen"
 
-#: includes/admin/admin-dashboard-menu.php:178
-#: includes/admin/admin-dashboard-menu.php:688
+#: includes/admin/admin-dashboard-menu.php:180
+#: includes/admin/admin-dashboard-menu.php:699
 #: includes/admin/api/assemblyai-api.php:19
 #: includes/admin/api/assemblyai-api.php:20
 #: includes/admin/api/assemblyai-api.php:46
@@ -997,8 +997,8 @@ msgstr "Ses başarıyla işlendi ve yayınlandı"
 msgid "Audio processing failed. You can upload the raw recording instead."
 msgstr "Ses işleme başarısız oldu. Bunun yerine ham kaydı yükleyebilirsin."
 
-#: includes/admin/admin-dashboard-menu.php:156
-#: includes/admin/admin-dashboard-menu.php:468
+#: includes/admin/admin-dashboard-menu.php:157
+#: includes/admin/admin-dashboard-menu.php:470
 #: includes/admin/audio-processor-admin.php:1456
 #: includes/admin/audio-processor-admin.php:2802
 msgid "Audio Processor"
@@ -1071,8 +1071,8 @@ msgstr "Ses yükleme doğrulaması kullanılamıyor"
 msgid "Audio ↔ Image Matcher"
 msgstr "Ses ↔ Görüntü Eşleştirici"
 
-#: includes/admin/admin-dashboard-menu.php:157
-#: includes/admin/admin-dashboard-menu.php:477
+#: includes/admin/admin-dashboard-menu.php:158
+#: includes/admin/admin-dashboard-menu.php:479
 msgid "Audio/Image Matcher"
 msgstr "Ses/Görüntü Eşleştirici"
 
@@ -1199,8 +1199,8 @@ msgstr "Toplu İçe Aktarma"
 msgid "Bulk import assumes text-to-text (prompt -> translation, answer -> word title) and publishes items by default."
 msgstr "Toplu içe aktarma metinden metne çalışır (soru -> çeviri, cevap -> kelime başlığı) ve öğeleri varsayılan olarak yayınlar."
 
-#: includes/admin/admin-dashboard-menu.php:162
-#: includes/admin/admin-dashboard-menu.php:522
+#: includes/admin/admin-dashboard-menu.php:163
+#: includes/admin/admin-dashboard-menu.php:524
 msgid "Bulk Translations"
 msgstr "Toplu Çeviriler"
 
@@ -1208,8 +1208,8 @@ msgstr "Toplu Çeviriler"
 msgid "Bulk upload audio files and create or match draft words in this word set."
 msgstr "Ses dosyalarını toplu olarak yükle ve bu kelime setinde taslak kelimeler oluştur veya eşleştir."
 
-#: includes/admin/admin-dashboard-menu.php:159
-#: includes/admin/admin-dashboard-menu.php:495
+#: includes/admin/admin-dashboard-menu.php:160
+#: includes/admin/admin-dashboard-menu.php:497
 msgid "Bulk Word Import"
 msgstr "Toplu Kelime İçe Aktarma"
 
@@ -1330,6 +1330,7 @@ msgid "Categories: %d"
 msgstr "Kategoriler: %d"
 
 #: includes/admin/bulk-translation-admin.php:151
+#: includes/admin/category-video-export.php:104
 #: includes/admin/image-webp-optimizer-admin.php:1752
 #: includes/admin/user-progress-report.php:1118
 #: includes/admin/word-option-rules-admin.php:1888
@@ -1457,7 +1458,7 @@ msgstr "Bir konuşma parçası seç."
 msgid "Choose a plurality option."
 msgstr "Çoğunluk seçeneğini seç."
 
-#: includes/admin/admin-dashboard-menu.php:947
+#: includes/admin/admin-dashboard-menu.php:959
 msgid "Choose a tool below to run a workflow. Each card includes a quick summary to help you find the right utility at a glance."
 msgstr "Bir iş akışı çalıştırmak için aşağıdan bir araç seç. Her kart, bir bakışta doğru yardımcı programı bulmanıza yardımcı olacak hızlı bir özet içerir."
 
@@ -1538,6 +1539,7 @@ msgstr "Filtreleri temizle"
 msgid "Clear search"
 msgstr "Temiz arama"
 
+#: includes/admin/category-video-export.php:113
 #: includes/admin/ipa-keyboard-admin.php:588
 #: includes/pages/wordset-pages.php:27820
 #: includes/pages/wordset-pages.php:28354
@@ -1624,11 +1626,11 @@ msgstr "Hatalarla tamamlandı"
 msgid "Completed with errors: %1$d saved, %2$d failed."
 msgstr "Hatalarla tamamlandı: %1$d kaydedildi, %2$d başarısız oldu."
 
-#: includes/admin/admin-dashboard-menu.php:963
+#: includes/admin/admin-dashboard-menu.php:975
 msgid "Configuration and taxonomy pages used for setup and maintenance."
 msgstr "Kurulum ve bakım için kullanılan yapılandırma ve taksonomi sayfaları."
 
-#: includes/admin/admin-dashboard-menu.php:404
+#: includes/admin/admin-dashboard-menu.php:406
 msgid "Configure global plugin behavior, languages, and operational defaults."
 msgstr "Genel eklenti davranışını, dilleri ve varsayılan çalışma ayarlarını yapılandır."
 
@@ -1649,12 +1651,12 @@ msgstr "İçe Aktarmayı Onayla"
 msgid "Confirm Import Target"
 msgstr "İçe Aktarma Hedefini Onayla"
 
-#: includes/admin/admin-dashboard-menu.php:416
+#: includes/admin/admin-dashboard-menu.php:418
 #: includes/pages/wordset-editor.php:959
 msgid "Content"
 msgstr "İçerik"
 
-#: includes/admin/admin-dashboard-menu.php:956
+#: includes/admin/admin-dashboard-menu.php:968
 msgid "Content Admin"
 msgstr "İçerik Yöneticisi"
 
@@ -1675,7 +1677,7 @@ msgstr "Devam et"
 msgid "Continue Learning"
 msgstr "Öğrenmeye Devam Et"
 
-#: includes/admin/admin-dashboard-menu.php:595
+#: includes/admin/admin-dashboard-menu.php:606
 msgid "Control grouped options and blocked pairs for quiz wrong answers."
 msgstr "Quiz yanlış cevapları için gruplanmış seçenekleri ve engellenmiş çiftleri kontrol et."
 
@@ -1924,7 +1926,7 @@ msgstr "Hesap oluştur"
 msgid "Create and link new dictionary entry"
 msgstr "Yeni sözlük girdisi oluşturma ve bağlama"
 
-#: includes/admin/admin-dashboard-menu.php:341
+#: includes/admin/admin-dashboard-menu.php:343
 msgid "Create and organize categories used to build quizzes and pages."
 msgstr "Quizler ve sayfalar oluşturmak için kullanılan kategorileri oluştur ve düzenle."
 
@@ -1938,7 +1940,7 @@ msgstr "Editör Hub Sayfası Oluşturma"
 msgid "Create learner account"
 msgstr "Öğrenci hesabı oluştur"
 
-#: includes/admin/admin-dashboard-menu.php:496
+#: includes/admin/admin-dashboard-menu.php:498
 msgid "Create many draft word posts at once from pasted text."
 msgstr "Yapıştırılan metinden aynı anda birçok taslak kelime gönderisi oluştur."
 
@@ -2059,7 +2061,7 @@ msgstr "Döngü algılandı"
 msgid "cycle detected"
 msgstr "döngü algılandı"
 
-#: includes/admin/admin-dashboard-menu.php:951
+#: includes/admin/admin-dashboard-menu.php:963
 msgid "Daily operational tools for processing content, media, and quiz behavior."
 msgstr "İçerik, medya ve quiz davranışını işlemek için günlük operasyonel araçlar."
 
@@ -2069,8 +2071,8 @@ msgstr "İçerik, medya ve quiz davranışını işlemek için günlük operasyo
 msgid "Date"
 msgstr "Tarih"
 
-#: includes/admin/admin-dashboard-menu.php:177
-#: includes/admin/admin-dashboard-menu.php:679
+#: includes/admin/admin-dashboard-menu.php:179
+#: includes/admin/admin-dashboard-menu.php:690
 #: includes/admin/api/deepl-api.php:23
 #: includes/admin/api/deepl-api.php:24
 #: includes/admin/api/deepl-api.php:50
@@ -2113,7 +2115,7 @@ msgstr "Varsayılan olarak site adıdır."
 msgid "Defaults to the word set name."
 msgstr "Varsayılan olarak kelime seti adını kullanır."
 
-#: includes/admin/admin-dashboard-menu.php:669
+#: includes/admin/admin-dashboard-menu.php:680
 msgid "Define recording type labels used by recording and export workflows."
 msgstr "Kayıt ve dışa aktarma iş akışları tarafından kullanılan kayıt türü etiketlerini tanımla."
 
@@ -2214,7 +2216,7 @@ msgstr "İstenen Kayıt Türleri"
 msgid "Desired recording types"
 msgstr "İstenen kayıt türleri"
 
-#: includes/admin/admin-dashboard-menu.php:604
+#: includes/admin/admin-dashboard-menu.php:615
 msgid "Detect category image ratio mismatches and apply guided fixed-ratio crops."
 msgstr "Kategori görüntü oranı uyumsuzluklarını tespit et ve kılavuzlu sabit oranlı kırpmalar uygula."
 
@@ -2238,9 +2240,9 @@ msgstr "Dev (test)"
 msgid "Dialect"
 msgstr "Lehçe"
 
-#: includes/admin/admin-dashboard-menu.php:375
-#: includes/admin/admin-dashboard-menu.php:836
-#: includes/admin/admin-dashboard-menu.php:837
+#: includes/admin/admin-dashboard-menu.php:377
+#: includes/admin/admin-dashboard-menu.php:848
+#: includes/admin/admin-dashboard-menu.php:849
 #: includes/post-types/dictionary-entry-post-type.php:703
 #: includes/post-types/dictionary-entry-post-type.php:712
 #: includes/post-types/dictionary-entry-post-type.php:716
@@ -2310,7 +2312,7 @@ msgstr "devre dışı"
 msgid "Down"
 msgstr "Aşağı"
 
-#: includes/admin/admin-dashboard-menu.php:541
+#: includes/admin/admin-dashboard-menu.php:543
 msgid "Download category bundles and CSV text exports for transfer or backup."
 msgstr "Aktarım veya yedekleme için kategori paketlerini ve CSV metin dışa aktarımlarını indir."
 
@@ -2393,7 +2395,7 @@ msgstr "Ses Kaydını Düzenle"
 msgid "Edit Dictionary Entry"
 msgstr "Sözlük Girdisini Düzenle"
 
-#: includes/admin/admin-dashboard-menu.php:642
+#: includes/admin/admin-dashboard-menu.php:653
 msgid "Edit lesson post content and ordering used for vocab lesson pages."
 msgstr "Kelime dersi sayfaları için kullanılan ders gönderisi içeriğini ve sıralamasını düzenle."
 
@@ -2648,8 +2650,8 @@ msgstr "Mevcut Kayıt Türleri"
 msgid "Existing Target Category"
 msgstr "Mevcut Hedef Kategorisi"
 
-#: includes/admin/admin-dashboard-menu.php:163
-#: includes/admin/admin-dashboard-menu.php:540
+#: includes/admin/admin-dashboard-menu.php:164
+#: includes/admin/admin-dashboard-menu.php:542
 #: includes/admin/export-import.php:4212
 #: includes/admin/word-option-rules-admin.php:2596
 msgid "Export"
@@ -2979,7 +2981,7 @@ msgstr "Kelime listesindeki gönderi kimliğini bulun. Yalnızca sayısal kimli�
 msgid "Find word images that need WebP optimization because they are non-WebP or oversized for quiz use. Optimize individually or run a batched bulk pass with progress tracking."
 msgstr "WebP olmayan veya quiz kullanımı için büyük boyutlu oldukları için WebP optimizasyonuna ihtiyaç duyan kelime görsellerini bul. Tek tek optimize et veya ilerleme takibi ile toplu bir toplu geçiş çalıştır."
 
-#: includes/admin/admin-dashboard-menu.php:487
+#: includes/admin/admin-dashboard-menu.php:489
 msgid "Find words without audio and resolve gaps in recording coverage."
 msgstr "Sesi olmayan kelimeleri bul ve kayıt kapsamındaki boşlukları gider."
 
@@ -2987,8 +2989,8 @@ msgstr "Sesi olmayan kelimeleri bul ve kayıt kapsamındaki boşlukları gider."
 msgid "Fine-tune which lesson words stay together as distractors and which pairs must stay apart."
 msgstr "Hangi ders kelimelerinin çeldirici olarak bir arada kalacağını ve hangi çiftlerin ayrı kalması gerektiğini ince ayarla."
 
-#: includes/admin/admin-dashboard-menu.php:173
-#: includes/admin/admin-dashboard-menu.php:621
+#: includes/admin/admin-dashboard-menu.php:175
+#: includes/admin/admin-dashboard-menu.php:632
 msgid "Fix Word Images"
 msgstr "Kelime Görsellerini Düzeltme"
 
@@ -2996,7 +2998,7 @@ msgstr "Kelime Görsellerini Düzeltme"
 msgid "Fix Word Images (Legacy Cleanup)"
 msgstr "Kelime Görsellerini Düzeltme (Eski Temizleme)"
 
-#: includes/admin/admin-dashboard-menu.php:613
+#: includes/admin/admin-dashboard-menu.php:624
 msgid "Flag oversized or non-WebP word images and batch-optimize them with progress tracking."
 msgstr "Büyük boyutlu veya WebP olmayan kelime görsellerini işaretle ve ilerleme takibi ile bunları toplu olarak optimize et."
 
@@ -3162,7 +3164,7 @@ msgstr "Cinsiyet Turu Tamamlandı"
 msgid "Generate lesson pages"
 msgstr "Ders sayfaları oluştur"
 
-#: includes/admin/admin-dashboard-menu.php:523
+#: includes/admin/admin-dashboard-menu.php:525
 msgid "Generate translations in bulk using your configured translation services."
 msgstr "Yapılandırılmış çeviri hizmetlerini kullanarak toplu olarak çeviriler oluştur."
 
@@ -3387,7 +3389,7 @@ msgstr "Hiçbiri seçilmezse, bu kategori için kayıt devre dışı bırakılı
 msgid "Image"
 msgstr "Resim"
 
-#: includes/admin/admin-dashboard-menu.php:170
+#: includes/admin/admin-dashboard-menu.php:172
 #: includes/admin/audio-processor-admin.php:2828
 #: includes/admin/image-aspect-normalizer-admin.php:129
 msgid "Image Aspect Normalizer"
@@ -3453,8 +3455,8 @@ msgstr[1] "Görüntülerin %d kategorilerinde en boy oranının normalleştirilm
 msgid "Images needing updates"
 msgstr "Güncellenmesi gereken görüntüler"
 
-#: includes/admin/admin-dashboard-menu.php:164
-#: includes/admin/admin-dashboard-menu.php:549
+#: includes/admin/admin-dashboard-menu.php:165
+#: includes/admin/admin-dashboard-menu.php:551
 #: includes/admin/export-import.php:4511
 #: includes/admin/word-option-rules-admin.php:2608
 #: includes/pages/wordset-pages.php:14098
@@ -4060,16 +4062,16 @@ msgstr "Language Learner Tools - Kelime Seçeneği Kuralları"
 msgid "Language Learner Tools update available: version %s."
 msgstr "Language Learner Tools güncellemesi mevcut: sürüm %s."
 
-#: includes/admin/admin-dashboard-menu.php:153
-#: includes/admin/admin-dashboard-menu.php:322
-#: includes/admin/admin-dashboard-menu.php:412
-#: includes/admin/admin-dashboard-menu.php:758
+#: includes/admin/admin-dashboard-menu.php:154
+#: includes/admin/admin-dashboard-menu.php:324
+#: includes/admin/admin-dashboard-menu.php:414
+#: includes/admin/admin-dashboard-menu.php:770
 #: includes/admin/settings.php:26
 msgid "Language Learning Tools"
 msgstr "Dil Öğrenme Araçları"
 
-#: includes/admin/admin-dashboard-menu.php:155
-#: includes/admin/admin-dashboard-menu.php:844
+#: includes/admin/admin-dashboard-menu.php:156
+#: includes/admin/admin-dashboard-menu.php:856
 #: includes/admin/settings.php:25
 #: includes/admin/settings.php:348
 msgid "Language Learning Tools Settings"
@@ -4396,8 +4398,8 @@ msgstr "LL Görüntüleri Normalleştirme"
 msgid "LL Optimize Images (WebP)"
 msgstr "LL Görüntüleri Optimize Et (WebP)"
 
-#: includes/admin/admin-dashboard-menu.php:174
-#: includes/admin/admin-dashboard-menu.php:668
+#: includes/admin/admin-dashboard-menu.php:176
+#: includes/admin/admin-dashboard-menu.php:679
 #: includes/admin/recording-types-admin.php:12
 msgid "LL Recording Types"
 msgstr "Kayıt türleri"
@@ -4434,17 +4436,17 @@ msgstr "LL Tools Dışa Aktarma / İçe Aktarma"
 msgid "LL Tools Import"
 msgstr "LL Tools İçe Aktarma"
 
-#: includes/admin/admin-dashboard-menu.php:179
-#: includes/admin/admin-dashboard-menu.php:697
+#: includes/admin/admin-dashboard-menu.php:181
+#: includes/admin/admin-dashboard-menu.php:708
 #: includes/taxonomies/language-taxonomy.php:239
 msgid "LL Tools Languages"
 msgstr "LL Tools Diller"
 
 #: includes/admin/admin-dashboard-menu.php:43
-#: includes/admin/admin-dashboard-menu.php:154
-#: includes/admin/admin-dashboard-menu.php:768
-#: includes/admin/admin-dashboard-menu.php:853
-#: includes/admin/admin-dashboard-menu.php:946
+#: includes/admin/admin-dashboard-menu.php:155
+#: includes/admin/admin-dashboard-menu.php:780
+#: includes/admin/admin-dashboard-menu.php:865
+#: includes/admin/admin-dashboard-menu.php:958
 msgid "LL Tools Utilities"
 msgstr "LL Tools Yardımcı Programlar"
 
@@ -4460,6 +4462,7 @@ msgstr "LL Tools - Kelime Görsellerini Düzeltme"
 msgid "Load"
 msgstr "Yük"
 
+#: includes/admin/category-video-export.php:108
 #: includes/admin/word-option-rules-admin.php:1899
 msgid "Load words"
 msgstr "Kelimeleri yükle"
@@ -4513,6 +4516,7 @@ msgid "Loading shared recording types..."
 msgstr "Paylaşılan kayıt türleri yükleniyor..."
 
 #: includes/admin/audio-image-matcher.php:59
+#: includes/admin/category-video-export.php:34
 #: includes/lib/word-copy.php:460
 #: includes/pages/wordset-transcription-review.php:283
 #: includes/shortcodes/editor-hub-shortcode.php:1066
@@ -4573,7 +4577,7 @@ msgstr "Verimli görünüyor"
 msgid "Loudness"
 msgstr "Ses Yüksekliği"
 
-#: includes/admin/admin-dashboard-menu.php:957
+#: includes/admin/admin-dashboard-menu.php:969
 msgid "Lower-frequency admin pages for lesson and taxonomy maintenance."
 msgstr "Ders ve taksonomi bakımı için daha düşük frekanslı yönetici sayfaları."
 
@@ -4585,11 +4589,11 @@ msgstr "Makro Dil"
 msgid "Main (stable)"
 msgstr "Ana (sabit)"
 
-#: includes/admin/admin-dashboard-menu.php:376
+#: includes/admin/admin-dashboard-menu.php:378
 msgid "Maintain dictionary-style reference entries and supporting details."
 msgstr "Sözlük tarzı referans girişlerini ve destekleyici ayrıntıları muhafaza et."
 
-#: includes/admin/admin-dashboard-menu.php:660
+#: includes/admin/admin-dashboard-menu.php:671
 msgid "Maintain part-of-speech taxonomy values used on word entries."
 msgstr "Kelime girişlerinde kullanılan konuşma parçası taksonomisi değerlerini koru."
 
@@ -4599,15 +4603,15 @@ msgstr "Kelime girişlerinde kullanılan konuşma parçası taksonomisi değerle
 msgid "Manage %s"
 msgstr "Yönet %s"
 
-#: includes/admin/admin-dashboard-menu.php:362
+#: includes/admin/admin-dashboard-menu.php:364
 msgid "Manage image records linked to vocabulary words."
 msgstr "Kelime görselleriyle bağlantılı kayıtları yönet."
 
-#: includes/admin/admin-dashboard-menu.php:698
+#: includes/admin/admin-dashboard-menu.php:709
 msgid "Manage language taxonomy options and plugin language metadata."
 msgstr "Dil taksonomisi seçeneklerini ve eklenti dili meta verilerini yönet."
 
-#: includes/admin/admin-dashboard-menu.php:334
+#: includes/admin/admin-dashboard-menu.php:336
 msgid "Manage the main set grouping for words and quiz filters."
 msgstr "Kelimeler ve quiz filtreleri için ana set gruplamasını yönet."
 
@@ -4672,7 +4676,7 @@ msgstr "Orijinal kelime yerine çeviriye dayalı görüntüleri eşleştir"
 msgid "Match to existing word posts instead of creating new ones"
 msgstr "Yeni kelime oluşturmak yerine mevcut kelime gönderileriyle eşleştir"
 
-#: includes/admin/admin-dashboard-menu.php:478
+#: includes/admin/admin-dashboard-menu.php:480
 msgid "Match uploaded audio and images to the correct words and categories."
 msgstr "Yüklenen ses ve görüntüleri doğru kelime ve kategorilerle eşleştir."
 
@@ -4739,8 +4743,8 @@ msgstr "Eski metayı taşı (word_english_meaning'den word_translation'a)"
 msgid "Missing"
 msgstr "Kayıp"
 
-#: includes/admin/admin-dashboard-menu.php:158
-#: includes/admin/admin-dashboard-menu.php:486
+#: includes/admin/admin-dashboard-menu.php:159
+#: includes/admin/admin-dashboard-menu.php:488
 msgid "Missing Audio"
 msgstr "Eksik Ses"
 
@@ -5347,7 +5351,7 @@ msgstr "Bu seçim için yıldızlı kelime bulunmamaktadır."
 msgid "No text-based answer option labels were found in this word set yet. Add words to a text-based quiz category to preview real examples here."
 msgstr "Bu kelime setinde henüz metin tabanlı cevap seçeneği etiketi bulunamadı. Gerçek örnekleri burada önizlemek için metin tabanlı bir quiz kategorisine kelime ekle."
 
-#: includes/admin/admin-dashboard-menu.php:931
+#: includes/admin/admin-dashboard-menu.php:943
 msgid "No tools are available with your current permissions."
 msgstr "Mevcut izinlerinle hiçbir araç kullanılamaz."
 
@@ -5464,7 +5468,7 @@ msgstr "Hiçbiri"
 msgid "Normal (400)"
 msgstr "Normal (400)"
 
-#: includes/admin/admin-dashboard-menu.php:603
+#: includes/admin/admin-dashboard-menu.php:614
 msgid "Normalize Image Ratios"
 msgstr "Görüntü Oranlarını Normalleştirme"
 
@@ -5579,7 +5583,7 @@ msgstr "Tüm İşaretlenenleri Optimize Et"
 msgid "Optimize Image"
 msgstr "Görüntüyü Optimize Et"
 
-#: includes/admin/admin-dashboard-menu.php:612
+#: includes/admin/admin-dashboard-menu.php:623
 msgid "Optimize Images (WebP)"
 msgstr "Görüntüleri Optimize Etme (WebP)"
 
@@ -5700,9 +5704,9 @@ msgstr "Büyük boyutlu WebP eşiği: %1$s (animasyonlu WebP: %2$s)"
 msgid "Oversized WebP threshold: %s"
 msgstr "Büyük boyutlu WebP eşiği: %s"
 
-#: includes/admin/admin-dashboard-menu.php:780
-#: includes/admin/admin-dashboard-menu.php:783
-#: includes/admin/admin-dashboard-menu.php:854
+#: includes/admin/admin-dashboard-menu.php:792
+#: includes/admin/admin-dashboard-menu.php:795
+#: includes/admin/admin-dashboard-menu.php:866
 msgid "Overview"
 msgstr "Genel Bakış"
 
@@ -5752,7 +5756,7 @@ msgstr "Konuşma Parçası"
 msgid "Part of speech"
 msgstr "Konuşma parçası"
 
-#: includes/admin/admin-dashboard-menu.php:659
+#: includes/admin/admin-dashboard-menu.php:670
 #: includes/taxonomies/part-of-speech-taxonomy.php:8
 msgid "Parts of Speech"
 msgstr "Konuşma Parçaları"
@@ -6168,7 +6172,7 @@ msgstr "Önizleme"
 msgid "Preview an import first, then confirm to apply it."
 msgstr "Bir içe aktarmayı önce önizle, ardından uygulamak için onaylayın."
 
-#: includes/admin/admin-dashboard-menu.php:550
+#: includes/admin/admin-dashboard-menu.php:552
 msgid "Preview and import zip bundles into local categories, words, and audio."
 msgstr "Zip paketlerini önizle ve yerel kategorilere, kelimelere ve seslere aktar."
 
@@ -6261,7 +6265,7 @@ msgstr "Önceki"
 msgid "Previous letter"
 msgstr "Önceki harf"
 
-#: includes/admin/admin-dashboard-menu.php:417
+#: includes/admin/admin-dashboard-menu.php:419
 msgid "Primary content management pages for vocabulary, media, and dictionary data."
 msgstr "Kelime, medya ve sözlük verileri için birincil içerik yönetimi sayfaları."
 
@@ -6698,7 +6702,7 @@ msgstr "Ses artık word_audio alt dosyalarında saklandığı için word_audio_f
 msgid "Reorder list"
 msgstr "Yeniden sıralama listesi"
 
-#: includes/admin/admin-dashboard-menu.php:622
+#: includes/admin/admin-dashboard-menu.php:633
 msgid "Repair legacy image links and recreate missing word image posts."
 msgstr "Eski resim bağlantılarını onar ve eksik kelime görseli gönderilerini yeniden oluştur."
 
@@ -6796,7 +6800,7 @@ msgstr "Sonuç"
 msgid "Retry"
 msgstr "Yeniden Dene"
 
-#: includes/admin/admin-dashboard-menu.php:369
+#: includes/admin/admin-dashboard-menu.php:371
 msgid "Review and edit published audio posts used across the site."
 msgstr "Site genelinde kullanılan yayınlanmış sesli gönderileri gözden geçir ve düzenle."
 
@@ -6809,7 +6813,7 @@ msgstr "Kayıtları gözden geçir ve işle:"
 msgid "Review Processed Audio"
 msgstr "İşlenmiş Sesi İncele"
 
-#: includes/admin/admin-dashboard-menu.php:469
+#: includes/admin/admin-dashboard-menu.php:471
 msgid "Review queued recordings, clean audio, and publish approved files."
 msgstr "Kuyruğa alınmış kayıtları incele, sesleri temizle ve onaylanmış dosyaları yayınla."
 
@@ -7310,11 +7314,11 @@ msgstr "Sunucu geçersiz yanıt biçimi döndürdü"
 msgid "Server zip: %s"
 msgstr "Sunucu zipi: %s"
 
-#: includes/admin/admin-dashboard-menu.php:689
+#: includes/admin/admin-dashboard-menu.php:700
 msgid "Set and update AssemblyAI credentials for transcription workflows."
 msgstr "Transkripsiyon iş akışları için AssemblyAI kimlik bilgilerini ayarla ve güncelle."
 
-#: includes/admin/admin-dashboard-menu.php:680
+#: includes/admin/admin-dashboard-menu.php:691
 msgid "Set and update DeepL credentials for automated translation tasks."
 msgstr "Otomatik çeviri görevleri için DeepL kimlik bilgilerini ayarla ve güncelle."
 
@@ -7340,14 +7344,14 @@ msgstr "Kayıt Türlerini Ayarlama"
 msgid "Set:"
 msgstr "Set:"
 
-#: includes/admin/admin-dashboard-menu.php:403
-#: includes/admin/admin-dashboard-menu.php:845
+#: includes/admin/admin-dashboard-menu.php:405
+#: includes/admin/admin-dashboard-menu.php:857
 #: includes/pages/wordset-pages.php:14125
 #: language-learner-tools.php:1208
 msgid "Settings"
 msgstr "Ayarlar"
 
-#: includes/admin/admin-dashboard-menu.php:323
+#: includes/admin/admin-dashboard-menu.php:325
 msgid "Settings page is unavailable."
 msgstr "Ayarlar sayfası kullanılamıyor."
 
@@ -7661,6 +7665,7 @@ msgstr "Kaynak kelime seti adları"
 msgid "Source word sets: %d"
 msgstr "Kaynak kelime setleri: %d"
 
+#: includes/admin/category-video-export.php:105
 #: includes/post-types/word-audio-post-type.php:116
 #: includes/shortcodes/audio-credit-grid-shortcode.php:373
 msgid "Speaker"
@@ -8828,7 +8833,7 @@ msgstr "Yalnızca metin quizleri için metin seçeneklerini kullan (ses/görünt
 msgid "Use the same label for words that should be used together for wrong answers. Leave blank to keep a word ungrouped."
 msgstr "Yanlış cevaplar için birlikte kullanılması gereken kelimeler için aynı etiketi kullan. Bir kelimeyi gruplanmamış halde tutmak için boş bırak."
 
-#: includes/admin/admin-dashboard-menu.php:413
+#: includes/admin/admin-dashboard-menu.php:415
 msgid "Use this dashboard to jump to each main area of the plugin. Tools opens workflow utilities; Settings controls global behavior."
 msgstr "Eklentinin her bir ana alanına atlamak için bu panoyu kullan. Araçlar iş akışı yardımcı programlarını açar; Ayarlar genel davranışı kontrol eder."
 
@@ -8860,7 +8865,7 @@ msgstr "Kullanıcı bulunamadı"
 msgid "Username"
 msgstr "Kullanıcı Adı"
 
-#: includes/admin/admin-dashboard-menu.php:423
+#: includes/admin/admin-dashboard-menu.php:425
 msgid "Utility and configuration pages used less frequently."
 msgstr "Yardımcı program ve yapılandırma sayfaları daha az kullanılır."
 
@@ -8982,7 +8987,7 @@ msgstr "Kelime Dersi Ayarları"
 msgid "Vocab lesson sync completed. %d created, %d updated, %d removed."
 msgstr "Kelime dersi senkronizasyonu tamamlandı. %d oluşturuldu, %d güncellendi, %d kaldırıldı."
 
-#: includes/admin/admin-dashboard-menu.php:641
+#: includes/admin/admin-dashboard-menu.php:652
 #: includes/lib/ai-crawler-support.php:1530
 #: includes/post-types/vocab-lesson-post-type.php:10
 #: includes/post-types/vocab-lesson-post-type.php:19
@@ -9010,7 +9015,7 @@ msgstr "WebP / Boyut"
 msgid "WebP encoding is not available on this server. The queue can still be reviewed, but optimization is disabled."
 msgstr "WebP kodlaması bu sunucuda kullanılamıyor. Kuyruk hala incelenebilir, ancak optimizasyon devre dışıdır."
 
-#: includes/admin/admin-dashboard-menu.php:171
+#: includes/admin/admin-dashboard-menu.php:173
 #: includes/admin/audio-processor-admin.php:2852
 #: includes/admin/image-webp-optimizer-admin.php:1734
 msgid "WebP Image Optimizer"
@@ -9086,9 +9091,9 @@ msgstr "Kelime #%d"
 msgid "Word A"
 msgstr "Kelime A"
 
-#: includes/admin/admin-dashboard-menu.php:368
-#: includes/admin/admin-dashboard-menu.php:828
-#: includes/admin/admin-dashboard-menu.php:829
+#: includes/admin/admin-dashboard-menu.php:370
+#: includes/admin/admin-dashboard-menu.php:840
+#: includes/admin/admin-dashboard-menu.php:841
 #: includes/admin/orphan-media-admin.php:853
 #: includes/post-types/word-audio-post-type.php:12
 msgid "Word Audio"
@@ -9102,9 +9107,9 @@ msgstr "Kelime B"
 msgid "Word cannot be empty."
 msgstr "Kelime boş olamaz."
 
-#: includes/admin/admin-dashboard-menu.php:340
-#: includes/admin/admin-dashboard-menu.php:796
-#: includes/admin/admin-dashboard-menu.php:797
+#: includes/admin/admin-dashboard-menu.php:342
+#: includes/admin/admin-dashboard-menu.php:808
+#: includes/admin/admin-dashboard-menu.php:809
 #: includes/taxonomies/word-category-taxonomy.php:997
 #: includes/taxonomies/word-category-taxonomy.php:1002
 msgid "Word Categories"
@@ -9147,9 +9152,9 @@ msgstr "kelime görseli"
 msgid "Word image not found."
 msgstr "Kelime görseli bulunamadı."
 
-#: includes/admin/admin-dashboard-menu.php:361
-#: includes/admin/admin-dashboard-menu.php:820
-#: includes/admin/admin-dashboard-menu.php:821
+#: includes/admin/admin-dashboard-menu.php:363
+#: includes/admin/admin-dashboard-menu.php:832
+#: includes/admin/admin-dashboard-menu.php:833
 #: includes/admin/bulk-translation-admin.php:148
 #: includes/admin/image-aspect-normalizer-admin.php:112
 #: includes/post-types/word-image-post-type.php:7
@@ -9168,8 +9173,8 @@ msgstr "Kelime görselleri güncellendi: %d"
 msgid "Word images: %d"
 msgstr "Kelime görselleri: %d"
 
-#: includes/admin/admin-dashboard-menu.php:169
-#: includes/admin/admin-dashboard-menu.php:594
+#: includes/admin/admin-dashboard-menu.php:171
+#: includes/admin/admin-dashboard-menu.php:605
 #: includes/admin/word-option-rules-admin.php:9
 #: includes/admin/word-option-rules-admin.php:1828
 #: includes/admin/word-option-rules-admin.php:1840
@@ -9212,6 +9217,7 @@ msgstr "Kelime İlerlemesi"
 msgid "Word Set"
 msgstr "Kelime Seti"
 
+#: includes/admin/category-video-export.php:103
 #: includes/admin/export-import.php:4352
 #: includes/admin/export-import.php:4448
 #: includes/admin/ipa-keyboard-admin.php:626
@@ -9257,9 +9263,9 @@ msgstr "Kelime seti görünürlüğü"
 msgid "Word Set:"
 msgstr "Kelime Seti:"
 
-#: includes/admin/admin-dashboard-menu.php:333
-#: includes/admin/admin-dashboard-menu.php:788
-#: includes/admin/admin-dashboard-menu.php:789
+#: includes/admin/admin-dashboard-menu.php:335
+#: includes/admin/admin-dashboard-menu.php:800
+#: includes/admin/admin-dashboard-menu.php:801
 #: includes/admin/uploads/upload-scope.php:83
 #: includes/taxonomies/wordset-taxonomy.php:1475
 #: includes/taxonomies/wordset-taxonomy.php:1492
@@ -9307,9 +9313,9 @@ msgstr "Kelime yeniden görünür yapıldı."
 msgid "WordPress tools for building language-learning vocabulary content with word management, audio/image uploads, and ready-to-use flashcard quizzes and embeddable practice pages."
 msgstr "Kelime yönetimi, ses/görüntü yüklemeleri, kullanıma hazır bilgi kartı quizleri ve gömülebilir alıştırma sayfaları ile dil öğrenmeye yönelik kelime içeriği oluşturmaya yönelik WordPress araçları."
 
-#: includes/admin/admin-dashboard-menu.php:354
-#: includes/admin/admin-dashboard-menu.php:812
-#: includes/admin/admin-dashboard-menu.php:813
+#: includes/admin/admin-dashboard-menu.php:356
+#: includes/admin/admin-dashboard-menu.php:824
+#: includes/admin/admin-dashboard-menu.php:825
 #: includes/admin/audio-processor-admin.php:2884
 #: includes/admin/bulk-translation-admin.php:147
 #: includes/admin/image-aspect-normalizer-admin.php:111
@@ -9347,7 +9353,7 @@ msgstr "Kelimeler: %d"
 msgid "Wordset"
 msgstr "Kelime Seti"
 
-#: includes/admin/admin-dashboard-menu.php:950
+#: includes/admin/admin-dashboard-menu.php:962
 msgid "Workflows"
 msgstr "İş Akışları"
 
@@ -9410,8 +9416,8 @@ msgstr "Editör Merkezi'ne erişim iznin yok."
 msgid "You do not have permission to access LL Tools import preview media."
 msgstr "LL Tools içe aktarma önizleme ortamına erişim iznin yok."
 
-#: includes/admin/admin-dashboard-menu.php:328
-#: includes/admin/admin-dashboard-menu.php:937
+#: includes/admin/admin-dashboard-menu.php:330
+#: includes/admin/admin-dashboard-menu.php:949
 #: includes/admin/duplicate-category-words-admin.php:732
 #: includes/admin/image-aspect-normalizer-admin.php:125
 #: includes/admin/image-webp-optimizer-admin.php:1718
@@ -9917,45 +9923,45 @@ msgstr "Doğrudan medya URL'sini buraya yapıştır."
 msgid "LL Tools"
 msgstr "LL Tools"
 
-#: includes/admin/admin-dashboard-menu.php:160
-#: includes/admin/admin-dashboard-menu.php:504
+#: includes/admin/admin-dashboard-menu.php:161
+#: includes/admin/admin-dashboard-menu.php:506
 msgid "Dictionary Manager"
 msgstr "Sözlük Yöneticisi"
 
-#: includes/admin/admin-dashboard-menu.php:161
-#: includes/admin/admin-dashboard-menu.php:513
+#: includes/admin/admin-dashboard-menu.php:162
+#: includes/admin/admin-dashboard-menu.php:515
 #: includes/admin/dictionary-import-admin.php:2921
 msgid "Dictionary Sources"
 msgstr "Sözlük Kaynakları"
 
-#: includes/admin/admin-dashboard-menu.php:166
-#: includes/admin/admin-dashboard-menu.php:567
+#: includes/admin/admin-dashboard-menu.php:167
+#: includes/admin/admin-dashboard-menu.php:569
 #: includes/pages/wordset-pages.php:14167
 msgid "Offline App Export"
 msgstr "Çevrimdışı Uygulama Dışa Aktarma"
 
-#: includes/admin/admin-dashboard-menu.php:168
-#: includes/admin/admin-dashboard-menu.php:585
+#: includes/admin/admin-dashboard-menu.php:170
+#: includes/admin/admin-dashboard-menu.php:596
 #: includes/admin/ipa-keyboard-admin.php:14
 #: includes/admin/ipa-keyboard-admin.php:621
 msgid "Transcription Manager"
 msgstr "Transkripsiyon Yöneticisi"
 
-#: includes/admin/admin-dashboard-menu.php:172
+#: includes/admin/admin-dashboard-menu.php:174
 #: includes/admin/orphan-media-admin.php:1242
 msgid "Orphaned Media"
 msgstr "Yetim Medya"
 
-#: includes/admin/admin-dashboard-menu.php:175
-#: includes/admin/admin-dashboard-menu.php:531
+#: includes/admin/admin-dashboard-menu.php:177
+#: includes/admin/admin-dashboard-menu.php:533
 #: includes/admin/user-progress-report.php:30
 #: includes/admin/user-progress-report.php:31
 #: includes/admin/user-progress-report.php:803
 msgid "Learner Progress"
 msgstr "Öğrenci İlerlemesi"
 
-#: includes/admin/admin-dashboard-menu.php:183
-#: includes/admin/admin-dashboard-menu.php:385
+#: includes/admin/admin-dashboard-menu.php:185
+#: includes/admin/admin-dashboard-menu.php:387
 #: includes/admin/teacher-classes-page.php:36
 #: includes/admin/teacher-classes-page.php:37
 #: includes/admin/teacher-classes-page.php:674
@@ -9967,35 +9973,35 @@ msgstr "Öğrenci İlerlemesi"
 msgid "Classes"
 msgstr "Sınıflar"
 
-#: includes/admin/admin-dashboard-menu.php:386
+#: includes/admin/admin-dashboard-menu.php:388
 msgid "Create teacher classes, invite learners, and review student progress."
 msgstr "Öğretmen sınıfları oluştur, öğrencileri davet et ve öğrenci ilerlemesini incele."
 
-#: includes/admin/admin-dashboard-menu.php:397
+#: includes/admin/admin-dashboard-menu.php:399
 msgid "Open the utilities menu for import/export, processing, and maintenance workflows."
 msgstr "İçe/dışa aktarma, işleme ve bakım iş akışları için yardımcı programlar menüsünü açın."
 
-#: includes/admin/admin-dashboard-menu.php:505
+#: includes/admin/admin-dashboard-menu.php:507
 msgid "Import TSV dictionaries or export and restore whole-site dictionary snapshots."
 msgstr "TSV sözlüklerini içe aktarın veya tüm site sözlüğünün anlık görüntülerini dışa aktarın ve geri yükleyin."
 
-#: includes/admin/admin-dashboard-menu.php:514
+#: includes/admin/admin-dashboard-menu.php:516
 msgid "Maintain reusable source labels, attribution text, source-page URLs, and default dialects used by dictionary entries."
 msgstr "Yeniden kullanılabilir kaynak etiketlerini, atıf metnini, kaynak sayfa URL'lerini ve sözlük girdileri tarafından kullanılan varsayılan lehçeleri koruyun."
 
-#: includes/admin/admin-dashboard-menu.php:532
+#: includes/admin/admin-dashboard-menu.php:534
 msgid "Review learner activity and progress summaries by word set."
 msgstr "Öğrenci etkinliğini ve ilerleme özetlerini kelime setine göre inceleyin."
 
-#: includes/admin/admin-dashboard-menu.php:568
+#: includes/admin/admin-dashboard-menu.php:570
 msgid "Build a one-wordset offline quiz bundle that can be turned into an Android APK."
 msgstr "Android APK’sına dönüştürülebilecek tek kelime setli bir çevrimdışı quiz paketi oluşturun."
 
-#: includes/admin/admin-dashboard-menu.php:586
+#: includes/admin/admin-dashboard-menu.php:597
 msgid "Review transcriptions by word set, search recordings, and catch likely IPA issues."
 msgstr "Transkripsiyonları kelime setine göre inceleyin, kayıtları arayın ve olası IPA sorunlarını yakalayın."
 
-#: includes/admin/admin-dashboard-menu.php:632
+#: includes/admin/admin-dashboard-menu.php:643
 #: includes/pages/wordset-pages.php:25501
 #: includes/post-types/content-lesson-post-type.php:64
 #: includes/post-types/content-lesson-post-type.php:73
@@ -10003,7 +10009,7 @@ msgstr "Transkripsiyonları kelime setine göre inceleyin, kayıtları arayın v
 msgid "Content Lessons"
 msgstr "İçerik Dersleri"
 
-#: includes/admin/admin-dashboard-menu.php:633
+#: includes/admin/admin-dashboard-menu.php:644
 msgid "Edit main audio/video lessons and synced transcript content."
 msgstr "Ana ses/video derslerini ve senkronize edilmiş transkript içeriğini düzenleyin."
 
@@ -22958,7 +22964,7 @@ msgstr "Yalnızca bu türleri dahil et"
 msgid "Published but hidden. Reason: missing audio."
 msgstr "Yayınlandı ama gizli. Neden: ses kaydı eksik."
 
-#: includes/admin/admin-dashboard-menu.php:559
+#: includes/admin/admin-dashboard-menu.php:561
 msgid "Pull a live word set into staging, preview local transcription changes, and push clean updates back to live."
 msgstr "Canlı kelime setini staging'e pull et, yerel transkripsiyon değişikliklerini önizle ve temiz güncellemeleri canlıya geri push et."
 
@@ -23035,8 +23041,8 @@ msgstr "Söyle:"
 msgid "Shows the recorder the audio processing review step for trimming, noise reduction, and loudness before the recording is saved."
 msgstr "Kayıt kaydedilmeden önce ses kaydediciye kırpma, gürültü azaltma ve ses yüksekliği için ses işleme inceleme adımını gösterir."
 
-#: includes/admin/admin-dashboard-menu.php:165
-#: includes/admin/admin-dashboard-menu.php:558
+#: includes/admin/admin-dashboard-menu.php:166
+#: includes/admin/admin-dashboard-menu.php:560
 msgid "Site Sync"
 msgstr "Site Sync"
 
@@ -23391,15 +23397,15 @@ msgstr "Giriş"
 msgid "Sign-up"
 msgstr "Kayıt"
 
-#: includes/admin/admin-dashboard-menu.php:167
-#: includes/admin/admin-dashboard-menu.php:576
+#: includes/admin/admin-dashboard-menu.php:169
+#: includes/admin/admin-dashboard-menu.php:587
 #: includes/admin/login-blocks-admin.php:40
 #: includes/admin/login-blocks-admin.php:41
 #: includes/admin/login-blocks-admin.php:181
 msgid "Login Blocks"
 msgstr "Giriş engelleri"
 
-#: includes/admin/admin-dashboard-menu.php:577
+#: includes/admin/admin-dashboard-menu.php:588
 msgid "Release frontend login and sign-up rate-limit blocks for a connection."
 msgstr "Bir bağlantı için ön uç giriş ve kayıt hız sınırı engellerini kaldır."
 
@@ -24688,10 +24694,10 @@ msgstr "Cümle içinde"
 msgid "Secondary"
 msgstr "İkincil"
 
-#: includes/admin/admin-dashboard-menu.php:347
-#: includes/admin/admin-dashboard-menu.php:650
-#: includes/admin/admin-dashboard-menu.php:804
-#: includes/admin/admin-dashboard-menu.php:805
+#: includes/admin/admin-dashboard-menu.php:349
+#: includes/admin/admin-dashboard-menu.php:661
+#: includes/admin/admin-dashboard-menu.php:816
+#: includes/admin/admin-dashboard-menu.php:817
 #: includes/pages/quiz-pages.php:37
 #: includes/pages/quiz-pages.php:39
 #: includes/pages/quiz-pages.php:46
@@ -24699,11 +24705,11 @@ msgstr "İkincil"
 msgid "Quiz Pages"
 msgstr "Quiz Sayfaları"
 
-#: includes/admin/admin-dashboard-menu.php:348
+#: includes/admin/admin-dashboard-menu.php:350
 msgid "Review generated public quiz pages without mixing them into normal Pages."
 msgstr "Oluşturulan herkese açık quiz sayfalarını, normal Sayfalarla karıştırmadan incele."
 
-#: includes/admin/admin-dashboard-menu.php:651
+#: includes/admin/admin-dashboard-menu.php:662
 msgid "Review generated quiz pages and open their public URLs without editing normal Pages."
 msgstr "Oluşturulan quiz sayfalarını incele ve normal Sayfaları düzenlemeden herkese açık URL'lerini aç."
 
@@ -24918,6 +24924,7 @@ msgstr "Çevrimdışı uygulama dışa aktarım zip dosyasını oluşturmak içi
 msgid "Showing %1$d of %2$d words"
 msgstr "%2$d kelimeden %1$d tanesi gösteriliyor"
 
+#: includes/admin/category-video-export.php:116
 #: includes/pages/wordset-pages.php:27241
 #: includes/pages/wordset-pages.php:27798
 msgid "Load more words"
@@ -28620,7 +28627,7 @@ msgstr "Şablon paketleri, paketteki görünürlük ayarından bağımsız olara
 msgid "The incomplete word set was retained privately; use Undo Import to remove it."
 msgstr "Tamamlanmamış kelime seti gizli olarak korundu; kaldırmak için İçe Aktarmayı Geri Al'ı kullan."
 
-#: includes/admin/admin-dashboard-menu.php:176
+#: includes/admin/admin-dashboard-menu.php:178
 #: includes/admin/google-classroom-integration.php:46
 #: includes/admin/google-classroom-integration.php:47
 #: includes/admin/google-classroom-integration.php:246
