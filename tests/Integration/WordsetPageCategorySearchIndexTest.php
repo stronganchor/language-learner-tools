@@ -1489,22 +1489,24 @@ final class WordsetPageCategorySearchIndexTest extends LL_Tools_TestCase
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
         wp_set_current_user($admin_id);
 
-        $wordset = wp_insert_term('Pending Transcription Search ' . wp_generate_password(5, false), 'wordset');
+        $wordset = wp_insert_term('Pending Transcription Search ' . $admin_id, 'wordset');
         $this->assertIsArray($wordset);
         $wordset_id = (int) $wordset['term_id'];
-        $category = wp_insert_term('Pending Transcription Category ' . wp_generate_password(4, false), 'word-category');
+        $category = wp_insert_term('Pending Transcription Category ' . $wordset_id, 'word-category');
         $this->assertIsArray($category);
         $category_id = (int) $category['term_id'];
         $this->setCategoryOwner($category_id, $wordset_id);
 
         $word_id = $this->createSearchWord('Unrelated Visible Word', 'Unrelated translation', $wordset_id, [$category_id]);
+        // Numeric identities cannot accidentally match the short transcription probes.
+        $this->assertSame($word_id, wp_update_post(['ID' => $word_id, 'post_title' => 'Unrelated Visible Word ' . $word_id]));
         $recording_id = self::factory()->post->create([
             'post_type' => 'word_audio',
             'post_status' => 'publish',
             'post_parent' => $word_id,
             'post_title' => 'Pending transcription recording',
         ]);
-        update_post_meta($recording_id, 'recording_text', 'remembered pending needle');
+        update_post_meta($recording_id, 'recording_text', 'remembered pending needle xyz');
         update_post_meta($recording_id, 'll_auto_transcription_review_fields', ['recording_text' => true]);
 
         $token = ll_tools_wordset_page_store_category_search_payload([
@@ -1526,7 +1528,7 @@ final class WordsetPageCategorySearchIndexTest extends LL_Tools_TestCase
                 'nonce' => wp_create_nonce('ll_tools_wordset_page_category_search'),
                 'token' => $token,
                 'wordset_id' => $wordset_id,
-                'query' => 'pending needle',
+                'query' => 'xyz',
             ]);
         } finally {
             remove_filter('query', $capture_query);
@@ -1560,18 +1562,31 @@ final class WordsetPageCategorySearchIndexTest extends LL_Tools_TestCase
                 'wordset_id' => $wordset_id,
                 'query' => 'xy',
             ]);
+            $short_word_response = $this->postCategorySearchAjax([
+                'nonce' => wp_create_nonce('ll_tools_wordset_page_category_search'),
+                'token' => $token,
+                'wordset_id' => $wordset_id,
+                'query' => 'un',
+            ]);
         } finally {
             remove_filter('query', $capture_short_query);
         }
         $this->assertSame([], $short_query_sql);
+        $this->assertTrue((bool) ($short_response['success'] ?? false));
         $this->assertSame([], (array) (($short_response['data'] ?? [])['categoryIds'] ?? []));
+        $this->assertTrue((bool) ($short_word_response['success'] ?? false));
+        $this->assertSame([$category_id], (array) (($short_word_response['data'] ?? [])['categoryIds'] ?? []));
+        $short_word_matches = (array) (($short_word_response['data'] ?? [])['wordMatches'] ?? []);
+        $short_matches = (array) ($short_word_matches[$category_id] ?? $short_word_matches[(string) $category_id] ?? []);
+        $this->assertSame($word_id, (int) ($short_matches[0]['id'] ?? 0));
+        $this->assertNotSame('recording_text', (string) ($short_matches[0]['match_field'] ?? ''));
 
         update_post_meta($recording_id, 'll_auto_transcription_review_fields', ['recording_ipa' => true]);
         $reviewed_response = $this->postCategorySearchAjax([
             'nonce' => wp_create_nonce('ll_tools_wordset_page_category_search'),
             'token' => $token,
             'wordset_id' => $wordset_id,
-            'query' => 'pending needle',
+            'query' => 'xyz',
         ]);
         $this->assertSame([], (array) (($reviewed_response['data'] ?? [])['categoryIds'] ?? []));
 
@@ -1587,7 +1602,7 @@ final class WordsetPageCategorySearchIndexTest extends LL_Tools_TestCase
             'nonce' => wp_create_nonce('ll_tools_wordset_page_category_search'),
             'token' => $public_token,
             'wordset_id' => $wordset_id,
-            'query' => 'pending needle',
+            'query' => 'xyz',
         ]);
         $this->assertSame([], (array) (($public_response['data'] ?? [])['categoryIds'] ?? []));
     }
