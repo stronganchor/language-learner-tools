@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { createSameOriginImageTracker, waitForQuizReady } = require('./ui-readiness');
 const {
   isExpectedCloudflareRumAbort,
   isExpectedPopupMediaCleanupAbort,
@@ -536,7 +537,7 @@ async function runCloudflareCacheChecks(apiRequest, site) {
   return results;
 }
 
-async function exerciseWordsetSearch(page, snapshot, exerciseConfig) {
+async function exerciseWordsetSearch(page, snapshot, exerciseConfig, imageRequests) {
   const searchInput = page.locator('#ll-wordset-page-search-input');
   await expect(searchInput).toBeVisible();
 
@@ -544,6 +545,7 @@ async function exerciseWordsetSearch(page, snapshot, exerciseConfig) {
   expect(initialVisibleCardCount).toBeGreaterThan(0);
 
   const probe = pickSearchProbe(snapshot, exerciseConfig.wordsetSearchProbe);
+  await imageRequests.waitForIdle();
   await searchInput.fill(probe);
   await expect.poll(
     () => countVisible(page, '.ll-wordset-card'),
@@ -552,6 +554,7 @@ async function exerciseWordsetSearch(page, snapshot, exerciseConfig) {
   const filteredVisibleCardCount = await countVisible(page, '.ll-wordset-card');
   expect(filteredVisibleCardCount).toBeGreaterThanOrEqual(1);
 
+  await imageRequests.waitForIdle();
   await searchInput.fill('__codex_live_smoke_no_match__');
   await expect.poll(
     () => countVisible(page, '.ll-wordset-card'),
@@ -582,6 +585,7 @@ async function exerciseWordsetSearch(page, snapshot, exerciseConfig) {
     'Wordset search exhausted durable-index warming and exposed Retry instead of a verified no-match result.'
   ).toBe('empty');
 
+  await imageRequests.waitForIdle();
   await searchInput.fill('');
   await expect.poll(
     () => countVisible(page, '.ll-wordset-card'),
@@ -590,6 +594,7 @@ async function exerciseWordsetSearch(page, snapshot, exerciseConfig) {
 
   const restoredVisibleCardCount = await countVisible(page, '.ll-wordset-card');
   expect(restoredVisibleCardCount).toBeGreaterThanOrEqual(initialVisibleCardCount);
+  await imageRequests.waitForIdle();
 
   return {
     probe,
@@ -613,6 +618,7 @@ async function exercisePopupOpenClose(page, interactionConfig, lifecycle = {}) {
   await trigger.click({ timeout: interactionConfig.openTimeoutMs || 15000, force: true });
 
   await expect(popup).toBeVisible({ timeout: interactionConfig.popupVisibleTimeoutMs || 30000 });
+  await waitForQuizReady(page, { timeout: interactionConfig.popupReadyTimeoutMs || 30000 });
 
   if (interactionConfig.expectModeSwitcher !== false) {
     await expect(page.locator('#ll-tools-mode-switcher-wrap')).toBeVisible({ timeout: 30000 });
@@ -690,6 +696,8 @@ if (loadSitesError) {
       const potentialFlashcardWarmingConsoleErrors = [];
       const pendingResponseAudits = [];
       const popupMediaCleanupAbortUrls = new Set();
+      const imageRequests = createSameOriginImageTracker(page, siteUrl.origin);
+      page.once('close', () => imageRequests.dispose());
 
       page.on('console', (message) => {
         if (message.type() === 'error') {
@@ -911,10 +919,11 @@ if (loadSitesError) {
       }
 
       if (exercise.wordsetSearch) {
-        summary.wordsetSearchExercise = await exerciseWordsetSearch(page, summary.snapshot, exercise);
+        summary.wordsetSearchExercise = await exerciseWordsetSearch(page, summary.snapshot, exercise, imageRequests);
       }
 
       if (interaction.openSelector) {
+        await imageRequests.waitForIdle();
         summary.popupExercise = await exercisePopupOpenClose(page, interaction, {
           beforeClose: (mediaUrls) => {
             for (const mediaUrl of mediaUrls) {
@@ -932,6 +941,7 @@ if (loadSitesError) {
       }
 
       await Promise.all(pendingResponseAudits);
+      imageRequests.dispose();
 
       const categorySearchRecovered = summary.categorySearchResponses.some((item) => (
         item.status >= 200 && item.status < 300
