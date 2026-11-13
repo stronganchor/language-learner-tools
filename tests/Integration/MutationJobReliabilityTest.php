@@ -539,6 +539,180 @@ final class MutationJobReliabilityTest extends LL_Tools_TestCase
         $this->assertSame('preserve', get_post_meta($word_id, 'll_grammatical_gender', true));
     }
 
+
+    public function test_metadata_membership_sql_failure_checkpoints_only_completed_rows_and_resumes_once(): void
+    {
+        global $wpdb;
+        [$request, $first, $job_id, $wordset_id] = $this->metadataFixture();
+        $second = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft', 'post_title' => 'Second row']);
+        wp_set_object_terms($second, [$wordset_id], 'wordset');
+        update_post_meta($second, 'll_word_usage_note', 'Second old note');
+        $job = ll_tools_rest_word_metadata_plan_job_get($job_id);
+        $plan = $job['plans'][0];
+        $plan['index'] = 1;
+        $plan['word_id'] = $second;
+        $job['plans'][] = $plan;
+        $job['summary']['input_count'] = $job['summary']['matched_count'] = 2;
+        $this->assertTrue(ll_tools_rest_word_metadata_plan_job_save($job));
+        wp_cache_set_terms_last_changed();
+        $faults = 0;
+        $fault = static function (string $sql) use ($wpdb, $second, &$faults): string {
+            if (str_contains($sql, $wpdb->term_relationships) && str_contains($sql, "'wordset'")
+                && preg_match('/object_id IN\s*\(\s*' . $second . '\s*\)/', $sql)) {
+                $faults++;
+                return 'SELECT ll_metadata_missing_membership_column';
+            }
+            return $sql;
+        };
+        $writes = [];
+        $observe = static function ($meta_id, $id, $key) use (&$writes): void {
+            if ($key === 'll_word_usage_note') { $writes[(int) $id] = ($writes[(int) $id] ?? 0) + 1; }
+        };
+        add_action('updated_post_meta', $observe, 10, 3);
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $fault);
+        try {
+            $failed = ll_tools_rest_automation_process_word_metadata_plan_job($request);
+        } finally {
+            remove_filter('query', $fault);
+            $wpdb->suppress_errors($previous);
+            $wpdb->last_error = '';
+        }
+        try {
+            $this->assertGreaterThan(0, $faults);
+            $this->assertWPError($failed);
+            $this->assertSame('ll_tools_rest_word_metadata_plan_source_incomplete', $failed->get_error_code());
+            $this->assertSame(503, $failed->get_error_data()['status']);
+            $saved = ll_tools_rest_word_metadata_plan_job_get($job_id);
+            $this->assertSame('running', $saved['status']);
+            $this->assertSame(1, $saved['current_index']);
+            $this->assertSame(1, $saved['summary']['updated_count']);
+            $this->assertSame(0, $saved['summary']['skipped_count']);
+            $this->assertArrayNotHasKey('pending_step', $saved);
+            $this->assertSame('Second old note', get_post_meta($second, 'll_word_usage_note', true));
+            $retry = ll_tools_rest_automation_process_word_metadata_plan_job($request);
+            $this->assertNotWPError($retry);
+            $this->assertSame('completed', $retry->get_data()['job']['status']);
+            $this->assertSame(2, $retry->get_data()['job']['current_index']);
+            $this->assertSame('New note', get_post_meta($second, 'll_word_usage_note', true));
+            $this->assertSame([$first => 1, $second => 1], $writes);
+        } finally {
+            remove_action('updated_post_meta', $observe);
+        }
+    }
+
+    public function test_metadata_expected_value_sql_failure_does_not_become_a_permanent_mismatch(): void
+    {
+        global $wpdb;
+        [$request, $word_id, $job_id] = $this->metadataFixture();
+        $job = ll_tools_rest_word_metadata_plan_job_get($job_id);
+        $job['plans'][0]['expected'] = ['word_note' => 'Old note'];
+        $this->assertTrue(ll_tools_rest_word_metadata_plan_job_save($job));
+        wp_cache_delete($word_id, 'post_meta');
+        $faults = 0;
+        $fault = static function (string $sql) use ($wpdb, $word_id, &$faults): string {
+            if (str_contains($sql, "FROM {$wpdb->postmeta}")
+                && preg_match('/post_id IN\s*\(\s*' . $word_id . '\s*\)/', $sql)) {
+                $faults++;
+                return 'SELECT ll_metadata_missing_expected_column';
+            }
+            return $sql;
+        };
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $fault);
+        try { $failed = ll_tools_rest_automation_process_word_metadata_plan_job($request); }
+        finally { remove_filter('query', $fault); $wpdb->suppress_errors($previous); $wpdb->last_error = ''; }
+        $this->assertGreaterThan(0, $faults);
+        $this->assertWPError($failed);
+        $this->assertSame('ll_tools_rest_word_metadata_plan_source_incomplete', $failed->get_error_code());
+        $saved = ll_tools_rest_word_metadata_plan_job_get($job_id);
+        $this->assertSame(0, $saved['current_index']);
+        $this->assertSame(0, $saved['summary']['skipped_count']);
+        $this->assertArrayNotHasKey('pending_step', $saved);
+        $this->assertSame('Old note', get_post_meta($word_id, 'll_word_usage_note', true));
+        $retry = ll_tools_rest_automation_process_word_metadata_plan_job($request);
+        $this->assertNotWPError($retry);
+        $this->assertSame(1, $retry->get_data()['job']['summary']['updated_count']);
+        $this->assertSame('New note', get_post_meta($word_id, 'll_word_usage_note', true));
+    }
+
+    public function test_metadata_confirmed_absent_membership_still_finishes_as_a_skip(): void
+    {
+        [$request, $word_id, $job_id] = $this->metadataFixture();
+        wp_set_object_terms($word_id, [], 'wordset');
+        $result = ll_tools_rest_automation_process_word_metadata_plan_job($request);
+        $this->assertNotWPError($result);
+        $data = $result->get_data();
+        $this->assertSame('completed', $data['job']['status']);
+        $this->assertSame('not_in_wordset', $data['processed'][0]['reason']);
+        $this->assertSame(1, $data['job']['summary']['skipped_count']);
+        $this->assertSame('Old note', get_post_meta($word_id, 'll_word_usage_note', true));
+    }
+
+    public function test_metadata_source_retry_checkpoint_failure_keeps_replay_blocked(): void
+    {
+        [$request, $word_id, $job_id] = $this->metadataFixture();
+        $fault = static fn($terms, $ids, $taxonomies) => in_array($word_id, (array) $ids, true)
+            && in_array('wordset', (array) $taxonomies, true) ? new WP_Error('source_failed') : $terms;
+        $option = ll_tools_rest_word_metadata_plan_job_option_name($job_id);
+        $block_checkpoint = static fn($value, $old) => is_array($value) && empty($value['pending_step']) ? $old : $value;
+        add_filter('get_object_terms', $fault, 10, 3);
+        add_filter('pre_update_option_' . $option, $block_checkpoint, 10, 2);
+        try { $failed = ll_tools_rest_automation_process_word_metadata_plan_job($request); }
+        finally {
+            remove_filter('get_object_terms', $fault);
+            remove_filter('pre_update_option_' . $option, $block_checkpoint);
+        }
+        $this->assertWPError($failed);
+        $this->assertSame('ll_tools_mutation_job_storage_failed', $failed->get_error_code());
+        $saved = ll_tools_rest_word_metadata_plan_job_get($job_id);
+        $this->assertNotEmpty($saved['pending_step']);
+        $this->assertSame(0, $saved['current_index']);
+        $this->assertSame('Old note', get_post_meta($word_id, 'll_word_usage_note', true));
+        $retry = ll_tools_rest_automation_process_word_metadata_plan_job($request);
+        $this->assertWPError($retry);
+        $this->assertSame('ll_tools_mutation_job_recovery_required', $retry->get_error_code());
+    }
+
+    public function test_metadata_verification_sql_failure_after_write_requires_recovery_instead_of_replay(): void
+    {
+        global $wpdb;
+        [$request, $word_id, $job_id] = $this->metadataFixture();
+        $verifying = false;
+        $boundary = static function ($id) use ($word_id, &$verifying): void {
+            if ((int) $id === $word_id) { $verifying = true; }
+        };
+        $faults = 0;
+        $fault = static function (string $sql) use ($wpdb, $word_id, &$verifying, &$faults): string {
+            if ($verifying && str_contains($sql, "FROM {$wpdb->postmeta}")
+                && preg_match('/post_id IN\s*\(\s*' . $word_id . '\s*\)/', $sql)) {
+                $faults++;
+                return 'SELECT ll_metadata_missing_verification_column';
+            }
+            return $sql;
+        };
+        $previous = $wpdb->suppress_errors(true);
+        add_action('clean_post_cache', $boundary);
+        add_filter('query', $fault);
+        try { $failed = ll_tools_rest_automation_process_word_metadata_plan_job($request); }
+        finally {
+            remove_action('clean_post_cache', $boundary);
+            remove_filter('query', $fault);
+            $wpdb->suppress_errors($previous);
+            $wpdb->last_error = '';
+        }
+        $this->assertGreaterThan(0, $faults);
+        $this->assertWPError($failed);
+        $this->assertSame('ll_tools_mutation_job_recovery_required', $failed->get_error_code());
+        $this->assertSame('New note', get_post_meta($word_id, 'll_word_usage_note', true));
+        $saved = ll_tools_rest_word_metadata_plan_job_get($job_id);
+        $this->assertNotEmpty($saved['pending_step']);
+        $this->assertSame(0, $saved['current_index']);
+        $retry = ll_tools_rest_automation_process_word_metadata_plan_job($request);
+        $this->assertWPError($retry);
+        $this->assertSame('ll_tools_mutation_job_recovery_required', $retry->get_error_code());
+    }
+
     public function test_mixed_metadata_failure_reports_partial_fields_and_invalidates_changes(): void
     {
         [$request, $word_id, $job_id] = $this->metadataFixture(['word_title' => 'Updated title', 'word_note' => 'New note']);

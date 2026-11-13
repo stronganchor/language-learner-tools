@@ -108,6 +108,14 @@ for these WordPress-dependent guards. Client recovery fixtures are
 `e2e/specs/word-copy-popup.spec.js`; they use isolated markup and mocked transport
 and can run directly through the installed Playwright CLI.
 
+The Category Video controller regression `category-video-controller.spec.js`
+uses isolated transport and renderer doubles to cover retained completed
+downloads, original selection/settings labels, localized failures and incremental
+1,000-row pagination without recreating earlier DOM nodes. The real renderer
+spec separately covers playable output, predecode admission and serialized
+native decoding across cancellation/replacement; it is not a universal codec
+allocation or physical-device memory guarantee.
+
 Recorder creation receipts and text revisions are covered by
 `Integration/RecorderMutationProtocolTest.php`: completed-response replay,
 immutable request binding, pending/expired refusal, receipt storage faults,

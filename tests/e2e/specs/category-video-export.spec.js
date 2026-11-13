@@ -254,3 +254,92 @@ test('category video hides the answer during recall time and honors pictures-onl
   expect(afterAnswer.every(frame => frame.visible)).toBe(true);
   expect(picturesOnly.every(frame => !frame.visible)).toBe(true);
 });
+
+test('category video rejects known long or oversized PCM audio before admitting a native decoder', async ({ page }) => {
+  await mountRenderer(page);
+  const results = await page.evaluate(async () => {
+    const originalDecode = AudioContext.prototype.decodeAudioData;
+    let calls = 0;
+    AudioContext.prototype.decodeAudioData = function (...args) { calls++; return originalDecode.apply(this, args); };
+    const rate = 8000;
+    const samples = 31 * rate;
+    const bytes = new ArrayBuffer(44 + samples * 2);
+    const view = new DataView(bytes);
+    const text = (offset, value) => Array.from(value).forEach((letter, index) => view.setUint8(offset + index, letter.charCodeAt(0)));
+    text(0, 'RIFF'); view.setUint32(4, bytes.byteLength - 8, true); text(8, 'WAVE'); text(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    text(36, 'data'); view.setUint32(40, samples * 2, true);
+    const knownPcm = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+    window.videoFixture.urls.push(knownPcm);
+    const outcomes = [];
+    try {
+      await window.videoRenderer.prepare([{ ...window.videoFixture.items[0], audio_url: knownPcm }], window.videoFixture.options);
+    } catch (error) { outcomes.push(error.code); }
+    // 9.6 MB of encoded PCM would expand past the 96 MiB retained-PCM budget
+    // at Chromium's output rate. The decoder spy must remain untouched.
+    const multiBytes = new ArrayBuffer(44 + 30 * rate * 20 * 2);
+    new Uint8Array(multiBytes).set(new Uint8Array(bytes, 0, 44));
+    const multiView = new DataView(multiBytes);
+    multiView.setUint32(4, multiBytes.byteLength - 8, true); multiView.setUint16(22, 20, true);
+    multiView.setUint32(28, rate * 40, true); multiView.setUint16(32, 40, true); multiView.setUint32(40, multiBytes.byteLength - 44, true);
+    const largePcm = URL.createObjectURL(new Blob([multiBytes], { type: 'audio/wav' }));
+    window.videoFixture.urls.push(largePcm);
+    try {
+      await window.videoRenderer.prepare([{ ...window.videoFixture.items[0], audio_url: largePcm }], window.videoFixture.options);
+    } catch (error) { outcomes.push(error.code); }
+    const originalAudio = window.Audio;
+    window.Audio = class {
+      constructor() { this.duration = 900; }
+      set src(value) { if (value) queueMicrotask(() => this.onloadedmetadata?.()); }
+      removeAttribute() {}
+      load() {}
+    };
+    const compressed = URL.createObjectURL(new Blob(['metadata-only synthetic compressed recording'], { type: 'audio/mpeg' }));
+    window.videoFixture.urls.push(compressed);
+    try {
+      await window.videoRenderer.prepare([{ ...window.videoFixture.items[0], audio_url: compressed }], window.videoFixture.options);
+    } catch (error) { outcomes.push(error.code); }
+    finally { window.Audio = originalAudio; AudioContext.prototype.decodeAudioData = originalDecode; }
+    return { calls, outcomes };
+  });
+  expect(results.outcomes).toEqual(['audio_too_long', 'memory_limit', 'audio_too_long']);
+  expect(results.calls).toBe(0);
+});
+
+test('category video serializes native decodes across canceled preparation and renderer replacement', async ({ page }) => {
+  await mountRenderer(page);
+  await page.evaluate(() => {
+    const originalDecode = AudioContext.prototype.decodeAudioData;
+    const originalArrayBuffer = Blob.prototype.arrayBuffer;
+    window.decodeProbe = { active: 0, maximum: 0, calls: 0, buffers: 0, releases: [] };
+    Blob.prototype.arrayBuffer = function () { window.decodeProbe.buffers++; return originalArrayBuffer.call(this); };
+    AudioContext.prototype.decodeAudioData = function (...args) {
+      const probe = window.decodeProbe;
+      probe.calls++; probe.active++; probe.maximum = Math.max(probe.maximum, probe.active);
+      return new Promise((resolve, reject) => {
+        probe.releases.push(() => originalDecode.apply(this, args).then(
+          audio => { probe.active--; resolve(audio); }, error => { probe.active--; reject(error); }
+        ));
+      });
+    };
+    window.firstPreparation = window.videoRenderer.prepare(window.videoFixture.items.slice(0, 1), window.videoFixture.options).then(
+      () => 'completed', error => error.code
+    );
+  });
+  await expect.poll(() => page.evaluate(() => window.decodeProbe.calls)).toBe(1);
+  await page.evaluate(() => {
+    window.videoRenderer.cancel();
+    const canvas = document.createElement('canvas'); document.body.append(canvas);
+    window.replacementRenderer = window.LLToolsCategoryVideoRenderer.create({ canvas });
+    window.replacementPreparation = window.replacementRenderer.prepare(window.videoFixture.items.slice(0, 1), window.videoFixture.options);
+  });
+  await expect.poll(() => page.evaluate(() => window.decodeProbe.buffers)).toBeGreaterThanOrEqual(2);
+  expect(await page.evaluate(() => window.decodeProbe.calls)).toBe(1);
+  await page.evaluate(() => window.decodeProbe.releases.shift()());
+  await expect.poll(() => page.evaluate(() => window.decodeProbe.calls)).toBe(2);
+  await page.evaluate(() => window.decodeProbe.releases.shift()());
+  expect(await page.evaluate(() => window.firstPreparation)).toBe('canceled');
+  expect((await page.evaluate(() => window.replacementPreparation)).itemCount).toBe(1);
+  expect(await page.evaluate(() => window.decodeProbe.maximum)).toBe(1);
+});

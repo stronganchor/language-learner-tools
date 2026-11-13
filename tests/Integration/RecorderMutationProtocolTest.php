@@ -75,6 +75,33 @@ final class RecorderMutationProtocolTest extends LL_Tools_TestCase
         $this->assertSame('Changed elsewhere', $stale['data']['current']['word_text_target']);
     }
 
+    public function test_unchanged_text_revision_avoids_post_save_hooks_but_stale_revision_still_conflicts(): void
+    {
+        $created = $this->request('ll_prepare_new_word_recording_handler', $this->prepareRequest());
+        $this->assertTrue($created['success']);
+        $word = $created['data']['word'];
+        $writes = 0;
+        $capture = static function (int $post_id) use ($word, &$writes): void {
+            if ($post_id === (int) $word['word_id']) { $writes++; }
+        };
+        add_action('save_post_words', $capture);
+        try {
+            $mutation = [
+                'word_id' => $word['word_id'], 'word_text_target' => $word['word_text_target'],
+                'word_text_translation' => $word['word_translation'], 'expected_text_revision' => $word['text_revision'],
+            ];
+            $unchanged = $this->request('ll_update_new_word_text_handler', $mutation);
+            $this->assertTrue($unchanged['success']);
+            $this->assertSame($word['text_revision'], $unchanged['data']['text_revision']);
+            $this->assertSame(0, $writes);
+            $mutation['expected_text_revision'] = str_repeat('0', 64);
+            $stale = $this->request('ll_update_new_word_text_handler', $mutation);
+            $this->assertFalse($stale['success']);
+            $this->assertSame('recorder_text_conflict', $stale['data']['code']);
+            $this->assertSame(0, $writes);
+        } finally { remove_action('save_post_words', $capture); }
+    }
+
     public function test_reusing_creation_id_with_different_payload_is_rejected(): void
     {
         $request = $this->prepareRequest();

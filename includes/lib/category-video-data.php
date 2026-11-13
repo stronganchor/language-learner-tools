@@ -1,6 +1,7 @@
 <?php
 /** Read-only, bounded category media adapter for the browser video maker. */
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/complete-source-reads.php';
 
 function ll_tools_category_video_error(string $code = 'read_failed', int $status = 503): WP_Error {
     $message = $status === 403
@@ -41,6 +42,21 @@ function ll_tools_category_video_validate_scope(int $wordset_id, int $category_i
 
 /** Fixed-size taxonomy/user-ID pages, without hydrating the vocabulary catalog. */
 function ll_tools_category_video_get_sources(int $wordset_id = 0, int $category_id = 0, int $cursor = 0) {
+    if (!ll_tools_category_video_can_access()) { return ll_tools_category_video_error('forbidden', 403); }
+    return ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_category_video_read_sources($wordset_id, $category_id, $cursor),
+        static fn() => ll_tools_category_video_error()
+    );
+}
+
+/** One attribution rule for source discovery, filtering and returned media. */
+function ll_tools_category_video_speaker_sql(): string {
+    global $wpdb;
+    return "COALESCE((SELECT CAST(sm.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} sm
+        WHERE sm.post_id = a.ID AND sm.meta_key = 'speaker_user_id' AND CAST(sm.meta_value AS UNSIGNED) > 0 ORDER BY sm.meta_id ASC LIMIT 1), a.post_author)";
+}
+
+function ll_tools_category_video_read_sources(int $wordset_id, int $category_id, int $cursor) {
     global $wpdb;
     if (!ll_tools_category_video_can_access()) { return ll_tools_category_video_error('forbidden', 403); }
     if ($wordset_id < 0 || $category_id < 0 || $cursor < 0 || (!$wordset_id && $category_id)) {
@@ -69,8 +85,7 @@ function ll_tools_category_video_get_sources(int $wordset_id = 0, int $category_
         $key = 'categories';
     } else {
         // A positive speaker metadata ID owns attribution; legacy rows fall back to author.
-        $speaker_sql = "COALESCE((SELECT CAST(sm.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} sm
-            WHERE sm.post_id = a.ID AND sm.meta_key = 'speaker_user_id' AND CAST(sm.meta_value AS UNSIGNED) > 0 ORDER BY sm.meta_id ASC LIMIT 1), a.post_author)";
+        $speaker_sql = ll_tools_category_video_speaker_sql();
         $sql = $wpdb->prepare("SELECT DISTINCT {$speaker_sql} AS id FROM {$wpdb->posts} a
             INNER JOIN {$wpdb->posts} w ON w.ID = a.post_parent
             WHERE a.post_type = 'word_audio' AND a.post_status = 'publish' AND w.post_type = 'words' AND w.post_status = 'publish'
@@ -132,6 +147,14 @@ function ll_tools_category_video_image_url(int $word_id, int $wordset_id): strin
 
 /** Return at most 25 candidate words; skips advance the same exact-category cursor. */
 function ll_tools_category_video_get_items(int $wordset_id, int $category_id, int $speaker_id = 0, int $after_id = 0, int $limit = 25) {
+    if (!ll_tools_category_video_can_access()) { return ll_tools_category_video_error('forbidden', 403); }
+    return ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_category_video_read_items($wordset_id, $category_id, $speaker_id, $after_id, $limit),
+        static fn() => ll_tools_category_video_error()
+    );
+}
+
+function ll_tools_category_video_read_items(int $wordset_id, int $category_id, int $speaker_id, int $after_id, int $limit) {
     global $wpdb;
     if ($wordset_id <= 0 || $category_id <= 0 || $speaker_id < 0 || $after_id < 0) { return ll_tools_category_video_error('invalid_scope', 400); }
     $access = ll_tools_category_video_validate_scope($wordset_id, $category_id);
@@ -160,25 +183,24 @@ function ll_tools_category_video_get_items(int $wordset_id, int $category_id, in
         $image_url = ll_tools_category_video_image_url($word_id, $wordset_id);
         if ($wpdb->last_error !== '') { return ll_tools_category_video_error(); }
         if ($image_url === '') { $skipped[] = ['id' => $word_id, 'text' => $text, 'reason' => 'missing_image']; continue; }
-        $speaker_sql = '';
-        if ($speaker_id > 0) {
-            $speaker_sql = $wpdb->prepare(" AND COALESCE((SELECT CAST(sm.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} sm
-                WHERE sm.post_id = a.ID AND sm.meta_key = 'speaker_user_id' AND CAST(sm.meta_value AS UNSIGNED) > 0 ORDER BY sm.meta_id ASC LIMIT 1), a.post_author) = %d", $speaker_id);
-        }
+        $effective_speaker_sql = ll_tools_category_video_speaker_sql();
+        $speaker_sql = $speaker_id > 0 ? $wpdb->prepare(" AND {$effective_speaker_sql} = %d", $speaker_id) : '';
         $wpdb->last_error = '';
-        $audio_ids = $wpdb->get_col($wpdb->prepare("SELECT a.ID FROM {$wpdb->posts} a
+        $audio_rows = $wpdb->get_results($wpdb->prepare("SELECT a.ID, {$effective_speaker_sql} AS speaker_id FROM {$wpdb->posts} a
             WHERE a.post_type = 'word_audio' AND a.post_status = 'publish' AND a.post_password = '' AND a.post_parent = %d
             AND EXISTS (SELECT 1 FROM {$wpdb->term_relationships} tr INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
                 INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id WHERE tr.object_id = a.ID AND tt.taxonomy = 'recording_type' AND t.slug = 'isolation')
-            {$speaker_sql} ORDER BY a.ID DESC LIMIT 21", $word_id));
-        if ($wpdb->last_error !== '' || !is_array($audio_ids)) { return ll_tools_category_video_error(); }
-        $candidate_limit = count($audio_ids) > 20;
-        $audio_ids = array_map('intval', array_slice($audio_ids, 0, 20));
+            {$speaker_sql} ORDER BY a.ID DESC LIMIT 21", $word_id), ARRAY_A);
+        if ($wpdb->last_error !== '' || !is_array($audio_rows)) { return ll_tools_category_video_error(); }
+        $candidate_limit = count($audio_rows) > 20;
+        $audio_rows = array_slice($audio_rows, 0, 20);
+        $audio_ids = array_map('intval', array_column($audio_rows, 'ID'));
         _prime_post_caches($audio_ids, false, true);
         if ($wpdb->last_error !== '') { return ll_tools_category_video_error(); }
         $reason = 'missing_audio';
         $selected = null;
-        foreach ($audio_ids as $audio_id) {
+        foreach ($audio_rows as $audio_row) {
+            $audio_id = (int) $audio_row['ID'];
             $reviews = ll_tools_ipa_keyboard_get_recording_review_fields($audio_id);
             if (!empty($reviews['recording_text'])) { $reason = 'text_needs_review'; continue; }
             $path = (string) get_post_meta($audio_id, 'audio_file_path', true);
@@ -188,8 +210,7 @@ function ll_tools_category_video_get_items(int $wordset_id, int $category_id, in
             $recording_text = (string) get_post_meta($audio_id, 'recording_text', true);
             $label = trim($recording_text) !== '' ? $recording_text : $text;
             if (trim($label) === '') { $reason = 'missing_text'; continue; }
-            $actual_speaker = (int) get_post_meta($audio_id, 'speaker_user_id', true);
-            if ($actual_speaker <= 0) { $actual_speaker = (int) get_post_field('post_author', $audio_id); }
+            $actual_speaker = (int) $audio_row['speaker_id'];
             $selected = ['id' => $word_id, 'text' => $label, 'translation' => (string) ($parts['translation_text'] ?? ''),
                 'image_url' => $image_url, 'audio_url' => $audio_url, 'recording_id' => $audio_id, 'speaker_id' => $actual_speaker,
                 'text_source' => trim($recording_text) !== '' ? 'recording' : 'word'];

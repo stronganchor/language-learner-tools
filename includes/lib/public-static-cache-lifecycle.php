@@ -315,6 +315,38 @@ function ll_tools_public_static_cache_gc_adopt_legacy(array $limits, float $dead
     return $result;
 }
 
+/** Retain pending retries through every batch, including the final empty batch. */
+function ll_tools_public_static_cache_gc_note_deferred(array &$state, array &$result, int $retry_at = 0): void {
+    $result['deferred']++;
+    $state['scan_deferred'] = max(0, (int) ($state['scan_deferred'] ?? 0)) + 1;
+    $retry_at = max(time() + 1, $retry_at ?: time() + 30);
+    $previous = (int) ($state['scan_retry_at'] ?? 0);
+    $state['scan_retry_at'] = $previous > 0 ? min($previous, $retry_at) : $retry_at;
+}
+
+/**
+ * Keep an individual I/O failure retryable without pinning the scan cursor.
+ * Retry state lives on the inventory row, so fresh publication replaces it.
+ */
+function ll_tools_public_static_cache_gc_defer_row(array $row, array $entry, string $file, array $lease, array &$state, array &$result): bool {
+    $attempts = min(8, max(0, (int) ($entry['retry_attempts'] ?? 0)) + 1);
+    $entry['retry_attempts'] = $attempts;
+    $entry['retry_after'] = time() + min(HOUR_IN_SECONDS, 30 * (2 ** ($attempts - 1)));
+    $saved = ll_tools_mutation_job_write_option((string) $row['option_name'], $entry, $lease, maybe_unserialize($row['option_value']));
+    if (is_wp_error($saved)) { $result['retry'] = true; return false; }
+    clearstatcache(true, $file);
+    $stat = @lstat($file);
+    $remaining = is_array($stat) ? (int) $stat['size'] : 0;
+    if (empty($entry['temporary'])) {
+        $remaining = ll_tools_public_static_cache_gc_pair_bytes($file, $remaining);
+    }
+    $state['bytes'] = (int) ($state['bytes'] ?? 0) + $remaining;
+    $state['entries'] = (int) ($state['entries'] ?? 0) + ($remaining > 0 ? 1 : 0);
+    $state['cursor'] = (string) $row['option_name'];
+    ll_tools_public_static_cache_gc_note_deferred($state, $result, $entry['retry_after']);
+    return true;
+}
+
 /** One bounded keyset batch; interruption leaves the durable cursor retryable. */
 function ll_tools_public_static_cache_gc_run(): array {
     global $wpdb;
@@ -348,18 +380,35 @@ function ll_tools_public_static_cache_gc_run(): array {
             $entry = maybe_unserialize($row['option_value']);
             $key = is_array($entry) ? (string) ($entry['key'] ?? '') : '';
             if (preg_match('/^(?:[a-f0-9]{32}|[a-f0-9]{64})$/D', $key) !== 1) {
-                $result['deferred']++; $state['cursor'] = $row['option_name']; continue;
+                ll_tools_public_static_cache_gc_note_deferred($state, $result, time() + HOUR_IN_SECONDS);
+                $state['cursor'] = $row['option_name']; continue;
             }
             $final_file = ll_tools_public_static_cache_existing_file_path($key);
             $temporary = (string) ($entry['temporary'] ?? '');
-            if ($temporary !== '' && preg_match('/^public-' . preg_quote($key, '/') . '\.(?:html|meta\.json)\.tmp-[a-zA-Z0-9]+$/D', $temporary) !== 1) { $result['retry'] = true; break; }
+            if ($temporary !== '' && preg_match('/^public-' . preg_quote($key, '/') . '\.(?:html|meta\.json)\.tmp-[a-zA-Z0-9]+$/D', $temporary) !== 1) {
+                // Unknown inventory is protected, but cannot pin unrelated keys.
+                $result['protected']++;
+                ll_tools_public_static_cache_gc_note_deferred($state, $result, time() + HOUR_IN_SECONDS);
+                $state['cursor'] = $row['option_name'];
+                continue;
+            }
             $file = $temporary !== '' ? trailingslashit(dirname(ll_tools_public_static_cache_file_path($key))) . $temporary : $final_file;
             if (!ll_tools_public_static_cache_gc_path_is_safe($file)) {
                 $result['protected']++; $state['cursor'] = $row['option_name']; continue;
             }
+            if ((int) ($entry['retry_after'] ?? 0) > time()) {
+                $stat = @lstat($file);
+                $remaining = is_array($stat) ? (int) $stat['size'] : 0;
+                if ($temporary === '') { $remaining = ll_tools_public_static_cache_gc_pair_bytes($file, $remaining); }
+                $state['bytes'] = (int) ($state['bytes'] ?? 0) + $remaining;
+                $state['entries'] = (int) ($state['entries'] ?? 0) + ($remaining > 0 ? 1 : 0);
+                ll_tools_public_static_cache_gc_note_deferred($state, $result, (int) $entry['retry_after']);
+                $state['cursor'] = $row['option_name'];
+                continue;
+            }
             $lock = ll_tools_public_static_cache_open_publication_lock($final_file);
             if (!is_resource($lock)) {
-                $result['deferred']++;
+                ll_tools_public_static_cache_gc_note_deferred($state, $result);
                 $state['cursor'] = $row['option_name'];
                 continue;
             }
@@ -367,7 +416,8 @@ function ll_tools_public_static_cache_gc_run(): array {
             try {
                 $key_owned = ll_tools_public_static_cache_gc_acquire_key($key);
                 if (!$key_owned) {
-                    $result['protected']++; $result['deferred']++;
+                    $result['protected']++;
+                    ll_tools_public_static_cache_gc_note_deferred($state, $result);
                     $busy_stat = @lstat($file);
                     $state['bytes'] = (int) ($state['bytes'] ?? 0) + (is_array($busy_stat)
                         ? ($temporary === '' ? ll_tools_public_static_cache_gc_pair_bytes($file, (int) $busy_stat['size']) : (int) $busy_stat['size']) : 0);
@@ -385,8 +435,11 @@ function ll_tools_public_static_cache_gc_run(): array {
                         if (!ll_tools_public_static_cache_gc_record($final_file, $key, $entry['identity'] ?? null, (string) ($entry['plugin_version'] ?? ''))) { $result['retry'] = true; break; }
                     }
                     $orphan_meta = $temporary === '' ? ll_tools_public_static_cache_meta_file_path($file) : '';
-                    if ($orphan_meta !== '' && is_file($orphan_meta) && !is_link($orphan_meta) && !@unlink($orphan_meta)) { $result['retry'] = true; break; }
-                    if (!delete_option($row['option_name'])) { $result['retry'] = true; break; }
+                    if (($orphan_meta !== '' && is_file($orphan_meta) && !is_link($orphan_meta) && !@unlink($orphan_meta))
+                        || !delete_option($row['option_name'])) {
+                        if (!ll_tools_public_static_cache_gc_defer_row($row, $entry, $file, $lease, $state, $result)) { break; }
+                        continue;
+                    }
                 } elseif (($stat['mode'] & 0170000) !== 0100000 || is_link($file)) {
                     $result['protected']++;
                 } elseif ($temporary !== '' && (int) $stat['mtime'] > time() - $limits['temporary_age']) {
@@ -404,10 +457,16 @@ function ll_tools_public_static_cache_gc_run(): array {
                     // Discovery, final generation/lease check and unlink share
                     // the publication stripe; no retained file signature is reused.
                     $removed_bytes = $temporary === '' ? ll_tools_public_static_cache_gc_pair_bytes($file, (int) $stat['size']) : (int) $stat['size'];
-                    if (!@unlink($file)) { $result['retry'] = true; break; }
+                    if (!@unlink($file)) {
+                        if (!ll_tools_public_static_cache_gc_defer_row($row, $entry, $file, $lease, $state, $result)) { break; }
+                        continue;
+                    }
                     $meta_file = $temporary === '' ? ll_tools_public_static_cache_meta_file_path($file) : '';
-                    if ($meta_file !== '' && is_file($meta_file) && !is_link($meta_file) && !@unlink($meta_file)) { $result['retry'] = true; break; }
-                    if (!delete_option($row['option_name'])) { $result['retry'] = true; break; }
+                    if (($meta_file !== '' && is_file($meta_file) && !is_link($meta_file) && !@unlink($meta_file))
+                        || !delete_option($row['option_name'])) {
+                        if (!ll_tools_public_static_cache_gc_defer_row($row, $entry, $file, $lease, $state, $result)) { break; }
+                        continue;
+                    }
                     $result['deleted']++;
                     $result['bytes_deleted'] += $removed_bytes;
                 } else {
@@ -427,7 +486,9 @@ function ll_tools_public_static_cache_gc_run(): array {
             $state['last_entries'] = (int) ($state['entries'] ?? 0);
             $state['over_budget'] = $state['last_bytes'] > $limits['bytes'] || $state['last_entries'] > $limits['entries'];
             $state['completed_at'] = time();
-            $state['deferred'] = $result['deferred'];
+            $state['deferred'] = (int) ($state['scan_deferred'] ?? 0);
+            $state['retry_at'] = (int) ($state['scan_retry_at'] ?? 0);
+            $state['scan_deferred'] = 0; $state['scan_retry_at'] = 0;
             $state['cursor'] = ''; $state['bytes'] = 0; $state['entries'] = 0;
         }
         $saved = ll_tools_mutation_job_write_option(LL_TOOLS_PUBLIC_STATIC_CACHE_GC_STATE, $state, $lease);
@@ -436,8 +497,12 @@ function ll_tools_public_static_cache_gc_run(): array {
         return $result;
     } finally {
         ll_tools_mutation_job_release($lease);
-        ll_tools_public_static_cache_gc_schedule(!empty($result['complete']) && empty($result['deferred'])
-            && !empty($adoption['complete']) ? HOUR_IN_SECONDS : 30);
+        $delay = 30;
+        if (!empty($result['complete']) && !empty($adoption['complete'])) {
+            $delay = empty($state['deferred']) ? HOUR_IN_SECONDS
+                : min(HOUR_IN_SECONDS, max(1, (int) ($state['retry_at'] ?? (time() + 30)) - time()));
+        }
+        ll_tools_public_static_cache_gc_schedule($delay);
     }
 }
 add_action(LL_TOOLS_PUBLIC_STATIC_CACHE_GC_HOOK, 'll_tools_public_static_cache_gc_run');

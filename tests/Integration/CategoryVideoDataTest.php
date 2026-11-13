@@ -184,4 +184,134 @@ final class CategoryVideoDataTest extends LL_Tools_TestCase
         $this->assertSame($image, (int) get_post_meta($word, '_ll_autopicked_image_id', true));
         $this->assertSame($before, wp_count_posts('word_images')->publish);
     }
+
+    public function test_nested_image_metadata_failure_returns_retryable_error_and_retry_uses_the_same_cursor(): void
+    {
+        global $wpdb;
+        $word = $this->word();
+        $this->audio($word);
+        $image = self::factory()->post->create(['post_type' => 'word_images', 'post_status' => 'publish']);
+        update_post_meta($image, '_thumbnail_id', $this->attachment);
+        ll_tools_set_word_image_wordset_owner($image, $this->wordset);
+        update_post_meta($word, '_ll_autopicked_image_id', $image);
+        wp_cache_delete($image, 'post_meta');
+        $faults = 0;
+        $fault = static function (string $sql) use ($wpdb, $image, &$faults): string {
+            if (str_contains($sql, "FROM {$wpdb->postmeta}")
+                && preg_match('/post_id IN\s*\(\s*' . $image . '\s*\)/', $sql)) {
+                $faults++;
+                return 'SELECT ll_video_missing_nested_image_column';
+            }
+            return $sql;
+        };
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $fault);
+        try {
+            $failed = ll_tools_category_video_get_items($this->wordset, $this->category, 0, 0);
+        } finally {
+            remove_filter('query', $fault);
+            $wpdb->suppress_errors($previous);
+            $wpdb->last_error = '';
+        }
+        $this->assertGreaterThan(0, $faults);
+        $this->assertWPError($failed);
+        $this->assertSame(503, $failed->get_error_data()['status']);
+        // No global cache flush: the failed read must evict its poisoned metadata.
+        $retry = ll_tools_category_video_get_items($this->wordset, $this->category, 0, 0);
+        $this->assertNotWPError($retry);
+        $this->assertSame([$word], array_column($retry['items'], 'id'));
+        $this->assertSame([], $retry['skipped']);
+        $this->assertSame($word, $retry['next_cursor']);
+    }
+
+    public function test_duplicate_speaker_metadata_uses_the_same_first_positive_rule_everywhere(): void
+    {
+        $word = $this->word();
+        $audio = $this->audio($word);
+        $other = self::factory()->user->create(['role' => 'subscriber']);
+        delete_post_meta($audio, 'speaker_user_id');
+        add_post_meta($audio, 'speaker_user_id', 0);
+        add_post_meta($audio, 'speaker_user_id', $this->speaker);
+        add_post_meta($audio, 'speaker_user_id', $other);
+        $sources = ll_tools_category_video_get_sources($this->wordset, $this->category);
+        $this->assertSame([$this->speaker], array_column($sources['speakers'], 'id'));
+        foreach ([0, $this->speaker] as $filter) {
+            $page = ll_tools_category_video_get_items($this->wordset, $this->category, $filter);
+            $this->assertSame($audio, $page['items'][0]['recording_id']);
+            $this->assertSame($this->speaker, $page['items'][0]['speaker_id']);
+        }
+        $this->assertSame([], ll_tools_category_video_get_items($this->wordset, $this->category, $other)['items']);
+    }
+
+    public function test_absent_or_zero_speaker_metadata_falls_back_to_the_recording_author(): void
+    {
+        $word = $this->word();
+        $audio = $this->audio($word);
+        delete_post_meta($audio, 'speaker_user_id');
+        $author = (int) get_post_field('post_author', $audio);
+        foreach ([false, true] as $zero_metadata) {
+            if ($zero_metadata) { add_post_meta($audio, 'speaker_user_id', 0); }
+            $sources = ll_tools_category_video_get_sources($this->wordset, $this->category);
+            $this->assertSame([$author], array_column($sources['speakers'], 'id'));
+            $page = ll_tools_category_video_get_items($this->wordset, $this->category, $author);
+            $this->assertSame($audio, $page['items'][0]['recording_id']);
+            $this->assertSame($author, $page['items'][0]['speaker_id']);
+        }
+    }
+
+    public function test_real_ajax_validates_nonce_capabilities_and_foreign_category_scope(): void
+    {
+        $word = $this->word();
+        $audio = $this->audio($word);
+        $request = ['nonce' => wp_create_nonce('ll_tools_category_video'), 'wordset_id' => $this->wordset,
+            'category_id' => $this->category, 'speaker_id' => $this->speaker, 'cursor' => 0];
+        $valid = $this->ajax($request);
+        $this->assertTrue($valid['json']['success']);
+        $this->assertSame($audio, $valid['json']['data']['items'][0]['recording_id']);
+        $invalid = $this->ajax(array_merge($request, ['nonce' => 'invalid']));
+        $this->assertSame('-1', (string) $invalid['die_message']);
+        $this->assertSame(403, $invalid['die_response']);
+        $foreign = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Foreign source']);
+        $denied_scope = $this->ajax(array_merge($request, ['wordset_id' => $foreign]));
+        $this->assertFalse($denied_scope['json']['success']);
+        wp_set_current_user($this->speaker);
+        get_userdata($this->speaker)->add_cap('view_ll_tools');
+        $denied_user = $this->ajax($request);
+        $this->assertFalse($denied_user['json']['success']);
+    }
+
+    private function ajax(array $request): array
+    {
+        $original_post = $_POST;
+        $original_request = $_REQUEST;
+        $die_message = null;
+        $die_response = null;
+        $die = static function ($message = '', $title = '', $args = []) use (&$die_message, &$die_response): void {
+            $die_message = $message;
+            $die_response = is_array($args) ? ($args['response'] ?? null) : null;
+            throw new RuntimeException('video_ajax_complete');
+        };
+        $die_filter = static fn() => $die;
+        $ajax_filter = static fn(): bool => true;
+        add_filter('wp_die_ajax_handler', $die_filter);
+        add_filter('wp_die_handler', $die_filter);
+        add_filter('wp_doing_ajax', $ajax_filter);
+        $_POST = $_REQUEST = $request;
+        ob_start();
+        try {
+            do_action('wp_ajax_ll_tools_category_video_items');
+            $this->fail('Expected the AJAX handler to finish its response.');
+        } catch (RuntimeException $error) {
+            $this->assertSame('video_ajax_complete', $error->getMessage());
+        } finally {
+            $output = (string) ob_get_clean();
+            $_POST = $original_post;
+            $_REQUEST = $original_request;
+            remove_filter('wp_die_ajax_handler', $die_filter);
+            remove_filter('wp_die_handler', $die_filter);
+            remove_filter('wp_doing_ajax', $ajax_filter);
+        }
+        return ['json' => json_decode($output, true), 'die_message' => $die_message, 'die_response' => $die_response];
+    }
+
 }

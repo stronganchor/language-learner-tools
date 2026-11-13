@@ -50,12 +50,10 @@ function ll_tools_enqueue_category_video_assets(string $hook): void {
             'sourceLimit' => __('This source list is too large to load at once.', 'll-tools-text-domain'),
             'moveUp' => __('Move up', 'll-tools-text-domain'),
             'moveDown' => __('Move down', 'll-tools-text-domain'),
-            'previewWord' => __('Preview this word', 'll-tools-text-domain'),
             'skipped' => __('Skipped words (%d)', 'll-tools-text-domain'),
             'skipReasons' => [
                 'missing_image' => __('No usable image', 'll-tools-text-domain'),
                 'missing_audio' => __('No published isolation recording for this speaker', 'll-tools-text-domain'),
-                'review_required' => __('Recording text needs review', 'll-tools-text-domain'),
                 'text_needs_review' => __('Recording text needs review', 'll-tools-text-domain'),
                 'recording_limit' => __('Too many recordings to choose safely; narrow the speaker selection', 'll-tools-text-domain'),
                 'missing_text' => __('No target-language label', 'll-tools-text-domain'),
@@ -145,7 +143,11 @@ function ll_tools_render_category_video_page(): void {
                 <p id="ll-video-status" role="status" aria-live="polite"></p>
                 <p class="description"><?php esc_html_e('Keep this tab visible during video creation. It takes about as long as the video. The file stays on your device; nothing is published.', 'll-tools-text-domain'); ?></p>
                 <p class="description"><?php esc_html_e('MP4 is used when your browser supports it; otherwise the download is WebM.', 'll-tools-text-domain'); ?></p>
-                <div id="ll-video-result" hidden><video controls playsinline preload="metadata"></video><a class="button button-primary" id="ll-video-download"></a></div>
+                <div id="ll-video-result" hidden>
+                    <p id="ll-video-result-note" class="description" hidden><?php esc_html_e('This completed video uses the earlier selection and settings. Create a new video to replace it.', 'll-tools-text-domain'); ?></p>
+                    <video controls playsinline preload="metadata"></video><a class="button button-primary" id="ll-video-download"></a>
+                    <details><summary><?php esc_html_e('Selection and settings for this video', 'll-tools-text-domain'); ?></summary><div id="ll-video-result-settings"></div></details>
+                </div>
             </section>
         </div>
         <noscript><p><?php esc_html_e('Enable JavaScript to create category videos.', 'll-tools-text-domain'); ?></p></noscript>

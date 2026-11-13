@@ -275,6 +275,7 @@ async function mountOfflineLauncher(page, options = {}) {
 
     window.llToolsOfflineData = {
       messages: {
+        somethingWentWrong: 'Localized request failure',
         offlineSelectionWords: '%d words',
         offlineModePractice: 'Practice',
         offlineModeLearning: 'Learn',
@@ -289,6 +290,7 @@ async function mountOfflineLauncher(page, options = {}) {
               ajaxUrl: '/wp-admin/admin-ajax.php',
               loginAction: 'fixture_login',
               logoutAction: 'fixture_logout',
+              requestTimeoutMs: mountOptions.requestTimeoutMs || 30000,
               messages: {
                 connectedAsLabel: 'Connected as %s',
                 syncIdleLabel: 'All caught up',
@@ -573,6 +575,110 @@ test('offline app sync panel signs in, syncs, and disconnects through the real s
 
   const actions = await page.evaluate(() => window.__offlineSyncRequests.map((request) => request.action));
   expect(actions).toContain('fixture_logout');
+});
+
+async function stallOfflineAction(page, action, phase, withoutAbort = false) {
+  await page.evaluate(({ action, phase, withoutAbort }) => {
+    if (withoutAbort) window.AbortController = undefined;
+    const originalFetch = window.fetch;
+    let stalled = false;
+    window.__offlineStall = { hadSignal: false, aborted: false };
+    window.fetch = (url, options = {}) => {
+      if (stalled || options.body?.get('action') !== action) return originalFetch(url, options);
+      stalled = true;
+      const state = window.__offlineStall;
+      state.hadSignal = !!options.signal;
+      options.signal?.addEventListener('abort', () => { state.aborted = true; }, { once: true });
+      const response = originalFetch(url, options);
+      if (phase === 'headers') {
+        return new Promise(resolve => { state.release = () => resolve(response); });
+      }
+      return response.then(value => ({
+        ...value,
+        text: () => new Promise(resolve => { state.release = () => value.text().then(resolve); })
+      }));
+    };
+  }, { action, phase, withoutAbort });
+}
+
+async function submitOfflineLogin(page) {
+  await page.locator('#ll-offline-sync-connect').click();
+  await page.locator('#ll-offline-sync-identifier').fill('learner@example.com');
+  await page.locator('#ll-offline-sync-password').fill('secret-password');
+  await page.locator('#ll-offline-sync-submit').click();
+}
+
+for (const phase of ['headers', 'body']) {
+  test(`offline sign-in recovers from stalled ${phase} and ignores its late success`, async ({ page }) => {
+    await mountOfflineLauncher(page, { enableSync: true, requestTimeoutMs: 250 });
+    await stallOfflineAction(page, 'fixture_login', phase, phase === 'body');
+    await submitOfflineLogin(page);
+    await expect.poll(() => page.evaluate(() => typeof window.__offlineStall.release)).toBe('function');
+    await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
+    await expect(page.locator('#ll-offline-sync-sheet-feedback')).toHaveText('Localized request failure');
+    expect(await page.evaluate(() => window.LLFlashcards.ProgressTracker.getSyncState().connected)).toBe(false);
+    expect(await page.evaluate(() => window.__offlineSyncRequests.length)).toBe(1);
+    if (phase === 'headers') expect(await page.evaluate(() => window.__offlineStall.aborted)).toBe(true);
+
+    // Retry is an explicit action; no failed login is automatically replayed.
+    await page.locator('#ll-offline-sync-submit').click();
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+    await page.locator('#ll-offline-sync-disconnect').click();
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+    await page.evaluate(async () => {
+      window.__offlineStall.release();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+    expect(await page.evaluate(() => window.__offlineSyncRequests.filter(x => x.action === 'fixture_login').length)).toBe(2);
+  });
+}
+
+test('closing offline sign-in cancels its request without affecting a reopened sheet', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableSync: true });
+  await stallOfflineAction(page, 'fixture_login', 'headers');
+  await submitOfflineLogin(page);
+  await expect.poll(() => page.evaluate(() => typeof window.__offlineStall.release)).toBe('function');
+  await page.locator('#ll-offline-sync-cancel').click();
+  expect(await page.evaluate(() => window.__offlineStall.aborted)).toBe(true);
+  await page.locator('#ll-offline-sync-connect').click();
+  await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
+  await page.evaluate(() => {
+    const originalFetch = window.fetch;
+    window.fetch = (url, options) => new Promise(resolve => {
+      window.__releaseReopenedLogin = () => resolve(originalFetch(url, options));
+    });
+  });
+  await page.locator('#ll-offline-sync-submit').click();
+  await expect(page.locator('#ll-offline-sync-submit')).toBeDisabled();
+  await page.evaluate(async () => {
+    window.__offlineStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
+  await expect(page.locator('#ll-offline-sync-sheet-feedback')).toBeHidden();
+  await expect(page.locator('#ll-offline-sync-submit')).toBeDisabled();
+  expect(await page.evaluate(() => window.LLFlashcards.ProgressTracker.getSyncState().connected)).toBe(false);
+  await page.evaluate(() => { window.__releaseReopenedLogin(); });
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+});
+
+test('offline disconnect clears locally while stalled logout cannot clear a new session', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableSync: true, requestTimeoutMs: 250 });
+  await submitOfflineLogin(page);
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+  await stallOfflineAction(page, 'fixture_logout', 'body');
+  await page.locator('#ll-offline-sync-disconnect').click();
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+  await expect.poll(() => page.evaluate(() => typeof window.__offlineStall.release)).toBe('function');
+  await submitOfflineLogin(page);
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+  await expect.poll(() => page.evaluate(() => window.__offlineStall.aborted)).toBe(true);
+  await page.evaluate(async () => {
+    window.__offlineStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
 });
 
 test('offline app sync panel keeps login failures recoverable', async ({ page }) => {

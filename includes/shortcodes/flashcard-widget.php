@@ -6,6 +6,7 @@
  */
 
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/../lib/complete-source-reads.php';
 
 /** ---------------------------
  *  Helpers (small + focused)
@@ -1503,18 +1504,25 @@ function ll_tools_get_flashcard_category_catalog_ajax(): void {
 
     $wordset_resolution_complete = true;
     $requested_wordset_ids = [];
-    $wordset_ids = ll_flashcards_resolve_wordset_ids(
-        $wordset_spec,
-        $wordset_fallback,
-        $wordset_resolution_complete,
-        $requested_wordset_ids
+    $wordset_ids = ll_tools_with_complete_source_reads(
+        static function () use ($wordset_spec, $wordset_fallback, &$wordset_resolution_complete, &$requested_wordset_ids) {
+            $ids = ll_flashcards_resolve_wordset_ids(
+                $wordset_spec, $wordset_fallback, $wordset_resolution_complete, $requested_wordset_ids
+            );
+            return $wordset_resolution_complete ? $ids : new WP_Error('source_incomplete');
+        },
+        static fn() => new WP_Error('source_incomplete')
     );
+    if (is_wp_error($wordset_ids)) {
+        ll_tools_flashcards_send_source_incomplete_error(
+            __('The category catalog is temporarily unavailable. Please try again.', 'll-tools-text-domain')
+        );
+    }
     $wordset_ids = array_values(array_unique(array_filter(array_map('intval', (array) $wordset_ids), static function (int $id): bool {
         return $id > 0;
     })));
     if (
-        !$wordset_resolution_complete
-        || (!empty($requested_wordset_ids) && empty($wordset_ids))
+        (!empty($requested_wordset_ids) && empty($wordset_ids))
         || ($wordset_spec !== '' && empty($wordset_ids))
     ) {
         wp_send_json_success([

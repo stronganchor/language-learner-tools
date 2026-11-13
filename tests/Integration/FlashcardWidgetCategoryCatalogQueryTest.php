@@ -196,6 +196,63 @@ final class FlashcardWidgetCategoryCatalogQueryTest extends LL_Tools_TestCase
         }
     }
 
+
+    public function test_catalog_visibility_read_failure_preserves_retry_and_evicts_failed_metadata(): void
+    {
+        global $wpdb;
+        $wordset_id = $this->create_term('Retry Catalog', 'wordset');
+        $minimum = static fn(): int => 1;
+        $page_size = static fn(): int => 6;
+        add_filter('ll_tools_quiz_min_words', $minimum);
+        add_filter('ll_tools_flashcard_catalog_page_size', $page_size);
+        $original = $_POST;
+        wp_set_current_user(0);
+        try {
+            for ($i = 0; $i < 8; $i++) {
+                $category = $this->create_quizzable_category('Retry Catalog ' . $i);
+                $this->create_word($wordset_id, $category, 'Retry Word ' . $i);
+            }
+            $_POST = ['offset' => 6, 'wordset' => (string) $wordset_id, 'wordset_fallback' => '0'];
+            $baseline = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
+            $this->assertNotEmpty($baseline['data']['categories']);
+            wp_cache_delete($wordset_id, 'term_meta');
+            $faults = 0;
+            $fault = static function (string $sql) use ($wpdb, $wordset_id, &$faults): string {
+                if (str_contains($sql, "FROM {$wpdb->termmeta}")
+                    && preg_match('/term_id IN\s*\(\s*' . $wordset_id . '\s*\)/', $sql)) {
+                    $faults++;
+                    return 'SELECT ll_catalog_missing_visibility_column';
+                }
+                return $sql;
+            };
+            $previous = $wpdb->suppress_errors(true);
+            add_filter('query', $fault);
+            try {
+                $failed = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
+            } finally {
+                remove_filter('query', $fault);
+                $wpdb->suppress_errors($previous);
+                $wpdb->last_error = '';
+            }
+            $this->assertGreaterThan(0, $faults);
+            $this->assertFalse($failed['success']);
+            $this->assertSame('source_incomplete', $failed['data']['code']);
+            $this->assertSame(2, $failed['data']['retry_after']);
+            $retry = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
+            $this->assertTrue($retry['success']);
+            $this->assertSame($baseline['data'], $retry['data']);
+            update_term_meta($wordset_id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+            $denied = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
+            $this->assertTrue($denied['success']);
+            $this->assertSame([], $denied['data']['categories']);
+            $this->assertFalse($denied['data']['catalog']['hasMore']);
+        } finally {
+            $_POST = $original;
+            remove_filter('ll_tools_quiz_min_words', $minimum);
+            remove_filter('ll_tools_flashcard_catalog_page_size', $page_size);
+        }
+    }
+
     private function create_quizzable_category(string $name): int
     {
         $term_id = $this->create_term($name, 'word-category');

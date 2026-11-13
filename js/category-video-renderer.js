@@ -11,6 +11,10 @@
     const FETCH_TIMEOUT = 30000;
     const DECODE_TIMEOUT = 20000;
     const SIZES = { portrait: [1080, 1920], landscape: [1920, 1080], square: [1080, 1080] };
+    // A timed-out/canceled native decoder may keep running. Its raw promise
+    // retains this slot across renderer replacement; UI deadlines must not
+    // accidentally admit overlapping native allocations on Retry.
+    let nativeAudioDecodePending = null;
 
     function fail(code, item) {
         const error = new Error(code);
@@ -30,6 +34,101 @@
         if (signal && signal.aborted) {
             throw abortError(signal);
         }
+    }
+
+    function pcmWaveInfo(buffer, sampleRate) {
+        const view = new DataView(buffer);
+        const tag = function (offset) {
+            return String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
+        };
+        if (view.byteLength < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') { return null; }
+        const end = view.getUint32(4, true) + 8;
+        if (end < 12 || end > view.byteLength) { return null; }
+        let format = null;
+        let dataBytes = 0;
+        for (let offset = 12; offset + 8 <= end;) {
+            const size = view.getUint32(offset + 4, true);
+            const start = offset + 8;
+            if (size > end - start) { return null; }
+            const type = tag(offset);
+            if (type === 'fmt ' && size >= 16) {
+                if (format) { return null; }
+                format = {
+                    codec: view.getUint16(start, true), channels: view.getUint16(start + 2, true),
+                    rate: view.getUint32(start + 4, true), align: view.getUint16(start + 12, true),
+                    bits: view.getUint16(start + 14, true)
+                };
+            } else if (type === 'data') {
+                if (dataBytes) { return null; }
+                dataBytes = size;
+            }
+            offset = start + size + size % 2;
+        }
+        // Compressed/extensible WAV and other browser-supported codecs retain
+        // their native path. Do not guess their frame count from a PCM formula.
+        if (!format || ![1, 3].includes(format.codec) || !format.rate || !format.channels || !format.bits
+            || format.align !== format.channels * Math.ceil(format.bits / 8) || !dataBytes) { return null; }
+        const duration = Math.floor(dataBytes / format.align) / format.rate;
+        return { duration: duration, decodedBytes: Math.ceil(duration * sampleRate) * format.channels * 4 };
+    }
+
+    async function audioDuration(blob, signal, item) {
+        if (typeof global.Audio !== 'function') { return null; }
+        const audio = new global.Audio();
+        const url = URL.createObjectURL(blob);
+        try {
+            const metadata = new Promise(function (resolve) {
+                audio.onloadedmetadata = function () { resolve(audio.duration); };
+                audio.onerror = function () { resolve(null); };
+                audio.preload = 'metadata';
+                audio.src = url;
+            });
+            const duration = await bounded(metadata, signal, 5000, 'audio_decode', item);
+            return Number.isFinite(duration) && duration > 0 ? duration : null;
+        } catch (error) {
+            checkAbort(signal);
+            // Metadata support can differ from decodeAudioData. Preserve that
+            // codec compatibility and retain the post-decode validation.
+            return null;
+        } finally {
+            audio.onloadedmetadata = null;
+            audio.onerror = null;
+            audio.removeAttribute('src');
+            audio.load();
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    async function decodeAudio(context, blob, signal, item, budgets) {
+        const buffer = await blob.arrayBuffer();
+        checkAbort(signal);
+        const pcm = pcmWaveInfo(buffer, context.sampleRate);
+        const duration = pcm ? pcm.duration : await audioDuration(blob, signal, item);
+        if (duration !== null && duration > 30) { throw fail('audio_too_long', item); }
+        const waitDeadline = Date.now() + DECODE_TIMEOUT;
+        while (nativeAudioDecodePending) {
+            // Wait without attaching this buffer to a global promise chain.
+            // Canceled waiters then release their input even if the native
+            // decoder itself never settles.
+            await bounded(nativeAudioDecodePending.catch(function () {}), signal,
+                Math.max(1, waitDeadline - Date.now()), 'audio_decode', item);
+        }
+        checkAbort(signal);
+        if (pcm && pcm.decodedBytes + budgets.audio > MAX_AUDIO_BYTES) { throw fail('memory_limit', item); }
+        const pending = context.decodeAudioData(buffer).then(function (audio) {
+            checkAbort(signal);
+            if (!Number.isFinite(audio.duration) || audio.duration <= 0 || audio.duration > 30) { throw fail('audio_too_long', item); }
+            const audioBytes = audio.length * audio.numberOfChannels * 4;
+            if (budgets.audio + audioBytes > MAX_AUDIO_BYTES) { throw fail('memory_limit', item); }
+            if (budgets.seconds + audio.duration > MAX_SECONDS) { throw fail('project_too_long', item); }
+            budgets.audio += audioBytes;
+            budgets.seconds += audio.duration;
+            return audio;
+        });
+        nativeAudioDecodePending = pending;
+        const release = function () { if (nativeAudioDecodePending === pending) nativeAudioDecodePending = null; };
+        pending.then(release, release);
+        return bounded(pending, signal, DECODE_TIMEOUT, 'audio_decode', item);
     }
 
     function bounded(promise, signal, milliseconds, code, item) {
@@ -287,17 +386,12 @@
                     const audioBlob = await download(item.audio_url, signal, item, budgets);
                     let audio;
                     try {
-                        audio = await bounded(audioContext.decodeAudioData(await audioBlob.arrayBuffer()), signal, DECODE_TIMEOUT, 'audio_decode', item);
+                        audio = await decodeAudio(audioContext, audioBlob, signal, item, budgets);
                     } catch (error) {
                         if (signal.aborted) { throw abortError(signal); }
-                        throw fail('audio_decode', item);
+                        throw error && error.code ? error : fail('audio_decode', item);
                     }
                     checkAbort(signal);
-                    if (!Number.isFinite(audio.duration) || audio.duration <= 0 || audio.duration > 30) { throw fail('audio_too_long', item); }
-                    budgets.audio += audio.length * audio.numberOfChannels * 4;
-                    budgets.seconds += audio.duration;
-                    if (budgets.audio > MAX_AUDIO_BYTES) { throw fail('memory_limit', item); }
-                    if (budgets.seconds > MAX_SECONDS) { throw fail('project_too_long', item); }
                     entry.audio = audio;
                     completed++;
                     progress({ phase: 'loading', completed: completed, total: items.length, progress: completed / items.length });

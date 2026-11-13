@@ -68,7 +68,7 @@ msgstr[1] "Zaten mevcut oldukları için %1$d kelime atlandı: %2$s"
 msgid "%1$s (%2$d errors)"
 msgstr "%1$s (%2$d hata)"
 
-#: includes/shortcodes/audio-recording-shortcode.php:2286
+#: includes/shortcodes/audio-recording-shortcode.php:2287
 #, php-format
 msgid "%1$s (%2$d)"
 msgstr "%1$s (%2$d)"
@@ -77,7 +77,7 @@ msgstr "%1$s (%2$d)"
 #: includes/admin/uploads/audio-upload-form.php:696
 #: includes/pages/wordset-pages.php:23850
 #: includes/post-types/content-lesson-post-type.php:949
-#: includes/shortcodes/audio-recording-shortcode.php:1707
+#: includes/shortcodes/audio-recording-shortcode.php:1708
 #, php-format
 msgid "%1$s (%2$s)"
 msgstr "%1$s (%2$s)"
@@ -154,7 +154,7 @@ msgstr[1] "%1$s: %2$d dosya başarıyla işlendi."
 
 #: includes/pages/wordset-pages.php:7448
 #: includes/pages/wordset-pages.php:27153
-#: includes/shortcodes/flashcard-widget.php:747
+#: includes/shortcodes/flashcard-widget.php:748
 #, php-format
 msgid "%1$s: %2$s"
 msgstr "%1$s: %2$s"
@@ -271,7 +271,7 @@ msgstr[0] "%d satır, soru ve cevap çifti içermediği için atlandı."
 msgstr[1] "%d satır, soru ve cevap çifti içermediği için atlandı."
 
 #. translators: %d: number of new recordings
-#: includes/shortcodes/audio-recording-shortcode.php:9667
+#: includes/shortcodes/audio-recording-shortcode.php:9670
 #, php-format
 msgid "%d new audio recording was uploaded through the recording interface."
 msgid_plural "%d new audio recordings were uploaded through the recording interface."
@@ -367,9 +367,9 @@ msgstr[1] "%d kelime içe aktarıldı."
 
 #: includes/pages/wordset-pages.php:27140
 #: includes/pages/wordset-pages.php:27177
-#: includes/shortcodes/flashcard-widget.php:686
-#: includes/shortcodes/flashcard-widget.php:729
-#: includes/shortcodes/flashcard-widget.php:743
+#: includes/shortcodes/flashcard-widget.php:687
+#: includes/shortcodes/flashcard-widget.php:730
+#: includes/shortcodes/flashcard-widget.php:744
 #, php-format
 msgid "%d words"
 msgstr "%d kelime"
@@ -431,7 +431,7 @@ msgid "(no title)"
 msgstr "(başlık yok)"
 
 #. translators: 1: display name, 2: recording count
-#: includes/shortcodes/audio-recording-shortcode.php:9684
+#: includes/shortcodes/audio-recording-shortcode.php:9687
 #, php-format
 msgid "- %1$s (%2$d recording)"
 msgid_plural "- %1$s (%2$d recordings)"
@@ -456,16 +456,16 @@ msgstr "-- Bir Yazı Tipi Seç --"
 msgid "-- Select word set --"
 msgstr "-- Kelime setini seç --"
 
-#: includes/shortcodes/audio-recording-shortcode.php:4642
+#: includes/shortcodes/audio-recording-shortcode.php:4643
 msgid "<strong>To fix this:</strong> Edit each word image and assign it to at least one word category."
 msgstr "<strong>Bunu düzeltmek için:</strong> Her kelime görselini düzenle ve en az bir kelime kategorisine ata."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4612
+#: includes/shortcodes/audio-recording-shortcode.php:4613
 msgid "<strong>To fix this:</strong> Edit each word image and set a featured image using the \"Featured Image\" panel on the right side of the editor."
 msgstr "<strong>Bunu düzeltmek için:</strong> Her bir kelime görselini düzenle ve editörün sağ tarafındaki \"Öne Çıkan Görsel\" panelini kullanarak öne çıkan bir görsel ayarla."
 
 #. translators: 1: site name, 2: number of recordings
-#: includes/shortcodes/audio-recording-shortcode.php:9649
+#: includes/shortcodes/audio-recording-shortcode.php:9652
 #, php-format
 msgid "[%1$s] %2$d new recording is ready for processing"
 msgid_plural "[%1$s] %2$d new recordings are ready for processing"
@@ -503,7 +503,7 @@ msgstr "Bu kelime setinde bir önkoşul döngüsü var. Önkoşul sıralamasın�
 msgid "A prerequisite loop is currently stored. Ordering falls back to alphabetical until the loop is removed."
 msgstr "Şu anda bir önkoşul döngüsü saklanmaktadır. Döngü kaldırılana kadar sıralama alfabetik sıraya geri döner."
 
-#: includes/shortcodes/flashcard-widget.php:704
+#: includes/shortcodes/flashcard-widget.php:705
 msgid "A quick review cycle in Level 1 should help."
 msgstr "Seviye 1'de hızlı bir gözden geçirme döngüsü yardımcı olacaktır."
 
@@ -609,7 +609,7 @@ msgstr "Ek cinsiyet rengi"
 msgid "Administration"
 msgstr "Yönetim"
 
-#: includes/shortcodes/flashcard-widget.php:696
+#: includes/shortcodes/flashcard-widget.php:697
 msgid "Advance to the next gender level with the same words."
 msgstr "Aynı kelimelerle bir sonraki cinsiyet seviyesine geç."
 
@@ -618,7 +618,7 @@ msgstr "Aynı kelimelerle bir sonraki cinsiyet seviyesine geç."
 msgid "Advanced"
 msgstr "Gelişmiş"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9381
+#: includes/shortcodes/audio-recording-shortcode.php:9384
 msgid "After the first email is sent that day, follow-up summaries wait about 2 hours after recording activity stops."
 msgstr "O gün ilk e-posta gönderildikten sonra, takip özetleri kayıt faaliyeti durduktan sonra yaklaşık 2 saat bekler."
 
@@ -866,14 +866,14 @@ msgstr "AssemblyAI API Anahtarı"
 msgid "AssemblyAI integration not available"
 msgstr "AssemblyAI entegrasyonu mevcut değil"
 
-#: includes/shortcodes/audio-recording-shortcode.php:5945
-#: includes/shortcodes/audio-recording-shortcode.php:6007
+#: includes/shortcodes/audio-recording-shortcode.php:5948
+#: includes/shortcodes/audio-recording-shortcode.php:6010
 msgid "AssemblyAI integration not available."
 msgstr "AssemblyAI entegrasyonu mevcut değil."
 
 #: includes/admin/api/assemblyai-api.php:296
-#: includes/shortcodes/audio-recording-shortcode.php:5972
-#: includes/shortcodes/audio-recording-shortcode.php:6031
+#: includes/shortcodes/audio-recording-shortcode.php:5975
+#: includes/shortcodes/audio-recording-shortcode.php:6034
 #: includes/shortcodes/word-grid-shortcode.php:11236
 msgid "AssemblyAI transcription failed."
 msgstr "AssemblyAI transkripsiyonu başarısız oldu."
@@ -949,7 +949,7 @@ msgstr "Ses"
 msgid "Audio Assignment"
 msgstr "Ses Görevi"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1686
+#: includes/shortcodes/audio-recording-shortcode.php:1687
 msgid "Audio capture aborted unexpectedly. Try again."
 msgstr "Ses yakalama beklenmedik şekilde iptal edildi. Tekrar dene."
 
@@ -1085,7 +1085,7 @@ msgstr "Otomatik eşle"
 msgid "Auto-process Recordings"
 msgstr "Kayıtları Otomatik İşleme"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1706
+#: includes/shortcodes/audio-recording-shortcode.php:1707
 msgid "Available"
 msgstr "Mevcut"
 
@@ -1118,7 +1118,7 @@ msgid "Batch optimization finished."
 msgstr "Toplu optimizasyon tamamlandı."
 
 #. translators: %s: date/time
-#: includes/shortcodes/audio-recording-shortcode.php:9708
+#: includes/shortcodes/audio-recording-shortcode.php:9711
 #, php-format
 msgid "Batch started: %s"
 msgstr "Toplu iş başlatıldı: %s"
@@ -1147,11 +1147,11 @@ msgstr "Engellenen çiftler birbirleri için hiçbir zaman yanlış cevap olarak
 msgid "Bold (700)"
 msgstr "Kalın (700)"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1685
+#: includes/shortcodes/audio-recording-shortcode.php:1686
 msgid "Browser blocked access due to security policy. Ensure you are on HTTPS and try again."
 msgstr "Tarayıcı, güvenlik politikası nedeniyle erişimi engelledi. HTTPS'de olduğundan emin ol ve tekrar dene."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1689
+#: includes/shortcodes/audio-recording-shortcode.php:1690
 msgid "Browser does not support required audio formats for recording"
 msgstr "Tarayıcı kayıt için gerekli ses formatlarını desteklemiyor"
 
@@ -1250,7 +1250,7 @@ msgstr "İptal"
 msgid "Cancel & Return to Audio Processor"
 msgstr "İptal Et ve Ses İşlemcisine Dön"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1918
+#: includes/shortcodes/audio-recording-shortcode.php:1919
 msgid "Cancel automatic transcription"
 msgstr "Otomatik transkripsiyonu iptal et"
 
@@ -1286,19 +1286,19 @@ msgstr "Standart oran"
 #: includes/post-types/word-audio-post-type.php:115
 #: includes/post-types/word-image-post-type.php:1220
 #: includes/post-types/words-post-type.php:2005
-#: includes/shortcodes/flashcard-widget.php:640
+#: includes/shortcodes/flashcard-widget.php:641
 #: includes/shortcodes/word-grid-shortcode.php:5638
 msgid "Categories"
 msgstr "Kategoriler"
 
 #. translators: 1: total distinct categories, 2: category names
-#: includes/shortcodes/audio-recording-shortcode.php:9506
+#: includes/shortcodes/audio-recording-shortcode.php:9509
 #, php-format
 msgid "Categories (%1$d total): %2$s"
 msgstr "Kategoriler (toplam %1$d): %2$s"
 
 #. translators: 1: total distinct categories, 2: shown category names, 3: remaining category count
-#: includes/shortcodes/audio-recording-shortcode.php:9493
+#: includes/shortcodes/audio-recording-shortcode.php:9496
 #, php-format
 msgid "Categories (%1$d total): %2$s (+%3$d more category)"
 msgid_plural "Categories (%1$d total): %2$s (+%3$d more categories)"
@@ -1330,7 +1330,7 @@ msgid "Categories: %d"
 msgstr "Kategoriler: %d"
 
 #: includes/admin/bulk-translation-admin.php:151
-#: includes/admin/category-video-export.php:104
+#: includes/admin/category-video-export.php:102
 #: includes/admin/image-webp-optimizer-admin.php:1752
 #: includes/admin/user-progress-report.php:1118
 #: includes/admin/word-option-rules-admin.php:1888
@@ -1344,7 +1344,7 @@ msgstr "Kategoriler: %d"
 #: includes/privacy.php:848
 #: includes/privacy.php:937
 #: includes/privacy.php:1019
-#: includes/shortcodes/audio-recording-shortcode.php:1938
+#: includes/shortcodes/audio-recording-shortcode.php:1939
 #: includes/shortcodes/editor-hub-shortcode.php:1077
 #: includes/shortcodes/editor-hub-shortcode.php:1109
 #: includes/shortcodes/image-copyright-grid-shortcode.php:222
@@ -1367,7 +1367,7 @@ msgid "Category \"%s\" could not be created: %s"
 msgstr "Kategori \"%s\" oluşturulamadı: %s"
 
 #. translators: %d: term ID
-#: includes/shortcodes/audio-recording-shortcode.php:9428
+#: includes/shortcodes/audio-recording-shortcode.php:9431
 #, php-format
 msgid "Category #%d"
 msgstr "Kategori #%d"
@@ -1539,11 +1539,11 @@ msgstr "Filtreleri temizle"
 msgid "Clear search"
 msgstr "Temiz arama"
 
-#: includes/admin/category-video-export.php:113
+#: includes/admin/category-video-export.php:111
 #: includes/admin/ipa-keyboard-admin.php:588
 #: includes/pages/wordset-pages.php:27820
 #: includes/pages/wordset-pages.php:28354
-#: includes/shortcodes/flashcard-widget.php:726
+#: includes/shortcodes/flashcard-widget.php:727
 #: templates/offline-app-shell-template.php:832
 msgid "Clear selection"
 msgstr "Seçimi temizle"
@@ -1570,8 +1570,8 @@ msgstr "Kopyalanan kelimeler bu yeni kategoriye taşınır (kaynak kategoride tu
 #: includes/pages/quiz-pages.php:2156
 #: includes/pages/vocab-lesson-pages.php:4720
 #: includes/pages/wordset-pages.php:13356
-#: includes/shortcodes/audio-recording-shortcode.php:1895
-#: includes/shortcodes/audio-recording-shortcode.php:1920
+#: includes/shortcodes/audio-recording-shortcode.php:1896
+#: includes/shortcodes/audio-recording-shortcode.php:1921
 msgid "Close"
 msgstr "Kapat"
 
@@ -1673,7 +1673,7 @@ msgstr "İçerik Yöneticisi"
 msgid "Continue"
 msgstr "Devam et"
 
-#: includes/shortcodes/flashcard-widget.php:629
+#: includes/shortcodes/flashcard-widget.php:630
 msgid "Continue Learning"
 msgstr "Öğrenmeye Devam Et"
 
@@ -1895,7 +1895,7 @@ msgstr "Saymak"
 msgid "Create a new category"
 msgstr "Yeni bir kategori oluştur"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1933
+#: includes/shortcodes/audio-recording-shortcode.php:1934
 msgid "Create a new category for these words"
 msgstr "Bu kelimeler için yeni bir kategori oluştur"
 
@@ -1907,7 +1907,7 @@ msgstr "Yeni bir editör merkezi sayfası mı oluşturuyorsun?"
 msgid "Create a new recording page?"
 msgstr "Yeni bir kayıt sayfası mı oluşturuyorsun?"
 
-#: includes/shortcodes/audio-recording-shortcode.php:4586
+#: includes/shortcodes/audio-recording-shortcode.php:4587
 msgid "Create a word image"
 msgstr "Bir kelime görseli oluştur"
 
@@ -2022,7 +2022,7 @@ msgstr "Güncel çeviri"
 msgid "Current User"
 msgstr "Mevcut Kullanıcı"
 
-#: includes/shortcodes/audio-recording-shortcode.php:4680
+#: includes/shortcodes/audio-recording-shortcode.php:4681
 #, php-format
 msgid "Current wordset filter: <strong>%s</strong>"
 msgstr "Geçerli kelime seti filtresi: <strong>%s</strong>"
@@ -2081,7 +2081,7 @@ msgstr "Tarih"
 msgid "DeepL API Key"
 msgstr "DeepL API Anahtarı"
 
-#: includes/shortcodes/audio-recording-shortcode.php:6069
+#: includes/shortcodes/audio-recording-shortcode.php:6072
 msgid "DeepL API key not configured."
 msgstr "DeepL API anahtarı yapılandırılmamış."
 
@@ -2195,7 +2195,7 @@ msgstr "Tümünün Seçimini Kaldır"
 #: includes/flashcard-shell.php:109
 #: includes/pages/wordset-pages.php:27147
 #: includes/pages/wordset-pages.php:27234
-#: includes/shortcodes/flashcard-widget.php:728
+#: includes/shortcodes/flashcard-widget.php:729
 msgid "Deselect all"
 msgstr "Tümünün seçimini kaldır"
 
@@ -2206,7 +2206,7 @@ msgstr "Tümünün seçimini kaldır: %1$s"
 
 #: includes/admin/uploads/audio-upload-form.php:577
 #: includes/admin/uploads/image-upload-form.php:646
-#: includes/shortcodes/audio-recording-shortcode.php:1971
+#: includes/shortcodes/audio-recording-shortcode.php:1972
 #: includes/taxonomies/word-category-taxonomy.php:4953
 #: includes/taxonomies/word-category-taxonomy.php:4996
 msgid "Desired Recording Types"
@@ -2376,7 +2376,7 @@ msgstr "örneğin IPA sembolleri"
 msgid "e.g. r"
 msgstr "örn. r"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1968
+#: includes/shortcodes/audio-recording-shortcode.php:1969
 msgid "e.g., Food"
 msgstr "örneğin, Gıda"
 
@@ -2428,8 +2428,8 @@ msgstr "Kelime Dersini Düzenle"
 msgid "Edit word"
 msgstr "Kelimeyi düzenle"
 
-#: includes/shortcodes/audio-recording-shortcode.php:4616
-#: includes/shortcodes/audio-recording-shortcode.php:4646
+#: includes/shortcodes/audio-recording-shortcode.php:4617
+#: includes/shortcodes/audio-recording-shortcode.php:4647
 msgid "Edit Word Images"
 msgstr "Kelime Görsellerini Düzenleme"
 
@@ -2511,7 +2511,7 @@ msgstr "Seçilen kayıtların tümü aynı kayıt türlerini paylaştığında e
 msgid "Enter 0 to unlink."
 msgstr "Bağlantıyı kaldırmak için 0 gir."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1665
+#: includes/shortcodes/audio-recording-shortcode.php:1666
 msgid "Enter a category name or disable \"Create new category\"."
 msgstr "Bir kategori adı gir veya \"Yeni kategori oluştur\" seçeneğini devre dışı bırak."
 
@@ -2545,11 +2545,11 @@ msgstr "Benzer görünen bir kelimenin gönderi kimliğini gir:"
 msgid "Enter the translated name for this category."
 msgstr "Bu kategori için çevrilmiş adı gir."
 
-#: includes/shortcodes/audio-recording-shortcode.php:2003
+#: includes/shortcodes/audio-recording-shortcode.php:2004
 msgid "Enter the translation"
 msgstr "Çeviriyi gir"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1999
+#: includes/shortcodes/audio-recording-shortcode.php:2000
 msgid "Enter the word in the target language"
 msgstr "Kelimeyi hedef dilde gir"
 
@@ -2593,7 +2593,7 @@ msgstr "Kayıt türü silinirken hata oluştu: %s"
 msgid "Error deleting recording: %s"
 msgstr "Kayıt silinirken hata oluştu: %s"
 
-#: includes/shortcodes/flashcard-widget.php:723
+#: includes/shortcodes/flashcard-widget.php:724
 msgid "Error details"
 msgstr "Hata ayrıntıları"
 
@@ -2703,8 +2703,8 @@ msgid "Failed to create audio \"%1$s\" for word \"%2$s\": %3$s"
 msgstr "\"%2$s\" kelimesi için \"%1$s\" sesi oluşturulamadı: %3$s"
 
 #. translators: %s: category creation error message
-#: includes/shortcodes/audio-recording-shortcode.php:5133
-#: includes/shortcodes/audio-recording-shortcode.php:5150
+#: includes/shortcodes/audio-recording-shortcode.php:5134
+#: includes/shortcodes/audio-recording-shortcode.php:5151
 #, php-format
 msgid "Failed to create category: %s"
 msgstr "Kategori oluşturulamadı: %s"
@@ -2732,8 +2732,8 @@ msgid "Failed to create word image \"%s\": %s"
 msgstr "\"%s\" kelime görseli oluşturulamadı: %s"
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:9172
-#: includes/shortcodes/audio-recording-shortcode.php:9906
+#: includes/shortcodes/audio-recording-shortcode.php:9175
+#: includes/shortcodes/audio-recording-shortcode.php:9909
 #, php-format
 msgid "Failed to create word post: %s"
 msgstr "Kelime gönderisi oluşturulamadı: %s"
@@ -2744,13 +2744,13 @@ msgid "Failed to create word set \"%s\": %s"
 msgstr "\"%s\" kelime seti oluşturulamadı: %s"
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:5254
-#: includes/shortcodes/audio-recording-shortcode.php:6168
+#: includes/shortcodes/audio-recording-shortcode.php:5255
+#: includes/shortcodes/audio-recording-shortcode.php:6171
 #, php-format
 msgid "Failed to create word: %s"
 msgstr "Kelime oluşturulamadı: %s"
 
-#: includes/shortcodes/audio-recording-shortcode.php:10078
+#: includes/shortcodes/audio-recording-shortcode.php:10081
 #, php-format
 msgid "Failed to create word_audio post: %s"
 msgstr "word_audio gönderisi oluşturulamadı: %s"
@@ -2799,14 +2799,14 @@ msgid "Failed to delete word_audio post %d during undo."
 msgstr "Geri alma sırasında %d numaralı word_audio gönderisi silinemedi."
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:9156
-#: includes/shortcodes/audio-recording-shortcode.php:9882
+#: includes/shortcodes/audio-recording-shortcode.php:9159
+#: includes/shortcodes/audio-recording-shortcode.php:9885
 #, php-format
 msgid "Failed to find/create word post: %s"
 msgstr "Kelime gönderisi bulunamadı/oluşturulamadı: %s"
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:6152
+#: includes/shortcodes/audio-recording-shortcode.php:6155
 #, php-format
 msgid "Failed to find/create word: %s"
 msgstr "Kelime bulunamadı/oluşturulamadı: %s"
@@ -2840,15 +2840,15 @@ msgid "Failed to run regex on post ID %d"
 msgstr "Gönderi kimliği %d üzerinde regex çalıştırılamadı"
 
 #: includes/admin/audio-processor-admin.php:1761
-#: includes/shortcodes/audio-recording-shortcode.php:9019
-#: includes/shortcodes/audio-recording-shortcode.php:10048
+#: includes/shortcodes/audio-recording-shortcode.php:9022
+#: includes/shortcodes/audio-recording-shortcode.php:10051
 msgid "Failed to save file"
 msgstr "Dosya kaydedilemedi"
 
 #. translators: %s: upload subsystem error message
 #: includes/admin/audio-processor-admin.php:1755
-#: includes/shortcodes/audio-recording-shortcode.php:9016
-#: includes/shortcodes/audio-recording-shortcode.php:10042
+#: includes/shortcodes/audio-recording-shortcode.php:9019
+#: includes/shortcodes/audio-recording-shortcode.php:10045
 #: includes/shortcodes/word-grid-shortcode.php:7993
 #, php-format
 msgid "Failed to save file: %s"
@@ -2881,9 +2881,9 @@ msgstr "\"%s\" kelime seti güncellenemedi: %s"
 #: includes/lib/recorder-mutations.php:189
 #: includes/lib/recorder-mutations.php:212
 #: includes/shortcodes/audio-recording-shortcode.php:1650
-#: includes/shortcodes/audio-recording-shortcode.php:5621
-#: includes/shortcodes/audio-recording-shortcode.php:5688
-#: includes/shortcodes/audio-recording-shortcode.php:5697
+#: includes/shortcodes/audio-recording-shortcode.php:5622
+#: includes/shortcodes/audio-recording-shortcode.php:5691
+#: includes/shortcodes/audio-recording-shortcode.php:5700
 msgid "Failed to update word text"
 msgstr "Kelime metni güncellenemedi"
 
@@ -3023,7 +3023,7 @@ msgstr "Quiz önbellekleri temizlendi ve kategori önbellek sürümleri artırı
 msgid "Font stylesheet URL (Google Fonts or local CSS)"
 msgstr "Yazı tipi stil sayfası URL'si (Google Fonts veya yerel CSS)"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9378
+#: includes/shortcodes/audio-recording-shortcode.php:9381
 msgid "For the first recording email sent each day, wait this many quiet minutes after the most recent upload."
 msgstr "Her gün gönderilen ilk kayıt e-postası için, en son yüklemeden sonra şu kadar sessiz dakika bekle."
 
@@ -3085,12 +3085,12 @@ msgstr "İznin yok"
 #: includes/lib/recorder-mutations.php:169
 #: includes/lib/recorder-mutations.php:184
 #: includes/lib/recorder-mutations.php:207
-#: includes/shortcodes/audio-recording-shortcode.php:5052
-#: includes/shortcodes/audio-recording-shortcode.php:5599
-#: includes/shortcodes/audio-recording-shortcode.php:5616
-#: includes/shortcodes/audio-recording-shortcode.php:5924
-#: includes/shortcodes/audio-recording-shortcode.php:5998
-#: includes/shortcodes/audio-recording-shortcode.php:6057
+#: includes/shortcodes/audio-recording-shortcode.php:5053
+#: includes/shortcodes/audio-recording-shortcode.php:5600
+#: includes/shortcodes/audio-recording-shortcode.php:5617
+#: includes/shortcodes/audio-recording-shortcode.php:5927
+#: includes/shortcodes/audio-recording-shortcode.php:6001
+#: includes/shortcodes/audio-recording-shortcode.php:6060
 msgid "Forbidden."
 msgstr "İznin yok."
 
@@ -3129,12 +3129,12 @@ msgstr "GD resim kitaplığı beyaz dolgu için kullanılamaz."
 #: includes/pages/wordset-pages.php:27438
 #: includes/shortcodes/editor-hub-shortcode.php:515
 #: includes/shortcodes/editor-hub-shortcode.php:1059
-#: includes/shortcodes/flashcard-widget.php:664
-#: includes/shortcodes/flashcard-widget.php:669
-#: includes/shortcodes/flashcard-widget.php:674
-#: includes/shortcodes/flashcard-widget.php:733
-#: includes/shortcodes/flashcard-widget.php:821
+#: includes/shortcodes/flashcard-widget.php:665
+#: includes/shortcodes/flashcard-widget.php:670
+#: includes/shortcodes/flashcard-widget.php:675
+#: includes/shortcodes/flashcard-widget.php:734
 #: includes/shortcodes/flashcard-widget.php:822
+#: includes/shortcodes/flashcard-widget.php:823
 #: includes/shortcodes/word-grid-shortcode.php:6374
 #: templates/offline-app-shell-template.php:826
 #: templates/vocab-lesson-template.php:196
@@ -3156,7 +3156,7 @@ msgstr "Cinsiyet seçenekleri"
 msgid "Gender Override"
 msgstr "Cinsiyet Geçersiz Kılma"
 
-#: includes/shortcodes/flashcard-widget.php:680
+#: includes/shortcodes/flashcard-widget.php:681
 msgid "Gender Round Complete"
 msgstr "Cinsiyet Turu Tamamlandı"
 
@@ -3192,7 +3192,7 @@ msgstr "Ses İşlemcisine git"
 msgid "Go to Word Sets"
 msgstr "Kelime Setlerine Git"
 
-#: includes/shortcodes/flashcard-widget.php:637
+#: includes/shortcodes/flashcard-widget.php:638
 msgid "Good job!"
 msgstr "Aferin!"
 
@@ -3201,12 +3201,12 @@ msgid "Grammatical gender"
 msgstr "Dilbilgisel cinsiyet"
 
 #: includes/admin/duplicate-category-words-admin.php:1012
-#: includes/api/word-metadata-plan-rest.php:602
+#: includes/api/word-metadata-plan-rest.php:603
 #: includes/cli/cli-support.php:923
 msgid "Grammatical gender is not enabled for this word set."
 msgstr "Bu kelime seti için dilbilgisel cinsiyet etkinleştirilmemiştir."
 
-#: includes/shortcodes/flashcard-widget.php:628
+#: includes/shortcodes/flashcard-widget.php:629
 msgid "Great work. Continue?"
 msgstr "İyi iş çıkardın. Devam edelim mi?"
 
@@ -3264,7 +3264,7 @@ msgid "Has Featured Image"
 msgstr "Öne Çıkan Görsele Sahip"
 
 #: includes/pages/wordset-pages.php:17854
-#: includes/shortcodes/audio-recording-shortcode.php:1792
+#: includes/shortcodes/audio-recording-shortcode.php:1793
 #: includes/shortcodes/word-grid-shortcode.php:6183
 msgid "Hidden"
 msgstr "Gizlenmiş"
@@ -3275,9 +3275,9 @@ msgstr "Gizlenmiş"
 msgid "Hidden Categories"
 msgstr "Gizlenmiş Kategoriler"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1694
-#: includes/shortcodes/audio-recording-shortcode.php:1783
-#: includes/shortcodes/audio-recording-shortcode.php:1894
+#: includes/shortcodes/audio-recording-shortcode.php:1695
+#: includes/shortcodes/audio-recording-shortcode.php:1784
+#: includes/shortcodes/audio-recording-shortcode.php:1895
 msgid "Hidden words"
 msgstr "Gizlenmiş kelimeler"
 
@@ -3289,11 +3289,11 @@ msgstr "Gizlenmiş kelimeler"
 msgid "Hide %s"
 msgstr "%s'yi gizle"
 
-#: includes/shortcodes/flashcard-widget.php:643
+#: includes/shortcodes/flashcard-widget.php:644
 msgid "Hide answer"
 msgstr "Cevabı gizle"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1691
+#: includes/shortcodes/audio-recording-shortcode.php:1692
 msgid "Hide failed:"
 msgstr "Gizleme başarısız oldu:"
 
@@ -3301,7 +3301,7 @@ msgstr "Gizleme başarısız oldu:"
 msgid "Hide images already matched"
 msgstr "Zaten eşleşmiş görüntüleri gizle"
 
-#: includes/shortcodes/audio-recording-shortcode.php:2110
+#: includes/shortcodes/audio-recording-shortcode.php:2111
 msgid "Hide this word"
 msgstr "Bu kelimeyi gizle"
 
@@ -3313,7 +3313,7 @@ msgstr "Kategori quizi yalnızca görsel/ses gösterdiğinde ders sayfalarındak
 msgid "Hide Word Titles in Recording Interface:"
 msgstr "Kayıt Arayüzünde Kelime Başlıklarını Gizle:"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1690
+#: includes/shortcodes/audio-recording-shortcode.php:1691
 msgid "Hiding..."
 msgstr "Saklanıyorum."
 
@@ -3322,7 +3322,7 @@ msgstr "Saklanıyorum."
 msgid "HTTP %d: %s"
 msgstr "HTTP %d: %s"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1699
+#: includes/shortcodes/audio-recording-shortcode.php:1700
 msgid "HTTP 500 (no recording found)"
 msgstr "HTTP 500 (kayıt bulunamadı)"
 
@@ -3336,31 +3336,31 @@ msgstr "https://github.com/stronganchor/language-learner-tools"
 msgid "https://stronganchortech.com"
 msgstr "https://stronganchortech.com"
 
-#: includes/shortcodes/flashcard-widget.php:679
+#: includes/shortcodes/flashcard-widget.php:680
 msgid "I don't know"
 msgstr "Bilmiyorum"
 
-#: includes/shortcodes/flashcard-widget.php:645
+#: includes/shortcodes/flashcard-widget.php:646
 msgid "I don't know it"
 msgstr "Bilmiyorum"
 
-#: includes/shortcodes/flashcard-widget.php:648
+#: includes/shortcodes/flashcard-widget.php:649
 msgid "I got close"
 msgstr "Yaklaştım"
 
-#: includes/shortcodes/flashcard-widget.php:649
+#: includes/shortcodes/flashcard-widget.php:650
 msgid "I got it right"
 msgstr "Doğru anladım"
 
-#: includes/shortcodes/flashcard-widget.php:647
+#: includes/shortcodes/flashcard-widget.php:648
 msgid "I got it wrong"
 msgstr "Yanlış anlamışım"
 
-#: includes/shortcodes/flashcard-widget.php:644
+#: includes/shortcodes/flashcard-widget.php:645
 msgid "I know it"
 msgstr "Biliyorum"
 
-#: includes/shortcodes/flashcard-widget.php:646
+#: includes/shortcodes/flashcard-widget.php:647
 msgid "I think I know it"
 msgstr "Sanırım biliyorum"
 
@@ -3405,7 +3405,7 @@ msgstr "\"%s\" için resim dosyası zipte eksik."
 msgid "Image file is missing on disk."
 msgstr "Görüntü dosyası diskte eksik."
 
-#: includes/shortcodes/audio-recording-shortcode.php:10309
+#: includes/shortcodes/audio-recording-shortcode.php:10312
 msgid "Image has no attachment"
 msgstr "Resmin eki yok"
 
@@ -3747,7 +3747,7 @@ msgstr "Bu kelimeyi düzenlemek için yeterli izin yok."
 #: includes/admin/export-import.php:594
 #: includes/shortcodes/audio-recording-shortcode.php:33
 #: includes/shortcodes/editor-hub-shortcode.php:303
-#: includes/shortcodes/flashcard-widget.php:677
+#: includes/shortcodes/flashcard-widget.php:678
 #: includes/shortcodes/word-grid-shortcode.php:5102
 #: includes/shortcodes/word-grid-shortcode.php:5591
 #: includes/shortcodes/word-grid-shortcode.php:7626
@@ -3774,8 +3774,8 @@ msgstr "Geçersiz ses gönderimi"
 #: includes/admin/audio-processor-admin.php:1707
 #: includes/pages/wordset-games.php:6734
 #: includes/shortcodes/audio-recording-shortcode.php:464
-#: includes/shortcodes/audio-recording-shortcode.php:5936
-#: includes/shortcodes/audio-recording-shortcode.php:9832
+#: includes/shortcodes/audio-recording-shortcode.php:5939
+#: includes/shortcodes/audio-recording-shortcode.php:9835
 #: includes/shortcodes/word-grid-shortcode.php:7934
 msgid "Invalid audio upload."
 msgstr "Geçersiz ses yüklemesi."
@@ -3793,9 +3793,9 @@ msgstr "Geçersiz kategori belirtildi."
 #: includes/pages/quiz-pages.php:1168
 #: includes/pages/vocab-lesson-pages.php:2984
 #: includes/pages/vocab-lesson-pages.php:3218
-#: includes/shortcodes/flashcard-widget.php:2505
-#: includes/shortcodes/flashcard-widget.php:2564
-#: includes/shortcodes/flashcard-widget.php:2739
+#: includes/shortcodes/flashcard-widget.php:2513
+#: includes/shortcodes/flashcard-widget.php:2572
+#: includes/shortcodes/flashcard-widget.php:2747
 #: includes/shortcodes/word-grid-shortcode.php:10224
 #: includes/wordset-isolation.php:1632
 msgid "Invalid category."
@@ -3809,12 +3809,12 @@ msgstr "Geçersiz sözlük girdisi."
 msgid "Invalid image"
 msgstr "Geçersiz görüntü"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9869
+#: includes/shortcodes/audio-recording-shortcode.php:9872
 msgid "Invalid image ID"
 msgstr "Geçersiz görüntü kimliği"
 
-#: includes/shortcodes/audio-recording-shortcode.php:6146
-#: includes/shortcodes/audio-recording-shortcode.php:9150
+#: includes/shortcodes/audio-recording-shortcode.php:6149
+#: includes/shortcodes/audio-recording-shortcode.php:9153
 msgid "Invalid image ID."
 msgstr "Geçersiz görüntü kimliği."
 
@@ -3893,7 +3893,7 @@ msgstr "Geçersiz kelime dersi ayarları isteği."
 msgid "Invalid word"
 msgstr "Geçersiz kelime"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9892
+#: includes/shortcodes/audio-recording-shortcode.php:9895
 #: includes/shortcodes/word-grid-shortcode.php:8184
 msgid "Invalid word ID"
 msgstr "Geçersiz kelime kimliği"
@@ -3902,9 +3902,9 @@ msgstr "Geçersiz kelime kimliği"
 #: includes/lib/recorder-mutations.php:166
 #: includes/lib/word-translations.php:206
 #: includes/post-types/dictionary-entry-post-type.php:1023
-#: includes/shortcodes/audio-recording-shortcode.php:5609
-#: includes/shortcodes/audio-recording-shortcode.php:6161
-#: includes/shortcodes/audio-recording-shortcode.php:9165
+#: includes/shortcodes/audio-recording-shortcode.php:5610
+#: includes/shortcodes/audio-recording-shortcode.php:6164
+#: includes/shortcodes/audio-recording-shortcode.php:9168
 msgid "Invalid word ID."
 msgstr "Geçersiz kelime kimliği."
 
@@ -3986,7 +3986,7 @@ msgstr "IPA:"
 #: includes/admin/uploads/audio-upload-form.php:428
 #: includes/shortcodes/audio-recording-shortcode.php:31
 #: includes/shortcodes/editor-hub-shortcode.php:302
-#: includes/shortcodes/flashcard-widget.php:676
+#: includes/shortcodes/flashcard-widget.php:677
 #: includes/shortcodes/word-grid-shortcode.php:5101
 #: includes/shortcodes/word-grid-shortcode.php:5590
 #: includes/shortcodes/word-grid-shortcode.php:7625
@@ -3998,11 +3998,11 @@ msgstr "Kelimeyi tek başına kaydet"
 msgid "Keep All on Original"
 msgstr "Hepsini Orijinalde Tutun"
 
-#: includes/shortcodes/flashcard-widget.php:706
+#: includes/shortcodes/flashcard-widget.php:707
 msgid "Keep practicing isolation-only to maintain speed."
 msgstr "Hızı korumak için sadece izolasyon pratiği yapmaya devam et."
 
-#: includes/shortcodes/flashcard-widget.php:638
+#: includes/shortcodes/flashcard-widget.php:639
 msgid "Keep practicing!"
 msgstr "Çalışmaya devam et!"
 
@@ -4014,7 +4014,7 @@ msgstr "Kaydetme işlemi tamamlanana kadar bu sayfayı açık tutun. Uzaklaşmak
 msgid "Keep this window open while import runs. Closing it can interrupt the request."
 msgstr "İçe aktarma çalışırken bu pencereyi açık tutun. Kapatılması isteği kesintiye uğratabilir."
 
-#: includes/shortcodes/flashcard-widget.php:681
+#: includes/shortcodes/flashcard-widget.php:682
 msgid "Keep training noun gender with the next activity."
 msgstr "Bir sonraki faaliyetle birlikte isim cinsiyeti eğitimine devam et."
 
@@ -4135,12 +4135,12 @@ msgstr "Son 7d"
 #: includes/pages/wordset-pages.php:6797
 #: includes/pages/wordset-pages.php:25783
 #: includes/pages/wordset-pages.php:27265
-#: includes/shortcodes/flashcard-widget.php:661
-#: includes/shortcodes/flashcard-widget.php:666
-#: includes/shortcodes/flashcard-widget.php:731
-#: includes/shortcodes/flashcard-widget.php:736
-#: includes/shortcodes/flashcard-widget.php:801
+#: includes/shortcodes/flashcard-widget.php:662
+#: includes/shortcodes/flashcard-widget.php:667
+#: includes/shortcodes/flashcard-widget.php:732
+#: includes/shortcodes/flashcard-widget.php:737
 #: includes/shortcodes/flashcard-widget.php:802
+#: includes/shortcodes/flashcard-widget.php:803
 #: templates/offline-app-shell-template.php:817
 #: templates/vocab-lesson-template.php:194
 msgid "Learn"
@@ -4166,7 +4166,7 @@ msgstr "Öğrenilen kelimeler"
 msgid "Learner"
 msgstr "Öğrenci"
 
-#: includes/shortcodes/flashcard-widget.php:626
+#: includes/shortcodes/flashcard-widget.php:627
 msgid "Learning Complete!"
 msgstr "Öğrenme Tamamlandı!"
 
@@ -4188,12 +4188,12 @@ msgid "Leave blank to keep the current original-word title."
 msgstr "Mevcut orijinal kelime başlığını korumak için boş bırak."
 
 #. translators: %s: admin email address
-#: includes/shortcodes/audio-recording-shortcode.php:9345
+#: includes/shortcodes/audio-recording-shortcode.php:9348
 #, php-format
 msgid "Leave blank to use the site admin email (%s)."
 msgstr "Site yöneticisi e-postasını (%s) kullanmak için boş bırak."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9349
+#: includes/shortcodes/audio-recording-shortcode.php:9352
 msgid "Leave blank to use the site admin email."
 msgstr "Site yöneticisi e-postasını kullanmak için boş bırak."
 
@@ -4309,31 +4309,31 @@ msgstr "Harfler (örn. ll)"
 msgid "Level"
 msgstr "Seviye"
 
-#: includes/shortcodes/flashcard-widget.php:695
+#: includes/shortcodes/flashcard-widget.php:696
 msgid "Level 1 Complete"
 msgstr "Seviye 1 Tamamlandı"
 
-#: includes/shortcodes/flashcard-widget.php:697
+#: includes/shortcodes/flashcard-widget.php:698
 msgid "Level 1: Keep Building"
 msgstr "Seviye 1: İnşa Etmeye Devam Et"
 
-#: includes/shortcodes/flashcard-widget.php:699
+#: includes/shortcodes/flashcard-widget.php:700
 msgid "Level 2 Complete"
 msgstr "Seviye 2 Tamamlandı"
 
-#: includes/shortcodes/flashcard-widget.php:701
+#: includes/shortcodes/flashcard-widget.php:702
 msgid "Level 2: Keep Practicing"
 msgstr "Seviye 2: Pratik Yapmaya Devam Et"
 
-#: includes/shortcodes/flashcard-widget.php:703
+#: includes/shortcodes/flashcard-widget.php:704
 msgid "Level 2: Reset Needed"
 msgstr "Seviye 2: Sıfırlama Gerekiyor"
 
-#: includes/shortcodes/flashcard-widget.php:705
+#: includes/shortcodes/flashcard-widget.php:706
 msgid "Level 3 Stable"
 msgstr "Seviye 3 Stabil"
 
-#: includes/shortcodes/flashcard-widget.php:707
+#: includes/shortcodes/flashcard-widget.php:708
 msgid "Level 3: Rebuild Confidence"
 msgstr "Seviye 3: Güvenini Yeniden Kazan"
 
@@ -4351,9 +4351,9 @@ msgstr "Bağlantılı Kelimeler"
 #: includes/pages/wordset-pages.php:6798
 #: includes/pages/wordset-pages.php:25784
 #: includes/pages/wordset-pages.php:27266
-#: includes/shortcodes/flashcard-widget.php:668
-#: includes/shortcodes/flashcard-widget.php:732
-#: includes/shortcodes/flashcard-widget.php:815
+#: includes/shortcodes/flashcard-widget.php:669
+#: includes/shortcodes/flashcard-widget.php:733
+#: includes/shortcodes/flashcard-widget.php:816
 #: includes/shortcodes/quiz-pages-shortcodes.php:2875
 #: templates/offline-app-shell-template.php:823
 #: templates/offline-app-shell-template.php:854
@@ -4361,7 +4361,7 @@ msgstr "Bağlantılı Kelimeler"
 msgid "Listen"
 msgstr "Dinle"
 
-#: includes/shortcodes/flashcard-widget.php:630
+#: includes/shortcodes/flashcard-widget.php:631
 msgid "Listening Complete"
 msgstr "Dinleme Tamamlandı"
 
@@ -4462,7 +4462,7 @@ msgstr "LL Tools - Kelime Görsellerini Düzeltme"
 msgid "Load"
 msgstr "Yük"
 
-#: includes/admin/category-video-export.php:108
+#: includes/admin/category-video-export.php:106
 #: includes/admin/word-option-rules-admin.php:1899
 msgid "Load words"
 msgstr "Kelimeleri yükle"
@@ -4470,7 +4470,7 @@ msgstr "Kelimeleri yükle"
 #: includes/admin/image-aspect-normalizer-admin.php:85
 #: includes/admin/image-aspect-normalizer-admin.php:138
 #: includes/admin/offline-app-export.php:920
-#: includes/shortcodes/flashcard-widget.php:717
+#: includes/shortcodes/flashcard-widget.php:718
 #: includes/shortcodes/wordset-buttons-shortcode.php:2179
 #: includes/shortcodes/wordset-buttons-shortcode.php:2199
 msgid "Loading categories..."
@@ -4501,7 +4501,7 @@ msgstr "Sonraki ses yükleniyor.."
 #: includes/pages/wordset-pages.php:27116
 #: includes/pages/wordset-pages.php:27117
 #: includes/pages/wordset-pages.php:28151
-#: includes/shortcodes/flashcard-widget.php:739
+#: includes/shortcodes/flashcard-widget.php:740
 #: templates/offline-app-shell-template.php:733
 msgid "Loading next recommendation..."
 msgstr "Bir sonraki öneri yükleniyor..."
@@ -4710,27 +4710,27 @@ msgstr ""
 "merhaba[TAB]merhaba\n"
 "nasilsin[TAB]nasilsin"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1681
+#: includes/shortcodes/audio-recording-shortcode.php:1682
 msgid "Microphone access was not granted. If no browser prompt appears, open Site settings from the lock icon and allow Microphone for this site, then reload."
 msgstr "Mikrofon erişimi verilmedi. Tarayıcı izin penceresi görünmezse kilit simgesinden Site ayarlarını aç, bu site için Mikrofona izin ver ve sayfayı yeniden yükle."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1682
+#: includes/shortcodes/audio-recording-shortcode.php:1683
 msgid "Microphone is in use by another app or blocked by the OS. Close apps that use the mic (Zoom/Teams/Discord), then try again."
 msgstr "Mikrofon başka bir uygulama tarafından kullanılıyor veya işletim sistemi tarafından engellenmiş. Mikrofonu kullanan uygulamaları kapat (Zoom/Teams/Discord), ardından tekrar dene."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1677
+#: includes/shortcodes/audio-recording-shortcode.php:1678
 msgid "Microphone permission is blocked for this site. Click the lock icon in the address bar → Site settings → allow Microphone, then reload."
 msgstr "Bu site için mikrofon izni engellendi. Adres çubuğundaki kilit simgesine tıkla → Site ayarları → Mikrofona izin ver, ardından yeniden yükle."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1680
+#: includes/shortcodes/audio-recording-shortcode.php:1681
 msgid "Microphone permission is blocked for this site. Click the lock icon → Site settings → set Microphone to Allow, then reload the page."
 msgstr "Bu site için mikrofon izni engellenmiş. Kilit simgesine tıkla → Site ayarları → Mikrofonu İzin Ver olarak ayarla, ardından sayfayı yeniden yükle."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1679
+#: includes/shortcodes/audio-recording-shortcode.php:1680
 msgid "Microphone requires a secure connection. Open this page over HTTPS or localhost and try again."
 msgstr "Mikrofon güvenli bir bağlantı gerektirir. Bu sayfayı HTTPS veya localhost üzerinden aç ve tekrar dene."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1676
+#: includes/shortcodes/audio-recording-shortcode.php:1677
 msgid "Microphone requires a secure connection. Please use HTTPS or localhost."
 msgstr "Mikrofon güvenli bir bağlantı gerektirir. Lütfen HTTPS ya da localhost kullan."
 
@@ -4749,7 +4749,7 @@ msgid "Missing Audio"
 msgstr "Eksik Ses"
 
 #: includes/pages/wordset-games.php:6726
-#: includes/shortcodes/audio-recording-shortcode.php:5928
+#: includes/shortcodes/audio-recording-shortcode.php:5931
 msgid "Missing audio file."
 msgstr "Eksik ses dosyası."
 
@@ -4760,7 +4760,7 @@ msgstr "Eksik ses dosyası."
 #: includes/admin/ipa-keyboard-admin.php:9755
 #: includes/admin/ipa-keyboard-admin.php:9795
 #: includes/admin/ipa-keyboard-admin.php:9916
-#: includes/shortcodes/audio-recording-shortcode.php:9824
+#: includes/shortcodes/audio-recording-shortcode.php:9827
 #: includes/shortcodes/word-grid-shortcode.php:11041
 msgid "Missing data"
 msgstr "Eksik veri"
@@ -4773,8 +4773,8 @@ msgstr "Eksik alanlar"
 msgid "Missing file"
 msgstr "Eksik dosya"
 
-#: includes/shortcodes/audio-recording-shortcode.php:4896
-#: includes/shortcodes/audio-recording-shortcode.php:4949
+#: includes/shortcodes/audio-recording-shortcode.php:4897
+#: includes/shortcodes/audio-recording-shortcode.php:4950
 msgid "Missing hide key."
 msgstr "Gizleme anahtarı eksik."
 
@@ -4784,12 +4784,12 @@ msgstr "Gizleme anahtarı eksik."
 msgid "Missing image"
 msgstr "Eksik görüntü"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9861
+#: includes/shortcodes/audio-recording-shortcode.php:9864
 msgid "Missing image_id or word_id"
 msgstr "Eksik image_id veya word_id"
 
-#: includes/shortcodes/audio-recording-shortcode.php:6139
-#: includes/shortcodes/audio-recording-shortcode.php:9143
+#: includes/shortcodes/audio-recording-shortcode.php:6142
+#: includes/shortcodes/audio-recording-shortcode.php:9146
 msgid "Missing image_id or word_id."
 msgstr "Eksik image_id veya word_id."
 
@@ -4798,7 +4798,7 @@ msgstr "Eksik image_id veya word_id."
 msgid "Missing lesson."
 msgstr "Kayıp ders."
 
-#: includes/shortcodes/audio-recording-shortcode.php:5125
+#: includes/shortcodes/audio-recording-shortcode.php:5126
 msgid "Missing new category name."
 msgstr "Yeni kategori adı eksik."
 
@@ -4806,7 +4806,7 @@ msgstr "Yeni kategori adı eksik."
 msgid "Missing parameters"
 msgstr "Eksik parametreler"
 
-#: includes/shortcodes/audio-recording-shortcode.php:4706
+#: includes/shortcodes/audio-recording-shortcode.php:4707
 msgid "Missing parameters."
 msgstr "Eksik parametreler."
 
@@ -4815,15 +4815,15 @@ msgstr "Eksik parametreler."
 msgid "Missing required data"
 msgstr "Gerekli veriler eksik"
 
-#: includes/shortcodes/audio-recording-shortcode.php:6062
+#: includes/shortcodes/audio-recording-shortcode.php:6065
 msgid "Missing text."
 msgstr "Eksik metin."
 
-#: includes/shortcodes/audio-recording-shortcode.php:6003
+#: includes/shortcodes/audio-recording-shortcode.php:6006
 msgid "Missing transcript ID."
 msgstr "Eksik transkript kimliği."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1663
+#: includes/shortcodes/audio-recording-shortcode.php:1664
 msgid "Missing word data"
 msgstr "Eksik kelime verileri"
 
@@ -4831,8 +4831,8 @@ msgstr "Eksik kelime verileri"
 #: includes/api/automation-rest.php:3609
 #: includes/api/automation-rest.php:3897
 #: includes/api/automation-rest.php:4497
-#: includes/api/word-metadata-plan-rest.php:1747
-#: includes/shortcodes/audio-recording-shortcode.php:5604
+#: includes/api/word-metadata-plan-rest.php:1810
+#: includes/shortcodes/audio-recording-shortcode.php:5605
 #: includes/shortcodes/word-grid-shortcode.php:8863
 msgid "Missing word ID."
 msgstr "Eksik kelime kimliği."
@@ -4859,12 +4859,12 @@ msgstr "Eksik kelime seti veya kategori."
 msgid "Missing word set selection for export."
 msgstr "Dışa aktarma için eksik kelime seti seçimi."
 
-#: includes/shortcodes/audio-recording-shortcode.php:10446
+#: includes/shortcodes/audio-recording-shortcode.php:10449
 msgid "Missing word title"
 msgstr "Eksik kelime başlığı"
 
 #. translators: %s: date/time
-#: includes/shortcodes/audio-recording-shortcode.php:9715
+#: includes/shortcodes/audio-recording-shortcode.php:9718
 #, php-format
 msgid "Most recent upload: %s"
 msgstr "En son yükleme: %s"
@@ -4918,7 +4918,7 @@ msgstr "Normalleştirme Gerekiyor"
 msgid "Needs optimization"
 msgstr "Optimizasyon ihtiyacı var"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1705
+#: includes/shortcodes/audio-recording-shortcode.php:1706
 msgid "Needs recording"
 msgstr "Kayıt gerekiyor"
 
@@ -4955,7 +4955,7 @@ msgstr "Yeni Kategori Detayları"
 
 #: includes/admin/uploads/audio-upload-form.php:535
 #: includes/admin/uploads/image-upload-form.php:604
-#: includes/shortcodes/audio-recording-shortcode.php:1967
+#: includes/shortcodes/audio-recording-shortcode.php:1968
 msgid "New Category Name"
 msgstr "Yeni Kategori Adı"
 
@@ -4983,13 +4983,13 @@ msgstr "Yeni Kayıt Tipi Adı"
 msgid "New Vocab Lesson"
 msgstr "Yeni Kelime Dersi"
 
-#: includes/shortcodes/audio-recording-shortcode.php:5239
+#: includes/shortcodes/audio-recording-shortcode.php:5240
 #, php-format
 msgid "New word %s"
 msgstr "Yeni kelime %s"
 
-#: includes/shortcodes/audio-recording-shortcode.php:5056
-#: includes/shortcodes/audio-recording-shortcode.php:5097
+#: includes/shortcodes/audio-recording-shortcode.php:5057
+#: includes/shortcodes/audio-recording-shortcode.php:5098
 msgid "New word recording is not enabled for your account."
 msgstr "Hesabın için yeni kelime kaydı etkinleştirilmemiştir."
 
@@ -5034,7 +5034,7 @@ msgstr "Yeni kelimeler"
 #: includes/shortcodes/audio-credit-grid-shortcode.php:408
 #: includes/shortcodes/content-lesson-index-shortcode.php:722
 #: includes/shortcodes/dictionary-shortcode.php:2967
-#: includes/shortcodes/flashcard-widget.php:682
+#: includes/shortcodes/flashcard-widget.php:683
 #: includes/shortcodes/image-copyright-grid-shortcode.php:591
 #: includes/taxonomies/word-category-taxonomy.php:3646
 msgid "Next"
@@ -5045,7 +5045,7 @@ msgid "Next letter"
 msgstr "Sonraki harf"
 
 #: includes/flashcard-shell.php:215
-#: includes/shortcodes/flashcard-widget.php:683
+#: includes/shortcodes/flashcard-widget.php:684
 msgid "Next Set"
 msgstr "Sonraki Set"
 
@@ -5161,8 +5161,8 @@ msgstr "Eşleştirme için seçilen başlık yok."
 msgid "No hidden categories in this word set."
 msgstr "Bu kelime setinde gizlenmiş kategori yoktur."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1695
-#: includes/shortcodes/audio-recording-shortcode.php:1902
+#: includes/shortcodes/audio-recording-shortcode.php:1696
+#: includes/shortcodes/audio-recording-shortcode.php:1903
 msgid "No hidden words yet."
 msgstr "Henüz gizlenmiş bir kelime yok."
 
@@ -5189,7 +5189,7 @@ msgstr "Bu kategoride resim bulunamadı."
 msgid "No images need audio in this category."
 msgstr "Bu kategoride hiçbir görüntü ses gerektirmez."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1688
+#: includes/shortcodes/audio-recording-shortcode.php:1689
 msgid "No input devices detected: Windows Settings → Privacy & Security → Microphone → allow apps and desktop apps; then check Sound settings for the default input."
 msgstr "Giriş aygıtı algılanmadı: Windows Ayarları → Gizlilik ve Güvenlik → Mikrofon → uygulamalara ve masaüstü uygulamalarına izin ver; ardından varsayılan giriş için Ses ayarlarını kontrol et."
 
@@ -5222,11 +5222,11 @@ msgstr "eşleşme yok"
 msgid "No matching categories."
 msgstr "Eşleşen kategori yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1683
+#: includes/shortcodes/audio-recording-shortcode.php:1684
 msgid "No microphone found. Connect a microphone and check Windows Privacy & Sound settings."
 msgstr "Mikrofon bulunamadı. Bir mikrofon bağla ve Windows Gizlilik ve Ses ayarlarını kontrol et."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1678
+#: includes/shortcodes/audio-recording-shortcode.php:1679
 msgid "No microphone input devices detected. Check Windows microphone privacy and Sound settings."
 msgstr "Mikrofon giriş aygıtı algılanmadı. Windows mikrofon gizliliği ve Ses ayarlarını kontrol et."
 
@@ -5286,21 +5286,21 @@ msgstr "Quiz bulunamadı."
 msgid "No recording page found."
 msgstr "Kayıt sayfası bulunamadı."
 
-#: includes/shortcodes/audio-recording-shortcode.php:5021
-#: includes/shortcodes/audio-recording-shortcode.php:5235
+#: includes/shortcodes/audio-recording-shortcode.php:5022
+#: includes/shortcodes/audio-recording-shortcode.php:5236
 msgid "No recording types are available for this category."
 msgstr "Bu kategori için hiçbir kayıt türü mevcut değildir."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4661
+#: includes/shortcodes/audio-recording-shortcode.php:4662
 msgid "No recording types are configured in your system."
 msgstr "Sisteminizde hiçbir kayıt türü yapılandırılmamıştır."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4983
-#: includes/shortcodes/audio-recording-shortcode.php:5114
+#: includes/shortcodes/audio-recording-shortcode.php:4984
+#: includes/shortcodes/audio-recording-shortcode.php:5115
 msgid "No recording types are configured."
 msgstr "Hiçbir kayıt türü yapılandırılmamıştır."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1991
+#: includes/shortcodes/audio-recording-shortcode.php:1992
 msgid "No recording types available."
 msgstr "Kayıt türü mevcut değil."
 
@@ -5318,8 +5318,8 @@ msgstr "Kayıt türü bulunamadı"
 msgid "No recording types found."
 msgstr "Kayıt türü bulunamadı."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4716
-#: includes/shortcodes/audio-recording-shortcode.php:4806
+#: includes/shortcodes/audio-recording-shortcode.php:4717
+#: includes/shortcodes/audio-recording-shortcode.php:4807
 msgid "No recording word set is assigned for this account."
 msgstr "Bu hesaba kayıt için bir kelime seti atanmadı."
 
@@ -5355,7 +5355,7 @@ msgstr "Bu kelime setinde henüz metin tabanlı cevap seçeneği etiketi bulunam
 msgid "No tools are available with your current permissions."
 msgstr "Mevcut izinlerinle hiçbir araç kullanılamaz."
 
-#: includes/shortcodes/audio-recording-shortcode.php:5881
+#: includes/shortcodes/audio-recording-shortcode.php:5884
 msgid "No transcript text returned."
 msgstr "Hiçbir transkript metni döndürülmedi."
 
@@ -5388,7 +5388,7 @@ msgstr "Çöp kutusunda kelime dersi bulunamadı"
 msgid "No word images currently need WebP optimization."
 msgstr "Şu anda hiçbir kelime görseli WebP optimizasyonuna ihtiyaç duymamaktadır."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4582
+#: includes/shortcodes/audio-recording-shortcode.php:4583
 msgid "No word images have been created yet. Please create some word images first."
 msgstr "Henüz hiçbir kelime görseli oluşturulmadı. Lütfen önce bazı kelime görselleri oluştur."
 
@@ -5791,7 +5791,7 @@ msgstr "İçe aktarmak için en az bir soru ve yanıt çifti yapıştırın."
 msgid "Paste Prompt + Answer Pairs"
 msgstr "Soru + Cevap Çiftlerini Yapıştır"
 
-#: includes/shortcodes/flashcard-widget.php:636
+#: includes/shortcodes/flashcard-widget.php:637
 msgid "Perfect!"
 msgstr "Mükemmel!"
 
@@ -5828,7 +5828,7 @@ msgid "Picked"
 msgstr "Seçildi"
 
 #: includes/flashcard-shell.php:144
-#: includes/shortcodes/audio-recording-shortcode.php:1701
+#: includes/shortcodes/audio-recording-shortcode.php:1702
 msgid "Play"
 msgstr "Oynat"
 
@@ -5845,7 +5845,7 @@ msgstr "Oyna"
 #: includes/admin/ipa-keyboard-admin.php:1224
 #: includes/admin/word-option-rules-admin.php:2318
 #: includes/pages/wordset-editor.php:4198
-#: includes/shortcodes/flashcard-widget.php:675
+#: includes/shortcodes/flashcard-widget.php:676
 #: includes/shortcodes/word-grid-shortcode.php:5106
 #: includes/shortcodes/word-grid-shortcode.php:5628
 #: includes/shortcodes/word-grid-shortcode.php:8040
@@ -5858,8 +5858,8 @@ msgstr "%s kaydını oynat"
 #: includes/pages/vocab-lesson-pages.php:2012
 #: includes/pages/vocab-lesson-pages.php:2033
 #: includes/pages/wordset-pages.php:27211
-#: includes/shortcodes/flashcard-widget.php:650
-#: includes/shortcodes/flashcard-widget.php:655
+#: includes/shortcodes/flashcard-widget.php:651
+#: includes/shortcodes/flashcard-widget.php:656
 #: includes/shortcodes/ranked-word-list-shortcode.php:377
 #: includes/shortcodes/ranked-word-list-shortcode.php:383
 #: includes/shortcodes/word-audio-shortcode.php:220
@@ -5867,16 +5867,16 @@ msgstr "%s kaydını oynat"
 msgid "Play audio"
 msgstr "Sesi çal"
 
-#: includes/shortcodes/flashcard-widget.php:658
+#: includes/shortcodes/flashcard-widget.php:659
 #: includes/shortcodes/word-audio-shortcode.php:221
 msgid "Pause audio"
 msgstr "Sesi duraklat"
 
-#: includes/shortcodes/flashcard-widget.php:656
+#: includes/shortcodes/flashcard-widget.php:657
 msgid "Play word audio"
 msgstr "Kelime sesini çal"
 
-#: includes/shortcodes/flashcard-widget.php:657
+#: includes/shortcodes/flashcard-widget.php:658
 msgid "Play option audio"
 msgstr "Seçenek sesini çal"
 
@@ -6069,7 +6069,7 @@ msgid "Plurality"
 msgstr "Çoğulculuk"
 
 #: includes/admin/duplicate-category-words-admin.php:1036
-#: includes/api/word-metadata-plan-rest.php:619
+#: includes/api/word-metadata-plan-rest.php:620
 #: includes/cli/cli-support.php:958
 #: includes/shortcodes/word-grid-shortcode.php:10526
 msgid "Plurality is not enabled for this word set."
@@ -6093,27 +6093,27 @@ msgstr "Popüler Kelime Setleri"
 #: includes/pages/wordset-pages.php:6796
 #: includes/pages/wordset-pages.php:25782
 #: includes/pages/wordset-pages.php:27264
-#: includes/shortcodes/flashcard-widget.php:660
-#: includes/shortcodes/flashcard-widget.php:665
-#: includes/shortcodes/flashcard-widget.php:670
-#: includes/shortcodes/flashcard-widget.php:730
-#: includes/shortcodes/flashcard-widget.php:735
-#: includes/shortcodes/flashcard-widget.php:795
+#: includes/shortcodes/flashcard-widget.php:661
+#: includes/shortcodes/flashcard-widget.php:666
+#: includes/shortcodes/flashcard-widget.php:671
+#: includes/shortcodes/flashcard-widget.php:731
+#: includes/shortcodes/flashcard-widget.php:736
 #: includes/shortcodes/flashcard-widget.php:796
+#: includes/shortcodes/flashcard-widget.php:797
 #: templates/content-lesson-template.php:253
 #: templates/offline-app-shell-template.php:820
 #: templates/vocab-lesson-template.php:193
 msgid "Practice"
 msgstr "Tekrarla"
 
-#: includes/shortcodes/flashcard-widget.php:671
+#: includes/shortcodes/flashcard-widget.php:672
 msgid "Learning"
 msgstr "Öğrenme"
 
 #: includes/flashcard-shell.php:84
-#: includes/shortcodes/flashcard-widget.php:663
-#: includes/shortcodes/flashcard-widget.php:673
-#: includes/shortcodes/flashcard-widget.php:814
+#: includes/shortcodes/flashcard-widget.php:664
+#: includes/shortcodes/flashcard-widget.php:674
+#: includes/shortcodes/flashcard-widget.php:815
 msgid "Listening"
 msgstr "Dinleme"
 
@@ -6304,7 +6304,7 @@ msgid "Processing import bundle..."
 msgstr "İçe aktarma paketi işleniyor..."
 
 #: includes/admin/audio-processor-admin.php:1490
-#: includes/shortcodes/audio-recording-shortcode.php:1702
+#: includes/shortcodes/audio-recording-shortcode.php:1703
 msgid "Processing..."
 msgstr "İşlem..."
 
@@ -6426,7 +6426,7 @@ msgstr "Quiz soru türü"
 msgid "Quiz Results"
 msgstr "Sonuçlar"
 
-#: includes/shortcodes/flashcard-widget.php:721
+#: includes/shortcodes/flashcard-widget.php:722
 msgid "Quiz round requires at least two options."
 msgstr "Quiz turu en az iki seçenek gerektirir."
 
@@ -6472,36 +6472,36 @@ msgstr "Son İçe Aktarmalar"
 #: includes/lib/wordset-language-settings.php:133
 #: includes/pages/wordset-pages.php:27136
 #: includes/pages/wordset-pages.php:28145
-#: includes/shortcodes/flashcard-widget.php:738
+#: includes/shortcodes/flashcard-widget.php:739
 #: templates/offline-app-shell-template.php:727
 msgid "Recommended"
 msgstr "Tavsiye edilir"
 
 #: includes/pages/wordset-pages.php:27118
-#: includes/shortcodes/flashcard-widget.php:741
+#: includes/shortcodes/flashcard-widget.php:742
 #, php-format
 msgid "Recommended: %1$s in %2$s (%3$d words)."
 msgstr "Önerilen: %2$s içinde %1$s (%3$d kelime)."
 
 #: includes/pages/wordset-pages.php:27119
-#: includes/shortcodes/flashcard-widget.php:742
+#: includes/shortcodes/flashcard-widget.php:743
 #, php-format
 msgid "Recommended: %1$s in %2$s."
 msgstr "Önerilen: %2$s içinde %1$s."
 
 #: includes/admin/site-sync-admin.php:1062
-#: includes/shortcodes/audio-recording-shortcode.php:2012
-#: includes/shortcodes/audio-recording-shortcode.php:2101
+#: includes/shortcodes/audio-recording-shortcode.php:2013
+#: includes/shortcodes/audio-recording-shortcode.php:2102
 msgid "Record"
 msgstr "Kayıt"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1913
+#: includes/shortcodes/audio-recording-shortcode.php:1914
 msgid "Record a New Word"
 msgstr "Yeni Kelime Kaydet"
 
-#: includes/shortcodes/audio-recording-shortcode.php:2036
-#: includes/shortcodes/audio-recording-shortcode.php:2138
-#: includes/shortcodes/audio-recording-shortcode.php:2158
+#: includes/shortcodes/audio-recording-shortcode.php:2037
+#: includes/shortcodes/audio-recording-shortcode.php:2139
+#: includes/shortcodes/audio-recording-shortcode.php:2159
 msgid "Record again"
 msgstr "Tekrar kaydet"
 
@@ -6509,11 +6509,11 @@ msgstr "Tekrar kaydet"
 msgid "Record Audio"
 msgstr "Ses Kaydet"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1666
+#: includes/shortcodes/audio-recording-shortcode.php:1667
 msgid "Record audio before saving this word."
 msgstr "Bu kelimeyi kaydetmeden önce sesi kaydet."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1770
+#: includes/shortcodes/audio-recording-shortcode.php:1771
 msgid "Record New Word"
 msgstr "Yeni Kelime Kaydet"
 
@@ -6521,7 +6521,7 @@ msgstr "Yeni Kelime Kaydet"
 msgid "Recorded By"
 msgstr "Tarafından kaydedildi"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1704
+#: includes/shortcodes/audio-recording-shortcode.php:1705
 msgid "Recorded by you"
 msgstr "Sen kaydettin"
 
@@ -6545,7 +6545,7 @@ msgstr "Bu kelime seti için kaydedici ataması kaldırıldı."
 msgid "Recorder assignment updated for this word set."
 msgstr "Bu kelime seti için kaydedici ataması güncellendi."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9678
+#: includes/shortcodes/audio-recording-shortcode.php:9681
 msgid "Recorders:"
 msgstr "Kaydediciler:"
 
@@ -6567,18 +6567,18 @@ msgstr "Kayıt"
 msgid "Recording Date"
 msgstr "Kayıt Tarihi"
 
-#: includes/shortcodes/audio-recording-shortcode.php:5006
-#: includes/shortcodes/audio-recording-shortcode.php:5221
+#: includes/shortcodes/audio-recording-shortcode.php:5007
+#: includes/shortcodes/audio-recording-shortcode.php:5222
 msgid "Recording is disabled for this category."
 msgstr "Bu kategori için kayıt devre dışıdır."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9366
+#: includes/shortcodes/audio-recording-shortcode.php:9369
 msgid "Recording Notification First Email Delay (minutes)"
 msgstr "Kayıt Bildirimi İlk E-posta Gecikmesi (dakika)"
 
 #: includes/admin/audio-processor-admin.php:194
 #: includes/admin/uploads/audio-upload-form.php:414
-#: includes/shortcodes/audio-recording-shortcode.php:2071
+#: includes/shortcodes/audio-recording-shortcode.php:2072
 #: includes/taxonomies/recording-type-taxonomy.php:11
 msgid "Recording Type"
 msgstr "Kayıt Türü"
@@ -6608,7 +6608,7 @@ msgstr "Kayıt Türleri Yönetimi"
 #: includes/pages/wordset-editor.php:5001
 #: includes/pages/wordset-transcription-review.php:307
 #: includes/shortcodes/editor-hub-shortcode.php:1063
-#: includes/shortcodes/flashcard-widget.php:678
+#: includes/shortcodes/flashcard-widget.php:679
 #: includes/shortcodes/word-grid-shortcode.php:3847
 #: includes/shortcodes/word-grid-shortcode.php:5653
 #: includes/shortcodes/word-grid-shortcode.php:6717
@@ -6616,7 +6616,7 @@ msgstr "Kayıt Türleri Yönetimi"
 msgid "Recordings"
 msgstr "Ses kayıtları"
 
-#: includes/shortcodes/audio-recording-shortcode.php:2170
+#: includes/shortcodes/audio-recording-shortcode.php:2171
 msgid "recordings completed"
 msgstr "kayıtlar tamamlandı"
 
@@ -6708,12 +6708,12 @@ msgstr "Eski resim bağlantılarını onar ve eksik kelime görseli gönderileri
 
 #: includes/flashcard-shell.php:221
 #: includes/pages/wordset-pages.php:27133
-#: includes/shortcodes/flashcard-widget.php:690
+#: includes/shortcodes/flashcard-widget.php:691
 msgid "Repeat"
 msgstr "Tekrarla"
 
-#: includes/shortcodes/flashcard-widget.php:698
-#: includes/shortcodes/flashcard-widget.php:702
+#: includes/shortcodes/flashcard-widget.php:699
+#: includes/shortcodes/flashcard-widget.php:703
 msgid "Repeat this level to reinforce word-gender memory."
 msgstr "Kelime-cinsiyet hafızasını güçlendirmek için bu seviyeyi tekrarla."
 
@@ -6789,9 +6789,9 @@ msgstr "Sonuç"
 #: includes/pages/wordset-pages.php:28313
 #: includes/pages/wordset-pages.php:29307
 #: includes/shortcodes/audio-recording-shortcode.php:1646
-#: includes/shortcodes/audio-recording-shortcode.php:1876
+#: includes/shortcodes/audio-recording-shortcode.php:1877
 #: includes/shortcodes/dictionary-shortcode.php:345
-#: includes/shortcodes/flashcard-widget.php:715
+#: includes/shortcodes/flashcard-widget.php:716
 #: includes/shortcodes/quiz-pages-shortcodes.php:2403
 #: includes/taxonomies/word-category-taxonomy.php:3654
 #: templates/audio-image-matcher-template.php:57
@@ -6804,12 +6804,12 @@ msgstr "Yeniden Dene"
 msgid "Review and edit published audio posts used across the site."
 msgstr "Site genelinde kullanılan yayınlanmış sesli gönderileri gözden geçir ve düzenle."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9720
+#: includes/shortcodes/audio-recording-shortcode.php:9723
 msgid "Review and process recordings:"
 msgstr "Kayıtları gözden geçir ve işle:"
 
 #: includes/admin/audio-processor-admin.php:1555
-#: includes/shortcodes/audio-recording-shortcode.php:2155
+#: includes/shortcodes/audio-recording-shortcode.php:2156
 msgid "Review Processed Audio"
 msgstr "İşlenmiş Sesi İncele"
 
@@ -6821,7 +6821,7 @@ msgstr "Kuyruğa alınmış kayıtları incele, sesleri temizle ve onaylanmış 
 msgid "Review the processed audio below."
 msgstr "Aşağıdaki işlenmiş sesi incele."
 
-#: includes/shortcodes/flashcard-widget.php:722
+#: includes/shortcodes/flashcard-widget.php:723
 #, php-format
 msgid "Round setup: %1$d of %2$d required options are available."
 msgstr "Tur kurulumu: %2$d gerekli seçeneğin %1$d tanesi kullanılabilir."
@@ -6862,9 +6862,9 @@ msgstr "Kaydet ve İlerle"
 msgid "Save All Changes"
 msgstr "Tüm Değişiklikleri Kaydet"
 
-#: includes/shortcodes/audio-recording-shortcode.php:2037
-#: includes/shortcodes/audio-recording-shortcode.php:2140
-#: includes/shortcodes/audio-recording-shortcode.php:2159
+#: includes/shortcodes/audio-recording-shortcode.php:2038
+#: includes/shortcodes/audio-recording-shortcode.php:2141
+#: includes/shortcodes/audio-recording-shortcode.php:2160
 msgid "Save and continue"
 msgstr "Kaydet ve devam et"
 
@@ -6953,7 +6953,7 @@ msgstr "İşlenmiş Sesi Kaydetme"
 #: includes/pages/content-lesson-pages.php:1295
 #: includes/pages/wordset-pages.php:27161
 #: includes/pages/wordset-pages.php:27274
-#: includes/shortcodes/audio-recording-shortcode.php:1661
+#: includes/shortcodes/audio-recording-shortcode.php:1662
 #: includes/shortcodes/content-lesson-index-shortcode.php:388
 #: includes/shortcodes/dictionary-shortcode.php:342
 #: includes/shortcodes/word-grid-shortcode.php:3828
@@ -7166,7 +7166,7 @@ msgstr "Tümünü Seç"
 #: includes/pages/wordset-pages.php:27146
 #: includes/pages/wordset-pages.php:27233
 #: includes/pages/wordset-pages.php:28294
-#: includes/shortcodes/flashcard-widget.php:727
+#: includes/shortcodes/flashcard-widget.php:728
 #: templates/offline-app-shell-template.php:809
 msgid "Select all"
 msgstr "Tümünü seç"
@@ -7202,7 +7202,7 @@ msgstr "Dışa aktarmak için en az bir metin kaynağı seç."
 
 #: includes/pages/wordset-pages.php:27137
 #: includes/pages/wordset-pages.php:28327
-#: includes/shortcodes/flashcard-widget.php:724
+#: includes/shortcodes/flashcard-widget.php:725
 #: templates/offline-app-shell-template.php:814
 msgid "Select categories to study together"
 msgstr "Birlikte çalışmak için kategoriler seç"
@@ -7259,7 +7259,7 @@ msgstr "Yeni bir kategori mi oluşturacağınızı yoksa mevcut bir kategoriyi m
 msgid "Select word set"
 msgstr "Kelime setini seç"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1703
+#: includes/shortcodes/audio-recording-shortcode.php:1704
 msgid "Selected"
 msgstr "Seçilmiş"
 
@@ -7277,13 +7277,13 @@ msgstr "Seçilen kelimeler, quiz modlarındaki soru turlarının dışında tutu
 #: includes/pages/wordset-pages.php:6799
 #: includes/pages/wordset-pages.php:25785
 #: includes/pages/wordset-pages.php:27268
-#: includes/shortcodes/flashcard-widget.php:641
-#: includes/shortcodes/flashcard-widget.php:662
-#: includes/shortcodes/flashcard-widget.php:667
-#: includes/shortcodes/flashcard-widget.php:672
-#: includes/shortcodes/flashcard-widget.php:734
-#: includes/shortcodes/flashcard-widget.php:808
+#: includes/shortcodes/flashcard-widget.php:642
+#: includes/shortcodes/flashcard-widget.php:663
+#: includes/shortcodes/flashcard-widget.php:668
+#: includes/shortcodes/flashcard-widget.php:673
+#: includes/shortcodes/flashcard-widget.php:735
 #: includes/shortcodes/flashcard-widget.php:809
+#: includes/shortcodes/flashcard-widget.php:810
 #: templates/offline-app-shell-template.php:829
 #: templates/vocab-lesson-template.php:195
 msgid "Self check"
@@ -7334,11 +7334,11 @@ msgstr "Bilgi kartlarındaki maksimum seçenek sayısını ayarla. Minimum sayı
 msgid "Set the parent Word by numeric post ID. Use 0 to detach."
 msgstr "Üst kelimeyi sayısal posta kimliğine göre ayarla. Ayırmak için 0 kullan."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4665
+#: includes/shortcodes/audio-recording-shortcode.php:4666
 msgid "Set Up Recording Types"
 msgstr "Kayıt Türlerini Ayarlama"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1755
+#: includes/shortcodes/audio-recording-shortcode.php:1756
 #: includes/shortcodes/editor-hub-shortcode.php:1076
 #: includes/shortcodes/editor-hub-shortcode.php:1129
 msgid "Set:"
@@ -7363,7 +7363,7 @@ msgstr "Paylaşılan kayıt türleri yüklendi. Bu listenin değiştirilmesi, se
 msgid "Show 2 Other Words"
 msgstr "Diğer 2 Kelimeyi Göster"
 
-#: includes/shortcodes/flashcard-widget.php:642
+#: includes/shortcodes/flashcard-widget.php:643
 msgid "Show answer"
 msgstr "Cevabı göster"
 
@@ -7451,7 +7451,7 @@ msgstr "Benzer Kelimeler"
 
 #: includes/pages/wordset-pages.php:13341
 #: includes/pages/wordset-pages.php:29179
-#: includes/shortcodes/audio-recording-shortcode.php:2104
+#: includes/shortcodes/audio-recording-shortcode.php:2105
 #: includes/shortcodes/editor-hub-shortcode.php:1073
 #: includes/shortcodes/editor-hub-shortcode.php:1146
 #: templates/audio-image-matcher-template.php:52
@@ -7580,14 +7580,14 @@ msgstr "Bazı kayıtlar taşınamadı. Her iki kelime gönderisini de incele."
 msgid "Some selected images are larger than %s. They may fail to upload or load slowly in quizzes."
 msgstr "Seçilen bazı görseller %s değerinden büyük. Yüklenmeyebilir veya quizlerde yavaş yüklenebilirler."
 
-#: includes/shortcodes/flashcard-widget.php:708
+#: includes/shortcodes/flashcard-widget.php:709
 msgid "Some words need context support again."
 msgstr "Bazı kelimelerin tekrar bağlam desteğine ihtiyacı vardır."
 
-#: includes/shortcodes/flashcard-widget.php:712
 #: includes/shortcodes/flashcard-widget.php:713
-#: includes/shortcodes/flashcard-widget.php:718
-#: includes/shortcodes/flashcard-widget.php:720
+#: includes/shortcodes/flashcard-widget.php:714
+#: includes/shortcodes/flashcard-widget.php:719
+#: includes/shortcodes/flashcard-widget.php:721
 #: includes/shortcodes/wordset-buttons-shortcode.php:2529
 #: includes/shortcodes/wordset-buttons-shortcode.php:2566
 #: includes/shortcodes/wordset-buttons-shortcode.php:2580
@@ -7595,9 +7595,10 @@ msgid "Something went wrong"
 msgstr "Bir şeyler ters gitti"
 
 #: includes/admin/ipa-keyboard-admin.php:398
+#: includes/api/word-metadata-plan-rest.php:877
 #: includes/offline-app-sync.php:1420
 #: includes/pages/wordset-pages.php:27172
-#: includes/shortcodes/flashcard-widget.php:714
+#: includes/shortcodes/flashcard-widget.php:715
 #: includes/shortcodes/quiz-pages-shortcodes.php:1871
 #: includes/user-progress.php:7384
 #: includes/user-progress.php:7540
@@ -7665,7 +7666,7 @@ msgstr "Kaynak kelime seti adları"
 msgid "Source word sets: %d"
 msgstr "Kaynak kelime setleri: %d"
 
-#: includes/admin/category-video-export.php:105
+#: includes/admin/category-video-export.php:103
 #: includes/post-types/word-audio-post-type.php:116
 #: includes/shortcodes/audio-credit-grid-shortcode.php:373
 msgid "Speaker"
@@ -7679,7 +7680,7 @@ msgstr "Konuşmacı Görevlendirmesi"
 msgid "Specific Wrong Answers"
 msgstr "Spesifik Yanlış Yanıtlar"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1672
+#: includes/shortcodes/audio-recording-shortcode.php:1673
 msgid "Speech-to-text is not available. Please enter the word manually."
 msgstr "Konuşmadan metne kullanılabilir değil. Lütfen kelimeyi manuel olarak gir."
 
@@ -7727,7 +7728,7 @@ msgid "Star all"
 msgstr "Tümünü işaretle"
 
 #: includes/pages/wordset-pages.php:27212
-#: includes/shortcodes/flashcard-widget.php:659
+#: includes/shortcodes/flashcard-widget.php:660
 #: includes/shortcodes/word-grid-shortcode.php:3822
 #: includes/shortcodes/word-grid-shortcode.php:6118
 msgid "Star word"
@@ -7782,7 +7783,7 @@ msgstr "Görüntü için yükleme başlatılıyor:"
 msgid "Status"
 msgstr "Durum"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1693
+#: includes/shortcodes/audio-recording-shortcode.php:1694
 msgid "Stop recording before hiding this word."
 msgstr "Bu kelimeyi saklamadan önce kaydı durdurun."
 
@@ -7881,7 +7882,7 @@ msgstr "Hedef Kategori"
 msgid "Target language"
 msgstr "Hedef dil"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1998
+#: includes/shortcodes/audio-recording-shortcode.php:1999
 msgid "Target Word (optional)"
 msgstr "Hedef Kelime (isteğe bağlı)"
 
@@ -8015,7 +8016,7 @@ msgstr "Seçilen dilbilgisel cinsiyet geçersiz kılma işlemi bu kelime seti i�
 msgid "The selected managed word set is invalid. Please choose a different word set."
 msgstr "Seçilen yönetilen kelime seti geçersiz. Lütfen farklı bir kelime seti seç."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1684
+#: includes/shortcodes/audio-recording-shortcode.php:1685
 msgid "The selected microphone doesn’t meet the requested constraints. Set your default input device in system settings and try again."
 msgstr "Seçilen mikrofon istenen kısıtlamaları karşılamıyor. Sistem ayarlarından varsayılan giriş cihazınızı ayarla ve tekrar dene."
 
@@ -8090,7 +8091,7 @@ msgstr "Bu dersin kelime seti veya kategori bağlantısı eksik."
 msgid "This lesson is not available."
 msgstr "Bu ders mevcut değildir."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4684
+#: includes/shortcodes/audio-recording-shortcode.php:4685
 msgid "This means all available images already have the required recording types. Great work!"
 msgstr "Bu, mevcut tüm görsellerin zaten gerekli kayıt türlerine sahip olduğu anlamına gelir."
 
@@ -8171,7 +8172,7 @@ msgid "Transcribing %1$d of %2$d..."
 msgstr "%2$d'nin %1$d'si yazıya dökülüyor..."
 
 #: includes/pages/wordset-pages.php:13352
-#: includes/shortcodes/audio-recording-shortcode.php:1667
+#: includes/shortcodes/audio-recording-shortcode.php:1668
 #: includes/shortcodes/word-grid-shortcode.php:3915
 msgid "Transcribing..."
 msgstr "Transkripsiyon..."
@@ -8184,11 +8185,11 @@ msgstr "Transkripsiyon iptal edildi."
 msgid "Transcription complete."
 msgstr "Transkripsiyon tamamlandı."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1670
+#: includes/shortcodes/audio-recording-shortcode.php:1671
 msgid "Transcription failed"
 msgstr "Transkripsiyon başarısız"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1669
+#: includes/shortcodes/audio-recording-shortcode.php:1670
 msgid "Transcription failed:"
 msgstr "Transkripsiyon başarısız oldu:"
 
@@ -8196,7 +8197,7 @@ msgstr "Transkripsiyon başarısız oldu:"
 msgid "Transcription guide"
 msgstr "Transkripsiyon kılavuzu"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1671
+#: includes/shortcodes/audio-recording-shortcode.php:1672
 msgid "Transcription is still processing. Please try again in a moment."
 msgstr "Transkripsiyon hala işleniyor. Lütfen birazdan tekrar dene."
 
@@ -8234,7 +8235,7 @@ msgstr "Çeviri:"
 msgid "Translating from %1$s to %2$s."
 msgstr "%1$s dilinden %2$s diline çevriliyor."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1668
+#: includes/shortcodes/audio-recording-shortcode.php:1669
 msgid "Translating..."
 msgstr "Çeviri..."
 
@@ -8265,7 +8266,7 @@ msgstr "Çeviri"
 msgid "Translation (helper/known language)"
 msgstr "Çeviri (yardımcı/bilinen dil)"
 
-#: includes/shortcodes/audio-recording-shortcode.php:2002
+#: includes/shortcodes/audio-recording-shortcode.php:2003
 msgid "Translation (optional)"
 msgstr "Çeviri (isteğe bağlı)"
 
@@ -8277,7 +8278,7 @@ msgstr "Bu kelime için çeviri boş olamaz."
 msgid "Translation Errors:"
 msgstr "Çeviri Hataları:"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1674
+#: includes/shortcodes/audio-recording-shortcode.php:1675
 msgid "Translation failed"
 msgstr "Çeviri başarısız oldu"
 
@@ -8287,19 +8288,19 @@ msgstr "Çeviri başarısız oldu"
 msgid "Translation failed for category ID %1$d (%2$s)."
 msgstr "%1$d (%2$s) kategori kimliği için çeviri başarısız oldu."
 
-#: includes/shortcodes/audio-recording-shortcode.php:6082
+#: includes/shortcodes/audio-recording-shortcode.php:6085
 msgid "Translation failed."
 msgstr "Çeviri başarısız oldu."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1673
+#: includes/shortcodes/audio-recording-shortcode.php:1674
 msgid "Translation failed:"
 msgstr "Çeviri başarısız oldu:"
 
-#: includes/shortcodes/audio-recording-shortcode.php:6077
+#: includes/shortcodes/audio-recording-shortcode.php:6080
 msgid "Translation language is not configured."
 msgstr "Çeviri dili yapılandırılmamış."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1675
+#: includes/shortcodes/audio-recording-shortcode.php:1676
 msgid "Translation ready."
 msgstr "Çeviri hazır."
 
@@ -8515,14 +8516,14 @@ msgstr "Kullanılamıyor"
 #: includes/shortcodes/audio-recording-shortcode.php:1394
 #: includes/shortcodes/audio-recording-shortcode.php:1433
 #: includes/shortcodes/audio-recording-shortcode.php:1623
-#: includes/shortcodes/audio-recording-shortcode.php:1941
-#: includes/shortcodes/audio-recording-shortcode.php:2196
-#: includes/shortcodes/audio-recording-shortcode.php:3640
-#: includes/shortcodes/audio-recording-shortcode.php:5118
-#: includes/shortcodes/audio-recording-shortcode.php:6304
-#: includes/shortcodes/audio-recording-shortcode.php:6665
-#: includes/shortcodes/audio-recording-shortcode.php:6908
-#: includes/shortcodes/audio-recording-shortcode.php:7299
+#: includes/shortcodes/audio-recording-shortcode.php:1942
+#: includes/shortcodes/audio-recording-shortcode.php:2197
+#: includes/shortcodes/audio-recording-shortcode.php:3641
+#: includes/shortcodes/audio-recording-shortcode.php:5119
+#: includes/shortcodes/audio-recording-shortcode.php:6307
+#: includes/shortcodes/audio-recording-shortcode.php:6668
+#: includes/shortcodes/audio-recording-shortcode.php:6911
+#: includes/shortcodes/audio-recording-shortcode.php:7302
 #: includes/shortcodes/editor-hub-shortcode.php:199
 #: includes/shortcodes/editor-hub-shortcode.php:742
 #: includes/shortcodes/editor-hub-shortcode.php:776
@@ -8543,7 +8544,7 @@ msgid "Uncategorized defaults updated."
 msgstr "Kategorisiz varsayılanlar güncellendi."
 
 #. translators: %d: recording count
-#: includes/shortcodes/audio-recording-shortcode.php:9518
+#: includes/shortcodes/audio-recording-shortcode.php:9521
 #, php-format
 msgid "Uncategorized recording: %d"
 msgid_plural "Uncategorized recordings: %d"
@@ -8605,7 +8606,7 @@ msgid "Unexpected error while saving. Please try again."
 msgstr "Kaydederken beklenmeyen hata. Lütfen tekrar dene."
 
 #: includes/pages/wordset-pages.php:23329
-#: includes/shortcodes/audio-recording-shortcode.php:1696
+#: includes/shortcodes/audio-recording-shortcode.php:1697
 msgid "Unhide"
 msgstr "Göster"
 
@@ -8614,7 +8615,7 @@ msgstr "Göster"
 msgid "Unhide %s"
 msgstr "Göster %s"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1697
+#: includes/shortcodes/audio-recording-shortcode.php:1698
 msgid "Unhide failed:"
 msgstr "Gösterme başarısız oldu:"
 
@@ -8634,7 +8635,7 @@ msgstr "Bilinmiyor"
 msgid "Unknown error."
 msgstr "Bilinmeyen hata."
 
-#: includes/shortcodes/audio-recording-shortcode.php:5861
+#: includes/shortcodes/audio-recording-shortcode.php:5864
 msgid "Unknown recorder error."
 msgstr "Bilinmeyen kaydedici hatası."
 
@@ -8645,7 +8646,7 @@ msgstr "Bilinmeyen boyut"
 
 #: includes/pages/wordset-editor.php:148
 #: includes/pages/wordset-editor.php:153
-#: includes/shortcodes/audio-recording-shortcode.php:9680
+#: includes/shortcodes/audio-recording-shortcode.php:9683
 msgid "Unknown user"
 msgstr "Bilinmeyen kullanıcı"
 
@@ -8848,7 +8849,7 @@ msgid "Use your account to view wordset progress and keep your learning history.
 msgstr "Kelime seti ilerlemesini görüntülemek ve öğrenme geçmişinizi saklamak için hesabını kullan."
 
 #. translators: %d: user ID
-#: includes/shortcodes/audio-recording-shortcode.php:9591
+#: includes/shortcodes/audio-recording-shortcode.php:9594
 #, php-format
 msgid "User #%d"
 msgstr "Kullanıcı #%d"
@@ -8879,7 +8880,7 @@ msgstr "Yardımcı program ve yapılandırma sayfaları daha az kullanılır."
 msgid "Verb mood"
 msgstr "Fiil kipi"
 
-#: includes/api/word-metadata-plan-rest.php:653
+#: includes/api/word-metadata-plan-rest.php:654
 #: includes/cli/cli-support.php:1028
 #: includes/shortcodes/word-grid-shortcode.php:10606
 msgid "Verb mood is not enabled for this word set."
@@ -8908,7 +8909,7 @@ msgstr "Fiil kipi etiketleri bu kelime seti için etkinleştirilmemiştir."
 msgid "Verb tense"
 msgstr "Fiil zamanı"
 
-#: includes/api/word-metadata-plan-rest.php:636
+#: includes/api/word-metadata-plan-rest.php:637
 #: includes/cli/cli-support.php:993
 #: includes/shortcodes/word-grid-shortcode.php:10566
 msgid "Verb tense is not enabled for this word set."
@@ -8927,7 +8928,7 @@ msgstr "Fiil Zamanı Geçersiz Kılma"
 msgid "Verb tense tags are not enabled for this word set."
 msgstr "Fiil zaman etiketleri bu kelime seti için etkinleştirilmemiştir."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1700
+#: includes/shortcodes/audio-recording-shortcode.php:1701
 msgid "Verify failed"
 msgstr "Doğrulama başarısız"
 
@@ -9038,7 +9039,7 @@ msgstr "\"Oluştur veya yeniden kullan\" seçeneğini kullanırken, içe aktarma
 msgid "Which word set should this user record?"
 msgstr "Bu kullanıcı hangi kelime setini kaydetmelidir?"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1687
+#: includes/shortcodes/audio-recording-shortcode.php:1688
 msgid "Windows/Chrome: Click the lock icon → Site settings → Microphone: Allow."
 msgstr "Windows/Chrome: Kilit simgesine tıkla → Site ayarları → Mikrofon: İzin ver."
 
@@ -9129,7 +9130,7 @@ msgstr "Kelime Kategorisi"
 msgid "Word details"
 msgstr "Kelime detayları"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1692
+#: includes/shortcodes/audio-recording-shortcode.php:1693
 msgid "Word hidden. Moving to the next item."
 msgstr "Kelime gizlendi. Bir sonraki maddeye geçiyoruz."
 
@@ -9217,7 +9218,7 @@ msgstr "Kelime İlerlemesi"
 msgid "Word Set"
 msgstr "Kelime Seti"
 
-#: includes/admin/category-video-export.php:103
+#: includes/admin/category-video-export.php:101
 #: includes/admin/export-import.php:4352
 #: includes/admin/export-import.php:4448
 #: includes/admin/ipa-keyboard-admin.php:626
@@ -9229,7 +9230,7 @@ msgstr "Kelime Seti"
 #: includes/privacy.php:850
 #: includes/privacy.php:939
 #: includes/privacy.php:1021
-#: includes/shortcodes/audio-recording-shortcode.php:1740
+#: includes/shortcodes/audio-recording-shortcode.php:1741
 #: includes/shortcodes/image-copyright-grid-shortcode.php:207
 #: templates/content-lesson-template.php:131
 #: templates/content-lesson-template.php:137
@@ -9304,7 +9305,7 @@ msgstr "Kelime metin kaynakları"
 msgid "Word title"
 msgstr "Kelime başlığı"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1698
+#: includes/shortcodes/audio-recording-shortcode.php:1699
 msgid "Word unhidden."
 msgstr "Kelime yeniden görünür yapıldı."
 
@@ -9396,7 +9397,7 @@ msgstr "evet"
 msgid "You are not allowed to check plugin updates."
 msgstr "Eklenti güncellemelerini kontrol etmenize izin verilmez."
 
-#: includes/shortcodes/flashcard-widget.php:700
+#: includes/shortcodes/flashcard-widget.php:701
 msgid "You are ready for pure isolation practice."
 msgstr "Saf izolasyon uygulaması için hazırsın."
 
@@ -9500,11 +9501,11 @@ msgstr "Bu kelime setini yönetmek için iznin yok."
 msgid "You do not have permission to perform this action."
 msgstr "Bu eylemi gerçekleştirmek için iznin yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4702
-#: includes/shortcodes/audio-recording-shortcode.php:4880
-#: includes/shortcodes/audio-recording-shortcode.php:4938
-#: includes/shortcodes/audio-recording-shortcode.php:4972
-#: includes/shortcodes/audio-recording-shortcode.php:5091
+#: includes/shortcodes/audio-recording-shortcode.php:4703
+#: includes/shortcodes/audio-recording-shortcode.php:4881
+#: includes/shortcodes/audio-recording-shortcode.php:4939
+#: includes/shortcodes/audio-recording-shortcode.php:4973
+#: includes/shortcodes/audio-recording-shortcode.php:5092
 msgid "You do not have permission to record audio."
 msgstr "Ses kaydı yapmak için iznin yok."
 
@@ -9516,7 +9517,7 @@ msgstr "Ses kaydetme iznin yok. Bunun bir hata olduğunu düşünüyorsanız, ku
 msgid "You do not have permission to reset progress."
 msgstr "İlerlemeyi sıfırlama iznin yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9130
+#: includes/shortcodes/audio-recording-shortcode.php:9133
 msgid "You do not have permission to skip recordings."
 msgstr "Kayıtları atlamak için iznin yok."
 
@@ -9544,12 +9545,12 @@ msgstr "Kelime dersi ayarlarını güncelleme iznin yok."
 msgid "You do not have permission to upload files."
 msgstr "Dosya yüklemek için iznin yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9808
 #: includes/shortcodes/audio-recording-shortcode.php:9811
+#: includes/shortcodes/audio-recording-shortcode.php:9814
 msgid "You do not have permission to upload recordings"
 msgstr "Ses kayıtlarını yüklemek için iznin yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:6103
+#: includes/shortcodes/audio-recording-shortcode.php:6106
 msgid "You do not have permission to verify recordings."
 msgstr "Kayıtları doğrulamak için iznin yok."
 
@@ -9585,47 +9586,47 @@ msgstr "İznin yok."
 msgid "You do not have sufficient permissions to access this page."
 msgstr "Bu sayfaya erişmek için yeterli iznin yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4672
+#: includes/shortcodes/audio-recording-shortcode.php:4673
 #, php-format
 msgid "You have %d word image(s) with featured images in categories (%s), but all images in the selected wordset already have recordings."
 msgstr "%d kelime görselin var ve bunlar (%s) kategorilerinde öne çıkan görsellere sahip, ancak seçilen kelime setindeki tüm görsellerin zaten kayıtları var."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4639
+#: includes/shortcodes/audio-recording-shortcode.php:4640
 #, php-format
 msgid "You have %d word image(s) with featured images, but none are assigned to any word categories."
 msgstr "Öne çıkan görsellere sahip %d kelime görsel(ler)in var, ancak hiçbiri herhangi bir kelime kategorisine atanmamış."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4609
+#: includes/shortcodes/audio-recording-shortcode.php:4610
 #, php-format
 msgid "You have %d word image(s), but none have a featured image set."
 msgstr "%d kelime görsel(ler)in var, ancak hiçbirinin öne çıkan görsel seti yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9127
+#: includes/shortcodes/audio-recording-shortcode.php:9130
 msgid "You must be logged in to skip recordings."
 msgstr "Kayıtları atlamak için giriş yapmış olman gerekir."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9805
+#: includes/shortcodes/audio-recording-shortcode.php:9808
 msgid "You must be logged in to upload recordings"
 msgstr "Ses kayıtlarını yüklemek için giriş yapmış olman gerekir."
 
-#: includes/shortcodes/audio-recording-shortcode.php:6100
+#: includes/shortcodes/audio-recording-shortcode.php:6103
 msgid "You must be logged in to verify recordings."
 msgstr "Kayıtları doğrulamak için giriş yapmış olmalısın."
 
 #: includes/lib/word-grid-bulk-operations.php:1111
-#: includes/shortcodes/audio-recording-shortcode.php:4699
-#: includes/shortcodes/audio-recording-shortcode.php:4877
-#: includes/shortcodes/audio-recording-shortcode.php:4935
-#: includes/shortcodes/audio-recording-shortcode.php:4968
-#: includes/shortcodes/audio-recording-shortcode.php:5087
-#: includes/shortcodes/audio-recording-shortcode.php:5595
-#: includes/shortcodes/audio-recording-shortcode.php:5920
-#: includes/shortcodes/audio-recording-shortcode.php:5994
-#: includes/shortcodes/audio-recording-shortcode.php:6053
+#: includes/shortcodes/audio-recording-shortcode.php:4700
+#: includes/shortcodes/audio-recording-shortcode.php:4878
+#: includes/shortcodes/audio-recording-shortcode.php:4936
+#: includes/shortcodes/audio-recording-shortcode.php:4969
+#: includes/shortcodes/audio-recording-shortcode.php:5088
+#: includes/shortcodes/audio-recording-shortcode.php:5596
+#: includes/shortcodes/audio-recording-shortcode.php:5923
+#: includes/shortcodes/audio-recording-shortcode.php:5997
+#: includes/shortcodes/audio-recording-shortcode.php:6056
 msgid "You must be logged in."
 msgstr "Giriş yapmış olman gerekir."
 
-#: includes/shortcodes/flashcard-widget.php:639
+#: includes/shortcodes/flashcard-widget.php:640
 msgid "You're on the right track..."
 msgstr "Doğru yoldasın."
 
@@ -9689,7 +9690,7 @@ msgstr "- Seç -"
 msgid "← Back to Word Sets"
 msgstr "← Kelime Setlerine Geri Dön"
 
-#: includes/shortcodes/flashcard-widget.php:627
+#: includes/shortcodes/flashcard-widget.php:628
 msgid "✓"
 msgstr "✓"
 
@@ -12187,6 +12188,7 @@ msgid "Play recording"
 msgstr "Kaydı oynat"
 
 #: includes/admin/ipa-keyboard-admin.php:445
+#: includes/shortcodes/audio-recording-shortcode.php:1654
 msgid "Download recording"
 msgstr "Kaydı indir"
 
@@ -14741,19 +14743,19 @@ msgstr "Geçerli kelime durumu yüklenemiyor."
 #: includes/api/automation-rest.php:3936
 #: includes/api/automation-rest.php:3959
 #: includes/api/automation-rest.php:4132
-#: includes/api/word-metadata-plan-rest.php:572
+#: includes/api/word-metadata-plan-rest.php:573
 #: includes/cli/cli-support.php:879
 msgid "Dictionary entry helpers are not available."
 msgstr "Sözlük girdisi yardımcıları mevcut değil."
 
 #. translators: %s: part-of-speech slug
-#: includes/api/word-metadata-plan-rest.php:592
+#: includes/api/word-metadata-plan-rest.php:593
 #: includes/cli/cli-support.php:904
 #, php-format
 msgid "Unknown part of speech: %s"
 msgstr "Bilinmeyen konuşma parçası: %s"
 
-#: includes/api/word-metadata-plan-rest.php:605
+#: includes/api/word-metadata-plan-rest.php:606
 #: includes/cli/cli-support.php:926
 msgid "Gender can only be set on noun words."
 msgstr "Cinsiyet yalnızca isim olan kelimelerde ayarlanabilir."
@@ -14764,7 +14766,7 @@ msgstr "Cinsiyet yalnızca isim olan kelimelerde ayarlanabilir."
 msgid "Invalid gender value. Allowed values: %s"
 msgstr "Geçersiz cinsiyet değeri. İzin verilen değerler: %s"
 
-#: includes/api/word-metadata-plan-rest.php:622
+#: includes/api/word-metadata-plan-rest.php:623
 #: includes/cli/cli-support.php:961
 msgid "Plurality can only be set on noun words."
 msgstr "Çoğulluk yalnızca isim olan kelimelerde ayarlanabilir."
@@ -14775,7 +14777,7 @@ msgstr "Çoğulluk yalnızca isim olan kelimelerde ayarlanabilir."
 msgid "Invalid plurality value. Allowed values: %s"
 msgstr "Geçersiz çoğulluk değeri. İzin verilen değerler: %s"
 
-#: includes/api/word-metadata-plan-rest.php:639
+#: includes/api/word-metadata-plan-rest.php:640
 #: includes/cli/cli-support.php:996
 msgid "Verb tense can only be set on verb words."
 msgstr "Fiil zamanı yalnızca fiil olan kelimelerde ayarlanabilir."
@@ -14786,7 +14788,7 @@ msgstr "Fiil zamanı yalnızca fiil olan kelimelerde ayarlanabilir."
 msgid "Invalid verb tense value. Allowed values: %s"
 msgstr "Geçersiz fiil zaman değeri. İzin verilen değerler: %s"
 
-#: includes/api/word-metadata-plan-rest.php:656
+#: includes/api/word-metadata-plan-rest.php:657
 #: includes/cli/cli-support.php:1031
 msgid "Verb mood can only be set on verb words."
 msgstr "Fiil kipi yalnızca fiil kelimeleri üzerinde ayarlanabilir."
@@ -15569,7 +15571,7 @@ msgid "Create a new dictionary page?"
 msgstr "Yeni bir sözlük sayfası mı oluşturacaksınız?"
 
 #: includes/pages/quiz-pages.php:2158
-#: includes/shortcodes/flashcard-widget.php:709
+#: includes/shortcodes/flashcard-widget.php:710
 msgid "Exit this activity? Completed rounds are saved, but this activity will restart."
 msgstr "Bu etkinlikten çıkmak istiyor musun? Tamamlanan turlar kaydedilir, ancak etkinlik yeniden başlayacak."
 
@@ -17716,21 +17718,21 @@ msgid "Not started"
 msgstr "Başlatılmadı"
 
 #: includes/pages/wordset-pages.php:27253
-#: includes/shortcodes/flashcard-widget.php:687
-#: includes/shortcodes/flashcard-widget.php:693
+#: includes/shortcodes/flashcard-widget.php:688
+#: includes/shortcodes/flashcard-widget.php:694
 msgid "Level 1"
 msgstr "Seviye 1"
 
 #: includes/pages/wordset-pages.php:27254
-#: includes/shortcodes/flashcard-widget.php:688
-#: includes/shortcodes/flashcard-widget.php:691
-#: includes/shortcodes/flashcard-widget.php:694
+#: includes/shortcodes/flashcard-widget.php:689
+#: includes/shortcodes/flashcard-widget.php:692
+#: includes/shortcodes/flashcard-widget.php:695
 msgid "Level 2"
 msgstr "Seviye 2"
 
 #: includes/pages/wordset-pages.php:27255
-#: includes/shortcodes/flashcard-widget.php:689
-#: includes/shortcodes/flashcard-widget.php:692
+#: includes/shortcodes/flashcard-widget.php:690
+#: includes/shortcodes/flashcard-widget.php:693
 msgid "Level 3"
 msgstr "Seviye 3"
 
@@ -17740,7 +17742,7 @@ msgstr "Son çalışılan"
 
 #: includes/pages/wordset-pages.php:27257
 #: includes/privacy.php:870
-#: includes/shortcodes/flashcard-widget.php:684
+#: includes/shortcodes/flashcard-widget.php:685
 msgid "Gender progress"
 msgstr "Cinsiyet ilerlemesi"
 
@@ -17768,7 +17770,7 @@ msgstr "Filtre düzeyi"
 #: includes/pages/wordset-pages.php:23955
 #: includes/pages/wordset-pages.php:27271
 #: includes/post-types/content-lesson-post-type.php:1820
-#: includes/shortcodes/flashcard-widget.php:716
+#: includes/shortcodes/flashcard-widget.php:717
 #: templates/audio-image-matcher-template.php:72
 msgid "Load more"
 msgstr "Daha fazlasını yükle"
@@ -17865,7 +17867,7 @@ msgstr "Uzun süredir çalışılmayanlar"
 
 #: includes/pages/wordset-pages.php:17345
 #: includes/pages/wordset-pages.php:28307
-#: includes/shortcodes/flashcard-widget.php:744
+#: includes/shortcodes/flashcard-widget.php:745
 msgid "No categories match this search."
 msgstr "Bu aramayla eşleşen kategori yok."
 
@@ -18689,77 +18691,77 @@ msgstr "Bu davet, bu kelime seti için bir kaydedici hesabı oluşturabilir veya
 msgid "Starting..."
 msgstr "Başlıyor..."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1664
+#: includes/shortcodes/audio-recording-shortcode.php:1665
 #: includes/shortcodes/word-grid-shortcode.php:8094
 msgid "New word"
 msgstr "Yeni kelime"
 
-#: includes/shortcodes/audio-recording-shortcode.php:5001
-#: includes/shortcodes/audio-recording-shortcode.php:5161
-#: includes/shortcodes/audio-recording-shortcode.php:5216
-#: includes/shortcodes/audio-recording-shortcode.php:9850
-#: includes/shortcodes/audio-recording-shortcode.php:9874
-#: includes/shortcodes/audio-recording-shortcode.php:9897
-#: includes/shortcodes/audio-recording-shortcode.php:9918
+#: includes/shortcodes/audio-recording-shortcode.php:5002
+#: includes/shortcodes/audio-recording-shortcode.php:5162
+#: includes/shortcodes/audio-recording-shortcode.php:5217
+#: includes/shortcodes/audio-recording-shortcode.php:9853
+#: includes/shortcodes/audio-recording-shortcode.php:9877
+#: includes/shortcodes/audio-recording-shortcode.php:9900
+#: includes/shortcodes/audio-recording-shortcode.php:9921
 msgid "You do not have access to that category."
 msgstr "Bu kategoriye erişiminiz yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:6118
-#: includes/shortcodes/audio-recording-shortcode.php:8913
+#: includes/shortcodes/audio-recording-shortcode.php:6121
+#: includes/shortcodes/audio-recording-shortcode.php:8916
 msgid "You do not have access to that prompt card."
 msgstr "Bu soru kartına erişiminiz yok."
 
 #. translators: %d: prompt card post ID
-#: includes/shortcodes/audio-recording-shortcode.php:7115
-#: includes/shortcodes/audio-recording-shortcode.php:8974
+#: includes/shortcodes/audio-recording-shortcode.php:7118
+#: includes/shortcodes/audio-recording-shortcode.php:8977
 #, php-format
 msgid "Prompt card #%d"
 msgstr "Soru kartı #%d"
 
-#: includes/shortcodes/audio-recording-shortcode.php:8963
-#: includes/shortcodes/audio-recording-shortcode.php:9942
+#: includes/shortcodes/audio-recording-shortcode.php:8966
+#: includes/shortcodes/audio-recording-shortcode.php:9945
 msgid "This recording is already uploading. Please wait a moment and try again."
 msgstr "Bu kayıt zaten yükleniyor. Lütfen biraz bekleyip tekrar dene."
 
 #. translators: %s: prompt text or prompt card title
-#: includes/shortcodes/audio-recording-shortcode.php:9034
+#: includes/shortcodes/audio-recording-shortcode.php:9037
 #, php-format
 msgid "Prompt audio: %s"
 msgstr "Uyarı sesi: %s"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9053
+#: includes/shortcodes/audio-recording-shortcode.php:9056
 msgid "Unknown insert failure"
 msgstr "Bilinmeyen ekleme hatası"
 
 #. translators: %s: attachment creation error
-#: includes/shortcodes/audio-recording-shortcode.php:9056
+#: includes/shortcodes/audio-recording-shortcode.php:9059
 #, php-format
 msgid "Failed to create prompt audio attachment: %s"
 msgstr "Soru sesi eki oluşturulamadı: %s"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9328
+#: includes/shortcodes/audio-recording-shortcode.php:9331
 msgid "Admin Notification Email"
 msgstr "Yönetici Bildirim E-postası"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9338
+#: includes/shortcodes/audio-recording-shortcode.php:9341
 msgid "Used for recording summaries and user registration alerts."
 msgstr "Özetleri ve kullanıcı kayıt uyarılarını kaydetmek için kullanılır."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9747
+#: includes/shortcodes/audio-recording-shortcode.php:9750
 msgid "Invalid original audio upload."
 msgstr "Geçersiz orijinal ses yüklemesi."
 
 #. translators: %s: upload subsystem error message
-#: includes/shortcodes/audio-recording-shortcode.php:9778
+#: includes/shortcodes/audio-recording-shortcode.php:9781
 #, php-format
 msgid "Failed to save original audio: %s"
 msgstr "Orijinal ses kaydedilemedi: %s"
 
-#: includes/shortcodes/audio-recording-shortcode.php:9781
+#: includes/shortcodes/audio-recording-shortcode.php:9784
 msgid "Failed to save original audio."
 msgstr "Orijinal ses kaydedilemedi."
 
-#: includes/shortcodes/audio-recording-shortcode.php:9988
+#: includes/shortcodes/audio-recording-shortcode.php:9991
 msgid "Original audio source was not included with the processed upload."
 msgstr "Orijinal ses kaynağı, işlenen yüklemeye dahil edilmedi."
 
@@ -18959,53 +18961,53 @@ msgstr "Geçersiz sözlük güncelleme isteği."
 msgid "Search dictionary"
 msgstr "Sözlükte ara"
 
-#: includes/shortcodes/flashcard-widget.php:651
+#: includes/shortcodes/flashcard-widget.php:652
 #, php-format
 msgid "%d answers"
 msgstr "%d cevap"
 
-#: includes/shortcodes/flashcard-widget.php:652
-#: includes/shortcodes/flashcard-widget.php:719
+#: includes/shortcodes/flashcard-widget.php:653
+#: includes/shortcodes/flashcard-widget.php:720
 #: templates/content-lesson-template.php:195
 #: templates/content-lesson-template.php:243
 msgid "No content available."
 msgstr "Gösterilecek içerik yok."
 
-#: includes/shortcodes/flashcard-widget.php:653
+#: includes/shortcodes/flashcard-widget.php:654
 msgid "Turn on sound to continue the quiz."
 msgstr "Quiz’e devam etmek için sesi aç."
 
-#: includes/shortcodes/flashcard-widget.php:654
+#: includes/shortcodes/flashcard-widget.php:655
 msgid "Resume audio"
 msgstr "Sesi devam ettir"
 
-#: includes/shortcodes/flashcard-widget.php:685
+#: includes/shortcodes/flashcard-widget.php:686
 msgid "Current set"
 msgstr "Geçerli set"
 
-#: includes/shortcodes/flashcard-widget.php:725
+#: includes/shortcodes/flashcard-widget.php:726
 #: templates/offline-app-shell-template.php:836
 msgid "No categories are available in this offline app."
 msgstr "Bu çevrimdışı uygulamada hiçbir kategori mevcut değil."
 
-#: includes/shortcodes/flashcard-widget.php:737
+#: includes/shortcodes/flashcard-widget.php:738
 #, php-format
 msgid "Select category: %s"
 msgstr "Kategori seç: %s"
 
-#: includes/shortcodes/flashcard-widget.php:740
+#: includes/shortcodes/flashcard-widget.php:741
 msgid "Start with a category below, or connect sync to get the next study step."
 msgstr "Aşağıdaki bir kategoriyle başlayın veya bir sonraki çalışma adımına geçmek için senkronizasyonu bağlayın."
 
-#: includes/shortcodes/flashcard-widget.php:745
+#: includes/shortcodes/flashcard-widget.php:746
 msgid "Learning mode is not available for this selection."
 msgstr "Bu seçim için öğrenme modu kullanılamaz."
 
-#: includes/shortcodes/flashcard-widget.php:746
+#: includes/shortcodes/flashcard-widget.php:747
 msgid "Gender mode is not available for this selection."
 msgstr "Bu seçim için cinsiyet modu kullanılamaz."
 
-#: includes/shortcodes/flashcard-widget.php:776
+#: includes/shortcodes/flashcard-widget.php:777
 msgid "Female and male symbols icon"
 msgstr "Kadın ve erkek sembolleri simgesi"
 
@@ -21750,23 +21752,23 @@ msgstr "Personel"
 msgid "Play audio for %s"
 msgstr "%s için sesi çal"
 
-#: includes/shortcodes/flashcard-widget.php:631
+#: includes/shortcodes/flashcard-widget.php:632
 msgid "Pause / Play"
 msgstr "Duraklat / oynat"
 
-#: includes/shortcodes/flashcard-widget.php:632
+#: includes/shortcodes/flashcard-widget.php:633
 msgid "Back"
 msgstr "Geri"
 
-#: includes/shortcodes/flashcard-widget.php:633
+#: includes/shortcodes/flashcard-widget.php:634
 msgid "Forward"
 msgstr "İleri"
 
-#: includes/shortcodes/flashcard-widget.php:634
+#: includes/shortcodes/flashcard-widget.php:635
 msgid "Rapid listening"
 msgstr "Hızlı dinleme"
 
-#: includes/shortcodes/flashcard-widget.php:635
+#: includes/shortcodes/flashcard-widget.php:636
 msgid "Loop"
 msgstr "Döngü"
 
@@ -22823,8 +22825,8 @@ msgid "Audio/video lesson"
 msgstr "Ses/video dersi"
 
 #: includes/pages/wordset-pages.php:24568
-#: includes/shortcodes/audio-recording-shortcode.php:1722
-#: includes/shortcodes/audio-recording-shortcode.php:1728
+#: includes/shortcodes/audio-recording-shortcode.php:1723
+#: includes/shortcodes/audio-recording-shortcode.php:1729
 msgid "Back to categories"
 msgstr "Kategorilere dön"
 
@@ -23033,7 +23035,7 @@ msgstr "Kaydedildi!"
 msgid "Saving changes..."
 msgstr "Değişiklikler kaydediliyor..."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1708
+#: includes/shortcodes/audio-recording-shortcode.php:1709
 msgid "Say:"
 msgstr "Söyle:"
 
@@ -23140,7 +23142,7 @@ msgstr "Transkripsiyonlar"
 #: includes/pages/vocab-lesson-pages.php:6871
 #: includes/pages/wordset-editor.php:423
 #: includes/pages/wordset-pages.php:10084
-#: includes/shortcodes/audio-recording-shortcode.php:5181
+#: includes/shortcodes/audio-recording-shortcode.php:5182
 #: includes/taxonomies/word-category-taxonomy.php:782
 #: includes/taxonomies/word-category-taxonomy.php:796
 #: includes/taxonomies/word-category-taxonomy.php:815
@@ -23305,22 +23307,22 @@ msgstr "Eşleşen corpus text yazısı bulunamadı."
 msgid "The matching content lesson is not a corpus text."
 msgstr "Eşleşen içerik dersi bir corpus text değil."
 
-#: includes/lib/public-static-cache.php:2735
+#: includes/lib/public-static-cache.php:2748
 msgid "Clear LL cache"
 msgstr "LL önbelleğini temizle"
 
 #. translators: %d: number of deleted cache files
-#: includes/lib/public-static-cache.php:2740
+#: includes/lib/public-static-cache.php:2753
 #, php-format
 msgid "LL cache cleared (%d)"
 msgstr "LL önbelleği temizlendi (%d)"
 
-#: includes/lib/public-static-cache.php:2759
+#: includes/lib/public-static-cache.php:2772
 msgid "You are not allowed to clear LL Tools caches."
 msgstr "LL Tools önbelleklerini temizleme iznin yok."
 
 #. translators: %d: number of deleted cache files
-#: includes/lib/public-static-cache.php:2795
+#: includes/lib/public-static-cache.php:2808
 #, php-format
 msgid "Cleared LL Tools static caches. %d cache file was removed."
 msgid_plural "Cleared LL Tools static caches. %d cache files were removed."
@@ -23363,7 +23365,7 @@ msgstr "gizli"
 msgid "shown"
 msgstr "gösteriliyor"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1739
+#: includes/shortcodes/audio-recording-shortcode.php:1740
 msgid "Set"
 msgstr "Set"
 
@@ -24190,8 +24192,8 @@ msgstr "Diğer diller"
 msgid "Download audio"
 msgstr "Sesi indir"
 
-#: includes/shortcodes/flashcard-widget.php:1788
-#: includes/shortcodes/flashcard-widget.php:1986
+#: includes/shortcodes/flashcard-widget.php:1796
+#: includes/shortcodes/flashcard-widget.php:1994
 msgid "Too many flashcard category requests. Please try again shortly."
 msgstr "Çok fazla bilgi kartı kategorisi isteği var. Lütfen kısa süre sonra yeniden dene."
 
@@ -24461,12 +24463,12 @@ msgid "Word ID does not refer to a word post."
 msgstr "Kelime kimliği bir kelime gönderisine karşılık gelmiyor."
 
 #: includes/api/automation-rest.php:4572
-#: includes/api/word-metadata-plan-rest.php:1797
+#: includes/api/word-metadata-plan-rest.php:1860
 msgid "Word is not assigned to this word set."
 msgstr "Kelime bu kelime setine atanmamış."
 
 #: includes/api/automation-rest.php:4593
-#: includes/api/word-metadata-plan-rest.php:917
+#: includes/api/word-metadata-plan-rest.php:955
 msgid "Refusing to remove the final category for this word."
 msgstr "Bu kelimenin son kategorisi kaldırılamaz."
 
@@ -24506,74 +24508,74 @@ msgstr "WordPress yol sabitleri kullanılamıyor, bu yüzden eklenti güncelleyi
 msgid "LL Tools plugin update failed."
 msgstr "LL Tools eklenti güncellemesi başarısız oldu."
 
-#: includes/api/word-metadata-plan-rest.php:173
+#: includes/api/word-metadata-plan-rest.php:174
 msgid "All word_category_ids must belong to the requested word set."
 msgstr "Tüm word_category_ids değerleri istenen kelime setine ait olmalıdır."
 
-#: includes/api/word-metadata-plan-rest.php:232
-#: includes/api/word-metadata-plan-rest.php:269
-#: includes/api/word-metadata-plan-rest.php:794
+#: includes/api/word-metadata-plan-rest.php:233
+#: includes/api/word-metadata-plan-rest.php:270
+#: includes/api/word-metadata-plan-rest.php:795
 msgid "Unsupported word metadata field."
 msgstr "Desteklenmeyen kelime meta verisi alanı."
 
-#: includes/api/word-metadata-plan-rest.php:373
+#: includes/api/word-metadata-plan-rest.php:374
 msgid "Invalid word metadata plan job ID."
 msgstr "Geçersiz kelime meta verisi plan işi kimliği."
 
-#: includes/api/word-metadata-plan-rest.php:381
+#: includes/api/word-metadata-plan-rest.php:382
 msgid "Word metadata plan job was not found."
 msgstr "Kelime meta verisi plan işi bulunamadı."
 
-#: includes/api/word-metadata-plan-rest.php:612
+#: includes/api/word-metadata-plan-rest.php:613
 msgid "Invalid gender value."
 msgstr "Geçersiz cinsiyet değeri."
 
-#: includes/api/word-metadata-plan-rest.php:629
+#: includes/api/word-metadata-plan-rest.php:630
 msgid "Invalid plurality value."
 msgstr "Geçersiz çoğulluk değeri."
 
-#: includes/api/word-metadata-plan-rest.php:646
+#: includes/api/word-metadata-plan-rest.php:647
 msgid "Invalid verb tense value."
 msgstr "Geçersiz fiil zamanı değeri."
 
-#: includes/api/word-metadata-plan-rest.php:663
+#: includes/api/word-metadata-plan-rest.php:664
 msgid "Invalid verb mood value."
 msgstr "Geçersiz fiil kipi değeri."
 
-#: includes/api/word-metadata-plan-rest.php:731
+#: includes/api/word-metadata-plan-rest.php:732
 msgid "Unknown part of speech."
 msgstr "Bilinmeyen konuşma parçası."
 
-#: includes/api/word-metadata-plan-rest.php:1711
+#: includes/api/word-metadata-plan-rest.php:1774
 msgid "Provide one or more word metadata updates."
 msgstr "Bir veya daha fazla kelime meta verisi güncellemesi sağla."
 
 #. translators: %d: maximum update count
-#: includes/api/word-metadata-plan-rest.php:1720
+#: includes/api/word-metadata-plan-rest.php:1783
 #, php-format
 msgid "Too many word metadata updates in one plan. Maximum is %d."
 msgstr "Bir planda çok fazla kelime meta verisi güncellemesi var. En fazla %d olabilir."
 
-#: includes/api/word-metadata-plan-rest.php:1755
+#: includes/api/word-metadata-plan-rest.php:1818
 msgid "Duplicate word ID in this plan. Submit one final-state row per word."
 msgstr "Bu planda yinelenen kelime kimliği var. Her kelime için son durumunu gösteren tek bir satır gönder."
 
-#: includes/api/word-metadata-plan-rest.php:1766
+#: includes/api/word-metadata-plan-rest.php:1829
 msgid "Missing metadata values to set."
 msgstr "Ayarlanacak meta verisi değerleri eksik."
 
-#: includes/api/word-metadata-plan-rest.php:1774
+#: includes/api/word-metadata-plan-rest.php:1837
 msgid "Refusing to set an empty category list without allow_empty_categories=true."
 msgstr "allow_empty_categories=true olmadan boş kategori listesi ayarlanamaz."
 
-#: includes/api/word-metadata-plan-rest.php:1814
+#: includes/api/word-metadata-plan-rest.php:1877
 msgid "Word metadata plan preflight failed. No job was created."
 msgstr "Kelime meta verisi planı ön denetimi başarısız oldu. İş oluşturulmadı."
 
-#: includes/api/word-metadata-plan-rest.php:1867
-#: includes/api/word-metadata-plan-rest.php:1906
-#: includes/api/word-metadata-plan-rest.php:2029
-#: includes/api/word-metadata-plan-rest.php:2055
+#: includes/api/word-metadata-plan-rest.php:1930
+#: includes/api/word-metadata-plan-rest.php:1969
+#: includes/api/word-metadata-plan-rest.php:2113
+#: includes/api/word-metadata-plan-rest.php:2139
 msgid "Word metadata plan job belongs to a different word set."
 msgstr "Kelime meta verisi plan işi farklı bir kelime setine ait."
 
@@ -24924,7 +24926,7 @@ msgstr "Çevrimdışı uygulama dışa aktarım zip dosyasını oluşturmak içi
 msgid "Showing %1$d of %2$d words"
 msgstr "%2$d kelimeden %1$d tanesi gösteriliyor"
 
-#: includes/admin/category-video-export.php:116
+#: includes/admin/category-video-export.php:114
 #: includes/pages/wordset-pages.php:27241
 #: includes/pages/wordset-pages.php:27798
 msgid "Load more words"
@@ -25263,7 +25265,7 @@ msgstr "translation_is_ai değerini true veya false olarak sağla."
 msgid "Expected dictionary entry translation does not match live state."
 msgstr "Beklenen sözlük girişi çevirisi canlı durumla eşleşmiyor."
 
-#: includes/api/word-metadata-plan-rest.php:1529
+#: includes/api/word-metadata-plan-rest.php:1592
 msgid "Cannot canonicalize a word without target text."
 msgstr "Hedef metni olmayan bir kelime kanonikleştirilemez."
 
@@ -25458,7 +25460,7 @@ msgstr "Toplu işleme devam et"
 msgid "Batch complete."
 msgstr "Toplu işlem tamamlandı."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4978
+#: includes/shortcodes/audio-recording-shortcode.php:4979
 msgid "No accessible recording word set was selected."
 msgstr "Ses kaydı için erişilebilir bir kelime seti seçilmedi."
 
@@ -25655,7 +25657,8 @@ msgid "Dictionary TSV grouping is unavailable."
 msgstr "Sözlük TSV gruplaması kullanılamıyor."
 
 #: includes/pages/wordset-pages.php:24611
-#: includes/shortcodes/flashcard-widget.php:1556
+#: includes/shortcodes/flashcard-widget.php:1518
+#: includes/shortcodes/flashcard-widget.php:1564
 msgid "The category catalog is temporarily unavailable. Please try again."
 msgstr "Kategori kataloğu geçici olarak kullanılamıyor. Lütfen yeniden dene."
 
@@ -26991,7 +26994,7 @@ msgid "Too many lesson grid requests. Please wait a few minutes and try again."
 msgstr "Çok fazla ders tablosu isteği gönderildi. Birkaç dakika bekleyip tekrar dene."
 
 #: includes/pages/vocab-lesson-pages.php:8881
-#: includes/shortcodes/flashcard-widget.php:1973
+#: includes/shortcodes/flashcard-widget.php:1981
 msgid "Lesson words are still being prepared. Please try again in a moment."
 msgstr "Ders kelimeleri hâlâ hazırlanıyor. Biraz sonra tekrar dene."
 
@@ -27043,7 +27046,7 @@ msgid "You do not have permission to view this recorder queue."
 msgstr "Bu kaydedici kuyruğunu görüntüleme iznin yok."
 
 #: includes/pages/wordset-pages.php:12281
-#: includes/shortcodes/audio-recording-shortcode.php:4822
+#: includes/shortcodes/audio-recording-shortcode.php:4823
 msgid "No queue categories were requested."
 msgstr "Herhangi bir kuyruk kategorisi talep edilmedi."
 
@@ -27238,7 +27241,7 @@ msgid "Loading more words in this category..."
 msgstr "Bu kategoride daha fazla kelime yükleniyor..."
 
 #: includes/shortcodes/audio-recording-shortcode.php:1643
-#: includes/shortcodes/audio-recording-shortcode.php:1871
+#: includes/shortcodes/audio-recording-shortcode.php:1872
 msgid "Loading recording queues..."
 msgstr "Ses kaydı kuyrukları yükleniyor..."
 
@@ -27247,20 +27250,20 @@ msgid "Recording queues loaded."
 msgstr "Ses kaydı kuyrukları yüklendi."
 
 #: includes/shortcodes/audio-recording-shortcode.php:1645
-#: includes/shortcodes/audio-recording-shortcode.php:1869
+#: includes/shortcodes/audio-recording-shortcode.php:1870
 msgid "Some recording queues could not be loaded."
 msgstr "Bazı ses kaydı kuyrukları yüklenemedi."
 
 #: includes/shortcodes/audio-recording-shortcode.php:1647
-#: includes/shortcodes/audio-recording-shortcode.php:1863
+#: includes/shortcodes/audio-recording-shortcode.php:1864
 msgid "No words currently need recordings."
 msgstr "Şu anda ses kaydı gereken kelime yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4791
+#: includes/shortcodes/audio-recording-shortcode.php:4792
 msgid "You do not have permission to view recording queues."
 msgstr "Ses kaydı kuyruklarını görüntüleme iznin yok."
 
-#: includes/shortcodes/audio-recording-shortcode.php:4827
+#: includes/shortcodes/audio-recording-shortcode.php:4828
 msgid "Recording queues are not available right now."
 msgstr "Kayıt kuyrukları şu anda kullanılamıyor."
 
@@ -27754,7 +27757,7 @@ msgstr "Herkese açık bilgi kartı sayfaları aynı anda yalnızca bir kelime s
 
 #: includes/lib/flashcard-payload-materializer.php:793
 #: includes/lib/flashcard-payload-materializer.php:824
-#: includes/shortcodes/flashcard-widget.php:2574
+#: includes/shortcodes/flashcard-widget.php:2582
 msgid "You do not have permission to view this flashcard content."
 msgstr "Bu bilgi kartı içeriğini görüntüleme iznin yok."
 
@@ -27772,34 +27775,34 @@ msgstr "Bilgi kartı verileri hazırlanamadı."
 msgid "Flashcard data is still being prepared."
 msgstr "Bilgi kartı verileri hâlâ hazırlanıyor."
 
-#: includes/shortcodes/flashcard-widget.php:2390
+#: includes/shortcodes/flashcard-widget.php:2398
 msgid "Preparing flashcard data. Please wait a moment."
 msgstr "Bilgi kartı verileri hazırlanıyor. Lütfen biraz bekle."
 
-#: includes/shortcodes/flashcard-widget.php:2401
+#: includes/shortcodes/flashcard-widget.php:2409
 msgid "Flashcard data changed. Please restart the quiz."
 msgstr "Bilgi kartı verileri değişti. Lütfen quizi yeniden başlat."
 
-#: includes/shortcodes/flashcard-widget.php:2407
+#: includes/shortcodes/flashcard-widget.php:2415
 msgid "Invalid flashcard page cursor."
 msgstr "Geçersiz bilgi kartı sayfası imleci."
 
-#: includes/shortcodes/flashcard-widget.php:2416
-#: includes/shortcodes/flashcard-widget.php:2433
-#: includes/shortcodes/flashcard-widget.php:2533
+#: includes/shortcodes/flashcard-widget.php:2424
+#: includes/shortcodes/flashcard-widget.php:2441
+#: includes/shortcodes/flashcard-widget.php:2541
 #: includes/user-progress.php:861
 msgid "Flashcard data is temporarily unavailable."
 msgstr "Bilgi kartı verileri geçici olarak kullanılamıyor."
 
-#: includes/shortcodes/flashcard-widget.php:2477
+#: includes/shortcodes/flashcard-widget.php:2485
 msgid "Invalid flashcard locale."
 msgstr "Bilgi kartı dil ayarı geçersiz."
 
-#: includes/shortcodes/flashcard-widget.php:2543
+#: includes/shortcodes/flashcard-widget.php:2551
 msgid "Invalid wordset."
 msgstr "Geçersiz kelime seti."
 
-#: includes/shortcodes/flashcard-widget.php:2944
+#: includes/shortcodes/flashcard-widget.php:2952
 msgid "This flashcard category must be loaded in pages. Please refresh the page."
 msgstr "Bu bilgi kartı kategorisi sayfalar hâlinde yüklenmelidir. Lütfen sayfayı yenile."
 
@@ -30143,31 +30146,31 @@ msgstr "Yeniden yükle"
 msgid "This import job is already processing. Wait and retry."
 msgstr "Bu içe aktarma işi zaten işleniyor. Bekle ve yeniden dene."
 
-#: includes/api/word-metadata-plan-rest.php:686
+#: includes/api/word-metadata-plan-rest.php:687
 msgid "The requested word metadata change could not be verified."
 msgstr "İstenen kelime meta verisi değişikliği doğrulanamadı."
 
-#: includes/api/word-metadata-plan-rest.php:747
+#: includes/api/word-metadata-plan-rest.php:748
 msgid "The requested part of speech change could not be verified. Grammar metadata was retained."
 msgstr "İstenen konuşma parçası değişikliği doğrulanamadı. Dil bilgisi meta verileri korundu."
 
-#: includes/api/word-metadata-plan-rest.php:833
+#: includes/api/word-metadata-plan-rest.php:854
 msgid "The saved word does not match the requested metadata. Review the partial result before retrying."
 msgstr "Kaydedilen kelime, istenen meta verileriyle eşleşmiyor. Yeniden denemeden önce kısmi sonucu incele."
 
-#: includes/api/word-metadata-plan-rest.php:1844
+#: includes/api/word-metadata-plan-rest.php:1907
 msgid "The metadata plan job could not be saved."
 msgstr "Meta verisi plan işi kaydedilemedi."
 
-#: includes/api/word-metadata-plan-rest.php:1935
+#: includes/api/word-metadata-plan-rest.php:2004
 msgid "The metadata plan checkpoint could not be saved."
 msgstr "Meta verisi planının ilerleme durumu kaydedilemedi."
 
-#: includes/api/word-metadata-plan-rest.php:1998
+#: includes/api/word-metadata-plan-rest.php:2076
 msgid "The metadata plan checkpoint could not be saved. Review applied rows before recovery."
 msgstr "Meta verisi planının ilerleme durumu kaydedilemedi. Kurtarma işleminden önce uygulanan satırları incele."
 
-#: includes/api/word-metadata-plan-rest.php:2038
+#: includes/api/word-metadata-plan-rest.php:2122
 msgid "The metadata plan discard could not be saved."
 msgstr "Meta verisi planının iptali kaydedilemedi."
 
@@ -30420,7 +30423,7 @@ msgstr "Bu ses kaydı değişti. Yeniden düzenlemeden önce yeniden yükle."
 
 #: includes/pages/wordset-pages.php:27162
 #: includes/pages/wordset-transcription-review.php:284
-#: includes/shortcodes/audio-recording-shortcode.php:1662
+#: includes/shortcodes/audio-recording-shortcode.php:1663
 msgid "Saved"
 msgstr "Kaydedildi"
 
@@ -30613,8 +30616,8 @@ msgstr "WebP optimizasyonu gereken görsellerin sayısı hazırlanıyor."
 
 #: includes/lib/recorder-mutations.php:138
 #: includes/shortcodes/audio-recording-shortcode.php:1652
-#: includes/shortcodes/audio-recording-shortcode.php:5073
-#: includes/shortcodes/audio-recording-shortcode.php:5311
+#: includes/shortcodes/audio-recording-shortcode.php:5074
+#: includes/shortcodes/audio-recording-shortcode.php:5312
 msgid "New word creation could not be confirmed. Check for an existing draft before recording this word again."
 msgstr "Yeni kelimenin oluşturulduğu doğrulanamadı. Bu kelimeyi yeniden kaydetmeden önce mevcut bir taslak olup olmadığını kontrol et."
 
@@ -30658,12 +30661,12 @@ msgstr ""
 msgid "Retry preparation"
 msgstr "Hazırlamayı yeniden dene"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1654
+#: includes/shortcodes/audio-recording-shortcode.php:1655
 msgid "Checking new word..."
 msgstr "Yeni kelime kontrol ediliyor..."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1655
-#: includes/shortcodes/audio-recording-shortcode.php:5633
+#: includes/shortcodes/audio-recording-shortcode.php:1656
+#: includes/shortcodes/audio-recording-shortcode.php:5634
 msgid ""
 "This word changed elsewhere. Review the saved text before choosing which "
 "changes to keep."
@@ -30671,23 +30674,23 @@ msgstr ""
 "Bu kelime başka bir yerde değiştirildi. Hangi değişiklikleri koruyacağını "
 "seçmeden önce kaydedilmiş metni gözden geçir."
 
-#: includes/shortcodes/audio-recording-shortcode.php:1656
+#: includes/shortcodes/audio-recording-shortcode.php:1657
 msgid "Current saved text"
 msgstr "Şu an kaydedilmiş metin"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1657
+#: includes/shortcodes/audio-recording-shortcode.php:1658
 msgid "Use saved text"
 msgstr "Kaydedilmiş metni kullan"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1658
+#: includes/shortcodes/audio-recording-shortcode.php:1659
 msgid "Save my changes"
 msgstr "Değişikliklerimi kaydet"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1659
+#: includes/shortcodes/audio-recording-shortcode.php:1660
 msgid "Check saved text"
 msgstr "Kaydedilmiş metni kontrol et"
 
-#: includes/shortcodes/audio-recording-shortcode.php:1660
+#: includes/shortcodes/audio-recording-shortcode.php:1661
 msgid "The saved word text could not be checked. Please try again."
 msgstr "Kaydedilmiş kelime metni kontrol edilemedi. Yeniden dene."
 
@@ -30695,7 +30698,7 @@ msgstr "Kaydedilmiş kelime metni kontrol edilemedi. Yeniden dene."
 #: includes/admin/admin-dashboard-menu.php:578
 #: includes/admin/category-video-export.php:9
 #: includes/admin/category-video-export.php:10
-#: includes/admin/category-video-export.php:96
+#: includes/admin/category-video-export.php:94
 msgid "Category Video"
 msgstr "Kategori Videosu"
 
@@ -30715,7 +30718,7 @@ msgstr "Bir kategori seç"
 
 #: includes/admin/category-video-export.php:33
 msgid "Any speaker"
-msgstr "Tüm konuşmacılar"
+msgstr "Konuşmacı fark etmez"
 
 #: includes/admin/category-video-export.php:35
 msgid "Choose words, then prepare your preview."
@@ -30797,41 +30800,36 @@ msgid "Move down"
 msgstr "Aşağı taşı"
 
 #: includes/admin/category-video-export.php:53
-msgid "Preview this word"
-msgstr "Bu kelimeyi önizle"
-
-#: includes/admin/category-video-export.php:54
 msgid "Skipped words (%d)"
 msgstr "Atlanan kelimeler (%d)"
 
-#: includes/admin/category-video-export.php:56
+#: includes/admin/category-video-export.php:55
 msgid "No usable image"
 msgstr "Kullanılabilir görsel yok"
 
-#: includes/admin/category-video-export.php:57
+#: includes/admin/category-video-export.php:56
 msgid "No published isolation recording for this speaker"
 msgstr ""
 "Bu konuşmacının kelimeyi tek başına söylediği yayımlanmış bir kayıt yok"
 
-#: includes/admin/category-video-export.php:58
-#: includes/admin/category-video-export.php:59
+#: includes/admin/category-video-export.php:57
 msgid "Recording text needs review"
 msgstr "Kayıt metni incelenmeli"
 
-#: includes/admin/category-video-export.php:60
+#: includes/admin/category-video-export.php:58
 msgid "Too many recordings to choose safely; narrow the speaker selection"
 msgstr ""
 "Güvenilir bir seçim için çok fazla kayıt var; belirli bir konuşmacı seç"
 
-#: includes/admin/category-video-export.php:61
+#: includes/admin/category-video-export.php:59
 msgid "No target-language label"
 msgstr "Hedef dilde kelime metni yok"
 
-#: includes/admin/category-video-export.php:62
+#: includes/admin/category-video-export.php:60
 msgid "Media or label unavailable"
 msgstr "Medya veya kelime metni kullanılamıyor"
 
-#: includes/admin/category-video-export.php:65
+#: includes/admin/category-video-export.php:63
 msgid ""
 "This browser cannot create videos. Try a current desktop Chrome or Edge "
 "browser."
@@ -30839,15 +30837,15 @@ msgstr ""
 "Bu tarayıcı video oluşturamıyor. Bilgisayarda güncel bir Chrome veya Edge "
 "tarayıcısı dene."
 
-#: includes/admin/category-video-export.php:66
+#: includes/admin/category-video-export.php:64
 msgid "Choose between 1 and 30 words with pictures and audio."
 msgstr "Görseli ve ses kaydı olan 1 ila 30 kelime seç."
 
-#: includes/admin/category-video-export.php:67
+#: includes/admin/category-video-export.php:65
 msgid "Check the video settings and try again."
 msgstr "Video ayarlarını kontrol edip yeniden dene."
 
-#: includes/admin/category-video-export.php:68
+#: includes/admin/category-video-export.php:66
 msgid ""
 "A media file could not be loaded. Check its URL and cross-origin "
 "permissions, then retry."
@@ -30855,44 +30853,44 @@ msgstr ""
 "Bir medya dosyası yüklenemedi. Dosyanın URL adresini ve kaynaklar arası "
 "erişim izinlerini kontrol edip yeniden dene."
 
-#: includes/admin/category-video-export.php:69
+#: includes/admin/category-video-export.php:67
 msgid "A media file is too large for this browser video."
 msgstr "Bir medya dosyası tarayıcıda video oluşturmak için fazla büyük."
 
-#: includes/admin/category-video-export.php:70
+#: includes/admin/category-video-export.php:68
 msgid "A picture could not be opened."
 msgstr "Bir görsel açılamadı."
 
-#: includes/admin/category-video-export.php:71
+#: includes/admin/category-video-export.php:69
 msgid "An audio recording could not be opened."
 msgstr "Bir ses kaydı açılamadı."
 
-#: includes/admin/category-video-export.php:72
+#: includes/admin/category-video-export.php:70
 msgid "Use recordings shorter than 30 seconds for this tool."
 msgstr "Bu araç için 30 saniyeden kısa kayıtlar kullan."
 
-#: includes/admin/category-video-export.php:73
+#: includes/admin/category-video-export.php:71
 msgid "Keep each video under 10 minutes. Choose fewer words or repetitions."
 msgstr "Her videoyu 10 dakikadan kısa tut. Kelime veya tekrar sayısını azalt."
 
-#: includes/admin/category-video-export.php:74
+#: includes/admin/category-video-export.php:72
 msgid "These media files need too much memory. Choose fewer words."
 msgstr "Bu medya dosyaları çok fazla bellek gerektiriyor. Daha az kelime seç."
 
-#: includes/admin/category-video-export.php:75
+#: includes/admin/category-video-export.php:73
 msgid "Video creation failed. Please try again or use another browser."
 msgstr "Video oluşturulamadı. Yeniden dene veya başka bir tarayıcı kullan."
 
-#: includes/admin/category-video-export.php:76
+#: includes/admin/category-video-export.php:74
 msgid "The browser returned an empty video. Please try again."
 msgstr "Tarayıcı boş bir video oluşturdu. Yeniden dene."
 
-#: includes/admin/category-video-export.php:77
+#: includes/admin/category-video-export.php:75
 msgid "Video creation timed out. Please try a shorter video."
 msgstr ""
 "Video oluşturma işlemi zaman aşımına uğradı. Daha kısa bir video dene."
 
-#: includes/admin/category-video-export.php:78
+#: includes/admin/category-video-export.php:76
 msgid ""
 "Video creation stopped because this tab was hidden. Keep this tab visible "
 "while creating a video."
@@ -30900,31 +30898,31 @@ msgstr ""
 "Bu sekme gizlendiği için video oluşturma durdu. Video oluştururken bu "
 "sekmeyi görünür tut."
 
-#: includes/admin/category-video-export.php:79
+#: includes/admin/category-video-export.php:77
 msgid "Audio playback was interrupted. Keep this tab active and try again."
 msgstr "Ses oynatma kesildi. Bu sekmeyi etkin tutup yeniden dene."
 
-#: includes/admin/category-video-export.php:80
+#: includes/admin/category-video-export.php:78
 msgid "Prepare the preview first."
 msgstr "Önce önizlemeyi hazırla."
 
-#: includes/admin/category-video-export.php:81
+#: includes/admin/category-video-export.php:79
 msgid "Wait for the current operation or stop it first."
 msgstr "Önce mevcut işlemin bitmesini bekle veya işlemi durdur."
 
-#: includes/admin/category-video-export.php:82
+#: includes/admin/category-video-export.php:80
 msgid "Prepare a new preview and try again."
 msgstr "Yeni bir önizleme hazırlayıp yeniden dene."
 
-#: includes/admin/category-video-export.php:83
+#: includes/admin/category-video-export.php:81
 msgid "Stopped."
 msgstr "Durduruldu."
 
-#: includes/admin/category-video-export.php:92
+#: includes/admin/category-video-export.php:90
 msgid "You do not have permission to create category videos."
 msgstr "Kategori videosu oluşturma iznin yok."
 
-#: includes/admin/category-video-export.php:97
+#: includes/admin/category-video-export.php:95
 msgid ""
 "Turn vocabulary pictures and original recordings into a short learning "
 "video."
@@ -30932,15 +30930,15 @@ msgstr ""
 "Kelime görsellerini ve özgün ses kayıtlarını kısa bir öğrenme videosuna "
 "dönüştür."
 
-#: includes/admin/category-video-export.php:101
+#: includes/admin/category-video-export.php:99
 msgid "1. Choose your words"
 msgstr "1. Kelimelerini seç"
 
-#: includes/admin/category-video-export.php:109
+#: includes/admin/category-video-export.php:107
 msgid "Reload choices"
 msgstr "Seçenekleri yeniden yükle"
 
-#: includes/admin/category-video-export.php:111
+#: includes/admin/category-video-export.php:109
 msgid ""
 "Uses published words with pictures and isolation recordings. Recordings with"
 " text awaiting review are excluded."
@@ -30948,63 +30946,63 @@ msgstr ""
 "Görseli ve tek başına söylenmiş ses kaydı olan yayımlanmış kelimeler "
 "kullanılır. Metni inceleme bekleyen kayıtlar dahil edilmez."
 
-#: includes/admin/category-video-export.php:113
+#: includes/admin/category-video-export.php:111
 msgid "Select first 30"
 msgstr "İlk 30 kelimeyi seç"
 
-#: includes/admin/category-video-export.php:121
+#: includes/admin/category-video-export.php:119
 msgid "2. Set the pace"
 msgstr "2. Hızı ayarla"
 
-#: includes/admin/category-video-export.php:124
+#: includes/admin/category-video-export.php:122
 msgid "Video title"
 msgstr "Video başlığı"
 
-#: includes/admin/category-video-export.php:125
+#: includes/admin/category-video-export.php:123
 msgid "Shape"
 msgstr "Biçim"
 
-#: includes/admin/category-video-export.php:125
+#: includes/admin/category-video-export.php:123
 msgid "Portrait · 9:16"
 msgstr "Dikey · 9:16"
 
-#: includes/admin/category-video-export.php:125
+#: includes/admin/category-video-export.php:123
 msgid "Landscape · 16:9"
 msgstr "Yatay · 16:9"
 
-#: includes/admin/category-video-export.php:125
+#: includes/admin/category-video-export.php:123
 msgid "Square · 1:1"
 msgstr "Kare · 1:1"
 
-#: includes/admin/category-video-export.php:126
+#: includes/admin/category-video-export.php:124
 msgid "Play each word"
-msgstr "Her kelimeyi oynat"
+msgstr "Her kelimenin tekrar sayısı"
 
-#: includes/admin/category-video-export.php:126
+#: includes/admin/category-video-export.php:124
 msgid "Once"
 msgstr "Bir kez"
 
-#: includes/admin/category-video-export.php:126
+#: includes/admin/category-video-export.php:124
 msgid "Twice"
 msgstr "İki kez"
 
-#: includes/admin/category-video-export.php:126
+#: includes/admin/category-video-export.php:124
 msgid "Three times"
 msgstr "Üç kez"
 
-#: includes/admin/category-video-export.php:127
+#: includes/admin/category-video-export.php:125
 msgid "Pause after audio (seconds)"
 msgstr "Sesten sonra bekleme (saniye)"
 
-#: includes/admin/category-video-export.php:128
+#: includes/admin/category-video-export.php:126
 msgid "Thinking time before answer (seconds)"
 msgstr "Cevaptan önce düşünme süresi (saniye)"
 
-#: includes/admin/category-video-export.php:130
+#: includes/admin/category-video-export.php:128
 msgid "Show the written word with the answer"
 msgstr "Cevapla birlikte kelimenin yazılı hâlini göster"
 
-#: includes/admin/category-video-export.php:132
+#: includes/admin/category-video-export.php:130
 msgid ""
 "Thinking time shows the picture before revealing the word and playing its "
 "recording."
@@ -31012,31 +31010,31 @@ msgstr ""
 "Düşünme süresinde yalnızca görsel gösterilir; ardından kelime görünür ve ses"
 " kaydı oynatılır."
 
-#: includes/admin/category-video-export.php:136
+#: includes/admin/category-video-export.php:134
 msgid "3. Preview and create"
 msgstr "3. Önizle ve oluştur"
 
-#: includes/admin/category-video-export.php:137
+#: includes/admin/category-video-export.php:135
 msgid "Vocabulary video preview"
 msgstr "Kelime videosu önizlemesi"
 
-#: includes/admin/category-video-export.php:139
+#: includes/admin/category-video-export.php:137
 msgid "Prepare preview"
 msgstr "Önizlemeyi hazırla"
 
-#: includes/admin/category-video-export.php:140
+#: includes/admin/category-video-export.php:138
 msgid "Play preview"
 msgstr "Önizlemeyi oynat"
 
-#: includes/admin/category-video-export.php:141
+#: includes/admin/category-video-export.php:139
 msgid "Create video"
 msgstr "Video oluştur"
 
-#: includes/admin/category-video-export.php:142
+#: includes/admin/category-video-export.php:140
 msgid "Stop"
 msgstr "Durdur"
 
-#: includes/admin/category-video-export.php:146
+#: includes/admin/category-video-export.php:144
 msgid ""
 "Keep this tab visible during video creation. It takes about as long as the "
 "video. The file stays on your device; nothing is published."
@@ -31044,29 +31042,37 @@ msgstr ""
 "Video oluşturulurken bu sekmeyi görünür tut. İşlem yaklaşık video süresi "
 "kadar sürer. Dosya cihazında kalır; hiçbir şey yayımlanmaz."
 
-#: includes/admin/category-video-export.php:147
+#: includes/admin/category-video-export.php:145
 msgid ""
 "MP4 is used when your browser supports it; otherwise the download is WebM."
 msgstr ""
 "Tarayıcın destekliyorsa MP4 kullanılır; desteklemiyorsa dosya WebM olarak "
 "indirilir."
 
-#: includes/admin/category-video-export.php:151
+#: includes/admin/category-video-export.php:153
 msgid "Enable JavaScript to create category videos."
 msgstr "Kategori videosu oluşturmak için JavaScript’i etkinleştir."
 
-#: includes/lib/category-video-data.php:7
+#: includes/lib/category-video-data.php:8
 msgid "You do not have permission to create vocabulary videos."
 msgstr "Kelime videosu oluşturma iznin yok."
 
-#: includes/lib/category-video-data.php:8
+#: includes/lib/category-video-data.php:9
 msgid "Select a valid word set and category."
 msgstr "Geçerli bir kelime seti ve kategori seç."
 
-#: includes/lib/category-video-data.php:9
+#: includes/lib/category-video-data.php:10
 msgid "Could not load vocabulary video sources. Please retry."
 msgstr "Kelime videosu kaynakları yüklenemedi. Yeniden dene."
 
-#: includes/lib/category-video-data.php:98
+#: includes/lib/category-video-data.php:113
 msgid "Speaker %d"
 msgstr "Konuşmacı %d"
+
+#: includes/admin/category-video-export.php:147
+msgid "This completed video uses the earlier selection and settings. Create a new video to replace it."
+msgstr "Bu video önceki kelime seçimi ve ayarlarla oluşturuldu. Yerine yenisini oluştur."
+
+#: includes/admin/category-video-export.php:149
+msgid "Selection and settings for this video"
+msgstr "Bu videonun kelime seçimi ve ayarları"

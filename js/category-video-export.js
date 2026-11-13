@@ -8,6 +8,7 @@
     const maxItems = Math.min(30, Number(config.maxItems) || 30);
     let items = [], skipped = [], selected = new Set(), cursor = 0, hasMore = false;
     let renderer = null, prepared = null, operation = null, outputUrl = '';
+    const wordRows = new Map();
     let sourcesFailed = false;
     const format = (text, ...values) => String(text || '').replace(/%(?:(\d+)\$)?[ds]/g, (_, index) => String(values[index ? Number(index) - 1 : 0] ?? ''));
     const durationText = (seconds) => Math.floor(Math.ceil(seconds) / 60) + ':' + String(Math.ceil(seconds) % 60).padStart(2, '0');
@@ -18,7 +19,7 @@
         el('status').classList.toggle('is-error', error);
     }
     function errorText(error) {
-        let message = strings.errors[error.code] || error.message || strings.requestError;
+        let message = strings.errors[error.code] || (error.llToolsUserMessage && error.message) || strings.requestError;
         if (error.name === 'AbortError' || error.code === 'canceled') message = strings.canceled;
         return error.itemText ? error.itemText + ': ' + message : message;
     }
@@ -39,7 +40,7 @@
         el('retry-sources').hidden = !sourcesFailed;
         el('retry-sources').disabled = busy;
         root.querySelectorAll('.ll-video-word input, .ll-video-word button').forEach((control) => {
-            control.disabled = busy || (control.dataset.preview !== undefined && !prepared);
+            control.disabled = busy;
         });
         el('count').textContent = format(strings.selection, selected.size, items.length);
     }
@@ -57,7 +58,7 @@
         if (renderer) renderer.dispose();
         renderer = null;
         prepared = null;
-        clearResult();
+        if (outputUrl) el('result-note').hidden = false;
         const canvas = el('canvas');
         canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
         refreshControls();
@@ -66,7 +67,7 @@
         invalidate();
         items = []; skipped = []; selected.clear(); cursor = 0; hasMore = false;
         el('word-section').hidden = true;
-        renderWords();
+        renderWords({ reset: true });
     }
     async function run(work) {
         if (operation) return;
@@ -96,7 +97,8 @@
             });
             const result = await response.json();
             if (!response.ok || !result || !result.success) {
-                throw new Error(result && result.data && result.data.message || strings.requestError);
+                const message = result && result.data && typeof result.data.message === 'string' && result.data.message;
+                throw Object.assign(new Error(message || strings.requestError), { llToolsUserMessage: true });
             }
             return result.data;
         } catch (error) {
@@ -118,7 +120,7 @@
             if (!(Number(result.next_cursor) > after)) throw new Error(strings.requestError);
             after = Number(result.next_cursor);
         }
-        throw new Error(strings.sourceLimit);
+        throw Object.assign(new Error(strings.sourceLimit), { llToolsUserMessage: true });
     }
     function choices(target, rows, placeholder) {
         const select = el(target);
@@ -157,10 +159,21 @@
             status(strings.chooseWords);
         } catch (error) { sourcesFailed = true; throw error; }
     }
-    function renderWords() {
+    function renderWords(options = {}) {
         const list = el('words');
-        list.replaceChildren();
-        items.forEach((item, index) => {
+        const skippedList = el('skipped').querySelector('ul');
+        if (options.reset) {
+            list.replaceChildren();
+            skippedList.replaceChildren();
+            wordRows.clear();
+        }
+        const fragment = document.createDocumentFragment();
+        items.slice(options.appendFrom || 0).forEach((item) => {
+            const existing = wordRows.get(item.id);
+            if (existing) {
+                if (options.selectionOnly) existing.querySelector('input').checked = selected.has(item.id);
+                return;
+            }
             const row = document.createElement('li');
             row.className = 'll-video-word';
             const label = document.createElement('label');
@@ -188,26 +201,31 @@
                 button.type = 'button'; button.className = 'button'; button.textContent = icon;
                 button.title = title; button.setAttribute('aria-label', title + ': ' + item.text);
                 button.addEventListener('click', () => {
+                    const index = items.indexOf(item);
                     const next = index + direction;
                     if (next < 0 || next >= items.length) return;
                     [items[index], items[next]] = [items[next], items[index]];
-                    invalidate(); renderWords(); status(strings.changed);
-                    const moved = el('words').children[next];
-                    if (moved) moved.querySelectorAll('button')[direction === -1 ? 0 : 1].focus();
+                    if (direction < 0) list.insertBefore(row, list.children[next]);
+                    else list.insertBefore(list.children[next], row);
+                    invalidate(); status(strings.changed);
+                    button.focus();
                 });
                 controls.append(button);
             });
-            row.append(label, controls); list.append(row);
+            row.append(label, controls); fragment.append(row);
+            wordRows.set(item.id, row);
         });
+        list.append(fragment);
         const skipBox = el('skipped');
         skipBox.hidden = !skipped.length;
         skipBox.querySelector('summary').textContent = format(strings.skipped, skipped.length);
-        skipBox.querySelector('ul').replaceChildren();
-        skipped.forEach((item) => {
+        const skippedFragment = document.createDocumentFragment();
+        (options.selectionOnly ? [] : skipped.slice(options.skippedFrom || 0)).forEach((item) => {
             const li = document.createElement('li');
             li.textContent = (item.text || String(item.id)) + ' — ' + (strings.skipReasons[item.reason] || strings.skipReasons.unavailable);
-            skipBox.querySelector('ul').append(li);
+            skippedFragment.append(li);
         });
+        skippedList.append(skippedFragment);
         el('more').hidden = !hasMore;
         el('page-status').textContent = hasMore ? strings.more : strings.complete;
         refreshControls();
@@ -220,9 +238,11 @@
             speaker_id: el('speaker').value || 0, cursor: append ? cursor : 0
         }, signal);
         if (!Array.isArray(result.items) || !Array.isArray(result.skipped)) throw new Error(strings.requestError);
-        const existing = new Set(items.map((item) => item.id));
+        const existing = new Set();
+        const appendFrom = items.length;
+        const skippedFrom = skipped.length;
         result.items.forEach((item) => {
-            if (existing.has(item.id)) return;
+            if (wordRows.has(item.id) || existing.has(item.id)) return;
             items.push(item); existing.add(item.id);
             if (selected.size < maxItems) selected.add(item.id);
         });
@@ -232,7 +252,7 @@
         cursor = next;
         hasMore = !!result.has_more;
         el('word-section').hidden = false;
-        renderWords();
+        renderWords({ appendFrom, skippedFrom });
         status(items.length ? strings.chooseWords : strings.empty);
     }
     function options() {
@@ -263,8 +283,8 @@
     el('retry-sources').addEventListener('click', () => run(el('category').value ? loadSpeakers : el('wordset').value ? loadCategories : loadWordsets));
     el('load').addEventListener('click', () => run((signal) => loadWords(signal, false)));
     el('more').addEventListener('click', () => run((signal) => loadWords(signal, true)));
-    el('select-all').addEventListener('click', () => { selected = new Set(items.slice(0, maxItems).map((item) => item.id)); invalidate(); renderWords(); status(strings.changed); });
-    el('select-none').addEventListener('click', () => { selected.clear(); invalidate(); renderWords(); status(strings.changed); });
+    el('select-all').addEventListener('click', () => { selected = new Set(items.slice(0, maxItems).map((item) => item.id)); invalidate(); renderWords({ selectionOnly: true }); status(strings.changed); });
+    el('select-none').addEventListener('click', () => { selected.clear(); invalidate(); renderWords({ selectionOnly: true }); status(strings.changed); });
     el('settings').addEventListener('input', () => { invalidate(); status(strings.changed); });
     el('prepare').addEventListener('click', () => run(async (signal) => {
         invalidate();
@@ -274,19 +294,45 @@
     }));
     async function play(signal, record) {
         if (!renderer || !prepared) throw Object.assign(new Error(), { code: 'not_prepared' });
-        if (record) clearResult();
+        // Capture labels before the asynchronous render. Completed output keeps
+        // its own selection/settings even after the author starts another draft.
+        const snapshot = record ? captureResultSettings() : [];
+        if (record) el('result').querySelector('video').pause();
         const result = await renderer.play({ record, signal });
         if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
         if (record) {
-            outputUrl = URL.createObjectURL(result.blob);
+            const replacementUrl = URL.createObjectURL(result.blob);
+            clearResult();
+            outputUrl = replacementUrl;
             el('result').querySelector('video').src = outputUrl;
             const download = el('download');
             download.href = outputUrl;
             download.download = 'category-' + el('category').value + '-video.' + result.extension;
             download.textContent = format(strings.download, result.extension.toUpperCase());
+            el('result-settings').replaceChildren(...snapshot);
+            el('result-note').hidden = true;
             el('result').hidden = false;
             status(strings.finished);
         } else status(format(strings.ready, prepared.itemCount, durationText(prepared.duration)));
+    }
+    function captureResultSettings() {
+        const paragraphs = [];
+        ['wordset', 'category', 'speaker', 'title', 'layout', 'repeats', 'gap', 'recall', 'show-text'].forEach((id) => {
+            const control = el(id);
+            const label = control.closest('label');
+            if (!label) return;
+            const caption = Array.from(label.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE)
+                .map((node) => node.textContent).join('').trim();
+            const value = control.type === 'checkbox' ? (control.checked ? '✓' : '—')
+                : control.selectedOptions ? control.selectedOptions[0]?.textContent || strings.allSpeakers : control.value;
+            const paragraph = document.createElement('p');
+            paragraph.textContent = caption + ': ' + value;
+            paragraphs.push(paragraph);
+        });
+        const words = document.createElement('p');
+        words.textContent = selectedItems().map((item) => item.text).join(' · ');
+        paragraphs.push(words);
+        return paragraphs;
     }
     el('play').addEventListener('click', () => run((signal) => play(signal, false)));
     el('record').addEventListener('click', () => run((signal) => play(signal, true)));

@@ -134,8 +134,10 @@ test('category video admin loads category batches, exports real media, and inval
   await page.screenshot({ path: screenshotPath, fullPage: true });
   await testInfo.attach('category-video-admin', { path: screenshotPath, contentType: 'image/png' });
   await page.fill('#ll-video-title', 'Changed lesson');
-  await expect(page.locator('#ll-video-result')).toBeHidden();
-  await expect(page.locator('#ll-video-download')).not.toHaveAttribute('href', /.+/);
+  await expect(page.locator('#ll-video-result')).toBeVisible();
+  await expect(page.locator('#ll-video-result-note')).toBeVisible();
+  await expect(page.locator('#ll-video-download')).toHaveAttribute('href', /.+/);
+  await expect(page.locator('#ll-video-result-settings')).not.toContainText('Changed lesson');
   await expect(page.locator('#ll-video-record')).toBeDisabled();
   await expect(page.locator('#ll-video-play')).toBeDisabled();
   await expect(page.locator('#ll-video-prepare')).toBeEnabled();

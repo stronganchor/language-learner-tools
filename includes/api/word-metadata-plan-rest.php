@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../lib/mutation-job-state.php';
+require_once __DIR__ . '/../lib/complete-source-reads.php';
 if (!defined('WPINC')) {
     die;
 }
@@ -795,45 +796,62 @@ function ll_tools_rest_word_metadata_plan_apply_field(int $wordset_id, int $word
 }
 
 /** Report partial writes explicitly and verify every requested final value. */
-function ll_tools_rest_word_metadata_plan_apply_plan(array $plan, WP_Term $wordset_term, array $available_category_ids, array $job): array {
+function ll_tools_rest_word_metadata_plan_apply_plan(array $plan, WP_Term $wordset_term, array $available_category_ids, array $job) {
     $word_id = (int) ($plan['word_id'] ?? 0);
     $wordset_id = (int) $wordset_term->term_id;
     $requested = (array) ($plan['set'] ?? []);
-    $fields = array_unique(array_merge(array_keys($requested), array_keys((array) ($plan['expected'] ?? []))));
-    if (array_key_exists('part_of_speech', $requested)) {
-        $fields = array_unique(array_merge($fields, ['grammatical_gender', 'grammatical_plurality', 'verb_tense', 'verb_mood']));
+    $prepared = ll_tools_rest_word_metadata_plan_prepare_fields($plan, $wordset_term, $available_category_ids, $job);
+    if (is_wp_error($prepared) || (string) ($prepared['status'] ?? '') !== 'ready') {
+        return $prepared;
     }
-    $before = ll_tools_rest_word_metadata_plan_current_values($word_id, $wordset_id, $available_category_ids, $fields);
-    $result = ll_tools_rest_word_metadata_plan_apply_plan_fields($plan, $wordset_term, $available_category_ids, $job);
+    $before = $prepared['before'];
+    $fields = array_keys($before);
+    $result = ll_tools_rest_word_metadata_plan_apply_plan_fields($plan, $wordset_term, $available_category_ids, $job, $prepared);
+    if (is_wp_error($result)) {
+        return $result;
+    }
     if (!in_array((string) ($result['status'] ?? ''), ['updated', 'error'], true)) {
         return $result;
     }
     clean_post_cache($word_id);
     wp_cache_delete($word_id, 'post_meta');
-    $after = ll_tools_rest_word_metadata_plan_current_values($word_id, $wordset_id, $available_category_ids, $fields);
-    if ((string) $result['status'] === 'updated') {
-        foreach ($requested as $field => $value) {
-            if ($field === 'grammatical_gender') {
-                $value = ll_tools_wordset_normalize_gender_value_for_options((string) $value, ll_tools_wordset_get_gender_options($wordset_id));
-            } elseif (in_array($field, ['grammatical_plurality', 'verb_tense', 'verb_mood'], true) && (string) $value !== '') {
-                $helper = ['grammatical_plurality' => 'll_tools_wordset_get_plurality_options', 'verb_tense' => 'll_tools_wordset_get_verb_tense_options', 'verb_mood' => 'll_tools_wordset_get_verb_mood_options'][$field];
-                $value = ll_tools_rest_word_metadata_plan_match_option_value((string) $value, (array) $helper($wordset_id));
+    $verification = ll_tools_with_complete_source_reads(
+        static function () use ($word_id, $wordset_id, $available_category_ids, $fields, $requested, $result): array {
+            $after = ll_tools_rest_word_metadata_plan_current_values($word_id, $wordset_id, $available_category_ids, $fields);
+            $mismatch = '';
+            if ((string) $result['status'] === 'updated') {
+                foreach ($requested as $field => $value) {
+                    if ($field === 'grammatical_gender') {
+                        $value = ll_tools_wordset_normalize_gender_value_for_options((string) $value, ll_tools_wordset_get_gender_options($wordset_id));
+                    } elseif (in_array($field, ['grammatical_plurality', 'verb_tense', 'verb_mood'], true) && (string) $value !== '') {
+                        $helper = ['grammatical_plurality' => 'll_tools_wordset_get_plurality_options', 'verb_tense' => 'll_tools_wordset_get_verb_tense_options', 'verb_mood' => 'll_tools_wordset_get_verb_mood_options'][$field];
+                        $value = ll_tools_rest_word_metadata_plan_match_option_value((string) $value, (array) $helper($wordset_id));
+                    }
+                    $saved_value = $after[$field] ?? null;
+                    // Explicit translations must match stored values, not display fallbacks.
+                    if ($field === 'word_translations') {
+                        $saved_value = ll_tools_get_word_translation_map($word_id);
+                    } elseif (ll_tools_rest_word_metadata_plan_is_locale_translation_field($field)) {
+                        $saved_value = ll_tools_get_word_translation_for_locale($word_id, substr($field, strlen('word_translation_')), false);
+                    }
+                    if (!ll_tools_rest_word_metadata_plan_values_equal($saved_value, $value)) {
+                        $mismatch = (string) $field;
+                        break;
+                    }
+                }
             }
-            $saved_value = $after[$field] ?? null;
-            // The planning snapshot exposes display fallbacks. Verify explicit
-            // translation writes against their actual stored locale map.
-            if ($field === 'word_translations') {
-                $saved_value = ll_tools_get_word_translation_map($word_id);
-            } elseif (ll_tools_rest_word_metadata_plan_is_locale_translation_field($field)) {
-                $saved_value = ll_tools_get_word_translation_for_locale($word_id, substr($field, strlen('word_translation_')), false);
-            }
-            if (!ll_tools_rest_word_metadata_plan_values_equal($saved_value, $value)) {
-                $result['status'] = 'error';
-                $result['row']['field'] = $field;
-                $result['row']['message'] = __('The saved word does not match the requested metadata. Review the partial result before retrying.', 'll-tools-text-domain');
-                break;
-            }
-        }
+            return ['after' => $after, 'mismatch' => $mismatch];
+        },
+        static fn() => ll_tools_mutation_job_recovery_error()
+    );
+    if (is_wp_error($verification)) {
+        return $verification;
+    }
+    $after = $verification['after'];
+    if ($verification['mismatch'] !== '') {
+        $result['status'] = 'error';
+        $result['row']['field'] = $verification['mismatch'];
+        $result['row']['message'] = __('The saved word does not match the requested metadata. Review the partial result before retrying.', 'll-tools-text-domain');
     }
     $changed_fields = [];
     foreach ($fields as $field) {
@@ -852,123 +870,162 @@ function ll_tools_rest_word_metadata_plan_apply_plan(array $plan, WP_Term $words
     return $result;
 }
 
-function ll_tools_rest_word_metadata_plan_apply_plan_fields(array $plan, WP_Term $wordset_term, array $available_category_ids, array $job): array {
+/** A no-write failure can resume the same row after a successful owned checkpoint. */
+function ll_tools_rest_word_metadata_plan_source_error(): WP_Error {
+    return new WP_Error(
+        'll_tools_rest_word_metadata_plan_source_incomplete',
+        __('Something went wrong. Please try again.', 'll-tools-text-domain'),
+        ['status' => 503, 'retryable' => true]
+    );
+}
+
+/** Resolve every read that decides a row mutation before performing any writes.
+ * @return array|WP_Error
+ */
+function ll_tools_rest_word_metadata_plan_prepare_fields(array $plan, WP_Term $wordset_term, array $available_category_ids, array $job) {
+    return ll_tools_with_complete_source_reads(
+        static function () use ($plan, $wordset_term, $available_category_ids, $job) {
+            $wordset_id = (int) $wordset_term->term_id;
+            $word_id = (int) ($plan['word_id'] ?? 0);
+            $set_values = (array) ($plan['set'] ?? []);
+            $expected_values = (array) ($plan['expected'] ?? []);
+            $all_fields = array_values(array_unique(array_merge(array_keys($set_values), array_keys($expected_values))));
+            if (array_intersect($all_fields, ['grammatical_gender', 'grammatical_plurality', 'verb_tense', 'verb_mood'])) {
+                $all_fields[] = 'part_of_speech';
+            }
+            if (array_key_exists('part_of_speech', $set_values)) {
+                $all_fields = array_merge($all_fields, ['grammatical_gender', 'grammatical_plurality', 'verb_tense', 'verb_mood']);
+            }
+            $all_fields = array_values(array_unique($all_fields));
+
+            $post = get_post($word_id);
+            if (!($post instanceof WP_Post) || $post->post_type !== 'words') {
+                return [
+                    'status' => 'skipped',
+                    'row' => [
+                        'index' => (int) ($plan['index'] ?? 0),
+                        'word_id' => $word_id,
+                        'reason' => 'missing_word',
+                    ],
+                ];
+            }
+
+            $wordset_ids_raw = wp_get_post_terms($word_id, 'wordset', ['fields' => 'ids']);
+            if (is_wp_error($wordset_ids_raw)) {
+                return ll_tools_rest_word_metadata_plan_source_error();
+            }
+            $wordset_ids = ll_tools_rest_automation_prepare_id_list((array) $wordset_ids_raw);
+            if (!in_array($wordset_id, $wordset_ids, true)) {
+                return [
+                    'status' => 'skipped',
+                    'row' => [
+                        'index' => (int) ($plan['index'] ?? 0),
+                        'word_id' => $word_id,
+                        'reason' => 'not_in_wordset',
+                    ],
+                ];
+            }
+
+            $before = ll_tools_rest_word_metadata_plan_current_values($word_id, $wordset_id, $available_category_ids, $all_fields);
+            foreach ($expected_values as $field => $expected_value) {
+                $current_value = $before[$field] ?? ($field === 'word_category_ids' ? [] : '');
+                if (!ll_tools_rest_word_metadata_plan_values_equal($current_value, $expected_value)) {
+                    return [
+                        'status' => 'skipped',
+                        'row' => [
+                            'index' => (int) ($plan['index'] ?? 0),
+                            'word_id' => $word_id,
+                            'word_slug' => (string) $post->post_name,
+                            'word_title' => (string) $post->post_title,
+                            'reason' => 'expected_mismatch',
+                            'field' => (string) $field,
+                            'current_value' => $current_value,
+                            'expected_value' => $expected_value,
+                        ],
+                    ];
+                }
+            }
+
+            if (array_key_exists('word_category_ids', $set_values) && empty($set_values['word_category_ids']) && empty($job['allow_empty_categories'])) {
+                return [
+                    'status' => 'error',
+                    'row' => [
+                        'index' => (int) ($plan['index'] ?? 0),
+                        'word_id' => $word_id,
+                        'message' => __('Refusing to remove the final category for this word.', 'll-tools-text-domain'),
+                    ],
+                ];
+            }
+
+            $after = $before;
+            foreach ($set_values as $field => $value) {
+                $after[$field] = $value;
+            }
+
+            $changed_keys = [];
+            foreach ($set_values as $field => $value) {
+                $current_value = $before[$field] ?? ($field === 'word_category_ids' ? [] : '');
+                if (!ll_tools_rest_word_metadata_plan_values_equal($current_value, $value)) {
+                    $changed_keys[] = (string) $field;
+                }
+            }
+
+            if (empty($changed_keys)) {
+                return [
+                    'status' => 'unchanged',
+                    'row' => [
+                        'index' => (int) ($plan['index'] ?? 0),
+                        'word_id' => $word_id,
+                        'word_slug' => (string) $post->post_name,
+                        'word_title' => (string) $post->post_title,
+                        'changed' => false,
+                        'before' => $before,
+                        'after' => $after,
+                    ],
+                ];
+            }
+
+            $target_pos = array_key_exists('part_of_speech', $set_values)
+                ? sanitize_title((string) $set_values['part_of_speech'])
+                : sanitize_title((string) ($before['part_of_speech'] ?? ''));
+            foreach ($changed_keys as $field) {
+                if ($field === 'word_category_ids') {
+                    continue;
+                }
+                $validation = ll_tools_rest_word_metadata_plan_validate_field($wordset_id, $word_id, $field, $set_values[$field] ?? '', $target_pos);
+                if (is_wp_error($validation)) {
+                    return [
+                        'status' => 'error',
+                        'row' => [
+                            'index' => (int) ($plan['index'] ?? 0),
+                            'word_id' => $word_id,
+                            'word_slug' => (string) $post->post_name,
+                            'word_title' => (string) $post->post_title,
+                            'field' => (string) $field,
+                            'message' => $validation->get_error_message(),
+                        ],
+                    ];
+                }
+            }
+
+            return ['status' => 'ready', 'post' => $post, 'before' => $before,
+                'after' => $after, 'changed_keys' => $changed_keys];
+        },
+        static fn() => ll_tools_rest_word_metadata_plan_source_error()
+    );
+}
+
+function ll_tools_rest_word_metadata_plan_apply_plan_fields(array $plan, WP_Term $wordset_term, array $available_category_ids, array $job, ?array $prepared = null) {
+    $prepared = $prepared ?? ll_tools_rest_word_metadata_plan_prepare_fields($plan, $wordset_term, $available_category_ids, $job);
+    if (is_wp_error($prepared) || (string) ($prepared['status'] ?? '') !== 'ready') {
+        return $prepared;
+    }
     $wordset_id = (int) $wordset_term->term_id;
     $word_id = (int) ($plan['word_id'] ?? 0);
     $set_values = (array) ($plan['set'] ?? []);
-    $expected_values = (array) ($plan['expected'] ?? []);
-    $all_fields = array_values(array_unique(array_merge(array_keys($set_values), array_keys($expected_values))));
-    if (array_intersect($all_fields, ['grammatical_gender', 'grammatical_plurality', 'verb_tense', 'verb_mood'])) {
-        $all_fields[] = 'part_of_speech';
-    }
-    $all_fields = array_values(array_unique($all_fields));
-
-    $post = get_post($word_id);
-    if (!($post instanceof WP_Post) || $post->post_type !== 'words') {
-        return [
-            'status' => 'skipped',
-            'row' => [
-                'index' => (int) ($plan['index'] ?? 0),
-                'word_id' => $word_id,
-                'reason' => 'missing_word',
-            ],
-        ];
-    }
-
-    $wordset_ids_raw = wp_get_post_terms($word_id, 'wordset', ['fields' => 'ids']);
-    $wordset_ids = is_wp_error($wordset_ids_raw) ? [] : ll_tools_rest_automation_prepare_id_list((array) $wordset_ids_raw);
-    if (!in_array($wordset_id, $wordset_ids, true)) {
-        return [
-            'status' => 'skipped',
-            'row' => [
-                'index' => (int) ($plan['index'] ?? 0),
-                'word_id' => $word_id,
-                'reason' => 'not_in_wordset',
-            ],
-        ];
-    }
-
-    $before = ll_tools_rest_word_metadata_plan_current_values($word_id, $wordset_id, $available_category_ids, $all_fields);
-    foreach ($expected_values as $field => $expected_value) {
-        $current_value = $before[$field] ?? ($field === 'word_category_ids' ? [] : '');
-        if (!ll_tools_rest_word_metadata_plan_values_equal($current_value, $expected_value)) {
-            return [
-                'status' => 'skipped',
-                'row' => [
-                    'index' => (int) ($plan['index'] ?? 0),
-                    'word_id' => $word_id,
-                    'word_slug' => (string) $post->post_name,
-                    'word_title' => (string) $post->post_title,
-                    'reason' => 'expected_mismatch',
-                    'field' => (string) $field,
-                    'current_value' => $current_value,
-                    'expected_value' => $expected_value,
-                ],
-            ];
-        }
-    }
-
-    if (array_key_exists('word_category_ids', $set_values) && empty($set_values['word_category_ids']) && empty($job['allow_empty_categories'])) {
-        return [
-            'status' => 'error',
-            'row' => [
-                'index' => (int) ($plan['index'] ?? 0),
-                'word_id' => $word_id,
-                'message' => __('Refusing to remove the final category for this word.', 'll-tools-text-domain'),
-            ],
-        ];
-    }
-
-    $after = $before;
-    foreach ($set_values as $field => $value) {
-        $after[$field] = $value;
-    }
-
-    $changed_keys = [];
-    foreach ($set_values as $field => $value) {
-        $current_value = $before[$field] ?? ($field === 'word_category_ids' ? [] : '');
-        if (!ll_tools_rest_word_metadata_plan_values_equal($current_value, $value)) {
-            $changed_keys[] = (string) $field;
-        }
-    }
-
-    if (empty($changed_keys)) {
-        return [
-            'status' => 'unchanged',
-            'row' => [
-                'index' => (int) ($plan['index'] ?? 0),
-                'word_id' => $word_id,
-                'word_slug' => (string) $post->post_name,
-                'word_title' => (string) $post->post_title,
-                'changed' => false,
-                'before' => $before,
-                'after' => $after,
-            ],
-        ];
-    }
-
-    $target_pos = array_key_exists('part_of_speech', $set_values)
-        ? sanitize_title((string) $set_values['part_of_speech'])
-        : sanitize_title((string) ($before['part_of_speech'] ?? ''));
-    foreach ($changed_keys as $field) {
-        if ($field === 'word_category_ids') {
-            continue;
-        }
-        $validation = ll_tools_rest_word_metadata_plan_validate_field($wordset_id, $word_id, $field, $set_values[$field] ?? '', $target_pos);
-        if (is_wp_error($validation)) {
-            return [
-                'status' => 'error',
-                'row' => [
-                    'index' => (int) ($plan['index'] ?? 0),
-                    'word_id' => $word_id,
-                    'word_slug' => (string) $post->post_name,
-                    'word_title' => (string) $post->post_title,
-                    'field' => (string) $field,
-                    'message' => $validation->get_error_message(),
-                ],
-            ];
-        }
-    }
+    $before = $prepared['before'];
+    $after = $prepared['after'];
+    $changed_keys = $prepared['changed_keys'];
 
     $field_order = [
         'word_title',
@@ -1055,7 +1112,13 @@ function ll_tools_rest_word_metadata_plan_apply_plan_fields(array $plan, WP_Term
     }
 
     clean_post_cache($word_id);
-    $verified_after = ll_tools_rest_word_metadata_plan_current_values($word_id, $wordset_id, $available_category_ids, array_keys($after));
+    $verified_after = ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_rest_word_metadata_plan_current_values($word_id, $wordset_id, $available_category_ids, array_keys($after)),
+        static fn() => ll_tools_mutation_job_recovery_error()
+    );
+    if (is_wp_error($verified_after)) {
+        return $verified_after;
+    }
 
     return [
         'status' => 'updated',
@@ -1927,7 +1990,13 @@ function ll_tools_rest_word_metadata_plan_process_owned(WP_REST_Request $request
         if (is_wp_error($helpers_loaded)) {
             return ll_tools_rest_automation_with_status($helpers_loaded, 500);
         }
-        $available_category_ids = ll_tools_rest_automation_prepare_id_list(wp_list_pluck(ll_tools_word_grid_get_category_editor_rows((int) $wordset_term->term_id), 'id'));
+        $available_category_ids = ll_tools_with_complete_source_reads(
+            static fn() => ll_tools_rest_automation_prepare_id_list(wp_list_pluck(ll_tools_word_grid_get_category_editor_rows((int) $wordset_term->term_id), 'id')),
+            static fn() => ll_tools_rest_word_metadata_plan_source_error()
+        );
+        if (is_wp_error($available_category_ids)) {
+            return $available_category_ids;
+        }
     }
 
     $job['pending_step'] = $lease['token'];
@@ -1939,11 +2008,20 @@ function ll_tools_rest_word_metadata_plan_process_owned(WP_REST_Request $request
     $changed_word_ids = [];
     $changed_category_ids = [];
     $summary = (array) ($job['summary'] ?? ll_tools_rest_word_metadata_plan_job_default_summary($total));
+    $source_failure = null;
     foreach ($chunk as $plan) {
         if (!ll_tools_mutation_job_owns($lease)) {
             return ll_tools_mutation_job_recovery_error();
         }
         $result = ll_tools_rest_word_metadata_plan_apply_plan((array) $plan, $wordset_term, $available_category_ids, $job);
+        if (is_wp_error($result)) {
+            if ($result->get_error_code() !== 'll_tools_rest_word_metadata_plan_source_incomplete') {
+                // The row may have written. Retain pending_step and refuse replay.
+                return $result;
+            }
+            $source_failure = $result;
+            break;
+        }
         $status = (string) ($result['status'] ?? '');
         $row = (array) ($result['row'] ?? []);
         $processed[] = ['status' => $status] + $row;
@@ -1996,6 +2074,12 @@ function ll_tools_rest_word_metadata_plan_process_owned(WP_REST_Request $request
     unset($job['pending_step']);
     if (!ll_tools_rest_word_metadata_plan_job_save($job, $lease)) {
         return new WP_Error('ll_tools_mutation_job_storage_failed', __('The metadata plan checkpoint could not be saved. Review applied rows before recovery.', 'll-tools-text-domain'), ['status' => 503, 'recovery_required' => true]);
+    }
+
+    if ($source_failure instanceof WP_Error) {
+        $source_failure->add_data(['status' => 503, 'retryable' => true,
+            'job' => ll_tools_rest_word_metadata_plan_job_summary($job), 'processed' => $processed]);
+        return $source_failure;
     }
 
     return rest_ensure_response([

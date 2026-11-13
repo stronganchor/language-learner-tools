@@ -765,6 +765,7 @@ function ll_tools_context_pack_definitions(): array
                 'tests/Integration/ExportWorkerReliabilityTest.php',
                 'tests/Integration/CategoryVideoDataTest.php',
                 'tests/e2e/specs/category-video-export.spec.js',
+                'tests/e2e/specs/category-video-controller.spec.js',
                 'tests/e2e/specs/category-video-admin.spec.js',
                 'tests/Integration/ExportBundleRegressionTest.php',
                 'tests/e2e/helpers/import-fixture-state.js',

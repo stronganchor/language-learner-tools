@@ -1,6 +1,6 @@
 # Maintenance Backlog
 
-Updated October 23, 2026 during the authorized audit follow-up.
+Updated November 13, 2026 during the authorized audit follow-up.
 The original September 18 evidence and line numbers below refer to
 `ed4405812767784e1d4e3eb688fc9ebbf632a41b` (6.7.39); current status notes identify
 the implemented follow-up without erasing that history. This maintenance pass
@@ -8,6 +8,98 @@ does not deploy the changes or authorize provider/live-site testing.
 
 This file is for worthwhile work that should be planned deliberately instead of
 being folded into a small opportunistic fix.
+
+## November 13 audit follow-up
+
+The owner authorized safe local fixes after the completed November 13 review.
+This follow-up does not deploy or change hosting rules. The local `dev` history
+remains divergent from its remote tracking branch; no history reconciliation is
+part of this change.
+
+### Implemented safeguards
+
+- **AUDIT-2026-09-18-03/dictionary:** Dictionary schema 4 keys include a durable
+  generation. Reads, final publication and invalidation coordinate through a
+  stable publication lock; captures retain their exact generation/lease. Purge
+  and repeated same-request edits invalidate older captures. Failed generation
+  writes quarantine canonical cache use until maintenance recovers. Storage
+  remains uploads-backed; direct-file denial is a separate unresolved boundary.
+- **AUDIT-2026-11-06-01 (public-page portion):** Anonymous auth/recovery variants
+  spend the existing cross-key cold-work budget without reading ordinary cached
+  HTML. Validated canonical redirects remain ahead of admission; authenticated,
+  private and non-read requests retain their prior handling. Dictionary free-text
+  variant admission/file-growth policy remains open.
+- **AUDIT-2026-11-13-01:** Incomplete catalog visibility reads return a retryable
+  source error, evict affected read caches and preserve the browser's current
+  selection and continuation. Confirmed denial still returns an empty catalog.
+- **AUDIT-2026-11-13-03:** Metadata-plan decision reads complete before a row can
+  write. A prewrite source failure checkpoints already completed rows and leaves
+  the failing row retryable at its original cursor. An uncertain postwrite read
+  retains the pending-step fence and requires recovery instead of replay.
+- **AUDIT-2026-11-13-02:** Offline authentication and Speaking requests have
+  response-body-inclusive deadlines, abort ownership and late-response fences.
+  Local disconnect clears the current session immediately; best-effort server
+  revocation cannot clear a replacement session. No automatic mutation replay.
+- **AUDIT-2026-11-06-02:** Category Video nested reads use shared completeness
+  guards. Source discovery, speaker filtering and returned attribution use the
+  same first-positive-speaker rule, with legacy author fallback.
+- **AUDIT-2026-10-09-03/row-retry:** A failed file/metadata/inventory deletion
+  persists per-row backoff and advances the bounded inventory cursor, allowing
+  unrelated cleanup. Fresh publication replaces the retry metadata. Failure to
+  save that retry still stops safely; uncertain publication-journal adoption
+  retains its existing recovery behavior.
+- **AUDIT-2026-11-06-05/08:** Category Video retains completed downloads until
+  successful replacement, identifies their original selection/settings, uses
+  localized transport/parser errors and removes confirmed unused aliases.
+- **AUDIT-2026-11-06-03/06 (bounded portions):** Video duration/PCM preflight
+  and serialized native decode reduce transient allocation; incremental catalog
+  rows preserve selection/focus without rebuilding all earlier pages. Unknown
+  codec allocation, mounted-list growth, SQL and canvas profiling remain open.
+- **AUDIT-2026-10-16-02/terminal:** Retained recording audio can be downloaded
+  locally during preparation/text recovery without replaying a server write.
+  Audio is still session-local; this is not durable recovery after reload.
+- **AUDIT-2026-11-06-07:** Recorder text saves with identical canonical target titles skip `wp_update_post`
+  and its save/cache hooks. Revision-conflict checks, metadata repair and explicit
+  translation clearing retain their previous semantics.
+- **AUDIT-2026-11-06-04:** The builder lock uses patched rimraf/glob/minimatch;
+  clean install, audit and Node checks cover the dependency refresh. Native
+  signed-device acceptance remains separate.
+- **AUDIT-2026-11-06-09:** Required recorder/cache modules are listed in the
+  release asset tripwire, and current source/test ownership is mapped below.
+
+### Remaining boundaries
+
+Dictionary fencing requires writable generation/quarantine storage; validate
+that operational boundary during rollout. Host-specific direct-cache
+denial/private storage migration, production traffic
+thresholds, synchronous security-purge latency and dictionary storage cleanup
+remain operational/design work. Keep canonical dictionary discovery crawlable.
+Recorder varied-scope/media HTTP/PHP/SQL attribution and cold Learn/popup timing
+remain profiling work; the November 13 audit's first Learn warmup took 32.872s,
+while its warmed browser measurements stayed within the existing budgets.
+Native/provider, crash/second-volume and whole-catalog fluency acceptance are
+not established by local mocked or integration regressions.
+
+### Validation
+
+- Full PHP regression: 3,117 tests / 71,430 assertions, zero failures/errors,
+  12 expected opt-in/platform/multisite skips. Dedicated multisite: 9/299 passed.
+- After final cleanup-scheduling and recorder-only no-op refinements, the fresh
+  focused PHP run passed 34 tests / 389 assertions. Dictionary/public-cache/route
+  neighbors passed 233/5,821; the earlier backend/recorder set passed 152/2,581.
+- Affected isolated browser suites passed: recorder 36, offline/games 58,
+  catalog continuation 6, and video controller/renderer 9 (plus two final guards).
+  These mocked/local fixtures do not imply provider or native-device acceptance.
+- Tooling contracts: 74 passed; the final documentation subset passed 39.
+  All eight context manifests passed. Builder clean install, Node tests 35/35
+  and locked audit passed with zero vulnerabilities.
+- POT/source references are current at 6,513 keys. Turkish/German full catalogs
+  and eight active 802-string public locales pass completeness and compiled
+  parity. Broader catalog fluency/tone remains manual review.
+- Final Local Chromium checks passed 5/5: authenticated Category Video export,
+  Learn and large-wordset speed budgets, private-wordset access and paged quiz
+  translations. The full browser matrix was not repeated; timing budgets and
+  access assertions were preserved. No live-site checks or deployment.
 
 ## October 23 audit follow-up
 
@@ -721,8 +813,8 @@ deferred at the current handful-of-classes scale.
 
 | Priority / owner | Evidence and remaining work | Risk / strategy | Verification |
 | --- | --- | --- | --- |
-| P2 / human design review: static cache disk lifecycle | `includes/lib/public-static-cache.php` limits variants and cold builders, but has no rolling byte/file quota or resumable generation garbage collection. Old generations can accumulate between invalidations. | A request-time directory scan would add anonymous work; an eager reaper could race active publication or remove useful stale fallback. Design a durable bounded maintenance cursor/journal, byte accounting, active-generation/lease fences, and a bounded valid book-section ID manifest before enabling caching for sections. | Test visit/time/byte caps, crash/resume, concurrent publication/purge, unwritable files, stale availability, and large directories; measure cleanup outside public requests. |
-| P2 / autonomous measurement, human protocol review: AUDIT-2026-09-18-08 | The October 9 matrix reached a cold private-wordset readiness timeout; its unchanged-budget focused rerun passed. Actual authenticated recorder HTTP phase attribution and cold serial-batch completion remain unmeasured. | Keep the current protocol and timing budget. Add a bounded opt-in HTTP harness separating TTFB, body download, decode, batch scheduling, and rendering before choosing a shared-cache/protocol redesign. Existing PHP helper timings do not establish popup/page latency. | Repeat cold/warm runs with realistic large wordsets, varied access scopes and cache states; attribute database/provider/network/browser phases, confirm cancellation and fixture cleanup, then test any redesign against access and concurrency guards. |
+| P2 / human design review: static cache disk lifecycle | `includes/lib/public-static-cache-lifecycle.php` now has bounded inventory/journals, a soft 256 MiB/10,000-entry target and resumable generation cleanup. Remaining work is synchronous security-purge latency, dictionary lifecycle and operator diagnostics; the target never authorizes deleting usable current fallback. | A request-time directory scan would add anonymous work; an eager reaper could race active publication or remove useful stale fallback. Preserve the implemented cursor/journal, byte accounting and active-generation/lease fences; design resumable security quarantine and dictionary lifecycle separately. Keep the bounded valid book-section ID manifest before enabling caching for sections. | Test visit/time/byte caps, crash/resume, concurrent publication/purge, unwritable files, stale availability, and large directories; measure cleanup outside public requests. |
+| P2 / autonomous measurement, human protocol review: AUDIT-2026-09-18-08 | The October 9 matrix reached a cold private-wordset readiness timeout; its unchanged-budget focused rerun passed. The later October 23 controlled 209-category sample completed in 53.284s cold and 6.070s warm. Repeated varied-scope/media measurements and HTTP/PHP/SQL attribution remain open; this sample does not establish production performance or a speedup. | Keep the current protocol and timing budget. Add a bounded opt-in HTTP harness separating TTFB, body download, decode, batch scheduling, and rendering before choosing a shared-cache/protocol redesign. Existing PHP helper timings do not establish popup/page latency. | Repeat cold/warm runs with realistic large wordsets, varied access scopes and cache states; attribute database/provider/network/browser phases, confirm cancellation and fixture cleanup, then test any redesign against access and concurrency guards. |
 | P3 / human product/access review: per-word password policy | The current canonical vocabulary policy governs category/wordset privacy; it does not define whether a protected individual `words` post should hide independently embedded media. The dictionary policy is already separate. | Decide intended staff/unlock/embed semantics before extending the policy; silently excluding every protected word could alter existing teaching workflows. | Verify shortcode, lesson, quiz, direct media/embed and authorized editor behavior for the agreed policy. |
 | P3 / human release/language review | Builder tests, three Android ABIs and JVM PCM checks cover build behavior; no installed-device release or production HTTP test is implied. Native Turkish tone review and broader Audio Processor production queue/whole-page profiling remain open. | Test an installed build and hardware recording/playback before distribution. Review uncertain translations with a native speaker; keep larger/scope-varied queue profiling separate from implementation. | Device microphone/permissions, valid icons, offline lessons/playback, signed release/update path; targeted native language review and representative queue/TTFB measurements. |
 

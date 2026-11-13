@@ -677,6 +677,7 @@ async function mountRecorder(page, options = {}) {
         new_word_saving: 'Saving...',
         new_word_saved: 'Saved',
         new_word_prepare_retry: 'Retry preparation',
+        download_recording: 'Download recording',
         new_word_prepare_recovering: 'Checking new word...',
         new_word_text_conflict: 'This word changed elsewhere. Review the saved text before choosing which changes to keep.',
         new_word_saved_text: 'Current saved text',
@@ -1045,6 +1046,15 @@ for (const code of ['recorder_preparation_expired', 'recorder_preparation_incomp
     await expect(page.locator('#ll-new-word-status')).toHaveText('Server preparation needs review');
     await expect(page.locator('[data-ll-new-word-retry-prepare]')).toHaveCount(0);
     await expect(page.locator('#ll-new-word-start')).toBeDisabled();
+    await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
+    const downloadPromise = page.waitForEvent('download');
+    await page.locator('[data-ll-new-word-download-recording]').click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^recording\./);
+    const stream = await download.createReadStream();
+    let downloadedBytes = 0;
+    for await (const chunk of stream) downloadedBytes += chunk.length;
+    expect(downloadedBytes).toBeGreaterThan(0);
     await expect(page.locator('#ll-new-word-playback-audio')).toHaveAttribute('src', recordingUrl);
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.__llTestState.prepareRequests)).toBe(1);

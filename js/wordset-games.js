@@ -8998,6 +8998,9 @@
         }
         state.captureGeneration += 1;
         state.capturePromise = null;
+        (state.transportRequests || []).slice().forEach(function (request) {
+            request.abort();
+        });
         clearSpeakingAutoStart(ctx);
         clearSpeakingTimeout(state, 'restartTimer');
         clearSpeakingTimeout(state, 'maxStopTimer');
@@ -9258,30 +9261,67 @@
         return error;
     }
 
-    function fetchJsonForm(url, formData, options) {
-        const request = root.fetch(url, $.extend({
-            method: 'POST',
-            body: formData,
-            credentials: 'same-origin'
-        }, (options && typeof options === 'object') ? options : {})).catch(function (error) {
-            throw buildFetchJsonError(error && error.message || 'request_failed', null, null);
-        });
-
-        return request.then(function (response) {
-            return response.json().catch(function () {
-                return {};
-            }).then(function (payload) {
-                if (!response.ok) {
-                    throw buildFetchJsonError(
-                        payload && payload.data && payload.data.message
-                            || payload && payload.message
-                            || response.statusText
-                            || 'request_failed',
-                        response,
-                        payload
-                    );
+    function fetchJsonForm(ctx, run, url, formData, options) {
+        const state = speakingState(ctx);
+        const controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+        const requestOptions = $.extend({
+            method: 'POST', body: formData, credentials: 'same-origin'
+        }, (options && typeof options === 'object') ? options : {});
+        if (controller) requestOptions.signal = controller.signal;
+        const timeoutMs = clampRequestTimeoutMs(ctx.speakingRequestTimeoutMs, 120000);
+        const owner = { abort: null };
+        if (state) {
+            if (!Array.isArray(state.transportRequests)) state.transportRequests = [];
+            state.transportRequests.push(owner);
+        }
+        return new Promise(function (resolve, reject) {
+            let settled = false;
+            let timeoutId = 0;
+            const finish = function (error, payload) {
+                if (settled) return;
+                settled = true;
+                root.clearTimeout(timeoutId);
+                if (state && Array.isArray(state.transportRequests)) {
+                    const index = state.transportRequests.indexOf(owner);
+                    if (index !== -1) state.transportRequests.splice(index, 1);
                 }
-                return payload;
+                if (error) reject(error);
+                else resolve(payload);
+            };
+            owner.abort = function () {
+                const error = buildFetchJsonError('request_cancelled', null, null);
+                error.llToolsRequestCancelled = true;
+                finish(error);
+                if (controller) controller.abort();
+            };
+            timeoutId = root.setTimeout(function () {
+                // Keep the deadline through JSON consumption, not just fetch
+                // headers. Settlement also fences transports ignoring abort.
+                finish(buildFetchJsonError('request_timeout', null, null));
+                if (controller) controller.abort();
+            }, timeoutMs);
+            Promise.resolve().then(function () {
+                if (settled) return;
+                return root.fetch(url, requestOptions);
+            }).then(function (response) {
+                if (settled) return;
+                return response.json().catch(function () { return {}; }).then(function (payload) {
+                    if (!response.ok) {
+                        finish(buildFetchJsonError(
+                            payload && payload.data && payload.data.message
+                                || payload && payload.message || response.statusText || 'request_failed',
+                            response, payload
+                        ));
+                        return;
+                    }
+                    if (!ctx.run || ctx.run !== run || run.ended) {
+                        owner.abort();
+                        return;
+                    }
+                    finish(null, payload);
+                });
+            }).catch(function (error) {
+                finish(buildFetchJsonError(error && error.message || 'request_failed', null, null));
             });
         });
     }
@@ -10458,7 +10498,7 @@
                 formData.append('word_title', String(run.prompt.target.title));
             }
             formData.append('audio', blob, 'speaking-attempt.webm');
-            return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+            return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
                 if (!payload || !payload.success || !payload.data) {
                     throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
                 }
@@ -10475,7 +10515,7 @@
         if (run && run.prompt && run.prompt.target && run.prompt.target.title) {
             localFormData.append('word_title', String(run.prompt.target.title));
         }
-        return fetchJsonForm(String(run.localEndpoint || ''), localFormData, {
+        return fetchJsonForm(ctx, run, String(run.localEndpoint || ''), localFormData, {
             credentials: 'omit',
             mode: 'cors'
         }).then(function (payload) {
@@ -10503,7 +10543,7 @@
         formData.append('word_id', String(toInt(run && run.prompt && run.prompt.target && run.prompt.target.id)));
         formData.append('target_field', String(run && run.targetField || ''));
         formData.append('transcript', String(transcript || ''));
-        return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+        return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
             if (!payload || !payload.success || !payload.data) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
             }
@@ -10616,7 +10656,7 @@
             formData.append('word_ids[]', String(wordId));
         });
 
-        return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+        return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
             if (!payload || !payload.success || !payload.data) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
             }
@@ -10947,6 +10987,7 @@
                     )
                 );
             }).finally(function () {
+                if (ctx.run !== run || run.ended || run.paused) return;
                 const completedAt = currentTimestamp();
                 const playbackCooldownMs = Math.max(0, Number(run.lastCorrectAudioDurationMs) || 0);
                 const restartDelayMs = Math.max(120, playbackCooldownMs + (playbackCooldownMs > 0 ? 180 : 120));
@@ -10990,12 +11031,13 @@
                 handleSpeakingStackMatch(ctx, run, result, transcriptText);
             });
         }).catch(function (error) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
+            if (!ctx.run || ctx.run !== run || run.ended || (error && error.llToolsRequestCancelled)) {
                 return;
             }
             run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
             setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
         }).finally(function () {
+            if (ctx.run !== run || run.ended || run.paused) return;
             const completedAt = currentTimestamp();
             const playbackCooldownMs = Math.max(0, Number(run.lastCorrectAudioDurationMs) || 0);
             const restartDelayMs = Math.max(120, playbackCooldownMs + (playbackCooldownMs > 0 ? 180 : 120));
@@ -11074,7 +11116,7 @@
                 handleSpeakingScoredAttempt(ctx, result, transcript);
             });
         }).catch(function (error) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
+            if (!ctx.run || ctx.run !== run || run.ended || (error && error.llToolsRequestCancelled)) {
                 return;
             }
             setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
@@ -12238,6 +12280,7 @@
             matchAttemptAction: String(gamesCfg.matchAttemptAction || ''),
             catalogRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.catalogRequestTimeoutMs, 30000),
             launchRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.launchRequestTimeoutMs, 30000),
+            speakingRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.speakingRequestTimeoutMs, 120000),
             minimumWordCount: Math.max(1, toInt(gamesCfg.minimumWordCount) || 5),
             roundOptions: configuredRoundOptions,
             defaultRoundOption: defaultRoundOption,

@@ -8,6 +8,12 @@
 
 ## Implemented Now
 
+- Dictionary schema 4 uses generation-scoped keys, exact-owner rebuild leases,
+  and shared/exclusive publication locking for reads, final rename and
+  invalidation. Older captured output cannot publish after purge or a later edit
+  in the same request; failed generation writes quarantine canonical cache use
+  until maintenance recovers. This leaves uploads-backed storage unchanged:
+  direct cache URLs still require host-level denial/private-root rollout.
 - Dictionary static-cache files now default to a 7-day internal TTL because dictionary content changes relatively rarely and existing dictionary edit paths purge the cache.
 - Dictionary static-cache hits send a 5-minute browser/downstream `Cache-Control` max-age by default, so browsers and intermediary caches stay much shorter-lived than the 7-day internal file cache.
 - Static-cache purge helpers can optionally purge Cloudflare edge HTML when `LL_TOOLS_CLOUDFLARE_ZONE_ID` and `LL_TOOLS_CLOUDFLARE_API_TOKEN` are configured, or when equivalent filters provide those values. The default edge purge discovers the configured public dictionary page and purges that exact URL; sites can add more URLs with `ll_tools_cloudflare_static_cache_purge_urls`.
@@ -41,12 +47,18 @@ shards, while legacy root files move in bounded maintenance batches. See
 publication/lease and I/O-budget contracts.
 
 Remaining lifecycle work: migrate explicit security purge to a resumable
-quarantine protocol before claiming bounded purge latency; design equivalent
-publication fencing for the separate dictionary cache; expose inventory totals,
+quarantine protocol before claiming bounded purge latency; design bounded
+storage cleanup for the separate dictionary cache; expose inventory totals,
 protected over-budget content and blocked foreign legacy prefixes in diagnostics.
 The October 23 Local measurement contained no HTML payloads and about 202 GiB
 free disk space. Production limits should be tuned from production measurements
 when deployment/operations work is requested.
+
+Individual public-cache cleanup failures now persist per-inventory-row backoff
+and advance the keyset cursor past unrelated entries. Malformed temporary names
+remain protected without blocking other keys. Retry/checkpoint persistence must
+succeed before making progress; this does not weaken publication recovery,
+generation/quarantine checks or the synchronous security-purge contract.
 
 - Add bounded prewarming after explicit cache purges or dictionary content changes. Start with canonical dictionary landing and letter pages, not arbitrary search/result combinations.
 - Add LL-owned static caching for public blog/article pages that contain LL shortcodes. These pages are intentionally excluded from generic page caches today, but a plugin-owned cache could safely refresh LL nonce placeholders while avoiding full PHP renders for mostly static article content.

@@ -2525,6 +2525,102 @@ test('speaking practice handles hosted transcribe failure without leaking provid
   await closeRunPopup(page);
 });
 
+async function mountSpeakingTransportFixture(page, timeoutMs = 250) {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      speakingRequestTimeoutMs: timeoutMs,
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: {
+        slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title',
+        maxLoadedWords: 5, autoStartDelayMs: 60000, maxRecordingMs: 1500,
+        silenceWindowMs: 420, minSpeechMs: 120
+      }
+    } }
+  });
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+}
+
+async function stallSpeakingAction(page, action, phase) {
+  await page.evaluate(({ action, phase }) => {
+    const originalFetch = window.fetch;
+    let stalled = false;
+    window.__speakingStall = { hadSignal: false, aborted: false };
+    window.fetch = (url, options = {}) => {
+      if (stalled || options.body?.get('action') !== action) return originalFetch(url, options);
+      stalled = true;
+      const state = window.__speakingStall;
+      state.hadSignal = !!options.signal;
+      options.signal?.addEventListener('abort', () => { state.aborted = true; }, { once: true });
+      const response = originalFetch(url, options);
+      if (phase === 'headers') {
+        return new Promise(resolve => { state.release = () => resolve(response); });
+      }
+      return response.then(value => ({
+        ...value,
+        json: () => new Promise(resolve => { state.release = () => value.json().then(resolve); })
+      }));
+    };
+  }, { action, phase });
+}
+
+for (const action of ['ll_wordset_games_transcribe_speaking_attempt', 'll_wordset_games_score_speaking_attempt']) {
+  for (const phase of ['headers', 'body']) {
+    test(`speaking ${action.includes('transcribe') ? 'transcription' : 'scoring'} retries after stalled ${phase} without accepting late success`, async ({ page }) => {
+      await mountSpeakingTransportFixture(page);
+      await stallSpeakingAction(page, action, phase);
+      await page.locator('[data-ll-wordset-speaking-record]').click();
+      await expect.poll(() => page.evaluate(() => typeof window.__speakingStall.release)).toBe('function');
+      await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'retry', { timeout: 6000 });
+      await expect(page.locator('[data-ll-wordset-speaking-record]')).toBeEnabled();
+      await expect(page.locator('[data-ll-wordset-speaking-status]')).toHaveText('Transcription failed. Try again.');
+      expect(await page.evaluate(() => window.__speakingStall.aborted)).toBe(true);
+      expect(await page.evaluate(() => window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length)).toBe(0);
+
+      // There is no automatic replay. A newly recorded, explicit retry succeeds.
+      const requestCount = await page.evaluate(() => window.__speakingFetchLog.filter(x => x.method === 'POST').length);
+      expect(requestCount).toBe(action.includes('transcribe') ? 1 : 2);
+      // This fixture's meter emits speech only for its first three reads.
+      // Provide a second synthetic utterance for the new recording.
+      await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
+      await page.locator('[data-ll-wordset-speaking-record]').click();
+      await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible({ timeout: 6000 });
+      await expect(page.locator('[data-ll-wordset-speaking-bucket]')).toHaveText('Correct');
+      await page.evaluate(async () => {
+        window.__speakingStall.release();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      expect(await page.evaluate(() => window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length)).toBe(1);
+      expect(await page.evaluate(() => window.__speakingFetchLog.filter(x => x.method === 'POST').length)).toBe(requestCount + 2);
+      expect(await page.evaluate(() => window.LLWordsetGames.__ctx.speaking.transportRequests.length)).toBe(0);
+      await closeRunPopup(page);
+    });
+  }
+}
+
+test('closing Speaking aborts a pending body and fences it from a reopened run', async ({ page }) => {
+  await mountSpeakingTransportFixture(page, 120000);
+  await stallSpeakingAction(page, 'll_wordset_games_transcribe_speaking_attempt', 'body');
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__speakingStall.release)).toBe('function');
+  await closeRunPopup(page);
+  expect(await page.evaluate(() => window.__speakingStall.aborted)).toBe(true);
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+  await page.evaluate(async () => {
+    window.__speakingStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+  expect(await page.evaluate(() => window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length)).toBe(0);
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible({ timeout: 6000 });
+  await closeRunPopup(page);
+});
+
 test('speaking practice handles hosted score failure without leaking provider text', async ({ page }) => {
   await mountGamesPage(page, {
     isLoggedIn: true,

@@ -3346,6 +3346,21 @@
         } else {
             addButton('new_word_check_saved_text', 'data-ll-new-word-check-saved', checkCurrentNewWordText, true);
         }
+        if (currentBlob && currentBlob.size > 0) {
+            addButton('download_recording', 'data-ll-new-word-download-recording', () => {
+                // Local recovery never retries preparation or uploads an
+                // ambiguous operation. Keep the recording and form intact.
+                if (!currentBlob || currentBlob.size <= 0) return;
+                const url = URL.createObjectURL(currentBlob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'recording' + getBlobExtension(currentBlob.type);
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+            }, false);
+        }
         if (!panel.children.length) return;
         if (el.newWordStatus) el.newWordStatus.insertAdjacentElement('afterend', panel);
         else el.newWordPanel.prepend(panel);

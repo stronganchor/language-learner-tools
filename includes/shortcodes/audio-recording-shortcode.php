@@ -1651,6 +1651,7 @@ function ll_audio_recording_interface_shortcode($atts) {
             'new_word_prepare_failed' => __('Failed to prepare new word', 'll-tools-text-domain'),
             'new_word_prepare_unknown' => __('New word creation could not be confirmed. Check for an existing draft before recording this word again.', 'll-tools-text-domain'),
             'new_word_prepare_retry' => __('Retry preparation', 'll-tools-text-domain'),
+            'download_recording' => __('Download recording', 'll-tools-text-domain'),
             'new_word_prepare_recovering' => __('Checking new word...', 'll-tools-text-domain'),
             'new_word_text_conflict' => __('This word changed elsewhere. Review the saved text before choosing which changes to keep.', 'll-tools-text-domain'),
             'new_word_saved_text' => __('Current saved text', 'll-tools-text-domain'),
@@ -5649,7 +5650,9 @@ function ll_tools_recorder_update_new_word_text_payload(int $word_id, WP_Post $w
 
     if ($target_text !== '') {
         if (function_exists('ll_tools_update_word_target_text')) {
-            ll_tools_update_word_target_text($word_id, $target_text, true);
+            // The caller holds the recorder word lock. Repair canonical metadata
+            // without firing post-save hooks for an unchanged raw title.
+            ll_tools_update_word_target_text($word_id, $target_text, (string) get_post_field('post_title', $word_id, 'raw') !== ll_tools_sanitize_word_target_text($target_text));
         } elseif ($target_text !== $word_post->post_title) {
             wp_update_post([
                 'ID' => $word_id,

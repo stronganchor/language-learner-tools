@@ -63,6 +63,28 @@ editor or a promise to roll back partially applied multi-field writes.
 See `RecorderMutationProtocolTest`, `RecordingWorkflowTest` and
 `audio-recorder-new-word-submit.spec.js` for the mutation contract.
 
+Recovery controls offer a local download of retained recording audio without
+replaying uncertain preparation or text writes. Unchanged recorder target titles do
+not fire post-save hooks; revision conflicts and explicit translation clears
+keep their existing checks.
+
+The category-catalog AJAX handler treats incomplete visibility separately from
+confirmed denial. Retryable source errors retain the client's categories,
+checked selections and continuation offset. Metadata-plan jobs likewise finish
+all decision reads through `ll_tools_with_complete_source_reads()` before a
+row writes. A no-write failure checkpoints the completed prefix and preserves
+the failing cursor; uncertain postwrite verification retains `pending_step`
+and requires explicit recovery. `MutationJobReliabilityTest` and
+`FlashcardWidgetCategoryCatalogQueryTest` own these boundaries.
+
+Offline authentication has a 30-second default request deadline and Speaking
+attempts a 120-second default, configurable within 250–120000ms. Deadlines
+include response bodies and settle even if AbortController is absent/ignored.
+Close, disconnect and run replacement fence late completions; server revocation
+is best effort after immediate local disconnect. Catalog/progress-sync request
+guards remain separate. The offline shell and wordset games browser fixtures
+cover pending headers/body, explicit retry and replacement-session isolation.
+
 Scoped grid and audio shortcodes carry visibility-read completeness separately
 from a confirmed access denial. `ll_tools_mark_vocab_visibility_response_incomplete()`
 sets a retryable 503 and no-store/private policy before incomplete fallback
@@ -982,6 +1004,13 @@ wordset can opt into it.
   stripe and an authoritative rebuild lease; failure or quarantine never becomes
   permission to delete. Explicit purge covers both layouts but retains its
   synchronous security semantics. The dictionary cache uses a separate lifecycle.
+  Individual cleanup I/O failures persist exponential backoff on their inventory
+  row (30 seconds up to one hour), then advance past unrelated keys. Unknown
+  temporary names stay protected without pinning the cursor. Retry persistence,
+  lease or checkpoint failure still stops safely; publication-journal repair
+  keeps its existing recovery contract. Fresh publication replaces retry state.
+  Deferred counts and the earliest due retry persist through the final empty
+  batch, so cursor wrap cannot hide pending retries or schedule them hourly.
   - Static variants are finite: locale already varies the key; wordset/vocab routes ignore unused display selectors, and content lessons add only canonical interlinear/sources views. Nonempty book sections, extension-defined selectors, nonscalar values, or selectors over 128 bytes bypass static files. Both misses and these dynamic fallbacks share atomic cross-key client/site cold-work admission; completed, stale, and waited responses spend no budget. A refusal releases its exact rebuild owner, serves a safe stale result if available, or returns no-store HTTP 429 with `Retry-After`. Preserve normal crawlable cached routes. `PublicStaticCacheTest` guards variant bounds and admission.
   - A request with a validated `ll_tools_content_route_get_redirect_url()` target bypasses static HTML lookup and cold-miss admission before the existing canonical redirect callback runs. Legacy redirects cannot populate HTML, spend cold-build quota or acquire rebuild leases; an old legacy-path cache file must not suppress the redirect. Existing locale/recovery/auth guards remain first, and canonical pages retain normal cache admission. `ContentRoutesTest` covers exhausted budgets, stale legacy HTML and nonredirect/access guards.
 - Anonymous public AJAX surfaces that can rebuild expensive payloads should be cache-aware and resource-guarded: preserve cheap cache hits, but throttle or cap cache misses and oversized batch requests.

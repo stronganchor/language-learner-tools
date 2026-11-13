@@ -631,8 +631,10 @@ function ll_tools_public_static_cache_miss_reason(string $file, int $ttl): strin
 
 /**
  * Determine whether a request is a baseline cacheable anonymous HTML request.
+ * The optional bypass allowance is only for cold-work admission: authentication
+ * and recovery HTML must still never be read from or captured into this cache.
  */
-function ll_tools_public_static_cache_has_safe_request_shape(): bool {
+function ll_tools_public_static_cache_has_safe_request_shape(bool $allow_dynamic_bypass_for_admission = false): bool {
     $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper((string) $_SERVER['REQUEST_METHOD']) : '';
     if (!in_array($method, ['GET', 'HEAD'], true)) {
         return false;
@@ -652,10 +654,10 @@ function ll_tools_public_static_cache_has_safe_request_shape(): bool {
     if (is_user_logged_in()) {
         return false;
     }
-    if (ll_tools_public_static_cache_has_frontend_auth_args()) {
+    if (!$allow_dynamic_bypass_for_admission && ll_tools_public_static_cache_has_frontend_auth_args()) {
         return false;
     }
-    if (ll_tools_public_static_cache_has_category_search_recovery_arg()) {
+    if (!$allow_dynamic_bypass_for_admission && ll_tools_public_static_cache_has_category_search_recovery_arg()) {
         return false;
     }
     $is_wordset_page_request = function_exists('ll_tools_is_wordset_page_context') && ll_tools_is_wordset_page_context();
@@ -1640,19 +1642,30 @@ function ll_tools_serve_public_static_cache(): void {
         nocache_headers();
         return;
     }
-    if (ll_tools_public_static_cache_has_category_search_recovery_arg()) {
+    $search_recovery = ll_tools_public_static_cache_has_category_search_recovery_arg();
+    $frontend_auth = ll_tools_public_static_cache_has_frontend_auth_args();
+    if ($search_recovery) {
         ll_tools_public_static_cache_send_category_search_recovery_bypass_headers();
-        return;
-    }
-    if (ll_tools_public_static_cache_has_frontend_auth_args()) {
+    } elseif ($frontend_auth) {
         ll_tools_public_static_cache_send_auth_bypass_headers();
-        return;
     }
 
     // Canonical redirects run after access enforcement at priority 2. They
     // cannot publish HTML, and a legacy cache hit must not suppress them.
     if (function_exists('ll_tools_content_route_get_redirect_url')
         && ll_tools_content_route_get_redirect_url() !== '') {
+        return;
+    }
+
+    if ($search_recovery || $frontend_auth) {
+        // These responses deliberately need fresh dynamic HTML even when the
+        // ordinary page has a warm cache file. Query markers are not permission
+        // to bypass the existing anonymous cold-work budget. Redirects above
+        // remain cheap, and logged-in/non-HTML requests retain their own guards.
+        if (ll_tools_public_static_cache_has_safe_request_shape(true)
+            && ll_tools_public_static_cache_request_identity() !== null) {
+            ll_tools_public_static_cache_admit_cold_request();
+        }
         return;
     }
 

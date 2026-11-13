@@ -8,10 +8,18 @@ const categorySelectionSource = fs.readFileSync(
   'utf8'
 );
 
-test('standalone category picker loads the next bounded catalog page on demand', async ({ page }) => {
+for (const failFirst of [false, true]) {
+test(failFirst ? 'category picker retries an incomplete source at the unchanged offset' : 'standalone category picker loads the next bounded catalog page on demand', async ({ page }) => {
   let requestData = null;
+  const offsets = [];
   await page.route('https://example.test/wp-admin/admin-ajax.php', async (route) => {
     requestData = new URLSearchParams(route.request().postData() || '');
+    offsets.push(requestData.get('offset'));
+    if (failFirst && offsets.length === 1) {
+      await route.fulfill({ status: 503, contentType: 'application/json',
+        body: JSON.stringify({ success: false, data: { code: 'source_incomplete', retry_after: 2 } }) });
+      return;
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -78,6 +86,14 @@ test('standalone category picker loads the next bounded catalog page on demand',
   await page.locator('#category-alpha').check();
   await expect(page.locator('#ll-tools-load-more-categories')).toBeVisible();
   await page.locator('#ll-tools-load-more-categories').click();
+  if (failFirst) {
+    await expect(page.locator('#ll-tools-category-catalog-status')).toHaveText('Unable to load categories.');
+    await expect(page.locator('#ll-tools-load-more-categories')).toBeVisible();
+    await expect(page.locator('#ll-tools-load-more-categories')).toBeEnabled();
+    await expect(page.locator('#category-alpha')).toBeChecked();
+    expect(await page.evaluate(() => window.llToolsFlashcardsData.categoryCatalog.nextOffset)).toBe(24);
+    await page.locator('#ll-tools-load-more-categories').click();
+  }
 
   await expect(page.locator('#ll-tools-category-checkboxes input')).toHaveCount(3);
   await expect(page.locator('#category-alpha')).toBeChecked();
@@ -86,7 +102,9 @@ test('standalone category picker loads the next bounded catalog page on demand',
   expect(requestData.get('action')).toBe('ll_get_flashcard_category_catalog');
   expect(requestData.get('offset')).toBe('24');
   expect(requestData.get('wordset')).toBe('demo');
+  expect(offsets).toEqual(failFirst ? ['24', '24'] : ['24']);
 });
+}
 
 test('closed or superseded category picker ignores a delayed catalog response', async ({ page }) => {
   await page.route('https://example.test/wp-admin/admin-ajax.php', async (route) => {

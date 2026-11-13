@@ -1378,6 +1378,8 @@
         passwordToggle.setAttribute('aria-label', syncMessages.showPasswordLabel);
         panel.hidden = false;
         let sheetReturnFocus = null;
+        let loginGeneration = 0;
+        let activeLoginRequest = null;
 
         function setFeedback(element, message, isError) {
             if (!element) {
@@ -1392,6 +1394,12 @@
         }
 
         function closeSheet(restoreFocus) {
+            loginGeneration += 1;
+            if (activeLoginRequest) {
+                activeLoginRequest.abort();
+                activeLoginRequest = null;
+            }
+            submitButton.disabled = false;
             sheet.hidden = true;
             setFeedback(sheetFeedbackEl, '', false);
             if (passwordInput) {
@@ -1450,24 +1458,58 @@
             Object.keys(payload || {}).forEach(function (key) {
                 formData.append(key, String(payload[key] || ''));
             });
-            return fetch(String(syncConfig.ajaxUrl || ''), {
-                method: 'POST',
-                body: formData,
-                credentials: 'omit'
-            }).then(function (response) {
-                return response.text().then(function (rawText) {
-                    let parsed = null;
-                    try {
-                        parsed = rawText ? JSON.parse(rawText) : null;
-                    } catch (_) {
-                        parsed = null;
-                    }
-                    if (response.ok && parsed && parsed.success) {
-                        return parsed.data || {};
-                    }
-                    throw new Error((parsed && parsed.data && parsed.data.message) ? parsed.data.message : launcherMessages.somethingWentWrong);
+            const controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+            const timeoutMs = Math.max(250, Math.min(120000, toInt(syncConfig.requestTimeoutMs) || 30000));
+            let abortRequest = null;
+            const request = new Promise(function (resolve, reject) {
+                let settled = false;
+                let timeoutId = 0;
+                const finish = function (error, value) {
+                    if (settled) return;
+                    settled = true;
+                    root.clearTimeout(timeoutId);
+                    if (error) reject(error);
+                    else resolve(value);
+                };
+                abortRequest = function () {
+                    const error = new Error(launcherMessages.somethingWentWrong);
+                    error.llToolsCancelled = true;
+                    finish(error);
+                    if (controller) controller.abort();
+                };
+                timeoutId = root.setTimeout(function () {
+                    // The deadline covers headers and body parsing, even when
+                    // abort is unsupported or the transport ignores its signal.
+                    finish(new Error(launcherMessages.somethingWentWrong));
+                    if (controller) controller.abort();
+                }, timeoutMs);
+                const options = { method: 'POST', body: formData, credentials: 'omit' };
+                if (controller) options.signal = controller.signal;
+                Promise.resolve().then(function () {
+                    if (settled) return;
+                    return root.fetch(String(syncConfig.ajaxUrl || ''), options);
+                }).then(function (response) {
+                    if (settled) return;
+                    return response.text().then(function (rawText) {
+                        if (settled) return;
+                        let parsed = null;
+                        try {
+                            parsed = rawText ? JSON.parse(rawText) : null;
+                        } catch (_) {
+                            parsed = null;
+                        }
+                        if (response.ok && parsed && parsed.success) {
+                            finish(null, parsed.data || {});
+                            return;
+                        }
+                        finish(new Error((parsed && parsed.data && parsed.data.message) ? parsed.data.message : launcherMessages.somethingWentWrong));
+                    });
+                }).catch(function () {
+                    finish(new Error(launcherMessages.somethingWentWrong));
                 });
             });
+            request.abort = function () { if (abortRequest) abortRequest(); };
+            return request;
         }
 
         function syncNow(options) {
@@ -1550,6 +1592,7 @@
 
         form.addEventListener('submit', function (event) {
             event.preventDefault();
+            if (activeLoginRequest) return;
             setFeedback(sheetFeedbackEl, '', false);
             const identifier = String(identifierInput.value || '').trim();
             const password = String(passwordInput.value || '');
@@ -1559,12 +1602,17 @@
             }
 
             submitButton.disabled = true;
-            postSyncAction(syncConfig.loginAction || 'll_tools_offline_app_login', {
+            const generation = ++loginGeneration;
+            const request = postSyncAction(syncConfig.loginAction || 'll_tools_offline_app_login', {
                 identifier: identifier,
                 password: password,
                 device_id: tracker.getSyncState().device_id || '',
                 profile_id: tracker.getSyncState().profile_id || ''
-            }).then(function (payload) {
+            });
+            activeLoginRequest = request;
+            request.then(function (payload) {
+                if (generation !== loginGeneration) return;
+                activeLoginRequest = null;
                 tracker.setOfflineSyncSession({
                     auth_token: payload.auth_token || '',
                     expires_at: payload.expires_at || '',
@@ -1574,8 +1622,11 @@
                 updatePanel();
                 return syncNow({ silent: false });
             }).catch(function (error) {
+                if (generation !== loginGeneration || (error && error.llToolsCancelled)) return;
                 setFeedback(sheetFeedbackEl, error && error.message ? error.message : launcherMessages.somethingWentWrong, true);
             }).finally(function () {
+                if (generation !== loginGeneration) return;
+                activeLoginRequest = null;
                 submitButton.disabled = false;
             });
         });
@@ -1585,6 +1636,7 @@
         });
 
         disconnectButton.addEventListener('click', function () {
+            closeSheet(false);
             const state = tracker.getSyncState();
             const auth = state && state.auth ? state.auth : {};
             const token = String(auth.token || '');
@@ -1599,11 +1651,14 @@
                 return;
             }
 
+            // Local disconnect must not depend on the network, nor may a late
+            // response clear a subsequently established session.
+            clearLocal();
             postSyncAction(syncConfig.logoutAction || 'll_tools_offline_app_logout', {
                 auth_token: token
             }).catch(function () {
                 return null;
-            }).finally(clearLocal);
+            });
         });
 
         if ($ && typeof $.fn !== 'undefined') {

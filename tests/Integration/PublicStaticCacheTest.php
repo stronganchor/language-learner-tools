@@ -266,6 +266,152 @@ final class PublicStaticCacheTest extends LL_Tools_TestCase
         $this->assertTrue(ll_tools_is_cacheable_public_static_request());
     }
 
+    public function test_auth_and_recovery_variants_share_cold_budget_without_reading_a_warm_file(): void
+    {
+        $this->withDynamicBypassBudget(function (WP_Term $wordset, array $identity, string $path, string $ip): void {
+            $file = ll_tools_public_static_cache_file_path(ll_tools_public_static_cache_key($identity));
+            $this->assertTrue(wp_mkdir_p(dirname($file)));
+            $html = '<!doctype html><html><body>' . str_repeat('ordinary public baseline ', 40) . '</body></html>';
+            $stored = ll_tools_public_static_cache_prepare_html_for_storage($html, $identity);
+            $this->assertNotFalse(file_put_contents($file, $stored));
+            $read_cached_output = static function (): void { throw new RuntimeException('cached-output'); };
+            add_filter('nonce_life', $read_cached_output, PHP_INT_MAX);
+            try {
+                $variants = [
+                    ['ll_tools_auth' => 'login'],
+                    ['ll_tools_auth' => 'register'],
+                    ['ll_tools_auth_feedback' => 'one-time-token'],
+                    ['ll_category_search_recovery' => '1'],
+                    ['ll_tools_auth' => 'malformed-rotated-value'],
+                    ['ll_tools_auth_feedback' => 'another-token'],
+                    ['ll_category_search_recovery' => '1', 'ignored_noise' => 'another-url'],
+                ];
+                foreach ($variants as $index => $args) {
+                    $_GET = $args;
+                    $_SERVER['REQUEST_METHOD'] = $index % 2 ? 'HEAD' : 'GET';
+                    $_SERVER['REQUEST_URI'] = $path . '?' . http_build_query($args);
+                    $this->assertSame('', ll_tools_content_route_get_redirect_url());
+                    $this->assertFalse(ll_tools_public_static_cache_has_safe_request_shape());
+                    $this->assertTrue(ll_tools_public_static_cache_has_safe_request_shape(true));
+                    $failure = null;
+                    try { ll_tools_serve_public_static_cache(); }
+                    catch (RuntimeException $error) { $failure = $error->getMessage(); }
+                    $this->assertSame($index < 4 ? null : 'response-429', $failure);
+                    $this->assertArrayNotHasKey('ll_tools_public_static_cache_request', $GLOBALS);
+                    $this->assertSame($stored, file_get_contents($file));
+                }
+                $this->assertSame(4, ll_tools_public_ajax_counter_status('ll_public_static_miss_ip_', $ip, 4, 60)['count']);
+                $this->assertSame(4, ll_tools_public_ajax_counter_status('ll_public_static_miss_site_', 'site', 4, 60)['count']);
+
+                // The same exhausted budget must not turn a normal warm public
+                // HIT into a denial. Interrupt output before the real exit.
+                $_GET = [];
+                $_SERVER['REQUEST_METHOD'] = 'GET';
+                $_SERVER['REQUEST_URI'] = $path;
+                $failure = null;
+                try { ll_tools_serve_public_static_cache(); }
+                catch (RuntimeException $error) { $failure = $error->getMessage(); }
+                $this->assertSame('cached-output', $failure);
+                $this->assertSame(4, ll_tools_public_ajax_counter_status('ll_public_static_miss_ip_', $ip, 4, 60)['count']);
+            } finally {
+                remove_filter('nonce_life', $read_cached_output, PHP_INT_MAX);
+                wp_delete_file($file);
+            }
+        }, 4);
+    }
+
+    public function test_auth_and_recovery_canonical_redirects_do_not_spend_cold_budget(): void
+    {
+        $this->withDynamicBypassBudget(function (WP_Term $wordset, array $identity, string $path, string $ip): void {
+            $this->assertTrue(ll_tools_public_static_cache_reserve_miss()['allowed']);
+            foreach ([['ll_tools_auth' => 'login'], ['ll_tools_auth_feedback' => 'token'], ['ll_category_search_recovery' => '1']] as $args) {
+                foreach (['GET', 'HEAD'] as $method) {
+                    $_GET = $args;
+                    $_SERVER['REQUEST_METHOD'] = $method;
+                    $_SERVER['REQUEST_URI'] = '/' . $wordset->slug . '/?' . http_build_query($args);
+                    $this->assertNotSame('', ll_tools_content_route_get_redirect_url());
+                    ll_tools_serve_public_static_cache();
+                    $this->assertArrayNotHasKey('ll_tools_public_static_cache_request', $GLOBALS);
+                }
+            }
+            $this->assertSame(1, ll_tools_public_ajax_counter_status('ll_public_static_miss_ip_', $ip, 1, 60)['count']);
+            $this->assertSame(1, ll_tools_public_ajax_counter_status('ll_public_static_miss_site_', 'site', 1, 60)['count']);
+        });
+    }
+
+    public function test_dynamic_bypass_admission_leaves_authenticated_post_and_private_requests_unchanged(): void
+    {
+        $this->withDynamicBypassBudget(function (WP_Term $wordset, array $identity, string $path, string $ip): void {
+            $this->assertTrue(ll_tools_public_static_cache_reserve_miss()['allowed']);
+            $_GET = ['ll_tools_auth' => 'login'];
+            foreach (['authenticated', 'post', 'private'] as $case) {
+                wp_set_current_user($case === 'authenticated' ? self::factory()->user->create(['role' => 'subscriber']) : 0);
+                $_SERVER['REQUEST_METHOD'] = $case === 'post' ? 'POST' : 'GET';
+                $_SERVER['REQUEST_URI'] = $path . '?ll_tools_auth=login';
+                if ($case === 'private') {
+                    update_term_meta($wordset->term_id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+                    $this->assertNull(ll_tools_public_static_cache_request_identity());
+                } else {
+                    $this->assertFalse(ll_tools_public_static_cache_has_safe_request_shape(true));
+                }
+                ll_tools_serve_public_static_cache();
+                $this->assertArrayNotHasKey('ll_tools_public_static_cache_request', $GLOBALS);
+            }
+            $this->assertSame(1, ll_tools_public_ajax_counter_status('ll_public_static_miss_ip_', $ip, 1, 60)['count']);
+        });
+    }
+
+    private function withDynamicBypassBudget(callable $test, int $limit = 1): void
+    {
+        $server = $_SERVER;
+        $get = $_GET;
+        $user_id = get_current_user_id();
+        $permalinks = get_option('permalink_structure');
+        $enabled_wordsets = get_option('ll_vocab_lesson_wordsets', []);
+        $rewrite_rules = get_option('rewrite_rules');
+        $rewrite = clone $GLOBALS['wp_rewrite'];
+        update_option('permalink_structure', '/%postname%/');
+        $GLOBALS['wp_rewrite']->init();
+        update_option('rewrite_rules', ll_tools_content_route_rules());
+        $ip = '203.0.113.233';
+        $config = static fn(): array => ['window' => 60, 'ip_limit' => $limit, 'site_limit' => $limit];
+        $die = static fn() => static function ($message, $title, $args): void {
+            throw new RuntimeException('response-' . (int) $args['response']);
+        };
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        update_option('ll_vocab_lesson_wordsets', [$wordset->term_id]);
+        wp_set_current_user(0);
+        $_SERVER['REMOTE_ADDR'] = $ip;
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_GET = [];
+        set_query_var('ll_wordset_page', $wordset->slug);
+        set_query_var('ll_wordset_view', '');
+        $this->clear404Flag();
+        $path = (string) wp_parse_url(ll_tools_get_wordset_page_view_url($wordset), PHP_URL_PATH);
+        $_SERVER['REQUEST_URI'] = $path;
+        $identity = ll_tools_public_static_cache_request_identity();
+        $this->assertIsArray($identity);
+        add_filter('ll_tools_public_static_cache_miss_throttle', $config);
+        add_filter('wp_die_handler', $die, PHP_INT_MAX);
+        ll_tools_public_ajax_reset_counter('ll_public_static_miss_ip_', $ip);
+        ll_tools_public_ajax_reset_counter('ll_public_static_miss_site_', 'site');
+        try { $test($wordset, $identity, $path, $ip); }
+        finally {
+            ll_tools_public_ajax_reset_counter('ll_public_static_miss_ip_', $ip);
+            ll_tools_public_ajax_reset_counter('ll_public_static_miss_site_', 'site');
+            remove_filter('ll_tools_public_static_cache_miss_throttle', $config);
+            remove_filter('wp_die_handler', $die, PHP_INT_MAX);
+            $_SERVER = $server;
+            $_GET = $get;
+            wp_set_current_user($user_id);
+            update_option('permalink_structure', $permalinks);
+            update_option('ll_vocab_lesson_wordsets', $enabled_wordsets);
+            if ($rewrite_rules === false) delete_option('rewrite_rules');
+            else update_option('rewrite_rules', $rewrite_rules);
+            $GLOBALS['wp_rewrite'] = $rewrite;
+        }
+    }
+
     public function test_public_static_cache_shutdown_refuses_auth_content_even_with_an_active_capture(): void
     {
         $dir = ll_tools_public_static_cache_dir();

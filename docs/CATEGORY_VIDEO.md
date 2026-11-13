@@ -9,7 +9,9 @@ Choose portrait (1080×1920), landscape (1920×1080), or square (1080×1080), on
 three repetitions, and a pause after each recording. Optional thinking time
 shows the picture before the written answer and audio. The title is editable;
 word labels come from the source data. Prepare the preview, play it, then create
-the video. Settings or selection changes require a fresh preview.
+the video. Settings or selection changes require a fresh preview. A completed
+download remains available until a replacement succeeds; its selection/settings
+disclosure and earlier-settings notice identify the retained output after edits.
 
 Creation runs in real time in the visible browser tab. The download uses MP4
 when the browser can encode H.264/AAC, otherwise WebM. The result includes the
@@ -26,7 +28,7 @@ Review the downloaded video before publishing it elsewhere.
   with a 100-row keyset. `ll_tools_category_video_items` reads 25 candidate words
   at a time and returns an explicit continuation cursor and skipped reasons.
 - Only published, non-password-protected words and isolation recordings are
-  considered. Explicit speaker metadata takes precedence over legacy author
+  considered. The first positive speaker metadata row takes precedence over legacy author
   fallback. The newest suitable recording is selected deterministically,
   examining at most 20 matching recordings per word.
 - Flagged recording text is excluded. Unflagged nonempty `recording_text` is
@@ -39,7 +41,19 @@ Review the downloaded video before publishing it elsewhere.
   failures stop preparation rather than silently removing words.
 - Browser preparation is capped at 30 words, 30 seconds per recording, 15 MiB
   per fetched file and ten minutes per output, with aggregate download/audio
-  memory limits. Only selected media is decoded, with three concurrent workers.
+  memory limits. Only selected media is fetched, with three concurrent workers;
+  native audio decodes are serialized across renderers, including canceled work.
+  PCM WAV duration/decoded-byte checks run before native allocation. Other
+  formats get best-effort metadata duration checks without narrowing codecs;
+  unreadable metadata and codec-specific native allocations mean this is not a
+  universal preallocation cap.
+- Pagination appends catalog rows once; reordering moves existing nodes and
+  preserves selection/focus. The loaded list still grows, so large-category
+  mounted-list, SQL and canvas costs remain profiling work.
+- Nested source failures return a retryable error without advancing the item
+  cursor; failed-read caches are evicted. Confirmed missing media retains its
+  explicit skipped reason. Discovery, filtering and item speaker attribution
+  use the same rule.
 - Preview and export use the same timeline and draw function. WebAudio owns
   recording timing; Canvas draws the complete image without cropping. Export
   combines canvas and audio-destination tracks, never device microphone tracks.
@@ -63,6 +77,9 @@ Review the downloaded video before publishing it elsewhere.
   audio/video tracks, media failures and cancel/restart; generated media fixtures.
 - `tests/e2e/specs/category-video-admin.spec.js`: authenticated admin UI with
   controlled media/source responses and native video export.
+- `tests/e2e/specs/category-video-controller.spec.js`: isolated controller
+  recovery, retained-download provenance, localized errors and incremental
+  1,000-row pagination with stable nodes/focus/selection.
 
 Run PHP tests through `tests/bin/run-tests.sh`; run the admin browser test through
 `tests/bin/run-e2e.sh`. The standalone renderer test can run directly through the

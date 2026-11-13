@@ -130,6 +130,72 @@ final class PublicStaticCacheLifecycleTest extends LL_Tools_TestCase
         } finally { ll_tools_public_static_cache_release_rebuild_lock($first['key']); }
     }
 
+    public function test_failed_first_inventory_delete_backs_off_without_starving_later_entries(): void
+    {
+        global $wpdb;
+        $first = $this->createCache(30, time() - 1200, str_repeat('0', 31) . '1');
+        $later = $this->createCache(31, time() - 1200, str_repeat('0', 31) . '2');
+        ll_tools_public_static_cache_rotate_generation();
+        $this->limits = ['obsolete_age' => 600, 'batch' => 1];
+        $option = ll_tools_public_static_cache_gc_entry_option($first['key']);
+        $attempts = 0;
+        $fault = static function (string $sql) use ($wpdb, $option, &$attempts): string {
+            if (str_starts_with($sql, 'DELETE FROM') && str_contains($sql, $option)) {
+                $attempts++;
+                return "DELETE FROM {$wpdb->options} WHERE 1=0";
+            }
+            return $sql;
+        };
+        add_filter('query', $fault);
+        try {
+            $failed = ll_tools_public_static_cache_gc_run();
+            $this->assertFalse($failed['retry'], 'A durably deferred row is not a failed global checkpoint.');
+            $this->assertSame(1, $failed['deferred']);
+            $entry = get_option($option);
+            $this->assertSame(1, $entry['retry_attempts']);
+            $this->assertGreaterThan(time(), $entry['retry_after']);
+            $this->assertSame($option, get_option(LL_TOOLS_PUBLIC_STATIC_CACHE_GC_STATE)['cursor']);
+            $this->assertFileExists($later['file']);
+            ll_tools_public_static_cache_gc_run();
+            $this->assertFileDoesNotExist($later['file']);
+            $this->assertFalse(get_option(ll_tools_public_static_cache_gc_entry_option($later['key']), false));
+            wp_clear_scheduled_hook(LL_TOOLS_PUBLIC_STATIC_CACHE_GC_HOOK);
+            ll_tools_public_static_cache_gc_run(); // Finish and wrap the bounded keyset scan.
+            $completed = get_option(LL_TOOLS_PUBLIC_STATIC_CACHE_GC_STATE);
+            $this->assertSame(1, $completed['deferred'], 'The final empty batch must retain earlier deferred rows.');
+            $this->assertSame($entry['retry_after'], $completed['retry_at']);
+            $this->assertLessThanOrEqual($entry['retry_after'] + 1, wp_next_scheduled(LL_TOOLS_PUBLIC_STATIC_CACHE_GC_HOOK));
+            $this->assertGreaterThanOrEqual(time(), wp_next_scheduled(LL_TOOLS_PUBLIC_STATIC_CACHE_GC_HOOK));
+            ll_tools_public_static_cache_gc_run(); // Backoff must avoid another failing delete.
+            $this->assertSame(1, $attempts);
+        } finally { remove_filter('query', $fault); }
+        $entry['retry_after'] = time() - 1;
+        update_option($option, $entry, false);
+        $this->limits['batch'] = 100;
+        ll_tools_public_static_cache_gc_run();
+        ll_tools_public_static_cache_gc_run();
+        $this->assertFalse(get_option($option, false));
+        $this->assertFileDoesNotExist($first['file']);
+    }
+
+    public function test_malformed_temporary_inventory_is_protected_without_starving_later_cleanup(): void
+    {
+        $first = $this->createCache(32, time() - 1200, str_repeat('0', 31) . '1');
+        $later = $this->createCache(33, time() - 1200, str_repeat('0', 31) . '2');
+        $option = ll_tools_public_static_cache_gc_entry_option($first['key']);
+        $entry = get_option($option);
+        $entry['temporary'] = '../unowned.html';
+        update_option($option, $entry, false);
+        ll_tools_public_static_cache_rotate_generation();
+        $this->limits = ['obsolete_age' => 600];
+        $result = ll_tools_public_static_cache_gc_run();
+        $this->assertSame(1, $result['protected']);
+        $this->assertGreaterThanOrEqual(1, $result['deferred']);
+        $this->assertFileExists($first['file']);
+        $this->assertSame($entry, get_option($option));
+        $this->assertFileDoesNotExist($later['file']);
+    }
+
     public function test_busy_publication_stripe_defers_only_its_key(): void
     {
         $first = $this->createCache(10, time() - 1200, str_repeat('0', 31) . '3');
