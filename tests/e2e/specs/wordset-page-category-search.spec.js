@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { fillWordsetSearchAndWait } = require('../live-smoke/ui-readiness');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 const wordsetScriptSource = fs.readFileSync(
@@ -749,6 +750,57 @@ async function setSearchValue(page, value) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, value);
 }
+
+test('live smoke finishes the positive durable search before no-match and clear transitions', async ({ page }) => {
+  await mountWordsetPage(page);
+  await page.evaluate(() => {
+    const $ = window.jQuery;
+    const originalAjax = $.ajax;
+    window.__smokeProbePending = false;
+    window.__smokeProbeAborts = 0;
+    $.ajax = function (options) {
+      if (options.data.action !== 'll_tools_wordset_page_category_search' || options.data.query !== 'Fruit') {
+        return originalAjax(options);
+      }
+      const deferred = $.Deferred();
+      const request = deferred.promise();
+      request.abort = () => {
+        window.__smokeProbeAborts += 1;
+        deferred.reject(request, 'abort');
+      };
+      window.__smokeProbePending = true;
+      window.__completeSmokeProbe = () => deferred.resolve({
+        success: true,
+        data: { query: 'Fruit', categoryIds: [11], wordMatches: {} }
+      });
+      return request;
+    };
+  });
+  let probeFinished = false;
+  const sequence = (async () => {
+    await fillWordsetSearchAndWait(page, 'Fruit');
+    probeFinished = true;
+    await fillWordsetSearchAndWait(page, '__codex_live_smoke_no_match__');
+    await expect(page.locator('[data-ll-wordset-page-search-empty]')).toBeVisible();
+    await fillWordsetSearchAndWait(page, '');
+  })();
+  // Observe rejection immediately even if an intermediate assertion fails.
+  sequence.catch(() => {});
+  try {
+    await expect.poll(() => page.evaluate(() => window.__smokeProbePending)).toBe(true);
+    await expect(page.locator('.ll-wordset-card[data-cat-id="11"]')).toBeVisible();
+    expect(probeFinished).toBe(false);
+    await page.evaluate(() => window.__completeSmokeProbe());
+    await sequence;
+    expect(await page.evaluate(() => window.__smokeProbeAborts)).toBe(0);
+    await expect(page.locator('.ll-wordset-card[data-cat-id="33"]')).toBeVisible();
+  } finally {
+    await page.evaluate(() => {
+      if (window.__completeSmokeProbe) { window.__completeSmokeProbe(); }
+    }).catch(() => {});
+    await sequence.catch(() => {});
+  }
+});
 
 test('main wordset search filters category cards by matching words and clears hidden selections', async ({ page }) => {
   await mountWordsetPage(page);

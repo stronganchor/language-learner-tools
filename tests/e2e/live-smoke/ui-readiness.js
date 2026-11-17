@@ -57,4 +57,18 @@ async function waitForQuizReady(page, { timeout = 30000 } = {}) {
   ).toBeVisible({ timeout });
 }
 
-module.exports = { createSameOriginImageTracker, waitForQuizReady };
+async function fillWordsetSearchAndWait(page, query, { timeout = 10000 } = {}) {
+  await page.locator('#ll-wordset-page-search-input').fill(query);
+  // Input marks loading synchronously, before the debounced render. Existing
+  // cards are provisional until both rendering and durable search settle.
+  await expect(
+    page.locator('[data-ll-wordset-page]'),
+    'Wordset search did not finish before the next smoke-test transition.'
+  ).not.toHaveClass(/\bis-category-search-(?:loading|filtering)\b/, { timeout });
+  await expect(
+    page.locator('[data-ll-wordset-page-search-error]'),
+    'Wordset search exposed Retry instead of completing the configured query.'
+  ).toBeHidden({ timeout });
+}
+
+module.exports = { createSameOriginImageTracker, waitForQuizReady, fillWordsetSearchAndWait };

@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { createSameOriginImageTracker, waitForQuizReady } = require('./ui-readiness');
+const { createSameOriginImageTracker, waitForQuizReady, fillWordsetSearchAndWait } = require('./ui-readiness');
 const {
   isExpectedCloudflareRumAbort,
   isExpectedPopupMediaCleanupAbort,
@@ -546,7 +546,7 @@ async function exerciseWordsetSearch(page, snapshot, exerciseConfig, imageReques
 
   const probe = pickSearchProbe(snapshot, exerciseConfig.wordsetSearchProbe);
   await imageRequests.waitForIdle();
-  await searchInput.fill(probe);
+  await fillWordsetSearchAndWait(page, probe);
   await expect.poll(
     () => countVisible(page, '.ll-wordset-card'),
     { timeout: 10000 }
@@ -555,7 +555,7 @@ async function exerciseWordsetSearch(page, snapshot, exerciseConfig, imageReques
   expect(filteredVisibleCardCount).toBeGreaterThanOrEqual(1);
 
   await imageRequests.waitForIdle();
-  await searchInput.fill('__codex_live_smoke_no_match__');
+  await fillWordsetSearchAndWait(page, '__codex_live_smoke_no_match__');
   await expect.poll(
     () => countVisible(page, '.ll-wordset-card'),
     { timeout: 10000 }
@@ -586,7 +586,7 @@ async function exerciseWordsetSearch(page, snapshot, exerciseConfig, imageReques
   ).toBe('empty');
 
   await imageRequests.waitForIdle();
-  await searchInput.fill('');
+  await fillWordsetSearchAndWait(page, '');
   await expect.poll(
     () => countVisible(page, '.ll-wordset-card'),
     { timeout: 10000 }

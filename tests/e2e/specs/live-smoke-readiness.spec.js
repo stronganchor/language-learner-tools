@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { createSameOriginImageTracker, waitForQuizReady } = require('../live-smoke/ui-readiness');
+const { createSameOriginImageTracker, waitForQuizReady, fillWordsetSearchAndWait } = require('../live-smoke/ui-readiness');
 
 const origin = 'https://smoke-readiness.test';
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6sJkAAAAASUVORK5CYII=', 'base64');
@@ -152,4 +152,28 @@ test('live smoke readiness deadlines preserve a pending loader and in-flight req
     releaseImage.resolve();
     tracker.dispose();
   }
+});
+
+test('live smoke search deadline keeps the pending query instead of superseding it', async ({ page }) => {
+  await page.setContent(`
+    <div data-ll-wordset-page>
+      <input id="ll-wordset-page-search-input" oninput="this.parentNode.classList.add('is-category-search-loading')">
+      <div data-ll-wordset-page-search-error hidden>Retry</div>
+    </div>
+  `);
+  await expect(fillWordsetSearchAndWait(page, 'Animals', { timeout: 200 }))
+    .rejects.toThrow('Wordset search did not finish');
+  await expect(page.locator('#ll-wordset-page-search-input')).toHaveValue('Animals');
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveClass('is-category-search-loading');
+});
+
+test('live smoke search readiness rejects an explicit Retry state', async ({ page }) => {
+  await page.setContent(`
+    <div data-ll-wordset-page>
+      <input id="ll-wordset-page-search-input">
+      <div data-ll-wordset-page-search-error>Retry</div>
+    </div>
+  `);
+  await expect(fillWordsetSearchAndWait(page, 'Animals', { timeout: 200 }))
+    .rejects.toThrow('Wordset search exposed Retry');
 });
