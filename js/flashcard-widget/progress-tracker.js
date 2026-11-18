@@ -1049,87 +1049,32 @@
         word.prompt_card_progress_status = status;
     }
 
-    function updateLoadedWords(wordId) {
-        const row = getLocalRow(wordId);
-        if (!row) {
-            return;
-        }
-        const wid = toInt(wordId);
-        const applyToCollection = function (collection) {
-            if (!collection || typeof collection !== 'object') {
+    function updateLoadedProgress(wordRows, promptCardId) {
+        const promptRow = promptCardId ? getLocalPromptCardRow(promptCardId) : null;
+        const visited = new Set();
+        function applyToWords(words) {
+            if (!Array.isArray(words) || visited.has(words)) {
                 return;
             }
-            Object.keys(collection).forEach(function (key) {
-                const words = collection[key];
-                if (!Array.isArray(words)) {
-                    return;
-                }
-                words.forEach(function (word) {
-                    if (toInt(word && word.id) === wid) {
-                        applyRowToWord(word, row);
-                    }
-                });
-            });
-        };
-
-        applyToCollection(root.wordsByCategory);
-        applyToCollection(root.optionWordsByCategory);
-        if (root.LLFlashcards && root.LLFlashcards.State) {
-            applyToCollection(root.LLFlashcards.State.wordsByCategory);
-        }
-        const flash = getFlashData();
-        if (Array.isArray(flash.firstCategoryData)) {
-            flash.firstCategoryData.forEach(function (word) {
-                if (toInt(word && word.id) === wid) {
+            visited.add(words);
+            words.forEach(function (word) {
+                const row = wordRows && wordRows.get(wordIdFromWord(word));
+                if (row) {
                     applyRowToWord(word, row);
                 }
-            });
-        }
-        if (flash.offlineCategoryData && typeof flash.offlineCategoryData === 'object') {
-            applyToCollection(flash.offlineCategoryData);
-        }
-    }
-
-    function updateLoadedPromptCards(promptCardId) {
-        const row = getLocalPromptCardRow(promptCardId);
-        if (!row) {
-            return;
-        }
-        const cardId = toInt(promptCardId);
-        const applyToCollection = function (collection) {
-            if (!collection || typeof collection !== 'object') {
-                return;
-            }
-            Object.keys(collection).forEach(function (key) {
-                const words = collection[key];
-                if (!Array.isArray(words)) {
-                    return;
+                if (promptRow && promptCardIdFromWord(word) === promptCardId) {
+                    applyPromptCardRowToWord(word, promptRow);
                 }
-                words.forEach(function (word) {
-                    const wordPromptCardId = promptCardIdFromWord(word);
-                    if (wordPromptCardId === cardId) {
-                        applyPromptCardRowToWord(word, row);
-                    }
-                });
             });
-        };
-
-        applyToCollection(root.wordsByCategory);
-        applyToCollection(root.optionWordsByCategory);
-        if (root.LLFlashcards && root.LLFlashcards.State) {
-            applyToCollection(root.LLFlashcards.State.wordsByCategory);
         }
+
         const flash = getFlashData();
-        if (Array.isArray(flash.firstCategoryData)) {
-            flash.firstCategoryData.forEach(function (word) {
-                if (promptCardIdFromWord(word) === cardId) {
-                    applyPromptCardRowToWord(word, row);
-                }
-            });
-        }
-        if (flash.offlineCategoryData && typeof flash.offlineCategoryData === 'object') {
-            applyToCollection(flash.offlineCategoryData);
-        }
+        applyToWords(flash.firstCategoryData);
+        [root.wordsByCategory, root.optionWordsByCategory,
+            root.LLFlashcards.State && root.LLFlashcards.State.wordsByCategory,
+            flash.offlineCategoryData].forEach(function (collection) {
+            Object.values(collection || {}).forEach(applyToWords);
+        });
     }
 
     function applyLocalProgressToWords(words) {
@@ -1262,7 +1207,7 @@
 
         if (!wordId) {
             saveLocalStore();
-            updateLoadedPromptCards(promptCardId);
+            updateLoadedProgress(null, promptCardId);
             return;
         }
 
@@ -1290,6 +1235,7 @@
 
         row.last_mode = normalizeMode(event.mode);
         row.last_seen_at = mysqlUtcFromMs(eventMs);
+        row.updated_at = row.last_seen_at;
 
         if (event.event_type === 'word_exposure') {
             row.total_coverage = Math.max(0, parseInt(row.total_coverage, 10) || 0) + 1;
@@ -1357,15 +1303,12 @@
             } else if (event.is_correct === false) {
                 row.current_correct_streak = 0;
             }
-            row.mastery_unlocked = meetsMastery(row);
+            row.mastery_unlocked = parseBool(row.mastery_unlocked, false) || meetsMastery(row);
         }
 
         store.words[key] = row;
         saveLocalStore();
-        updateLoadedWords(wordId);
-        if (promptCardId > 0) {
-            updateLoadedPromptCards(promptCardId);
-        }
+        updateLoadedProgress(new Map([[wordId, row]]), promptCardId);
     }
 
     function mergeRemoteProgressRows(rows) {
@@ -1373,7 +1316,7 @@
         if (!store || !rows || typeof rows !== 'object') {
             return 0;
         }
-        let changed = 0;
+        const changed = new Map();
         Object.keys(rows).forEach(function (key) {
             const wordId = toInt(key);
             if (!wordId || !rows[key] || typeof rows[key] !== 'object') {
@@ -1388,13 +1331,13 @@
             merged.practice_correct_recording_types = normalizeRecordingTypes((existing.practice_correct_recording_types || []).concat(remote.practice_correct_recording_types || []));
             merged.mastery_unlocked = parseBool(existing.mastery_unlocked, false) || parseBool(remote.mastery_unlocked, false);
             store.words[String(wordId)] = merged;
-            updateLoadedWords(wordId);
-            changed += 1;
+            changed.set(wordId, merged);
         });
-        if (changed) {
+        if (changed.size) {
+            updateLoadedProgress(changed);
             saveLocalStore();
         }
-        return changed;
+        return changed.size;
     }
 
     function enqueue(eventLike) {
@@ -1490,17 +1433,18 @@
         return state;
     }
 
-    function collectOfflineWordIds() {
+    function collectOfflineWordIds(categoryRows) {
         const flash = getFlashData();
         const offlineCategoryData = (flash.offlineCategoryData && typeof flash.offlineCategoryData === 'object')
             ? flash.offlineCategoryData
             : {};
         const ids = [];
         const seen = {};
-        Object.keys(offlineCategoryData).forEach(function (name) {
-            const words = Array.isArray(offlineCategoryData[name]) ? offlineCategoryData[name] : [];
+        const collections = Array.isArray(categoryRows) ? [categoryRows] : Object.values(offlineCategoryData);
+        collections.forEach(function (words) {
+            if (!Array.isArray(words)) return;
             words.forEach(function (word) {
-                const wordId = toInt(word && word.id);
+                const wordId = wordIdFromWord(word);
                 if (!wordId || seen[wordId]) {
                     return;
                 }
@@ -1579,7 +1523,9 @@
             const eventId = sanitizeString(event && event.event_uuid);
             return !!eventId && !!failedSet[eventId];
         });
-        return failedBatch.length || failedCount <= 0 ? failedBatch : batch.slice();
+        // A truncated list cannot identify every failed event. The server
+        // deduplicates UUIDs, so replay the batch when any failure is unnamed.
+        return failedBatch.length < failedCount ? batch.slice() : failedBatch;
     }
 
     function postBatch(batch, options) {
@@ -2057,6 +2003,7 @@
         hydrateWords: applyLocalProgressToWords,
         decorateWordsForLocalProgress: applyLocalProgressToWords,
         mergeRemoteProgressRows: mergeRemoteProgressRows,
+        collectOfflineWordIds: collectOfflineWordIds,
         normalizeMode: normalizeMode,
         categoryNameToId: categoryNameToId,
         categoryIdForWord: categoryIdForWord,

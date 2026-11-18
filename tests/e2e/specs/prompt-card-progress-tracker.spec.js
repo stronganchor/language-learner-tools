@@ -329,6 +329,12 @@ test('progress tracker selectively retries UUID failures and fails closed for ol
     const fallbackRetryBatch = window.__progressPosts[3].map((event) => event.event_uuid);
     window.__resolveProgressPost({
       success: true,
+      data: { stats: { received: 3, processed: 1, failed: 2, failed_event_uuids: [fallbackFailedId] } }
+    });
+    const incompleteList = await fallbackRetryFlush;
+    const finalFlush = tracker.flush();
+    window.__resolveProgressPost({
+      success: true,
       data: {
         stats: {
           received: 3,
@@ -340,7 +346,7 @@ test('progress tracker selectively retries UUID failures and fails closed for ol
         }
       }
     });
-    await fallbackRetryFlush;
+    await finalFlush;
 
     const finalJournal = window.sessionStorage.getItem(
       'lltools_wp_progress_journal_v1::user:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa::wordset:77'
@@ -360,6 +366,7 @@ test('progress tracker selectively retries UUID failures and fails closed for ol
       fallbackNewerId,
       fallbackFirstResult,
       fallbackRetryBatch,
+      incompleteList,
       finalJournal,
       finalQueueSize: tracker.getQueueSize()
     };
@@ -383,6 +390,7 @@ test('progress tracker selectively retries UUID failures and fails closed for ol
     result.fallbackFailedId,
     result.fallbackNewerId
   ]);
+  expect(result.incompleteList.failed_event_uuids).toEqual(result.fallbackRetryBatch);
   expect(result.finalJournal).toBeNull();
   expect(result.finalQueueSize).toBe(0);
 });
@@ -1358,6 +1366,51 @@ test('authenticated progress journal automatically flushes exact restored UUIDs 
   expect(restored.sentIds).toEqual([seeded.firstId, seeded.secondId]);
   expect(restored.journalAfterAck).toBeNull();
   expect(restored.finalQueueSize).toBe(0);
+});
+
+test('offline snapshots update linked prompt cards in one pass and retain newer local mastery', async ({ page }) => {
+  await openStorageBackedPage(page);
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData = { runtimeMode: 'offline', wordsetIds: [77], offlineCategoryData: {} };
+  });
+  await page.addScriptTag({ content: progressTrackerSource });
+  const result = await page.evaluate(() => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    const flash = window.llToolsFlashcardsData;
+    const rows = {};
+    let idReads = 0;
+    const words = Array.from({ length: 100 }, (_, index) => {
+      const id = index + 1;
+      rows[id] = { stage: 5, correct_clean: 3, mastery_unlocked: true, updated_at: '2024-01-01 12:00:00' };
+      return { get id() { idReads++; return id; } };
+    });
+    const linked = { id: 201, is_prompt_card: true, prompt_card_id: 201, progress_word_id: 1 };
+    const unlinked = { id: 202, is_prompt_card: true, prompt_card_id: 202, progress_word_id: 0 };
+    flash.offlineCategoryData.Words = words;
+    flash.offlineCategoryData.Prompts = [linked, unlinked];
+    flash.firstCategoryData = words;
+    window.wordsByCategory = flash.offlineCategoryData;
+    const changed = tracker.mergeRemoteProgressRows(rows);
+    const readsForSnapshot = idReads;
+    const initiallyLinked = linked.progress_stage;
+    const wordIds = tracker.collectOfflineWordIds();
+    tracker.trackWordOutcome({ word: linked, isCorrect: false, categoryId: 51 });
+    tracker.mergeRemoteProgressRows({ 1: rows[1] });
+    const store = JSON.parse(localStorage.getItem('lltools_offline_progress_v2::wordset:77'));
+    return {
+      changed, readsForSnapshot, initiallyLinked, wordIds,
+      updatedWord: store.words['1'], linkedStage: linked.progress_stage,
+      promptErrors: linked.prompt_card_progress.incorrect, unlinkedStage: unlinked.progress_stage
+    };
+  });
+  expect(result.changed).toBe(100);
+  expect(result.readsForSnapshot).toBeLessThanOrEqual(200);
+  expect(result.wordIds).toEqual(Array.from({ length: 100 }, (_, index) => index + 1));
+  expect(result.initiallyLinked).toBe(5);
+  expect(result.linkedStage).toBe(4);
+  expect(result.promptErrors).toBe(1);
+  expect(result.unlinkedStage).toBeUndefined();
+  expect(result.updatedWord).toMatchObject({ stage: 4, mastery_unlocked: true, incorrect: 1 });
 });
 
 test('authenticated progress journals isolate user scope and wordset across same-tab auth transitions', async ({ page }) => {

@@ -353,7 +353,11 @@
         );
     }
 
-    function collectOfflineWordIds() {
+    function collectOfflineWordIds(categoryRows) {
+        const tracker = root.LLFlashcards && root.LLFlashcards.ProgressTracker;
+        if (tracker && typeof tracker.collectOfflineWordIds === 'function') {
+            return tracker.collectOfflineWordIds(categoryRows);
+        }
         const flashData = (root.llToolsFlashcardsData && typeof root.llToolsFlashcardsData === 'object')
             ? root.llToolsFlashcardsData
             : {};
@@ -363,10 +367,11 @@
         const ids = [];
         const seen = {};
 
-        Object.keys(offlineCategoryData).forEach(function (categoryName) {
-            const rows = Array.isArray(offlineCategoryData[categoryName]) ? offlineCategoryData[categoryName] : [];
+        const collections = Array.isArray(categoryRows) ? [categoryRows] : Object.values(offlineCategoryData);
+        collections.forEach(function (rows) {
+            if (!Array.isArray(rows)) return;
             rows.forEach(function (word) {
-                const wordId = toInt(word && word.id);
+                const wordId = toInt(word && (word.progress_word_id ?? word.id));
                 if (!wordId || seen[wordId]) {
                     return;
                 }
@@ -1729,9 +1734,7 @@
             }).join(' ') : '';
             return Object.assign({}, category, {
                 default_order: index,
-                word_ids: uniqueIntList(rows.map(function (row) {
-                    return toInt(row && row.id);
-                })),
+                word_ids: collectOfflineWordIds(rows),
                 search_text: [
                     String(category.name || ''),
                     String(category.translation || ''),

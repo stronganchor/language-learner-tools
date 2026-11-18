@@ -352,6 +352,7 @@ async function mountOfflineLauncher(page, options = {}) {
             { id: 202, title: 'apple', label: 'apple', translation: 'elma' },
             ...Array.from({ length: 3 }, (_, index) => ({
               id: 203 + index,
+              ...(mountOptions.linkedPrompt && index === 0 ? { progress_word_id: 2203, is_prompt_card: true } : {}),
               title: `market ${index + 3}`,
               label: `market ${index + 3}`,
               translation: `market translation ${index + 3}`
@@ -739,7 +740,7 @@ test('offline app sync panel surfaces failed server sync without dropping local 
 });
 
 test('offline app applies remote sync snapshots to launcher state and next recommendation', async ({ page }) => {
-  await mountOfflineLauncher(page, { enableSync: true });
+  await mountOfflineLauncher(page, { enableSync: true, linkedPrompt: true });
 
   await page.evaluate(() => {
     window.jQuery(document).trigger('lltools:remote-sync-snapshot', [{
@@ -763,7 +764,7 @@ test('offline app applies remote sync snapshots to launcher state and next recom
           progress_status: 'mastered',
           last_seen_at: '2026-06-09T10:01:00Z'
         },
-        203: {
+        2203: {
           progress_status: 'studied',
           last_seen_at: '2026-06-09T10:02:00Z'
         }

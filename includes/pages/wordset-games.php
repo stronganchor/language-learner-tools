@@ -6033,7 +6033,7 @@ function ll_tools_wordset_games_get_cached_hosted_reference_transcript(
     return $cache_row;
 }
 
-function ll_tools_wordset_games_score_speaking_transcript(int $wordset_id, int $word_id, string $transcript, string $target_field = ''): array {
+function ll_tools_wordset_games_score_speaking_transcript(int $wordset_id, int $word_id, string $transcript, string $target_field = ''): array|WP_Error {
     $wordset_id = (int) $wordset_id;
     $word_id = (int) $word_id;
     $transcript = trim((string) $transcript);

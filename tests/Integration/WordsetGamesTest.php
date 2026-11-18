@@ -4408,8 +4408,14 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         wp_set_current_user($userId);
 
-        $match = ll_tools_wordset_games_score_best_speaking_match($wordsetId, [$targetWordId, $distractorWordId], 'aka', 'recording_ipa');
+        $unpublishedId = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        $unavailable = ll_tools_wordset_games_score_speaking_transcript($wordsetId, $unpublishedId, 'aka', 'recording_ipa');
+        $this->assertWPError($unavailable);
+        $this->assertSame('invalid_word', $unavailable->get_error_code());
+
+        $match = ll_tools_wordset_games_score_best_speaking_match($wordsetId, [$unpublishedId, $targetWordId, $distractorWordId], 'aka', 'recording_ipa');
         $this->assertIsArray($match);
+        $this->assertSame(2, $match['candidate_count']);
         $this->assertTrue((bool) ($match['matched'] ?? false));
         $this->assertSame($targetWordId, (int) ($match['word_id'] ?? 0));
         $this->assertSame('right', (string) ($match['bucket'] ?? ''));

@@ -1666,10 +1666,11 @@ function ll_tools_select_review_chunk_rows(array $all_word_ids, array $progress_
     ];
 }
 
-function ll_tools_get_user_word_study_metric_rows(int $user_id, array $word_ids): array {
+function ll_tools_get_user_word_study_metric_rows(int $user_id, array $word_ids, ?bool &$complete = null): array {
     global $wpdb;
 
-    if ($user_id <= 0 || empty($word_ids) || !function_exists('ll_tools_user_progress_table_names')) {
+    $complete = true;
+    if ($user_id <= 0 || empty($word_ids)) {
         return [];
     }
 
@@ -1680,9 +1681,10 @@ function ll_tools_get_user_word_study_metric_rows(int $user_id, array $word_ids)
         return [];
     }
 
-    $tables = ll_tools_user_progress_table_names();
+    $tables = function_exists('ll_tools_user_progress_table_names') ? ll_tools_user_progress_table_names() : [];
     $table = isset($tables['words']) ? (string) $tables['words'] : '';
     if ($table === '') {
+        $complete = false;
         return [];
     }
 
@@ -1701,6 +1703,10 @@ function ll_tools_get_user_word_study_metric_rows(int $user_id, array $word_ids)
               AND word_id IN ({$placeholders})
         ";
         $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge([$user_id], $chunk)), ARRAY_A);
+        if (!is_array($rows) || $wpdb->last_error !== '') {
+            $complete = false;
+            return [];
+        }
         foreach ((array) $rows as $row) {
             $word_id = isset($row['word_id']) ? (int) $row['word_id'] : 0;
             if ($word_id > 0) {
@@ -1718,8 +1724,6 @@ function ll_tools_recommendation_category_completion_map(
     array $category_ids,
     ?bool &$complete = null
 ): array {
-    global $wpdb;
-
     $complete = true;
     static $cache = [];
 
@@ -1754,10 +1758,8 @@ function ll_tools_recommendation_category_completion_map(
             }
         }
     }
-    $wpdb->last_error = '';
-    $progress_rows = ll_tools_get_user_word_study_metric_rows($user_id, array_keys($all_word_ids));
-    if ($wpdb->last_error !== '') {
-        $complete = false;
+    $progress_rows = ll_tools_get_user_word_study_metric_rows($user_id, array_keys($all_word_ids), $complete);
+    if (!$complete) {
         return [];
     }
 
