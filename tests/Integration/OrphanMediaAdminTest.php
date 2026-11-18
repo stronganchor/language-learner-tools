@@ -3,6 +3,83 @@ declare(strict_types=1);
 
 final class OrphanMediaAdminTest extends LL_Tools_TestCase
 {
+    public function test_scan_protects_current_original_and_prompt_audio_and_keeps_unreferenced_files_reviewable(): void
+    {
+        $directory = wp_normalize_path(get_temp_dir() . 'll-orphan-audio-' . wp_generate_uuid4());
+        $this->assertTrue(wp_mkdir_p($directory));
+        $baseurl = home_url('/orphan-test-uploads');
+        $uploads = static function (array $info) use ($directory, $baseurl): array {
+            $info['basedir'] = $directory;
+            $info['baseurl'] = $baseurl;
+            $info['error'] = false;
+            return $info;
+        };
+        $files = ['current.mp3', 'original.wav', 'prompt voice.mp3', 'unreferenced.mp3'];
+        add_filter('upload_dir', $uploads);
+        try {
+            foreach ($files as $file) {
+                $this->assertNotFalse(file_put_contents($directory . '/' . $file, 'audio fixture'));
+            }
+            $recording = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'draft']);
+            update_post_meta($recording, 'audio_file_path', 'current.mp3');
+            $this->assertTrue(ll_tools_store_original_audio_file_path($recording, $directory . '/original.wav'));
+            $this->assertSame($directory . '/original.wav', ll_tools_get_audio_original_file_path($recording));
+            $prompt = self::factory()->post->create(['post_type' => LL_TOOLS_PROMPT_CARD_POST_TYPE, 'post_status' => 'draft']);
+            update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_URL_META_KEY, $baseurl . '/prompt%20voice.mp3?v=2');
+
+            $snapshot = ll_tools_orphan_media_get_snapshot(true);
+            $keys = ll_tools_orphan_media_get_snapshot_item_map($snapshot);
+            $this->assertArrayHasKey('audio:unreferenced.mp3', $keys);
+            foreach (array_slice($files, 0, 3) as $file) {
+                $this->assertArrayNotHasKey('audio:' . $file, $keys);
+            }
+        } finally {
+            remove_filter('upload_dir', $uploads);
+            // Post hooks can also create cache files beneath this isolated uploads root.
+            $entries = new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS);
+            foreach (new RecursiveIteratorIterator($entries, RecursiveIteratorIterator::CHILD_FIRST) as $entry) {
+                if ($entry->isDir() && !$entry->isLink()) {
+                    rmdir($entry->getPathname());
+                } else {
+                    unlink($entry->getPathname());
+                }
+            }
+            rmdir($directory);
+            unset($GLOBALS['ll_tools_orphan_media_registry_cache'], $GLOBALS['ll_tools_orphan_media_registry_dirty'], $GLOBALS['ll_tools_orphan_media_snapshot_stale']);
+        }
+    }
+
+    public function test_failed_reference_read_returns_no_actionable_snapshot_and_preserves_the_last_scan(): void
+    {
+        global $wpdb;
+        $previous = [
+            'generated_at_gmt' => current_time('mysql', true),
+            'summary' => ['total_count' => 1],
+            'items' => [['kind' => 'audio', 'rel_path' => 'previous.mp3']],
+        ];
+        update_option(LL_TOOLS_ORPHAN_MEDIA_OPTION_SNAPSHOT, $previous, false);
+        $fault_count = 0;
+        $fail = static function (string $sql) use (&$fault_count): string {
+            if (strpos($sql, 'AS stored_path') !== false) {
+                $fault_count++;
+                return 'SELECT * FROM ll_missing_orphan_media_reference_source';
+            }
+            return $sql;
+        };
+        $old_suppress = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            $failed = ll_tools_orphan_media_get_snapshot(true);
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($old_suppress);
+            $wpdb->last_error = '';
+        }
+        $this->assertSame(1, $fault_count);
+        $this->assertSame([], $failed);
+        $this->assertSame($previous, ll_tools_orphan_media_get_stored_snapshot());
+    }
+
     public function test_snapshot_storage_caps_items_without_changing_summary_totals(): void
     {
         $limit_filter = static function (): int {

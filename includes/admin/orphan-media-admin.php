@@ -139,18 +139,18 @@ function ll_tools_orphan_media_relative_upload_path_from_audio_meta(string $stor
     $baseurl = (string) ($uploads['baseurl'] ?? '');
     $baseurl_path = (string) ($uploads['baseurl_path'] ?? '');
 
-    $url_candidate = esc_url_raw($stored_path);
-    if ($url_candidate !== '' && preg_match('#^https?://#i', $url_candidate)) {
-        if ($baseurl !== '' && stripos($url_candidate, $baseurl) === 0) {
+    if (preg_match('#^https?://#i', $stored_path)) {
+        $url_candidate = preg_split('/[?#]/', $stored_path, 2)[0];
+        if ($baseurl !== '' && stripos($url_candidate, $baseurl . '/') === 0) {
             $relative = substr($url_candidate, strlen($baseurl));
-            return ll_tools_orphan_media_normalize_relative_upload_path((string) $relative);
+            return ll_tools_orphan_media_normalize_relative_upload_path(rawurldecode($relative));
         }
 
         $url_path = (string) wp_parse_url($url_candidate, PHP_URL_PATH);
         $url_path = wp_normalize_path($url_path);
         if ($baseurl_path !== '' && $url_path !== '' && (strtolower($url_path) === strtolower($baseurl_path) || strpos(strtolower($url_path), strtolower($baseurl_path) . '/') === 0)) {
             $relative = substr($url_path, strlen($baseurl_path));
-            return ll_tools_orphan_media_normalize_relative_upload_path((string) $relative);
+            return ll_tools_orphan_media_normalize_relative_upload_path(rawurldecode($relative));
         }
 
         return '';
@@ -174,12 +174,10 @@ function ll_tools_orphan_media_relative_upload_path_from_audio_meta(string $stor
         return ll_tools_orphan_media_normalize_relative_upload_path((string) $relative);
     }
 
-    if ($normalized[0] === '/') {
-        $abspath_candidate = wp_normalize_path(ABSPATH . ltrim($normalized, '/'));
-        $candidate = ll_tools_orphan_media_relative_upload_path_from_absolute($abspath_candidate);
-        if ($candidate !== '') {
-            return $candidate;
-        }
+    $abspath_candidate = wp_normalize_path(ABSPATH . ltrim($normalized, '/'));
+    $candidate = ll_tools_orphan_media_relative_upload_path_from_absolute($abspath_candidate);
+    if ($candidate !== '') {
+        return $candidate;
     }
 
     return ll_tools_orphan_media_normalize_relative_upload_path($normalized);
@@ -608,7 +606,7 @@ function ll_tools_orphan_media_cleanup_deleted_attachment(int $attachment_id): v
 }
 add_action('delete_attachment', 'll_tools_orphan_media_cleanup_deleted_attachment');
 
-function ll_tools_orphan_media_query_rows(string $sql, array $params = []): array {
+function ll_tools_orphan_media_query_rows(string $sql, array $params = []): ?array {
     global $wpdb;
 
     if (!empty($params)) {
@@ -618,30 +616,36 @@ function ll_tools_orphan_media_query_rows(string $sql, array $params = []): arra
     }
 
     if (!is_string($prepared) || $prepared === '') {
-        return [];
+        return null;
     }
 
     $rows = $wpdb->get_results($prepared, ARRAY_A);
-    return is_array($rows) ? $rows : [];
+    return $wpdb->last_error === '' && is_array($rows) ? $rows : null;
 }
 
-function ll_tools_orphan_media_get_current_audio_reference_map(): array {
+function ll_tools_orphan_media_get_current_audio_reference_map(): ?array {
     global $wpdb;
 
     $statuses = ll_tools_orphan_media_get_valid_post_statuses();
     $status_placeholders = implode(', ', array_fill(0, count($statuses), '%s'));
     $sql = "
-        SELECT p.ID AS post_id, pm.meta_value AS stored_path
+        SELECT p.ID AS post_id, p.post_type, pm.meta_value AS stored_path
         FROM {$wpdb->posts} p
         INNER JOIN {$wpdb->postmeta} pm
             ON pm.post_id = p.ID
-            AND pm.meta_key = %s
-        WHERE p.post_type = %s
-          AND p.post_status IN ({$status_placeholders})
+        WHERE p.post_status IN ({$status_placeholders})
+          AND ((p.post_type = %s AND pm.meta_key IN (%s, %s))
+            OR (p.post_type = %s AND pm.meta_key = %s))
     ";
 
-    $params = array_merge(['audio_file_path', 'word_audio'], $statuses);
+    $params = array_merge($statuses, [
+        'word_audio', 'audio_file_path', LL_TOOLS_ORIGINAL_AUDIO_FILE_PATH_META_KEY,
+        LL_TOOLS_PROMPT_CARD_POST_TYPE, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_URL_META_KEY,
+    ]);
     $rows = ll_tools_orphan_media_query_rows($sql, $params);
+    if ($rows === null) {
+        return null;
+    }
     $map = [];
 
     foreach ($rows as $row) {
@@ -653,7 +657,7 @@ function ll_tools_orphan_media_get_current_audio_reference_map(): array {
         if (!isset($map[$relative_path])) {
             $map[$relative_path] = [];
         }
-        $map[$relative_path][] = 'word_audio:' . (int) ($row['post_id'] ?? 0);
+        $map[$relative_path][] = $row['post_type'] . ':' . (int) $row['post_id'];
     }
 
     foreach ($map as $relative_path => $contexts) {
@@ -663,7 +667,7 @@ function ll_tools_orphan_media_get_current_audio_reference_map(): array {
     return $map;
 }
 
-function ll_tools_orphan_media_get_audio_attachment_reference_map(): array {
+function ll_tools_orphan_media_get_audio_attachment_reference_map(): ?array {
     global $wpdb;
 
     $sql = "
@@ -676,6 +680,9 @@ function ll_tools_orphan_media_get_audio_attachment_reference_map(): array {
     ";
 
     $rows = ll_tools_orphan_media_query_rows($sql, ['_wp_attached_file', 'attachment']);
+    if ($rows === null) {
+        return null;
+    }
     $allowed_extensions = ll_tools_orphan_media_get_audio_extensions();
     $map = [];
 
@@ -704,7 +711,7 @@ function ll_tools_orphan_media_get_audio_attachment_reference_map(): array {
     return $map;
 }
 
-function ll_tools_orphan_media_get_thumbnail_reference_map(array $post_types = []): array {
+function ll_tools_orphan_media_get_thumbnail_reference_map(array $post_types = []): ?array {
     global $wpdb;
 
     $statuses = ll_tools_orphan_media_get_valid_post_statuses();
@@ -731,6 +738,9 @@ function ll_tools_orphan_media_get_thumbnail_reference_map(array $post_types = [
     }
 
     $rows = ll_tools_orphan_media_query_rows($sql, $params);
+    if ($rows === null) {
+        return null;
+    }
     $map = [];
 
     foreach ($rows as $row) {
@@ -752,7 +762,7 @@ function ll_tools_orphan_media_get_thumbnail_reference_map(array $post_types = [
     return $map;
 }
 
-function ll_tools_orphan_media_get_parented_ll_attachment_ids(): array {
+function ll_tools_orphan_media_get_parented_ll_attachment_ids(): ?array {
     global $wpdb;
 
     $sql = "
@@ -765,6 +775,9 @@ function ll_tools_orphan_media_get_parented_ll_attachment_ids(): array {
     ";
 
     $rows = ll_tools_orphan_media_query_rows($sql, ['attachment', 'words', 'word_images']);
+    if ($rows === null) {
+        return null;
+    }
     $ids = [];
     foreach ($rows as $row) {
         $attachment_id = (int) ($row['attachment_id'] ?? 0);
@@ -846,13 +859,14 @@ function ll_tools_orphan_media_format_context_token(string $token): string {
         return '';
     }
 
-    if (preg_match('/^(word_audio|words|word_images|attachment):(\d+)$/', $token, $matches)) {
+    if (preg_match('/^(word_audio|words|word_images|ll_prompt_card|attachment):(\d+)$/', $token, $matches)) {
         $prefix = $matches[1];
         $id = (int) $matches[2];
         $labels = [
             'word_audio' => __('Word Audio', 'll-tools-text-domain'),
             'words' => __('Word', 'll-tools-text-domain'),
             'word_images' => __('Word Image', 'll-tools-text-domain'),
+            'll_prompt_card' => __('Prompt Card', 'll-tools-text-domain'),
             'attachment' => __('Attachment', 'll-tools-text-domain'),
         ];
         return sprintf('%1$s #%2$d', (string) ($labels[$prefix] ?? $prefix), $id);
@@ -1087,6 +1101,7 @@ function ll_tools_orphan_media_get_stored_snapshot(): array {
     return $snapshot;
 }
 
+/** Returns an empty array when reference reads could not establish a complete snapshot. */
 function ll_tools_orphan_media_get_snapshot(bool $force = false): array {
     $max_age = (int) apply_filters('ll_tools_orphan_media_snapshot_max_age', (int) LL_TOOLS_ORPHAN_MEDIA_SNAPSHOT_MAX_AGE);
     $is_stale = !empty($GLOBALS['ll_tools_orphan_media_snapshot_stale']);
@@ -1104,11 +1119,15 @@ function ll_tools_orphan_media_get_snapshot(bool $force = false): array {
     $current_ll_image_refs = ll_tools_orphan_media_get_thumbnail_reference_map(['words', 'word_images']);
     $all_thumbnail_refs = ll_tools_orphan_media_get_thumbnail_reference_map();
     $ll_parented_attachments = ll_tools_orphan_media_get_parented_ll_attachment_ids();
+    $audio_attachment_refs = ll_tools_orphan_media_get_audio_attachment_reference_map();
+    if ($current_audio_refs === null || $current_ll_image_refs === null || $all_thumbnail_refs === null
+        || $ll_parented_attachments === null || $audio_attachment_refs === null) {
+        return [];
+    }
 
     ll_tools_orphan_media_backfill_registry_from_live_refs($current_audio_refs, $current_ll_image_refs, $ll_parented_attachments);
 
     $registry = ll_tools_orphan_media_get_registry();
-    $audio_attachment_refs = ll_tools_orphan_media_get_audio_attachment_reference_map();
     $scanned_audio_files = ll_tools_orphan_media_scan_local_audio_files();
     $audio_candidate_paths = array_values(array_unique(array_merge(
         array_keys($scanned_audio_files),
@@ -1315,6 +1334,7 @@ function ll_tools_orphan_media_get_notice(): ?array {
         $map = [
             'permission' => __('You do not have permission to manage orphaned media.', 'll-tools-text-domain'),
             'missing_selection' => __('Select at least one orphaned media item first.', 'll-tools-text-domain'),
+            'scan_unavailable' => __('Media references could not be verified. Please refresh the scan and try again.', 'll-tools-text-domain'),
             'download_unavailable' => __('The selected files could not be prepared for download.', 'll-tools-text-domain'),
             'zip_unavailable' => __('Bulk download requires ZipArchive on this server.', 'll-tools-text-domain'),
         ];
@@ -1641,6 +1661,9 @@ function ll_tools_orphan_media_handle_manage_action(): void {
     }
 
     $snapshot = ll_tools_orphan_media_get_snapshot(true);
+    if (!$snapshot) {
+        ll_tools_orphan_media_redirect_with_notice('error', ['ll_orphan_media_error' => 'scan_unavailable']);
+    }
     $item_map = ll_tools_orphan_media_get_snapshot_item_map($snapshot);
     $items = [];
     foreach ($keys as $key) {
@@ -1709,7 +1732,9 @@ function ll_tools_orphan_media_handle_refresh_action(): void {
     }
 
     check_admin_referer('ll_tools_orphan_media_refresh', 'll_orphan_media_refresh_nonce');
-    ll_tools_orphan_media_get_snapshot(true);
+    if (!ll_tools_orphan_media_get_snapshot(true)) {
+        ll_tools_orphan_media_redirect_with_notice('error', ['ll_orphan_media_error' => 'scan_unavailable']);
+    }
     ll_tools_orphan_media_redirect_with_notice('refreshed');
 }
 add_action('admin_post_ll_tools_orphan_media_refresh', 'll_tools_orphan_media_handle_refresh_action');
@@ -1721,6 +1746,9 @@ function ll_tools_orphan_media_render_admin_page(): void {
 
     $state = ll_tools_orphan_media_get_current_admin_state();
     $snapshot = ll_tools_orphan_media_get_snapshot(false);
+    if (!$snapshot) {
+        wp_die(esc_html__('Media references could not be verified. Please refresh the scan and try again.', 'll-tools-text-domain'), '', ['response' => 503, 'back_link' => true]);
+    }
     $summary = (array) ($snapshot['summary'] ?? []);
     $filtered_items = ll_tools_orphan_media_filter_items((array) ($snapshot['items'] ?? []), (string) $state['media_kind'], (string) $state['search']);
     $pagination = ll_tools_orphan_media_paginate_items($filtered_items, (int) $state['paged'], 50);

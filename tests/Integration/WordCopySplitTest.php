@@ -464,6 +464,22 @@ final class WordCopySplitTest extends LL_Tools_TestCase
         $this->assertSame([], $resolved);
     }
 
+    public function test_admin_split_and_category_duplicate_preserve_password_and_literal_backslashes(): void
+    {
+        require_once LL_TOOLS_BASE_PATH . 'includes/admin/split-word-admin.php';
+        [, $word] = $this->fixture();
+        $password = "keep\\this'word";
+        $title = 'word\\form';
+        wp_update_post(wp_slash(['ID' => $word, 'post_password' => $password]));
+
+        $copy = ll_tools_create_split_word_clone(get_post($word), $title);
+        $this->assertNotWPError($copy);
+        $this->assertSame($password, get_post($copy)->post_password);
+        $this->assertTrue(post_password_required($copy));
+        $this->assertSame($title, get_post($copy)->post_title);
+        $this->assertSame(get_post_meta($word, 'll_word_usage_note', true), get_post_meta($copy, 'll_word_usage_note', true));
+    }
+
     public function test_password_source_is_denied_until_unlocked_and_copy_preserves_its_password(): void
     {
         [$set, $word] = $this->fixture();
