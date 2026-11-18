@@ -4980,7 +4980,7 @@
                 "includes/admin/ipa-keyboard-admin.php:427",
                 "includes/admin/ipa-keyboard-admin.php:469",
                 "includes/admin/missing-audio-admin-page.php:939",
-                "includes/admin/orphan-media-admin.php:854",
+                "includes/admin/orphan-media-admin.php:867",
                 "includes/admin/user-progress-report.php:1157",
                 "includes/admin/word-option-rules-admin.php:2275",
                 "includes/pages/wordset-editor.php:4878",
@@ -10384,7 +10384,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/bulk-translation-admin.php:182",
-                "includes/admin/orphan-media-admin.php:1789",
+                "includes/admin/orphan-media-admin.php:1817",
                 "includes/admin/user-progress-report.php:901",
                 "includes/pages/wordset-editor.php:4739",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:237"
@@ -10814,8 +10814,8 @@
             "references": [
                 "includes/admin/export-import.php:4684",
                 "includes/admin/export-import.php:596",
-                "includes/admin/orphan-media-admin.php:1785",
-                "includes/admin/orphan-media-admin.php:1855",
+                "includes/admin/orphan-media-admin.php:1813",
+                "includes/admin/orphan-media-admin.php:1883",
                 "includes/admin/site-sync-admin.php:1059",
                 "includes/admin/uploads/audio-upload-form.php:570",
                 "includes/admin/uploads/image-upload-form.php:639",

@@ -287,7 +287,7 @@ msgstr[0] "%d kayıt"
 msgstr[1] "%d kayıt"
 
 #. translators: %d: count of failed recording moves
-#: includes/admin/split-word-admin.php:773
+#: includes/admin/split-word-admin.php:774
 #, php-format
 msgid "%d recording could not be moved."
 msgid_plural "%d recordings could not be moved."
@@ -295,7 +295,7 @@ msgstr[0] "%d kaydı taşınamadı."
 msgstr[1] "%d kayıt taşınamadı."
 
 #. translators: %d: count of moved recordings
-#: includes/admin/split-word-admin.php:766
+#: includes/admin/split-word-admin.php:767
 #, php-format
 msgid "%d recording moved."
 msgid_plural "%d recordings moved."
@@ -517,7 +517,7 @@ msgstr "Eylem"
 #: includes/admin/google-classroom-integration.php:282
 #: includes/admin/missing-audio-admin-page.php:638
 #: includes/admin/missing-audio-admin-page.php:941
-#: includes/admin/orphan-media-admin.php:1826
+#: includes/admin/orphan-media-admin.php:1854
 #: includes/admin/recording-types-admin.php:140
 #: includes/admin/user-progress-report.php:921
 msgid "Actions"
@@ -927,8 +927,8 @@ msgstr "%1$d eki başarısız oldu: %2$s"
 
 #: includes/admin/export-import.php:596
 #: includes/admin/export-import.php:4684
-#: includes/admin/orphan-media-admin.php:1785
-#: includes/admin/orphan-media-admin.php:1855
+#: includes/admin/orphan-media-admin.php:1813
+#: includes/admin/orphan-media-admin.php:1883
 #: includes/admin/site-sync-admin.php:1059
 #: includes/admin/uploads/audio-upload-form.php:570
 #: includes/admin/uploads/image-upload-form.php:639
@@ -2121,7 +2121,7 @@ msgstr "Kayıt ve dışa aktarma iş akışları tarafından kullanılan kayıt 
 
 #: includes/admin/audio-processor-admin.php:199
 #: includes/admin/missing-audio-admin-page.php:657
-#: includes/admin/orphan-media-admin.php:1875
+#: includes/admin/orphan-media-admin.php:1903
 #: includes/admin/recording-types-admin.php:163
 #: includes/admin/teacher-classes-page.php:843
 #: includes/admin/teacher-classes-page.php:878
@@ -2150,8 +2150,8 @@ msgstr "Tümünü Sil"
 
 #: includes/admin/audio-processor-admin.php:167
 #: includes/admin/audio-processor-admin.php:1482
-#: includes/admin/orphan-media-admin.php:1813
-#: includes/admin/orphan-media-admin.php:1885
+#: includes/admin/orphan-media-admin.php:1841
+#: includes/admin/orphan-media-admin.php:1913
 msgid "Delete Selected"
 msgstr "Seçileni Sil"
 
@@ -2399,11 +2399,11 @@ msgstr "Sözlük Girdisini Düzenle"
 msgid "Edit lesson post content and ordering used for vocab lesson pages."
 msgstr "Kelime dersi sayfaları için kullanılan ders gönderisi içeriğini ve sıralamasını düzenle."
 
-#: includes/admin/split-word-admin.php:796
+#: includes/admin/split-word-admin.php:797
 msgid "Edit New"
 msgstr "Yeni Düzenle"
 
-#: includes/admin/split-word-admin.php:793
+#: includes/admin/split-word-admin.php:794
 msgid "Edit Original"
 msgstr "Orijinali Düzenle"
 
@@ -2713,7 +2713,7 @@ msgstr "Kategori oluşturulamadı: %s"
 msgid "Failed to create page"
 msgstr "Sayfa oluşturulamadı"
 
-#: includes/admin/split-word-admin.php:631
+#: includes/admin/split-word-admin.php:632
 msgid "Failed to create split word."
 msgstr "Bölünmüş kelime oluşturulamadı."
 
@@ -2919,7 +2919,7 @@ msgid "fetching…"
 msgstr "getiriyorum."
 
 #: includes/admin/bulk-translation-admin.php:182
-#: includes/admin/orphan-media-admin.php:1789
+#: includes/admin/orphan-media-admin.php:1817
 #: includes/admin/user-progress-report.php:901
 #: includes/pages/wordset-editor.php:4739
 #: includes/shortcodes/image-copyright-grid-shortcode.php:237
@@ -3380,7 +3380,7 @@ msgstr "Hiçbiri seçilmezse, bu kategori için kayıt devre dışı bırakılı
 
 #: includes/admin/bulk-translation-admin.php:221
 #: includes/admin/ipa-keyboard-admin.php:470
-#: includes/admin/orphan-media-admin.php:1855
+#: includes/admin/orphan-media-admin.php:1883
 #: includes/admin/site-sync-admin.php:1060
 #: includes/admin/word-option-rules-admin.php:2273
 #: includes/pages/wordset-editor.php:4720
@@ -3429,7 +3429,7 @@ msgid_plural "Image upload: %d files succeeded."
 msgstr[0] "Görsel yükleme: %d dosya başarıyla işlendi."
 msgstr[1] "Görsel yükleme: %d dosya başarıyla işlendi."
 
-#: includes/admin/orphan-media-admin.php:1784
+#: includes/admin/orphan-media-admin.php:1812
 #: includes/admin/uploads/audio-upload-form.php:566
 #: includes/admin/uploads/image-upload-form.php:635
 #: includes/pages/wordset-pages.php:14119
@@ -5675,7 +5675,7 @@ msgstr "Sıra"
 msgid "Original title (optional)"
 msgstr "Orijinal başlık (isteğe bağlı)"
 
-#: includes/admin/split-word-admin.php:779
+#: includes/admin/split-word-admin.php:780
 msgid "Original title updated."
 msgstr "Orijinal başlık güncellendi."
 
@@ -6163,7 +6163,7 @@ msgstr "Önkoşullar bir döngü oluşturdukları için kaydedilmemiştir."
 msgid "Prerequisites were not saved because they create a loop: %s"
 msgstr "Önkoşullar bir döngü oluşturdukları için kaydedilmedi: %s"
 
-#: includes/admin/orphan-media-admin.php:1823
+#: includes/admin/orphan-media-admin.php:1851
 #: includes/admin/split-word-admin.php:384
 msgid "Preview"
 msgstr "Önizleme"
@@ -7695,7 +7695,7 @@ msgid "Split Audio"
 msgstr "Bölünmüş Ses"
 
 #. translators: 1: original word title, 2: new word title
-#: includes/admin/split-word-admin.php:785
+#: includes/admin/split-word-admin.php:786
 #, php-format
 msgid "Split complete: \"%1$s\" and \"%2$s\"."
 msgstr "Bölme tamamlandı: \"%1$s\" ve \"%2$s\"."
@@ -8623,8 +8623,8 @@ msgstr "Gösterme başarısız oldu:"
 #: includes/admin/export-import.php:3850
 #: includes/admin/image-webp-optimizer-admin.php:566
 #: includes/admin/login-blocks-admin.php:76
-#: includes/admin/orphan-media-admin.php:1870
-#: includes/admin/orphan-media-admin.php:1871
+#: includes/admin/orphan-media-admin.php:1898
+#: includes/admin/orphan-media-admin.php:1899
 #: includes/admin/word-option-rules-admin.php:2496
 msgid "Unknown"
 msgstr "Bilinmiyor"
@@ -8640,7 +8640,7 @@ msgid "Unknown recorder error."
 msgstr "Bilinmeyen kaydedici hatası."
 
 #: includes/admin/image-webp-optimizer-admin.php:615
-#: includes/admin/orphan-media-admin.php:1021
+#: includes/admin/orphan-media-admin.php:1035
 msgid "Unknown size"
 msgstr "Bilinmeyen boyut"
 
@@ -9051,7 +9051,7 @@ msgstr "Windows/Chrome: Kilit simgesine tıkla → Site ayarları → Mikrofon: 
 #: includes/admin/ipa-keyboard-admin.php:427
 #: includes/admin/ipa-keyboard-admin.php:469
 #: includes/admin/missing-audio-admin-page.php:939
-#: includes/admin/orphan-media-admin.php:854
+#: includes/admin/orphan-media-admin.php:867
 #: includes/admin/user-progress-report.php:1157
 #: includes/admin/word-option-rules-admin.php:2275
 #: includes/pages/wordset-editor.php:4878
@@ -9095,7 +9095,7 @@ msgstr "Kelime A"
 #: includes/admin/admin-dashboard-menu.php:370
 #: includes/admin/admin-dashboard-menu.php:840
 #: includes/admin/admin-dashboard-menu.php:841
-#: includes/admin/orphan-media-admin.php:853
+#: includes/admin/orphan-media-admin.php:866
 #: includes/post-types/word-audio-post-type.php:12
 msgid "Word Audio"
 msgstr "Kelime Ses Kaydı"
@@ -9134,7 +9134,7 @@ msgstr "Kelime detayları"
 msgid "Word hidden. Moving to the next item."
 msgstr "Kelime gizlendi. Bir sonraki maddeye geçiyoruz."
 
-#: includes/admin/orphan-media-admin.php:855
+#: includes/admin/orphan-media-admin.php:868
 #: includes/post-types/word-image-post-type.php:8
 msgid "Word Image"
 msgstr "Kelime Görseli"
@@ -9659,7 +9659,7 @@ msgstr "Oturumun süresi doldu. Lütfen tekrar dene."
 #: includes/admin/export-import.php:12578
 #: includes/admin/export-import.php:14931
 #: includes/admin/offline-app-export.php:1722
-#: includes/admin/orphan-media-admin.php:1483
+#: includes/admin/orphan-media-admin.php:1503
 #: includes/api/automation-rest.php:10372
 #: includes/pages/wordset-pages.php:9191
 #: includes/pages/wordset-pages.php:9555
@@ -9949,7 +9949,7 @@ msgid "Transcription Manager"
 msgstr "Transkripsiyon Yöneticisi"
 
 #: includes/admin/admin-dashboard-menu.php:174
-#: includes/admin/orphan-media-admin.php:1242
+#: includes/admin/orphan-media-admin.php:1261
 msgid "Orphaned Media"
 msgstr "Yetim Medya"
 
@@ -13332,226 +13332,226 @@ msgstr "Çevrimdışı uygulama dışa aktarma zip dosyasına dosya eklenemedi."
 msgid "Could not finalize the offline app export zip."
 msgstr "Çevrimdışı uygulama dışa aktarma zip'i sonlandırılamadı."
 
-#: includes/admin/orphan-media-admin.php:856
+#: includes/admin/orphan-media-admin.php:870
 msgid "Attachment"
 msgstr "Ek"
 
-#: includes/admin/orphan-media-admin.php:884
+#: includes/admin/orphan-media-admin.php:898
 msgid "recording save"
 msgstr "kayıt kaydet"
 
-#: includes/admin/orphan-media-admin.php:885
+#: includes/admin/orphan-media-admin.php:899
 msgid "recording replace"
 msgstr "kayıt değiştir"
 
-#: includes/admin/orphan-media-admin.php:886
+#: includes/admin/orphan-media-admin.php:900
 msgid "recording removal"
 msgstr "kayıt kaldırma"
 
-#: includes/admin/orphan-media-admin.php:887
+#: includes/admin/orphan-media-admin.php:901
 msgid "featured image set"
 msgstr "öne çıkan görsel seti"
 
-#: includes/admin/orphan-media-admin.php:888
+#: includes/admin/orphan-media-admin.php:902
 msgid "featured image replace"
 msgstr "öne çıkan görseli değiştir"
 
-#: includes/admin/orphan-media-admin.php:889
+#: includes/admin/orphan-media-admin.php:903
 msgid "featured image removal"
 msgstr "öne çıkan görselin kaldırılması"
 
-#: includes/admin/orphan-media-admin.php:890
+#: includes/admin/orphan-media-admin.php:904
 msgid "attachment parent"
 msgstr "ek ebeveyn"
 
-#: includes/admin/orphan-media-admin.php:891
+#: includes/admin/orphan-media-admin.php:905
 msgid "current live reference"
 msgstr "güncel canlı referans"
 
-#: includes/admin/orphan-media-admin.php:949
+#: includes/admin/orphan-media-admin.php:963
 msgid "No current LL recording or Media Library reference found."
 msgstr "Geçerli LL kaydı veya Medya Kitaplığı referansı bulunamadı."
 
-#: includes/admin/orphan-media-admin.php:965
+#: includes/admin/orphan-media-admin.php:979
 msgid "Unreferenced audio upload"
 msgstr "Referanssız ses yükleme"
 
-#: includes/admin/orphan-media-admin.php:1010
+#: includes/admin/orphan-media-admin.php:1024
 msgid "Tracked LL image attachment is no longer used as a featured image."
 msgstr "Takip edilen LL görsel eki artık öne çıkan görsel olarak kullanılmıyor."
 
-#: includes/admin/orphan-media-admin.php:1026
+#: includes/admin/orphan-media-admin.php:1040
 msgid "Tracked orphan image attachment"
 msgstr "İzlenen yetim resim eki"
 
 #. translators: %d: number of orphaned media items
-#: includes/admin/orphan-media-admin.php:1245
+#: includes/admin/orphan-media-admin.php:1264
 #, php-format
 msgid "%d orphaned media item can be reviewed and cleaned up"
 msgid_plural "%d orphaned media items can be reviewed and cleaned up"
 msgstr[0] "%d artık medya öğesi incelenebilir ve temizlenebilir"
 msgstr[1] "%d artık medya öğesi incelenebilir ve temizlenebilir"
 
-#: includes/admin/orphan-media-admin.php:1262
+#: includes/admin/orphan-media-admin.php:1281
 msgid "LL Tools - Orphaned Media"
 msgstr "LL Tools - Artık Medya"
 
-#: includes/admin/orphan-media-admin.php:1263
+#: includes/admin/orphan-media-admin.php:1282
 msgid "LL Orphaned Media"
 msgstr "LL Yetim Medya"
 
-#: includes/admin/orphan-media-admin.php:1282
+#: includes/admin/orphan-media-admin.php:1301
 msgid "Orphaned media scan refreshed."
 msgstr "Artık medya taraması yenilendi."
 
 #. translators: 1: deleted count, 2: failed count
-#: includes/admin/orphan-media-admin.php:1294
+#: includes/admin/orphan-media-admin.php:1313
 #, php-format
 msgid "Deleted %1$d orphaned media item(s). %2$d could not be deleted."
 msgstr "%1$d artık medya öğesi silindi. %2$d silinemedi."
 
 #. translators: %d: deleted count
-#: includes/admin/orphan-media-admin.php:1305
+#: includes/admin/orphan-media-admin.php:1324
 #, php-format
 msgid "Deleted %d orphaned media item(s)."
 msgstr "%d yetim medya öğesi silindi."
 
-#: includes/admin/orphan-media-admin.php:1316
-#: includes/admin/orphan-media-admin.php:1719
+#: includes/admin/orphan-media-admin.php:1335
+#: includes/admin/orphan-media-admin.php:1744
 msgid "You do not have permission to manage orphaned media."
 msgstr "Artık medyayı yönetme iznin yok."
 
-#: includes/admin/orphan-media-admin.php:1317
+#: includes/admin/orphan-media-admin.php:1336
 msgid "Select at least one orphaned media item first."
 msgstr "Önce en az bir artık medya öğesi seç."
 
-#: includes/admin/orphan-media-admin.php:1318
+#: includes/admin/orphan-media-admin.php:1338
 msgid "The selected files could not be prepared for download."
 msgstr "Seçilen dosyalar indirmeye hazırlanamadı."
 
-#: includes/admin/orphan-media-admin.php:1319
+#: includes/admin/orphan-media-admin.php:1339
 msgid "Bulk download requires ZipArchive on this server."
 msgstr "Toplu indirme bu sunucuda ZipArchive gerektirir."
 
-#: includes/admin/orphan-media-admin.php:1323
+#: includes/admin/orphan-media-admin.php:1343
 msgid "The orphaned media action could not be completed."
 msgstr "Yetim medya eylemi tamamlanamadı."
 
-#: includes/admin/orphan-media-admin.php:1456
+#: includes/admin/orphan-media-admin.php:1476
 msgid "The requested file could not be read."
 msgstr "İstenen dosya okunamadı."
 
-#: includes/admin/orphan-media-admin.php:1471
+#: includes/admin/orphan-media-admin.php:1491
 msgid "The requested file could not be opened."
 msgstr "İstenilen dosya açılamadı."
 
-#: includes/admin/orphan-media-admin.php:1488
+#: includes/admin/orphan-media-admin.php:1508
 msgid "Could not create a temporary ZIP file."
 msgstr "Geçici bir ZIP dosyası oluşturulamadı."
 
-#: includes/admin/orphan-media-admin.php:1494
+#: includes/admin/orphan-media-admin.php:1514
 msgid "Could not open a temporary ZIP file."
 msgstr "Geçici bir ZIP dosyası açılamadı."
 
-#: includes/admin/orphan-media-admin.php:1532
+#: includes/admin/orphan-media-admin.php:1552
 msgid "No downloadable files were available for the selected items."
 msgstr "Seçilen öğeler için indirilebilir dosya bulunamadı."
 
-#: includes/admin/orphan-media-admin.php:1735
+#: includes/admin/orphan-media-admin.php:1763
 msgid "LL Tools Orphaned Media"
 msgstr "LL Tools Artık Medya"
 
-#: includes/admin/orphan-media-admin.php:1736
+#: includes/admin/orphan-media-admin.php:1764
 msgid "Review orphaned LL Tools media, preview it, download it, and remove it safely when it is no longer referenced."
 msgstr "Artık LL Tools ortamını inceleyin, önizleyin, indirin ve artık referans verilmediğinde güvenli bir şekilde kaldırın."
 
 #. translators: 1: visible item count, 2: total orphaned media item count
-#: includes/admin/orphan-media-admin.php:1750
+#: includes/admin/orphan-media-admin.php:1778
 #, php-format
 msgid "Showing the largest %1$d orphaned media items from a total of %2$d. Refresh the scan after cleaning these up to reveal more items."
 msgstr "Toplam %2$d öğeden en büyük %1$d artık medya öğesi gösteriliyor. Daha fazla öğeyi ortaya çıkarmak için bunları temizledikten sonra taramayı yenileyin."
 
-#: includes/admin/orphan-media-admin.php:1762
+#: includes/admin/orphan-media-admin.php:1790
 msgid "Total orphaned items"
 msgstr "Toplam artık öğeler"
 
-#: includes/admin/orphan-media-admin.php:1766
+#: includes/admin/orphan-media-admin.php:1794
 #, php-format
 msgid "Images (%s)"
 msgstr "Resimler (%s)"
 
-#: includes/admin/orphan-media-admin.php:1770
+#: includes/admin/orphan-media-admin.php:1798
 #, php-format
 msgid "Audio (%s)"
 msgstr "Ses (%s)"
 
-#: includes/admin/orphan-media-admin.php:1774
+#: includes/admin/orphan-media-admin.php:1802
 #, php-format
 msgid "Last scan: %s"
 msgstr "Son tarama: %s"
 
-#: includes/admin/orphan-media-admin.php:1781
+#: includes/admin/orphan-media-admin.php:1809
 msgid "Filter media kind"
 msgstr "Filtre ortamı türü"
 
-#: includes/admin/orphan-media-admin.php:1783
+#: includes/admin/orphan-media-admin.php:1811
 msgid "All media"
 msgstr "Tüm medya"
 
-#: includes/admin/orphan-media-admin.php:1787
+#: includes/admin/orphan-media-admin.php:1815
 msgid "Search orphaned media"
 msgstr "Yetim medyayı arayın"
 
-#: includes/admin/orphan-media-admin.php:1788
+#: includes/admin/orphan-media-admin.php:1816
 msgid "Search filename or context"
 msgstr "Dosya adını veya içeriğini arayın"
 
-#: includes/admin/orphan-media-admin.php:1796
+#: includes/admin/orphan-media-admin.php:1824
 msgid "Refresh Scan"
 msgstr "Taramayı Yenile"
 
-#: includes/admin/orphan-media-admin.php:1802
+#: includes/admin/orphan-media-admin.php:1830
 msgid "No orphaned media matched the current filters."
 msgstr "Geçerli filtrelerle eşleşen artık medya yok."
 
-#: includes/admin/orphan-media-admin.php:1812
-#: includes/admin/orphan-media-admin.php:1884
+#: includes/admin/orphan-media-admin.php:1840
+#: includes/admin/orphan-media-admin.php:1912
 msgid "Download Selected"
 msgstr "Seçileni İndir"
 
-#: includes/admin/orphan-media-admin.php:1813
-#: includes/admin/orphan-media-admin.php:1885
+#: includes/admin/orphan-media-admin.php:1841
+#: includes/admin/orphan-media-admin.php:1913
 msgid "Delete the selected orphaned media files? This cannot be undone."
 msgstr "Seçilen artık medya dosyaları silinsin mi? Bu geri alınamaz."
 
-#: includes/admin/orphan-media-admin.php:1824
+#: includes/admin/orphan-media-admin.php:1852
 #: includes/pages/wordset-editor.php:4884
 #: includes/pages/wordset-editor.php:4968
 msgid "Media"
 msgstr "Medya"
 
-#: includes/admin/orphan-media-admin.php:1825
+#: includes/admin/orphan-media-admin.php:1853
 msgid "Seen Before"
 msgstr "Daha Önce Görüldü"
 
-#: includes/admin/orphan-media-admin.php:1845
+#: includes/admin/orphan-media-admin.php:1873
 msgid "No preview"
 msgstr "Önizleme yok"
 
-#: includes/admin/orphan-media-admin.php:1860
+#: includes/admin/orphan-media-admin.php:1888
 #, php-format
 msgid "Last seen on: %s"
 msgstr "Son görülme tarihi: %s"
 
-#: includes/admin/orphan-media-admin.php:1866
+#: includes/admin/orphan-media-admin.php:1894
 msgid "Edit attachment"
 msgstr "Eki düzenle"
 
-#: includes/admin/orphan-media-admin.php:1874
+#: includes/admin/orphan-media-admin.php:1902
 msgid "Download"
 msgstr "İndir"
 
-#: includes/admin/orphan-media-admin.php:1875
+#: includes/admin/orphan-media-admin.php:1903
 msgid "Delete this orphaned media item? This cannot be undone."
 msgstr "Bu artık medya öğesi silinsin mi? Bu geri alınamaz."
 
@@ -18110,6 +18110,7 @@ msgstr "Bağlantılı Kelimeler Olmadan"
 msgid "Prompt Cards"
 msgstr "Soru Kartları"
 
+#: includes/admin/orphan-media-admin.php:869
 #: includes/post-types/prompt-card-post-type.php:41
 #: includes/post-types/prompt-card-post-type.php:43
 msgid "Prompt Card"
@@ -30626,11 +30627,8 @@ msgid "Unable to read lessons for translation. Try again."
 msgstr "Çevrilecek dersler okunamadı. Yeniden dene."
 
 #: includes/api/automation-rest.php:8217
-msgid ""
-"Lesson name lookup exceeded the safe limit. Use lesson IDs or lookup=slug."
-msgstr ""
-"Ders adına göre arama güvenli sınırı aştı. Ders kimliklerini veya "
-"lookup=slug kullan."
+msgid "Lesson name lookup exceeded the safe limit. Use lesson IDs or lookup=slug."
+msgstr "Ders adına göre arama güvenli sınırı aştı. Ders kimliklerini veya lookup=slug kullan."
 
 #: includes/api/automation-rest.php:8274
 msgid "Lesson lookup must be legacy or slug."
@@ -30641,12 +30639,8 @@ msgid "Send no more than 100 translation items per request."
 msgstr "Her istekte en fazla 100 çeviri öğesi gönder."
 
 #: includes/lib/recorder-mutations.php:114
-msgid ""
-"This recording session has expired. Keep your recording and check for an "
-"existing draft before starting again."
-msgstr ""
-"Bu kayıt oturumunun süresi doldu. Kaydını koru ve yeniden başlamadan önce "
-"mevcut bir taslak olup olmadığını kontrol et."
+msgid "This recording session has expired. Keep your recording and check for an existing draft before starting again."
+msgstr "Bu kayıt oturumunun süresi doldu. Kaydını koru ve yeniden başlamadan önce mevcut bir taslak olup olmadığını kontrol et."
 
 #: includes/lib/recorder-mutations.php:120
 msgid "New word preparation is still running. Please try again shortly."
@@ -30654,8 +30648,7 @@ msgstr "Yeni kelime hâlâ hazırlanıyor. Birazdan yeniden dene."
 
 #: includes/lib/recorder-mutations.php:133
 msgid "The original new word request must be checked before changing it."
-msgstr ""
-"Yeni kelimeye ait ilk isteği değiştirmeden önce kontrol etmen gerekir."
+msgstr "Yeni kelimeye ait ilk isteği değiştirmeden önce kontrol etmen gerekir."
 
 #: includes/shortcodes/audio-recording-shortcode.php:1653
 msgid "Retry preparation"
@@ -30667,12 +30660,8 @@ msgstr "Yeni kelime kontrol ediliyor..."
 
 #: includes/shortcodes/audio-recording-shortcode.php:1656
 #: includes/shortcodes/audio-recording-shortcode.php:5634
-msgid ""
-"This word changed elsewhere. Review the saved text before choosing which "
-"changes to keep."
-msgstr ""
-"Bu kelime başka bir yerde değiştirildi. Hangi değişiklikleri koruyacağını "
-"seçmeden önce kaydedilmiş metni gözden geçir."
+msgid "This word changed elsewhere. Review the saved text before choosing which changes to keep."
+msgstr "Bu kelime başka bir yerde değiştirildi. Hangi değişiklikleri koruyacağını seçmeden önce kaydedilmiş metni gözden geçir."
 
 #: includes/shortcodes/audio-recording-shortcode.php:1657
 msgid "Current saved text"
@@ -30703,10 +30692,8 @@ msgid "Category Video"
 msgstr "Kategori Videosu"
 
 #: includes/admin/admin-dashboard-menu.php:579
-msgid ""
-"Create vocabulary videos from category pictures and original recordings."
-msgstr ""
-"Kategori görsellerinden ve özgün ses kayıtlarından kelime videoları oluştur."
+msgid "Create vocabulary videos from category pictures and original recordings."
+msgstr "Kategori görsellerinden ve özgün ses kayıtlarından kelime videoları oluştur."
 
 #: includes/admin/category-video-export.php:31
 msgid "Choose a word set"
@@ -30729,19 +30716,12 @@ msgid "%1$d of %2$d words selected"
 msgstr "%2$d kelimeden %1$d tanesi seçildi"
 
 #: includes/admin/category-video-export.php:37
-msgid ""
-"Select up to 30 words per video. Make another video for the remaining words."
-msgstr ""
-"Her video için en fazla 30 kelime seç. Kalan kelimeler için başka bir video "
-"oluştur."
+msgid "Select up to 30 words per video. Make another video for the remaining words."
+msgstr "Her video için en fazla 30 kelime seç. Kalan kelimeler için başka bir video oluştur."
 
 #: includes/admin/category-video-export.php:38
-msgid ""
-"No usable words were found in this batch. Check the skipped words or load "
-"the next batch."
-msgstr ""
-"Bu grupta kullanılabilir kelime bulunamadı. Atlanan kelimeleri kontrol et "
-"veya sonraki grubu yükle."
+msgid "No usable words were found in this batch. Check the skipped words or load the next batch."
+msgstr "Bu grupta kullanılabilir kelime bulunamadı. Atlanan kelimeleri kontrol et veya sonraki grubu yükle."
 
 #: includes/admin/category-video-export.php:39
 msgid "All words in this category have been checked."
@@ -30809,8 +30789,7 @@ msgstr "Kullanılabilir görsel yok"
 
 #: includes/admin/category-video-export.php:56
 msgid "No published isolation recording for this speaker"
-msgstr ""
-"Bu konuşmacının kelimeyi tek başına söylediği yayımlanmış bir kayıt yok"
+msgstr "Bu konuşmacının kelimeyi tek başına söylediği yayımlanmış bir kayıt yok"
 
 #: includes/admin/category-video-export.php:57
 msgid "Recording text needs review"
@@ -30818,8 +30797,7 @@ msgstr "Kayıt metni incelenmeli"
 
 #: includes/admin/category-video-export.php:58
 msgid "Too many recordings to choose safely; narrow the speaker selection"
-msgstr ""
-"Güvenilir bir seçim için çok fazla kayıt var; belirli bir konuşmacı seç"
+msgstr "Güvenilir bir seçim için çok fazla kayıt var; belirli bir konuşmacı seç"
 
 #: includes/admin/category-video-export.php:59
 msgid "No target-language label"
@@ -30830,12 +30808,8 @@ msgid "Media or label unavailable"
 msgstr "Medya veya kelime metni kullanılamıyor"
 
 #: includes/admin/category-video-export.php:63
-msgid ""
-"This browser cannot create videos. Try a current desktop Chrome or Edge "
-"browser."
-msgstr ""
-"Bu tarayıcı video oluşturamıyor. Bilgisayarda güncel bir Chrome veya Edge "
-"tarayıcısı dene."
+msgid "This browser cannot create videos. Try a current desktop Chrome or Edge browser."
+msgstr "Bu tarayıcı video oluşturamıyor. Bilgisayarda güncel bir Chrome veya Edge tarayıcısı dene."
 
 #: includes/admin/category-video-export.php:64
 msgid "Choose between 1 and 30 words with pictures and audio."
@@ -30846,12 +30820,8 @@ msgid "Check the video settings and try again."
 msgstr "Video ayarlarını kontrol edip yeniden dene."
 
 #: includes/admin/category-video-export.php:66
-msgid ""
-"A media file could not be loaded. Check its URL and cross-origin "
-"permissions, then retry."
-msgstr ""
-"Bir medya dosyası yüklenemedi. Dosyanın URL adresini ve kaynaklar arası "
-"erişim izinlerini kontrol edip yeniden dene."
+msgid "A media file could not be loaded. Check its URL and cross-origin permissions, then retry."
+msgstr "Bir medya dosyası yüklenemedi. Dosyanın URL adresini ve kaynaklar arası erişim izinlerini kontrol edip yeniden dene."
 
 #: includes/admin/category-video-export.php:67
 msgid "A media file is too large for this browser video."
@@ -30887,16 +30857,11 @@ msgstr "Tarayıcı boş bir video oluşturdu. Yeniden dene."
 
 #: includes/admin/category-video-export.php:75
 msgid "Video creation timed out. Please try a shorter video."
-msgstr ""
-"Video oluşturma işlemi zaman aşımına uğradı. Daha kısa bir video dene."
+msgstr "Video oluşturma işlemi zaman aşımına uğradı. Daha kısa bir video dene."
 
 #: includes/admin/category-video-export.php:76
-msgid ""
-"Video creation stopped because this tab was hidden. Keep this tab visible "
-"while creating a video."
-msgstr ""
-"Bu sekme gizlendiği için video oluşturma durdu. Video oluştururken bu "
-"sekmeyi görünür tut."
+msgid "Video creation stopped because this tab was hidden. Keep this tab visible while creating a video."
+msgstr "Bu sekme gizlendiği için video oluşturma durdu. Video oluştururken bu sekmeyi görünür tut."
 
 #: includes/admin/category-video-export.php:77
 msgid "Audio playback was interrupted. Keep this tab active and try again."
@@ -30923,12 +30888,8 @@ msgid "You do not have permission to create category videos."
 msgstr "Kategori videosu oluşturma iznin yok."
 
 #: includes/admin/category-video-export.php:95
-msgid ""
-"Turn vocabulary pictures and original recordings into a short learning "
-"video."
-msgstr ""
-"Kelime görsellerini ve özgün ses kayıtlarını kısa bir öğrenme videosuna "
-"dönüştür."
+msgid "Turn vocabulary pictures and original recordings into a short learning video."
+msgstr "Kelime görsellerini ve özgün ses kayıtlarını kısa bir öğrenme videosuna dönüştür."
 
 #: includes/admin/category-video-export.php:99
 msgid "1. Choose your words"
@@ -30939,12 +30900,8 @@ msgid "Reload choices"
 msgstr "Seçenekleri yeniden yükle"
 
 #: includes/admin/category-video-export.php:109
-msgid ""
-"Uses published words with pictures and isolation recordings. Recordings with"
-" text awaiting review are excluded."
-msgstr ""
-"Görseli ve tek başına söylenmiş ses kaydı olan yayımlanmış kelimeler "
-"kullanılır. Metni inceleme bekleyen kayıtlar dahil edilmez."
+msgid "Uses published words with pictures and isolation recordings. Recordings with text awaiting review are excluded."
+msgstr "Görseli ve tek başına söylenmiş ses kaydı olan yayımlanmış kelimeler kullanılır. Metni inceleme bekleyen kayıtlar dahil edilmez."
 
 #: includes/admin/category-video-export.php:111
 msgid "Select first 30"
@@ -31003,12 +30960,8 @@ msgid "Show the written word with the answer"
 msgstr "Cevapla birlikte kelimenin yazılı hâlini göster"
 
 #: includes/admin/category-video-export.php:130
-msgid ""
-"Thinking time shows the picture before revealing the word and playing its "
-"recording."
-msgstr ""
-"Düşünme süresinde yalnızca görsel gösterilir; ardından kelime görünür ve ses"
-" kaydı oynatılır."
+msgid "Thinking time shows the picture before revealing the word and playing its recording."
+msgstr "Düşünme süresinde yalnızca görsel gösterilir; ardından kelime görünür ve ses kaydı oynatılır."
 
 #: includes/admin/category-video-export.php:134
 msgid "3. Preview and create"
@@ -31035,19 +30988,12 @@ msgid "Stop"
 msgstr "Durdur"
 
 #: includes/admin/category-video-export.php:144
-msgid ""
-"Keep this tab visible during video creation. It takes about as long as the "
-"video. The file stays on your device; nothing is published."
-msgstr ""
-"Video oluşturulurken bu sekmeyi görünür tut. İşlem yaklaşık video süresi "
-"kadar sürer. Dosya cihazında kalır; hiçbir şey yayımlanmaz."
+msgid "Keep this tab visible during video creation. It takes about as long as the video. The file stays on your device; nothing is published."
+msgstr "Video oluşturulurken bu sekmeyi görünür tut. İşlem yaklaşık video süresi kadar sürer. Dosya cihazında kalır; hiçbir şey yayımlanmaz."
 
 #: includes/admin/category-video-export.php:145
-msgid ""
-"MP4 is used when your browser supports it; otherwise the download is WebM."
-msgstr ""
-"Tarayıcın destekliyorsa MP4 kullanılır; desteklemiyorsa dosya WebM olarak "
-"indirilir."
+msgid "MP4 is used when your browser supports it; otherwise the download is WebM."
+msgstr "Tarayıcın destekliyorsa MP4 kullanılır; desteklemiyorsa dosya WebM olarak indirilir."
 
 #: includes/admin/category-video-export.php:153
 msgid "Enable JavaScript to create category videos."
@@ -31076,3 +31022,8 @@ msgstr "Bu video önceki kelime seçimi ve ayarlarla oluşturuldu. Yerine yenisi
 #: includes/admin/category-video-export.php:149
 msgid "Selection and settings for this video"
 msgstr "Bu videonun kelime seçimi ve ayarları"
+
+#: includes/admin/orphan-media-admin.php:1337
+#: includes/admin/orphan-media-admin.php:1750
+msgid "Media references could not be verified. Please refresh the scan and try again."
+msgstr "Medya dosyalarının kullanım durumu doğrulanamadı. Lütfen taramayı yenileyip tekrar dene."

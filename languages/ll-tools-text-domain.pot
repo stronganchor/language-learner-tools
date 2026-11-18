@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-13T07:01:35+00:00\n"
+"POT-Creation-Date: 2026-11-18T07:00:22+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -176,7 +176,7 @@ msgid "WebP Image Optimizer"
 msgstr ""
 
 #: includes/admin/admin-dashboard-menu.php:174
-#: includes/admin/orphan-media-admin.php:1242
+#: includes/admin/orphan-media-admin.php:1261
 msgid "Orphaned Media"
 msgstr ""
 
@@ -337,7 +337,7 @@ msgstr ""
 #: includes/admin/admin-dashboard-menu.php:370
 #: includes/admin/admin-dashboard-menu.php:840
 #: includes/admin/admin-dashboard-menu.php:841
-#: includes/admin/orphan-media-admin.php:853
+#: includes/admin/orphan-media-admin.php:866
 #: includes/post-types/word-audio-post-type.php:12
 msgid "Word Audio"
 msgstr ""
@@ -988,7 +988,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:427
 #: includes/admin/ipa-keyboard-admin.php:469
 #: includes/admin/missing-audio-admin-page.php:939
-#: includes/admin/orphan-media-admin.php:854
+#: includes/admin/orphan-media-admin.php:867
 #: includes/admin/user-progress-report.php:1157
 #: includes/admin/word-option-rules-admin.php:2275
 #: includes/pages/wordset-editor.php:4878
@@ -1072,8 +1072,8 @@ msgstr ""
 
 #: includes/admin/audio-processor-admin.php:167
 #: includes/admin/audio-processor-admin.php:1482
-#: includes/admin/orphan-media-admin.php:1813
-#: includes/admin/orphan-media-admin.php:1885
+#: includes/admin/orphan-media-admin.php:1841
+#: includes/admin/orphan-media-admin.php:1913
 msgid "Delete Selected"
 msgstr ""
 
@@ -1195,7 +1195,7 @@ msgstr ""
 
 #: includes/admin/audio-processor-admin.php:199
 #: includes/admin/missing-audio-admin-page.php:657
-#: includes/admin/orphan-media-admin.php:1875
+#: includes/admin/orphan-media-admin.php:1903
 #: includes/admin/recording-types-admin.php:163
 #: includes/admin/teacher-classes-page.php:843
 #: includes/admin/teacher-classes-page.php:878
@@ -1787,7 +1787,7 @@ msgid "Title"
 msgstr ""
 
 #: includes/admin/bulk-translation-admin.php:182
-#: includes/admin/orphan-media-admin.php:1789
+#: includes/admin/orphan-media-admin.php:1817
 #: includes/admin/user-progress-report.php:901
 #: includes/pages/wordset-editor.php:4739
 #: includes/shortcodes/image-copyright-grid-shortcode.php:237
@@ -1830,7 +1830,7 @@ msgstr ""
 
 #: includes/admin/bulk-translation-admin.php:221
 #: includes/admin/ipa-keyboard-admin.php:470
-#: includes/admin/orphan-media-admin.php:1855
+#: includes/admin/orphan-media-admin.php:1883
 #: includes/admin/site-sync-admin.php:1060
 #: includes/admin/word-option-rules-admin.php:2273
 #: includes/pages/wordset-editor.php:4720
@@ -2805,8 +2805,8 @@ msgstr ""
 #: includes/admin/export-import.php:3850
 #: includes/admin/image-webp-optimizer-admin.php:566
 #: includes/admin/login-blocks-admin.php:76
-#: includes/admin/orphan-media-admin.php:1870
-#: includes/admin/orphan-media-admin.php:1871
+#: includes/admin/orphan-media-admin.php:1898
+#: includes/admin/orphan-media-admin.php:1899
 #: includes/admin/word-option-rules-admin.php:2496
 msgid "Unknown"
 msgstr ""
@@ -3845,8 +3845,8 @@ msgstr ""
 
 #: includes/admin/export-import.php:596
 #: includes/admin/export-import.php:4684
-#: includes/admin/orphan-media-admin.php:1785
-#: includes/admin/orphan-media-admin.php:1855
+#: includes/admin/orphan-media-admin.php:1813
+#: includes/admin/orphan-media-admin.php:1883
 #: includes/admin/site-sync-admin.php:1059
 #: includes/admin/uploads/audio-upload-form.php:570
 #: includes/admin/uploads/image-upload-form.php:639
@@ -4157,7 +4157,7 @@ msgstr ""
 #: includes/admin/export-import.php:12578
 #: includes/admin/export-import.php:14931
 #: includes/admin/offline-app-export.php:1722
-#: includes/admin/orphan-media-admin.php:1483
+#: includes/admin/orphan-media-admin.php:1503
 #: includes/api/automation-rest.php:10372
 #: includes/pages/wordset-pages.php:9191
 #: includes/pages/wordset-pages.php:9555
@@ -6464,7 +6464,7 @@ msgstr ""
 #: includes/admin/google-classroom-integration.php:282
 #: includes/admin/missing-audio-admin-page.php:638
 #: includes/admin/missing-audio-admin-page.php:941
-#: includes/admin/orphan-media-admin.php:1826
+#: includes/admin/orphan-media-admin.php:1854
 #: includes/admin/recording-types-admin.php:140
 #: includes/admin/user-progress-report.php:921
 msgid "Actions"
@@ -6799,7 +6799,7 @@ msgid "Unsupported"
 msgstr ""
 
 #: includes/admin/image-webp-optimizer-admin.php:615
-#: includes/admin/orphan-media-admin.php:1021
+#: includes/admin/orphan-media-admin.php:1035
 msgid "Unknown size"
 msgstr ""
 
@@ -9882,171 +9882,182 @@ msgstr ""
 msgid "PHP ZipArchive is required to create the offline app export zip."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:855
+#: includes/admin/orphan-media-admin.php:868
 #: includes/post-types/word-image-post-type.php:8
 msgid "Word Image"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:856
+#: includes/admin/orphan-media-admin.php:869
+#: includes/post-types/prompt-card-post-type.php:41
+#: includes/post-types/prompt-card-post-type.php:43
+msgid "Prompt Card"
+msgstr ""
+
+#: includes/admin/orphan-media-admin.php:870
 msgid "Attachment"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:884
+#: includes/admin/orphan-media-admin.php:898
 msgid "recording save"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:885
+#: includes/admin/orphan-media-admin.php:899
 msgid "recording replace"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:886
+#: includes/admin/orphan-media-admin.php:900
 msgid "recording removal"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:887
+#: includes/admin/orphan-media-admin.php:901
 msgid "featured image set"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:888
+#: includes/admin/orphan-media-admin.php:902
 msgid "featured image replace"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:889
+#: includes/admin/orphan-media-admin.php:903
 msgid "featured image removal"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:890
+#: includes/admin/orphan-media-admin.php:904
 msgid "attachment parent"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:891
+#: includes/admin/orphan-media-admin.php:905
 msgid "current live reference"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:949
+#: includes/admin/orphan-media-admin.php:963
 msgid "No current LL recording or Media Library reference found."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:965
+#: includes/admin/orphan-media-admin.php:979
 msgid "Unreferenced audio upload"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1010
+#: includes/admin/orphan-media-admin.php:1024
 msgid "Tracked LL image attachment is no longer used as a featured image."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1026
+#: includes/admin/orphan-media-admin.php:1040
 msgid "Tracked orphan image attachment"
 msgstr ""
 
 #. translators: %d: number of orphaned media items
-#: includes/admin/orphan-media-admin.php:1245
+#: includes/admin/orphan-media-admin.php:1264
 msgid "%d orphaned media item can be reviewed and cleaned up"
 msgid_plural "%d orphaned media items can be reviewed and cleaned up"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/orphan-media-admin.php:1262
+#: includes/admin/orphan-media-admin.php:1281
 msgid "LL Tools - Orphaned Media"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1263
+#: includes/admin/orphan-media-admin.php:1282
 msgid "LL Orphaned Media"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1282
+#: includes/admin/orphan-media-admin.php:1301
 msgid "Orphaned media scan refreshed."
 msgstr ""
 
 #. translators: 1: deleted count, 2: failed count
-#: includes/admin/orphan-media-admin.php:1294
+#: includes/admin/orphan-media-admin.php:1313
 msgid "Deleted %1$d orphaned media item(s). %2$d could not be deleted."
 msgstr ""
 
 #. translators: %d: deleted count
-#: includes/admin/orphan-media-admin.php:1305
+#: includes/admin/orphan-media-admin.php:1324
 msgid "Deleted %d orphaned media item(s)."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1316
-#: includes/admin/orphan-media-admin.php:1719
+#: includes/admin/orphan-media-admin.php:1335
+#: includes/admin/orphan-media-admin.php:1744
 msgid "You do not have permission to manage orphaned media."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1317
+#: includes/admin/orphan-media-admin.php:1336
 msgid "Select at least one orphaned media item first."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1318
+#: includes/admin/orphan-media-admin.php:1337
+#: includes/admin/orphan-media-admin.php:1750
+msgid "Media references could not be verified. Please refresh the scan and try again."
+msgstr ""
+
+#: includes/admin/orphan-media-admin.php:1338
 msgid "The selected files could not be prepared for download."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1319
+#: includes/admin/orphan-media-admin.php:1339
 msgid "Bulk download requires ZipArchive on this server."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1323
+#: includes/admin/orphan-media-admin.php:1343
 msgid "The orphaned media action could not be completed."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1456
+#: includes/admin/orphan-media-admin.php:1476
 msgid "The requested file could not be read."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1471
+#: includes/admin/orphan-media-admin.php:1491
 msgid "The requested file could not be opened."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1488
+#: includes/admin/orphan-media-admin.php:1508
 msgid "Could not create a temporary ZIP file."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1494
+#: includes/admin/orphan-media-admin.php:1514
 msgid "Could not open a temporary ZIP file."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1532
+#: includes/admin/orphan-media-admin.php:1552
 msgid "No downloadable files were available for the selected items."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1735
+#: includes/admin/orphan-media-admin.php:1763
 msgid "LL Tools Orphaned Media"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1736
+#: includes/admin/orphan-media-admin.php:1764
 msgid "Review orphaned LL Tools media, preview it, download it, and remove it safely when it is no longer referenced."
 msgstr ""
 
 #. translators: 1: visible item count, 2: total orphaned media item count
-#: includes/admin/orphan-media-admin.php:1750
+#: includes/admin/orphan-media-admin.php:1778
 msgid "Showing the largest %1$d orphaned media items from a total of %2$d. Refresh the scan after cleaning these up to reveal more items."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1762
+#: includes/admin/orphan-media-admin.php:1790
 msgid "Total orphaned items"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1766
+#: includes/admin/orphan-media-admin.php:1794
 msgid "Images (%s)"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1770
+#: includes/admin/orphan-media-admin.php:1798
 msgid "Audio (%s)"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1774
+#: includes/admin/orphan-media-admin.php:1802
 msgid "Last scan: %s"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1781
+#: includes/admin/orphan-media-admin.php:1809
 msgid "Filter media kind"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1783
+#: includes/admin/orphan-media-admin.php:1811
 msgid "All media"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1784
+#: includes/admin/orphan-media-admin.php:1812
 #: includes/admin/uploads/audio-upload-form.php:566
 #: includes/admin/uploads/image-upload-form.php:635
 #: includes/pages/wordset-pages.php:14119
@@ -10056,64 +10067,64 @@ msgstr ""
 msgid "Images"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1787
+#: includes/admin/orphan-media-admin.php:1815
 msgid "Search orphaned media"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1788
+#: includes/admin/orphan-media-admin.php:1816
 msgid "Search filename or context"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1796
+#: includes/admin/orphan-media-admin.php:1824
 msgid "Refresh Scan"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1802
+#: includes/admin/orphan-media-admin.php:1830
 msgid "No orphaned media matched the current filters."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1812
-#: includes/admin/orphan-media-admin.php:1884
+#: includes/admin/orphan-media-admin.php:1840
+#: includes/admin/orphan-media-admin.php:1912
 msgid "Download Selected"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1813
-#: includes/admin/orphan-media-admin.php:1885
+#: includes/admin/orphan-media-admin.php:1841
+#: includes/admin/orphan-media-admin.php:1913
 msgid "Delete the selected orphaned media files? This cannot be undone."
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1823
+#: includes/admin/orphan-media-admin.php:1851
 #: includes/admin/split-word-admin.php:384
 msgid "Preview"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1824
+#: includes/admin/orphan-media-admin.php:1852
 #: includes/pages/wordset-editor.php:4884
 #: includes/pages/wordset-editor.php:4968
 msgid "Media"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1825
+#: includes/admin/orphan-media-admin.php:1853
 msgid "Seen Before"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1845
+#: includes/admin/orphan-media-admin.php:1873
 msgid "No preview"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1860
+#: includes/admin/orphan-media-admin.php:1888
 msgid "Last seen on: %s"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1866
+#: includes/admin/orphan-media-admin.php:1894
 msgid "Edit attachment"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1874
+#: includes/admin/orphan-media-admin.php:1902
 msgid "Download"
 msgstr ""
 
-#: includes/admin/orphan-media-admin.php:1875
+#: includes/admin/orphan-media-admin.php:1903
 msgid "Delete this orphaned media item? This cannot be undone."
 msgstr ""
 
@@ -11255,38 +11266,38 @@ msgstr ""
 msgid "Move"
 msgstr ""
 
-#: includes/admin/split-word-admin.php:631
+#: includes/admin/split-word-admin.php:632
 msgid "Failed to create split word."
 msgstr ""
 
 #. translators: %d: count of moved recordings
-#: includes/admin/split-word-admin.php:766
+#: includes/admin/split-word-admin.php:767
 msgid "%d recording moved."
 msgid_plural "%d recordings moved."
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: count of failed recording moves
-#: includes/admin/split-word-admin.php:773
+#: includes/admin/split-word-admin.php:774
 msgid "%d recording could not be moved."
 msgid_plural "%d recordings could not be moved."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/split-word-admin.php:779
+#: includes/admin/split-word-admin.php:780
 msgid "Original title updated."
 msgstr ""
 
 #. translators: 1: original word title, 2: new word title
-#: includes/admin/split-word-admin.php:785
+#: includes/admin/split-word-admin.php:786
 msgid "Split complete: \"%1$s\" and \"%2$s\"."
 msgstr ""
 
-#: includes/admin/split-word-admin.php:793
+#: includes/admin/split-word-admin.php:794
 msgid "Edit Original"
 msgstr ""
 
-#: includes/admin/split-word-admin.php:796
+#: includes/admin/split-word-admin.php:797
 msgid "Edit New"
 msgstr ""
 
@@ -24248,11 +24259,6 @@ msgstr ""
 #: includes/post-types/prompt-card-post-type.php:42
 #: includes/post-types/prompt-card-post-type.php:52
 msgid "Prompt Cards"
-msgstr ""
-
-#: includes/post-types/prompt-card-post-type.php:41
-#: includes/post-types/prompt-card-post-type.php:43
-msgid "Prompt Card"
 msgstr ""
 
 #: includes/post-types/prompt-card-post-type.php:44
