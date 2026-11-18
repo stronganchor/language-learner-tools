@@ -189,6 +189,7 @@ export function buildCapacitorConfig(manifest, options = {}) {
 export function writeCapacitorConfig(manifest, options = {}) {
   const config = buildCapacitorConfig(manifest, options);
   fs.writeJsonSync(CAPACITOR_CONFIG_PATH, config, { spaces: 2 });
+  return config;
 }
 
 export function pathContains(parent, candidate) {

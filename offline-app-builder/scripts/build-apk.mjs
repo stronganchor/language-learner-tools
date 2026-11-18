@@ -222,6 +222,15 @@ function ensureBundlePrepared(explicitInput) {
   return loadPreparedState();
 }
 
+function writeLauncherLabel(appName) {
+  // Android string resources have their own escaping in addition to XML.
+  const label = appName.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const labelPath = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'values', 'll_tools_app_label.xml');
+  fs.outputFileSync(labelPath,
+    `<resources><string name="ll_tools_app_label" formatted="false">"${label}"</string></resources>\n`);
+}
+
 function getSigningEnvReady() {
   return !!(
     process.env.LL_OFFLINE_KEYSTORE_PATH &&
@@ -238,9 +247,7 @@ function printOutputHints(mode) {
   process.stdout.write(`APK output directory: ${outputDir}\n`);
 }
 
-async function buildDebug(preparedState) {
-  runCapacitor(['sync', 'android']);
-  await applyBundledAppIcon(preparedState);
+function buildDebug() {
   const gradle = process.platform === 'win32'
     ? 'gradlew.bat'
     : './gradlew';
@@ -249,12 +256,6 @@ async function buildDebug(preparedState) {
 }
 
 function buildRelease(preparedState) {
-  if (!getSigningEnvReady()) {
-    throw new Error(
-      'Release build requires LL_OFFLINE_KEYSTORE_PATH, LL_OFFLINE_KEYSTORE_PASSWORD, LL_OFFLINE_KEY_ALIAS, and LL_OFFLINE_KEY_ALIAS_PASSWORD.'
-    );
-  }
-
   writeCapacitorConfig(preparedState.manifest, { includeSigning: true });
   try {
     runCapacitor(['build', 'android', '--androidreleasetype', 'APK']);
@@ -269,16 +270,25 @@ async function main() {
   const mode = args.includes('--release') ? 'release' : 'debug';
   const explicitInput = args.find((arg) => !arg.startsWith('--')) || '';
 
+  if (mode === 'release' && !getSigningEnvReady()) {
+    throw new Error(
+      'Release build requires LL_OFFLINE_KEYSTORE_PATH, LL_OFFLINE_KEYSTORE_PASSWORD, LL_OFFLINE_KEY_ALIAS, and LL_OFFLINE_KEY_ALIAS_PASSWORD.'
+    );
+  }
   const preparedState = ensureBundlePrepared(explicitInput);
+  const config = writeCapacitorConfig(preparedState.manifest);
   ensureAndroidPlatform();
   applyAndroidOverrides();
   writeAndroidAppProperties(preparedState);
+  // Capacitor's build command uses the assets already copied into Android.
+  runCapacitor(['sync', 'android']);
+  writeLauncherLabel(config.appName);
   await applyBundledAppIcon(preparedState);
 
   if (mode === 'release') {
     buildRelease(preparedState);
   } else {
-    await buildDebug(preparedState);
+    buildDebug();
   }
 }
 

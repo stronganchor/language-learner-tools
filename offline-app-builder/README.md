@@ -12,7 +12,7 @@ This folder turns an `LL Offline App Export` bundle into an Android APK.
 | Local progress queue and server synchronization | `../js/flashcard-widget/progress-tracker.js`, `../includes/offline-app-sync.php` |
 | Archive preparation and generated Capacitor configuration | `scripts/prepare-bundle.mjs` |
 | Shared Windows/WSL input-path conversion | `scripts/input-path.mjs`, `tests/input-path.test.mjs` |
-| Android project, package/version properties, toolchain detection and signing | `scripts/build-apk.mjs` |
+| Android project, bundle refresh, package/version and signing | `scripts/build-apk.mjs`, `tests/release-workspace.test.mjs` |
 | Optional STT injection and launcher icon | `scripts/inject-stt-bundle.mjs`, `scripts/apply-app-icon.mjs` |
 | First-party Android STT plugin, model resolution and PCM checks | `android-overrides/app/src/main/java/com/lltools/offline/offline/quiz/stt/` and `android-overrides/app/src/main/jni/lltools_whisper_jni.c` |
 | Vendored whisper.cpp/ggml boundary | `UPSTREAM_PROVENANCE.md` and `android-overrides/app/src/main/jni/w/` |
@@ -62,7 +62,7 @@ worker stops between appending output and publishing the next checkpoint, the
 export fails with a request to start a new export; replaying that uncertain
 append would corrupt the bundle.
 On WSL, `/mnt/c/...` and `C:\...` bundle paths are both supported.
-If the bundle includes an app icon, the build scripts use it for the Android launcher icon automatically.
+Each build syncs the current bundle into Android before packaging and refreshes its launcher name. A bundle with an app icon supplies the launcher artwork. A bundle without one restores the Capacitor icons, including in a previously branded workspace.
 If the bundle includes a wordset-specific offline STT bundle, it is kept under `workspace/bundle/www/content/stt-models/...` and packaged into the APK with the rest of the web assets.
 Archive preparation rejects compressed zip files larger than 2 GiB before opening them, absolute/traversal paths, symbolic links, more than 20,000 entries, entries larger than 2 GiB, and archives larger than 4 GiB uncompressed. Code-level overrides of the compressed-file limit remain hard-capped at 4 GiB. IPA training `data.json` entries are capped at 128 MiB before they are read into memory.
 

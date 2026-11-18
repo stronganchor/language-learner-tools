@@ -1,11 +1,14 @@
 import fs from 'fs-extra';
+import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
+import { extractTemplate } from '@capacitor/cli/dist/util/template.js';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.resolve(path.dirname(SCRIPT_PATH), '..');
 const ANDROID_RES_DIR = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'res');
+const ANDROID_TEMPLATE = fileURLToPath(import.meta.resolve('@capacitor/cli/assets/android-template.tar.gz'));
 const LEGACY_ICON_SIZES = {
   mdpi: 48,
   hdpi: 72,
@@ -147,11 +150,29 @@ async function renderAdaptiveForegroundIcon(sourceInput, size, destinationPath) 
 
 export async function applyBundledAppIcon(state, options = {}) {
   const iconPath = resolvePreparedIcon(state);
+  const androidResDir = options.androidResDir || ANDROID_RES_DIR;
   if (!iconPath) {
+    if (fs.existsSync(androidResDir)) {
+      // cap sync reuses the project, including artwork left by older builds.
+      // Restore only the PNGs this script owns from the installed platform template.
+      const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'll-launcher-defaults-'));
+      try {
+        await extractTemplate(ANDROID_TEMPLATE, tempDir);
+        const sourceDir = path.join(tempDir, 'app', 'src', 'main', 'res');
+        for (const density of Object.keys(LEGACY_ICON_SIZES)) {
+          const mipmap = `mipmap-${density}`;
+          await fs.ensureDir(path.join(androidResDir, mipmap));
+          for (const icon of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+            await fs.copyFile(path.join(sourceDir, mipmap, icon), path.join(androidResDir, mipmap, icon));
+          }
+        }
+      } finally {
+        await fs.remove(tempDir);
+      }
+    }
     return { applied: false, reason: 'no-icon' };
   }
 
-  const androidResDir = options.androidResDir || ANDROID_RES_DIR;
   if (!fs.existsSync(androidResDir)) {
     return { applied: false, reason: 'android-missing', iconPath };
   }
