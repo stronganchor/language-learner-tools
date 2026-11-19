@@ -1716,7 +1716,7 @@ msgid "Target"
 msgstr "Referencia"
 
 #. ll-tools-public-key: f15201948e422eef35673a517a0911cc51146033
-#: includes/admin/audio-processor-admin.php:154 includes/admin/audio-processor-admin.php:1306 includes/admin/bulk-translation-admin.php:199 includes/admin/bulk-translation-admin.php:221 includes/admin/export-import.php:4669 includes/admin/ipa-keyboard-admin.php:427 includes/admin/ipa-keyboard-admin.php:469 includes/admin/missing-audio-admin-page.php:939 includes/admin/orphan-media-admin.php:854 includes/admin/user-progress-report.php:1157 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4878 includes/pages/wordset-editor.php:4917 includes/pages/wordset-pages.php:13360 includes/pages/wordset-pages.php:27183 includes/pages/wordset-pages.php:27603 includes/pages/wordset-pages.php:27605 includes/pages/wordset-pages.php:29287 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:23 includes/privacy.php:846 includes/privacy.php:1015 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5633
+#: includes/admin/audio-processor-admin.php:1306 includes/admin/audio-processor-admin.php:154 includes/admin/bulk-translation-admin.php:199 includes/admin/bulk-translation-admin.php:221 includes/admin/export-import.php:4669 includes/admin/ipa-keyboard-admin.php:427 includes/admin/ipa-keyboard-admin.php:469 includes/admin/missing-audio-admin-page.php:939 includes/admin/orphan-media-admin.php:867 includes/admin/user-progress-report.php:1157 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4878 includes/pages/wordset-editor.php:4917 includes/pages/wordset-pages.php:13360 includes/pages/wordset-pages.php:27183 includes/pages/wordset-pages.php:27603 includes/pages/wordset-pages.php:27605 includes/pages/wordset-pages.php:29287 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:23 includes/privacy.php:1015 includes/privacy.php:846 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5633
 msgid "Word"
 msgstr "Palabra"
 
@@ -3572,7 +3572,7 @@ msgid "All categories"
 msgstr "Todas las categorías"
 
 #. ll-tools-public-key: 453e854585b4195de2055e34f7b7ee3ff1bd8157
-#: includes/admin/bulk-translation-admin.php:182 includes/admin/orphan-media-admin.php:1789 includes/admin/user-progress-report.php:901 includes/pages/wordset-editor.php:4739 includes/shortcodes/image-copyright-grid-shortcode.php:237
+#: includes/admin/bulk-translation-admin.php:182 includes/admin/orphan-media-admin.php:1817 includes/admin/user-progress-report.php:901 includes/pages/wordset-editor.php:4739 includes/shortcodes/image-copyright-grid-shortcode.php:237
 msgid "Filter"
 msgstr "Filtro"
 
@@ -3722,7 +3722,7 @@ msgid "Rank"
 msgstr "Clasificación"
 
 #. ll-tools-public-key: e6b59f7c63948d907eb0994d976ebc62845c20fa
-#: includes/admin/export-import.php:596 includes/admin/export-import.php:4684 includes/admin/orphan-media-admin.php:1785 includes/admin/orphan-media-admin.php:1855 includes/admin/site-sync-admin.php:1059 includes/admin/uploads/audio-upload-form.php:570 includes/admin/uploads/image-upload-form.php:639 includes/admin/word-option-rules-admin.php:2274 includes/admin/word-option-rules-admin.php:2317 includes/pages/wordset-pages.php:14122 includes/post-types/content-lesson-post-type.php:1971 includes/shortcodes/editor-hub-shortcode.php:1082 includes/shortcodes/ranked-word-list-shortcode.php:638 includes/shortcodes/ranked-word-list-shortcode.php:665 includes/taxonomies/word-category-taxonomy.php:2913 includes/taxonomies/word-category-taxonomy.php:4479 includes/taxonomies/word-category-taxonomy.php:4593
+#: includes/admin/export-import.php:4684 includes/admin/export-import.php:596 includes/admin/orphan-media-admin.php:1813 includes/admin/orphan-media-admin.php:1883 includes/admin/site-sync-admin.php:1059 includes/admin/uploads/audio-upload-form.php:570 includes/admin/uploads/image-upload-form.php:639 includes/admin/word-option-rules-admin.php:2274 includes/admin/word-option-rules-admin.php:2317 includes/pages/wordset-pages.php:14122 includes/post-types/content-lesson-post-type.php:1971 includes/shortcodes/editor-hub-shortcode.php:1082 includes/shortcodes/ranked-word-list-shortcode.php:638 includes/shortcodes/ranked-word-list-shortcode.php:665 includes/taxonomies/word-category-taxonomy.php:2913 includes/taxonomies/word-category-taxonomy.php:4479 includes/taxonomies/word-category-taxonomy.php:4593
 msgid "Audio"
 msgstr "Audio"
 
@@ -4141,7 +4141,7 @@ msgid "WebP Image Optimizer"
 msgstr "Optimizador de imágenes WebP"
 
 #. ll-tools-public-key: 41225e38311de355cf439ad742ad81eb310d03f7
-#: includes/admin/admin-dashboard-menu.php:174 includes/admin/orphan-media-admin.php:1242
+#: includes/admin/admin-dashboard-menu.php:174 includes/admin/orphan-media-admin.php:1261
 msgid "Orphaned Media"
 msgstr "Medios huérfanos"
 
@@ -4256,7 +4256,7 @@ msgid "Export Offline App"
 msgstr "Exportar app sin conexión"
 
 #. ll-tools-public-key: bba20261a8e43bdf1d3f643de19108ea13ae8896
-#: includes/admin/audio-processor-admin.php:199 includes/admin/missing-audio-admin-page.php:657 includes/admin/orphan-media-admin.php:1875 includes/admin/recording-types-admin.php:163 includes/admin/teacher-classes-page.php:843 includes/admin/teacher-classes-page.php:878 includes/pages/wordset-pages.php:12847 includes/pages/wordset-pages.php:27125 includes/shortcodes/site-tools-shortcode.php:1289
+#: includes/admin/audio-processor-admin.php:199 includes/admin/missing-audio-admin-page.php:657 includes/admin/orphan-media-admin.php:1903 includes/admin/recording-types-admin.php:163 includes/admin/teacher-classes-page.php:843 includes/admin/teacher-classes-page.php:878 includes/pages/wordset-pages.php:12847 includes/pages/wordset-pages.php:27125 includes/shortcodes/site-tools-shortcode.php:1289
 msgid "Delete"
 msgstr "Eliminar"
 
@@ -5165,7 +5165,7 @@ msgid "Manage image records linked to vocabulary words."
 msgstr "Gestiona registros de imágenes vinculados a palabras de vocabulario."
 
 #. ll-tools-public-key: 7fce5bb5d8fe7bc678b882bde7cf674aae5ec88e
-#: includes/admin/admin-dashboard-menu.php:370 includes/admin/admin-dashboard-menu.php:840 includes/admin/admin-dashboard-menu.php:841 includes/admin/orphan-media-admin.php:853 includes/post-types/word-audio-post-type.php:12
+#: includes/admin/admin-dashboard-menu.php:370 includes/admin/admin-dashboard-menu.php:840 includes/admin/admin-dashboard-menu.php:841 includes/admin/orphan-media-admin.php:866 includes/post-types/word-audio-post-type.php:12
 msgid "Word Audio"
 msgstr "Audio de palabras"
 
