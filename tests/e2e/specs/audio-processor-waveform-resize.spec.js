@@ -7,9 +7,11 @@ const audioProcessorCssSource = fs.readFileSync(
   'utf8'
 );
 const audioProcessorJsPath = path.resolve(__dirname, '../../../js/audio-processor.js');
+const longWord = 'LongUnbrokenRecordingTitle'.repeat(5);
 
 function buildAudioProcessorMarkup() {
   return `
+    <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
     <div class="wrap ll-audio-processor-wrap">
       <div class="ll-processing-options">
         <label><input type="checkbox" id="ll-enable-trim" checked> Trim</label>
@@ -27,23 +29,45 @@ function buildAudioProcessorMarkup() {
         <p class="ll-status-text">Processing...</p>
       </div>
       <div class="ll-audio-processor-tabs" role="tablist" data-initial-tab="queue">
-        <button type="button" class="ll-audio-processor-tab is-active" data-tab="queue">Queue</button>
+        <button type="button" class="ll-audio-processor-tab is-active" data-tab="queue">Queue <span class="ll-tab-count">1,234</span></button>
+        <button type="button" class="ll-audio-processor-tab" data-tab="duplicates">Duplicates <span class="ll-tab-count">56</span></button>
+        <button type="button" class="ll-audio-processor-tab" data-tab="reprocess">Reprocess <span class="ll-tab-count">789</span></button>
       </div>
       <div class="ll-recordings-list is-active" data-tab="queue" role="tabpanel">
-        <label class="ll-recording-item" data-id="101">
-          <input class="ll-recording-checkbox" type="checkbox" value="101">
-          Recording 101
-        </label>
+        <div class="ll-recording-item" data-id="101">
+          <div class="ll-recording-label">
+            <input id="select-recording" class="ll-recording-checkbox" type="checkbox" value="101">
+            <div class="ll-recording-info">
+              <div class="ll-word-title-block" data-parent-word-id="501" data-word-text="${longWord}">
+                <div class="ll-word-title-display-row">
+                  <label for="select-recording" class="ll-recording-title-text">${longWord}</label>
+                  <button class="ll-edit-word-title-btn">Edit word</button>
+                </div>
+                <div class="ll-word-title-editor" hidden>
+                  <div class="ll-word-editor-field"><input class="ll-word-title-input"></div>
+                  <div class="ll-word-editor-field"><input class="ll-word-translation-input"></div>
+                  <div class="ll-word-editor-actions"><button class="ll-cancel-word-title-btn">Cancel</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <audio controls></audio>
+        </div>
       </div>
       <div id="ll-review-interface" class="ll-review-interface" style="display:none;">
         <div id="ll-review-files-container"></div>
+        <div class="ll-review-actions">
+          <button id="ll-save-all" class="ll-btn-save-all">Save All Changes</button>
+          <button id="ll-delete-all-review">Delete All</button>
+          <button id="ll-cancel-review" class="ll-btn-cancel">Cancel</button>
+        </div>
       </div>
     </div>
   `;
 }
 
 async function installAudioProcessorFakes(page) {
-  await page.evaluate(() => {
+  await page.evaluate((word) => {
     class FakeAudioBuffer {
       constructor(length = 10000, sampleRate = 1000, withSignal = false) {
         this.length = length;
@@ -81,14 +105,15 @@ async function installAudioProcessorFakes(page) {
     window.llAudioProcessor = {
       ajaxUrl: '/wp-admin/admin-ajax.php',
       nonce: 'test-nonce',
-      recordingTypes: [],
+      recordingTypes: [{slug: 'example', name: word}],
       recordingTypeIcons: {},
       recordings: [
         {
           id: 101,
-          title: 'Resize target',
-          wordText: 'Resize target',
-          translationText: '',
+          title: word,
+          wordText: word,
+          translationText: word,
+          imageUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
           storeInTitle: true,
           parentWordId: 501,
           audioUrl: '/fake-audio.wav',
@@ -99,11 +124,11 @@ async function installAudioProcessorFakes(page) {
       ],
       i18n: {},
     };
-  });
+  }, longWord);
 }
 
-async function mountProcessedReview(page) {
-  await page.setViewportSize({ width: 900, height: 720 });
+async function mountQueue(page, width = 900) {
+  await page.setViewportSize({ width, height: 720 });
   await page.goto('about:blank');
   await page.setContent(buildAudioProcessorMarkup());
   await page.addStyleTag({
@@ -117,6 +142,7 @@ async function mountProcessedReview(page) {
       body {
         min-height: 100vh;
       }
+      .wrap { margin-inline: 10px; }
     `,
   });
   await page.addStyleTag({ content: audioProcessorCssSource });
@@ -125,7 +151,9 @@ async function mountProcessedReview(page) {
   await page.evaluate(() => {
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
   });
+}
 
+async function processRecording(page) {
   await page.locator('#ll-enable-noise').setChecked(false);
   await page.locator('#ll-enable-loudness').setChecked(false);
   await page.locator('.ll-recording-checkbox').check();
@@ -157,7 +185,8 @@ async function getWaveformMetrics(page) {
 }
 
 test('audio processor waveform redraws to the resized review width without drifting from trim boundaries', async ({ page }) => {
-  await mountProcessedReview(page);
+  await mountQueue(page);
+  await processRecording(page);
 
   const initial = await getWaveformMetrics(page);
   expect(initial.containerWidth).toBeGreaterThan(700);
@@ -176,4 +205,86 @@ test('audio processor waveform redraws to the resized review width without drift
   expect(resized.containerWidth).toBeLessThan(initial.containerWidth);
   expect(Math.abs(resized.startOffset - resized.expectedStartOffset)).toBeLessThanOrEqual(1.5);
   expect(Math.abs(resized.endOffset - resized.expectedEndOffset)).toBeLessThanOrEqual(1.5);
+});
+
+async function expectControlsToFit(page) {
+  const width = page.viewportSize().width;
+  const layout = () => page.locator('.ll-audio-processor-wrap').evaluate(root => {
+    const { left, right } = root.getBoundingClientRect();
+    const controls = root.querySelectorAll('button, input, select, label, audio, .ll-waveform-container');
+    const overflow = Array.from(controls).filter(element => {
+      const box = element.getBoundingClientRect();
+      return box.width && (box.left < left - 1 || box.right > right + 1);
+    }).map(element => {
+      const box = element.getBoundingClientRect();
+      return { element: element.id || element.className || element.tagName, left: box.left, right: box.right };
+    });
+    return { width: document.documentElement.scrollWidth, overflow };
+  });
+  await expect.poll(layout, { message: `Processor layout at ${width}px` }).toEqual({ width, overflow: [] });
+}
+
+test.describe('phone audio processor', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('a browser without Web Audio can still select and edit queued recordings', async ({ page }) => {
+    await mountQueue(page, 360);
+    await page.evaluate(() => { window.AudioContext = window.webkitAudioContext = undefined; });
+    await page.locator('.ll-recording-checkbox').check();
+    await page.locator('#ll-process-selected').tap();
+    await expect(page.locator('.ll-status-text')).toContainText('Audio processing is unavailable');
+    await expect(page.locator('.ll-recording-checkbox')).toBeChecked();
+    await page.locator('.ll-edit-word-title-btn').tap();
+    await expect(page.locator('.ll-word-title-input')).toBeFocused();
+  });
+
+  test('queue and review controls fit during word editing and rotation', async ({ page }) => {
+    await mountQueue(page, 320);
+    const queue = page.locator('.ll-recordings-list.is-active');
+    await queue.locator('.ll-edit-word-title-btn').tap();
+    await expect(queue.locator('.ll-word-title-input')).toBeFocused();
+    await expectControlsToFit(page);
+    await queue.locator('.ll-cancel-word-title-btn').tap();
+    await processRecording(page);
+
+    const review = page.locator('.ll-review-file');
+    await review.locator('.ll-edit-word-title-btn').tap();
+    await expect(review.locator('.ll-word-title-input')).toBeFocused();
+    for (const width of [320, 390, 844]) {
+      await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
+      await expectControlsToFit(page);
+    }
+    await page.setViewportSize({ width: 360, height: 800 });
+    await review.locator('.ll-cancel-word-title-btn').tap();
+    await review.locator('select').selectOption('example');
+    await expect(review.locator('select')).toHaveValue('example');
+    await expectControlsToFit(page);
+  });
+
+  test('touch grips move both cuts by the drag distance and discard a canceled gesture', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Native touch drags use the Chromium DevTools protocol.');
+    await mountQueue(page, 360);
+    await processRecording(page);
+    const waveform = page.locator('.ll-waveform-container');
+    await waveform.scrollIntoViewIfNeeded();
+    const box = await waveform.boundingBox();
+    const touch = await page.context().newCDPSession(page);
+    try {
+      for (const [side, direction, finish] of [['start', 1, 'touchCancel'], ['start', 1, 'touchEnd'], ['end', -1, 'touchEnd']]) {
+        const handle = waveform.locator('.ll-trim-boundary.ll-' + side);
+        const startPercent = await handle.evaluate(el => parseFloat(el.style.left));
+        const x = box.x + box.width * startPercent / 100 + 18 * direction;
+        const y = box.y + box.height * (side === 'start' ? 0.25 : 0.75);
+        const distance = 24 * direction;
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + distance, y }] });
+        await touch.send('Input.dispatchTouchEvent', { type: finish, touchPoints: [] });
+        const endPercent = await handle.evaluate(el => parseFloat(el.style.left));
+        const moved = (endPercent - startPercent) * box.width / 100;
+        expect(Math.abs(moved - (finish === 'touchCancel' ? 0 : distance))).toBeLessThan(1);
+      }
+    } finally {
+      await touch.detach();
+    }
+  });
 });

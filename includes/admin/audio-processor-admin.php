@@ -206,6 +206,7 @@ function ll_enqueue_audio_processor_assets($hook) {
             'processingTimeoutTemplate' => __('Processing %s took too long. It was skipped; select it and try again.', 'll-tools-text-domain'),
             /* translators: 1: processed recording count, 2: skipped recording count */
             'processingPartialTemplate' => __('Processed %1$d recording(s); skipped %2$d. Review the completed recordings, then retry the skipped items.', 'll-tools-text-domain'),
+            'processingUnavailable' => __('Audio processing is unavailable. Open this page in a browser that supports Web Audio and try again.', 'll-tools-text-domain'),
             'processingNoneCompleted' => __('No recordings were processed. The skipped recordings remain selected; try again.', 'll-tools-text-domain'),
             'processingComplete' => __('Processing complete! Review the results below.', 'll-tools-text-domain'),
             'queueLoading' => __('Loading recordings...', 'll-tools-text-domain'),
@@ -1268,7 +1269,7 @@ function ll_render_audio_processor_recording_item($recording, $duplicate_reason 
         data-parent-word-id="<?php echo esc_attr($parent_word_id); ?>"
     >
         <div class="ll-recording-label">
-            <input type="checkbox" class="ll-recording-checkbox" value="<?php echo esc_attr($recording['id']); ?>">
+            <input type="checkbox" class="ll-recording-checkbox" id="ll-select-recording-<?php echo (int) $recording['id']; ?>" value="<?php echo esc_attr($recording['id']); ?>">
             <div class="ll-recording-info">
                 <div
                     class="ll-word-title-block"
@@ -1278,12 +1279,12 @@ function ll_render_audio_processor_recording_item($recording, $duplicate_reason 
                     data-store-in-title="<?php echo $store_in_title ? '1' : '0'; ?>"
                 >
                     <div class="ll-word-title-display-row">
-                        <span class="ll-word-title-display-text">
+                        <label for="ll-select-recording-<?php echo (int) $recording['id']; ?>" class="ll-word-title-display-text">
                             <strong class="ll-recording-title-text" dir="auto"><?php echo $display_word_text; ?></strong>
                             <span class="ll-recording-translation-text" dir="auto" <?php echo $translation_text === '' ? 'hidden' : ''; ?>>
                                 <?php echo $display_translation_text; ?>
                             </span>
-                        </span>
+                        </label>
                         <span class="ll-word-title-actions">
                             <button type="button" class="ll-edit-word-title-btn button-link">
                                 <?php echo esc_html__('Edit word', 'll-tools-text-domain'); ?>
@@ -1487,7 +1488,7 @@ function ll_render_audio_processor_page() {
                 <div class="ll-progress-bar">
                     <div class="ll-progress-fill" style="width: 0%"></div>
                 </div>
-                <p class="ll-status-text"><?php esc_html_e('Processing...', 'll-tools-text-domain'); ?></p>
+                <p class="ll-status-text" role="status"><?php esc_html_e('Processing...', 'll-tools-text-domain'); ?></p>
             </div>
             <p id="ll-delete-status" class="screen-reader-text" role="status" aria-live="polite" aria-atomic="true"></p>
 

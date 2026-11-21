@@ -803,3 +803,204 @@ body.ll-audio-save-in-progress .ll-audio-processor-wrap .ll-playback-controls {
         font-size: 18px;
     }
 }
+
+/* The recorder shortcode also loads this sheet. These layouts belong to Tools > Audio Processor. */
+.ll-audio-processor-wrap {
+    overflow-wrap: anywhere;
+}
+
+.ll-audio-processor-wrap .ll-recording-label,
+.ll-audio-processor-wrap .ll-recording-info,
+.ll-audio-processor-wrap .ll-review-title-info {
+    min-width: 0;
+}
+
+.ll-audio-processor-wrap .ll-review-header,
+.ll-audio-processor-wrap .ll-review-header-actions,
+.ll-audio-processor-wrap .ll-file-options,
+.ll-audio-processor-wrap .ll-queue-pagination,
+.ll-audio-processor-wrap .ll-queue-status,
+.ll-audio-processor-wrap .ll-review-actions {
+    flex-wrap: wrap;
+}
+
+.ll-audio-processor-wrap .ll-review-header,
+.ll-audio-processor-wrap .ll-review-title-section {
+    gap: 12px;
+}
+
+.ll-audio-processor-wrap .ll-review-title-section {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    max-width: 100%;
+}
+
+.ll-audio-processor-wrap .ll-review-title-info {
+    flex: 1 1 12rem;
+}
+
+.ll-audio-processor-wrap .ll-review-metadata {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+}
+
+.ll-audio-processor-wrap .ll-playback-controls audio,
+.ll-audio-processor-wrap .ll-review-header-actions,
+.ll-audio-processor-wrap .ll-review-options,
+.ll-audio-processor-wrap .ll-recording-type-label,
+.ll-audio-processor-wrap .ll-recording-type-select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.ll-audio-processor-wrap .ll-recording-type-select {
+    /* WebKit can paint a long selected option beyond the native control. */
+    contain: paint;
+    text-overflow: ellipsis;
+}
+
+.ll-audio-processor-wrap .ll-trim-boundary {
+    touch-action: none;
+}
+
+.ll-audio-processor-wrap .ll-trim-boundary.ll-end {
+    right: auto;
+}
+
+@media (max-width: 782px) {
+    .ll-audio-processor-wrap .ll-processor-controls,
+    .ll-audio-processor-wrap .ll-review-header-actions,
+    .ll-audio-processor-wrap .ll-review-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .ll-audio-processor-wrap .ll-audio-processor-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+    }
+
+    .ll-audio-processor-wrap .ll-audio-processor-tab {
+        flex-direction: column;
+        justify-content: center;
+        padding: 6px 4px;
+    }
+
+    .ll-audio-processor-wrap :is(.ll-processor-controls, .ll-audio-processor-tabs, .ll-recordings-list, .ll-review-interface) :is(button, .button) {
+        box-sizing: border-box;
+        min-width: 0;
+        max-width: 100%;
+        min-height: 44px;
+        margin-bottom: 0;
+        white-space: normal;
+        line-height: 1.25;
+    }
+
+    .ll-audio-processor-wrap .ll-processing-options label,
+    .ll-audio-processor-wrap .ll-file-options label {
+        min-height: 44px;
+        margin: 0;
+    }
+
+    .ll-audio-processor-wrap input[type="checkbox"] {
+        flex: none;
+        margin: 0;
+    }
+
+    .ll-audio-processor-wrap .ll-recording-item,
+    .ll-audio-processor-wrap .ll-review-header,
+    .ll-audio-processor-wrap .ll-word-title-editor {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .ll-audio-processor-wrap .ll-recording-label {
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .ll-audio-processor-wrap .ll-recording-info {
+        flex: 1;
+    }
+
+    .ll-audio-processor-wrap .ll-word-editor-field input,
+    .ll-audio-processor-wrap .ll-recording-type-label,
+    .ll-audio-processor-wrap .ll-recording-type-select,
+    .ll-audio-processor-wrap .ll-playback-controls audio {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .ll-audio-processor-wrap .ll-word-editor-field input,
+    .ll-audio-processor-wrap .ll-recording-type-select {
+        font-size: 16px;
+    }
+
+    .ll-audio-processor-wrap .ll-review-file {
+        padding: 12px;
+    }
+
+    .ll-audio-processor-wrap .ll-review-thumbnail {
+        width: 56px;
+        height: 56px;
+    }
+
+    .ll-audio-processor-wrap .ll-file-options,
+    .ll-audio-processor-wrap .ll-review-options,
+    .ll-audio-processor-wrap .ll-btn-save-all {
+        grid-column: 1 / -1;
+    }
+
+    .ll-audio-processor-wrap .ll-file-options {
+        gap: 0 12px;
+    }
+
+    .ll-audio-processor-wrap .ll-delete-review-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+    }
+
+    .ll-audio-processor-wrap .button.button-link-delete {
+        color: #b32d2e;
+        border-color: currentColor;
+    }
+
+    .ll-audio-processor-wrap .ll-save-progress-panel {
+        box-sizing: border-box;
+        max-height: 100%;
+        overflow: auto;
+    }
+}
+
+@media (pointer: coarse) {
+    /* Offset the two grips vertically so either can be grabbed even on a very short selection. */
+    .ll-audio-processor-wrap .ll-trim-boundary::before,
+    .ll-audio-processor-wrap .ll-trim-boundary::after {
+        left: 0;
+        top: 25%;
+        transform: translateY(-50%);
+    }
+
+    .ll-audio-processor-wrap .ll-trim-boundary::after {
+        content: '';
+        position: absolute;
+        width: 44px;
+        height: 44px;
+    }
+
+    .ll-audio-processor-wrap .ll-trim-boundary.ll-end::before,
+    .ll-audio-processor-wrap .ll-trim-boundary.ll-end::after {
+        left: auto;
+        right: 100%;
+        top: 75%;
+    }
+}

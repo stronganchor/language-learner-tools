@@ -745,6 +745,8 @@ Representative E2E coverage areas:
   - Verifies a limited `audio_recorder` user can upload prompt-card prompt audio through the real WordPress AJAX handler, stores the prompt-audio attachment, and cannot upload to an inaccessible prompt card.
 - `tests/e2e/specs/audio-processor-queue-pagination.spec.js`
   - Verifies Audio Processor tabs load bounded queue pages lazily through returned keyset cursors, preserve page-local selection and tab-specific cursor state, restore a processed recording's return page, and choose the first non-empty work tab when the default queue is empty.
+- `tests/e2e/specs/audio-processor-waveform-resize.spec.js`
+  - Checks the queue and review at phone widths and after rotation, including long words and recording types, open word editors, waveform alignment, touch trimming and interrupted gestures. Queue editing remains available on browsers without Web Audio.
 - `tests/e2e/specs/audio-processor-delete-all.spec.js`
   - Verifies bulk review deletion caps concurrency, keeps only failed recordings selected for Retry, applies request deadlines, publishes accessible busy/status state, shares one deletion mutex with individual deletion and in-flight audio processing, and removes completed cards immediately when reduced motion is requested.
 - `tests/e2e/specs/audio-upload-speaker-search.spec.js`

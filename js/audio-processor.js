@@ -527,7 +527,6 @@
         state.recordingTypeIcons = (window.llAudioProcessor.recordingTypeIcons && typeof window.llAudioProcessor.recordingTypeIcons === 'object')
             ? window.llAudioProcessor.recordingTypeIcons
             : {};
-        state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         wireEventListeners();
         initTabs();
         localizeRecordingDates();
@@ -1251,14 +1250,22 @@
     async function processSelectedRecordings() {
         if (state.processing || state.deleting || state.saving || state.selected.size === 0) return;
 
-        setProcessingState(true);
         const processBtn = document.getElementById('ll-process-selected');
         const statusDiv = document.getElementById('ll-processor-status');
         const progressBar = statusDiv.querySelector('.ll-progress-fill');
         const statusText = statusDiv.querySelector('.ll-status-text');
 
-        if (processBtn) processBtn.disabled = true;
         if (statusDiv) statusDiv.style.display = 'block';
+        if (!state.audioContext) {
+            try {
+                state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            } catch (error) {
+                statusText.textContent = t('processingUnavailable', 'Audio processing is unavailable. Open this page in a browser that supports Web Audio and try again.');
+                return;
+            }
+        }
+        setProcessingState(true);
+        if (processBtn) processBtn.disabled = true;
 
         const selectedRecordings = state.recordings.filter(r => state.selected.has(r.id));
         let completed = 0;
@@ -1883,44 +1890,43 @@
         const waveformContainer = container.querySelector('.ll-waveform-container');
         if (!waveformContainer) return;
 
-        if (typeof waveformContainer._llBoundaryDragCleanup === 'function') {
-            waveformContainer._llBoundaryDragCleanup();
-        }
-
         const startBoundary = waveformContainer.querySelector('.ll-trim-boundary.ll-start');
         const endBoundary = waveformContainer.querySelector('.ll-trim-boundary.ll-end');
         if (!startBoundary || !endBoundary) return;
 
-        let isDragging = false;
+        let pointerId = null;
         let currentBoundary = null;
-        let containerRect = null;
-        let removalObserver = null;
+        let initialX = 0;
+        let initialPercent = 0;
+        let initialSample = 0;
+        let waveformWidth = 0;
 
-        const startDrag = (e, boundary) => {
-            isDragging = true;
+        waveformContainer.onpointerdown = (e) => {
+            const boundary = e.target.closest('.ll-trim-boundary');
+            if (!boundary || pointerId !== null || e.button !== 0) return;
+
+            pointerId = e.pointerId;
             currentBoundary = boundary;
-            containerRect = waveformContainer.getBoundingClientRect();
+            initialX = e.clientX;
+            initialPercent = parseFloat(boundary.style.left);
+            initialSample = Number(boundary.dataset.position);
+            waveformWidth = waveformContainer.getBoundingClientRect().width;
+            waveformContainer.setPointerCapture(pointerId);
             waveformContainer.style.cursor = 'ew-resize';
             e.preventDefault();
         };
 
-        const onDrag = (e) => {
-            if (!isDragging || !currentBoundary || !containerRect) return;
+        waveformContainer.onpointermove = (e) => {
+            if (e.pointerId !== pointerId || !waveformWidth) return;
 
-            const clientX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
-            const relativeX = clientX - containerRect.left;
-            const percent = Math.max(0, Math.min(100, (relativeX / containerRect.width) * 100));
-
-            const isStart = currentBoundary.classList.contains('ll-start');
+            // The user can grab anywhere on the grip without shifting the cut on contact.
+            const percent = initialPercent + (e.clientX - initialX) / waveformWidth * 100;
+            const isStart = currentBoundary === startBoundary;
             const otherBoundary = isStart ? endBoundary : startBoundary;
             const otherPercent = parseFloat(otherBoundary.style.left);
-
-            let constrainedPercent = percent;
-            if (isStart && percent >= otherPercent - 1) {
-                constrainedPercent = otherPercent - 1;
-            } else if (!isStart && percent <= otherPercent + 1) {
-                constrainedPercent = otherPercent + 1;
-            }
+            const constrainedPercent = isStart
+                ? Math.max(0, Math.min(percent, otherPercent - 1))
+                : Math.min(100, Math.max(percent, otherPercent + 1));
 
             currentBoundary.style.left = constrainedPercent + '%';
             const samplePosition = Math.floor((constrainedPercent / 100) * audioBuffer.length);
@@ -1930,62 +1936,27 @@
             e.preventDefault();
         };
 
-        const endDrag = () => {
-            if (!isDragging) return;
-            isDragging = false;
+        waveformContainer.onpointerup = (e) => {
+            if (e.pointerId !== pointerId) return;
+            pointerId = null;
             waveformContainer.style.cursor = '';
-
-            const newTrimStart = parseInt(startBoundary.dataset.position);
-            const newTrimEnd = parseInt(endBoundary.dataset.position);
-
             const data = state.reviewData.get(postId);
-            if (data) {
-                data.trimStart = newTrimStart;
-                data.trimEnd = newTrimEnd;
+            if (data && Number(currentBoundary.dataset.position) !== initialSample) {
+                data.trimStart = Number(startBoundary.dataset.position);
+                data.trimEnd = Number(endBoundary.dataset.position);
                 data.manualBoundaries = true;
                 updateProcessedAudio(postId, data);
             }
-
-            currentBoundary = null;
-            containerRect = null;
         };
 
-        startBoundary.addEventListener('mousedown', (e) => startDrag(e, startBoundary));
-        endBoundary.addEventListener('mousedown', (e) => startDrag(e, endBoundary));
-        document.addEventListener('mousemove', onDrag);
-        document.addEventListener('mouseup', endDrag);
-
-        startBoundary.addEventListener('touchstart', (e) => startDrag(e, startBoundary));
-        endBoundary.addEventListener('touchstart', (e) => startDrag(e, endBoundary));
-        document.addEventListener('touchmove', onDrag, { passive: false });
-        document.addEventListener('touchend', endDrag);
-
-        const cleanup = () => {
-            document.removeEventListener('mousemove', onDrag);
-            document.removeEventListener('mouseup', endDrag);
-            document.removeEventListener('touchmove', onDrag);
-            document.removeEventListener('touchend', endDrag);
-            if (removalObserver) {
-                removalObserver.disconnect();
-                removalObserver = null;
-            }
-            delete waveformContainer._llBoundaryDragCleanup;
+        waveformContainer.onlostpointercapture = waveformContainer.onpointercancel = (e) => {
+            if (e.pointerId !== pointerId) return;
+            pointerId = null;
+            waveformContainer.style.cursor = '';
+            currentBoundary.style.left = initialPercent + '%';
+            currentBoundary.dataset.position = initialSample;
+            updateTrimmedRegions(waveformContainer, startBoundary, endBoundary);
         };
-
-        waveformContainer._llBoundaryDragCleanup = cleanup;
-
-        removalObserver = new MutationObserver((mutations) => {
-            mutations.forEach((mutation) => {
-                mutation.removedNodes.forEach((node) => {
-                    if (node === container) {
-                        cleanup();
-                    }
-                });
-            });
-        });
-        if (container.parentNode) {
-            removalObserver.observe(container.parentNode, { childList: true });
-        }
     }
 
     function updateTrimmedRegions(container, startBoundary, endBoundary) {
