@@ -9261,14 +9261,16 @@
         return error;
     }
 
-    function fetchJsonForm(ctx, run, url, formData, options) {
+    function isCurrentSpeakingAttempt(ctx, run, generation) {
         const state = speakingState(ctx);
+        return !!(state && run && ctx.run === run && !run.ended && !run.paused && state.captureGeneration === generation);
+    }
+
+    function runSpeakingRequest(ctx, run, work, maxTimeoutMs = 120000) {
+        const state = speakingState(ctx);
+        const generation = state && state.captureGeneration;
         const controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
-        const requestOptions = $.extend({
-            method: 'POST', body: formData, credentials: 'same-origin'
-        }, (options && typeof options === 'object') ? options : {});
-        if (controller) requestOptions.signal = controller.signal;
-        const timeoutMs = clampRequestTimeoutMs(ctx.speakingRequestTimeoutMs, 120000);
+        const timeoutMs = Math.min(maxTimeoutMs, clampRequestTimeoutMs(ctx.speakingRequestTimeoutMs, 120000));
         const owner = { abort: null };
         if (state) {
             if (!Array.isArray(state.transportRequests)) state.transportRequests = [];
@@ -9289,39 +9291,51 @@
                 else resolve(payload);
             };
             owner.abort = function () {
+                if (settled) return;
                 const error = buildFetchJsonError('request_cancelled', null, null);
                 error.llToolsRequestCancelled = true;
                 finish(error);
                 if (controller) controller.abort();
             };
             timeoutId = root.setTimeout(function () {
-                // Keep the deadline through JSON consumption, not just fetch
-                // headers. Settlement also fences transports ignoring abort.
+                // Bound body reads and native promises even if they ignore abort.
                 finish(buildFetchJsonError('request_timeout', null, null));
                 if (controller) controller.abort();
             }, timeoutMs);
+            const isPending = function () {
+                return !settled && isCurrentSpeakingAttempt(ctx, run, generation);
+            };
             Promise.resolve().then(function () {
-                if (settled) return;
-                return root.fetch(url, requestOptions);
-            }).then(function (response) {
-                if (settled) return;
+                if (!isPending()) { owner.abort(); return; }
+                return work(controller ? controller.signal : undefined, isPending);
+            }).then(function (result) {
+                if (!isPending()) { owner.abort(); return; }
+                finish(null, result);
+            }).catch(function (error) {
+                if (!isPending()) { owner.abort(); return; }
+                finish(error && error.llToolsRequestFailed ? error : buildFetchJsonError(error && error.message || 'request_failed', null, null));
+            });
+        });
+    }
+
+    function fetchJsonForm(ctx, run, url, formData, options) {
+        return runSpeakingRequest(ctx, run, function (signal, isPending) {
+            const requestOptions = $.extend({
+                method: 'POST', body: formData, credentials: 'same-origin'
+            }, (options && typeof options === 'object') ? options : {});
+            if (signal) requestOptions.signal = signal;
+            return root.fetch(url, requestOptions).then(function (response) {
+                if (!isPending()) return;
                 return response.json().catch(function () { return {}; }).then(function (payload) {
                     if (!response.ok) {
-                        finish(buildFetchJsonError(
+                        throw buildFetchJsonError(
                             payload && payload.data && payload.data.message
                                 || payload && payload.message || response.statusText || 'request_failed',
                             response, payload
-                        ));
-                        return;
+                        );
                     }
-                    if (!ctx.run || ctx.run !== run || run.ended) {
-                        owner.abort();
-                        return;
-                    }
-                    finish(null, payload);
+                    return payload;
                 });
-            }).catch(function (error) {
-                finish(buildFetchJsonError(error && error.message || 'request_failed', null, null));
             });
         });
     }
@@ -10039,7 +10053,7 @@
         return Math.round(calibrated * 100) / 100;
     }
 
-    function loadSourceArrayBuffer(source, options) {
+    function loadSourceArrayBuffer(source, signal, isPending) {
         if (source instanceof Blob) {
             return source.arrayBuffer();
         }
@@ -10047,11 +10061,13 @@
         if (!url) {
             return Promise.reject(new Error('missing_audio_source'));
         }
-        return root.fetch(url, $.extend({
+        return root.fetch(url, {
             method: 'GET',
             credentials: 'same-origin',
-            cache: 'force-cache'
-        }, (options && typeof options === 'object') ? options : {})).then(function (response) {
+            cache: 'force-cache',
+            signal: signal
+        }).then(function (response) {
+            if (!isPending()) return;
             if (!response || !response.ok) {
                 throw new Error('audio_fetch_failed');
             }
@@ -10059,9 +10075,7 @@
         });
     }
 
-    function getMatcherFeaturesFromSource(ctx, source, options) {
-        const opts = (options && typeof options === 'object') ? options : {};
-        const cacheKey = opts.cacheKey ? String(opts.cacheKey) : '';
+    function getMatcherFeaturesFromSource(ctx, run, source, cacheKey = '') {
         const matcher = getSpeakingMatcherState(ctx);
         if (!matcher) {
             return Promise.reject(new Error('missing_matcher_state'));
@@ -10074,20 +10088,24 @@
             return matcher.referenceFeaturePromises[cacheKey];
         }
 
-        const request = loadSourceArrayBuffer(source, opts.fetchOptions).then(function (arrayBuffer) {
-            return decodeAudioArrayBuffer(ctx, arrayBuffer);
-        }).then(function (audioBuffer) {
-            const samples = audioBufferToMonoSamples(audioBuffer);
-            const features = extractMatcherFeatures(samples, Number(audioBuffer && audioBuffer.sampleRate) || 16000);
-            if (!features) {
-                throw new Error('audio_too_short');
-            }
+        const request = runSpeakingRequest(ctx, run, function (signal, isPending) {
+            return loadSourceArrayBuffer(source, signal, isPending).then(function (arrayBuffer) {
+                if (!isPending()) return;
+                return decodeAudioArrayBuffer(ctx, arrayBuffer);
+            }).then(function (audioBuffer) {
+                if (!isPending()) return;
+                const samples = audioBufferToMonoSamples(audioBuffer);
+                const features = extractMatcherFeatures(samples, Number(audioBuffer && audioBuffer.sampleRate) || 16000);
+                if (!features) throw new Error('audio_too_short');
+                return features;
+            });
+        }, 30000).then(function (features) {
             if (cacheKey) {
                 matcher.referenceFeatureCache[cacheKey] = features;
             }
             return features;
         }).finally(function () {
-            if (cacheKey) {
+            if (cacheKey && matcher.referenceFeaturePromises[cacheKey] === request) {
                 delete matcher.referenceFeaturePromises[cacheKey];
             }
         });
@@ -10365,16 +10383,17 @@
         }
 
         const opts = (options && typeof options === 'object') ? options : {};
-        return getMatcherFeaturesFromSource(ctx, blob).then(function (attemptFeatures) {
+        const generation = speakingState(ctx).captureGeneration;
+        return getMatcherFeaturesFromSource(ctx, run, blob).then(function (attemptFeatures) {
+            if (!isCurrentSpeakingAttempt(ctx, run, generation)) throw new Error('request_cancelled');
             return Promise.all(words.map(function (word) {
                 const audioUrl = String(word && word.speaking_best_correct_audio_url || '').trim();
                 if (!audioUrl) {
                     return null;
                 }
 
-                return getMatcherFeaturesFromSource(ctx, audioUrl, {
-                    cacheKey: audioUrl
-                }).then(function (referenceFeatures) {
+                return getMatcherFeaturesFromSource(ctx, run, audioUrl, audioUrl).then(function (referenceFeatures) {
+                    if (!isCurrentSpeakingAttempt(ctx, run, generation)) return null;
                     return {
                         word: word,
                         score: matcherSimilarityScore(referenceFeatures, attemptFeatures)
@@ -10415,14 +10434,6 @@
                 return bestResult;
             });
         });
-    }
-
-    function resolveSpeakingMatcherErrorMessage(ctx, error, fallbackMessage) {
-        const rawMessage = String(error && error.message || '').trim();
-        if (rawMessage !== '' && rawMessage.indexOf('_') === -1 && rawMessage.length <= 140) {
-            return rawMessage;
-        }
-        return String(fallbackMessage || gameText(ctx, 'gamesSpeakingSttError'));
     }
 
     function resolveSpeakingMicErrorMessage(ctx, error, fallbackKey) {
@@ -10474,7 +10485,9 @@
             if (!bridge || typeof bridge.transcribeSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingApiUnavailable'))));
             }
-            return Promise.resolve(bridge.transcribeSpeakingAttempt(blob, run, ctx)).then(function (payload) {
+            return runSpeakingRequest(ctx, run, function () {
+                return bridge.transcribeSpeakingAttempt(blob, run, ctx);
+            }).then(function (payload) {
                 const transcript = typeof payload === 'string'
                     ? String(payload).trim()
                     : extractTranscriptFromLocalPayload(payload);
@@ -10533,7 +10546,9 @@
             if (!bridge || typeof bridge.scoreSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingSttError'))));
             }
-            return Promise.resolve(bridge.scoreSpeakingAttempt(run, transcript, ctx));
+            return runSpeakingRequest(ctx, run, function () {
+                return bridge.scoreSpeakingAttempt(run, transcript, ctx);
+            });
         }
 
         const formData = new FormData();
@@ -10619,30 +10634,22 @@
         if (ctx && ctx.offlineMode) {
             const bridge = getOfflineSpeakingBridge(ctx);
             if (bridge && typeof bridge.scoreSpeakingMatchAttempt === 'function') {
-                return Promise.resolve(bridge.scoreSpeakingMatchAttempt(run, transcript, activeWordIds, ctx));
+                return runSpeakingRequest(ctx, run, function () {
+                    return bridge.scoreSpeakingMatchAttempt(run, transcript, activeWordIds, ctx);
+                });
             }
             if (!bridge || typeof bridge.scoreSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingApiUnavailable'))));
             }
 
-            return Promise.all(activeCards.map(function (card) {
-                const candidateRun = $.extend({}, run, {
-                    prompt: {
-                        target: card.word
-                    }
-                });
-                return Promise.resolve(bridge.scoreSpeakingAttempt(candidateRun, transcript, ctx)).then(function (result) {
-                    if (!result || typeof result !== 'object') {
-                        return null;
-                    }
-                    return $.extend({}, result, {
-                        word_id: toInt(result.word_id) || toInt(card.word && card.word.id)
-                    });
-                }).catch(function () {
-                    return null;
-                });
-            })).then(function (results) {
-                return pickBestSpeakingStackMatch(results);
+            return runSpeakingRequest(ctx, run, function () {
+                return Promise.all(activeCards.map(function (card) {
+                    const candidateRun = $.extend({}, run, { prompt: { target: card.word } });
+                    return Promise.resolve(bridge.scoreSpeakingAttempt(candidateRun, transcript, ctx)).then(function (result) {
+                        if (!result || typeof result !== 'object') return null;
+                        return $.extend({}, result, { word_id: toInt(result.word_id) || toInt(card.word && card.word.id) });
+                    }).catch(function () { return null; });
+                })).then(pickBestSpeakingStackMatch);
             });
         }
 
@@ -10919,9 +10926,11 @@
     function processSpeakingStackAttempt(ctx, blob) {
         const run = ctx.run;
         const state = speakingState(ctx);
-        if (!run || !blob || !state) {
+        if (!run || run.paused || run.ended || !blob || !state) {
             return;
         }
+        const generation = state.captureGeneration;
+        const isCurrent = function () { return isCurrentSpeakingAttempt(ctx, run, generation); };
 
         if (!run.hasStartedFirstTranscriptionAttempt) {
             run.hasStartedFirstTranscriptionAttempt = true;
@@ -10958,7 +10967,7 @@
             }).filter(Boolean);
 
             scoreSpeakingAudioMatcher(ctx, run, blob, candidateWords).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
+                if (!isCurrent()) {
                     return;
                 }
                 run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
@@ -10974,20 +10983,13 @@
                 }
                 handleSpeakingStackMatch(ctx, run, result, String(result && result.transcript_text || ''));
             }).catch(function (error) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
+                if (!isCurrent()) {
                     return;
                 }
                 run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
-                setSpeakingStatus(
-                    ctx,
-                    resolveSpeakingMatcherErrorMessage(
-                        ctx,
-                        error,
-                        String(gameText(ctx, 'gamesSpeakingStackMicError') || gameText(ctx, 'gamesSpeakingSttError'))
-                    )
-                );
+                setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
             }).finally(function () {
-                if (ctx.run !== run || run.ended || run.paused) return;
+                if (!isCurrent()) return;
                 const completedAt = currentTimestamp();
                 const playbackCooldownMs = Math.max(0, Number(run.lastCorrectAudioDurationMs) || 0);
                 const restartDelayMs = Math.max(120, playbackCooldownMs + (playbackCooldownMs > 0 ? 180 : 120));
@@ -11005,7 +11007,7 @@
         }
 
         transcribeSpeakingBlob(ctx, run, blob).then(function (transcript) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
+            if (!isCurrent()) {
                 return null;
             }
             run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
@@ -11015,7 +11017,7 @@
                 throw new Error(String(gameText(ctx, 'gamesSpeakingStackTooQuiet')));
             }
             return scoreSpeakingStackTranscript(ctx, run, transcriptText).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
+                if (!isCurrent()) {
                     return;
                 }
 
@@ -11031,13 +11033,13 @@
                 handleSpeakingStackMatch(ctx, run, result, transcriptText);
             });
         }).catch(function (error) {
-            if (!ctx.run || ctx.run !== run || run.ended || (error && error.llToolsRequestCancelled)) {
+            if (!isCurrent() || (error && error.llToolsRequestCancelled)) {
                 return;
             }
             run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
             setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
         }).finally(function () {
-            if (ctx.run !== run || run.ended || run.paused) return;
+            if (!isCurrent()) return;
             const completedAt = currentTimestamp();
             const playbackCooldownMs = Math.max(0, Number(run.lastCorrectAudioDurationMs) || 0);
             const restartDelayMs = Math.max(120, playbackCooldownMs + (playbackCooldownMs > 0 ? 180 : 120));
@@ -11066,6 +11068,9 @@
             processSpeakingStackAttempt(ctx, blob);
             return;
         }
+        if (run.paused || run.ended) return;
+        const generation = state.captureGeneration;
+        const isCurrent = function () { return isCurrentSpeakingAttempt(ctx, run, generation); };
         if (!state.speechDetected) {
             setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingTooQuiet')));
             setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
@@ -11085,38 +11090,35 @@
             scoreSpeakingAudioMatcher(ctx, run, blob, practiceCandidates, {
                 expectedWordId: toInt(run.prompt && run.prompt.target && run.prompt.target.id)
             }).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
+                if (!isCurrent()) {
                     return;
                 }
                 handleSpeakingScoredAttempt(ctx, result, String(result && result.transcript_text || ''));
             }).catch(function (error) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
+                if (!isCurrent()) {
                     return;
                 }
-                setSpeakingStatus(
-                    ctx,
-                    resolveSpeakingMatcherErrorMessage(ctx, error, String(gameText(ctx, 'gamesSpeakingSttError')))
-                );
+                setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
                 setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
             });
             return;
         }
 
         transcribeSpeakingBlob(ctx, run, blob).then(function (transcript) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
+            if (!isCurrent()) {
                 return null;
             }
             if (!String(transcript || '').trim()) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingTooQuiet')));
             }
             return scoreSpeakingTranscript(ctx, run, transcript).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
+                if (!isCurrent()) {
                     return;
                 }
                 handleSpeakingScoredAttempt(ctx, result, transcript);
             });
         }).catch(function (error) {
-            if (!ctx.run || ctx.run !== run || run.ended || (error && error.llToolsRequestCancelled)) {
+            if (!isCurrent() || (error && error.llToolsRequestCancelled)) {
                 return;
             }
             setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));

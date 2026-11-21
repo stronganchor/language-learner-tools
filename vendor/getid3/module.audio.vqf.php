@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_vqf extends getid3_handler
+class LLTools_getid3_vqf extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -46,7 +46,7 @@ class getid3_vqf extends getid3_handler
 		$thisfile_vqf_raw['header_tag'] = substr($VQFheaderData, $offset, 4);
 		$magic = 'TWIN';
 		if ($thisfile_vqf_raw['header_tag'] != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($thisfile_vqf_raw['header_tag']).'"');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($thisfile_vqf_raw['header_tag']).'"');
 			unset($info['vqf']);
 			unset($info['fileformat']);
 			return false;
@@ -54,7 +54,7 @@ class getid3_vqf extends getid3_handler
 		$offset += 4;
 		$thisfile_vqf_raw['version'] =                           substr($VQFheaderData, $offset, 8);
 		$offset += 8;
-		$thisfile_vqf_raw['size']    = getid3_lib::BigEndian2Int(substr($VQFheaderData, $offset, 4));
+		$thisfile_vqf_raw['size']    = LLTools_getid3_lib::BigEndian2Int(substr($VQFheaderData, $offset, 4));
 		$offset += 4;
 
 		while ($this->ftell() < $info['avdataend']) {
@@ -68,7 +68,7 @@ class getid3_vqf extends getid3_handler
 				break;
 			}
 			$chunkoffset += 4;
-			$ChunkSize = getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
+			$ChunkSize = LLTools_getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
 			$chunkoffset += 4;
 			if ($ChunkSize > ($info['avdataend'] - $this->ftell())) {
 				$this->error('Invalid chunk size ('.$ChunkSize.') for chunk "'.$ChunkName.'" at offset '.$ChunkBaseOffset);
@@ -84,13 +84,13 @@ class getid3_vqf extends getid3_handler
 					$thisfile_vqf['COMM'] = array();
 					$thisfile_vqf_COMM    = &$thisfile_vqf['COMM'];
 
-					$thisfile_vqf_COMM['channel_mode']   = getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
+					$thisfile_vqf_COMM['channel_mode']   = LLTools_getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
 					$chunkoffset += 4;
-					$thisfile_vqf_COMM['bitrate']        = getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
+					$thisfile_vqf_COMM['bitrate']        = LLTools_getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
 					$chunkoffset += 4;
-					$thisfile_vqf_COMM['sample_rate']    = getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
+					$thisfile_vqf_COMM['sample_rate']    = LLTools_getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
 					$chunkoffset += 4;
-					$thisfile_vqf_COMM['security_level'] = getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
+					$thisfile_vqf_COMM['security_level'] = LLTools_getid3_lib::BigEndian2Int(substr($ChunkData, $chunkoffset, 4));
 					$chunkoffset += 4;
 
 					$info['audio']['channels']        = $thisfile_vqf_COMM['channel_mode'] + 1;
@@ -114,7 +114,7 @@ class getid3_vqf extends getid3_handler
 					break;
 
 				case 'DSIZ':
-					$thisfile_vqf['DSIZ'] = getid3_lib::BigEndian2Int(substr($ChunkData, 8, 4));
+					$thisfile_vqf['DSIZ'] = LLTools_getid3_lib::BigEndian2Int(substr($ChunkData, 8, 4));
 					break;
 
 				default:

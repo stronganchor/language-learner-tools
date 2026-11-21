@@ -14,12 +14,12 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.tag.id3v2.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.tag.id3v2.php', __FILE__, true);
 
-class getid3_write_id3v2
+class LLTools_getid3_write_id3v2
 {
 	/**
 	 * @var string
@@ -105,11 +105,11 @@ class getid3_write_id3v2
 		// File MUST be writeable - CHMOD(646) at least. It's best if the
 		// directory is also writeable, because that method is both faster and less susceptible to errors.
 
-		if (!empty($this->filename) && (getID3::is_writable($this->filename) || (!file_exists($this->filename) && getID3::is_writable(dirname($this->filename))))) {
+		if (!empty($this->filename) && (LLTools_getID3::is_writable($this->filename) || (!file_exists($this->filename) && LLTools_getID3::is_writable(dirname($this->filename))))) {
 			// Initialize getID3 engine
-			$getID3 = new getID3;
+			$getID3 = new LLTools_getID3;
 			$OldThisFileInfo = $getID3->analyze($this->filename);
-			if (!getid3_lib::intValueSupported($OldThisFileInfo['filesize'])) {
+			if (!LLTools_getid3_lib::intValueSupported($OldThisFileInfo['filesize'])) {
 				$this->errors[] = 'Unable to write ID3v2 because file is larger than '.round(PHP_INT_MAX / 1073741824).'GB';
 				return false;
 			}
@@ -123,7 +123,7 @@ class getid3_write_id3v2
 
 			if ($NewID3v2Tag = $this->GenerateID3v2Tag()) {
 
-				if (file_exists($this->filename) && getID3::is_writable($this->filename) && isset($OldThisFileInfo['id3v2']['headerlength']) && ($OldThisFileInfo['id3v2']['headerlength'] == strlen($NewID3v2Tag))) {
+				if (file_exists($this->filename) && LLTools_getID3::is_writable($this->filename) && isset($OldThisFileInfo['id3v2']['headerlength']) && ($OldThisFileInfo['id3v2']['headerlength'] == strlen($NewID3v2Tag))) {
 
 					// best and fastest method - insert-overwrite existing tag (padded to length of old tag if neccesary)
 					if (is_readable($this->filename) && is_file($this->filename) && ($fp = fopen($this->filename, 'r+b'))) {
@@ -136,9 +136,9 @@ class getid3_write_id3v2
 
 				} else {
 
-					if ($tempfilename = tempnam(GETID3_TEMP_DIR, 'getID3')) {
+					if ($tempfilename = tempnam(LLTools_GETID3_TEMP_DIR, 'LLTools_getID3')) {
 						if (is_readable($this->filename) && is_file($this->filename) && ($fp_source = fopen($this->filename, 'rb'))) {
-							if (getID3::is_writable($tempfilename) && is_file($tempfilename) && ($fp_temp = fopen($tempfilename, 'wb'))) {
+							if (LLTools_getID3::is_writable($tempfilename) && is_file($tempfilename) && ($fp_temp = fopen($tempfilename, 'wb'))) {
 
 								fwrite($fp_temp, $NewID3v2Tag, strlen($NewID3v2Tag));
 
@@ -192,16 +192,16 @@ class getid3_write_id3v2
 	public function RemoveID3v2() {
 		// File MUST be writeable - CHMOD(646) at least. It's best if the
 		// directory is also writeable, because that method is both faster and less susceptible to errors.
-		if (getID3::is_writable(dirname($this->filename))) {
+		if (LLTools_getID3::is_writable(dirname($this->filename))) {
 
 			// preferred method - only one copying operation, minimal chance of corrupting
 			// original file if script is interrupted, but required directory to be writeable
 			if (is_readable($this->filename) && is_file($this->filename) && ($fp_source = fopen($this->filename, 'rb'))) {
 
 				// Initialize getID3 engine
-				$getID3 = new getID3;
+				$getID3 = new LLTools_getID3;
 				$OldThisFileInfo = $getID3->analyze($this->filename);
-				if (!getid3_lib::intValueSupported($OldThisFileInfo['filesize'])) {
+				if (!LLTools_getid3_lib::intValueSupported($OldThisFileInfo['filesize'])) {
 					$this->errors[] = 'Unable to remove ID3v2 because file is larger than '.round(PHP_INT_MAX / 1073741824).'GB';
 					fclose($fp_source);
 					return false;
@@ -210,7 +210,7 @@ class getid3_write_id3v2
 				if ($OldThisFileInfo['avdataoffset'] !== false) {
 					fseek($fp_source, $OldThisFileInfo['avdataoffset']);
 				}
-				if (getID3::is_writable($this->filename) && ($fp_temp = fopen($this->filename.'getid3tmp', 'w+b'))) {
+				if (LLTools_getID3::is_writable($this->filename) && ($fp_temp = fopen($this->filename.'getid3tmp', 'w+b'))) {
 					while ($buffer = fread($fp_source, $this->fread_buffer_size)) {
 						fwrite($fp_temp, $buffer, strlen($buffer));
 					}
@@ -227,16 +227,16 @@ class getid3_write_id3v2
 			}
 			rename($this->filename.'getid3tmp', $this->filename);
 
-		} elseif (getID3::is_writable($this->filename)) {
+		} elseif (LLTools_getID3::is_writable($this->filename)) {
 
 			// less desirable alternate method - double-copies the file, overwrites original file
 			// and could corrupt source file if the script is interrupted or an error occurs.
 			if (is_readable($this->filename) && is_file($this->filename) && ($fp_source = fopen($this->filename, 'rb'))) {
 
 				// Initialize getID3 engine
-				$getID3 = new getID3;
+				$getID3 = new LLTools_getID3;
 				$OldThisFileInfo = $getID3->analyze($this->filename);
-				if (!getid3_lib::intValueSupported($OldThisFileInfo['filesize'])) {
+				if (!LLTools_getid3_lib::intValueSupported($OldThisFileInfo['filesize'])) {
 					$this->errors[] = 'Unable to remove ID3v2 because file is larger than '.round(PHP_INT_MAX / 1073741824).'GB';
 					fclose($fp_source);
 					return false;
@@ -378,7 +378,7 @@ class getid3_write_id3v2
 	 * @return string|false
 	 */
 	public function GenerateID3v2FrameData($frame_name, $source_data_array) {
-		if (!getid3_id3v2::IsValidID3v2FrameName($frame_name, $this->majorversion)) {
+		if (!LLTools_getid3_id3v2::IsValidID3v2FrameName($frame_name, $this->majorversion)) {
 			return false;
 		}
 		$framedata = '';
@@ -412,7 +412,7 @@ class getid3_write_id3v2
 						$this->errors[] = 'Invalid Text Encoding in '.$frame_name.' ('.$source_data_array['encodingid'].') for ID3v2.'.$this->majorversion;
 					} else {
 						$framedata .= chr($source_data_array['encodingid']);
-						$framedata .= $source_data_array['description'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['description'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
 						$framedata .= $source_data_array['data'];
 					}
 					break;
@@ -431,7 +431,7 @@ class getid3_write_id3v2
 						$this->warnings[] = 'Invalid URL in '.$frame_name.' ('.$source_data_array['data'].')';
 					} else {
 						$framedata .= chr($source_data_array['encodingid']);
-						$framedata .= $source_data_array['description'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['description'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
 						$framedata .= $source_data_array['data'];
 					}
 					break;
@@ -480,7 +480,7 @@ class getid3_write_id3v2
 									$this->errors[] = 'Out-of-order timestamp in '.$frame_name.' ('.$val['timestamp'].') for Event Type ('.$val['typeid'].')';
 								} else {
 									$framedata .= chr($val['typeid']);
-									$framedata .= getid3_lib::BigEndian2String($val['timestamp'], 4, false);
+									$framedata .= LLTools_getid3_lib::BigEndian2String($val['timestamp'], 4, false);
 									$previousETCOtimestamp = $val['timestamp'];
 								}
 							}
@@ -499,17 +499,17 @@ class getid3_write_id3v2
 					// Deviation in bytes         %xxx....
 					// Deviation in milliseconds  %xxx....
 					if (($source_data_array['framesbetweenreferences'] > 0) && ($source_data_array['framesbetweenreferences'] <= 65535)) {
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['framesbetweenreferences'], 2, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['framesbetweenreferences'], 2, false);
 					} else {
 						$this->errors[] = 'Invalid MPEG Frames Between References in '.$frame_name.' ('.$source_data_array['framesbetweenreferences'].')';
 					}
 					if (($source_data_array['bytesbetweenreferences'] > 0) && ($source_data_array['bytesbetweenreferences'] <= 16777215)) {
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['bytesbetweenreferences'], 3, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['bytesbetweenreferences'], 3, false);
 					} else {
 						$this->errors[] = 'Invalid bytes Between References in '.$frame_name.' ('.$source_data_array['bytesbetweenreferences'].')';
 					}
 					if (($source_data_array['msbetweenreferences'] > 0) && ($source_data_array['msbetweenreferences'] <= 16777215)) {
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['msbetweenreferences'], 3, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['msbetweenreferences'], 3, false);
 					} else {
 						$this->errors[] = 'Invalid Milliseconds Between References in '.$frame_name.' ('.$source_data_array['msbetweenreferences'].')';
 					}
@@ -534,8 +534,8 @@ class getid3_write_id3v2
 					$unwrittenbitstream = '';
 					foreach ($source_data_array as $key => $val) {
 						if (($key != 'framesbetweenreferences') && ($key != 'bytesbetweenreferences') && ($key != 'msbetweenreferences') && ($key != 'bitsforbytesdeviation') && ($key != 'bitsformsdeviation') && ($key != 'flags')) {
-							$unwrittenbitstream .= str_pad(getid3_lib::Dec2Bin($val['bytedeviation']), $source_data_array['bitsforbytesdeviation'], '0', STR_PAD_LEFT);
-							$unwrittenbitstream .= str_pad(getid3_lib::Dec2Bin($val['msdeviation']),   $source_data_array['bitsformsdeviation'],    '0', STR_PAD_LEFT);
+							$unwrittenbitstream .= str_pad(LLTools_getid3_lib::Dec2Bin($val['bytedeviation']), $source_data_array['bitsforbytesdeviation'], '0', STR_PAD_LEFT);
+							$unwrittenbitstream .= str_pad(LLTools_getid3_lib::Dec2Bin($val['msdeviation']),   $source_data_array['bitsformsdeviation'],    '0', STR_PAD_LEFT);
 						}
 					}
 					for ($i = 0; $i < strlen($unwrittenbitstream); $i += 8) {
@@ -568,7 +568,7 @@ class getid3_write_id3v2
 										$val['tempo'] -= 255;
 									}
 									$framedata .= chr($val['tempo']);
-									$framedata .= getid3_lib::BigEndian2String($val['timestamp'], 4, false);
+									$framedata .= LLTools_getid3_lib::BigEndian2String($val['timestamp'], 4, false);
 								}
 							}
 						}
@@ -584,12 +584,12 @@ class getid3_write_id3v2
 					$source_data_array['encodingid'] = (isset($source_data_array['encodingid']) ? $source_data_array['encodingid'] : $this->id3v2_default_encodingid);
 					if (!$this->ID3v2IsValidTextEncoding($source_data_array['encodingid'])) {
 						$this->errors[] = 'Invalid Text Encoding in '.$frame_name.' ('.$source_data_array['encodingid'].') for ID3v2.'.$this->majorversion;
-					} elseif (getid3_id3v2::LanguageLookup($source_data_array['language'], true) == '') {
+					} elseif (LLTools_getid3_id3v2::LanguageLookup($source_data_array['language'], true) == '') {
 						$this->errors[] = 'Invalid Language in '.$frame_name.' ('.$source_data_array['language'].')';
 					} else {
 						$framedata .= chr($source_data_array['encodingid']);
 						$framedata .= strtolower($source_data_array['language']);
-						$framedata .= $source_data_array['description'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['description'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
 						$framedata .= $source_data_array['data'];
 					}
 					break;
@@ -609,7 +609,7 @@ class getid3_write_id3v2
 					$source_data_array['encodingid'] = (isset($source_data_array['encodingid']) ? $source_data_array['encodingid'] : $this->id3v2_default_encodingid);
 					if (!$this->ID3v2IsValidTextEncoding($source_data_array['encodingid'])) {
 						$this->errors[] = 'Invalid Text Encoding in '.$frame_name.' ('.$source_data_array['encodingid'].') for ID3v2.'.$this->majorversion;
-					} elseif (getid3_id3v2::LanguageLookup($source_data_array['language'], true) == '') {
+					} elseif (LLTools_getid3_id3v2::LanguageLookup($source_data_array['language'], true) == '') {
 						$this->errors[] = 'Invalid Language in '.$frame_name.' ('.$source_data_array['language'].')';
 					} elseif (($source_data_array['timestampformat'] > 2) || ($source_data_array['timestampformat'] < 1)) {
 						$this->errors[] = 'Invalid Time Stamp Format byte in '.$frame_name.' ('.$source_data_array['timestampformat'].')';
@@ -622,11 +622,11 @@ class getid3_write_id3v2
 						$framedata .= strtolower($source_data_array['language']);
 						$framedata .= chr($source_data_array['timestampformat']);
 						$framedata .= chr($source_data_array['contenttypeid']);
-						$framedata .= $source_data_array['description'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['description'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
 						ksort($source_data_array['data']);
 						foreach ($source_data_array['data'] as $key => $val) {
-							$framedata .= $val['data'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
-							$framedata .= getid3_lib::BigEndian2String($val['timestamp'], 4, false);
+							$framedata .= $val['data'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+							$framedata .= LLTools_getid3_lib::BigEndian2String($val['timestamp'], 4, false);
 						}
 					}
 					break;
@@ -640,12 +640,12 @@ class getid3_write_id3v2
 					$source_data_array['encodingid'] = (isset($source_data_array['encodingid']) ? $source_data_array['encodingid'] : $this->id3v2_default_encodingid);
 					if (!$this->ID3v2IsValidTextEncoding($source_data_array['encodingid'])) {
 						$this->errors[] = 'Invalid Text Encoding in '.$frame_name.' ('.$source_data_array['encodingid'].') for ID3v2.'.$this->majorversion;
-					} elseif (getid3_id3v2::LanguageLookup($source_data_array['language'], true) == '') {
+					} elseif (LLTools_getid3_id3v2::LanguageLookup($source_data_array['language'], true) == '') {
 						$this->errors[] = 'Invalid Language in '.$frame_name.' ('.$source_data_array['language'].')';
 					} else {
 						$framedata .= chr($source_data_array['encodingid']);
 						$framedata .= strtolower($source_data_array['language']);
-						$framedata .= $source_data_array['description'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['description'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
 						$framedata .= $source_data_array['data'];
 					}
 					break;
@@ -664,11 +664,11 @@ class getid3_write_id3v2
 					foreach ($source_data_array as $key => $val) {
 						if ($key != 'description') {
 							$framedata .= chr($val['channeltypeid']);
-							$framedata .= getid3_lib::BigEndian2String($val['volumeadjust'], 2, false, true); // signed 16-bit
+							$framedata .= LLTools_getid3_lib::BigEndian2String($val['volumeadjust'], 2, false, true); // signed 16-bit
 							if (!$this->IsWithinBitRange($source_data_array['bitspeakvolume'], 8, false)) {
 								$framedata .= chr($val['bitspeakvolume']);
 								if ($val['bitspeakvolume'] > 0) {
-									$framedata .= getid3_lib::BigEndian2String($val['peakvolume'], ceil($val['bitspeakvolume'] / 8), false, false);
+									$framedata .= LLTools_getid3_lib::BigEndian2String($val['peakvolume'], ceil($val['bitspeakvolume'] / 8), false, false);
 								}
 							} else {
 								$this->errors[] = 'Invalid Bits Representing Peak Volume in '.$frame_name.' ('.$val['bitspeakvolume'].') (range = 0 to 255)';
@@ -705,27 +705,27 @@ class getid3_write_id3v2
 						$incdecflag .= $source_data_array['incdec']['bass']      ? '1' : '0';      // f - Relative volume change, bass
 						$framedata .= chr(bindec($incdecflag));
 						$framedata .= chr($source_data_array['bitsvolume']);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['volumechange']['right'], ceil($source_data_array['bitsvolume'] / 8), false);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['volumechange']['left'],  ceil($source_data_array['bitsvolume'] / 8), false);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['peakvolume']['right'], ceil($source_data_array['bitsvolume'] / 8), false);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['peakvolume']['left'],  ceil($source_data_array['bitsvolume'] / 8), false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['volumechange']['right'], ceil($source_data_array['bitsvolume'] / 8), false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['volumechange']['left'],  ceil($source_data_array['bitsvolume'] / 8), false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['peakvolume']['right'], ceil($source_data_array['bitsvolume'] / 8), false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['peakvolume']['left'],  ceil($source_data_array['bitsvolume'] / 8), false);
 						if ($source_data_array['volumechange']['rightrear'] || $source_data_array['volumechange']['leftrear'] ||
 							$source_data_array['peakvolume']['rightrear'] || $source_data_array['peakvolume']['leftrear'] ||
 							$source_data_array['volumechange']['center'] || $source_data_array['peakvolume']['center'] ||
 							$source_data_array['volumechange']['bass'] || $source_data_array['peakvolume']['bass']) {
-								$framedata .= getid3_lib::BigEndian2String($source_data_array['volumechange']['rightrear'], ceil($source_data_array['bitsvolume']/8), false);
-								$framedata .= getid3_lib::BigEndian2String($source_data_array['volumechange']['leftrear'],  ceil($source_data_array['bitsvolume']/8), false);
-								$framedata .= getid3_lib::BigEndian2String($source_data_array['peakvolume']['rightrear'], ceil($source_data_array['bitsvolume']/8), false);
-								$framedata .= getid3_lib::BigEndian2String($source_data_array['peakvolume']['leftrear'],  ceil($source_data_array['bitsvolume']/8), false);
+								$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['volumechange']['rightrear'], ceil($source_data_array['bitsvolume']/8), false);
+								$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['volumechange']['leftrear'],  ceil($source_data_array['bitsvolume']/8), false);
+								$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['peakvolume']['rightrear'], ceil($source_data_array['bitsvolume']/8), false);
+								$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['peakvolume']['leftrear'],  ceil($source_data_array['bitsvolume']/8), false);
 						}
 						if ($source_data_array['volumechange']['center'] || $source_data_array['peakvolume']['center'] ||
 							$source_data_array['volumechange']['bass'] || $source_data_array['peakvolume']['bass']) {
-								$framedata .= getid3_lib::BigEndian2String($source_data_array['volumechange']['center'], ceil($source_data_array['bitsvolume']/8), false);
-								$framedata .= getid3_lib::BigEndian2String($source_data_array['peakvolume']['center'], ceil($source_data_array['bitsvolume']/8), false);
+								$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['volumechange']['center'], ceil($source_data_array['bitsvolume']/8), false);
+								$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['peakvolume']['center'], ceil($source_data_array['bitsvolume']/8), false);
 						}
 						if ($source_data_array['volumechange']['bass'] || $source_data_array['peakvolume']['bass']) {
-								$framedata .= getid3_lib::BigEndian2String($source_data_array['volumechange']['bass'], ceil($source_data_array['bitsvolume']/8), false);
-								$framedata .= getid3_lib::BigEndian2String($source_data_array['peakvolume']['bass'], ceil($source_data_array['bitsvolume']/8), false);
+								$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['volumechange']['bass'], ceil($source_data_array['bitsvolume']/8), false);
+								$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['peakvolume']['bass'], ceil($source_data_array['bitsvolume']/8), false);
 						}
 					}
 					break;
@@ -745,8 +745,8 @@ class getid3_write_id3v2
 						$framedata .= chr($source_data_array['interpolationmethod']);
 						$framedata .= str_replace("\x00", '', $source_data_array['description'])."\x00";
 						foreach ($source_data_array['data'] as $key => $val) {
-							$framedata .= getid3_lib::BigEndian2String(intval(round($key * 2)), 2, false);
-							$framedata .= getid3_lib::BigEndian2String($val, 2, false, true); // signed 16-bit
+							$framedata .= LLTools_getid3_lib::BigEndian2String(intval(round($key * 2)), 2, false);
+							$framedata .= LLTools_getid3_lib::BigEndian2String($val, 2, false, true); // signed 16-bit
 						}
 					}
 					break;
@@ -773,8 +773,8 @@ class getid3_write_id3v2
 										// put MSB of frequency to 1 if increment, 0 if decrement
 										$key |= 0x8000;
 									}
-									$framedata .= getid3_lib::BigEndian2String($key, 2, false);
-									$framedata .= getid3_lib::BigEndian2String($val, ceil($source_data_array['adjustmentbits'] / 8), false);
+									$framedata .= LLTools_getid3_lib::BigEndian2String($key, 2, false);
+									$framedata .= LLTools_getid3_lib::BigEndian2String($val, ceil($source_data_array['adjustmentbits'] / 8), false);
 								}
 							}
 						}
@@ -814,8 +814,8 @@ class getid3_write_id3v2
 					} elseif (!$this->IsWithinBitRange($source_data_array['premixRL'], 8, false)) {
 						$this->errors[] = 'Invalid Premix, Right-To-Left in '.$frame_name.' ('.$source_data_array['premixRL'].') (range = 0 to 255)';
 					} else {
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['left'], 2, false);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['right'], 2, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['left'], 2, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['right'], 2, false);
 						$framedata .= chr($source_data_array['bouncesL']);
 						$framedata .= chr($source_data_array['bouncesR']);
 						$framedata .= chr($source_data_array['feedbackLL']);
@@ -849,7 +849,7 @@ class getid3_write_id3v2
 						$framedata .= chr($source_data_array['encodingid']);
 						$framedata .= str_replace("\x00", '', $source_data_array['mime'])."\x00";
 						$framedata .= chr($source_data_array['picturetypeid']);
-						$framedata .= (!empty($source_data_array['description']) ? $source_data_array['description'] : '').getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= (!empty($source_data_array['description']) ? $source_data_array['description'] : '').LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
 						$framedata .= $source_data_array['data'];
 					}
 					break;
@@ -871,8 +871,8 @@ class getid3_write_id3v2
 					} else {
 						$framedata .= chr($source_data_array['encodingid']);
 						$framedata .= str_replace("\x00", '', $source_data_array['mime'])."\x00";
-						$framedata .= $source_data_array['filename'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
-						$framedata .= $source_data_array['description'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['filename'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['description'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
 						$framedata .= $source_data_array['data'];
 					}
 					break;
@@ -882,7 +882,7 @@ class getid3_write_id3v2
 					//   When the counter reaches all one's, one byte is inserted in
 					//   front of the counter thus making the counter eight bits bigger
 					// Counter        $xx xx xx xx (xx ...)
-					$framedata .= getid3_lib::BigEndian2String($source_data_array['data'], 4, false);
+					$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['data'], 4, false);
 					break;
 
 				case 'POPM':
@@ -903,7 +903,7 @@ class getid3_write_id3v2
 					} else {
 						$framedata .= str_replace("\x00", '', $source_data_array['email'])."\x00";
 						$framedata .= chr($source_data_array['rating']);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['data'], 4, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['data'], 4, false);
 					}
 					break;
 
@@ -917,11 +917,11 @@ class getid3_write_id3v2
 					} elseif (!$this->IsWithinBitRange($source_data_array['nexttagoffset'], 32, false)) {
 						$this->errors[] = 'Invalid Offset To Next Tag in '.$frame_name;
 					} else {
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['buffersize'], 3, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['buffersize'], 3, false);
 						$flag  = '0000000';
 						$flag .= $source_data_array['flags']['embededinfo'] ? '1' : '0';
 						$framedata .= chr(bindec($flag));
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['nexttagoffset'], 4, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['nexttagoffset'], 4, false);
 					}
 					break;
 
@@ -937,8 +937,8 @@ class getid3_write_id3v2
 						$this->errors[] = 'Invalid Preview Length in '.$frame_name.' ('.$source_data_array['previewlength'].')';
 					} else {
 						$framedata .= str_replace("\x00", '', $source_data_array['ownerid'])."\x00";
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['previewstart'], 2, false);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['previewlength'], 2, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['previewstart'], 2, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['previewlength'], 2, false);
 						$framedata .= $source_data_array['encryptioninfo'];
 					}
 					break;
@@ -948,7 +948,7 @@ class getid3_write_id3v2
 					// Frame identifier               $xx xx xx xx
 					// URL                            <text string> $00
 					// ID and additional data         <text string(s)>
-					if (!getid3_id3v2::IsValidID3v2FrameName($source_data_array['frameid'], $this->majorversion)) {
+					if (!LLTools_getid3_id3v2::IsValidID3v2FrameName($source_data_array['frameid'], $this->majorversion)) {
 						$this->errors[] = 'Invalid Frame Identifier in '.$frame_name.' ('.$source_data_array['frameid'].')';
 					} elseif (!$this->IsValidURL($source_data_array['data'], true)) {
 						//$this->errors[] = 'Invalid URL in '.$frame_name.' ('.$source_data_array['data'].')';
@@ -956,11 +956,11 @@ class getid3_write_id3v2
 						$this->warnings[] = 'Invalid URL in '.$frame_name.' ('.$source_data_array['data'].')';
 					} elseif ((($source_data_array['frameid'] == 'AENC') || ($source_data_array['frameid'] == 'APIC') || ($source_data_array['frameid'] == 'GEOB') || ($source_data_array['frameid'] == 'TXXX')) && ($source_data_array['additionaldata'] == '')) {
 						$this->errors[] = 'Content Descriptor must be specified as additional data for Frame Identifier of '.$source_data_array['frameid'].' in '.$frame_name;
-					} elseif (($source_data_array['frameid'] == 'USER') && (getid3_id3v2::LanguageLookup($source_data_array['additionaldata'], true) == '')) {
+					} elseif (($source_data_array['frameid'] == 'USER') && (LLTools_getid3_id3v2::LanguageLookup($source_data_array['additionaldata'], true) == '')) {
 						$this->errors[] = 'Language must be specified as additional data for Frame Identifier of '.$source_data_array['frameid'].' in '.$frame_name;
 					} elseif (($source_data_array['frameid'] == 'PRIV') && ($source_data_array['additionaldata'] == '')) {
 						$this->errors[] = 'Owner Identifier must be specified as additional data for Frame Identifier of '.$source_data_array['frameid'].' in '.$frame_name;
-					} elseif ((($source_data_array['frameid'] == 'COMM') || ($source_data_array['frameid'] == 'SYLT') || ($source_data_array['frameid'] == 'USLT')) && ((getid3_id3v2::LanguageLookup(substr($source_data_array['additionaldata'], 0, 3), true) == '') || (substr($source_data_array['additionaldata'], 3) == ''))) {
+					} elseif ((($source_data_array['frameid'] == 'COMM') || ($source_data_array['frameid'] == 'SYLT') || ($source_data_array['frameid'] == 'USLT')) && ((LLTools_getid3_id3v2::LanguageLookup(substr($source_data_array['additionaldata'], 0, 3), true) == '') || (substr($source_data_array['additionaldata'], 3) == ''))) {
 						$this->errors[] = 'Language followed by Content Descriptor must be specified as additional data for Frame Identifier of '.$source_data_array['frameid'].' in '.$frame_name;
 					} else {
 						$framedata .= $source_data_array['frameid'];
@@ -1020,7 +1020,7 @@ class getid3_write_id3v2
 						$this->errors[] = 'Invalid Position in '.$frame_name.' ('.$source_data_array['position'].') (range = 0 to 4294967295)';
 					} else {
 						$framedata .= chr($source_data_array['timestampformat']);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['position'], 4, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['position'], 4, false);
 					}
 					break;
 
@@ -1032,7 +1032,7 @@ class getid3_write_id3v2
 					$source_data_array['encodingid'] = (isset($source_data_array['encodingid']) ? $source_data_array['encodingid'] : $this->id3v2_default_encodingid);
 					if (!$this->ID3v2IsValidTextEncoding($source_data_array['encodingid'])) {
 						$this->errors[] = 'Invalid Text Encoding in '.$frame_name.' ('.$source_data_array['encodingid'].')';
-					} elseif (getid3_id3v2::LanguageLookup($source_data_array['language'], true) == '') {
+					} elseif (LLTools_getid3_id3v2::LanguageLookup($source_data_array['language'], true) == '') {
 						$this->errors[] = 'Invalid Language in '.$frame_name.' ('.$source_data_array['language'].')';
 					} else {
 						$framedata .= chr($source_data_array['encodingid']);
@@ -1050,9 +1050,9 @@ class getid3_write_id3v2
 					$source_data_array['encodingid'] = (isset($source_data_array['encodingid']) ? $source_data_array['encodingid'] : $this->id3v2_default_encodingid);
 					if (!$this->ID3v2IsValidTextEncoding($source_data_array['encodingid'])) {
 						$this->errors[] = 'Invalid Text Encoding in '.$frame_name.' ('.$source_data_array['encodingid'].')';
-					} elseif (!getid3_id3v2::IsANumber($source_data_array['pricepaid']['value'], false)) {
+					} elseif (!LLTools_getid3_id3v2::IsANumber($source_data_array['pricepaid']['value'], false)) {
 						$this->errors[] = 'Invalid Price Paid in '.$frame_name.' ('.$source_data_array['pricepaid']['value'].')';
-					} elseif (!getid3_id3v2::IsValidDateStampString($source_data_array['purchasedate'])) {
+					} elseif (!LLTools_getid3_id3v2::IsValidDateStampString($source_data_array['purchasedate'])) {
 						$this->errors[] = 'Invalid Date Of Purchase in '.$frame_name.' ('.$source_data_array['purchasedate'].') (format = YYYYMMDD)';
 					} else {
 						$framedata .= chr($source_data_array['encodingid']);
@@ -1076,7 +1076,7 @@ class getid3_write_id3v2
 					$source_data_array['encodingid'] = (isset($source_data_array['encodingid']) ? $source_data_array['encodingid'] : $this->id3v2_default_encodingid);
 					if (!$this->ID3v2IsValidTextEncoding($source_data_array['encodingid'])) {
 						$this->errors[] = 'Invalid Text Encoding in '.$frame_name.' ('.$source_data_array['encodingid'].')';
-					} elseif (!getid3_id3v2::IsValidDateStampString($source_data_array['pricevaliduntil'])) {
+					} elseif (!LLTools_getid3_id3v2::IsValidDateStampString($source_data_array['pricevaliduntil'])) {
 						$this->errors[] = 'Invalid Valid Until date in '.$frame_name.' ('.$source_data_array['pricevaliduntil'].') (format = YYYYMMDD)';
 					} elseif (!$this->IsValidURL($source_data_array['contacturl'], false)) {
 						$this->errors[] = 'Invalid Contact URL in '.$frame_name.' ('.$source_data_array['contacturl'].') (allowed schemes: http, https, ftp, mailto)';
@@ -1098,8 +1098,8 @@ class getid3_write_id3v2
 						$framedata .= $source_data_array['pricevaliduntil'];
 						$framedata .= str_replace("\x00", '', $source_data_array['contacturl'])."\x00";
 						$framedata .= chr($source_data_array['receivedasid']);
-						$framedata .= $source_data_array['sellername'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
-						$framedata .= $source_data_array['description'].getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['sellername'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
+						$framedata .= $source_data_array['description'].LLTools_getid3_id3v2::TextEncodingTerminatorLookup($source_data_array['encodingid']);
 						$framedata .= $source_data_array['mime']."\x00";
 						$framedata .= $source_data_array['logo'];
 					}
@@ -1159,7 +1159,7 @@ class getid3_write_id3v2
 					if (!$this->IsWithinBitRange($source_data_array['data'], 32, false)) {
 						$this->errors[] = 'Invalid Minimum Offset in '.$frame_name.' ('.$source_data_array['data'].') (range = 0 to 4294967295)';
 					} else {
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['data'], 4, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['data'], 4, false);
 					}
 					break;
 
@@ -1182,12 +1182,12 @@ class getid3_write_id3v2
 					} elseif ($source_data_array['indexpoints'] != count($source_data_array['indexes'])) {
 						$this->errors[] = 'Number Of Index Points does not match actual supplied data in '.$frame_name;
 					} else {
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['datastart'], 4, false);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['datalength'], 4, false);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['indexpoints'], 2, false);
-						$framedata .= getid3_lib::BigEndian2String($source_data_array['bitsperpoint'], 1, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['datastart'], 4, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['datalength'], 4, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['indexpoints'], 2, false);
+						$framedata .= LLTools_getid3_lib::BigEndian2String($source_data_array['bitsperpoint'], 1, false);
 						foreach ($source_data_array['indexes'] as $key => $val) {
-							$framedata .= getid3_lib::BigEndian2String($val, ceil($source_data_array['bitsperpoint'] / 8), false);
+							$framedata .= LLTools_getid3_lib::BigEndian2String($val, ceil($source_data_array['bitsperpoint'] / 8), false);
 						}
 					}
 					break;
@@ -1216,9 +1216,9 @@ class getid3_write_id3v2
 					} elseif (!$this->ID3v2IsValidRGADoriginator($source_data_array['raw']['album_originator'])) {
 						$this->errors[] = 'Invalid Album Originator Code in '.$frame_name.' ('.$source_data_array['raw']['album_originator'].') (range = 0 to 3)';
 					} else {
-						$framedata .= getid3_lib::Float2String($source_data_array['peakamplitude'], 32);
-						$framedata .= getid3_lib::RGADgainString($source_data_array['raw']['track_name'], $source_data_array['raw']['track_originator'], $source_data_array['track_adjustment']);
-						$framedata .= getid3_lib::RGADgainString($source_data_array['raw']['album_name'], $source_data_array['raw']['album_originator'], $source_data_array['album_adjustment']);
+						$framedata .= LLTools_getid3_lib::Float2String($source_data_array['peakamplitude'], 32);
+						$framedata .= LLTools_getid3_lib::RGADgainString($source_data_array['raw']['track_name'], $source_data_array['raw']['track_originator'], $source_data_array['track_adjustment']);
+						$framedata .= LLTools_getid3_lib::RGADgainString($source_data_array['raw']['album_name'], $source_data_array['raw']['album_originator'], $source_data_array['album_adjustment']);
 					}
 					break;
 
@@ -1632,13 +1632,13 @@ class getid3_write_id3v2
 		if (is_array($this->tag_data)) {
 			foreach ($this->tag_data as $frame_name => $frame_rawinputdata) {
 				foreach ($frame_rawinputdata as $irrelevantindex => $source_data_array) {
-					if (getid3_id3v2::IsValidID3v2FrameName($frame_name, $this->majorversion)) {
+					if (LLTools_getid3_id3v2::IsValidID3v2FrameName($frame_name, $this->majorversion)) {
 						unset($frame_length);
 						unset($frame_flags);
 						$frame_data = false;
 						if ($this->ID3v2FrameIsAllowed($frame_name, $source_data_array)) {
 							if(array_key_exists('description', $source_data_array) && array_key_exists('encodingid', $source_data_array) && array_key_exists('encoding', $this->tag_data)) {
-								$source_data_array['description'] = getid3_lib::iconv_fallback($this->tag_data['encoding'], $source_data_array['encoding'], $source_data_array['description']);
+								$source_data_array['description'] = LLTools_getid3_lib::iconv_fallback($this->tag_data['encoding'], $source_data_array['encoding'], $source_data_array['description']);
 							}
 							if ($frame_data = $this->GenerateID3v2FrameData($frame_name, $source_data_array)) {
 								$FrameUnsynchronisation = false;
@@ -1664,9 +1664,9 @@ class getid3_write_id3v2
 									}
 									unset($unsynchdata);
 
-									$frame_length = getid3_lib::BigEndian2String(strlen($frame_data), 4, true);
+									$frame_length = LLTools_getid3_lib::BigEndian2String(strlen($frame_data), 4, true);
 								} else {
-									$frame_length = getid3_lib::BigEndian2String(strlen($frame_data), 4, false);
+									$frame_length = LLTools_getid3_lib::BigEndian2String(strlen($frame_data), 4, false);
 								}
 								$frame_flags  = $this->GenerateID3v2FrameFlags($this->ID3v2FrameFlagsLookupTagAlter($frame_name), $this->ID3v2FrameFlagsLookupFileAlter($frame_name), false, false, false, false, $FrameUnsynchronisation, false);
 							}
@@ -1708,16 +1708,16 @@ class getid3_write_id3v2
 				}
 			}
 
-			while ($this->paddedlength < (strlen($tagstring) + getid3_id3v2::ID3v2HeaderLength($this->majorversion))) {
+			while ($this->paddedlength < (strlen($tagstring) + LLTools_getid3_id3v2::ID3v2HeaderLength($this->majorversion))) {
 				$this->paddedlength += 1024;
 			}
 
 			$footer = false; // ID3v2 footers not yet supported in getID3()
-			if (/*!$footer && */($this->paddedlength > (strlen($tagstring) + getid3_id3v2::ID3v2HeaderLength($this->majorversion)))) {
+			if (/*!$footer && */($this->paddedlength > (strlen($tagstring) + LLTools_getid3_id3v2::ID3v2HeaderLength($this->majorversion)))) {
 				// pad up to $paddedlength bytes if unpadded tag is shorter than $paddedlength
 				// "Furthermore it MUST NOT have any padding when a tag footer is added to the tag."
-				if (($this->paddedlength - strlen($tagstring) - getid3_id3v2::ID3v2HeaderLength($this->majorversion)) > 0) {
-					$tagstring .= str_repeat("\x00", $this->paddedlength - strlen($tagstring) - getid3_id3v2::ID3v2HeaderLength($this->majorversion));
+				if (($this->paddedlength - strlen($tagstring) - LLTools_getid3_id3v2::ID3v2HeaderLength($this->majorversion)) > 0) {
+					$tagstring .= str_repeat("\x00", $this->paddedlength - strlen($tagstring) - LLTools_getid3_id3v2::ID3v2HeaderLength($this->majorversion));
 				}
 			}
 			if ($this->id3v2_use_unsynchronisation && (substr($tagstring, strlen($tagstring) - 1, 1) == "\xFF")) {
@@ -1731,7 +1731,7 @@ class getid3_write_id3v2
 			$tagheader .= chr($this->majorversion);
 			$tagheader .= chr($this->minorversion);
 			$tagheader .= $this->GenerateID3v2TagFlags(array('unsynchronisation'=>$TagUnsynchronisation));
-			$tagheader .= getid3_lib::BigEndian2String(strlen($tagstring), 4, true);
+			$tagheader .= LLTools_getid3_lib::BigEndian2String(strlen($tagstring), 4, true);
 
 			return $tagheader.$tagstring;
 		}
@@ -1745,9 +1745,9 @@ class getid3_write_id3v2
 	 * @return bool
 	 */
 	public function ID3v2IsValidPriceString($pricestring) {
-		if (getid3_id3v2::LanguageLookup(substr($pricestring, 0, 3), true) == '') {
+		if (LLTools_getid3_id3v2::LanguageLookup(substr($pricestring, 0, 3), true) == '') {
 			return false;
-		} elseif (!getid3_id3v2::IsANumber(substr($pricestring, 3), true)) {
+		} elseif (!LLTools_getid3_id3v2::IsANumber(substr($pricestring, 3), true)) {
 			return false;
 		}
 		return true;

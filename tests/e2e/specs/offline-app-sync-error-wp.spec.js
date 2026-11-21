@@ -149,7 +149,7 @@ test('offline app keeps local progress and exposes retry after a WordPress sync 
     await expect(page.locator('#ll-offline-sync-sheet')).toBeHidden({ timeout: 60000 });
     await expect(page.locator('#ll-offline-sync-status')).toHaveText(`Connected as ${fixture.learner.displayName}`);
     await expect(page.locator('#ll-offline-sync-meta')).toHaveText('1 pending');
-    await expect(page.locator('#ll-offline-sync-feedback')).toContainText(/Conflict|request_failed/);
+    await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Sync failed. Your local progress is still saved.');
     await expect(page.locator('#ll-offline-sync-now')).toBeVisible();
     await expect(page.locator('#ll-offline-sync-now')).toBeEnabled();
 

@@ -718,6 +718,9 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         $this->assertContains('Search dictionary', $msgids);
         $this->assertContains('Star word', $msgids);
         $this->assertContains('Loading next recommendation...', $msgids);
+        $this->assertContains('Connect account', $msgids);
+        $this->assertContains('Sync failed. Your local progress is still saved.', $msgids);
+        $this->assertContains('Some earlier activity could not be kept for sync.', $msgids);
 
         $this->assertNotContains('Create manager account', $msgids);
         $this->assertNotContains('Loading queue categories...', $msgids);

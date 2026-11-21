@@ -871,10 +871,7 @@ function ll_validate_uploaded_file($tmp_name, $original_name, $file_size, $allow
         );
     }
 
-    // Perform additional audio file validation using getID3 library
-    require_once LL_TOOLS_BASE_PATH . 'vendor/getid3/getid3.php';
-    $getID3 = new getID3();
-    $file_info = $getID3->analyze($tmp_name);
+    $file_info = ll_tools_analyze_audio_file($tmp_name);
     if (!isset($file_info['audio'])) {
         return sprintf(
             /* translators: %s: Uploaded file name. */

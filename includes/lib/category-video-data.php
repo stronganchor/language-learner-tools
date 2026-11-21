@@ -103,6 +103,10 @@ function ll_tools_category_video_read_sources(int $wordset_id, int $category_id,
     if ($wpdb->last_error !== '' || !is_array($rows)) { return ll_tools_category_video_error(); }
     $has_more = count($rows) > $limit;
     $rows = array_slice($rows, 0, $limit);
+    if ($key !== 'speakers' && $rows !== []) {
+        _prime_term_caches(array_map('intval', array_column($rows, 'id')), true);
+        if ($wpdb->last_error !== '') { return ll_tools_category_video_error(); }
+    }
     $output = [];
     foreach ($rows as $row) {
         $cursor = (int) $row['id'];

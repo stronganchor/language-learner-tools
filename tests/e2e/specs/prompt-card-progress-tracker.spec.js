@@ -1558,6 +1558,97 @@ test('progress storage failures degrade safely and missing sync credentials reta
   expect(result.posts).toBe(1);
 });
 
+test('offline queue reports its bound, retained truncation, and storage write recovery', async ({ page }) => {
+  const key = 'lltools_offline_progress_v2::wordset:89';
+  const setup = async () => {
+    await page.evaluate(() => {
+      window.LLFlashcards = {};
+      window.llToolsFlashcardsData = {
+        runtimeMode: 'offline',
+        wordsetIds: [89],
+        offlineSync: { enabled: true, ajaxUrl: '/offline-sync', syncAction: 'll_offline_progress_sync' }
+      };
+      window.__offlineRequests = [];
+      window.jQuery = {
+        post(_url, payload) {
+          return {
+            done(callback) {
+              window.__offlineRequests.push({ events: JSON.parse(payload.events), callback });
+              return this;
+            },
+            fail() { return this; },
+            abort() {}
+          };
+        }
+      };
+    });
+    await page.addScriptTag({ content: progressTrackerSource });
+  };
+
+  await openStorageBackedPage(page);
+  await page.evaluate((storageKey) => {
+    const queue = Array.from({ length: 2499 }, (_, index) => ({
+      event_uuid: 'pending-fixture-' + index,
+      event_type: 'category_study',
+      category_id: 8,
+      wordset_id: 89
+    }));
+    window.localStorage.setItem(storageKey, JSON.stringify({ queue }));
+  }, key);
+  await setup();
+
+  const cap = await page.evaluate((storageKey) => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.trackCategoryStudy({ categoryId: 8 });
+    const full = tracker.getSyncState();
+    const latestId = tracker.trackCategoryStudy({ categoryId: 8 });
+    const stored = JSON.parse(window.localStorage.getItem(storageKey));
+    return {
+      full,
+      truncated: tracker.getSyncState(),
+      oldestStored: stored.queue[0].event_uuid,
+      newestStored: stored.queue.at(-1).event_uuid,
+      latestId
+    };
+  }, key);
+  expect(cap.full).toMatchObject({ pending: 2500, queue_at_capacity: true, queue_was_truncated: false });
+  expect(cap.truncated).toMatchObject({ pending: 2500, queue_at_capacity: true, queue_was_truncated: true });
+  expect(cap.oldestStored).toBe('pending-fixture-1');
+  expect(cap.newestStored).toBe(cap.latestId);
+
+  await page.reload();
+  await setup();
+  const recovered = await page.evaluate(async (storageKey) => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    const restored = tracker.getSyncState();
+    tracker.setOfflineSyncSession({ auth_token: 'fixture-token' });
+    const pendingSync = tracker.syncFromServer();
+    const whileSyncing = tracker.getSyncState();
+    const request = window.__offlineRequests[0];
+    request.callback({ success: true, data: {} });
+    await pendingSync;
+    tracker.clearOfflineSyncSession();
+    const belowLimit = tracker.getSyncState();
+
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (itemKey, value) {
+      if (itemKey === storageKey) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      return originalSetItem.call(this, itemKey, value);
+    };
+    tracker.trackCategoryStudy({ categoryId: 8 });
+    const writeFailed = tracker.getSyncState();
+    Storage.prototype.setItem = originalSetItem;
+    tracker.trackCategoryStudy({ categoryId: 8 });
+
+    return { restored, whileSyncing, belowLimit, writeFailed, writeRecovered: tracker.getSyncState() };
+  }, key);
+  expect(recovered.restored).toMatchObject({ queue_at_capacity: true, queue_was_truncated: true });
+  expect(recovered.whileSyncing.queue_at_capacity).toBe(true);
+  expect(recovered.belowLimit).toMatchObject({ queue_at_capacity: false, queue_was_truncated: true });
+  expect(recovered.writeFailed.local_storage_failed).toBe(true);
+  expect(recovered.writeRecovered).toMatchObject({ local_storage_failed: false, queue_was_truncated: true });
+});
+
 test('offline local progress storage includes the active batch and newer queue for reload recovery', async ({ page }) => {
   const offlineProgressKey = 'lltools_offline_progress_v2::wordset:88';
   const offlineToken = 'offline-auth-secret';

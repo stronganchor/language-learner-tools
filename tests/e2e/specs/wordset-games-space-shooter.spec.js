@@ -2525,7 +2525,7 @@ test('speaking practice handles hosted transcribe failure without leaking provid
   await closeRunPopup(page);
 });
 
-async function mountSpeakingTransportFixture(page, timeoutMs = 250) {
+async function mountSpeakingTransportFixture(page, timeoutMs = 250, provider = 'hosted_api') {
   await mountGamesPage(page, {
     isLoggedIn: true,
     words: buildSpeakingStackWords(5),
@@ -2533,7 +2533,7 @@ async function mountSpeakingTransportFixture(page, timeoutMs = 250) {
       speakingRequestTimeoutMs: timeoutMs,
       catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
       speakingPractice: {
-        slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title',
+        slug: 'speaking-practice', provider, targetField: 'title',
         maxLoadedWords: 5, autoStartDelayMs: 60000, maxRecordingMs: 1500,
         silenceWindowMs: 420, minSpeechMs: 120
       }
@@ -2566,6 +2566,93 @@ async function stallSpeakingAction(page, action, phase) {
     };
   }, { action, phase });
 }
+
+async function stallSpeakingReferenceBody(page, targetUrl = '') {
+  await page.evaluate((target) => {
+    const originalFetch = window.fetch;
+    const samples = Float32Array.from({ length: 8000 }, (_, index) => (
+      Math.sin(index * 2 * Math.PI * 255 / 16000) * 0.4
+    ));
+    window.AudioContext.prototype.decodeAudioData = () => Promise.resolve({
+      sampleRate: 16000, numberOfChannels: 1, length: samples.length,
+      getChannelData: () => samples
+    });
+    const state = window.__speakingReferenceStall = { requested: [], aborted: false, release: null };
+    window.fetch = (url, options = {}) => {
+      if (!/\/audio\/speaking-\d+\.mp3$/.test(String(url))) return originalFetch(url, options);
+      state.requested.push(String(url));
+      const bytes = new ArrayBuffer(8);
+      if (state.release || (target && url !== target)) {
+        return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(bytes) });
+      }
+      state.url = String(url);
+      options.signal?.addEventListener('abort', () => { state.aborted = true; }, { once: true });
+      return Promise.resolve({
+        ok: true,
+        arrayBuffer: () => new Promise(resolve => { state.release = () => resolve(bytes); })
+      });
+    };
+  }, targetUrl);
+}
+
+test('Speaking matcher retries a stalled reference body and fetches that reference again', async ({ page }) => {
+  await mountSpeakingTransportFixture(page, 500, 'audio_matcher');
+  const targetUrl = await page.evaluate(() => window.LLWordsetGames.__ctx.run.prompt.target.speaking_best_correct_audio_url);
+  await stallSpeakingReferenceBody(page, targetUrl);
+  const record = page.locator('[data-ll-wordset-speaking-record]');
+  await record.click();
+  await expect.poll(() => page.evaluate(() => typeof window.__speakingReferenceStall.release)).toBe('function');
+  await expect(record).toHaveAttribute('data-speaking-state', 'retry', { timeout: 6000 });
+  await expect(page.locator('[data-ll-wordset-speaking-status]')).toHaveText('Transcription failed. Try again.');
+  expect(await page.evaluate(() => window.__speakingReferenceStall.aborted)).toBe(true);
+  await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
+  await record.click();
+  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible({ timeout: 6000 });
+  await page.evaluate(async () => {
+    window.__speakingReferenceStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(await page.evaluate(() => {
+    const { url, requested } = window.__speakingReferenceStall;
+    return requested.filter(entry => entry === url).length;
+  })).toBe(2);
+  expect(await page.evaluate(() => window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length)).toBe(1);
+  await closeRunPopup(page);
+});
+
+test('Speaking Stack pause aborts the old reference body and fences its success after resume', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' } },
+      speakingStack: {
+        slug: 'speaking-stack', provider: 'audio_matcher', targetField: 'title', initialSpawnCount: 1,
+        initialSpawnDelayMs: 20000, maxLoadedWords: 5, maxRecordingMs: 1500, silenceWindowMs: 420, minSpeechMs: 120
+      }
+    } }
+  });
+  await stallSpeakingReferenceBody(page);
+  await expect(gameLaunchButton(page, 'speaking-stack')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-stack'));
+  await expect.poll(() => page.evaluate(() => typeof window.__speakingReferenceStall.release)).toBe('function');
+  const state = await page.evaluate(async () => {
+    const game = window.LLWordsetGames;
+    game.__debug.togglePause();
+    const paused = game.__debug.getRunState().paused;
+    game.__debug.togglePause();
+    window.__speakingReferenceStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return {
+      paused, aborted: window.__speakingReferenceStall.aborted,
+      clearedCount: game.__ctx.run.clearedCount,
+      oldOutcomes: window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length
+    };
+  });
+  expect(state).toEqual({ paused: true, aborted: true, clearedCount: 0, oldOutcomes: 0 });
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount), { timeout: 6000 }).toBe(1);
+  await closeRunPopup(page);
+});
 
 for (const action of ['ll_wordset_games_transcribe_speaking_attempt', 'll_wordset_games_score_speaking_attempt']) {
   for (const phase of ['headers', 'body']) {

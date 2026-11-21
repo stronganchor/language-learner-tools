@@ -8380,10 +8380,13 @@ function ll_tools_rest_automation_translation_lesson_payload(WP_Post $post, stri
 function ll_tools_rest_automation_wordset_translations_payload(WP_Term $wordset_term, string $locale): array {
     $wordset_id = (int) $wordset_term->term_id;
     $categories = [];
-    foreach (ll_tools_rest_automation_translation_category_ids_for_wordset($wordset_id) as $category_id) {
-        $term = get_term((int) $category_id, 'word-category');
-        if ($term instanceof WP_Term && !is_wp_error($term)) {
-            $categories[] = ll_tools_rest_automation_translation_term_payload($term, 'category', $wordset_id, $locale);
+    foreach (array_chunk(ll_tools_rest_automation_translation_category_ids_for_wordset($wordset_id), 100) as $category_ids) {
+        _prime_term_caches($category_ids, true);
+        foreach ($category_ids as $category_id) {
+            $term = get_term((int) $category_id, 'word-category');
+            if ($term instanceof WP_Term && !is_wp_error($term)) {
+                $categories[] = ll_tools_rest_automation_translation_term_payload($term, 'category', $wordset_id, $locale);
+            }
         }
     }
 

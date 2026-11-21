@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_swf extends getid3_handler
+class LLTools_getid3_swf extends LLTools_getid3_handler
 {
 	/**
 	 * return all parsed tags if true, otherwise do not return tags not parsed by getID3
@@ -53,13 +53,13 @@ class getid3_swf extends getid3_handler
 				break;
 
 			default:
-				$this->error('Expecting "FWS" or "CWS" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($info['swf']['header']['signature']).'"');
+				$this->error('Expecting "FWS" or "CWS" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($info['swf']['header']['signature']).'"');
 				unset($info['swf']);
 				unset($info['fileformat']);
 				return false;
 		}
-		$info['swf']['header']['version'] = getid3_lib::LittleEndian2Int(substr($SWFfileData, 3, 1));
-		$info['swf']['header']['length']  = getid3_lib::LittleEndian2Int(substr($SWFfileData, 4, 4));
+		$info['swf']['header']['version'] = LLTools_getid3_lib::LittleEndian2Int(substr($SWFfileData, 3, 1));
+		$info['swf']['header']['length']  = LLTools_getid3_lib::LittleEndian2Int(substr($SWFfileData, 4, 4));
 
 		if ($info['swf']['header']['compressed']) {
 			$SWFHead     = substr($SWFfileData, 0, 8);
@@ -79,8 +79,8 @@ class getid3_swf extends getid3_handler
 			$FrameSizeDataString .= str_pad(decbin(ord(substr($SWFfileData, 8 + $i, 1))), 8, '0', STR_PAD_LEFT);
 		}
 		list($X1, $X2, $Y1, $Y2) = explode("\n", wordwrap($FrameSizeDataString, $FrameSizeBitsPerValue, "\n", 1));
-		$info['swf']['header']['frame_width']  = getid3_lib::Bin2Dec($X2);
-		$info['swf']['header']['frame_height'] = getid3_lib::Bin2Dec($Y2);
+		$info['swf']['header']['frame_width']  = LLTools_getid3_lib::Bin2Dec($X2);
+		$info['swf']['header']['frame_height'] = LLTools_getid3_lib::Bin2Dec($Y2);
 
 		// http://www-lehre.informatik.uni-osnabrueck.de/~fbstark/diplom/docs/swf/Flash_Uncovered.htm
 		// Next in the header is the frame rate, which is kind of weird.
@@ -89,8 +89,8 @@ class getid3_swf extends getid3_handler
 		// Example: 0x000C  ->  0x0C  ->  12     So the frame rate is 12 fps.
 
 		// Byte at (8 + $FrameSizeDataLength) is always zero and ignored
-		$info['swf']['header']['frame_rate']  = getid3_lib::LittleEndian2Int(substr($SWFfileData,  9 + $FrameSizeDataLength, 1));
-		$info['swf']['header']['frame_count'] = getid3_lib::LittleEndian2Int(substr($SWFfileData, 10 + $FrameSizeDataLength, 2));
+		$info['swf']['header']['frame_rate']  = LLTools_getid3_lib::LittleEndian2Int(substr($SWFfileData,  9 + $FrameSizeDataLength, 1));
+		$info['swf']['header']['frame_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($SWFfileData, 10 + $FrameSizeDataLength, 2));
 
 		$info['video']['frame_rate']         = $info['swf']['header']['frame_rate'];
 		$info['video']['resolution_x']       = intval(round($info['swf']['header']['frame_width']  / 20));
@@ -111,12 +111,12 @@ class getid3_swf extends getid3_handler
 		while ($CurrentOffset < $SWFdataLength) {
 //echo __LINE__.'='.number_format(microtime(true) - $start_time, 3).'<br>';
 
-			$TagIDTagLength = getid3_lib::LittleEndian2Int(substr($SWFfileData, $CurrentOffset, 2));
+			$TagIDTagLength = LLTools_getid3_lib::LittleEndian2Int(substr($SWFfileData, $CurrentOffset, 2));
 			$TagID     = ($TagIDTagLength & 0xFFFC) >> 6;
 			$TagLength = ($TagIDTagLength & 0x003F);
 			$CurrentOffset += 2;
 			if ($TagLength == 0x3F) {
-				$TagLength = getid3_lib::LittleEndian2Int(substr($SWFfileData, $CurrentOffset, 4));
+				$TagLength = LLTools_getid3_lib::LittleEndian2Int(substr($SWFfileData, $CurrentOffset, 4));
 				$CurrentOffset += 4;
 			}
 
@@ -131,7 +131,7 @@ class getid3_swf extends getid3_handler
 
 				case 9: // Set background color
 					//$info['swf']['tags'][] = $TagData;
-					$info['swf']['bgcolor'] = strtoupper(str_pad(dechex(getid3_lib::BigEndian2Int($TagData['data'])), 6, '0', STR_PAD_LEFT));
+					$info['swf']['bgcolor'] = strtoupper(str_pad(dechex(LLTools_getid3_lib::BigEndian2Int($TagData['data'])), 6, '0', STR_PAD_LEFT));
 					break;
 
 				default:

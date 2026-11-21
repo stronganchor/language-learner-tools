@@ -3,18 +3,18 @@ declare(strict_types=1);
 
 final class OrphanMediaAdminTest extends LL_Tools_TestCase
 {
-    public function test_scan_protects_current_original_and_prompt_audio_and_keeps_unreferenced_files_reviewable(): void
+    public function test_scan_and_delete_protect_lesson_media_and_restorable_recordings(): void
     {
         $directory = wp_normalize_path(get_temp_dir() . 'll-orphan-audio-' . wp_generate_uuid4());
         $this->assertTrue(wp_mkdir_p($directory));
-        $baseurl = home_url('/orphan-test-uploads');
+        $baseurl = home_url('/orphan%20test-uploads');
         $uploads = static function (array $info) use ($directory, $baseurl): array {
             $info['basedir'] = $directory;
             $info['baseurl'] = $baseurl;
             $info['error'] = false;
             return $info;
         };
-        $files = ['current.mp3', 'original.wav', 'prompt voice.mp3', 'unreferenced.mp3'];
+        $files = ['current.mp3', 'original.wav', 'prompt voice.mp3', 'lesson video.mp4', 'attached.mp3', 'animation.webm', 'unreferenced.mp3', 'relinked.mp3'];
         add_filter('upload_dir', $uploads);
         try {
             foreach ($files as $file) {
@@ -26,13 +26,40 @@ final class OrphanMediaAdminTest extends LL_Tools_TestCase
             $this->assertSame($directory . '/original.wav', ll_tools_get_audio_original_file_path($recording));
             $prompt = self::factory()->post->create(['post_type' => LL_TOOLS_PROMPT_CARD_POST_TYPE, 'post_status' => 'draft']);
             update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_URL_META_KEY, $baseurl . '/prompt%20voice.mp3?v=2');
+            $lesson = self::factory()->post->create(['post_type' => 'll_content_lesson', 'post_status' => 'draft']);
+            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, '/orphan%20test-uploads/sub/%2e%2e/lesson%20video.mp4?v=2');
+            $this->assertSame('lesson video.mp4', ll_tools_orphan_media_relative_upload_path_from_audio_meta($baseurl . '/sub/../lesson%20video.mp4'));
+            $this->assertSame('', ll_tools_orphan_media_relative_upload_path_from_audio_meta($baseurl . '/../unreferenced.mp3'));
+            $attachment = self::factory()->post->create(['post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'audio/mpeg']);
+            update_post_meta($attachment, '_wp_attached_file', $directory . '/attached.mp3');
+            $animation = self::factory()->post->create(['post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'image/gif']);
+            update_post_meta($animation, '_wp_attached_file', 'animation.gif');
+            wp_update_attachment_metadata($animation, ['file' => 'animation.gif', 'animated_video' => 'animation.webm']);
+            $this->assertInstanceOf(WP_Post::class, wp_trash_post($recording));
 
             $snapshot = ll_tools_orphan_media_get_snapshot(true);
             $keys = ll_tools_orphan_media_get_snapshot_item_map($snapshot);
             $this->assertArrayHasKey('audio:unreferenced.mp3', $keys);
-            foreach (array_slice($files, 0, 3) as $file) {
+            foreach (array_slice($files, 0, 6) as $file) {
                 $this->assertArrayNotHasKey('audio:' . $file, $keys);
             }
+
+            $this->assertArrayHasKey('audio:relinked.mp3', $keys);
+            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, $baseurl . '/relinked.mp3');
+            $this->assertSame(['deleted' => 1, 'failed' => 1], ll_tools_orphan_media_delete_selected_items([
+                $keys['audio:unreferenced.mp3'],
+                $keys['audio:relinked.mp3'],
+            ]));
+            $this->assertFileDoesNotExist($directory . '/unreferenced.mp3');
+            $this->assertFileExists($directory . '/relinked.mp3');
+            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, $baseurl . '/animation.webm');
+            $this->assertSame(['deleted' => 0, 'failed' => 1], ll_tools_orphan_media_delete_selected_items([
+                ['kind' => 'image', 'attachment_id' => $animation],
+            ]));
+            $this->assertFileExists($directory . '/animation.webm');
+            $this->assertInstanceOf(WP_Post::class, wp_untrash_post($recording));
+            $this->assertFileExists($directory . '/current.mp3');
+            $this->assertFileExists($directory . '/original.wav');
         } finally {
             remove_filter('upload_dir', $uploads);
             // Post hooks can also create cache files beneath this isolated uploads root.
@@ -70,13 +97,15 @@ final class OrphanMediaAdminTest extends LL_Tools_TestCase
         add_filter('query', $fail);
         try {
             $failed = ll_tools_orphan_media_get_snapshot(true);
+            $delete = ll_tools_orphan_media_delete_selected_items($previous['items']);
         } finally {
             remove_filter('query', $fail);
             $wpdb->suppress_errors($old_suppress);
             $wpdb->last_error = '';
         }
-        $this->assertSame(1, $fault_count);
+        $this->assertSame(2, $fault_count);
         $this->assertSame([], $failed);
+        $this->assertNull($delete);
         $this->assertSame($previous, ll_tools_orphan_media_get_stored_snapshot());
     }
 

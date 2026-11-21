@@ -21,6 +21,7 @@ require_once __DIR__ . '/lib/ipa-keyboard-inventory.php';
 require_once __DIR__ . '/lib/webp-optimizer-summary.php';
 require_once __DIR__ . '/lib/word-translations.php';
 require_once __DIR__ . '/lib/audio-originals.php';
+require_once __DIR__ . '/lib/audio-file-analysis.php';
 require_once __DIR__ . '/lib/custom-stt-endpoint.php';
 require_once __DIR__ . '/lib/internal-review-notes.php';
 require_once __DIR__ . '/lib/interlinear.php';

@@ -8,12 +8,16 @@
 
 ## Implemented Now
 
-- Dictionary schema 4 uses generation-scoped keys, exact-owner rebuild leases,
-  and shared/exclusive publication locking for reads, final rename and
-  invalidation. Older captured output cannot publish after purge or a later edit
-  in the same request; failed generation writes quarantine canonical cache use
-  until maintenance recovers. This leaves uploads-backed storage unchanged:
-  direct cache URLs still require host-level denial/private-root rollout.
+- Dictionary HTML, browser data, AJAX payloads and crawler exports share one durable generation.
+  In-flight payloads keep the generation observed before source reads. The
+  numeric compatibility counter advances atomically, and persistent cache reads
+  and writes stop while the generation is unavailable or quarantined.
+- Dictionary schema 4 coordinates invalidation and final rename with an exclusive
+  publication lock. Cache reads and per-key SQL lease acquisition share the
+  same lock in shared mode, so they can proceed concurrently. Reads and final
+  rename retry briefly when a lock conflicts, and publication still checks the
+  exact generation and lease. Direct cache URLs in uploads require host-level
+  denial or a move outside the web root.
 - Dictionary static-cache files now default to a 7-day internal TTL because dictionary content changes relatively rarely and existing dictionary edit paths purge the cache.
 - Dictionary static-cache hits send a 5-minute browser/downstream `Cache-Control` max-age by default, so browsers and intermediary caches stay much shorter-lived than the 7-day internal file cache.
 - Static-cache purge helpers can optionally purge Cloudflare edge HTML when `LL_TOOLS_CLOUDFLARE_ZONE_ID` and `LL_TOOLS_CLOUDFLARE_API_TOKEN` are configured, or when equivalent filters provide those values. The default edge purge discovers the configured public dictionary page and purges that exact URL; sites can add more URLs with `ll_tools_cloudflare_static_cache_purge_urls`.

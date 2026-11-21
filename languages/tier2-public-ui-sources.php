@@ -574,6 +574,10 @@ return [
         ['path' => 'templates/content-lesson-template.php'],
         ['path' => 'templates/flashcard-widget-template.php'],
         ['path' => 'templates/offline-app-shell-template.php'],
+        [
+            'path' => 'includes/admin/offline-app-export.php',
+            'symbols' => ['ll_tools_offline_app_get_sync_messages'],
+        ],
         ['path' => 'templates/quiz-page-template.php'],
         ['path' => 'templates/vocab-lesson-print-template.php'],
         [

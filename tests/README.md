@@ -670,6 +670,7 @@ Representative E2E coverage areas:
   - Verifies serialized goal/state writes and bounded typed lock-refusal retry. Failed optimistic state saves retain choices with visible localized Retry and dirty-navigation protection; older acknowledgements cannot overwrite an edit during debounce, and feedback remains visible/theme-resistant on a scrolled page.
 - `tests/e2e/specs/prompt-card-progress-tracker.spec.js`
   - Verifies prompt-card and normal learner events keep exact UUIDs across partial failure, timeout, overlapping activity, reload, and user/wordset journal transitions. Typed progress-sync 429/503 responses must honor the longer JSON/header `Retry-After` value as one persisted cooldown across authenticated and offline reloads: sustained new activity remains journaled without repeat POSTs or postponing the deadline, the exact ordered batch resumes automatically, partial success preserves newer-activity timers, and full success clears both the queue and cooldown.
+  - Exercises the offline queue at 2,500 and 2,501 events. The test verifies unchanged UUID retention, capacity during an active batch, a truncation warning that survives reload, and storage-write failure and recovery.
 - `tests/e2e/specs/flashcard-widget-start-flow.spec.js`
   - Verifies standalone `[flashcard_widget]` start flow reaches the quiz popup.
 - `tests/e2e/specs/page-speed-throttled-load.spec.js`
@@ -688,6 +689,7 @@ Representative E2E coverage areas:
   - Verifies Listening visualizer warmup/resume behavior and countdown-hide recovery.
 - `tests/e2e/specs/offline-app-shell-launcher.spec.js`
   - Verifies the offline app launcher filters/sorts/selects categories, launches the real shell wiring, exercises the sync panel sign-in/login-failure/manual-sync/sync-failure/disconnect flow against a fake progress tracker, and applies remote sync snapshots to selected categories, progress sorting, next recommendations, and synced study preferences.
+  - Checks translated timeout and failure feedback and the separate queue capacity, truncation and storage warnings.
 - `tests/e2e/specs/wordset-offline-export-job-progress.spec.js`
   - Verifies offline-export jobs advance through resumable continuation batches, expose a labelled progress indicator, abort and fence a stalled continuation, preserve the durable token, and resume only after an explicit user action; job creation is deliberately not auto-retried after an ambiguous response.
   - An interrupted append checkpoint instead ends that export, hides Resume/download, and enables starting a new export. `OfflineAppExportTest` covers server lock/checkpoint/expiry behavior; the builder's separate `npm test` covers staged replacement and rollback preservation.

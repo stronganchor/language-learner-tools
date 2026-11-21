@@ -14,12 +14,12 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.tag.id3v1.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.tag.id3v1.php', __FILE__, true);
 
-class getid3_write_id3v1
+class LLTools_getid3_write_id3v1
 {
 	/**
 	 * @var string
@@ -58,9 +58,9 @@ class getid3_write_id3v1
 	 */
 	public function WriteID3v1() {
 		// File MUST be writeable - CHMOD(646) at least
-		if (!empty($this->filename) && is_readable($this->filename) && getID3::is_writable($this->filename) && is_file($this->filename)) {
+		if (!empty($this->filename) && is_readable($this->filename) && LLTools_getID3::is_writable($this->filename) && is_file($this->filename)) {
 			$this->setRealFileSize();
-			if (($this->filesize <= 0) || !getid3_lib::intValueSupported($this->filesize)) {
+			if (($this->filesize <= 0) || !LLTools_getid3_lib::intValueSupported($this->filesize)) {
 				$this->errors[] = 'Unable to WriteID3v1('.$this->filename.') because filesize ('.$this->filesize.') is larger than '.round(PHP_INT_MAX / 1073741824).'GB';
 				return false;
 			}
@@ -73,7 +73,7 @@ class getid3_write_id3v1
 				}
 				$this->tag_data['track_number'] = (isset($this->tag_data['track_number']) ? $this->tag_data['track_number'] : '');
 
-				$new_id3v1_tag_data = getid3_id3v1::GenerateID3v1Tag(
+				$new_id3v1_tag_data = LLTools_getid3_id3v1::GenerateID3v1Tag(
 														(isset($this->tag_data['title']       ) ? $this->tag_data['title']        : ''),
 														(isset($this->tag_data['artist']      ) ? $this->tag_data['artist']       : ''),
 														(isset($this->tag_data['album']       ) ? $this->tag_data['album']        : ''),
@@ -103,7 +103,7 @@ class getid3_write_id3v1
 		// This function rewrites the ID3v1 tag with correct padding
 
 		// Initialize getID3 engine
-		$getID3 = new getID3;
+		$getID3 = new LLTools_getID3;
 		$getID3->option_tag_id3v2  = false;
 		$getID3->option_tag_apetag = false;
 		$getID3->option_tags_html  = false;
@@ -126,9 +126,9 @@ class getid3_write_id3v1
 	 */
 	public function RemoveID3v1() {
 		// File MUST be writeable - CHMOD(646) at least
-		if (!empty($this->filename) && is_readable($this->filename) && getID3::is_writable($this->filename) && is_file($this->filename)) {
+		if (!empty($this->filename) && is_readable($this->filename) && LLTools_getID3::is_writable($this->filename) && is_file($this->filename)) {
 			$this->setRealFileSize();
-			if (($this->filesize <= 0) || !getid3_lib::intValueSupported($this->filesize)) {
+			if (($this->filesize <= 0) || !LLTools_getid3_lib::intValueSupported($this->filesize)) {
 				$this->errors[] = 'Unable to RemoveID3v1('.$this->filename.') because filesize ('.$this->filesize.') is larger than '.round(PHP_INT_MAX / 1073741824).'GB';
 				return false;
 			}
@@ -162,7 +162,7 @@ class getid3_write_id3v1
 		}
 		// 32-bit PHP will not return correct values for filesize() if file is >=2GB
 		// but getID3->analyze() has workarounds to get actual filesize
-		$getID3 = new getID3;
+		$getID3 = new LLTools_getID3;
 		$getID3->option_tag_id3v1  = false;
 		$getID3->option_tag_id3v2  = false;
 		$getID3->option_tag_apetag = false;

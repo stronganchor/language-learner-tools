@@ -13,12 +13,12 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
 
-class getid3_asf extends getid3_handler
+class LLTools_getid3_asf extends LLTools_getid3_handler
 {
 	protected static $ASFIndexParametersObjectIndexSpecifiersIndexTypes = array(
 		1 => 'Nearest Past Data Packet',
@@ -41,14 +41,14 @@ class getid3_asf extends getid3_handler
 	/**
 	 * @param getID3 $getid3
 	 */
-	public function __construct(getID3 $getid3) {
+	public function __construct(LLTools_getID3 $getid3) {
 		parent::__construct($getid3);  // extends getid3_handler::__construct()
 
 		// initialize all GUID constants
 		$GUIDarray = $this->KnownGUIDs();
 		foreach ($GUIDarray as $GUIDname => $hexstringvalue) {
-			if (!defined($GUIDname)) {
-				define($GUIDname, $this->GUIDtoBytestring($hexstringvalue));
+			if (!defined('LLTools_' . $GUIDname)) {
+				define('LLTools_' . $GUIDname, $this->GUIDtoBytestring($hexstringvalue));
 			}
 		}
 	}
@@ -97,14 +97,14 @@ class getid3_asf extends getid3_handler
 
 		$thisfile_asf_headerobject['objectid']      = substr($HeaderObjectData, 0, 16);
 		$thisfile_asf_headerobject['objectid_guid'] = $this->BytestringToGUID($thisfile_asf_headerobject['objectid']);
-		if ($thisfile_asf_headerobject['objectid'] != GETID3_ASF_Header_Object) {
+		if ($thisfile_asf_headerobject['objectid'] != LLTools_GETID3_ASF_Header_Object) {
 			unset($info['fileformat'], $info['asf']);
-			return $this->error('ASF header GUID {'.$this->BytestringToGUID($thisfile_asf_headerobject['objectid']).'} does not match expected "GETID3_ASF_Header_Object" GUID {'.$this->BytestringToGUID(GETID3_ASF_Header_Object).'}');
+			return $this->error('ASF header GUID {'.$this->BytestringToGUID($thisfile_asf_headerobject['objectid']).'} does not match expected "GETID3_ASF_Header_Object" GUID {'.$this->BytestringToGUID(LLTools_GETID3_ASF_Header_Object).'}');
 		}
-		$thisfile_asf_headerobject['objectsize']    = getid3_lib::LittleEndian2Int(substr($HeaderObjectData, 16, 8));
-		$thisfile_asf_headerobject['headerobjects'] = getid3_lib::LittleEndian2Int(substr($HeaderObjectData, 24, 4));
-		$thisfile_asf_headerobject['reserved1']     = getid3_lib::LittleEndian2Int(substr($HeaderObjectData, 28, 1));
-		$thisfile_asf_headerobject['reserved2']     = getid3_lib::LittleEndian2Int(substr($HeaderObjectData, 29, 1));
+		$thisfile_asf_headerobject['objectsize']    = LLTools_getid3_lib::LittleEndian2Int(substr($HeaderObjectData, 16, 8));
+		$thisfile_asf_headerobject['headerobjects'] = LLTools_getid3_lib::LittleEndian2Int(substr($HeaderObjectData, 24, 4));
+		$thisfile_asf_headerobject['reserved1']     = LLTools_getid3_lib::LittleEndian2Int(substr($HeaderObjectData, 28, 1));
+		$thisfile_asf_headerobject['reserved2']     = LLTools_getid3_lib::LittleEndian2Int(substr($HeaderObjectData, 29, 1));
 
 		$NextObjectOffset = $this->ftell();
 		$ASFHeaderData = $this->fread($thisfile_asf_headerobject['objectsize'] - 30);
@@ -117,11 +117,11 @@ class getid3_asf extends getid3_handler
 			$NextObjectGUID = substr($ASFHeaderData, $offset, 16);
 			$offset += 16;
 			$NextObjectGUIDtext = $this->BytestringToGUID($NextObjectGUID);
-			$NextObjectSize = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+			$NextObjectSize = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 			$offset += 8;
 			switch ($NextObjectGUID) {
 
-				case GETID3_ASF_File_Properties_Object:
+				case LLTools_GETID3_ASF_File_Properties_Object:
 					// File Properties Object: (mandatory, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for file properties object - GETID3_ASF_File_Properties_Object
@@ -152,29 +152,29 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_filepropertiesobject['fileid']             = substr($ASFHeaderData, $offset, 16);
 					$offset += 16;
 					$thisfile_asf_filepropertiesobject['fileid_guid']        = $this->BytestringToGUID($thisfile_asf_filepropertiesobject['fileid']);
-					$thisfile_asf_filepropertiesobject['filesize']           = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+					$thisfile_asf_filepropertiesobject['filesize']           = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 					$offset += 8;
-					$thisfile_asf_filepropertiesobject['creation_date']      = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+					$thisfile_asf_filepropertiesobject['creation_date']      = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 					$thisfile_asf_filepropertiesobject['creation_date_unix'] = $this->FILETIMEtoUNIXtime($thisfile_asf_filepropertiesobject['creation_date']);
 					$offset += 8;
-					$thisfile_asf_filepropertiesobject['data_packets']       = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+					$thisfile_asf_filepropertiesobject['data_packets']       = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 					$offset += 8;
-					$thisfile_asf_filepropertiesobject['play_duration']      = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+					$thisfile_asf_filepropertiesobject['play_duration']      = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 					$offset += 8;
-					$thisfile_asf_filepropertiesobject['send_duration']      = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+					$thisfile_asf_filepropertiesobject['send_duration']      = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 					$offset += 8;
-					$thisfile_asf_filepropertiesobject['preroll']            = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+					$thisfile_asf_filepropertiesobject['preroll']            = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 					$offset += 8;
-					$thisfile_asf_filepropertiesobject['flags_raw']          = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$thisfile_asf_filepropertiesobject['flags_raw']          = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					$offset += 4;
 					$thisfile_asf_filepropertiesobject['flags']['broadcast'] = (bool) ($thisfile_asf_filepropertiesobject['flags_raw'] & 0x0001);
 					$thisfile_asf_filepropertiesobject['flags']['seekable']  = (bool) ($thisfile_asf_filepropertiesobject['flags_raw'] & 0x0002);
 
-					$thisfile_asf_filepropertiesobject['min_packet_size']    = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$thisfile_asf_filepropertiesobject['min_packet_size']    = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					$offset += 4;
-					$thisfile_asf_filepropertiesobject['max_packet_size']    = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$thisfile_asf_filepropertiesobject['max_packet_size']    = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					$offset += 4;
-					$thisfile_asf_filepropertiesobject['max_bitrate']        = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$thisfile_asf_filepropertiesobject['max_bitrate']        = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					$offset += 4;
 
 					if ($thisfile_asf_filepropertiesobject['flags']['broadcast']) {
@@ -193,11 +193,11 @@ class getid3_asf extends getid3_handler
 						$info['playtime_seconds'] = ($thisfile_asf_filepropertiesobject['play_duration'] / 10000000) - ($thisfile_asf_filepropertiesobject['preroll'] / 1000);
 
 						//$info['bitrate'] = $thisfile_asf_filepropertiesobject['max_bitrate'];
-						$info['bitrate'] = getid3_lib::SafeDiv($thisfile_asf_filepropertiesobject['filesize'] * 8, $info['playtime_seconds']);
+						$info['bitrate'] = LLTools_getid3_lib::SafeDiv($thisfile_asf_filepropertiesobject['filesize'] * 8, $info['playtime_seconds']);
 					}
 					break;
 
-				case GETID3_ASF_Stream_Properties_Object:
+				case LLTools_GETID3_ASF_Stream_Properties_Object:
 					// Stream Properties Object: (mandatory, one per media stream)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for stream properties object - GETID3_ASF_Stream_Properties_Object
@@ -229,13 +229,13 @@ class getid3_asf extends getid3_handler
 					$StreamPropertiesObjectData['error_correct_type'] = substr($ASFHeaderData, $offset, 16);
 					$offset += 16;
 					$StreamPropertiesObjectData['error_correct_guid'] = $this->BytestringToGUID($StreamPropertiesObjectData['error_correct_type']);
-					$StreamPropertiesObjectData['time_offset']        = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+					$StreamPropertiesObjectData['time_offset']        = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 					$offset += 8;
-					$StreamPropertiesObjectData['type_data_length']   = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$StreamPropertiesObjectData['type_data_length']   = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					$offset += 4;
-					$StreamPropertiesObjectData['error_data_length']  = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$StreamPropertiesObjectData['error_data_length']  = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					$offset += 4;
-					$StreamPropertiesObjectData['flags_raw']          = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$StreamPropertiesObjectData['flags_raw']          = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					$StreamPropertiesObjectStreamNumber               = $StreamPropertiesObjectData['flags_raw'] & 0x007F;
 					$StreamPropertiesObjectData['flags']['encrypted'] = (bool) ($StreamPropertiesObjectData['flags_raw'] & 0x8000);
@@ -248,21 +248,21 @@ class getid3_asf extends getid3_handler
 
 					switch ($StreamPropertiesObjectData['stream_type']) {
 
-						case GETID3_ASF_Audio_Media:
+						case LLTools_GETID3_ASF_Audio_Media:
 							$thisfile_audio['dataformat']   = (!empty($thisfile_audio['dataformat'])   ? $thisfile_audio['dataformat']   : 'asf');
 							$thisfile_audio['bitrate_mode'] = (!empty($thisfile_audio['bitrate_mode']) ? $thisfile_audio['bitrate_mode'] : 'cbr');
 
-							$audiodata = getid3_riff::parseWAVEFORMATex(substr($StreamPropertiesObjectData['type_specific_data'], 0, 16));
+							$audiodata = LLTools_getid3_riff::parseWAVEFORMATex(substr($StreamPropertiesObjectData['type_specific_data'], 0, 16));
 							unset($audiodata['raw']);
-							$thisfile_audio = getid3_lib::array_merge_noclobber($audiodata, $thisfile_audio);
+							$thisfile_audio = LLTools_getid3_lib::array_merge_noclobber($audiodata, $thisfile_audio);
 							break;
 
-						case GETID3_ASF_Video_Media:
+						case LLTools_GETID3_ASF_Video_Media:
 							$thisfile_video['dataformat']   = (!empty($thisfile_video['dataformat'])   ? $thisfile_video['dataformat']   : 'asf');
 							$thisfile_video['bitrate_mode'] = (!empty($thisfile_video['bitrate_mode']) ? $thisfile_video['bitrate_mode'] : 'cbr');
 							break;
 
-						case GETID3_ASF_Command_Media:
+						case LLTools_GETID3_ASF_Command_Media:
 						default:
 							// do nothing
 							break;
@@ -273,7 +273,7 @@ class getid3_asf extends getid3_handler
 					unset($StreamPropertiesObjectData); // clear for next stream, if any
 					break;
 
-				case GETID3_ASF_Header_Extension_Object:
+				case LLTools_GETID3_ASF_Header_Extension_Object:
 					// Header Extension Object: (mandatory, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Header Extension object - GETID3_ASF_Header_Extension_Object
@@ -294,19 +294,19 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_headerextensionobject['reserved_1']          = substr($ASFHeaderData, $offset, 16);
 					$offset += 16;
 					$thisfile_asf_headerextensionobject['reserved_1_guid']     = $this->BytestringToGUID($thisfile_asf_headerextensionobject['reserved_1']);
-					if ($thisfile_asf_headerextensionobject['reserved_1'] != GETID3_ASF_Reserved_1) {
-						$this->warning('header_extension_object.reserved_1 GUID ('.$this->BytestringToGUID($thisfile_asf_headerextensionobject['reserved_1']).') does not match expected "GETID3_ASF_Reserved_1" GUID ('.$this->BytestringToGUID(GETID3_ASF_Reserved_1).')');
+					if ($thisfile_asf_headerextensionobject['reserved_1'] != LLTools_GETID3_ASF_Reserved_1) {
+						$this->warning('header_extension_object.reserved_1 GUID ('.$this->BytestringToGUID($thisfile_asf_headerextensionobject['reserved_1']).') does not match expected "GETID3_ASF_Reserved_1" GUID ('.$this->BytestringToGUID(LLTools_GETID3_ASF_Reserved_1).')');
 						//return false;
 						break;
 					}
-					$thisfile_asf_headerextensionobject['reserved_2']          = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_headerextensionobject['reserved_2']          = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					if ($thisfile_asf_headerextensionobject['reserved_2'] != 6) {
 						$this->warning('header_extension_object.reserved_2 ('.$thisfile_asf_headerextensionobject['reserved_2'].') does not match expected value of "6"');
 						//return false;
 						break;
 					}
-					$thisfile_asf_headerextensionobject['extension_data_size'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$thisfile_asf_headerextensionobject['extension_data_size'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					$offset += 4;
 					$thisfile_asf_headerextensionobject['extension_data']      =                              substr($ASFHeaderData, $offset, $thisfile_asf_headerextensionobject['extension_data_size']);
 					$unhandled_sections = 0;
@@ -317,7 +317,7 @@ class getid3_asf extends getid3_handler
 					$offset += $thisfile_asf_headerextensionobject['extension_data_size'];
 					break;
 
-				case GETID3_ASF_Codec_List_Object:
+				case LLTools_GETID3_ASF_Codec_List_Object:
 					// Codec List Object: (optional, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Codec List object - GETID3_ASF_Codec_List_Object
@@ -336,7 +336,7 @@ class getid3_asf extends getid3_handler
 					// shortcut
 					$thisfile_asf['codec_list_object'] = array();
 					/** @var mixed[] $thisfile_asf_codeclistobject */
-					$thisfile_asf_codeclistobject      = &$thisfile_asf['codec_list_object'];
+					$thisfile_asf_codeclistobject      = &$thisfile_asf['codec_list_object']; // @phpstan-ignore-line
 
 					$thisfile_asf_codeclistobject['offset']                    = $NextObjectOffset + $offset;
 					$thisfile_asf_codeclistobject['objectid']                  = $NextObjectGUID;
@@ -350,7 +350,7 @@ class getid3_asf extends getid3_handler
 						//return false;
 						break;
 					}
-					$thisfile_asf_codeclistobject['codec_entries_count'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$thisfile_asf_codeclistobject['codec_entries_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					if ($thisfile_asf_codeclistobject['codec_entries_count'] > 0) {
 						$thisfile_asf_codeclistobject['codec_entries'] = array();
 					}
@@ -360,21 +360,21 @@ class getid3_asf extends getid3_handler
 						$thisfile_asf_codeclistobject['codec_entries'][$CodecEntryCounter] = array();
 						$thisfile_asf_codeclistobject_codecentries_current = &$thisfile_asf_codeclistobject['codec_entries'][$CodecEntryCounter];
 
-						$thisfile_asf_codeclistobject_codecentries_current['type_raw'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$thisfile_asf_codeclistobject_codecentries_current['type_raw'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
 						$thisfile_asf_codeclistobject_codecentries_current['type'] = self::codecListObjectTypeLookup($thisfile_asf_codeclistobject_codecentries_current['type_raw']);
 
-						$CodecNameLength = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2)) * 2; // 2 bytes per character
+						$CodecNameLength = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2)) * 2; // 2 bytes per character
 						$offset += 2;
 						$thisfile_asf_codeclistobject_codecentries_current['name'] = substr($ASFHeaderData, $offset, $CodecNameLength);
 						$offset += $CodecNameLength;
 
-						$CodecDescriptionLength = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2)) * 2; // 2 bytes per character
+						$CodecDescriptionLength = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2)) * 2; // 2 bytes per character
 						$offset += 2;
 						$thisfile_asf_codeclistobject_codecentries_current['description'] = substr($ASFHeaderData, $offset, $CodecDescriptionLength);
 						$offset += $CodecDescriptionLength;
 
-						$CodecInformationLength = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$CodecInformationLength = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
 						$thisfile_asf_codeclistobject_codecentries_current['information'] = substr($ASFHeaderData, $offset, $CodecInformationLength);
 						$offset += $CodecInformationLength;
@@ -462,7 +462,7 @@ class getid3_asf extends getid3_handler
 					}
 					break;
 
-				case GETID3_ASF_Script_Command_Object:
+				case LLTools_GETID3_ASF_Script_Command_Object:
 					// Script Command Object: (optional, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Script Command object - GETID3_ASF_Script_Command_Object
@@ -495,14 +495,14 @@ class getid3_asf extends getid3_handler
 						//return false;
 						break;
 					}
-					$thisfile_asf_scriptcommandobject['commands_count']       = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_scriptcommandobject['commands_count']       = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
-					$thisfile_asf_scriptcommandobject['command_types_count']  = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_scriptcommandobject['command_types_count']  = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					if ($thisfile_asf_scriptcommandobject['command_types_count'] > 0) {
 						$thisfile_asf_scriptcommandobject['command_types'] = array();
 						for ($CommandTypesCounter = 0; $CommandTypesCounter < (int) $thisfile_asf_scriptcommandobject['command_types_count']; $CommandTypesCounter++) {
-							$CommandTypeNameLength = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2)) * 2; // 2 bytes per character
+							$CommandTypeNameLength = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2)) * 2; // 2 bytes per character
 							$offset += 2;
 							$thisfile_asf_scriptcommandobject['command_types'][$CommandTypesCounter] = array();
 							$thisfile_asf_scriptcommandobject['command_types'][$CommandTypesCounter]['name'] = substr($ASFHeaderData, $offset, $CommandTypeNameLength);
@@ -510,19 +510,19 @@ class getid3_asf extends getid3_handler
 						}
 					}
 					for ($CommandsCounter = 0; $CommandsCounter < (int) $thisfile_asf_scriptcommandobject['commands_count']; $CommandsCounter++) {
-						$thisfile_asf_scriptcommandobject['commands'][$CommandsCounter]['presentation_time']  = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+						$thisfile_asf_scriptcommandobject['commands'][$CommandsCounter]['presentation_time']  = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 						$offset += 4;
-						$thisfile_asf_scriptcommandobject['commands'][$CommandsCounter]['type_index']         = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$thisfile_asf_scriptcommandobject['commands'][$CommandsCounter]['type_index']         = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
 
-						$CommandTypeNameLength = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2)) * 2; // 2 bytes per character
+						$CommandTypeNameLength = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2)) * 2; // 2 bytes per character
 						$offset += 2;
 						$thisfile_asf_scriptcommandobject['commands'][$CommandsCounter]['name'] = substr($ASFHeaderData, $offset, $CommandTypeNameLength);
 						$offset += $CommandTypeNameLength;
 					}
 					break;
 
-				case GETID3_ASF_Marker_Object:
+				case LLTools_GETID3_ASF_Marker_Object:
 					// Marker Object: (optional, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Marker object - GETID3_ASF_Marker_Object
@@ -557,33 +557,33 @@ class getid3_asf extends getid3_handler
 						$this->warning('marker_object.reserved GUID {'.$this->BytestringToGUID($thisfile_asf_markerobject['reserved']).'} does not match expected "GETID3_ASF_Reserved_1" GUID {4CFEDB20-75F6-11CF-9C0F-00A0C90349CB}');
 						break;
 					}
-					$thisfile_asf_markerobject['markers_count'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$thisfile_asf_markerobject['markers_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					/** @var int|float|false $totalMakersCount */
 					$totalMakersCount = $thisfile_asf_markerobject['markers_count'];
 					$offset += 4;
-					$thisfile_asf_markerobject['reserved_2'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_markerobject['reserved_2'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					if ($thisfile_asf_markerobject['reserved_2'] != 0) {
 						$this->warning('marker_object.reserved_2 ('.$thisfile_asf_markerobject['reserved_2'].') does not match expected value of "0"');
 						break;
 					}
-					$thisfile_asf_markerobject['name_length'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_markerobject['name_length'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					$thisfile_asf_markerobject['name'] = substr($ASFHeaderData, $offset, $thisfile_asf_markerobject['name_length']);
 					$offset += $thisfile_asf_markerobject['name_length'];
 					for ($MarkersCounter = 0; $MarkersCounter < $totalMakersCount; $MarkersCounter++) {
 						$thisfile_asf_markerobject['markers'][$MarkersCounter] = array();
-						$thisfile_asf_markerobject['markers'][$MarkersCounter]['offset']  = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+						$thisfile_asf_markerobject['markers'][$MarkersCounter]['offset']  = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 						$offset += 8;
-						$thisfile_asf_markerobject['markers'][$MarkersCounter]['presentation_time']         = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
+						$thisfile_asf_markerobject['markers'][$MarkersCounter]['presentation_time']         = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
 						$offset += 8;
-						$thisfile_asf_markerobject['markers'][$MarkersCounter]['entry_length']              = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$thisfile_asf_markerobject['markers'][$MarkersCounter]['entry_length']              = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
-						$thisfile_asf_markerobject['markers'][$MarkersCounter]['send_time']                 = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+						$thisfile_asf_markerobject['markers'][$MarkersCounter]['send_time']                 = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 						$offset += 4;
-						$thisfile_asf_markerobject['markers'][$MarkersCounter]['flags']                     = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+						$thisfile_asf_markerobject['markers'][$MarkersCounter]['flags']                     = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 						$offset += 4;
-						$thisfile_asf_markerobject['markers'][$MarkersCounter]['marker_description_length'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+						$thisfile_asf_markerobject['markers'][$MarkersCounter]['marker_description_length'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 						$offset += 4;
 						$thisfile_asf_markerobject['markers'][$MarkersCounter]['marker_description']        = substr($ASFHeaderData, $offset, $thisfile_asf_markerobject['markers'][$MarkersCounter]['marker_description_length']);
 						$offset += $thisfile_asf_markerobject['markers'][$MarkersCounter]['marker_description_length'];
@@ -595,7 +595,7 @@ class getid3_asf extends getid3_handler
 					}
 					break;
 
-				case GETID3_ASF_Bitrate_Mutual_Exclusion_Object:
+				case LLTools_GETID3_ASF_Bitrate_Mutual_Exclusion_Object:
 					// Bitrate Mutual Exclusion Object: (optional)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Bitrate Mutual Exclusion object - GETID3_ASF_Bitrate_Mutual_Exclusion_Object
@@ -615,20 +615,20 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_bitratemutualexclusionobject['reserved']             = substr($ASFHeaderData, $offset, 16);
 					$thisfile_asf_bitratemutualexclusionobject['reserved_guid']        = $this->BytestringToGUID($thisfile_asf_bitratemutualexclusionobject['reserved']);
 					$offset += 16;
-					if (($thisfile_asf_bitratemutualexclusionobject['reserved'] != GETID3_ASF_Mutex_Bitrate) && ($thisfile_asf_bitratemutualexclusionobject['reserved'] != GETID3_ASF_Mutex_Unknown)) {
-						$this->warning('bitrate_mutual_exclusion_object.reserved GUID {'.$this->BytestringToGUID($thisfile_asf_bitratemutualexclusionobject['reserved']).'} does not match expected "GETID3_ASF_Mutex_Bitrate" GUID {'.$this->BytestringToGUID(GETID3_ASF_Mutex_Bitrate).'} or  "GETID3_ASF_Mutex_Unknown" GUID {'.$this->BytestringToGUID(GETID3_ASF_Mutex_Unknown).'}');
+					if (($thisfile_asf_bitratemutualexclusionobject['reserved'] != LLTools_GETID3_ASF_Mutex_Bitrate) && ($thisfile_asf_bitratemutualexclusionobject['reserved'] != LLTools_GETID3_ASF_Mutex_Unknown)) {
+						$this->warning('bitrate_mutual_exclusion_object.reserved GUID {'.$this->BytestringToGUID($thisfile_asf_bitratemutualexclusionobject['reserved']).'} does not match expected "GETID3_ASF_Mutex_Bitrate" GUID {'.$this->BytestringToGUID(LLTools_GETID3_ASF_Mutex_Bitrate).'} or  "GETID3_ASF_Mutex_Unknown" GUID {'.$this->BytestringToGUID(LLTools_GETID3_ASF_Mutex_Unknown).'}');
 						//return false;
 						break;
 					}
-					$thisfile_asf_bitratemutualexclusionobject['stream_numbers_count'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_bitratemutualexclusionobject['stream_numbers_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					for ($StreamNumberCounter = 0; $StreamNumberCounter < (int) $thisfile_asf_bitratemutualexclusionobject['stream_numbers_count']; $StreamNumberCounter++) {
-						$thisfile_asf_bitratemutualexclusionobject['stream_numbers'][$StreamNumberCounter] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$thisfile_asf_bitratemutualexclusionobject['stream_numbers'][$StreamNumberCounter] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
 					}
 					break;
 
-				case GETID3_ASF_Error_Correction_Object:
+				case LLTools_GETID3_ASF_Error_Correction_Object:
 					// Error Correction Object: (optional, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Error Correction object - GETID3_ASF_Error_Correction_Object
@@ -648,15 +648,15 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_errorcorrectionobject['error_correction_type'] = substr($ASFHeaderData, $offset, 16);
 					$offset += 16;
 					$thisfile_asf_errorcorrectionobject['error_correction_guid'] = $this->BytestringToGUID($thisfile_asf_errorcorrectionobject['error_correction_type']);
-					$thisfile_asf_errorcorrectionobject['error_correction_data_length'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+					$thisfile_asf_errorcorrectionobject['error_correction_data_length'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 					$offset += 4;
 					switch ($thisfile_asf_errorcorrectionobject['error_correction_type']) {
-						case GETID3_ASF_No_Error_Correction:
+						case LLTools_GETID3_ASF_No_Error_Correction:
 							// should be no data, but just in case there is, skip to the end of the field
 							$offset += $thisfile_asf_errorcorrectionobject['error_correction_data_length'];
 							break;
 
-						case GETID3_ASF_Audio_Spread:
+						case LLTools_GETID3_ASF_Audio_Spread:
 							// Field Name                   Field Type   Size (bits)
 							// Span                         BYTE         8               // number of packets over which audio will be spread.
 							// Virtual Packet Length        WORD         16              // size of largest audio payload found in audio stream
@@ -664,27 +664,27 @@ class getid3_asf extends getid3_handler
 							// Silence Data Length          WORD         16              // number of bytes in Silence Data field
 							// Silence Data                 BYTESTREAM   variable        // hardcoded: 0x00 * (Silence Data Length) bytes
 
-							$thisfile_asf_errorcorrectionobject['span']                  = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 1));
+							$thisfile_asf_errorcorrectionobject['span']                  = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 1));
 							$offset += 1;
-							$thisfile_asf_errorcorrectionobject['virtual_packet_length'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+							$thisfile_asf_errorcorrectionobject['virtual_packet_length'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 							$offset += 2;
-							$thisfile_asf_errorcorrectionobject['virtual_chunk_length']  = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+							$thisfile_asf_errorcorrectionobject['virtual_chunk_length']  = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 							$offset += 2;
-							$thisfile_asf_errorcorrectionobject['silence_data_length']   = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+							$thisfile_asf_errorcorrectionobject['silence_data_length']   = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 							$offset += 2;
 							$thisfile_asf_errorcorrectionobject['silence_data']          = substr($ASFHeaderData, $offset, $thisfile_asf_errorcorrectionobject['silence_data_length']);
 							$offset += $thisfile_asf_errorcorrectionobject['silence_data_length'];
 							break;
 
 						default:
-							$this->warning('error_correction_object.error_correction_type GUID {'.$this->BytestringToGUID($thisfile_asf_errorcorrectionobject['error_correction_type']).'} does not match expected "GETID3_ASF_No_Error_Correction" GUID {'.$this->BytestringToGUID(GETID3_ASF_No_Error_Correction).'} or  "GETID3_ASF_Audio_Spread" GUID {'.$this->BytestringToGUID(GETID3_ASF_Audio_Spread).'}');
+							$this->warning('error_correction_object.error_correction_type GUID {'.$this->BytestringToGUID($thisfile_asf_errorcorrectionobject['error_correction_type']).'} does not match expected "GETID3_ASF_No_Error_Correction" GUID {'.$this->BytestringToGUID(LLTools_GETID3_ASF_No_Error_Correction).'} or  "GETID3_ASF_Audio_Spread" GUID {'.$this->BytestringToGUID(LLTools_GETID3_ASF_Audio_Spread).'}');
 							//return false;
 							break;
 					}
 
 					break;
 
-				case GETID3_ASF_Content_Description_Object:
+				case LLTools_GETID3_ASF_Content_Description_Object:
 					// Content Description Object: (optional, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Content Description object - GETID3_ASF_Content_Description_Object
@@ -708,15 +708,15 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_contentdescriptionobject['objectid']              = $NextObjectGUID;
 					$thisfile_asf_contentdescriptionobject['objectid_guid']         = $NextObjectGUIDtext;
 					$thisfile_asf_contentdescriptionobject['objectsize']            = $NextObjectSize;
-					$thisfile_asf_contentdescriptionobject['title_length']          = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_contentdescriptionobject['title_length']          = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
-					$thisfile_asf_contentdescriptionobject['author_length']         = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_contentdescriptionobject['author_length']         = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
-					$thisfile_asf_contentdescriptionobject['copyright_length']      = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_contentdescriptionobject['copyright_length']      = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
-					$thisfile_asf_contentdescriptionobject['description_length']    = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_contentdescriptionobject['description_length']    = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
-					$thisfile_asf_contentdescriptionobject['rating_length']         = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_contentdescriptionobject['rating_length']         = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					$thisfile_asf_contentdescriptionobject['title']                 = substr($ASFHeaderData, $offset, $thisfile_asf_contentdescriptionobject['title_length']);
 					$offset += $thisfile_asf_contentdescriptionobject['title_length'];
@@ -737,7 +737,7 @@ class getid3_asf extends getid3_handler
 					}
 					break;
 
-				case GETID3_ASF_Extended_Content_Description_Object:
+				case LLTools_GETID3_ASF_Extended_Content_Description_Object:
 					// Extended Content Description Object: (optional, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Extended Content Description object - GETID3_ASF_Extended_Content_Description_Object
@@ -764,7 +764,7 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_extendedcontentdescriptionobject['objectid']                  = $NextObjectGUID;
 					$thisfile_asf_extendedcontentdescriptionobject['objectid_guid']             = $NextObjectGUIDtext;
 					$thisfile_asf_extendedcontentdescriptionobject['objectsize']                = $NextObjectSize;
-					$thisfile_asf_extendedcontentdescriptionobject['content_descriptors_count'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_extendedcontentdescriptionobject['content_descriptors_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					for ($ExtendedContentDescriptorsCounter = 0; $ExtendedContentDescriptorsCounter < (int) $thisfile_asf_extendedcontentdescriptionobject['content_descriptors_count']; $ExtendedContentDescriptorsCounter++) {
 						// shortcut
@@ -772,13 +772,13 @@ class getid3_asf extends getid3_handler
 						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current                 = &$thisfile_asf_extendedcontentdescriptionobject['content_descriptors'][$ExtendedContentDescriptorsCounter];
 
 						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['base_offset']  = $offset + 30;
-						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['name_length']  = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['name_length']  = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
 						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['name']         = substr($ASFHeaderData, $offset, $thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['name_length']);
 						$offset += $thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['name_length'];
-						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value_type']   = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value_type']   = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
-						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value_length'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value_length'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
 						$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value']        = substr($ASFHeaderData, $offset, $thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value_length']);
 						$offset += $thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value_length'];
@@ -791,13 +791,13 @@ class getid3_asf extends getid3_handler
 								break;
 
 							case 0x0002: // BOOL
-								$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value'] = (bool) getid3_lib::LittleEndian2Int($thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value']);
+								$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value'] = (bool) LLTools_getid3_lib::LittleEndian2Int($thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value']);
 								break;
 
 							case 0x0003: // DWORD
 							case 0x0004: // QWORD
 							case 0x0005: // WORD
-								$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value'] = getid3_lib::LittleEndian2Int($thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value']);
+								$thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value'] = LLTools_getid3_lib::LittleEndian2Int($thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value']);
 								break;
 
 							default:
@@ -865,7 +865,7 @@ class getid3_asf extends getid3_handler
 							case 'id3':
 								$this->getid3->include_module('tag.id3v2');
 
-								$getid3_id3v2 = new getid3_id3v2($this->getid3);
+								$getid3_id3v2 = new LLTools_getid3_id3v2($this->getid3);
 								$getid3_id3v2->AnalyzeString($thisfile_asf_extendedcontentdescriptionobject_contentdescriptor_current['value']);
 								unset($getid3_id3v2);
 
@@ -942,7 +942,7 @@ class getid3_asf extends getid3_handler
 					}
 					break;
 
-				case GETID3_ASF_Stream_Bitrate_Properties_Object:
+				case LLTools_GETID3_ASF_Stream_Bitrate_Properties_Object:
 					// Stream Bitrate Properties Object: (optional, one only)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Stream Bitrate Properties object - GETID3_ASF_Stream_Bitrate_Properties_Object
@@ -962,19 +962,19 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_streambitratepropertiesobject['objectid']                  = $NextObjectGUID;
 					$thisfile_asf_streambitratepropertiesobject['objectid_guid']             = $NextObjectGUIDtext;
 					$thisfile_asf_streambitratepropertiesobject['objectsize']                = $NextObjectSize;
-					$thisfile_asf_streambitratepropertiesobject['bitrate_records_count']     = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+					$thisfile_asf_streambitratepropertiesobject['bitrate_records_count']     = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 					$offset += 2;
 					for ($BitrateRecordsCounter = 0; $BitrateRecordsCounter < (int) $thisfile_asf_streambitratepropertiesobject['bitrate_records_count']; $BitrateRecordsCounter++) {
 						$thisfile_asf_streambitratepropertiesobject['bitrate_records'][$BitrateRecordsCounter] = array();
-						$thisfile_asf_streambitratepropertiesobject['bitrate_records'][$BitrateRecordsCounter]['flags_raw'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
+						$thisfile_asf_streambitratepropertiesobject['bitrate_records'][$BitrateRecordsCounter]['flags_raw'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 2));
 						$offset += 2;
 						$thisfile_asf_streambitratepropertiesobject['bitrate_records'][$BitrateRecordsCounter]['flags']['stream_number'] = $thisfile_asf_streambitratepropertiesobject['bitrate_records'][$BitrateRecordsCounter]['flags_raw'] & 0x007F;
-						$thisfile_asf_streambitratepropertiesobject['bitrate_records'][$BitrateRecordsCounter]['bitrate'] = getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
+						$thisfile_asf_streambitratepropertiesobject['bitrate_records'][$BitrateRecordsCounter]['bitrate'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 4));
 						$offset += 4;
 					}
 					break;
 
-				case GETID3_ASF_Padding_Object:
+				case LLTools_GETID3_ASF_Padding_Object:
 					// Padding Object: (optional)
 					// Field Name                   Field Type   Size (bits)
 					// Object ID                    GUID         128             // GUID for Padding object - GETID3_ASF_Padding_Object
@@ -994,8 +994,8 @@ class getid3_asf extends getid3_handler
 					$offset += ($NextObjectSize - 16 - 8);
 					break;
 
-				case GETID3_ASF_Extended_Content_Encryption_Object:
-				case GETID3_ASF_Content_Encryption_Object:
+				case LLTools_GETID3_ASF_Extended_Content_Encryption_Object:
+				case LLTools_GETID3_ASF_Content_Encryption_Object:
 					// WMA DRM - just ignore
 					$offset += ($NextObjectSize - 16 - 8);
 					break;
@@ -1046,7 +1046,7 @@ class getid3_asf extends getid3_handler
 			foreach ($thisfile_asf['stream_properties_object'] as $streamnumber => $streamdata) {
 
 				switch ($streamdata['stream_type']) {
-					case GETID3_ASF_Audio_Media:
+					case LLTools_GETID3_ASF_Audio_Media:
 						// Field Name                   Field Type   Size (bits)
 						// Codec ID / Format Tag        WORD         16              // unique ID of audio codec - defined as wFormatTag field of WAVEFORMATEX structure
 						// Number of Channels           WORD         16              // number of channels of audio - defined as nChannels field of WAVEFORMATEX structure
@@ -1063,7 +1063,7 @@ class getid3_asf extends getid3_handler
 
 						$audiomediaoffset = 0;
 
-						$thisfile_asf_audiomedia_currentstream = getid3_riff::parseWAVEFORMATex(substr($streamdata['type_specific_data'], $audiomediaoffset, 16));
+						$thisfile_asf_audiomedia_currentstream = LLTools_getid3_riff::parseWAVEFORMATex(substr($streamdata['type_specific_data'], $audiomediaoffset, 16));
 						$audiomediaoffset += 16;
 
 						$thisfile_audio['lossless'] = false;
@@ -1096,14 +1096,14 @@ class getid3_asf extends getid3_handler
 						$thisfile_audio['streams'][$streamnumber]['dataformat']  = 'wma';
 						unset($thisfile_audio['streams'][$streamnumber]['raw']);
 
-						$thisfile_asf_audiomedia_currentstream['codec_data_size'] = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $audiomediaoffset, 2));
+						$thisfile_asf_audiomedia_currentstream['codec_data_size'] = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $audiomediaoffset, 2));
 						$audiomediaoffset += 2;
 						$thisfile_asf_audiomedia_currentstream['codec_data']      = substr($streamdata['type_specific_data'], $audiomediaoffset, $thisfile_asf_audiomedia_currentstream['codec_data_size']);
 						$audiomediaoffset += $thisfile_asf_audiomedia_currentstream['codec_data_size'];
 
 						break;
 
-					case GETID3_ASF_Video_Media:
+					case LLTools_GETID3_ASF_Video_Media:
 						// Field Name                   Field Type   Size (bits)
 						// Encoded Image Width          DWORD        32              // width of image in pixels
 						// Encoded Image Height         DWORD        32              // height of image in pixels
@@ -1128,35 +1128,35 @@ class getid3_asf extends getid3_handler
 						$thisfile_asf_videomedia_currentstream      = &$thisfile_asf['video_media'][$streamnumber];
 
 						$videomediaoffset = 0;
-						$thisfile_asf_videomedia_currentstream['image_width']                     = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['image_width']                     = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['image_height']                    = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['image_height']                    = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['flags']                           = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 1));
+						$thisfile_asf_videomedia_currentstream['flags']                           = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 1));
 						$videomediaoffset += 1;
-						$thisfile_asf_videomedia_currentstream['format_data_size']                = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 2));
+						$thisfile_asf_videomedia_currentstream['format_data_size']                = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 2));
 						$videomediaoffset += 2;
-						$thisfile_asf_videomedia_currentstream['format_data']['format_data_size'] = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['format_data']['format_data_size'] = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['format_data']['image_width']      = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['format_data']['image_width']      = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['format_data']['image_height']     = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['format_data']['image_height']     = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['format_data']['reserved']         = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 2));
+						$thisfile_asf_videomedia_currentstream['format_data']['reserved']         = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 2));
 						$videomediaoffset += 2;
-						$thisfile_asf_videomedia_currentstream['format_data']['bits_per_pixel']   = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 2));
+						$thisfile_asf_videomedia_currentstream['format_data']['bits_per_pixel']   = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 2));
 						$videomediaoffset += 2;
 						$thisfile_asf_videomedia_currentstream['format_data']['codec_fourcc']     = substr($streamdata['type_specific_data'], $videomediaoffset, 4);
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['format_data']['image_size']       = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['format_data']['image_size']       = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['format_data']['horizontal_pels']  = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['format_data']['horizontal_pels']  = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['format_data']['vertical_pels']    = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['format_data']['vertical_pels']    = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['format_data']['colors_used']      = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['format_data']['colors_used']      = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
-						$thisfile_asf_videomedia_currentstream['format_data']['colors_important'] = getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
+						$thisfile_asf_videomedia_currentstream['format_data']['colors_important'] = LLTools_getid3_lib::LittleEndian2Int(substr($streamdata['type_specific_data'], $videomediaoffset, 4));
 						$videomediaoffset += 4;
 						$thisfile_asf_videomedia_currentstream['format_data']['codec_data']       = substr($streamdata['type_specific_data'], $videomediaoffset);
 
@@ -1171,7 +1171,7 @@ class getid3_asf extends getid3_handler
 							}
 						}
 
-						$thisfile_asf_videomedia_currentstream['format_data']['codec'] = getid3_riff::fourccLookup($thisfile_asf_videomedia_currentstream['format_data']['codec_fourcc']);
+						$thisfile_asf_videomedia_currentstream['format_data']['codec'] = LLTools_getid3_riff::fourccLookup($thisfile_asf_videomedia_currentstream['format_data']['codec_fourcc']);
 
 						$thisfile_video['streams'][$streamnumber]['fourcc']          = $thisfile_asf_videomedia_currentstream['format_data']['codec_fourcc'];
 						$thisfile_video['streams'][$streamnumber]['codec']           = $thisfile_asf_videomedia_currentstream['format_data']['codec'];
@@ -1192,11 +1192,11 @@ class getid3_asf extends getid3_handler
 			$NextObjectGUID = substr($NextObjectDataHeader, 0, 16);
 			$offset += 16;
 			$NextObjectGUIDtext = $this->BytestringToGUID($NextObjectGUID);
-			$NextObjectSize = getid3_lib::LittleEndian2Int(substr($NextObjectDataHeader, $offset, 8));
+			$NextObjectSize = LLTools_getid3_lib::LittleEndian2Int(substr($NextObjectDataHeader, $offset, 8));
 			$offset += 8;
 
 			switch ($NextObjectGUID) {
-				case GETID3_ASF_Data_Object:
+				case LLTools_GETID3_ASF_Data_Object:
 					// Data Object: (mandatory, one only)
 					// Field Name                       Field Type   Size (bits)
 					// Object ID                        GUID         128             // GUID for Data object - GETID3_ASF_Data_Object
@@ -1219,9 +1219,9 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_dataobject['fileid']             = substr($DataObjectData, $offset, 16);
 					$offset += 16;
 					$thisfile_asf_dataobject['fileid_guid']        = $this->BytestringToGUID($thisfile_asf_dataobject['fileid']);
-					$thisfile_asf_dataobject['total_data_packets'] = getid3_lib::LittleEndian2Int(substr($DataObjectData, $offset, 8));
+					$thisfile_asf_dataobject['total_data_packets'] = LLTools_getid3_lib::LittleEndian2Int(substr($DataObjectData, $offset, 8));
 					$offset += 8;
-					$thisfile_asf_dataobject['reserved']           = getid3_lib::LittleEndian2Int(substr($DataObjectData, $offset, 2));
+					$thisfile_asf_dataobject['reserved']           = LLTools_getid3_lib::LittleEndian2Int(substr($DataObjectData, $offset, 2));
 					$offset += 2;
 					if ($thisfile_asf_dataobject['reserved'] != 0x0101) {
 						$this->warning('data_object.reserved (0x'.sprintf('%04X', $thisfile_asf_dataobject['reserved']).') does not match expected value of "0x0101"');
@@ -1242,7 +1242,7 @@ class getid3_asf extends getid3_handler
 					$info['avdataend'] = $this->ftell();
 					break;
 
-				case GETID3_ASF_Simple_Index_Object:
+				case LLTools_GETID3_ASF_Simple_Index_Object:
 					// Simple Index Object: (optional, recommended, one per video stream)
 					// Field Name                       Field Type   Size (bits)
 					// Object ID                        GUID         128             // GUID for Simple Index object - GETID3_ASF_Data_Object
@@ -1269,11 +1269,11 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_simpleindexobject['fileid']                    =                  substr($SimpleIndexObjectData, $offset, 16);
 					$offset += 16;
 					$thisfile_asf_simpleindexobject['fileid_guid']               = $this->BytestringToGUID($thisfile_asf_simpleindexobject['fileid']);
-					$thisfile_asf_simpleindexobject['index_entry_time_interval'] = getid3_lib::LittleEndian2Int(substr($SimpleIndexObjectData, $offset, 8));
+					$thisfile_asf_simpleindexobject['index_entry_time_interval'] = LLTools_getid3_lib::LittleEndian2Int(substr($SimpleIndexObjectData, $offset, 8));
 					$offset += 8;
-					$thisfile_asf_simpleindexobject['maximum_packet_count']      = getid3_lib::LittleEndian2Int(substr($SimpleIndexObjectData, $offset, 4));
+					$thisfile_asf_simpleindexobject['maximum_packet_count']      = LLTools_getid3_lib::LittleEndian2Int(substr($SimpleIndexObjectData, $offset, 4));
 					$offset += 4;
-					$thisfile_asf_simpleindexobject['index_entries_count']       = getid3_lib::LittleEndian2Int(substr($SimpleIndexObjectData, $offset, 4));
+					$thisfile_asf_simpleindexobject['index_entries_count']       = LLTools_getid3_lib::LittleEndian2Int(substr($SimpleIndexObjectData, $offset, 4));
 					/** @var int|float|false $totalIndexEntriesCount */
 					$totalIndexEntriesCount = $thisfile_asf_simpleindexobject['index_entries_count'];
 					$offset += 4;
@@ -1281,15 +1281,15 @@ class getid3_asf extends getid3_handler
 					$IndexEntriesData = $SimpleIndexObjectData.$this->fread(6 * $totalIndexEntriesCount);
 					for ($IndexEntriesCounter = 0; $IndexEntriesCounter < $totalIndexEntriesCount; $IndexEntriesCounter++) {
 						$thisfile_asf_simpleindexobject['index_entries'][$IndexEntriesCounter]                  = array();
-						$thisfile_asf_simpleindexobject['index_entries'][$IndexEntriesCounter]['packet_number'] = getid3_lib::LittleEndian2Int(substr($IndexEntriesData, $offset, 4));
+						$thisfile_asf_simpleindexobject['index_entries'][$IndexEntriesCounter]['packet_number'] = LLTools_getid3_lib::LittleEndian2Int(substr($IndexEntriesData, $offset, 4));
 						$offset += 4;
-						$thisfile_asf_simpleindexobject['index_entries'][$IndexEntriesCounter]['packet_count']  = getid3_lib::LittleEndian2Int(substr($IndexEntriesData, $offset, 4));
+						$thisfile_asf_simpleindexobject['index_entries'][$IndexEntriesCounter]['packet_count']  = LLTools_getid3_lib::LittleEndian2Int(substr($IndexEntriesData, $offset, 4));
 						$offset += 2;
 					}
 
 					break;
 
-				case GETID3_ASF_Index_Object:
+				case LLTools_GETID3_ASF_Index_Object:
 					// 6.2 ASF top-level Index Object (optional but recommended when appropriate, 0 or 1)
 					// Field Name                       Field Type   Size (bits)
 					// Object ID                        GUID         128             // GUID for the Index Object - GETID3_ASF_Index_Object
@@ -1323,40 +1323,40 @@ class getid3_asf extends getid3_handler
 					$thisfile_asf_asfindexobject['objectid_guid']             = $NextObjectGUIDtext;
 					$thisfile_asf_asfindexobject['objectsize']                = $NextObjectSize;
 
-					$thisfile_asf_asfindexobject['entry_time_interval']       = getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
+					$thisfile_asf_asfindexobject['entry_time_interval']       = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
 					$offset += 4;
-					$thisfile_asf_asfindexobject['index_specifiers_count']    = getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 2));
+					$thisfile_asf_asfindexobject['index_specifiers_count']    = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 2));
 					$offset += 2;
-					$thisfile_asf_asfindexobject['index_blocks_count']        = getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
+					$thisfile_asf_asfindexobject['index_blocks_count']        = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
 					$offset += 4;
 
 					$ASFIndexObjectData .= $this->fread(4 * $thisfile_asf_asfindexobject['index_specifiers_count']);
 					for ($IndexSpecifiersCounter = 0; $IndexSpecifiersCounter < (int) $thisfile_asf_asfindexobject['index_specifiers_count']; $IndexSpecifiersCounter++) {
-						$IndexSpecifierStreamNumber = getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 2));
+						$IndexSpecifierStreamNumber = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 2));
 						$offset += 2;
 						$thisfile_asf_asfindexobject['index_specifiers'][$IndexSpecifiersCounter]                    = array();
 						$thisfile_asf_asfindexobject['index_specifiers'][$IndexSpecifiersCounter]['stream_number']   = $IndexSpecifierStreamNumber;
-						$thisfile_asf_asfindexobject['index_specifiers'][$IndexSpecifiersCounter]['index_type']      = getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 2));
+						$thisfile_asf_asfindexobject['index_specifiers'][$IndexSpecifiersCounter]['index_type']      = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 2));
 						$offset += 2;
 						$thisfile_asf_asfindexobject['index_specifiers'][$IndexSpecifiersCounter]['index_type_text'] = $this->ASFIndexObjectIndexTypeLookup($thisfile_asf_asfindexobject['index_specifiers'][$IndexSpecifiersCounter]['index_type']);
 					}
 
 					$ASFIndexObjectData .= $this->fread(4);
-					$thisfile_asf_asfindexobject['index_entry_count'] = getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
+					$thisfile_asf_asfindexobject['index_entry_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
 					/** @var int|float|false $totalIndexEntryCount */
 					$totalIndexEntryCount = $thisfile_asf_asfindexobject['index_entry_count'];
 					$offset += 4;
 
 					$ASFIndexObjectData .= $this->fread(8 * $thisfile_asf_asfindexobject['index_specifiers_count']);
 					for ($IndexSpecifiersCounter = 0; $IndexSpecifiersCounter < (int) $thisfile_asf_asfindexobject['index_specifiers_count']; $IndexSpecifiersCounter++) {
-						$thisfile_asf_asfindexobject['block_positions'][$IndexSpecifiersCounter] = getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 8));
+						$thisfile_asf_asfindexobject['block_positions'][$IndexSpecifiersCounter] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 8));
 						$offset += 8;
 					}
 
 					$ASFIndexObjectData .= $this->fread(4 * $thisfile_asf_asfindexobject['index_specifiers_count'] * $thisfile_asf_asfindexobject['index_entry_count']);
 					for ($IndexEntryCounter = 0; $IndexEntryCounter < $totalIndexEntryCount; $IndexEntryCounter++) {
 						for ($IndexSpecifiersCounter = 0; $IndexSpecifiersCounter < (int) $thisfile_asf_asfindexobject['index_specifiers_count']; $IndexSpecifiersCounter++) {
-							$thisfile_asf_asfindexobject['offsets'][$IndexSpecifiersCounter][$IndexEntryCounter] = getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
+							$thisfile_asf_asfindexobject['offsets'][$IndexSpecifiersCounter][$IndexEntryCounter] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
 							$offset += 4;
 						}
 					}
@@ -1764,7 +1764,7 @@ class getid3_asf extends getid3_handler
 				0x14 => 'Publisher Logotype'
 			);
 			$lookup = array_map(function($str) {
-				return getid3_lib::iconv_fallback('UTF-8', 'UTF-16LE', $str);
+				return LLTools_getid3_lib::iconv_fallback('UTF-8', 'UTF-16LE', $str);
 			}, $lookup);
 		}
 
@@ -1792,72 +1792,72 @@ class getid3_asf extends getid3_handler
 			$thisObject['guid_text'] = $this->BytestringToGUID($thisObject['guid']);
 			$thisObject['guid_name'] = $this->GUIDname($thisObject['guid_text']);
 
-			$thisObject['size']                              = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  8));
+			$thisObject['size']                              = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  8));
 			$offset += 8;
 			if ($thisObject['size'] <= 0) {
 				break;
 			}
 
 			switch ($thisObject['guid']) {
-				case GETID3_ASF_Extended_Stream_Properties_Object:
-					$thisObject['start_time']                        = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  8));
+				case LLTools_GETID3_ASF_Extended_Stream_Properties_Object:
+					$thisObject['start_time']                        = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  8));
 					$offset += 8;
 					$thisObject['start_time_unix']                   = $this->FILETIMEtoUNIXtime($thisObject['start_time']);
 
-					$thisObject['end_time']                          = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  8));
+					$thisObject['end_time']                          = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  8));
 					$offset += 8;
 					$thisObject['end_time_unix']                     = $this->FILETIMEtoUNIXtime($thisObject['end_time']);
 
-					$thisObject['data_bitrate']                      = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+					$thisObject['data_bitrate']                      = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 					$offset += 4;
 
-					$thisObject['buffer_size']                       = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+					$thisObject['buffer_size']                       = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 					$offset += 4;
 
-					$thisObject['initial_buffer_fullness']           = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+					$thisObject['initial_buffer_fullness']           = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 					$offset += 4;
 
-					$thisObject['alternate_data_bitrate']            = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+					$thisObject['alternate_data_bitrate']            = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 					$offset += 4;
 
-					$thisObject['alternate_buffer_size']             = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+					$thisObject['alternate_buffer_size']             = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 					$offset += 4;
 
-					$thisObject['alternate_initial_buffer_fullness'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+					$thisObject['alternate_initial_buffer_fullness'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 					$offset += 4;
 
-					$thisObject['maximum_object_size']               = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+					$thisObject['maximum_object_size']               = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 					$offset += 4;
 
-					$thisObject['flags_raw']                         = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+					$thisObject['flags_raw']                         = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 					$offset += 4;
 					$thisObject['flags']['reliable']                = (bool) $thisObject['flags_raw'] & 0x00000001;
 					$thisObject['flags']['seekable']                = (bool) $thisObject['flags_raw'] & 0x00000002;
 					$thisObject['flags']['no_cleanpoints']          = (bool) $thisObject['flags_raw'] & 0x00000004;
 					$thisObject['flags']['resend_live_cleanpoints'] = (bool) $thisObject['flags_raw'] & 0x00000008;
 
-					$thisObject['stream_number']                     = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+					$thisObject['stream_number']                     = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
-					$thisObject['stream_language_id_index']          = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+					$thisObject['stream_language_id_index']          = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
-					$thisObject['average_time_per_frame']            = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  8));
+					$thisObject['average_time_per_frame']            = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  8));
 					$offset += 8;
 
-					$thisObject['stream_name_count']                 = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+					$thisObject['stream_name_count']                 = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
-					$thisObject['payload_extension_system_count']    = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+					$thisObject['payload_extension_system_count']    = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['stream_name_count']; $i++) {
 						$streamName = array();
 
-						$streamName['language_id_index']             = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$streamName['language_id_index']             = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 
-						$streamName['stream_name_length']            = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$streamName['stream_name_length']            = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 
 						$streamName['stream_name']                   =                              substr($asf_header_extension_object_data, $offset,  $streamName['stream_name_length']);
@@ -1873,13 +1873,13 @@ class getid3_asf extends getid3_handler
 						$offset += 16;
 						$payloadExtensionSystem['extension_system_id_text'] = $this->BytestringToGUID($payloadExtensionSystem['extension_system_id']);
 
-						$payloadExtensionSystem['extension_system_size'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$payloadExtensionSystem['extension_system_size'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 						if ($payloadExtensionSystem['extension_system_size'] <= 0) {
 							break 2;
 						}
 
-						$payloadExtensionSystem['extension_system_info_length'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+						$payloadExtensionSystem['extension_system_info_length'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 						$offset += 4;
 
 						$payloadExtensionSystem['extension_system_info'] = substr($asf_header_extension_object_data, $offset,  $payloadExtensionSystem['extension_system_info_length']);
@@ -1890,32 +1890,32 @@ class getid3_asf extends getid3_handler
 
 					break;
 
-				case GETID3_ASF_Advanced_Mutual_Exclusion_Object:
+				case LLTools_GETID3_ASF_Advanced_Mutual_Exclusion_Object:
 					$thisObject['exclusion_type']       = substr($asf_header_extension_object_data, $offset, 16);
 					$offset += 16;
 					$thisObject['exclusion_type_text']  = $this->BytestringToGUID($thisObject['exclusion_type']);
 
-					$thisObject['stream_numbers_count'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+					$thisObject['stream_numbers_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['stream_numbers_count']; $i++) {
-						$thisObject['stream_numbers'][$i] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$thisObject['stream_numbers'][$i] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 					}
 
 					break;
 
-				case GETID3_ASF_Stream_Prioritization_Object:
-					$thisObject['priority_records_count'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+				case LLTools_GETID3_ASF_Stream_Prioritization_Object:
+					$thisObject['priority_records_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['priority_records_count']; $i++) {
 						$priorityRecord = array();
 
-						$priorityRecord['stream_number'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$priorityRecord['stream_number'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 
-						$priorityRecord['flags_raw']     = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+						$priorityRecord['flags_raw']     = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 						$offset += 2;
 						$priorityRecord['flags']['mandatory'] = (bool) $priorityRecord['flags_raw'] & 0x00000001;
 
@@ -1924,31 +1924,31 @@ class getid3_asf extends getid3_handler
 
 					break;
 
-				case GETID3_ASF_Padding_Object:
+				case LLTools_GETID3_ASF_Padding_Object:
 					// padding, skip it
 					break;
 
-				case GETID3_ASF_Metadata_Object:
-					$thisObject['description_record_counts'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+				case LLTools_GETID3_ASF_Metadata_Object:
+					$thisObject['description_record_counts'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['description_record_counts']; $i++) {
 						$descriptionRecord = array();
 
-						$descriptionRecord['reserved_1']         = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2)); // must be zero
+						$descriptionRecord['reserved_1']         = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2)); // must be zero
 						$offset += 2;
 
-						$descriptionRecord['stream_number']      = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$descriptionRecord['stream_number']      = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 
-						$descriptionRecord['name_length']        = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$descriptionRecord['name_length']        = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 
-						$descriptionRecord['data_type']          = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$descriptionRecord['data_type']          = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 						$descriptionRecord['data_type_text'] = self::metadataLibraryObjectDataTypeLookup($descriptionRecord['data_type']);
 
-						$descriptionRecord['data_length']        = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+						$descriptionRecord['data_length']        = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 						$offset += 4;
 
 						$descriptionRecord['name']               =                              substr($asf_header_extension_object_data, $offset,  $descriptionRecord['name_length']);
@@ -1965,13 +1965,13 @@ class getid3_asf extends getid3_handler
 								break;
 
 							case 0x0002: // BOOL
-								$descriptionRecord['data'] = (bool) getid3_lib::LittleEndian2Int($descriptionRecord['data']);
+								$descriptionRecord['data'] = (bool) LLTools_getid3_lib::LittleEndian2Int($descriptionRecord['data']);
 								break;
 
 							case 0x0003: // DWORD
 							case 0x0004: // QWORD
 							case 0x0005: // WORD
-								$descriptionRecord['data'] = getid3_lib::LittleEndian2Int($descriptionRecord['data']);
+								$descriptionRecord['data'] = LLTools_getid3_lib::LittleEndian2Int($descriptionRecord['data']);
 								break;
 
 							case 0x0006: // GUID
@@ -1983,14 +1983,14 @@ class getid3_asf extends getid3_handler
 					}
 					break;
 
-				case GETID3_ASF_Language_List_Object:
-					$thisObject['language_id_record_counts'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+				case LLTools_GETID3_ASF_Language_List_Object:
+					$thisObject['language_id_record_counts'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['language_id_record_counts']; $i++) {
 						$languageIDrecord = array();
 
-						$languageIDrecord['language_id_length']         = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  1));
+						$languageIDrecord['language_id_length']         = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  1));
 						$offset += 1;
 
 						$languageIDrecord['language_id']                =                              substr($asf_header_extension_object_data, $offset,  $languageIDrecord['language_id_length']);
@@ -2000,27 +2000,27 @@ class getid3_asf extends getid3_handler
 					}
 					break;
 
-				case GETID3_ASF_Metadata_Library_Object:
-					$thisObject['description_records_count'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+				case LLTools_GETID3_ASF_Metadata_Library_Object:
+					$thisObject['description_records_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['description_records_count']; $i++) {
 						$descriptionRecord = array();
 
-						$descriptionRecord['language_list_index'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$descriptionRecord['language_list_index'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 
-						$descriptionRecord['stream_number']       = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$descriptionRecord['stream_number']       = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 
-						$descriptionRecord['name_length']         = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$descriptionRecord['name_length']         = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 
-						$descriptionRecord['data_type']           = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
+						$descriptionRecord['data_type']           = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
 						$descriptionRecord['data_type_text'] = self::metadataLibraryObjectDataTypeLookup($descriptionRecord['data_type']);
 
-						$descriptionRecord['data_length']         = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
+						$descriptionRecord['data_length']         = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  4));
 						$offset += 4;
 
 						$descriptionRecord['name']                =                              substr($asf_header_extension_object_data, $offset,  $descriptionRecord['name_length']);
@@ -2041,20 +2041,20 @@ class getid3_asf extends getid3_handler
 					}
 					break;
 
-				case GETID3_ASF_Index_Parameters_Object:
-					$thisObject['index_entry_time_interval'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 4));
+				case LLTools_GETID3_ASF_Index_Parameters_Object:
+					$thisObject['index_entry_time_interval'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 4));
 					$offset += 4;
 
-					$thisObject['index_specifiers_count']    = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+					$thisObject['index_specifiers_count']    = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['index_specifiers_count']; $i++) {
 						$indexSpecifier = array();
 
-						$indexSpecifier['stream_number']   = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+						$indexSpecifier['stream_number']   = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 						$offset += 2;
 
-						$indexSpecifier['index_type']      = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+						$indexSpecifier['index_type']      = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 						$offset += 2;
 						$indexSpecifier['index_type_text'] = isset(static::$ASFIndexParametersObjectIndexSpecifiersIndexTypes[$indexSpecifier['index_type']])
 							? static::$ASFIndexParametersObjectIndexSpecifiersIndexTypes[$indexSpecifier['index_type']]
@@ -2066,20 +2066,20 @@ class getid3_asf extends getid3_handler
 
 					break;
 
-				case GETID3_ASF_Media_Object_Index_Parameters_Object:
-					$thisObject['index_entry_count_interval'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 4));
+				case LLTools_GETID3_ASF_Media_Object_Index_Parameters_Object:
+					$thisObject['index_entry_count_interval'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 4));
 					$offset += 4;
 
-					$thisObject['index_specifiers_count']     = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+					$thisObject['index_specifiers_count']     = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['index_specifiers_count']; $i++) {
 						$indexSpecifier = array();
 
-						$indexSpecifier['stream_number']   = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+						$indexSpecifier['stream_number']   = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 						$offset += 2;
 
-						$indexSpecifier['index_type']      = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+						$indexSpecifier['index_type']      = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 						$offset += 2;
 						$indexSpecifier['index_type_text'] = isset(static::$ASFMediaObjectIndexParametersObjectIndexSpecifiersIndexTypes[$indexSpecifier['index_type']])
 							? static::$ASFMediaObjectIndexParametersObjectIndexSpecifiersIndexTypes[$indexSpecifier['index_type']]
@@ -2091,7 +2091,7 @@ class getid3_asf extends getid3_handler
 
 					break;
 
-				case GETID3_ASF_Timecode_Index_Parameters_Object:
+				case LLTools_GETID3_ASF_Timecode_Index_Parameters_Object:
 					// 4.11	Timecode Index Parameters Object (mandatory only if TIMECODE index is present in file, 0 or 1)
 					// Field name                     Field type   Size (bits)
 					// Object ID                      GUID         128             // GUID for the Timecode Index Parameters Object - ASF_Timecode_Index_Parameters_Object
@@ -2105,19 +2105,19 @@ class getid3_asf extends getid3_handler
 					                                                               // 3 = Nearest Past Cleanpoint - indexes point to the closest data packet containing an entire video frame (or first fragment of a video frame) that is a key frame.
 					                                                               // Nearest Past Media Object is the most common value
 
-					$thisObject['index_entry_count_interval'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 4));
+					$thisObject['index_entry_count_interval'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 4));
 					$offset += 4;
 
-					$thisObject['index_specifiers_count']     = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+					$thisObject['index_specifiers_count']     = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 					$offset += 2;
 
 					for ($i = 0; $i < $thisObject['index_specifiers_count']; $i++) {
 						$indexSpecifier = array();
 
-						$indexSpecifier['stream_number']   = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+						$indexSpecifier['stream_number']   = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 						$offset += 2;
 
-						$indexSpecifier['index_type']      = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
+						$indexSpecifier['index_type']      = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 						$offset += 2;
 						$indexSpecifier['index_type_text'] = isset(static::$ASFTimecodeIndexParametersObjectIndexSpecifiersIndexTypes[$indexSpecifier['index_type']])
 							? static::$ASFTimecodeIndexParametersObjectIndexSpecifiersIndexTypes[$indexSpecifier['index_type']]
@@ -2129,11 +2129,11 @@ class getid3_asf extends getid3_handler
 
 					break;
 
-				case GETID3_ASF_Compatibility_Object:
-					$thisObject['profile'] = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 1));
+				case LLTools_GETID3_ASF_Compatibility_Object:
+					$thisObject['profile'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 1));
 					$offset += 1;
 
-					$thisObject['mode']    = getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 1));
+					$thisObject['mode']    = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 1));
 					$offset += 1;
 
 					break;
@@ -2189,10 +2189,10 @@ class getid3_asf extends getid3_handler
 		$WMpicture = array();
 
 		$offset = 0;
-		$WMpicture['image_type_id'] = getid3_lib::LittleEndian2Int(substr($data, $offset, 1));
+		$WMpicture['image_type_id'] = LLTools_getid3_lib::LittleEndian2Int(substr($data, $offset, 1));
 		$offset += 1;
 		$WMpicture['image_type']    = self::WMpictureTypeLookup($WMpicture['image_type_id']);
-		$WMpicture['image_size']    = getid3_lib::LittleEndian2Int(substr($data, $offset, 4));
+		$WMpicture['image_size']    = LLTools_getid3_lib::LittleEndian2Int(substr($data, $offset, 4));
 		$offset += 4;
 
 		$WMpicture['image_mime'] = '';
@@ -2214,7 +2214,7 @@ class getid3_asf extends getid3_handler
 
 		$imageinfo = array();
 		$WMpicture['image_mime'] = '';
-		$imagechunkcheck = getid3_lib::GetDataImageSize($WMpicture['data'], $imageinfo);
+		$imagechunkcheck = LLTools_getid3_lib::GetDataImageSize($WMpicture['data'], $imageinfo);
 		unset($imageinfo);
 		if (!empty($imagechunkcheck)) {
 			$WMpicture['image_mime'] = image_type_to_mime_type($imagechunkcheck[2]);
@@ -2235,7 +2235,7 @@ class getid3_asf extends getid3_handler
 	 * @return string
 	 */
 	public static function TrimConvert($string) {
-		return trim(getid3_lib::iconv_fallback('UTF-16LE', 'ISO-8859-1', self::TrimTerm($string)), ' ');
+		return trim(LLTools_getid3_lib::iconv_fallback('UTF-16LE', 'ISO-8859-1', self::TrimTerm($string)), ' ');
 	}
 
 	/**

@@ -15,6 +15,10 @@ includes/lib/complete-source-reads.php
 includes/lib/admin-quiz-counts.php
 includes/lib/webp-optimizer-summary.php
 includes/lib/content-routes.php
+includes/lib/audio-file-analysis.php
+vendor/getid3/getid3.php
+vendor/getid3/getid3.lib.php
+vendor/getid3/module.tag.id3v2.php
 includes/lib/ipa-keyboard-analysis.php
 includes/lib/ipa-keyboard-inventory.php
 css/language-learner-tools.css

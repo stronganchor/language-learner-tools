@@ -70,20 +70,25 @@ keep their existing checks.
 
 The category-catalog AJAX handler treats incomplete visibility separately from
 confirmed denial. Retryable source errors retain the client's categories,
-checked selections and continuation offset. Metadata-plan jobs likewise finish
+checked selections and continuation offset. The shared wordset resolver caches
+only completed reads and checks at most two IDs when inferring a sole wordset.
+Metadata-plan jobs likewise finish
 all decision reads through `ll_tools_with_complete_source_reads()` before a
 row writes. A no-write failure checkpoints the completed prefix and preserves
 the failing cursor; uncertain postwrite verification retains `pending_step`
 and requires explicit recovery. `MutationJobReliabilityTest` and
 `FlashcardWidgetCategoryCatalogQueryTest` own these boundaries.
 
-Offline authentication has a 30-second default request deadline and Speaking
-attempts a 120-second default, configurable within 250–120000ms. Deadlines
-include response bodies and settle even if AbortController is absent/ignored.
-Close, disconnect and run replacement fence late completions; server revocation
-is best effort after immediate local disconnect. Catalog/progress-sync request
-guards remain separate. The offline shell and wordset games browser fixtures
-cover pending headers/body, explicit retry and replacement-session isolation.
+Offline HTTP authentication has a 30-second default request deadline. Speaking
+HTTP, browser reference preparation and native bridge waits use a 120-second
+default, configurable within 250–120000ms. The deadlines cover response bodies
+and required decoding. Unusable reference promises are evicted for Retry. Close,
+disconnect, capture replacement and Pause fence late scoring. Native work may
+finish after the browser stops waiting. Offline sync exports share one message
+catalog and display distinct warnings for queue capacity, lost history and local
+storage failure. The 2,500-event bound includes pending and in-flight events.
+Browser fixtures cover stalled headers and bodies, retry, queue capacity and
+replacement-session isolation.
 
 Scoped grid and audio shortcodes carry visibility-read completeness separately
 from a confirmed access denial. `ll_tools_mark_vocab_visibility_response_incomplete()`
@@ -239,6 +244,7 @@ module list.
 - includes/lib/webp-optimizer-summary.php
 - includes/lib/word-translations.php
 - includes/lib/audio-originals.php
+- includes/lib/audio-file-analysis.php
 - includes/lib/custom-stt-endpoint.php
 - includes/lib/internal-review-notes.php
 - includes/lib/interlinear.php
@@ -411,6 +417,7 @@ includes/
     wordset-language-settings.php # Per-wordset target/title/translation language settings
     wordset-grammar.php       # Grammar symbols/configuration and bounded grammar label rewrite job, loaded by wordset-taxonomy.php
     audio-originals.php       # Optional preserved-original audio helpers
+    audio-file-analysis.php  # Shared isolated getID3 analyzer for uploads, recordings, and Speaking
     custom-stt-endpoint.php   # Wordset-scoped custom STT endpoint validation/storage
     internal-review-notes.php # Staff-only notes for words and prompt cards
     site-sync.php             # Wordset-scoped live/staging sync snapshots and merge planning
@@ -951,7 +958,7 @@ wordset can opt into it.
 - Feature-scoped CDNs (not global front-end): jQuery UI CSS (code.jquery.com), canvas-confetti (cdn.jsdelivr), lamejs (cdn.jsdelivr).
 - DeepL API integration: `includes/admin/api/deepl-api.php`.
 - AssemblyAI API integration: `includes/admin/api/assemblyai-api.php`.
-- getID3: used for audio validation in `includes/admin/uploads/audio-upload-form.php`.
+- getID3: the shared audio analyzer isolates the bundled parser from WordPress core and serves upload validation, recorder validation and Speaking duration calculation.
 - Media proxy may fetch remote image URLs via `wp_remote_get()` fallback.
 
 # Contracts and invariants (do not break)

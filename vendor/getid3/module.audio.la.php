@@ -14,12 +14,12 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
 
-class getid3_la extends getid3_handler
+class LLTools_getid3_la extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -44,7 +44,7 @@ class getid3_la extends getid3_handler
 				$info['la']['version']       = (float) $info['la']['version_major'] + ($info['la']['version_minor'] / 10);
 				$offset += 4;
 
-				$info['la']['uncompressed_size'] = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+				$info['la']['uncompressed_size'] = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 				$offset += 4;
 				if ($info['la']['uncompressed_size'] == 0) {
 					$this->error('Corrupt LA file: uncompressed_size == zero');
@@ -53,7 +53,7 @@ class getid3_la extends getid3_handler
 
 				$WAVEchunk = substr($rawdata, $offset, 4);
 				if ($WAVEchunk !== 'WAVE') {
-					$this->error('Expected "WAVE" ('.getid3_lib::PrintHexBytes('WAVE').') at offset '.$offset.', found "'.$WAVEchunk.'" ('.getid3_lib::PrintHexBytes($WAVEchunk).') instead.');
+					$this->error('Expected "WAVE" ('.LLTools_getid3_lib::PrintHexBytes('WAVE').') at offset '.$offset.', found "'.$WAVEchunk.'" ('.LLTools_getid3_lib::PrintHexBytes($WAVEchunk).') instead.');
 					return false;
 				}
 				$offset += 4;
@@ -61,7 +61,7 @@ class getid3_la extends getid3_handler
 				$info['la']['fmt_size'] = 24;
 				if ($info['la']['version'] >= 0.3) {
 
-					$info['la']['fmt_size']    = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+					$info['la']['fmt_size']    = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 					$info['la']['header_size'] = 49 + $info['la']['fmt_size'] - 24;
 					$offset += 4;
 
@@ -74,48 +74,48 @@ class getid3_la extends getid3_handler
 
 				$fmt_chunk = substr($rawdata, $offset, 4);
 				if ($fmt_chunk !== 'fmt ') {
-					$this->error('Expected "fmt " ('.getid3_lib::PrintHexBytes('fmt ').') at offset '.$offset.', found "'.$fmt_chunk.'" ('.getid3_lib::PrintHexBytes($fmt_chunk).') instead.');
+					$this->error('Expected "fmt " ('.LLTools_getid3_lib::PrintHexBytes('fmt ').') at offset '.$offset.', found "'.$fmt_chunk.'" ('.LLTools_getid3_lib::PrintHexBytes($fmt_chunk).') instead.');
 					return false;
 				}
 				$offset += 4;
-				$fmt_size = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+				$fmt_size = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 				$offset += 4;
 
-				$info['la']['raw']['format']  = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 2));
+				$info['la']['raw']['format']  = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 2));
 				$offset += 2;
 
-				$info['la']['channels']       = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 2));
+				$info['la']['channels']       = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 2));
 				$offset += 2;
 				if ($info['la']['channels'] == 0) {
 					$this->error('Corrupt LA file: channels == zero');
 						return false;
 				}
 
-				$info['la']['sample_rate'] = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+				$info['la']['sample_rate'] = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 				$offset += 4;
 				if ($info['la']['sample_rate'] == 0) {
 					$this->error('Corrupt LA file: sample_rate == zero');
 						return false;
 				}
 
-				$info['la']['bytes_per_second']     = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+				$info['la']['bytes_per_second']     = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 				$offset += 4;
-				$info['la']['bytes_per_sample']     = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 2));
+				$info['la']['bytes_per_sample']     = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 2));
 				$offset += 2;
-				$info['la']['bits_per_sample']      = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 2));
+				$info['la']['bits_per_sample']      = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 2));
 				$offset += 2;
 
-				$info['la']['samples']              = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+				$info['la']['samples']              = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 				$offset += 4;
 
-				$info['la']['raw']['flags']         = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 1));
+				$info['la']['raw']['flags']         = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 1));
 				$offset += 1;
 				$info['la']['flags']['seekable']             = (bool) ($info['la']['raw']['flags'] & 0x01);
 				if ($info['la']['version'] >= 0.4) {
 					$info['la']['flags']['high_compression'] = (bool) ($info['la']['raw']['flags'] & 0x02);
 				}
 
-				$info['la']['original_crc']         = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+				$info['la']['original_crc']         = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 				$offset += 4;
 
 				// mikeØbevin*de
@@ -137,7 +137,7 @@ class getid3_la extends getid3_handler
 					$info['la']['seekpoint_count'] = floor($info['la']['samples'] / ($info['la']['blocksize'] * $info['la']['seekevery']));
 
 					for ($i = 0; $i < $info['la']['seekpoint_count']; $i++) {
-						$info['la']['seekpoints'][] = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+						$info['la']['seekpoints'][] = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 						$offset += 4;
 					}
 				}
@@ -147,7 +147,7 @@ class getid3_la extends getid3_handler
 					// Following the main header information, the program outputs all of the
 					// seekpoints. Following these is what I called the 'footer start',
 					// i.e. the position immediately after the La audio data is finished.
-					$info['la']['footerstart'] = getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
+					$info['la']['footerstart'] = LLTools_getid3_lib::LittleEndian2Int(substr($rawdata, $offset, 4));
 					$offset += 4;
 
 					if ($info['la']['footerstart'] > $info['filesize']) {
@@ -163,7 +163,7 @@ class getid3_la extends getid3_handler
 				}
 
 				if ($info['la']['footerstart'] < $info['avdataend']) {
-					if ($RIFFtempfilename = tempnam(GETID3_TEMP_DIR, 'id3')) {
+					if ($RIFFtempfilename = tempnam(LLTools_GETID3_TEMP_DIR, 'id3')) {
 						if ($RIFF_fp = fopen($RIFFtempfilename, 'w+b')) {
 							$RIFFdata = 'WAVE';
 							if ($info['la']['version'] == 0.2) {
@@ -175,13 +175,13 @@ class getid3_la extends getid3_handler
 								$this->fseek($info['la']['footerstart']);
 								$RIFFdata .= $this->fread($info['avdataend'] - $info['la']['footerstart']);
 							}
-							$RIFFdata = 'RIFF'.getid3_lib::LittleEndian2String(strlen($RIFFdata), 4, false).$RIFFdata;
+							$RIFFdata = 'RIFF'.LLTools_getid3_lib::LittleEndian2String(strlen($RIFFdata), 4, false).$RIFFdata;
 							fwrite($RIFF_fp, $RIFFdata, strlen($RIFFdata));
 							fclose($RIFF_fp);
 
-							$getid3_temp = new getID3();
+							$getid3_temp = new LLTools_getID3();
 							$getid3_temp->openfile($RIFFtempfilename);
-							$getid3_riff = new getid3_riff($getid3_temp);
+							$getid3_riff = new LLTools_getid3_riff($getid3_temp);
 							$getid3_riff->Analyze();
 
 							if (empty($getid3_temp->info['error'])) {

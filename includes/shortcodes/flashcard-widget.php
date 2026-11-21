@@ -57,7 +57,7 @@ function ll_tools_log_missing_flashcard_category_once(string $category_ref): voi
  *
  * @param string $wordset_spec Wordset slug|name|id
  * @param bool   $fallback_to_active When true, fall back to the active/default wordset if no spec is provided.
- * @param bool|null $complete Whether visibility resolution completed.
+ * @param bool|null $complete Whether wordset resolution and visibility reads completed.
  * @param int[]|null $requested_ids IDs resolved before viewer filtering.
  * @return int[] Term IDs (unique, >0)
  */
@@ -68,31 +68,44 @@ function ll_flashcards_resolve_wordset_ids(
     ?array &$requested_ids = null
 ): array {
     $complete = true;
+    $requested_ids = [];
     $wordset_spec = trim($wordset_spec);
     $ids = [];
 
-    if ($wordset_spec !== '' && function_exists('ll_raw_resolve_wordset_term_ids')) {
-        $ids = ll_raw_resolve_wordset_term_ids($wordset_spec);
-    } elseif ($fallback_to_active && $wordset_spec === '' && function_exists('ll_tools_get_active_wordset_id')) {
-        $active = (int) ll_tools_get_active_wordset_id();
+    if ($fallback_to_active && $wordset_spec === '' && function_exists('ll_tools_get_active_wordset_id')) {
+        $active = ll_tools_get_active_wordset_id(0, $complete);
+        if (!$complete) {
+            return [];
+        }
         if ($active > 0) {
             $ids = [$active];
         }
     }
 
-    $ids = array_map('intval', (array) $ids);
-    $ids = array_filter($ids, function ($id) { return $id > 0; });
-    $ids = array_values(array_unique($ids));
-    $requested_ids = $ids;
-    if (function_exists('ll_tools_filter_viewable_wordset_ids')) {
-        $ids = ll_tools_filter_viewable_wordset_ids(
-            $ids,
-            (int) get_current_user_id(),
-            $complete
-        );
+    if ($wordset_spec === '' && empty($ids)) {
+        return [];
     }
 
-    return $ids;
+    $result = ll_tools_with_complete_source_reads(
+        static function () use ($wordset_spec, $ids, &$requested_ids) {
+            $source_complete = true;
+            if ($wordset_spec !== '' && function_exists('ll_raw_resolve_wordset_term_ids')) {
+                $ids = ll_raw_resolve_wordset_term_ids($wordset_spec, $source_complete);
+            }
+            if (!$source_complete) {
+                return new WP_Error('source_incomplete');
+            }
+            $requested_ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+            if (!function_exists('ll_tools_filter_viewable_wordset_ids')) {
+                return $requested_ids;
+            }
+            $visible_ids = ll_tools_filter_viewable_wordset_ids($requested_ids, (int) get_current_user_id(), $source_complete);
+            return $source_complete ? $visible_ids : new WP_Error('source_incomplete');
+        },
+        static fn() => new WP_Error('source_incomplete')
+    );
+    $complete = !is_wp_error($result);
+    return $complete ? $result : [];
 }
 
 /**
@@ -1504,16 +1517,13 @@ function ll_tools_get_flashcard_category_catalog_ajax(): void {
 
     $wordset_resolution_complete = true;
     $requested_wordset_ids = [];
-    $wordset_ids = ll_tools_with_complete_source_reads(
-        static function () use ($wordset_spec, $wordset_fallback, &$wordset_resolution_complete, &$requested_wordset_ids) {
-            $ids = ll_flashcards_resolve_wordset_ids(
-                $wordset_spec, $wordset_fallback, $wordset_resolution_complete, $requested_wordset_ids
-            );
-            return $wordset_resolution_complete ? $ids : new WP_Error('source_incomplete');
-        },
-        static fn() => new WP_Error('source_incomplete')
+    $wordset_ids = ll_flashcards_resolve_wordset_ids(
+        $wordset_spec,
+        $wordset_fallback,
+        $wordset_resolution_complete,
+        $requested_wordset_ids
     );
-    if (is_wp_error($wordset_ids)) {
+    if (!$wordset_resolution_complete) {
         ll_tools_flashcards_send_source_incomplete_error(
             __('The category catalog is temporarily unavailable. Please try again.', 'll-tools-text-domain')
         );

@@ -253,6 +253,95 @@ final class FlashcardWidgetCategoryCatalogQueryTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_catalog_retries_an_incomplete_sole_wordset_lookup_and_bounds_read_to_two_ids(): void
+    {
+        global $wpdb;
+        $wordset_id = $this->create_term('Sole Catalog Wordset', 'wordset');
+        $category_id = $this->create_quizzable_category('Sole Catalog Category');
+        $this->create_word($wordset_id, $category_id, 'Sole Catalog Word');
+        $minimum = static fn(): int => 1;
+        add_filter('ll_tools_quiz_min_words', $minimum);
+        $original_default = get_option('ll_default_wordset_id', 0);
+        update_option('ll_default_wordset_id', 0);
+        $original_post = $_POST;
+        $fail = true;
+        $read_count = 0;
+        $limit = '';
+        $terms = static function (array $clauses, array $taxonomies, array $args) use ($wordset_id, &$fail, &$read_count, &$limit): array {
+            if ($taxonomies === ['wordset'] && $args['fields'] === 'ids' && (int) $args['number'] === 2 && empty($args['include'])) {
+                $read_count++;
+                $limit = trim((string) $clauses['limits']);
+                // Isolate the one-wordset fallback from any preinstalled fixtures.
+                $clauses['where'] .= ' AND t.term_id = ' . $wordset_id;
+                if ($fail) {
+                    $clauses['where'] .= ' AND ll_tools_missing_sole_wordset.term_id = 1';
+                }
+            }
+            return $clauses;
+        };
+
+        $previous_suppress_errors = $wpdb->suppress_errors(true);
+        add_filter('terms_clauses', $terms, 10, 3);
+        try {
+            $_POST = ['wordset_fallback' => '1'];
+            $failed = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
+            $this->assertFalse($failed['success']);
+            $this->assertSame('source_incomplete', $failed['data']['code']);
+            $this->assertSame(1, $read_count);
+            $this->assertMatchesRegularExpression('/^LIMIT\s+(?:0,\s*)?2$/i', $limit);
+
+            $fail = false;
+            $retry = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
+            $this->assertTrue($retry['success']);
+            $this->assertSame(2, $read_count);
+            $this->assertNotEmpty($retry['data']['categories']);
+            $_POST = ['wordset' => (string) $wordset_id];
+            $baseline = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
+            $this->assertSame($baseline['data'], $retry['data']);
+        } finally {
+            $_POST = $original_post;
+            remove_filter('terms_clauses', $terms, 10);
+            remove_filter('ll_tools_quiz_min_words', $minimum);
+            update_option('ll_default_wordset_id', $original_default);
+            $wpdb->suppress_errors($previous_suppress_errors);
+            $wpdb->last_error = '';
+        }
+    }
+
+    public function test_explicit_wordset_read_failure_is_retryable_in_flashcard_payload_scope(): void
+    {
+        global $wpdb;
+        $wordset_id = $this->create_term('Explicit Scope Recovery', 'wordset');
+        $category_id = $this->create_quizzable_category('Explicit Scope Category');
+        $this->create_word($wordset_id, $category_id, 'Explicit Scope Word');
+        $wordset = get_term($wordset_id, 'wordset');
+        $this->assertInstanceOf(WP_Term::class, $wordset);
+        $faults = 0;
+        $fault = static function (string $sql) use ($wpdb, $wordset, &$faults): string {
+            if (str_contains($sql, "FROM {$wpdb->term_taxonomy} tt") && str_contains($sql, "t.slug = '{$wordset->slug}'")) {
+                $faults++;
+                return 'SELECT ll_tools_missing_wordset_slug';
+            }
+            return $sql;
+        };
+        $request = ['category_id' => $category_id, 'wordset' => $wordset->slug];
+        $previous_suppress_errors = $wpdb->suppress_errors(true);
+        add_filter('query', $fault);
+        try {
+            $failed = ll_tools_flashcards_resolve_payload_page_scope($request);
+        } finally {
+            remove_filter('query', $fault);
+            $wpdb->suppress_errors($previous_suppress_errors);
+            $wpdb->last_error = '';
+        }
+        $this->assertSame(1, $faults);
+        $this->assertWPError($failed);
+        $this->assertSame('source_incomplete', $failed->get_error_code());
+        $retry = ll_tools_flashcards_resolve_payload_page_scope($request);
+        $this->assertNotWPError($retry);
+        $this->assertSame([$wordset_id], $retry['wordset_ids']);
+    }
+
     private function create_quizzable_category(string $name): int
     {
         $term_id = $this->create_term($name, 'word-category');

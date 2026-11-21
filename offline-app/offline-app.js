@@ -69,6 +69,10 @@
         syncPendingLabel: String(syncConfigMessages.syncPendingLabel || '%d pending'),
         syncIdleLabel: String(syncConfigMessages.syncIdleLabel || 'All caught up'),
         syncFailedLabel: String(syncConfigMessages.syncFailedLabel || 'Sync failed. Your local progress is still saved.'),
+        syncTimeoutLabel: String(syncConfigMessages.syncTimeoutLabel || 'The request timed out. Please try again.'),
+        queueFullLabel: String(syncConfigMessages.queueFullLabel || 'The sync queue is full. Sync your progress before continuing.'),
+        queueTruncatedLabel: String(syncConfigMessages.queueTruncatedLabel || 'Some earlier activity could not be kept for sync.'),
+        localStorageFailedLabel: String(syncConfigMessages.localStorageFailedLabel || 'Recent progress could not be saved on this device.'),
         syncFormTitle: String(syncConfigMessages.syncFormTitle || 'Connect to Sync'),
         syncIdentifierLabel: String(syncConfigMessages.syncIdentifierLabel || 'Username or email'),
         syncPasswordLabel: String(syncConfigMessages.syncPasswordLabel || 'Password'),
@@ -1350,6 +1354,7 @@
         const statusEl = documentRef.getElementById('ll-offline-sync-status');
         const metaEl = documentRef.getElementById('ll-offline-sync-meta');
         const feedbackEl = documentRef.getElementById('ll-offline-sync-feedback');
+        const queueWarningEl = documentRef.getElementById('ll-offline-queue-warning');
         const connectButton = documentRef.getElementById('ll-offline-sync-connect');
         const syncNowButton = documentRef.getElementById('ll-offline-sync-now');
         const disconnectButton = documentRef.getElementById('ll-offline-sync-disconnect');
@@ -1450,11 +1455,23 @@
             syncNowButton.hidden = !connected;
             disconnectButton.hidden = !connected;
 
-            if (auth.last_error) {
-                setFeedback(feedbackEl, auth.last_error || syncMessages.syncFailedLabel, true);
-            } else {
-                setFeedback(feedbackEl, '', false);
+            const queueWarning = [
+                state.local_storage_failed && syncMessages.localStorageFailedLabel,
+                state.queue_at_capacity && syncMessages.queueFullLabel,
+                state.queue_was_truncated && syncMessages.queueTruncatedLabel
+            ].filter(Boolean).join(' ');
+            if (queueWarningEl && queueWarningEl.textContent !== queueWarning) {
+                setFeedback(queueWarningEl, queueWarning, true);
             }
+            const syncError = auth.last_error || state.retry_error;
+            setFeedback(feedbackEl, syncError ? getSyncFailureMessage(syncError, state) : '', !!syncError);
+        }
+
+        function getSyncFailureMessage(code, state) {
+            if (code === 'request_timeout') {
+                return syncMessages.syncTimeoutLabel;
+            }
+            return state.local_storage_failed ? launcherMessages.somethingWentWrong : syncMessages.syncFailedLabel;
         }
 
         function postSyncAction(action, payload) {
@@ -1485,7 +1502,7 @@
                 timeoutId = root.setTimeout(function () {
                     // The deadline covers headers and body parsing, even when
                     // abort is unsupported or the transport ignores its signal.
-                    finish(new Error(launcherMessages.somethingWentWrong));
+                    finish(new Error(syncMessages.syncTimeoutLabel));
                     if (controller) controller.abort();
                 }, timeoutMs);
                 const options = { method: 'POST', body: formData, credentials: 'omit' };
@@ -1530,23 +1547,27 @@
                 if (payload && payload.state) {
                     applyOfflineStudyState(payload.state);
                 }
-                updatePanel();
+                const state = tracker.getSyncState();
+                updatePanel(state);
                 if (!silent) {
-                    if (result && result.failed) {
-                        setFeedback(feedbackEl, result.error || syncMessages.syncFailedLabel, true);
-                    } else if (Math.max(0, parseInt((tracker.getSyncState().pending || 0), 10) || 0) > 0) {
-                        setFeedback(feedbackEl, formatMessage(syncMessages.syncPendingLabel, [tracker.getSyncState().pending]), false);
-                    } else {
+                    if (result && (result.failed || result.partial_failure || result.retryable)) {
+                        setFeedback(feedbackEl, getSyncFailureMessage(result.error, state), true);
+                    } else if (result && result.in_flight) {
+                        setFeedback(feedbackEl, syncMessages.syncInProgressLabel, false);
+                    } else if (Math.max(0, parseInt(state.pending, 10) || 0) > 0) {
+                        setFeedback(feedbackEl, formatMessage(syncMessages.syncPendingLabel, [state.pending]), false);
+                    } else if (result && !result.deferred && !result.skipped && !result.stale_context) {
                         setFeedback(feedbackEl, syncMessages.syncIdleLabel, false);
                     }
                 }
                 return result;
             }).catch(function (error) {
-                updatePanel();
+                const state = tracker.getSyncState();
+                updatePanel(state);
                 if (!silent) {
-                    setFeedback(feedbackEl, error && error.message ? error.message : syncMessages.syncFailedLabel, true);
+                    setFeedback(feedbackEl, getSyncFailureMessage('', state), true);
                 }
-                return { failed: true, error: error && error.message ? error.message : syncMessages.syncFailedLabel };
+                return { failed: true, error: error && error.message ? error.message : 'request_failed' };
             });
         }
 

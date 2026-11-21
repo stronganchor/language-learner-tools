@@ -56,6 +56,7 @@ function buildOfflineShellMarkup() {
           <section id="ll-offline-sync-panel" hidden>
             <div id="ll-offline-sync-status"></div>
             <div id="ll-offline-sync-meta"></div>
+            <div id="ll-offline-queue-warning" hidden></div>
             <div id="ll-offline-sync-feedback" hidden></div>
             <button id="ll-offline-sync-connect" type="button"></button>
             <button id="ll-offline-sync-now" type="button" hidden></button>
@@ -291,12 +292,13 @@ async function mountOfflineLauncher(page, options = {}) {
               loginAction: 'fixture_login',
               logoutAction: 'fixture_logout',
               requestTimeoutMs: mountOptions.requestTimeoutMs || 30000,
-              messages: {
+              messages: Object.assign({
                 connectedAsLabel: 'Connected as %s',
                 syncIdleLabel: 'All caught up',
                 syncInProgressLabel: 'Syncing...',
+                syncTimeoutLabel: 'Localized sync deadline',
                 syncSignedOutLabel: 'Disconnected locally'
-              }
+              }, mountOptions.syncMessages || {})
             }
           : {},
         launcher: {
@@ -616,7 +618,7 @@ for (const phase of ['headers', 'body']) {
     await submitOfflineLogin(page);
     await expect.poll(() => page.evaluate(() => typeof window.__offlineStall.release)).toBe('function');
     await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
-    await expect(page.locator('#ll-offline-sync-sheet-feedback')).toHaveText('Localized request failure');
+    await expect(page.locator('#ll-offline-sync-sheet-feedback')).toHaveText('Localized sync deadline');
     expect(await page.evaluate(() => window.LLFlashcards.ProgressTracker.getSyncState().connected)).toBe(false);
     expect(await page.evaluate(() => window.__offlineSyncRequests.length)).toBe(1);
     if (phase === 'headers') expect(await page.evaluate(() => window.__offlineStall.aborted)).toBe(true);
@@ -708,8 +710,13 @@ test('offline app sync panel keeps login failures recoverable', async ({ page })
   expect(state.syncState.connected).toBe(false);
 });
 
-test('offline app sync panel surfaces failed server sync without dropping local pending progress', async ({ page }) => {
-  await mountOfflineLauncher(page, { enableSync: true, syncFailure: 'failed-result' });
+test('offline app sync panel localizes failed sync without dropping local pending progress', async ({ page }) => {
+  const failureMessage = 'Eşitleme başarısız oldu. İlerlemen bu cihazda kayıtlı.';
+  await mountOfflineLauncher(page, {
+    enableSync: true,
+    syncFailure: 'failed-result',
+    syncMessages: { syncFailedLabel: failureMessage }
+  });
 
   await page.locator('#ll-offline-sync-connect').click();
   await page.locator('#ll-offline-sync-identifier').fill('learner@example.com');
@@ -719,12 +726,12 @@ test('offline app sync panel surfaces failed server sync without dropping local 
   await expect(page.locator('#ll-offline-sync-sheet')).toBeHidden();
   await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
   await expect(page.locator('#ll-offline-sync-meta')).toHaveText('2 pending');
-  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Server rejected one local progress event.');
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText(failureMessage);
   await expect(page.locator('#ll-offline-sync-now')).toBeVisible();
   await expect(page.locator('#ll-offline-sync-disconnect')).toBeVisible();
 
   await page.locator('#ll-offline-sync-now').click();
-  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Server rejected one local progress event.');
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText(failureMessage);
 
   const state = await page.evaluate(() => ({
     calls: window.__offlineSyncCalls,
@@ -737,6 +744,36 @@ test('offline app sync panel surfaces failed server sync without dropping local 
   expect(state.syncState.pending).toBe(2);
   expect(state.syncState.auth.last_error).toBe('Server rejected one local progress event.');
   expect(state.categoryIds).toEqual([]);
+});
+
+test('offline sync keeps translated capacity and storage warnings separate from request feedback', async ({ page }) => {
+  const queueFullLabel = 'Eşitleme kuyruğu dolu.';
+  const queueTruncatedLabel = 'Önceki bazı etkinlikler eşitlenemeyecek.';
+  const localStorageFailedLabel = 'Son ilerlemen bu cihaza kaydedilemedi.';
+  await mountOfflineLauncher(page, {
+    enableSync: true,
+    syncMessages: { queueFullLabel, queueTruncatedLabel, localStorageFailedLabel }
+  });
+  const applySyncState = async (state) => page.evaluate((info) => {
+    window.jQuery(document).trigger('lltools:offline-sync-state-changed', [info]);
+  }, state);
+
+  const warning = page.locator('#ll-offline-queue-warning');
+  await expect(warning).toBeHidden();
+  await applySyncState({ pending: 2500, queue_at_capacity: true });
+  await expect(warning).toHaveText(queueFullLabel);
+  await applySyncState({
+    pending: 2500,
+    queue_at_capacity: true,
+    queue_was_truncated: true,
+    local_storage_failed: true,
+    auth: { last_error: 'request_timeout' }
+  });
+  await expect(warning).toHaveText(`${localStorageFailedLabel} ${queueFullLabel} ${queueTruncatedLabel}`);
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Localized sync deadline');
+  await applySyncState({ pending: 0, queue_was_truncated: true });
+  await expect(warning).toHaveText(queueTruncatedLabel);
+  await expect(page.locator('#ll-offline-sync-feedback')).toBeHidden();
 });
 
 test('offline app applies remote sync snapshots to launcher state and next recommendation', async ({ page }) => {

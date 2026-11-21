@@ -105,3 +105,7 @@ The integration test `PublicUiTranslationManifestTest` keeps the generated
 manifest synchronized with the current POT selection, verifies that Turkish
 continues to translate every active POT entry, and requires every active tier-2
 public locale to ship complete `.po`, `.mo`, and `.l10n.php` assets.
+
+Both offline export paths use `ll_tools_offline_app_get_sync_messages()` for
+learner-facing sync controls and recovery feedback. The manifest selects that
+helper in addition to the offline shell template.

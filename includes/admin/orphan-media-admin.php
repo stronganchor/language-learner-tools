@@ -59,7 +59,7 @@ function ll_tools_orphan_media_get_admin_url(array $args = []): string {
 }
 
 function ll_tools_orphan_media_get_valid_post_statuses(): array {
-    return ['publish', 'draft', 'pending', 'private', 'future'];
+    return ['publish', 'draft', 'pending', 'private', 'future', 'trash'];
 }
 
 function ll_tools_orphan_media_get_audio_extensions(): array {
@@ -128,6 +128,18 @@ function ll_tools_orphan_media_relative_upload_path_from_absolute(string $absolu
     return ll_tools_orphan_media_normalize_relative_upload_path($relative);
 }
 
+function ll_tools_orphan_media_canonical_url_path(string $path): string {
+    $parts = [];
+    foreach (explode('/', wp_normalize_path(rawurldecode($path))) as $segment) {
+        if ($segment === '..') {
+            array_pop($parts);
+        } elseif ($segment !== '' && $segment !== '.') {
+            $parts[] = $segment;
+        }
+    }
+    return '/' . implode('/', $parts);
+}
+
 function ll_tools_orphan_media_relative_upload_path_from_audio_meta(string $stored_path): string {
     $stored_path = trim($stored_path);
     if ($stored_path === '') {
@@ -138,22 +150,24 @@ function ll_tools_orphan_media_relative_upload_path_from_audio_meta(string $stor
     $basedir = (string) ($uploads['basedir'] ?? '');
     $baseurl = (string) ($uploads['baseurl'] ?? '');
     $baseurl_path = (string) ($uploads['baseurl_path'] ?? '');
+    $canonical_base = $baseurl_path !== '' ? rtrim(ll_tools_orphan_media_canonical_url_path($baseurl_path), '/') : '';
 
-    if (preg_match('#^https?://#i', $stored_path)) {
+    $is_url = preg_match('#^(?:https?:)?//#i', $stored_path);
+    $is_upload_url_path = $canonical_base !== '' && stripos(rawurldecode($stored_path), $canonical_base . '/') === 0;
+    if ($is_url || $is_upload_url_path) {
         $url_candidate = preg_split('/[?#]/', $stored_path, 2)[0];
-        if ($baseurl !== '' && stripos($url_candidate, $baseurl . '/') === 0) {
-            $relative = substr($url_candidate, strlen($baseurl));
-            return ll_tools_orphan_media_normalize_relative_upload_path(rawurldecode($relative));
+        $url_path = ll_tools_orphan_media_canonical_url_path((string) wp_parse_url($url_candidate, PHP_URL_PATH));
+        if ($canonical_base === '' && $baseurl !== '' && stripos($url_candidate, $baseurl . '/') === 0) {
+            return ltrim($url_path, '/');
         }
-
-        $url_path = (string) wp_parse_url($url_candidate, PHP_URL_PATH);
-        $url_path = wp_normalize_path($url_path);
-        if ($baseurl_path !== '' && $url_path !== '' && (strtolower($url_path) === strtolower($baseurl_path) || strpos(strtolower($url_path), strtolower($baseurl_path) . '/') === 0)) {
-            $relative = substr($url_path, strlen($baseurl_path));
-            return ll_tools_orphan_media_normalize_relative_upload_path(rawurldecode($relative));
+        if ($canonical_base !== '' && stripos($url_path, $canonical_base . '/') === 0) {
+            return substr($url_path, strlen($canonical_base) + 1);
         }
-
-        return '';
+        // A UNC file path may start with two slashes too. Allow the normal
+        // filesystem checks below to recognize it as an absolute upload path.
+        if ($is_upload_url_path || stripos($stored_path, '//') !== 0) {
+            return '';
+        }
     }
 
     $normalized = wp_normalize_path($stored_path);
@@ -635,12 +649,14 @@ function ll_tools_orphan_media_get_current_audio_reference_map(): ?array {
             ON pm.post_id = p.ID
         WHERE p.post_status IN ({$status_placeholders})
           AND ((p.post_type = %s AND pm.meta_key IN (%s, %s))
+            OR (p.post_type = %s AND pm.meta_key = %s)
             OR (p.post_type = %s AND pm.meta_key = %s))
     ";
 
     $params = array_merge($statuses, [
         'word_audio', 'audio_file_path', LL_TOOLS_ORIGINAL_AUDIO_FILE_PATH_META_KEY,
         LL_TOOLS_PROMPT_CARD_POST_TYPE, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_URL_META_KEY,
+        'll_content_lesson', LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META,
     ]);
     $rows = ll_tools_orphan_media_query_rows($sql, $params);
     if ($rows === null) {
@@ -687,7 +703,7 @@ function ll_tools_orphan_media_get_audio_attachment_reference_map(): ?array {
     $map = [];
 
     foreach ($rows as $row) {
-        $relative_path = ll_tools_orphan_media_normalize_relative_upload_path((string) ($row['attached_file'] ?? ''));
+        $relative_path = ll_tools_orphan_media_attachment_relative_path((string) ($row['attached_file'] ?? ''));
         if ($relative_path === '') {
             continue;
         }
@@ -704,11 +720,52 @@ function ll_tools_orphan_media_get_audio_attachment_reference_map(): ?array {
         $map[$relative_path][] = 'attachment:' . (int) ($row['attachment_id'] ?? 0);
     }
 
+    // WordPress can record a generated MP4/WebM alongside an image rather
+    // than creating a separate attachment row for the companion.
+    $companions = ll_tools_orphan_media_query_rows(
+        "SELECT p.ID AS attachment_id, f.meta_value AS attached_file, m.meta_value AS metadata
+         FROM {$wpdb->postmeta} m
+         INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id AND p.post_type = %s
+         INNER JOIN {$wpdb->postmeta} f ON f.post_id = p.ID AND f.meta_key = %s
+         WHERE m.meta_key = %s AND m.meta_value LIKE %s",
+        ['attachment', '_wp_attached_file', '_wp_attachment_metadata', '%' . $wpdb->esc_like('"animated_video"') . '%']
+    );
+    if ($companions === null) {
+        return null;
+    }
+    foreach ($companions as $row) {
+        $source = ll_tools_orphan_media_attachment_relative_path((string) ($row['attached_file'] ?? ''));
+        $metadata = @unserialize((string) $row['metadata'], ['allowed_classes' => false]);
+        $video = is_array($metadata) ? ($metadata['animated_video'] ?? '') : '';
+        if ($source !== '' && is_string($video) && $video !== '' && wp_basename($video) === $video) {
+            $relative_path = ll_tools_orphan_media_normalize_relative_upload_path(dirname($source) . '/' . $video);
+            $map[$relative_path][] = 'attachment:' . (int) $row['attachment_id'];
+        }
+    }
+
     foreach ($map as $relative_path => $contexts) {
         $map[$relative_path] = array_values(array_unique(array_filter($contexts)));
     }
 
     return $map;
+}
+
+function ll_tools_orphan_media_attachment_relative_path(string $path): string {
+    $path = wp_normalize_path($path);
+    return (str_starts_with($path, '/') || preg_match('#^[a-z]:/#i', $path))
+        ? ll_tools_orphan_media_relative_upload_path_from_absolute($path)
+        : ll_tools_orphan_media_normalize_relative_upload_path($path);
+}
+
+/** Attachments that would remove a file still referenced by another post. */
+function ll_tools_orphan_media_get_linked_attachment_ids(array $attachments, array $audio_refs): array {
+    $linked = [];
+    foreach (array_intersect_key($attachments, $audio_refs) as $contexts) {
+        foreach ($contexts as $context) {
+            $linked[(int) substr($context, strlen('attachment:'))] = true;
+        }
+    }
+    return $linked;
 }
 
 function ll_tools_orphan_media_get_thumbnail_reference_map(array $post_types = []): ?array {
@@ -859,7 +916,7 @@ function ll_tools_orphan_media_format_context_token(string $token): string {
         return '';
     }
 
-    if (preg_match('/^(word_audio|words|word_images|ll_prompt_card|attachment):(\d+)$/', $token, $matches)) {
+    if (preg_match('/^(word_audio|words|word_images|ll_prompt_card|ll_content_lesson|attachment):(\d+)$/', $token, $matches)) {
         $prefix = $matches[1];
         $id = (int) $matches[2];
         $labels = [
@@ -867,6 +924,7 @@ function ll_tools_orphan_media_format_context_token(string $token): string {
             'words' => __('Word', 'll-tools-text-domain'),
             'word_images' => __('Word Image', 'll-tools-text-domain'),
             'll_prompt_card' => __('Prompt Card', 'll-tools-text-domain'),
+            'll_content_lesson' => __('Content Lesson', 'll-tools-text-domain'),
             'attachment' => __('Attachment', 'll-tools-text-domain'),
         ];
         return sprintf('%1$s #%2$d', (string) ($labels[$prefix] ?? $prefix), $id);
@@ -1179,8 +1237,9 @@ function ll_tools_orphan_media_get_snapshot(bool $force = false): array {
         return $attachment_id > 0;
     })));
 
+    $linked_attachments = ll_tools_orphan_media_get_linked_attachment_ids($audio_attachment_refs, $current_audio_refs);
     foreach ($image_candidate_ids as $attachment_id) {
-        if (isset($all_thumbnail_refs[$attachment_id])) {
+        if (isset($all_thumbnail_refs[$attachment_id]) || isset($linked_attachments[$attachment_id])) {
             continue;
         }
 
@@ -1443,7 +1502,7 @@ function ll_tools_orphan_media_resolve_item_file(array $item): array {
     if ($kind === 'audio') {
         $relative_path = ll_tools_orphan_media_normalize_relative_upload_path((string) ($item['rel_path'] ?? ''));
         $local_path = ll_tools_orphan_media_get_audio_local_path($relative_path);
-        if ($local_path !== '' && file_exists($local_path)) {
+        if ($local_path !== '' && ll_tools_orphan_media_is_regular_upload_file($local_path)) {
             return [
                 'path' => $local_path,
                 'filename' => sanitize_file_name((string) ($item['filename'] ?? basename($local_path))),
@@ -1458,7 +1517,7 @@ function ll_tools_orphan_media_resolve_item_file(array $item): array {
         $attachment_id = (int) ($item['attachment_id'] ?? 0);
         $local_path = get_attached_file($attachment_id, true);
         $local_path = is_string($local_path) ? wp_normalize_path($local_path) : '';
-        if ($local_path !== '' && file_exists($local_path)) {
+        if ($local_path !== '' && ll_tools_orphan_media_is_regular_upload_file($local_path)) {
             $mime = (string) get_post_mime_type($attachment_id);
             return [
                 'path' => $local_path,
@@ -1469,6 +1528,22 @@ function ll_tools_orphan_media_resolve_item_file(array $item): array {
     }
 
     return [];
+}
+
+function ll_tools_orphan_media_is_regular_upload_file(string $path): bool {
+    $uploads = ll_tools_orphan_media_get_uploads_info();
+    $relative = ll_tools_orphan_media_relative_upload_path_from_absolute($path);
+    $root = $uploads['basedir'] !== '' ? realpath($uploads['basedir']) : false;
+    clearstatcache(true, $path);
+    $file = realpath($path);
+    if ($relative === '' || $root === false || $file === false || !is_file($path)) {
+        return false;
+    }
+
+    // Allow a linked uploads root, while requiring an unaliased file below it.
+    $expected = trailingslashit(wp_normalize_path($root)) . $relative;
+    $actual = wp_normalize_path($file);
+    return DIRECTORY_SEPARATOR === '\\' ? strcasecmp($expected, $actual) === 0 : $expected === $actual;
 }
 
 function ll_tools_orphan_media_stream_file_download(string $path, string $filename, string $mime = 'application/octet-stream'): void {
@@ -1606,12 +1681,13 @@ function ll_tools_orphan_media_parse_selected_keys(): array {
 
 function ll_tools_orphan_media_delete_item(array $item): bool {
     if (($item['kind'] ?? '') === 'audio') {
-        $resolved = ll_tools_orphan_media_resolve_item_file($item);
-        if (!empty($resolved['path']) && file_exists((string) $resolved['path'])) {
-            $deleted = @unlink((string) $resolved['path']);
-            if (!$deleted) {
-                return false;
-            }
+        $path = ll_tools_orphan_media_get_audio_local_path((string) ($item['rel_path'] ?? ''));
+        if ($path === '') {
+            return false;
+        }
+        if ((file_exists($path) || is_link($path))
+            && (!ll_tools_orphan_media_is_regular_upload_file($path) || !@unlink($path))) {
+            return false;
         }
         ll_tools_orphan_media_remove_registry_item($item);
         $GLOBALS['ll_tools_orphan_media_snapshot_stale'] = true;
@@ -1635,6 +1711,33 @@ function ll_tools_orphan_media_delete_item(array $item): bool {
     }
 
     return false;
+}
+
+/** Recheck current references after the disk scan and before removing any selected files. */
+function ll_tools_orphan_media_delete_selected_items(array $items): ?array {
+    $kinds = array_column($items, 'kind');
+    $audio_refs = ll_tools_orphan_media_get_current_audio_reference_map();
+    $attachments = ll_tools_orphan_media_get_audio_attachment_reference_map();
+    $thumbnails = [];
+    if (in_array('image', $kinds, true)) {
+        $thumbnails = ll_tools_orphan_media_get_thumbnail_reference_map();
+    }
+    if ($audio_refs === null || $attachments === null || $thumbnails === null) {
+        return null;
+    }
+
+    $linked_attachments = ll_tools_orphan_media_get_linked_attachment_ids($attachments, $audio_refs);
+
+    $result = ['deleted' => 0, 'failed' => 0];
+    foreach ($items as $item) {
+        $path = ll_tools_orphan_media_normalize_relative_upload_path((string) ($item['rel_path'] ?? ''));
+        $attachment_id = (int) ($item['attachment_id'] ?? 0);
+        $protected = isset($audio_refs[$path]) || isset($attachments[$path])
+            || isset($thumbnails[$attachment_id]) || isset($linked_attachments[$attachment_id]);
+        $outcome = !$protected && ll_tools_orphan_media_delete_item($item) ? 'deleted' : 'failed';
+        $result[$outcome]++;
+    }
+    return $result;
 }
 
 function ll_tools_orphan_media_handle_manage_action(): void {
@@ -1677,19 +1780,14 @@ function ll_tools_orphan_media_handle_manage_action(): void {
     }
 
     if ($mode === 'delete') {
-        $deleted = 0;
-        $failed = 0;
-        foreach ($items as $item) {
-            if (ll_tools_orphan_media_delete_item($item)) {
-                $deleted++;
-            } else {
-                $failed++;
-            }
+        $result = ll_tools_orphan_media_delete_selected_items($items);
+        if ($result === null) {
+            ll_tools_orphan_media_redirect_with_notice('error', ['ll_orphan_media_error' => 'scan_unavailable']);
         }
 
         ll_tools_orphan_media_redirect_with_notice('deleted', [
-            'll_orphan_media_deleted' => $deleted,
-            'll_orphan_media_failed' => $failed,
+            'll_orphan_media_deleted' => $result['deleted'],
+            'll_orphan_media_failed' => $result['failed'],
         ]);
     }
 
@@ -1746,9 +1844,6 @@ function ll_tools_orphan_media_render_admin_page(): void {
 
     $state = ll_tools_orphan_media_get_current_admin_state();
     $snapshot = ll_tools_orphan_media_get_snapshot(false);
-    if (!$snapshot) {
-        wp_die(esc_html__('Media references could not be verified. Please refresh the scan and try again.', 'll-tools-text-domain'), '', ['response' => 503, 'back_link' => true]);
-    }
     $summary = (array) ($snapshot['summary'] ?? []);
     $filtered_items = ll_tools_orphan_media_filter_items((array) ($snapshot['items'] ?? []), (string) $state['media_kind'], (string) $state['search']);
     $pagination = ll_tools_orphan_media_paginate_items($filtered_items, (int) $state['paged'], 50);
@@ -1784,6 +1879,7 @@ function ll_tools_orphan_media_render_admin_page(): void {
             </div>
         <?php endif; ?>
 
+        <?php if ($snapshot) : ?>
         <div class="ll-orphan-media-admin__summary">
             <div class="ll-orphan-media-admin__summary-card">
                 <strong><?php echo esc_html((string) ($summary['total_count'] ?? 0)); ?></strong>
@@ -1802,6 +1898,7 @@ function ll_tools_orphan_media_render_admin_page(): void {
                 <span><?php echo esc_html(sprintf(__('Last scan: %s', 'll-tools-text-domain'), ll_tools_orphan_media_format_datetime((string) ($snapshot['generated_at_gmt'] ?? '')))); ?></span>
             </div>
         </div>
+        <?php endif; ?>
 
         <div class="ll-orphan-media-admin__toolbar">
             <form method="get" action="">
@@ -1825,7 +1922,11 @@ function ll_tools_orphan_media_render_admin_page(): void {
             </form>
         </div>
 
-        <?php if (empty($filtered_items)) : ?>
+        <?php if (!$snapshot) : ?>
+            <div class="notice notice-error inline">
+                <p><?php esc_html_e('Media references could not be verified. Please refresh the scan and try again.', 'll-tools-text-domain'); ?></p>
+            </div>
+        <?php elseif (empty($filtered_items)) : ?>
             <div class="notice notice-success inline">
                 <p><?php esc_html_e('No orphaned media matched the current filters.', 'll-tools-text-domain'); ?></p>
             </div>

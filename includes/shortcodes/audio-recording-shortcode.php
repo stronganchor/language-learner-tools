@@ -574,17 +574,9 @@ function ll_tools_validate_recording_upload_file(array $file, bool $require_uplo
         return $result;
     }
 
-    $getid3_path = LL_TOOLS_BASE_PATH . 'vendor/getid3/getid3.php';
-    if (is_readable($getid3_path)) {
-        require_once $getid3_path;
-        if (class_exists('getID3')) {
-            $analyzer = new getID3();
-            $info = $analyzer->analyze($tmp_path);
-            if (empty($info['audio'])) {
-                $result['error'] = __('Uploaded file is not a valid audio recording.', 'll-tools-text-domain');
-                return $result;
-            }
-        }
+    if (empty(ll_tools_analyze_audio_file($tmp_path)['audio'])) {
+        $result['error'] = __('Uploaded file is not a valid audio recording.', 'll-tools-text-domain');
+        return $result;
     }
 
     $result['valid'] = true;

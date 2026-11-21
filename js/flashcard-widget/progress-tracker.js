@@ -47,6 +47,7 @@
     };
     let localStoreCache = null;
     let localStoreKey = '';
+    let localStoreWriteFailed = false;
     let sessionStoreCache = null;
     let sessionStoreKey = '';
     const restoredProgressJournalKeys = {};
@@ -217,7 +218,14 @@
     }
 
     function canPersistLocally() {
-        return isOfflineRuntime() && !!root.localStorage;
+        if (!isOfflineRuntime()) {
+            return false;
+        }
+        try {
+            return !!root.localStorage;
+        } catch (_) {
+            return false;
+        }
     }
 
     function getProgressStorageScope() {
@@ -619,6 +627,7 @@
             return localStoreCache;
         }
         localStoreKey = key;
+        localStoreWriteFailed = false;
         localStoreCache = {
             device_id: buildId('ll-device'),
             profile_id: buildId('ll-profile'),
@@ -628,6 +637,7 @@
             study_state: {},
             last_synced_at: '',
             last_sync_error: '',
+            queue_was_truncated: false,
             sync_retry_not_before_ms: 0,
             sync_retry_failure_code: ''
         };
@@ -648,21 +658,12 @@
             localStoreCache.study_state = (decoded.study_state && typeof decoded.study_state === 'object') ? decoded.study_state : {};
             localStoreCache.last_synced_at = sanitizeString(decoded.last_synced_at || '');
             localStoreCache.last_sync_error = sanitizeString(decoded.last_sync_error || '');
+            localStoreCache.queue_was_truncated = decoded.queue_was_truncated === true
+                || (Array.isArray(decoded.queue) && decoded.queue.length > MAX_QUEUE);
             localStoreCache.sync_retry_not_before_ms = Number(decoded.sync_retry_not_before_ms) || 0;
             localStoreCache.sync_retry_failure_code = sanitizeString(decoded.sync_retry_failure_code || '').slice(0, 128);
         } catch (_) {
-            localStoreCache = {
-                device_id: buildId('ll-device'),
-                profile_id: buildId('ll-profile'),
-                queue: [],
-                words: {},
-                prompt_cards: {},
-                study_state: {},
-                last_synced_at: '',
-                last_sync_error: '',
-                sync_retry_not_before_ms: 0,
-                sync_retry_failure_code: ''
-            };
+            // Keep the defaults when storage cannot be read or parsed.
         }
         return localStoreCache;
     }
@@ -679,10 +680,15 @@
         const retryAfterMs = getSyncRetryAfterMs();
         store.sync_retry_not_before_ms = retryAfterMs > 0 ? syncRetryNotBeforeMs : 0;
         store.sync_retry_failure_code = retryAfterMs > 0 ? syncRetryFailureCode : '';
+        const failedBefore = localStoreWriteFailed;
         try {
             root.localStorage.setItem(localStoreKey, JSON.stringify(store));
+            localStoreWriteFailed = false;
         } catch (_) {
-            // Ignore storage failures.
+            localStoreWriteFailed = true;
+        }
+        if (localStoreWriteFailed !== failedBefore) {
+            emitSyncStateChanged();
         }
     }
 
@@ -1345,13 +1351,23 @@
         if (!event) {
             return null;
         }
-        queue.push(event);
         const availableQueueSlots = Math.max(0, MAX_QUEUE - inFlightBatch.length);
+        const wasAtCapacity = queue.length >= availableQueueSlots;
+        let firstTruncation = false;
+        queue.push(event);
         if (queue.length > availableQueueSlots) {
             queue = availableQueueSlots > 0 ? queue.slice(queue.length - availableQueueSlots) : [];
+            const store = getLocalStore();
+            if (store && !store.queue_was_truncated) {
+                store.queue_was_truncated = true;
+                firstTruncation = true;
+            }
         }
         savePendingEvents();
         applyEventToLocalProgress(event);
+        if (isOfflineRuntime() && (firstTruncation || (!wasAtCapacity && queue.length >= availableQueueSlots))) {
+            emitSyncStateChanged();
+        }
         return event.event_uuid;
     }
 
@@ -1898,6 +1914,9 @@
         queue = [];
         resetSyncRetryBackoff(true);
         savePendingEvents();
+        if (isOfflineRuntime()) {
+            emitSyncStateChanged();
+        }
     }
 
     function getSyncState() {
@@ -1908,6 +1927,9 @@
         return {
             queued: queue.length,
             pending: queue.length,
+            queue_at_capacity: queue.length + inFlightBatch.length >= MAX_QUEUE,
+            queue_was_truncated: !!(store && store.queue_was_truncated),
+            local_storage_failed: isOfflineRuntime() && (!store || localStoreWriteFailed),
             can_sync: canSyncNow(),
             backing_off: retryAfterMs > 0,
             retry_after_ms: retryAfterMs,

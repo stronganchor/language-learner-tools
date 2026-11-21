@@ -604,6 +604,7 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertStringContainsString('"loginAction":"ll_tools_offline_app_login"', $offline_data);
                 $this->assertStringContainsString('"logoutAction":"ll_tools_offline_app_logout"', $offline_data);
                 $this->assertStringContainsString('"syncAction":"ll_tools_offline_app_sync"', $offline_data);
+                $this->assertStringContainsString('"queueFullLabel":"The sync queue is full.', $offline_data);
                 $this->assertStringContainsString('admin-ajax.php', $offline_data);
                 $this->assertStringContainsString('./content/images/', $offline_data);
                 $this->assertStringContainsString('./content/audio/', $offline_data);
@@ -1001,6 +1002,7 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
             $payload_json = is_string($payload_json) ? preg_replace('/;$/', '', $payload_json) : '';
             $this->assertIsString($payload_json);
             $payload = json_decode($payload_json, true);
+            $this->assertSame(ll_tools_offline_app_get_sync_messages(), $payload['app']['sync']['messages'] ?? null);
             $this->assertIsArray($payload, json_last_error_msg());
             $this->assertCount(5, (array) (($payload['flashcards'] ?? [])['firstCategoryData'] ?? []));
             $this->assertCount(3, (array) (($payload['flashcards'] ?? [])['offlineCategoryData'] ?? []));

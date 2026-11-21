@@ -860,6 +860,94 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_warm_read_lock_allows_a_distinct_dictionary_rebuild_lease(): void
+    {
+        $generation = ll_tools_dictionary_static_cache_generation();
+        $warm_file = ll_tools_dictionary_static_cache_file_path(md5('warm-dictionary-reader'));
+        $cold_key = md5('distinct-dictionary-rebuild');
+        $this->assertTrue(wp_mkdir_p(dirname($warm_file)));
+        file_put_contents($warm_file, '<!doctype html><html><body>warm dictionary body</body></html>');
+        $reader = ll_tools_dictionary_static_cache_open_publication_lock(LOCK_SH | LOCK_NB);
+        try {
+            $this->assertIsResource($reader);
+            $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($cold_key));
+            $this->assertFalse(ll_tools_dictionary_static_cache_acquire_rebuild_lock($cold_key));
+            $this->assertStringContainsString('warm dictionary body',
+                (string) ll_tools_dictionary_static_cache_read_prepared_file($warm_file, $generation));
+            $this->assertNull(ll_tools_dictionary_static_cache_open_publication_lock(LOCK_EX | LOCK_NB));
+        } finally {
+            ll_tools_dictionary_static_cache_release_rebuild_lock($cold_key);
+            ll_tools_public_static_cache_close_publication_lock($reader);
+            @unlink($warm_file);
+        }
+    }
+
+    public function test_dictionary_payload_generation_does_not_adopt_another_requests_invalidation_mid_build(): void
+    {
+        $namespace = 'inflight_payload_test';
+        $cache = [];
+        $key = ll_tools_dictionary_browser_build_cache_key($namespace);
+
+        // A separate request advances the stored generation while this builder
+        // already has a snapshot. It must not relabel its output with the new key.
+        $this->assertTrue(ll_tools_public_static_cache_write_generation_option(
+            LL_TOOLS_DICTIONARY_STATIC_CACHE_GENERATION_OPTION,
+            wp_generate_uuid4()
+        ));
+        try {
+            ll_tools_dictionary_browser_store_cached_payload($namespace, [], ['version' => 'old'], 60, $cache);
+            $this->assertSame(['version' => 'old'], get_transient($key));
+            ll_tools_reset_dictionary_static_cache_purge_once_state();
+            $this->assertNotSame($key, ll_tools_dictionary_browser_build_cache_key($namespace));
+            $this->assertNull(ll_tools_dictionary_browser_get_cached_payload($namespace, [], $cache));
+        } finally {
+            delete_transient($key);
+        }
+    }
+
+    public function test_dictionary_browser_counter_advances_from_database_even_with_a_stale_request_snapshot(): void
+    {
+        $option = LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION;
+        update_option($option, 10, false);
+        unset($GLOBALS['ll_tools_dictionary_browser_cache_version']);
+        $this->assertSame(10, ll_tools_get_dictionary_browser_cache_version());
+        update_option($option, 11, false);
+        $this->assertSame(12, ll_tools_bump_dictionary_browser_cache_version());
+        $this->assertSame(12, (int) get_option($option));
+    }
+
+    public function test_dictionary_browser_payloads_are_retired_after_a_legacy_counter_write_fault(): void
+    {
+        global $wpdb;
+        $namespace = 'failed_dictionary_counter_test';
+        $cache = [];
+        ll_tools_dictionary_browser_store_cached_payload($namespace, [], ['version' => 'old'], 60, $cache);
+        $key = ll_tools_dictionary_browser_build_cache_key($namespace);
+        $crawler_key = ll_tools_ai_crawler_export_cache_key(['key' => 'dictionary']);
+        $fault_count = 0;
+        $fail = static function (string $query) use (&$fault_count): string {
+            if (str_contains($query, "'" . LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION . "'")
+                && stripos(ltrim($query), 'INSERT INTO') === 0) {
+                $fault_count++;
+                return 'SELECT * FROM ll_tools_missing_dictionary_counter_test';
+            }
+            return $query;
+        };
+        $was_suppressed = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            ll_tools_bump_dictionary_browser_cache_version();
+            $this->assertSame(1, $fault_count);
+            $this->assertNotSame($key, ll_tools_dictionary_browser_build_cache_key($namespace));
+            $this->assertNotSame($crawler_key, ll_tools_ai_crawler_export_cache_key(['key' => 'dictionary']));
+            $this->assertNull(ll_tools_dictionary_browser_get_cached_payload($namespace, [], $cache));
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($was_suppressed);
+            delete_transient($key);
+        }
+    }
+
 
     public function test_dictionary_static_cache_old_owner_cannot_publish_or_release_a_successor(): void
     {
@@ -923,6 +1011,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         };
         $was_suppressed = $wpdb->suppress_errors(true);
         add_filter('query', $fail);
+        $quarantined_key = '';
         try {
             $this->assertFalse(ll_tools_dictionary_static_cache_invalidate_generation());
             ll_tools_reset_dictionary_static_cache_purge_once_state();
@@ -930,10 +1019,23 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
             $this->assertFileExists($file);
             $this->assertSame('', ll_tools_dictionary_static_cache_generation());
             $this->assertNull(ll_tools_dictionary_static_cache_read_prepared_file($file, $generation));
+
+            $namespace = 'quarantined_dictionary_payload_test';
+            $request_cache = [];
+            $quarantined_key = ll_tools_dictionary_browser_build_cache_key($namespace);
+            set_transient($quarantined_key, ['source' => 'persistent'], 60);
+            $this->assertNull(ll_tools_dictionary_browser_get_cached_payload($namespace, [], $request_cache));
+            ll_tools_dictionary_browser_store_cached_payload($namespace, [], ['source' => 'fresh'], 60, $request_cache);
+            $this->assertSame(['source' => 'persistent'], get_transient($quarantined_key));
+            $this->assertSame(['source' => 'fresh'],
+                ll_tools_dictionary_browser_get_cached_payload($namespace, [], $request_cache));
         } finally {
             remove_filter('query', $fail);
             $wpdb->suppress_errors($was_suppressed);
             $recovered = ll_tools_dictionary_static_cache_invalidate_generation();
+            if ($quarantined_key !== '') {
+                delete_transient($quarantined_key);
+            }
             @unlink($file);
         }
 

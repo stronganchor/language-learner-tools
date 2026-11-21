@@ -71,7 +71,7 @@
 */
 
 
-class getID3_cached_mysql extends getID3
+class LLTools_getID3_cached_mysql extends LLTools_getID3
 {
 	/**
 	 * @var resource
@@ -129,14 +129,14 @@ class getID3_cached_mysql extends getID3
 		$version = '';
 		$SQLquery  = 'SELECT `value`';
 		$SQLquery .= ' FROM `'.mysql_real_escape_string($this->table).'`';
-		$SQLquery .= ' WHERE (`filename` = \''.mysql_real_escape_string(getID3::VERSION).'\')';
+		$SQLquery .= ' WHERE (`filename` = \''.mysql_real_escape_string(LLTools_getID3::VERSION).'\')';
 		$SQLquery .= ' AND (`filesize` = -1)';
 		$SQLquery .= ' AND (`filetime` = -1)';
 		$SQLquery .= ' AND (`analyzetime` = -1)';
 		if ($this->cursor = mysql_query($SQLquery, $this->connection)) {
 			list($version) = mysql_fetch_array($this->cursor);
 		}
-		if ($version != getID3::VERSION) {
+		if ($version != LLTools_getID3::VERSION) {
 			$this->clear_cache();
 		}
 
@@ -151,7 +151,7 @@ class getID3_cached_mysql extends getID3
 	public function clear_cache() {
 
 		$this->cursor = mysql_query('DELETE FROM `'.mysql_real_escape_string($this->table).'`', $this->connection);
-		$this->cursor = mysql_query('INSERT INTO `'.mysql_real_escape_string($this->table).'` VALUES (\''.getID3::VERSION.'\', -1, -1, -1, \''.getID3::VERSION.'\')', $this->connection);
+		$this->cursor = mysql_query('INSERT INTO `'.mysql_real_escape_string($this->table).'` VALUES (\''.LLTools_getID3::VERSION.'\', -1, -1, -1, \''.LLTools_getID3::VERSION.'\')', $this->connection);
 	}
 
 

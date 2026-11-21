@@ -14,14 +14,14 @@
 //                                                             //
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
 /**
 * @tutorial http://wiki.multimedia.cx/index.php?title=DTS
 */
-class getid3_dts extends getid3_handler
+class LLTools_getid3_dts extends LLTools_getid3_handler
 {
 	/**
 	 * Default DTS syncword used in native .cpt or .dts formats.
@@ -68,7 +68,7 @@ class getid3_dts extends getid3_handler
 		} else {
 
 			unset($info['fileformat']);
-			return $this->error('Expecting "'.implode('| ', array_map('getid3_lib::PrintHexBytes', self::$syncwords)).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($sync).'"');
+			return $this->error('Expecting "'.implode('| ', array_map('LLTools_getid3_lib::PrintHexBytes', self::$syncwords)).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($sync).'"');
 
 		}
 
@@ -77,16 +77,16 @@ class getid3_dts extends getid3_handler
 		for ($word_offset = 0; $word_offset <= strlen($DTSheader); $word_offset += 2) {
 			switch ($encoding) {
 				case 0: // raw big-endian
-					$fhBS .=        getid3_lib::BigEndian2Bin(       substr($DTSheader, $word_offset, 2) );
+					$fhBS .=        LLTools_getid3_lib::BigEndian2Bin(       substr($DTSheader, $word_offset, 2) );
 					break;
 				case 1: // raw little-endian
-					$fhBS .=        getid3_lib::BigEndian2Bin(strrev(substr($DTSheader, $word_offset, 2)));
+					$fhBS .=        LLTools_getid3_lib::BigEndian2Bin(strrev(substr($DTSheader, $word_offset, 2)));
 					break;
 				case 2: // 14-bit big-endian
-					$fhBS .= substr(getid3_lib::BigEndian2Bin(       substr($DTSheader, $word_offset, 2) ), 2, 14);
+					$fhBS .= substr(LLTools_getid3_lib::BigEndian2Bin(       substr($DTSheader, $word_offset, 2) ), 2, 14);
 					break;
 				case 3: // 14-bit little-endian
-					$fhBS .= substr(getid3_lib::BigEndian2Bin(strrev(substr($DTSheader, $word_offset, 2))), 2, 14);
+					$fhBS .= substr(LLTools_getid3_lib::BigEndian2Bin(strrev(substr($DTSheader, $word_offset, 2))), 2, 14);
 					break;
 			}
 		}

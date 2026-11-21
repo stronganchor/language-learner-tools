@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_nsv extends getid3_handler
+class LLTools_getid3_nsv extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -52,7 +52,7 @@ class getid3_nsv extends getid3_handler
 				break;
 
 			default:
-				$this->error('Expecting "NSVs" or "NSVf" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($NSVheader).'"');
+				$this->error('Expecting "NSVs" or "NSVf" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($NSVheader).'"');
 				return false;
 		}
 
@@ -89,12 +89,12 @@ class getid3_nsv extends getid3_handler
 		$offset += 4;
 		$info['nsv']['NSVs']['audio_codec']     =                              substr($NSVsheader, $offset, 4);
 		$offset += 4;
-		$info['nsv']['NSVs']['resolution_x']    = getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 2));
+		$info['nsv']['NSVs']['resolution_x']    = LLTools_getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 2));
 		$offset += 2;
-		$info['nsv']['NSVs']['resolution_y']    = getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 2));
+		$info['nsv']['NSVs']['resolution_y']    = LLTools_getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 2));
 		$offset += 2;
 
-		$info['nsv']['NSVs']['framerate_index'] = getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 1));
+		$info['nsv']['NSVs']['framerate_index'] = LLTools_getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 1));
 		$offset += 1;
 		//$info['nsv']['NSVs']['unknown1b']       = getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 1));
 		$offset += 1;
@@ -113,11 +113,11 @@ class getid3_nsv extends getid3_handler
 
 		switch ($info['nsv']['NSVs']['audio_codec']) {
 			case 'PCM ':
-				$info['nsv']['NSVs']['bits_channel'] = getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 1));
+				$info['nsv']['NSVs']['bits_channel'] = LLTools_getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 1));
 				$offset += 1;
-				$info['nsv']['NSVs']['channels']     = getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 1));
+				$info['nsv']['NSVs']['channels']     = LLTools_getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 1));
 				$offset += 1;
-				$info['nsv']['NSVs']['sample_rate']  = getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 2));
+				$info['nsv']['NSVs']['sample_rate']  = LLTools_getid3_lib::LittleEndian2Int(substr($NSVsheader, $offset, 2));
 				$offset += 2;
 
 				$info['audio']['sample_rate']        = $info['nsv']['NSVs']['sample_rate'];
@@ -164,22 +164,22 @@ class getid3_nsv extends getid3_handler
 
 		$info['nsv']['NSVs']['offset']        = $fileoffset;
 
-		$info['nsv']['NSVf']['header_length'] = getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
+		$info['nsv']['NSVf']['header_length'] = LLTools_getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
 		$offset += 4;
-		$info['nsv']['NSVf']['file_size']     = getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
+		$info['nsv']['NSVf']['file_size']     = LLTools_getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
 		$offset += 4;
 
 		if ($info['nsv']['NSVf']['file_size'] > $info['avdataend']) {
 			$this->warning('truncated file - NSVf header indicates '.$info['nsv']['NSVf']['file_size'].' bytes, file actually '.$info['avdataend'].' bytes');
 		}
 
-		$info['nsv']['NSVf']['playtime_ms']   = getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
+		$info['nsv']['NSVf']['playtime_ms']   = LLTools_getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
 		$offset += 4;
-		$info['nsv']['NSVf']['meta_size']     = getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
+		$info['nsv']['NSVf']['meta_size']     = LLTools_getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
 		$offset += 4;
-		$info['nsv']['NSVf']['TOC_entries_1'] = getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
+		$info['nsv']['NSVf']['TOC_entries_1'] = LLTools_getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
 		$offset += 4;
-		$info['nsv']['NSVf']['TOC_entries_2'] = getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
+		$info['nsv']['NSVf']['TOC_entries_2'] = LLTools_getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
 		$offset += 4;
 
 		if ($info['nsv']['NSVf']['playtime_ms'] == 0) {
@@ -196,7 +196,7 @@ class getid3_nsv extends getid3_handler
 			$TOCcounter = 0;
 			while ($TOCcounter < $info['nsv']['NSVf']['TOC_entries_1']) {
 				if ($TOCcounter < $info['nsv']['NSVf']['TOC_entries_1']) {
-					$info['nsv']['NSVf']['TOC_1'][$TOCcounter] = getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
+					$info['nsv']['NSVf']['TOC_1'][$TOCcounter] = LLTools_getid3_lib::LittleEndian2Int(substr($NSVfheader, $offset, 4));
 					$offset += 4;
 					$TOCcounter++;
 				}
@@ -215,7 +215,7 @@ class getid3_nsv extends getid3_handler
 		}
 
 		$info['playtime_seconds'] = $info['nsv']['NSVf']['playtime_ms'] / 1000;
-		$info['bitrate']          = getid3_lib::SafeDiv($info['nsv']['NSVf']['file_size'] * 8, $info['playtime_seconds']);
+		$info['bitrate']          = LLTools_getid3_lib::SafeDiv($info['nsv']['NSVf']['file_size'] * 8, $info['playtime_seconds']);
 
 		return true;
 	}

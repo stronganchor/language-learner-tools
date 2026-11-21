@@ -41,7 +41,7 @@ function isPrivateLazyCardsResponse(response, wordsetId) {
     && postData.includes(`wordset_id=${wordsetId}`);
 }
 
-test('private wordset route and lazy cards admit only the assigned manager', async ({ page }) => {
+test('private wordset route and lazy cards admit only the assigned manager', async ({ page }, testInfo) => {
   let fixture;
   let cleanupRequired = false;
 
@@ -95,7 +95,23 @@ test('private wordset route and lazy cards admit only the assigned manager', asy
       `.ll-wordset-buttons-shortcode__button[data-ll-wordset-id="${fixture.wordsetId}"]`
     );
     await expect(managerHubLink).toBeVisible({ timeout: 120000 });
-    await expect(managerHubLink).toHaveAttribute('data-ll-wordset-card-state', 'ready', { timeout: 120000 });
+    try {
+      await expect(managerHubLink).toHaveAttribute('data-ll-wordset-card-state', 'ready', { timeout: 120000 });
+    } catch (failure) {
+      const evidence = { beforeNavigation: preparedCounts };
+      try {
+        evidence.afterTimeout = runFixture(
+          'inspect-hub-counts', String(fixture.manager.id), String(fixture.wordsetId), fixture.fixtureVersion
+        );
+      } catch (inspectionError) {
+        evidence.inspectionError = inspectionError.message;
+      }
+      await testInfo.attach('private-wordset-hub-counts', {
+        body: JSON.stringify(evidence, null, 2),
+        contentType: 'application/json'
+      });
+      throw failure;
+    }
     await expect(managerHubCard).toContainText(fixture.wordsetName);
     await expect(managerHubCard).toContainText(`${fixture.categoryCount} lessons`);
     await expect(managerHubLink).toHaveClass(/ll-wordset-buttons-shortcode__button--private/);

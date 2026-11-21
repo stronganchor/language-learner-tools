@@ -121,6 +121,20 @@ test('category video appends candidate rows once and reorders existing controls 
   }
   expect(await page.evaluate(() => window.createdWordRows)).toBe(1000);
   expect(await page.evaluate(() => window.firstWordRow === document.querySelector('#ll-video-words li'))).toBe(true);
+  await page.evaluate(() => {
+    window.idleDisabledWrites = 0;
+    const words = document.querySelector('#ll-video-words');
+    for (const prototype of [HTMLInputElement.prototype, HTMLButtonElement.prototype]) {
+      const disabled = Object.getOwnPropertyDescriptor(prototype, 'disabled');
+      Object.defineProperty(prototype, 'disabled', {
+        ...disabled,
+        set(value) {
+          if (words.contains(this)) window.idleDisabledWrites++;
+          disabled.set.call(this, value);
+        }
+      });
+    }
+  });
   await page.locator('#ll-video-words li').first().locator('button').nth(1).click();
   await expect(page.locator('#ll-video-words li').nth(1).locator('strong')).toHaveText('Word 1');
   await expect(page.locator('#ll-video-words li').nth(1).locator('button').nth(1)).toBeFocused();
@@ -128,4 +142,5 @@ test('category video appends candidate rows once and reorders existing controls 
   await expect(page.locator('#ll-video-words input:checked')).toHaveCount(0);
   await page.click('#ll-video-select-all');
   await expect(page.locator('#ll-video-words input:checked')).toHaveCount(30);
+  expect(await page.evaluate(() => window.idleDisabledWrites)).toBe(0);
 });

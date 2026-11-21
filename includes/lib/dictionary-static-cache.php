@@ -818,7 +818,7 @@ function ll_tools_dictionary_static_cache_is_quarantined(?string $file = null): 
 }
 
 
-function ll_tools_dictionary_static_cache_open_publication_lock(int $operation) {
+function ll_tools_dictionary_static_cache_open_publication_lock(int $operation, int $wait_ms = 0) {
     $dir = ll_tools_dictionary_static_cache_dir();
     if ($dir === '' || !wp_mkdir_p($dir)) {
         return null;
@@ -833,11 +833,20 @@ function ll_tools_dictionary_static_cache_open_publication_lock(int $operation) 
     if (!is_resource($handle)) {
         return null;
     }
-    if (!@flock($handle, $operation)) {
-        @fclose($handle);
-        return null;
-    }
-    return $handle;
+    $deadline = hrtime(true) + $wait_ms * 1000000;
+    do {
+        $would_block = 0;
+        if (@flock($handle, $operation, $would_block)) {
+            return $handle;
+        }
+        if (!$would_block || hrtime(true) >= $deadline) {
+            break;
+        }
+        usleep(5000);
+    } while (hrtime(true) < $deadline);
+
+    @fclose($handle);
+    return null;
 }
 
 
@@ -882,6 +891,7 @@ function ll_tools_dictionary_static_cache_invalidate_generation(bool $clear_rebu
         return false;
     } finally {
         ll_tools_public_static_cache_close_publication_lock($lock);
+        unset($GLOBALS['ll_tools_dictionary_browser_cache_generation'][get_current_blog_id()]);
     }
 }
 
@@ -960,7 +970,9 @@ function ll_tools_dictionary_static_cache_rebuild_lock_ttl(): int {
 
 function ll_tools_dictionary_static_cache_acquire_rebuild_lock(string $key): bool {
     global $wpdb;
-    $lock = ll_tools_dictionary_static_cache_open_publication_lock(LOCK_EX | LOCK_NB);
+    // The per-key SQL compare-and-swap excludes same-key owners. A shared
+    // lock here only needs to exclude purge and final publication.
+    $lock = ll_tools_dictionary_static_cache_open_publication_lock(LOCK_SH | LOCK_NB);
     if (!is_resource($lock)) {
         return false;
     }
@@ -1133,7 +1145,7 @@ function ll_tools_dictionary_static_cache_read_prepared_file(string $file, strin
         return null;
     }
 
-    $lock = ll_tools_dictionary_static_cache_open_publication_lock(LOCK_SH | LOCK_NB);
+    $lock = ll_tools_dictionary_static_cache_open_publication_lock(LOCK_SH | LOCK_NB, 50);
     if (!is_resource($lock)) {
         return null;
     }
@@ -1424,7 +1436,7 @@ function ll_tools_store_dictionary_static_cache(): void {
         }
 
         @chmod($tmp, 0644);
-        $publication_lock = ll_tools_dictionary_static_cache_open_publication_lock(LOCK_EX | LOCK_NB);
+        $publication_lock = ll_tools_dictionary_static_cache_open_publication_lock(LOCK_EX | LOCK_NB, 50);
         if (!is_resource($publication_lock)) {
             @unlink($tmp);
             return;
@@ -1554,5 +1566,6 @@ function ll_tools_purge_dictionary_static_cache_once(): int {
  */
 function ll_tools_reset_dictionary_static_cache_purge_once_state(): void {
     unset($GLOBALS['ll_tools_dictionary_static_cache_purged_this_request'],
-        $GLOBALS['ll_tools_dictionary_static_cache_quarantined']);
+        $GLOBALS['ll_tools_dictionary_static_cache_quarantined'],
+        $GLOBALS['ll_tools_dictionary_browser_cache_generation']);
 }

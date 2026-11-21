@@ -95,7 +95,7 @@
 *
 *
 */
-class getID3_cached_sqlite3 extends getID3
+class LLTools_getID3_cached_sqlite3 extends LLTools_getID3
 {
 	/**
 	 * hold the sqlite db
@@ -135,10 +135,10 @@ class getID3_cached_sqlite3 extends getID3
 		$version = '';
 		$sql = $this->getQuery('version_check');
 		$stmt = $db->prepare($sql);
-		$stmt->bindValue(':filename', getID3::VERSION, SQLITE3_TEXT);
+		$stmt->bindValue(':filename', LLTools_getID3::VERSION, SQLITE3_TEXT);
 		$result = $stmt->execute();
 		list($version) = $result->fetchArray();
-		if ($version != getID3::VERSION) { // Check version number and clear cache if changed
+		if ($version != LLTools_getID3::VERSION) { // Check version number and clear cache if changed
 			$this->clear_cache();
 		}
 		parent::__construct();
@@ -163,9 +163,9 @@ class getID3_cached_sqlite3 extends getID3
 		$db->exec($sql);
 		$sql = $this->getQuery('set_version');
 		$stmt = $db->prepare($sql);
-		$stmt->bindValue(':filename', getID3::VERSION, SQLITE3_TEXT);
-		$stmt->bindValue(':dirname', getID3::VERSION, SQLITE3_TEXT);
-		$stmt->bindValue(':val', getID3::VERSION, SQLITE3_TEXT);
+		$stmt->bindValue(':filename', LLTools_getID3::VERSION, SQLITE3_TEXT);
+		$stmt->bindValue(':dirname', LLTools_getID3::VERSION, SQLITE3_TEXT);
+		$stmt->bindValue(':val', LLTools_getID3::VERSION, SQLITE3_TEXT);
 		return $stmt->execute();
 	}
 

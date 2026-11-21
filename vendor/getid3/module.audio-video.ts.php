@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_ts extends getid3_handler
+class LLTools_getid3_ts extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -30,7 +30,7 @@ class getid3_ts extends getid3_handler
 		$TSheader = $this->fread(19);
 		$magic = "\x47";
 		if (substr($TSheader, 0, 1) != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at '.$info['avdataoffset'].', found '.getid3_lib::PrintHexBytes(substr($TSheader, 0, 1)).' instead.');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at '.$info['avdataoffset'].', found '.LLTools_getid3_lib::PrintHexBytes(substr($TSheader, 0, 1)).' instead.');
 			return false;
 		}
 		$info['fileformat'] = 'ts';
@@ -38,9 +38,9 @@ class getid3_ts extends getid3_handler
 		// http://en.wikipedia.org/wiki/.ts
 
 		$offset = 0;
-		$info['ts']['packet']['sync'] = getid3_lib::BigEndian2Int(substr($TSheader, $offset, 1)); $offset += 1;
-		$pid_flags_raw                = getid3_lib::BigEndian2Int(substr($TSheader, $offset, 2)); $offset += 2;
-		$SAC_raw                      = getid3_lib::BigEndian2Int(substr($TSheader, $offset, 1)); $offset += 1;
+		$info['ts']['packet']['sync'] = LLTools_getid3_lib::BigEndian2Int(substr($TSheader, $offset, 1)); $offset += 1;
+		$pid_flags_raw                = LLTools_getid3_lib::BigEndian2Int(substr($TSheader, $offset, 2)); $offset += 2;
+		$SAC_raw                      = LLTools_getid3_lib::BigEndian2Int(substr($TSheader, $offset, 1)); $offset += 1;
 		$info['ts']['packet']['flags']['transport_error_indicator']    =      (bool) ($pid_flags_raw & 0x8000);      // Set by demodulator if can't correct errors in the stream, to tell the demultiplexer that the packet has an uncorrectable error
 		$info['ts']['packet']['flags']['payload_unit_start_indicator'] =      (bool) ($pid_flags_raw & 0x4000);      // 1 means start of PES data or PSI otherwise zero only.
 		$info['ts']['packet']['flags']['transport_high_priority']      =      (bool) ($pid_flags_raw & 0x2000);      // 1 means higher priority than other packets with the same PID.
@@ -53,7 +53,7 @@ class getid3_ts extends getid3_handler
 		$info['ts']['packet']['scrambling_control']                    = $this->TSscramblingControlLookup($info['ts']['packet']['raw']['scrambling_control']);
 
 		if ($info['ts']['packet']['flags']['adaption_field_exists']) {
-			$AdaptionField_raw        = getid3_lib::BigEndian2Int(substr($TSheader, $offset, 2)); $offset += 2;
+			$AdaptionField_raw        = LLTools_getid3_lib::BigEndian2Int(substr($TSheader, $offset, 2)); $offset += 2;
 			$info['ts']['packet']['adaption']['field_length']           =        ($AdaptionField_raw & 0xFF00) >> 8;  // Number of bytes in the adaptation field immediately following this byte
 			$info['ts']['packet']['adaption']['flags']['discontinuity'] = (bool) ($AdaptionField_raw & 0x0080);       // Set to 1 if current TS packet is in a discontinuity state with respect to either the continuity counter or the program clock reference
 			$info['ts']['packet']['adaption']['flags']['random_access'] = (bool) ($AdaptionField_raw & 0x0040);       // Set to 1 if the PES packet in this TS packet starts a video/audio sequence
@@ -64,10 +64,10 @@ class getid3_ts extends getid3_handler
 			$info['ts']['packet']['adaption']['flags']['private_data']  = (bool) ($AdaptionField_raw & 0x0002);       // 1 means presence of private data bytes in adaptation field
 			$info['ts']['packet']['adaption']['flags']['extension']     = (bool) ($AdaptionField_raw & 0x0001);       // 1 means presence of adaptation field extension
 			if ($info['ts']['packet']['adaption']['flags']['pcr']) {
-				$info['ts']['packet']['adaption']['raw']['pcr'] = getid3_lib::BigEndian2Int(substr($TSheader, $offset, 6)); $offset += 6;
+				$info['ts']['packet']['adaption']['raw']['pcr'] = LLTools_getid3_lib::BigEndian2Int(substr($TSheader, $offset, 6)); $offset += 6;
 			}
 			if ($info['ts']['packet']['adaption']['flags']['opcr']) {
-				$info['ts']['packet']['adaption']['raw']['opcr'] = getid3_lib::BigEndian2Int(substr($TSheader, $offset, 6)); $offset += 6;
+				$info['ts']['packet']['adaption']['raw']['opcr'] = LLTools_getid3_lib::BigEndian2Int(substr($TSheader, $offset, 6)); $offset += 6;
 			}
 		}
 

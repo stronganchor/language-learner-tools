@@ -1,6 +1,8 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+require_once __DIR__ . '/../lib/complete-source-reads.php';
+
 if (!defined('LL_TOOLS_WORDSET_VISIBILITY_META_KEY')) {
     define('LL_TOOLS_WORDSET_VISIBILITY_META_KEY', 'll_wordset_visibility');
 }
@@ -4734,56 +4736,67 @@ add_action('delete_wordset', 'll_tools_handle_wordset_cache_epoch_bump', 20, 1);
  * Resolve an explicit/default wordset, or the sole existing wordset.
  * Return 0 when the caller must supply a selection.
  */
-function ll_tools_get_active_wordset_id($explicit = 0): int {
+function ll_tools_get_active_wordset_id($explicit = 0, ?bool &$complete = null): int {
     $explicit = (int) $explicit;
-    $opt = (int) get_option('ll_default_wordset_id', 0);
-
-    $epoch = function_exists('ll_tools_get_wordset_cache_epoch')
-        ? (int) ll_tools_get_wordset_cache_epoch()
-        : 1;
-    if ($epoch < 1) {
-        $epoch = 1;
-    }
-
-    $cache_key = 'll_active_ws_' . md5(wp_json_encode([
-        'explicit' => $explicit,
-        'opt' => $opt,
-        'epoch' => $epoch,
-        'schema' => 1,
-    ]));
     $cache_group = 'll_tools_wordset';
     $cache_ttl = 15 * MINUTE_IN_SECONDS;
-
     static $request_cache = [];
-    if (array_key_exists($cache_key, $request_cache)) {
-        return (int) $request_cache[$cache_key];
-    }
+    $cache_key = '';
+    $cache_miss = false;
 
-    $cached = wp_cache_get($cache_key, $cache_group);
-    if ($cached === false) {
-        $cached = get_transient($cache_key);
-    }
-    if (is_numeric($cached)) {
-        $request_cache[$cache_key] = (int) $cached;
-        return (int) $cached;
-    }
+    $result = ll_tools_with_complete_source_reads(
+        static function () use ($explicit, $cache_group, &$request_cache, &$cache_key, &$cache_miss) {
+            $opt = (int) get_option('ll_default_wordset_id', 0);
+            $cache_key = 'll_active_ws_' . md5(wp_json_encode([
+                'blog' => get_current_blog_id(),
+                'explicit' => $explicit,
+                'opt' => $opt,
+                'epoch' => max(1, ll_tools_get_wordset_cache_epoch()),
+                'schema' => 2,
+            ]));
+            if (isset($request_cache[$cache_key])) {
+                return $request_cache[$cache_key];
+            }
 
-    $result = 0;
-    if ($explicit > 0 && term_exists($explicit, 'wordset')) {
-        $result = $explicit;
-    } elseif ($opt > 0 && term_exists($opt, 'wordset')) {
-        $result = $opt;
-    } else {
-        $all = get_terms(['taxonomy' => 'wordset', 'hide_empty' => false, 'fields' => 'ids']);
-        if (!is_wp_error($all) && is_array($all) && count($all) === 1) {
-            $result = (int) $all[0];
-        }
+            $cached = wp_cache_get($cache_key, $cache_group);
+            if ($cached === false) {
+                $cached = get_transient($cache_key);
+            }
+            if (is_numeric($cached)) {
+                return (int) $cached;
+            }
+
+            $cache_miss = true;
+            if ($explicit > 0 && term_exists($explicit, 'wordset')) {
+                return $explicit;
+            }
+            if ($opt > 0 && term_exists($opt, 'wordset')) {
+                return $opt;
+            }
+
+            $ids = get_terms([
+                'taxonomy' => 'wordset',
+                'hide_empty' => false,
+                'fields' => 'ids',
+                'number' => 2,
+            ]);
+            if (!is_array($ids)) {
+                return new WP_Error('source_incomplete');
+            }
+            return count($ids) === 1 ? (int) $ids[0] : 0;
+        },
+        static fn() => new WP_Error('source_incomplete')
+    );
+    $complete = !is_wp_error($result);
+    if (!$complete) {
+        return 0;
     }
 
     $request_cache[$cache_key] = $result;
-    wp_cache_set($cache_key, $result, $cache_group, $cache_ttl);
-    set_transient($cache_key, $result, $cache_ttl);
-
+    if ($cache_miss) {
+        wp_cache_set($cache_key, $result, $cache_group, $cache_ttl);
+        set_transient($cache_key, $result, $cache_ttl);
+    }
     return $result;
 }
 

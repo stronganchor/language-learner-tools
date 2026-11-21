@@ -3993,6 +3993,7 @@ function ll_tools_dictionary_handle_toolbar_bootstrap(): void {
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
+    ll_tools_dictionary_browser_cache_generation();
 
     $wordset_id = isset($_POST['wordset_id']) ? max(0, (int) wp_unslash((string) $_POST['wordset_id'])) : 0;
     if (!ll_tools_dictionary_current_user_can_view_wordset_id($wordset_id)) {
@@ -4095,6 +4096,7 @@ function ll_tools_dictionary_handle_entry_detail(): void {
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
+    ll_tools_dictionary_browser_cache_generation();
 
     $wordset_id = isset($_POST['wordset_id']) ? max(0, (int) wp_unslash((string) $_POST['wordset_id'])) : 0;
     if (!ll_tools_dictionary_current_user_can_view_wordset_id($wordset_id)) {
@@ -4264,6 +4266,7 @@ function ll_tools_dictionary_handle_live_search(): void {
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
+    ll_tools_dictionary_browser_cache_generation();
 
     $wordset_id = isset($_POST['wordset_id']) ? max(0, (int) wp_unslash((string) $_POST['wordset_id'])) : 0;
     if (!ll_tools_dictionary_current_user_can_view_wordset_id($wordset_id)) {
@@ -4495,6 +4498,7 @@ function ll_tools_dictionary_shortcode($atts = [], $content = null, $tag = ''): 
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
+    ll_tools_dictionary_browser_cache_generation();
 
     ll_tools_dictionary_enqueue_assets();
 

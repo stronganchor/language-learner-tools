@@ -5600,19 +5600,7 @@ function ll_tools_wordset_games_get_audio_duration_seconds(int $audio_post_id, s
         return null;
     }
 
-    $getid3_path = LL_TOOLS_BASE_PATH . 'vendor/getid3/getid3.php';
-    if (!class_exists('getID3')) {
-        if (!is_readable($getid3_path)) {
-            return null;
-        }
-        require_once $getid3_path;
-    }
-    if (!class_exists('getID3')) {
-        return null;
-    }
-
-    $analyzer = new getID3();
-    $info = $analyzer->analyze($absolute_path);
+    $info = ll_tools_analyze_audio_file($absolute_path);
     $seconds = null;
     if (isset($info['playtime_seconds']) && is_numeric($info['playtime_seconds'])) {
         $seconds = (float) $info['playtime_seconds'];

@@ -2852,6 +2852,34 @@ function ll_tools_offline_app_export_rewrite_games_from_lookup(array $games, arr
     return $games;
 }
 
+function ll_tools_offline_app_get_sync_messages(): array {
+    return [
+        'localOnlyLabel' => __('Local progress only', 'll-tools-text-domain'),
+        /* translators: %s: The learner's display name. */
+        'connectedAsLabel' => __('Connected as %s', 'll-tools-text-domain'),
+        'connectButton' => __('Connect account', 'll-tools-text-domain'),
+        'disconnectButton' => __('Disconnect', 'll-tools-text-domain'),
+        'syncNowButton' => __('Sync now', 'll-tools-text-domain'),
+        /* translators: %d: Number of progress events waiting to sync. */
+        'syncPendingLabel' => __('%d pending', 'll-tools-text-domain'),
+        'syncIdleLabel' => __('All caught up', 'll-tools-text-domain'),
+        'syncFailedLabel' => __('Sync failed. Your local progress is still saved.', 'll-tools-text-domain'),
+        'syncTimeoutLabel' => __('The request timed out. Please try again.', 'll-tools-text-domain'),
+        'queueFullLabel' => __('The sync queue is full. Sync your progress before continuing.', 'll-tools-text-domain'),
+        'queueTruncatedLabel' => __('Some earlier activity could not be kept for sync.', 'll-tools-text-domain'),
+        'localStorageFailedLabel' => __('Recent progress could not be saved on this device.', 'll-tools-text-domain'),
+        'syncFormTitle' => __('Connect to Sync', 'll-tools-text-domain'),
+        'syncIdentifierLabel' => __('Username or email', 'll-tools-text-domain'),
+        'syncPasswordLabel' => __('Password', 'll-tools-text-domain'),
+        'syncSubmitButton' => __('Sign in', 'll-tools-text-domain'),
+        'syncCancelButton' => __('Cancel', 'll-tools-text-domain'),
+        'syncSignedOutLabel' => __('Disconnected. The app will keep storing progress locally.', 'll-tools-text-domain'),
+        'syncInProgressLabel' => __('Syncing…', 'll-tools-text-domain'),
+        'showPasswordLabel' => __('Show password', 'll-tools-text-domain'),
+        'hidePasswordLabel' => __('Hide password', 'll-tools-text-domain'),
+    ];
+}
+
 function ll_tools_offline_app_export_build_payload(array $job) {
     $options = (array) ($job['options'] ?? []);
     $wordset_id = (int) ($options['wordset_id'] ?? 0);
@@ -2998,25 +3026,7 @@ function ll_tools_offline_app_export_build_payload(array $job) {
             ],
             'sync' => [
                 'enabled' => true,
-                'messages' => [
-                    'localOnlyLabel' => __('Local progress only', 'll-tools-text-domain'),
-                    'connectedAsLabel' => __('Connected as %s', 'll-tools-text-domain'),
-                    'connectButton' => __('Connect account', 'll-tools-text-domain'),
-                    'disconnectButton' => __('Disconnect', 'll-tools-text-domain'),
-                    'syncNowButton' => __('Sync now', 'll-tools-text-domain'),
-                    'syncPendingLabel' => __('%d pending', 'll-tools-text-domain'),
-                    'syncIdleLabel' => __('All caught up', 'll-tools-text-domain'),
-                    'syncFailedLabel' => __('Sync failed. Your local progress is still saved.', 'll-tools-text-domain'),
-                    'syncFormTitle' => __('Connect to Sync', 'll-tools-text-domain'),
-                    'syncIdentifierLabel' => __('Username or email', 'll-tools-text-domain'),
-                    'syncPasswordLabel' => __('Password', 'll-tools-text-domain'),
-                    'syncSubmitButton' => __('Sign in', 'll-tools-text-domain'),
-                    'syncCancelButton' => __('Cancel', 'll-tools-text-domain'),
-                    'syncSignedOutLabel' => __('Disconnected. The app will keep storing progress locally.', 'll-tools-text-domain'),
-                    'syncInProgressLabel' => __('Syncing...', 'll-tools-text-domain'),
-                    'showPasswordLabel' => __('Show password', 'll-tools-text-domain'),
-                    'hidePasswordLabel' => __('Hide password', 'll-tools-text-domain'),
-                ],
+                'messages' => ll_tools_offline_app_get_sync_messages(),
             ],
         ],
     ];
@@ -3703,25 +3713,7 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
             ],
             'sync'         => [
                 'enabled' => true,
-                'messages' => [
-                    'localOnlyLabel' => __('Local progress only', 'll-tools-text-domain'),
-                    'connectedAsLabel' => __('Connected as %s', 'll-tools-text-domain'),
-                    'connectButton' => __('Connect account', 'll-tools-text-domain'),
-                    'disconnectButton' => __('Disconnect', 'll-tools-text-domain'),
-                    'syncNowButton' => __('Sync now', 'll-tools-text-domain'),
-                    'syncPendingLabel' => __('%d pending', 'll-tools-text-domain'),
-                    'syncIdleLabel' => __('All caught up', 'll-tools-text-domain'),
-                    'syncFailedLabel' => __('Sync failed. Your local progress is still saved.', 'll-tools-text-domain'),
-                    'syncFormTitle' => __('Connect to Sync', 'll-tools-text-domain'),
-                    'syncIdentifierLabel' => __('Username or email', 'll-tools-text-domain'),
-                    'syncPasswordLabel' => __('Password', 'll-tools-text-domain'),
-                    'syncSubmitButton' => __('Sign in', 'll-tools-text-domain'),
-                    'syncCancelButton' => __('Cancel', 'll-tools-text-domain'),
-                    'syncSignedOutLabel' => __('Disconnected. The app will keep storing progress locally.', 'll-tools-text-domain'),
-                    'syncInProgressLabel' => __('Syncing…', 'll-tools-text-domain'),
-                    'showPasswordLabel' => __('Show password', 'll-tools-text-domain'),
-                    'hidePasswordLabel' => __('Hide password', 'll-tools-text-domain'),
-                ],
+                'messages' => ll_tools_offline_app_get_sync_messages(),
             ],
         ],
     ];

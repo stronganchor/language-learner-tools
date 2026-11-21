@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_aac extends getid3_handler
+class LLTools_getid3_aac extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -69,7 +69,7 @@ class getid3_aac extends getid3_handler
 			//     }
 			// }
 
-			$AACheaderBitstream = getid3_lib::BigEndian2Bin($AACheader);
+			$AACheaderBitstream = LLTools_getid3_lib::BigEndian2Bin($AACheader);
 			$bitoffset          = 0;
 
 			$info['aac']['header_type']                   = 'ADIF';
@@ -79,7 +79,7 @@ class getid3_aac extends getid3_handler
 			$info['aac']['header']['copyright']           = substr($AACheaderBitstream, $bitoffset, 1) == '1';
 			$bitoffset += 1;
 			if ($info['aac']['header']['copyright']) {
-				$info['aac']['header']['copyright_id']    = getid3_lib::Bin2String(substr($AACheaderBitstream, $bitoffset, 72));
+				$info['aac']['header']['copyright_id']    = LLTools_getid3_lib::Bin2String(substr($AACheaderBitstream, $bitoffset, 72));
 				$bitoffset += 72;
 			}
 			$info['aac']['header']['original_copy']       = substr($AACheaderBitstream, $bitoffset, 1) == '1';
@@ -90,11 +90,11 @@ class getid3_aac extends getid3_handler
 			$bitoffset += 1;
 			if ($info['aac']['header']['is_vbr']) {
 				$info['audio']['bitrate_mode']            = 'vbr';
-				$info['aac']['header']['bitrate_max']     = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 23));
+				$info['aac']['header']['bitrate_max']     = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 23));
 				$bitoffset += 23;
 			} else {
 				$info['audio']['bitrate_mode']            = 'cbr';
-				$info['aac']['header']['bitrate']         = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 23));
+				$info['aac']['header']['bitrate']         = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 23));
 				$bitoffset += 23;
 				$info['audio']['bitrate']                 = $info['aac']['header']['bitrate'];
 			}
@@ -102,7 +102,7 @@ class getid3_aac extends getid3_handler
 				$this->error('Corrupt AAC file: bitrate_audio == zero');
 				return false;
 			}
-			$info['aac']['header']['num_program_configs'] = 1 + getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+			$info['aac']['header']['num_program_configs'] = 1 + LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 			$bitoffset += 4;
 
 			for ($i = 0; $i < $info['aac']['header']['num_program_configs']; $i++) {
@@ -155,85 +155,85 @@ class getid3_aac extends getid3_handler
 				// }
 
 				if (!$info['aac']['header']['is_vbr']) {
-					$info['aac']['program_configs'][$i]['buffer_fullness']        = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 20));
+					$info['aac']['program_configs'][$i]['buffer_fullness']        = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 20));
 					$bitoffset += 20;
 				}
-				$info['aac']['program_configs'][$i]['element_instance_tag']       = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+				$info['aac']['program_configs'][$i]['element_instance_tag']       = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 				$bitoffset += 4;
-				$info['aac']['program_configs'][$i]['object_type']                = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 2));
+				$info['aac']['program_configs'][$i]['object_type']                = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 2));
 				$bitoffset += 2;
-				$info['aac']['program_configs'][$i]['sampling_frequency_index']   = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+				$info['aac']['program_configs'][$i]['sampling_frequency_index']   = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 				$bitoffset += 4;
-				$info['aac']['program_configs'][$i]['num_front_channel_elements'] = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+				$info['aac']['program_configs'][$i]['num_front_channel_elements'] = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 				$bitoffset += 4;
-				$info['aac']['program_configs'][$i]['num_side_channel_elements']  = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+				$info['aac']['program_configs'][$i]['num_side_channel_elements']  = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 				$bitoffset += 4;
-				$info['aac']['program_configs'][$i]['num_back_channel_elements']  = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+				$info['aac']['program_configs'][$i]['num_back_channel_elements']  = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 				$bitoffset += 4;
-				$info['aac']['program_configs'][$i]['num_lfe_channel_elements']   = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 2));
+				$info['aac']['program_configs'][$i]['num_lfe_channel_elements']   = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 2));
 				$bitoffset += 2;
-				$info['aac']['program_configs'][$i]['num_assoc_data_elements']    = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 3));
+				$info['aac']['program_configs'][$i]['num_assoc_data_elements']    = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 3));
 				$bitoffset += 3;
-				$info['aac']['program_configs'][$i]['num_valid_cc_elements']      = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+				$info['aac']['program_configs'][$i]['num_valid_cc_elements']      = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 				$bitoffset += 4;
-				$info['aac']['program_configs'][$i]['mono_mixdown_present']       = (bool) getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
+				$info['aac']['program_configs'][$i]['mono_mixdown_present']       = (bool) LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
 				$bitoffset += 1;
 				if ($info['aac']['program_configs'][$i]['mono_mixdown_present']) {
-					$info['aac']['program_configs'][$i]['mono_mixdown_element_number']    = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+					$info['aac']['program_configs'][$i]['mono_mixdown_element_number']    = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 					$bitoffset += 4;
 				}
-				$info['aac']['program_configs'][$i]['stereo_mixdown_present']             = (bool) getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
+				$info['aac']['program_configs'][$i]['stereo_mixdown_present']             = (bool) LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
 				$bitoffset += 1;
 				if ($info['aac']['program_configs'][$i]['stereo_mixdown_present']) {
-					$info['aac']['program_configs'][$i]['stereo_mixdown_element_number']  = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+					$info['aac']['program_configs'][$i]['stereo_mixdown_element_number']  = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 					$bitoffset += 4;
 				}
-				$info['aac']['program_configs'][$i]['matrix_mixdown_idx_present']         = (bool) getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
+				$info['aac']['program_configs'][$i]['matrix_mixdown_idx_present']         = (bool) LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
 				$bitoffset += 1;
 				if ($info['aac']['program_configs'][$i]['matrix_mixdown_idx_present']) {
-					$info['aac']['program_configs'][$i]['matrix_mixdown_idx']             = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 2));
+					$info['aac']['program_configs'][$i]['matrix_mixdown_idx']             = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 2));
 					$bitoffset += 2;
-					$info['aac']['program_configs'][$i]['pseudo_surround_enable']         = (bool) getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
+					$info['aac']['program_configs'][$i]['pseudo_surround_enable']         = (bool) LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
 					$bitoffset += 1;
 				}
 				for ($j = 0; $j < $info['aac']['program_configs'][$i]['num_front_channel_elements']; $j++) {
-					$info['aac']['program_configs'][$i]['front_element_is_cpe'][$j]     = (bool) getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
+					$info['aac']['program_configs'][$i]['front_element_is_cpe'][$j]     = (bool) LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
 					$bitoffset += 1;
-					$info['aac']['program_configs'][$i]['front_element_tag_select'][$j] = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+					$info['aac']['program_configs'][$i]['front_element_tag_select'][$j] = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 					$bitoffset += 4;
 				}
 				for ($j = 0; $j < $info['aac']['program_configs'][$i]['num_side_channel_elements']; $j++) {
-					$info['aac']['program_configs'][$i]['side_element_is_cpe'][$j]     = (bool) getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
+					$info['aac']['program_configs'][$i]['side_element_is_cpe'][$j]     = (bool) LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
 					$bitoffset += 1;
-					$info['aac']['program_configs'][$i]['side_element_tag_select'][$j] = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+					$info['aac']['program_configs'][$i]['side_element_tag_select'][$j] = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 					$bitoffset += 4;
 				}
 				for ($j = 0; $j < $info['aac']['program_configs'][$i]['num_back_channel_elements']; $j++) {
-					$info['aac']['program_configs'][$i]['back_element_is_cpe'][$j]     = (bool) getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
+					$info['aac']['program_configs'][$i]['back_element_is_cpe'][$j]     = (bool) LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
 					$bitoffset += 1;
-					$info['aac']['program_configs'][$i]['back_element_tag_select'][$j] = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+					$info['aac']['program_configs'][$i]['back_element_tag_select'][$j] = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 					$bitoffset += 4;
 				}
 				for ($j = 0; $j < $info['aac']['program_configs'][$i]['num_lfe_channel_elements']; $j++) {
-					$info['aac']['program_configs'][$i]['lfe_element_tag_select'][$j] = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+					$info['aac']['program_configs'][$i]['lfe_element_tag_select'][$j] = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 					$bitoffset += 4;
 				}
 				for ($j = 0; $j < $info['aac']['program_configs'][$i]['num_assoc_data_elements']; $j++) {
-					$info['aac']['program_configs'][$i]['assoc_data_element_tag_select'][$j] = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+					$info['aac']['program_configs'][$i]['assoc_data_element_tag_select'][$j] = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 					$bitoffset += 4;
 				}
 				for ($j = 0; $j < $info['aac']['program_configs'][$i]['num_valid_cc_elements']; $j++) {
-					$info['aac']['program_configs'][$i]['cc_element_is_ind_sw'][$j]          = (bool) getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
+					$info['aac']['program_configs'][$i]['cc_element_is_ind_sw'][$j]          = (bool) LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 1));
 					$bitoffset += 1;
-					$info['aac']['program_configs'][$i]['valid_cc_element_tag_select'][$j]   = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
+					$info['aac']['program_configs'][$i]['valid_cc_element_tag_select'][$j]   = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 4));
 					$bitoffset += 4;
 				}
 
 				$bitoffset = ceil($bitoffset / 8) * 8;
 
-				$info['aac']['program_configs'][$i]['comment_field_bytes'] = getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 8));
+				$info['aac']['program_configs'][$i]['comment_field_bytes'] = LLTools_getid3_lib::Bin2Dec(substr($AACheaderBitstream, $bitoffset, 8));
 				$bitoffset += 8;
-				$info['aac']['program_configs'][$i]['comment_field']       = getid3_lib::Bin2String(substr($AACheaderBitstream, $bitoffset, 8 * $info['aac']['program_configs'][$i]['comment_field_bytes']));
+				$info['aac']['program_configs'][$i]['comment_field']       = LLTools_getid3_lib::Bin2String(substr($AACheaderBitstream, $bitoffset, 8 * $info['aac']['program_configs'][$i]['comment_field_bytes']));
 				$bitoffset += 8 * $info['aac']['program_configs'][$i]['comment_field_bytes'];
 
 
@@ -322,7 +322,7 @@ class getid3_aac extends getid3_handler
 			// breaks out when end-of-file encountered, or invalid data found,
 			// or MaxFramesToScan frames have been scanned
 
-			if (!getid3_lib::intValueSupported($byteoffset)) {
+			if (!LLTools_getid3_lib::intValueSupported($byteoffset)) {
 				$this->warning('Unable to parse AAC file beyond '.$this->ftell().' (PHP does not support file operations beyond '.round(PHP_INT_MAX / 1073741824).'GB)');
 				return false;
 			}
@@ -336,9 +336,9 @@ class getid3_aac extends getid3_handler
 				return false;
 			}
 			// this would be easier with 64-bit math, but split it up to allow for 32-bit:
-			$header1 = getid3_lib::BigEndian2Int(substr($substring, 0, 2));
-			$header2 = getid3_lib::BigEndian2Int(substr($substring, 2, 4));
-			$header3 = getid3_lib::BigEndian2Int(substr($substring, 6, 1));
+			$header1 = LLTools_getid3_lib::BigEndian2Int(substr($substring, 0, 2));
+			$header2 = LLTools_getid3_lib::BigEndian2Int(substr($substring, 2, 4));
+			$header3 = LLTools_getid3_lib::BigEndian2Int(substr($substring, 6, 1));
 
 			$info['aac']['header']['raw']['syncword']          = ($header1 & 0xFFF0) >> 4;
 			if ($info['aac']['header']['raw']['syncword'] != 0x0FFF) {
@@ -400,7 +400,7 @@ class getid3_aac extends getid3_handler
 			if (!isset($BitrateCache[$FrameLength])) {
 				$BitrateCache[$FrameLength] = ($info['aac']['header']['sample_frequency'] / 1024) * $FrameLength * 8;
 			}
-			getid3_lib::safe_inc($info['aac']['bitrate_distribution'][(string)$BitrateCache[$FrameLength]], 1);
+			LLTools_getid3_lib::safe_inc($info['aac']['bitrate_distribution'][(string)$BitrateCache[$FrameLength]], 1);
 
 			$info['aac'][$framenumber]['aac_frame_length']     = $FrameLength;
 

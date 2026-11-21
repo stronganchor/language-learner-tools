@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_rar extends getid3_handler
+class LLTools_getid3_rar extends LLTools_getid3_handler
 {
 	/**
 	 * if true use PHP RarArchive extension, if false (non-extension parsing not yet written in getID3)
@@ -41,7 +41,7 @@ class getid3_rar extends getid3_handler
 					$info['rar']['files'] = array();
 					$entries = rar_list($rp);
 					foreach ($entries as $entry) {
-						$info['rar']['files'] = getid3_lib::array_merge_clobber($info['rar']['files'], getid3_lib::CreateDeepArray($entry->getName(), '/', $entry->getUnpackedSize()));
+						$info['rar']['files'] = LLTools_getid3_lib::array_merge_clobber($info['rar']['files'], LLTools_getid3_lib::CreateDeepArray($entry->getName(), '/', $entry->getUnpackedSize()));
 					}
 					rar_close($rp);
 					return true;

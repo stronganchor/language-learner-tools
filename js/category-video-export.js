@@ -39,10 +39,12 @@
         el('stop').hidden = !busy;
         el('retry-sources').hidden = !sourcesFailed;
         el('retry-sources').disabled = busy;
-        root.querySelectorAll('.ll-video-word input, .ll-video-word button').forEach((control) => {
-            control.disabled = busy;
-        });
         el('count').textContent = format(strings.selection, selected.size, items.length);
+    }
+    function setWordControlsDisabled(disabled) {
+        el('words').querySelectorAll('input, button').forEach((control) => {
+            control.disabled = disabled;
+        });
     }
     function clearResult() {
         const video = el('result').querySelector('video');
@@ -73,12 +75,14 @@
         if (operation) return;
         const owner = new AbortController();
         operation = owner;
+        setWordControlsDisabled(true);
         refreshControls();
         try { await work(owner.signal); }
         catch (error) { status(errorText(error), error.name !== 'AbortError' && error.code !== 'canceled'); }
         finally {
             if (operation === owner) {
                 operation = null;
+                setWordControlsDisabled(false);
                 el('progress').hidden = true;
                 refreshControls();
             }
@@ -179,6 +183,7 @@
             const label = document.createElement('label');
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox'; checkbox.checked = selected.has(item.id);
+            checkbox.disabled = !!operation;
             checkbox.addEventListener('change', () => {
                 if (checkbox.checked && selected.size >= maxItems) {
                     checkbox.checked = false; status(strings.limit, true); return;
@@ -199,6 +204,7 @@
             [[-1, '↑', strings.moveUp], [1, '↓', strings.moveDown]].forEach(([direction, icon, title]) => {
                 const button = document.createElement('button');
                 button.type = 'button'; button.className = 'button'; button.textContent = icon;
+                button.disabled = !!operation;
                 button.title = title; button.setAttribute('aria-label', title + ': ' + item.text);
                 button.addEventListener('click', () => {
                     const index = items.indexOf(item);

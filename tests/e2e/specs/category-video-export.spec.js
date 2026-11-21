@@ -255,6 +255,81 @@ test('category video hides the answer during recall time and honors pictures-onl
   expect(picturesOnly.every(frame => !frame.visible)).toBe(true);
 });
 
+test('category video retains fitted images and reuses text measurements during redraws', async ({ page }, testInfo) => {
+  await mountRenderer(page);
+  const layouts = await page.evaluate(async () => {
+    const output = document.querySelector('#video');
+    const context = output.getContext('2d');
+    const picture = document.createElement('canvas');
+    picture.width = picture.height = 1600;
+    const pictureContext = picture.getContext('2d');
+    pictureContext.fillStyle = '#d93737';
+    pictureContext.fillRect(0, 0, picture.width, picture.height);
+    const url = URL.createObjectURL(await new Promise(resolve => picture.toBlob(resolve, 'image/png')));
+    window.videoFixture.urls.push(url);
+    const base = window.videoFixture.items[0];
+    const items = Array.from({ length: 30 }, (_, index) => ({
+      ...base, id: index + 1, text: base.text + ' ' + (index + 1), image_url: url
+    }));
+    let measurements = 0;
+    let lastImage;
+    const measure = context.measureText.bind(context);
+    context.measureText = (...args) => { measurements++; return measure(...args); };
+    const draw = context.drawImage.bind(context);
+    context.drawImage = (image, x, y, width, height) => {
+      lastImage = { width: image.width, height: image.height, x, y, drawnWidth: width, drawnHeight: height };
+      return draw(image, x, y, width, height);
+    };
+
+    const results = {};
+    for (const layout of ['portrait', 'landscape', 'square']) {
+      const prepared = await window.videoRenderer.prepare(items, { ...window.videoFixture.options, layout });
+      const footprint = [];
+      for (let index = 0; index < items.length; index++) {
+        window.videoRenderer.draw(index);
+        footprint.push(lastImage);
+      }
+      const beforeRedraws = measurements;
+      for (let frame = 0; frame < 30; frame++) window.videoRenderer.draw(0);
+      const center = context.getImageData(lastImage.x + lastImage.drawnWidth / 2,
+        lastImage.y + lastImage.drawnHeight / 2, 1, 1);
+      results[layout] = {
+        prepared,
+        footprint,
+        imagePixels: footprint.reduce((sum, image) => sum + image.width * image.height, 0),
+        repeatedMeasurements: measurements - beforeRedraws,
+        centerColor: Array.from(center.data)
+      };
+    }
+    return results;
+  });
+
+  await testInfo.attach('category-video-image-pixels-and-measurements', {
+    body: Buffer.from(JSON.stringify(layouts)), contentType: 'application/json'
+  });
+
+  const expected = {
+    portrait: { width: 1080, height: 1920, edge: 872, x: 104, y: 359.5 },
+    landscape: { width: 1920, height: 1080, edge: 680, x: 262, y: 202 },
+    square: { width: 1080, height: 1080, edge: 546, x: 267, y: 174 }
+  };
+  for (const [layout, geometry] of Object.entries(expected)) {
+    const actual = layouts[layout];
+    expect(actual.prepared).toMatchObject({ width: geometry.width, height: geometry.height, itemCount: 30 });
+    expect(actual.imagePixels).toBe(30 * geometry.edge ** 2);
+    expect(actual.repeatedMeasurements).toBe(0);
+    expect(actual.centerColor).toEqual([217, 55, 55, 255]);
+    for (const image of actual.footprint) {
+      expect(image.width).toBe(geometry.edge);
+      expect(image.height).toBe(geometry.edge);
+      expect(image.x).toBeCloseTo(geometry.x, 6);
+      expect(image.y).toBeCloseTo(geometry.y, 6);
+      expect(image.drawnWidth).toBeCloseTo(geometry.edge, 6);
+      expect(image.drawnHeight).toBeCloseTo(geometry.edge, 6);
+    }
+  }
+});
+
 test('category video rejects known long or oversized PCM audio before admitting a native decoder', async ({ page }) => {
   await mountRenderer(page);
   const results = await page.evaluate(async () => {

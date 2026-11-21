@@ -1,6 +1,6 @@
 # Maintenance Backlog
 
-Updated November 13, 2026 during the authorized audit follow-up.
+Updated November 21, 2026 during the authorized audit follow-up.
 The original September 18 evidence and line numbers below refer to
 `ed4405812767784e1d4e3eb688fc9ebbf632a41b` (6.7.39); current status notes identify
 the implemented follow-up without erasing that history. This maintenance pass
@@ -8,6 +8,42 @@ does not deploy the changes or authorize provider/live-site testing.
 
 This file is for worthwhile work that should be planned deliberately instead of
 being folded into a small opportunistic fix.
+
+## November 21 audit follow-up
+
+- **Audio ingest and cleanup.** Uploads, recorder and Speaking metadata share
+  the isolated getID3 1.9.28 parser. Orphan checks include direct Content Lesson
+  URLs, restorable Trash, absolute attachments and tracked animated video
+  companions. Delete rechecks selected items against current references after
+  the scan. A failed source read exposes Refresh Scan without offering removal.
+- **Dictionary and crawler cache.** Browser data, AJAX, crawler exports and HTML
+  share the durable publication generation. Per-key leases can coexist with
+  warm readers. See [cache follow-ups](docs/CACHE_FOLLOWUPS.md) for storage and
+  admissions work that requires a deployment policy.
+- **Learner recovery.** Incomplete default wordset reads remain retryable.
+  Speaking retries discard stalled references and suppress obsolete scores.
+  Offline sync reports its 2,500-event capacity, truncated history and storage
+  failures in the exported locale.
+- **Category Video.** The fitted image backing estimate for a 30-item Chromium
+  fixture fell from 237 MiB to 87 MiB portrait, 53 MiB landscape and 34 MiB
+  square. Renderer and controller fixtures cover the original frame geometry
+  and playback. Bulk priming the exact first page lowered the Local category
+  source read from 210 to 12 queries for the same 98 results. Speaker discovery
+  still took 260–470 ms for one sampled category. Native decoder peak memory
+  and speaker query planning remain open.
+- **Legacy wordset timing.** The instrumented Local 301 took 11.396 seconds to
+  headers. Its following canonical cache hit took 164 ms. The same-budget
+  canonical control passed at 5.955 seconds to DOM ready. An isolated WordPress
+  PHP-process probe with cron disabled issued the redirect in 0.783 seconds,
+  including bootstrap. Measure HTTP worker queue and shutdown phases before
+  changing route or cache policy. The 12-second budget still applies.
+- **Recorder and staff translation profiling.** The guarded fresh-process
+  recorder sample took 2.335 and 1.178 seconds for the two cold six-category
+  builders. SQL accounted for 2.119 and 1.007 seconds respectively. The warm
+  six-category build took 46 ms. Staff translation catalog term priming reduced
+  the query count from 309 to 288 for the same 276 categories, 150 lessons and
+  131,076-byte payload. More recorder scopes and versioned REST pagination need
+  separate verification and design review.
 
 ## November 13 audit follow-up
 
