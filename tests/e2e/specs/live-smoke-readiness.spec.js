@@ -1,5 +1,11 @@
 const { test, expect } = require('@playwright/test');
-const { createSameOriginImageTracker, waitForQuizReady, fillWordsetSearchAndWait } = require('../live-smoke/ui-readiness');
+const { setTimeout: delay } = require('node:timers/promises');
+const {
+  createSameOriginImageTracker,
+  fillWordsetSearchAndWait,
+  navigateViaMostLessonsWordsetButton,
+  waitForQuizReady
+} = require('../live-smoke/ui-readiness');
 
 const origin = 'https://smoke-readiness.test';
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6sJkAAAAASUVORK5CYII=', 'base64');
@@ -13,6 +19,112 @@ function deferred() {
 async function nextPaints(page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
+
+test('live smoke waits for the original wordset navigation and destination readiness', async ({ page }) => {
+  const destination = origin + '/larger/';
+  const documentStarted = deferred();
+  const releaseDocument = deferred();
+  const scriptStarted = deferred();
+  const releaseScript = deferred();
+  const documentRequests = [];
+  const failures = [];
+  page.on('request', request => {
+    if (request.isNavigationRequest() && request.url() !== origin + '/') {
+      documentRequests.push(request.url());
+    }
+  });
+  page.on('requestfailed', request => failures.push(request.url()));
+  await page.route(origin + '/', route => route.fulfill({
+    contentType: 'text/html',
+    body: `
+      <a class="ll-wordset-buttons-shortcode__button" href="/smaller/">
+        Smaller <span class="ll-wordset-buttons-shortcode__count">2</span>
+      </a>
+      <a class="ll-wordset-buttons-shortcode__button" href="/larger/">
+        Larger <span class="ll-wordset-buttons-shortcode__count">12</span>
+      </a>
+    `
+  }));
+  await page.route(destination, async route => {
+    documentStarted.resolve();
+    await releaseDocument.promise;
+    await route.fulfill({
+      contentType: 'text/html',
+      body: '<script defer src="/ready.js"></script><h1>Larger wordset</h1>'
+    });
+  });
+  await page.route(origin + '/ready.js', async route => {
+    scriptStarted.resolve();
+    await releaseScript.promise;
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: 'document.body.dataset.ready = "true";'
+    });
+  });
+
+  await page.goto(origin + '/');
+  let navigationSettled = false;
+  const navigation = navigateViaMostLessonsWordsetButton(page, {
+    navigationTimeoutMs: 16000,
+    settleMs: 1
+  }).then(result => {
+    navigationSettled = true;
+    return { result };
+  }, error => {
+    navigationSettled = true;
+    return { error };
+  });
+  try {
+    await expect.poll(() => documentRequests).toEqual([destination]);
+    await documentStarted.promise;
+    // Hold the clicked request past the former eight-second replacement GET.
+    await delay(8500);
+    expect(navigationSettled).toBe(false);
+    expect(documentRequests).toEqual([destination]);
+    expect(failures).toEqual([]);
+    releaseDocument.resolve();
+    await scriptStarted.promise;
+    await expect(page.getByRole('heading', { name: 'Larger wordset' })).toBeAttached();
+    expect(navigationSettled).toBe(false);
+    releaseScript.resolve();
+    const { result, error } = await navigation;
+    if (error) {
+      throw error;
+    }
+    expect(result).toMatchObject({ selectedLessonCount: 12, selectedHref: destination, finalUrl: destination });
+    await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+    expect(documentRequests).toEqual([destination]);
+    expect(failures).toEqual([]);
+  } finally {
+    releaseDocument.resolve();
+    releaseScript.resolve();
+  }
+});
+
+test('live smoke navigation times out when the clicked wordset link does not navigate', async ({ page }) => {
+  const destination = origin + '/wordset/';
+  await page.route(origin + '/', route => route.fulfill({
+    contentType: 'text/html',
+    body: `
+      <a class="ll-wordset-buttons-shortcode__button" href="/wordset/"
+        onclick="event.preventDefault(); this.dataset.clicked = 'true'">
+        Wordset <span class="ll-wordset-buttons-shortcode__count">1</span>
+      </a>
+    `
+  }));
+  let destinationRequests = 0;
+  await page.route(destination, route => {
+    destinationRequests += 1;
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Unexpected direct navigation</h1>' });
+  });
+  await page.goto(origin + '/');
+
+  await expect(navigateViaMostLessonsWordsetButton(page, { navigationTimeoutMs: 1000, settleMs: 1 }))
+    .rejects.toThrow(/timeout|did not navigate/i);
+  await expect(page.getByRole('link')).toHaveAttribute('data-clicked', 'true');
+  await expect(page).toHaveURL(origin + '/');
+  expect(destinationRequests).toBe(0);
+});
 
 test('live smoke lets existing images finish before search removes their DOM nodes', async ({ page }) => {
   const releaseImage = deferred();

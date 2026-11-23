@@ -197,11 +197,11 @@ test('live smoke requires flashcard warming recovery and a successful popup exer
 
 test('live smoke waits for bounded wordset-button readiness before selecting navigation', async () => {
   const source = fs.readFileSync(
-    path.join(repoRoot, 'tests', 'e2e', 'live-smoke', 'live-sites.spec.js'),
+    path.join(repoRoot, 'tests', 'e2e', 'live-smoke', 'ui-readiness.js'),
     'utf8'
   );
   const functionStart = source.indexOf('async function navigateViaMostLessonsWordsetButton');
-  const functionEnd = source.indexOf('async function maybePerformNavigation', functionStart);
+  const functionEnd = source.indexOf('module.exports', functionStart);
 
   expect(functionStart).toBeGreaterThanOrEqual(0);
   expect(functionEnd).toBeGreaterThan(functionStart);

@@ -1,7 +1,12 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { createSameOriginImageTracker, waitForQuizReady, fillWordsetSearchAndWait } = require('./ui-readiness');
+const {
+  createSameOriginImageTracker,
+  waitForQuizReady,
+  fillWordsetSearchAndWait,
+  navigateViaMostLessonsWordsetButton
+} = require('./ui-readiness');
 const {
   isExpectedCloudflareRumAbort,
   isExpectedPopupMediaCleanupAbort,
@@ -312,11 +317,6 @@ async function findFirstVisibleLocator(page, selector) {
   return null;
 }
 
-function parseLessonCount(text) {
-  const match = String(text || '').match(/(\d+)/);
-  return match ? parseInt(match[1], 10) || 0 : 0;
-}
-
 function pickSearchProbe(snapshot, configuredProbe) {
   if (configuredProbe) {
     return String(configuredProbe).trim();
@@ -337,100 +337,6 @@ function pickSearchProbe(snapshot, configuredProbe) {
   }
 
   return 'test';
-}
-
-async function navigateViaMostLessonsWordsetButton(page, navigationConfig) {
-  const buttonSelector = navigationConfig.buttonSelector || '.ll-wordset-buttons-shortcode__button';
-  const countSelector = navigationConfig.countSelector || '.ll-wordset-buttons-shortcode__count';
-  const navigationTimeoutMs = navigationConfig.navigationTimeoutMs || 30000;
-  const settleMs = navigationConfig.settleMs || 1500;
-
-  // A cold, anonymous wordset-button generation intentionally starts with a
-  // bounded loading shell. Let the page's own status transport publish the
-  // first usable navigation button before choosing the largest wordset.
-  await page.locator(buttonSelector).first().waitFor({
-    state: 'visible',
-    timeout: navigationTimeoutMs
-  }).catch(() => null);
-
-  const candidates = await page.locator(buttonSelector).evaluateAll((nodes, selectors) => {
-    const { countSelectorValue } = selectors;
-
-    const isVisible = (element) => {
-      if (!element) {
-        return false;
-      }
-      const style = window.getComputedStyle(element);
-      return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
-    };
-
-    return nodes.map((node, index) => {
-      const countNode = countSelectorValue ? node.querySelector(countSelectorValue) : null;
-      return {
-        index,
-        visible: isVisible(node),
-        href: node instanceof HTMLAnchorElement ? node.href : '',
-        label: String((node.textContent || '').trim()).replace(/\s+/g, ' '),
-        countText: String(countNode ? (countNode.textContent || '') : '').trim()
-      };
-    });
-  }, {
-    countSelectorValue: countSelector
-  });
-
-  const visibleCandidates = candidates
-    .map((candidate) => Object.assign({}, candidate, {
-      lessonCount: parseLessonCount(candidate.countText)
-    }))
-    .filter((candidate) => candidate.visible && candidate.href);
-
-  expect(
-    visibleCandidates.length,
-    'No visible wordset buttons were found for the configured live-smoke navigation.'
-  ).toBeGreaterThan(0);
-
-  visibleCandidates.sort((left, right) => {
-    if (left.lessonCount !== right.lessonCount) {
-      return right.lessonCount - left.lessonCount;
-    }
-    return String(left.label || '').localeCompare(String(right.label || ''));
-  });
-
-  const selected = visibleCandidates[0];
-  const currentUrl = page.url();
-  const target = page.locator(buttonSelector).nth(selected.index);
-  let clickNavigationResolved = false;
-
-  await Promise.all([
-    page.waitForNavigation({
-      timeout: Math.min(navigationTimeoutMs, 8000),
-      waitUntil: 'domcontentloaded'
-    }).then(() => {
-      clickNavigationResolved = true;
-    }).catch(() => null),
-    target.click({ force: true, noWaitAfter: true, timeout: navigationTimeoutMs })
-  ]);
-
-  if (!clickNavigationResolved && page.url() === currentUrl) {
-    await page.goto(selected.href, {
-      timeout: navigationTimeoutMs,
-      waitUntil: 'domcontentloaded'
-    });
-  } else {
-    await page.waitForLoadState('domcontentloaded', { timeout: navigationTimeoutMs });
-  }
-
-  if (settleMs > 0) {
-    await page.waitForTimeout(settleMs);
-  }
-
-  return {
-    type: 'wordsetButtonMostLessons',
-    selectedLabel: selected.label,
-    selectedLessonCount: selected.lessonCount,
-    selectedHref: selected.href,
-    finalUrl: page.url()
-  };
 }
 
 async function maybePerformNavigation(page, navigationConfig) {
