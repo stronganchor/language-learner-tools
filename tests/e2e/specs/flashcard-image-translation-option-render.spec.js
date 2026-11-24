@@ -66,21 +66,21 @@ async function renderQuizFrame(page, options = {}) {
   const captions = Array.isArray(options.captions) ? options.captions : [];
   const portaled = !!options.portaled;
 
-  await page.setViewportSize({
-    width: Math.max(1000, width + 80),
-    height: Math.max(900, height + 80)
-  });
+  let frame = page;
   await page.goto('about:blank');
-  await page.setContent(`
-    <iframe id="quiz-frame" name="quiz-frame" style="width:${width}px;height:${height}px;border:0;display:block;"></iframe>
-  `);
-
-  const frameHandle = await page.locator('#quiz-frame').elementHandle();
-  const frame = await frameHandle.contentFrame();
+  if (options.topLevel) {
+    await page.setViewportSize({ width, height });
+  } else {
+    await page.setViewportSize({ width: Math.max(1000, width + 80), height: Math.max(900, height + 80) });
+    await page.setContent(`<iframe id="quiz-frame" style="width:${width}px;height:${height}px;border:0;display:block;"></iframe>`);
+    const frameHandle = await page.locator('#quiz-frame').elementHandle();
+    frame = await frameHandle.contentFrame();
+  }
   await frame.setContent(`
     <!doctype html>
     <html>
     <head>
+      <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
       <style>
         html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
         body { background: #fff; }
@@ -714,6 +714,65 @@ test('portaled practice image captions inherit responsive sizing and retain the 
     expect(card.rect.bottom, `portaled card ${index} padded bottom`).toBeLessThanOrEqual(allowedBottom + 1);
     expect(card.imageRect.width, `portaled image ${index} remains visible`).toBeGreaterThan(50);
   }
+});
+
+test.describe('full-screen phone Practice', () => {
+  test.use({ isMobile: true, hasTouch: true });
+
+  test('six captioned pictures keep their bottom margin as the browser bars return', async ({ page }) => {
+    const initial = await renderQuizFrame(page, {
+      width: 360, height: 685, imageSize: 'small', count: 6,
+      useCaptions: true, isEmbed: false, portaled: true, topLevel: true,
+      captions: ['İzzet', 'Kabul etmiyor', 'Affediyor', 'Af diliyor', 'Elini suya daldırıyor', 'Arkadaşından yardım istiyor']
+    });
+    expect(initial.cards).toHaveLength(6);
+    expect(Math.max(...initial.cards.map(card => card.captionRows))).toBeGreaterThan(1.8);
+    expect(initial.cards[0].imageRect.width).toBeGreaterThan(115);
+    const lastBottom = Math.max(...initial.cards.map(card => card.rect.bottom));
+    expect(lastBottom).toBeLessThanOrEqual(initial.height - 15);
+
+    const cards = page.locator('#ll-tools-flashcard .flashcard-container');
+    const originalIds = await cards.evaluateAll(nodes => nodes.map(node => node.dataset.wordId));
+    const bottom = () => cards.evaluateAll(nodes => Math.max(...nodes.map(node => node.getBoundingClientRect().bottom)));
+
+    // Mobile chrome can change the visual viewport without resizing the layout viewport.
+    // Some browsers first expose the new height when the document is foregrounded.
+    for (const event of ['visibilitychange', 'resize', 'pageshow']) {
+      const shorter = Math.floor(lastBottom - 85);
+      await page.evaluate(({ height, event }) => {
+        Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
+        const target = event === 'resize' ? visualViewport : event === 'pageshow' ? window : document;
+        target.dispatchEvent(new Event(event));
+      }, { height: shorter, event });
+      await expect.poll(bottom, { message: event }).toBeLessThanOrEqual(shorter - 15);
+      expect(await page.evaluate(() => innerHeight)).toBe(initial.height);
+      expect(await cards.evaluateAll(nodes => nodes.map(node => node.dataset.wordId))).toEqual(originalIds);
+
+      await page.evaluate(() => {
+        delete visualViewport.height;
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await expect.poll(bottom).toBeCloseTo(lastBottom, 0);
+    }
+
+    // At extreme heights retain touch-sized images and scroll only the answers.
+    const tinyHeight = Math.floor(initial.cards[0].rect.top + 85);
+    await page.evaluate(height => {
+      Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
+      visualViewport.dispatchEvent(new Event('resize'));
+    }, tinyHeight);
+    const grid = page.locator('#ll-tools-flashcard');
+    await expect(grid).toHaveCSS('overflow-y', 'auto');
+    await grid.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    expect(await bottom()).toBeLessThanOrEqual(tinyHeight - 15);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await page.evaluate(() => {
+      delete visualViewport.height;
+      window.dispatchEvent(new Event('focus'));
+    });
+    await expect.poll(bottom).toBeCloseTo(lastBottom, 0);
+    await expect(grid).not.toHaveCSS('overflow-y', 'auto');
+  });
 });
 
 test('embedded image quiz options stay fully inside small iframe viewports', async ({ page }) => {
