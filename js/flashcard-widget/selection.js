@@ -2245,6 +2245,8 @@
             }
         }
         const mode = config.option_type || getCategoryDisplayMode(targetCategoryName);
+        const cardsApi = root.LLFlashcards.Cards;
+        const phoneCaptions = cardsApi.usesPhoneCaptionChoices && cardsApi.usesPhoneCaptionChoices(mode);
         const promptType = getCategoryPromptType(targetCategoryName);
         State.currentOptionType = mode;
         State.currentPromptType = promptType;
@@ -2399,6 +2401,7 @@
         // when every remaining caption is too tall for the available space.
         const maxLayoutRejections = 3;
         const canAddOption = function () {
+            if (phoneCaptions) return chosen.length < 6;
             return rejectedLayoutIds.size < maxLayoutRejections && root.FlashcardOptions.canAddMoreCards();
         };
         const addCandidate = function (candidate, rules) {
@@ -2452,7 +2455,7 @@
 
             prepareWordForOptionRendering(candidate, mode, promptType, activePromptRecordingType);
             const $candidateCard = root.LLFlashcards.Cards.appendWordToContainer(candidate, mode, promptType);
-            if (mode === 'image_text_translation'
+            if (!phoneCaptions && mode === 'image_text_translation'
                 && typeof root.FlashcardOptions.canFitRenderedCards === 'function'
                 && !root.FlashcardOptions.canFitRenderedCards()) {
                 $candidateCard.remove();
@@ -2464,7 +2467,7 @@
             if (isTextOptionMode) {
                 seenOptionTexts.add(normalizedText);
             }
-            queueWordPreload(candidate);
+            if (!phoneCaptions) queueWordPreload(candidate);
             return true;
         };
         const fillFromAvailableWords = function (targetLength, rules) {
@@ -2570,6 +2573,11 @@
                 chosen.length,
                 desiredCount
             );
+        }
+
+        if (mode === 'image_text_translation' && cardsApi.prepareCaptionChoices) {
+            chosen = cardsApi.prepareCaptionChoices(chosen);
+            if (phoneCaptions) chosen.slice(1).forEach(queueWordPreload);
         }
 
         if (root.LLFlashcards.Dom && typeof root.LLFlashcards.Dom.updateCategoryNameDisplay === 'function') {
