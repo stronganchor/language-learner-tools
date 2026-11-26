@@ -175,6 +175,49 @@
         return fallback;
     }
 
+    function bindCategoryHiddenControls() {
+        const hiddenConfig = cfg.categoryHidden || {};
+        const i18n = hiddenConfig.i18n || {};
+        if (!ajaxUrl || !hiddenConfig.nonce || !hiddenConfig.wordsetId || !hiddenConfig.categoryId) { return; }
+
+        $('[data-ll-vocab-lesson-hidden-toggle]').on('click', function () {
+            const $button = $(this);
+            if ($button.attr('aria-disabled') === 'true') { return; }
+
+            const $status = $button.closest('[data-ll-vocab-lesson-hidden-control]').find('[data-ll-vocab-lesson-hidden-status]');
+            const wantHidden = $button.attr('data-hidden') !== '1';
+            $button.attr('aria-disabled', 'true');
+            $status.removeClass('is-error').text(i18n.saving);
+
+            $.ajax({
+                url: ajaxUrl,
+                method: 'POST',
+                dataType: 'json',
+                timeout: 20000,
+                data: {
+                    action: 'll_user_study_set_category_hidden',
+                    nonce: hiddenConfig.nonce,
+                    wordset_id: hiddenConfig.wordsetId,
+                    category_id: hiddenConfig.categoryId,
+                    hidden: wantHidden ? 1 : 0
+                }
+            }).done(function (response) {
+                const savedHidden = response?.data?.hidden;
+                if (!response?.success || typeof savedHidden !== 'boolean') {
+                    $status.addClass('is-error').text(readAjaxMessage(response, i18n.error));
+                    return;
+                }
+                $button.attr('data-hidden', savedHidden ? '1' : '0');
+                $button.find('[data-ll-vocab-lesson-hidden-label]').text(savedHidden ? i18n.unhide : i18n.hide);
+                $status.text(savedHidden ? i18n.hidden : i18n.visible);
+            }).fail(function (xhr) {
+                $status.addClass('is-error').text(readAjaxMessage(xhr.responseJSON, i18n.error));
+            }).always(function () {
+                $button.removeAttr('aria-disabled');
+            });
+        });
+    }
+
     function resetPanelPosition($panel) {
         if (!$panel || !$panel.length) { return; }
         $panel.each(function () {
@@ -1099,6 +1142,7 @@
     }
 
     $(function () {
+        bindCategoryHiddenControls();
         const $printSettings = $('.ll-vocab-lesson-print-settings');
         const $categorySettings = $('.ll-vocab-lesson-category-settings');
         const $shells = $('[data-ll-vocab-lesson-grid-shell]');

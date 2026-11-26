@@ -7376,7 +7376,8 @@ function ll_tools_user_study_save_goals_request(
     int $user_id,
     array $goals_raw,
     int $wordset_id,
-    array $category_ids
+    array $category_ids,
+    bool $keep_hidden_categories = false
 ) {
     if (!function_exists('ll_tools_offline_app_run_user_data_write_locked')) {
         return new WP_Error(
@@ -7388,7 +7389,17 @@ function ll_tools_user_study_save_goals_request(
 
     return ll_tools_offline_app_run_user_data_write_locked(
         $user_id,
-        static function () use ($user_id, $goals_raw, $wordset_id, $category_ids): array {
+        static function () use ($user_id, $goals_raw, $wordset_id, $category_ids, $keep_hidden_categories) {
+            if ($keep_hidden_categories) {
+                $current_goals = ll_tools_with_complete_source_reads(
+                    static fn() => ll_tools_sanitize_user_study_goals((array) get_user_meta($user_id, LL_TOOLS_USER_GOALS_META, true)),
+                    static fn() => new WP_Error('study_goals_unavailable', __('Something went wrong. Please try again.', 'll-tools-text-domain'))
+                );
+                if (is_wp_error($current_goals)) {
+                    return $current_goals;
+                }
+                $goals_raw['ignored_category_ids'] = $current_goals['ignored_category_ids'];
+            }
             $goals = ll_tools_save_user_study_goals($goals_raw, $user_id);
             return array_merge(
                 ['goals' => $goals],
@@ -7418,7 +7429,8 @@ function ll_tools_user_study_save_goals_ajax() {
         get_current_user_id(),
         $goals_raw,
         $wordset_id,
-        $category_ids
+        $category_ids,
+        ($_POST['keep_hidden_categories'] ?? '') === '1'
     );
     if (is_wp_error($result)) {
         ll_tools_offline_app_send_user_data_write_error($result);
@@ -7427,6 +7439,123 @@ function ll_tools_user_study_save_goals_ajax() {
     wp_send_json_success($result);
 }
 add_action('wp_ajax_ll_user_study_save_goals', 'll_tools_user_study_save_goals_ajax');
+
+/** @return array{hidden:bool, ignored_category_ids:int[]}|WP_Error */
+function ll_tools_user_study_set_category_hidden_request(int $user_id, int $wordset_id, int $category_id, bool $hidden) {
+    $invalid = new WP_Error('invalid_category_scope', __('Invalid request.', 'll-tools-text-domain'), ['status' => 400]);
+    if (!ll_tools_user_study_can_access($user_id) || $user_id <= 0 || $wordset_id <= 0 || $category_id <= 0) {
+        return $invalid;
+    }
+
+    $unavailable = new WP_Error('category_hide_unavailable', __('Something went wrong. Please try again.', 'll-tools-text-domain'), ['status' => 503]);
+    $scope = ll_tools_with_complete_source_reads(
+        static function () use ($user_id, $wordset_id, $category_id, $unavailable) {
+            $can_view_wordset = ll_tools_user_can_view_wordset($wordset_id, $user_id, $wordset_complete);
+            $can_view_category = ll_tools_user_can_view_category($category_id, $user_id, $category_complete);
+            if (!$wordset_complete || !$category_complete) {
+                return $unavailable;
+            }
+            if (!$can_view_wordset || !$can_view_category) {
+                return false;
+            }
+            $owner_id = ll_tools_get_category_wordset_owner_id($category_id, $owner_complete);
+            if (!$owner_complete) {
+                return $unavailable;
+            }
+            if ($owner_id > 0) {
+                return $owner_id === $wordset_id;
+            }
+            // Older shared categories can belong to a wordset through its content.
+            $wordset = get_term($wordset_id, 'wordset');
+            $category = get_term($category_id, 'word-category');
+            if ($wordset instanceof WP_Term && $category instanceof WP_Term
+                && ll_tools_find_vocab_lesson_post_id($wordset->slug, $category->slug) > 0) {
+                return true;
+            }
+            $scoped_ids = ll_tools_get_word_category_ids_for_wordset_scope($wordset_id, [
+                'include_owned' => false,
+                'remap_effective' => false,
+            ]);
+            return in_array($category_id, $scoped_ids, true);
+        },
+        static fn() => $unavailable
+    );
+    if (is_wp_error($scope)) {
+        return $scope;
+    }
+    if (!$scope) {
+        return $invalid;
+    }
+
+    return ll_tools_offline_app_run_user_data_write_locked(
+        $user_id,
+        static function () use ($user_id, $category_id, $hidden, $unavailable) {
+            $change = ll_tools_with_complete_source_reads(
+                static function () use ($user_id, $category_id, $hidden): array {
+                    $raw = get_user_meta($user_id, LL_TOOLS_USER_GOALS_META, true);
+                    $raw = is_array($raw) ? $raw : [];
+                    $goals = ll_tools_sanitize_user_study_goals($raw);
+                    $ignored = $goals['ignored_category_ids'];
+                    if (in_array($category_id, $ignored, true) === $hidden) {
+                        return ['before' => $raw, 'after' => $raw, 'ignored' => $ignored];
+                    }
+                    $next = $hidden ? array_merge($ignored, [$category_id]) : array_diff($ignored, [$category_id]);
+                    $goals['ignored_category_ids'] = $next;
+                    $next = ll_tools_sanitize_user_study_goals($goals)['ignored_category_ids'];
+                    $updated = $raw;
+                    $updated['ignored_category_ids'] = $next;
+                    return ['before' => $raw, 'after' => $updated, 'ignored' => $next];
+                },
+                static fn() => $unavailable
+            );
+            if (is_wp_error($change)) {
+                return $change;
+            }
+            if (in_array($category_id, $change['ignored'], true) !== $hidden) {
+                return $unavailable;
+            }
+            if ($change['before'] !== $change['after']) {
+                update_user_meta($user_id, LL_TOOLS_USER_GOALS_META, wp_slash($change['after']), $change['before']);
+                wp_cache_delete($user_id, 'user_meta');
+                $stored = ll_tools_with_complete_source_reads(
+                    static fn() => get_user_meta($user_id, LL_TOOLS_USER_GOALS_META, true),
+                    static fn() => $unavailable
+                );
+                if ($stored !== $change['after']) {
+                    return $unavailable;
+                }
+            }
+
+            return ['hidden' => $hidden, 'ignored_category_ids' => $change['ignored']];
+        }
+    );
+}
+
+function ll_tools_user_study_set_category_hidden_ajax(): void {
+    if (!is_user_logged_in() || !ll_tools_user_study_can_access()) {
+        wp_send_json_error(['message' => __('Login required.', 'll-tools-text-domain')], 401);
+    }
+    check_ajax_referer('ll_user_study', 'nonce');
+
+    $wordset_id = $_POST['wordset_id'] ?? '';
+    $category_id = $_POST['category_id'] ?? '';
+    $hidden = $_POST['hidden'] ?? '';
+    if (!is_string($wordset_id) || !ctype_digit($wordset_id) || !is_string($category_id) || !ctype_digit($category_id)
+        || !in_array($hidden, ['0', '1'], true)) {
+        wp_send_json_error(['message' => __('Invalid request.', 'll-tools-text-domain')], 400);
+    }
+
+    $result = ll_tools_user_study_set_category_hidden_request(get_current_user_id(), (int) $wordset_id, (int) $category_id, $hidden === '1');
+    if (is_wp_error($result)) {
+        $code = $result->get_error_code();
+        if (in_array($code, ['user_data_mutation_lock_unavailable', 'user_data_privacy_erasure_in_progress'], true)) {
+            ll_tools_offline_app_send_user_data_write_error($result);
+        }
+        wp_send_json_error(['code' => $code, 'message' => $result->get_error_message()], (int) ($result->get_error_data()['status'] ?? 503));
+    }
+    wp_send_json_success($result);
+}
+add_action('wp_ajax_ll_user_study_set_category_hidden', 'll_tools_user_study_set_category_hidden_ajax');
 
 function ll_tools_user_study_recommendation_payload(
     int $user_id,

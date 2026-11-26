@@ -57,13 +57,98 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
         $this->assertNotContains((int) $fixture['hidden_category_id'], $scope_category_ids);
     }
 
+    public function test_hidden_categories_view_links_the_hidden_card_to_its_lesson_and_back(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $fixture = $this->createWordsetFixture();
+        ll_tools_save_user_study_goals(['ignored_category_ids' => [$fixture['hidden_category_id']]], $user_id);
+
+        $wordset = get_term($fixture['wordset_id'], 'wordset');
+        $this->assertInstanceOf(WP_Term::class, $wordset);
+        $this->go_to(add_query_arg([
+            'll_wordset_page' => $wordset->slug,
+            'll_wordset_view' => 'hidden-categories',
+        ], home_url('/')));
+        $html = ll_tools_render_wordset_page_content($fixture['wordset_id'], ['show_title' => false]);
+        $document = new DOMDocument();
+        $this->assertTrue($document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING));
+        $xpath = new DOMXPath($document);
+        $cards = $xpath->query('//article[@data-ll-hidden-row]');
+        $this->assertCount(1, $cards);
+        $card = $cards->item(0);
+        $this->assertSame((string) $fixture['hidden_category_id'], $card->getAttribute('data-cat-id'));
+        $this->assertSame('1', $card->getAttribute('data-hidden'));
+        $this->assertSame('5', $card->getAttribute('data-word-count'));
+        $this->assertCount(0, $xpath->query('.//*[@data-ll-wordset-select]', $card));
+        $this->assertCount(1, $xpath->query('.//button[@data-ll-wordset-hidden-toggle]', $card));
+        $lesson_link = $xpath->query('.//a[.//h2 and contains(@href, "ll_from_hidden_categories=1")]', $card)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $lesson_link);
+        $lesson_url = add_query_arg('ll_from_hidden_categories', '1', get_permalink($fixture['hidden_lesson_id']));
+        $this->assertSame($lesson_url, $lesson_link->getAttribute('href'));
+        $preview_link = $xpath->query('.//a[contains(@class, "ll-wordset-card__lesson-link")]', $card)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $preview_link);
+        $this->assertSame($lesson_url, $preview_link->getAttribute('href'));
+
+        $this->go_to(add_query_arg([
+            'post_type' => 'll_vocab_lesson',
+            'p' => $fixture['hidden_lesson_id'],
+            'll_from_hidden_categories' => '1',
+        ], home_url('/')));
+        $this->assertTrue(is_singular('ll_vocab_lesson'));
+        ob_start();
+        include LL_TOOLS_BASE_PATH . '/templates/vocab-lesson-template.php';
+        $lesson_html = (string) ob_get_clean();
+        $back_url = ll_tools_wordset_page_with_back_url(
+            ll_tools_get_wordset_page_view_url($wordset, 'hidden-categories'),
+            ll_tools_get_wordset_page_view_url($wordset)
+        );
+        $this->assertStringContainsString('href="' . esc_url($back_url) . '"', $lesson_html);
+        $this->assertStringContainsString('data-ll-vocab-lesson-hidden-toggle', $lesson_html);
+        $this->assertStringContainsString('Unhide lesson', $lesson_html);
+    }
+
+    public function test_category_hide_mutation_preserves_other_goals_and_rejects_unavailable_categories(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $fixture = $this->createWordsetFixture();
+        $hidden_id = $fixture['hidden_category_id'];
+        $visible_id = $fixture['visible_category_id'];
+        $wordset_id = $fixture['wordset_id'];
+        $goals = ll_tools_save_user_study_goals([
+            'ignored_category_ids' => [$hidden_id],
+            'enabled_modes' => ['practice'],
+            'daily_new_word_target' => 7,
+        ], $user_id);
+
+        $expected = ['hidden' => true, 'ignored_category_ids' => [$hidden_id, $visible_id]];
+        $this->assertSame($expected, ll_tools_user_study_set_category_hidden_request($user_id, $wordset_id, $visible_id, true));
+        $this->assertSame($expected, ll_tools_user_study_set_category_hidden_request($user_id, $wordset_id, $visible_id, true));
+        $this->assertSame(
+            ['hidden' => false, 'ignored_category_ids' => [$visible_id]],
+            ll_tools_user_study_set_category_hidden_request($user_id, $wordset_id, $hidden_id, false)
+        );
+
+        $other_wordset = wp_insert_term('Unrelated hidden categories wordset', 'wordset');
+        $this->assertNotWPError($other_wordset);
+        $this->assertWPError(ll_tools_user_study_set_category_hidden_request($user_id, (int) $other_wordset['term_id'], $visible_id, false));
+        update_term_meta($hidden_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        update_term_meta($hidden_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, 'private');
+        $this->assertFalse(ll_tools_user_can_view_category($hidden_id, $user_id));
+        $this->assertWPError(ll_tools_user_study_set_category_hidden_request($user_id, $wordset_id, $hidden_id, true));
+        $goals['ignored_category_ids'] = [$visible_id];
+        $this->assertSame($goals, ll_tools_get_user_study_goals($user_id));
+    }
+
     /**
      * @return array{
      *   wordset_id:int,
      *   visible_category_id:int,
      *   hidden_category_id:int,
      *   visible_word_id:int,
-     *   hidden_word_id:int
+     *   hidden_word_id:int,
+     *   hidden_lesson_id:int
      * }
      */
     private function createWordsetFixture(): array
@@ -120,7 +205,7 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
         }
 
         $this->createVocabLesson($wordset_id, $visible_category_id);
-        $this->createVocabLesson($wordset_id, $hidden_category_id);
+        $hidden_lesson_id = $this->createVocabLesson($wordset_id, $hidden_category_id);
 
         return [
             'wordset_id' => $wordset_id,
@@ -128,6 +213,7 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
             'hidden_category_id' => $hidden_category_id,
             'visible_word_id' => $visible_word_id,
             'hidden_word_id' => $hidden_word_id,
+            'hidden_lesson_id' => $hidden_lesson_id,
         ];
     }
 

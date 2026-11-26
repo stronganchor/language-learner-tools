@@ -11956,12 +11956,15 @@
         }
 
         const requestToken = ++goalsSaveRequestToken;
+        const settings = Object.assign({}, goals);
+        delete settings.ignored_category_ids;
         const request = postStudyMutation({
             action: 'll_user_study_save_goals',
             nonce: nonce,
             wordset_id: wordsetId,
             category_ids: getVisibleCategoryIds(),
-            goals: JSON.stringify(goals)
+            keep_hidden_categories: 1,
+            goals: JSON.stringify(settings)
         }).done(function (res) {
             if (!isLatestGoalsSaveRequest(requestToken)) {
                 return;
@@ -18267,23 +18270,36 @@
         });
     }
 
-    function hideCategory(catId) {
-        const id = parseInt(catId, 10) || 0;
-        if (!id || !isLoggedIn) { return; }
-        const previousIgnored = uniqueIntList(goals.ignored_category_ids || []);
-        if (previousIgnored.indexOf(id) !== -1) { return; }
-        const ignored = previousIgnored.slice();
-        ignored.push(id);
-        goals.ignored_category_ids = uniqueIntList(ignored);
-        renderHiddenCount();
-
-        saveGoalsNow().done(function () {
-            categories = categories.map(function (cat) {
-                if (cat.id === id) {
-                    cat.hidden = true;
-                }
-                return cat;
+    function saveCategoryHidden(id, hidden) {
+        if (!id || !isLoggedIn || !ajaxUrl || !nonce) {
+            return $.Deferred().reject().promise();
+        }
+        return postStudyMutation({
+            action: 'll_user_study_set_category_hidden',
+            nonce: nonce,
+            wordset_id: wordsetId,
+            category_id: id,
+            hidden: hidden ? 1 : 0
+        }).then(function (res) {
+            const data = res && res.data;
+            if (!data || data.hidden !== hidden || !Array.isArray(data.ignored_category_ids)) {
+                return $.Deferred().reject().promise();
+            }
+            goals.ignored_category_ids = uniqueIntList(data.ignored_category_ids);
+            const ignored = getIgnoredLookup();
+            categories.forEach(function (category) {
+                category.hidden = !!ignored[category.id];
             });
+            renderHiddenCount();
+            return data;
+        });
+    }
+
+    function hideCategory(catId, $button) {
+        const id = parseInt(catId, 10) || 0;
+        if (!id || !isLoggedIn || isCategoryHidden(id) || $button.prop('disabled')) { return; }
+        $button.prop('disabled', true);
+        saveCategoryHidden(id, true).done(function () {
             state.category_ids = uniqueIntList((state.category_ids || []).filter(function (value) {
                 return value !== id;
             }));
@@ -18297,40 +18313,22 @@
                 renderHiddenCount({ pulse: true, scrollIntoView: false });
             }, prefersReducedMotion() ? 0 : 430);
             renderSelectionBar();
+            refreshRecommendation({ forceRefresh: true });
         }).fail(function () {
-            goals.ignored_category_ids = previousIgnored;
-            renderHiddenCount();
+            $button.prop('disabled', false);
             alert(i18n.saveError || '');
         });
     }
 
-    function unhideCategory(catId) {
-        const id = parseInt(catId, 10) || 0;
-        if (!id || !isLoggedIn) { return; }
-        const previousIgnored = uniqueIntList(goals.ignored_category_ids || []);
-        goals.ignored_category_ids = uniqueIntList(previousIgnored.filter(function (value) {
-            return value !== id;
-        }));
-        renderHiddenCount();
-
-        saveGoalsNow().done(function () {
-            categories = categories.map(function (cat) {
-                if (cat.id === id) {
-                    cat.hidden = false;
-                }
-                return cat;
-            });
-            const $row = $root.find('[data-ll-hidden-row][data-cat-id="' + id + '"]');
-            if ($row.length) {
-                $row.remove();
-            }
-            if (!$root.find('[data-ll-hidden-row]').length) {
-                $root.find('[data-ll-wordset-hidden-list]').html('<div class="ll-wordset-empty">' + escapeHtml(i18n.hiddenEmpty || '') + '</div>');
-            }
-        }).fail(function () {
-            goals.ignored_category_ids = previousIgnored;
-            renderHiddenCount();
-            alert(i18n.saveError || '');
+    function renderHiddenManagementCard($card, hidden) {
+        const $button = $card.find('[data-ll-wordset-hidden-toggle]');
+        const status = hidden ? i18n.hiddenCategoryHidden : i18n.hiddenCategoryVisible;
+        $card.attr('data-hidden', hidden ? '1' : '0');
+        $card.find('[data-ll-wordset-hidden-status]').removeClass('is-error').text(status);
+        $button.attr('aria-label', formatTemplate(hidden ? i18n.unhideCategoryAria : i18n.hideCategoryAria, [$card.attr('data-cat-name')]));
+        $button.find('[data-ll-wordset-hidden-toggle-label]').text(hidden ? i18n.hiddenCategoryUnhide : i18n.hiddenCategoryHide);
+        $button.find('[data-ll-wordset-hidden-toggle-icon]').each(function () {
+            this.hidden = this.getAttribute('data-ll-wordset-hidden-toggle-icon') !== (hidden ? 'hidden' : 'visible');
         });
     }
 
@@ -18685,7 +18683,7 @@
 
         $root.on('click', '[data-ll-wordset-hide]', function (e) {
             e.preventDefault();
-            hideCategory($(this).attr('data-cat-id'));
+            hideCategory($(this).attr('data-cat-id'), $(this));
         });
 
         $root.on('click', '[data-ll-wordset-inactive-preview-trigger]', function (e) {
@@ -18878,9 +18876,28 @@
     }
 
     function bindHiddenPageInteractions() {
-        $root.on('click', '[data-ll-wordset-unhide]', function (e) {
+        $root.on('click', '[data-ll-wordset-hidden-toggle]', function (e) {
             e.preventDefault();
-            unhideCategory($(this).attr('data-cat-id'));
+            const $button = $(this);
+            const $card = $button.closest('[data-ll-hidden-row]');
+            const id = parseInt($card.attr('data-cat-id'), 10) || 0;
+            if (!id || $button.attr('aria-disabled') === 'true') { return; }
+            const hidden = $card.attr('data-hidden') !== '1';
+            const $status = $card.find('[data-ll-wordset-hidden-status]');
+            $button.attr('aria-disabled', 'true');
+            $status.removeClass('is-error').text(i18n.saveSaving);
+            saveCategoryHidden(id, hidden).done(function () {
+                renderHiddenManagementCard($card, hidden);
+            }).fail(function () {
+                $status.addClass('is-error').text(i18n.saveError);
+            }).always(function () {
+                $button.removeAttr('aria-disabled');
+            });
+        });
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                window.location.reload();
+            }
         });
     }
 
