@@ -114,24 +114,8 @@ function buildGamesMarkup() {
                 </div>
               </div>
               <div class="ll-wordset-game-stage__canvas-wrap">
-                <canvas data-ll-wordset-game-canvas width="720" height="960"></canvas>
+                <canvas class="ll-wordset-game-stage__canvas" data-ll-wordset-game-canvas width="720" height="960"></canvas>
                 <div class="ll-wordset-speaking-stack-blast-targets" data-ll-wordset-speaking-stack-blast-targets hidden></div>
-                <section class="ll-wordset-speaking-stack-stage" data-ll-wordset-speaking-stack-stage hidden aria-live="polite">
-                  <div class="ll-wordset-speaking-stack-stage__topline">
-                    <span class="ll-wordset-speaking-stack-stage__progress" data-ll-wordset-speaking-stack-progress>0 left</span>
-                    <span class="ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-stack-status>Mic ready</span>
-                    <button type="button" class="ll-wordset-speaking-stack-blast" data-ll-wordset-speaking-stack-blast aria-pressed="false" hidden>
-                      <span data-ll-wordset-speaking-stack-blast-count aria-hidden="true"></span>
-                    </button>
-                  </div>
-                  <div class="ll-wordset-speaking-stack-stage__heard-row" data-ll-wordset-speaking-stack-heard-row hidden>
-                    <span class="ll-wordset-speaking-stack-stage__heard-label">Heard</span>
-                    <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard></span>
-                  </div>
-                  <div class="ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
-                    ${Array.from({ length: 12 }, () => '<span class="ll-wordset-speaking-stack-stage__meter-bar"></span>').join('')}
-                  </div>
-                </section>
                 <section class="ll-wordset-lineup-stage" data-ll-wordset-lineup-stage hidden aria-live="polite">
                   <div class="ll-wordset-lineup-stage__topline">
                     <span class="ll-wordset-lineup-stage__progress" data-ll-wordset-lineup-progress>Sequence 0 of 0</span>
@@ -157,6 +141,30 @@ function buildGamesMarkup() {
                   </div>
                 </section>
               </div>
+              <section class="ll-wordset-speaking-stack-stage" data-ll-wordset-speaking-stack-stage hidden>
+                <div class="ll-wordset-speaking-stack-stage__topline">
+                  <div class="ll-wordset-speaking-stack-stage__recorder" data-ll-wordset-speaking-stack-recorder data-speaking-stack-recorder-state="idle">
+                    <span class="ll-wordset-speaking-stack-stage__record-dot" aria-hidden="true"></span>
+                    <span class="ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
+                      ${Array.from({ length: 6 }, () => '<span class="ll-wordset-speaking-stack-stage__meter-bar"></span>').join('')}
+                    </span>
+                    <span class="screen-reader-text ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-stack-status role="status">Mic ready</span>
+                  </div>
+                  <span class="ll-wordset-speaking-stack-stage__progress" data-ll-wordset-speaking-stack-progress>0 left</span>
+                  <div class="ll-wordset-speaking-stack-stage__blast-slot">
+                    <button type="button" class="ll-wordset-speaking-stack-blast" data-ll-wordset-speaking-stack-blast aria-pressed="false" hidden>
+                      <span data-ll-wordset-speaking-stack-blast-count aria-hidden="true"></span>
+                    </button>
+                  </div>
+                </div>
+                <div class="ll-wordset-speaking-stack-stage__feedback">
+                  <span class="ll-wordset-speaking-stack-stage__recorder-message" data-ll-wordset-speaking-stack-recorder-message dir="auto" hidden></span>
+                  <div class="ll-wordset-speaking-stack-stage__heard-row" data-ll-wordset-speaking-stack-heard-row aria-live="polite" aria-atomic="true" hidden>
+                    <span class="ll-wordset-speaking-stack-stage__heard-label">Heard</span>
+                    <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard dir="auto"></span>
+                  </div>
+                </div>
+              </section>
               <section class="ll-wordset-speaking-stage" data-ll-wordset-speaking-stage hidden aria-live="polite">
                 <div class="ll-wordset-speaking-stage__topline">
                   <span class="ll-wordset-speaking-stage__round" data-ll-wordset-speaking-round></span>
@@ -2320,6 +2328,120 @@ for (const isLoggedIn of [false, true]) {
   });
 }
 
+test('ZIPA Word Stack keeps overlapping attempts quiet and fences them through reference playback', async ({ page }) => {
+  await page.clock.install();
+  await mountGamesPage(page, {
+    isLoggedIn: false,
+    promptAudioDurationSeconds: 0.45,
+    configOverrides: {games: {browserSpeakingOnly: true}}
+  });
+  await page.evaluate((words) => {
+    const games = window.LLWordsetGames;
+    const ctx = games.__ctx;
+    window.__rollingAttempts = [];
+    window.__wordStackSpeech = false;
+    window.AudioContext.prototype.createAnalyser = () => ({
+      fftSize: 2048,
+      getByteTimeDomainData(buffer) {
+        buffer.fill(window.__wordStackSpeech ? 156 : 128);
+      }
+    });
+    games.useBrowserSpeakingCatalog(ctx, {
+      'speaking-stack': {
+        title: 'Word Stack', provider: 'embedded_model', launchable: true,
+        minimum_word_count: 5, launch_word_cap: words.length, words
+      }
+    }, {
+      isSpeakingReady: () => true,
+      transcribeSpeakingAttempt: () => '',
+      scoreSpeakingAttempt: () => null,
+      scoreSpeakingMatchAttempt(run, text, activeIds) {
+        const matches = text.split(',').map(Number).filter(id => activeIds.includes(id)).map(id => ({
+          word_id: id, matched: true, score: 100, bucket: 'right'
+        }));
+        return { matches, display_transcript_text: text };
+      },
+      async startSpeakingWindowCapture(_stream, _context, callbacks) {
+        if (window.__rollingUnavailable) return null;
+        const item = {callbacks, marks: 0, stopped: false};
+        window.__rollingAttempts.push(item);
+        return {
+          markSpeech: () => { item.marks += 1; },
+          stop: () => { item.stopped = true; },
+          finish: () => item.finalText || ''
+        };
+      }
+    });
+  }, buildSpeakingStackWords());
+
+  await gameLaunchButton(page, 'speaking-stack').click();
+  await page.clock.runFor(1200);
+  const [first, second, other] = await page.evaluate(() => {
+    const run = window.LLWordsetGames.__ctx.run;
+    return run.cards.filter(card => card.y + card.height / 2 > 0).map(card => card.word.id);
+  });
+  expect(first).toBeTruthy();
+  expect(second).toBeTruthy();
+  expect(other).toBeTruthy();
+
+  await page.evaluate((ids) => {
+    window.__wordStackSpeech = true;
+    window.__audioCompletionDelayByFile = Object.fromEntries(ids.map(id => [`speaking-${id}.mp3`, 1200]));
+  }, [first, second]);
+  await page.clock.runFor(350);
+  const emit = (attempt, text, past = false) => page.evaluate(
+    ({attempt, text, past}) => window.__rollingAttempts[attempt].callbacks.onTranscript(text, {
+      capturedAt: performance.now() - (past ? 500 : 0)
+    }), {attempt, text, past}
+  );
+  expect(await page.evaluate(() => window.__rollingAttempts[0].marks)).toBeGreaterThan(0);
+  await emit(0, 'unrecognized');
+  await emit(0, String(first));
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount)).toBe(0);
+
+  await page.evaluate(() => { window.__wordStackSpeech = false; });
+  await page.clock.runFor(130);
+  await emit(0, String(first), true);
+  await page.clock.runFor(205);
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount)).toBe(0);
+  await emit(0, [first, second].join(','));
+  await page.clock.runFor(140);
+  expect(await page.evaluate(() => ({
+    clears: window.LLWordsetGames.__ctx.run.clearedCount,
+    stopped: window.__rollingAttempts[0].stopped,
+    feedback: window.LLWordsetGames.__ctx.feedbackPlaying
+  }))).toEqual({clears: 2, stopped: true, feedback: true});
+  await emit(0, String(other));
+  await page.clock.runFor(800);
+  expect(await page.evaluate(() => window.__rollingAttempts.length)).toBe(1);
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount)).toBe(2);
+  await page.clock.runFor(3200);
+  expect(await page.evaluate(() => window.__rollingAttempts.length)).toBe(2);
+
+  await page.evaluate(id => {
+    window.__rollingAttempts[1].finalText = String(id);
+    window.__wordStackSpeech = true;
+  }, other);
+  await page.clock.runFor(280);
+  await page.evaluate(() => { window.__wordStackSpeech = false; });
+  await page.clock.runFor(1500);
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount)).toBe(3);
+  await page.clock.runFor(800);
+  expect(await page.evaluate(() => window.__rollingAttempts.length)).toBe(3);
+
+  await page.evaluate(() => {
+    window.__rollingUnavailable = true;
+    window.LLWordsetGames.__debug.togglePause();
+  });
+  expect(await page.evaluate(() => window.__rollingAttempts[2].stopped)).toBe(true);
+  await emit(2, String(other));
+  await page.evaluate(() => window.LLWordsetGames.__debug.togglePause());
+  await page.clock.runFor(180);
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount)).toBe(3);
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.speaking.mediaRecorder?.state)).toBe('recording');
+  await closeRunPopup(page);
+});
+
 test('games page initializes progress tracker with pseudonymous scoped auth context', async ({ page }) => {
   await mountGamesPage(page, { isLoggedIn: true });
   await page.waitForFunction(() => window.__progressAuthContextCalls.length === 1);
@@ -2825,6 +2947,96 @@ test('word stack fills empty columns before stacking and keeps images from overl
     }
   }
 
+  await closeRunPopup(page);
+});
+
+test('word stack uses the phone height and keeps recorder feedback below a stable board', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(6),
+    configOverrides: {
+      games: {
+        catalog: {
+          'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' }
+        },
+        speakingStack: {
+          slug: 'speaking-stack',
+          provider: 'audio_matcher',
+          targetField: 'title',
+          maxLoadedWords: 6,
+          maxRecordingMs: 10000,
+          initialSpawnDelayMs: 20000,
+          spawnGapMs: 20000
+        }
+      }
+    }
+  });
+  await gameLaunchButton(page, 'speaking-stack').click();
+  await expect(page.locator('[data-ll-wordset-speaking-stack-stage]')).toBeVisible();
+
+  const getLayout = () => page.evaluate(() => {
+    const canvas = document.querySelector('[data-ll-wordset-game-canvas]');
+    const board = canvas.parentElement;
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
+    const boardBox = board.getBoundingClientRect().toJSON();
+    const topHit = document.elementFromPoint(boardBox.left + boardBox.width / 2, boardBox.top + 4);
+    return {
+      board: boardBox,
+      canvas: canvas.getBoundingClientRect().toJSON(),
+      dock: rect('[data-ll-wordset-speaking-stack-stage]'),
+      recorder: rect('[data-ll-wordset-speaking-stack-recorder]'),
+      pause: rect('[data-ll-wordset-game-pause-toggle]'),
+      topIsPlayable: topHit === canvas,
+      layerSharesBoard: board.contains(document.querySelector('[data-ll-wordset-speaking-stack-blast-targets]')),
+      status: rect('[data-ll-wordset-speaking-stack-status]')
+    };
+  });
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => (await getLayout()).board.height).toBeGreaterThan(viewport.height - 120);
+    await expect.poll(async () => {
+      const { board, canvas } = await getLayout();
+      return Math.abs(board.height - canvas.height);
+    }).toBeLessThanOrEqual(1);
+    const before = await getLayout();
+    expect(before.topIsPlayable).toBe(true);
+    expect(before.layerSharesBoard).toBe(true);
+    expect(before.dock.top).toBeGreaterThanOrEqual(before.board.bottom);
+    expect(before.pause.top).toBeGreaterThanOrEqual(before.board.bottom);
+    expect(before.pause.width).toBeGreaterThanOrEqual(44);
+    expect(before.pause.height).toBeGreaterThanOrEqual(44);
+    expect(before.status.height).toBeLessThanOrEqual(1);
+    expect(before.dock.bottom).toBeLessThanOrEqual(viewport.height);
+    await expect(page.locator('[data-ll-wordset-game-replay-audio]')).toBeHidden();
+
+    await page.evaluate(() => {
+      const transcriptRow = document.querySelector('[data-ll-wordset-speaking-stack-heard-row]');
+      const transcript = document.querySelector('[data-ll-wordset-speaking-stack-heard]');
+      const notice = document.querySelector('[data-ll-wordset-speaking-stack-recorder-message]');
+      document.querySelector('[data-ll-wordset-speaking-stack-recorder]').dataset.speakingStackRecorderState = 'processing';
+      transcript.textContent = 'Kındır Vıl Çwel '.repeat(12);
+      transcriptRow.hidden = false;
+      notice.hidden = true;
+      document.querySelector('[data-ll-wordset-speaking-stack-blast]').hidden = false;
+    });
+    const withTranscript = await getLayout();
+    expect(withTranscript.board).toEqual(before.board);
+    expect(withTranscript.dock).toEqual(before.dock);
+    expect(withTranscript.recorder).toEqual(before.recorder);
+    expect(withTranscript.pause).toEqual(before.pause);
+    await expect(page.locator('[data-ll-wordset-speaking-stack-heard-row]')).toBeVisible();
+
+    await page.locator('[data-ll-wordset-speaking-stack-recorder-message]').evaluate((notice) => {
+      notice.textContent = 'Check microphone permissions before restarting the microphone. '.repeat(6);
+      notice.hidden = false;
+    });
+    await expect(page.locator('[data-ll-wordset-speaking-stack-heard-row]')).toBeHidden();
+    const withError = await getLayout();
+    expect(withError.board).toEqual(before.board);
+    expect(withError.dock).toEqual(before.dock);
+  }
   await closeRunPopup(page);
 });
 

@@ -63,6 +63,16 @@ Use a microphone close to the speaker for this profile. Automatic gain
 can make distant talk louder during pauses. The profile leaves the existing
 start and silence thresholds in place.
 
+On-device Word Stack reads overlapping microphone windows before the recording
+ends when the browser supports AudioWorklet. It keeps a short lead-in and tail,
+processes one window at a time, and waits for a brief pause before acting on
+an early match. Short words and unsupported devices still have a final
+recording attempt. The hosted preview sends one completed attempt.
+
+The microphone capture and scoring wait while the game plays reference audio
+and resume after a short quiet tail. Browser echo cancellation is best effort
+and can vary with the device and output route.
+
 ### Pronunciation rules
 
 Paste a JSON object in **Advanced ZIPA settings → Pronunciation rules**. This

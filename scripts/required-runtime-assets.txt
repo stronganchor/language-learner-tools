@@ -10,6 +10,8 @@ js/zipa/zipa-phonemic-matcher.mjs
 js/zipa/zipa-orthographic-display.mjs
 js/zipa/THIRD_PARTY_NOTICES.md
 js/zipa/runtime/zipa-audio.mjs
+js/zipa/runtime/zipa-window-capture.mjs
+js/zipa/runtime/zipa-window-input.js
 js/zipa/runtime/zipa-features.mjs
 js/zipa/runtime/zipa-model-assets.mjs
 js/zipa/runtime/zipa-worker.mjs

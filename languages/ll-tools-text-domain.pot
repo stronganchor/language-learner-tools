@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.137\n"
+"Project-Id-Version: Language Learner Tools 6.7.138\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-28T12:53:46+00:00\n"
+"POT-Creation-Date: 2026-11-28T13:27:10+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -776,7 +776,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:27838
 #: includes/pages/wordset-pages.php:28260
 #: includes/pages/wordset-pages.php:28787
-#: includes/pages/wordset-pages.php:29878
+#: includes/pages/wordset-pages.php:29887
 #: includes/shortcodes/audio-recording-shortcode.php:1660
 #: includes/shortcodes/audio-recording-shortcode.php:1899
 #: includes/shortcodes/dictionary-shortcode.php:345
@@ -1002,7 +1002,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:27625
 #: includes/pages/wordset-pages.php:28057
 #: includes/pages/wordset-pages.php:28059
-#: includes/pages/wordset-pages.php:29858
+#: includes/pages/wordset-pages.php:29867
 #: includes/post-types/word-audio-post-type.php:114
 #: includes/post-types/words-post-type.php:22
 #: includes/privacy.php:893
@@ -1313,8 +1313,8 @@ msgstr ""
 #: includes/pages/wordset-pages.php:17787
 #: includes/pages/wordset-pages.php:24333
 #: includes/pages/wordset-pages.php:24607
-#: includes/pages/wordset-pages.php:29752
-#: includes/pages/wordset-pages.php:29881
+#: includes/pages/wordset-pages.php:29731
+#: includes/pages/wordset-pages.php:29890
 #: includes/pages/wordset-transcription-review.php:309
 #: includes/shortcodes/audio-credit-grid-shortcode.php:408
 #: includes/shortcodes/content-lesson-index-shortcode.php:722
@@ -8221,7 +8221,7 @@ msgstr ""
 #: includes/pages/wordset-games.php:5809
 #: includes/pages/wordset-pages.php:13612
 #: includes/pages/wordset-pages.php:26934
-#: includes/pages/wordset-pages.php:29862
+#: includes/pages/wordset-pages.php:29871
 #: includes/pages/wordset-transcription-review.php:280
 #: includes/shortcodes/editor-hub-shortcode.php:644
 #: includes/shortcodes/editor-hub-shortcode.php:645
@@ -14524,7 +14524,7 @@ msgstr ""
 
 #: includes/content-lesson-cloze.php:97
 #: includes/pages/wordset-pages.php:13580
-#: includes/pages/wordset-pages.php:29751
+#: includes/pages/wordset-pages.php:29730
 msgid "Check"
 msgstr ""
 
@@ -14848,7 +14848,7 @@ msgstr ""
 
 #: includes/flashcard-shell.php:173
 #: includes/pages/wordset-pages.php:13565
-#: includes/pages/wordset-pages.php:29928
+#: includes/pages/wordset-pages.php:29937
 msgid "Replay"
 msgstr ""
 
@@ -21074,7 +21074,7 @@ msgstr ""
 #: includes/pages/wordset-games.php:4815
 #: includes/pages/wordset-games.php:7036
 #: includes/pages/wordset-pages.php:13575
-#: includes/pages/wordset-pages.php:29736
+#: includes/pages/wordset-pages.php:29715
 msgid "Put the cards in the correct order."
 msgstr ""
 
@@ -22222,7 +22222,7 @@ msgid "Checking game availability..."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13531
-#: includes/pages/wordset-pages.php:29923
+#: includes/pages/wordset-pages.php:29932
 msgid "Preparing game..."
 msgstr ""
 
@@ -22315,17 +22315,17 @@ msgid "Lives"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13555
-#: includes/pages/wordset-pages.php:29892
+#: includes/pages/wordset-pages.php:29901
 msgid "Move left"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13556
-#: includes/pages/wordset-pages.php:29910
+#: includes/pages/wordset-pages.php:29919
 msgid "Move right"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13557
-#: includes/pages/wordset-pages.php:29900
+#: includes/pages/wordset-pages.php:29909
 msgid "Fire"
 msgstr ""
 
@@ -22362,7 +22362,7 @@ msgid "New game"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13567
-#: includes/pages/wordset-pages.php:29929
+#: includes/pages/wordset-pages.php:29938
 msgid "Back to games"
 msgstr ""
 
@@ -22396,12 +22396,12 @@ msgid "Word Stack game board"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13576
-#: includes/pages/wordset-pages.php:29733
+#: includes/pages/wordset-pages.php:29712
 msgid "Sequence %1$d of %2$d"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13579
-#: includes/pages/wordset-pages.php:29749
+#: includes/pages/wordset-pages.php:29728
 msgid "Shuffle"
 msgstr ""
 
@@ -22435,7 +22435,7 @@ msgid "Word %1$d of %2$d"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13589
-#: includes/pages/wordset-pages.php:29742
+#: includes/pages/wordset-pages.php:29721
 msgid "Clue"
 msgstr ""
 
@@ -22448,7 +22448,7 @@ msgid "Solved."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13592
-#: includes/pages/wordset-pages.php:29750
+#: includes/pages/wordset-pages.php:29729
 #: includes/shortcodes/audio-recording-shortcode.php:2127
 #: includes/shortcodes/editor-hub-shortcode.php:1073
 #: includes/shortcodes/editor-hub-shortcode.php:1146
@@ -22485,7 +22485,7 @@ msgid "Say the word for this prompt."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13601
-#: includes/pages/wordset-pages.php:29760
+#: includes/pages/wordset-pages.php:29769
 msgid "Get ready..."
 msgstr ""
 
@@ -22505,12 +22505,12 @@ msgid "Matching your audio..."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13609
-#: includes/pages/wordset-pages.php:29798
+#: includes/pages/wordset-pages.php:29807
 msgid "You said"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13610
-#: includes/pages/wordset-pages.php:29854
+#: includes/pages/wordset-pages.php:29863
 msgid "Target"
 msgstr ""
 
@@ -22544,12 +22544,12 @@ msgid "Right: %1$d · Close: %2$d · Wrong: %3$d"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13622
-#: includes/pages/wordset-pages.php:29712
+#: includes/pages/wordset-pages.php:29747
 msgid "%1$d left"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13623
-#: includes/pages/wordset-pages.php:29713
+#: includes/pages/wordset-pages.php:29745
 msgid "Mic ready"
 msgstr ""
 
@@ -22570,7 +22570,7 @@ msgid "No match yet."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13630
-#: includes/pages/wordset-pages.php:29722
+#: includes/pages/wordset-pages.php:29760
 msgid "Heard"
 msgstr ""
 
@@ -24995,20 +24995,20 @@ msgstr ""
 msgid "Wordset game"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29786
-#: includes/pages/wordset-pages.php:29790
+#: includes/pages/wordset-pages.php:29795
+#: includes/pages/wordset-pages.php:29799
 msgid "Start recording"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29803
+#: includes/pages/wordset-pages.php:29812
 msgid "Play your recording"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29828
+#: includes/pages/wordset-pages.php:29837
 msgid "Correct audio"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29833
+#: includes/pages/wordset-pages.php:29842
 msgid "Play correct audio"
 msgstr ""
 

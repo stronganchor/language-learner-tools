@@ -1235,15 +1235,59 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] {
+    --ll-stack-touch-size: 44px;
+    --ll-stack-dock-gap: 8px;
+    grid-template: "board" minmax(0, 1fr) "dock" auto / minmax(0, 1fr);
+    gap: var(--ll-stack-dock-gap);
+    align-content: stretch;
     background:
         radial-gradient(circle at top left, rgba(134, 239, 172, 0.18), transparent 24%),
         linear-gradient(180deg, rgba(247, 252, 255, 0.98), rgba(242, 250, 235, 0.96));
 }
 
+.ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] .ll-wordset-game-stage__hud {
+    display: contents;
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] .ll-wordset-game-stage__stats {
+    display: none;
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] .ll-wordset-game-stage__nav--replay {
+    display: none !important;
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] .ll-wordset-game-stage__hud-actions {
+    grid-area: dock;
+    justify-self: end;
+    align-self: start;
+    z-index: 1;
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] button.ll-wordset-game-stage__nav--pause {
+    width: var(--ll-stack-touch-size);
+    height: var(--ll-stack-touch-size);
+    min-height: var(--ll-stack-touch-size);
+    margin: 0;
+    border-radius: 12px;
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] button.ll-wordset-game-stage__nav--pause:focus-visible {
+    outline: 2px solid #335f1b;
+    outline-offset: 2px;
+}
+
 .ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] .ll-wordset-game-stage__canvas-wrap {
+    grid-area: board;
     box-shadow:
         inset 0 0 0 1px rgba(134, 239, 172, 0.18),
-        0 20px 42px rgba(76, 142, 40, 0.16);
+        0 8px 20px rgba(76, 142, 40, 0.12);
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] .ll-wordset-game-stage__canvas {
+    height: 100%;
+    max-height: none;
+    max-width: 100%;
 }
 
 .ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] .ll-wordset-game-stage__controls {
@@ -1902,20 +1946,23 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-speaking-stack-stage {
-    position: absolute;
-    inset: 12px 12px auto;
+    grid-area: dock;
+    min-width: 0;
     display: grid;
-    gap: 10px;
-    z-index: 2;
-    pointer-events: none;
+    grid-template-rows: var(--ll-stack-touch-size) 2.25rem;
+    gap: 4px;
 }
 
-.ll-wordset-speaking-stack-stage__topline,
-.ll-wordset-speaking-stack-stage__heard-row {
-    display: flex;
+.ll-wordset-speaking-stack-stage__topline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 52px;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+    gap: var(--ll-stack-dock-gap);
+    padding-inline-end: calc(var(--ll-stack-touch-size) + var(--ll-stack-dock-gap));
+}
+
+.ll-wordset-speaking-stack-stage__blast-slot {
+    height: var(--ll-stack-touch-size);
 }
 
 .ll-wordset-speaking-stack-stage button.ll-wordset-speaking-stack-blast {
@@ -1924,16 +1971,15 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     align-items: center;
     justify-content: center;
     gap: 5px;
-    margin: 0 0 0 auto;
-    margin-inline-start: auto;
-    margin-inline-end: 0;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 6px 10px;
+    margin: 0;
+    width: 100%;
+    min-width: var(--ll-stack-touch-size);
+    min-height: var(--ll-stack-touch-size);
+    padding: 0 5px;
     border: 2px solid #fbbf24;
-    border-radius: 999px;
-    background: #603300;
-    color: #fff5c4;
+    border-radius: 12px;
+    background: #603300 !important;
+    color: #fff5c4 !important;
     box-shadow: 0 3px 14px rgba(177, 90, 0, 0.28);
     font-family: inherit;
     font-size: 0.9rem;
@@ -1947,8 +1993,8 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 
 .ll-wordset-speaking-stack-stage button.ll-wordset-speaking-stack-blast:hover,
 .ll-wordset-speaking-stack-stage button.ll-wordset-speaking-stack-blast[aria-pressed="true"] {
-    background: #ffdc65;
-    color: #482400;
+    background: #ffdc65 !important;
+    color: #482400 !important;
     border-color: #8c4700;
 }
 
@@ -2014,92 +2060,176 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     }
 }
 
-.ll-wordset-speaking-stack-stage__progress,
-.ll-wordset-speaking-stack-stage__status,
-.ll-wordset-speaking-stack-stage__heard-row {
-    min-height: 38px;
-    padding: 8px 14px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid rgba(76, 142, 40, 0.16);
+.ll-wordset-speaking-stack-stage__progress {
     color: #335f1b;
-    box-shadow: 0 10px 24px rgba(76, 142, 40, 0.14);
-    backdrop-filter: blur(10px);
+    font-size: 0.83rem;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
-.ll-wordset-speaking-stack-stage__progress,
-.ll-wordset-speaking-stack-stage__status {
-    display: inline-flex;
-    align-items: center;
-    font-weight: 800;
+.ll-wordset-speaking-stack-stage__feedback {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    padding-inline: 4px;
 }
 
 .ll-wordset-speaking-stack-stage__heard-row {
-    display: inline-flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+.ll-wordset-speaking-stack-stage__heard-row,
+.ll-wordset-speaking-stack-stage__recorder-message {
+    grid-area: 1 / 1;
+    align-self: center;
+    min-width: 0;
+    line-height: 1.125rem;
 }
 
 .ll-wordset-speaking-stack-stage__heard-label {
-    color: rgba(51, 95, 27, 0.68);
-    font-size: 0.76rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    color: #506648;
+    font-size: 0.78rem;
+    font-weight: 650;
 }
 
 .ll-wordset-speaking-stack-stage__heard {
     color: #163300;
-    font-weight: 800;
-    line-height: 1.3;
-    word-break: break-word;
+    font-weight: 750;
+}
+
+.ll-wordset-speaking-stack-stage__recorder-message {
+    color: #8e311d;
+    font-size: 0.84rem;
+    font-weight: 650;
+}
+
+.ll-wordset-speaking-stack-stage__heard,
+.ll-wordset-speaking-stack-stage__recorder-message {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-height: 2.25rem;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.ll-wordset-speaking-stack-stage__recorder-message:not([hidden]) + .ll-wordset-speaking-stack-stage__heard-row {
+    visibility: hidden;
+}
+
+.ll-wordset-speaking-stack-stage__recorder {
+    --ll-stack-dot: #84958a;
+    --ll-stack-dot-ring: #e3ece5;
+    --ll-stack-meter: #a8b7aa;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: start;
+    width: min(100%, 128px);
+    min-width: 0;
+    min-height: 34px;
+    padding-inline: 10px;
+    box-sizing: border-box;
+    border: 1px solid #dbe6dc;
+    border-radius: 999px;
+    background: #fff;
+}
+
+.ll-wordset-speaking-stack-stage__recorder[data-speaking-stack-recorder-state="listening"] {
+    --ll-stack-dot: #bd2d34;
+    --ll-stack-dot-ring: #fae0e0;
+    --ll-stack-meter: #bc3f4d;
+    border-color: #f1c8c7;
+    background: #fff8f7;
+}
+
+.ll-wordset-speaking-stack-stage__recorder[data-speaking-stack-recorder-state="processing"] {
+    --ll-stack-dot: #2271b1;
+    --ll-stack-dot-ring: #deebf7;
+    --ll-stack-meter: #437da8;
+    border-color: #c7dbf2;
+    background: #f6faff;
+}
+
+.ll-wordset-speaking-stack-stage__recorder[data-speaking-stack-recorder-state="playback"] {
+    --ll-stack-dot: #287657;
+    --ll-stack-dot-ring: #d8eee4;
+    --ll-stack-meter: #4f8e75;
+}
+
+.ll-wordset-speaking-stack-stage__recorder[data-speaking-stack-recorder-state="error"] {
+    --ll-stack-dot: #aa4728;
+    --ll-stack-dot-ring: #f8e4d8;
+}
+
+.ll-wordset-speaking-stack-stage__record-dot {
+    box-sizing: border-box;
+    flex: 0 0 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ll-stack-dot);
+    box-shadow: 0 0 0 3px var(--ll-stack-dot-ring);
+}
+
+.ll-wordset-speaking-stack-stage__recorder[data-speaking-stack-recorder-state="processing"] .ll-wordset-speaking-stack-stage__record-dot {
+    background: transparent;
+    border: 2px solid var(--ll-stack-dot);
+    border-top-color: transparent;
+}
+
+.ll-wordset-speaking-stack-stage__recorder[data-speaking-stack-recorder-state="playback"] .ll-wordset-speaking-stack-stage__record-dot {
+    border-radius: 0;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.ll-wordset-speaking-stack-stage__recorder[data-speaking-stack-recorder-state="paused"] .ll-wordset-speaking-stack-stage__record-dot {
+    border-radius: 0;
+    box-shadow: none;
+    background: linear-gradient(to right, var(--ll-stack-dot) 34%, transparent 34% 66%, var(--ll-stack-dot) 66%);
 }
 
 .ll-wordset-speaking-stack-stage__meter {
-    width: min(100%, 228px);
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 20px;
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    align-items: end;
-    gap: 5px;
-    min-height: 46px;
-    padding: 12px 14px;
-    border-radius: 18px;
-    background: rgba(15, 23, 42, 0.34);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 14px 30px rgba(15, 23, 42, 0.18);
-    backdrop-filter: blur(10px);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: center;
+    gap: 3px;
 }
 
 .ll-wordset-speaking-stack-stage__meter-bar {
     --ll-speaking-meter-level: 0.08;
-    height: 100%;
-    min-height: 10px;
+    height: 16px;
     border-radius: 999px;
-    background: linear-gradient(180deg, #d9f99d 0%, #84cc16 54%, #4d7c0f 100%);
-    transform-origin: center bottom;
-    transform: scaleY(var(--ll-speaking-meter-level));
+    background: var(--ll-stack-meter);
+    transform: scaleY(calc(0.14 + var(--ll-speaking-meter-level) * 0.86));
     transition: transform 80ms linear;
 }
 
-.ll-wordset-speaking-stack-stage__status[data-speaking-stack-status-kind="record"] {
-    min-width: 42px;
-    justify-content: center;
-    padding-inline: 10px;
+.ll-wordset-speaking-stack-stage__meter-bar:nth-child(2n) {
+    height: 20px;
 }
 
-.ll-wordset-speaking-stack-stage__status-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    color: #3f7d1f;
-    filter: drop-shadow(0 2px 4px rgba(76, 142, 40, 0.18));
+.ll-wordset-speaking-stack-stage__meter-bar:nth-child(3n) {
+    height: 12px;
 }
 
-.ll-wordset-speaking-stack-stage__status-icon-svg {
+.ll-wordset-speaking-stack-stage__status {
+    position: absolute;
     display: block;
-    width: 18px;
-    height: 18px;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
 }
 
 .ll-wordset-speaking-stack-stage__heard .ll-wordset-speaking-stage__diff-fragment--heard {
@@ -2680,10 +2810,6 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     .ll-wordset-speaking-stage__details {
         grid-template-columns: 1fr;
     }
-
-    .ll-wordset-speaking-stack-stage__meter {
-        width: min(100%, 100%);
-    }
 }
 
 @media (max-width: 640px) {
@@ -2738,6 +2864,12 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
         padding: 12px;
         border-radius: 18px;
         margin-top: 0;
+    }
+
+    .ll-wordset-game-run-modal__dialog .ll-wordset-game-stage[data-ll-wordset-active-game="speaking-stack"] {
+        width: 100%;
+        padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+            max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     }
 
     .ll-wordset-game-stage__hud {
@@ -2874,23 +3006,6 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 
     .ll-wordset-lineup-stage[data-lineup-mode="unscramble"] .ll-wordset-lineup-stage__card-text--tile {
         font-size: clamp(max(18px, 1.125rem), calc(1.85rem - (var(--ll-unscramble-unit-count, 8) * 0.08rem)), 1.8rem);
-    }
-
-    .ll-wordset-speaking-stack-stage {
-        inset: 10px 10px auto;
-        gap: 8px;
-    }
-
-    .ll-wordset-speaking-stack-stage__progress,
-    .ll-wordset-speaking-stack-stage__status,
-    .ll-wordset-speaking-stack-stage__heard-row {
-        min-height: 34px;
-        padding: 7px 12px;
-    }
-
-    .ll-wordset-speaking-stack-stage__meter {
-        min-height: 40px;
-        padding: 10px 12px;
     }
 }
 

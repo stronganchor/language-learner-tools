@@ -29707,27 +29707,6 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                 height="960"
                                 aria-label="<?php echo esc_attr__('Wordset game board', 'll-tools-text-domain'); ?>"></canvas>
                             <div class="ll-wordset-speaking-stack-blast-targets" data-ll-wordset-speaking-stack-blast-targets hidden></div>
-                            <section class="ll-wordset-speaking-stack-stage" data-ll-wordset-speaking-stack-stage hidden aria-live="polite">
-                                <div class="ll-wordset-speaking-stack-stage__topline">
-                                    <span class="ll-wordset-speaking-stack-stage__progress" data-ll-wordset-speaking-stack-progress><?php echo esc_html(sprintf(__('%1$d left', 'll-tools-text-domain'), 0)); ?></span>
-                                    <span class="ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-stack-status><?php echo esc_html__('Mic ready', 'll-tools-text-domain'); ?></span>
-                                    <button type="button" class="ll-wordset-speaking-stack-blast" data-ll-wordset-speaking-stack-blast aria-pressed="false" hidden>
-                                        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
-                                            <path fill="currentColor" d="M12 1 14.6 7.1 20.9 3.1 17.4 9.7 23 12 17.4 14.3 20.9 20.9 14.6 16.9 12 23 9.4 16.9 3.1 20.9 6.6 14.3 1 12 6.6 9.7 3.1 3.1 9.4 7.1Z"/>
-                                        </svg>
-                                        <span data-ll-wordset-speaking-stack-blast-count aria-hidden="true"></span>
-                                    </button>
-                                </div>
-                                <div class="ll-wordset-speaking-stack-stage__heard-row" data-ll-wordset-speaking-stack-heard-row hidden>
-                                    <span class="ll-wordset-speaking-stack-stage__heard-label"><?php echo esc_html__('Heard', 'll-tools-text-domain'); ?></span>
-                                    <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard></span>
-                                </div>
-                                <div class="ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
-                                    <?php for ($stack_meter_index = 0; $stack_meter_index < 12; $stack_meter_index++) : ?>
-                                        <span class="ll-wordset-speaking-stack-stage__meter-bar"></span>
-                                    <?php endfor; ?>
-                                </div>
-                            </section>
                             <section class="ll-wordset-lineup-stage" data-ll-wordset-lineup-stage hidden aria-live="polite">
                                 <div class="ll-wordset-lineup-stage__topline">
                                     <span class="ll-wordset-lineup-stage__progress" data-ll-wordset-lineup-progress><?php echo esc_html(sprintf(__('Sequence %1$d of %2$d', 'll-tools-text-domain'), 0, 0)); ?></span>
@@ -29753,6 +29732,36 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                 </div>
                             </section>
                         </div>
+
+                        <section class="ll-wordset-speaking-stack-stage" data-ll-wordset-speaking-stack-stage hidden>
+                            <div class="ll-wordset-speaking-stack-stage__topline">
+                                <div class="ll-wordset-speaking-stack-stage__recorder" data-ll-wordset-speaking-stack-recorder data-speaking-stack-recorder-state="idle">
+                                    <span class="ll-wordset-speaking-stack-stage__record-dot" aria-hidden="true"></span>
+                                    <span class="ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
+                                        <?php for ($stack_meter_index = 0; $stack_meter_index < 6; $stack_meter_index++) : ?>
+                                            <span class="ll-wordset-speaking-stack-stage__meter-bar"></span>
+                                        <?php endfor; ?>
+                                    </span>
+                                    <span class="screen-reader-text ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-stack-status role="status"><?php echo esc_html__('Mic ready', 'll-tools-text-domain'); ?></span>
+                                </div>
+                                <span class="ll-wordset-speaking-stack-stage__progress" data-ll-wordset-speaking-stack-progress><?php echo esc_html(sprintf(__('%1$d left', 'll-tools-text-domain'), 0)); ?></span>
+                                <div class="ll-wordset-speaking-stack-stage__blast-slot">
+                                    <button type="button" class="ll-wordset-speaking-stack-blast" data-ll-wordset-speaking-stack-blast aria-pressed="false" hidden>
+                                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                                            <path fill="currentColor" d="M12 1 14.6 7.1 20.9 3.1 17.4 9.7 23 12 17.4 14.3 20.9 20.9 14.6 16.9 12 23 9.4 16.9 3.1 20.9 6.6 14.3 1 12 6.6 9.7 3.1 3.1 9.4 7.1Z"/>
+                                        </svg>
+                                        <span data-ll-wordset-speaking-stack-blast-count aria-hidden="true"></span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="ll-wordset-speaking-stack-stage__feedback">
+                                <span class="ll-wordset-speaking-stack-stage__recorder-message" data-ll-wordset-speaking-stack-recorder-message dir="auto" hidden></span>
+                                <div class="ll-wordset-speaking-stack-stage__heard-row" data-ll-wordset-speaking-stack-heard-row aria-live="polite" aria-atomic="true" hidden>
+                                    <span class="ll-wordset-speaking-stack-stage__heard-label"><?php echo esc_html__('Heard', 'll-tools-text-domain'); ?></span>
+                                    <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard dir="auto"></span>
+                                </div>
+                            </div>
+                        </section>
 
                             <section class="ll-wordset-speaking-stage" data-ll-wordset-speaking-stage hidden aria-live="polite">
                                 <div class="ll-wordset-speaking-stage__topline">

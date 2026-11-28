@@ -183,11 +183,13 @@
                     if (!job) return;
                     current.pending.delete(data.id);
                     window.clearTimeout(job.timer);
-                    update('ready', '');
+                    if (job.announce) update('ready', '');
                     if (data.type === 'result' && typeof data.predicted_ipa === 'string' && data.predicted_ipa.trim()) {
                         job.resolve(data.predicted_ipa);
                     } else {
-                        job.reject(new Error(data.code === 'empty_transcript' ? text.noSpeech : text.inferenceFailed));
+                        const error = new Error(data.code === 'empty_transcript' ? text.noSpeech : text.inferenceFailed);
+                        error.code = data.code;
+                        job.reject(error);
                     }
                 }
             });
@@ -199,6 +201,34 @@
                 fail(current);
             }
             return current.ready;
+        }
+
+        async function transcribePcm(current, {pcm, sampleRate}, announce, signal) {
+            const active = current.pending.values().next().value;
+            if (active) await active.settled;
+            if (signal?.aborted) return '';
+            if (connection !== current || current.pending.size) throw new Error(text.inferenceFailed);
+
+            if (announce) update('processing', text.listening);
+            const id = ++nextId;
+            let resolve;
+            let reject;
+            const result = new Promise((success, failure) => {
+                resolve = success;
+                reject = failure;
+            });
+            const timer = window.setTimeout(() => fail(current), ATTEMPT_TIMEOUT_MS);
+            const settled = result.then(() => {}, () => {});
+            current.pending.set(id, {resolve, reject, timer, settled, announce});
+            try {
+                current.worker.postMessage({type: 'transcribe', id, pcm, sampleRate}, [pcm.buffer]);
+            } catch {
+                window.clearTimeout(timer);
+                current.pending.delete(id);
+                if (announce) update('ready', '');
+                reject(new Error(text.inferenceFailed));
+            }
+            return result;
         }
 
         async function transcribe(blob) {
@@ -213,29 +243,20 @@
             } catch {
                 throw new Error(text.decodeFailed);
             }
-            if (connection !== current || current.pending.size) throw new Error(text.inferenceFailed);
-
-            update('processing', text.listening);
-            return new Promise((resolve, reject) => {
-                const id = ++nextId;
-                const timer = window.setTimeout(() => fail(current), ATTEMPT_TIMEOUT_MS);
-                current.pending.set(id, {resolve, reject, timer});
-                const {pcm, sampleRate} = recording;
-                try {
-                    current.worker.postMessage({type: 'transcribe', id, pcm, sampleRate}, [pcm.buffer]);
-                } catch {
-                    window.clearTimeout(timer);
-                    current.pending.delete(id);
-                    update('ready', '');
-                    reject(new Error(text.inferenceFailed));
-                }
-            });
+            return transcribePcm(current, recording, true);
         }
 
         window.addEventListener('pagehide', () => {
             if (connection) close(connection, new Error(text.inferenceFailed));
         });
-        return {prepare, transcribe, isReady: () => !!connection?.isReady};
+        return {
+            prepare,
+            transcribe,
+            async transcribeWindow(recording, signal) {
+                return transcribePcm(await prepare(), recording, false, signal);
+            },
+            isReady: () => !!connection?.isReady,
+        };
     }
 
     function createCardScorer(cards, matcher, spellTranscript) {
@@ -322,9 +343,16 @@
         const stackCards = entries['speaking-stack']?.words || [];
         const practice = createCardScorer(practiceCards, matcher, createDisplay(practiceCards, matcher, profile));
         const stack = createCardScorer(stackCards, matcher, createDisplay(stackCards, matcher, profile));
+        let windowCapture;
         return {
             isSpeakingReady: () => recognizer.isReady(),
             transcribeSpeakingAttempt: blob => recognizer.transcribe(blob),
+            async startSpeakingWindowCapture(stream, audioContext, options) {
+                windowCapture ||= import(asset('runtime/zipa-window-capture.mjs').href).catch(() => null);
+                const runtime = await windowCapture;
+                return runtime?.startSpeakingWindowCapture(stream, audioContext,
+                    asset('runtime/zipa-window-input.js').href, recognizer.transcribeWindow, options) ?? null;
+            },
             scoreSpeakingAttempt: (run, transcript) => {
                 const expectedId = Number(run.prompt?.target?.id || 0);
                 return practice(transcript, [expectedId], expectedId);

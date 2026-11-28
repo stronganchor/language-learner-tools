@@ -1390,7 +1390,10 @@
         const run = ctx.run;
         const previousWidth = run ? Math.max(1, Number(run.width) || 1) : 1;
         const previousHeight = run ? Math.max(1, Number(run.height) || 1) : 1;
-        const wrapWidth = Math.max(280, Math.round(ctx.$canvasWrap.innerWidth() || ctx.$stage.innerWidth() || 720));
+        const board = isSpeakingStackRun(ctx, run) && ctx.$speakingStackRecorder?.length
+            ? ctx.$canvasWrap.get(0) : null;
+        const wrapWidth = Math.max(board ? 1 : 280, Math.round(board?.clientWidth
+            || ctx.$canvasWrap.innerWidth() || ctx.$stage.innerWidth() || 720));
         const runModalDialogHeight = isRunModalVisible(ctx) && ctx.$runModalDialog && ctx.$runModalDialog.length
             ? Math.round(ctx.$runModalDialog.innerHeight() || 0)
             : 0;
@@ -1413,7 +1416,8 @@
             ? Math.max(220, runModalDialogHeight - reservedHeight)
             : (root.innerHeight ? Math.max(220, Math.round(root.innerHeight * 0.68)) : 820);
         const minCanvasHeight = Math.max(220, Math.min(430, viewportCap));
-        const cssHeight = clamp(Math.round(wrapWidth * 1.18), minCanvasHeight, Math.max(minCanvasHeight, viewportCap));
+        const cssHeight = board?.clientHeight
+            || clamp(Math.round(wrapWidth * 1.18), minCanvasHeight, Math.max(minCanvasHeight, viewportCap));
         const dpr = clamp(root.devicePixelRatio || 1, 1, 2);
 
         ctx.canvas.width = Math.round(wrapWidth * dpr);
@@ -3361,7 +3365,7 @@
         const state = speakingState(ctx);
         return !!(state && (
             state.transcribing
-            || (state.mediaRecorder && state.speechDetected)
+            || ((state.mediaRecorder || state.windowCapture) && state.speechDetected)
         ));
     }
 
@@ -6832,7 +6836,7 @@
             run.blastPlayback = null;
             updateSpeakingStackBlastControl(ctx, run);
             teardownSpeaking(ctx);
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesPaused')));
+            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesPaused')), { state: 'paused' });
         }
         updatePauseUi(ctx);
         showOverlay(
@@ -8904,7 +8908,17 @@
         const opts = (options && typeof options === 'object') ? options : {};
         if (isSpeakingStackRun(ctx, run)) {
             if (ctx && ctx.$speakingStackStatus && ctx.$speakingStackStatus.length) {
-                if (opts.icon === 'record') {
+                const visualState = opts.state || 'idle';
+                if (ctx.$speakingStackRecorder.length) {
+                    const label = String(text || '');
+                    ctx.$speakingStackRecorder.attr('data-speaking-stack-recorder-state', visualState);
+                    if (ctx.$speakingStackStatus.text() !== label) {
+                        ctx.$speakingStackStatus.text(label);
+                    }
+                    const message = visualState === 'error' ? label : '';
+                    ctx.$speakingStackRecorderMessage.text(message).prop('hidden', !message);
+                    ctx.$speakingStackHeardRow.prop('hidden', !!message || !ctx.$speakingStackHeard.text());
+                } else if (visualState === 'listening') {
                     ctx.$speakingStackStatus
                         .attr('data-speaking-stack-status-kind', 'record')
                         .attr('aria-label', String(text || ''))
@@ -8966,6 +8980,71 @@
                 : String(result && (result.display_target_text || result.target_text || result.normalized_target_text) || ''),
             score: Number(result && result.score) || 0
         });
+    }
+
+    function getSpeakingStackCandidateMap(run) {
+        return new Map(getVisibleSpeakingStackCards(run).map(function (card) {
+            return [toInt(card.word.id), card];
+        }));
+    }
+
+    function countSpeakingStackRights(result) {
+        const replies = Array.isArray(result?.matches) ? result.matches : [result];
+        return new Set(replies.filter(reply => reply?.matched && reply.bucket === 'right').map(reply => reply.word_id)).size;
+    }
+
+    function isCurrentSpeakingStackWindow(ctx, run, windowCapture) {
+        return ctx.run === run && !run.ended && !run.paused && !ctx.pageHidden
+            && root.document?.visibilityState !== 'hidden'
+            && !run.blastTargeting && !run.blastPlayback && !ctx.feedbackPlaying
+            && speakingState(ctx)?.windowCapture === windowCapture && !windowCapture.finishing;
+    }
+
+    async function previewSpeakingStackWindow(ctx, run, windowCapture, transcript, timing) {
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture)) return;
+        const result = await scoreSpeakingStackTranscript(ctx, run, transcript, getSpeakingStackCandidateMap(run));
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture)) return;
+        const rights = countSpeakingStackRights(result);
+        const reviewCount = Array.isArray(result?.matches) ? result.matches.length : 1;
+        if (!rights || rights !== reviewCount) {
+            windowCapture.latest = null;
+            return;
+        }
+        const candidate = { result, transcript, rights, capturedAt: timing?.capturedAt };
+        windowCapture.latest = candidate;
+        if (rights > (windowCapture.best?.rights || 0)) {
+            windowCapture.best = candidate;
+        }
+        tryFinishSpeakingStackWindowCapture(ctx, run, windowCapture, currentTimestamp());
+    }
+
+    function tryFinishSpeakingStackWindowCapture(ctx, run, windowCapture, now) {
+        const state = speakingState(ctx);
+        const latest = windowCapture.latest;
+        // Leave a short quiet tail before committing so the next syllable can still join the burst.
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture) || !state.silenceStartedAt
+            || now - state.silenceStartedAt < 280 || !latest?.rights
+            || !(latest.capturedAt >= state.silenceStartedAt)) return false;
+        finishSpeakingStackWindowCapture(ctx, run, windowCapture, latest);
+        return true;
+    }
+
+    function finishSpeakingStackWindowCapture(ctx, run, windowCapture, accepted) {
+        const state = speakingState(ctx);
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture)) return;
+        windowCapture.finishing = true;
+        windowCapture.accepted = accepted;
+        clearSpeakingTimeout(state, 'maxStopTimer');
+        stopSpeakingMeterMonitoring(ctx);
+        if (accepted) windowCapture.capture.stop();
+        processSpeakingStackAttempt(ctx, null, windowCapture);
+    }
+
+    function fallbackSpeakingStackWindowCapture(ctx, run, windowCapture) {
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture)) return;
+        run.rollingCaptureUnavailable = true;
+        cancelSpeakingCapture(ctx);
+        queueSpeakingStackCaptureRestart(ctx, 0);
     }
 
     function resetSpeakingMeter(ctx) {
@@ -9280,6 +9359,8 @@
         stopSpeakingMeterMonitoring(ctx);
         const recorder = state.mediaRecorder;
         state.mediaRecorder = null;
+        state.windowCapture?.capture.stop();
+        state.windowCapture = null;
         state.captureRequest = null;
         if (recorder && recorder.state !== 'inactive') {
             try {
@@ -9391,7 +9472,8 @@
             if (!error && run.visibleTargetSince !== null && !ctx.feedbackPlaying) {
                 updateSpeakingStackPace(ctx, run, false);
             }
-            setSpeakingStatus(ctx, String(gameText(ctx, error ? 'gamesSpeakingStackMicError' : 'gamesSpeakingStackTooQuiet')));
+            setSpeakingStatus(ctx, String(gameText(ctx, error ? 'gamesSpeakingStackMicError' : 'gamesSpeakingStackTooQuiet')),
+                { state: error ? 'error' : 'idle' });
             queueSpeakingStackCaptureRestart(ctx, getSpeakingStackFeedbackHoldMs(ctx));
             return;
         }
@@ -9438,11 +9520,17 @@
         } catch (_) {
             state.analyser = null;
             state.micSource = null;
+            if (state.windowCapture) {
+                fallbackSpeakingStackWindowCapture(ctx, ctx.run, state.windowCapture);
+            }
             return;
         }
 
         const run = ctx.run;
         const gameConfig = getGameConfig(ctx, run) || {};
+        if (isSpeakingStackRun(ctx, run)) {
+            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackListening')), { state: 'listening' });
+        }
         const dataArray = new Uint8Array(state.analyser.fftSize);
         state.meterTimer = root.setInterval(function () {
             if (!ctx.run || ctx.run !== run || !state.analyser) {
@@ -9464,6 +9552,13 @@
                 state.speechDetected = true;
                 state.speechStartedAt = now;
                 state.silenceStartedAt = 0;
+                if (state.windowCapture) {
+                    const windowCapture = state.windowCapture;
+                    windowCapture.capture.markSpeech();
+                    state.maxStopTimer = root.setTimeout(function () {
+                        finishSpeakingStackWindowCapture(ctx, run, windowCapture);
+                    }, Math.max(1500, toInt(gameConfig.maxRecordingMs) || 6000));
+                }
                 if (isSpeakingStackRun(ctx, run)) {
                     run.lastSpeechAt = now;
                     if (state.captureStartedAt !== null && run.visibleTargetSince !== null && !ctx.feedbackPlaying) {
@@ -9475,17 +9570,22 @@
             } else if (state.speechDetected) {
                 if (rms >= Number(gameConfig.silenceThreshold || 0.034)) {
                     state.silenceStartedAt = 0;
+                    state.windowCapture?.capture.markSpeech();
                     if (isSpeakingStackRun(ctx, run)) {
                         run.lastSpeechAt = now;
                     }
                 } else if (!state.silenceStartedAt) {
                     state.silenceStartedAt = now;
+                } else if (state.windowCapture && tryFinishSpeakingStackWindowCapture(ctx, run, state.windowCapture, now)) {
+                    return;
                 } else if (
                     (now - state.silenceStartedAt) >= Math.max(400, toInt(gameConfig.silenceWindowMs) || 1050)
                     && (now - state.speechStartedAt) >= Math.max(100, toInt(gameConfig.minSpeechMs) || 160)
                 ) {
                     if (state.mediaRecorder) {
                         stopSpeakingCapture(ctx, run, state.mediaRecorder);
+                    } else if (state.windowCapture) {
+                        finishSpeakingStackWindowCapture(ctx, run, state.windowCapture);
                     }
                 }
             }
@@ -9498,13 +9598,17 @@
         if (!run || !state) {
             return Promise.reject(new Error('missing_state'));
         }
-        if (run.blastTargeting || run.blastPlayback) {
+        const stack = isSpeakingStackRun(ctx, run);
+        const bridge = stack && !run.rollingCaptureUnavailable ? getSpeakingAttemptBridge(ctx, run) : null;
+        const rolling = typeof bridge?.startSpeakingWindowCapture === 'function';
+        if (run.blastTargeting || run.blastPlayback || (stack && ctx.feedbackPlaying)
+            || (rolling && (ctx.pageHidden || root.document?.visibilityState === 'hidden'))) {
             return Promise.resolve();
         }
         if (!ensureSpeakingSupported()) {
             return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingNotSupported'))));
         }
-        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+        if ((state.mediaRecorder && state.mediaRecorder.state !== 'inactive') || state.windowCapture || state.transcribing) {
             return Promise.resolve();
         }
         if (state.captureRequest) {
@@ -9514,13 +9618,10 @@
         if (isSpeakingPracticeRun(ctx, run)) {
             resetSpeakingResultUi(ctx);
             setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingListening')), true, 'listening');
-        } else if (isSpeakingStackRun(ctx, run)) {
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackListening')), {
-                icon: 'record'
-            });
         }
 
-        const captureRequest = ensureSpeakingStream(ctx).then(function (stream) {
+        const stillStarting = () => state.captureRequest === captureRequest && ctx.run === run && !run.ended && !run.paused;
+        const captureRequest = ensureSpeakingStream(ctx).then(async function (stream) {
             if (state.captureRequest !== captureRequest || ctx.run !== run || run.ended || run.paused) {
                 if (state.mediaStream !== stream) {
                     stopSpeakingStream(stream);
@@ -9533,6 +9634,30 @@
             state.speechStartedAt = 0;
             state.stackQuickResponse = null;
             state.silenceStartedAt = 0;
+
+            if (rolling) {
+                const windowCapture = { capture: null, best: null, latest: null, finishing: false };
+                state.audioContext ||= createSpeakingAudioContext();
+                let capture;
+                try {
+                    capture = await bridge.startSpeakingWindowCapture(stream, state.audioContext, {
+                        onTranscript: (text, timing) => previewSpeakingStackWindow(ctx, run, windowCapture, text, timing),
+                        onError: () => fallbackSpeakingStackWindowCapture(ctx, run, windowCapture)
+                    });
+                } catch (_) { /* Continue with the normal recorder. */ }
+                if (!stillStarting()) {
+                    capture?.stop();
+                    return;
+                }
+                if (capture) {
+                    windowCapture.capture = capture;
+                    state.windowCapture = windowCapture;
+                    state.captureStartedAt = currentTimestamp();
+                    startSpeakingMeterMonitoring(ctx);
+                    return;
+                }
+                run.rollingCaptureUnavailable = true;
+            }
 
             const mimeType = chooseRecordingMimeType();
             const recorder = mimeType
@@ -11126,7 +11251,7 @@
                     ctx,
                     captureError || error,
                     'gamesSpeakingStackMicError'
-                ));
+                ), { state: 'error' });
             });
         }, Math.max(0, toInt(delayMs) || 0));
     }
@@ -11295,7 +11420,7 @@
         run.blastCharges -= 1;
         stopFeedbackAudio(ctx);
         setSpeakingStackHeard(ctx, '');
-        setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackBlastUsed')));
+        setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackBlastUsed')), { state: 'playback' });
         const playback = clearSpeakingStackCard(ctx, run, card, String(card.word.speaking_best_correct_audio_url || ''), true);
         refreshSpeakingStackAfterClear(ctx, run);
         run.blastPlayback = playback;
@@ -11361,14 +11486,15 @@
             }
         }
         setSpeakingStatus(ctx, String(gameText(ctx, right ? 'gamesSpeakingResultRight'
-            : cleared ? 'gamesSpeakingResultClose' : 'gamesSpeakingStackNoMatch')));
+            : cleared ? 'gamesSpeakingResultClose' : 'gamesSpeakingStackNoMatch')),
+            { state: cleared ? 'playback' : 'idle' });
         return {cleared, right};
     }
 
-    function processSpeakingStackAttempt(ctx, blob) {
+    function processSpeakingStackAttempt(ctx, blob, windowCapture) {
         const run = ctx.run;
         const state = speakingState(ctx);
-        if (!run || !blob || !state) {
+        if (!run || (!blob && !windowCapture) || !state) {
             return;
         }
 
@@ -11386,9 +11512,9 @@
                 processingStartedAt - Math.max(0, Number(state.speechStartedAt) || processingStartedAt)
             );
         }
-        setSpeakingStackHeard(ctx, '');
-
         if (!state.speechDetected) {
+            windowCapture?.capture.stop();
+            state.windowCapture = null;
             if (run.visibleTargetSince !== null && !ctx.feedbackPlaying) {
                 updateSpeakingStackPace(ctx, run, false);
             }
@@ -11421,6 +11547,10 @@
             }
         };
         const finishAttempt = function () {
+            if (windowCapture && state.windowCapture === windowCapture) {
+                windowCapture.capture.stop();
+                state.windowCapture = null;
+            }
             if (!isCurrentAttempt()) {
                 return;
             }
@@ -11440,7 +11570,7 @@
         const stackProcessingLabel = isAudioMatcherProvider(run.provider)
             ? String(gameText(ctx, 'gamesSpeakingStackMatching'))
             : String(gameText(ctx, 'gamesSpeakingStackProcessing'));
-        setSpeakingStatus(ctx, stackProcessingLabel);
+        setSpeakingStatus(ctx, stackProcessingLabel, { state: 'processing' });
         if (isAudioMatcherProvider(run.provider)) {
             const candidateWords = Array.from(activeCards.values(), function (card) {
                 return card.word;
@@ -11464,32 +11594,41 @@
                         ctx,
                         error,
                         String(gameText(ctx, 'gamesSpeakingStackMicError') || gameText(ctx, 'gamesSpeakingSttError'))
-                    )
+                    ),
+                    { state: 'error' }
                 );
             }).finally(finishAttempt);
             return;
         }
 
-        transcribeSpeakingBlob(ctx, run, blob).then(function (transcript) {
+        const readTranscript = windowCapture
+            ? () => windowCapture.accepted ? windowCapture.accepted.transcript : windowCapture.capture.finish()
+            : () => transcribeSpeakingBlob(ctx, run, blob);
+        Promise.resolve().then(readTranscript).then(async function (transcript) {
             if (!isCurrentAttempt()) {
                 return null;
             }
             run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
 
             const transcriptText = String(transcript || '').trim();
-            if (!transcriptText) {
+            if (!transcriptText && !windowCapture) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingStackTooQuiet')));
             }
-            return scoreSpeakingStackTranscript(ctx, run, transcriptText, activeCards).then(function (result) {
-                return applyResult(result, transcriptText);
-            });
+            const result = windowCapture?.accepted?.result
+                || (transcriptText && await scoreSpeakingStackTranscript(ctx, run, transcriptText, activeCards));
+            const best = windowCapture?.best;
+            // A longer burst can run past the last window. Retain stronger exact evidence read earlier.
+            return best && best.rights > countSpeakingStackRights(result)
+                ? applyResult(best.result, best.transcript)
+                : applyResult(result, transcriptText);
         }).catch(function (error) {
             if (!isCurrentAttempt()) {
                 return;
             }
+            if (windowCapture) run.rollingCaptureUnavailable = true;
             holdFeedback = true;
             run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
-            setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
+            setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'), { state: 'error' });
         }).finally(finishAttempt);
     }
 
@@ -11829,10 +11968,36 @@
             return;
         }
 
+        let interruptedWindowRun = null;
+        const suspendSpeakingWindow = function () {
+            const run = ctx.run;
+            if (run && run !== interruptedWindowRun && !run.paused && !run.ended && !run.rollingCaptureUnavailable
+                && isSpeakingStackRun(ctx, run)
+                && typeof getSpeakingAttemptBridge(ctx, run)?.startSpeakingWindowCapture === 'function') {
+                interruptedWindowRun = run;
+                teardownSpeaking(ctx);
+            }
+        };
+        const resumeSpeakingWindow = function () {
+            const run = interruptedWindowRun;
+            if (!run || ctx.pageHidden || root.document?.visibilityState === 'hidden') return;
+            interruptedWindowRun = null;
+            if (ctx.run === run && !run.ended && !run.paused) {
+                waitForFeedbackQueue(ctx).then(function () {
+                    if (ctx.run === run && !ctx.pageHidden && root.document?.visibilityState !== 'hidden') {
+                        queueSpeakingStackCaptureRestart(ctx, 120);
+                    }
+                });
+            }
+        };
+
         ctx.onVisibilityChange = function () {
             syncSpeakingStackWakeLock(ctx);
             if (root.document && root.document.visibilityState === 'hidden') {
+                suspendSpeakingWindow();
                 flushProgress(ctx);
+            } else {
+                resumeSpeakingWindow();
             }
         };
         ctx.onPopState = function () {
@@ -11851,11 +12016,13 @@
         ctx.onPageHide = function () {
             ctx.pageHidden = true;
             clearSpeakingStackWakeLock(ctx);
+            suspendSpeakingWindow();
             flushProgress(ctx);
         };
         ctx.onPageShow = function () {
             ctx.pageHidden = false;
             syncSpeakingStackWakeLock(ctx);
+            resumeSpeakingWindow();
         };
         ctx.onResize = function () {
             syncCanvasSize(ctx);
@@ -12687,6 +12854,8 @@
             $speakingStackStage: $gamesRoot.find('[data-ll-wordset-speaking-stack-stage]').first(),
             $speakingStackProgress: $gamesRoot.find('[data-ll-wordset-speaking-stack-progress]').first(),
             $speakingStackStatus: $gamesRoot.find('[data-ll-wordset-speaking-stack-status]').first(),
+            $speakingStackRecorder: $gamesRoot.find('[data-ll-wordset-speaking-stack-recorder]').first(),
+            $speakingStackRecorderMessage: $gamesRoot.find('[data-ll-wordset-speaking-stack-recorder-message]').first(),
             $speakingStackBlast: $gamesRoot.find('[data-ll-wordset-speaking-stack-blast]').first(),
             $speakingStackBlastCount: $gamesRoot.find('[data-ll-wordset-speaking-stack-blast-count]').first(),
             $speakingStackBlastTargets: $gamesRoot.find('[data-ll-wordset-speaking-stack-blast-targets]').first(),
@@ -12790,6 +12959,7 @@
                 availabilityChecks: {},
                 mediaStream: null,
                 mediaRecorder: null,
+                windowCapture: null,
                 audioChunks: [],
                 audioContext: null,
                 analyser: null,
