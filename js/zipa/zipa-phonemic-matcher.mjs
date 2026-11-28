@@ -1,5 +1,6 @@
 const encoder = new TextEncoder();
-const maxBurstSegments = 8;
+const ipaSpace = /^[\u0009-\u000d\u0085\p{Z}]+$/u;
+const basePhone = /^[\p{Ll}ʕ]/u;
 
 function trimPhpWhitespace(text) {
     return text.replace(/^[ \t\r\n\v\0]+|[ \t\r\n\v\0]+$/g, '');
@@ -55,7 +56,6 @@ export function createZipaMatcher({
     lowercaseMap = {},
     closeForms = {},
     confusableGraphemes = {},
-    joinedConfusables = [],
     internalJoinedConfusables = [],
     repairableConsonants = '',
     repairableVowels = '',
@@ -65,8 +65,6 @@ export function createZipaMatcher({
 } = {}) {
     const validTiedPairs = tiedPairs === undefined ? null : new Set(tiedPairs);
     const confusablesPattern = alternationPattern(Object.keys(confusableGraphemes), '|.');
-    const joinedConfusablesPattern = alternationPattern(joinedConfusables);
-    const roundedVowelsPattern = alternationPattern(roundedVowels);
     const roundedVowelsLongestFirst = longestFirst(roundedVowels);
 
     function normalizeIpa(rawIpa) {
@@ -104,11 +102,13 @@ export function createZipaMatcher({
         return /^[\p{L}\p{M}'-]+$/u.test(lowered) ? lowered : '';
     }
 
-    function spellingNeighbors(spelling) {
+    function spellingNeighbors(spelling, restrictInternal = false) {
         const graphemes = spelling.match(confusablesPattern) || [];
         const neighbors = new Set();
         graphemes.forEach((grapheme, index) => {
             const replacement = confusableGraphemes[grapheme];
+            if (restrictInternal && internalJoinedConfusables.includes(grapheme)
+                && (index === 0 || index === graphemes.length - 1)) return;
             if (replacement) {
                 const variant = graphemes.slice();
                 variant[index] = replacement;
@@ -116,6 +116,179 @@ export function createZipaMatcher({
             }
         });
         return neighbors;
+    }
+
+    function spanSource(raw) {
+        let text = trimPhpWhitespace(raw);
+        if ((text.startsWith('[') && text.endsWith(']')) || (text.startsWith('/') && text.endsWith('/'))) {
+            text = trimPhpWhitespace(text.slice(1, -1));
+        }
+        let compact = '';
+        const boundaries = new Set([0]);
+        const offsets = [];
+        let tied = false;
+        for (const symbol of text) {
+            const mapped = inputSymbols[symbol] ?? symbol;
+            if (ipaSpace.test(mapped)) {
+                boundaries.add(compact.length);
+                continue;
+            }
+            if (!mapped) continue;
+            if (basePhone.test(mapped)) {
+                if (!tied) offsets.push(compact.length);
+                tied = false;
+            } else if (mapped === '͡' || mapped === '͜') {
+                tied = true;
+            }
+            compact += symbol;
+        }
+        offsets.push(compact.length);
+        boundaries.add(compact.length);
+        return {compact, offsets, boundaries};
+    }
+
+    function addSpanForm(index, form, id, target) {
+        if (!form) return;
+        if (!index.has(form)) index.set(form, new Map());
+        index.get(form).set(id, target);
+    }
+
+    /** Prepare the wordset once per catalog so a span looks up forms without scanning every card. */
+    function createSpanMatcher(references, spellings, display, allowClose) {
+        const ipaForms = new Map();
+        const spellingForms = new Map();
+        const closeIpaForms = new Map();
+        let maxPhones = 0;
+        const compactSpelling = text => normalizeSpelling(text.replace(/\s+/gu, ''));
+        const countPhones = ipa => (ipa.match(/[\p{Ll}ʕ]/gu) ?? []).length;
+        for (const [id, variants] of Object.entries(references)) {
+            const wordId = Number(id);
+            if (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(wordId) || !Array.isArray(variants)) continue;
+            const compact = variants.filter(raw => typeof raw === 'string' && encoder.encode(raw).length <= 256)
+                .map(raw => spanSource(raw).compact);
+            const forms = new Set(compact.map(normalizeIpa).filter(Boolean));
+            const target = forms.values().next().value;
+            if (!target) continue;
+            for (const form of forms) {
+                addSpanForm(ipaForms, form, wordId, target);
+                maxPhones = Math.max(maxPhones, countPhones(form));
+            }
+            for (const raw of compact) maxPhones = Math.max(maxPhones, countPhones(raw));
+            const spelling = compactSpelling(spellings[wordId] ?? '');
+            addSpanForm(spellingForms, spelling, wordId, target);
+            maxPhones = Math.max(maxPhones, (spelling.match(/\p{L}/gu) ?? []).length);
+            const closeForm = closeForms[wordId];
+            const closeTarget = allowClose && closeForm ? normalizeIpa(spanSource(closeForm.target).compact) : '';
+            if (forms.has(closeTarget)) {
+                for (const heard of closeForm.heard) {
+                    const form = normalizeIpa(spanSource(heard).compact);
+                    addSpanForm(closeIpaForms, form, wordId, closeTarget);
+                    maxPhones = Math.max(maxPhones, countPhones(form));
+                }
+            }
+        }
+
+        function identifySpan(raw, bounded) {
+            const ipa = normalizeIpa(raw);
+            if (!ipa) return null;
+            const exact = ipaForms.get(ipa);
+            if (exact) return {ipa, tier: 0, targets: exact, reason: 'phonemic_match'};
+            const spelling = compactSpelling(display(raw));
+            const written = spellingForms.get(spelling);
+            if (written) return {ipa, tier: 1, targets: written, reason: 'orthographic_match'};
+
+            const repairs = new Map();
+            const reasons = new Map();
+            for (const form of vowelSpellingRepairs(spelling)) {
+                for (const [id, target] of spellingForms.get(form) ?? []) repairs.set(id, target);
+            }
+            for (const [form, reason] of duplicateSpellingRepairs(spelling)) {
+                for (const [id, target] of spellingForms.get(form) ?? []) {
+                    repairs.set(id, target);
+                    reasons.set(id, reason);
+                }
+            }
+            if (repairs.size) return {ipa, tier: 2, targets: repairs, reason: reasons.get(repairs.keys().next().value) ?? 'vowel_variant_match'};
+            if (!allowClose) return null;
+
+            const close = new Map();
+            for (const form of spellingNeighbors(spelling, !bounded)) {
+                for (const [id, target] of spellingForms.get(form) ?? []) close.set(id, target);
+            }
+            for (const [id, target] of closeIpaForms.get(ipa) ?? []) close.set(id, target);
+            return close.size ? {ipa, tier: 3, targets: close, reason: 'close_match'} : null;
+        }
+
+        function overlaps(left, right) {
+            return left.start < right.end && right.start < left.end;
+        }
+
+        function resolveSpans(candidates) {
+            const reserved = [];
+            const matches = [];
+            for (let tier = 0; tier < 4; tier++) {
+                const eligible = candidates.filter(span => span.tier === tier && !reserved.some(other => overlaps(span, other)));
+                const longest = eligible.filter(span => !eligible.some(other => other !== span
+                    && other.start <= span.start && span.end <= other.end));
+                for (let count = 2; count >= 0; count--) {
+                    const peers = longest.filter(span => span.boundaryCount === count && !reserved.some(other => overlaps(span, other)));
+                    for (const span of peers) {
+                        if (span.targets.size === 1 && !peers.some(other => other !== span && overlaps(span, other))) {
+                            matches.push(span);
+                        }
+                        // Reserve ambiguous spans as well to prevent a weaker match inside them.
+                        reserved.push(span);
+                    }
+                }
+            }
+            return matches.sort((left, right) => left.start - right.start);
+        }
+
+        function locate(raw) {
+            if (typeof raw !== 'string' || raw.length > 256 || encoder.encode(raw).length > 256) return [];
+            const {compact, offsets, boundaries} = spanSource(raw);
+            const candidates = [];
+            for (let first = 0; first < offsets.length - 1; first++) {
+                const start = offsets[first];
+                const limit = Math.min(offsets.length - 1, first + maxPhones + 6);
+                for (let last = first + 1; last <= limit; last++) {
+                    const end = offsets[last];
+                    const boundaryCount = Number(boundaries.has(start)) + Number(boundaries.has(end));
+                    const span = compact.slice(start, end);
+                    if (last === first + 1 && boundaryCount !== 2 && countPhones(span) < 2) continue;
+                    const found = identifySpan(span, boundaryCount === 2);
+                    if (found) candidates.push({...found, start, end, boundaryCount});
+                }
+            }
+
+            const matches = resolveSpans(candidates);
+            const items = [];
+            let offset = 0;
+            for (const span of matches) {
+                const [id, target] = span.targets.entries().next().value;
+                const gap = display(compact.slice(offset, span.start));
+                if (gap) {
+                    const label = offset ? gap.replace(/\p{L}/u, letter => lowercaseMap[letter] ?? letter.toLowerCase()) : gap;
+                    items.push({display: label});
+                }
+                const close = span.tier === 3;
+                items.push({display: spellings[id], result: {
+                    matched: true,
+                    word_id: id,
+                    bucket: close ? 'close' : 'right',
+                    score: close ? 85 : 100,
+                    reason: span.reason,
+                    normalized_transcript_text: span.ipa,
+                    normalized_target_text: span.tier === 0 ? span.ipa : target,
+                }});
+                offset = span.end;
+            }
+            const tail = offset ? display(compact.slice(offset)) : '';
+            if (tail) items.push({display: tail.replace(/\p{L}/u, letter => lowercaseMap[letter] ?? letter.toLowerCase())});
+            return items;
+        }
+
+        return locate;
     }
 
     function* duplicateSpellingEdits(spelling) {
@@ -231,309 +404,5 @@ export function createZipaMatcher({
         };
     }
 
-    function splitSpacedBurst(normalized, forms) {
-        const words = normalized.split(' ');
-        const phrasesByFirstWord = new Map();
-        for (const form of forms.keys()) {
-            if (!form.includes(' ')) continue;
-            const phrase = form.split(' ');
-            if (!phrasesByFirstWord.has(phrase[0])) phrasesByFirstWord.set(phrase[0], []);
-            phrasesByFirstWord.get(phrase[0]).push(phrase);
-        }
-
-        const segments = [];
-        for (let start = 0; start < words.length;) {
-            let end = start + 1;
-            // Keep known phrases intact. Group overlapping phrases so their shared words cannot clear separate cards.
-            for (let cursor = start; cursor < end; cursor++) {
-                for (const phrase of phrasesByFirstWord.get(words[cursor]) || []) {
-                    if (phrase.every((word, index) => words[cursor + index] === word)) {
-                        end = Math.max(end, cursor + phrase.length);
-                    }
-                }
-            }
-            segments.push(words.slice(start, end).join(' '));
-            if (segments.length > maxBurstSegments) return [];
-            start = end;
-        }
-        return segments.length >= 2 ? segments : [];
-    }
-
-    function joinedPartitions(text, forms, leading) {
-        // An absent boundary has no exact partition. Null means multiple partitions or owners.
-        const edge = leading ? 0 : text.length;
-        const step = leading ? 1 : -1;
-        const partitions = new Map([[edge, []]]);
-        for (let offset = edge + step; offset >= 0 && offset <= text.length; offset += step) {
-            let partition;
-            for (const [form, owners] of forms) {
-                const previous = offset - step * form.length;
-                const rest = partitions.get(previous);
-                if (rest === undefined || !text.startsWith(form, leading ? previous : offset)) continue;
-                if (partition !== undefined || owners > 1 || rest === null) {
-                    partition = null;
-                    break;
-                }
-                partition = leading ? [...rest, form] : [form, ...rest];
-            }
-            if (partition !== undefined) partitions.set(offset, partition);
-        }
-        return partitions;
-    }
-
-    function splitJoinedBurst(text, forms) {
-        return joinedPartitions(text, forms, false).get(0);
-    }
-
-    function indexIpaForms(references) {
-        const forms = new Map();
-        const ids = new Map();
-        for (const [id, variants] of Object.entries(references ?? {})) {
-            if (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id)) || !Array.isArray(variants)) continue;
-            for (const form of new Set(variants.map(normalizeIpa).filter(Boolean))) {
-                forms.set(form, (forms.get(form) || 0) + 1);
-                ids.set(form, Number(id));
-            }
-        }
-        return {forms, ids};
-    }
-
-    /** Split into bounded IPA, or return null if a joined split is ambiguous. */
-    function splitIpaBurst(transcript, references) {
-        const normalized = normalizeIpa(transcript);
-        if (!normalized) return [];
-        const {forms} = indexIpaForms(references);
-        if (normalized.includes(' ')) return splitSpacedBurst(normalized, forms);
-
-        // ZIPA usually omits word boundaries. Accept a joined run only when known forms account for every sound.
-        const segments = splitJoinedBurst(normalized, forms);
-        if (segments === null) return null;
-        return segments && segments.length >= 2 && segments.length <= maxBurstSegments ? segments : [];
-    }
-
-    function splitsKnownPhrase(text, phrases, boundaries) {
-        for (const phrase of phrases) {
-            for (let start = text.indexOf(phrase); start !== -1; start = text.indexOf(phrase, start + 1)) {
-                if (boundaries.some(boundary => start < boundary && boundary < start + phrase.length)) return true;
-            }
-        }
-        return false;
-    }
-
-    function splitAroundUnknownMiddle(text, forms, ids, phrases, letterPattern, validMiddle) {
-        const [left, before] = Array.from(joinedPartitions(text, forms, true)).at(-1);
-        const [right, after] = Array.from(joinedPartitions(text, forms, false)).at(-1);
-        if (left === 0 || right === text.length || left >= right) return false;
-        if (!before || !after) return null;
-
-        const middle = text.slice(left, right);
-        const longest = Math.max(...Array.from(forms.keys(), form => Array.from(form).length));
-        if (!validMiddle(middle) || Array.from(middle).length > longest || before.length + after.length >= maxBurstSegments
-            || ids.get(before.at(-1)) === ids.get(after[0])
-            || [middle, before.at(-1), after[0]].some(form => (form.match(letterPattern) || []).length < 2)) return false;
-
-        const boundaries = [right];
-        let offset = 0;
-        for (const form of before) boundaries.push(offset += form.length);
-        offset = right;
-        for (const form of after) boundaries.push(offset += form.length);
-        if (splitsKnownPhrase(text, phrases, boundaries)) return null;
-        return {before, after, middle, left, right};
-    }
-
-    function splitIpaAroundUnknownMiddle(transcript, references) {
-        const normalized = normalizeIpa(transcript);
-        if (!normalized || normalized.includes(' ')) return [];
-        const {forms, ids} = indexIpaForms(references);
-        const phrases = Array.from(forms.keys()).filter(form => form.includes(' ')).map(form => form.replaceAll(' ', ''));
-        const spans = splitAroundUnknownMiddle(normalized, forms, ids, phrases, /[\p{Ll}ʕ]/gu,
-            middle => /^[\p{Ll}ʕ]/u.test(middle) && !/[͜͡]$/u.test(middle));
-        if (!spans) return spans === null ? null : [];
-        const scored = ipa => ({word_id: ids.get(ipa), repaired: false, ipa});
-        return [...spans.before.map(scored), {word_id: null, ipa: spans.middle}, ...spans.after.map(scored)];
-    }
-
-    function* joinedSpellingEdits(heard) {
-        yield* duplicateSpellingEdits(heard);
-        for (const {0: unit, index} of roundedVowelsPattern ? heard.matchAll(roundedVowelsPattern) : []) {
-            const onset = Array.from(heard.slice(0, index)).at(-1);
-            if (!onset || !roundedVowelOnsets.includes(onset)) continue;
-            for (const replacement of roundedVowels) {
-                if (replacement !== unit) yield {unit, index, replacement, start: index - onset.length, close: false};
-            }
-        }
-        for (const {0: unit, index} of joinedConfusablesPattern ? heard.matchAll(joinedConfusablesPattern) : []) {
-            const replacement = confusableGraphemes[unit];
-            if (replacement !== undefined && replacement !== unit) yield {unit, index, replacement, start: index, close: true};
-        }
-    }
-
-    function splitWithSpellingRepair(heard, forms, ids) {
-        let recovered = [];
-        let recoveredSpelling;
-        for (const edit of joinedSpellingEdits(heard)) {
-            // A complete full-credit repair takes precedence over a Close result.
-            if (edit.close && recovered.length && !recovered.some(part => part.repaired)) return recovered;
-
-            const {unit, index, replacement} = edit;
-            const corrected = heard.slice(0, index) + replacement + heard.slice(index + unit.length);
-            const segments = splitJoinedBurst(corrected, forms);
-            if (segments === null) return null;
-            if (!segments || segments.length < 2 || segments.length > maxBurstSegments) continue;
-
-            const replacementEnd = index + replacement.length;
-            let start = 0;
-            let containsEdit = false;
-            const parts = segments.map((form) => {
-                const end = start + form.length;
-                // Keep the vowel's onset in the same word, and keep configured internal edits away from word boundaries.
-                const edited = start <= edit.start && replacementEnd <= end
-                    && (!internalJoinedConfusables.includes(unit) || (start < index && replacementEnd < end));
-                start = end;
-                containsEdit ||= edited;
-                return {word_id: ids.get(form), repaired: edited && edit.close};
-            });
-            if (!containsEdit) continue;
-            if (recovered.length && (corrected !== recoveredSpelling
-                || parts.some((part, offset) => part.repaired !== recovered[offset].repaired))) return null;
-            recovered = parts;
-            recoveredSpelling = corrected;
-        }
-        return recovered;
-    }
-
-    function differsByOneVowel(heard, expected) {
-        let mismatch = false;
-        for (let index = 0; index < expected.length; index++) {
-            if (heard[index] === expected[index]) continue;
-            if (mismatch || !repairableVowels.includes(heard[index]) || !repairableVowels.includes(expected[index])) {
-                return false;
-            }
-            mismatch = true;
-        }
-        return mismatch;
-    }
-
-    function splitWithUnmatchedEdge(heard, original, forms, ids) {
-        const letters = Array.from(heard);
-        const rawLetters = Array.from(trimPhpWhitespace(original));
-        let recovered = [];
-        for (const [form, owners] of forms) {
-            const expected = Array.from(form);
-            const length = expected.length;
-            if ((form.match(/\p{L}/gu) || []).length < 4 || length + 2 > letters.length) continue;
-
-            for (const leading of [true, false]) {
-                const start = leading ? 0 : letters.length - length;
-                const edge = letters.slice(start, start + length);
-                if (forms.has(edge.join('')) || !differsByOneVowel(edge, expected)) continue;
-
-                const remainder = (leading ? letters.slice(length) : letters.slice(0, start)).join('');
-                const exact = splitJoinedBurst(remainder, forms);
-                const parts = exact === undefined
-                    ? splitWithSpellingRepair(remainder, forms, ids)
-                    : exact?.map(title => ({word_id: ids.get(title), repaired: false}));
-                if (!parts) return null;
-                if (parts.length >= maxBurstSegments || new Set(parts.map(part => part.word_id)).size < 2) continue;
-                if (owners > 1 || recovered.length) return null;
-
-                const unmatched = {
-                    word_id: null,
-                    repaired: false,
-                    display: rawLetters.slice(start, start + length).join(''),
-                };
-                recovered = leading ? [unmatched, ...parts] : [...parts, unmatched];
-            }
-        }
-        return recovered;
-    }
-
-    function splitWithUnknownEdge(heard, original, forms, ids) {
-        const letters = Array.from(heard);
-        const rawLetters = Array.from(trimPhpWhitespace(original));
-        const longestTitle = Math.max(0, ...Array.from(forms.keys(), title => Array.from(title).length));
-        const maxEdgeLength = Math.min(longestTitle, letters.length - 2);
-        let recovered = [];
-
-        for (const leading of [true, false]) {
-            for (let length = 1; length <= maxEdgeLength; length++) {
-                const boundary = leading ? length : letters.length - length;
-                const known = (leading ? letters.slice(boundary) : letters.slice(0, boundary)).join('');
-                const titles = splitJoinedBurst(known, forms);
-                if (titles === null) return [];
-                if (!titles || new Set(titles).size < 2) continue;
-
-                // Check the longest recoverable run so extra noise cannot hide a known word.
-                const edge = leading ? letters.slice(0, boundary) : letters.slice(boundary);
-                if (titles.length >= maxBurstSegments || !/^'?[\p{L}]{3,}$/u.test(edge.join(''))
-                    || !edge.some(symbol => repairableVowels.includes(symbol))
-                    || !edge.some(symbol => symbol !== "'" && !repairableVowels.includes(symbol))) break;
-                if (recovered.length) return [];
-
-                const display = (leading ? rawLetters.slice(0, boundary) : rawLetters.slice(boundary)).join('');
-                const unmatched = {word_id: null, repaired: false, display};
-                const parts = titles.map(title => ({word_id: ids.get(title), repaired: false}));
-                recovered = leading ? [unmatched, ...parts] : [...parts, unmatched];
-                break;
-            }
-        }
-        return recovered;
-    }
-
-    /** Recover a joined answer from spelling or from two exact anchors around one unknown middle. */
-    function splitSpellingBurst(heardSpelling, spellings, transcript = '', references = {}) {
-        if (typeof heardSpelling !== 'string' || encoder.encode(heardSpelling).length > 256) return [];
-        const heard = normalizeSpelling(heardSpelling);
-        if (!heard) return splitIpaAroundUnknownMiddle(transcript, references) ?? [];
-
-        const forms = new Map();
-        const ids = new Map();
-        const phrases = [];
-        for (const [id, title] of Object.entries(spellings ?? {})) {
-            const wordId = Number(id);
-            if (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(wordId) || typeof title !== 'string'
-                || encoder.encode(title).length > 256) continue;
-            const form = normalizeSpelling(title);
-            if (!form) {
-                const words = trimPhpWhitespace(title).split(/\s+/u).map(normalizeSpelling);
-                if (words.length > 1 && words.every(Boolean)) phrases.push(words.join(''));
-                continue;
-            }
-            forms.set(form, (forms.get(form) || 0) + 1);
-            ids.set(form, wordId);
-        }
-        const exact = splitJoinedBurst(heard, forms);
-        if (exact !== undefined) {
-            // Exact spelling can preserve the intended words even when the phones differ from their references.
-            if (!exact || exact.length < 2 || exact.length > maxBurstSegments) return [];
-            return exact.map(title => ({word_id: ids.get(title), repaired: false}));
-        }
-        const repaired = splitWithSpellingRepair(heard, forms, ids);
-        if (repaired === null) return [];
-        if (repaired.length) return repaired;
-        const anchored = splitWithUnmatchedEdge(heard, heardSpelling, forms, ids);
-        if (anchored === null) return [];
-        if (anchored.length) return anchored;
-
-        const ipaMiddle = splitIpaAroundUnknownMiddle(transcript, references);
-        if (ipaMiddle === null) return [];
-        if (ipaMiddle.length) return ipaMiddle;
-
-        const spans = splitAroundUnknownMiddle(heard, forms, ids, phrases, /\p{L}/gu,
-            middle => /^'?\p{L}(?:[\p{L}\p{M}'-]*[\p{L}\p{M}])?$/u.test(middle)
-                && (!repairableVowels || Array.from(middle).some(letter => repairableVowels.includes(letter))));
-        if (spans === null) return [];
-        if (spans) {
-            const raw = Array.from(trimPhpWhitespace(heardSpelling));
-            const display = raw.length === Array.from(heard).length
-                ? raw.slice(Array.from(heard.slice(0, spans.left)).length, Array.from(heard.slice(0, spans.right)).length).join('')
-                : spans.middle;
-            const scored = form => ({word_id: ids.get(form), repaired: false});
-            return [...spans.before.map(scored), {word_id: null, display}, ...spans.after.map(scored)];
-        }
-
-        return splitWithUnknownEdge(heard, heardSpelling, forms, ids);
-    }
-
-    return {normalizeIpa, scoreIpa, splitIpaBurst, splitSpellingBurst};
+    return {normalizeIpa, scoreIpa, createSpanMatcher};
 }

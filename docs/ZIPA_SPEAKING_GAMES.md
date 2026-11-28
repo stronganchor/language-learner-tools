@@ -46,11 +46,12 @@ return IPA. Endpoint credentials stay on the WordPress server.
   full eligible deck to detect ambiguous answers and exact inactive matches.
 
 Saved settings apply on the next visit to the Games page. Configure aliases
-only for the words that need them. Ambiguous matches remain uncredited. A
-recognized word clears a card only if that card is active. For speech joined
-without spaces, Word Stack can skip one bounded unrecognized middle segment
-when distinct, unambiguous words match on both sides. A known multiword card
-stays intact.
+only for the words that need them. A recognized word clears a card only if
+that card is active. ZIPA applies the same pronunciation and spelling rules
+to candidate word spans throughout an utterance. It can recover words across
+missing or misplaced spaces and skip unrelated sounds before, between or
+after them. A longer exact card keeps its pronunciation together. The full
+eligible deck determines which spans are unambiguous.
 
 ### Microphone capture
 
@@ -87,8 +88,7 @@ as Close in Word Stack, and normalizes IPA `ŋ` to `n` only before `ɡ`.
     {"from": "ŋ", "to": "n", "followedBy": ["ɡ"]}
   ],
   "repairableVowels": "aeiou",
-  "confusableGraphemes": {"t": "d", "d": "t"},
-  "joinedConfusables": ["t", "d"]
+  "confusableGraphemes": {"t": "d", "d": "t"}
 }
 ```
 
@@ -96,8 +96,8 @@ as Close in Word Stack, and normalizes IPA `ŋ` to `n` only before `ɡ`.
 | --- | --- |
 | `inputSymbols`, `ignorableIpaMarks`, `tiedPairs` | Initial symbol substitutions, marks to remove, and allowed tie-bar pairs such as `"tʃ"`. Leave out `tiedPairs` to preserve the ties. |
 | `ipaReplacements` | Literal rules applied in order. Each rule takes `from` and `to`, with optional `precededBy` and `followedBy` lists. An empty string in either list matches the start or end of the transcript on that side. `ignorePreceding` lists intervening symbols to skip when checking the left context. |
-| `confusableGraphemes`, `joinedConfusables`, `internalJoinedConfusables` | Single spelling substitutions eligible for Close, the subset allowed in joined speech, and the subset that must stay away from word boundaries. |
-| `repairableVowels`, `repairableConsonants` | Strings listing letters whose accidental doubling can be corrected for full credit. In joined speech, one such edit can recover an otherwise exact, unambiguous answer. |
+| `confusableGraphemes`, `internalJoinedConfusables` | Single spelling substitutions eligible for Close. The internal subset must stay away from the edges of spans that lack clear word boundaries. Existing profiles can still contain `joinedConfusables`. |
+| `repairableVowels`, `repairableConsonants` | Strings listing letters whose accidental doubling can be corrected for full credit. Each recovered word may use one edit. |
 | `openVowelAlternatives`, `roundedVowels`, `roundedVowelOnsets` | One written vowel substitution for full credit when it produces a unique match. `openVowelAlternatives` maps individual letters to allowed alternatives. `roundedVowels` lists interchangeable written units after a consonant from `roundedVowelOnsets`. |
 | `displayRules`, `lowercaseMap`, `uppercaseMap` | The fallback spelling map and optional case overrides. Use ordered `clusters` pairs, a `phones` map, a `finalPhones` map, and an `ignoredMarks` list inside `displayRules`. An exact reviewed IPA match displays the saved card title. |
 

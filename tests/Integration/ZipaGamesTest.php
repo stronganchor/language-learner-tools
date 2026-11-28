@@ -27,7 +27,7 @@ final class ZipaGamesTest extends LL_Tools_TestCase
 
         $profile['roundedVowels'] = [];
         $answer = ll_tools_zipa_score(10, 'mʷilasina', $cards, [11, 12, 13], 0, $profile);
-        $this->assertFalse($answer['matched']);
+        $this->assertSame([12], array_column($answer['matches'], 'word_id'));
     }
 
     public function test_an_exact_answer_to_a_different_card_blocks_a_close_guess(): void
@@ -79,7 +79,7 @@ final class ZipaGamesTest extends LL_Tools_TestCase
 
         $cards[25] = $this->card(25, 'Weela', 'weela');
         $ambiguous = ll_tools_zipa_score(10, 'wʷeelaminatao', $cards, [21, 22, 23, 24, 25], 0, $profile);
-        $this->assertFalse($ambiguous['matched']);
+        $this->assertSame([22, 23], array_column($ambiguous['matches'], 'word_id'));
     }
 
     public function test_equivalent_repair_rules_count_once_in_joined_speech(): void
@@ -88,11 +88,14 @@ final class ZipaGamesTest extends LL_Tools_TestCase
             'repairableConsonants' => 'w',
             'roundedVowels' => ['u', 'wu'],
             'roundedVowelOnsets' => 'w',
+            'displayRules' => ['phones' => array_combine(str_split('wulamina'), str_split('wulamina'))],
         ]);
-        $this->assertSame([
-            ['word_id' => 21, 'repaired' => false],
-            ['word_id' => 22, 'repaired' => false],
-        ], $matcher->split_spelling_burst('wwulamina', [21 => 'Wula', 22 => 'Mina']));
+        $cards = [21 => $this->card(21, 'Wula', 'wula'), 22 => $this->card(22, 'Mina', 'mina')];
+        $spans = $matcher->match_spans('wwulamina', [21 => ['wula'], 22 => ['mina']],
+            [21 => 'Wula', 22 => 'Mina'], $matcher->create_display($cards), true);
+        $results = array_filter(array_column($spans, 'result'));
+        $this->assertSame([21, 22], array_column($results, 'word_id'));
+        $this->assertSame(['right', 'right'], array_column($results, 'bucket'));
     }
 
     public function test_word_stack_keeps_exact_words_around_an_unrenderable_middle(): void
@@ -114,7 +117,7 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $result = ll_tools_zipa_score(10, 'mulaɬɔŋtela', $cards, [32, 33], 0, $profile);
         $this->assertSame([33], array_column($result['matches'], 'word_id'));
         $this->assertSame('Mula Tela', $result['display_transcript_text']);
-        $this->assertFalse(ll_tools_zipa_score(10, 'mulaɬɔŋtela', $cards, [31], 31, $profile)['matched']);
+        $this->assertTrue(ll_tools_zipa_score(10, 'mulaɬɔŋtela', $cards, [31], 31, $profile)['matched']);
     }
 
     public function test_word_stack_can_read_confirmed_spellings_on_either_side_of_an_unknown_middle(): void
@@ -134,23 +137,47 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $this->assertSame([31, 32, 33], array_column($result['matches'], 'word_id'));
     }
 
-    public function test_word_stack_rejects_middle_recovery_with_unreliable_anchors(): void
+    public function test_word_stack_keeps_ambiguity_local_and_protects_known_phrases(): void
     {
         $left = $this->card(31, 'Mula', 'mula');
         $left['ipaVariants'] = ['mila'];
         $right = $this->card(33, 'Tela', 'tela');
         $cases = [
-            ['mulaɬɔŋmila', [31 => $left, 33 => $right]],
-            ['mulaɬɔŋtela', [31 => $left, 33 => $right, 34 => $this->card(34, 'Moola', 'mula')]],
-            ['mulastela', [31 => $this->card(31, 'Mulas', 'mulas'), 33 => $this->card(33, 'Astela', 'astela')]],
-            ['mulanoʊtela', [31 => $left, 33 => $right, 35 => $this->card(35, 'Mula No', 'mula noʊ')]],
+            ['mulaɬɔŋmila', [31 => $left, 33 => $right], [31]],
+            ['mulaɬɔŋtela', [31 => $left, 33 => $right, 34 => $this->card(34, 'Moola', 'mula')], [33]],
+            ['mulastela', [31 => $this->card(31, 'Mulas', 'mulas'), 33 => $this->card(33, 'Astela', 'astela')], []],
+            ['mulanoʊtela', [31 => $left, 33 => $right, 35 => $this->card(35, 'Mula No', 'mula noʊ')], [35, 33]],
         ];
-        foreach ($cases as [$transcript, $cards]) {
-            $this->assertFalse(ll_tools_zipa_score(10, $transcript, $cards, array_keys($cards), 0, [])['matched'], $transcript);
+        foreach ($cases as [$transcript, $cards, $expected]) {
+            $result = ll_tools_zipa_score(10, $transcript, $cards, array_keys($cards), 0, []);
+            $this->assertSame($expected, array_column($result['matches'] ?? [], 'word_id'), $transcript);
         }
 
         $phrase = ll_tools_zipa_score(10, 'mula noʊ tela', $cases[3][1], [31, 33, 35], 0, []);
         $this->assertSame([35, 33], array_column($phrase['matches'], 'word_id'));
+        $inactive_phrase = ll_tools_zipa_score(10, 'ɬɔŋmulanoʊtelaɬɔŋ', $cases[3][1], [31, 33], 0, []);
+        $this->assertSame([33], array_column($inactive_phrase['matches'], 'word_id'));
+    }
+
+    public function test_both_speaking_modes_normalize_a_complete_word_amid_noise_and_misplaced_spaces(): void
+    {
+        $cards = [41 => $this->card(41, 'Mefte', 'mɛft̪ʰɪ'), 42 => $this->card(42, 'Sir', 'siɾ')];
+        $profile = [
+            'inputSymbols' => ['ɪ' => 'ɨ', '▁' => ' '],
+            'ignorableIpaMarks' => ['̪'],
+            'ipaReplacements' => [['from' => 'ʰ', 'to' => '', 'precededBy' => ['t']]],
+            'displayRules' => ['phones' => ['m' => 'm', 'ɛ' => 'e', 'f' => 'f', 't' => 't', 'ɨ' => 'ı'],
+                'finalPhones' => ['ɨ' => 'e']],
+        ];
+        foreach (['ɬɔŋmɛftɨɬɔŋ', 'ɬɔŋ m ɛ f t̪ ʰ ɪ ɬɔŋ', 'ɬɔŋmɛf▁tɨɬɔŋ', 'ɬɔŋmɛftɛɬɔŋ'] as $ipa) {
+            $stack = ll_tools_zipa_score(10, $ipa, $cards, [41, 42], 0, $profile);
+            $this->assertSame([41], array_column($stack['matches'], 'word_id'), $ipa);
+            $this->assertSame('Mefte', $stack['display_transcript_text']);
+            $practice = ll_tools_zipa_score(10, $ipa, $cards, [41], 41, $profile);
+            $this->assertSame('right', $practice['bucket'], $ipa);
+        }
+        $noise = ll_tools_zipa_score(10, 'ɬɔŋɬɔŋ', $cards, [41, 42], 0, $profile);
+        $this->assertFalse($noise['matched']);
     }
 
     public function test_access_is_scoped_to_the_configured_wordset_and_hosted_requires_a_manager(): void

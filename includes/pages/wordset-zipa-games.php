@@ -353,6 +353,37 @@ function ll_tools_zipa_match_transcript(
     return [$matcher->score($transcript, $references, $allow_close, $heard, $spellings), $heard];
 }
 
+function ll_tools_zipa_span_result_payload(
+    int $wordset_id,
+    array $spans,
+    array $cards,
+    array $active_ids,
+    int $asked_id,
+    string $normalized_transcript
+): array {
+    $matches = [];
+    foreach ($spans as $item) {
+        if ($item['result'] === null) {
+            continue;
+        }
+        $payload = ll_tools_zipa_result_payload($wordset_id, $item['result'], $item['display'], $cards, $active_ids, $asked_id);
+        $id = $payload['word_id'];
+        if ($payload['matched'] && $payload['score'] > ($matches[$id]['score'] ?? -1)) {
+            $matches[$id] = $payload;
+        }
+    }
+    if ($matches === []) {
+        return [];
+    }
+    $payload = reset($matches);
+    if ($asked_id === 0) {
+        $payload['matches'] = array_values($matches);
+    }
+    $payload['display_transcript_text'] = implode(' ', array_filter(array_column($spans, 'display')));
+    $payload['normalized_transcript_text'] = $normalized_transcript;
+    return $payload;
+}
+
 function ll_tools_zipa_score(
     int $wordset_id,
     string $transcript,
@@ -366,47 +397,13 @@ function ll_tools_zipa_score(
     $references = array_map(static fn($card) => [$card['recording_ipa'], ...$card['ipaVariants']], $cards);
     $spellings = array_column($cards, 'title', 'id');
     $stack = $asked_id === 0;
-    // Resolve the whole utterance before trying to clear separate cards.
+    // A whole exact answer or ambiguity takes precedence over partial spans.
     [$result, $heard] = ll_tools_zipa_match_transcript($matcher, $display, $transcript, $references, $spellings, $stack);
-    if ($stack && $result['reason'] === 'no_match') {
-        $items = [];
-        $parts = $matcher->split_burst($transcript, $references);
-        foreach ($parts ?? [] as $part) {
-            [$part_result, $part_heard] = ll_tools_zipa_match_transcript($matcher, $display, $part, $references, $spellings, false);
-            $items[] = ll_tools_zipa_result_payload($wordset_id, $part_result, $part_heard, $cards, $active_ids, 0);
-        }
-        if ($parts === [] && !str_contains($result['normalized_transcript_text'], ' ')) {
-            foreach ($matcher->split_spelling_burst($heard, $spellings, $transcript, $references) as $part) {
-                $id = $part['word_id'];
-                $part_ipa = $part['ipa'] ?? '';
-                if ($id === null) {
-                    $items[] = ['matched' => false, 'display_transcript_text' => $part['display'] ?? $display($part_ipa)];
-                    continue;
-                }
-                $repaired = $part['repaired'];
-                $part_result = [
-                    'matched' => true,
-                    'word_id' => $id,
-                    'reason' => $repaired ? 'close_match' : ($part_ipa !== '' ? 'phonemic_match' : 'orthographic_match'),
-                    'score' => $repaired ? 85.0 : 100.0,
-                    'bucket' => $repaired ? 'close' : 'right',
-                    'normalized_target_text' => $part_ipa !== '' ? $part_ipa : $matcher->normalize($references[$id][0]),
-                    'normalized_transcript_text' => $part_ipa,
-                ];
-                $items[] = ll_tools_zipa_result_payload($wordset_id, $part_result, $spellings[$id], $cards, $active_ids, 0);
-            }
-        }
-        $matches = [];
-        foreach ($items as $item) {
-            if ($item['matched']) {
-                $matches[$item['word_id']] ??= $item;
-            }
-        }
-        if ($matches) {
-            $payload = reset($matches);
-            $payload['matches'] = array_values($matches);
-            $payload['display_transcript_text'] = implode(' ', array_filter(array_column($items, 'display_transcript_text')));
-            $payload['normalized_transcript_text'] = $result['normalized_transcript_text'];
+    if ($result['reason'] === 'no_match') {
+        $spans = $matcher->match_spans($transcript, $references, $spellings, $display, $stack);
+        $payload = ll_tools_zipa_span_result_payload($wordset_id, $spans, $cards, $active_ids, $asked_id,
+            $result['normalized_transcript_text']);
+        if ($payload !== []) {
             return $payload;
         }
     }

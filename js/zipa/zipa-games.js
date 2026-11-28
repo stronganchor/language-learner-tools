@@ -260,7 +260,7 @@
     }
 
     function createCardScorer(cards, matcher, spellTranscript) {
-        const {normalizeIpa, scoreIpa, splitIpaBurst, splitSpellingBurst} = matcher;
+        const {createSpanMatcher, scoreIpa} = matcher;
         const byId = new Map(cards.map(card => [card.id, card]));
         const variants = Object.fromEntries(cards.map(card => [card.id, [card.recording_ipa, ...card.ipaVariants]]));
         const spellings = Object.fromEntries(cards.map(card => [card.id, card.title]));
@@ -288,46 +288,29 @@
             };
         }
 
+        let locateStack;
+        let locatePractice;
         function score(transcript, activeIds, expectedId) {
             const stack = !expectedId;
             const heard = spellTranscript(transcript);
             const result = scoreIpa(transcript, variants, stack, heard, spellings);
-            if (stack && result.reason === 'no_match') {
-                const parts = splitIpaBurst(transcript, variants);
-                const items = (parts || []).map((part) => {
-                    const partHeard = spellTranscript(part);
-                    const partResult = scoreIpa(part, variants, false, partHeard, spellings);
-                    return resultPayload(partResult, partHeard, activeIds, 0);
-                });
-                if (parts?.length === 0 && !result.normalized_transcript_text.includes(' ')) {
-                    for (const {word_id, repaired, display, ipa} of splitSpellingBurst(heard, spellings, transcript, variants)) {
-                        if (word_id === null) {
-                            items.push({matched: false, display_transcript_text: display ?? spellTranscript(ipa)});
-                            continue;
-                        }
-                        const partResult = {
-                            ...result,
-                            word_id,
-                            matched: true,
-                            bucket: repaired ? 'close' : 'right',
-                            score: repaired ? 85 : 100,
-                            reason: repaired ? 'close_match' : ipa ? 'phonemic_match' : 'orthographic_match',
-                            normalized_transcript_text: ipa ?? '',
-                            normalized_target_text: ipa ?? normalizeIpa(variants[word_id][0]),
-                        };
-                        items.push(resultPayload(partResult, spellings[word_id], activeIds, 0));
-                    }
-                }
+            if (result.reason === 'no_match') {
+                const locate = stack
+                    ? (locateStack ||= createSpanMatcher(variants, spellings, spellTranscript, true))
+                    : (locatePractice ||= createSpanMatcher(variants, spellings, spellTranscript, false));
+                const spans = locate(transcript);
                 const matches = new Map();
-                for (const item of items) {
-                    if (item.matched && !matches.has(item.word_id)) matches.set(item.word_id, item);
+                for (const span of spans) {
+                    if (!span.result) continue;
+                    const item = resultPayload(span.result, span.display, activeIds, expectedId);
+                    if (item.matched && (matches.get(item.word_id)?.score ?? 0) < item.score) matches.set(item.word_id, item);
                 }
                 if (matches.size) {
                     const ordered = [...matches.values()];
                     return {
                         ...ordered[0],
-                        matches: ordered,
-                        display_transcript_text: items.map(item => item.display_transcript_text).filter(Boolean).join(' '),
+                        ...(stack ? {matches: ordered} : {}),
+                        display_transcript_text: spans.map(span => span.display).filter(Boolean).join(' '),
                         normalized_transcript_text: result.normalized_transcript_text,
                     };
                 }
