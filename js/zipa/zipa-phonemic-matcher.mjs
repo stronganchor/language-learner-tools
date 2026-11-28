@@ -47,6 +47,24 @@ function applyIpaReplacement(text, {from, to, precededBy = [], followedBy = [], 
     return result + text.slice(offset);
 }
 
+function comparePracticeUnits(expected, heard) {
+    let previous = Array.from({length: heard.length + 1}, (_, index) => index);
+    for (let row = 0; row < expected.length; row++) {
+        const current = [row + 1];
+        for (let column = 0; column < heard.length; column++) {
+            current.push(Math.min(previous[column + 1] + 1, current[column] + 1,
+                previous[column] + Number(expected[row] !== heard[column])));
+        }
+        previous = current;
+    }
+    const edits = previous[heard.length];
+    const length = Math.max(expected.length, heard.length);
+    return {
+        score: length ? Math.round((length - edits) * 10000 / length) / 100 : 0,
+        close: expected.length >= 3 && edits === 1,
+    };
+}
+
 /** Create an IPA matcher for one wordset's scoring profile. */
 export function createZipaMatcher({
     inputSymbols = {},
@@ -145,6 +163,32 @@ export function createZipaMatcher({
         offsets.push(compact.length);
         boundaries.add(compact.length);
         return {compact, offsets, boundaries};
+    }
+
+    function practiceSimilarity(normalizedTranscript, heardSpelling, references, targetSpelling) {
+        const spellingUnits = text => normalizeSpelling(text.replace(/\s+/gu, '')).match(/\P{M}\p{M}*|\p{M}+/gu) ?? [];
+        const phoneUnits = ipa => {
+            const {compact, offsets} = spanSource(ipa);
+            return offsets.slice(0, -1).map((start, index) => compact.slice(start, offsets[index + 1]));
+        };
+        const expected = spellingUnits(targetSpelling);
+        const heard = spellingUnits(heardSpelling);
+        if (normalizedTranscript && expected.length && heard.length && expected.length <= 256 && heard.length <= 256) {
+            return comparePracticeUnits(expected, heard);
+        }
+
+        const heardPhones = phoneUnits(normalizedTranscript);
+        let best = {score: 0, close: false};
+        if (!heardPhones.length) return best;
+        for (const reference of references) {
+            const expectedPhones = phoneUnits(normalizeIpa(reference));
+            if (!expectedPhones.length) continue;
+            const comparison = comparePracticeUnits(expectedPhones, heardPhones);
+            if (comparison.score > best.score || (comparison.score === best.score && comparison.close)) {
+                best = comparison;
+            }
+        }
+        return best;
     }
 
     function addSpanForm(index, form, id, target) {
@@ -413,5 +457,5 @@ export function createZipaMatcher({
         };
     }
 
-    return {normalizeIpa, scoreIpa, createSpanMatcher};
+    return {normalizeIpa, scoreIpa, createSpanMatcher, practiceSimilarity};
 }

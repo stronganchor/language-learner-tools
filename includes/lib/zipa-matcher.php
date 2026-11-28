@@ -414,6 +414,54 @@ final class LL_Tools_Zipa_Matcher {
         return [$text, $offsets, $boundaries];
     }
 
+    private function practice_spelling_units(string $spelling): array {
+        preg_match_all('/\P{M}\p{M}*|\p{M}+/u', $this->normalize_spelling(self::without_spaces($spelling)), $units);
+        return $units[0];
+    }
+
+    private function practice_phone_units(string $ipa): array {
+        [$text, $offsets] = $this->span_tape($ipa);
+        $units = [];
+        for ($index = 0, $length = count($offsets) - 1; $index < $length; ++$index) {
+            $units[] = substr($text, $offsets[$index], $offsets[$index + 1] - $offsets[$index]);
+        }
+        return $units;
+    }
+
+    private static function compare_practice_units(array $expected, array $heard): array {
+        $edits = ll_tools_wordset_games_array_levenshtein($expected, $heard);
+        $length = max(count($expected), count($heard));
+        return [
+            'score' => $length ? round(($length - $edits) * 100 / $length, 2) : 0.0,
+            'close' => count($expected) >= 3 && $edits === 1,
+        ];
+    }
+
+    public function practice_similarity(string $normalized_transcript, string $heard_spelling, array $references, string $target_spelling): array {
+        $expected = $this->practice_spelling_units($target_spelling);
+        $heard = $this->practice_spelling_units($heard_spelling);
+        if ($normalized_transcript !== '' && $expected && $heard && count($expected) <= 256 && count($heard) <= 256) {
+            return self::compare_practice_units($expected, $heard);
+        }
+
+        $heard_phones = $this->practice_phone_units($normalized_transcript);
+        $best = ['score' => 0.0, 'close' => false];
+        if (!$heard_phones) {
+            return $best;
+        }
+        foreach ($references as $reference) {
+            $expected_phones = $this->practice_phone_units($this->normalize($reference));
+            if (!$expected_phones) {
+                continue;
+            }
+            $comparison = self::compare_practice_units($expected_phones, $heard_phones);
+            if ($comparison['score'] > $best['score'] || ($comparison['score'] === $best['score'] && $comparison['close'])) {
+                $best = $comparison;
+            }
+        }
+        return $best;
+    }
+
     private function span_index(array $references, array $spellings, bool $allow_close): array {
         $ipa = [];
         $spelling = [];

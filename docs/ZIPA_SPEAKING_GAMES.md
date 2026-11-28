@@ -54,6 +54,12 @@ after them. A longer match can retain a complete word or phrase when its
 shorter substring is also a card. The full eligible deck determines which
 spans are unambiguous.
 
+Speaking Practice shows similarity to the prompted word when ZIPA finds no
+accepted form for the utterance. It compares the written forms when available
+and otherwise uses normalized IPA units. A single difference on a word with
+at least three units can earn Close. Exact matches to a different card stay
+wrong.
+
 ### Microphone capture
 
 Set `"closeMic": true` in **Word Stack microphone tuning** to try the close

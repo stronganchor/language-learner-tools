@@ -12746,9 +12746,9 @@ function ll_tools_wordset_page_render_classes_icon(string $class = 'll-wordset-c
         . '</svg>';
 }
 
-function ll_tools_wordset_page_render_record_icon(string $class = 'll-wordset-speaking-stage__record-icon-svg'): string {
-    return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true" focusable="false">'
-        . '<circle cx="12" cy="12" r="8"/>'
+function ll_tools_wordset_page_render_speaking_retry_icon(string $class): string {
+    return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true" focusable="false">'
+        . '<path d="M3.5 4v5h5M4 8.5a8 8 0 1 1-.2 6"/>'
         . '</svg>';
 }
 
@@ -13607,9 +13607,6 @@ function ll_tools_get_wordset_games_i18n_messages(): array {
         'gamesSpeakingResultClose' => __('Close', 'll-tools-text-domain'),
         'gamesSpeakingResultWrong' => __('Try again', 'll-tools-text-domain'),
         'gamesSpeakingTranscriptLabel' => __('You said', 'll-tools-text-domain'),
-        'gamesSpeakingTargetLabel' => __('Target', 'll-tools-text-domain'),
-        'gamesSpeakingTitleLabel' => __('Word', 'll-tools-text-domain'),
-        'gamesSpeakingIpaLabel' => __('IPA', 'll-tools-text-domain'),
         'gamesSpeakingScoreLabel' => __('Similarity', 'll-tools-text-domain'),
         'gamesSpeakingRetry' => __('Retry', 'll-tools-text-domain'),
         'gamesSpeakingNext' => __('Next', 'll-tools-text-domain'),
@@ -29735,11 +29732,11 @@ function ll_tools_render_wordset_games_shell(array $args): string {
 
                         <section class="ll-wordset-speaking-stack-stage" data-ll-wordset-speaking-stack-stage hidden>
                             <div class="ll-wordset-speaking-stack-stage__topline">
-                                <div class="ll-wordset-speaking-stack-stage__recorder" data-ll-wordset-speaking-stack-recorder data-speaking-stack-recorder-state="idle">
-                                    <span class="ll-wordset-speaking-stack-stage__record-dot" aria-hidden="true"></span>
-                                    <span class="ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
+                                <div class="ll-wordset-speaking-recorder ll-wordset-speaking-stack-stage__recorder" data-ll-wordset-speaking-stack-recorder data-speaking-stack-recorder-state="idle">
+                                    <span class="ll-wordset-speaking-recorder__dot ll-wordset-speaking-stack-stage__record-dot" aria-hidden="true"></span>
+                                    <span class="ll-wordset-speaking-recorder__meter ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
                                         <?php for ($stack_meter_index = 0; $stack_meter_index < 6; $stack_meter_index++) : ?>
-                                            <span class="ll-wordset-speaking-stack-stage__meter-bar"></span>
+                                            <span class="ll-wordset-speaking-recorder__bar ll-wordset-speaking-stack-stage__meter-bar"></span>
                                         <?php endfor; ?>
                                     </span>
                                     <span class="screen-reader-text ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-stack-status role="status"><?php echo esc_html__('Mic ready', 'll-tools-text-domain'); ?></span>
@@ -29763,11 +29760,8 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                             </div>
                         </section>
 
-                            <section class="ll-wordset-speaking-stage" data-ll-wordset-speaking-stage hidden aria-live="polite">
-                                <div class="ll-wordset-speaking-stage__topline">
-                                    <span class="ll-wordset-speaking-stage__round" data-ll-wordset-speaking-round></span>
-                                    <span class="ll-wordset-speaking-stage__status" data-ll-wordset-speaking-status><?php echo esc_html__('Get ready...', 'll-tools-text-domain'); ?></span>
-                                </div>
+                        <section class="ll-wordset-speaking-stage" data-ll-wordset-speaking-stage hidden>
+                            <progress class="ll-wordset-speaking-stage__round" data-ll-wordset-speaking-round value="0" max="1" aria-label="<?php echo esc_attr__('Progress', 'll-tools-text-domain'); ?>"></progress>
 
                             <div class="ll-wordset-speaking-stage__prompt-shell">
                                 <div class="ll-wordset-speaking-stage__prompt-card" data-ll-wordset-speaking-prompt-card>
@@ -29780,121 +29774,87 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                 </div>
                             </div>
 
-                            <div class="ll-wordset-speaking-stage__meter" data-ll-wordset-speaking-meter aria-hidden="true">
-                                <?php for ($meter_index = 0; $meter_index < 12; $meter_index++) : ?>
-                                    <span class="ll-wordset-speaking-stage__meter-bar"></span>
-                                <?php endfor; ?>
-                            </div>
-
-                            <div class="ll-wordset-speaking-stage__actions" data-ll-wordset-speaking-actions>
-                                <button
-                                    type="button"
-                                    class="ll-wordset-speaking-stage__action ll-wordset-speaking-stage__action--record"
-                                    data-ll-wordset-speaking-record
-                                    data-speaking-state="idle"
-                                    aria-label="<?php echo esc_attr__('Start recording', 'll-tools-text-domain'); ?>">
-                                    <span class="ll-wordset-speaking-stage__record-icon" aria-hidden="true">
-                                        <?php echo ll_tools_wordset_page_render_record_icon(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                    </span>
-                                    <span class="screen-reader-text" data-ll-wordset-speaking-record-label><?php echo esc_html__('Start recording', 'll-tools-text-domain'); ?></span>
-                                </button>
-                            </div>
-
-                            <section class="ll-wordset-speaking-stage__result" data-ll-wordset-speaking-result hidden>
-                                <div class="ll-wordset-speaking-stage__comparison">
-                                    <div class="ll-wordset-speaking-stage__comparison-card">
-                                        <div class="ll-wordset-speaking-stage__comparison-head">
-                                            <p class="ll-wordset-speaking-stage__comparison-label"><?php echo esc_html__('You said', 'll-tools-text-domain'); ?></p>
-                                            <button
-                                                type="button"
-                                                class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
-                                                data-ll-wordset-speaking-play-attempt
-                                                aria-label="<?php echo esc_attr__('Play your recording', 'll-tools-text-domain'); ?>"
-                                                hidden>
-                                                <span class="ll-repeat-audio-ui">
-                                                    <span class="ll-repeat-icon-wrap" aria-hidden="true">
-                                                        <span class="ll-audio-play-icon" aria-hidden="true">
-                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="7 6 11 12" focusable="false" aria-hidden="true">
-                                                                <path d="M9.2 6.5c-.8-.5-1.8.1-1.8 1v9c0 .9 1 1.5 1.8 1l8.3-4.5c.8-.4.8-1.6 0-2L9.2 6.5z" fill="currentColor"/>
-                                                            </svg>
-                                                        </span>
-                                                    </span>
-                                                    <span class="ll-audio-mini-visualizer" aria-hidden="true">
-                                                        <span class="bar" data-bar="1"></span>
-                                                        <span class="bar" data-bar="2"></span>
-                                                        <span class="bar" data-bar="3"></span>
-                                                        <span class="bar" data-bar="4"></span>
-                                                        <span class="bar" data-bar="5"></span>
-                                                        <span class="bar" data-bar="6"></span>
-                                                    </span>
-                                                </span>
-                                            </button>
-                                        </div>
-                                        <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-transcript></p>
-                                    </div>
-                                    <div class="ll-wordset-speaking-stage__comparison-card" data-ll-wordset-speaking-target-row hidden>
-                                        <div class="ll-wordset-speaking-stage__comparison-head">
-                                            <p class="ll-wordset-speaking-stage__comparison-label"><?php echo esc_html__('Correct audio', 'll-tools-text-domain'); ?></p>
-                                            <button
-                                                type="button"
-                                                class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
-                                                data-ll-wordset-speaking-play-correct
-                                                aria-label="<?php echo esc_attr__('Play correct audio', 'll-tools-text-domain'); ?>"
-                                                hidden>
-                                                <span class="ll-repeat-audio-ui">
-                                                    <span class="ll-repeat-icon-wrap" aria-hidden="true">
-                                                        <span class="ll-audio-play-icon" aria-hidden="true">
-                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="7 6 11 12" focusable="false" aria-hidden="true">
-                                                                <path d="M9.2 6.5c-.8-.5-1.8.1-1.8 1v9c0 .9 1 1.5 1.8 1l8.3-4.5c.8-.4.8-1.6 0-2L9.2 6.5z" fill="currentColor"/>
-                                                            </svg>
-                                                        </span>
-                                                    </span>
-                                                    <span class="ll-audio-mini-visualizer" aria-hidden="true">
-                                                        <span class="bar" data-bar="1"></span>
-                                                        <span class="bar" data-bar="2"></span>
-                                                        <span class="bar" data-bar="3"></span>
-                                                        <span class="bar" data-bar="4"></span>
-                                                        <span class="bar" data-bar="5"></span>
-                                                        <span class="bar" data-bar="6"></span>
-                                                    </span>
-                                                </span>
-                                            </button>
-                                        </div>
-                                        <p class="ll-wordset-speaking-stage__comparison-meta" data-ll-wordset-speaking-target-label><?php echo esc_html__('Target', 'll-tools-text-domain'); ?></p>
-                                        <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-target></p>
-                                        <dl class="ll-wordset-speaking-stage__details">
-                                            <div class="ll-wordset-speaking-stage__detail" data-ll-wordset-speaking-title-row hidden>
-                                                <dt><?php echo esc_html__('Word', 'll-tools-text-domain'); ?></dt>
-                                                <dd data-ll-wordset-speaking-title></dd>
-                                            </div>
-                                            <div class="ll-wordset-speaking-stage__detail" data-ll-wordset-speaking-ipa-row hidden>
-                                                <dt><?php echo esc_html__('IPA', 'll-tools-text-domain'); ?></dt>
-                                                <dd data-ll-wordset-speaking-ipa></dd>
-                                            </div>
-                                        </dl>
-                                    </div>
-                                </div>
-                                <div class="ll-wordset-speaking-stage__scoreline">
-                                    <span class="ll-wordset-speaking-stage__bucket" data-ll-wordset-speaking-bucket></span>
-                                    <span class="ll-wordset-speaking-stage__score" data-ll-wordset-speaking-score></span>
-                                </div>
-                                <div class="ll-wordset-speaking-stage__bar-track" aria-hidden="true">
-                                    <span class="ll-wordset-speaking-stage__bar-fill" data-ll-wordset-speaking-bar></span>
-                                </div>
-                                <audio data-ll-wordset-speaking-attempt-audio preload="none"></audio>
-                                <audio data-ll-wordset-speaking-correct-audio preload="none"></audio>
-                                <div class="ll-wordset-speaking-stage__result-actions" data-ll-wordset-speaking-result-actions>
-                                    <button type="button" class="ll-wordset-speaking-stage__icon-action ll-wordset-speaking-stage__icon-action--ghost" data-ll-wordset-speaking-retry aria-label="<?php echo esc_attr__('Retry', 'll-tools-text-domain'); ?>">
-                                        <?php echo ll_tools_wordset_page_render_reset_icon('ll-wordset-speaking-stage__icon-action-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                            <div class="ll-wordset-speaking-stage__feedback">
+                                <span class="screen-reader-text ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-status role="status"><?php echo esc_html__('Get ready...', 'll-tools-text-domain'); ?></span>
+                                <div class="ll-wordset-speaking-stage__actions" data-ll-wordset-speaking-actions>
+                                    <button
+                                        type="button"
+                                        class="ll-wordset-speaking-recorder ll-wordset-speaking-stage__action--record"
+                                        data-ll-wordset-speaking-record
+                                        data-speaking-state="idle"
+                                        aria-label="<?php echo esc_attr__('Start recording', 'll-tools-text-domain'); ?>">
+                                        <span class="ll-wordset-speaking-recorder__dot" aria-hidden="true"></span>
+                                        <?php echo ll_tools_wordset_page_render_speaking_retry_icon('ll-wordset-speaking-stage__icon-action-svg ll-wordset-speaking-stage__recorder-retry'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        <span class="ll-wordset-speaking-recorder__meter" data-ll-wordset-speaking-meter aria-hidden="true">
+                                            <?php for ($meter_index = 0; $meter_index < 6; $meter_index++) : ?>
+                                                <span class="ll-wordset-speaking-recorder__bar ll-wordset-speaking-stage__meter-bar"></span>
+                                            <?php endfor; ?>
+                                        </span>
                                     </button>
-                                    <button type="button" class="ll-wordset-speaking-stage__icon-action" data-ll-wordset-speaking-next aria-label="<?php echo esc_attr__('Next', 'll-tools-text-domain'); ?>">
-                                        <svg class="ll-wordset-speaking-stage__icon-action-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-                                            <path d="M9.5 5.5L16 12l-6.5 6.5"></path>
-                                            <path d="M15.5 12H4.5"></path>
-                                        </svg>
-                                    </button>
+                                    <span class="ll-wordset-speaking-stage__recorder-message" data-ll-wordset-speaking-recorder-message dir="auto" hidden></span>
                                 </div>
-                            </section>
+
+                                <section class="ll-wordset-speaking-stage__result" data-ll-wordset-speaking-result hidden>
+                                    <div class="ll-wordset-speaking-stage__comparison">
+                                        <div class="ll-wordset-speaking-stage__comparison-card">
+                                            <div class="ll-wordset-speaking-stage__comparison-head">
+                                                <p class="ll-wordset-speaking-stage__comparison-label"><?php echo esc_html__('You said', 'll-tools-text-domain'); ?></p>
+                                                <button
+                                                    type="button"
+                                                    class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
+                                                    data-ll-wordset-speaking-play-attempt
+                                                    aria-label="<?php echo esc_attr__('Play your recording', 'll-tools-text-domain'); ?>"
+                                                    hidden>
+                                                    <span class="ll-audio-play-icon" aria-hidden="true">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="7 6 11 12" focusable="false" aria-hidden="true">
+                                                            <path d="M9.2 6.5c-.8-.5-1.8.1-1.8 1v9c0 .9 1 1.5 1.8 1l8.3-4.5c.8-.4.8-1.6 0-2L9.2 6.5z" fill="currentColor"/>
+                                                        </svg>
+                                                    </span>
+                                                </button>
+                                            </div>
+                                            <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-transcript dir="auto"></p>
+                                        </div>
+                                        <div class="ll-wordset-speaking-stage__comparison-card" data-ll-wordset-speaking-target-row hidden>
+                                            <div class="ll-wordset-speaking-stage__comparison-head">
+                                                <p class="ll-wordset-speaking-stage__comparison-label"><?php echo esc_html__('Correct audio', 'll-tools-text-domain'); ?></p>
+                                                <button
+                                                    type="button"
+                                                    class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
+                                                    data-ll-wordset-speaking-play-correct
+                                                    aria-label="<?php echo esc_attr__('Play correct audio', 'll-tools-text-domain'); ?>"
+                                                    hidden>
+                                                    <span class="ll-audio-play-icon" aria-hidden="true">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="7 6 11 12" focusable="false" aria-hidden="true">
+                                                            <path d="M9.2 6.5c-.8-.5-1.8.1-1.8 1v9c0 .9 1 1.5 1.8 1l8.3-4.5c.8-.4.8-1.6 0-2L9.2 6.5z" fill="currentColor"/>
+                                                        </svg>
+                                                    </span>
+                                                </button>
+                                            </div>
+                                            <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-target dir="auto"></p>
+                                        </div>
+                                    </div>
+                                    <div class="ll-wordset-speaking-stage__scoreline">
+                                        <span class="ll-wordset-speaking-stage__bucket" data-ll-wordset-speaking-bucket></span>
+                                        <span class="ll-wordset-speaking-stage__score" data-ll-wordset-speaking-score></span>
+                                    </div>
+                                    <div class="ll-wordset-speaking-stage__bar-track" aria-hidden="true">
+                                        <span class="ll-wordset-speaking-stage__bar-fill" data-ll-wordset-speaking-bar></span>
+                                    </div>
+                                    <audio data-ll-wordset-speaking-attempt-audio preload="none"></audio>
+                                    <audio data-ll-wordset-speaking-correct-audio preload="none"></audio>
+                                    <div class="ll-wordset-speaking-stage__result-actions" data-ll-wordset-speaking-result-actions>
+                                        <button type="button" class="ll-wordset-speaking-stage__icon-action ll-wordset-speaking-stage__icon-action--ghost" data-ll-wordset-speaking-retry aria-label="<?php echo esc_attr__('Try again', 'll-tools-text-domain'); ?>">
+                                            <?php echo ll_tools_wordset_page_render_speaking_retry_icon('ll-wordset-speaking-stage__icon-action-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        </button>
+                                        <button type="button" class="ll-wordset-speaking-stage__icon-action" data-ll-wordset-speaking-next aria-label="<?php echo esc_attr__('Next', 'll-tools-text-domain'); ?>">
+                                            <svg class="ll-wordset-speaking-stage__icon-action-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                                                <path d="M9.5 5.5L16 12l-6.5 6.5"></path>
+                                                <path d="M15.5 12H4.5"></path>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </section>
+                            </div>
                         </section>
 
                         <div class="ll-wordset-game-stage__controls" data-ll-wordset-game-controls>

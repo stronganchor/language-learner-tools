@@ -15,6 +15,16 @@ function credits(items) {
     return items.flatMap(item => item.result ? [[item.display, item.result.bucket]] : []);
 }
 
+test('practice similarity compares rendered graphemes and falls back to tied IPA phones', () => {
+    const matcher = createZipaMatcher({ignorableIpaMarks: ['̪']});
+    const reference = ['d̪͡ʒɨnawɨɾ'];
+    const input = matcher.normalizeIpa('ʒɨnawɨɾ');
+    assert.deepEqual(matcher.practiceSimilarity(input, 'Jınawır', reference, 'Cınawır'), {score: 85.71, close: true});
+    assert.deepEqual(matcher.practiceSimilarity(input, 'Jına wır', reference, 'Cınawır'), {score: 85.71, close: true});
+    assert.deepEqual(matcher.practiceSimilarity(input, '', reference, 'Cınawır'), {score: 85.71, close: true});
+    assert.deepEqual(matcher.practiceSimilarity('ʒɨnazɨɾ', 'Jınazır', reference, 'Cınawır'), {score: 71.43, close: false});
+});
+
 test('an entire word can survive invalid word breaks and unrenderable noise on both sides', () => {
     const find = fixture([{id: 41, title: 'Mefte', ipa: 'mɛft̪ʰɪ'}], {
         inputSymbols: {'ɪ': 'ɨ', '▁': ' '},

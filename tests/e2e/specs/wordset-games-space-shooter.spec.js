@@ -38,6 +38,9 @@ function buildGameCardMarkup(slug, title, description) {
 }
 
 function buildGamesMarkup() {
+  const speakingPlayIcon = `<span class="ll-audio-play-icon" aria-hidden="true">
+    <svg viewBox="7 6 11 12" focusable="false" aria-hidden="true"><path d="M9 7v10l9-5Z" fill="currentColor"/></svg>
+  </span>`;
   return `
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="games" data-ll-wordset-id="77">
       <header class="ll-wordset-subpage-head">
@@ -143,10 +146,10 @@ function buildGamesMarkup() {
               </div>
               <section class="ll-wordset-speaking-stack-stage" data-ll-wordset-speaking-stack-stage hidden>
                 <div class="ll-wordset-speaking-stack-stage__topline">
-                  <div class="ll-wordset-speaking-stack-stage__recorder" data-ll-wordset-speaking-stack-recorder data-speaking-stack-recorder-state="idle">
-                    <span class="ll-wordset-speaking-stack-stage__record-dot" aria-hidden="true"></span>
-                    <span class="ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
-                      ${Array.from({ length: 6 }, () => '<span class="ll-wordset-speaking-stack-stage__meter-bar"></span>').join('')}
+                  <div class="ll-wordset-speaking-recorder ll-wordset-speaking-stack-stage__recorder" data-ll-wordset-speaking-stack-recorder data-speaking-stack-recorder-state="idle">
+                    <span class="ll-wordset-speaking-recorder__dot ll-wordset-speaking-stack-stage__record-dot" aria-hidden="true"></span>
+                    <span class="ll-wordset-speaking-recorder__meter ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
+                      ${Array.from({ length: 6 }, () => '<span class="ll-wordset-speaking-recorder__bar ll-wordset-speaking-stack-stage__meter-bar"></span>').join('')}
                     </span>
                     <span class="screen-reader-text ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-stack-status role="status">Mic ready</span>
                   </div>
@@ -165,11 +168,8 @@ function buildGamesMarkup() {
                   </div>
                 </div>
               </section>
-              <section class="ll-wordset-speaking-stage" data-ll-wordset-speaking-stage hidden aria-live="polite">
-                <div class="ll-wordset-speaking-stage__topline">
-                  <span class="ll-wordset-speaking-stage__round" data-ll-wordset-speaking-round></span>
-                  <span class="ll-wordset-speaking-stage__status" data-ll-wordset-speaking-status>Get ready...</span>
-                </div>
+              <section class="ll-wordset-speaking-stage" data-ll-wordset-speaking-stage hidden>
+                <progress class="ll-wordset-speaking-stage__round" data-ll-wordset-speaking-round value="0" max="1" aria-label="Progress"></progress>
                 <div class="ll-wordset-speaking-stage__prompt-shell">
                   <div class="ll-wordset-speaking-stage__prompt-card" data-ll-wordset-speaking-prompt-card>
                     <figure class="ll-wordset-speaking-stage__image-frame" data-ll-wordset-speaking-image-wrap hidden>
@@ -180,19 +180,22 @@ function buildGamesMarkup() {
                     </div>
                   </div>
                 </div>
-                <div class="ll-wordset-speaking-stage__meter" data-ll-wordset-speaking-meter aria-hidden="true">
-                  ${Array.from({ length: 12 }, () => '<span class="ll-wordset-speaking-stage__meter-bar"></span>').join('')}
-                </div>
+                <div class="ll-wordset-speaking-stage__feedback">
+                <span class="screen-reader-text ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-status role="status">Get ready...</span>
                 <div class="ll-wordset-speaking-stage__actions" data-ll-wordset-speaking-actions>
                   <button
                     type="button"
-                    class="ll-wordset-speaking-stage__action ll-wordset-speaking-stage__action--record"
+                    class="ll-wordset-speaking-recorder ll-wordset-speaking-stage__action--record"
                     data-ll-wordset-speaking-record
                     data-speaking-state="idle"
                     aria-label="Start recording">
-                    <span class="ll-wordset-speaking-stage__record-icon" aria-hidden="true"></span>
-                    <span class="screen-reader-text" data-ll-wordset-speaking-record-label>Start recording</span>
+                    <span class="ll-wordset-speaking-recorder__dot" aria-hidden="true"></span>
+                    <svg class="ll-wordset-speaking-stage__icon-action-svg ll-wordset-speaking-stage__recorder-retry" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 5v5h5" fill="none"/></svg>
+                    <span class="ll-wordset-speaking-recorder__meter" data-ll-wordset-speaking-meter aria-hidden="true">
+                      ${Array.from({ length: 6 }, () => '<span class="ll-wordset-speaking-recorder__bar ll-wordset-speaking-stage__meter-bar"></span>').join('')}
+                    </span>
                   </button>
+                  <span class="ll-wordset-speaking-stage__recorder-message" data-ll-wordset-speaking-recorder-message dir="auto" hidden></span>
                 </div>
                 <section class="ll-wordset-speaking-stage__result" data-ll-wordset-speaking-result hidden>
                   <div class="ll-wordset-speaking-stage__comparison">
@@ -204,7 +207,7 @@ function buildGamesMarkup() {
                           class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
                           data-ll-wordset-speaking-play-attempt
                           aria-label="Play your recording"
-                          hidden></button>
+                          hidden>${speakingPlayIcon}</button>
                       </div>
                       <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-transcript></p>
                     </div>
@@ -216,20 +219,9 @@ function buildGamesMarkup() {
                           class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
                           data-ll-wordset-speaking-play-correct
                           aria-label="Play correct audio"
-                          hidden></button>
+                          hidden>${speakingPlayIcon}</button>
                       </div>
-                      <p class="ll-wordset-speaking-stage__comparison-meta" data-ll-wordset-speaking-target-label>Target</p>
                       <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-target></p>
-                      <dl class="ll-wordset-speaking-stage__details">
-                        <div class="ll-wordset-speaking-stage__detail" data-ll-wordset-speaking-title-row hidden>
-                          <dt>Word</dt>
-                          <dd data-ll-wordset-speaking-title></dd>
-                        </div>
-                        <div class="ll-wordset-speaking-stage__detail" data-ll-wordset-speaking-ipa-row hidden>
-                          <dt>IPA</dt>
-                          <dd data-ll-wordset-speaking-ipa></dd>
-                        </div>
-                      </dl>
                     </div>
                   </div>
                   <div class="ll-wordset-speaking-stage__scoreline">
@@ -242,10 +234,11 @@ function buildGamesMarkup() {
                   <audio data-ll-wordset-speaking-attempt-audio preload="none"></audio>
                   <audio data-ll-wordset-speaking-correct-audio preload="none"></audio>
                   <div class="ll-wordset-speaking-stage__result-actions" data-ll-wordset-speaking-result-actions>
-                    <button type="button" class="ll-wordset-speaking-stage__icon-action ll-wordset-speaking-stage__icon-action--ghost" data-ll-wordset-speaking-retry aria-label="Retry"></button>
+                    <button type="button" class="ll-wordset-speaking-stage__icon-action ll-wordset-speaking-stage__icon-action--ghost" data-ll-wordset-speaking-retry aria-label="Try again"><svg class="ll-wordset-speaking-stage__icon-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 5v5h5" fill="none"/></svg></button>
                     <button type="button" class="ll-wordset-speaking-stage__icon-action" data-ll-wordset-speaking-next aria-label="Next"></button>
                   </div>
                 </section>
+                </div>
               </section>
               <div class="ll-wordset-game-stage__controls" data-ll-wordset-game-controls>
                 <button type="button" data-ll-wordset-game-control="left" aria-label="Move left">
@@ -2279,7 +2272,8 @@ for (const isLoggedIn of [false, true]) {
     await expect(page.locator('[data-ll-wordset-game-run-modal]')).toBeHidden();
     await page.evaluate(() => { window.__mixedBrowserReady = true; });
     await gameLaunchButton(page, 'speaking-practice').click();
-    await expect(page.locator('[data-ll-wordset-speaking-round]')).toHaveText('Word 1 of 60');
+    await expect(page.locator('[data-ll-wordset-speaking-round]')).toHaveJSProperty('max', 60);
+    await expect(page.locator('[data-ll-wordset-speaking-round]')).toHaveJSProperty('value', 0);
     await page.locator('[data-ll-wordset-speaking-record]').click();
     await expect(page.locator('[data-ll-wordset-speaking-transcript]')).toHaveText('browser-only transcript');
     expect(await page.evaluate(() => window.__speakingMicRequests.at(-1))).toEqual({audio: true});
@@ -2563,7 +2557,8 @@ test('speaking GET fallback shares the timeout signal and cannot hold the catalo
   expect(probe.methods).toEqual(['HEAD', 'GET']);
 });
 
-test('speaking practice records an attempt and renders API scoring result', async ({ page }) => {
+test('speaking practice fits the phone and retries the same word before advancing progress', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   await mountGamesPage(page, {
     isLoggedIn: true,
     words: buildSpeakingStackWords(5),
@@ -2610,22 +2605,52 @@ test('speaking practice records an attempt and renders API scoring result', asyn
   });
   const target = await promptState.jsonValue();
 
-  await expect(page.locator('[data-ll-wordset-speaking-stage]')).toBeVisible();
-  await expect(page.locator('[data-ll-wordset-speaking-round]')).toHaveText('Word 1 of 5');
-  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+  const stage = page.locator('[data-ll-wordset-speaking-stage]');
+  const round = page.locator('[data-ll-wordset-speaking-round]');
+  const record = page.locator('[data-ll-wordset-speaking-record]');
+  const results = page.locator('[data-ll-wordset-speaking-result]');
+  const retry = page.locator('[data-ll-wordset-speaking-retry]');
+  const next = page.locator('[data-ll-wordset-speaking-next]');
+  const expectFit = async (...selectors) => {
+    const layout = await page.evaluate((visibleSelectors) => {
+      const dialog = document.querySelector('[data-ll-wordset-game-run-dialog]');
+      return {
+        dialogScroll: dialog.scrollTop,
+        promptHeight: document.querySelector('[data-ll-wordset-speaking-prompt-card]').getBoundingClientRect().height,
+        insideViewport: visibleSelectors.every((selector) => {
+          const {left, right, top, bottom, height} = document.querySelector(selector).getBoundingClientRect();
+          return height > 0 && left >= -1 && right <= window.innerWidth + 1 && top >= -1 && bottom <= window.innerHeight + 1;
+        })
+      };
+    }, selectors);
+    expect(layout.insideViewport).toBe(true);
+    expect(layout.dialogScroll).toBe(0);
+    expect(layout.promptHeight).toBeGreaterThan(90);
+  };
 
-  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect(stage).toBeVisible();
+  await expect(round).toHaveJSProperty('max', 5);
+  await expect(round).toHaveJSProperty('value', 0);
+  await expect(round).toHaveText('');
+  await expect(record).toHaveAttribute('data-speaking-state', 'idle');
+  await expectFit('[data-ll-wordset-speaking-round]', '[data-ll-wordset-speaking-prompt-card]', '[data-ll-wordset-speaking-record]');
+
+  await record.click();
 
   await expect.poll(async () => page.evaluate(() => window.__mediaRecorderLog.includes('recorder-start'))).toBe(true);
-  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible({ timeout: 4000 });
+  await expect(results).toBeVisible({ timeout: 4000 });
   await expect(page.locator('[data-ll-wordset-speaking-bucket]')).toHaveText('Correct');
   await expect(page.locator('[data-ll-wordset-speaking-score]')).toHaveText('Similarity 96%');
   await expect(page.locator('[data-ll-wordset-speaking-transcript]')).toHaveText(target.title);
-  await expect(page.locator('[data-ll-wordset-speaking-target-label]')).toHaveText('Target');
   await expect(page.locator('[data-ll-wordset-speaking-target]')).toHaveText(target.title);
-  await expect(page.locator('[data-ll-wordset-speaking-ipa-row]')).toBeVisible();
-  await expect(page.locator('[data-ll-wordset-speaking-ipa]')).toHaveText('sun ipa');
-  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'retry');
+  await expect(results).not.toContainText('sun ipa');
+  await expect(page.locator('[data-ll-wordset-speaking-ipa-row]')).toBeHidden();
+  await expect(retry).toBeVisible();
+  await expect(retry).toHaveAccessibleName('Try again');
+  await expect(retry.locator('svg')).toHaveCount(1);
+  await expect(next).toBeVisible();
+  await expectFit('[data-ll-wordset-speaking-prompt-card]', '[data-ll-wordset-speaking-result]', '[data-ll-wordset-speaking-retry]',
+    '[data-ll-wordset-speaking-next]', '[data-ll-wordset-speaking-play-correct]', '[data-ll-wordset-speaking-play-attempt]');
 
   const speakingRequestLog = await page.evaluate(() => window.__speakingFetchLog);
   const postRequests = speakingRequestLog.filter((entry) => entry.method === 'POST');
@@ -2669,6 +2694,18 @@ test('speaking practice records an attempt and renders API scoring result', asyn
     'recorder-stop'
   ]));
   expect(mediaLog.some((entry) => entry.startsWith('create-object-url:blob:fake-speaking'))).toBe(true);
+
+  // Supply another utterance to the fixture's reused audio context.
+  await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
+  await retry.click();
+  await expect(results).toBeHidden();
+  await expect(round).toHaveJSProperty('value', 0);
+  expect(await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().targetWordId)).toBe(target.wordId);
+  await expect.poll(() => page.evaluate(() => window.__mediaRecorderLog.filter(entry => entry === 'recorder-start').length)).toBe(2);
+  await expect(results).toBeVisible({ timeout: 4000 });
+  await next.click();
+  await expect(round).toHaveJSProperty('value', 1);
+  expect(await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().targetWordId)).not.toBe(target.wordId);
 
   await closeRunPopup(page);
 });
@@ -2725,6 +2762,7 @@ test('speaking practice recovers to retry state when microphone permission is de
 
   await expect.poll(async () => page.evaluate(() => window.__mediaRecorderLog.includes('get-user-media-denied'))).toBe(true);
   await expect(page.locator('[data-ll-wordset-speaking-status]')).toHaveText('Microphone access failed.');
+  await expect(page.locator('[data-ll-wordset-speaking-recorder-message]')).toHaveText('Microphone access failed.');
   await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'retry');
   await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeHidden();
   await expect.poll(async () => page.evaluate(() => window.__speakingFetchLog.filter((entry) => entry.method === 'POST').length)).toBe(0);

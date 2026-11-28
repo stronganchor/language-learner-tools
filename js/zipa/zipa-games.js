@@ -260,7 +260,7 @@
     }
 
     function createCardScorer(cards, matcher, spellTranscript) {
-        const {createSpanMatcher, scoreIpa} = matcher;
+        const {createSpanMatcher, normalizeIpa, practiceSimilarity, scoreIpa} = matcher;
         const byId = new Map(cards.map(card => [card.id, card]));
         const variants = Object.fromEntries(cards.map(card => [card.id, [card.recording_ipa, ...card.ipaVariants]]));
         const spellings = Object.fromEntries(cards.map(card => [card.id, card.title]));
@@ -313,6 +313,15 @@
                         display_transcript_text: spans.map(span => span.display).filter(Boolean).join(' '),
                         normalized_transcript_text: result.normalized_transcript_text,
                     };
+                }
+                if (expectedId && variants[expectedId] && !spans.some(span => span.result)) {
+                    const similarity = practiceSimilarity(result.normalized_transcript_text, heard, variants[expectedId], spellings[expectedId]);
+                    if (similarity.close) {
+                        return resultPayload({...result, matched: true, word_id: expectedId, bucket: 'close',
+                            score: similarity.score, reason: 'similarity_match',
+                            normalized_target_text: normalizeIpa(variants[expectedId][0])}, heard, activeIds, expectedId);
+                    }
+                    return {...resultPayload(result, heard, activeIds, expectedId), score: similarity.score};
                 }
             }
             return resultPayload(result, heard, activeIds, expectedId);

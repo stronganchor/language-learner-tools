@@ -8885,9 +8885,7 @@
             return;
         }
 
-        clearSpeakingTimeout(state, 'attemptAudioRevokeTimer');
-        state.attemptAudioRevokeTimer = root.setTimeout(function () {
-            state.attemptAudioRevokeTimer = 0;
+        root.setTimeout(function () {
             if (state.attemptAudioUrl === url) {
                 return;
             }
@@ -8935,7 +8933,12 @@
             return;
         }
         if (ctx && ctx.$speakingStatus && ctx.$speakingStatus.length) {
-            ctx.$speakingStatus.text(String(text || ''));
+            const label = String(text || '');
+            if (ctx.$speakingStatus.text() !== label) {
+                ctx.$speakingStatus.text(label);
+            }
+            const message = opts.state === 'error' ? label : '';
+            ctx.$speakingRecorderMessage.text(message).prop('hidden', !message);
         }
     }
 
@@ -9087,9 +9090,6 @@
             .attr('aria-label', text)
             .attr('title', text)
             .attr('data-speaking-state', visualState);
-        if (ctx.$speakingRecordLabel && ctx.$speakingRecordLabel.length) {
-            ctx.$speakingRecordLabel.text(text);
-        }
     }
 
     function showSpeakingResult(ctx, isVisible) {
@@ -9100,24 +9100,6 @@
         if (ctx.$speakingActions && ctx.$speakingActions.length) {
             ctx.$speakingActions.prop('hidden', !!isVisible);
         }
-    }
-
-    function scrollSpeakingElementIntoView(ctx, $element) {
-        const element = $element && $element.length ? $element.get(0) : null;
-        if (!element || typeof element.scrollIntoView !== 'function') {
-            return;
-        }
-        root.requestAnimationFrame(function () {
-            try {
-                element.scrollIntoView({
-                    block: 'nearest',
-                    inline: 'nearest',
-                    behavior: 'smooth'
-                });
-            } catch (_) {
-                element.scrollIntoView(false);
-            }
-        });
     }
 
     function setSpeakingReferenceAudioSource(ctx, audioUrl) {
@@ -9204,23 +9186,8 @@
         if (ctx && ctx.$speakingTargetRow && ctx.$speakingTargetRow.length) {
             ctx.$speakingTargetRow.prop('hidden', true);
         }
-        if (ctx && ctx.$speakingTargetLabel && ctx.$speakingTargetLabel.length) {
-            ctx.$speakingTargetLabel.text(String(gameText(ctx, 'gamesSpeakingTargetLabel')));
-        }
         if (ctx && ctx.$speakingTarget && ctx.$speakingTarget.length) {
             ctx.$speakingTarget.text('');
-        }
-        if (ctx && ctx.$speakingTitle && ctx.$speakingTitle.length) {
-            ctx.$speakingTitle.text('');
-        }
-        if (ctx && ctx.$speakingIpa && ctx.$speakingIpa.length) {
-            ctx.$speakingIpa.text('');
-        }
-        if (ctx && ctx.$speakingTitleRow && ctx.$speakingTitleRow.length) {
-            ctx.$speakingTitleRow.prop('hidden', true);
-        }
-        if (ctx && ctx.$speakingIpaRow && ctx.$speakingIpaRow.length) {
-            ctx.$speakingIpaRow.prop('hidden', true);
         }
         if (ctx && ctx.$speakingPlayCorrect && ctx.$speakingPlayCorrect.length) {
             ctx.$speakingPlayCorrect.prop('hidden', true);
@@ -9257,15 +9224,19 @@
         ));
     }
 
-    function renderSpeakingPrompt(ctx, run, word) {
+    function setSpeakingRoundProgress(ctx, run) {
+        const total = run.words.length;
+        ctx.$speakingRound
+            .prop('max', Math.max(1, total))
+            .prop('value', Math.min(run.promptsResolved, total))
+            .attr('aria-valuetext', formatMessage(gameText(ctx, 'gamesSpeakingRound'), [
+                Math.min(run.promptsResolved + 1, total), total
+            ]));
+    }
+
+    function renderSpeakingPrompt(ctx, word) {
         const promptText = getSpeakingPromptText(word);
         const hasImage = String(word && word.image || '').trim() !== '';
-        if (ctx.$speakingRound && ctx.$speakingRound.length) {
-            ctx.$speakingRound.text(formatMessage(
-                gameText(ctx, 'gamesSpeakingRound'),
-                [Math.min(run.promptsResolved + 1, run.words.length), run.words.length]
-            ));
-        }
         if (ctx.$speakingImageWrap && ctx.$speakingImageWrap.length) {
             ctx.$speakingImageWrap.prop('hidden', !hasImage);
         }
@@ -9292,7 +9263,6 @@
             });
         }
         setSpeakingReferenceAudioSource(ctx, String(word && word.speaking_best_correct_audio_url || ''));
-        scrollSpeakingElementIntoView(ctx, ctx.$speakingPromptCard);
     }
 
     function stopSpeakingMeterMonitoring(ctx) {
@@ -9370,6 +9340,7 @@
             } catch (_) { /* no-op */ }
         }
         state.audioChunks = [];
+        state.practiceAttempt = null;
         state.transcribing = false;
         state.speechDetected = false;
         state.speechStartedAt = 0;
@@ -9479,7 +9450,8 @@
             queueSpeakingStackCaptureRestart(ctx, getSpeakingStackFeedbackHoldMs(ctx));
             return;
         }
-        setSpeakingStatus(ctx, String(gameText(ctx, error ? 'gamesSpeakingMicError' : 'gamesSpeakingTooQuiet')));
+        resetSpeakingMeter(ctx);
+        setSpeakingStatus(ctx, String(gameText(ctx, error ? 'gamesSpeakingMicError' : 'gamesSpeakingTooQuiet')), { state: 'error' });
         setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
     }
 
@@ -9618,8 +9590,12 @@
         }
 
         if (isSpeakingPracticeRun(ctx, run)) {
-            resetSpeakingResultUi(ctx);
-            setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingListening')), true, 'listening');
+            clearSpeakingAutoStart(ctx);
+            clearSpeakingAttemptAudioSource(ctx);
+            state.practiceAttempt = null;
+            const listening = String(gameText(ctx, 'gamesSpeakingListening'));
+            setSpeakingStatus(ctx, listening);
+            setSpeakingRecordButton(ctx, listening, true, 'listening');
         }
 
         const stillStarting = () => state.captureRequest === captureRequest && ctx.run === run && !run.ended && !run.paused;
@@ -11117,17 +11093,15 @@
         const displayTexts = (result && result.display_texts && typeof result.display_texts === 'object')
             ? result.display_texts
             : {};
-        const title = String(displayTexts.title || '');
-        const ipa = String(displayTexts.ipa || '');
-        const displayTarget = String(result && result.display_target_text || '');
-        const targetLabel = displayTarget
-            ? String(gameText(ctx, 'gamesSpeakingTitleLabel'))
-            : String(result && result.target_label || displayTexts.target_label || gameText(ctx, 'gamesSpeakingTargetLabel'));
-        const targetText = displayTarget || String(result && result.target_text || displayTexts.target_text || '');
+        const targetWord = ctx.run?.prompt?.target;
+        const targetField = String(result?.target_field || displayTexts.target_field || ctx.run?.targetField || '');
+        const title = String(displayTexts.title || targetWord?.title || '');
+        const reportedTarget = String(result?.target_text || displayTexts.target_text || '');
+        const targetText = targetField === 'recording_ipa' || (displayTexts.ipa && reportedTarget === displayTexts.ipa)
+            ? title
+            : String(result?.display_target_text || reportedTarget || title);
         const correctAudioUrl = String(result && result.best_correct_audio_url || '');
         const transcriptText = getSpeakingDisplayTranscript(result, transcript || result && result.normalized_transcript_text);
-        const showTitle = !displayTarget && title !== '' && title !== targetText;
-        const showIpa = ipa !== '' && ipa !== targetText;
         const bucketLabelMap = {
             right: String(gameText(ctx, 'gamesSpeakingResultRight')),
             close: String(gameText(ctx, 'gamesSpeakingResultClose')),
@@ -11154,25 +11128,10 @@
             ctx.$speakingTranscript.html(renderSpeakingComparedText(transcriptText, targetText, score, 'heard'));
         }
         if (ctx.$speakingTargetRow && ctx.$speakingTargetRow.length) {
-            ctx.$speakingTargetRow.prop('hidden', targetText === '' && title === '' && ipa === '');
-        }
-        if (ctx.$speakingTargetLabel && ctx.$speakingTargetLabel.length) {
-            ctx.$speakingTargetLabel.text(targetLabel);
+            ctx.$speakingTargetRow.prop('hidden', targetText === '' && correctAudioUrl === '');
         }
         if (ctx.$speakingTarget && ctx.$speakingTarget.length) {
             ctx.$speakingTarget.html(renderSpeakingComparedText(targetText, transcriptText, score, 'target'));
-        }
-        if (ctx.$speakingTitleRow && ctx.$speakingTitleRow.length) {
-            ctx.$speakingTitleRow.prop('hidden', !showTitle);
-        }
-        if (ctx.$speakingTitle && ctx.$speakingTitle.length) {
-            ctx.$speakingTitle.text(title);
-        }
-        if (ctx.$speakingIpaRow && ctx.$speakingIpaRow.length) {
-            ctx.$speakingIpaRow.prop('hidden', !showIpa);
-        }
-        if (ctx.$speakingIpa && ctx.$speakingIpa.length) {
-            ctx.$speakingIpa.text(ipa);
         }
         setSpeakingReferenceAudioSource(ctx, correctAudioUrl);
         if (ctx.$speakingPlayCorrect && ctx.$speakingPlayCorrect.length) {
@@ -11185,10 +11144,9 @@
             ctx.$speakingPlayAttempt.prop('hidden', !ctx.speakingAttemptAudio || !ctx.speakingAttemptAudio.getAttribute('src'));
             updateAudioButtonUi(ctx.$speakingPlayAttempt, false);
         }
-        scrollSpeakingElementIntoView(ctx, ctx.$speakingResult);
     }
 
-    function handleSpeakingScoredAttempt(ctx, result, transcript) {
+    function handleSpeakingScoredAttempt(ctx, result, transcript, isCurrentAttempt) {
         const run = ctx.run;
         if (!run || !run.prompt) {
             return;
@@ -11218,7 +11176,7 @@
             ? Promise.resolve()
             : playFeedbackSound(ctx, bucket === 'right' ? 'correct' : 'wrong');
         feedbackPromise.finally(function () {
-            if (String(result && result.best_correct_audio_url || '') !== '') {
+            if (isCurrentAttempt() && String(result && result.best_correct_audio_url || '') !== '') {
                 playSpeakingCorrectAudio(ctx);
             }
         });
@@ -11647,88 +11605,109 @@
             processSpeakingStackAttempt(ctx, blob);
             return;
         }
+        resetSpeakingMeter(ctx);
         if (!state.speechDetected) {
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingTooQuiet')));
+            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingTooQuiet')), { state: 'error' });
             setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
             return;
         }
 
-        const speakingProcessingLabel = isAudioMatcherProvider(run.provider)
+        const prompt = run.prompt;
+        const attempt = {};
+        const isCurrentAttempt = () => ctx.run === run && run.prompt === prompt && !run.ended && !run.paused
+            && state.practiceAttempt === attempt;
+        state.practiceAttempt = attempt;
+        state.transcribing = attempt;
+        const matchesAudio = isAudioMatcherProvider(run.provider);
+        const speakingProcessingLabel = matchesAudio
             ? String(gameText(ctx, 'gamesSpeakingMatching'))
             : String(gameText(ctx, 'gamesSpeakingProcessing'));
         setSpeakingStatus(ctx, speakingProcessingLabel);
         setSpeakingRecordButton(ctx, speakingProcessingLabel, true, 'processing');
         setSpeakingAttemptAudioSource(ctx, blob);
-        if (isAudioMatcherProvider(run.provider)) {
-            const practiceCandidates = buildMatcherPracticeCandidatePool(run, run.prompt.target, {
-                limit: MATCHER_COMPETITION_DISTRACTOR_LIMIT
-            });
-            scoreSpeakingAudioMatcher(ctx, run, blob, practiceCandidates, {
-                expectedWordId: toInt(run.prompt && run.prompt.target && run.prompt.target.id)
-            }).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-                handleSpeakingScoredAttempt(ctx, result, String(result && result.transcript_text || ''));
-            }).catch(function (error) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-                setSpeakingStatus(
-                    ctx,
-                    resolveSpeakingMatcherErrorMessage(ctx, error, String(gameText(ctx, 'gamesSpeakingSttError')))
-                );
-                setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
-            });
-            return;
-        }
 
-        transcribeSpeakingBlob(ctx, run, blob).then(function (transcript) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
-                return null;
-            }
-            if (!String(transcript || '').trim()) {
-                throw new Error(String(gameText(ctx, 'gamesSpeakingTooQuiet')));
-            }
-            return scoreSpeakingTranscript(ctx, run, transcript).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-                handleSpeakingScoredAttempt(ctx, result, transcript);
-            });
-        }).catch(function (error) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
+        Promise.resolve().then(function () {
+            if (!isCurrentAttempt()) {
                 return;
             }
-            setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
+            if (matchesAudio) {
+                const candidates = buildMatcherPracticeCandidatePool(run, prompt.target, {
+                    limit: MATCHER_COMPETITION_DISTRACTOR_LIMIT
+                });
+                return scoreSpeakingAudioMatcher(ctx, run, blob, candidates, {
+                    expectedWordId: toInt(prompt.target?.id)
+                }).then(result => ({ result, transcript: String(result?.transcript_text || '') }));
+            }
+            return transcribeSpeakingBlob(ctx, run, blob).then(function (transcript) {
+                if (!isCurrentAttempt()) {
+                    return;
+                }
+                if (!String(transcript || '').trim()) {
+                    throw new Error(String(gameText(ctx, 'gamesSpeakingTooQuiet')));
+                }
+                return scoreSpeakingTranscript(ctx, run, transcript).then(result => ({ result, transcript }));
+            });
+        }).then(function (answer) {
+            if (answer && isCurrentAttempt()) {
+                handleSpeakingScoredAttempt(ctx, answer.result, answer.transcript, isCurrentAttempt);
+            }
+        }).catch(function (error) {
+            if (!isCurrentAttempt()) {
+                return;
+            }
+            const message = matchesAudio
+                ? resolveSpeakingMatcherErrorMessage(ctx, error, String(gameText(ctx, 'gamesSpeakingSttError')))
+                : resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError');
+            setSpeakingStatus(ctx, message, { state: 'error' });
+            setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
+        }).finally(function () {
+            if (state.transcribing === attempt) {
+                state.transcribing = false;
+            }
+        });
+    }
+
+    function startSpeakingPracticeCapture(ctx) {
+        const run = ctx.run;
+        const prompt = run?.prompt;
+        if (!prompt || run.ended || run.paused) {
+            return;
+        }
+        startSpeakingCapture(ctx).catch(function (error) {
+            if (ctx.run !== run || run.prompt !== prompt || run.ended || run.paused) {
+                return;
+            }
+            setSpeakingStatus(ctx, resolveSpeakingMicErrorMessage(ctx, error, 'gamesSpeakingMicError'), { state: 'error' });
             setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
         });
     }
 
     function queueSpeakingPromptAutoStart(ctx) {
         const run = ctx.run;
+        const prompt = run?.prompt;
         const state = speakingState(ctx);
-        if (!run || !state) {
+        if (!prompt || !state) {
             return;
         }
         clearSpeakingAutoStart(ctx);
         state.autoStartTimer = root.setTimeout(function () {
-            startSpeakingCapture(ctx).catch(function (error) {
-                setSpeakingStatus(ctx, resolveSpeakingMicErrorMessage(ctx, error, 'gamesSpeakingMicError'));
-                setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
-            });
+            state.autoStartTimer = 0;
+            if (ctx.run === run && run.prompt === prompt) {
+                startSpeakingPracticeCapture(ctx);
+            }
         }, Math.max(0, toInt(ctx.speakingPractice && ctx.speakingPractice.autoStartDelayMs) || 280));
     }
 
     function advanceSpeakingPrompt(ctx, options) {
         const opts = (options && typeof options === 'object') ? options : {};
         const run = ctx.run;
-        if (!run || run.ended) {
+        if (!run || run.ended || (opts.retryCurrent && !run.prompt)) {
             return;
         }
 
+        cancelSpeakingCapture(ctx);
+        stopFeedbackAudio(ctx);
         resetSpeakingResultUi(ctx);
-        clearSpeakingAutoStart(ctx);
         setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingReady')));
         setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingStartButton')), false, 'idle');
 
@@ -11736,6 +11715,7 @@
             if (run.prompt && run.prompt.target) {
                 run.promptsResolved += 1;
             }
+            setSpeakingRoundProgress(ctx, run);
             const nextWord = run.promptDeck.shift();
             if (!nextWord) {
                 endSpeakingRun(ctx);
@@ -11758,13 +11738,17 @@
             });
         }
 
-        renderSpeakingPrompt(ctx, run, run.prompt.target);
+        renderSpeakingPrompt(ctx, run.prompt.target);
         setSpeakingStatus(ctx, String(
             run.prompt.target && run.prompt.target.image
                 ? (gameText(ctx, 'gamesSpeakingPromptImage'))
                 : (gameText(ctx, 'gamesSpeakingPromptText'))
         ));
-        queueSpeakingPromptAutoStart(ctx);
+        if (opts.retryCurrent) {
+            startSpeakingPracticeCapture(ctx);
+        } else {
+            queueSpeakingPromptAutoStart(ctx);
+        }
     }
 
     function endSpeakingRun(ctx) {
@@ -12049,7 +12033,8 @@
                 showCatalog(ctx);
                 return;
             }
-            if (!ctx.run || ctx.run.paused || ctx.$stage.prop('hidden') || isBubblePopRun(ctx, ctx.run) || isSpeakingStackRun(ctx, ctx.run)) {
+            if (!ctx.run || ctx.run.paused || ctx.$stage.prop('hidden') || isBubblePopRun(ctx, ctx.run)
+                || isSpeakingStackRun(ctx, ctx.run) || isSpeakingPracticeRun(ctx, ctx.run)) {
                 return;
             }
             if (matchesKey(event, ['arrowleft', 'a'], ['arrowleft', 'keya'])) {
@@ -12073,7 +12058,8 @@
             }
         };
         ctx.onKeyUp = function (event) {
-            if (!ctx.run || ctx.run.paused || isBubblePopRun(ctx, ctx.run) || isSpeakingStackRun(ctx, ctx.run)) {
+            if (!ctx.run || ctx.run.paused || isBubblePopRun(ctx, ctx.run)
+                || isSpeakingStackRun(ctx, ctx.run) || isSpeakingPracticeRun(ctx, ctx.run)) {
                 return;
             }
             if (matchesKey(event, ['arrowleft', 'a'], ['arrowleft', 'keya'])) {
@@ -12365,10 +12351,7 @@
             if (!ctx.run || !isSpeakingPracticeRun(ctx, ctx.run) || ctx.run.ended) {
                 return;
             }
-            startSpeakingCapture(ctx).catch(function (error) {
-                setSpeakingStatus(ctx, resolveSpeakingMicErrorMessage(ctx, error, 'gamesSpeakingMicError'));
-                setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
-            });
+            startSpeakingPracticeCapture(ctx);
         });
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-speaking-retry]', function (event) {
@@ -12827,6 +12810,7 @@
             $speakingStage: $gamesRoot.find('[data-ll-wordset-speaking-stage]').first(),
             $speakingRound: $gamesRoot.find('[data-ll-wordset-speaking-round]').first(),
             $speakingStatus: $gamesRoot.find('[data-ll-wordset-speaking-status]').first(),
+            $speakingRecorderMessage: $gamesRoot.find('[data-ll-wordset-speaking-recorder-message]').first(),
             $speakingPromptCard: $gamesRoot.find('[data-ll-wordset-speaking-prompt-card]').first(),
             $speakingImageWrap: $gamesRoot.find('[data-ll-wordset-speaking-image-wrap]').first(),
             $speakingImage: $gamesRoot.find('[data-ll-wordset-speaking-image]').first(),
@@ -12836,19 +12820,13 @@
             $speakingMeterBars: $gamesRoot.find('.ll-wordset-speaking-stage__meter-bar'),
             $speakingActions: $gamesRoot.find('[data-ll-wordset-speaking-actions]').first(),
             $speakingRecord: $gamesRoot.find('[data-ll-wordset-speaking-record]').first(),
-            $speakingRecordLabel: $gamesRoot.find('[data-ll-wordset-speaking-record-label]').first(),
             $speakingResult: $gamesRoot.find('[data-ll-wordset-speaking-result]').first(),
             $speakingBucket: $gamesRoot.find('[data-ll-wordset-speaking-bucket]').first(),
             $speakingScore: $gamesRoot.find('[data-ll-wordset-speaking-score]').first(),
             $speakingBar: $gamesRoot.find('[data-ll-wordset-speaking-bar]').first(),
             $speakingTranscript: $gamesRoot.find('[data-ll-wordset-speaking-transcript]').first(),
             $speakingTargetRow: $gamesRoot.find('[data-ll-wordset-speaking-target-row]').first(),
-            $speakingTargetLabel: $gamesRoot.find('[data-ll-wordset-speaking-target-label]').first(),
             $speakingTarget: $gamesRoot.find('[data-ll-wordset-speaking-target]').first(),
-            $speakingTitleRow: $gamesRoot.find('[data-ll-wordset-speaking-title-row]').first(),
-            $speakingTitle: $gamesRoot.find('[data-ll-wordset-speaking-title]').first(),
-            $speakingIpaRow: $gamesRoot.find('[data-ll-wordset-speaking-ipa-row]').first(),
-            $speakingIpa: $gamesRoot.find('[data-ll-wordset-speaking-ipa]').first(),
             $speakingPlayAttempt: $gamesRoot.find('[data-ll-wordset-speaking-play-attempt]').first(),
             $speakingPlayCorrect: $gamesRoot.find('[data-ll-wordset-speaking-play-correct]').first(),
             $speakingRetry: $gamesRoot.find('[data-ll-wordset-speaking-retry]').first(),
@@ -12977,7 +12955,7 @@
                 restartTimer: 0,
                 captureRequest: null,
                 attemptAudioUrl: '',
-                attemptAudioRevokeTimer: 0,
+                practiceAttempt: null,
                 recentLaunchWordIds: [],
                 transcribing: false
             }

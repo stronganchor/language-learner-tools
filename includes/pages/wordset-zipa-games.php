@@ -406,6 +406,22 @@ function ll_tools_zipa_score(
         if ($payload !== []) {
             return $payload;
         }
+        if ($asked_id > 0 && isset($references[$asked_id]) && !array_filter(array_column($spans, 'result'))) {
+            $similarity = $matcher->practice_similarity($result['normalized_transcript_text'], $heard,
+                $references[$asked_id], $spellings[$asked_id]);
+            if ($similarity['close']) {
+                $result['matched'] = true;
+                $result['word_id'] = $asked_id;
+                $result['bucket'] = 'close';
+                $result['score'] = $similarity['score'];
+                $result['reason'] = 'similarity_match';
+                $result['normalized_target_text'] = $matcher->normalize($references[$asked_id][0]);
+                return ll_tools_zipa_result_payload($wordset_id, $result, $heard, $cards, $active_ids, $asked_id);
+            }
+            $payload = ll_tools_zipa_result_payload($wordset_id, $result, $heard, $cards, $active_ids, $asked_id);
+            $payload['score'] = $similarity['score'];
+            return $payload;
+        }
     }
     return ll_tools_zipa_result_payload($wordset_id, $result, $heard, $cards, $active_ids, $asked_id);
 }

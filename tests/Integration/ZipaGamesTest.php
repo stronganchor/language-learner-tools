@@ -50,6 +50,41 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $this->assertSame('close', $close['bucket']);
     }
 
+    public function test_practice_reports_expected_word_similarity_for_an_unmatched_transcript(): void
+    {
+        $id = 2634;
+        $cards = [$id => $this->card($id, 'Cınawır', 'd̪͡ʒɨnawɨɾ')];
+        $profile = [
+            'ignorableIpaMarks' => ['̪'],
+            'displayRules' => ['clusters' => [['d͡ʒ', 'c']],
+                'phones' => ['ʒ' => 'j', 'ɨ' => 'ı', 'n' => 'n', 'a' => 'a', 'w' => 'w', 'z' => 'z', 'ɾ' => 'r']],
+        ];
+
+        $close = ll_tools_zipa_score(10, 'ʒɨnawɨɾ', $cards, [$id], $id, $profile);
+        $this->assertTrue($close['matched']);
+        $this->assertSame('close', $close['bucket']);
+        $this->assertSame(85.71, $close['score']);
+        $this->assertSame('Jınawır', $close['display_transcript_text']);
+
+        $wrong = ll_tools_zipa_score(10, 'ʒɨnazɨɾ', $cards, [$id], $id, $profile);
+        $this->assertFalse($wrong['matched']);
+        $this->assertSame('wrong', $wrong['bucket']);
+        $this->assertSame(71.43, $wrong['score']);
+
+        $phones = ll_tools_zipa_score(10, 'ʒɨnawɨɾ', $cards, [$id], $id, ['ignorableIpaMarks' => ['̪']]);
+        $this->assertSame('close', $phones['bucket']);
+        $this->assertSame(85.71, $phones['score']);
+
+        $stack = ll_tools_zipa_score(10, 'ʒɨnawɨɾ', $cards, [$id], 0, $profile);
+        $this->assertFalse($stack['matched']);
+        $this->assertSame(0, $stack['score']);
+
+        $cards[55] = $this->card(55, 'Jınawır', 'ʒɨnawɨɾ');
+        $different = ll_tools_zipa_score(10, 'ʒɨnawɨɾ', $cards, [$id], $id, $profile);
+        $this->assertFalse($different['matched']);
+        $this->assertSame('different_card', $different['reason']);
+    }
+
     public function test_word_stack_credits_one_configured_doubling_in_joined_speech(): void
     {
         $cards = [
