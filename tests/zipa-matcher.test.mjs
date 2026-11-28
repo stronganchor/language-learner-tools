@@ -74,3 +74,16 @@ test('an unselected overlapping spelling cannot hide an adjacent Close match', (
     });
     assert.deepEqual(credits(find('wisnacera')), [['Wisna', 'right'], ['Kerra', 'close']]);
 });
+
+test('a complete spelling repair protects the word from a shorter exact substring', () => {
+    const find = fixture([
+        {id: 41, title: 'Cwel', ipa: 'cwel'},
+        {id: 42, title: 'Wel', ipa: 'wel'},
+    ], {
+        repairableConsonants: 'w',
+        displayRules: {phones: {c: 'c', w: 'w', e: 'e', l: 'l'}},
+    });
+    for (const ipa of ['ɬɔŋcwwelɬɔŋ', 'ɬɔŋ c w w e l ɬɔŋ']) {
+        assert.deepEqual(credits(find(ipa)), [['Cwel', 'right']], ipa);
+    }
+});

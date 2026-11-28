@@ -223,13 +223,22 @@ export function createZipaMatcher({
             return left.start < right.end && right.start < left.end;
         }
 
+        function contains(outer, inner) {
+            return outer.start <= inner.start && inner.end <= outer.end;
+        }
+
         function resolveSpans(candidates) {
+            // A complete full-credit repair can own a shorter exact substring.
+            const covers = candidates.filter(span => span.tier < 3 && span.targets.size === 1
+                && !candidates.some(other => other.tier <= span.tier && overlaps(span, other)
+                    && !contains(span, other) && !contains(other, span)));
+            const uncovered = candidates.filter(span => !covers.some(other => span.tier < other.tier
+                && other.boundaryCount >= span.boundaryCount && contains(other, span)));
             const reserved = [];
             const matches = [];
             for (let tier = 0; tier < 4; tier++) {
-                const eligible = candidates.filter(span => span.tier === tier && !reserved.some(other => overlaps(span, other)));
-                const longest = eligible.filter(span => !eligible.some(other => other !== span
-                    && other.start <= span.start && span.end <= other.end));
+                const eligible = uncovered.filter(span => span.tier === tier && !reserved.some(other => overlaps(span, other)));
+                const longest = eligible.filter(span => !eligible.some(other => other !== span && contains(other, span)));
                 for (let count = 2; count >= 0; count--) {
                     const peers = longest.filter(span => span.boundaryCount === count && !reserved.some(other => overlaps(span, other)));
                     for (const span of peers) {

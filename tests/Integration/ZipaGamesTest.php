@@ -180,6 +180,18 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $this->assertFalse($noise['matched']);
     }
 
+    public function test_a_complete_repair_reserves_its_shorter_exact_substring(): void
+    {
+        $cards = [41 => $this->card(41, 'Cwel', 'cwel'), 42 => $this->card(42, 'Wel', 'wel')];
+        $profile = ['repairableConsonants' => 'w', 'displayRules' => ['phones' => ['c' => 'c', 'w' => 'w', 'e' => 'e', 'l' => 'l']]];
+        $ipa = 'ɬɔŋ c w w e l ɬɔŋ';
+        $result = ll_tools_zipa_score(10, $ipa, $cards, [41, 42], 0, $profile);
+        $this->assertSame([41], array_column($result['matches'], 'word_id'));
+        $this->assertSame(['right'], array_column($result['matches'], 'bucket'));
+        $this->assertFalse(ll_tools_zipa_score(10, $ipa, $cards, [42], 0, $profile)['matched']);
+        $this->assertTrue(ll_tools_zipa_score(10, 'wel', $cards, [42], 0, $profile)['matched']);
+    }
+
     public function test_access_is_scoped_to_the_configured_wordset_and_hosted_requires_a_manager(): void
     {
         $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);

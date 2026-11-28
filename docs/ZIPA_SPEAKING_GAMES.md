@@ -50,8 +50,9 @@ only for the words that need them. A recognized word clears a card only if
 that card is active. ZIPA applies the same pronunciation and spelling rules
 to candidate word spans throughout an utterance. It can recover words across
 missing or misplaced spaces and skip unrelated sounds before, between or
-after them. A longer exact card keeps its pronunciation together. The full
-eligible deck determines which spans are unambiguous.
+after them. A longer match can retain a complete word or phrase when its
+shorter substring is also a card. The full eligible deck determines which
+spans are unambiguous.
 
 ### Microphone capture
 

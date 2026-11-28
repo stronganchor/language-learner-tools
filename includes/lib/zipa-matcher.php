@@ -554,14 +554,46 @@ final class LL_Tools_Zipa_Matcher {
 
     private static function overlaps_span(array $span, array $others, ?int $skip = null): bool {
         foreach ($others as $index => $other) {
-            if ($index !== $skip && $other['start'] < $span['end'] && $span['start'] < $other['end']) {
+            if ($index !== $skip && self::spans_overlap($span, $other)) {
                 return true;
             }
         }
         return false;
     }
 
+    private static function spans_overlap(array $left, array $right): bool {
+        return $left['start'] < $right['end'] && $right['start'] < $left['end'];
+    }
+
+    private static function contains_span(array $outer, array $inner): bool {
+        return $outer['start'] <= $inner['start'] && $inner['end'] <= $outer['end'];
+    }
+
     private static function select_spans(array $candidates): array {
+        // Keep a uniquely repaired whole word from losing to its exact interior alone.
+        $covering = array_filter($candidates, static function (array $span) use ($candidates): bool {
+            if ($span['rank'] === 0 || $span['rank'] >= 3 || !$span['result']['matched']) {
+                return false;
+            }
+            foreach ($candidates as $other) {
+                if ($other['rank'] <= $span['rank'] && self::spans_overlap($span, $other)
+                    && !self::contains_span($span, $other) && !self::contains_span($other, $span)) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        $candidates = array_filter($candidates, static function (array $item) use ($covering): bool {
+            foreach ($covering as $outer) {
+                if ($outer['rank'] > $item['rank'] && $outer['hints'] >= $item['hints']
+                    && self::contains_span($outer, $item)
+                    && ($outer['start'] < $item['start'] || $outer['end'] > $item['end'])) {
+                    return false;
+                }
+            }
+            return true;
+        });
+
         $reserved = [];
         $matches = [];
         for ($rank = 0; $rank <= 3; ++$rank) {
@@ -570,7 +602,7 @@ final class LL_Tools_Zipa_Matcher {
             // Do not offer the components of a longer known word or phrase at the same tier.
             $maximal = array_filter($tier, static function (array $item) use ($tier): bool {
                 foreach ($tier as $other) {
-                    if ($other['start'] <= $item['start'] && $other['end'] >= $item['end']
+                    if (self::contains_span($other, $item)
                         && ($other['start'] < $item['start'] || $other['end'] > $item['end'])) {
                         return false;
                     }
