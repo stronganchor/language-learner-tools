@@ -618,14 +618,12 @@ function buildLineupSequences() {
   }];
 }
 
-function buildUnscrambleWords(count = 5) {
-  const answers = ['merhaba', 'kalem', 'gunes', 'deniz', 'kitap'];
-
+function buildUnscrambleWords(count = 5, answers = ['merhaba', 'kalem', 'gunes', 'deniz', 'kitap']) {
   return answers.slice(0, Math.max(1, count)).map((answer, index) => {
     const units = answer.split('').map((letter, unitIndex) => ({
       id: ((index + 1) * 100) + unitIndex,
       text: letter,
-      movable: true
+      movable: letter !== ' '
     }));
 
     return {
@@ -652,7 +650,7 @@ function buildUnscrambleWords(count = 5) {
       unscramble_prompt_image: '',
       unscramble_direction: 'ltr',
       unscramble_unit_count: units.length,
-      unscramble_movable_unit_count: units.length,
+      unscramble_movable_unit_count: units.filter((unit) => unit.movable).length,
       unscramble_units: units
     };
   });
@@ -4169,6 +4167,50 @@ test('unscramble supports keyboard tile reordering, progress events, and complet
   await page.locator('[data-ll-wordset-game-return]').click();
   await expect(page.locator('[data-ll-wordset-games-catalog]')).toBeVisible();
   await expect(page.locator('[data-ll-wordset-game-stage]')).toBeHidden();
+});
+
+test('unscramble keeps dotted and dotless i distinct and accepts identical tiles in either order', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const answer = 'Pantor pwırtin';
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    unscrambleWords: buildUnscrambleWords(1, [answer]),
+    configOverrides: {
+      games: {
+        catalog: { unscramble: { slug: 'unscramble', title: 'Unscramble' } },
+        unscramble: { slug: 'unscramble', minimumWordCount: 1, maxLoadedWords: 1 }
+      }
+    }
+  });
+
+  await page.evaluate(() => { document.documentElement.lang = 'en'; });
+  await gameLaunchButton(page, 'unscramble').click();
+  const labels = page.locator('[data-ll-wordset-unscramble-tile] .ll-wordset-lineup-stage__card-text--tile');
+  await expect(labels).toHaveCount(13);
+  expect(await labels.allInnerTexts()).toEqual(expect.arrayContaining(['i', 'ı']));
+
+  const moveId = await page.evaluate(() => {
+    const { run, $lineupCards } = window.LLWordsetGames.__ctx;
+    const order = run.currentWord.unscramble_units.slice();
+    // Exchange the identical r tiles and leave just the final i/n move to solve.
+    [order[5], order[10]] = [order[10], order[5]];
+    [order[12], order[13]] = [order[13], order[12]];
+    run.currentOrder = order;
+    const board = $lineupCards.get(0);
+    const nodes = new Map([...board.children].map(tile => [Number(tile.dataset.unitId), tile]));
+    board.append(...order.map((unit, index) => {
+      const tile = nodes.get(unit.id);
+      tile.dataset.lineupIndex = String(index + 1);
+      return tile;
+    }));
+    return order[12].id;
+  });
+  await page.locator(`[data-ll-wordset-unscramble-tile][data-unit-id="${moveId}"]`).press('ArrowRight');
+  await expect(page.locator('[data-ll-wordset-lineup-status]')).toHaveText('Solved.');
+  const solved = await getUnscrambleUnitState(page);
+  expect(solved.orderUnitTexts.join('')).toBe(answer);
+  expect(solved.orderUnitIds[5]).toBe(solved.targetUnitIds[10]);
+  expect(solved.orderUnitIds[10]).toBe(solved.targetUnitIds[5]);
 });
 
 test.describe('mobile Unscramble', () => {
