@@ -2405,7 +2405,9 @@ test('ZIPA Word Stack keeps overlapping attempts quiet and fences them through r
   await page.clock.runFor(205);
   expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount)).toBe(0);
   await emit(0, [first, second].join(','));
-  await page.clock.runFor(140);
+  await page.clock.runFor(170);
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount)).toBe(0);
+  await page.clock.runFor(250);
   expect(await page.evaluate(() => ({
     clears: window.LLWordsetGames.__ctx.run.clearedCount,
     stopped: window.__rollingAttempts[0].stopped,

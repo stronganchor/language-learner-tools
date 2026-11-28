@@ -61,8 +61,8 @@ test('slow inference skips stale hops and snapshots only the newest bounded audi
     await setImmediate();
 
     assert.equal(snapshots.length, 2);
-    assert.equal(snapshots[1].length, 20800);
-    assert.equal(snapshots[1][0], 54);
+    assert.equal(snapshots[1].length, 27200);
+    assert.equal(snapshots[1][0], 46);
     assert.equal(snapshots[1].at(-1), 79);
     capture.stop();
 });

@@ -63,10 +63,10 @@ Use a microphone close to the speaker for this profile. Automatic gain
 can make distant talk louder during pauses. The profile leaves the existing
 start and silence thresholds in place.
 
-On-device Word Stack reads overlapping microphone windows before the recording
-ends when the browser supports AudioWorklet. It keeps a short lead-in and tail,
-processes one window at a time, and waits for a brief pause before acting on
-an early match. Short words and unsupported devices still have a final
+On-device Word Stack reads overlapping windows of up to 3.4 seconds before the
+recording ends when the browser supports AudioWorklet. It keeps a short lead-in and tail,
+processes one window at a time, and leaves at least 650 ms of quiet before
+acting on an early match. Short words and unsupported devices still have a final
 recording attempt. The hosted preview sends one completed attempt.
 
 The microphone capture and scoring wait while the game plays reference audio

@@ -1,4 +1,4 @@
-const WINDOW_MS = 2600;
+const WINDOW_MS = 3400;
 const FIRST_HOP_MS = 900;
 const HOP_MS = 600;
 const PADDING_MS = 240;

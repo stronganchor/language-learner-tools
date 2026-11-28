@@ -10,6 +10,7 @@
     const SPEAKING_STACK_GAME_SLUG = 'speaking-stack';
     const SPEAKING_STACK_RIGHTS_PER_BLAST = 10;
     const SPEAKING_STACK_QUICK_RESPONSE_MS = 1250;
+    const SPEAKING_STACK_ROLLING_PAUSE_MS = 650;
     const SPEAKING_STACK_RIGHTS_PER_PACE_STEP = 3;
     const SPEAKING_STACK_MAX_PACE_STEP = 2;
     const SPEAKING_STACK_MAX_REFILL_CARDS = 3;
@@ -9021,9 +9022,9 @@
     function tryFinishSpeakingStackWindowCapture(ctx, run, windowCapture, now) {
         const state = speakingState(ctx);
         const latest = windowCapture.latest;
-        // Leave a short quiet tail before committing so the next syllable can still join the burst.
+        // Leave room for natural gaps between words before committing an early match.
         if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture) || !state.silenceStartedAt
-            || now - state.silenceStartedAt < 280 || !latest?.rights
+            || now - state.silenceStartedAt < SPEAKING_STACK_ROLLING_PAUSE_MS || !latest?.rights
             || !(latest.capturedAt >= state.silenceStartedAt)) return false;
         finishSpeakingStackWindowCapture(ctx, run, windowCapture, latest);
         return true;
