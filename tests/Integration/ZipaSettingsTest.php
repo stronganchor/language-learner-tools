@@ -46,6 +46,14 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
         $this->assertSame(array_replace(ll_tools_zipa_default_settings(), $valid), ll_tools_zipa_get_settings($wordset));
     }
 
+    public function test_curated_settings_accept_one_thousand_ids_and_reject_an_oversized_deck(): void {
+        $ids = range(10001, 11000);
+        $this->assertSame($ids, ll_tools_zipa_sanitize_settings(['cardIds' => $ids])['cardIds']);
+
+        $this->expectException(InvalidArgumentException::class);
+        ll_tools_zipa_sanitize_settings(['cardIds' => [...$ids, 11001]]);
+    }
+
     public function test_settings_form_round_trips_linguistic_rules_and_model_reference(): void {
         require_once LL_TOOLS_BASE_PATH . 'includes/admin/zipa-settings.php';
         $home_filter = static fn(): string => 'https://zipa.example.org';

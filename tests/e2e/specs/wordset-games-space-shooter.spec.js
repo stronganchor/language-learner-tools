@@ -2248,6 +2248,7 @@ for (const isLoggedIn of [false, true]) {
         launchable: true,
         minimum_word_count: 5,
         launch_word_cap: words.length,
+        round_word_cap: 60,
         words
       }]));
       if (!guest) {
@@ -2255,18 +2256,18 @@ for (const isLoggedIn of [false, true]) {
       }
       window.__mixedCatalogRegistered = games.useBrowserSpeakingCatalog(ctx, entries, bridge, {closeMic: !guest});
       window.__mixedOriginalPlay = root.querySelector('[data-game-slug="speaking-practice"] [data-ll-wordset-game-launch]');
-    }, { guest: !isLoggedIn, words: buildSpeakingStackWords(59) });
+    }, { guest: !isLoggedIn, words: buildSpeakingStackWords(100) });
 
     expect(await page.evaluate(() => window.__mixedCatalogRegistered)).toBe(true);
     await expect(practiceCard.getByRole('heading')).toHaveText('Browser Speaking Practice');
-    await expect(gameStatus(page, 'speaking-practice')).toHaveText('59 words ready');
-    await expect(gameStatus(page, 'speaking-stack')).toHaveText('59 words ready');
+    await expect(gameStatus(page, 'speaking-practice')).toHaveText('100 words ready');
+    await expect(gameStatus(page, 'speaking-stack')).toHaveText('100 words ready');
     await expect(practiceCard.locator('.ll-wordset-game-card__launch--login')).toHaveCount(0);
     if (isLoggedIn) {
       await page.evaluate(() => window.__releaseMixedCatalog());
       await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
       await expect(practiceCard.getByRole('heading')).toHaveText('Browser Speaking Practice');
-      await expect(gameStatus(page, 'speaking-practice')).toHaveText('59 words ready');
+      await expect(gameStatus(page, 'speaking-practice')).toHaveText('100 words ready');
       expect(await gameLaunchButton(page, 'speaking-practice').evaluate((button) => (
         button === window.__mixedOriginalPlay
       ))).toBe(true);
@@ -2278,7 +2279,7 @@ for (const isLoggedIn of [false, true]) {
     await expect(page.locator('[data-ll-wordset-game-run-modal]')).toBeHidden();
     await page.evaluate(() => { window.__mixedBrowserReady = true; });
     await gameLaunchButton(page, 'speaking-practice').click();
-    await expect(page.locator('[data-ll-wordset-speaking-round]')).toHaveText('Word 1 of 59');
+    await expect(page.locator('[data-ll-wordset-speaking-round]')).toHaveText('Word 1 of 60');
     await page.locator('[data-ll-wordset-speaking-record]').click();
     await expect(page.locator('[data-ll-wordset-speaking-transcript]')).toHaveText('browser-only transcript');
     expect(await page.evaluate(() => window.__speakingMicRequests.at(-1))).toEqual({audio: true});
@@ -2296,6 +2297,7 @@ for (const isLoggedIn of [false, true]) {
     await closeRunPopup(page);
     await gameLaunchButton(page, 'speaking-stack').click();
     await expect(page.locator('[data-ll-wordset-speaking-stack-heard]')).toHaveText('browser-only transcript');
+    expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.totalWordCount)).toBe(60);
     expect(await page.evaluate(() => window.__speakingMicRequests.at(-1))).toEqual(isLoggedIn ? {
       audio: {
         echoCancellation: {ideal: true},

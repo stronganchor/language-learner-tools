@@ -1046,9 +1046,10 @@
                 ? (Array.isArray(preparedEntry.sequences) ? preparedEntry.sequences.length : toInt(preparedEntry.available_sequence_count || preparedEntry.available_word_count))
             : (Array.isArray(preparedEntry.playableTargets) ? preparedEntry.playableTargets.length : toInt(preparedEntry.available_word_count));
 
+        const roundCap = toInt(preparedEntry.round_word_cap);
         return resolveRoundGoalCount(
             isBrowserSpeakingGame(ctx, gameSlug) ? GAME_LENGTH_ALL : getSelectedRoundOption(ctx),
-            maxCount
+            roundCap > 0 ? Math.min(roundCap, maxCount) : maxCount
         );
     }
 
@@ -7005,7 +7006,7 @@
             return words;
         }
 
-        return limitLaunchWords(words, desiredCount);
+        return limitLaunchWords(toInt(entry.round_word_cap) > 0 ? shuffle(words) : words, desiredCount);
     }
 
     function selectShuffledRoundWords(ctx, gameSlug, entry, roundGoal) {

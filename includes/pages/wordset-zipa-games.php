@@ -128,13 +128,19 @@ function ll_tools_zipa_candidate_ids(int $wordset_id, array $category_ids, array
 }
 
 function ll_tools_zipa_build_cards(int $wordset_id, array $settings, string $slug): array {
+    $curated = !empty($settings['cardIds']);
+    $pools = ll_tools_zipa_collect_cards($wordset_id, $settings, $curated ? '' : $slug);
+    return $pools[$slug];
+}
+
+function ll_tools_zipa_collect_cards(int $wordset_id, array $settings, string $category_scope): array {
     $uid = get_current_user_id();
     $curated = $settings['cardIds'] ?? [];
-    $category_scope = $curated ? '' : $slug;
+    $pools = ['speaking-practice' => [], 'speaking-stack' => []];
     $category_ids = ll_tools_wordset_games_visible_category_ids($wordset_id, $uid, $category_scope);
     $ids = ll_tools_zipa_candidate_ids($wordset_id, $category_ids, $curated);
     if (!$ids) {
-        return [];
+        return $pools;
     }
     $categories_by_word = ll_tools_get_object_term_ids_map($ids, 'word-category');
     $categories = array_fill_keys($category_ids, true);
@@ -148,7 +154,18 @@ function ll_tools_zipa_build_cards(int $wordset_id, array $settings, string $slu
     $words = ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_pool(
         $wordset_id, $uid, $category_scope, $candidates
     )['words'];
-    $cards = [];
+    $recording_ids = [];
+    foreach ($words as $word) {
+        $recording_id = (int) ($settings['cardReferences'][$word['id']]['recordingId'] ?? 0);
+        if ($recording_id > 0) {
+            $recording_ids[] = $recording_id;
+        }
+    }
+    foreach (array_chunk(array_unique($recording_ids), 250) as $chunk) {
+        _prime_post_caches($chunk, true, true);
+    }
+
+    $limit = $curated ? LL_TOOLS_ZIPA_CARD_LIMIT : LL_TOOLS_ZIPA_ROUND_WORD_LIMIT;
     $target_label = ll_tools_get_wordset_speaking_game_target_label('recording_ipa', [$wordset_id]);
     foreach ($words as $word) {
         $id = (int) $word['id'];
@@ -196,9 +213,7 @@ function ll_tools_zipa_build_cards(int $wordset_id, array $settings, string $slu
             $word['image'] = $configured['imageUrl'];
             $word['image_is_animated_webp'] = false;
         }
-        if ($slug === 'speaking-stack' && !ll_tools_wordset_games_word_has_supported_image($word)) {
-            continue;
-        }
+        $stack_eligible = ll_tools_wordset_games_word_has_supported_image($word);
         $word['speaking_target_field'] = 'recording_ipa';
         $word['speaking_target_label'] = $target_label;
         $word['speaking_target_text'] = $word['recording_ipa'];
@@ -206,23 +221,30 @@ function ll_tools_zipa_build_cards(int $wordset_id, array $settings, string $slu
         $word['speaking_prompt_type'] = !empty($word['image']) ? 'image' : 'text';
         $word['speaking_display_texts'] = ll_tools_wordset_games_get_speaking_display_texts($id, 'recording_ipa', $word);
         $word['ipaVariants'] = $settings['ipaAliases'][$id] ?? [];
-        $cards[$id] = array_intersect_key($word, array_fill_keys([
+        $card = array_intersect_key($word, array_fill_keys([
             'id', 'title', 'translation', 'label', 'image', 'category_id', 'category_ids', 'category_name', 'category_names',
             'progress_status', 'recording_ipa', 'speaking_target_field', 'speaking_target_label', 'speaking_target_text',
             'speaking_prompt_text', 'speaking_prompt_type', 'speaking_display_texts', 'speaking_best_correct_audio_url', 'ipaVariants',
         ], true));
-        $cards[$id]['audio'] = $word['speaking_best_correct_audio_url'];
-        if (count($cards) >= LL_TOOLS_ZIPA_CARD_LIMIT) {
+        $card['audio'] = $word['speaking_best_correct_audio_url'];
+        if ($category_scope !== 'speaking-stack' && count($pools['speaking-practice']) < $limit) {
+            $pools['speaking-practice'][$id] = $card;
+        }
+        if ($category_scope !== 'speaking-practice' && $stack_eligible && count($pools['speaking-stack']) < $limit) {
+            $pools['speaking-stack'][$id] = $card;
+        }
+        if ($category_scope !== '' && count($pools[$category_scope]) >= $limit) {
             break;
         }
     }
-    return $cards;
+    return $pools;
 }
 
 function ll_tools_zipa_build_catalog(int $wordset_id, array $settings, bool $hosted): array {
     $games = [];
+    $curated_pools = !empty($settings['cardIds']) ? ll_tools_zipa_collect_cards($wordset_id, $settings, '') : null;
     foreach (['speaking-practice', 'speaking-stack'] as $slug) {
-        $cards = array_values(ll_tools_zipa_build_cards($wordset_id, $settings, $slug));
+        $cards = array_values($curated_pools[$slug] ?? ll_tools_zipa_build_cards($wordset_id, $settings, $slug));
         $minimum = ll_tools_wordset_games_min_word_count();
         if (count($cards) < $minimum) {
             continue;
@@ -239,6 +261,7 @@ function ll_tools_zipa_build_catalog(int $wordset_id, array $settings, bool $hos
             'available_word_count' => count($cards),
             'launch_word_count' => count($cards),
             'launch_word_cap' => count($cards),
+            'round_word_cap' => LL_TOOLS_ZIPA_ROUND_WORD_LIMIT,
             'launchable' => true,
             'payload_deferred' => false,
             'category_ids' => array_values(array_unique(array_column($cards, 'category_id'))),

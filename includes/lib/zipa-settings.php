@@ -4,7 +4,8 @@
 defined('WPINC') || exit;
 
 const LL_TOOLS_ZIPA_SETTINGS_META_KEY = '_ll_tools_zipa_settings';
-const LL_TOOLS_ZIPA_CARD_LIMIT = 60;
+const LL_TOOLS_ZIPA_CARD_LIMIT = 1000;
+const LL_TOOLS_ZIPA_ROUND_WORD_LIMIT = 60;
 
 function ll_tools_zipa_default_settings(): array {
     return [
@@ -275,6 +276,9 @@ function ll_tools_zipa_save_settings(int $wordset_id, array $raw) {
 
     $word_ids = array_unique(array_merge($settings['cardIds'], array_keys($settings['cardReferences']),
         array_keys($settings['ipaAliases']), array_keys($settings['matcher']['closeForms'] ?? [])));
+    foreach (array_chunk($word_ids, 250) as $chunk) {
+        _prime_post_caches($chunk, true, false);
+    }
     foreach ($word_ids as $word_id) {
         if (get_post_type($word_id) !== 'words' || !has_term($wordset_id, 'wordset', $word_id)) {
             /* translators: %d: Word post ID. */

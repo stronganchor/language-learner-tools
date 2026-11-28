@@ -36,12 +36,14 @@ return IPA. Endpoint credentials stay on the WordPress server.
 - **Close-only pronunciations** map each word post ID to an object with
   `target` IPA and a `heard` array. A Close-only form applies when its saved
   target is one of that word’s references. It is available in Word Stack.
-- **Curated cards** optionally list up to 60 word post IDs. Word overrides can
+- **Curated cards** optionally list up to 1,000 word post IDs. Word overrides can
   select the isolation recording, a reviewed reference IPA, the displayed
   title and picture. The catalog checks publication, wordset membership and
   category visibility. With an empty list, the game selects a bounded pool
   from enabled categories and words with isolation IPA. Word Stack requires
-  a supported picture.
+  a supported picture. Each round draws up to 60 cards from the eligible deck.
+  Larger decks are sampled again when a new round starts. Scoring uses the
+  full eligible deck to detect ambiguous answers and exact inactive matches.
 
 Saved settings apply on the next visit to the Games page. Configure aliases
 only for the words that need them. Ambiguous matches remain uncredited. A

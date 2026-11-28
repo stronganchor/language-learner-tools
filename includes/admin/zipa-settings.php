@@ -76,7 +76,7 @@ function ll_tools_zipa_admin_prepare_input(array $request): array {
 function ll_tools_zipa_admin_save_input(int $wordset_id, array $input) {
     try {
         $settings = $input;
-        if (strlen($input['cardIds']) > 2048) {
+        if (strlen($input['cardIds']) > LL_TOOLS_ZIPA_CARD_LIMIT * 25) {
             throw ll_tools_zipa_setting_error('cardIds');
         }
         $settings['cardIds'] = preg_split('/[\s,]+/', trim($input['cardIds']), -1, PREG_SPLIT_NO_EMPTY);
