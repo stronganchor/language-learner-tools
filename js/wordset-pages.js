@@ -782,6 +782,7 @@
     const $miniNew = $root.find('[data-ll-progress-mini-new]');
     const $miniStarred = $root.find('[data-ll-progress-mini-starred]');
     const $miniHard = $root.find('[data-ll-progress-mini-hard]');
+    const $miniDue = $root.find('[data-ll-progress-mini-due]');
     const $progressMiniChip = $root.find('[data-ll-wordset-progress-mini-root]').first();
     const $hiddenCount = $root.find('[data-ll-wordset-hidden-count]');
     const $hiddenLink = $root.find('[data-ll-wordset-hidden-link]');
@@ -19125,6 +19126,18 @@
                 root: $root[0], config: cfg.curriculumLevels, signedIn: isLoggedIn, wordsetId: wordsetId,
                 ajaxUrl: ajaxUrl, category: getCategoryById, launch: launchCurriculumActivity,
                 recoveryParam: categorySearchRecoveryQueryKey,
+                updateDue: function (due, unavailable) {
+                    if (!$miniDue.length) return;
+                    const ready = Number.isInteger(due) && due >= 0;
+                    const value = ready ? due.toLocaleString(document.documentElement.lang || undefined) : '';
+                    const description = ready ? cfg.curriculumLevels.i18n.dueLabel + ' · ' + value : '';
+                    $miniDue.text(value).parent()
+                        .toggleClass('is-loading', !ready && !unavailable)
+                        .prop('hidden', !ready && unavailable)
+                        .attr('title', description);
+                    if (ready) $progressMiniChip.attr('aria-description', description);
+                    else $progressMiniChip.removeAttr('aria-description');
+                },
                 selection: $selectionBar.length ? {
                     label: level => formatTemplate(i18n.selectCategoryAria, [level]),
                     selectAll: i18n.selectAll,

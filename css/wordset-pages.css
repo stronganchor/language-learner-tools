@@ -1822,6 +1822,13 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.22s ease;
 }
 
+.ll-wordset-progress-mini.ll-wordset-progress-mini--with-due {
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    height: auto;
+    border-radius: 18px;
+}
+
 .ll-wordset-progress-mini-sticky-host {
     position: fixed;
     left: 50%;
@@ -1997,17 +2004,20 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     will-change: transform;
 }
 
-.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill {
+.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill,
+.ll-wordset-progress-pill--older.is-loading {
     position: relative;
     isolation: isolate;
     pointer-events: none;
 }
 
-.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill > * {
+.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill > *,
+.ll-wordset-progress-pill--older.is-loading > * {
     opacity: 0;
 }
 
-.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill::after {
+.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill::after,
+.ll-wordset-progress-pill--older.is-loading::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -2160,6 +2170,20 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-progress-pill--starred .ll-wordset-progress-star-glyph-icon {
     color: var(--ll-wp-pill-gold-text);
+}
+
+.ll-wordset-progress-pill--older {
+    box-sizing: border-box;
+    min-width: 3.6rem;
+    background: var(--ll-wp-pill-purple);
+    border-color: var(--ll-wp-pill-purple-border);
+    color: var(--ll-wp-pill-purple-text);
+}
+
+.ll-wordset-progress-pill--older[hidden] { display: none; }
+
+@media (scripting: none) {
+    .ll-wordset-progress-pill--older.is-loading { display: none; }
 }
 
 .ll-wordset-progress-pill--hard {
@@ -11269,6 +11293,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     .ll-wordset-page .ll-wordset-progress-skeleton,
     .ll-wordset-progress-kpi.is-loading .ll-wordset-progress-kpi-value,
     .ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill::after,
+    .ll-wordset-progress-pill--older.is-loading::after,
     .ll-wordset-card__progress-track.is-loading::after,
     .ll-wordset-card--lazy-placeholder::after,
     .ll-wordset-card:not(.ll-wordset-card--lazy-placeholder) .ll-wordset-preview-item--lazy-skeleton,

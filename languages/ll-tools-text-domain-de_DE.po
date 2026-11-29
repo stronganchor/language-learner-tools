@@ -28556,9 +28556,9 @@ msgstr ""
 msgid "These are the words you starred in this level."
 msgstr "Diese Wörter hast du in dieser Stufe mit einem Stern markiert."
 
-#: includes/lib/wordset-level-labels.php:54
-msgid "Words left today"
-msgstr "Heute verbleibende Wörter"
+#: includes/lib/wordset-level-labels.php:53
+msgid "Today's goal"
+msgstr "Heutiges Ziel"
 
 #: includes/privacy.php:737
 msgid "Daily practice goals"

@@ -28541,7 +28541,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                             <?php endif; ?>
                         </div>
                         <a
-                            class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?>"
+                            class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?><?php echo $curriculum_levels ? ' ll-wordset-progress-mini--with-due' : ''; ?>"
                             data-ll-wordset-progress-mini-root
                             href="<?php echo esc_url($progress_url); ?>"
                             aria-label="<?php echo esc_attr__('Open progress', 'll-tools-text-domain'); ?>"
@@ -28566,6 +28566,12 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                 <?php echo ll_tools_wordset_page_render_progress_icon('hard'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                 <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-hard><?php echo (int) $summary_counts['hard']; ?></span>
                             </span>
+                            <?php if ($curriculum_levels) : ?>
+                                <span class="ll-wordset-progress-pill ll-wordset-progress-pill--older is-loading" aria-hidden="true">
+                                    <?php echo ll_tools_wordset_page_render_progress_icon('older'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due></span>
+                                </span>
+                            <?php endif; ?>
                         </a>
                     </div>
                 </header>

@@ -441,16 +441,14 @@
         }
         function dailyReview(review) {
             const reasons = {
-                due: ['older',t.dueLabel], working: ['studied',t.working], hard: ['hard',t.hard],
+                due: ['older'], working: ['studied',t.working], hard: ['hard',t.hard],
                 starred: ['starred',t.starred], least_recent: ['practice',t.leastRecent]
             };
             const reason = review && reasons[review.reason];
             if (!reason || !(Number(review.count) > 0)) return null;
-            const [status,reasonLabel] = reason;
-            const backlog = Number(review.due) || 0;
-            const topic = review.reason === 'due' ? t.due.replace(/%d/g,backlog) : reasonLabel;
+            const [status,topic] = reason;
             const verb = review.reason === 'due' ? t.reviewAll : t.practice;
-            const label = [verb,topic,t.dailyRemaining,review.count].join(' · ');
+            const label = [verb,topic,t.dailyRemaining,review.count].filter(Boolean).join(' · ');
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
                 announce('');
                 options.launch(0,'review',0,ajax,() => announce(t.launchError));
@@ -461,7 +459,8 @@
             control.insertAdjacentHTML('beforeend',status === 'practice' ? options.modeIcon('practice','ll-level-daily-icon ll-level-mode-icon') :
                 options.progressIcon(status,'ll-level-daily-icon'));
             const copy = element('span','ll-level-review-copy');
-            copy.append(element('strong','',verb),element('span','ll-level-review-reason',topic));
+            copy.append(element('strong','',verb));
+            if (topic) copy.append(element('span','ll-level-review-reason',topic));
             const size = element('span','ll-level-round-size');
             size.append(element('span','',t.dailyRemaining),element('strong','',review.count));
             control.append(copy,size,icon('forward'));
@@ -904,6 +903,8 @@
             return shell;
         }
         function render() {
+            const unavailable = progressUnavailable();
+            options.updateDue?.(lastCompleteSummary?.due,unavailable);
             if (state.view === 'home' && section.querySelector('.ll-level-detail-body.is-animating,.ll-level-card.is-celebrating')) {
                 renderAfterMotion = true;
                 return;
@@ -923,7 +924,6 @@
             const focusedPreview = section.contains(focused) && focused.closest('.ll-level-lesson-previews');
             const fragment = document.createDocumentFragment();
             if (state.view === 'home') {
-                const unavailable = progressUnavailable();
                 if (options.signedIn && (!summary || summary.preparing || fetchError)) {
                     const status = element('div',unavailable ? 'll-level-state' : 'screen-reader-text ll-level-loading-status');
                     status.setAttribute('role','status');

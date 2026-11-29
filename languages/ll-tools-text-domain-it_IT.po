@@ -6154,9 +6154,9 @@ msgstr ""
 "Queste sono le parole che hai contrassegnato con una stella in questo "
 "livello."
 
-#: includes/lib/wordset-level-labels.php:54
-msgid "Words left today"
-msgstr "Parole rimaste per oggi"
+#: includes/lib/wordset-level-labels.php:53
+msgid "Today's goal"
+msgstr "Obiettivo di oggi"
 
 #~ #. ll-tools-public-key: 91649783c0e23511c87fd6ea6b7e7b29d6353216
 #~ #: includes/flashcard-shell.php:174
