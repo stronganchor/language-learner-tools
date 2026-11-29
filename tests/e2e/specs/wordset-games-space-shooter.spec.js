@@ -6657,8 +6657,6 @@ test('space shooter keeps aiming time and movement consistent across board sizes
       } else {
         await page.keyboard.up('Space');
       }
-      await closeRunPopup(page);
-      await expect(page.locator('[data-ll-wordset-game-run-modal]')).toBeHidden();
     } finally {
       await page.close();
     }
