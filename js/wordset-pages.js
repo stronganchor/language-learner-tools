@@ -11861,40 +11861,22 @@
 
     function syncSelectAllButton() {
         if (!$selectAllButton.length) { return; }
-        const summaryLoading = !!summaryMetricsLoading;
-        $selectAllButton
-            .toggleClass('is-loading', summaryLoading)
-            .prop('disabled', summaryLoading)
-            .attr('aria-disabled', summaryLoading ? 'true' : 'false');
-        if (summaryLoading) {
-            $selectAllButton.attr('aria-busy', 'true');
-        } else {
-            $selectAllButton.removeAttr('aria-busy');
-        }
-
-        const $selectAllWrap = $selectAllButton.closest('.ll-wordset-grid-tools');
-        const allIds = getSelectableCategoryIdsFromUI();
-        if (allIds.length <= 1) {
+        if (!selectedCategoryIds.length) {
             $selectAllButton.prop('hidden', true);
-            if ($selectAllWrap.length) {
-                $selectAllWrap.prop('hidden', !!(!$mainCategorySearchInput.length));
-            }
             return;
         }
-        $selectAllButton.prop('hidden', false);
-        if ($selectAllWrap.length) {
-            $selectAllWrap.prop('hidden', false);
-        }
-
-        const selectedLookup = {};
-        uniqueIntList(selectedCategoryIds || []).forEach(function (id) {
-            selectedLookup[id] = true;
-        });
-        const selectedCount = allIds.filter(function (id) {
-            return !!selectedLookup[id];
-        }).length;
-        const allSelected = selectedCount > 0 && selectedCount === allIds.length;
+        const levelScope = curriculum?.levelBulkSelection();
+        const allIds = levelScope ? [] : getSelectableCategoryIdsFromUI();
+        const count = levelScope ? levelScope.count : allIds.length;
+        const selectedLookup = new Set(selectedCategoryIds);
+        const allSelected = levelScope ? levelScope.allSelected : allIds.every(id => selectedLookup.has(id));
+        const summaryLoading = !levelScope && !!summaryMetricsLoading;
         $selectAllButton
+            .prop('hidden', count === 0)
+            .toggleClass('is-loading', summaryLoading)
+            .prop('disabled', summaryLoading)
+            .attr('aria-disabled', summaryLoading ? 'true' : 'false')
+            .attr('aria-busy', summaryLoading ? 'true' : null)
             .attr('aria-pressed', allSelected ? 'true' : 'false')
             .text(allSelected ? (i18n.deselectAll || '') : (i18n.selectAll || ''));
     }
@@ -12439,7 +12421,6 @@
 
         // Progress animations briefly move the chip into a floating host.
         const container = chip.parentElement;
-        const menu = container.closest('details.ll-wordset-menu');
         const pills = Array.from(chip.children);
         let frame = 0;
 
@@ -12452,10 +12433,8 @@
 
         function pack() {
             frame = 0;
-            const menuClosed = menu && !menu.open;
-            if (menuClosed && chip.parentElement === container) { return; }
             chip.classList.remove('is-compact', 'is-balanced');
-            const containerStyle = window.getComputedStyle(menuClosed ? menu : container);
+            const containerStyle = window.getComputedStyle(container);
             const available = parseFloat(containerStyle.width) - (containerStyle.boxSizing === 'border-box'
                 ? horizontalPadding(containerStyle) + horizontalBorder(containerStyle) : 0);
             if (!(available > 0)) { return; }
@@ -12496,7 +12475,6 @@
             pills.forEach(pill => observer.observe(pill));
         }
         window.addEventListener('resize', schedulePack);
-        if (menu) { menu.addEventListener('toggle', schedulePack); }
         pack();
     }
 
@@ -12630,9 +12608,8 @@
             return null;
         }
 
-        const menuClosed = chipEl.closest('details.ll-wordset-menu:not([open])');
         const rect = chipEl.getBoundingClientRect();
-        if (!menuClosed && (rect.width <= 0 || rect.height <= 0 || isRectMeaningfullyVisibleToUser(rect))) {
+        if (rect.width <= 0 || rect.height <= 0 || isRectMeaningfullyVisibleToUser(rect)) {
             return null;
         }
 
@@ -12651,6 +12628,8 @@
         placeholderEl.className = 'll-wordset-progress-mini-sticky-placeholder';
         placeholderEl.setAttribute('aria-hidden', 'true');
         placeholderEl.style.display = 'inline-block';
+        placeholderEl.style.width = Math.round(rect.width) + 'px';
+        placeholderEl.style.height = Math.round(rect.height) + 'px';
 
         const sourceParent = chipEl.parentNode;
         const sourceNextSibling = chipEl.nextSibling;
@@ -12667,9 +12646,6 @@
 
         chipEl.classList.add('ll-wordset-progress-mini--sticky-floating');
         hostEl.appendChild(chipEl);
-        const placeholderSize = menuClosed ? chipEl.getBoundingClientRect() : rect;
-        placeholderEl.style.width = Math.round(placeholderSize.width) + 'px';
-        placeholderEl.style.height = Math.round(placeholderSize.height) + 'px';
 
         const session = {
             chipEl: chipEl,
@@ -19211,8 +19187,6 @@
                 },
                 selection: $selectionBar.length ? {
                     label: level => formatTemplate(i18n.selectCategoryAria, [level]),
-                    selectAll: i18n.selectAll,
-                    deselectAll: i18n.deselectAll,
                     accepts: categoryIdIsLaunchable,
                     clear: clearCategorySelection,
                     update: function (ids) {
@@ -19461,31 +19435,29 @@
         $root.on('click', '[data-ll-wordset-select-all]', function (e) {
             e.preventDefault();
             const $button = $(this);
-            if ($button.prop('disabled') || String($button.attr('aria-disabled') || '') === 'true') {
+            if ($button.prop('disabled') || $button.prop('hidden') || !selectedCategoryIds.length) {
                 return;
             }
 
-            const toggleSelection = function () {
-                const allIds = getSelectableCategoryIdsFromUI();
-                if (!allIds.length) { return; }
-                const allLookup = {};
-                allIds.forEach(function (id) {
-                    allLookup[id] = true;
-                });
-                const selectedIds = uniqueIntList(selectedCategoryIds || []).filter(function (id) {
-                    return !!allLookup[id];
-                });
-                const selectAll = selectedIds.length !== allIds.length;
-                $root.find('[data-ll-wordset-select]').each(function () {
-                    const id = parseInt($(this).val(), 10) || 0;
-                    if (!id || !allLookup[id]) { return; }
-                    $(this).prop('checked', selectAll);
-                });
-                selectedCategoryIds = selectAll ? allIds.slice() : [];
-                renderSelectionBar();
-            };
+            if (curriculum?.levelBulkSelection()) {
+                curriculum.toggleLevelSelection();
+                return;
+            }
 
-            toggleSelection();
+            const allIds = getSelectableCategoryIdsFromUI();
+            if (!allIds.length) { return; }
+            const selectedLookup = new Set(selectedCategoryIds);
+            if (allIds.every(id => selectedLookup.has(id))) {
+                clearCategorySelection();
+                return;
+            }
+
+            const allLookup = new Set(allIds);
+            $root.find('[data-ll-wordset-select]').each(function () {
+                $(this).prop('checked', allLookup.has(parseInt($(this).val(), 10)));
+            });
+            selectedCategoryIds = allIds;
+            renderSelectionBar();
         });
 
         $root.on('click', '[data-ll-wordset-selection-clear]', function (e) {

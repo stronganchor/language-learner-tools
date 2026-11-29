@@ -108,7 +108,6 @@ function buildMarkup(categories, options = {}) {
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77">
       <div class="ll-wordset-grid-tools">
         ${buildSortControls()}
-        <button type="button" class="ll-wordset-select-all ll-wordset-progress-select-all" data-ll-wordset-select-all aria-pressed="false">Select all</button>
       </div>
 
       <div class="ll-wordset-grid" role="list" data-ll-wordset-main-grid>
@@ -129,6 +128,7 @@ function buildMarkup(categories, options = {}) {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__starred-toggle" hidden>
           <input type="checkbox" data-ll-wordset-selection-starred-only />
           <span data-ll-wordset-selection-starred-icon>☆</span>

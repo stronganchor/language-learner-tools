@@ -189,7 +189,6 @@ function buildWordsetMarkup(options = {}) {
       </a>
 
       <div class="ll-wordset-grid">
-        <button type="button" data-ll-wordset-select-all>Select all</button>
         <article class="ll-wordset-card" data-cat-id="11" style="margin-top: ${cardMarginTop}px;">
           <label>
             <input type="checkbox" data-ll-wordset-select value="11" />
@@ -219,6 +218,7 @@ function buildWordsetMarkup(options = {}) {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__starred-toggle">
           <input type="checkbox" data-ll-wordset-selection-starred-only />
           <span data-ll-wordset-selection-starred-icon>☆</span>

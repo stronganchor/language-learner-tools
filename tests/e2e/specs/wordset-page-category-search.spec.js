@@ -37,7 +37,6 @@ function buildMarkup() {
           </button>
           <span class="ll-wordset-progress-search__loading" data-ll-wordset-page-search-loading hidden aria-hidden="true"></span>
         </div>
-        <button type="button" class="ll-wordset-select-all ll-wordset-progress-select-all" data-ll-wordset-select-all aria-pressed="false">Select all</button>
       </div>
 
       <div class="ll-wordset-grid" role="list">
@@ -134,6 +133,7 @@ function buildMarkup() {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__starred-toggle" hidden>
           <input type="checkbox" data-ll-wordset-selection-starred-only />
           <span data-ll-wordset-selection-starred-icon>☆</span>
@@ -781,11 +781,12 @@ async function setSearchValue(page, value) {
 
 test('main wordset search filters category cards by matching words and clears hidden selections', async ({ page }) => {
   await mountWordsetPage(page);
+  const selectionBar = page.locator('[data-ll-wordset-selection-bar]');
 
   await expect(page.locator('.ll-wordset-card[data-cat-id]')).toHaveCount(4);
 
   await page.locator('[data-ll-wordset-select][value="22"]').check();
-  await expect(page.locator('[data-ll-wordset-selection-bar]')).toBeVisible();
+  await expect(selectionBar).toBeVisible();
 
   await setSearchValue(page, 'app');
 
@@ -810,8 +811,14 @@ test('main wordset search filters category cards by matching words and clears hi
   });
 
   await expect(page.locator('[data-ll-wordset-select][value="22"]')).not.toBeChecked();
-  await expect(page.locator('[data-ll-wordset-selection-bar]')).toBeHidden();
+  await expect(selectionBar).toBeHidden();
   await expect(page.locator('[data-ll-wordset-page-search-empty]')).toBeHidden();
+
+  const onlyMatch = page.locator('[data-ll-wordset-select][value="11"]');
+  await onlyMatch.check();
+  await selectionBar.getByRole('button', { name: 'Deselect all', exact: true }).click();
+  await expect(onlyMatch).not.toBeChecked();
+  await expect(selectionBar).toBeHidden();
 
   await setSearchValue(page, 'zzz');
 
@@ -1580,6 +1587,11 @@ test('main wordset search ranks stronger category title matches above weaker wor
   await expect(page.locator('.ll-wordset-card[data-cat-id="44"] [data-ll-wordset-search-match]')).toHaveCount(0);
   await expect(page.locator('.ll-wordset-card[data-cat-id="33"] [data-ll-wordset-search-match]')).toContainText('dinner');
   await expect(page.locator('.ll-wordset-card[data-cat-id="33"] [data-ll-wordset-search-match] mark')).toHaveText('din');
+
+  const selectionBar = page.locator('[data-ll-wordset-selection-bar]');
+  await page.locator('[data-ll-wordset-select][value="44"]').check();
+  await selectionBar.getByRole('button', { name: 'Select all', exact: true }).click();
+  expect(await page.locator('[data-ll-wordset-select]:checked').evaluateAll(boxes => boxes.map(box => Number(box.value)))).toEqual([44, 33, 11]);
 });
 
 test('main wordset search puts an exact base word before partial category labels', async ({ page }) => {

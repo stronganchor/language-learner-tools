@@ -787,32 +787,13 @@
             return Array.from(ids);
         }
         function syncLevelSelection() {
-            const all = section.querySelector('[data-ll-level-select-all]');
-            if (!all) return;
-            const checkboxes = section.querySelectorAll('[data-ll-level-select]:enabled');
-            checkboxes.forEach(input => { input.checked = selectedLevels.has(Number(input.value)); });
-            const allSelected = checkboxes.length > 0 && selectedLevels.size === checkboxes.length;
-            all.disabled = !checkboxes.length;
-            all.setAttribute('aria-pressed',String(allSelected));
-            all.textContent = allSelected ? selection.deselectAll : selection.selectAll;
-            all.title = all.textContent;
+            section.querySelectorAll('[data-ll-level-select]:enabled').forEach(input => {
+                input.checked = selectedLevels.has(Number(input.value));
+            });
         }
         function updateLevelSelection() {
             syncLevelSelection();
             selection.update(selectedLevelCategories());
-        }
-        function levelSelectAll() {
-            const toggle = button(selection.selectAll,'ll-wordset-select-all ll-level-select-all',null,() => {
-                const checkboxes = section.querySelectorAll('[data-ll-level-select]:enabled');
-                const select = selectedLevels.size !== checkboxes.length;
-                selectedLevels.clear();
-                if (select) checkboxes.forEach(input => selectedLevels.add(Number(input.value)));
-                updateLevelSelection();
-            });
-            toggle.removeAttribute('aria-label');
-            toggle.dataset.llLevelSelectAll = '';
-            toggle.dataset.llFocusKey = 'select-all-levels';
-            return toggle;
         }
         function card(group, existingPreviews, badgeChanges) {
             const id = Number(group.level);
@@ -942,7 +923,6 @@
                 else if (options.signedIn && (!summary || summary.preparing) && !unavailable) {
                     toolbar.append(loadingPlaceholder('ll-level-review-placeholder'));
                 }
-                if (selection) toolbar.append(levelSelectAll());
                 if (toolbar.childElementCount) fragment.append(toolbar);
                 const grid = element('div','ll-level-grid');
                 const badgeChanges = new Map();
@@ -1064,6 +1044,18 @@
                 if (options.signedIn) refresh();
             },
             selectedLevelCategories,
+            levelBulkSelection() {
+                if (state.view !== 'home') return null;
+                const count = section.querySelectorAll('[data-ll-level-select]:enabled').length;
+                return { count, allSelected: count > 0 && selectedLevels.size === count };
+            },
+            toggleLevelSelection() {
+                const checkboxes = section.querySelectorAll('[data-ll-level-select]:enabled');
+                const select = selectedLevels.size !== checkboxes.length;
+                selectedLevels.clear();
+                if (select) checkboxes.forEach(input => selectedLevels.add(Number(input.value)));
+                updateLevelSelection();
+            },
             clearLevelSelection() {
                 if (!selectedLevels.size) return;
                 selectedLevels.clear();

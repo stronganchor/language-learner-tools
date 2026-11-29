@@ -17,7 +17,6 @@ function buildWordsetMarkup() {
         <button type="button" data-ll-wordset-start-mode data-mode="gender">Gender</button>
         <button type="button" data-ll-wordset-category-mode data-mode="practice" data-cat-id="11">Cat A Practice</button>
         <button type="button" data-ll-wordset-category-mode data-mode="learning" data-cat-id="11">Cat A Learn</button>
-        <button type="button" data-ll-wordset-select-all>Select all</button>
         <label><input type="checkbox" data-ll-wordset-select value="11" />Cat A</label>
         <label><input type="checkbox" data-ll-wordset-select value="22" />Cat B</label>
         <label><input type="checkbox" data-ll-wordset-select value="33" />Cat C</label>
@@ -37,6 +36,7 @@ function buildWordsetMarkup() {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__priority-toggle" hidden>
           <input type="checkbox" data-ll-wordset-selection-priority-only />
           <span data-ll-wordset-selection-priority-icon></span>
@@ -1020,8 +1020,13 @@ async function mountWordsetPage(page, options = {}) {
   await page.addScriptTag({ content: wordsetScriptSource });
 }
 
+async function selectAllCategories(page) {
+  await page.locator('[data-ll-wordset-select]').first().check();
+  await page.locator('[data-ll-wordset-selection-bar]').getByRole('button', { name: 'Select all', exact: true }).click();
+}
+
 async function startInProgressPracticeSelection(page) {
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 }
@@ -1064,7 +1069,7 @@ async function invokeBoundedSessionContinuation(page, callCount = 1) {
 test('logged-out select-all shows real word count and allows listening launch', async ({ page }) => {
   await mountWordsetPage(page, { isLoggedIn: false });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
 
   await expect.poll(async () => {
     return page.locator('[data-ll-wordset-selection-text]').innerText();
@@ -1097,7 +1102,7 @@ test('logged-out public practice hydration serializes category cache misses', as
     publicCategoryDelayMs: 100
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect.poll(async () => {
@@ -1119,7 +1124,7 @@ test('ordinary selection hydration applies its deadline and retries one timeout'
     window.__llHangPublicCategoryOnce = 'Cat A';
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
 
@@ -1144,7 +1149,7 @@ test('ordinary selection hydration exposes an error after transient retries are 
     window.__llFailPublicCategoryRemaining = { 'Cat A': 3 };
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llAlerts.length), { timeout: 10000 }).toBe(1);
 
@@ -1212,7 +1217,7 @@ test('logged-out public practice keeps loading while a category cache warms', as
     publicCategoryWarmingResponses: 1
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveAttribute('aria-busy', 'true');
@@ -1231,7 +1236,7 @@ test('logged-out public practice keeps warming beyond five materializer batches'
     publicCategoryWarmingResponses: 6
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveAttribute('aria-busy', 'true');
@@ -1251,7 +1256,7 @@ test('a listening replacement cancels public warming without a late practice lau
     publicCategoryWarmingResponses: 20
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveAttribute('aria-busy', 'true');
@@ -1294,7 +1299,7 @@ test('a bounded replacement cancels public warming without a stale launch', asyn
     publicCategoryDelayMs: 10000
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llPublicCategoryRequests.active)).toBe(1);
 
@@ -1334,7 +1339,7 @@ test('closing logged-out practice aborts an active hydration without a late laun
     publicCategoryDelayMs: 1000
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveAttribute('aria-busy', 'true');
@@ -1685,7 +1690,7 @@ test('logged-in listening launches ignore recommendation chunk IDs for top and s
   expect(topLaunch.sessionWordIds).toEqual([]);
   expect(topLaunch.categoryIds.slice().sort((a, b) => a - b)).toEqual([11, 22, 33]);
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]')).toBeEnabled();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]').click();
 
@@ -1769,7 +1774,7 @@ test('selection listening launch skips dashboard bulk word fetch and opens immed
     };
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]')).toBeEnabled();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]').click();
 
@@ -1858,7 +1863,7 @@ test('practice selection opens loading popup before selected categories finish l
     };
   }, responseWords);
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]')).toBeEnabled();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -2281,7 +2286,7 @@ test('selection keeps starred-only hidden when fewer than eight starred words ar
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
 
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeHidden();
 });
@@ -2391,7 +2396,7 @@ test('priority-only practice selection filters to the current study focus', asyn
   });
 
   const selectionPracticeButton = page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]');
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('.ll-wordset-selection-bar__priority-toggle')).toBeVisible();
   await expect(page.locator('[data-ll-wordset-selection-priority-label]')).toHaveText('In progress only');
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
@@ -2617,7 +2622,7 @@ test('bounded Listen sessions expose serial continuation and append the next chu
     configPatch: fixture.configPatch
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]').click();
 
@@ -2668,7 +2673,7 @@ test('bounded Self Check sessions append continuously and show results only afte
     configPatch: fixture.configPatch
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="self-check"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
@@ -2830,7 +2835,7 @@ test('mode switching aborts an in-flight bounded Self Check continuation', async
     configPatch: fixture.configPatch
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="self-check"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
@@ -2936,7 +2941,7 @@ test('deferred-category select all hands one 342-word runtime session to bounded
   expect(chunks[0].category_ids.filter((categoryId) => !renderedCategoryIds.includes(categoryId)))
     .toEqual([44, 77]);
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('[data-ll-wordset-selection-text]')).toHaveText('342 words');
   await expect(page.locator('[data-ll-wordset-selection-priority-label]')).toHaveText('In progress only');
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
@@ -3599,7 +3604,7 @@ test('bounded starred prompt-card launch relies on the exact plan without wrappe
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-starred-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
@@ -3757,7 +3762,7 @@ test('empty bounded selection plan keeps the criteria-specific no-matches messag
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -3824,7 +3829,7 @@ test('bounded plan below the quiz minimum keeps the no-matches path', async ({ p
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -3889,7 +3894,7 @@ test('malformed explicit bounded chunks still fail closed', async ({ page }) => 
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -3952,7 +3957,7 @@ test('priority-only practice stops cleanly when the bounded launch plan is rate-
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -4075,7 +4080,7 @@ test('starred-only practice selection launches one bounded filtered activity', a
   });
 
   const selectionPracticeButton = page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]');
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeVisible();
   await page.locator('[data-ll-wordset-selection-starred-only]').check();
   await expect(selectionPracticeButton).toBeEnabled();
@@ -4178,7 +4183,7 @@ test('practice selection launches the full selected category scope', async ({ pa
   });
 
   const selectionPracticeButton = page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]');
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(selectionPracticeButton).toBeEnabled();
   await selectionPracticeButton.click();
 
@@ -4289,7 +4294,7 @@ test('starred-only practice selection caps a multi-category activity at fifteen 
   });
 
   const selectionPracticeButton = page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]');
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeVisible();
   await page.locator('[data-ll-wordset-selection-starred-only]').check();
   await expect(selectionPracticeButton).toBeEnabled();
@@ -4420,7 +4425,7 @@ test('selection shows hard-only only when at least five hard words are in select
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(hardToggle).toBeHidden();
 
   await mountWordsetPage(page, {
@@ -4436,7 +4441,7 @@ test('selection shows hard-only only when at least five hard words are in select
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(hardToggle).toBeVisible();
 });
 
@@ -4669,7 +4674,7 @@ test('learning starred selection mixes only compatible categories and fills to e
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeVisible();
   await page.locator('[data-ll-wordset-selection-starred-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="learning"]').click();

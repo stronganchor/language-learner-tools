@@ -96,7 +96,7 @@ function buildMarkup({
   return `
     <style>${wordsetCssSource}</style>
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77" dir="${direction}">
-      <header class="ll-wordset-hero">
+      <header class="ll-wordset-hero${compactMenu ? ' ll-wordset-hero--with-menu' : ''}">
         ${compactMenu ? '<details class="ll-wordset-menu"><summary aria-label="Test Wordset · Menu">' : ''}
         <${titleTag} class="ll-wordset-hero__title-wrap${compactMenu ? ' ll-wordset-title' : ''}">
           <div class="ll-wordset-hero__icon" aria-hidden="true">
@@ -109,7 +109,6 @@ function buildMarkup({
         </${titleTag}>
         ${compactMenu ? '</summary><div class="ll-wordset-menu__body">' : ''}
         <div class="ll-wordset-hero__tools">
-          ${compactMenu ? progressChip : ''}
           <div class="ll-wordset-hero__action-links">
             <a
               class="ll-wordset-link-chip ll-wordset-link-chip--hidden"
@@ -154,12 +153,11 @@ function buildMarkup({
             <a class="ll-wordset-utility-bar__link" href="#recorder">Recorder</a>
           </nav>
           <section class="ll-wordset-profile"><p>Wordset description</p></section>
-        </div></details>` : ''}
+        </div></details>${progressChip}` : ''}
       </header>
 
       ${compactMenu ? '<input type="search" aria-label="Search words" data-ll-wordset-page-search>' : ''}
       <div class="ll-wordset-grid">
-        <button type="button" data-ll-wordset-select-all>Select all</button>
         <article class="ll-wordset-card" data-cat-id="11">
           <label>
             <input type="checkbox" data-ll-wordset-select value="11" />
@@ -503,14 +501,15 @@ for (const [width, direction] of [[320, 'rtl'], [1240, 'ltr']]) {
     const menu = page.locator('details.ll-wordset-menu');
     const summary = menu.locator(':scope > summary');
     const games = menu.getByRole('link', { name: 'Open games' });
-    const progress = menu.getByRole('link', { name: 'Open progress' });
+    const progress = page.getByRole('link', { name: 'Open progress' });
     const recorder = menu.getByRole('link', { name: 'Recorder' });
     const profile = menu.getByText('Wordset description');
 
     await expect(summary).toBeVisible();
     await expect(menu).not.toHaveAttribute('open');
     await expect(games).toBeHidden();
-    await expect(progress).toBeHidden();
+    await expect(progress).toBeVisible();
+    await expect(menu.locator('[data-ll-wordset-progress-mini-root]')).toHaveCount(0);
     await expect(recorder).toBeHidden();
 
     await summary.focus();
@@ -521,12 +520,6 @@ for (const [width, direction] of [[320, 'rtl'], [1240, 'ltr']]) {
     await expect(recorder).toBeVisible();
     await expect(profile).toBeVisible();
     // WebKit's default tab preference can skip links.
-    if (browserName === 'webkit') {
-      await progress.focus();
-    } else {
-      await page.keyboard.press('Tab');
-    }
-    await expect(progress).toBeFocused();
     if (browserName === 'webkit') {
       await games.focus();
     } else {
@@ -541,12 +534,18 @@ for (const [width, direction] of [[320, 'rtl'], [1240, 'ltr']]) {
     await summary.focus();
     await page.keyboard.press('Enter');
     await expect(menu).not.toHaveAttribute('open');
+    if (browserName === 'webkit') {
+      await progress.focus();
+    } else {
+      await page.keyboard.press('Tab');
+    }
+    await expect(progress).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('searchbox', { name: 'Search words' })).toBeFocused();
   });
 }
 
-test('updated progress briefly floats and returns to the closed wordset menu', async ({ page }) => {
+test('updated progress briefly floats when its header is offscreen', async ({ page }) => {
   await mountWordsetHeroHarness(page, { compactMenu: true });
   const menu = page.locator('details.ll-wordset-menu');
   const progress = page.locator('[data-ll-wordset-progress-mini-root]');
@@ -558,7 +557,12 @@ test('updated progress briefly floats and returns to the closed wordset menu', a
 
   await resolveAnalytics(0, buildAnalytics());
   await expect(progress).not.toHaveClass(/is-loading/);
-  await expect(progress).toBeHidden();
+  await expect(progress).toBeInViewport();
+  await page.evaluate(() => {
+    document.body.style.minHeight = '200vh';
+    window.scrollTo(0, 600);
+  });
+  await expect(progress).not.toBeInViewport();
   await page.evaluate(() => {
     const documentEvents = window.jQuery(document);
     documentEvents.trigger('lltools:flashcard-opened', [{ mode: 'practice' }]);
@@ -570,8 +574,8 @@ test('updated progress briefly floats and returns to the closed wordset menu', a
   await expect(sticky.locator('[data-ll-wordset-progress-mini-root]')).toBeVisible();
   await expect(sticky).toHaveAttribute('aria-hidden', 'true');
   await expect(menu).not.toHaveAttribute('open');
-  await expect(menu.locator('[data-ll-wordset-progress-mini-root]')).toHaveCount(1);
+  await expect(page.locator('.ll-wordset-hero > [data-ll-wordset-progress-mini-root]')).toHaveCount(1);
   await expect(progress.locator('[data-ll-progress-mini-mastered]')).toHaveText('129');
-  await expect(progress).toBeHidden();
-  await expect(menu).not.toHaveAttribute('open');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(progress).toBeInViewport();
 });

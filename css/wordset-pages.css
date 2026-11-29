@@ -448,6 +448,10 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     display: none;
 }
 
+.ll-wordset-hero--with-menu {
+    flex-direction: column;
+}
+
 .ll-wordset-menu {
     width: 100%;
     min-width: 0;
@@ -511,7 +515,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-menu .ll-wordset-utility-bar__links { justify-content: flex-start; }
 .ll-wordset-menu .ll-wordset-utility-bar__links { flex: 0 1 auto; width: auto; margin: 0; }
 .ll-wordset-menu .ll-wordset-utility-bar__links:not(:has(a)),
-.ll-wordset-menu .ll-wordset-hero__action-links:not(:has(a:not([hidden]))) { display: none; }
+.ll-wordset-menu .ll-wordset-hero__tools:not(:has(a:not([hidden]))) { display: none; }
 .ll-wordset-page .ll-wordset-menu .ll-wordset-profile--under-title {
     grid-column: 1 / -1;
     margin: 0;
@@ -2340,10 +2344,6 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     flex: 1 1 auto;
     width: auto;
     min-width: 0;
-}
-
-.ll-wordset-grid-tools .ll-wordset-progress-select-all {
-    margin-left: auto;
 }
 
 .ll-wordset-main-sort {
@@ -7628,10 +7628,6 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
         flex: 1 1 100%;
     }
 
-    .ll-wordset-grid-tools .ll-wordset-progress-select-all {
-        margin-left: 0;
-    }
-
     .ll-wordset-main-sort__menu {
         right: 0;
         left: auto;
@@ -7663,8 +7659,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     outline: none;
 }
 
-.ll-wordset-progress-search-tools .ll-wordset-progress-select-all,
-.ll-wordset-grid-tools .ll-wordset-progress-select-all {
+.ll-wordset-progress-search-tools .ll-wordset-progress-select-all {
     min-height: 36px !important;
     padding: 8px 12px !important;
     border: 1px solid #cdd5df !important;
@@ -7679,9 +7674,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-progress-search-tools .ll-wordset-progress-select-all:hover,
-.ll-wordset-progress-search-tools .ll-wordset-progress-select-all:focus-visible,
-.ll-wordset-grid-tools .ll-wordset-progress-select-all:hover,
-.ll-wordset-grid-tools .ll-wordset-progress-select-all:focus-visible {
+.ll-wordset-progress-search-tools .ll-wordset-progress-select-all:focus-visible {
     border-color: #647488 !important;
     background: #f8fafc !important;
     color: #1f2937 !important;
@@ -9668,6 +9661,15 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     text-decoration: none !important;
 }
 
+.ll-wordset-selection-bar > .ll-wordset-select-all {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.ll-wordset-page .ll-wordset-selection-bar > .ll-wordset-select-all[hidden] {
+    display: none !important;
+}
+
 .ll-wordset-page .ll-wordset-select-all:hover,
 .ll-wordset-page .ll-wordset-select-all:focus,
 .ll-wordset-page .ll-wordset-select-all:focus-visible,
@@ -9676,6 +9678,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     background: #f8fafc !important;
     color: #1f2937 !important;
     outline: none !important;
+}
+
+.ll-wordset-page .ll-wordset-selection-bar > .ll-wordset-select-all:focus-visible {
+    outline: 2px solid var(--ll-wp-accent) !important;
+    outline-offset: 2px;
 }
 
 .ll-wordset-page .ll-wordset-select-all.is-loading,

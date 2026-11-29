@@ -73,6 +73,7 @@ async function mount(page, options = {}) {
     config.curriculumLevels.levels.map(group => '<article class="ll-level-card"><h2 class="ll-level-title">Level ' + group.level + '</h2></article>').join('') + '</div></section>';
   const selectionBar = options.selectionBar
     ? '<div class="ll-wordset-selection-bar" data-ll-wordset-selection-bar hidden><span data-ll-wordset-selection-text></span>'
+      + '<button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>'
       + '<div class="ll-wordset-selection-bar__actions">' + Object.entries(modeNames).map(([mode,name]) =>
         '<button type="button" data-ll-wordset-selection-mode data-mode="' + mode + '">' + name + '</button>').join('')
       + '</div><button type="button" data-ll-wordset-selection-clear aria-label="Clear selection">×</button></div>'
@@ -87,7 +88,7 @@ async function mount(page, options = {}) {
   const progressHeader = progressMini && '<header class="ll-wordset-hero"><div class="ll-wordset-hero__identity"><h1 class="ll-wordset-title">Wordset</h1></div>' +
     '<div class="ll-wordset-hero__tools">' + progressMini + '</div></header>';
   const body = () => '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
-    '<main class="ll-wordset-page" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden>Clear</button></div></div><button data-ll-wordset-select-all>Select all</button></div>' +
+    '<main class="ll-wordset-page" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden>Clear</button></div></div></div>' +
     shell + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
     '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
@@ -263,7 +264,7 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   await page.setViewportSize({width:390,height:664});
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
-  const requests=await mount(page);
+  const requests=await mount(page,{selectionBar:true});
   await page.addStyleTag({content:'.ll-wordset-card {min-height:150px!important;}'});
   const grid=page.locator('[data-ll-wordset-main-grid]');
   const search=page.getByRole('searchbox');
@@ -290,7 +291,8 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   await expect(grid.locator('article:visible')).toHaveCount(12);
   await page.getByRole('button',{name:'Show more lessons'}).scrollIntoViewIfNeeded();
   await expect(grid.locator('article:visible')).toHaveCount(14);
-  await page.getByRole('button',{name:'Select all'}).click();
+  await grid.locator('[data-cat-id="1"] input').press('Space');
+  await page.locator('[data-ll-wordset-selection-bar]').getByRole('button',{name:'Select all',exact:true}).click();
   await expect(grid.locator('article:visible input:checked')).toHaveCount(14);
   await expect(grid.locator('[data-cat-id="15"] input')).not.toBeChecked();
   await search.focus();
@@ -1880,29 +1882,29 @@ for (const width of [390,1240]) {
     });
     const level1=page.getByRole('checkbox',{name:'Select Level 1',exact:true});
     const level2=page.getByRole('checkbox',{name:'Select Level 2',exact:true});
-    const selectAll=page.locator('[data-ll-level-select-all]');
     const bar=page.locator('[data-ll-wordset-selection-bar]');
+    const selectAll=bar.getByRole('button',{name:'Select all',exact:true});
+    const deselectAll=bar.getByRole('button',{name:'Deselect all',exact:true});
     const daily=page.locator('.ll-level-review-all');
     await expect(daily).toBeVisible();
-    await expect(selectAll).toHaveAccessibleName('Select all');
     await expect(bar).toBeHidden();
-    const reviewBox=await daily.boundingBox(), selectBox=await selectAll.boundingBox();
-    if (width===390) {
-      expect(selectBox.y).toBeGreaterThanOrEqual(reviewBox.y+reviewBox.height);
-    } else {
-      expect(selectBox.x).toBeGreaterThanOrEqual(reviewBox.x+reviewBox.width);
-      expect(selectBox.y).toBeLessThan(reviewBox.y+reviewBox.height);
-    }
+    await expect(page.getByRole('button',{name:'Select all',exact:true})).toHaveCount(0);
+
+    await level2.press('Space');
+    await expect(level2).toBeChecked();
+    await expect(level1).not.toBeChecked();
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveCSS('position','fixed');
+    await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('20 words');
+    await expect(selectAll).toBeInViewport();
     await selectAll.click();
     await expect(level1).toBeChecked();
     await expect(level2).toBeChecked();
-    await expect(bar).toBeVisible();
-    await expect(bar).toHaveCSS('position','fixed');
-    await expect(selectAll).toHaveAccessibleName('Deselect all');
-    await selectAll.click();
+    await deselectAll.click();
     await expect(level1).not.toBeChecked();
     await expect(level2).not.toBeChecked();
     await expect(bar).toBeHidden();
+    await expect(page.getByRole('button',{name:'Select all',exact:true})).toHaveCount(0);
 
     await level2.press('Space');
     await expect(level2).toBeChecked();
@@ -1911,7 +1913,7 @@ for (const width of [390,1240]) {
     await level1.press('Space');
     await expect(level1).toBeChecked();
     await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('150 words');
-    await expect(selectAll).toHaveAccessibleName('Deselect all');
+    await expect(deselectAll).toBeVisible();
     await expect(page.locator('.ll-wordset-card[data-cat-id="14"]')).toHaveCount(0);
     await bar.getByRole('button',{name:'Practice',exact:true}).click();
     const launchRequests=()=>requestLog.filter(r=>r.action==='ll_user_study_selection_launch_plan');
@@ -1948,6 +1950,9 @@ test('clearing level selection and switching to the catalog preserve category se
   await category.press('Space');
   await expect(bar).toBeVisible();
   await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('10 words');
+  await bar.getByRole('button',{name:'Select all',exact:true}).click();
+  await expect(bar.getByRole('button',{name:'Deselect all',exact:true})).toBeVisible();
+  await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('140 words');
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await expect(level1).not.toBeChecked();
   await expect(bar).toBeHidden();

@@ -291,7 +291,6 @@ function buildMarkup(options = {}) {
           />
           <span class="ll-wordset-progress-search__loading" data-ll-wordset-page-search-loading hidden aria-hidden="true"></span>
         </div>
-        <button type="button" class="ll-wordset-select-all ll-wordset-progress-select-all" data-ll-wordset-select-all aria-pressed="false">Select all</button>
       </div>
 
       <div class="ll-wordset-grid" role="list" data-ll-wordset-main-grid>
@@ -310,6 +309,7 @@ function buildMarkup(options = {}) {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__starred-toggle" hidden>
           <input type="checkbox" data-ll-wordset-selection-starred-only />
           <span data-ll-wordset-selection-starred-icon>☆</span>
@@ -887,9 +887,19 @@ test('mixed content lesson cards keep order and category-only selection behavior
   await expect(page.locator('.ll-wordset-card[data-ll-wordset-card-type="content"] [data-ll-wordset-select]'))
     .toHaveCount(0);
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  const bar = page.locator('[data-ll-wordset-selection-bar]');
+  const boxes = page.locator('[data-ll-wordset-select]');
+  await expect(page.getByRole('button', { name: 'Select all', exact: true })).toHaveCount(0);
+  await boxes.first().check();
+  await bar.getByRole('button', { name: 'Select all', exact: true }).click();
   await expect(page.locator('[data-ll-wordset-select]:checked')).toHaveCount(2);
   await expect(page.locator('[data-ll-wordset-selection-text]')).toHaveText('6 words');
+  await bar.getByRole('button', { name: 'Deselect all', exact: true }).click();
+  await expect(page.locator('[data-ll-wordset-select]:checked')).toHaveCount(0);
+  await expect(bar).toBeHidden();
+
+  await boxes.first().check();
+  await bar.getByRole('button', { name: 'Select all', exact: true }).click();
 
   await page.fill('[data-ll-wordset-page-search]', 'bridge');
 

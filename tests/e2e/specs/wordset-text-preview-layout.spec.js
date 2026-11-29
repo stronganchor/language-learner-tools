@@ -21,7 +21,6 @@ function buildMarkup() {
           <button type="button" data-ll-wordset-start-mode data-mode="practice">Practice</button>
           <button type="button" data-ll-wordset-start-mode data-mode="learning">Learn</button>
           <button type="button" data-ll-wordset-start-mode data-mode="listening">Listen</button>
-          <button type="button" data-ll-wordset-select-all>Select all</button>
         </div>
         <div class="ll-wordset-next-wrap">
           <div class="ll-wordset-next-shell" data-ll-wordset-next-shell>
@@ -72,6 +71,7 @@ function buildMarkup() {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__starred-toggle">
           <input type="checkbox" data-ll-wordset-selection-starred-only />
           <span data-ll-wordset-selection-starred-icon>☆</span>

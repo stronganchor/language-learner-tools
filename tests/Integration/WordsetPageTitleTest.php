@@ -56,12 +56,13 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         $this->assertSame('Spanish Lessons', $xpath->evaluate('normalize-space(.//h1/span[@class="ll-wordset-menu__title"])', $summary));
         $this->assertSame(1, $xpath->query('.//img[@class="ll-wordset-hero__image" and @alt=""]', $summary)->length);
         $this->assertSame(0, $xpath->query('.//a | .//button', $summary)->length);
-        $this->assertSame(1, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length);
         $this->assertSame(1, $xpath->query('.//nav//a[normalize-space(.)="Log in"]', $menu)->length);
         $this->assertSame(1, $xpath->query('.//nav//a[normalize-space(.)="Sign up"]', $menu)->length);
         $this->assertSame(0, $xpath->query('.//a[@aria-label="Word set tools" or @aria-label="Log out"]', $menu)->length);
         $this->assertSame(2, $xpath->query('.//dd[normalize-space(.)="es" or normalize-space(.)="en"]', $menu)->length);
         $this->assertSame(1, $xpath->query('.//p[normalize-space(.)="Spanish for daily conversation."]', $menu)->length);
+        $this->assertSame(1, $xpath->query('//button[@data-ll-wordset-select-all]')->length);
+        $this->assertSame(1, $xpath->query('//*[@data-ll-wordset-selection-bar and @hidden]/button[@data-ll-wordset-select-all and @hidden]')->length);
 
         $embedded = $this->renderWordsetXpath($wordset, ['show_title' => false]);
         $this->assertSame(0, $embedded->query('//details[contains(@class, "ll-wordset-menu")]')->length);
@@ -87,7 +88,6 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         $this->assertSame(1, $xpath->query('.//a[normalize-space(.)="Classes"]', $menu)->length);
         $this->assertSame(1, $xpath->query('.//a[@aria-label="Log out"]', $menu)->length);
         $this->assertSame(1, $xpath->query('.//a[@aria-label="Word set tools"]', $menu)->length);
-        $this->assertSame(1, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length);
     }
 
     public function test_main_header_distinguishes_subscriber_and_recorder_actions(): void
@@ -104,7 +104,6 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
             $this->assertSame(0, $xpath->query('.//a[normalize-space(.)="Classes" or normalize-space(.)="Site Tools"]', $menu)->length, $role);
             $this->assertSame(1, $xpath->query('.//a[@aria-label="Log out"]', $menu)->length, $role);
             $this->assertSame(1, $xpath->query('.//a[@aria-label="Word set tools"]', $menu)->length, $role);
-            $this->assertSame(1, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length, $role);
         }
     }
 
@@ -192,6 +191,8 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         $menu = $menus->item(0);
         $this->assertInstanceOf(DOMElement::class, $menu);
         $this->assertFalse($menu->hasAttribute('open'));
+        $this->assertSame(0, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length);
+        $this->assertSame(1, $xpath->query('following-sibling::a[@data-ll-wordset-progress-mini-root]', $menu)->length);
         $this->assertSame(1, $xpath->query('//nav[contains(@class, "ll-wordset-utility-bar--shared")]')->length);
         return $menu;
     }
