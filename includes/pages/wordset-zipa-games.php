@@ -366,6 +366,43 @@ function ll_tools_zipa_match_transcript(
     return [$matcher->score($transcript, $references, $allow_close, $heard, $spellings), $heard];
 }
 
+/** Preserve a unique exact winner unless a configured active card names that inactive competitor. */
+function ll_tools_zipa_inactive_competitor_fallback(
+    array $result,
+    array $active_ids,
+    array $references,
+    array $close_forms,
+    callable $normalize
+): ?array {
+    if (empty($result['matched']) || $result['reason'] !== 'phonemic_match' || in_array($result['word_id'], $active_ids, true)) {
+        return null;
+    }
+    $fallback = null;
+    foreach ($active_ids as $word_id) {
+        $rule = $close_forms[$word_id] ?? [];
+        if (($rule['inactiveCompetitorWordId'] ?? null) !== $result['word_id'] || !isset($references[$word_id])) {
+            continue;
+        }
+        $target = $normalize($rule['target']);
+        if ($target === '' || !in_array($target, array_map($normalize, $references[$word_id]), true)
+            || !in_array($result['normalized_transcript_text'], array_map($normalize, $rule['heard']), true)) {
+            continue;
+        }
+        if ($fallback !== null) {
+            return null;
+        }
+        $fallback = array_replace($result, [
+            'word_id' => $word_id,
+            'bucket' => 'close',
+            'score' => 85,
+            'reason' => 'close_match',
+            'normalized_target_text' => $target,
+            'matching_word_ids' => [$word_id],
+        ]);
+    }
+    return $fallback;
+}
+
 function ll_tools_zipa_span_result_payload(
     int $wordset_id,
     array $spans,
@@ -415,10 +452,28 @@ function ll_tools_zipa_score(
     $references = array_map(static fn($card) => [$card['recording_ipa'], ...$card['ipaVariants']], $cards);
     $spellings = array_column($cards, 'title', 'id');
     $stack = $asked_id === 0;
+    $close_forms = $profile['closeForms'] ?? [];
     // A whole exact answer or ambiguity takes precedence over partial spans.
     [$result, $heard] = ll_tools_zipa_match_transcript($matcher, $display, $transcript, $references, $spellings, $stack);
+    if ($close_forms) {
+        $result = ll_tools_zipa_inactive_competitor_fallback($result, $active_ids, $references, $close_forms,
+            [$matcher, 'normalize']) ?? $result;
+    }
     if ($result['reason'] === 'no_match') {
         $spans = $matcher->match_spans($transcript, $references, $spellings, $display, $stack);
+        if ($close_forms) {
+            foreach ($spans as $index => $span) {
+                if ($span['result'] === null) {
+                    continue;
+                }
+                $fallback = ll_tools_zipa_inactive_competitor_fallback($span['result'], $active_ids, $references, $close_forms,
+                    [$matcher, 'normalize_span']);
+                if ($fallback !== null) {
+                    $spans[$index]['result'] = $fallback;
+                    $spans[$index]['heard'] = $span['display'];
+                }
+            }
+        }
         $payload = ll_tools_zipa_span_result_payload($wordset_id, $spans, $cards, $active_ids, $asked_id,
             $result['normalized_transcript_text']);
         if ($payload !== []) {

@@ -296,7 +296,7 @@
     }
 
     function createCardScorer(cards, matcher, spellTranscript) {
-        const {createSpanMatcher, normalizeIpa, practiceSimilarity, scoreIpa} = matcher;
+        const {createSpanMatcher, normalizeIpa, practiceSimilarity, resolveInactiveCompetitor, scoreIpa} = matcher;
         const byId = new Map(cards.map(card => [card.id, card]));
         const variants = Object.fromEntries(cards.map(card => [card.id, [card.recording_ipa, ...card.ipaVariants]]));
         const spellings = Object.fromEntries(cards.map(card => [card.id, card.title]));
@@ -338,8 +338,9 @@
                 const matches = new Map();
                 for (const span of spans) {
                     if (!span.result) continue;
+                    const resolved = resolveInactiveCompetitor(span.result, activeIds, variants, true);
                     const heardSpan = stack && span.result.bucket === 'close' ? (span.heard ?? '') : span.display;
-                    const item = resultPayload(span.result, heardSpan, activeIds, expectedId);
+                    const item = resultPayload(resolved, heardSpan, activeIds, expectedId);
                     if (item.matched && (matches.get(item.word_id)?.score ?? 0) < item.score) matches.set(item.word_id, item);
                 }
                 if (matches.size) {
@@ -361,7 +362,7 @@
                     return {...resultPayload(result, heard, activeIds, expectedId), score: similarity.score};
                 }
             }
-            return resultPayload(result, heard, activeIds, expectedId);
+            return resultPayload(resolveInactiveCompetitor(result, activeIds, variants), heard, activeIds, expectedId);
         }
 
         return score;

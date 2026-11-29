@@ -139,6 +139,7 @@ function ll_tools_zipa_sanitize_matcher_profile($raw): array {
 
 function ll_tools_zipa_config_sound_pairs($raw, string $field): array {
     $pairs = ll_tools_zipa_config_array($raw, $field, 128, true);
+    $unit_pattern = $field === 'consonantPairs' ? "/\\A'?[\\p{Ll}ʕ]{1,4}\\z/u" : '/\A[\p{Ll}ʕ]\z/u';
     $seen = [];
     foreach ($pairs as $pair) {
         $pair = ll_tools_zipa_config_array($pair, $field, 2, true);
@@ -146,7 +147,7 @@ function ll_tools_zipa_config_sound_pairs($raw, string $field): array {
             throw ll_tools_zipa_setting_error($field);
         }
         foreach ($pair as $symbol) {
-            if (!is_string($symbol) || preg_match('/\A[\p{Ll}ʕ]\z/u', $symbol) !== 1) {
+            if (!is_string($symbol) || preg_match($unit_pattern, $symbol) !== 1) {
                 throw ll_tools_zipa_setting_error($field);
             }
         }
@@ -200,11 +201,22 @@ function ll_tools_zipa_sanitize_vowel_alternatives($raw): array {
 function ll_tools_zipa_sanitize_close_forms($raw): array {
     $forms = [];
     foreach (ll_tools_zipa_config_array($raw, 'closeForms', LL_TOOLS_ZIPA_CARD_LIMIT) as $word_id => $entry) {
-        $entry = ll_tools_zipa_config_array($entry, 'closeForms', 2);
-        $forms[ll_tools_zipa_config_id($word_id, 'closeForms')] = [
+        $word_id = ll_tools_zipa_config_id($word_id, 'closeForms');
+        $entry = ll_tools_zipa_config_array($entry, 'closeForms', 3);
+        if (array_diff_key($entry, ['target' => true, 'heard' => true, 'inactiveCompetitorWordId' => true])) {
+            throw ll_tools_zipa_setting_error('closeForms');
+        }
+        $forms[$word_id] = [
             'target' => ll_tools_zipa_config_text($entry['target'] ?? null, 'target'),
             'heard' => ll_tools_zipa_config_text_list($entry['heard'] ?? null, 'heard', 64, 256),
         ];
+        if (array_key_exists('inactiveCompetitorWordId', $entry)) {
+            $competitor = ll_tools_zipa_config_id($entry['inactiveCompetitorWordId'], 'inactiveCompetitorWordId');
+            if ($competitor === $word_id) {
+                throw ll_tools_zipa_setting_error('inactiveCompetitorWordId');
+            }
+            $forms[$word_id]['inactiveCompetitorWordId'] = $competitor;
+        }
     }
     return $forms;
 }
@@ -326,8 +338,9 @@ function ll_tools_zipa_save_settings(int $wordset_id, array $raw) {
         return new WP_Error('ll_zipa_invalid_setting', $error->getMessage());
     }
 
+    $close_forms = $settings['matcher']['closeForms'] ?? [];
     $word_ids = array_unique(array_merge($settings['cardIds'], array_keys($settings['cardReferences']),
-        array_keys($settings['ipaAliases']), array_keys($settings['matcher']['closeForms'] ?? [])));
+        array_keys($settings['ipaAliases']), array_keys($close_forms), array_column($close_forms, 'inactiveCompetitorWordId')));
     foreach (array_chunk($word_ids, 250) as $chunk) {
         _prime_post_caches($chunk, true, false);
     }

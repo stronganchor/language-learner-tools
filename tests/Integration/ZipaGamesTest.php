@@ -143,6 +143,54 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_compound_consonant_similarity_composes_with_contextual_vowels(): void
+    {
+        $cards = [
+            51 => $this->card(51, '‘Hâş', 'ħæʃ'),
+            52 => $this->card(52, 'Sina', 'sina'),
+            53 => $this->card(53, 'Hêş', 'heʃ'),
+        ];
+        $profile = [
+            'soundSimilarity' => [
+                'consonantPairs' => [['h', "'h"]],
+                'initialPharyngealVowels' => [['â', 'a'], ['â', 'e']],
+                'vowelLetters' => 'aâei',
+                'pharyngeals' => ["'h"],
+            ],
+            'displayRules' => ['phones' => ['ħ' => "'h", 'h' => 'h', 'a' => 'a', 'æ' => 'â', 'ɛ' => 'e', 'e' => 'ê',
+                'ʃ' => 'ş', 's' => 's', 'i' => 'i', 'n' => 'n', 'm' => 'm', 'ɧ' => "'h́"]],
+        ];
+
+        foreach ([0, 51] as $asked_id) {
+            foreach (['hæʃ' => 'Hâş', 'haʃ' => 'Haş', 'hɛʃ' => 'Heş'] as $ipa => $heard) {
+                $result = ll_tools_zipa_score(10, $ipa, $cards, [51], $asked_id, $profile);
+                $this->assertSame(51, $result['word_id']);
+                $this->assertSame('close', $result['bucket']);
+                $this->assertSame('sound_similarity_match', $result['reason']);
+                $this->assertSame(91.67, $result['score']);
+                $this->assertSame($heard, $result['display_transcript_text']);
+            }
+            $this->assertFalse(ll_tools_zipa_score(10, 'mæʃ', $cards, [51], $asked_id, $profile)['matched']);
+            $marked = ll_tools_zipa_score(10, 'ɧæʃ', $cards, [51], $asked_id, $profile);
+            $this->assertNotSame('sound_similarity_match', $marked['reason']);
+        }
+        foreach ([0, 53] as $asked_id) {
+            $reverse = ll_tools_zipa_score(10, 'ħeʃ', $cards, [53], $asked_id, $profile);
+            $this->assertSame(53, $reverse['word_id']);
+            $this->assertSame('close', $reverse['bucket']);
+            $this->assertSame(91.67, $reverse['score']);
+        }
+
+        $joined = ll_tools_zipa_score(10, 'sina haʃ', $cards, [51, 52], 0, $profile);
+        $this->assertSame([52, 51], array_column($joined['matches'], 'word_id'));
+        $this->assertSame(['right', 'close'], array_column($joined['matches'], 'bucket'));
+        $this->assertSame(['Sina', 'Haş'], array_column($joined['matches'], 'display_transcript_text'));
+        $this->assertSame(['Sina', '‘Hâş'], array_column($joined['matches'], 'display_target_text'));
+
+        $unbounded = ll_tools_zipa_score(10, 'sinahaʃ', $cards, [51, 52], 0, $profile);
+        $this->assertSame([52], array_column($unbounded['matches'], 'word_id'));
+    }
+
     public function test_word_stack_credits_one_configured_doubling_in_joined_speech(): void
     {
         $cards = [

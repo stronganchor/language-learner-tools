@@ -62,6 +62,10 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
             ['vowelPairs' => [['â', 'ae']]],
             ['consonantPairs' => [['k', 'q'], ['q', 'k']]],
             ['consonantPairs' => [['k', 'Q']]],
+            ['consonantPairs' => [['h', "h'"]]],
+            ['consonantPairs' => [['h', "'"]]],
+            ['consonantPairs' => [['h', "'hhhhh"]]],
+            ['consonantPairs' => [['h', "'h"], ["'h", 'h']]],
             ['initialPharyngealVowels' => [['â', 'a']], 'vowelLetters' => 'aâ', 'pharyngeals' => []],
             ['initialPharyngealVowels' => [['â', 'a']], 'vowelLetters' => 'ae', 'pharyngeals' => ["'h"]],
             ['vowelLetters' => 'a-e'],
@@ -83,6 +87,7 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
         try {
             $wordset = $this->createWordset();
             $word = $this->createWord($wordset);
+            $competitor = $this->createWord($wordset);
             $recording = self::factory()->post->create(['post_type' => 'word_audio', 'post_parent' => $word]);
             $settings = array_replace(ll_tools_zipa_default_settings(), [
                 'enabled' => true,
@@ -98,12 +103,12 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
                     ],
                     'soundSimilarity' => [
                         'vowelPairs' => [['â', 'a'], ['â', 'e']],
-                        'consonantPairs' => [['k', 'q'], ['s', 'z']],
+                        'consonantPairs' => [['k', 'q'], ['s', 'z'], ['h', "'h"], ['tt', 'tttt']],
                         'initialPharyngealVowels' => [['â', 'a'], ['â', 'e']],
                         'vowelLetters' => 'aâeêiıou',
                         'pharyngeals' => ["'h", "'", 'ʕ'],
                     ],
-                    'closeForms' => [$word => ['target' => 'ʕbæɢæ', 'heard' => ['baɢæ']]],
+                    'closeForms' => [$word => ['target' => 'ʕbæɢæ', 'heard' => ['baɢæ'], 'inactiveCompetitorWordId' => $competitor]],
                 ],
                 'stackCapture' => ['speechStartThreshold' => 0.04, 'silenceThreshold' => 0.02, 'feedbackHoldMs' => 900, 'closeMic' => true],
             ]);
@@ -118,6 +123,19 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
         } finally {
             remove_filter('home_url', $home_filter);
         }
+    }
+
+    public function test_close_form_inactive_competitor_must_be_a_different_word_in_the_same_wordset(): void {
+        $wordset = $this->createWordset();
+        $word = $this->createWord($wordset);
+        $other_word = $this->createWord($this->createWordset());
+        $form = ['target' => 'baka', 'heard' => ['bæka']];
+        foreach ([$word, $other_word, 0, null] as $id) {
+            $settings = ['matcher' => ['closeForms' => [$word => $form + ['inactiveCompetitorWordId' => $id]]]];
+            $this->assertWPError(ll_tools_zipa_save_settings($wordset, $settings));
+        }
+        $this->assertTrue(ll_tools_zipa_save_settings($wordset, ['matcher' => ['closeForms' => [$word => $form]]]));
+        $this->assertSame($form, ll_tools_zipa_get_settings($wordset)['matcher']['closeForms'][$word]);
     }
 
     private function createWordset(): int {

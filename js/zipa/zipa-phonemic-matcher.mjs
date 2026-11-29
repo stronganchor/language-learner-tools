@@ -48,9 +48,10 @@ function applyIpaReplacement(text, {from, to, precededBy = [], followedBy = [], 
 }
 
 const substitutionCost = (left, right) => left === right ? 0 : 100;
+const graphemePattern = /\P{M}\p{M}*|\p{M}+/gu;
 
-function graphemes(text) {
-    return text.match(/\P{M}\p{M}*|\p{M}+/gu) ?? [];
+function graphemes(text, pattern = graphemePattern) {
+    return text.match(pattern) ?? [];
 }
 
 function similarityScore(length, cost) {
@@ -70,12 +71,11 @@ function editDistance(expected, heard, replace) {
     return previous[heard.length];
 }
 
-function comparePracticeUnits(expected, heard, replace = substitutionCost) {
-    const cost = editDistance(expected, heard, replace);
+function comparePracticeUnits(expected, heard) {
+    const cost = editDistance(expected, heard, substitutionCost);
     return {
         score: similarityScore(Math.max(expected.length, heard.length), cost),
-        close: expected.length >= 3 && (replace === substitutionCost ? cost
-            : editDistance(expected, heard, substitutionCost)) === 100,
+        close: expected.length >= 3 && cost === 100,
     };
 }
 
@@ -104,7 +104,14 @@ function createSoundSimilarity({
     }
     if (!costs.size && !contextual.size) return null;
 
-    const firstVowel = units => units.findIndex(unit => vowelLetters.includes(unit));
+    const compounds = [...new Set(consonantPairs.flat())].filter(unit => Array.from(unit).length > 1);
+    const unitPattern = compounds.length ? new RegExp([
+        ...longestFirst(compounds).map(unit => escapeRegex(unit) + '(?!\\p{M})'),
+        graphemePattern.source,
+    ].join('|'), 'gu') : graphemePattern;
+
+    const vowels = new Set(vowelLetters);
+    const firstVowel = units => units.findIndex(unit => vowels.has(unit));
     const touchesPharyngeal = (units, index) => {
         const prefix = units.slice(0, index).join('');
         const suffix = units.slice(index + 1).join('');
@@ -136,7 +143,7 @@ function createSoundSimilarity({
         return total;
     }
 
-    return {signature: units => units.map(root).join('\0'), costsFor, match};
+    return {units: text => graphemes(text, unitPattern), signature: units => units.map(root).join('\0'), costsFor, match};
 }
 
 /** Create an IPA matcher for one wordset's scoring profile. */
@@ -160,6 +167,7 @@ export function createZipaMatcher({
     const confusablesPattern = alternationPattern(Object.keys(confusableGraphemes), '|.');
     const roundedVowelsLongestFirst = longestFirst(roundedVowels);
     const soundComparison = createSoundSimilarity(soundSimilarity);
+    const spellingUnits = soundComparison?.units ?? graphemes;
 
     function normalizeIpa(rawIpa) {
         if (typeof rawIpa !== 'string' || rawIpa.length > 256 || /[\uD800-\uDFFF]/u.test(rawIpa)
@@ -242,16 +250,23 @@ export function createZipaMatcher({
     }
 
     function practiceSimilarity(normalizedTranscript, heardSpelling, references, targetSpelling) {
-        const spellingUnits = text => graphemes(normalizeSpelling(text.replace(/\s+/gu, '')));
         const phoneUnits = ipa => {
             const {compact, offsets} = spanSource(ipa);
             return offsets.slice(0, -1).map((start, index) => compact.slice(start, offsets[index + 1]));
         };
-        const expected = spellingUnits(targetSpelling);
-        const heard = spellingUnits(heardSpelling);
+        const targetKey = normalizeSpelling(targetSpelling.replace(/\s+/gu, ''));
+        const heardKey = normalizeSpelling(heardSpelling.replace(/\s+/gu, ''));
+        const expected = graphemes(targetKey);
+        const heard = graphemes(heardKey);
         if (normalizedTranscript && expected.length && heard.length && expected.length <= 256 && heard.length <= 256) {
+            const comparison = comparePracticeUnits(expected, heard);
+            if (!soundComparison) return comparison;
             const singleWord = Boolean(normalizeSpelling(targetSpelling) && normalizeSpelling(heardSpelling));
-            return comparePracticeUnits(expected, heard, soundComparison?.costsFor(expected, heard, singleWord));
+            const weightedExpected = spellingUnits(targetKey);
+            const weightedHeard = spellingUnits(heardKey);
+            const weights = soundComparison.costsFor(weightedExpected, weightedHeard, singleWord);
+            const cost = editDistance(weightedExpected, weightedHeard, weights);
+            return {...comparison, score: similarityScore(Math.max(weightedExpected.length, weightedHeard.length), cost)};
         }
 
         const heardPhones = phoneUnits(normalizedTranscript);
@@ -310,7 +325,7 @@ export function createZipaMatcher({
             addSpanForm(spellingForms, spelling, wordId, target);
             const singleSpelling = soundComparison && normalizeSpelling(spellings[wordId] ?? '');
             if (singleSpelling) {
-                const units = graphemes(singleSpelling);
+                const units = spellingUnits(singleSpelling);
                 const key = soundComparison.signature(units);
                 if (!soundForms.has(key)) soundForms.set(key, []);
                 soundForms.get(key).push({units, id: wordId, target});
@@ -350,7 +365,7 @@ export function createZipaMatcher({
             }
             if (repairs.size) return {ipa, tier: 2, targets: repairs, reason: reasons.get(repairs.keys().next().value) ?? 'vowel_variant_match'};
             if (allowSound && soundForms.size) {
-                const heard = graphemes(normalizeSpelling(rendered));
+                const heard = spellingUnits(normalizeSpelling(rendered));
                 const best = {cost: Infinity, targets: new Map()};
                 for (const {units, id, target} of soundForms.get(soundComparison.signature(heard)) ?? []) {
                     addSoundMatch(best, units, heard, bounded, id, target);
@@ -504,7 +519,7 @@ export function createZipaMatcher({
         const repairReasons = new Map();
         const closeTargets = new Map();
         const bestSound = {cost: Infinity, targets: new Map()};
-        const heardUnits = soundComparison ? graphemes(heard) : [];
+        const heardUnits = soundComparison ? spellingUnits(heard) : [];
         let candidateCount = 0;
 
         for (const [id, variants] of Object.entries(references ?? {})) {
@@ -530,7 +545,7 @@ export function createZipaMatcher({
                 repairReasons.set(wordId, repairs.get(spelling) || 'vowel_variant_match');
             }
             if (heardUnits.length >= 3 && spelling) {
-                addSoundMatch(bestSound, graphemes(spelling), heardUnits, true, wordId, target);
+                addSoundMatch(bestSound, spellingUnits(spelling), heardUnits, true, wordId, target);
             }
             if (neighbors.has(spelling)) {
                 closeTargets.set(wordId, target);
@@ -541,7 +556,7 @@ export function createZipaMatcher({
             }
         }
 
-        // An exact inactive card or a tie at a higher tier blocks all lower tiers.
+        // Choose the deck-wide winner before considering which cards are active.
         const [tier, targets] = [
             ['phonemic_match', phonemicTargets],
             ['orthographic_match', spellingTargets],
@@ -576,5 +591,23 @@ export function createZipaMatcher({
         };
     }
 
-    return {normalizeIpa, scoreIpa, createSpanMatcher, practiceSimilarity};
+    function resolveInactiveCompetitor(result, activeIds, references, compact = false) {
+        if (result.reason !== 'phonemic_match' || !result.matched || activeIds.includes(result.word_id)) return result;
+
+        const normalize = compact ? raw => normalizeIpa(spanSource(raw).compact) : normalizeIpa;
+        let alternate;
+        for (const id of activeIds) {
+            const entry = closeForms[id];
+            if (entry?.inactiveCompetitorWordId !== result.word_id
+                || !entry.heard.some(raw => normalize(raw) === result.normalized_transcript_text)) continue;
+            const target = normalize(entry.target);
+            if (!target || !references[id]?.some(raw => normalize(raw) === target)) continue;
+            if (alternate) return result;
+            alternate = {...result, word_id: id, matching_word_ids: [id], bucket: 'close', score: 85,
+                reason: 'close_match', normalized_target_text: target};
+        }
+        return alternate ?? result;
+    }
+
+    return {normalizeIpa, scoreIpa, createSpanMatcher, practiceSimilarity, resolveInactiveCompetitor};
 }

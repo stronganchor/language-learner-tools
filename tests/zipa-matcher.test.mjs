@@ -79,6 +79,55 @@ test('weighted similarity matches an embedded word without requiring ZIPA to ins
     }
 });
 
+test('weighted consonants can be written with more than one character', () => {
+    const profile = {
+        soundSimilarity: {
+            consonantPairs: [['h', "'h"]],
+            initialPharyngealVowels: [['â', 'a']],
+            vowelLetters: 'aâ',
+            pharyngeals: ["'h"],
+        },
+        displayRules: {phones: {h: 'h', ħ: "'h", æ: 'â', a: 'a', ʃ: 'ş'}},
+    };
+    const matcher = createZipaMatcher(profile);
+    const titles = {1: '‘Hâş'};
+    const references = {1: ['ħæʃ']};
+    for (const allowClose of [false, true]) {
+        const result = matcher.scoreIpa('haʃ', references, allowClose, 'Haş', titles);
+        assert.equal(result.bucket, 'close');
+        assert.equal(result.score, 91.67);
+        const reverse = matcher.scoreIpa('ħæʃ', {1: ['hæʃ']}, allowClose, "'Hâş", {1: 'Hâş'});
+        assert.equal(reverse.bucket, 'close');
+        assert.equal(reverse.score, 91.67);
+    }
+    assert.deepEqual(matcher.practiceSimilarity('mæʃ', 'Mâş', references[1], titles[1]),
+        {score: 66.67, close: false});
+    assert.deepEqual(credits(fixture([{id: 1, ipa: 'ħæʃ', title: titles[1]}], profile)('hæʃ hæʃ')),
+        [[titles[1], 'close'], [titles[1], 'close']]);
+});
+
+test('an inactive exact competitor permits only its configured Close fallback', () => {
+    const profile = {closeForms: {1: {
+        target: 'miɾt͡ʃɨk', heard: ['miɾt͡ʃik'], inactiveCompetitorWordId: 2,
+    }}};
+    const matcher = createZipaMatcher(profile);
+    const references = {1: ['miɾt͡ʃɨk'], 2: ['miɾt͡ʃik', 'mirt͡ʃik'], 3: ['masɪ']};
+    const titles = {1: 'Mirçık', 2: 'Mirçik', 3: 'Mase'};
+    const score = raw => matcher.scoreIpa(raw, references, true, '', titles);
+    const exact = score('miɾt͡ʃik');
+    const close = matcher.resolveInactiveCompetitor(exact, [1], references);
+    assert.deepEqual([close.word_id, close.bucket, close.score], [1, 'close', 85]);
+    assert.equal(matcher.resolveInactiveCompetitor(exact, [1, 2], references), exact);
+    assert.equal(matcher.resolveInactiveCompetitor(exact, [3], references), exact);
+    const unlisted = score('mirt͡ʃik');
+    assert.equal(matcher.resolveInactiveCompetitor(unlisted, [1], references), unlisted);
+    const ambiguous = matcher.scoreIpa('miɾt͡ʃik', {...references, 4: ['miɾt͡ʃik']});
+    assert.equal(matcher.resolveInactiveCompetitor(ambiguous, [1], references), ambiguous);
+    const display = createOrthographicDisplay(Object.entries(references).map(([id, [ipa]]) => ({id: Number(id), ipa, title: titles[id]})), matcher);
+    const spans = matcher.createSpanMatcher(references, titles, display, true)('miɾt͡ʃikmasɪ');
+    assert.deepEqual(spans.map(({result}) => matcher.resolveInactiveCompetitor(result, [1, 3], references, true).word_id), [1, 3]);
+});
+
 test('weighted spans cannot drop one edge phone to turn a different word into a match', () => {
     const find = fixture([{id: 41, title: 'Tire', ipa: 'tirɛ'}], {
         soundSimilarity: {vowelPairs: [['i', 'ı']]},

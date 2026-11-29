@@ -129,11 +129,14 @@ as Close in Word Stack, and normalizes IPA `ŋ` to `n` only before `ɡ`.
 | `confusableGraphemes`, `internalJoinedConfusables` | Single spelling substitutions eligible for Close. The internal subset must stay away from the edges of spans that lack clear word boundaries. Existing profiles can still contain `joinedConfusables`. |
 | `repairableVowels`, `repairableConsonants` | Strings listing letters whose accidental doubling can be corrected for full credit. Each recovered word may use one edit. |
 | `openVowelAlternatives`, `roundedVowels`, `roundedVowelOnsets` | One written vowel substitution for full credit when it produces a unique match. `openVowelAlternatives` maps individual letters to allowed alternatives. `roundedVowels` lists interchangeable written units after a consonant from `roundedVowelOnsets`. |
-| `soundSimilarity` | Shared weighted scoring for both games. Set symmetric pairs under `vowelPairs`, `consonantPairs` and `initialPharyngealVowels`, for example `"vowelPairs": [["â", "e"]]`. The contextual pairs also require `vowelLetters` and a `pharyngeals` list. |
+| `soundSimilarity` | Shared weighted scoring for both games. Set symmetric pairs under `vowelPairs`, `consonantPairs` and `initialPharyngealVowels`, for example `"vowelPairs": [["â", "e"]]`. Consonant units can include up to four letters and a leading apostrophe, for example `"consonantPairs": [["h", "'h"]]`. The contextual pairs also require `vowelLetters` and a `pharyngeals` list. |
 | `displayRules`, `lowercaseMap`, `uppercaseMap` | The fallback spelling map and optional case overrides. Use ordered `clusters` pairs, a `phones` map, a `finalPhones` map, and an `ignoredMarks` list inside `displayRules`. An exact reviewed IPA match displays the saved card title. |
 
 For a single word, put the word post ID and reviewed forms in **Accepted
 pronunciations**, for example `{"123":["tala","tɑla"]}`. For a recognition
 error that should only earn Close, use **Close matches**, for example
 `{"123":{"target":"tala","heard":["dala"]}}`. Replace `123` with the ID from
-the word’s edit page. Both examples use IPA.
+the word’s edit page. Both examples use IPA. To allow a listed pronunciation
+also owned by a different card when that exact card is out of play, add its
+word ID as `inactiveCompetitorWordId` in the Close match entry. The exact card
+wins whenever it is in play. Both games apply this explicit exception.

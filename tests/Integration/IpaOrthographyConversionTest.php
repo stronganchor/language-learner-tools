@@ -774,7 +774,7 @@ final class IpaOrthographyConversionTest extends LL_Tools_TestCase
             ll_tools_ipa_orthography_sanitize_manual_rules([
                 'æ' => ['any' => 'e'],
                 'i' => ['any' => 'ı'],
-                'ɭ' => ['any' => 'l'],
+                'ɭ' => ['any' => "'l"],
                 'χ' => ['any' => 'q'],
             ], $wordset_id)
         );
@@ -796,7 +796,7 @@ final class IpaOrthographyConversionTest extends LL_Tools_TestCase
         $this->assertSame('Xa', (string) ($fricative_prediction['text'] ?? ''));
 
         $retroflex_lateral_prediction = ll_tools_ipa_orthography_convert_ipa_to_best_text('ɭa', $engine_rules, $wordset_id);
-        $this->assertSame("'La", (string) ($retroflex_lateral_prediction['text'] ?? ''));
+        $this->assertSame('La', (string) ($retroflex_lateral_prediction['text'] ?? ''));
 
         $dotted_i_prediction = ll_tools_ipa_orthography_convert_ipa_to_best_text('i', $engine_rules, $wordset_id);
         $this->assertSame('İ', (string) ($dotted_i_prediction['text'] ?? ''));

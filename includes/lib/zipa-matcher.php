@@ -4,13 +4,16 @@
  * Match a recognizer's IPA to a deck using an explicit wordset profile.
  */
 final class LL_Tools_Zipa_Matcher {
+    private const GRAPHEME_PATTERN = '\P{M}\p{M}*|\p{M}+';
+
     private array $profile;
     private string $confusables_pattern;
     private array $rounded_vowels_longest_first;
     private array $sound_costs = [];
     private array $initial_pharyngeal_vowels = [];
     private array $sound_groups = [];
-    private string $sound_vowels;
+    private ?string $compound_sound_unit_pattern;
+    private array $sound_vowels;
     private array $sound_pharyngeals;
 
     public function __construct(array $profile) {
@@ -33,17 +36,25 @@ final class LL_Tools_Zipa_Matcher {
         $this->confusables_pattern = self::alternation_pattern(array_keys($this->profile['confusableGraphemes']), '|.');
         $this->rounded_vowels_longest_first = self::longest_first($this->profile['roundedVowels']);
         $similarity = $profile['soundSimilarity'] ?? [];
-        $this->sound_vowels = $similarity['vowelLetters'] ?? '';
+        $this->sound_vowels = array_fill_keys(preg_split('//u', $similarity['vowelLetters'] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [], true);
         $this->sound_pharyngeals = $similarity['pharyngeals'] ?? [];
         foreach ($similarity['vowelPairs'] ?? [] as [$left, $right]) {
             $this->sound_costs[$left][$right] = $this->sound_costs[$right][$left] = 10;
             $this->group_sounds($left, $right);
         }
+        $compound_consonants = [];
         foreach ($similarity['consonantPairs'] ?? [] as [$left, $right]) {
             $this->sound_costs[$left][$right] ??= 25;
             $this->sound_costs[$right][$left] ??= 25;
             $this->group_sounds($left, $right);
+            foreach ([$left, $right] as $unit) {
+                if (preg_match('/\A../u', $unit) === 1) {
+                    $compound_consonants[$unit] = true;
+                }
+            }
         }
+        $this->compound_sound_unit_pattern = $compound_consonants === [] ? null
+            : self::alternation_pattern(array_keys($compound_consonants), '|' . self::GRAPHEME_PATTERN, '(?!\p{M})');
         foreach ($similarity['initialPharyngealVowels'] ?? [] as [$left, $right]) {
             $this->initial_pharyngeal_vowels[$left][$right] = $this->initial_pharyngeal_vowels[$right][$left] = true;
             $this->group_sounds($left, $right);
@@ -70,11 +81,11 @@ final class LL_Tools_Zipa_Matcher {
         return $units;
     }
 
-    private static function alternation_pattern(array $units, string $suffix = ''): string {
+    private static function alternation_pattern(array $units, string $suffix = '', string $unit_suffix = ''): string {
         if ($units === []) {
             return $suffix === '' ? '' : '/./u';
         }
-        $quoted = array_map(static fn(string $unit): string => preg_quote($unit, '/'), self::longest_first($units));
+        $quoted = array_map(static fn(string $unit): string => preg_quote($unit, '/') . $unit_suffix, self::longest_first($units));
         return '/' . implode('|', $quoted) . $suffix . '/u';
     }
 
@@ -308,8 +319,9 @@ final class LL_Tools_Zipa_Matcher {
         return $repairs;
     }
 
-    private static function spelling_units(string $spelling): array {
-        preg_match_all('/\P{M}\p{M}*|\p{M}+/u', $spelling, $units);
+    private function spelling_units(string $spelling, bool $split_compounds = false): array {
+        $compound_pattern = $split_compounds ? null : $this->compound_sound_unit_pattern;
+        preg_match_all($compound_pattern ?? '/' . self::GRAPHEME_PATTERN . '/u', $spelling, $units);
         return $units[0];
     }
 
@@ -318,12 +330,12 @@ final class LL_Tools_Zipa_Matcher {
             return '';
         }
         return implode("\0", array_map(fn(string $unit): string => $this->sound_groups[$unit] ?? $unit,
-            self::spelling_units($spelling)));
+            $this->spelling_units($spelling)));
     }
 
     private function first_vowel_index(array $units): ?int {
         foreach ($units as $index => $unit) {
-            if (str_contains($this->sound_vowels, $unit)) {
+            if (isset($this->sound_vowels[$unit])) {
                 return $index;
             }
         }
@@ -424,7 +436,7 @@ final class LL_Tools_Zipa_Matcher {
         $repair_reasons = [];
         $similar_targets = [];
         $best_sound_cost = 51;
-        $heard_units = $this->sound_groups !== [] && ($options['allowSound'] ?? true) ? self::spelling_units($single_heard) : [];
+        $heard_units = $this->sound_groups !== [] && ($options['allowSound'] ?? true) ? $this->spelling_units($single_heard) : [];
         $close_targets = [];
         $candidate_count = 0;
 
@@ -463,7 +475,7 @@ final class LL_Tools_Zipa_Matcher {
             }
             if ($heard_units !== [] && $spelling !== ''
                 && ($compact_close_forms === null || $this->normalize_spelling($title) !== '')) {
-                $cost = $this->sound_match_cost(self::spelling_units($spelling), $heard_units, $unbounded);
+                $cost = $this->sound_match_cost($this->spelling_units($spelling), $heard_units, $unbounded);
                 if ($cost !== null && $cost <= $best_sound_cost) {
                     if ($cost < $best_sound_cost) {
                         $best_sound_cost = $cost;
@@ -560,8 +572,16 @@ final class LL_Tools_Zipa_Matcher {
         return [$text, $offsets, $boundaries];
     }
 
+    public function normalize_span(string $transcript): string {
+        if (strlen($transcript) > 256 || preg_match('//u', $transcript) !== 1) {
+            return '';
+        }
+        [$compact] = $this->span_tape($transcript);
+        return $this->normalize($compact);
+    }
+
     private function practice_spelling_units(string $spelling): array {
-        return self::spelling_units($this->normalize_spelling(self::without_spaces($spelling)));
+        return $this->spelling_units($this->normalize_spelling(self::without_spaces($spelling)), true);
     }
 
     private function practice_phone_units(string $ipa): array {
@@ -575,9 +595,14 @@ final class LL_Tools_Zipa_Matcher {
 
     private function compare_practice_units(array $expected, array $heard, bool $weighted = false, bool $context = false): array {
         $edits = ll_tools_wordset_games_array_levenshtein($expected, $heard);
-        $length = max(count($expected), count($heard));
+        // Keep ordinary edit-count acceptance when no configured sound comparison matched.
+        $close = count($expected) >= 3 && $edits === 1;
         $cost = $edits * 100;
         if ($weighted && $this->sound_groups !== []) {
+            if ($this->compound_sound_unit_pattern !== null) {
+                $expected = $this->spelling_units(implode('', $expected));
+                $heard = $this->spelling_units(implode('', $heard));
+            }
             [$left, $right] = $this->pharyngeal_vowel_positions($expected, $heard, $context);
             $previous = range(0, count($heard) * 100, 100);
             foreach ($expected as $row => $expected_unit) {
@@ -591,8 +616,8 @@ final class LL_Tools_Zipa_Matcher {
             $cost = $previous[count($heard)];
         }
         return [
-            'score' => self::similarity_percent($length, $cost),
-            'close' => count($expected) >= 3 && $edits === 1,
+            'score' => self::similarity_percent(max(count($expected), count($heard)), $cost),
+            'close' => $close,
         ];
     }
 
@@ -668,15 +693,13 @@ final class LL_Tools_Zipa_Matcher {
             if ($configured === null) {
                 continue;
             }
-            [$target_tape] = $this->span_tape($configured['target']);
-            $target = $this->normalize($target_tape);
+            $target = $this->normalize_span($configured['target']);
             if (!isset($forms[$target])) {
                 continue;
             }
             $heard_forms = [];
             foreach ($configured['heard'] as $raw) {
-                [$heard_tape] = $this->span_tape($raw);
-                $heard = $this->normalize($heard_tape);
+                $heard = $this->normalize_span($raw);
                 if ($heard !== '') {
                     $close[$heard][$id] = true;
                     $heard_forms[] = $heard;
