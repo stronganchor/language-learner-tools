@@ -306,11 +306,17 @@
 .ll-wordset-page .ll-level-review-placeholder { display: flex; width: fit-content; min-width: min(100%, 13rem); min-height: 4rem; }
 .ll-wordset-page .ll-level-review-placeholder { margin-block-end: .7rem; }
 .ll-wordset-page .ll-level-placeholder { pointer-events: none; }
-.ll-wordset-page .ll-level-sheen {
+.ll-wordset-page .ll-level-sheen,
+.ll-wordset-page .ll-level-review-all.is-pending {
     background: linear-gradient(100deg, #ecf1f6 16%, #f6f9fc 34%, #ecf1f6 52%);
     background-size: 220% 100%;
     animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
 }
+.ll-wordset-page .ll-level-review-all.is-pending {
+    border-color: var(--ll-wp-border);
+    cursor: wait;
+}
+.ll-level-review-all.is-pending > * { visibility: hidden; }
 .ll-wordset-page .ll-level-loading-status {
     position: absolute;
     width: 1px;
@@ -320,7 +326,8 @@
     white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
-    .ll-wordset-page .ll-level-sheen { animation: none; }
+    .ll-wordset-page .ll-level-sheen,
+    .ll-wordset-page .ll-level-review-all.is-pending { animation: none; }
 }
 .ll-level-review-copy { display: grid; gap: .15rem; min-width: 0; }
 .ll-level-review-copy > strong { font-size: 1.15rem; line-height: 1.15; }

@@ -83,6 +83,8 @@
         let credentialsExpired = false;
         let request = null;
         let dirty = false;
+        let dailyGoalPending = false;
+        let waitForStudySync = false;
         let notice = '';
         let noticeTimer = 0;
         let refreshTimer = 0;
@@ -247,13 +249,32 @@
             if (document.hidden) { refreshOnReturn = true; return; }
             refreshTimer = window.setTimeout(refresh,delay);
         }
+        function showDailyGoalLoading(control) {
+            control.classList.add('is-pending','ll-level-sheen');
+            control.setAttribute('aria-busy','true');
+            control.setAttribute('aria-disabled','true');
+            control.setAttribute('aria-label',t.loading);
+            control.removeAttribute('title');
+        }
+        function markDailyGoalPending() {
+            dailyGoalPending = true;
+            const control = section.querySelector('.ll-level-review-all');
+            if (control) showDailyGoalLoading(control);
+        }
+        function studySyncPending() {
+            return window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset);
+        }
         function refresh() {
             if (!options.signedIn || credentialsExpired) return;
             if (document.hidden) { refreshOnReturn = true; return; }
+            markDailyGoalPending();
             if (request) { dirty = true; return; }
             window.clearTimeout(refreshTimer);
             refreshTimer = 0;
             refreshOnReturn = false;
+            // A summary read can return the old goal before quiz answers finish saving.
+            waitForStudySync = !!studySyncPending();
+            if (waitForStudySync) return;
             lastSummaryRequestAt = Date.now();
             dirty = false;
             const previousRows = summary?.preparing ? summary.levels : {};
@@ -302,11 +323,14 @@
             }).always(() => {
                 request = null;
                 if (dirty) { refresh(); return; }
+                dailyGoalPending = !fetchError && retryUntil > 0;
                 render();
             });
         }
         function refreshSoon() {
             if (!options.signedIn || credentialsExpired) return;
+            markDailyGoalPending();
+            if (request) { dirty = true; return; }
             scheduleRefresh(250);
         }
         function saveDays(level, value) {
@@ -453,6 +477,7 @@
             const [status,heading] = reason;
             const label = [heading,t.dailyRemaining,review.count].join(' · ');
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
+                if (dailyGoalPending || progressUnavailable()) return;
                 announce('');
                 options.launch(0,'review',0,ajax,() => announce(t.launchError));
             });
@@ -470,6 +495,7 @@
             size.append(element('strong','',review.count),element('span','',t.dailyRemaining));
             copy.append(element('strong','',heading),size);
             control.append(copy,icon('forward'));
+            if (dailyGoalPending) showDailyGoalLoading(control);
             return control;
         }
         function loadingPlaceholder(className) {
@@ -922,7 +948,7 @@
                     fragment.append(status);
                 }
                 const toolbar = element('div','ll-level-toolbar');
-                const review = dailyReview(summary?.review ?? lastCompleteSummary?.review);
+                const review = unavailable ? null : dailyReview(summary?.review ?? lastCompleteSummary?.review);
                 if (review) toolbar.append(review);
                 else if (options.signedIn && (!summary || summary.preparing) && !unavailable) {
                     toolbar.append(loadingPlaceholder('ll-level-review-placeholder'));
@@ -1157,6 +1183,12 @@
         if (!completionObserver && completionHistory) window.addEventListener('scroll',syncCompletions,{passive:true});
         $(document).on('lltools:progress-updated.llLevels',() => {
             if (!document.body.classList.contains('ll-tools-flashcard-open')) refreshSoon();
+        });
+        $(document).on('lltools:offline-sync-state-changed.llLevels',() => {
+            if (waitForStudySync && !studySyncPending()) {
+                waitForStudySync = false;
+                refreshSoon();
+            }
         });
         return instance;
     }

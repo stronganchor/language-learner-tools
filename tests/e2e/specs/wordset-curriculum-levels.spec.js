@@ -1428,10 +1428,24 @@ for (const filter of ['hard','starred']) {
   });
 }
 
-test('leaving a daily quiz early updates the remainder after the answer syncs, and it survives a reload',async({page})=>{
+async function expectDailyGoalPending(daily) {
+  await expect(daily).toHaveClass(/is-pending/);
+  await expect(daily).toHaveClass(/ll-level-sheen/);
+  await expect(daily).toHaveAttribute('aria-busy','true');
+  await expect(daily).toHaveAttribute('aria-disabled','true');
+  await expect(daily).toHaveAccessibleName(labels.loading);
+  for (const part of await daily.locator(':scope > *').all()) {
+    await expect(part).toBeHidden();
+  }
+}
+
+test('leaving a daily quiz early shows a sheen until the saved answer updates the goal',async({page})=>{
+  await page.clock.install();
   const summary={due:90,review:{reason:'due',count:2,due:90},levels:{}};
+  let releaseSummary;
+  const refreshed=new Promise(resolve=>{releaseSummary=resolve;});
   await instrumentQuiz(page);
-  await mount(page,{signed:true,successful:true,summary,progressMini:true});
+  const requests=await mount(page,{signed:true,successful:true,summary,progressMini:true,summaryResponses:[null,refreshed]});
   const daily=page.locator('.ll-level-review-all');
   const due=page.locator('[data-ll-progress-mini-due]');
   await expect(due).toHaveText('90');
@@ -1458,12 +1472,24 @@ test('leaving a daily quiz early updates the remainder after the answer syncs, a
     tracker.flush();
     window.jQuery(document).trigger('lltools:flashcard-closed');
   });
-  await pending;
-  await expect(daily.locator('.ll-level-round-size strong')).toHaveText('2');
-  await expect(due).toHaveText('90');
-  release();
+  try {
+    await pending;
+    await expectDailyGoalPending(daily);
+    await expect(due).toHaveText('90');
+    await daily.dispatchEvent('click');
+    await page.clock.fastForward(300);
+    expect(requests.filter(request=>request.operation==='summary')).toHaveLength(1);
+    release();
+    await expect.poll(()=>requests.filter(request=>request.operation==='summary').length).toBeGreaterThan(1);
+    await expectDailyGoalPending(daily);
+  } finally {
+    release();
+    releaseSummary();
+  }
   await expect(daily).toHaveAccessibleName("Review · Today's goal · 1");
+  await expect(daily).not.toHaveClass(/is-pending/);
   await expect(due).toHaveText('89');
+  expect(requests.filter(request=>request.operation==='launch')).toHaveLength(1);
   await page.reload();
   await expect(daily).toHaveAccessibleName("Review · Today's goal · 1");
   await expect(due).toHaveText('89');
@@ -1539,13 +1565,57 @@ for(const width of [390,1140]) {
 test('an open wordset refreshes its goal at site midnight',async({page})=>{
   await page.clock.install();
   const summary={review:{reason:'hard',count:3,due:12},levels:{},next_reset_in:45};
-  await mount(page,{signed:true,summary});
+  let release;
+  const response=new Promise(resolve=>{release=resolve;});
+  await mount(page,{signed:true,summary,summaryResponses:[null,response]});
   const daily=page.locator('.ll-level-review-all');
   await expect(daily).toHaveAccessibleName("Hard · Today's goal · 3");
-  summary.review={reason:'due',count:10,due:12};
-  summary.next_reset_in=86400;
+  const previous=await daily.boundingBox();
   await page.clock.fastForward(46000);
+  try {
+    await expectDailyGoalPending(daily);
+    const pending=await daily.boundingBox();
+    expect(Math.abs(pending.width-previous.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pending.height-previous.height)).toBeLessThanOrEqual(1);
+  } finally {
+    summary.review={reason:'due',count:10,due:12};
+    summary.next_reset_in=86400;
+    release();
+  }
   await expect(daily).toHaveAccessibleName("Review · Today's goal · 10");
+  await expect(daily).not.toHaveClass(/is-pending/);
+});
+
+test('a failed daily goal refresh stops the sheen and Retry shows a confirmed goal',async({page})=>{
+  const summary={due:12,review:{reason:'due',count:6,due:12},levels:{}};
+  let releaseFailure, releaseRetry;
+  const failure=new Promise(resolve=>{releaseFailure=resolve;});
+  const retried=new Promise(resolve=>{releaseRetry=resolve;});
+  const requests=await mount(page,{signed:true,summary,summaryResponses:[null,failure,retried]});
+  const daily=page.locator('.ll-level-review-all');
+  const retry=page.getByRole('button',{name:labels.retry,exact:true});
+  await expect(daily).toHaveAccessibleName("Review · Today's goal · 6");
+
+  try {
+    await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
+    await expectDailyGoalPending(daily);
+    releaseFailure({status:500,json:{success:false,data:{code:'ll_level_progress_failed'}}});
+    await expect(retry).toBeVisible();
+    await expect(daily).toHaveCount(0);
+    await expect(page.locator('.ll-level-review-placeholder')).toHaveCount(0);
+    await retry.click();
+    await expect.poll(()=>requests.filter(request=>request.operation==='summary').length).toBe(3);
+    await expect(daily).toHaveCount(0);
+    await expect(page.locator('.ll-level-review-placeholder')).toHaveCount(0);
+  } finally {
+    releaseFailure();
+    summary.review={reason:'due',count:4,due:10};
+    summary.due=10;
+    releaseRetry();
+  }
+  await expect(daily).toHaveAccessibleName("Review · Today's goal · 4");
+  await expect(daily).not.toHaveClass(/is-pending/);
+  await expect(retry).toHaveCount(0);
 });
 
 test('daily practice prefetches one batch after launch and shares it with a waiting continuation',async({page})=>{
@@ -1766,26 +1836,36 @@ test('a partial refresh keeps known progress without reporting those rows as fre
   const partial = (levels,readyLessons) => ({json:{success:true,data:{
     preparing:true,ready_lessons:readyLessons,ready_levels:Object.keys(levels).map(Number),levels
   }}});
-  let release;
+  let release, finish;
   const next = new Promise(resolve=>{ release=resolve; });
-  const reqs = await mount(page,{signed:true,overlap:true,progressMini:true,summaryResponses:[null,partial({},0),next]});
+  const complete = new Promise(resolve=>{ finish=resolve; });
+  const reqs = await mount(page,{signed:true,overlap:true,progressMini:true,summaryResponses:[null,partial({},0),next,complete]});
   const due=page.locator('[data-ll-progress-mini-due]');
   const summaries = () => reqs.filter(request=>request.operation==='summary');
   const first = page.locator('[data-ll-level-card="1"]');
   const practice = first.getByRole('button',{name:'Practice · 2 words in progress',exact:true});
   const learned = first.locator('.ll-wordset-card__progress-segment--mastered');
-  await expect(practice).toBeVisible();
-  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
-  await expect.poll(()=>summaries().length).toBe(3);
-  expect(summaries()[2].ready_levels).toBe('');
-  await expect(due).toHaveText('2');
-  await expect(practice).toBeVisible();
-  await expect(learned).toBeVisible();
-  await expect(page.locator('.ll-level-review-all')).toBeVisible();
-  release(partial({2:{total:10,mastered:0,working:0,new:10,next_category_id:15,days:30}},1));
-  await expect.poll(()=>summaries().length).toBe(4);
-  expect(summaries()[3].ready_levels).toBe('2');
-  await expect(page.locator('.ll-level-review-all')).toBeVisible();
+  const daily = page.locator('.ll-level-review-all');
+  await expect(daily).toHaveAccessibleName("Review · Today's goal · 2");
+  try {
+    await expect(practice).toBeVisible();
+    await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+    await expect.poll(()=>summaries().length).toBe(3);
+    expect(summaries()[2].ready_levels).toBe('');
+    await expect(due).toHaveText('2');
+    await expect(practice).toBeVisible();
+    await expect(learned).toBeVisible();
+    await expectDailyGoalPending(daily);
+    release(partial({2:{total:10,mastered:0,working:0,new:10,next_category_id:15,days:30}},1));
+    await expect.poll(()=>summaries().length).toBe(4);
+    expect(summaries()[3].ready_levels).toBe('2');
+    await expectDailyGoalPending(daily);
+  } finally {
+    release();
+    finish();
+  }
+  await expect(daily).toHaveAccessibleName("Review · Today's goal · 2");
+  await expect(daily).not.toHaveClass(/is-pending/);
 });
 
 for (const view of ['level','search']) {

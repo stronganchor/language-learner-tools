@@ -473,6 +473,15 @@
         });
     }
 
+    function hasPendingWordsetSync(wordsetId) {
+        const target = toInt(wordsetId);
+        if (!target) return false;
+
+        const matchesWordset = event => toInt(event && event.wordset_id) === target;
+        return inFlightBatch.some(matchesWordset)
+            || ((inFlight || !!flushTimer) && canSyncNow() && !getSyncRetryAfterMs() && queue.some(matchesWordset));
+    }
+
     function getWpProgressJournalDescriptor() {
         if (isOfflineRuntime() || !isUserLoggedIn()) {
             return null;
@@ -2046,6 +2055,7 @@
         syncFromServer: syncFromServer,
         clearQueue: clearQueue,
         getQueueSize: function () { return queue.length; },
+        hasPendingWordsetSync: hasPendingWordsetSync,
         getSyncState: getSyncState,
         getOfflineSyncState: getSyncState,
         getLocalIdentity: getLocalIdentity,
