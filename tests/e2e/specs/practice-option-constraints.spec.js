@@ -27,6 +27,10 @@ const mainSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/main.js'),
   'utf8'
 );
+const loaderSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/loader.js'),
+  'utf8'
+);
 const practiceSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/modes/practice.js'),
   'utf8'
@@ -2022,6 +2026,89 @@ test('flashcard main appends a same-category bounded chunk without resetting cum
   expect(outcome.completed).toBe(false);
   expect(outcome.roundCount).toBe(0);
   expect(outcome.totalWordCount).toBe(4);
+});
+
+test('bounded Practice can replay a singleton target after moving to another lesson', async ({ page }) => {
+  const previous = { id: 21, name: 'Previous lesson', prompt_type: 'text_title', option_type: 'text_title' };
+  const next = { id: 22, name: 'Next lesson', prompt_type: 'text_title', option_type: 'text_title' };
+  await mountSelectionHarness(page, {
+    categories: [previous, next],
+    targetCategoryName: previous.name,
+    desiredCount: 2,
+    state: { widgetActive: true, categoryNames: [previous.name], initialCategoryNames: [previous.name] }
+  });
+  await page.evaluate(() => {
+    window.FlashcardAudio = {
+      initializeAudio() {},
+      getCorrectAudioURL() { return ''; },
+      getWrongAudioURL() { return ''; }
+    };
+  });
+  await page.addScriptTag({ content: loaderSource });
+  await page.addScriptTag({ content: mainSource });
+
+  const outcome = await page.evaluate(async ({ previous, next }) => {
+    const { Main, Selection, State } = window.LLFlashcards;
+    const data = window.llToolsFlashcardsData;
+    window.wordsByCategory = State.wordsByCategory;
+    window.categoryRoundCount = State.categoryRoundCount;
+    Object.assign(data, {
+      wordset: 'curriculum-practice',
+      wordsetIds: [101],
+      wordsetFallback: false,
+      quiz_mode: 'practice',
+      boundedSelectionPlan: true,
+      logicalSessionWordIds: [4101, 4201],
+      logicalSessionTotal: 2,
+      lastLaunchPlan: { details: { curriculum_exact: true } }
+    });
+    const row = id => ({ id, title: 'Word ' + id, label: 'Word ' + id, wordset_ids: [101] });
+    function stageChunk(category, targetId, optionId) {
+      data.sessionWordIds = [targetId];
+      data.sessionWordIdsByCategoryId = { [category.id]: [targetId] };
+      data.boundedCandidateRowsByCategoryId = { [category.id]: [row(targetId), row(optionId)] };
+    }
+
+    stageChunk(previous, 4101, 4102);
+    await window.FlashcardLoader.consumeBoundedPreloadedCategoryData([previous.name]);
+    const originalTarget = State.wordsByCategory[previous.name][0];
+    State.categoryRepetitionQueues[previous.name] = [{
+      wordData: originalTarget, reappearRound: 1, forceReplay: true, needsCleanReplay: true
+    }];
+    State.categoryRoundCount[previous.name] = 1;
+    State.usedWordIDs = [4101];
+    State.lastWordShownId = 4101;
+
+    stageChunk(next, 4201, 4202);
+    const appended = await Main.appendBoundedSelectionChunk([next.name]);
+    const bridge = Selection.selectTargetWordAndCategory();
+    State.currentCategoryName = previous.name;
+    State.currentCategory = State.wordsByCategory[previous.name];
+    const replay = Selection.selectTargetWordAndCategory();
+
+    let roundError = null;
+    try {
+      await Selection.fillQuizOptions(replay);
+    } catch (error) {
+      roundError = { code: error.code, message: error.message, details: error.details };
+    }
+    return {
+      appended,
+      bridgeId: bridge?.id,
+      replay: { id: replay?.id, forced: replay?.__practiceForcedReplay },
+      roundError,
+      choiceIds: [...document.querySelectorAll('#ll-tools-flashcard .flashcard-container')]
+        .map(card => Number(card.dataset.wordId)).sort((a, b) => a - b),
+      targets: State.wordsByCategory[previous.name].map(word => word.id)
+    };
+  }, { previous, next });
+
+  expect(outcome.appended).toMatchObject({ success: true, sessionWordIds: [4201] });
+  expect(outcome.bridgeId).toBe(4201);
+  expect(outcome.replay).toEqual({ id: 4101, forced: true });
+  expect(outcome.roundError).toBeNull();
+  expect(outcome.choiceIds).toEqual([4101, 4102]);
+  expect(outcome.targets).toEqual([4101]);
 });
 
 test('practice options never include duplicate images', async ({ page }) => {

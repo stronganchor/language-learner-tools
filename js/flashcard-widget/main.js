@@ -5184,7 +5184,9 @@
             return Promise.reject(new Error('The bounded quiz continuation data is unavailable.'));
         }
 
-        return Promise.resolve(loader.consumeBoundedPreloadedCategoryData(names)).then(function (result) {
+        // Practice can revisit earlier targets after a later batch supplies a bridge round.
+        const keepPracticeOptions = !isListeningContinuation && !isSelfCheckContinuation && !isGenderContinuation;
+        return Promise.resolve(loader.consumeBoundedPreloadedCategoryData(names, keepPracticeOptions)).then(function (result) {
             if (currentSession !== __LLSession || !State.widgetActive) {
                 const staleError = new Error('The bounded quiz continuation is stale.');
                 staleError.code = 'll_flashcard_stale_continuation';

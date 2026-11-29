@@ -442,22 +442,22 @@
                 + (hasSampling ? '|' + quizAttemptMode + '|' + quizSampleSeed : '');
         }
 
-        function resetCacheForNewWordset() {
+        function resetCacheForNewWordset(keepPracticeOptions = false) {
             partialListeningPages.clear();
             loadedCategories.length = 0;
             Object.keys(loadedResources).forEach(function (k) { delete loadedResources[k]; });
             Object.keys(inFlightRequests).forEach(function (k) { delete inFlightRequests[k]; });
             Object.keys(inFlightMediaLoads).forEach(function (k) { delete inFlightMediaLoads[k]; });
-            if (window.optionWordsByCategory && typeof window.optionWordsByCategory === 'object') {
+            if (!keepPracticeOptions && window.optionWordsByCategory && typeof window.optionWordsByCategory === 'object') {
                 Object.keys(window.optionWordsByCategory).forEach(function (k) { delete window.optionWordsByCategory[k]; });
             }
             lastWordsetKey = null;
         }
 
-        function ensureWordsetCacheKey() {
+        function ensureWordsetCacheKey(keepPracticeOptions = false) {
             const key = getWordsetKey();
             if (key !== lastWordsetKey) {
-                resetCacheForNewWordset();
+                resetCacheForNewWordset(keepPracticeOptions);
                 lastWordsetKey = key;
             }
             return key;
@@ -1090,9 +1090,10 @@
          * requests and silently widen or shrink the verified session selection.
          *
          * @param {Array<string>} categoryNames Category names selected for this launch.
+         * @param {boolean} keepPracticeOptions Earlier batches in this Practice session can still supply replay rounds.
          * @returns {Promise<Object>} Resolves after every category is installed and cached.
          */
-        function consumeBoundedPreloadedCategoryData(categoryNames) {
+        function consumeBoundedPreloadedCategoryData(categoryNames, keepPracticeOptions = false) {
             return Promise.resolve().then(function () {
                 if (!isBoundedSelectionPlan()) {
                     throw createBoundedPreloadError('Bounded category data was requested without an active bounded selection plan.');
@@ -1223,7 +1224,7 @@
                 window.wordsByCategory = window.wordsByCategory || {};
                 window.optionWordsByCategory = window.optionWordsByCategory || {};
                 window.categoryRoundCount = window.categoryRoundCount || {};
-                const wordsetKey = ensureWordsetCacheKey();
+                const wordsetKey = ensureWordsetCacheKey(keepPracticeOptions);
                 const previousState = {};
                 categoryPlans.forEach(function (plan) {
                     const name = plan.categoryName;

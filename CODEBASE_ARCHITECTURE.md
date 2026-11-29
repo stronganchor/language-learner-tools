@@ -897,6 +897,9 @@ wordset can opt into it.
   prompt is ready; the foreground target resource pass skips only its redundant
   audio probe and retains image preloading, and an audio retry remounts that
   foreground element instead of blocking on another background probe.
+  A bounded Practice continuation keeps the already loaded same-category
+  distractors from earlier batches so missed targets and bridge rounds can
+  still use them. The loader keeps these choices separate from exact targets.
 - `options.js` - option count calculation and layout constraints.
 - `cards.js` - card rendering and font sizing.
 - `dom.js` - DOM helpers and progress UI.
