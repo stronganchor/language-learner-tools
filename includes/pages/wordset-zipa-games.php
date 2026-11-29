@@ -156,14 +156,15 @@ function ll_tools_zipa_collect_cards(int $wordset_id, array $settings, string $c
     $words = ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_pool(
         $wordset_id, $uid, $category_scope, $candidates
     )['words'];
-    $recording_ids = [];
+    $audio_ids = [];
     foreach ($words as $word) {
-        $recording_id = (int) ($settings['cardReferences'][$word['id']]['recordingId'] ?? 0);
-        if ($recording_id > 0) {
-            $recording_ids[] = $recording_id;
+        $reference = $settings['cardReferences'][$word['id']] ?? [];
+        $audio_id = $reference['recordingId'] ?? $reference['audioAttachmentId'] ?? 0;
+        if ($audio_id > 0) {
+            $audio_ids[] = $audio_id;
         }
     }
-    foreach (array_chunk(array_unique($recording_ids), 250) as $chunk) {
+    foreach (array_chunk(array_unique($audio_ids), 250) as $chunk) {
         _prime_post_caches($chunk, true, true);
     }
 
@@ -176,11 +177,27 @@ function ll_tools_zipa_collect_cards(int $wordset_id, array $settings, string $c
             continue;
         }
         $configured = $settings['cardReferences'][$id] ?? [];
+        $attachment_id = (int) ($configured['audioAttachmentId'] ?? 0);
         if (!empty($configured['title'])) {
+            if ($attachment_id > 0) {
+                foreach (['label', 'prompt_label'] as $label_key) {
+                    if (($word[$label_key] ?? '') === $word['title']) {
+                        $word[$label_key] = $configured['title'];
+                    }
+                }
+            }
             $word['title'] = $configured['title'];
         }
         $recording_id = (int) ($configured['recordingId'] ?? 0);
-        if ($recording_id) {
+        if ($attachment_id > 0) {
+            $url = ll_tools_zipa_public_audio_attachment_url($attachment_id);
+            if ($url === '' || empty($configured['ipa'])) {
+                continue;
+            }
+            $word['recording_ipa'] = $configured['ipa'];
+            $word['recording_text'] = $word['title'];
+            $word['speaking_best_correct_audio_url'] = $url;
+        } elseif ($recording_id) {
             $recording = get_post($recording_id);
             if (!($recording instanceof WP_Post) || $recording->post_type !== 'word_audio' || $recording->post_status !== 'publish'
                 || $recording->post_password !== '' || (int) $recording->post_parent !== $id

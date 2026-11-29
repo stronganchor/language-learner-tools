@@ -264,15 +264,44 @@ function ll_tools_zipa_sanitize_card_references($raw): array {
         $card = [];
         foreach (ll_tools_zipa_config_array($entry, 'cardReferences', 4) as $field => $value) {
             $card[$field] = match ($field) {
-                'recordingId' => ll_tools_zipa_config_id($value, $field),
+                'recordingId', 'audioAttachmentId' => ll_tools_zipa_config_id($value, $field),
                 'imageUrl' => ll_tools_zipa_config_asset_url($value, $field),
                 'ipa', 'title' => trim(ll_tools_zipa_config_text($value, $field)),
                 default => throw ll_tools_zipa_setting_error((string) $field),
             };
         }
+        if (isset($card['audioAttachmentId']) && (isset($card['recordingId']) || empty($card['ipa']))) {
+            throw ll_tools_zipa_setting_error('audioAttachmentId');
+        }
         $cards[ll_tools_zipa_config_id($word_id, 'cardReferences')] = $card;
     }
     return $cards;
+}
+
+/** A ZIPA-only reference must point to existing public audio on this site. */
+function ll_tools_zipa_public_audio_attachment_url(int $attachment_id): string {
+    $attachment = get_post($attachment_id);
+    if (!$attachment instanceof WP_Post || $attachment->post_type !== 'attachment'
+        || !in_array($attachment->post_status, ['publish', 'inherit'], true) || $attachment->post_password !== ''
+        || !str_starts_with($attachment->post_mime_type, 'audio/')) {
+        return '';
+    }
+    if ($attachment->post_parent) {
+        $parent = get_post($attachment->post_parent);
+        if (!$parent instanceof WP_Post || !is_post_publicly_viewable($parent) || $parent->post_password !== ''
+            || !ll_tools_user_can_view_vocab_post($parent)) {
+            return '';
+        }
+    }
+    $path = get_attached_file($attachment_id);
+    if (!is_string($path) || !is_file($path) || !is_readable($path)) {
+        return '';
+    }
+    try {
+        return ll_tools_zipa_config_asset_url((string) wp_get_attachment_url($attachment_id), 'audioAttachmentId');
+    } catch (InvalidArgumentException $error) {
+        return '';
+    }
 }
 
 function ll_tools_zipa_sanitize_stack_capture($raw): array {
@@ -355,6 +384,9 @@ function ll_tools_zipa_save_settings(int $wordset_id, array $raw) {
             || (int) wp_get_post_parent_id($reference['recordingId']) !== $word_id)) {
             /* translators: %d: Word post ID. */
             return new WP_Error('ll_zipa_invalid_recording', sprintf(__('Choose a recording that belongs to word %d.', 'll-tools-text-domain'), $word_id));
+        }
+        if (isset($reference['audioAttachmentId']) && ll_tools_zipa_public_audio_attachment_url($reference['audioAttachmentId']) === '') {
+            return new WP_Error('ll_zipa_invalid_attachment', ll_tools_zipa_setting_error('audioAttachmentId')->getMessage());
         }
     }
 

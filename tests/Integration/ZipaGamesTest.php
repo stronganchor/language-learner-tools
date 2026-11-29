@@ -333,6 +333,94 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $this->assertTrue(ll_tools_zipa_score(10, 'wel', $cards, [42], 0, $profile)['matched']);
     }
 
+    public function test_reviewed_audio_attachment_changes_only_the_speaking_game_reference(): void
+    {
+        $test_origin = static fn(): string => 'https://zipa.example.org';
+        $test_upload_urls = static function (array $uploads): array {
+            $uploads['baseurl'] = 'https://zipa.example.org/wp-content/uploads';
+            $uploads['url'] = $uploads['baseurl'] . $uploads['subdir'];
+            return $uploads;
+        };
+        add_filter('home_url', $test_origin);
+        add_filter('upload_dir', $test_upload_urls);
+        $attachment = 0;
+        try {
+            $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+            $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+            $word = self::factory()->post->create([
+                'post_type' => 'words',
+                'post_status' => 'publish',
+                'post_title' => 'Gwêş',
+            ]);
+            wp_set_post_terms($word, [$category], 'word-category');
+            wp_set_post_terms($word, [$wordset], 'wordset');
+            $recording = self::factory()->post->create([
+                'post_type' => 'word_audio',
+                'post_status' => 'publish',
+                'post_parent' => $word,
+            ]);
+            $ordinary_path = '/wp-content/uploads/ordinary-isolation.wav';
+            update_post_meta($recording, 'audio_file_path', $ordinary_path);
+            update_post_meta($recording, 'recording_text', 'Gwêş');
+            update_post_meta($recording, 'recording_ipa', 'gʷeʃ');
+            wp_set_object_terms($recording, ['isolation'], 'recording_type');
+
+            $samples = str_repeat("\x00", 3200);
+            $wav = 'RIFF' . pack('V', 36 + strlen($samples))
+                . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 16000, 32000, 2, 16)
+                . 'data' . pack('V', strlen($samples)) . $samples;
+            $upload = wp_upload_bits('zipa-reference-' . wp_generate_uuid4() . '.wav', null, $wav);
+            $this->assertEmpty($upload['error']);
+            $attachment_id = wp_insert_attachment([
+                'post_title' => 'Reviewed singular reference',
+                'post_mime_type' => 'audio/wav',
+                'post_status' => 'inherit',
+            ], $upload['file'], 0, true);
+            $this->assertNotWPError($attachment_id);
+            $attachment = (int) $attachment_id;
+
+            $reference = [
+                'audioAttachmentId' => $attachment,
+                'ipa' => 'gʷɛʃ',
+                'title' => 'Gweş',
+                'imageUrl' => '/wp-content/uploads/ear.jpg',
+            ];
+            $this->assertTrue(ll_tools_zipa_save_settings($wordset, [
+                'cardIds' => [$word],
+                'cardReferences' => [$word => $reference],
+            ]));
+            $settings = ll_tools_zipa_get_settings($wordset);
+            $this->assertSame($attachment, $settings['cardReferences'][$word]['audioAttachmentId']);
+            foreach (['speaking-practice' => $word, 'speaking-stack' => 0] as $mode => $asked_word) {
+                $cards = ll_tools_zipa_build_cards($wordset, $settings, $mode);
+                $this->assertSame([$word], array_keys($cards));
+                $this->assertSame('Gweş', $cards[$word]['title']);
+                $this->assertSame('Gweş', $cards[$word]['label']);
+                $this->assertSame('Gweş', $cards[$word]['speaking_prompt_text']);
+                $this->assertSame($upload['url'], $cards[$word]['audio']);
+                $answer = ll_tools_zipa_score($wordset, 'gʷɛʃ', $cards, [$word], $asked_word, []);
+                $this->assertSame('right', $answer['bucket']);
+                $this->assertSame('Gweş', $answer['display_target_text']);
+                $this->assertSame($upload['url'], $answer['best_correct_audio_url']);
+            }
+            $ordinary_audio = ll_tools_wordset_games_get_audio_details($word, 'isolation');
+            $this->assertSame($recording, $ordinary_audio['audio_post_id']);
+            $this->assertSame(ll_tools_resolve_audio_file_url($ordinary_path), $ordinary_audio['url']);
+            $this->assertSame('gʷeʃ', $ordinary_audio['recording_ipa']);
+            $this->assertSame('Gwêş', get_the_title($word));
+
+            $draft_parent = self::factory()->post->create(['post_status' => 'draft']);
+            wp_update_post(['ID' => $attachment, 'post_parent' => $draft_parent]);
+            $this->assertSame([], ll_tools_zipa_build_cards($wordset, $settings, 'speaking-stack'));
+        } finally {
+            if ($attachment > 0) {
+                wp_delete_attachment($attachment, true);
+            }
+            remove_filter('upload_dir', $test_upload_urls);
+            remove_filter('home_url', $test_origin);
+        }
+    }
+
     public function test_access_is_scoped_to_the_configured_wordset_and_hosted_requires_a_manager(): void
     {
         $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);

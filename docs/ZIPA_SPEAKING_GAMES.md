@@ -47,6 +47,11 @@ return IPA. Endpoint credentials stay on the WordPress server.
   Larger decks are sampled again when a new round starts. Scoring uses the
   full eligible deck to detect ambiguous answers and exact inactive matches.
 
+A curated card can use an existing public audio attachment on the site as its
+ZIPA reference. In the card override, set `audioAttachmentId` together with
+reviewed `ipa` for the isolated word, and include `title` to display its spelling.
+Use one audio source per card. The attachment plays in the website's ZIPA games.
+
 Saved settings apply on the next visit to the Games page. Configure aliases
 only for the words that need them. A recognized word clears a card only if
 that card is active. ZIPA applies the same pronunciation and spelling rules

@@ -54,6 +54,21 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
         ll_tools_zipa_sanitize_settings(['cardIds' => [...$ids, 11001]]);
     }
 
+    public function test_audio_attachment_references_require_reviewed_ipa_and_exclude_recording_ids(): void {
+        foreach ([
+            ['audioAttachmentId' => 27],
+            ['audioAttachmentId' => 27, 'ipa' => ' '],
+            ['audioAttachmentId' => 27, 'ipa' => 'gʷɛʃ', 'recordingId' => 28],
+        ] as $reference) {
+            try {
+                ll_tools_zipa_sanitize_card_references([14 => $reference]);
+                $this->fail('Invalid reference accepted.');
+            } catch (InvalidArgumentException $error) {
+                $this->assertStringContainsString('ZIPA setting', $error->getMessage());
+            }
+        }
+    }
+
     public function test_sound_similarity_rejects_invalid_pairs_and_context_without_replacing_settings(): void {
         $wordset = $this->createWordset();
         $this->assertTrue(ll_tools_zipa_save_settings($wordset, ['enabled' => true]));
