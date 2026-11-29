@@ -927,7 +927,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 /* Theme-resistant button hardening for front-end game controls. */
-.ll-wordset-games-page button.ll-wordset-game-card__launch,
+.ll-wordset-games-page button.ll-wordset-game-card__launch:not([hidden]),
 .ll-wordset-games-page a.ll-wordset-game-card__launch,
 .ll-wordset-games-page button.ll-wordset-games-length__option,
 .ll-wordset-games-page button.ll-wordset-game-stage__nav,

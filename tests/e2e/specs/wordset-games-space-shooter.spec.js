@@ -2498,6 +2498,7 @@ test('ZIPA deck errors leave an in-card retry and a partial deck settles only it
   const stack = gameCard(page, 'speaking-stack');
   await expect(stack).toBeVisible();
   await expect(stack).not.toHaveAttribute('aria-busy', 'true');
+  await expect(gameLaunchButton(page, 'speaking-stack')).toBeHidden();
   await expect(gameStatus(page, 'speaking-stack')).toHaveText('The game cards could not load.');
   const retry = page.locator('[data-ll-wordset-zipa-catalog-card] [data-ll-wordset-zipa-retry]').first();
   await expect(retry).toHaveText('Try again');
