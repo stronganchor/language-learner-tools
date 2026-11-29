@@ -2,7 +2,7 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.147\n"
+"Project-Id-Version: Language Learner Tools 6.7.148\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22569,9 +22569,13 @@ msgstr ""
 msgid "No match yet."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:13630
-#: includes/pages/wordset-pages.php:29760
+#: includes/pages/wordset-pages.php:13627
+#: includes/pages/wordset-pages.php:29757
 msgid "Heard"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:29760
+msgid "Expected"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13631

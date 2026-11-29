@@ -166,7 +166,7 @@ function buildGamesMarkup() {
                     <span class="ll-wordset-speaking-stack-stage__heard-label">Heard</span>
                     <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard dir="auto"></span>
                     <span class="ll-wordset-speaking-stack-stage__correction" data-ll-wordset-speaking-stack-correction hidden>
-                      <span class="ll-wordset-speaking-stack-stage__heard-label">Correct</span>
+                      <span class="ll-wordset-speaking-stack-stage__heard-label">Expected</span>
                       <span class="ll-wordset-speaking-stack-stage__correct-spelling" data-ll-wordset-speaking-stack-correct-spelling dir="auto"></span>
                     </span>
                   </div>
@@ -3535,7 +3535,7 @@ test('word stack clears distinct matches in one utterance and plays the final re
   expect(await page.evaluate(() => window.__wordStackCelebrations)).toBe(1);
 });
 
-test('word stack shows the correct spelling beside heard Close matches on a phone', async ({ page }) => {
+test('word stack shows the expected spelling beside heard Close matches on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.clock.install();
   const words = buildSpeakingStackWords(5);
@@ -3584,7 +3584,7 @@ test('word stack shows the correct spelling beside heard Close matches on a phon
   await speakMockWordStackAttempt(page, 'close');
   await expect(heard).toHaveText('Çer');
   await expect(heard.locator('.ll-wordset-speaking-stage__diff-fragment--heard')).toHaveText('e');
-  await expect(correction).toBeVisible();
+  await expect(correction.getByText('Expected', { exact: true })).toBeVisible();
   await expect(spelling).toHaveText('Çır');
   await expect(spelling.locator('.ll-wordset-speaking-stage__diff-fragment--target')).toHaveText('ı');
   const [heardBounds, correctionBounds, stageBounds] = await Promise.all([

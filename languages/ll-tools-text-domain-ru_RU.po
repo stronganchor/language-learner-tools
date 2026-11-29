@@ -3643,6 +3643,10 @@ msgstr "Пока нет совпадений."
 msgid "Heard"
 msgstr "Слышал"
 
+#: includes/pages/wordset-pages.php:29760
+msgid "Expected"
+msgstr "Ожидалось"
+
 #: includes/pages/wordset-pages.php:13631
 #, php-format
 msgid "Blast (%1$d)"

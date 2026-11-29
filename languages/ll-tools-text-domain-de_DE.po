@@ -19811,6 +19811,10 @@ msgstr "Noch keine Übereinstimmung."
 msgid "Heard"
 msgstr "Gehört"
 
+#: includes/pages/wordset-pages.php:29760
+msgid "Expected"
+msgstr "Erwartet"
+
 #: includes/pages/wordset-pages.php:13631
 #, php-format
 msgid "Blast (%1$d)"

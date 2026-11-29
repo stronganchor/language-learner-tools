@@ -3669,6 +3669,10 @@ msgstr "Aún no coincide."
 msgid "Heard"
 msgstr "Detectado"
 
+#: includes/pages/wordset-pages.php:29760
+msgid "Expected"
+msgstr "Esperado"
+
 #: includes/pages/wordset-pages.php:13631
 #, php-format
 msgid "Blast (%1$d)"

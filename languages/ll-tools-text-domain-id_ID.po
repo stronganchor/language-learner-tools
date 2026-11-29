@@ -3637,6 +3637,10 @@ msgstr "Belum ada hasil yang cocok."
 msgid "Heard"
 msgstr "Mendengar"
 
+#: includes/pages/wordset-pages.php:29760
+msgid "Expected"
+msgstr "Diharapkan"
+
 #: includes/pages/wordset-pages.php:13631
 #, php-format
 msgid "Blast (%1$d)"

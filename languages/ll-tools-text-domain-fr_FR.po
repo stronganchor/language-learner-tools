@@ -3668,6 +3668,10 @@ msgstr "Aucun résultat pour l'instant."
 msgid "Heard"
 msgstr "Entendu"
 
+#: includes/pages/wordset-pages.php:29760
+msgid "Expected"
+msgstr "Attendu"
+
 #: includes/pages/wordset-pages.php:13631
 #, php-format
 msgid "Blast (%1$d)"

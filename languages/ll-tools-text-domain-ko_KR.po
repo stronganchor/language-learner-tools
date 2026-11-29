@@ -3631,6 +3631,10 @@ msgstr "아직 일치하는 항목이 없습니다."
 msgid "Heard"
 msgstr "들었어"
 
+#: includes/pages/wordset-pages.php:29760
+msgid "Expected"
+msgstr "예상 답안"
+
 #: includes/pages/wordset-pages.php:13631
 #, php-format
 msgid "Blast (%1$d)"

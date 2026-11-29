@@ -3639,6 +3639,10 @@ msgstr "अभी तक कोई मेल नहीं मिला।"
 msgid "Heard"
 msgstr "सुना"
 
+#: includes/pages/wordset-pages.php:29760
+msgid "Expected"
+msgstr "अपेक्षित"
+
 #: includes/pages/wordset-pages.php:13631
 #, php-format
 msgid "Blast (%1$d)"

@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 910,
+    "entry_count": 911,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -6776,12 +6776,24 @@
             "msgid": "Heard",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:13629",
-                "includes/pages/wordset-pages.php:29718"
+                "includes/pages/wordset-pages.php:13627",
+                "includes/pages/wordset-pages.php:29757"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:13629",
-                "includes/pages/wordset-pages.php:29718"
+                "includes/pages/wordset-pages.php:13627",
+                "includes/pages/wordset-pages.php:29757"
+            ]
+        },
+        {
+            "key": "6dc50972ae5b526d09a43ed2da691b2239b26b62",
+            "context": "",
+            "msgid": "Expected",
+            "msgid_plural": null,
+            "references": [
+                "includes/pages/wordset-pages.php:29760"
+            ],
+            "public_references": [
+                "includes/pages/wordset-pages.php:29760"
             ]
         },
         {

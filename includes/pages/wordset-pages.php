@@ -29757,7 +29757,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                     <span class="ll-wordset-speaking-stack-stage__heard-label"><?php echo esc_html__('Heard', 'll-tools-text-domain'); ?></span>
                                     <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard dir="auto"></span>
                                     <span class="ll-wordset-speaking-stack-stage__correction" data-ll-wordset-speaking-stack-correction hidden>
-                                        <span class="ll-wordset-speaking-stack-stage__heard-label"><?php echo esc_html__('Correct', 'll-tools-text-domain'); ?></span>
+                                        <span class="ll-wordset-speaking-stack-stage__heard-label"><?php echo esc_html__('Expected', 'll-tools-text-domain'); ?></span>
                                         <span class="ll-wordset-speaking-stack-stage__correct-spelling" data-ll-wordset-speaking-stack-correct-spelling dir="auto"></span>
                                     </span>
                                 </div>
