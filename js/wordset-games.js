@@ -3,6 +3,9 @@
 
     const api = root.LLWordsetGames = root.LLWordsetGames || {};
     const DEFAULT_GAME_SLUG = 'space-shooter';
+    const SPACE_SHOOTER_FALL_SECONDS = 6.9;
+    const SPACE_SHOOTER_SHIP_CROSS_SECONDS = 1.24;
+    const SPACE_SHOOTER_SHOT_SECONDS = 0.68;
     const BUBBLE_POP_GAME_SLUG = 'bubble-pop';
     const UNSCRAMBLE_GAME_SLUG = 'unscramble';
     const LINEUP_GAME_SLUG = 'line-up';
@@ -14,6 +17,8 @@
     const SPEAKING_STACK_RIGHTS_PER_PACE_STEP = 3;
     const SPEAKING_STACK_MAX_PACE_STEP = 2;
     const SPEAKING_STACK_MAX_REFILL_CARDS = 3;
+    const SPEAKING_STACK_SAFE_ROWS = 4;
+    const SPEAKING_STACK_REFERENCE_HEIGHT = 600;
     const GAME_LENGTH_ALL = 'all';
     const MODULE_NS = '.llWordsetGames';
     const UNSCRAMBLE_DRAG_NS = '.llWordsetGamesUnscrambleDrag';
@@ -1237,11 +1242,12 @@
         };
     }
 
-    function buildStageMetrics(run) {
-        const width = Math.max(280, run.width || 720);
-        const height = Math.max(360, run.height || 720);
-        const laneCount = run.cardCount || 4;
+    function buildStageMetrics(run, ctx) {
         const gameSlug = normalizeGameSlug(run && run.slug);
+        const isShooter = gameSlug === DEFAULT_GAME_SLUG;
+        const width = Math.max(isShooter ? 1 : 280, run.width || 720);
+        const height = Math.max(isShooter ? 1 : 360, run.height || 720);
+        const laneCount = run.cardCount || 4;
         const laneWidth = width / laneCount;
         const defaultCardWidth = clamp(width * 0.185, 84, 132);
         const useExpandedImageCards = (
@@ -1251,18 +1257,34 @@
         let cardWidth = useExpandedImageCards
             ? clamp(laneWidth * 0.88, defaultCardWidth, 188)
             : defaultCardWidth;
+        let stackRowHeight = 0;
         if (gameSlug === SPEAKING_STACK_GAME_SLUG) {
+            // Fit the same number of columns and safe rows in the measured playfield.
+            const stackColumnCount = Math.max(SPEAKING_STACK_MAX_REFILL_CARDS, laneCount);
             const bounds = getSpeakingStackHorizontalBounds(run, cardWidth);
             const gap = getSpeakingStackSlotSpacing(run, cardWidth) - cardWidth;
             const availableWidth = bounds.maxX - bounds.minX + cardWidth;
-            const refillGapWidth = (SPEAKING_STACK_MAX_REFILL_CARDS - 1) * gap;
-            cardWidth = Math.min(cardWidth, Math.floor((availableWidth - refillGapWidth) / SPEAKING_STACK_MAX_REFILL_CARDS));
+            const columnsGapWidth = (stackColumnCount - 1) * gap;
+            cardWidth = Math.min(cardWidth, Math.floor((availableWidth - columnsGapWidth) / stackColumnCount));
+            stackRowHeight = Math.max(1, (getSpeakingStackGroundTop(ctx, run) - getSpeakingStackTopDangerY(ctx, run))
+                / SPEAKING_STACK_SAFE_ROWS);
         }
-        const cardHeight = useExpandedImageCards
+        let cardHeight = useExpandedImageCards
             ? clamp(cardWidth * 1.28, 140, 236)
             : clamp(cardWidth * 1.28, 112, 180);
-        const shipWidth = clamp(width * 0.14, 54, 90);
+        if (isShooter) {
+            cardWidth = Math.min(cardWidth, laneWidth * 0.92);
+            cardHeight = Math.min(cardHeight, height * 0.46);
+        }
+        if (stackRowHeight) {
+            const gap = (getGameConfig(ctx, run) || {}).stackGapPx || 12;
+            cardHeight = Math.max(1, Math.min(cardHeight, stackRowHeight - Math.min(gap, stackRowHeight * 0.18)));
+        }
+        const preferredShipWidth = clamp(width * 0.14, 54, 90);
+        const shipWidth = isShooter ? Math.min(preferredShipWidth, height * 0.42) : preferredShipWidth;
         const shipHeight = shipWidth * 0.58;
+        const shipY = height - Math.max(44, shipHeight * 0.8);
+        const shotOriginY = shipY - shipHeight * 0.8;
         return {
             width: width,
             height: height,
@@ -1270,11 +1292,13 @@
             laneWidth: laneWidth,
             cardWidth: cardWidth,
             cardHeight: cardHeight,
+            stackRowHeight: stackRowHeight,
             shipWidth: shipWidth,
             shipHeight: shipHeight,
-            shipY: height - Math.max(44, shipHeight * 0.8),
-            bulletSpeed: clamp(height * 1.2, 640, 1020),
-            shipSpeed: clamp(width * 0.78, 320, 580)
+            shipY: shipY,
+            shotOriginY: shotOriginY,
+            bulletSpeed: isShooter ? shotOriginY / SPACE_SHOOTER_SHOT_SECONDS : clamp(height * 1.2, 640, 1020),
+            shipSpeed: isShooter ? (width - shipWidth) / SPACE_SHOOTER_SHIP_CROSS_SECONDS : clamp(width * 0.78, 320, 580)
         };
     }
 
@@ -1307,6 +1331,9 @@
         }
 
         run.cards.forEach(function (card) {
+            if (card && !card.resolvedFalling && !card.exploding) {
+                card.speed *= heightRatio;
+            }
             [
                 'bubbleVisibleX',
                 'bubbleBaseX',
@@ -1384,17 +1411,45 @@
         }
     }
 
+    function scaleSpaceShooterRunLayout(ctx, run, previousMetrics) {
+        const widthRatio = run.width / previousMetrics.width;
+        const shotRatio = run.metrics.shotOriginY / previousMetrics.shotOriginY;
+        run.shipX *= widthRatio;
+        run.cardSpeed *= shotRatio;
+        if (run.prompt) {
+            run.prompt.cardSpeed *= shotRatio;
+        }
+
+        run.cards.forEach(function (card) {
+            // The top edge passes the ship's firing line at the end of the aiming window.
+            const oldHalfHeight = card.height / 2;
+            applyCardDimensions(ctx, run, card);
+            const newHalfHeight = card.height / 2;
+            card.y = newHalfHeight + (card.y - oldHalfHeight) * shotRatio;
+            card.entryStartY = newHalfHeight + (card.entryStartY - oldHalfHeight) * shotRatio;
+            card.entryVisibleY = newHalfHeight + (card.entryVisibleY - oldHalfHeight) * shotRatio;
+            card.speed *= shotRatio;
+        });
+        run.bullets.forEach(function (bullet) {
+            bullet.x *= widthRatio;
+            bullet.y *= shotRatio;
+            bullet.speed = run.metrics.bulletSpeed;
+        });
+    }
+
     function syncCanvasSize(ctx) {
         if (!ctx || !ctx.canvas || !ctx.canvas.getContext) {
             return;
         }
 
         const run = ctx.run;
+        const previousMetrics = run && run.metrics;
+        const isShooter = isSpaceShooterRun(ctx, run);
         const previousWidth = run ? Math.max(1, Number(run.width) || 1) : 1;
         const previousHeight = run ? Math.max(1, Number(run.height) || 1) : 1;
         const board = isSpeakingStackRun(ctx, run) && ctx.$speakingStackRecorder?.length
             ? ctx.$canvasWrap.get(0) : null;
-        const wrapWidth = Math.max(board ? 1 : 280, Math.round(board?.clientWidth
+        const wrapWidth = Math.max(board || isShooter ? 1 : 280, Math.round(board?.clientWidth
             || ctx.$canvasWrap.innerWidth() || ctx.$stage.innerWidth() || 720));
         const runModalDialogHeight = isRunModalVisible(ctx) && ctx.$runModalDialog && ctx.$runModalDialog.length
             ? Math.round(ctx.$runModalDialog.innerHeight() || 0)
@@ -1414,10 +1469,11 @@
             ? Math.ceil(ctx.$speakingStage.outerHeight(true) || 0)
             : 0;
         const reservedHeight = Math.ceil(stageVerticalPadding + hudHeight + controlsHeight + speakingHeight + 22);
+        const heightFloor = isShooter ? 120 : 220;
         const viewportCap = runModalDialogHeight > 0
-            ? Math.max(220, runModalDialogHeight - reservedHeight)
-            : (root.innerHeight ? Math.max(220, Math.round(root.innerHeight * 0.68)) : 820);
-        const minCanvasHeight = Math.max(220, Math.min(430, viewportCap));
+            ? Math.max(heightFloor, runModalDialogHeight - reservedHeight)
+            : (root.innerHeight ? Math.max(heightFloor, Math.round(root.innerHeight * 0.68)) : 820);
+        const minCanvasHeight = Math.min(430, viewportCap);
         const cssHeight = board?.clientHeight
             || clamp(Math.round(wrapWidth * 1.18), minCanvasHeight, Math.max(minCanvasHeight, viewportCap));
         const dpr = clamp(root.devicePixelRatio || 1, 1, 2);
@@ -1440,8 +1496,13 @@
         run.width = wrapWidth;
         run.height = cssHeight;
         run.dpr = dpr;
-        run.metrics = buildStageMetrics(run);
+        run.metrics = buildStageMetrics(run, ctx);
         run.shipY = run.metrics.shipY;
+        const rescaledShooter = previousMetrics && isShooter
+            && (run.width !== previousWidth || run.height !== previousHeight);
+        if (rescaledShooter) {
+            scaleSpaceShooterRunLayout(ctx, run, previousMetrics);
+        }
         run.shipX = clamp(run.shipX || (run.width / 2), run.metrics.shipWidth / 2, run.width - (run.metrics.shipWidth / 2));
         run.stars = createStageStars(run);
 
@@ -1449,18 +1510,21 @@
         const bullets = Array.isArray(run.bullets) ? run.bullets : [];
         const explosions = Array.isArray(run.explosions) ? run.explosions : [];
 
-        cards.forEach(function (card) {
-            applyCardDimensions(ctx, run, card);
-        });
+        if (!rescaledShooter) {
+            cards.forEach(function (card) {
+                applyCardDimensions(ctx, run, card);
+            });
+        }
         if (isBubblePopRun(ctx, run)) {
             scaleBubbleRunLayout(run, run.width / previousWidth, run.height / previousHeight);
             seedDecorativeBubbles(run);
             refreshBubblePromptCardPositions(run, currentTimestamp());
-        } else if (isSpeakingStackRun(ctx, run)) {
+        } else if (isSpeakingStackRun(ctx, run) && (run.width !== previousWidth || run.height !== previousHeight)) {
             scaleSpeakingStackRunLayout(run, run.width / previousWidth, run.height / previousHeight);
             relayoutSpeakingStackCards(ctx, run, {
-                instant: true
+                preserveFallProgress: true
             });
+            syncSpeakingStackCardSpeeds(ctx, run);
             if (!getVisibleSpeakingStackCards(run).length) {
                 run.visibleTargetSince = null;
             }
@@ -2058,6 +2122,13 @@
         return Math.max(28, Math.min(card.width, card.height) * 0.5);
     }
 
+    function getBubbleAnswerWindowMs(run) {
+        const rampTurns = Math.max(1, toInt(run.speedRampTurns) || 10);
+        const rampProgress = Math.min(run.promptsResolved / rampTurns, 1);
+        const laterSteps = Math.floor(Math.max(0, run.promptsResolved - rampTurns) / 3);
+        return Math.max(3000, 5200 - (1100 * rampProgress) - (180 * laterSteps));
+    }
+
     function getFloatingBodyRadius(body) {
         const explicitRadius = Number(body && body.radius);
         if (isFinite(explicitRadius) && explicitRadius > 0) {
@@ -2362,6 +2433,9 @@
         });
 
         resolveFloatingBubbleOverlaps(run, activeCards, 12);
+        activeCards.forEach(function (card) {
+            card.y = Math.max(getBubbleRadius(card), card.y);
+        });
         positionedCards.forEach(function (card) {
             persistFloatingBodyBasePosition(card, card._bubbleFrameOffsets, 'bubbleBaseX', 'bubbleBaseY');
             delete card._bubbleFrameOffsets;
@@ -3055,7 +3129,7 @@
     function getSpeakingStackSlotLayout(run) {
         const baseCardWidth = Math.max(1, Number(run && run.metrics && run.metrics.cardWidth) || 96);
         const bounds = getSpeakingStackHorizontalBounds(run, baseCardWidth);
-        const preferredSlotCount = Math.max(SPEAKING_STACK_MAX_REFILL_CARDS, toInt(run && run.cardCount) || 4);
+        const preferredSlotCount = Math.max(SPEAKING_STACK_MAX_REFILL_CARDS, toInt(run && run.cardCount));
         const slotSpacing = getSpeakingStackSlotSpacing(run, baseCardWidth);
         const usableWidth = Math.max(0, bounds.maxX - bounds.minX);
         const maxSlotCount = usableWidth > 0
@@ -3120,38 +3194,31 @@
         return getSpeakingStackSlotIndexForX(layout, referenceX);
     }
 
-    function createSpeakingStackSlotStates(ctx, run, layout) {
-        const groundTop = getSpeakingStackGroundTop(ctx, run);
+    function createSpeakingStackSlotStates(layout) {
         const slotCenters = Array.isArray(layout && layout.slotCenters) ? layout.slotCenters : [];
 
         return slotCenters.map(function (centerX, index) {
             return {
                 index: index,
                 x: Number(centerX) || 0,
-                cardCount: 0,
-                nextSurfaceY: groundTop,
-                stackHeight: 0
+                cardCount: 0
             };
         });
     }
 
     function occupySpeakingStackSlot(ctx, run, slotState, card) {
-        const gameConfig = getGameConfig(ctx, run) || {};
-        const gap = Math.max(0, toInt(gameConfig.stackGapPx) || 12);
-        const groundTop = getSpeakingStackGroundTop(ctx, run);
-        const cardHeight = Math.max(1, Number(card && card.height) || 1);
-        const targetY = (Number(slotState && slotState.nextSurfaceY) || groundTop) - (cardHeight / 2);
-
+        const row = slotState.cardCount;
         slotState.cardCount += 1;
-        slotState.nextSurfaceY = targetY - (cardHeight / 2) - gap;
-        slotState.stackHeight = Math.max(0, groundTop - slotState.nextSurfaceY);
-
-        return targetY;
+        if (row >= SPEAKING_STACK_SAFE_ROWS) {
+            // The last card reaches the danger line while its picture is still visible.
+            return getSpeakingStackTopDangerY(ctx, run) + (card.height / 2) - 1;
+        }
+        return getSpeakingStackGroundTop(ctx, run) - (row * run.metrics.stackRowHeight) - (card.height / 2);
     }
 
     function buildSpeakingStackSlotStates(ctx, run, cards, layout) {
         const slotLayout = layout || getSpeakingStackSlotLayout(run);
-        const slotStates = createSpeakingStackSlotStates(ctx, run, slotLayout);
+        const slotStates = createSpeakingStackSlotStates(slotLayout);
         const orderedCards = (Array.isArray(cards) ? cards : []).slice().sort(sortSpeakingStackCardsBottomFirst);
 
         orderedCards.forEach(function (card) {
@@ -3179,7 +3246,7 @@
 
         const opts = (options && typeof options === 'object') ? options : {};
         const layout = getSpeakingStackSlotLayout(run);
-        const slotStates = createSpeakingStackSlotStates(ctx, run, layout);
+        const slotStates = createSpeakingStackSlotStates(layout);
         const activeCards = getSpeakingStackActiveCards(run).slice().sort(sortSpeakingStackCardsBottomFirst);
 
         activeCards.forEach(function (card) {
@@ -3209,11 +3276,12 @@
                 card.stackRotation = 0;
             }
 
-            if (opts.instant) {
-                card.x = targetX;
-                card.y = nextTargetY;
-                card.lastSettledX = targetX;
-                card.lastSettledY = nextTargetY;
+            if (opts.preserveFallProgress) {
+                const startY = Number(card.entryStartY);
+                const progress = card.y >= previousTargetY - 0.5 ? 1
+                    : clamp((card.y - startY) / Math.max(1, previousTargetY - startY), 0, 1);
+                card.y = lerp(startY, nextTargetY, progress);
+                card.x = lerp(card.entryStartX, targetX, easeOutCubic(progress));
             } else if (
                 Math.abs(targetX - previousTargetX) > 0.5
                 || Math.abs(nextTargetY - previousTargetY) > 0.5
@@ -3237,9 +3305,6 @@
         const candidateSlots = emptySlots.length ? emptySlots : slotStates.slice();
 
         candidateSlots.sort(function (left, right) {
-            if (!emptySlots.length && Math.abs(Number(left && left.stackHeight) - Number(right && right.stackHeight)) > 0.5) {
-                return Number(left && left.stackHeight) - Number(right && right.stackHeight);
-            }
             if (!emptySlots.length && (Number(left && left.cardCount) || 0) !== (Number(right && right.cardCount) || 0)) {
                 return (Number(left && left.cardCount) || 0) - (Number(right && right.cardCount) || 0);
             }
@@ -3320,11 +3385,11 @@
     }
 
     function getSpeakingStackCurrentFallSpeed(ctx, run) {
-        if (run && run.hasStartedFirstTranscriptionAttempt) {
-            return getSpeakingStackBaseFallSpeed(ctx, run) * (1 + 0.1 * getSpeakingStackPaceStep(run));
-        }
-
-        return getSpeakingStackPreFirstAttemptFallSpeed(ctx, run);
+        const speed = run.hasStartedFirstTranscriptionAttempt
+            ? getSpeakingStackBaseFallSpeed(ctx, run) * (1 + 0.1 * getSpeakingStackPaceStep(run))
+            : getSpeakingStackPreFirstAttemptFallSpeed(ctx, run);
+        const playHeight = run.metrics.stackRowHeight * SPEAKING_STACK_SAFE_ROWS;
+        return speed * (playHeight / SPEAKING_STACK_REFERENCE_HEIGHT);
     }
 
     function syncSpeakingStackCardSpeeds(ctx, run) {
@@ -3432,7 +3497,7 @@
             bounds.minX,
             bounds.maxX
         );
-        const startY = -Math.max(card.height, run.metrics && run.metrics.cardHeight ? run.metrics.cardHeight : card.height);
+        const startY = -(card.height / 2) - (run.metrics.stackRowHeight * 0.12);
         card.promptId = toInt(run.spawnedWordCount) + 1;
         card.stackSlotIndex = getSpeakingStackIndex(placement.slotIndex);
         card.stackTargetX = placement.x;
@@ -3496,8 +3561,12 @@
             return run.height - (cardHeight / 2) - (liftDepth * depthRatio);
         }
 
-        const maxDepth = Math.min(Math.max(40, run.height * 0.24), metricsCardHeight * 0.95);
+        const maxDepth = run.metrics.shotOriginY * 0.24;
         return (cardHeight / 2) + (maxDepth * depthRatio);
+    }
+
+    function getSpaceShooterSafeLineY(run, card, ratio) {
+        return (card.height / 2) + run.metrics.shotOriginY * ratio;
     }
 
     function getCardSafeLineCrossDelayMs(ctx, run, card) {
@@ -3514,7 +3583,7 @@
         const safeLineRatio = clamp(Number(gameConfig && gameConfig.audioSafeLineRatio) || 0.6, 0.35, 0.7);
         const safeLineY = isBubblePopRun(ctx, run)
             ? Math.max(0, Number(run.height) || 0) * (1 - safeLineRatio)
-            : Math.max(0, Number(run.height) || 0) * safeLineRatio;
+            : getSpaceShooterSafeLineY(run, card, safeLineRatio);
         const visibleY = Number(card.entryVisibleY);
         const entryRevealMs = Math.max(0, toInt(card.entryRevealMs));
 
@@ -5609,6 +5678,11 @@
         const isBubbleGame = isBubblePopRun(ctx, run);
         if (isBubbleGame) {
             placeBubblePromptCards(run, candidate.cards);
+        } else {
+            candidate.cards.forEach(function (card) {
+                applyCardDimensions(ctx, run, card);
+            });
+            assignPromptCardDepths(candidate.cards);
         }
         const targetCard = candidate.cards.find(function (card) {
             return !!card && card.isTarget;
@@ -5616,13 +5690,14 @@
         const promptDurationMs = getLoadedAudioDurationMs(ctx, candidate.audioUrl);
         const safeLineRatio = clamp(Number(gameConfig && gameConfig.audioSafeLineRatio) || 0.6, 0.35, 0.7);
         const safeLineBufferMs = Math.max(0, toInt(gameConfig && gameConfig.audioSafeLineBufferMs) || 180);
-        const safeLineY = isBubbleGame
-            ? run.height * (1 - safeLineRatio)
-            : run.height * safeLineRatio;
-        let promptCardSpeed = isBubbleGame ? (run.cardSpeed * 0.9) : run.cardSpeed;
+        let promptCardSpeed = run.cardSpeed;
         const bubbleEntryRevealMs = isBubbleGame
             ? Math.max(220, toInt(gameConfig && gameConfig.cardEntryRevealMs) || 520)
             : 0;
+        const bubbleRoundTimeMs = isBubbleGame
+            ? Math.max(bubbleEntryRevealMs, promptDurationMs) + getBubbleAnswerWindowMs(run)
+            : 0;
+        const bubbleTravelSeconds = (bubbleRoundTimeMs - bubbleEntryRevealMs) / 1000;
         const targetRevealMs = targetCard
             ? (isBubbleGame ? bubbleEntryRevealMs : getCardEntryRevealMs(ctx, targetCard))
             : 0;
@@ -5636,10 +5711,8 @@
             }, 0)
             : 0;
 
-        if (targetCard && promptDurationMs > 0) {
-            const distanceToSafeLine = isBubbleGame
-                ? Math.max(48, targetVisibleY - safeLineY)
-                : Math.max(48, safeLineY - targetVisibleY);
+        if (!isBubbleGame && targetCard && promptDurationMs > 0) {
+            const distanceToSafeLine = Math.max(1, getSpaceShooterSafeLineY(run, targetCard, safeLineRatio) - targetVisibleY);
             const minTravelSeconds = Math.max(0.1, ((promptDurationMs + safeLineBufferMs - targetRevealMs) / 1000));
             const maxSafeSpeed = distanceToSafeLine / minTravelSeconds;
             if (isFinite(maxSafeSpeed) && maxSafeSpeed > 0) {
@@ -5655,9 +5728,8 @@
                 ? bubbleEntryHiddenDistance
                 : Math.max(card.height * 0.9, promptCardSpeed * (entryRevealMs / 1000));
             const availableTravelSeconds = Math.max(0.1, ((promptDurationMs + safeLineBufferMs - entryRevealMs) / 1000));
-            const maxSafeSpeed = isBubbleGame
-                ? Math.max(48, entryVisibleY - safeLineY) / availableTravelSeconds
-                : Math.max(48, safeLineY - entryVisibleY) / availableTravelSeconds;
+            const maxSafeSpeed = isBubbleGame ? Infinity
+                : Math.max(1, getSpaceShooterSafeLineY(run, card, safeLineRatio) - entryVisibleY) / availableTravelSeconds;
             const variedCardSpeed = promptCardSpeed * Math.max(0.86, Number(card.fallSpeedFactor) || 1);
             card.entryRevealMs = entryRevealMs;
             card.entryStartedAt = promptStartedAt;
@@ -5681,7 +5753,10 @@
                 card.x = card.entryStartX;
             }
             card.y = card.entryStartY;
-            card.speed = Math.min(variedCardSpeed, maxSafeSpeed);
+            // Each route reaches the top on the same response window, independent of board height.
+            card.speed = isBubbleGame
+                ? Math.max(0, entryVisibleY - getBubbleRadius(card)) / bubbleTravelSeconds
+                : Math.min(variedCardSpeed, maxSafeSpeed);
         });
         const replayTiming = getPromptAutoReplayTiming(ctx, run, promptDurationMs, targetCard);
 
@@ -5709,6 +5784,9 @@
             activityFinalized: false,
             resolved: false
         };
+        if (isBubbleGame) {
+            run.prompt.bubbleTimeRemainingMs = bubbleRoundTimeMs;
+        }
         run.cards = run.cards.concat(candidate.cards);
         if (isBubbleGame) {
             refreshBubblePromptCardPositions(run, promptStartedAt);
@@ -5901,7 +5979,7 @@
         }
         run.bullets.push({
             x: run.shipX,
-            y: run.metrics.shipY - (run.metrics.shipHeight * 0.8),
+            y: run.metrics.shotOriginY,
             radius: 3,
             speed: run.metrics.bulletSpeed
         });
@@ -5911,11 +5989,15 @@
         const resolvedCount = Math.max(0, toInt(promptsResolved));
         const rampTurns = Math.max(1, toInt(run && run.speedRampTurns) || 10);
         const resolvedBeyondRamp = Math.max(0, resolvedCount - rampTurns);
-        return clamp(
+        const isShooter = normalizeGameSlug(run && run.slug) === DEFAULT_GAME_SLUG;
+        const speed = clamp(
             86 + (Math.floor(resolvedBeyondRamp / 3) * 10),
             86,
-            run.width < 480 ? 148 : 178
+            !isShooter && run.width < 480 ? 148 : 178
         );
+        return isShooter
+            ? (run.metrics.shotOriginY / SPACE_SHOOTER_FALL_SECONDS) * (speed / 86)
+            : speed;
     }
 
     function getRunCardSpeed(run) {
@@ -6554,6 +6636,9 @@
 
         const dt = Math.min(40, Math.max(0, dtMs || 0)) / 1000;
         if (isBubblePopRun(ctx, run)) {
+            if (!run.prompt.resolved && !isWrongHitRecoveryActive(run, now)) {
+                run.prompt.bubbleTimeRemainingMs -= dt * 1000;
+            }
             run.cards.forEach(function (card) {
                 if (!card || card.exploding) {
                     return;
@@ -6604,7 +6689,7 @@
                 const activeVelocity = clampVectorMagnitude(
                     Number(card.bubbleWanderVelocityX) + (Number(card.bubbleImpulseVelocityX) || 0),
                     -card.speed + (Number(card.bubbleImpulseVelocityY) || 0),
-                    BUBBLE_ACTIVE_MAX_SPEED
+                    Math.max(BUBBLE_ACTIVE_MAX_SPEED, card.speed + 24)
                 );
                 card.bubbleBaseY = Number(card.bubbleBaseY || card.entryVisibleY || card.y) + (activeVelocity.y * dt);
                 card.bubbleBaseX = Number(card.bubbleBaseX || card.entryVisibleX || card.x) + (activeVelocity.x * dt);
@@ -6697,8 +6782,8 @@
             if (!targetCard) {
                 handlePromptTimeout(ctx);
             } else if (
-                (isBubblePopRun(ctx, run) && (targetCard.y + (targetCard.height / 2)) < 0)
-                || (isSpaceShooterRun(ctx, run) && (targetCard.y - (targetCard.height / 2)) > run.height)
+                (isBubblePopRun(ctx, run) && run.prompt.bubbleTimeRemainingMs <= 0)
+                || (isSpaceShooterRun(ctx, run) && (targetCard.y - (targetCard.height / 2)) > run.metrics.shotOriginY)
             ) {
                 handlePromptTimeout(ctx);
             }
@@ -11893,7 +11978,7 @@
             dpr: 1,
             metrics: null,
             stars: [],
-            cardCount: Math.max(2, toInt((getGameConfig(ctx, SPEAKING_STACK_GAME_SLUG) || {}).cardCount) || 4),
+            cardCount: Math.max(3, toInt(speakingStackConfig.cardCount)),
             cardSpeed: Math.max(80, toInt((getGameConfig(ctx, SPEAKING_STACK_GAME_SLUG) || {}).fallSpeed) || 176),
             promptIdCounter: 0,
             promptTimer: 0,
@@ -12805,7 +12890,7 @@
         gameConfigs[SPEAKING_STACK_GAME_SLUG] = $.extend({}, buildGameConfig(speakingStack, {
             slug: SPEAKING_STACK_GAME_SLUG,
             lives: 1,
-            cardCount: 4,
+            cardCount: 3,
             maxLoadedWords: 60,
             correctCoinReward: 0,
             wrongHitLifePenalty: 0,

@@ -13493,7 +13493,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
         ],
         'speakingStack' => [
             'slug' => 'speaking-stack',
-            'cardCount' => 4,
+            'cardCount' => 3,
             'maxLoadedWords' => function_exists('ll_tools_wordset_games_speaking_stack_launch_word_cap')
                 ? ll_tools_wordset_games_speaking_stack_launch_word_cap()
                 : 60,

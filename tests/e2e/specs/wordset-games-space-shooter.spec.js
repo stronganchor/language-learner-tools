@@ -3335,6 +3335,75 @@ test('word stack uses the phone height and keeps recorder feedback below a stabl
   await closeRunPopup(page);
 });
 
+test('word stack gives the same stack capacity and opening fall time after rotating the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(18),
+    configOverrides: {
+      games: {
+        catalog: { 'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' } },
+        speakingStack: {
+          slug: 'speaking-stack',
+          provider: 'audio_matcher',
+          targetField: 'title',
+          maxLoadedWords: 18,
+          maxRecordingMs: 60000,
+          finalSilenceMs: 60000
+        }
+      }
+    }
+  });
+  await mockWordStackAttempts(page);
+  await gameLaunchButton(page, 'speaking-stack').click();
+  await expect(page.locator('[data-ll-wordset-speaking-stack-stage]')).toBeVisible();
+
+  const readBoard = () => page.evaluate(() => {
+    const run = window.LLWordsetGames.__ctx.run;
+    const { width, height, spawnedWordCount, ended } = run;
+    return {
+      width, height, spawnedWordCount, ended,
+      cards: run.cards.map((card) => ({
+        column: card.stackSlotIndex,
+        targetTop: card.stackTargetY - card.height / 2,
+        landed: card.y >= card.stackTargetY - 0.5,
+        secondsToBottom: (height - 34 - 14) / (card.speed / card.stackFallSpeedFactor)
+      }))
+    };
+  });
+
+  const portrait = await readBoard();
+  expect(portrait.cards).toHaveLength(3);
+  expect(portrait.cards.every((card) => !card.landed)).toBe(true);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(async () => (await readBoard()).height).toBeLessThan(portrait.height);
+  const landscape = await readBoard();
+  expect(landscape.cards.every((card) => !card.landed)).toBe(true);
+  expect(landscape.cards[0].secondsToBottom).toBeCloseTo(portrait.cards[0].secondsToBottom, 3);
+
+  // Run the scheduled spawns while skipping duplicate falling frames between them.
+  for (let tick = 0; tick < 16 && (await readBoard()).spawnedWordCount < 12; tick += 1) {
+    await page.clock.fastForward(6000);
+  }
+  for (const viewport of [{ width: 1366, height: 940 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    const oldHeight = (await readBoard()).height;
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => (await readBoard()).height).not.toBe(oldHeight);
+    const { cards, ended, spawnedWordCount } = await readBoard();
+    expect(spawnedWordCount).toBe(12);
+    expect(ended).toBe(false);
+    expect(cards.every((card) => card.targetTop > 14)).toBe(true);
+    const counts = cards.reduce((cols, card) => cols.set(card.column, (cols.get(card.column) || 0) + 1), new Map());
+    expect([...counts.values()]).toEqual([4, 4, 4]);
+  }
+  await page.clock.fastForward(6000);
+  await page.clock.runFor(3500);
+  const result = await readBoard();
+  expect(result.spawnedWordCount).toBe(13);
+  expect(result.ended).toBe(true);
+});
+
 test('word stack starts with a much slower fall speed before the first transcription attempt', async ({ page }) => {
   await mountGamesPage(page, {
     isLoggedIn: true,
@@ -3377,12 +3446,13 @@ test('word stack starts with a much slower fall speed before the first transcrip
     }
 
     const activeCards = (run.cardSnapshot || []).filter((card) => !card.exploding && !card.removedFromStack);
-    return activeCards.length === 3 ? activeCards : null;
+    return activeCards.length === 3 ? { cards: activeCards, height: window.LLWordsetGames.__ctx.run.height } : null;
   });
 
-  const activeCards = await stackState.jsonValue();
+  const { cards: activeCards, height } = await stackState.jsonValue();
   expect(activeCards).toHaveLength(3);
-  expect(activeCards.every((card) => card.speed >= 45 && card.speed <= 60)).toBe(true);
+  const normalizedSpeeds = activeCards.map((card) => card.speed * 600 / (height - 34 - 14));
+  expect(normalizedSpeeds.every((speed) => speed >= 45 && speed <= 60)).toBe(true);
 
   await closeRunPopup(page);
 });
@@ -3605,7 +3675,7 @@ test('word stack picks up the pace for quick spoken rights without counting prov
     return {
       clears: run.clearedCount,
       spokenRights: run.spokenCorrectCount,
-      speed: active.length ? Math.round(active[0].speed / active[0].stackFallSpeedFactor) : null,
+      speed: active.length ? Math.round((active[0].speed / active[0].stackFallSpeedFactor) * 600 / (run.height - 34 - 14)) : null,
       visible: active.some((card) => card.y + card.height / 2 > 0),
       spawned: run.spawnedWordCount,
       spawnGap: run.nextSpawnAt - run.lastSpawnedAt,
@@ -4649,6 +4719,48 @@ test('unscramble keeps dotted and dotless i distinct and accepts identical tiles
 test.describe('mobile Unscramble', () => {
   test.use({ viewport: { width: 360, height: 700 }, hasTouch: true });
 
+  test('keeps every answer tile available beside an image clue in short landscape', async ({ page }) => {
+    const [word] = buildUnscrambleWords(1, ['Rocêne Veciyê']);
+    await mountGamesPage(page, {
+      isLoggedIn: true,
+      unscrambleWords: [{
+        ...word,
+        unscramble_prompt_type: 'image',
+        unscramble_prompt_image: buildSvgImage(180, 180, '#0ea5e9')
+      }],
+      configOverrides: {
+        games: {
+          catalog: { unscramble: { slug: 'unscramble', title: 'Unscramble' } },
+          unscramble: { slug: 'unscramble', minimumWordCount: 1, maxLoadedWords: 1 }
+        }
+      }
+    });
+    await gameLaunchButton(page, 'unscramble').tap();
+    const board = page.locator('[data-ll-wordset-lineup-cards]');
+    const prompt = page.locator('[data-ll-wordset-lineup-prompt-image]');
+    await expect(prompt).toBeVisible();
+    await expect(board.locator('[data-ll-wordset-lineup-card]')).toHaveCount(word.unscramble_unit_count);
+    const initial = await getUnscrambleUnitState(page);
+
+    for (const viewport of [{ width: 640, height: 320 }, { width: 812, height: 375 }]) {
+      await page.setViewportSize(viewport);
+      const promptBounds = await prompt.boundingBox();
+      const boardBounds = await board.boundingBox();
+      expect(promptBounds.x + promptBounds.width).toBeLessThanOrEqual(boardBounds.x);
+      expect(boardBounds.y + boardBounds.height).toBeLessThanOrEqual(viewport.height);
+      const tilesFit = await board.evaluate((element) => {
+        const { top, right, bottom, left } = element.getBoundingClientRect();
+        return Array.from(element.children).every((tile) => {
+          const bounds = tile.getBoundingClientRect();
+          return bounds.width >= 44 && bounds.height >= 44
+            && bounds.left >= left && bounds.right <= right && bounds.top >= top && bounds.bottom <= bottom;
+        });
+      });
+      expect(tilesFit).toBe(true);
+      expect(await getUnscrambleUnitState(page)).toEqual(initial);
+    }
+  });
+
   async function dragTilesByTouch(page, source, moves, { endType = 'touchEnd', beforeDrop } = {}) {
     const touch = await page.context().newCDPSession(page);
     try {
@@ -5236,6 +5348,60 @@ test('correct feedback audio stays scoped to the active game after switching gam
   audioEvents = await page.evaluate(() => window.__audioEventLog.slice());
   expect(audioEvents).toContain('correct-feedback');
   expect(audioEvents).not.toContain('bubble-pop-feedback');
+});
+
+test('bubble pop gives compact and wide boards the same post-audio answer time', async ({ browser }) => {
+  const windows = [];
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+    { width: 1366, height: 940 },
+  ]) {
+    const page = await browser.newPage({ viewport });
+    try {
+      await page.clock.install();
+      await mountGamesPage(page, { isLoggedIn: true, promptAudioDurationSeconds: 1.2 });
+      await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
+      await page.evaluate(() => {
+        let seed = 42;
+        Math.random = () => {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        window.LLWordsetGames.__debug.launch('bubble-pop');
+      });
+      await waitForActivePrompt(page, 'bubble-pop');
+      const started = await page.evaluate(() => {
+        const run = window.LLWordsetGames.__debug.getRunState();
+        const board = document.querySelector('[data-ll-wordset-game-canvas]');
+        return { promptId: run.promptId, width: board.clientWidth, height: board.clientHeight, at: performance.now() };
+      });
+      let elapsedMs = 0;
+      while (elapsedMs < 7000) {
+        await page.clock.runFor(elapsedMs ? 100 : 5000);
+        const roundEnded = await page.evaluate((promptId) => {
+          const run = window.LLWordsetGames.__debug.getRunState();
+          const timeout = run.promptId !== promptId || run.promptsResolved > 0;
+          const target = run.cardSnapshot.find((card) => card.promptId === promptId && card.isTarget);
+          const radius = target ? Math.max(28, Math.min(target.width, target.height) / 2) : 0;
+          return { timeout, aboveBoard: target && target.y - radius < -1, at: performance.now() };
+        }, started.promptId);
+        elapsedMs = roundEnded.at - started.at;
+        if (roundEnded.timeout) break;
+        expect(roundEnded.aboveBoard).toBeFalsy();
+      }
+      windows.push({ board: [started.width, started.height], elapsedMs });
+    } finally {
+      await page.close();
+    }
+  }
+
+  const elapsed = windows.map(({ elapsedMs }) => elapsedMs);
+  expect(Math.max(...elapsed) - Math.min(...elapsed), JSON.stringify(windows)).toBeLessThanOrEqual(350);
+  for (const elapsedMs of elapsed) {
+    expect(elapsedMs).toBeGreaterThan(5100);
+    expect(elapsedMs).toBeLessThan(7000);
+  }
 });
 
 test('bubble pop floats options upward and resolves clicks through the canvas', async ({ page }) => {
@@ -6437,6 +6603,124 @@ test('space shooter uses larger rendered picture cards when the run is configure
   expect(largeMetrics.activeCardCount).toBe(3);
   expect(largeMetrics.maxWidth).toBeGreaterThan(defaultMetrics.maxWidth + 20);
   expect(largeMetrics.metricCardHeight).toBeGreaterThan(defaultMetrics.metricCardHeight + 20);
+});
+
+test('space shooter keeps aiming time and movement consistent across board sizes', async ({ browser }) => {
+  const layouts = [
+    { width: 390, height: 844, touch: true },
+    { width: 320, height: 568, touch: true },
+    { width: 844, height: 390, touch: true },
+    { width: 1366, height: 900, touch: false }
+  ];
+  const timings = [];
+  for (const { width, height, touch } of layouts) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch });
+    try {
+      await mountGamesPage(page, { isLoggedIn: true, promptAudioDurationSeconds: 1.2 });
+      await gameLaunchButton(page, 'space-shooter').click();
+      await waitForActivePrompt(page, 'space-shooter');
+
+      timings.push(await page.evaluate(() => {
+        const { run, canvas } = window.LLWordsetGames.__ctx;
+        const target = run.cards.find((card) => card.isTarget);
+        const { shipWidth, shipHeight, shipY, shipSpeed, bulletSpeed } = run.metrics;
+        const firingY = shipY - shipHeight * 0.8;
+        const canvasRect = canvas.getBoundingClientRect();
+        const wrapRect = canvas.parentElement.getBoundingClientRect();
+        return {
+          boardWidth: run.width,
+          boardHeight: run.height,
+          visibleHeight: Math.min(canvasRect.height, wrapRect.bottom - canvasRect.top),
+          visibleWidth: Math.min(canvasRect.width, wrapRect.right - canvasRect.left),
+          shipBottom: shipY + shipHeight * 0.72,
+          cardWidth: target.width,
+          laneWidth: run.metrics.laneWidth,
+          aimSeconds: (firingY - target.entryVisibleY + target.height / 2) / target.speed,
+          leftToRightSeconds: (run.width - shipWidth) / shipSpeed,
+          shotSeconds: firingY / bulletSpeed
+        };
+      }));
+
+      await page.evaluate(() => {
+        const run = window.LLWordsetGames.__ctx.run;
+        run.shipX = run.cards.find((card) => card.isTarget).x;
+      });
+      const fire = page.locator('[data-ll-wordset-game-control="fire"]');
+      if (touch) {
+        await fire.dispatchEvent('pointerdown', { pointerType: 'touch', button: 0, buttons: 1, isPrimary: true });
+      } else {
+        await page.keyboard.down('Space');
+      }
+      await page.waitForFunction(() => window.LLWordsetGames.__debug.getRunState().coins === 1);
+      if (touch) {
+        await fire.dispatchEvent('pointerup', { pointerType: 'touch', button: 0, isPrimary: true });
+      } else {
+        await page.keyboard.up('Space');
+      }
+      await closeRunPopup(page);
+      await expect(page.locator('[data-ll-wordset-game-run-modal]')).toBeHidden();
+    } finally {
+      await page.close();
+    }
+  }
+
+  for (const timing of timings) {
+    expect(timing.shipBottom).toBeLessThan(timing.visibleHeight);
+    expect(timing.boardWidth - timing.visibleWidth).toBeLessThan(1);
+    expect(timing.cardWidth).toBeLessThan(timing.laneWidth);
+    expect(timing.aimSeconds).toBeGreaterThan(12);
+    expect(timing.aimSeconds).toBeLessThan(15.5);
+    expect(timing.leftToRightSeconds).toBeCloseTo(timings[0].leftToRightSeconds, 2);
+    expect(timing.shotSeconds).toBeCloseTo(timings[0].shotSeconds, 2);
+  }
+  const aimingTimes = timings.map((timing) => timing.aimSeconds);
+  expect(Math.max(...aimingTimes) - Math.min(...aimingTimes)).toBeLessThan(1.1);
+});
+
+test('space shooter keeps the current target and shot lined up if the phone rotates', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await mountGamesPage(page, { isLoggedIn: true, promptAudioDurationSeconds: 1.2 });
+    await page.evaluate(() => window.LLWordsetGames.__debug.launch('space-shooter'));
+    await waitForActivePrompt(page, 'space-shooter');
+
+    const before = await page.evaluate(() => {
+      const games = window.LLWordsetGames;
+      games.__debug.togglePause();
+      const run = games.__ctx.run;
+      const target = run.cards.find((card) => card.isTarget);
+      target.entryRevealMs = 0;
+      target.y = run.metrics.shotOriginY * 0.4 + target.height / 2;
+      run.shipX = target.x;
+      run.bullets.push({ x: target.x, y: run.metrics.shotOriginY * 0.8, radius: 3, speed: run.metrics.bulletSpeed });
+      return { id: run.prompt.promptId, width: run.width, secondsLeft: run.metrics.shotOriginY * 0.6 / target.speed };
+    });
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction((width) => window.LLWordsetGames.__ctx.run.width !== width, before.width);
+    const after = await page.evaluate(() => {
+      const run = window.LLWordsetGames.__ctx.run;
+      const target = run.cards.find((card) => card.isTarget);
+      const shot = run.bullets[0];
+      return {
+        id: run.prompt.promptId,
+        cardProgress: (target.y - target.height / 2) / run.metrics.shotOriginY,
+        secondsLeft: (run.metrics.shotOriginY - target.y + target.height / 2) / target.speed,
+        aligned: Math.abs(target.x - shot.x) < 1 && Math.abs(target.x - run.shipX) < 1,
+        shotProgress: shot.y / run.metrics.shotOriginY
+      };
+    });
+    expect(after.id).toBe(before.id);
+    expect(after.cardProgress).toBeCloseTo(0.4, 4);
+    expect(after.secondsLeft).toBeCloseTo(before.secondsLeft, 4);
+    expect(after.shotProgress).toBeCloseTo(0.8, 4);
+    expect(after.aligned).toBe(true);
+
+    await page.evaluate(() => window.LLWordsetGames.__debug.togglePause());
+    await page.waitForFunction(() => window.LLWordsetGames.__debug.getRunState().coins === 1);
+  } finally {
+    await page.close();
+  }
 });
 
 test('space shooter recovers when the active target card disappears unexpectedly', async ({ page }) => {

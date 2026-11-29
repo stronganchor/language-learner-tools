@@ -2870,6 +2870,24 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     }
 }
 
+@media (orientation: landscape) and (max-height: 440px) {
+    .ll-wordset-lineup-stage[data-lineup-mode="unscramble"][data-lineup-prompt-type="image"] {
+        grid-template-columns: minmax(0, min(28vw, 42dvh)) minmax(0, 1fr);
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+        grid-template-areas:
+            "topline topline"
+            "instruction instruction"
+            "prompt status"
+            "prompt cards";
+        gap: 8px 12px;
+        padding: 10px;
+    }
+
+    .ll-wordset-lineup-stage[data-lineup-mode="unscramble"][data-lineup-prompt-type="image"] .ll-wordset-lineup-stage__prompt-image-frame {
+        width: 100%;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ll-wordset-game-card,
     .ll-wordset-game-card__launch,
