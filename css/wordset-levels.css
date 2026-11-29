@@ -11,7 +11,6 @@
 .ll-wordset-page[data-ll-level-view="home"] [data-ll-wordset-select-all],
 .ll-wordset-page[data-ll-level-view="home"] .ll-wordset-top-actions,
 .ll-wordset-page[data-ll-level-view="level"] .ll-wordset-top-actions,
-.ll-wordset-page[data-ll-level-view="home"] [data-ll-wordset-selection-bar],
 .ll-wordset-page .ll-level-more[hidden],
 .ll-wordset-page .ll-level-filter-panel[hidden],
 .ll-wordset-page [data-ll-wordset-levels][hidden] { display: none !important; }
@@ -27,6 +26,10 @@
     color: var(--ll-wp-text);
 }
 .ll-wordset-page.ll-wordset-page--single-category [data-ll-wordset-levels] { padding-right: 0; }
+.ll-wordset-page.ll-wordset-selection-active[data-ll-level-view="home"] .ll-level-grid { padding-block-end: 84px; }
+@media (max-width: 600px) {
+    .ll-wordset-page.ll-wordset-selection-active[data-ll-level-view="home"] .ll-level-grid { padding-block-end: 96px; }
+}
 .ll-level-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -50,6 +53,20 @@
     /* Reserve a common start for the activities, with room for a longer translated heading. */
     grid-template-columns: minmax(clamp(23rem, 36%, 29rem), max-content) minmax(15rem, 1fr);
     gap: 1rem;
+    padding-inline-end: 2.25rem;
+}
+.ll-level-card > .ll-level-select {
+    position: absolute;
+    inset-block-start: .5rem;
+    inset-inline-end: .35rem;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+}
+.ll-level-select:focus-within .ll-wordset-card__select-box {
+    outline: 2px solid var(--ll-wp-accent);
+    outline-offset: 3px;
 }
 .ll-level-card-head, .ll-level-badges, .ll-level-nav, .ll-level-state {
     display: flex;
@@ -198,7 +215,7 @@
 }
 .ll-level-progress-count { display: block; color: var(--ll-wp-muted); font-size: .84rem; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .ll-level-card > .ll-wordset-card__progress { margin-block-start: .7rem; }
-.ll-level-activities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: .65rem; }
+.ll-level-activities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); gap: .65rem; }
 .ll-wordset-page .ll-level-activity {
     container: ll-level-action / inline-size;
     --ll-level-image-size: 3.5rem;
@@ -264,6 +281,18 @@
 }
 .ll-level-activity > .ll-level-glyph--forward { margin-inline-start: auto; }
 .ll-level-button:dir(rtl) > .ll-level-glyph--forward { transform: scaleX(-1); }
+.ll-level-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .7rem;
+    margin-block-end: .7rem;
+}
+.ll-wordset-page .ll-level-toolbar :is(.ll-level-review-all, .ll-level-review-placeholder) { margin-block-end: 0; }
+.ll-wordset-page .ll-level-toolbar .ll-level-select-all:focus-visible {
+    outline: 2px solid var(--ll-wp-accent) !important;
+    outline-offset: 2px;
+}
 .ll-wordset-page .ll-level-review-all {
     justify-content: flex-start;
     gap: .75rem;
@@ -416,7 +445,8 @@
 .ll-wordset-page .ll-wordset-level-badge { display:inline-block; margin:.16rem .26rem; padding:.12rem .45rem; border-radius:2rem; color:var(--ll-wp-accent); background:var(--ll-wp-bg-accent); font:600 .75rem/1.45 var(--ll-wp-font-sans); white-space:nowrap; letter-spacing:normal; text-transform:none; }
 
 @container ll-level-catalog (max-width: 44rem) {
-    .ll-level-row { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+    .ll-level-row { grid-template-columns: minmax(0, 1fr); gap: .7rem; padding-inline-end: 0; }
+    .ll-level-overview { padding-inline-end: 2.25rem; }
     .ll-level-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container ll-level-catalog (max-width: 38rem) {
@@ -430,12 +460,21 @@
     .ll-level-badges { gap: .25rem; }
     .ll-level-filter-toggle .ll-level-badge { gap: .23rem; padding-inline: .35rem; }
 }
+@container ll-level-catalog (max-width: 22rem) {
+    /* Let a wrapped badge row use the full width beneath the corner checkbox. */
+    .ll-level-overview { padding-inline-end: 0; }
+    .ll-level-title { max-inline-size: calc(100% - 4.5rem); }
+    .ll-level-badges { flex-basis: 100%; }
+}
 @container ll-level-action (max-width: 18rem) {
     .ll-level-thumb-slot { --ll-level-image-size: 2.4rem; }
     .ll-level-activity-mode { --ll-level-mode-size: 1.55rem; }
 }
 @container ll-level-action (max-width: 14.75rem) {
     .ll-level-thumb-slot + .ll-level-thumb-slot { display: none; }
+}
+@container ll-level-section (max-width: 34rem) {
+    .ll-level-toolbar { flex-direction: column; align-items: flex-start; }
 }
 @container ll-level-section (max-width: 23rem) {
     .ll-wordset-page .ll-level-review-all, .ll-wordset-page .ll-level-review-placeholder { width: 100%; gap: .45rem; padding: .5rem; }

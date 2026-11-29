@@ -54,6 +54,8 @@
         const contentLevels = new Map();
         const historyKey = 'llWordsetCurriculum';
         const wordset = options.wordsetId;
+        const selection = options.selection;
+        const selectedLevels = new Set();
         const badgeLayout = options.signedIn && config.badgeLayout;
         let badgeSlots = badgeLayout?.slots || '';
         const completionHistory = options.signedIn && config.completionHistory
@@ -168,7 +170,9 @@
             manualPage = null;
             autoPageAt = null;
             if (pageObserver) pageObserver.unobserve(more);
+            const previousView = root.dataset.llLevelView;
             root.dataset.llLevelView = state.view;
+            if (previousView !== state.view && (previousView === 'home' || state.view === 'home')) selection?.clear();
             if (input) input.value = state.view === 'search' ? state.query : '';
             render();
             options.change(state.view === 'search' ? state.query : '');
@@ -771,6 +775,44 @@
                     + (location.protocol === 'https:' ? '; Secure' : '');
             } catch (_) { /* The live counts still render when cookies are blocked. */ }
         }
+        function selectedLevelCategories() {
+            if (state.view !== 'home') return null;
+            const ids = new Set();
+            for (const level of selectedLevels) {
+                groups.get(level).categoryIds.forEach(id => {
+                    if (selection.accepts(id)) ids.add(id);
+                });
+            }
+            return Array.from(ids);
+        }
+        function syncLevelSelection() {
+            const all = section.querySelector('[data-ll-level-select-all]');
+            if (!all) return;
+            const checkboxes = section.querySelectorAll('[data-ll-level-select]:enabled');
+            checkboxes.forEach(input => { input.checked = selectedLevels.has(Number(input.value)); });
+            const allSelected = checkboxes.length > 0 && selectedLevels.size === checkboxes.length;
+            all.disabled = !checkboxes.length;
+            all.setAttribute('aria-pressed',String(allSelected));
+            all.textContent = allSelected ? selection.deselectAll : selection.selectAll;
+            all.title = all.textContent;
+        }
+        function updateLevelSelection() {
+            syncLevelSelection();
+            selection.update(selectedLevelCategories());
+        }
+        function levelSelectAll() {
+            const toggle = button(selection.selectAll,'ll-wordset-select-all ll-level-select-all',null,() => {
+                const checkboxes = section.querySelectorAll('[data-ll-level-select]:enabled');
+                const select = selectedLevels.size !== checkboxes.length;
+                selectedLevels.clear();
+                if (select) checkboxes.forEach(input => selectedLevels.add(Number(input.value)));
+                updateLevelSelection();
+            });
+            toggle.removeAttribute('aria-label');
+            toggle.dataset.llLevelSelectAll = '';
+            toggle.dataset.llFocusKey = 'select-all-levels';
+            return toggle;
+        }
         function card(group, existingPreviews, badgeChanges) {
             const id = Number(group.level);
             const stats = summary?.levels[id] ?? lastCompleteSummary?.levels[id];
@@ -788,6 +830,26 @@
             overview.append(head);
             row.append(overview);
             shell.append(row);
+            if (selection) {
+                const select = element('label','ll-wordset-card__select ll-level-select');
+                const checkbox = element('input');
+                checkbox.type = 'checkbox';
+                checkbox.value = String(id);
+                checkbox.dataset.llLevelSelect = '';
+                checkbox.dataset.llFocusKey = 'select-level-' + id;
+                checkbox.setAttribute('aria-label',selection.label(label(id)));
+                checkbox.disabled = !Array.from(group.categoryIds).some(selection.accepts);
+                if (checkbox.disabled) selectedLevels.delete(id);
+                checkbox.addEventListener('change',() => {
+                    if (checkbox.checked) selectedLevels.add(id); else selectedLevels.delete(id);
+                    updateLevelSelection();
+                });
+                const box = element('span','ll-wordset-card__select-box');
+                box.setAttribute('aria-hidden','true');
+                select.classList.toggle('ll-wordset-card__select--inactive',checkbox.disabled);
+                select.append(checkbox,box);
+                shell.append(select);
+            }
             const badges = element('div','ll-level-badges');
             const complete = levelComplete(stats);
             if (complete) {
@@ -872,12 +934,15 @@
                     }
                     fragment.append(status);
                 }
-                const grid = element('div','ll-level-grid');
+                const toolbar = element('div','ll-level-toolbar');
                 const review = dailyReview(summary?.review ?? lastCompleteSummary?.review);
-                if (review) fragment.append(review);
+                if (review) toolbar.append(review);
                 else if (options.signedIn && (!summary || summary.preparing) && !unavailable) {
-                    fragment.append(loadingPlaceholder('ll-level-review-placeholder'));
+                    toolbar.append(loadingPlaceholder('ll-level-review-placeholder'));
                 }
+                if (selection) toolbar.append(levelSelectAll());
+                if (toolbar.childElementCount) fragment.append(toolbar);
+                const grid = element('div','ll-level-grid');
                 const badgeChanges = new Map();
                 groups.forEach(group => {
                     const levelCard = card(group,visiblePreviews.get(Number(group.level)),badgeChanges);
@@ -901,6 +966,7 @@
             status.dataset.llLevelNotice = ''; status.setAttribute('role','status');
             fragment.append(status);
             section.replaceChildren(fragment);
+            syncLevelSelection();
             section.hidden = false;
             completionObserver?.disconnect();
             syncCompletions();
@@ -994,6 +1060,12 @@
                 writeState('replaceState');
                 apply(false);
                 if (options.signedIn) refresh();
+            },
+            selectedLevelCategories,
+            clearLevelSelection() {
+                if (!selectedLevels.size) return;
+                selectedLevels.clear();
+                syncLevelSelection();
             },
             isScoped: () => state.view !== 'search',
             containsCategory: (level,id) => categoryLevels.get(Number(id)) === level,

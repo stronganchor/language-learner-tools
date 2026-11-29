@@ -11725,7 +11725,7 @@
         if (curriculum) curriculum.badges($grid[0]);
 
         const previousSelectedIds = uniqueIntList(selectedCategoryIds || []);
-        selectedCategoryIds = previousSelectedIds.filter(function (id) {
+        selectedCategoryIds = curriculum?.selectedLevelCategories() ?? previousSelectedIds.filter(function (id) {
             return (scoped ? curriculum.allows('category', id) : !!visibleLookup[id]) && categoryIdIsLaunchable(id);
         });
         const selectedLookup = {};
@@ -14818,6 +14818,7 @@
     function clearCategorySelection(options) {
         const opts = (options && typeof options === 'object') ? options : {};
         selectedCategoryIds = [];
+        curriculum?.clearLevelSelection();
         selectionPriorityOnly = false;
         selectionStarredOnly = false;
         selectionHardOnly = false;
@@ -19124,6 +19125,17 @@
                 root: $root[0], config: cfg.curriculumLevels, signedIn: isLoggedIn, wordsetId: wordsetId,
                 ajaxUrl: ajaxUrl, category: getCategoryById, launch: launchCurriculumActivity,
                 recoveryParam: categorySearchRecoveryQueryKey,
+                selection: $selectionBar.length ? {
+                    label: level => formatTemplate(i18n.selectCategoryAria, [level]),
+                    selectAll: i18n.selectAll,
+                    deselectAll: i18n.deselectAll,
+                    accepts: categoryIdIsLaunchable,
+                    clear: clearCategorySelection,
+                    update: function (ids) {
+                        selectedCategoryIds = ids;
+                        renderSelectionBar();
+                    }
+                } : null,
                 modeIcon: getModeIconMarkup, progressIcon: buildProgressIconMarkup,
                 progressBar: buildLevelProgressBar, quizButtons: buildLevelQuizButtons, showLessons: showLevelLessonPreviews,
                 launchQuiz: function (level, mode, request, error) {

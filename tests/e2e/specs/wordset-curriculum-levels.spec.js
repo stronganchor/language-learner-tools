@@ -37,7 +37,7 @@ async function mount(page, options = {}) {
   const config = {view:'main',wordsetId:77,ajaxUrl:'/ajax',nonce:'',categories:catalog,isLoggedIn:!!options.signed,
     curriculumLevels:{levels:options.groups || groups,nonce:'nonce',token:'scope',i18n:labels},
     state:{category_ids:ids},gender:{enabled:true,options:['Masculine','Feminine']},
-    i18n:{selectAll:'Select all',deselectAll:'Deselect all',repeatLabel:'Repeat',modeCategoryAria:'%1$s: %2$s',quizModesTitle:options.quizTitle || 'Quiz modes',
+    i18n:{selectAll:'Select all',deselectAll:'Deselect all',selectCategoryAria:'Select %s',selectionWordsOnly:'%d words',repeatLabel:'Repeat',modeCategoryAria:'%1$s: %2$s',quizModesTitle:options.quizTitle || 'Quiz modes',
       analyticsMastered:labels.mastered,analyticsStudied:labels.working,analyticsNew:labels.unseen,
       modeLearning:modeNames.learning,modePractice:modeNames.practice,modeListening:modeNames.listening,modeSelfCheck:modeNames['self-check'],modeGender:modeNames.gender},
     modeLabels:modeNames};
@@ -68,15 +68,22 @@ async function mount(page, options = {}) {
   if (options.flat) delete config.curriculumLevels;
   const shell = options.flat ? '' : '<section data-ll-wordset-levels><div class="ll-level-grid">' +
     config.curriculumLevels.levels.map(group => '<article class="ll-level-card"><h2 class="ll-level-title">Level ' + group.level + '</h2></article>').join('') + '</div></section>';
+  const selectionBar = options.selectionBar
+    ? '<div class="ll-wordset-selection-bar" data-ll-wordset-selection-bar hidden><span data-ll-wordset-selection-text></span>'
+      + '<div class="ll-wordset-selection-bar__actions">' + Object.entries(modeNames).map(([mode,name]) =>
+        '<button type="button" data-ll-wordset-selection-mode data-mode="' + mode + '">' + name + '</button>').join('')
+      + '</div><button type="button" data-ll-wordset-selection-clear aria-label="Clear selection">×</button></div>'
+    : '';
   const body = () => '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
     '<main class="ll-wordset-page" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '><div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search><button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden>Clear</button></div></div><button data-ll-wordset-select-all>Select all</button></div>' +
     shell + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
-    '</div><div data-ll-wordset-page-search-empty hidden>Empty</div></main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
+    '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
     '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
   await page.route(base+'/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/ajax') {
-      const data = Object.fromEntries(new URLSearchParams(route.request().postData() || ''));
+      const params = new URLSearchParams(route.request().postData() || '');
+      const data = Object.fromEntries(params);
       reqs.push(data);
       if (data.operation === 'completion_seen') {
         const history={},celebrate=[];
@@ -155,12 +162,19 @@ async function mount(page, options = {}) {
           ...(mode==='learning'?{expanded_count:0}:{})};
         return route.fulfill({json:{success:true,data:{mode,...plan,bounded}}});
       }
+      if (data.action === 'll_user_study_selection_launch_plan' && options.selectionPlan) {
+        data.requestedCategoryIds=params.getAll('category_ids[]').map(Number);
+        return route.fulfill({json:{success:true,data:{plan:options.selectionPlan}}});
+      }
       if (data.action === 'll_get_words_by_category' || data.action === 'll_get_flashcard_payload_page') {
         if (options.holdCandidate && data.candidate_word_ids?.split(',')[0] === options.holdCandidate.id) {
           await options.holdCandidate.until;
         }
-        const wordIds=options.plan && data.candidate_word_ids ? data.candidate_word_ids.split(',').map(Number) :
+        let wordIds=(options.plan || options.selectionPlan) && data.candidate_word_ids ? data.candidate_word_ids.split(',').map(Number) :
           data.category_id === '15' ? [1501,1502,1503,1504,1505,1506] : [1001,2002,9999];
+        if (options.selectionPlan && data.candidate_word_ids) {
+          wordIds=wordIds.filter(id=>Math.floor(id/100)===Number(data.category_id));
+        }
         const rows=wordIds.map(id=>({id,title:'Word '+id,label:'Word '+id,translation:'Translation '+id,audio:'/sound.mp3',image:'/thumbnail.svg',
           grammatical_gender:id%2===0?'Masculine':'Feminine',part_of_speech:['noun']}));
         if (options.untracked) rows.splice(0,rows.length,{id:78493,is_prompt_card:true,answer_word_id:2002,progress_word_id:0});
@@ -1753,4 +1767,89 @@ test('opening the lesson catalog starts at the top and Back restores the overvie
   await expect(root).toHaveAttribute('data-ll-level-view','home');
   await expect(seeAll).toBeInViewport();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(overviewScroll);
+});
+
+for (const width of [390,1240]) {
+  test('level checkboxes and Select all reuse the selection bar at '+width+'px',async({page})=>{
+    await page.setViewportSize({width,height:850});
+    await instrumentQuiz(page);
+    const chunk={category_ids:[2,15],word_ids:[201,202,203,1501,1502,1503]};
+    const requestLog=await mount(page,{
+      signed:true,sparse:true,catalogNonce:true,selectionBar:true,
+      groups:[groups[0],{...groups[1],categoryIds:[2,15]}],
+      selectionPlan:{...chunk,chunks:[chunk],mode:'practice',matched_count:6,planned_count:6,chunk_count:1,truncated:false}
+    });
+    const level1=page.getByRole('checkbox',{name:'Select Level 1',exact:true});
+    const level2=page.getByRole('checkbox',{name:'Select Level 2',exact:true});
+    const selectAll=page.locator('[data-ll-level-select-all]');
+    const bar=page.locator('[data-ll-wordset-selection-bar]');
+    const daily=page.locator('.ll-level-review-all');
+    await expect(daily).toBeVisible();
+    await expect(selectAll).toHaveAccessibleName('Select all');
+    await expect(bar).toBeHidden();
+    const reviewBox=await daily.boundingBox(), selectBox=await selectAll.boundingBox();
+    if (width===390) {
+      expect(selectBox.y).toBeGreaterThanOrEqual(reviewBox.y+reviewBox.height);
+    } else {
+      expect(selectBox.x).toBeGreaterThanOrEqual(reviewBox.x+reviewBox.width);
+      expect(selectBox.y).toBeLessThan(reviewBox.y+reviewBox.height);
+    }
+    await selectAll.click();
+    await expect(level1).toBeChecked();
+    await expect(level2).toBeChecked();
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveCSS('position','fixed');
+    await expect(selectAll).toHaveAccessibleName('Deselect all');
+    await selectAll.click();
+    await expect(level1).not.toBeChecked();
+    await expect(level2).not.toBeChecked();
+    await expect(bar).toBeHidden();
+
+    await level2.press('Space');
+    await expect(level2).toBeChecked();
+    await expect(level1).not.toBeChecked();
+    await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('20 words');
+    await level1.press('Space');
+    await expect(level1).toBeChecked();
+    await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('150 words');
+    await expect(selectAll).toHaveAccessibleName('Deselect all');
+    await expect(page.locator('.ll-wordset-card[data-cat-id="14"]')).toHaveCount(0);
+    await bar.getByRole('button',{name:'Practice',exact:true}).click();
+    const launchRequests=()=>requestLog.filter(r=>r.action==='ll_user_study_selection_launch_plan');
+    await expect.poll(launchRequests).toHaveLength(1);
+    const [launch]=launchRequests();
+    expect(launch).toMatchObject({mode:'practice',criteria:'',wordset_id:'77'});
+    expect(launch.requestedCategoryIds.slice().sort((a,b)=>a-b)).toEqual([...firstLevel,15]);
+    await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.map(q=>[q.mode,q.categories.slice().sort()]))).toEqual([
+      ['practice',['Everyday Expressions','Lesson 2']]
+    ]);
+    await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-opened',{mode:'practice'}));
+    await expect(level1).not.toBeChecked();
+    await expect(level2).not.toBeChecked();
+    await expect(bar).toBeHidden();
+  });
+}
+
+test('clearing level selection and switching to the catalog preserve category selection behavior',async({page})=>{
+  await page.setViewportSize({width:390,height:850});
+  await mount(page,{selectionBar:true});
+  const level1=page.getByRole('checkbox',{name:'Select Level 1',exact:true});
+  const bar=page.locator('[data-ll-wordset-selection-bar]');
+  await level1.press('Space');
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button',{name:'Clear selection',exact:true}).click();
+  await expect(level1).not.toBeChecked();
+  await expect(bar).toBeHidden();
+
+  await level1.press('Space');
+  await page.getByRole('button',{name:'Browse lessons · Level 1',exact:true}).click();
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view','level');
+  await expect(bar).toBeHidden();
+  const category=page.locator('[data-ll-wordset-select][value="1"]');
+  await category.press('Space');
+  await expect(bar).toBeVisible();
+  await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('10 words');
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await expect(level1).not.toBeChecked();
+  await expect(bar).toBeHidden();
 });
