@@ -236,6 +236,35 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('data-ll-wordset-game-launch', $gamesHtml);
     }
 
+    public function test_initial_games_page_renders_pending_zipa_cards_only_for_its_audience(): void
+    {
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        $wordsetId = (int) $wordset->term_id;
+        wp_set_current_user(0);
+        set_query_var('ll_wordset_page', (string) $wordset->slug);
+        set_query_var('ll_wordset_view', 'games');
+
+        $this->assertTrue(ll_tools_zipa_save_settings($wordsetId, ['enabled' => true, 'audience' => 'managers']));
+        $restrictedHtml = ll_tools_render_wordset_page_content($wordsetId);
+        $this->assertStringContainsString('data-ll-wordset-games-root', $restrictedHtml);
+        $this->assertStringNotContainsString('data-ll-wordset-zipa-catalog-card', $restrictedHtml);
+
+        $this->assertTrue(ll_tools_zipa_save_settings($wordsetId, ['enabled' => true, 'audience' => 'everyone']));
+        $publicHtml = ll_tools_render_wordset_page_content($wordsetId);
+        preg_match_all('/<article[^>]*data-ll-wordset-game-card[^>]*data-game-slug="([^"]+)"[^>]*>.*?<\/article>/s', $publicHtml, $cards);
+        $this->assertSame(['speaking-practice', 'speaking-stack'], array_slice($cards[1], -2));
+        $this->assertContains('space-shooter', $cards[1]);
+        $this->assertContains('bubble-pop', $cards[1]);
+        $this->assertCount(2, array_filter($cards[0], static fn(string $card): bool => str_contains($card, 'data-ll-wordset-zipa-catalog-card')));
+
+        foreach (array_combine(array_slice($cards[1], -2), array_slice($cards[0], -2)) as $slug => $card) {
+            $this->assertMatchesRegularExpression('/<article[^>]*data-ll-wordset-zipa-pending aria-busy="true">/', $card);
+            $this->assertStringContainsString(esc_html(ll_tools_zipa_catalog_metadata()[$slug]['title']), $card);
+            $this->assertMatchesRegularExpression('/<button[^>]+data-ll-wordset-game-launch\s+disabled>/', $card);
+            $this->assertStringNotContainsString('ll-wordset-game-card__launch--login', $card);
+        }
+    }
+
     public function test_wordset_page_hides_games_navigation_when_no_category_has_games_enabled(): void
     {
         $wordset = wp_insert_term('Hidden Games Wordset ' . wp_generate_password(6, false), 'wordset');

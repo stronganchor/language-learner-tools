@@ -3,8 +3,10 @@
 Open **Tools → ZIPA Speaking Games** in WordPress and choose a wordset. The
 Wordsets edit screen also links to this page. Enable ZIPA for the wordset and
 choose its audience. A wordset with no saved ZIPA settings has ZIPA disabled.
-When enabled, ZIPA supplies the speaking cards on the Games page. The existing
-settings for the other speaking providers still apply when ZIPA is disabled.
+When enabled for the current visitor, the Games page renders the speaking cards
+with the rest of the catalog. The count and action show a loading state while
+the available words are checked. A failed check can be retried from the card.
+The existing settings for other speaking providers apply when ZIPA is disabled.
 
 With the manifest field empty, the browser uses the pinned public ZIPA-CR Small
 checkpoint with its full phoneme vocabulary. A learner chooses when to download

@@ -3978,7 +3978,8 @@
         ) : '\u2014');
         const canPlay = canPlayCatalogCard(ctx, normalizedSlug);
         card.$launchButton.text(canPlay ? buttonLabel : String(gameText(ctx, 'gamesLocked')));
-        card.$launchButton.prop('disabled', isLoading || !canPlay || !(entry && entry.launchable));
+        card.$launchButton.prop('disabled', isLoading || !canPlay || !(entry && entry.launchable)
+            || card.$card.is('[data-ll-wordset-zipa-pending]'));
         card.$card.toggleClass('is-launchable', !!(entry && entry.launchable));
         card.$card.toggleClass('is-loading', !!isLoading);
     }
@@ -4106,7 +4107,10 @@
         const catalogEntries = (entries && typeof entries === 'object') ? entries : {};
         (Array.isArray(ctx.catalogOrder) ? ctx.catalogOrder : []).forEach(function (slug) {
             if (isBrowserSpeakingGame(ctx, slug)) {
-                renderCatalogCard(ctx, slug, ctx.browserSpeakingEntries[slug] || null, false);
+                const entry = ctx.browserSpeakingEntries[slug];
+                if (entry || !ctx.catalogCards[slug]?.$card.is('[data-ll-wordset-zipa-catalog-card]')) {
+                    renderCatalogCard(ctx, slug, entry || null, false);
+                }
             } else {
                 renderCatalogCard(ctx, slug, catalogEntries[slug] || null, !!isLoading);
             }

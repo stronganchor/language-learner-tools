@@ -10,6 +10,7 @@
     if (base.origin !== site.origin) return;
     const version = encodeURIComponent(settings.version);
     const MODES = ['speaking-practice', 'speaking-stack'];
+    const CATALOG_TIMEOUT_MS = 20000;
     const DOWNLOAD_TIMEOUT_MS = 180000;
     const ATTEMPT_TIMEOUT_MS = 20000;
     const {text} = settings;
@@ -94,6 +95,41 @@
             retry.onclick = onRetry || null;
             if (onRetry) problem.append(retry);
             (catalog || container).append(problem);
+        };
+    }
+
+    function catalogCardFeedback(container, cards) {
+        if (!cards.length) return showDeckProblem(container);
+        const actions = cards.map(card => {
+            const status = card.querySelector('[data-ll-wordset-game-status]');
+            const play = card.querySelector('[data-ll-wordset-game-launch]');
+            const retry = element('button', text.retry);
+            retry.className = 'll-wordset-game-card__launch';
+            retry.dataset.llWordsetZipaRetry = '';
+            retry.type = 'button';
+            return {card, status, play, retry};
+        });
+
+        return (state, label, onRetry) => {
+            const pending = state === 'loading-cards' || state === 'checking-model';
+            const unavailable = state === 'deck-error' || state === 'unsupported';
+            for (const {card, status, play, retry} of actions) {
+                const busy = pending && !card.hidden;
+                card.toggleAttribute('data-ll-wordset-zipa-pending', busy);
+                if (busy) card.setAttribute('aria-busy', 'true');
+                else card.removeAttribute('aria-busy');
+                if (pending || unavailable) play.disabled = true;
+                if (state === 'ready' && !card.hidden) play.disabled = false;
+                if (unavailable || state === 'loading-cards') status.textContent = unavailable ? label : '';
+                if (unavailable && onRetry) {
+                    retry.onclick = onRetry;
+                    play.after(retry);
+                    play.hidden = true;
+                } else if (retry.isConnected) {
+                    retry.remove();
+                    play.hidden = false;
+                }
+            }
         };
     }
 
@@ -359,7 +395,7 @@
         const downloadLabel = text.downloadLabel.replace('%s', size);
         let retry;
         let activeDownload;
-        const launchSelector = MODES.map(slug => `[data-game-slug="${slug}"] [data-ll-wordset-game-launch]`).join(',');
+        const launchSelector = MODES.map(slug => `[data-game-slug="${slug}"]:not([hidden]) [data-ll-wordset-game-launch]`).join(',');
         const actions = [...container.querySelectorAll(launchSelector)].map(play => {
             const area = element('div');
             Object.assign(area.style, {
@@ -411,15 +447,18 @@
                     area.remove();
                     progress.remove();
                     play.style.setProperty('display', originalDisplay, originalPriority);
+                    play.disabled = false;
                     if (hadFocus) play.focus({preventScroll: true});
                     continue;
                 }
-                play.style.setProperty('display', 'none', 'important');
                 if (checking) {
                     area.remove();
                     progress.remove();
+                    play.style.setProperty('display', originalDisplay, originalPriority);
+                    play.disabled = true;
                     continue;
                 }
+                play.style.setProperty('display', 'none', 'important');
                 if (!area.isConnected) play.before(area);
                 if (preparing) {
                     download.remove();
@@ -470,14 +509,19 @@
         if (!ctx) return ctx;
         container.setAttribute('data-ll-zipa-device-root', '');
         const announce = announceStatus(container);
-        const updateDeckProblem = showDeckProblem(container);
+        const cards = [...container.querySelectorAll('[data-ll-wordset-zipa-catalog-card]')];
+        const updateCardFeedback = catalogCardFeedback(container, cards);
+        const isCurrent = () => root.isConnected && games.__ctx === ctx;
+        function showAvailableCards(entries) {
+            for (const card of cards) card.hidden = !entries[card.dataset.gameSlug];
+        }
         let updateActions;
         let currentState;
         function update(state, label, loaded, total, onRetry) {
             currentState = state;
             announce(state, label);
+            updateCardFeedback(state, label, onRetry);
             if (updateActions) updateActions(state, label, loaded, total, onRetry);
-            else updateDeckProblem(state, label, onRetry);
         }
         if (!settings.hosted && !isSupported()) {
             update('unsupported', text.unsupported);
@@ -486,6 +530,14 @@
 
         const loadCards = async () => {
             update('loading-cards', text.loadingCards);
+            const controller = new AbortController();
+            let timer;
+            const deadline = new Promise((_, reject) => {
+                timer = window.setTimeout(() => {
+                    controller.abort();
+                    reject(new Error(text.missingCards));
+                }, CATALOG_TIMEOUT_MS);
+            });
             try {
                 const catalogUrl = new URL(settings.ajaxUrl, site);
                 catalogUrl.searchParams.set('action', 'll_wordset_zipa_catalog');
@@ -494,31 +546,37 @@
                     catalogUrl.searchParams.set('hosted', '1');
                     catalogUrl.searchParams.set('nonce', settings.nonce);
                 }
-                const config = await fetch(catalogUrl, {credentials: 'same-origin', cache: 'no-store'}).then(readResponse);
-                if (!root.isConnected || window.LLWordsetGames.__ctx !== ctx) return;
+                const request = fetch(catalogUrl, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
+                const config = await Promise.race([request.then(readResponse), deadline]);
+                if (!isCurrent()) return;
                 const entries = config.games;
-                if (!entries || !Object.keys(entries).length) {
+                if (!entries || typeof entries !== 'object') throw new Error(text.missingCards);
+                if (!Object.keys(entries).length) {
+                    showAvailableCards(entries);
                     update('waiting', '');
                     return;
                 }
                 if (settings.hosted) {
-                    if (games.useBrowserSpeakingCatalog(ctx, entries, createHostedBridge(), config.stackCapture)) {
-                        update('ready', '');
-                    }
+                    if (!games.useBrowserSpeakingCatalog(ctx, entries, createHostedBridge(), config.stackCapture)) throw new Error(text.missingCards);
+                    showAvailableCards(ctx.browserSpeakingEntries);
+                    update('ready', '');
                     return;
                 }
                 const manifestRequest = config.browserModelManifestUrl
-                    ? fetch(new URL(config.browserModelManifestUrl, site), {credentials: 'omit', redirect: 'error'}).then(response => {
+                    ? fetch(new URL(config.browserModelManifestUrl, site), {
+                        credentials: 'omit', redirect: 'error', signal: controller.signal,
+                    }).then(response => {
                         if (!response.ok) throw new Error(text.loadFailed);
                         return response.json();
                     }) : null;
-                const [{createZipaMatcher}, {createOrthographicDisplay}, modelAssets, manifest] = await Promise.all([
+                const dependencies = Promise.all([
                     import(asset('zipa-phonemic-matcher.mjs').href),
                     import(asset('zipa-orthographic-display.mjs').href),
                     import(asset('runtime/zipa-model-assets.mjs').href),
                     manifestRequest,
                 ]);
-                if (!root.isConnected || window.LLWordsetGames.__ctx !== ctx) return;
+                const [{createZipaMatcher}, {createOrthographicDisplay}, modelAssets, manifest] = await Promise.race([dependencies, deadline]);
+                if (!isCurrent()) return;
                 const assets = modelAssets.getModelManifest(manifest);
                 const totalBytes = Object.values(assets).reduce((total, item) => total + item.size, 0);
                 const estimate = manifest?.downloadBytes;
@@ -527,21 +585,26 @@
                 const recognizer = createRecognizer(update, manifest);
                 const matcher = createZipaMatcher(config.matcher);
                 const bridge = createBrowserBridge(entries, matcher, createOrthographicDisplay, config.matcher, recognizer);
-                if (!games.useBrowserSpeakingCatalog(ctx, entries, bridge, config.stackCapture)) return;
+                if (!games.useBrowserSpeakingCatalog(ctx, entries, bridge, config.stackCapture)) throw new Error(text.missingCards);
+                showAvailableCards(ctx.browserSpeakingEntries);
                 updateActions = installDownloadActions(container, recognizer, downloadBytes);
-                async function restoreSavedModel() {
+                async function restoreSavedModel(limit) {
                     update('checking-model', '');
-                    const saved = await modelAssets.hasSavedModel(manifest);
-                    if (!root.isConnected || currentState !== 'checking-model') return;
+                    const check = modelAssets.hasSavedModel(manifest);
+                    const saved = await (limit ? Promise.race([check, limit]).catch(() => false) : check);
+                    if (!isCurrent() || currentState !== 'checking-model') return;
                     if (saved) recognizer.prepare(true).catch(() => {});
                     else update('waiting', '');
                 }
                 window.addEventListener('pageshow', event => {
                     if (event.persisted && !recognizer.isReady() && currentState !== 'model-error') restoreSavedModel();
                 });
-                await restoreSavedModel();
+                await restoreSavedModel(deadline);
             } catch {
-                update('deck-error', text.missingCards, 0, null, loadCards);
+                if (isCurrent()) update('deck-error', text.missingCards, 0, null, loadCards);
+            } finally {
+                window.clearTimeout(timer);
+                controller.abort();
             }
         };
         loadCards();

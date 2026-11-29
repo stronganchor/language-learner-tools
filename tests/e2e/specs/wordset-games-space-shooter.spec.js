@@ -19,10 +19,25 @@ const wordsetPagesSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/wordset-pages.js'),
   'utf8'
 );
+const zipaSourceDirectory = path.resolve(__dirname, '../../../js/zipa');
+const zipaGamesSource = fs.readFileSync(path.join(zipaSourceDirectory, 'zipa-games.js'), 'utf8');
+const zipaTestOrigin = 'https://zipa-games.example.test';
+const zipaTestGames = {
+  'speaking-practice': {
+    title: 'Speaking Practice', description: 'Say the word aloud. Compare what you said to the target text.'
+  },
+  'speaking-stack': {
+    title: 'Word Stack', description: 'Say the picture before the stack reaches the top.'
+  }
+};
+const zipaTestSlugs = Object.keys(zipaTestGames);
 
-function buildGameCardMarkup(slug, title, description) {
+function buildGameCardMarkup(slug, title, description, zipaPending = false) {
+  const pendingAttributes = zipaPending
+    ? ' data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"'
+    : '';
   return `
-    <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="${slug}">
+    <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="${slug}"${pendingAttributes}>
       <div class="ll-wordset-game-card__icon" aria-hidden="true"></div>
       <div class="ll-wordset-game-card__body">
         <h2 class="ll-wordset-game-card__title">${title}</h2>
@@ -37,7 +52,7 @@ function buildGameCardMarkup(slug, title, description) {
   `;
 }
 
-function buildGamesMarkup() {
+function buildGamesMarkup(zipaPending = false) {
   const speakingPlayIcon = `<span class="ll-audio-play-icon" aria-hidden="true">
     <svg viewBox="7 6 11 12" focusable="false" aria-hidden="true"><path d="M9 7v10l9-5Z" fill="currentColor"/></svg>
   </span>`;
@@ -75,6 +90,10 @@ function buildGamesMarkup() {
         <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
           ${buildGameCardMarkup('space-shooter', 'Space Shooter', 'Hear the word. Blast the matching picture.')}
           ${buildGameCardMarkup('bubble-pop', 'Bubble Pop', 'Hear the word. Pop the matching bubble.')}
+          ${zipaPending ? zipaTestSlugs.map((slug) => {
+            const { title, description } = zipaTestGames[slug];
+            return buildGameCardMarkup(slug, title, description, true);
+          }).join('') : ''}
         </div>
 
         <div class="ll-wordset-games-notice" data-ll-wordset-games-speaking-notice hidden>
@@ -1943,6 +1962,87 @@ async function mountGamesPage(page, {
   await page.addScriptTag({ content: wordsetPagesSource });
 }
 
+async function holdZipaResponse(page, matchesUrl) {
+  let receiveRoute;
+  const receivedRoute = new Promise((resolve) => { receiveRoute = resolve; });
+  await page.route(matchesUrl, receiveRoute, { times: 1 });
+  return async (response) => (await receivedRoute).fulfill(response);
+}
+
+async function mountPendingZipaCatalog(page, isLoggedIn) {
+  const url = `${zipaTestOrigin}/games/`;
+  await page.route(url, (route) => route.fulfill({
+    contentType: 'text/html',
+    body: `<meta charset="utf-8"><style>
+      .screen-reader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      ${wordsetGamesStyles}
+    </style>${buildGamesMarkup(true)}`
+  }));
+  for (const asset of ['zipa-phonemic-matcher.mjs', 'zipa-orthographic-display.mjs', 'runtime/zipa-model-assets.mjs']) {
+    await page.route(`${zipaTestOrigin}/zipa/${asset}?*`, (route) => route.fulfill({
+      contentType: 'text/javascript', path: path.join(zipaSourceDirectory, asset)
+    }));
+  }
+  await page.goto(url);
+  await expect(gameCard(page, 'speaking-practice').getByRole('heading')).toHaveText('Speaking Practice');
+  await expect(gameCard(page, 'speaking-stack').getByRole('heading')).toHaveText('Word Stack');
+  for (const slug of zipaTestSlugs) {
+    await expect(gameCard(page, slug)).toBeVisible();
+    await expect(gameLaunchButton(page, slug)).toBeDisabled();
+  }
+
+  await page.addScriptTag({ content: jquerySource });
+  await page.addScriptTag({ content: wordsetGamesSource });
+  await page.evaluate(({ config, words }) => {
+    window.llWordsetPageData = config;
+    window.llToolsZipaGames = {
+      assetBase: '/zipa/', version: 'fixture', wordsetId: 77, ajaxUrl: '/zipa-catalog',
+      text: {
+        loadingCards: 'Loading the game cards…',
+        missingCards: 'The game cards could not load.',
+        downloadLabel: 'Download the %s speech model',
+        downloadSize: '%s MB',
+        retry: 'Try again'
+      }
+    };
+    window.__initialZipaCards = [...document.querySelectorAll('[data-ll-wordset-zipa-catalog-card]')];
+    const nativeCatalog = window.jQuery.Deferred();
+    window.jQuery.post = () => nativeCatalog.promise();
+    window.__releaseZipaFixtureNativeCatalog = () => nativeCatalog.resolve({
+      success: true,
+      data: { games: Object.fromEntries(Object.keys(config.games.catalog).map((slug) => [slug, {
+        slug, words, available_word_count: words.length, launchable: true, minimum_word_count: 5
+      }])) }
+    });
+  }, { config: buildGamesConfig(isLoggedIn), words: buildSpaceShooterWords() });
+  await page.addScriptTag({ content: zipaGamesSource });
+  await page.evaluate(() => {
+    window.LLWordsetGames.init(document.querySelector('[data-ll-wordset-page]'), window.llWordsetPageData);
+  });
+}
+
+function zipaFixtureCatalog(slugs = zipaTestSlugs, browserModelManifestUrl = '') {
+  const words = buildSpeakingStackWords().map((word) => ({
+    ...word, recording_ipa: 'sɛs', ipaVariants: []
+  }));
+  return { json: {
+    success: true,
+    data: {
+      games: Object.fromEntries(slugs.map((slug) => [slug, {
+        ...zipaTestGames[slug],
+        slug,
+        provider: 'embedded_model',
+        minimum_word_count: 5,
+        launch_word_cap: words.length,
+        launchable: true,
+        words
+      }])),
+      matcher: {},
+      browserModelManifestUrl
+    }
+  } };
+}
+
 async function resolveCorrectRounds(page, slug, totalRounds) {
   for (let roundIndex = 0; roundIndex < totalRounds; roundIndex += 1) {
     const beforeState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
@@ -2325,6 +2425,93 @@ for (const isLoggedIn of [false, true]) {
     }
   });
 }
+
+test('ZIPA speaking cards stay in their original slots while the catalog and model details load', async ({ page }) => {
+  test.setTimeout(30000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const deckUrl = `${zipaTestOrigin}/zipa-catalog?*`;
+  const manifestUrl = `${zipaTestOrigin}/model-manifest.json`;
+  const releaseDeck = await holdZipaResponse(page, deckUrl);
+  const releaseManifest = await holdZipaResponse(page, manifestUrl);
+  const modelRequests = [];
+  page.on('request', (request) => {
+    if (/worker\.mjs|\.onnx|\/tokens\.txt|\.wasm/.test(request.url())) modelRequests.push(request.url());
+  });
+  await mountPendingZipaCatalog(page, true);
+  const zipaCards = page.locator('[data-ll-wordset-zipa-catalog-card]');
+  const cardBounds = () => zipaCards.evaluateAll(cards => cards.map(card => card.getBoundingClientRect().toJSON()));
+
+  async function expectLoadingCards() {
+    for (const slug of zipaTestSlugs) {
+      await expect(gameCard(page, slug)).toBeVisible();
+      await expect(gameCard(page, slug)).toHaveAttribute('aria-busy', 'true');
+      await expect(gameLaunchButton(page, slug)).toBeDisabled();
+    }
+    await expect(page.locator('[data-ll-zipa-device-download]')).toHaveCount(0);
+  }
+
+  await expectLoadingCards();
+  const pendingBounds = await cardBounds();
+  await page.evaluate(() => {
+    window.caches.has = () => new Promise((resolve) => {
+      window.__finishZipaFixtureCacheCheck = () => resolve(false);
+    });
+  });
+
+  await releaseDeck(zipaFixtureCatalog(zipaTestSlugs, manifestUrl));
+  await expectLoadingCards();
+  await releaseManifest({ json: {
+    model: { url: `${zipaTestOrigin}/model.onnx`, size: 42000000, sha256: 'a'.repeat(64) },
+    tokens: { url: `${zipaTestOrigin}/tokens.txt`, size: 800, sha256: 'b'.repeat(64) },
+    downloadBytes: 56000000
+  } });
+  await expect(page.locator('[data-ll-zipa-device-status]')).toHaveAttribute('data-state', 'checking-model');
+  await expectLoadingCards();
+  expect(await cardBounds()).toEqual(pendingBounds);
+  await page.evaluate(() => { window.__releaseZipaFixtureNativeCatalog(); });
+  await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
+  await expectLoadingCards();
+  const loadedNativeBounds = await cardBounds();
+  await page.evaluate(() => { window.__finishZipaFixtureCacheCheck(); });
+  for (const slug of zipaTestSlugs) {
+    const card = gameCard(page, slug);
+    await expect(card.getByRole('button', { name: 'Download the 56 MB speech model' })).toBeEnabled();
+    await expect(card).not.toHaveAttribute('aria-busy', 'true');
+    await expect(gameStatus(page, slug)).toHaveText('6 words ready');
+  }
+  expect(await cardBounds()).toEqual(loadedNativeBounds);
+  expect(await page.locator('[data-ll-wordset-game-card]').evaluateAll((cards) => cards.map(card => card.dataset.gameSlug)))
+    .toEqual(['space-shooter', 'bubble-pop', ...zipaTestSlugs]);
+  expect(await zipaCards.evaluateAll((cards) => (
+    cards.every((card, index) => card === window.__initialZipaCards[index])
+  ))).toBe(true);
+  expect(modelRequests).toEqual([]);
+});
+
+test('ZIPA deck errors leave an in-card retry and a partial deck settles only its available card', async ({ page }) => {
+  test.setTimeout(30000);
+  const deckUrl = `${zipaTestOrigin}/zipa-catalog?*`;
+  const releaseFailure = await holdZipaResponse(page, deckUrl);
+  await mountPendingZipaCatalog(page, false);
+  await releaseFailure({ status: 503, json: { success: false } });
+
+  const stack = gameCard(page, 'speaking-stack');
+  await expect(stack).toBeVisible();
+  await expect(stack).not.toHaveAttribute('aria-busy', 'true');
+  await expect(gameStatus(page, 'speaking-stack')).toHaveText('The game cards could not load.');
+  const retry = page.locator('[data-ll-wordset-zipa-catalog-card] [data-ll-wordset-zipa-retry]').first();
+  await expect(retry).toHaveText('Try again');
+  const releaseRetry = await holdZipaResponse(page, deckUrl);
+  await retry.click();
+  await expect(stack).toHaveAttribute('aria-busy', 'true');
+  await releaseRetry(zipaFixtureCatalog(['speaking-stack']));
+
+  await expect(gameCard(page, 'speaking-practice')).toBeHidden();
+  await expect(stack.locator('[data-ll-zipa-device-download]')).toBeEnabled();
+  await expect(stack).not.toHaveAttribute('aria-busy', 'true');
+  expect(await stack.evaluate((card) => card === window.__initialZipaCards[1])).toBe(true);
+  await expect(gameLaunchButton(page, 'space-shooter')).toBeDisabled();
+});
 
 test('ZIPA Word Stack keeps overlapping attempts quiet and fences them through reference playback', async ({ page }) => {
   await page.clock.install();

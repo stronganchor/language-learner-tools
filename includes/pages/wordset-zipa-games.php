@@ -34,17 +34,16 @@ function ll_tools_zipa_can_use_hosted(int $wordset_id, array $settings): bool {
         && !empty(ll_tools_zipa_hosted_service($wordset_id)['endpoint']);
 }
 
-function ll_tools_zipa_enqueue_games(int $wordset_id): void {
+function ll_tools_zipa_enqueue_games(int $wordset_id): bool {
     if (!wp_script_is('ll-wordset-pages-js', 'enqueued')) {
-        return;
+        return false;
     }
     $settings = ll_tools_zipa_get_settings($wordset_id);
-    $can_host = ll_tools_zipa_can_use_hosted($wordset_id, $settings);
     $preview = ($_GET['ll_zipa_hosted'] ?? '') === '1' || ($_GET['ll_zipa_pilot'] ?? '') === '1';
-    if ((!$preview || !$can_host) && !ll_tools_zipa_can_play($wordset_id, $settings)) {
-        return;
+    $hosted = $preview && ll_tools_zipa_can_use_hosted($wordset_id, $settings);
+    if (!$hosted && !ll_tools_zipa_can_play($wordset_id, $settings)) {
+        return false;
     }
-    $hosted = $preview && $can_host;
     if ($hosted) {
         if (!defined('DONOTCACHEPAGE')) {
             define('DONOTCACHEPAGE', true);
@@ -53,9 +52,12 @@ function ll_tools_zipa_enqueue_games(int $wordset_id): void {
     }
     $handle = 'll-zipa-games';
     ll_enqueue_asset_by_timestamp('/js/zipa/zipa-games.js', $handle, ['ll-wordset-games-js'], true);
+    if (!wp_script_is($handle, 'enqueued')) {
+        return false;
+    }
     $scripts = wp_scripts();
     $scripts->registered['ll-wordset-pages-js']->deps[] = $handle;
-    wp_add_inline_script($handle, 'window.llToolsZipaGames = ' . wp_json_encode([
+    return wp_add_inline_script($handle, 'window.llToolsZipaGames = ' . wp_json_encode([
         'assetBase' => LL_TOOLS_BASE_URL . 'js/zipa/',
         'version' => LL_TOOLS_VERSION,
         'wordsetId' => $wordset_id,
@@ -240,21 +242,32 @@ function ll_tools_zipa_collect_cards(int $wordset_id, array $settings, string $c
     return $pools;
 }
 
+/** Labels shared by the initial page and the deferred catalog. */
+function ll_tools_zipa_catalog_metadata(): array {
+    return [
+        'speaking-practice' => [
+            'slug' => 'speaking-practice',
+            'title' => __('Speaking Practice', 'll-tools-text-domain'),
+            'description' => __('Say the word aloud. Compare what you said to the target text.', 'll-tools-text-domain'),
+        ],
+        'speaking-stack' => [
+            'slug' => 'speaking-stack',
+            'title' => __('Word Stack', 'll-tools-text-domain'),
+            'description' => __('Say the picture before the stack reaches the top.', 'll-tools-text-domain'),
+        ],
+    ];
+}
+
 function ll_tools_zipa_build_catalog(int $wordset_id, array $settings, bool $hosted): array {
     $games = [];
     $curated_pools = !empty($settings['cardIds']) ? ll_tools_zipa_collect_cards($wordset_id, $settings, '') : null;
-    foreach (['speaking-practice', 'speaking-stack'] as $slug) {
+    foreach (ll_tools_zipa_catalog_metadata() as $slug => $metadata) {
         $cards = array_values($curated_pools[$slug] ?? ll_tools_zipa_build_cards($wordset_id, $settings, $slug));
         $minimum = ll_tools_wordset_games_min_word_count();
         if (count($cards) < $minimum) {
             continue;
         }
-        $stack = $slug === 'speaking-stack';
-        $games[$slug] = [
-            'slug' => $slug,
-            'title' => $stack ? __('Word Stack', 'll-tools-text-domain') : __('Speaking Practice', 'll-tools-text-domain'),
-            'description' => $stack ? __('Say the picture before the stack reaches the top.', 'll-tools-text-domain')
-                : __('Say the word aloud. Compare what you said to the target text.', 'll-tools-text-domain'),
+        $games[$slug] = $metadata + [
             'provider' => 'embedded_model',
             'provider_label' => $hosted ? __('Hosted ZIPA', 'll-tools-text-domain') : __('On-device ZIPA', 'll-tools-text-domain'),
             'minimum_word_count' => $minimum,

@@ -1023,6 +1023,24 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     box-shadow: none !important;
 }
 
+.ll-wordset-game-card[data-ll-wordset-zipa-catalog-card] .ll-wordset-game-card__status {
+    min-block-size: 1.4em;
+}
+
+.ll-wordset-games-page .ll-wordset-game-card[data-ll-wordset-zipa-pending] :is(.ll-wordset-game-card__count, button.ll-wordset-game-card__launch) {
+    color: transparent !important;
+    background: linear-gradient(100deg, #e2e8f0 16%, #f8fafc 34%, #e2e8f0 52%) !important;
+    background-size: 220% 100% !important;
+    animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
+    cursor: progress !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ll-wordset-games-page .ll-wordset-game-card[data-ll-wordset-zipa-pending] :is(.ll-wordset-game-card__count, button.ll-wordset-game-card__launch) {
+        animation: none;
+    }
+}
+
 .ll-wordset-games-page button.ll-wordset-game-stage__nav {
     min-height: 42px !important;
     padding: 0 14px !important;
