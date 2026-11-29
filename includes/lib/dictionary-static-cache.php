@@ -652,6 +652,11 @@ function ll_tools_dictionary_static_cache_locale_bypass_reason(): string {
  * @param array{page_id:int,path:string} $identity
  */
 function ll_tools_dictionary_static_cache_maybe_redirect_canonical(array $identity): void {
+    if (ll_tools_public_static_cache_has_frontend_auth_args()) {
+        ll_tools_public_static_cache_send_auth_bypass_headers();
+        return;
+    }
+
     $canonical_url = ll_tools_dictionary_static_cache_canonical_url($identity, $_GET);
     $current_url = ll_tools_dictionary_static_cache_current_url();
 
@@ -717,7 +722,8 @@ function ll_tools_dictionary_static_cache_has_baseline_read_request_shape(bool $
  * Determine whether the current request has the baseline anonymous dictionary cache shape.
  */
 function ll_tools_dictionary_static_cache_has_safe_request_shape(): bool {
-    return ll_tools_dictionary_static_cache_has_baseline_read_request_shape(false);
+    return ll_tools_dictionary_static_cache_has_baseline_read_request_shape(false)
+        && !ll_tools_public_static_cache_has_frontend_auth_args();
 }
 
 /**
@@ -1261,7 +1267,7 @@ function ll_tools_serve_dictionary_static_cache(): void {
         ll_tools_dictionary_static_cache_send_bypass_headers('free-text-search');
         return;
     }
-    if ($front_page) {
+    if ($front_page || ll_tools_public_static_cache_has_frontend_auth_args()) {
         return;
     }
     if ($locale_bypass_reason !== '') {

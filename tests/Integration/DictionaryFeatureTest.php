@@ -580,6 +580,27 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
             });
 
             $this->assertSame(home_url('/?ll_dictionary_entry=' . rawurlencode((string) $entry_id)), $redirect);
+
+            $reject_redirect = static function (string $location): string {
+                throw new RuntimeException('Auth request redirected to: ' . $location);
+            };
+            add_filter('wp_redirect', $reject_redirect);
+            try {
+                foreach ([
+                    ['ll_tools_auth' => 'login'],
+                    ['ll_tools_auth' => 'register'],
+                    ['ll_tools_auth_feedback' => 'examplefeedback'],
+                ] as $auth_args) {
+                    $_GET = $auth_args;
+                    $_REQUEST = $auth_args;
+                    $_SERVER['REQUEST_URI'] = '/?' . http_build_query($auth_args);
+                    ll_tools_dictionary_static_cache_maybe_redirect_canonical_request();
+                    ll_tools_serve_dictionary_static_cache();
+                    $this->assertArrayNotHasKey('ll_tools_dictionary_static_cache_request', $GLOBALS);
+                }
+            } finally {
+                remove_filter('wp_redirect', $reject_redirect);
+            }
         } finally {
             update_option('show_on_front', $previous_show_on_front);
             update_option('page_on_front', $previous_page_on_front);
@@ -617,7 +638,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
             $first_key = ll_tools_dictionary_static_cache_key();
             $this->assertFileDoesNotExist(ll_tools_dictionary_static_cache_file_path($first_key));
 
-            $_GET = ['ll_dictionary_q' => 'different query', 'll_dictionary_entry' => '999999999'];
+            $_GET = ['ll_dictionary_q' => 'different query', 'll_dictionary_entry' => '999999999', 'll_tools_auth' => 'login'];
             $_SERVER['REQUEST_URI'] = '/?' . http_build_query($_GET);
             $this->assertNotSame($first_key, ll_tools_dictionary_static_cache_key());
             try {

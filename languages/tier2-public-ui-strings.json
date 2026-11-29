@@ -2176,7 +2176,7 @@
             "msgid": "Too many requests. Please wait a moment and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/dictionary-static-cache.php:1224",
+                "includes/lib/dictionary-static-cache.php:1230",
                 "includes/lib/public-static-cache.php:528"
             ],
             "public_references": [
@@ -10392,7 +10392,7 @@
             "references": [
                 "includes/lib/ai-crawler-support.php:394",
                 "includes/lib/dictionary-browser.php:192",
-                "includes/lib/dictionary-static-cache.php:1225",
+                "includes/lib/dictionary-static-cache.php:1231",
                 "includes/shortcodes/dictionary-shortcode.php:2539",
                 "includes/shortcodes/dictionary-shortcode.php:3052",
                 "includes/shortcodes/dictionary-shortcode.php:3487",
