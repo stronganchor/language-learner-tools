@@ -410,6 +410,16 @@ function ll_tools_zipa_save_settings(int $wordset_id, array $raw) {
         }
     }
 
+    $picture_conflict = ll_tools_zipa_find_new_picture_conflict($settings, ll_tools_zipa_get_settings($wordset_id));
+    if ($picture_conflict) {
+        /* translators: 1: first word ID, 2: second word ID. */
+        return new WP_Error('ll_zipa_duplicate_picture', sprintf(
+            __('Words %1$d and %2$d use the same picture in this deck.', 'll-tools-text-domain'),
+            $picture_conflict[0],
+            $picture_conflict[1]
+        ));
+    }
+
     // Escaped Unicode keeps IPA extensions usable on legacy utf8mb3 termmeta tables.
     $encoded = wp_json_encode($settings, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     if (!is_string($encoded)) {
@@ -425,4 +435,74 @@ function ll_tools_zipa_save_settings(int $wordset_id, array $raw) {
     return get_term_meta($wordset_id, LL_TOOLS_ZIPA_SETTINGS_META_KEY, true) === $encoded
         ? true
         : new WP_Error('ll_zipa_save_failed', __('WordPress could not save the ZIPA settings.', 'll-tools-text-domain'));
+}
+
+/** Match generated sizes to their upload, while retaining dynamic URL query parameters. */
+function ll_tools_zipa_picture_url_key(string $url, string $upload_base): string {
+    $origin_and_path = preg_replace('~^https?://~i', '', strtok($url, '?#') ?: '');
+    $upload_path = preg_replace('~^https?://~i', '', $upload_base);
+    if ($upload_path !== '' && str_starts_with($origin_and_path, $upload_path)) {
+        return preg_replace('/-(?:\d+x\d+|scaled)(?=\.[a-z0-9]+$)/i', '', $origin_and_path);
+    }
+    return $url;
+}
+
+/** The explicit deck picture takes precedence over the word's default attachment. */
+function ll_tools_zipa_picture_keys(int $word_id, string $override, string $upload_base): array {
+    $attachment_id = ll_tools_get_effective_word_image_attachment_id_for_word($word_id);
+    $default_url = $attachment_id ? wp_get_attachment_url($attachment_id) : '';
+    $default_key = ll_tools_zipa_picture_url_key((string) $default_url, $upload_base);
+    $url_key = $override === '' ? $default_key : ll_tools_zipa_picture_url_key($override, $upload_base);
+
+    if ($override !== '' && $url_key !== $default_key) {
+        $attachment_id = 0;
+        if ($url_key !== $override) {
+            // Try the original URL before removing WordPress's generated suffix.
+            $attachment_id = attachment_url_to_postid(strtok($override, '?#'))
+                ?: attachment_url_to_postid(wp_parse_url($override, PHP_URL_SCHEME) . '://' . $url_key);
+        } elseif (wp_parse_url($override, PHP_URL_PATH) === wp_parse_url(home_url('/'), PHP_URL_PATH)) {
+            wp_parse_str((string) wp_parse_url($override, PHP_URL_QUERY), $query);
+            $proxy_id = is_scalar($query['lltools-img'] ?? null) ? absint($query['lltools-img']) : 0;
+            $size = is_string($query['lltools-size'] ?? null) ? $query['lltools-size'] : '';
+            $signature = is_string($query['lltools-sig'] ?? null) ? $query['lltools-sig'] : '';
+            if ($proxy_id && hash_equals(hash_hmac('sha256', $proxy_id . '|' . $size, wp_salt('ll-tools-image-proxy')), $signature)) {
+                $attachment_id = $proxy_id;
+            }
+        }
+    }
+
+    $keys = ll_tools_get_attachment_image_identity_keys($attachment_id);
+    if ($url_key !== '') {
+        $keys[] = 'url:' . $url_key;
+    }
+    return $keys;
+}
+
+/** Existing conflicts can be edited or removed. Reject new cards or image edits that add a conflict. */
+function ll_tools_zipa_find_new_picture_conflict(array $settings, array $previous): array {
+    $active_before = array_fill_keys($previous['cardIds'], true);
+    $changed = [];
+    foreach ($settings['cardIds'] as $word_id) {
+        if (!isset($active_before[$word_id])
+            || ($settings['cardReferences'][$word_id]['imageUrl'] ?? '') !== ($previous['cardReferences'][$word_id]['imageUrl'] ?? '')) {
+            $changed[$word_id] = true;
+        }
+    }
+    if (!$changed) {
+        return [];
+    }
+
+    update_meta_cache('post', $settings['cardIds']);
+    $upload_base = trailingslashit((string) (wp_get_upload_dir()['baseurl'] ?? ''));
+    $owners = [];
+    foreach ($settings['cardIds'] as $word_id) {
+        $override = $settings['cardReferences'][$word_id]['imageUrl'] ?? '';
+        foreach (ll_tools_zipa_picture_keys($word_id, $override, $upload_base) as $key) {
+            if (isset($owners[$key]) && (isset($changed[$word_id]) || isset($changed[$owners[$key]]))) {
+                return [$owners[$key], $word_id];
+            }
+            $owners[$key] ??= $word_id;
+        }
+    }
+    return [];
 }

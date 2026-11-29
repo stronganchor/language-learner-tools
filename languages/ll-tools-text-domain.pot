@@ -2,7 +2,7 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.168\n"
+"Project-Id-Version: Language Learner Tools 6.7.170\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17801,22 +17801,26 @@ msgstr ""
 msgid "Check the ZIPA setting “%s”."
 msgstr ""
 
-#: includes/lib/zipa-settings.php:320
+#: includes/lib/zipa-settings.php:381
 msgid "Choose a valid wordset."
 msgstr ""
 
 #. translators: %d: Word post ID.
-#: includes/lib/zipa-settings.php:337
+#: includes/lib/zipa-settings.php:399
 msgid "Word %d must belong to this wordset."
 msgstr ""
 
 #. translators: %d: Word post ID.
-#: includes/lib/zipa-settings.php:344
+#: includes/lib/zipa-settings.php:406
 msgid "Choose a recording that belongs to word %d."
 msgstr ""
 
-#: includes/lib/zipa-settings.php:351
-#: includes/lib/zipa-settings.php:362
+#: includes/lib/zipa-settings.php:417
+msgid "Words %1$d and %2$d use the same picture in this deck."
+msgstr ""
+
+#: includes/lib/zipa-settings.php:426
+#: includes/lib/zipa-settings.php:437
 msgid "WordPress could not save the ZIPA settings."
 msgstr ""
 

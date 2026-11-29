@@ -169,6 +169,94 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
         $this->assertSame($form, ll_tools_zipa_get_settings($wordset)['matcher']['closeForms'][$word]);
     }
 
+    public function test_legacy_picture_duplicates_allow_unrelated_settings_and_a_new_unique_card(): void {
+        $wordset = $this->createWordset();
+        $first = $this->createWord($wordset);
+        $second = $this->createWord($wordset);
+        $unique = $this->createWord($wordset);
+        $another_duplicate = $this->createWord($wordset);
+        $picture = $this->createPicture('rss.png');
+        foreach ([$first, $second, $another_duplicate] as $word) {
+            update_post_meta($word, '_thumbnail_id', $picture);
+        }
+        update_post_meta($unique, '_thumbnail_id', $this->createPicture('w-logo-blue.png'));
+        // Simulate a deck stored before picture validation existed.
+        $legacy = ['enabled' => true, 'cardIds' => [$first, $second]];
+        update_term_meta($wordset, LL_TOOLS_ZIPA_SETTINGS_META_KEY, wp_slash((string) wp_json_encode($legacy)));
+
+        $legacy['audience'] = 'everyone';
+        $this->assertTrue(ll_tools_zipa_save_settings($wordset, $legacy));
+        $legacy['cardIds'][] = $unique;
+        $this->assertTrue(ll_tools_zipa_save_settings($wordset, $legacy));
+        $stored = get_term_meta($wordset, LL_TOOLS_ZIPA_SETTINGS_META_KEY, true);
+
+        $legacy['cardIds'][] = $another_duplicate;
+        $result = ll_tools_zipa_save_settings($wordset, $legacy);
+        $this->assertWPError($result);
+        $this->assertSame('ll_zipa_duplicate_picture', $result->get_error_code());
+        $this->assertSame($stored, get_term_meta($wordset, LL_TOOLS_ZIPA_SETTINGS_META_KEY, true));
+    }
+
+    public function test_card_batch_rejects_byte_identical_photos_uploaded_under_different_attachment_ids(): void {
+        $wordset = $this->createWordset();
+        $first = $this->createWord($wordset);
+        $second = $this->createWord($wordset);
+        $picture = $this->createPicture('rss.png');
+        $copy = $this->createPicture('rss.png');
+        $this->assertNotSame($picture, $copy);
+        $this->assertNotSame(get_attached_file($picture), get_attached_file($copy));
+        update_post_meta($first, '_thumbnail_id', $picture);
+        update_post_meta($second, '_thumbnail_id', $copy);
+
+        $result = ll_tools_zipa_save_settings($wordset, ['cardIds' => [$first, $second]]);
+        $this->assertWPError($result);
+        $this->assertSame('ll_zipa_duplicate_picture', $result->get_error_code());
+        $this->assertSame('', get_term_meta($wordset, LL_TOOLS_ZIPA_SETTINGS_META_KEY, true));
+    }
+
+    public function test_editing_a_card_cannot_reuse_another_cards_resized_or_masked_photo(): void {
+        $wordset = $this->createWordset();
+        $first = $this->createWord($wordset);
+        $second = $this->createWord($wordset);
+        $photo = $this->createPicture('rss.png');
+        update_post_meta($first, '_thumbnail_id', $photo);
+        update_post_meta($second, '_thumbnail_id', $this->createPicture('w-logo-blue.png'));
+        $relative_file = (string) get_post_meta($photo, '_wp_attached_file', true);
+        $resized_file = pathinfo($relative_file, PATHINFO_FILENAME) . '-12x12.png';
+        wp_update_attachment_metadata($photo, [
+            'width' => 24, 'height' => 24, 'file' => $relative_file,
+            'sizes' => ['thumbnail' => ['file' => $resized_file, 'width' => 12, 'height' => 12, 'mime-type' => 'image/png']],
+        ]);
+
+        $use_https = static fn(string $url): string => set_url_scheme($url, 'https');
+        add_filter('home_url', $use_https);
+        add_filter('ll_tools_use_masked_image_proxy', '__return_true');
+        try {
+            $settings = ['cardIds' => [$first, $second]];
+            $this->assertTrue(ll_tools_zipa_save_settings($wordset, $settings));
+            $stored = get_term_meta($wordset, LL_TOOLS_ZIPA_SETTINGS_META_KEY, true);
+            $resized = set_url_scheme((string) wp_get_attachment_image_url($photo, 'thumbnail'), 'https');
+            $this->assertStringContainsString($resized_file, $resized);
+            foreach ([add_query_arg('version', '4', $resized), ll_tools_get_masked_image_url($photo, 'small')] as $url) {
+                $settings['cardReferences'][$second] = ['imageUrl' => $url];
+                $result = ll_tools_zipa_save_settings($wordset, $settings);
+                $this->assertWPError($result);
+                $this->assertSame('ll_zipa_duplicate_picture', $result->get_error_code());
+                $this->assertSame($stored, get_term_meta($wordset, LL_TOOLS_ZIPA_SETTINGS_META_KEY, true));
+            }
+        } finally {
+            remove_filter('ll_tools_use_masked_image_proxy', '__return_true');
+            remove_filter('home_url', $use_https);
+        }
+    }
+
+    private function createPicture(string $filename): int {
+        $attachment = self::factory()->attachment->create_upload_object(ABSPATH . WPINC . '/images/' . $filename);
+        $this->assertIsInt($attachment);
+        $this->assertFileExists(get_attached_file($attachment));
+        return $attachment;
+    }
+
     private function createWordset(): int {
         $term = wp_insert_term('ZIPA setting test ' . wp_generate_uuid4(), 'wordset');
         $this->assertIsArray($term);

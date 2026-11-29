@@ -46,6 +46,10 @@ return IPA. Endpoint credentials stay on the WordPress server.
   a supported picture. Each round draws up to 60 cards from the eligible deck.
   Larger decks are sampled again when a new round starts. Scoring uses the
   full eligible deck to detect ambiguous answers and exact inactive matches.
+  When adding a card or changing its picture, save through WordPress or
+  `ll_tools_zipa_save_settings()`. The save checks shared uploads and
+  identical attachment files so the same picture cannot cue two new answers.
+  Review the actual image and isolation recording before adding a card.
 
 A curated card can use an existing public audio attachment on the site as its
 ZIPA reference. In the card override, set `audioAttachmentId` together with

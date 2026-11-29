@@ -28562,6 +28562,10 @@ msgstr "Bugünkü hedef"
 msgid "Daily practice goals"
 msgstr "Günlük alıştırma hedefleri"
 
+#: includes/lib/zipa-settings.php:417
+msgid "Words %1$d and %2$d use the same picture in this deck."
+msgstr "Bu kart destesinde %1$d ve %2$d numaralı kelimeler aynı görseli kullanıyor."
+
 #~ #: includes/pages/wordset-pages.php:26340
 #~ #: includes/pages/wordset-pages.php:27409
 #~ msgid "Older than 30 days"
