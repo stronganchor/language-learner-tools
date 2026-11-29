@@ -54,6 +54,28 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
         ll_tools_zipa_sanitize_settings(['cardIds' => [...$ids, 11001]]);
     }
 
+    public function test_sound_similarity_rejects_invalid_pairs_and_context_without_replacing_settings(): void {
+        $wordset = $this->createWordset();
+        $this->assertTrue(ll_tools_zipa_save_settings($wordset, ['enabled' => true]));
+        foreach ([
+            ['vowelPairs' => [['â', 'â']]],
+            ['vowelPairs' => [['â', 'ae']]],
+            ['consonantPairs' => [['k', 'q'], ['q', 'k']]],
+            ['consonantPairs' => [['k', 'Q']]],
+            ['initialPharyngealVowels' => [['â', 'a']], 'vowelLetters' => 'aâ', 'pharyngeals' => []],
+            ['initialPharyngealVowels' => [['â', 'a']], 'vowelLetters' => 'ae', 'pharyngeals' => ["'h"]],
+            ['vowelLetters' => 'a-e'],
+            ['pharyngeals' => "'h"],
+            ['pharyngeals' => ["'hh"]],
+            ['other' => []],
+        ] as $invalid_rules) {
+            $result = ll_tools_zipa_save_settings($wordset, ['matcher' => ['soundSimilarity' => $invalid_rules]]);
+            $this->assertWPError($result);
+            $this->assertSame('ll_zipa_invalid_setting', $result->get_error_code());
+        }
+        $this->assertSame(array_replace(ll_tools_zipa_default_settings(), ['enabled' => true]), ll_tools_zipa_get_settings($wordset));
+    }
+
     public function test_settings_form_round_trips_linguistic_rules_and_model_reference(): void {
         require_once LL_TOOLS_BASE_PATH . 'includes/admin/zipa-settings.php';
         $home_filter = static fn(): string => 'https://zipa.example.org';
@@ -73,6 +95,13 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
                     'ipaReplacements' => [
                         ['from' => '̥', 'to' => '', 'followedBy' => ['', ' ']],
                         ['from' => "d\u{10784}", 'to' => 'dʷ'],
+                    ],
+                    'soundSimilarity' => [
+                        'vowelPairs' => [['â', 'a'], ['â', 'e']],
+                        'consonantPairs' => [['k', 'q'], ['s', 'z']],
+                        'initialPharyngealVowels' => [['â', 'a'], ['â', 'e']],
+                        'vowelLetters' => 'aâeêiıou',
+                        'pharyngeals' => ["'h", "'", 'ʕ'],
                     ],
                     'closeForms' => [$word => ['target' => 'ʕbæɢæ', 'heard' => ['baɢæ']]],
                 ],

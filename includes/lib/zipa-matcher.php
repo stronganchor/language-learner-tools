@@ -7,6 +7,11 @@ final class LL_Tools_Zipa_Matcher {
     private array $profile;
     private string $confusables_pattern;
     private array $rounded_vowels_longest_first;
+    private array $sound_costs = [];
+    private array $initial_pharyngeal_vowels = [];
+    private array $sound_groups = [];
+    private string $sound_vowels;
+    private array $sound_pharyngeals;
 
     public function __construct(array $profile) {
         $this->profile = $profile + [
@@ -27,6 +32,36 @@ final class LL_Tools_Zipa_Matcher {
         ];
         $this->confusables_pattern = self::alternation_pattern(array_keys($this->profile['confusableGraphemes']), '|.');
         $this->rounded_vowels_longest_first = self::longest_first($this->profile['roundedVowels']);
+        $similarity = $profile['soundSimilarity'] ?? [];
+        $this->sound_vowels = $similarity['vowelLetters'] ?? '';
+        $this->sound_pharyngeals = $similarity['pharyngeals'] ?? [];
+        foreach ($similarity['vowelPairs'] ?? [] as [$left, $right]) {
+            $this->sound_costs[$left][$right] = $this->sound_costs[$right][$left] = 10;
+            $this->group_sounds($left, $right);
+        }
+        foreach ($similarity['consonantPairs'] ?? [] as [$left, $right]) {
+            $this->sound_costs[$left][$right] ??= 25;
+            $this->sound_costs[$right][$left] ??= 25;
+            $this->group_sounds($left, $right);
+        }
+        foreach ($similarity['initialPharyngealVowels'] ?? [] as [$left, $right]) {
+            $this->initial_pharyngeal_vowels[$left][$right] = $this->initial_pharyngeal_vowels[$right][$left] = true;
+            $this->group_sounds($left, $right);
+        }
+    }
+
+    /** A shared group only indexes candidates. Actual substitutions must match a configured pair. */
+    private function group_sounds(string $left, string $right): void {
+        $group = $this->sound_groups[$left] ?? $left;
+        $merged = $this->sound_groups[$right] ?? $right;
+        if ($group !== $merged) {
+            foreach ($this->sound_groups as $letter => $existing) {
+                if ($existing === $merged) {
+                    $this->sound_groups[$letter] = $group;
+                }
+            }
+        }
+        $this->sound_groups[$left] = $this->sound_groups[$right] = $group;
     }
 
     /** Match configured multi-letter units before their component letters. */
@@ -273,6 +308,80 @@ final class LL_Tools_Zipa_Matcher {
         return $repairs;
     }
 
+    private static function spelling_units(string $spelling): array {
+        preg_match_all('/\P{M}\p{M}*|\p{M}+/u', $spelling, $units);
+        return $units[0];
+    }
+
+    private function sound_key(string $spelling): string {
+        if ($spelling === '' || $this->sound_groups === []) {
+            return '';
+        }
+        return implode("\0", array_map(fn(string $unit): string => $this->sound_groups[$unit] ?? $unit,
+            self::spelling_units($spelling)));
+    }
+
+    private function first_vowel_index(array $units): ?int {
+        foreach ($units as $index => $unit) {
+            if (str_contains($this->sound_vowels, $unit)) {
+                return $index;
+            }
+        }
+        return null;
+    }
+
+    private function beside_pharyngeal(array $units, int $index): bool {
+        $prefix = implode('', array_slice($units, 0, $index));
+        $suffix = implode('', array_slice($units, $index + 1));
+        foreach ($this->sound_pharyngeals as $marker) {
+            if (str_ends_with($prefix, $marker) || str_starts_with($suffix, $marker)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function pharyngeal_vowel_positions(array $expected, array $heard, bool $enabled): array {
+        if (!$enabled || $this->initial_pharyngeal_vowels === []) {
+            return [null, null];
+        }
+        $left = $this->first_vowel_index($expected);
+        $right = $this->first_vowel_index($heard);
+        if ($left === null || $right === null || (!$this->beside_pharyngeal($expected, $left)
+            && !$this->beside_pharyngeal($heard, $right))) {
+            return [null, null];
+        }
+        return [$left, $right];
+    }
+
+    private function substitution_cost(string $left, string $right, bool $initial_pharyngeal): int {
+        if ($left === $right || ($initial_pharyngeal && isset($this->initial_pharyngeal_vowels[$left][$right]))) {
+            return 0;
+        }
+        return $this->sound_costs[$left][$right] ?? 100;
+    }
+
+    private function sound_match_cost(array $expected, array $heard, bool $unbounded): ?int {
+        $size = count($heard);
+        if ($size < 3 || $size > 256 || count($expected) !== $size || $expected === $heard
+            || ($unbounded && ($size < 4 || $expected[0] !== $heard[0] || end($expected) !== end($heard)))) {
+            return null;
+        }
+        [$left, $right] = $this->pharyngeal_vowel_positions($expected, $heard, !$unbounded);
+        $cost = 0;
+        foreach ($expected as $index => $unit) {
+            $cost += $this->substitution_cost($unit, $heard[$index], $index === $left && $index === $right);
+            if ($cost > 50) {
+                return null;
+            }
+        }
+        return $cost;
+    }
+
+    private static function similarity_percent(int $size, int $cost): float {
+        return $size ? round((100 * $size - $cost) / $size, 2) : 0.0;
+    }
+
     /**
      * @param array<int, list<string>> $references Reviewed IPA variants keyed by card ID.
      * Resolve exact forms across the lesson before considering specific model confusions.
@@ -286,8 +395,26 @@ final class LL_Tools_Zipa_Matcher {
         bool $unbounded = false,
         ?array $compact_close_forms = null
     ): array {
+        return $this->score_candidates($transcript, $references, $allow_close, $heard_spelling, $spellings,
+            ['unbounded' => $unbounded, 'closeForms' => $compact_close_forms], $rank);
+    }
+
+    private function score_candidates(
+        string $transcript,
+        array $references,
+        bool $allow_close,
+        string $heard_spelling,
+        array $spellings,
+        array $options,
+        ?int &$rank
+    ): array {
+        $unbounded = $options['unbounded'];
+        $compact_close_forms = $options['closeForms'];
         $normalized = $this->normalize($transcript);
-        $heard = $normalized === '' ? '' : $this->normalize_spelling($heard_spelling);
+        $single_heard = $normalized === '' ? '' : $this->normalize_spelling($heard_spelling);
+        $heard = $normalized !== '' && $compact_close_forms !== null
+            ? $this->normalize_spelling(self::without_spaces($heard_spelling))
+            : $single_heard;
         $neighbors = $allow_close ? $this->spelling_neighbors($heard, $unbounded) : [];
         $repairs = $this->duplicate_spelling_repairs($heard);
         $vowel_repairs = $this->vowel_spelling_repairs($heard);
@@ -295,6 +422,9 @@ final class LL_Tools_Zipa_Matcher {
         $spelling_targets = [];
         $repaired_targets = [];
         $repair_reasons = [];
+        $similar_targets = [];
+        $best_sound_cost = 51;
+        $heard_units = $this->sound_groups !== [] && ($options['allowSound'] ?? true) ? self::spelling_units($single_heard) : [];
         $close_targets = [];
         $candidate_count = 0;
 
@@ -321,13 +451,26 @@ final class LL_Tools_Zipa_Matcher {
                 $phonemic_targets[$word_id] = $normalized;
             }
             $target = array_key_first($forms);
-            $spelling = $heard === '' ? '' : $this->normalize_spelling($spellings[$word_id] ?? '');
+            $title = $spellings[$word_id] ?? '';
+            $spelling = $heard === '' ? '' : $this->normalize_spelling(
+                $compact_close_forms === null ? $title : self::without_spaces($title));
             if ($spelling !== '' && $spelling === $heard) {
                 $spelling_targets[$word_id] = $target;
             }
             if (isset($repairs[$spelling]) || isset($vowel_repairs[$spelling])) {
                 $repaired_targets[$word_id] = $target;
                 $repair_reasons[$word_id] = $repairs[$spelling] ?? 'vowel_variant_match';
+            }
+            if ($heard_units !== [] && $spelling !== ''
+                && ($compact_close_forms === null || $this->normalize_spelling($title) !== '')) {
+                $cost = $this->sound_match_cost(self::spelling_units($spelling), $heard_units, $unbounded);
+                if ($cost !== null && $cost <= $best_sound_cost) {
+                    if ($cost < $best_sound_cost) {
+                        $best_sound_cost = $cost;
+                        $similar_targets = [];
+                    }
+                    $similar_targets[$word_id] = $target;
+                }
             }
             if (isset($neighbors[$spelling])) {
                 $close_targets[$word_id] = $target;
@@ -339,14 +482,17 @@ final class LL_Tools_Zipa_Matcher {
         }
 
         // An exact inactive card or a tie at a higher tier blocks all lower tiers.
-        [$tier, $targets] = match (true) {
-            $phonemic_targets !== [] => ['phonemic_match', $phonemic_targets],
-            $spelling_targets !== [] => ['orthographic_match', $spelling_targets],
-            $repaired_targets !== [] => ['spelling_repair', $repaired_targets],
-            default => ['close_match', $close_targets],
+        [$rank, $tier, $targets, $score] = match (true) {
+            $phonemic_targets !== [] => [0, 'phonemic_match', $phonemic_targets, 100.0],
+            $spelling_targets !== [] => [1, 'orthographic_match', $spelling_targets, 100.0],
+            $repaired_targets !== [] => [2, 'spelling_repair', $repaired_targets, 100.0],
+            $similar_targets !== [] && $best_sound_cost === 0 => [3, 'contextual_vowel_match', $similar_targets, 100.0],
+            $similar_targets !== [] => [4, 'sound_similarity_match', $similar_targets,
+                self::similarity_percent(count($heard_units), $best_sound_cost)],
+            default => [5, 'close_match', $close_targets, 85.0],
         };
         $matching_ids = array_keys($targets);
-        $close = $tier === 'close_match';
+        $close = $rank >= 4;
         $matched = count($matching_ids) === 1;
         $reason = match (true) {
             $normalized === '' => 'invalid_transcript',
@@ -359,7 +505,7 @@ final class LL_Tools_Zipa_Matcher {
             'matched' => $matched,
             'word_id' => $matched ? $matching_ids[0] : null,
             'bucket' => $matched ? ($close ? 'close' : 'right') : 'wrong',
-            'score' => $matched ? ($close ? 85.0 : 100.0) : 0.0,
+            'score' => $matched ? $score : 0.0,
             'reason' => $reason,
             'normalized_transcript_text' => $normalized,
             'normalized_target_text' => $matched ? $targets[$matching_ids[0]] : '',
@@ -415,8 +561,7 @@ final class LL_Tools_Zipa_Matcher {
     }
 
     private function practice_spelling_units(string $spelling): array {
-        preg_match_all('/\P{M}\p{M}*|\p{M}+/u', $this->normalize_spelling(self::without_spaces($spelling)), $units);
-        return $units[0];
+        return self::spelling_units($this->normalize_spelling(self::without_spaces($spelling)));
     }
 
     private function practice_phone_units(string $ipa): array {
@@ -428,11 +573,25 @@ final class LL_Tools_Zipa_Matcher {
         return $units;
     }
 
-    private static function compare_practice_units(array $expected, array $heard): array {
+    private function compare_practice_units(array $expected, array $heard, bool $weighted = false, bool $context = false): array {
         $edits = ll_tools_wordset_games_array_levenshtein($expected, $heard);
         $length = max(count($expected), count($heard));
+        $cost = $edits * 100;
+        if ($weighted && $this->sound_groups !== []) {
+            [$left, $right] = $this->pharyngeal_vowel_positions($expected, $heard, $context);
+            $previous = range(0, count($heard) * 100, 100);
+            foreach ($expected as $row => $expected_unit) {
+                $current = [($row + 1) * 100];
+                foreach ($heard as $column => $heard_unit) {
+                    $substitution = $this->substitution_cost($expected_unit, $heard_unit, $row === $left && $column === $right);
+                    $current[] = min($previous[$column + 1] + 100, $current[$column] + 100, $previous[$column] + $substitution);
+                }
+                $previous = $current;
+            }
+            $cost = $previous[count($heard)];
+        }
         return [
-            'score' => $length ? round(($length - $edits) * 100 / $length, 2) : 0.0,
+            'score' => self::similarity_percent($length, $cost),
             'close' => count($expected) >= 3 && $edits === 1,
         ];
     }
@@ -441,7 +600,8 @@ final class LL_Tools_Zipa_Matcher {
         $expected = $this->practice_spelling_units($target_spelling);
         $heard = $this->practice_spelling_units($heard_spelling);
         if ($normalized_transcript !== '' && $expected && $heard && count($expected) <= 256 && count($heard) <= 256) {
-            return self::compare_practice_units($expected, $heard);
+            return $this->compare_practice_units($expected, $heard, true,
+                $this->normalize_spelling($target_spelling) !== '' && $this->normalize_spelling($heard_spelling) !== '');
         }
 
         $heard_phones = $this->practice_phone_units($normalized_transcript);
@@ -454,7 +614,7 @@ final class LL_Tools_Zipa_Matcher {
             if (!$expected_phones) {
                 continue;
             }
-            $comparison = self::compare_practice_units($expected_phones, $heard_phones);
+            $comparison = $this->compare_practice_units($expected_phones, $heard_phones);
             if ($comparison['score'] > $best['score'] || ($comparison['score'] === $best['score'] && $comparison['close'])) {
                 $best = $comparison;
             }
@@ -465,9 +625,9 @@ final class LL_Tools_Zipa_Matcher {
     private function span_index(array $references, array $spellings, bool $allow_close): array {
         $ipa = [];
         $spelling = [];
+        $sound = [];
         $close = [];
         $compact_refs = [];
-        $compact_spellings = [];
         $close_forms = [];
         $longest = 0;
         foreach ($references as $id => $variants) {
@@ -494,12 +654,15 @@ final class LL_Tools_Zipa_Matcher {
             if ($forms === []) {
                 continue;
             }
-            $title = self::without_spaces($spellings[$id] ?? '');
-            $key = $this->normalize_spelling($title);
+            $title = $spellings[$id] ?? '';
+            $key = $this->normalize_spelling(self::without_spaces($title));
             if ($key !== '') {
                 $spelling[$key][$id] = true;
-                $compact_spellings[$id] = $title;
                 $longest = max($longest, preg_match_all('/\p{L}/u', $key));
+            }
+            $sound_key = $this->sound_key($this->normalize_spelling($title));
+            if ($sound_key !== '') {
+                $sound[$sound_key][$id] = true;
             }
             $configured = $allow_close ? ($this->profile['closeForms'][$id] ?? null) : null;
             if ($configured === null) {
@@ -522,7 +685,7 @@ final class LL_Tools_Zipa_Matcher {
             }
             $close_forms[$id] = ['target' => $target, 'heard' => $heard_forms];
         }
-        return [$ipa, $spelling, $close, $compact_refs, $compact_spellings, $close_forms, $longest];
+        return [$ipa, $spelling, $sound, $close, $compact_refs, $close_forms, $longest];
     }
 
     /** Re-run the ordinary scoring tiers on the small set each span could match. */
@@ -533,7 +696,7 @@ final class LL_Tools_Zipa_Matcher {
             return [];
         }
         [$text, $offsets, $boundaries] = $this->span_tape($transcript);
-        [$ipa, $spelling, $close, $compact_refs, $compact_titles, $close_forms, $longest] =
+        [$ipa, $spelling, $sound, $close, $compact_refs, $close_forms, $longest] =
             $this->span_index($references, $spellings, $allow_close);
         $candidates = [];
         $count = count($offsets);
@@ -542,7 +705,12 @@ final class LL_Tools_Zipa_Matcher {
             $last = min($count - 1, $start + $longest + 6);
             for ($end = $start + 1; $end <= $last; ++$end) {
                 $end_offset = $offsets[$end];
-                $hint_count = (int) isset($boundaries[$start_offset]) + (int) isset($boundaries[$end_offset]);
+                $has_start = isset($boundaries[$start_offset]);
+                $has_end = isset($boundaries[$end_offset]);
+                $hint_count = (int) $has_start + (int) $has_end;
+                // Clipping one neighboring phone can change the rendered spelling of a whole word.
+                $allow_sound = ($has_start || !isset($boundaries[$offsets[$start - 1] ?? -1]))
+                    && ($has_end || !isset($boundaries[$offsets[$end + 1] ?? -1]));
                 $span = substr($text, $start_offset, $end_offset - $start_offset);
                 if ($hint_count < 2 && $end === $start + 1 && preg_match_all('/[\p{Ll}ʕ]/u', $span) < 2) {
                     continue;
@@ -552,8 +720,8 @@ final class LL_Tools_Zipa_Matcher {
                     continue;
                 }
 
-                $heard = self::without_spaces($display($span));
-                $key = $this->normalize_spelling($heard);
+                $heard = $display($span);
+                $key = $this->normalize_spelling(self::without_spaces($heard));
                 $exact_ids = $ipa[$form] ?? [];
                 $spelling_ids = $spelling[$key] ?? [];
                 $repairs = $this->duplicate_spelling_repairs($key) + $this->vowel_spelling_repairs($key);
@@ -567,19 +735,19 @@ final class LL_Tools_Zipa_Matcher {
                         $close_ids += $spelling[$alternative] ?? [];
                     }
                 }
-                $owners = $exact_ids ?: ($spelling_ids ?: ($repair_ids ?: $close_ids));
+                $sound_ids = $allow_sound && $sound ? ($sound[$this->sound_key($this->normalize_spelling($heard))] ?? []) : [];
+                $owners = $exact_ids ?: ($spelling_ids ?: ($repair_ids ?: ($sound_ids + $close_ids)));
                 if (!$owners) {
                     continue;
                 }
-                $rank = $exact_ids ? 0 : ($spelling_ids ? 1 : ($repair_ids ? 2 : 3));
                 $selected_refs = [];
                 $selected_titles = [];
                 foreach ($owners as $id => $_) {
                     $selected_refs[$id] = $compact_refs[$id];
-                    $selected_titles[$id] = $compact_titles[$id] ?? '';
+                    $selected_titles[$id] = $spellings[$id] ?? '';
                 }
-                $result = $this->score($span, $selected_refs, $allow_close, $heard, $selected_titles,
-                    $hint_count < 2, $close_forms);
+                $result = $this->score_candidates($span, $selected_refs, $allow_close, $heard, $selected_titles,
+                    ['unbounded' => $hint_count < 2, 'closeForms' => $close_forms, 'allowSound' => $allow_sound], $rank);
                 if ($result['matched'] || $result['reason'] === 'ambiguous') {
                     $candidates[] = ['start' => $start_offset, 'end' => $end_offset, 'rank' => $rank,
                         'hints' => $hint_count, 'result' => $result];
@@ -644,7 +812,7 @@ final class LL_Tools_Zipa_Matcher {
 
         $reserved = [];
         $matches = [];
-        for ($rank = 0; $rank <= 3; ++$rank) {
+        for ($rank = 0; $rank <= 5; ++$rank) {
             $tier = array_filter($candidates, static fn(array $item): bool =>
                 $item['rank'] === $rank && !self::overlaps_span($item, $reserved));
             // Do not offer the components of a longer known word or phrase at the same tier.

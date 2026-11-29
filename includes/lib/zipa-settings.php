@@ -127,6 +127,7 @@ function ll_tools_zipa_sanitize_matcher_profile($raw): array {
             'roundedVowelOnsets', 'repairableConsonants', 'repairableVowels'
                 => ll_tools_zipa_config_text($value, $field, 256, true),
             'openVowelAlternatives' => ll_tools_zipa_sanitize_vowel_alternatives($value),
+            'soundSimilarity' => ll_tools_zipa_sanitize_sound_similarity($value),
             'closeForms' => ll_tools_zipa_sanitize_close_forms($value),
             'displayRules' => ll_tools_zipa_sanitize_display_rules($value),
             'ipaReplacements' => ll_tools_zipa_sanitize_ipa_replacements($value),
@@ -134,6 +135,57 @@ function ll_tools_zipa_sanitize_matcher_profile($raw): array {
         };
     }
     return $profile;
+}
+
+function ll_tools_zipa_config_sound_pairs($raw, string $field): array {
+    $pairs = ll_tools_zipa_config_array($raw, $field, 128, true);
+    $seen = [];
+    foreach ($pairs as $pair) {
+        $pair = ll_tools_zipa_config_array($pair, $field, 2, true);
+        if (count($pair) !== 2 || $pair[0] === $pair[1]) {
+            throw ll_tools_zipa_setting_error($field);
+        }
+        foreach ($pair as $symbol) {
+            if (!is_string($symbol) || preg_match('/\A[\p{Ll}ʕ]\z/u', $symbol) !== 1) {
+                throw ll_tools_zipa_setting_error($field);
+            }
+        }
+        [$first, $second] = $pair;
+        if (isset($seen[$first][$second])) {
+            throw ll_tools_zipa_setting_error($field);
+        }
+        $seen[$first][$second] = $seen[$second][$first] = true;
+    }
+    return $pairs;
+}
+
+function ll_tools_zipa_sanitize_sound_similarity($raw): array {
+    $rules = [];
+    foreach (ll_tools_zipa_config_array($raw, 'soundSimilarity', 5) as $field => $value) {
+        $rules[$field] = match ($field) {
+            'vowelPairs', 'consonantPairs', 'initialPharyngealVowels' => ll_tools_zipa_config_sound_pairs($value, $field),
+            'vowelLetters' => ll_tools_zipa_config_text($value, $field, 256, true),
+            'pharyngeals' => ll_tools_zipa_config_text_list($value, $field, 96, 8),
+            default => throw ll_tools_zipa_setting_error((string) $field),
+        };
+    }
+    $vowels = $rules['vowelLetters'] ?? '';
+    $pharyngeals = $rules['pharyngeals'] ?? [];
+    if (preg_match('/\A\p{Ll}*\z/u', $vowels) !== 1) {
+        throw ll_tools_zipa_setting_error('vowelLetters');
+    }
+    foreach ($pharyngeals as $marker) {
+        // U+0295 has been classified as both a lowercase and an uncased letter.
+        if (preg_match("/\\A[\\p{Ll}ʕ']{1,2}\\z/u", $marker) !== 1) {
+            throw ll_tools_zipa_setting_error('pharyngeals');
+        }
+    }
+    foreach ($rules['initialPharyngealVowels'] ?? [] as [$first, $second]) {
+        if (!$pharyngeals || !str_contains($vowels, $first) || !str_contains($vowels, $second)) {
+            throw ll_tools_zipa_setting_error('initialPharyngealVowels');
+        }
+    }
+    return $rules;
 }
 
 function ll_tools_zipa_sanitize_vowel_alternatives($raw): array {

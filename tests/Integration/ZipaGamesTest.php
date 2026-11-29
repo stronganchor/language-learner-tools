@@ -85,6 +85,55 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $this->assertSame('different_card', $different['reason']);
     }
 
+    public function test_sound_similarity_uses_the_same_configured_penalties_in_both_games(): void
+    {
+        $cards = [
+            41 => $this->card(41, 'Xabatkar', 'xabatkar'),
+            42 => $this->card(42, "'Haş", 'ħaʃ'),
+            43 => $this->card(43, 'Sina', 'sina'),
+        ];
+        $profile = [
+            'soundSimilarity' => [
+                'vowelPairs' => [['â', 'a'], ['â', 'e']],
+                'consonantPairs' => [['k', 'q'], ['s', 'z']],
+                'initialPharyngealVowels' => [['â', 'a'], ['â', 'e']],
+                'vowelLetters' => 'aâei',
+                'pharyngeals' => ["'h", "'"],
+            ],
+            'displayRules' => ['phones' => ['x' => 'x', 'a' => 'a', 'æ' => 'â', 'b' => 'b', 't' => 't',
+                'k' => 'k', 'q' => 'q', 'r' => 'r', 's' => 's', 'z' => 'z', 'i' => 'i', 'n' => 'n',
+                'ħ' => "'h", 'ʃ' => 'ş', 'm' => 'm']],
+        ];
+
+        foreach ([0, 41] as $asked_id) {
+            $result = ll_tools_zipa_score(10, 'xæbætqar', $cards, [41], $asked_id, $profile);
+            $this->assertTrue($result['matched']);
+            $this->assertSame('close', $result['bucket']);
+            $this->assertSame(94.38, $result['score']);
+            $this->assertFalse(ll_tools_zipa_score(10, 'xæbætmar', $cards, [41], $asked_id, $profile)['matched']);
+        }
+        foreach ([0, 42] as $asked_id) {
+            $result = ll_tools_zipa_score(10, 'ħæʃ', $cards, [42], $asked_id, $profile);
+            $this->assertSame('right', $result['bucket']);
+            $this->assertEquals(100, $result['score']);
+        }
+        foreach ([0, 43] as $asked_id) {
+            $result = ll_tools_zipa_score(10, 'zina', $cards, [43], $asked_id, $profile);
+            $this->assertSame('close', $result['bucket']);
+            $this->assertSame(93.75, $result['score']);
+        }
+        $joined = ll_tools_zipa_score(10, 'sinaɬɔŋxæbætqar', $cards, [41, 43], 0, $profile);
+        $this->assertSame([43, 41], array_column($joined['matches'], 'word_id'));
+        $this->assertSame(['right', 'close'], array_column($joined['matches'], 'bucket'));
+        $this->assertSame(94.38, $joined['matches'][1]['score']);
+
+        $cards[44] = $this->card(44, 'Xâbâtqar', 'xæbætqar');
+        foreach ([0, 41] as $asked_id) {
+            $wrong_card = ll_tools_zipa_score(10, 'xæbætqar', $cards, [41], $asked_id, $profile);
+            $this->assertFalse($wrong_card['matched']);
+        }
+    }
+
     public function test_word_stack_credits_one_configured_doubling_in_joined_speech(): void
     {
         $cards = [

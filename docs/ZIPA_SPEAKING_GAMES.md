@@ -60,6 +60,23 @@ and otherwise uses normalized IPA units. A single difference on a word with
 at least three units can earn Close. Exact matches to a different card stay
 wrong.
 
+Configure `soundSimilarity` to score nearby sounds in both games. Enter the
+letters as they appear in the wordset spelling and ZIPA spelling conversion.
+A configured vowel substitution costs one tenth of a regular edit. A configured
+consonant substitution costs one quarter. A unique same-length match can earn
+Close with at least three written units and a combined cost of half an edit or less.
+The similarity percentage reflects this cost. Lower-cost candidates win.
+Exact forms and existing full-credit spelling repairs take precedence.
+
+An `initialPharyngealVowels` pair earns full credit for the first vowel of a
+single written word when that vowel touches a configured pharyngeal marker.
+List the wordset’s vowel letters in `vowelLetters` so the matcher can identify
+the first vowel. Include multiletter markers such as `'h` in `pharyngeals`
+when the spelling uses them. When the spoken transcription has missing
+spaces, contextual full credit requires boundaries on both sides. A joined
+span can earn Close for internal substitutions, with a guard against
+trimming a single phone off either edge.
+
 ### Microphone capture
 
 Set `"closeMic": true` in **Word Stack microphone tuning** to try the close
@@ -106,6 +123,7 @@ as Close in Word Stack, and normalizes IPA `ŋ` to `n` only before `ɡ`.
 | `confusableGraphemes`, `internalJoinedConfusables` | Single spelling substitutions eligible for Close. The internal subset must stay away from the edges of spans that lack clear word boundaries. Existing profiles can still contain `joinedConfusables`. |
 | `repairableVowels`, `repairableConsonants` | Strings listing letters whose accidental doubling can be corrected for full credit. Each recovered word may use one edit. |
 | `openVowelAlternatives`, `roundedVowels`, `roundedVowelOnsets` | One written vowel substitution for full credit when it produces a unique match. `openVowelAlternatives` maps individual letters to allowed alternatives. `roundedVowels` lists interchangeable written units after a consonant from `roundedVowelOnsets`. |
+| `soundSimilarity` | Shared weighted scoring for both games. Set symmetric pairs under `vowelPairs`, `consonantPairs` and `initialPharyngealVowels`, for example `"vowelPairs": [["â", "e"]]`. The contextual pairs also require `vowelLetters` and a `pharyngeals` list. |
 | `displayRules`, `lowercaseMap`, `uppercaseMap` | The fallback spelling map and optional case overrides. Use ordered `clusters` pairs, a `phones` map, a `finalPhones` map, and an `ignoredMarks` list inside `displayRules`. An exact reviewed IPA match displays the saved card title. |
 
 For a single word, put the word post ID and reviewed forms in **Accepted

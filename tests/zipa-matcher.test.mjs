@@ -25,6 +25,70 @@ test('practice similarity compares rendered graphemes and falls back to tied IPA
     assert.deepEqual(matcher.practiceSimilarity('ʒɨnazɨɾ', 'Jınazır', reference, 'Cınawır'), {score: 71.43, close: false});
 });
 
+test('configured sound differences receive proportional credit and preserve exact ownership', () => {
+    const profile = {
+        soundSimilarity: {
+            vowelPairs: [['â', 'a'], ['â', 'e']],
+            consonantPairs: [['k', 'q'], ['s', 'z']],
+            initialPharyngealVowels: [['â', 'a'], ['â', 'e']],
+            vowelLetters: 'aâei',
+            pharyngeals: ["'h", "'"],
+        },
+    };
+    const matcher = createZipaMatcher(profile);
+    const references = {41: ['xabatkar']};
+    const titles = {41: 'Xabatkar'};
+    for (const allowClose of [false, true]) {
+        const result = matcher.scoreIpa('xæbætqar', references, allowClose, 'Xâbâtqar', titles);
+        assert.equal(result.bucket, 'close');
+        assert.equal(result.score, 94.38);
+        assert.equal(matcher.scoreIpa('xæbætmar', references, allowClose, 'Xâbâtmar', titles).matched, false);
+    }
+    assert.deepEqual(matcher.practiceSimilarity('xæbætmar', 'Xâbâtmar', references[41], titles[41]),
+        {score: 85, close: false});
+
+    const scoreVowel = (ipa, heard, title) => matcher.scoreIpa(ipa, {41: ['ħaş']}, false, heard, {41: title});
+    assert.equal(scoreVowel('ħæş', "'Hâş", "'Haş").bucket, 'right');
+    assert.equal(scoreVowel('ħæş', "'Hâş", "'Heş").bucket, 'right');
+    assert.equal(scoreVowel('hæş', 'Hâş', 'Haş').bucket, 'close');
+    assert.equal(scoreVowel('paħæş', "Pa'hâş", "Pa'haş").bucket, 'close');
+    const exact = matcher.scoreIpa('xæbætqar', {...references, 42: ['xæbætqar']}, true,
+        'Xâbâtqar', {...titles, 42: 'Xâbâtqar'});
+    assert.equal(exact.word_id, 42);
+    const ambiguous = matcher.scoreIpa('xæbætqar', {...references, 42: ['xɛbɛtkar']}, false,
+        'Xâbâtqar', {...titles, 42: 'Xebetkar'});
+    assert.equal(ambiguous.reason, 'ambiguous');
+});
+
+test('weighted similarity matches an embedded word without requiring ZIPA to insert spaces', () => {
+    const cards = [{id: 41, title: 'Xabatkar', ipa: 'xabatkar'}, {id: 42, title: 'Sina', ipa: 'sina'}];
+    const profile = {
+        soundSimilarity: {
+            vowelPairs: [['â', 'a']],
+            consonantPairs: [['k', 'q']],
+        },
+        displayRules: {phones: {x: 'x', a: 'a', æ: 'â', b: 'b', t: 't', k: 'k', q: 'q', r: 'r', s: 's', i: 'i', n: 'n'}},
+    };
+    for (const allowClose of [false, true]) {
+        const items = fixture(cards, profile, allowClose)('sinaɬɔŋxæbætqar');
+        assert.deepEqual(credits(items), [['Sina', 'right'], ['Xabatkar', 'close']]);
+        assert.equal(items.at(-1).result.score, 94.38);
+    }
+});
+
+test('weighted spans cannot drop one edge phone to turn a different word into a match', () => {
+    const find = fixture([{id: 41, title: 'Tire', ipa: 'tirɛ'}], {
+        soundSimilarity: {vowelPairs: [['i', 'ı']]},
+        displayRules: {
+            phones: {t: 't', i: 'i', ɨ: 'ı', r: 'r', ɛ: 'e', m: 'm'},
+            finalPhones: {ɨ: 'e'},
+        },
+    });
+    assert.deepEqual(credits(find('tɨrɨm')), []);
+    assert.deepEqual(credits(find('mtɨrɨ')), []);
+    assert.deepEqual(credits(find('tɨrɨ')), [['Tire', 'close']]);
+});
+
 test('an entire word can survive invalid word breaks and unrenderable noise on both sides', () => {
     const find = fixture([{id: 41, title: 'Mefte', ipa: 'mɛft̪ʰɪ'}], {
         inputSymbols: {'ɪ': 'ɨ', '▁': ' '},
