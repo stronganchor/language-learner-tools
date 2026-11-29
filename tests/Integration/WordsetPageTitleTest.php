@@ -14,8 +14,8 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
 
         $html = ll_tools_render_wordset_page_content((int) $wordset->term_id);
 
-        $this->assertStringContainsString('<h1 class="ll-wordset-title">Lessons</h1>', $html);
-        $this->assertStringNotContainsString('<h1 class="ll-wordset-title">Default Word Set</h1>', $html);
+        $this->assertStringContainsString('<span class="ll-wordset-menu__title">Lessons</span>', $html);
+        $this->assertStringNotContainsString('<span class="ll-wordset-menu__title">Default Word Set</span>', $html);
         $this->assertStringContainsString('class="ll-wordset-hero__icon" aria-hidden="true"', $html);
         $this->assertStringNotContainsString('class="ll-wordset-hero__image"', $html);
     }
@@ -31,7 +31,81 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
 
         $html = ll_tools_render_wordset_page_content((int) $wordset->term_id);
 
-        $this->assertStringContainsString('<h1 class="ll-wordset-title">Spanish Lessons</h1>', $html);
+        $this->assertStringContainsString('<span class="ll-wordset-menu__title">Spanish Lessons</span>', $html);
+    }
+
+    public function test_main_header_keeps_guest_actions_and_wordset_information_inside_one_disclosure(): void
+    {
+        $wordset = $this->upsertDefaultWordset('Spanish Lessons');
+        update_term_meta($wordset->term_id, 'll_language', 'es');
+        update_term_meta($wordset->term_id, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'en');
+        update_term_meta($wordset->term_id, LL_TOOLS_WORDSET_PROFILE_BLURB_META_KEY, 'Spanish for daily conversation.');
+        $image_id = self::factory()->attachment->create([
+            'post_mime_type' => 'image/jpeg',
+        ]);
+        update_post_meta($image_id, '_wp_attached_file', 'spanish-wordset.jpg');
+        update_term_meta($wordset->term_id, LL_TOOLS_WORDSET_BUTTON_IMAGE_ATTACHMENT_ID_META_KEY, $image_id);
+        wp_set_current_user(0);
+        update_option('ll_allow_learner_self_registration', 1);
+        update_option('users_can_register', 1);
+
+        $xpath = $this->renderWordsetXpath($wordset);
+        $menu = $this->getWordsetMenu($xpath);
+        $summary = $xpath->query('./summary[1]', $menu)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $summary);
+        $this->assertSame('Spanish Lessons', $xpath->evaluate('normalize-space(.//h1/span[@class="ll-wordset-menu__title"])', $summary));
+        $this->assertSame(1, $xpath->query('.//img[@class="ll-wordset-hero__image" and @alt=""]', $summary)->length);
+        $this->assertSame(0, $xpath->query('.//a | .//button', $summary)->length);
+        $this->assertSame(1, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length);
+        $this->assertSame(1, $xpath->query('.//nav//a[normalize-space(.)="Log in"]', $menu)->length);
+        $this->assertSame(1, $xpath->query('.//nav//a[normalize-space(.)="Sign up"]', $menu)->length);
+        $this->assertSame(0, $xpath->query('.//a[@aria-label="Word set tools" or @aria-label="Log out"]', $menu)->length);
+        $this->assertSame(2, $xpath->query('.//dd[normalize-space(.)="es" or normalize-space(.)="en"]', $menu)->length);
+        $this->assertSame(1, $xpath->query('.//p[normalize-space(.)="Spanish for daily conversation."]', $menu)->length);
+
+        $embedded = $this->renderWordsetXpath($wordset, ['show_title' => false]);
+        $this->assertSame(0, $embedded->query('//details[contains(@class, "ll-wordset-menu")]')->length);
+        $this->assertSame(1, $embedded->query('//p[normalize-space(.)="Spanish for daily conversation."]')->length);
+    }
+
+    public function test_main_header_keeps_administrator_actions_inside_the_disclosure(): void
+    {
+        $wordset = $this->upsertDefaultWordset('Spanish Lessons');
+        $admin_id = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($admin_id);
+        $site_tools_page_id = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+        ]);
+        update_option('ll_default_site_tools_page_id', $site_tools_page_id);
+
+        $xpath = $this->renderWordsetXpath($wordset);
+        $menu = $this->getWordsetMenu($xpath);
+        foreach (['Recorder', 'Site Tools'] as $label) {
+            $this->assertSame(1, $xpath->query('.//nav//a[normalize-space(.)="' . $label . '"]', $menu)->length);
+        }
+        $this->assertSame(1, $xpath->query('.//a[normalize-space(.)="Classes"]', $menu)->length);
+        $this->assertSame(1, $xpath->query('.//a[@aria-label="Log out"]', $menu)->length);
+        $this->assertSame(1, $xpath->query('.//a[@aria-label="Word set tools"]', $menu)->length);
+        $this->assertSame(1, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length);
+    }
+
+    public function test_main_header_distinguishes_subscriber_and_recorder_actions(): void
+    {
+        $wordset = $this->upsertDefaultWordset('Spanish Lessons');
+        ll_tools_register_or_refresh_audio_recorder_role();
+
+        foreach (['subscriber' => 0, 'audio_recorder' => 1] as $role => $recorder_links) {
+            wp_set_current_user(self::factory()->user->create(['role' => $role]));
+
+            $xpath = $this->renderWordsetXpath($wordset);
+            $menu = $this->getWordsetMenu($xpath);
+            $this->assertSame($recorder_links, $xpath->query('.//nav//a[normalize-space(.)="Recorder"]', $menu)->length, $role);
+            $this->assertSame(0, $xpath->query('.//a[normalize-space(.)="Classes" or normalize-space(.)="Site Tools"]', $menu)->length, $role);
+            $this->assertSame(1, $xpath->query('.//a[@aria-label="Log out"]', $menu)->length, $role);
+            $this->assertSame(1, $xpath->query('.//a[@aria-label="Word set tools"]', $menu)->length, $role);
+            $this->assertSame(1, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length, $role);
+        }
     }
 
     public function test_document_title_parts_fill_in_wordset_name_without_touching_site_name(): void
@@ -101,5 +175,24 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         $this->assertInstanceOf(WP_Term::class, $term);
 
         return $term;
+    }
+
+    private function renderWordsetXpath(WP_Term $wordset, array $args = []): DOMXPath
+    {
+        $html = ll_tools_render_wordset_page_content((int) $wordset->term_id, $args);
+        $document = new DOMDocument();
+        $this->assertTrue($document->loadHTML('<?xml encoding="utf-8" ?>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING));
+        return new DOMXPath($document);
+    }
+
+    private function getWordsetMenu(DOMXPath $xpath): DOMElement
+    {
+        $menus = $xpath->query('//details[contains(concat(" ", normalize-space(@class), " "), " ll-wordset-menu ")]');
+        $this->assertSame(1, $menus->length);
+        $menu = $menus->item(0);
+        $this->assertInstanceOf(DOMElement::class, $menu);
+        $this->assertFalse($menu->hasAttribute('open'));
+        $this->assertSame(1, $xpath->query('//nav[contains(@class, "ll-wordset-utility-bar--shared")]')->length);
+        return $menu;
     }
 }

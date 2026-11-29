@@ -460,6 +460,12 @@ return [
                     'end' => "esc_html__('Sign in to open word set tools.'",
                 ],
                 [
+                    'name' => 'wordset-menu-label',
+                    'symbol' => 'll_tools_render_wordset_page_content',
+                    'start' => "esc_html_e('Menu'",
+                    'end' => "esc_html_e('Menu'",
+                ],
+                [
                     'name' => 'public-games-link',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "esc_attr__('Open games'",

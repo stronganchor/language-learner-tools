@@ -12439,6 +12439,7 @@
 
         // Progress animations briefly move the chip into a floating host.
         const container = chip.parentElement;
+        const menu = container.closest('details.ll-wordset-menu');
         const pills = Array.from(chip.children);
         let frame = 0;
 
@@ -12451,11 +12452,13 @@
 
         function pack() {
             frame = 0;
+            const menuClosed = menu && !menu.open;
+            if (menuClosed && chip.parentElement === container) { return; }
             chip.classList.remove('is-compact', 'is-balanced');
-            const containerStyle = window.getComputedStyle(container);
+            const containerStyle = window.getComputedStyle(menuClosed ? menu : container);
             const available = parseFloat(containerStyle.width) - (containerStyle.boxSizing === 'border-box'
                 ? horizontalPadding(containerStyle) + horizontalBorder(containerStyle) : 0);
-            if (available <= 0) { return; }
+            if (!(available > 0)) { return; }
 
             const visiblePills = pills.filter(pill => !pill.hidden);
             let chipStyle = window.getComputedStyle(chip);
@@ -12493,6 +12496,7 @@
             pills.forEach(pill => observer.observe(pill));
         }
         window.addEventListener('resize', schedulePack);
+        if (menu) { menu.addEventListener('toggle', schedulePack); }
         pack();
     }
 
@@ -12508,6 +12512,7 @@
         const hostEl = document.createElement('div');
         hostEl.className = 'll-wordset-progress-mini-sticky-host';
         hostEl.setAttribute('aria-hidden', 'true');
+        hostEl.setAttribute('inert', '');
         mountTarget.appendChild(hostEl);
         progressMiniStickyHostEl = hostEl;
         return progressMiniStickyHostEl;
@@ -12625,8 +12630,9 @@
             return null;
         }
 
+        const menuClosed = chipEl.closest('details.ll-wordset-menu:not([open])');
         const rect = chipEl.getBoundingClientRect();
-        if (!rect || rect.width <= 0 || rect.height <= 0 || isRectMeaningfullyVisibleToUser(rect)) {
+        if (!menuClosed && (rect.width <= 0 || rect.height <= 0 || isRectMeaningfullyVisibleToUser(rect))) {
             return null;
         }
 
@@ -12645,8 +12651,6 @@
         placeholderEl.className = 'll-wordset-progress-mini-sticky-placeholder';
         placeholderEl.setAttribute('aria-hidden', 'true');
         placeholderEl.style.display = 'inline-block';
-        placeholderEl.style.width = Math.max(1, Math.round(rect.width)) + 'px';
-        placeholderEl.style.height = Math.max(1, Math.round(rect.height)) + 'px';
 
         const sourceParent = chipEl.parentNode;
         const sourceNextSibling = chipEl.nextSibling;
@@ -12663,6 +12667,9 @@
 
         chipEl.classList.add('ll-wordset-progress-mini--sticky-floating');
         hostEl.appendChild(chipEl);
+        const placeholderSize = menuClosed ? chipEl.getBoundingClientRect() : rect;
+        placeholderEl.style.width = Math.round(placeholderSize.width) + 'px';
+        placeholderEl.style.height = Math.round(placeholderSize.height) + 'px';
 
         const session = {
             chipEl: chipEl,

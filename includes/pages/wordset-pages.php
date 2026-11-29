@@ -14028,6 +14028,7 @@ function ll_tools_render_wordset_page_missing_content(array $extra_classes = [],
  *     @type string       $current_area  Active area key: wordset|wordset_settings|editor_hub|recorder|classes|site_tools.
  *     @type int|WP_Term  $wordset       Optional wordset context for Word Set / Manage Word Set links.
  *     @type string       $current_url   Optional current URL for login/logout redirect.
+ *     @type bool         $wordset_has_classes_link  The containing wordset already offers the Classes destination.
  * }
  * @return string
  */
@@ -14041,6 +14042,7 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         'current_area' => '',
         'wordset' => null,
         'current_url' => '',
+        'wordset_has_classes_link' => false,
     ]);
 
     $current_area = sanitize_key((string) $args['current_area']);
@@ -14137,7 +14139,7 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
             }
         }
 
-        if (function_exists('ll_tools_user_can_manage_classes') && ll_tools_user_can_manage_classes((int) $user->ID) && function_exists('ll_tools_get_teacher_classes_frontend_url')) {
+        if (!$args['wordset_has_classes_link'] && function_exists('ll_tools_user_can_manage_classes') && ll_tools_user_can_manage_classes((int) $user->ID) && function_exists('ll_tools_get_teacher_classes_frontend_url')) {
             $teacher_classes_url = (string) ll_tools_get_teacher_classes_frontend_url([], $current_wordset_term ?: null);
             if ($teacher_classes_url !== '') {
                 $links[] = [
@@ -27759,11 +27761,15 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             } elseif ($view === 'classes') {
                 $utility_current_area = 'classes';
             }
-            echo ll_tools_render_frontend_user_utility_menu([
+            $utility_menu = ll_tools_render_frontend_user_utility_menu([
                 'current_area' => $utility_current_area,
                 'wordset' => $wordset_term,
                 'current_url' => $utility_current_url,
-            ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                'wordset_has_classes_link' => $is_main_view && $can_manage_classes_frontend,
+            ]);
+            if (!$is_main_view) {
+                echo $utility_menu; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            }
             ?>
         <?php endif; ?>
         <?php if (function_exists('ll_tools_teacher_class_render_frontend_notice')) : ?>
@@ -28467,113 +28473,122 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         <?php else : ?>
             <?php if ($show_title) : ?>
                 <header class="ll-wordset-hero">
-                    <div class="ll-wordset-hero__identity">
-                        <div class="ll-wordset-hero__title-wrap">
-                            <?php if (!empty($wordset_profile['image']['url'])) : ?>
-                                <img class="ll-wordset-hero__image" src="<?php echo esc_url($wordset_profile['image']['url']); ?>" width="52" height="52" alt="" decoding="async" />
-                            <?php else : ?>
-                                <div class="ll-wordset-hero__icon" aria-hidden="true">
-                                    <span class="ll-wordset-hero__dot"></span>
-                                    <span class="ll-wordset-hero__dot"></span>
-                                    <span class="ll-wordset-hero__dot"></span>
-                                    <span class="ll-wordset-hero__dot"></span>
+                    <details class="ll-wordset-menu">
+                        <summary aria-label="<?php echo esc_attr($wordset_page_title . ' · ' . __('Menu', 'll-tools-text-domain')); ?>">
+                            <h1 class="ll-wordset-title ll-wordset-hero__title-wrap">
+                                <?php if (!empty($wordset_profile['image']['url'])) : ?>
+                                    <img class="ll-wordset-hero__image" src="<?php echo esc_url($wordset_profile['image']['url']); ?>" width="52" height="52" alt="" decoding="async" />
+                                <?php else : ?>
+                                    <span class="ll-wordset-hero__icon" aria-hidden="true">
+                                        <span class="ll-wordset-hero__dot"></span>
+                                        <span class="ll-wordset-hero__dot"></span>
+                                        <span class="ll-wordset-hero__dot"></span>
+                                        <span class="ll-wordset-hero__dot"></span>
+                                    </span>
+                                <?php endif; ?>
+                                <span class="ll-wordset-menu__title"><?php echo esc_html($wordset_page_title); ?></span>
+                                <span class="ll-wordset-menu__toggle" aria-hidden="true">
+                                    <?php esc_html_e('Menu', 'll-tools-text-domain'); ?>
+                                    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" focusable="false"><path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                </span>
+                            </h1>
+                        </summary>
+                        <div class="ll-wordset-menu__body">
+                            <div class="ll-wordset-hero__tools">
+                                <a
+                                    class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?><?php echo $curriculum_levels ? ' ll-wordset-progress-mini--with-due' : ''; ?>"
+                                    data-ll-wordset-progress-mini-root
+                                    href="<?php echo esc_url($progress_url); ?>"
+                                    aria-label="<?php echo esc_attr__('Open progress', 'll-tools-text-domain'); ?>"
+                                    <?php if ($summary_counts_deferred) : ?>aria-busy="true"<?php endif; ?>>
+                                    <span class="ll-wordset-progress-pill ll-wordset-progress-pill--mastered">
+                                        <?php echo ll_tools_wordset_page_render_progress_icon('mastered'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-mastered><?php echo (int) $summary_counts['mastered']; ?></span>
+                                    </span>
+                                    <span class="ll-wordset-progress-pill ll-wordset-progress-pill--studied">
+                                        <?php echo ll_tools_wordset_page_render_progress_icon('studied'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-studied><?php echo (int) $summary_counts['studied']; ?></span>
+                                    </span>
+                                    <span class="ll-wordset-progress-pill ll-wordset-progress-pill--new">
+                                        <?php echo ll_tools_wordset_page_render_progress_icon('new'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-new><?php echo (int) $summary_counts['new']; ?></span>
+                                    </span>
+                                    <span class="ll-wordset-progress-pill ll-wordset-progress-pill--starred">
+                                        <?php echo ll_tools_wordset_page_render_progress_icon('starred'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-starred><?php echo (int) $summary_counts['starred']; ?></span>
+                                    </span>
+                                    <span class="ll-wordset-progress-pill ll-wordset-progress-pill--hard">
+                                        <?php echo ll_tools_wordset_page_render_progress_icon('hard'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-hard><?php echo (int) $summary_counts['hard']; ?></span>
+                                    </span>
+                                    <?php if ($curriculum_levels) : ?>
+                                        <span class="ll-wordset-progress-pill ll-wordset-progress-pill--older is-loading" aria-hidden="true">
+                                            <?php echo ll_tools_wordset_page_render_progress_icon('older'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                            <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due></span>
+                                        </span>
+                                    <?php endif; ?>
+                                </a>
+                                <div class="ll-wordset-hero__action-links">
+                                    <a
+                                        class="ll-wordset-link-chip ll-wordset-link-chip--hidden"
+                                        data-ll-wordset-hidden-link
+                                        href="<?php echo esc_url($hidden_categories_url); ?>"
+                                        aria-label="<?php echo esc_attr(__('Hidden Categories', 'll-tools-text-domain') . ': ' . (string) $hidden_category_count); ?>"
+                                        <?php if ($hidden_category_count < 1) : ?>hidden<?php endif; ?>>
+                                        <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                                            <?php echo ll_tools_wordset_page_render_hide_icon('ll-wordset-hidden-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        </span>
+                                        <span class="ll-wordset-link-chip__count" data-ll-wordset-hidden-count><?php echo (int) $hidden_category_count; ?></span>
+                                    </a>
+                                    <?php if ($show_games_link) : ?>
+                                        <a
+                                            class="ll-wordset-link-chip ll-wordset-link-chip--games"
+                                            href="<?php echo esc_url($games_url); ?>"
+                                            aria-label="<?php echo esc_attr__('Open games', 'll-tools-text-domain'); ?>">
+                                            <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                                                <?php echo function_exists('ll_tools_wordset_games_render_page_icon') ? ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                            </span>
+                                            <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></span>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ($can_manage_classes_frontend) : ?>
+                                        <a
+                                            class="ll-wordset-link-chip ll-wordset-link-chip--classes"
+                                            href="<?php echo esc_url($classes_url); ?>"
+                                            aria-label="<?php echo esc_attr__('Open classes', 'll-tools-text-domain'); ?>">
+                                            <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                                                <?php echo ll_tools_wordset_page_render_classes_icon('ll-wordset-classes-link-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                            </span>
+                                            <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Classes', 'll-tools-text-domain'); ?></span>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ($show_plugin_update_link) : ?>
+                                        <a
+                                            class="ll-wordset-link-chip ll-wordset-update-link"
+                                            href="<?php echo esc_url($plugin_update_url); ?>"
+                                            aria-label="<?php echo esc_attr(sprintf(__('Update Language Learner Tools to version %s', 'll-tools-text-domain'), $plugin_update_version)); ?>">
+                                            <span class="ll-wordset-update-link__dot" aria-hidden="true"></span>
+                                            <span class="ll-wordset-update-link__label">
+                                                <?php echo esc_html(sprintf(__('Update to %s', 'll-tools-text-domain'), $plugin_update_version)); ?>
+                                            </span>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ($is_study_user) : ?>
+                                        <a class="ll-wordset-settings-link ll-tools-settings-button" href="<?php echo esc_url($settings_url); ?>" aria-label="<?php echo esc_attr__('Word set tools', 'll-tools-text-domain'); ?>">
+                                            <span class="mode-icon" aria-hidden="true">
+                                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                    <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                                    <path d="M19.4 12.98c.04-.32.06-.65.06-.98 0-.33-.02-.66-.06-.98l1.73-1.35a.5.5 0 0 0 .12-.64l-1.64-2.84a.5.5 0 0 0-.6-.22l-2.04.82a7.1 7.1 0 0 0-1.7-.98l-.26-2.17A.5.5 0 0 0 14.5 3h-5a.5.5 0 0 0-.5.43l-.26 2.17c-.6.24-1.17.55-1.7.93l-2.04-.82a.5.5 0 0 0-.6.22L2.76 8.58a.5.5 0 0 0 .12.64L4.6 10.57c-.04.32-.06.65-.06.98 0 .33.02.66.06.98l-1.73 1.35a.5.5 0 0 0-.12.64l1.64 2.84a.5.5 0 0 0 .6.22l2.04-.82c.53.38 1.1.69 1.7.93l.26 2.17a.5.5 0 0 0 .5.43h5a.5.5 0 0 0 .5-.43l.26-2.17c.6-.24 1.17-.55 1.7-.93l2.04.82a.5.5 0 0 0 .6-.22l1.64-2.84a.5.5 0 0 0-.12-.64l-1.73-1.35Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                                </svg>
+                                            </span>
+                                        </a>
+                                    <?php endif; ?>
                                 </div>
-                            <?php endif; ?>
-                            <h1 class="ll-wordset-title"><?php echo esc_html($wordset_page_title); ?></h1>
+                            </div>
+                            <?php echo $utility_menu; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                            <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile, true); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         </div>
-                        <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile, true); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                    </div>
-                    <div class="ll-wordset-hero__tools">
-                        <div class="ll-wordset-hero__action-links">
-                            <a
-                                class="ll-wordset-link-chip ll-wordset-link-chip--hidden"
-                                data-ll-wordset-hidden-link
-                                href="<?php echo esc_url($hidden_categories_url); ?>"
-                                aria-label="<?php echo esc_attr(__('Hidden Categories', 'll-tools-text-domain') . ': ' . (string) $hidden_category_count); ?>"
-                                <?php if ($hidden_category_count < 1) : ?>hidden<?php endif; ?>>
-                                <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                    <?php echo ll_tools_wordset_page_render_hide_icon('ll-wordset-hidden-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                </span>
-                                <span class="ll-wordset-link-chip__count" data-ll-wordset-hidden-count><?php echo (int) $hidden_category_count; ?></span>
-                            </a>
-                            <?php if ($show_games_link) : ?>
-                                <a
-                                    class="ll-wordset-link-chip ll-wordset-link-chip--games"
-                                    href="<?php echo esc_url($games_url); ?>"
-                                    aria-label="<?php echo esc_attr__('Open games', 'll-tools-text-domain'); ?>">
-                                    <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                        <?php echo function_exists('ll_tools_wordset_games_render_page_icon') ? ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                    </span>
-                                    <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($can_manage_classes_frontend) : ?>
-                                <a
-                                    class="ll-wordset-link-chip ll-wordset-link-chip--classes"
-                                    href="<?php echo esc_url($classes_url); ?>"
-                                    aria-label="<?php echo esc_attr__('Open classes', 'll-tools-text-domain'); ?>">
-                                    <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                        <?php echo ll_tools_wordset_page_render_classes_icon('ll-wordset-classes-link-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                    </span>
-                                    <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Classes', 'll-tools-text-domain'); ?></span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($show_plugin_update_link) : ?>
-                                <a
-                                    class="ll-wordset-link-chip ll-wordset-update-link"
-                                    href="<?php echo esc_url($plugin_update_url); ?>"
-                                    aria-label="<?php echo esc_attr(sprintf(__('Update Language Learner Tools to version %s', 'll-tools-text-domain'), $plugin_update_version)); ?>">
-                                    <span class="ll-wordset-update-link__dot" aria-hidden="true"></span>
-                                    <span class="ll-wordset-update-link__label">
-                                        <?php echo esc_html(sprintf(__('Update to %s', 'll-tools-text-domain'), $plugin_update_version)); ?>
-                                    </span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($is_study_user) : ?>
-                                <a class="ll-wordset-settings-link ll-tools-settings-button" href="<?php echo esc_url($settings_url); ?>" aria-label="<?php echo esc_attr__('Word set tools', 'll-tools-text-domain'); ?>">
-                                    <span class="mode-icon" aria-hidden="true">
-                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                            <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                            <path d="M19.4 12.98c.04-.32.06-.65.06-.98 0-.33-.02-.66-.06-.98l1.73-1.35a.5.5 0 0 0 .12-.64l-1.64-2.84a.5.5 0 0 0-.6-.22l-2.04.82a7.1 7.1 0 0 0-1.7-.98l-.26-2.17A.5.5 0 0 0 14.5 3h-5a.5.5 0 0 0-.5.43l-.26 2.17c-.6.24-1.17.55-1.7.93l-2.04-.82a.5.5 0 0 0-.6.22L2.76 8.58a.5.5 0 0 0 .12.64L4.6 10.57c-.04.32-.06.65-.06.98 0 .33.02.66.06.98l-1.73 1.35a.5.5 0 0 0-.12.64l1.64 2.84a.5.5 0 0 0 .6.22l2.04-.82c.53.38 1.1.69 1.7.93l.26 2.17a.5.5 0 0 0 .5.43h5a.5.5 0 0 0 .5-.43l.26-2.17c.6-.24 1.17-.55 1.7-.93l2.04.82a.5.5 0 0 0 .6-.22l1.64-2.84a.5.5 0 0 0-.12-.64l-1.73-1.35Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                        </svg>
-                                    </span>
-                                </a>
-                            <?php endif; ?>
-                        </div>
-                        <a
-                            class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?><?php echo $curriculum_levels ? ' ll-wordset-progress-mini--with-due' : ''; ?>"
-                            data-ll-wordset-progress-mini-root
-                            href="<?php echo esc_url($progress_url); ?>"
-                            aria-label="<?php echo esc_attr__('Open progress', 'll-tools-text-domain'); ?>"
-                            <?php if ($summary_counts_deferred) : ?>aria-busy="true"<?php endif; ?>>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--mastered">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('mastered'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-mastered><?php echo (int) $summary_counts['mastered']; ?></span>
-                            </span>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--studied">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('studied'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-studied><?php echo (int) $summary_counts['studied']; ?></span>
-                            </span>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--new">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('new'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-new><?php echo (int) $summary_counts['new']; ?></span>
-                            </span>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--starred">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('starred'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-starred><?php echo (int) $summary_counts['starred']; ?></span>
-                            </span>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--hard">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('hard'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-hard><?php echo (int) $summary_counts['hard']; ?></span>
-                            </span>
-                            <?php if ($curriculum_levels) : ?>
-                                <span class="ll-wordset-progress-pill ll-wordset-progress-pill--older is-loading" aria-hidden="true">
-                                    <?php echo ll_tools_wordset_page_render_progress_icon('older'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due></span>
-                                </span>
-                            <?php endif; ?>
-                        </a>
-                    </div>
+                    </details>
                 </header>
             <?php endif; ?>
 

@@ -3774,6 +3774,11 @@ msgstr "Gerenciar %s"
 msgid "User menu"
 msgstr "Menu do usuário"
 
+#. ll-tools-public-key: 00a203a42d42e966f92f363aa6f72bb68ddf52e1
+#: includes/pages/wordset-pages.php:28491
+msgid "Menu"
+msgstr "Menu"
+
 #. ll-tools-public-key: 4576357697bbb31cdb64a05a731495822a4a7998
 #: includes/pages/wordset-pages.php:14212
 msgid "Signed in"

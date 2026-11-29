@@ -19909,6 +19909,10 @@ msgstr "Yönet %s"
 msgid "User menu"
 msgstr "Kullanıcı menüsü"
 
+#: includes/pages/wordset-pages.php:28491
+msgid "Menu"
+msgstr "Menü"
+
 #: includes/pages/wordset-pages.php:14212
 msgid "Signed in"
 msgstr "Oturum açık"
