@@ -491,8 +491,11 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         $this->assertStringContainsString('ll-lang-switcher__summary', $html);
         $this->assertStringContainsString('&#127760;', $html);
         $this->assertStringContainsString('ll-lang-switcher__summary-current', $html);
-        $this->assertStringContainsString('English', $html);
-        $this->assertStringContainsString('ll-flag', $html);
+        $this->assertMatchesRegularExpression(
+            '~<span class="ll-lang-switcher__summary-current"><span class="ll-flag" aria-hidden="true">🇺🇸</span><span class="ll-label"[^>]*>English</span></span>~u',
+            $html
+        );
+        $this->assertStringContainsString('aria-label="Language: English"', $html);
         $this->assertStringNotContainsString('ll-lang-switcher__summary-label', $html);
         $this->assertStringNotContainsString('A/あ', $html);
         $this->assertStringContainsString('<form method="post" class="ll-lang-switcher__locale-form">', $html);
@@ -503,6 +506,50 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         $matches = [];
         $this->assertSame(1, preg_match('/name="ll_locale_nonce" value="([^"]+)"/', $html, $matches));
         $this->assertSame(1, wp_verify_nonce(html_entity_decode($matches[1], ENT_QUOTES), ll_tools_get_locale_switch_nonce_action()));
+    }
+
+    public function test_language_switcher_dropdown_keeps_its_name_and_globe_without_flags(): void
+    {
+        $html = ll_language_switcher_shortcode([
+            'display' => 'dropdown',
+            'show_flags' => '0',
+        ]);
+
+        $this->assertStringContainsString('aria-label="Language: English"', $html);
+        $this->assertStringContainsString('ll-lang-switcher__summary-icon" aria-hidden="true">&#127760;', $html);
+        $this->assertMatchesRegularExpression(
+            '~<span class="ll-lang-switcher__summary-current"><span class="ll-label"[^>]*>English</span></span>~',
+            $html
+        );
+        $this->assertStringNotContainsString('ll-flag', $html);
+    }
+
+    public function test_compact_header_only_uses_the_packaged_flag_for_its_current_language(): void
+    {
+        $attributes = ['display' => 'dropdown', 'class' => 'll-lang-switcher--header'];
+        $previous_option = get_option('ll_tools_compact_site_header', null);
+        update_option('ll_tools_compact_site_header', 0);
+        $this->assertStringNotContainsString('ll-lang-switcher__flag-image', ll_language_switcher_shortcode($attributes));
+
+        try {
+            update_option('ll_tools_compact_site_header', 1);
+            $html = ll_language_switcher_shortcode($attributes);
+            $this->assertStringContainsString('aria-label="Language: English"', $html);
+            $this->assertStringContainsString(
+                '<span class="ll-flag" aria-hidden="true"><img class="ll-lang-switcher__flag-image" src="' .
+                esc_url(LL_TOOLS_BASE_URL . 'media/language-flags/us.png') . '" width="24" height="16" alt=""></span>',
+                $html
+            );
+            $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/language-flags/us.png');
+            $this->assertStringNotContainsString('ll-lang-switcher__flag-image', ll_language_switcher_shortcode(['display' => 'dropdown']));
+            $this->assertStringNotContainsString('ll-flag', ll_tools_language_switcher_current_summary_markup('zz_ZZ', 'native', true, true));
+        } finally {
+            if ($previous_option === null) {
+                delete_option('ll_tools_compact_site_header');
+            } else {
+                update_option('ll_tools_compact_site_header', $previous_option);
+            }
+        }
     }
 
     public function test_language_switcher_list_defaults_to_first_three_languages_then_more_button(): void

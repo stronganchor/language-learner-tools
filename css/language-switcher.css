@@ -114,6 +114,13 @@ button.ll-lang-switcher__summary {
     font-size: .92em;
 }
 
+.ll-lang-switcher__flag-image {
+    display: block;
+    inline-size: 1.5rem;
+    block-size: 1rem;
+    object-fit: contain;
+}
+
 .ll-lang-switcher--dropdown .ll-lang-switcher__details > .ll-lang-switcher__list,
 .ll-lang-switcher--button .ll-lang-switcher__details > .ll-lang-switcher__list {
     position: absolute;
@@ -386,9 +393,12 @@ body.ll-vocab-lesson-bulk-open .ll-tools-header-language-switcher {
     .ll-tools-compact-site-header .ll-lang-switcher__summary {
         justify-content: center;
         min-inline-size: 2.5rem;
+        padding-inline: .4rem;
     }
 
-    .ll-tools-compact-site-header .ll-lang-switcher__summary-current {
+    .ll-tools-compact-site-header .ll-lang-switcher__summary-current:not(:has(> .ll-flag)),
+    .ll-tools-compact-site-header .ll-lang-switcher__summary-current > .ll-label,
+    .ll-tools-compact-site-header .ll-lang-switcher__summary:has(> .ll-lang-switcher__summary-current > .ll-flag) > .ll-lang-switcher__summary-icon {
         display: none;
     }
 }

@@ -914,7 +914,7 @@ function ll_tools_filter_locale($locale) {
 }
 add_filter('locale', 'll_tools_filter_locale');
 
-function ll_tools_language_switcher_current_summary_markup($locale, string $style, bool $show_flags): string {
+function ll_tools_language_switcher_current_summary_markup($locale, string $style, bool $show_flags, bool $compact_header = false): string {
     $label = ll_tools_locale_label($locale, $style);
     $flag = $show_flags ? ll_tools_locale_flag($locale) : '';
     $meta = ll_tools_get_locale_display_meta($locale);
@@ -922,7 +922,20 @@ function ll_tools_language_switcher_current_summary_markup($locale, string $styl
 
     $markup = '<span class="ll-lang-switcher__summary-current">';
     if ($flag !== '') {
-        $markup .= '<span class="ll-flag" aria-hidden="true">' . esc_html($flag) . '</span>';
+        $flag_markup = esc_html($flag);
+        if ($compact_header) {
+            // Bundled images preserve the configured flag on systems without flag emoji.
+            $country = [
+                '🇦🇷' => 'ar', '🇧🇩' => 'bd', '🇧🇷' => 'br', '🇨🇳' => 'cn', '🇩🇪' => 'de',
+                '🇪🇬' => 'eg', '🇪🇸' => 'es', '🇫🇷' => 'fr', '🇬🇧' => 'gb', '🇮🇩' => 'id',
+                '🇮🇳' => 'in', '🇮🇹' => 'it', '🇰🇷' => 'kr', '🇲🇽' => 'mx', '🇳🇱' => 'nl',
+                '🇵🇹' => 'pt', '🇷🇺' => 'ru', '🇸🇦' => 'sa', '🇹🇷' => 'tr', '🇺🇸' => 'us',
+            ][$flag] ?? '';
+            if ($country !== '') {
+                $flag_markup = '<img class="ll-lang-switcher__flag-image" src="' . esc_url(LL_TOOLS_BASE_URL . 'media/language-flags/' . $country . '.png') . '" width="24" height="16" alt="">';
+            }
+        }
+        $markup .= '<span class="ll-flag" aria-hidden="true">' . $flag_markup . '</span>';
     }
     $markup .= '<span class="ll-label" dir="' . esc_attr($dir) . '">' . esc_html($label) . '</span>';
     $markup .= '</span>';
@@ -1041,7 +1054,8 @@ function ll_language_switcher_shortcode($atts) {
     $has_secondary_bucket = !empty($secondary_available);
     $extra_class = sanitize_html_class($atts['class']);
     $current_label = ll_tools_locale_label($current, $style);
-    $current_summary = $show_current ? ll_tools_language_switcher_current_summary_markup($current, $style, $show_flags) : '';
+    $compact_header = $extra_class === 'll-lang-switcher--header' && ll_tools_compact_site_header_is_enabled();
+    $current_summary = $show_current ? ll_tools_language_switcher_current_summary_markup($current, $style, $show_flags, $compact_header) : '';
     $summary_aria_label = sprintf(
         /* translators: %s: Current language name. */
         __('Language: %s', 'll-tools-text-domain'),

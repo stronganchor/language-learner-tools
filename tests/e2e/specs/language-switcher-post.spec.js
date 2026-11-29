@@ -76,7 +76,13 @@ async function expectCompactProfile(trigger, { signedIn, direction = 'ltr' }) {
   expect((centerX(badgeBox) - centerX(outlineBox)) * (direction === 'rtl' ? -1 : 1)).toBeGreaterThan(0);
 }
 
-async function mountCompactSiteHeader(page, { direction = 'ltr', signedIn = false, expand = true, width = 320 } = {}) {
+async function mountCompactSiteHeader(page, {
+  direction = 'ltr', signedIn = false, expand = true, width = 320,
+  currentLanguage = 'English', currentFlag = 'us'
+} = {}) {
+  const flagData = currentFlag
+    ? fs.readFileSync(path.resolve(__dirname, '../../../media/language-flags', currentFlag + '.png')).toString('base64')
+    : '';
   await page.setViewportSize({ width, height: 720 });
   await page.setContent(`
     <!doctype html>
@@ -91,9 +97,12 @@ async function mountCompactSiteHeader(page, { direction = 'ltr', signedIn = fals
             <div class="ll-tools-compact-site-header__controls">
               <nav class="ll-lang-switcher ll-lang-switcher--dropdown ll-lang-switcher--header" data-ll-language-switcher>
                 <details class="ll-lang-switcher__details">
-                  <summary class="ll-lang-switcher__summary" aria-label="Language: English">
+                  <summary class="ll-lang-switcher__summary" aria-label="Language: ${currentLanguage}">
                     <span class="ll-lang-switcher__summary-icon" aria-hidden="true">🌐</span>
-                    <span class="ll-lang-switcher__summary-current">English</span>
+                    <span class="ll-lang-switcher__summary-current">
+                      ${flagData ? `<span class="ll-flag" aria-hidden="true"><img class="ll-lang-switcher__flag-image" src="data:image/png;base64,${flagData}" width="24" height="16" alt=""></span>` : ''}
+                      <span class="ll-label" dir="auto">${currentLanguage}</span>
+                    </span>
                   </summary>
                   <ul class="ll-lang-switcher__list">
                     <li><button type="button" class="ll-lang-link">Português (Brasil)</button></li>
@@ -241,11 +250,23 @@ test('language switcher exposes POST locale actions and focuses the first second
 
 for (const direction of ['ltr', 'rtl']) {
   test(`compact site header fits phone width and opens the language list within the viewport (${direction})`, async ({ page }) => {
-    await mountCompactSiteHeader(page, { direction, signedIn: direction === 'rtl' });
+    const currentLanguage = direction === 'rtl' ? 'Türkçe' : 'English';
+    const currentFlag = direction === 'rtl' ? 'tr' : 'us';
+    await mountCompactSiteHeader(page, { direction, currentLanguage, currentFlag, signedIn: direction === 'rtl' });
 
-    const language = page.getByLabel('Language: English');
+    const language = page.getByLabel(`Language: ${currentLanguage}`);
+    const flag = language.locator('.ll-flag');
+    const image = flag.locator('.ll-lang-switcher__flag-image');
+    const label = language.locator('.ll-label');
     await expect(language).toBeVisible();
-    await expect(page.getByText('English', { exact: true })).toBeHidden();
+    await expect(language).toHaveAccessibleName(`Language: ${currentLanguage}`);
+    await expect(flag).toBeVisible();
+    await expect(flag).toHaveAttribute('aria-hidden', 'true');
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute('alt', '');
+    await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+    await expect(label).toBeHidden();
+    await expect(language.locator('.ll-lang-switcher__summary-icon')).toBeHidden();
     const brandBox = await page.getByRole('link', { name: 'Zazaca Öğren' }).boundingBox();
     const accountBox = await page.locator('.ll-account-menu').boundingBox();
     expect(accountBox.y).toBeLessThan(brandBox.y + brandBox.height);
@@ -253,6 +274,7 @@ for (const direction of ['ltr', 'rtl']) {
     await language.click();
     const list = page.locator('.ll-lang-switcher__list');
     await expect(list).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Português (Brasil)' })).toBeVisible();
     const bounds = await list.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
@@ -266,5 +288,22 @@ for (const direction of ['ltr', 'rtl']) {
     const panelBounds = await panel.boundingBox();
     expect(panelBounds.x).toBeGreaterThanOrEqual(0);
     expect(panelBounds.x + panelBounds.width).toBeLessThanOrEqual(320);
+
+    await page.setViewportSize({ width: 1100, height: 720 });
+    await expect(label).toBeVisible();
+    await expect(label).toHaveText(currentLanguage);
+    await expect(language.locator('.ll-lang-switcher__summary-icon')).toBeVisible();
+    await expect(language).toHaveAccessibleName(`Language: ${currentLanguage}`);
   });
 }
+
+test('compact site header keeps the globe when the current language has no flag', async ({ page }) => {
+  await mountCompactSiteHeader(page, { currentLanguage: 'Esperanto', currentFlag: '' });
+  const language = page.getByLabel('Language: Esperanto');
+  await expect(language).toHaveAccessibleName('Language: Esperanto');
+  await expect(language.locator('.ll-flag')).toHaveCount(0);
+  await expect(language.locator('.ll-lang-switcher__summary-icon')).toBeVisible();
+  await expect(language.locator('.ll-label')).toBeHidden();
+  await language.press('Space');
+  await expect(page.getByRole('button', { name: 'Português (Brasil)' })).toBeVisible();
+});
