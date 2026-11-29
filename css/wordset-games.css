@@ -2376,6 +2376,12 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 
+.ll-wordset-speaking-stage__image-frame.is-loading {
+    background: linear-gradient(100deg, #f1e4d7 16%, #fff8f0 34%, #f1e4d7 52%);
+    background-size: 220% 100%;
+    animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
+}
+
 .ll-wordset-speaking-stage__image {
     display: block;
     width: 100%;
@@ -2661,7 +2667,8 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ll-wordset-speaking-stage__prompt-card.is-entering {
+    .ll-wordset-speaking-stage__prompt-card.is-entering,
+    .ll-wordset-speaking-stage__image-frame.is-loading {
         animation: none;
     }
 

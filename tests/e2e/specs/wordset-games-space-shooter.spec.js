@@ -2749,9 +2749,26 @@ test('speaking GET fallback shares the timeout signal and cannot hold the catalo
 
 test('speaking practice fits the phone and retries the same word before advancing progress', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
+  const imagesBase = 'https://example.test/speaking-practice-images/';
+  const words = buildSpeakingStackWords(5).map((word) => ({ ...word, image: `${imagesBase}${word.id}.svg` }));
+  const imageResponse = {
+    contentType: 'image/svg+xml',
+    body: decodeURIComponent(buildSvgImage(180, 180, '#0ea5e9').split(',')[1])
+  };
+  let imagePending = '';
+  let imageToFail = '';
+  let pendingImageRoute = null;
+  await page.route(`${imagesBase}*`, (route) => {
+    const url = route.request().url();
+    if (url === imagePending) {
+      pendingImageRoute = route;
+      return;
+    }
+    return url === imageToFail ? route.abort() : route.fulfill(imageResponse);
+  });
   await mountGamesPage(page, {
     isLoggedIn: true,
-    words: buildSpeakingStackWords(5),
+    words,
     configOverrides: {
       games: {
         catalog: {
@@ -2798,6 +2815,9 @@ test('speaking practice fits the phone and retries the same word before advancin
   const stage = page.locator('[data-ll-wordset-speaking-stage]');
   const round = page.locator('[data-ll-wordset-speaking-round]');
   const record = page.locator('[data-ll-wordset-speaking-record]');
+  const imageFrame = page.locator('[data-ll-wordset-speaking-image-wrap]');
+  const promptImage = page.locator('[data-ll-wordset-speaking-image]');
+  const promptText = page.locator('[data-ll-wordset-speaking-text-wrap]');
   const results = page.locator('[data-ll-wordset-speaking-result]');
   const retry = page.locator('[data-ll-wordset-speaking-retry]');
   const next = page.locator('[data-ll-wordset-speaking-next]');
@@ -2823,6 +2843,10 @@ test('speaking practice fits the phone and retries the same word before advancin
   await expect(round).toHaveJSProperty('value', 0);
   await expect(round).toHaveText('');
   await expect(record).toHaveAttribute('data-speaking-state', 'idle');
+  const initialImageUrl = words.find((word) => word.id === target.wordId).image;
+  await expect(promptImage).toBeVisible();
+  await expect(promptImage).toHaveJSProperty('currentSrc', initialImageUrl);
+  await expect(promptImage).toHaveJSProperty('naturalWidth', 180);
   await expectFit('[data-ll-wordset-speaking-round]', '[data-ll-wordset-speaking-prompt-card]', '[data-ll-wordset-speaking-record]');
 
   await record.click();
@@ -2890,12 +2914,51 @@ test('speaking practice fits the phone and retries the same word before advancin
   await retry.click();
   await expect(results).toBeHidden();
   await expect(round).toHaveJSProperty('value', 0);
+  await expect(imageFrame).not.toHaveClass(/is-loading/);
+  await expect(promptImage).toHaveJSProperty('currentSrc', initialImageUrl);
   expect(await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().targetWordId)).toBe(target.wordId);
   await expect.poll(() => page.evaluate(() => window.__mediaRecorderLog.filter(entry => entry === 'recorder-start').length)).toBe(2);
   await expect(results).toBeVisible({ timeout: 4000 });
+
+  const nextImageUrl = await page.evaluate(() => window.LLWordsetGames.__ctx.run.promptDeck[0].image);
+  imagePending = nextImageUrl;
   await next.click();
   await expect(round).toHaveJSProperty('value', 1);
+  await expect(imageFrame).toBeVisible();
+  await expect(imageFrame).toHaveClass(/is-loading/);
+  await expect(imageFrame).toHaveAttribute('aria-busy', 'true');
+  await expect(promptImage).toBeHidden();
+  await expect(promptText).toBeHidden();
+  await expect(record).toBeDisabled();
   expect(await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().targetWordId)).not.toBe(target.wordId);
+  const frameSize = await imageFrame.evaluate((frame) => [frame.offsetWidth, frame.offsetHeight]);
+  expect(frameSize[0]).toBeGreaterThan(90);
+  expect(frameSize[1]).toBeGreaterThan(90);
+
+  await expect.poll(() => pendingImageRoute !== null).toBe(true);
+  imagePending = '';
+  await pendingImageRoute.fulfill(imageResponse);
+  await expect(promptImage).toBeVisible();
+  await expect(promptImage).toHaveJSProperty('currentSrc', nextImageUrl);
+  await expect(promptImage).toHaveJSProperty('naturalWidth', 180);
+  await expect(imageFrame).not.toHaveClass(/is-loading/);
+  await expect(imageFrame).not.toHaveAttribute('aria-busy', 'true');
+  await expect(record).toBeEnabled();
+  expect(await imageFrame.evaluate((frame) => [frame.offsetWidth, frame.offsetHeight])).toEqual(frameSize);
+
+  await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
+  await record.click();
+  await expect(results).toBeVisible({ timeout: 4000 });
+  const failedWord = await page.evaluate(() => window.LLWordsetGames.__ctx.run.promptDeck[0]);
+  imageToFail = failedWord.image;
+  await next.click();
+  await expect(round).toHaveJSProperty('value', 2);
+  await expect(imageFrame).toBeHidden();
+  await expect(imageFrame).not.toHaveAttribute('aria-busy', 'true');
+  await expect(promptImage).toBeHidden();
+  await expect(promptText).toBeVisible();
+  await expect(promptText).toHaveText(failedWord.translation);
+  await expect(record).toBeEnabled();
 
   await closeRunPopup(page);
 });

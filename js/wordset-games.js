@@ -9259,35 +9259,49 @@
             ]));
     }
 
-    function renderSpeakingPrompt(ctx, word) {
-        const promptText = getSpeakingPromptText(word);
-        const hasImage = String(word && word.image || '').trim() !== '';
-        if (ctx.$speakingImageWrap && ctx.$speakingImageWrap.length) {
-            ctx.$speakingImageWrap.prop('hidden', !hasImage);
-        }
-        if (ctx.$speakingTextWrap && ctx.$speakingTextWrap.length) {
-            ctx.$speakingTextWrap.prop('hidden', hasImage);
-        }
-        if (ctx.$speakingImage && ctx.$speakingImage.length) {
-            ctx.$speakingImage.attr('src', hasImage ? String(word.image || '') : '').attr('alt', promptText);
-        }
-        if (ctx.$speakingText && ctx.$speakingText.length) {
-            ctx.$speakingText.text(promptText);
-        }
-        if (ctx.$speakingPromptCard && ctx.$speakingPromptCard.length) {
-            const promptCard = ctx.$speakingPromptCard.get(0);
-            ctx.$speakingPromptCard
-                .removeClass('is-entering')
-                .toggleClass('has-image', hasImage)
-                .toggleClass('has-text', !hasImage);
-            if (promptCard) {
-                void promptCard.offsetWidth;
+    function renderSpeakingPrompt(ctx, prompt, onReady) {
+        const run = ctx.run;
+        const word = prompt.target;
+        const resource = getImageResource(ctx, word);
+        const $frame = ctx.$speakingImageWrap;
+        const $card = ctx.$speakingPromptCard;
+        const isCurrent = () => ctx.run === run && run.prompt === prompt && !run.ended;
+        $card.removeClass('is-entering');
+
+        const reveal = function (hasImage) {
+            if (!isCurrent()) {
+                return;
             }
+            $frame.removeClass('is-loading').removeAttr('aria-busy').prop('hidden', !hasImage);
+            const promptText = getSpeakingPromptText(hasImage ? word : {...word, image: ''});
+            if (hasImage) {
+                // Reveal the loaded element so even an uncached image needs only one request.
+                const $image = $(resource.image).addClass('ll-wordset-speaking-stage__image')
+                    .attr({'data-ll-wordset-speaking-image': '', alt: promptText}).prop('hidden', false);
+                if (ctx.$speakingImage.get(0) !== resource.image) {
+                    ctx.$speakingImage.replaceWith($image);
+                    ctx.$speakingImage = $image;
+                }
+            }
+            ctx.$speakingTextWrap.prop('hidden', hasImage);
+            ctx.$speakingText.text(hasImage ? '' : promptText);
+            $card.toggleClass('has-image', hasImage).toggleClass('has-text', !hasImage);
             root.requestAnimationFrame(function () {
-                ctx.$speakingPromptCard.addClass('is-entering');
+                if (isCurrent()) $card.addClass('is-entering');
             });
+            setSpeakingReferenceAudioSource(ctx, String(word.speaking_best_correct_audio_url || ''));
+            onReady(hasImage);
+        };
+
+        if (resource?.status === 'loading') {
+            ctx.$speakingImage.prop('hidden', true);
+            ctx.$speakingTextWrap.prop('hidden', true);
+            $frame.prop('hidden', false).addClass('is-loading').attr('aria-busy', 'true');
+            $card.addClass('has-image').removeClass('has-text');
+            resource.promise.then(reveal);
+        } else {
+            reveal(resource?.status === 'loaded');
         }
-        setSpeakingReferenceAudioSource(ctx, String(word && word.speaking_best_correct_audio_url || ''));
     }
 
     function stopSpeakingMeterMonitoring(ctx) {
@@ -11718,7 +11732,7 @@
     function startSpeakingPracticeCapture(ctx) {
         const run = ctx.run;
         const prompt = run?.prompt;
-        if (!prompt || run.ended || run.paused) {
+        if (!prompt || prompt.visualPending || run.ended || run.paused) {
             return;
         }
         startSpeakingCapture(ctx).catch(function (error) {
@@ -11757,7 +11771,7 @@
         stopFeedbackAudio(ctx);
         resetSpeakingResultUi(ctx);
         setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingReady')));
-        setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingStartButton')), false, 'idle');
+        setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingStartButton')), true, 'idle');
 
         if (!opts.retryCurrent) {
             if (run.prompt && run.prompt.target) {
@@ -11786,17 +11800,18 @@
             });
         }
 
-        renderSpeakingPrompt(ctx, run.prompt.target);
-        setSpeakingStatus(ctx, String(
-            run.prompt.target && run.prompt.target.image
-                ? (gameText(ctx, 'gamesSpeakingPromptImage'))
-                : (gameText(ctx, 'gamesSpeakingPromptText'))
-        ));
-        if (opts.retryCurrent) {
-            startSpeakingPracticeCapture(ctx);
-        } else {
-            queueSpeakingPromptAutoStart(ctx);
-        }
+        const prompt = run.prompt;
+        prompt.visualPending = true;
+        renderSpeakingPrompt(ctx, prompt, function (hasImage) {
+            prompt.visualPending = false;
+            setSpeakingStatus(ctx, String(gameText(ctx, hasImage ? 'gamesSpeakingPromptImage' : 'gamesSpeakingPromptText')));
+            setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingStartButton')), false, 'idle');
+            if (opts.retryCurrent) {
+                startSpeakingPracticeCapture(ctx);
+            } else {
+                queueSpeakingPromptAutoStart(ctx);
+            }
+        });
     }
 
     function endSpeakingRun(ctx) {
