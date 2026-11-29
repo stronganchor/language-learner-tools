@@ -324,10 +324,8 @@
 }
 .ll-level-review-copy { display: grid; gap: .15rem; min-width: 0; }
 .ll-level-review-copy > strong { font-size: 1.15rem; line-height: 1.15; }
-.ll-level-review-detail { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .5rem; font-size: .82rem; font-weight: 500; }
-.ll-level-round-size { display: inline-flex; align-items: baseline; gap: .3rem; }
+.ll-level-round-size { display: inline-flex; align-items: baseline; gap: .3rem; font-size: .82rem; font-weight: 500; }
 .ll-level-round-size strong { font-size: .98rem; font-variant-numeric: tabular-nums; }
-.ll-level-review-reason + .ll-level-round-size { padding-inline-start: .5rem; border-inline-start: 1px solid var(--ll-level-border); }
 .ll-level-review-all > .ll-level-glyph--forward { margin-inline-start: auto; }
 .ll-level-metric-practice { --ll-level-tint: var(--ll-wp-bg-accent); --ll-level-ink: var(--ll-wp-accent); --ll-level-border: var(--ll-wp-border); }
 .ll-level-metric-mastered { --ll-level-tint: var(--ll-wp-pill-green); --ll-level-ink: var(--ll-wp-pill-green-text); }

@@ -888,6 +888,21 @@ test('daily review separates the complete due backlog from the next round and fo
     await expect(review).toHaveCSS('background-color',cardColor);
     await expect(review).toHaveCSS('outline-style','solid');
   }
+  async function checkDailyCopy(title, count) {
+    await expect(review).toHaveAccessibleName(title + " · Today's goal · " + count);
+    const lines=review.locator('.ll-level-review-copy > *');
+    await expect(lines).toHaveCount(2);
+    await expect(lines.first()).toHaveText(title);
+    const goalLine=lines.nth(1);
+    await expect(goalLine).toHaveText(new RegExp('^' + count + "\\s*Today's goal$"));
+    const number=goalLine.getByText(String(count),{exact:true});
+    const goal=goalLine.getByText("Today's goal",{exact:true});
+    const headingBox=await lines.first().boundingBox();
+    const goalBox=await goal.boundingBox();
+    const numberBox=await number.boundingBox();
+    expect(headingBox.y+headingBox.height).toBeLessThanOrEqual(goalBox.y);
+    expect(numberBox.x+numberBox.width).toBeLessThan(goalBox.x);
+  }
   await checkDailyColors('--ll-wp-pill-purple');
   await expect(page.locator('.is-suggested')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Practice · Lesson 2'})).toBeVisible();
@@ -912,34 +927,32 @@ test('daily review separates the complete due backlog from the next round and fo
   await page.keyboard.press('Space');
   await expect(panel).toBeHidden();
   expect(reqs.filter(r=>r.operation==='launch')).toHaveLength(0);
-  const heading=review.getByText('Review',{exact:true});
-  const goal=review.getByText("Today's goal",{exact:true});
-  await expect(heading).toBeVisible();
-  const headingBox=await heading.boundingBox();
-  const goalBox=await goal.boundingBox();
-  const numberBox=await review.locator('.ll-level-round-size strong').boundingBox();
-  expect(headingBox.y+headingBox.height).toBeLessThanOrEqual(goalBox.y);
-  expect(numberBox.x+numberBox.width).toBeLessThan(goalBox.x);
+  await checkDailyCopy(labels.reviewAll, 64);
   await expect(review.getByText('Due for review (681)')).toHaveCount(0);
   expect(await due.evaluate(el=>el.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
-  await expect(review.locator('.ll-level-round-size strong')).toHaveText('64');
   await expect(review.locator('.ll-level-glyph--forward')).toBeVisible();
   expect(await review.evaluate(btn=>btn.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
   await review.click();
   await expect.poll(()=>reqs.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode])).toEqual([['0','review']]);
   await expect(page.getByText(labels.launchError)).toBeVisible();
-  for (const [reason,status,text,palette] of [['working','studied','In progress','--ll-wp-pill-blue'],['hard','hard','Hard','--ll-wp-pill-red'],
-    ['starred','starred','Starred','--ll-wp-pill-gold'],['least_recent','practice','Least recently studied','--ll-wp-bg-accent']]) {
+  for (const [reason,status,title,palette] of [['working','studied',labels.working,'--ll-wp-pill-blue'],['hard','hard',labels.hard,'--ll-wp-pill-red'],
+    ['starred','starred',labels.starred,'--ll-wp-pill-gold'],['least_recent','practice',labels.practice,'--ll-wp-bg-accent']]) {
     summary.due=0;
     summary.review={reason,count:5,due:0};
     await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
-    await expect(review).toHaveAccessibleName("Practice · "+text+" · Today's goal · 5");
+    await checkDailyCopy(title, 5);
     await expect(due).toHaveText('0');
     await expect(progress).toHaveAttribute('aria-description','Due for review · 0');
     await expect(review).toHaveClass(new RegExp('ll-level-metric-'+status));
     await expect(review.locator('.ll-level-daily-icon')).toBeVisible();
     await checkDailyColors(palette);
   }
+  await expect(review).toHaveAttribute('title', labels.leastRecent);
+  await expect(review).toHaveAttribute('aria-description', labels.leastRecent);
+  await expect(review.locator('.ll-level-daily-icon')).toHaveAttribute('data-emoji','❓');
+  await review.click();
+  await expect.poll(()=>reqs.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode])).toEqual([['0','review'],['0','review']]);
+  await expect(page.getByText(labels.launchError)).toBeVisible();
   summary.review={reason:'',count:0,due:0};
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
   await expect(review).toHaveCount(0);
@@ -1528,7 +1541,7 @@ test('an open wordset refreshes its goal at site midnight',async({page})=>{
   const summary={review:{reason:'hard',count:3,due:12},levels:{},next_reset_in:45};
   await mount(page,{signed:true,summary});
   const daily=page.locator('.ll-level-review-all');
-  await expect(daily).toHaveAccessibleName("Practice · Hard · Today's goal · 3");
+  await expect(daily).toHaveAccessibleName("Hard · Today's goal · 3");
   summary.review={reason:'due',count:10,due:12};
   summary.next_reset_in=86400;
   await page.clock.fastForward(46000);

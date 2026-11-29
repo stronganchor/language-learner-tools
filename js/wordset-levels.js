@@ -445,14 +445,13 @@
         }
         function dailyReview(review) {
             const reasons = {
-                due: ['older'], working: ['studied',t.working], hard: ['hard',t.hard],
-                starred: ['starred',t.starred], least_recent: ['practice',t.leastRecent]
+                due: ['older',t.reviewAll], working: ['studied',t.working], hard: ['hard',t.hard],
+                starred: ['starred',t.starred], least_recent: ['practice',t.practice]
             };
             const reason = review && reasons[review.reason];
             if (!reason || !(Number(review.count) > 0)) return null;
-            const [status,topic] = reason;
-            const verb = review.reason === 'due' ? t.reviewAll : t.practice;
-            const label = [verb,topic,t.dailyRemaining,review.count].filter(Boolean).join(' · ');
+            const [status,heading] = reason;
+            const label = [heading,t.dailyRemaining,review.count].join(' · ');
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
                 announce('');
                 options.launch(0,'review',0,ajax,() => announce(t.launchError));
@@ -460,15 +459,16 @@
             control.dataset.llLevelAction = 'review';
             control.dataset.level = '0';
             control.dataset.llFocusKey = 'daily-review';
+            if (review.reason === 'least_recent') {
+                control.title = t.leastRecent;
+                control.setAttribute('aria-description', t.leastRecent);
+            }
             control.insertAdjacentHTML('beforeend',status === 'practice' ? options.modeIcon('practice','ll-level-daily-icon ll-level-mode-icon') :
                 options.progressIcon(status,'ll-level-daily-icon'));
             const copy = element('span','ll-level-review-copy');
-            const detail = element('span','ll-level-review-detail');
-            if (topic) detail.append(element('span','ll-level-review-reason',topic));
             const size = element('span','ll-level-round-size');
             size.append(element('strong','',review.count),element('span','',t.dailyRemaining));
-            detail.append(size);
-            copy.append(element('strong','',verb),detail);
+            copy.append(element('strong','',heading),size);
             control.append(copy,icon('forward'));
             return control;
         }
