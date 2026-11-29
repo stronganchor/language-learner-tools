@@ -423,7 +423,10 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         $lesson_page = self::factory()->post->create(['post_type' => 'page']);
         $previous_front_page = get_option('page_on_front');
         $previous_front_display = get_option('show_on_front');
-        add_shortcode('ll_account_menu', static function (): string {
+        $previous_account_expansion = get_option('ll_tools_compact_header_expand_account', null);
+        $account_attributes = [];
+        add_shortcode('ll_account_menu', static function ($attributes) use (&$account_attributes): string {
+            $account_attributes = $attributes;
             return '<nav data-test-account-menu></nav>';
         });
         add_filter('get_site_icon_url', $site_icon);
@@ -446,6 +449,11 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
             $this->assertStringContainsString('src="' . esc_url($test_logo_url) . '"', $html);
             $this->assertStringContainsString($switcher, $html);
             $this->assertStringContainsString('<nav data-test-account-menu></nav>', $html);
+            $this->assertEmpty($account_attributes);
+
+            update_option('ll_tools_compact_header_expand_account', 1);
+            $this->assertStringContainsString('<nav data-test-account-menu></nav>', ll_tools_render_compact_site_header($switcher));
+            $this->assertSame('auto', $account_attributes['expand'] ?? null);
 
             $this->go_to(get_permalink($lesson_page));
             $lesson_header = ll_tools_render_compact_site_header($switcher);
@@ -457,6 +465,11 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         } finally {
             remove_filter('get_site_icon_url', $site_icon);
             delete_option('ll_tools_compact_site_header');
+            if ($previous_account_expansion === null) {
+                delete_option('ll_tools_compact_header_expand_account');
+            } else {
+                update_option('ll_tools_compact_header_expand_account', $previous_account_expansion);
+            }
             update_option('page_on_front', $previous_front_page);
             update_option('show_on_front', $previous_front_display);
             if ($previous_account_shortcode !== null) {

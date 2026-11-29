@@ -161,6 +161,7 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
             update_option('users_can_register', 1);
 
             $this->assertStringContainsString('ll_tools_auth=register', do_shortcode('[ll_account_menu]'));
+            $this->assertStringContainsString('ll_tools_auth=register', do_shortcode('[ll_account_menu expand="auto"]'));
             $this->assertSame(5, has_action('wp_footer', 'll_tools_render_account_menu_login_fallback'));
 
             ob_start();
@@ -181,6 +182,54 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
             } else {
                 $GLOBALS['wp_actions']['ll_tools_login_window_rendered'] = $form_render_count;
             }
+        }
+    }
+
+    public function test_account_shortcode_keeps_a_compact_default_and_provides_opt_in_wide_actions(): void
+    {
+        update_option('ll_allow_learner_self_registration', 1);
+        update_option('users_can_register', 1);
+        wp_set_current_user(0);
+
+        foreach (['', ' expand="auto"', ' expand="invalid"'] as $attributes) {
+            $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu' . $attributes . ']'));
+            $this->assertSame((int) ($attributes === ' expand="auto"'), $menu->query('//nav[contains(@class,"ll-account-menu--auto")]')->length);
+            $this->assertSame(1, $menu->query('//summary[not(ancestor::details[@open])]//svg')->length);
+            $this->assertSame(2, $menu->query('//details//a[@data-ll-force-hard-nav="1"]')->length);
+            $this->assertSame(2, $menu->query('//a[@data-ll-force-hard-nav="1"]')->length);
+        }
+
+        update_option('users_can_register', 0);
+        $closed_registration = do_shortcode('[ll_account_menu expand="auto"]');
+        $this->assertStringNotContainsString('ll_tools_auth=register', $closed_registration);
+        $this->assertStringContainsString('ll_tools_auth=login', $closed_registration);
+    }
+
+    public function test_account_shortcode_badge_uses_the_first_username_grapheme(): void
+    {
+        $user_id = self::factory()->user->create([
+            'role' => 'subscriber',
+            'user_login' => 'ipek-account',
+            'display_name' => 'Test Learner',
+        ]);
+        wp_set_current_user($user_id);
+
+        foreach (['', ' expand="auto"'] as $attributes) {
+            $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu' . $attributes . ']'));
+            $this->assertSame('i', $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial"])'));
+            $this->assertSame(1, $menu->query('//details//span[normalize-space(.)="Test Learner"]')->length);
+            $this->assertSame(1, $menu->query('//a[contains(@href,"action=logout")]')->length);
+        }
+
+        // Exercise a decomposed username without WordPress's ASCII signup sanitizer.
+        $user = wp_get_current_user();
+        $old_login = $user->user_login;
+        try {
+            $user->user_login = "e\u{0301}mile";
+            $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu expand="auto"]'));
+            $this->assertSame("e\u{0301}", $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial"])'));
+        } finally {
+            $user->user_login = $old_login;
         }
     }
 
@@ -256,6 +305,13 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
     private function renderWordsetXpath(WP_Term $wordset, array $args = []): DOMXPath
     {
         $html = ll_tools_render_wordset_page_content((int) $wordset->term_id, $args);
+        $document = new DOMDocument();
+        $this->assertTrue($document->loadHTML('<?xml encoding="utf-8" ?>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING));
+        return new DOMXPath($document);
+    }
+
+    private function getAccountMenuXpath(string $html): DOMXPath
+    {
         $document = new DOMDocument();
         $this->assertTrue($document->loadHTML('<?xml encoding="utf-8" ?>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING));
         return new DOMXPath($document);

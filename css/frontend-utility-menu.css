@@ -191,14 +191,25 @@
     display: none;
 }
 
+.ll-account-menu__initial {
+    font: 700 1rem/1 system-ui, sans-serif;
+    text-transform: uppercase;
+}
+
 .ll-account-menu__trigger:is(:hover, :focus-visible),
 .ll-account-menu__details[open] > .ll-account-menu__trigger {
     border-color: var(--ll-wp-pill-blue-text, #1d4d99);
     color: var(--ll-wp-pill-blue-text, #1d4d99);
 }
 
+.ll-account-menu:not(.ll-wordset-utility-bar--guest) .ll-account-menu__trigger {
+    background: var(--ll-wp-accent, #1f6b5c);
+    border-color: var(--ll-wp-accent, #1f6b5c);
+    color: #fff;
+}
+
 .ll-account-menu__trigger:focus-visible {
-    outline: 2px solid currentColor;
+    outline: 2px solid var(--ll-wp-pill-blue-text, #1d4d99);
     outline-offset: 2px;
 }
 
@@ -232,6 +243,18 @@
     width: auto;
     margin: 0;
     gap: 4px;
+}
+
+.ll-account-menu--auto.is-inline .ll-account-menu__trigger { display: none; }
+.ll-account-menu--auto.is-inline .ll-account-menu__panel {
+    position: static;
+    display: flex;
+    width: max-content;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
 }
 
 .ll-account-menu-login {

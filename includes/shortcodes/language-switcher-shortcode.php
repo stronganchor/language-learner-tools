@@ -1209,7 +1209,7 @@ function ll_tools_render_compact_site_header(string $language_switcher): string 
             </a>
             <div class="ll-tools-compact-site-header__controls">
                 <?php echo $language_switcher; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                <?php echo do_shortcode('[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <?php echo do_shortcode(get_option('ll_tools_compact_header_expand_account', false) ? '[ll_account_menu expand="auto"]' : '[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             </div>
         </div>
     </header>

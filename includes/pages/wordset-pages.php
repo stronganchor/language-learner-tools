@@ -14057,7 +14057,8 @@ function ll_tools_get_frontend_staff_utility_links(WP_User $user): array {
  *     @type int|WP_Term  $wordset       Optional wordset context for Word Set / Manage Word Set links.
  *     @type string       $current_url   Optional current URL for login/logout redirect.
  *     @type bool         $wordset_has_classes_link  The containing wordset already offers the Classes destination.
- *     @type bool         $account_only  Render only the compact account controls.
+ *     @type bool         $account_only  Render only the account controls.
+ *     @type bool         $expand_account  Show the account controls inline when they fit.
  * }
  * @return string
  */
@@ -14068,6 +14069,7 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         'current_url' => '',
         'wordset_has_classes_link' => false,
         'account_only' => false,
+        'expand_account' => false,
     ]);
 
     $account_only = (bool) $args['account_only'];
@@ -14252,17 +14254,28 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         $guest_class = ' ll-wordset-utility-bar--guest';
     }
     $menu_class = $account_only ? 'll-account-menu' : 'll-wordset-utility-bar ll-wordset-utility-bar--shared';
+    if ($account_only && $args['expand_account']) {
+        $menu_class .= ' ll-account-menu--auto';
+    }
 
     ob_start();
     ?>
     <nav class="<?php echo esc_attr($menu_class . $context_class . $guest_class); ?>" aria-label="<?php echo esc_attr__('User menu', 'll-tools-text-domain'); ?>">
         <?php if ($account_only) : ?>
         <details class="ll-account-menu__details">
-            <summary class="ll-account-menu__trigger" aria-label="<?php echo esc_attr__('User menu', 'll-tools-text-domain'); ?>">
+            <?php
+            $signed_in = $user instanceof WP_User;
+            $status = $signed_in ? __('Signed in', 'll-tools-text-domain') . ' · ' . $user_display : __('Guest', 'll-tools-text-domain');
+            ?>
+            <summary class="ll-account-menu__trigger" aria-label="<?php echo esc_attr(__('User menu', 'll-tools-text-domain') . ' · ' . $status); ?>">
+                <?php if ($signed_in && preg_match('/^\X/u', $user_login !== '' ? $user_login : $user_display, $initial)) : ?>
+                <span class="ll-account-menu__initial" aria-hidden="true"><?php echo esc_html($initial[0]); ?></span>
+                <?php else : ?>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
                     <circle cx="12" cy="8" r="3.5"/>
                     <path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
                 </svg>
+                <?php endif; ?>
             </summary>
             <div class="ll-account-menu__panel">
         <?php endif; ?>
@@ -14338,12 +14351,16 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     return (string) ob_get_clean();
 }
 
-function ll_tools_account_menu_shortcode(): string {
+function ll_tools_account_menu_shortcode($atts = []): string {
+    $atts = shortcode_atts(['expand' => ''], (array) $atts, 'll_account_menu');
     if (!is_user_logged_in() && ll_tools_login_window_requested_mode() !== '') {
         ll_tools_enqueue_login_window_assets();
         add_action('wp_footer', 'll_tools_render_account_menu_login_fallback', 5);
     }
-    return ll_tools_render_frontend_user_utility_menu(['account_only' => true]);
+    return ll_tools_render_frontend_user_utility_menu([
+        'account_only' => true,
+        'expand_account' => $atts['expand'] === 'auto',
+    ]);
 }
 add_shortcode('ll_account_menu', 'll_tools_account_menu_shortcode');
 
