@@ -194,7 +194,8 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         foreach (['', ' expand="auto"', ' expand="invalid"'] as $attributes) {
             $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu' . $attributes . ']'));
             $this->assertSame((int) ($attributes === ' expand="auto"'), $menu->query('//nav[contains(@class,"ll-account-menu--auto")]')->length);
-            $this->assertSame(1, $menu->query('//summary[not(ancestor::details[@open])]//svg')->length);
+            $this->assertSame(1, $menu->query('//summary[not(ancestor::details[@open])]/svg[@fill="none" and @aria-hidden="true"]')->length);
+            $this->assertSame(0, $menu->query('//summary/span[@class="ll-account-menu__initial"]')->length);
             $this->assertSame(2, $menu->query('//details//a[@data-ll-force-hard-nav="1"]')->length);
             $this->assertSame(2, $menu->query('//a[@data-ll-force-hard-nav="1"]')->length);
         }
@@ -216,7 +217,8 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
 
         foreach (['', ' expand="auto"'] as $attributes) {
             $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu' . $attributes . ']'));
-            $this->assertSame('i', $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial"])'));
+            $this->assertSame(1, $menu->query('//summary/svg[@fill="none" and @aria-hidden="true"]')->length);
+            $this->assertSame('i', $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial" and @aria-hidden="true"])'));
             $this->assertSame(1, $menu->query('//details//span[normalize-space(.)="Test Learner"]')->length);
             $this->assertSame(1, $menu->query('//a[contains(@href,"action=logout")]')->length);
         }

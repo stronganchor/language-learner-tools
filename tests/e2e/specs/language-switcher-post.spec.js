@@ -23,16 +23,57 @@ function accountMenuMarkup({ signedIn, expand }) {
   const actions = signedIn
     ? '<div class="ll-wordset-utility-bar__identity"><span class="ll-wordset-utility-bar__identity-name">Test Learner</span><a class="ll-wordset-utility-bar__identity-logout" href="#logout" aria-label="Log out">↪</a></div>'
     : '<div class="ll-wordset-utility-bar__links"><a class="ll-wordset-utility-bar__link" href="#login">Log in</a><a class="ll-wordset-utility-bar__link" href="#signup">Sign up</a></div>';
-  const badge = signedIn
-    ? '<span class="ll-account-menu__initial" aria-hidden="true">i</span>'
-    : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>';
+  const outline = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>';
+  const badge = signedIn ? '<span class="ll-account-menu__initial" aria-hidden="true">i</span>' : '';
+  const label = signedIn ? 'User menu · Signed in · Test Learner' : 'User menu · Guest';
   return `
     <nav class="ll-account-menu${expand ? ' ll-account-menu--auto' : ''}${signedIn ? '' : ' ll-wordset-utility-bar--guest'}" aria-label="User menu">
       <details class="ll-account-menu__details">
-        <summary class="ll-account-menu__trigger" aria-label="User menu">${badge}</summary>
+        <summary class="ll-account-menu__trigger" aria-label="${label}">${outline}${badge}</summary>
         <div class="ll-account-menu__panel">${actions}</div>
       </details>
     </nav>`;
+}
+
+async function expectCompactProfile(trigger, { signedIn, direction = 'ltr' }) {
+  const outline = trigger.locator(':scope > svg');
+  const initial = trigger.locator('.ll-account-menu__initial');
+  await expect(outline).toBeVisible();
+  await expect(outline).toHaveAttribute('fill', 'none');
+  await expect(outline).toHaveAttribute('aria-hidden', 'true');
+  if (!signedIn) {
+    await expect(trigger).toHaveAccessibleName('User menu · Guest');
+    await expect(initial).toHaveCount(0);
+    return;
+  }
+
+  await expect(trigger).toHaveAccessibleName('User menu · Signed in · Test Learner');
+  await expect(initial).toBeVisible();
+  await expect(initial).toHaveAttribute('aria-hidden', 'true');
+  expect(await initial.innerText()).toBe('İ');
+  const badgeColors = await initial.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {
+      fill: style.backgroundColor,
+      text: style.color,
+      control: getComputedStyle(el.parentElement).backgroundColor
+    };
+  });
+  expect(badgeColors.fill).not.toBe('rgba(0, 0, 0, 0)');
+  expect(badgeColors.fill).not.toBe(badgeColors.control);
+  expect(badgeColors.text).not.toBe(badgeColors.fill);
+  const controlBox = await trigger.boundingBox();
+  const outlineBox = await outline.boundingBox();
+  const badgeBox = await initial.boundingBox();
+  const centerX = box => box.x + box.width / 2;
+  const centerY = box => box.y + box.height / 2;
+  expect(badgeBox.width).toBeLessThan(outlineBox.width);
+  expect(badgeBox.x).toBeGreaterThanOrEqual(controlBox.x - 2);
+  expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(controlBox.x + controlBox.width + 2);
+  expect(badgeBox.y).toBeGreaterThanOrEqual(controlBox.y - 2);
+  expect(badgeBox.y + badgeBox.height).toBeLessThanOrEqual(controlBox.y + controlBox.height + 2);
+  expect(centerY(badgeBox)).toBeGreaterThan(centerY(outlineBox));
+  expect((centerX(badgeBox) - centerX(outlineBox)) * (direction === 'rtl' ? -1 : 1)).toBeGreaterThan(0);
 }
 
 async function mountCompactSiteHeader(page, { direction = 'ltr', signedIn = false, expand = true, width = 320 } = {}) {
@@ -121,20 +162,14 @@ for (const signedIn of [false, true]) {
     for (const link of actionLinks) {
       await expect(link).toBeHidden();
     }
-    const closedBadgeColor = await trigger.evaluate(el => getComputedStyle(el).color);
-    if (signedIn) {
-      const initial = trigger.locator('.ll-account-menu__initial');
-      expect(await initial.innerText()).toBe('İ');
-    } else {
-      await expect(trigger.locator('svg')).toBeVisible();
-      await expect(trigger.locator('svg')).toHaveAttribute('fill', 'none');
-      await expect(trigger.locator('.ll-account-menu__initial')).toHaveCount(0);
-    }
+    await expectCompactProfile(trigger, { signedIn });
+    const initial = trigger.locator('.ll-account-menu__initial');
+    const closedBadgeColor = signedIn ? await initial.evaluate(el => getComputedStyle(el).color) : '';
 
     await trigger.press('Space');
     await expect(details).toHaveAttribute('open');
     if (signedIn) {
-      await expect(trigger).toHaveCSS('color', closedBadgeColor);
+      await expect(initial).toHaveCSS('color', closedBadgeColor);
     }
     for (const link of actionLinks) {
       await expect(link).toBeVisible();
@@ -223,6 +258,7 @@ for (const direction of ['ltr', 'rtl']) {
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
 
     const account = page.locator('.ll-account-menu__trigger');
+    await expectCompactProfile(account, { direction, signedIn: direction === 'rtl' });
     await account.click();
     await expect(list).toBeHidden();
     const panel = page.locator('.ll-account-menu__panel');

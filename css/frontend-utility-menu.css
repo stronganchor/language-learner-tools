@@ -172,6 +172,7 @@
 
 .ll-account-menu__trigger {
     box-sizing: border-box;
+    position: relative;
     display: grid;
     place-items: center;
     width: 36px;
@@ -192,7 +193,19 @@
 }
 
 .ll-account-menu__initial {
-    font: 700 1rem/1 system-ui, sans-serif;
+    position: absolute;
+    inset-inline-end: -1px;
+    inset-block-end: -1px;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    border: 1px solid var(--ll-wp-card, #fff);
+    border-radius: 50%;
+    background: var(--ll-wp-accent, #1f6b5c);
+    color: #fff;
+    font: 700 .625rem/1 system-ui, sans-serif;
     text-transform: uppercase;
 }
 
@@ -203,9 +216,14 @@
 }
 
 .ll-account-menu:not(.ll-wordset-utility-bar--guest) .ll-account-menu__trigger {
-    background: var(--ll-wp-accent, #1f6b5c);
+    background: var(--ll-wp-bg-accent, #eef6f1);
     border-color: var(--ll-wp-accent, #1f6b5c);
-    color: #fff;
+    color: var(--ll-wp-accent, #1f6b5c);
+}
+
+.ll-account-menu__trigger:has(.ll-account-menu__initial) > svg {
+    margin-inline-end: 6px;
+    margin-block-end: 5px;
 }
 
 .ll-account-menu__trigger:focus-visible {

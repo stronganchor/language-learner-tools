@@ -14268,13 +14268,13 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
             $status = $signed_in ? __('Signed in', 'll-tools-text-domain') . ' · ' . $user_display : __('Guest', 'll-tools-text-domain');
             ?>
             <summary class="ll-account-menu__trigger" aria-label="<?php echo esc_attr(__('User menu', 'll-tools-text-domain') . ' · ' . $status); ?>">
-                <?php if ($signed_in && preg_match('/^\X/u', $user_login !== '' ? $user_login : $user_display, $initial)) : ?>
-                <span class="ll-account-menu__initial" aria-hidden="true"><?php echo esc_html($initial[0]); ?></span>
-                <?php else : ?>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
                     <circle cx="12" cy="8" r="3.5"/>
                     <path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
                 </svg>
+
+                <?php if ($signed_in && preg_match('/^\X/u', $user_login !== '' ? $user_login : $user_display, $initial)) : ?>
+                <span class="ll-account-menu__initial" aria-hidden="true"><?php echo esc_html($initial[0]); ?></span>
                 <?php endif; ?>
             </summary>
             <div class="ll-account-menu__panel">
