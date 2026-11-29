@@ -1279,12 +1279,12 @@
         const canFwd = total > 0; // keep next enabled even on the last item
         toggleDisabled($jq, $jq('#ll-listen-back'), !canBack);
         toggleDisabled($jq, $jq('#ll-listen-forward'), !canFwd);
-        const $rapid = $jq('#ll-listen-rapid');
-        if ($rapid && $rapid.length) {
-            $rapid
-                .toggleClass('active', isRapidListeningMode())
-                .attr('aria-pressed', isRapidListeningMode() ? 'true' : 'false');
-        }
+        $jq('#ll-listen-rapid')
+            .toggleClass('active', isRapidListeningMode())
+            .attr('aria-pressed', String(isRapidListeningMode()));
+        $jq('#ll-listen-loop')
+            .toggleClass('active', !!State.listeningLoop)
+            .attr('aria-pressed', String(!!State.listeningLoop));
     }
 
     function ensureControls(utils) {
@@ -1324,30 +1324,25 @@
 
             const makeBtn = (id, label, svg) => $jq('<button>', {
                 id,
+                type: 'button',
                 class: 'll-listen-btn',
                 'aria-label': label,
                 html: svg
             });
 
-            const ICON_SIZE = 28;
-            const color = '#333';
-
-            const playSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 32 32" fill="${color}"><path d="M10 6v20l16-10z"/></svg>`;
-            const pauseSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 32 32" fill="${color}"><rect x="8" y="6" width="6" height="20" rx="2"/><rect x="18" y="6" width="6" height="20" rx="2"/></svg>`;
-            const backSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 32 32" fill="${color}"><path d="M18 8v16l-10-8 10-8z"/><rect x="22" y="6" width="2" height="20"/></svg>`;
-            const fwdSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 32 32" fill="${color}"><path d="M14 8v16l10-8-10-8z"/><rect x="8" y="6" width="2" height="20"/></svg>`;
-            const rapidSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M11.5 2.5 4 11h4l-1 6.5L15.5 9h-4l0-6.5Z"/></svg>`;
-            const loopSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>`;
+            const icon = (path) => `<svg class="ll-listen-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+            const playSVG = icon('M8 5l12 7-12 7V5z');
+            const pauseSVG = icon('M9 5v14M15 5v14');
+            const backSVG = icon('M5 6v12M19 6l-9 6 9 6V6z');
+            const fwdSVG = icon('M19 6v12M5 6l9 6-9 6V6z');
+            const rapidSVG = icon('M13 3l-8 10h6l-1 8 9-11h-6V3z');
+            const loopSVG = icon('M16 3l4 4-4 4m4-4H8a4 4 0 0 0-4 4v1M8 21l-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-1');
 
             const $pause = makeBtn('ll-listen-toggle', getListeningControlLabel('listeningToggleAria'), pauseSVG).attr('data-state', 'playing');
             const $back = makeBtn('ll-listen-back', getListeningControlLabel('listeningBackAria'), backSVG);
             const $fwd = makeBtn('ll-listen-forward', getListeningControlLabel('listeningForwardAria'), fwdSVG);
-            const $rapid = makeBtn('ll-listen-rapid', getListeningControlLabel('listeningRapidAria'), rapidSVG)
-                .attr('aria-pressed', isRapidListeningMode() ? 'true' : 'false');
+            const $rapid = makeBtn('ll-listen-rapid', getListeningControlLabel('listeningRapidAria'), rapidSVG);
             const $loop = makeBtn('ll-listen-loop', getListeningControlLabel('listeningLoopAria'), loopSVG);
-
-            if (isRapidListeningMode()) $rapid.addClass('active');
-            if (State.listeningLoop) $loop.addClass('active');
 
             $controls.append($starSlot, $pause, $back, $fwd, $rapid, $loop);
             $content.append($controls);
@@ -1439,9 +1434,6 @@
                 State.listenIndex = 0;
                 State.lastWordShownId = null;
                 rebuildWordsLinear();
-                $jq(this)
-                    .toggleClass('active', isRapidListeningMode())
-                    .attr('aria-pressed', isRapidListeningMode() ? 'true' : 'false');
                 State.forceTransitionTo(STATES.QUIZ_READY, isRapidListeningMode() ? 'Rapid listening enabled' : 'Rapid listening disabled');
                 if (typeof utils.runQuizRound === 'function') utils.runQuizRound();
                 updateControlsState();
@@ -1450,7 +1442,6 @@
 
             $loop.on('click', function () {
                 State.listeningLoop = !State.listeningLoop;
-                $jq(this).toggleClass('active', State.listeningLoop);
                 updateControlsState();
             });
             updateControlsState();

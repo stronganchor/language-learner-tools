@@ -80,6 +80,7 @@
     height: auto;
     min-height: var(--ll-listen-wave-height, 64px);
     max-width: 100%;
+    overflow: clip;
     padding: 0;
     margin: 0;
     background: transparent !important;
@@ -91,6 +92,12 @@
 
 #ll-tools-listening-visualizer .ll-tools-visualizer-bar {
     max-height: var(--ll-listen-wave-height, 64px);
+}
+
+#ll-tools-listening-visualizer .ll-tools-listening-countdown {
+    /* Keep the digit's 1.15× pop inside the waveform row, including compact layouts. */
+    font-size: min(56px, calc(var(--ll-listen-wave-height, 64px) * 0.85));
+    line-height: 1;
 }
 
 #ll-tools-listening-visualizer.countdown-active .ll-tools-visualizer-bar {
@@ -230,23 +237,25 @@
     box-shadow: 0 0 0 3px rgba(29, 77, 153, 0.18);
 }
 
-.ll-listening-controls .ll-listen-btn svg {
-    display: block;
-}
-
-/* --- Hardening: ensure controls and icons render despite theme overrides --- */
-.ll-listening-controls .ll-listen-btn {
+/* Match the shared star button to the playback controls even before its variant updates. */
+.ll-listening-controls .ll-listen-btn,
+#ll-tools-flashcard-content #ll-tools-listening-controls .ll-quiz-star-btn {
     width: 42px !important;
     height: 42px !important;
+    min-width: 42px !important;
+    min-height: 42px !important;
+    border-radius: 8px !important;
+}
+
+/* Keep playback buttons readable and usable on themed pages. */
+.ll-listening-controls .ll-listen-btn {
     padding: 0 !important;
     line-height: 1 !important;
     box-sizing: border-box !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    border-radius: 8px !important;
     color: #333 !important;
-    /* fallback for currentColor-driven SVGs */
     background: #fff !important;
     border: 1px solid #e5e7eb !important;
     box-shadow: none !important;
@@ -276,17 +285,11 @@
     box-shadow: 0 0 0 3px rgba(29, 77, 153, 0.18) !important;
 }
 
-.ll-listening-controls .ll-listen-btn svg {
+.ll-listening-controls .ll-listen-btn .ll-listen-icon {
     display: block !important;
-    width: 28px !important;
-    height: 28px !important;
-    overflow: visible !important;
-    /* avoid clipping under theme svg resets */
-}
-
-/* Keep loop and rapid icons as stroked outlines regardless of theme svg fill rules */
-#ll-listen-loop svg,
-#ll-listen-rapid svg {
+    flex: none;
+    width: 26px !important;
+    height: 26px !important;
     fill: none !important;
     stroke: currentColor !important;
     stroke-width: 2 !important;

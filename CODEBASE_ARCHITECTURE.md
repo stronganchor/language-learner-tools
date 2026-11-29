@@ -912,7 +912,7 @@ wordset can opt into it.
   - Progress UI updated via `Dom.updateLearningProgress()`.
 - Listening mode: audio-first playback with simplified UI and visualizer.
   - Implementation: `js/flashcard-widget/modes/listening.js` + `audio-visualizer.js`.
-  - `css/flashcard/mode-listening.css` reserves the waveform, wrapped answer and playback controls before fitting the picture to the remaining row. Recompute from current layout through rotation, iframe resizing and image decoding. `flashcard-listening-layout.spec.js` exercises the complete player.
+  - `css/flashcard/mode-listening.css` reserves the waveform, wrapped answer and playback controls before fitting the picture to the remaining row. Recompute from current layout through rotation, iframe resizing and image decoding. Keep the animated countdown within the waveform row. The playback strip uses a shared size and stroke treatment, with the standard star state. `flashcard-listening-layout.spec.js` exercises the complete player.
   - Prompt audio preference is isolation-first when available.
   - Uses study prefs (`llToolsStudyPrefs`) to honor star mode and fast transitions.
 - Gender mode: adaptive grammar-focused rounds using wordset/category gender support flags.
