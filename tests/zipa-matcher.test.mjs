@@ -25,6 +25,51 @@ test('practice similarity compares rendered graphemes and falls back to tied IPA
     assert.deepEqual(matcher.practiceSimilarity('ʒɨnazɨɾ', 'Jınazır', reference, 'Cınawır'), {score: 71.43, close: false});
 });
 
+test('practice similarity distinguishes one-step and more distant sound substitutions', () => {
+    const profile = {
+        soundSimilarity: {
+            consonantPairs: [['v', 'b']],
+            vowelPairs: [['a', 'e']],
+            consonantFeatures: {
+                b: [0, 'stop', true],
+                f: [0, 'fricative', false],
+                v: [0, 'fricative', true],
+                q: [5, 'stop', false],
+                "'h": [6, 'fricative', false],
+            },
+            vowelFeatures: {
+                i: [0, 0, false],
+                e: [2, 0, false],
+                a: [6, 2, false],
+            },
+        },
+        displayRules: {phones: {b: 'b', f: 'f', v: 'v', q: 'q', ħ: "'h", o: 'o', r: 'r'}},
+    };
+    const matcher = createZipaMatcher(profile);
+    for (const [ipa, heard, target, expectedScore] of [
+        ['bor', 'Bor', 'Vor', 91.67],
+        ['for', 'For', 'Vor', 91.67],
+        ['for', 'For', 'Bor', 83.33],
+        ['qor', 'Qor', 'Bor', 74],
+        ['ħor', "'Hor", 'Bor', 69.33],
+        ['mor', 'Mor', 'Bor', 66.67],
+        ['ber', 'Ber', 'Bir', 93.33],
+        ['bar', 'Bar', 'Bir', 73.33],
+        ['ber', 'Ber', 'Bar', 96.67],
+    ]) {
+        assert.equal(matcher.practiceSimilarity(ipa, heard, [], target).score, expectedScore, heard + ' / ' + target);
+    }
+    const cards = [{id: 1, title: 'Vor', ipa: 'vor'}];
+    const matchStack = fixture(cards, profile);
+    assert.deepEqual(credits(matchStack('bor')), [['Vor', 'close']]);
+    assert.equal(matchStack('bor')[0].result.score, 91.67);
+    for (const ipa of ['for', 'qor', 'ħor']) {
+        assert.deepEqual(credits(matchStack(ipa)), []);
+    }
+    assert.deepEqual(credits(fixture([...cards, {id: 2, title: 'Bor', ipa: 'bor'}], profile)('bor')),
+        [['Bor', 'right']]);
+});
+
 test('configured sound differences receive proportional credit and preserve exact ownership', () => {
     const profile = {
         soundSimilarity: {

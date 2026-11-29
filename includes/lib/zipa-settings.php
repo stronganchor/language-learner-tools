@@ -162,9 +162,10 @@ function ll_tools_zipa_config_sound_pairs($raw, string $field): array {
 
 function ll_tools_zipa_sanitize_sound_similarity($raw): array {
     $rules = [];
-    foreach (ll_tools_zipa_config_array($raw, 'soundSimilarity', 5) as $field => $value) {
+    foreach (ll_tools_zipa_config_array($raw, 'soundSimilarity', 7) as $field => $value) {
         $rules[$field] = match ($field) {
             'vowelPairs', 'consonantPairs', 'initialPharyngealVowels' => ll_tools_zipa_config_sound_pairs($value, $field),
+            'vowelFeatures', 'consonantFeatures' => ll_tools_zipa_config_sound_features($value, $field),
             'vowelLetters' => ll_tools_zipa_config_text($value, $field, 256, true),
             'pharyngeals' => ll_tools_zipa_config_text_list($value, $field, 96, 8),
             default => throw ll_tools_zipa_setting_error((string) $field),
@@ -187,6 +188,25 @@ function ll_tools_zipa_sanitize_sound_similarity($raw): array {
         }
     }
     return $rules;
+}
+
+function ll_tools_zipa_config_sound_features($raw, string $field): array {
+    $vowels = $field === 'vowelFeatures';
+    $features = ll_tools_zipa_config_array($raw, $field, 128);
+    $unit_pattern = $vowels ? '/\A[\p{Ll}ʕ]\z/u' : "/\\A(?:'|'?[\\p{Ll}ʕ]{1,4})\\z/u";
+    foreach ($features as $unit => $row) {
+        $row = ll_tools_zipa_config_array($row, $field, 3, true);
+        if (!is_string($unit) || preg_match($unit_pattern, $unit) !== 1 || count($row) !== 3) {
+            throw ll_tools_zipa_setting_error($field);
+        }
+        [$position, $quality, $flag] = $row;
+        $valid_quality = $vowels ? is_int($quality) && $quality >= 0 && $quality <= 4
+            : is_string($quality) && preg_match('/\A[a-z]{1,24}\z/', $quality) === 1;
+        if (!is_int($position) || $position < 0 || $position > ($vowels ? 6 : 7) || !$valid_quality || !is_bool($flag)) {
+            throw ll_tools_zipa_setting_error($field);
+        }
+    }
+    return $features;
 }
 
 function ll_tools_zipa_sanitize_vowel_alternatives($raw): array {

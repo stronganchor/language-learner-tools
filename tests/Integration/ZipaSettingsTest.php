@@ -69,7 +69,7 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
         }
     }
 
-    public function test_sound_similarity_rejects_invalid_pairs_and_context_without_replacing_settings(): void {
+    public function test_sound_similarity_rejects_invalid_pairs_features_and_context_without_replacing_settings(): void {
         $wordset = $this->createWordset();
         $this->assertTrue(ll_tools_zipa_save_settings($wordset, ['enabled' => true]));
         foreach ([
@@ -81,6 +81,15 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
             ['consonantPairs' => [['h', "'"]]],
             ['consonantPairs' => [['h', "'hhhhh"]]],
             ['consonantPairs' => [['h', "'h"], ["'h", 'h']]],
+            ['consonantFeatures' => ['B' => [0, 'stop', true]]],
+            ['consonantFeatures' => ['b' => [8, 'stop', true]]],
+            ['consonantFeatures' => ['b' => [0, 'stop', 1]]],
+            ['consonantFeatures' => ['b' => [0, 'in valid', true]]],
+            ['consonantFeatures' => ['b' => [0, 'stop', true, false]]],
+            ['vowelFeatures' => ['ae' => [0, 0, false]]],
+            ['vowelFeatures' => ['a' => [7, 0, false]]],
+            ['vowelFeatures' => ['a' => [0, -1, false]]],
+            ['vowelFeatures' => ['a' => [0, 0, 'false']]],
             ['initialPharyngealVowels' => [['â', 'a']], 'vowelLetters' => 'aâ', 'pharyngeals' => []],
             ['initialPharyngealVowels' => [['â', 'a']], 'vowelLetters' => 'ae', 'pharyngeals' => ["'h"]],
             ['vowelLetters' => 'a-e'],
@@ -122,6 +131,13 @@ final class ZipaSettingsTest extends LL_Tools_TestCase {
                         'initialPharyngealVowels' => [['â', 'a'], ['â', 'e']],
                         'vowelLetters' => 'aâeêiıou',
                         'pharyngeals' => ["'h", "'", 'ʕ'],
+                        'vowelFeatures' => ['a' => [6, 2, false], 'â' => [5, 2, false], 'e' => [4, 0, false]],
+                        'consonantFeatures' => [
+                            'b' => [0, 'stop', true],
+                            'v' => [0, 'fricative', true],
+                            "'h" => [6, 'fricative', false],
+                            "'" => [6, 'fricative', true],
+                        ],
                     ],
                     'closeForms' => [$word => ['target' => 'ʕbæɢæ', 'heard' => ['baɢæ'], 'inactiveCompetitorWordId' => $competitor]],
                 ],

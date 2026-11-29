@@ -143,6 +143,54 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_practice_grades_sound_distance_while_stack_uses_configured_close_pairs(): void
+    {
+        $cards = [41 => $this->card(41, 'Vor', 'vor')];
+        $profile = [
+            'soundSimilarity' => [
+                'consonantPairs' => [['v', 'b']],
+                'consonantFeatures' => [
+                    'b' => [0, 'stop', true],
+                    'v' => [0, 'fricative', true],
+                    'f' => [0, 'fricative', false],
+                    'q' => [5, 'stop', false],
+                    "'h" => [6, 'fricative', false],
+                ],
+                'vowelFeatures' => [
+                    'i' => [0, 0, false],
+                    'e' => [2, 0, false],
+                    'a' => [6, 2, false],
+                ],
+            ],
+            'displayRules' => ['phones' => ['b' => 'b', 'v' => 'v', 'f' => 'f', 'q' => 'q', 'ħ' => "'h",
+                'i' => 'i', 'e' => 'e', 'a' => 'a', 'o' => 'o', 'r' => 'r']],
+        ];
+
+        foreach ([0, 41] as $asked_id) {
+            $result = ll_tools_zipa_score(10, 'bor', $cards, [41], $asked_id, $profile);
+            $this->assertSame(41, $result['word_id']);
+            $this->assertSame('close', $result['bucket']);
+            $this->assertSame(91.67, $result['score']);
+        }
+        $bor_cards = [41 => $this->card(41, 'Bor', 'bor')];
+        foreach (['for' => 83.33, 'qor' => 74.0, 'ħor' => 69.33] as $ipa => $score) {
+            $practice = ll_tools_zipa_score(10, $ipa, $bor_cards, [41], 41, $profile);
+            $this->assertSame($score, $practice['score'], $ipa);
+            $stack = ll_tools_zipa_score(10, $ipa, $bor_cards, [41], 0, $profile);
+            $this->assertFalse($stack['matched'], $ipa);
+        }
+        $bir_cards = [41 => $this->card(41, 'Bir', 'bir')];
+        foreach (['ber' => 93.33, 'bar' => 73.33] as $ipa => $score) {
+            $practice = ll_tools_zipa_score(10, $ipa, $bir_cards, [41], 41, $profile);
+            $this->assertSame($score, $practice['score'], $ipa);
+        }
+        $cards[42] = $this->card(42, 'Bor', 'bor');
+        foreach ([0, 41] as $asked_id) {
+            $result = ll_tools_zipa_score(10, 'bor', $cards, [41], $asked_id, $profile);
+            $this->assertFalse($result['matched']);
+        }
+    }
+
     public function test_compound_consonant_similarity_composes_with_contextual_vowels(): void
     {
         $cards = [

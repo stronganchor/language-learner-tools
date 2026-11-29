@@ -13,6 +13,9 @@ final class LL_Tools_Zipa_Matcher {
     private array $initial_pharyngeal_vowels = [];
     private array $sound_groups = [];
     private ?string $compound_sound_unit_pattern;
+    private ?string $practice_sound_unit_pattern;
+    private array $vowel_features;
+    private array $consonant_features;
     private array $sound_vowels;
     private array $sound_pharyngeals;
 
@@ -38,6 +41,8 @@ final class LL_Tools_Zipa_Matcher {
         $similarity = $profile['soundSimilarity'] ?? [];
         $this->sound_vowels = array_fill_keys(preg_split('//u', $similarity['vowelLetters'] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [], true);
         $this->sound_pharyngeals = $similarity['pharyngeals'] ?? [];
+        $this->vowel_features = $similarity['vowelFeatures'] ?? [];
+        $this->consonant_features = $similarity['consonantFeatures'] ?? [];
         foreach ($similarity['vowelPairs'] ?? [] as [$left, $right]) {
             $this->sound_costs[$left][$right] = $this->sound_costs[$right][$left] = 10;
             $this->group_sounds($left, $right);
@@ -47,14 +52,11 @@ final class LL_Tools_Zipa_Matcher {
             $this->sound_costs[$left][$right] ??= 25;
             $this->sound_costs[$right][$left] ??= 25;
             $this->group_sounds($left, $right);
-            foreach ([$left, $right] as $unit) {
-                if (preg_match('/\A../u', $unit) === 1) {
-                    $compound_consonants[$unit] = true;
-                }
-            }
+            $compound_consonants[$left] = $compound_consonants[$right] = true;
         }
-        $this->compound_sound_unit_pattern = $compound_consonants === [] ? null
-            : self::alternation_pattern(array_keys($compound_consonants), '|' . self::GRAPHEME_PATTERN, '(?!\p{M})');
+        $this->compound_sound_unit_pattern = self::sound_unit_pattern(array_keys($compound_consonants));
+        $this->practice_sound_unit_pattern = $this->consonant_features === [] ? $this->compound_sound_unit_pattern
+            : self::sound_unit_pattern(array_keys($compound_consonants + $this->consonant_features));
         foreach ($similarity['initialPharyngealVowels'] ?? [] as [$left, $right]) {
             $this->initial_pharyngeal_vowels[$left][$right] = $this->initial_pharyngeal_vowels[$right][$left] = true;
             $this->group_sounds($left, $right);
@@ -319,9 +321,17 @@ final class LL_Tools_Zipa_Matcher {
         return $repairs;
     }
 
-    private function spelling_units(string $spelling, bool $split_compounds = false): array {
-        $compound_pattern = $split_compounds ? null : $this->compound_sound_unit_pattern;
-        preg_match_all($compound_pattern ?? '/' . self::GRAPHEME_PATTERN . '/u', $spelling, $units);
+    private static function sound_unit_pattern(array $units): ?string {
+        $compounds = array_filter($units, static fn(string $unit): bool => preg_match('/\A../u', $unit) === 1);
+        return $compounds === [] ? null : self::alternation_pattern($compounds, '|' . self::GRAPHEME_PATTERN, '(?!\p{M})');
+    }
+
+    private function spelling_units(string $spelling): array {
+        return self::split_sound_units($spelling, $this->compound_sound_unit_pattern);
+    }
+
+    private static function split_sound_units(string $spelling, ?string $pattern = null): array {
+        preg_match_all($pattern ?? '/' . self::GRAPHEME_PATTERN . '/u', $spelling, $units);
         return $units[0];
     }
 
@@ -366,11 +376,29 @@ final class LL_Tools_Zipa_Matcher {
         return [$left, $right];
     }
 
-    private function substitution_cost(string $left, string $right, bool $initial_pharyngeal): int {
+    private function feature_cost(string $left, string $right): int {
+        $left_vowel = $this->vowel_features[$left] ?? null;
+        $right_vowel = $this->vowel_features[$right] ?? null;
+        if ($left_vowel !== null && $right_vowel !== null) {
+            $steps = abs($left_vowel[0] - $right_vowel[0]) + abs($left_vowel[1] - $right_vowel[1])
+                + (int) ($left_vowel[2] !== $right_vowel[2]);
+            return min(95, 10 * max(1, $steps));
+        }
+        $left_consonant = $this->consonant_features[$left] ?? null;
+        $right_consonant = $this->consonant_features[$right] ?? null;
+        if ($left_consonant === null || $right_consonant === null) {
+            return 100;
+        }
+        $steps = max(1, abs($left_consonant[0] - $right_consonant[0])
+            + (int) ($left_consonant[1] !== $right_consonant[1]) + (int) ($left_consonant[2] !== $right_consonant[2]));
+        return min(95, 25 * $steps, 36 + 7 * $steps);
+    }
+
+    private function substitution_cost(string $left, string $right, bool $initial_pharyngeal, bool $graded = false): int {
         if ($left === $right || ($initial_pharyngeal && isset($this->initial_pharyngeal_vowels[$left][$right]))) {
             return 0;
         }
-        return $this->sound_costs[$left][$right] ?? 100;
+        return $this->sound_costs[$left][$right] ?? ($graded ? $this->feature_cost($left, $right) : 100);
     }
 
     private function sound_match_cost(array $expected, array $heard, bool $unbounded): ?int {
@@ -581,7 +609,7 @@ final class LL_Tools_Zipa_Matcher {
     }
 
     private function practice_spelling_units(string $spelling): array {
-        return $this->spelling_units($this->normalize_spelling(self::without_spaces($spelling)), true);
+        return self::split_sound_units($this->normalize_spelling(self::without_spaces($spelling)));
     }
 
     private function practice_phone_units(string $ipa): array {
@@ -598,17 +626,17 @@ final class LL_Tools_Zipa_Matcher {
         // Keep ordinary edit-count acceptance when no configured sound comparison matched.
         $close = count($expected) >= 3 && $edits === 1;
         $cost = $edits * 100;
-        if ($weighted && $this->sound_groups !== []) {
-            if ($this->compound_sound_unit_pattern !== null) {
-                $expected = $this->spelling_units(implode('', $expected));
-                $heard = $this->spelling_units(implode('', $heard));
+        if ($weighted && ($this->sound_groups !== [] || $this->vowel_features !== [] || $this->consonant_features !== [])) {
+            if ($this->practice_sound_unit_pattern !== null) {
+                $expected = self::split_sound_units(implode('', $expected), $this->practice_sound_unit_pattern);
+                $heard = self::split_sound_units(implode('', $heard), $this->practice_sound_unit_pattern);
             }
             [$left, $right] = $this->pharyngeal_vowel_positions($expected, $heard, $context);
             $previous = range(0, count($heard) * 100, 100);
             foreach ($expected as $row => $expected_unit) {
                 $current = [($row + 1) * 100];
                 foreach ($heard as $column => $heard_unit) {
-                    $substitution = $this->substitution_cost($expected_unit, $heard_unit, $row === $left && $column === $right);
+                    $substitution = $this->substitution_cost($expected_unit, $heard_unit, $row === $left && $column === $right, true);
                     $current[] = min($previous[$column + 1] + 100, $current[$column] + 100, $previous[$column] + $substitution);
                 }
                 $previous = $current;

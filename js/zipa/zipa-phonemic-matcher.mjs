@@ -79,9 +79,18 @@ function comparePracticeUnits(expected, heard) {
     };
 }
 
-/** Group only for indexing. Actual substitutions must be explicitly listed pairs. */
+function soundUnitPattern(units) {
+    const compounds = [...new Set(units)].filter(unit => Array.from(unit).length > 1);
+    return compounds.length ? new RegExp([
+        ...longestFirst(compounds).map(unit => escapeRegex(unit) + '(?!\\p{M})'),
+        graphemePattern.source,
+    ].join('|'), 'gu') : graphemePattern;
+}
+
+/** Group only for indexing. Match eligibility comes from explicitly listed pairs. */
 function createSoundSimilarity({
     vowelPairs = [], consonantPairs = [], initialPharyngealVowels = [], vowelLetters = '', pharyngeals = [],
+    vowelFeatures = {}, consonantFeatures = {},
 }) {
     const groups = new Map();
     const costs = new Map();
@@ -102,13 +111,11 @@ function createSoundSimilarity({
             }
         }
     }
-    if (!costs.size && !contextual.size) return null;
-
-    const compounds = [...new Set(consonantPairs.flat())].filter(unit => Array.from(unit).length > 1);
-    const unitPattern = compounds.length ? new RegExp([
-        ...longestFirst(compounds).map(unit => escapeRegex(unit) + '(?!\\p{M})'),
-        graphemePattern.source,
-    ].join('|'), 'gu') : graphemePattern;
+    const consonantUnits = consonantPairs.flat();
+    const featureUnits = Object.keys(consonantFeatures);
+    if (!costs.size && !contextual.size && !Object.keys(vowelFeatures).length && !featureUnits.length) return null;
+    const unitPattern = soundUnitPattern(consonantUnits);
+    const practicePattern = featureUnits.length ? soundUnitPattern([...consonantUnits, ...featureUnits]) : unitPattern;
 
     const vowels = new Set(vowelLetters);
     const firstVowel = units => units.findIndex(unit => vowels.has(unit));
@@ -117,7 +124,24 @@ function createSoundSimilarity({
         const suffix = units.slice(index + 1).join('');
         return pharyngeals.some(marker => prefix.endsWith(marker) || suffix.startsWith(marker));
     };
-    function costsFor(expected, heard, bounded) {
+    function featureCost(left, right) {
+        const leftVowel = vowelFeatures[left];
+        const rightVowel = vowelFeatures[right];
+        if (leftVowel && rightVowel) {
+            const steps = Math.abs(leftVowel[0] - rightVowel[0]) + Math.abs(leftVowel[1] - rightVowel[1])
+                + Number(leftVowel[2] !== rightVowel[2]);
+            return Math.min(95, 10 * Math.max(1, steps));
+        }
+        const leftConsonant = consonantFeatures[left];
+        const rightConsonant = consonantFeatures[right];
+        if (!leftConsonant || !rightConsonant) return 100;
+        const steps = Math.max(1, Math.abs(leftConsonant[0] - rightConsonant[0])
+            + Number(leftConsonant[1] !== rightConsonant[1]) + Number(leftConsonant[2] !== rightConsonant[2]));
+        // After two steps, smaller increments keep distant known sounds below a full edit.
+        return Math.min(95, 25 * steps, 36 + 7 * steps);
+    }
+
+    function costsFor(expected, heard, bounded, graded = false) {
         const firstExpected = bounded && contextual.size ? firstVowel(expected) : -1;
         const firstHeard = bounded && contextual.size ? firstVowel(heard) : -1;
         const contextualAllowed = firstExpected >= 0 && firstHeard >= 0
@@ -126,7 +150,7 @@ function createSoundSimilarity({
             if (left === right) return 0;
             const key = pairKey(left, right);
             if (contextualAllowed && row === firstExpected && column === firstHeard && contextual.has(key)) return 0;
-            return costs.get(key) ?? 100;
+            return costs.get(key) ?? (graded ? featureCost(left, right) : 100);
         };
     }
 
@@ -143,7 +167,10 @@ function createSoundSimilarity({
         return total;
     }
 
-    return {units: text => graphemes(text, unitPattern), signature: units => units.map(root).join('\0'), costsFor, match};
+    return {
+        units: text => graphemes(text, unitPattern), practiceUnits: text => graphemes(text, practicePattern),
+        signature: units => units.map(root).join('\0'), costsFor, match, canMatch: costs.size > 0 || contextual.size > 0,
+    };
 }
 
 /** Create an IPA matcher for one wordset's scoring profile. */
@@ -167,7 +194,8 @@ export function createZipaMatcher({
     const confusablesPattern = alternationPattern(Object.keys(confusableGraphemes), '|.');
     const roundedVowelsLongestFirst = longestFirst(roundedVowels);
     const soundComparison = createSoundSimilarity(soundSimilarity);
-    const spellingUnits = soundComparison?.units ?? graphemes;
+    const soundMatcher = soundComparison?.canMatch ? soundComparison : null;
+    const spellingUnits = soundMatcher?.units ?? graphemes;
 
     function normalizeIpa(rawIpa) {
         if (typeof rawIpa !== 'string' || rawIpa.length > 256 || /[\uD800-\uDFFF]/u.test(rawIpa)
@@ -262,9 +290,9 @@ export function createZipaMatcher({
             const comparison = comparePracticeUnits(expected, heard);
             if (!soundComparison) return comparison;
             const singleWord = Boolean(normalizeSpelling(targetSpelling) && normalizeSpelling(heardSpelling));
-            const weightedExpected = spellingUnits(targetKey);
-            const weightedHeard = spellingUnits(heardKey);
-            const weights = soundComparison.costsFor(weightedExpected, weightedHeard, singleWord);
+            const weightedExpected = soundComparison.practiceUnits(targetKey);
+            const weightedHeard = soundComparison.practiceUnits(heardKey);
+            const weights = soundComparison.costsFor(weightedExpected, weightedHeard, singleWord, true);
             const cost = editDistance(weightedExpected, weightedHeard, weights);
             return {...comparison, score: similarityScore(Math.max(weightedExpected.length, weightedHeard.length), cost)};
         }
@@ -290,7 +318,7 @@ export function createZipaMatcher({
     }
 
     function addSoundMatch(best, units, heard, bounded, id, target) {
-        const cost = soundComparison.match(units, heard, bounded);
+        const cost = soundMatcher.match(units, heard, bounded);
         if (cost === null || cost > best.cost) return;
         if (cost < best.cost) {
             best.cost = cost;
@@ -323,10 +351,10 @@ export function createZipaMatcher({
             for (const raw of compact) maxPhones = Math.max(maxPhones, countPhones(raw));
             const spelling = compactSpelling(spellings[wordId] ?? '');
             addSpanForm(spellingForms, spelling, wordId, target);
-            const singleSpelling = soundComparison && normalizeSpelling(spellings[wordId] ?? '');
+            const singleSpelling = soundMatcher && normalizeSpelling(spellings[wordId] ?? '');
             if (singleSpelling) {
                 const units = spellingUnits(singleSpelling);
-                const key = soundComparison.signature(units);
+                const key = soundMatcher.signature(units);
                 if (!soundForms.has(key)) soundForms.set(key, []);
                 soundForms.get(key).push({units, id: wordId, target});
             }
@@ -367,7 +395,7 @@ export function createZipaMatcher({
             if (allowSound && soundForms.size) {
                 const heard = spellingUnits(normalizeSpelling(rendered));
                 const best = {cost: Infinity, targets: new Map()};
-                for (const {units, id, target} of soundForms.get(soundComparison.signature(heard)) ?? []) {
+                for (const {units, id, target} of soundForms.get(soundMatcher.signature(heard)) ?? []) {
                     addSoundMatch(best, units, heard, bounded, id, target);
                 }
                 if (best.targets.size) return {
@@ -519,7 +547,7 @@ export function createZipaMatcher({
         const repairReasons = new Map();
         const closeTargets = new Map();
         const bestSound = {cost: Infinity, targets: new Map()};
-        const heardUnits = soundComparison ? spellingUnits(heard) : [];
+        const heardUnits = soundMatcher ? spellingUnits(heard) : [];
         let candidateCount = 0;
 
         for (const [id, variants] of Object.entries(references ?? {})) {

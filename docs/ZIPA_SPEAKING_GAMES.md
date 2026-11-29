@@ -79,6 +79,17 @@ Close with at least three written units and a combined cost of half an edit or l
 The similarity percentage reflects this cost. Lower-cost candidates win.
 Exact forms and existing full-credit spelling repairs take precedence.
 
+Add `vowelFeatures` and `consonantFeatures` inside `soundSimilarity` to grade
+other substitutions in the Speaking Practice percentage. Map each written vowel to
+`[height, backness, rounded]` with height from 0 (close) to 6 (open) and backness
+from 0 (front) to 4 (back). Map each written consonant to `[place, manner, voiced]`
+with place from 0 (labial) to 7 (glottal) and a lowercase manner label such as
+`"stop"` or `"fricative"`. Use `true` or `false` for rounding and voicing. Place
+and vowel coordinates express distance. Different manner, voicing or rounding
+each adds one step. Put a pair in `consonantPairs` or `vowelPairs` when it should
+also qualify for a Close match in both games. Explicit pairs take precedence
+over feature distances.
+
 An `initialPharyngealVowels` pair earns full credit for the first vowel of a
 single written word when that vowel touches a configured pharyngeal marker.
 List the wordset’s vowel letters in `vowelLetters` so the matcher can identify
@@ -134,7 +145,7 @@ as Close in Word Stack, and normalizes IPA `ŋ` to `n` only before `ɡ`.
 | `confusableGraphemes`, `internalJoinedConfusables` | Single spelling substitutions eligible for Close. The internal subset must stay away from the edges of spans that lack clear word boundaries. Existing profiles can still contain `joinedConfusables`. |
 | `repairableVowels`, `repairableConsonants` | Strings listing letters whose accidental doubling can be corrected for full credit. Each recovered word may use one edit. |
 | `openVowelAlternatives`, `roundedVowels`, `roundedVowelOnsets` | One written vowel substitution for full credit when it produces a unique match. `openVowelAlternatives` maps individual letters to allowed alternatives. `roundedVowels` lists interchangeable written units after a consonant from `roundedVowelOnsets`. |
-| `soundSimilarity` | Shared weighted scoring for both games. Set symmetric pairs under `vowelPairs`, `consonantPairs` and `initialPharyngealVowels`, for example `"vowelPairs": [["â", "e"]]`. Consonant units can include up to four letters and a leading apostrophe, for example `"consonantPairs": [["h", "'h"]]`. The contextual pairs also require `vowelLetters` and a `pharyngeals` list. |
+| `soundSimilarity` | Shared weighted scoring for both games. Set symmetric pairs under `vowelPairs`, `consonantPairs` and `initialPharyngealVowels`, for example `"vowelPairs": [["â", "e"]]`. Consonant units can include up to four letters and a leading apostrophe, for example `"consonantPairs": [["h", "'h"]]`. The contextual pairs also require `vowelLetters` and a `pharyngeals` list. Optional `vowelFeatures` and `consonantFeatures` grade other substitutions in the Speaking Practice percentage. |
 | `displayRules`, `lowercaseMap`, `uppercaseMap` | The fallback spelling map and optional case overrides. Use ordered `clusters` pairs, a `phones` map, a `finalPhones` map, and an `ignoredMarks` list inside `displayRules`. An exact reviewed IPA match displays the saved card title. |
 
 For a single word, put the word post ID and reviewed forms in **Accepted
