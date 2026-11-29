@@ -3365,10 +3365,10 @@
 
     function hasSpeakingStackAttemptInProgress(ctx) {
         const state = speakingState(ctx);
-        return !!(state && (
+        return !!(ctx.run?.pendingReferenceAudio?.size || (state && (
             state.transcribing
             || ((state.mediaRecorder || state.windowCapture) && state.speechDetected)
-        ));
+        )));
     }
 
     function isSpeakingStackSpawnBlocked(ctx, run, now) {
@@ -4892,13 +4892,17 @@
                 return;
             }
 
-            return resolveReadyAudioSource(ctx, sourceList, cacheKey).then(function (source) {
+            // A failed preload probe must not stop a known recording from playing.
+            const sourceReady = opts.skipPreload && sourceList.length === 1
+                ? Promise.resolve(sourceList[0])
+                : resolveReadyAudioSource(ctx, sourceList, cacheKey);
+            return sourceReady.then(function (source) {
                 if (!source || (ctx.feedbackQueueVersion || 0) !== sequenceVersion) {
                     return;
                 }
 
                 const feedbackAudio = ensureFeedbackAudio(ctx);
-                const feedbackDurationMs = getLoadedAudioDurationMs(ctx, source);
+                const feedbackDurationMs = opts.waitForPlaybackEnd ? 0 : getLoadedAudioDurationMs(ctx, source);
 
                 try {
                     feedbackAudio.pause();
@@ -6879,8 +6883,28 @@
             syncSpeakingStackWakeLock(ctx);
             updateSpeakingStackBlastControl(ctx, run);
             speakingState(ctx).audioContext = createSpeakingAudioContext();
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackReady')));
-            queueSpeakingStackCaptureRestart(ctx, 40);
+            if (ctx.feedbackAudio) {
+                // Reset the native player after the microphone session was released.
+                try {
+                    ctx.feedbackAudio.removeAttribute?.('src');
+                    ctx.feedbackAudio.load?.();
+                } catch (_) { /* no-op */ }
+            }
+            if (run.pendingReferenceAudio.size) {
+                const version = ctx.feedbackQueueVersion;
+                setSpeakingStatus(ctx, '', { state: 'playback' });
+                run.pendingReferenceAudio.forEach(function (reference) {
+                    playSpeakingStackReference(ctx, run, reference);
+                });
+                waitForFeedbackQueue(ctx).then(function () {
+                    if (ctx.run === run && !run.paused && !run.ended && ctx.feedbackQueueVersion === version) {
+                        queueSpeakingStackCaptureRestart(ctx, 120);
+                    }
+                });
+            } else {
+                setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackReady')));
+                queueSpeakingStackCaptureRestart(ctx, 40);
+            }
             return;
         }
 
@@ -11304,6 +11328,21 @@
         setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackBlastAim')));
     }
 
+    function playSpeakingStackReference(ctx, run, reference) {
+        const version = ctx.feedbackQueueVersion;
+        return playQueuedAudioSources(ctx, [reference.url], {
+            cacheKey: 'speaking-stack-word:' + reference.wordId,
+            volume: getPromptAudioVolume(ctx, run),
+            pausePrompt: false,
+            skipPreload: true,
+            waitForPlaybackEnd: true
+        }).finally(function () {
+            if (ctx.feedbackQueueVersion === version) {
+                run.pendingReferenceAudio.delete(reference);
+            }
+        });
+    }
+
     function clearSpeakingStackCard(ctx, run, card, correctAudioUrl, blasted) {
         const now = currentTimestamp();
         run.clearedCount += 1;
@@ -11325,12 +11364,9 @@
         if (!correctAudioUrl) {
             return Promise.resolve();
         }
-        return playQueuedAudioSources(ctx, [correctAudioUrl], {
-            cacheKey: 'speaking-stack-word:' + String(toInt(card.word && card.word.id)),
-            volume: getPromptAudioVolume(ctx, run),
-            pausePrompt: false,
-            waitForPlaybackEnd: true
-        });
+        const reference = { url: correctAudioUrl, wordId: toInt(card.word && card.word.id) };
+        run.pendingReferenceAudio.add(reference);
+        return playSpeakingStackReference(ctx, run, reference);
     }
 
     function refreshSpeakingStackAfterClear(ctx, run) {
@@ -11378,6 +11414,7 @@
         }
         run.blastTargeting = false;
         run.blastCharges -= 1;
+        run.pendingReferenceAudio.clear();
         stopFeedbackAudio(ctx);
         setSpeakingStackHeard(ctx, '');
         setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackBlastUsed')), { state: 'playback' });
@@ -11862,6 +11899,7 @@
             lastRecordingDurationMs: 0,
             lastTranscribeDurationMs: 0,
             lastCorrectAudioDurationMs: 0,
+            pendingReferenceAudio: new Set(),
             finalSpawnedAt: 0,
             allWordsQueued: false,
             nextSpawnAt: launchedAt,

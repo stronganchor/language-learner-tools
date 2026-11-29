@@ -3531,6 +3531,104 @@ test('word stack clears distinct matches in one utterance and plays the final re
   expect(await page.evaluate(() => window.__wordStackCelebrations)).toBe(1);
 });
 
+test('word stack restores match audio after pausing and resuming', async ({ page }) => {
+  await page.clock.install();
+  const words = buildSpeakingStackWords(5);
+  const failedWord = words[0];
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words,
+    audioLoadDelayMs: 0,
+    promptAudioDurationSeconds: 1.6,
+    configOverrides: {
+      games: {
+        catalog: { 'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' } },
+        speakingStack: {
+          slug: 'speaking-stack',
+          provider: 'hosted_api',
+          targetField: 'title',
+          initialSpawnCount: 5,
+          maxLoadedWords: 5,
+          fallSpeed: 100,
+          preFirstAttemptFallSpeed: 100,
+          maxRecordingMs: 60000,
+          silenceWindowMs: 400,
+          finalSilenceMs: 60000
+        }
+      }
+    }
+  });
+  await mockWordStackAttempts(page);
+  await page.evaluate(({ id, source }) => {
+    const queueReady = window.Audio.prototype._queueReady;
+    let holdPreload = true;
+    window.Audio.prototype._queueReady = function () {
+      if (!holdPreload || this.src !== source) {
+        queueReady.call(this);
+      }
+    };
+    window.__failSpeakingPreload = () => {
+      holdPreload = false;
+      const resource = window.LLWordsetGames.__ctx.audioPreloadCache[source];
+      const wasLoading = resource.status === 'loading';
+      resource.audio.dispatchEvent(new Event('error'));
+      return { wasLoading, status: resource.status };
+    };
+    window.__wordStackMatchResponder = () => ({ matched: true, word_id: id, bucket: 'right', score: 100 });
+  }, { id: failedWord.id, source: failedWord.speaking_best_correct_audio_url });
+
+  const pause = page.locator('[data-ll-wordset-game-pause-toggle]');
+  const resume = page.locator('[data-ll-wordset-game-replay]');
+  const clip = (id) => `prompt:speaking-${id}.mp3`;
+  const state = () => page.evaluate(() => {
+    const { run, speaking } = window.LLWordsetGames.__ctx;
+    return {
+      activeIds: run.cards.filter((card) => !card.exploding && !card.removedFromStack).map((card) => Number(card.word.id)),
+      cleared: run.clearedCount,
+      listening: speaking.mediaRecorder?.state === 'recording',
+      clips: window.__audioEventLog.filter((event) => event.startsWith('prompt:speaking-') && event.endsWith('.mp3')),
+      finishedClips: window.__audioEventLog.filter((event) => event.startsWith('prompt:speaking-') && event.endsWith('.mp3-ended'))
+    };
+  });
+
+  await gameLaunchButton(page, 'speaking-stack').click();
+  await expect(page.locator('[data-ll-wordset-speaking-stack-stage]')).toBeVisible();
+  await pause.click();
+  expect(await page.evaluate(() => window.__failSpeakingPreload())).toEqual({ wasLoading: true, status: 'error' });
+  await resume.click();
+  await page.clock.runFor(2300);
+  await speakMockWordStackAttempt(page, 'right');
+  await page.clock.runFor(1800);
+  expect(await state()).toMatchObject({
+    cleared: 1,
+    listening: true,
+    finishedClips: [`${clip(failedWord.id)}-ended`]
+  });
+
+  const [first, second] = (await state()).activeIds;
+  await page.evaluate(() => {
+    window.__wordStackMatchResponder = (ids) => ({
+      matched: true,
+      matches: ids.slice(0, 2).map((word_id) => ({ matched: true, word_id, bucket: 'right', score: 100 }))
+    });
+  });
+  await speakMockWordStackAttempt(page, 'right');
+  expect(await state()).toMatchObject({ cleared: 3, clips: [clip(failedWord.id), clip(first)] });
+  await pause.click();
+  await page.clock.runFor(3800);
+  expect(await state()).toMatchObject({ listening: false, finishedClips: [`${clip(failedWord.id)}-ended`] });
+
+  await resume.click();
+  await page.clock.runFor(400);
+  expect(await state()).toMatchObject({ listening: false });
+  await page.clock.runFor(3400);
+  expect(await state()).toMatchObject({
+    cleared: 3,
+    listening: true,
+    finishedClips: [failedWord.id, first, second].map((id) => `${clip(id)}-ended`)
+  });
+});
+
 for (const exitDuringPlayback of [false, true]) {
   test(exitDuringPlayback
     ? 'word stack exit during the final reference cancels the pending win'
