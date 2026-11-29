@@ -221,11 +221,6 @@
     color: var(--ll-wp-accent, #1f6b5c);
 }
 
-.ll-account-menu__trigger:has(.ll-account-menu__initial) > svg {
-    margin-inline-end: 6px;
-    margin-block-end: 5px;
-}
-
 .ll-account-menu__trigger:focus-visible {
     outline: 2px solid var(--ll-wp-pill-blue-text, #1d4d99);
     outline-offset: 2px;

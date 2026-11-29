@@ -67,6 +67,8 @@ async function expectCompactProfile(trigger, { signedIn, direction = 'ltr' }) {
   const badgeBox = await initial.boundingBox();
   const centerX = box => box.x + box.width / 2;
   const centerY = box => box.y + box.height / 2;
+  expect(Math.abs(centerX(outlineBox) - centerX(controlBox))).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(centerY(outlineBox) - centerY(controlBox))).toBeLessThanOrEqual(0.5);
   expect(badgeBox.width).toBeLessThan(outlineBox.width);
   expect(badgeBox.x).toBeGreaterThanOrEqual(controlBox.x - 2);
   expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(controlBox.x + controlBox.width + 2);
