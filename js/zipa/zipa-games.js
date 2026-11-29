@@ -302,7 +302,8 @@
                 const matches = new Map();
                 for (const span of spans) {
                     if (!span.result) continue;
-                    const item = resultPayload(span.result, span.display, activeIds, expectedId);
+                    const heardSpan = stack && span.result.bucket === 'close' ? (span.heard ?? '') : span.display;
+                    const item = resultPayload(span.result, heardSpan, activeIds, expectedId);
                     if (item.matched && (matches.get(item.word_id)?.score ?? 0) < item.score) matches.set(item.word_id, item);
                 }
                 if (matches.size) {
@@ -310,7 +311,7 @@
                     return {
                         ...ordered[0],
                         ...(stack ? {matches: ordered} : {}),
-                        display_transcript_text: spans.map(span => span.display).filter(Boolean).join(' '),
+                        display_transcript_text: spans.map(span => (stack && span.heard) || span.display).filter(Boolean).join(' '),
                         normalized_transcript_text: result.normalized_transcript_text,
                     };
                 }

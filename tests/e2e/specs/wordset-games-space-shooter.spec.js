@@ -165,6 +165,10 @@ function buildGamesMarkup() {
                   <div class="ll-wordset-speaking-stack-stage__heard-row" data-ll-wordset-speaking-stack-heard-row aria-live="polite" aria-atomic="true" hidden>
                     <span class="ll-wordset-speaking-stack-stage__heard-label">Heard</span>
                     <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard dir="auto"></span>
+                    <span class="ll-wordset-speaking-stack-stage__correction" data-ll-wordset-speaking-stack-correction hidden>
+                      <span class="ll-wordset-speaking-stack-stage__heard-label">Correct</span>
+                      <span class="ll-wordset-speaking-stack-stage__correct-spelling" data-ll-wordset-speaking-stack-correct-spelling dir="auto"></span>
+                    </span>
                   </div>
                 </div>
               </section>
@@ -3529,6 +3533,86 @@ test('word stack clears distinct matches in one utterance and plays the final re
   await page.clock.runFor(2500);
   await expect(confetti).toHaveCount(0);
   expect(await page.evaluate(() => window.__wordStackCelebrations)).toBe(1);
+});
+
+test('word stack shows the correct spelling beside heard Close matches on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.clock.install();
+  const words = buildSpeakingStackWords(5);
+  const [cir, pel, xabatkar, sir, mase] = words.map((word, index) => {
+    word.title = ['Çır', 'Pel', 'Xabatkar', 'Sir', 'Mase'][index];
+    return word.id;
+  });
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words,
+    audioLoadDelayMs: 0,
+    promptAudioDurationSeconds: 0.8,
+    configOverrides: {
+      games: {
+        catalog: { 'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' } },
+        speakingStack: {
+          slug: 'speaking-stack',
+          provider: 'hosted_api',
+          targetField: 'title',
+          initialSpawnCount: 5,
+          maxLoadedWords: 5,
+          maxRecordingMs: 60000,
+          silenceWindowMs: 400,
+          finalSilenceMs: 60000
+        }
+      }
+    }
+  });
+  await mockWordStackAttempts(page);
+  const response = (payload) => page.evaluate((value) => {
+    window.__wordStackMatchResponder = () => value;
+  }, payload);
+  const match = (word_id, display_transcript_text, bucket = 'close') => ({
+    word_id, display_transcript_text, bucket, matched: true, score: bucket === 'right' ? 100 : 96.67
+  });
+  const heard = page.locator('[data-ll-wordset-speaking-stack-heard]');
+  const correction = page.locator('[data-ll-wordset-speaking-stack-correction]');
+  const spelling = correction.locator('[data-ll-wordset-speaking-stack-correct-spelling]');
+
+  await gameLaunchButton(page, 'speaking-stack').click();
+  const stage = page.locator('[data-ll-wordset-speaking-stack-stage]');
+  await expect(stage).toBeVisible();
+  await page.clock.runFor(2300);
+  await expect(correction).toBeHidden();
+  await response(match(cir, 'Çer'));
+  await speakMockWordStackAttempt(page, 'close');
+  await expect(heard).toHaveText('Çer');
+  await expect(heard.locator('.ll-wordset-speaking-stage__diff-fragment--heard')).toHaveText('e');
+  await expect(correction).toBeVisible();
+  await expect(spelling).toHaveText('Çır');
+  await expect(spelling.locator('.ll-wordset-speaking-stage__diff-fragment--target')).toHaveText('ı');
+  const [heardBounds, correctionBounds, stageBounds] = await Promise.all([
+    heard.boundingBox(), correction.boundingBox(), stage.boundingBox()
+  ]);
+  expect(heardBounds.x + heardBounds.width).toBeLessThan(correctionBounds.x);
+  expect(correctionBounds.x + correctionBounds.width).toBeLessThanOrEqual(stageBounds.x + stageBounds.width);
+
+  await page.clock.runFor(1100);
+  await response({
+    ...match(pel, 'Pıl'),
+    display_transcript_text: 'Sir Pıl Xâbâtqar',
+    matches: [
+      match(sir, 'Sir', 'right'),
+      match(pel, 'Pıl'),
+      match(cir, 'Çar'),
+      match(xabatkar, 'Xâbâtqar')
+    ]
+  });
+  await speakMockWordStackAttempt(page, 'close');
+  await expect(heard).toHaveText('Sir Pıl Xâbâtqar');
+  await expect(spelling.locator('bdi')).toHaveText(['Pel', 'Xabatkar']);
+
+  await page.clock.runFor(2800);
+  await response(match(mase, 'mase'));
+  await speakMockWordStackAttempt(page, 'close');
+  await expect(heard).toHaveText('mase');
+  await expect(correction).toBeHidden();
 });
 
 test('word stack restores match audio after pausing and resuming', async ({ page }) => {

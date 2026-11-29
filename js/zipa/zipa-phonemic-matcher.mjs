@@ -357,6 +357,7 @@ export function createZipaMatcher({
                 }
                 if (best.targets.size) return {
                     ipa, tier: best.cost ? 4 : 3, targets: best.targets,
+                    heard: rendered,
                     reason: best.cost ? 'sound_similarity_match' : 'contextual_vowel_match',
                     score: similarityScore(heard.length, best.cost),
                 };
@@ -368,7 +369,7 @@ export function createZipaMatcher({
                 for (const [id, target] of spellingForms.get(form) ?? []) close.set(id, target);
             }
             for (const [id, target] of closeIpaForms.get(ipa) ?? []) close.set(id, target);
-            return close.size ? {ipa, tier: 5, targets: close, reason: 'close_match'} : null;
+            return close.size ? {ipa, tier: 5, targets: close, heard: rendered, reason: 'close_match'} : null;
         }
 
         function overlaps(left, right) {
@@ -436,7 +437,7 @@ export function createZipaMatcher({
                     items.push({display: label});
                 }
                 const close = span.tier >= 4;
-                items.push({display: spellings[id], result: {
+                items.push({display: spellings[id], ...(close && span.heard ? {heard: span.heard} : {}), result: {
                     matched: true,
                     word_id: id,
                     bucket: close ? 'close' : 'right',

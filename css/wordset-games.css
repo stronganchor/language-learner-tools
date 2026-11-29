@@ -2077,9 +2077,8 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-speaking-stack-stage__heard-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
+    display: flex;
+    align-items: baseline;
     gap: 8px;
 }
 
@@ -2092,14 +2091,27 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-speaking-stack-stage__heard-label {
+    flex: none;
     color: #506648;
     font-size: 0.78rem;
     font-weight: 650;
 }
 
-.ll-wordset-speaking-stack-stage__heard {
+.ll-wordset-speaking-stack-stage__heard,
+.ll-wordset-speaking-stack-stage__correct-spelling {
+    min-width: 0;
     color: #163300;
     font-weight: 750;
+}
+
+.ll-wordset-speaking-stack-stage__correction:not([hidden]) {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    max-width: 55%;
+    border-inline-start: 1px solid #dbe6dc;
+    padding-inline-start: 8px;
 }
 
 .ll-wordset-speaking-stack-stage__recorder-message {
@@ -2109,6 +2121,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-speaking-stack-stage__heard,
+.ll-wordset-speaking-stack-stage__correct-spelling,
 .ll-wordset-speaking-stack-stage__recorder-message {
     display: -webkit-box;
     -webkit-box-orient: vertical;

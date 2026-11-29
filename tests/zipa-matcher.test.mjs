@@ -72,6 +72,9 @@ test('weighted similarity matches an embedded word without requiring ZIPA to ins
     for (const allowClose of [false, true]) {
         const items = fixture(cards, profile, allowClose)('sinaɬɔŋxæbætqar');
         assert.deepEqual(credits(items), [['Sina', 'right'], ['Xabatkar', 'close']]);
+        assert.deepEqual(items.map(({display, heard}) => ({display, heard})), [
+            {display: 'Sina', heard: undefined}, {display: 'Xabatkar', heard: 'Xâbâtqar'},
+        ]);
         assert.equal(items.at(-1).result.score, 94.38);
     }
 });
@@ -115,9 +118,11 @@ test('each recovered word uses its own spelling repairs and Close rules', () => 
         displayRules: {phones: Object.fromEntries(Array.from('cweldaort').map(letter => [letter, letter]).concat([['ɒ', 'â']]))},
     };
     const transcript = 'ɬɔŋc ww elɬɔŋdɒraɬɔŋdoraɬɔŋ';
-    assert.deepEqual(credits(fixture(cards, profile)(transcript)), [
+    const items = fixture(cards, profile)(transcript);
+    assert.deepEqual(credits(items), [
         ['Cwel', 'right'], ['Dara', 'right'], ['Tora', 'close'],
     ]);
+    assert.equal(items.at(-1).heard, 'Dora');
     assert.deepEqual(credits(fixture(cards, profile, false)(transcript)), [
         ['Cwel', 'right'], ['Dara', 'right'],
     ]);

@@ -48,6 +48,12 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $close = ll_tools_zipa_score(10, 'dola', $cards, [21], 0, $profile);
         $this->assertSame(21, $close['word_id']);
         $this->assertSame('close', $close['bucket']);
+
+        $cards[23] = $this->card(23, 'Sina', 'sina');
+        $joined = ll_tools_zipa_score(10, 'dolasina', $cards, [21, 23], 0, $profile);
+        $this->assertSame(['close', 'right'], array_column($joined['matches'], 'bucket'));
+        $this->assertSame(['', 'Sina'], array_column($joined['matches'], 'display_transcript_text'));
+        $this->assertSame('Tola Sina', $joined['display_transcript_text']);
     }
 
     public function test_practice_reports_expected_word_similarity_for_an_unmatched_transcript(): void
@@ -126,6 +132,9 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $this->assertSame([43, 41], array_column($joined['matches'], 'word_id'));
         $this->assertSame(['right', 'close'], array_column($joined['matches'], 'bucket'));
         $this->assertSame(94.38, $joined['matches'][1]['score']);
+        $this->assertSame(['Sina', 'Xâbâtqar'], array_column($joined['matches'], 'display_transcript_text'));
+        $this->assertSame(['Sina', 'Xabatkar'], array_column($joined['matches'], 'display_target_text'));
+        $this->assertSame('Sina Xâbâtqar', $joined['display_transcript_text']);
 
         $cards[44] = $this->card(44, 'Xâbâtqar', 'xæbætqar');
         foreach ([0, 41] as $asked_id) {

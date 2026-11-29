@@ -361,12 +361,14 @@ function ll_tools_zipa_span_result_payload(
     int $asked_id,
     string $normalized_transcript
 ): array {
+    $stack = $asked_id === 0;
     $matches = [];
     foreach ($spans as $item) {
         if ($item['result'] === null) {
             continue;
         }
-        $payload = ll_tools_zipa_result_payload($wordset_id, $item['result'], $item['display'], $cards, $active_ids, $asked_id);
+        $heard = $stack && $item['result']['bucket'] === 'close' ? ($item['heard'] ?? '') : $item['display'];
+        $payload = ll_tools_zipa_result_payload($wordset_id, $item['result'], $heard, $cards, $active_ids, $asked_id);
         $id = $payload['word_id'];
         if ($payload['matched'] && $payload['score'] > ($matches[$id]['score'] ?? -1)) {
             $matches[$id] = $payload;
@@ -376,10 +378,13 @@ function ll_tools_zipa_span_result_payload(
         return [];
     }
     $payload = reset($matches);
-    if ($asked_id === 0) {
+    if ($stack) {
         $payload['matches'] = array_values($matches);
     }
-    $payload['display_transcript_text'] = implode(' ', array_filter(array_column($spans, 'display')));
+    $display_parts = $stack
+        ? array_map(static fn($item) => $item['heard'] ?? $item['display'], $spans)
+        : array_column($spans, 'display');
+    $payload['display_transcript_text'] = implode(' ', array_filter($display_parts));
     $payload['normalized_transcript_text'] = $normalized_transcript;
     return $payload;
 }

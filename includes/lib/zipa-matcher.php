@@ -750,7 +750,7 @@ final class LL_Tools_Zipa_Matcher {
                     ['unbounded' => $hint_count < 2, 'closeForms' => $close_forms, 'allowSound' => $allow_sound], $rank);
                 if ($result['matched'] || $result['reason'] === 'ambiguous') {
                     $candidates[] = ['start' => $start_offset, 'end' => $end_offset, 'rank' => $rank,
-                        'hints' => $hint_count, 'result' => $result];
+                        'hints' => $hint_count, 'result' => $result, 'heard' => $heard];
                 }
             }
         }
@@ -759,7 +759,11 @@ final class LL_Tools_Zipa_Matcher {
         $offset = 0;
         foreach (self::select_spans($candidates) as $item) {
             $this->append_span_gap($items, $display, substr($text, $offset, $item['start'] - $offset));
-            $items[] = ['result' => $item['result'], 'display' => $spellings[$item['result']['word_id']] ?? ''];
+            $match = ['result' => $item['result'], 'display' => $spellings[$item['result']['word_id']] ?? ''];
+            if ($item['result']['bucket'] === 'close' && $item['heard'] !== '') {
+                $match['heard'] = $item['heard'];
+            }
+            $items[] = $match;
             $offset = $item['end'];
         }
         if ($items !== []) {

@@ -8979,13 +8979,17 @@
             : String(transcript || '');
     }
 
-    function setSpeakingStackHeard(ctx, text, options) {
+    function setSpeakingStackHeard(ctx, text, comparisons = []) {
         if (!ctx || !ctx.$speakingStackHeard || !ctx.$speakingStackHeard.length) {
             return;
         }
 
-        const opts = (options && typeof options === 'object') ? options : {};
         const heardText = String(text || '').trim();
+        const corrections = heardText ? comparisons : [];
+        ctx.$speakingStackCorrection.prop('hidden', corrections.length === 0);
+        ctx.$speakingStackCorrectSpelling.html(corrections.map(function ({ heard, target }) {
+            return '<bdi>' + buildSpeakingDiffMarkup(target, heard, 'target') + '</bdi>';
+        }).join(' · '));
         if (ctx.$speakingStackHeardRow && ctx.$speakingStackHeardRow.length) {
             ctx.$speakingStackHeardRow.prop('hidden', heardText === '');
         }
@@ -8994,21 +8998,14 @@
             return;
         }
 
-        ctx.$speakingStackHeard.html(renderSpeakingComparedText(
-            heardText,
-            String(opts.targetText || ''),
-            clamp(Number(opts.score) || 0, 0, 100),
-            'heard'
-        ));
+        const comparison = corrections.length === 1 && corrections[0].heard === heardText ? corrections[0] : null;
+        ctx.$speakingStackHeard.html(comparison
+            ? buildSpeakingDiffMarkup(heardText, comparison.target, 'heard')
+            : escapeHtml(heardText));
     }
 
-    function setSpeakingStackResultHeard(ctx, result, transcript) {
-        setSpeakingStackHeard(ctx, getSpeakingDisplayTranscript(result, transcript), {
-            targetText: Array.isArray(result && result.matches)
-                ? ''
-                : String(result && (result.display_target_text || result.target_text || result.normalized_target_text) || ''),
-            score: Number(result && result.score) || 0
-        });
+    function normalizeSpeakingStackSpelling(spelling) {
+        return spelling.normalize('NFC').toLowerCase().replace(/[‘’ʼ]/gu, "'").replace(/\s+/gu, '');
     }
 
     function getSpeakingStackCandidateMap(run) {
@@ -11434,8 +11431,9 @@
     }
 
     function handleSpeakingStackMatches(ctx, run, activeCards, result, transcript) {
-        setSpeakingStackResultHeard(ctx, result, transcript);
-        const replies = Array.isArray(result && result.matches) ? result.matches : (result && result.matched ? [result] : []);
+        const hasSpans = Array.isArray(result?.matches);
+        const replies = hasSpans ? result.matches : (result?.matched ? [result] : []);
+        const corrections = [];
         const stillActive = new Set(getSpeakingStackActiveCards(run));
         const targets = new Map(activeCards);
         let cleared = 0;
@@ -11458,6 +11456,14 @@
             cleared += 1;
             if (bucket === 'right') {
                 right += 1;
+            } else {
+                const target = String(card.word.title || '').trim();
+                const targetField = reply.target_field || run.targetField;
+                const fallback = !hasSpans && targetField !== 'recording_ipa' ? transcript : '';
+                const heard = getSpeakingDisplayTranscript(reply, fallback).trim();
+                if (heard && target && normalizeSpeakingStackSpelling(heard) !== normalizeSpeakingStackSpelling(target)) {
+                    corrections.push({ heard, target });
+                }
             }
             queueOutcome(ctx, {
                 target: card.word,
@@ -11472,6 +11478,7 @@
             });
         }
 
+        setSpeakingStackHeard(ctx, getSpeakingDisplayTranscript(result, transcript), corrections);
         if (cleared) {
             refreshSpeakingStackAfterClear(ctx, run);
             const previousCharges = Math.floor(run.spokenCorrectCount / SPEAKING_STACK_RIGHTS_PER_BLAST);
@@ -12879,6 +12886,8 @@
             $speakingStackBlastTargets: $gamesRoot.find('[data-ll-wordset-speaking-stack-blast-targets]').first(),
             $speakingStackHeardRow: $gamesRoot.find('[data-ll-wordset-speaking-stack-heard-row]').first(),
             $speakingStackHeard: $gamesRoot.find('[data-ll-wordset-speaking-stack-heard]').first(),
+            $speakingStackCorrection: $gamesRoot.find('[data-ll-wordset-speaking-stack-correction]').first(),
+            $speakingStackCorrectSpelling: $gamesRoot.find('[data-ll-wordset-speaking-stack-correct-spelling]').first(),
             $speakingStackMeter: $gamesRoot.find('[data-ll-wordset-speaking-stack-meter]').first(),
             $speakingStackMeterBars: $gamesRoot.find('.ll-wordset-speaking-stack-stage__meter-bar'),
             $lineupStage: $gamesRoot.find('[data-ll-wordset-lineup-stage]').first(),
