@@ -18,7 +18,7 @@ function ll_tools_wordset_level_labels(): array {
         'more' => __('Show more lessons', 'll-tools-text-domain'),
         'learn' => __('Learn', 'll-tools-text-domain'),
         'practice' => __('Practice', 'll-tools-text-domain'),
-        'reviewAll' => __('Review now', 'll-tools-text-domain'),
+        'reviewAll' => _x('Review', 'daily vocabulary action', 'll-tools-text-domain'),
         'roundSize' => __('Words this round', 'll-tools-text-domain'),
         'leastRecent' => __('Least recently studied', 'll-tools-text-domain'),
         'complete' => __('Level mastered', 'll-tools-text-domain'),

@@ -459,11 +459,13 @@
             control.insertAdjacentHTML('beforeend',status === 'practice' ? options.modeIcon('practice','ll-level-daily-icon ll-level-mode-icon') :
                 options.progressIcon(status,'ll-level-daily-icon'));
             const copy = element('span','ll-level-review-copy');
-            copy.append(element('strong','',verb));
-            if (topic) copy.append(element('span','ll-level-review-reason',topic));
+            const detail = element('span','ll-level-review-detail');
+            if (topic) detail.append(element('span','ll-level-review-reason',topic));
             const size = element('span','ll-level-round-size');
-            size.append(element('span','',t.dailyRemaining),element('strong','',review.count));
-            control.append(copy,size,icon('forward'));
+            size.append(element('strong','',review.count),element('span','',t.dailyRemaining));
+            detail.append(size);
+            copy.append(element('strong','',verb),detail);
+            control.append(copy,icon('forward'));
             return control;
         }
         function loadingPlaceholder(className) {

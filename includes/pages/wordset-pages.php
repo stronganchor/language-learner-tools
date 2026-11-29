@@ -28698,6 +28698,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                     placeholder="<?php echo esc_attr__('Search words or translations', 'll-tools-text-domain'); ?>"
                                     autocomplete="off"
                                 />
+                                <svg class="ll-wordset-progress-search__icon" viewBox="0 0 24 24" fill="none" focusable="false" aria-hidden="true">
+                                    <circle cx="10.5" cy="10.5" r="5.75" stroke="currentColor" stroke-width="1.9"/>
+                                    <path d="m15 15 4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                                </svg>
                                 <button
                                     type="button"
                                     class="ll-wordset-progress-search__clear"

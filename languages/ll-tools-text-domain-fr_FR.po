@@ -6074,9 +6074,10 @@ msgstr "Recharger"
 msgid "%1$d / %2$d learned"
 msgstr "%1$d sur %2$d appris"
 
-#: includes/lib/wordset-level-labels.php:20
-msgid "Review now"
-msgstr "Réviser maintenant"
+#: includes/lib/wordset-level-labels.php:21
+msgctxt "daily vocabulary action"
+msgid "Review"
+msgstr "Réviser"
 
 #: includes/lib/wordset-level-labels.php:15
 msgid "Lessons in this level"

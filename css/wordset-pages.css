@@ -1829,6 +1829,30 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     border-radius: 18px;
 }
 
+.ll-wordset-progress-mini--with-due > .ll-wordset-progress-pill {
+    flex: none;
+}
+
+.ll-wordset-progress-mini--with-due.is-compact {
+    gap: 3px;
+    padding-inline: 5px;
+}
+
+.ll-wordset-progress-mini--with-due.is-compact > .ll-wordset-progress-pill {
+    gap: 3px;
+    padding-inline: 5px;
+}
+
+.ll-wordset-progress-mini--with-due.is-compact > .ll-wordset-progress-pill--older {
+    min-width: 3rem;
+}
+
+.ll-wordset-progress-mini--with-due.is-balanced {
+    display: inline-grid;
+    grid-template-columns: repeat(var(--ll-wordset-progress-columns), max-content);
+    justify-items: start;
+}
+
 .ll-wordset-progress-mini-sticky-host {
     position: fixed;
     left: 50%;
@@ -7599,7 +7623,19 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__input {
-    padding-right: 68px;
+    padding-inline: 40px 68px;
+}
+
+.ll-wordset-progress-search__icon {
+    position: absolute;
+    inset-inline-start: 12px;
+    top: 50%;
+    z-index: 1;
+    width: 20px;
+    height: 20px;
+    color: var(--ll-wp-muted);
+    transform: translateY(-50%);
+    pointer-events: none;
 }
 
 .ll-wordset-progress-search__clear {
@@ -7664,6 +7700,10 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-progress-search__clear:not([hidden]) + .ll-wordset-progress-search__loading {
     right: 40px;
 }
+
+.ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__clear:dir(rtl) { right: auto; left: 8px; }
+.ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__loading:dir(rtl) { right: auto; left: 12px; }
+.ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__clear:not([hidden]) + .ll-wordset-progress-search__loading:dir(rtl) { left: 40px; }
 
 @keyframes ll-wordset-progress-spin {
     to {

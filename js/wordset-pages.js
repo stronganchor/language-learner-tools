@@ -12433,6 +12433,69 @@
         return visibleHeight >= minVisibleHeight;
     }
 
+    function bindProgressMiniPacking() {
+        const chip = $progressMiniChip.get(0);
+        if (!chip || !chip.classList.contains('ll-wordset-progress-mini--with-due')) { return; }
+
+        // Progress animations briefly move the chip into a floating host.
+        const container = chip.parentElement;
+        const pills = Array.from(chip.children);
+        let frame = 0;
+
+        const horizontalPadding = style => parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const horizontalBorder = style => parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+        const pillWidth = function (pill) {
+            const style = window.getComputedStyle(pill);
+            return parseFloat(style.width) + (style.boxSizing === 'border-box' ? 0 : horizontalPadding(style) + horizontalBorder(style));
+        };
+
+        function pack() {
+            frame = 0;
+            chip.classList.remove('is-compact', 'is-balanced');
+            const containerStyle = window.getComputedStyle(container);
+            const available = parseFloat(containerStyle.width) - (containerStyle.boxSizing === 'border-box'
+                ? horizontalPadding(containerStyle) + horizontalBorder(containerStyle) : 0);
+            if (available <= 0) { return; }
+
+            const visiblePills = pills.filter(pill => !pill.hidden);
+            let chipStyle = window.getComputedStyle(chip);
+            let pillWidths = visiblePills.map(pillWidth);
+            function widthForColumns(columns) {
+                const widths = Array(columns).fill(0);
+                pillWidths.forEach(function (width, index) {
+                    const column = index % columns;
+                    widths[column] = Math.max(widths[column], width);
+                });
+                return widths.reduce((width, next) => width + next, 0) +
+                    (columns - 1) * parseFloat(chipStyle.columnGap) + horizontalPadding(chipStyle) + horizontalBorder(chipStyle);
+            }
+
+            if (widthForColumns(visiblePills.length) <= available) { return; }
+            chip.classList.add('is-compact');
+            chipStyle = window.getComputedStyle(chip);
+            pillWidths = visiblePills.map(pillWidth);
+            if (widthForColumns(visiblePills.length) <= available) { return; }
+
+            // A second row should start with a group of pills, not a single leftover.
+            let columns = Math.ceil(visiblePills.length / 2);
+            while (columns > 1 && widthForColumns(columns) > available) { columns--; }
+            chip.style.setProperty('--ll-wordset-progress-columns', String(columns));
+            chip.classList.add('is-balanced');
+        }
+
+        function schedulePack() {
+            if (!frame) { frame = window.requestAnimationFrame(pack); }
+        }
+
+        if (typeof window.ResizeObserver === 'function') {
+            const observer = new window.ResizeObserver(schedulePack);
+            observer.observe(container);
+            pills.forEach(pill => observer.observe(pill));
+        }
+        window.addEventListener('resize', schedulePack);
+        pack();
+    }
+
     function ensureProgressMiniStickyHost() {
         if (progressMiniStickyHostEl && progressMiniStickyHostEl.parentNode) {
             return progressMiniStickyHostEl;
@@ -19121,6 +19184,7 @@
     }
 
     function bindMainInteractions() {
+        bindProgressMiniPacking();
         if (cfg.curriculumLevels && window.LLWordsetLevels) {
             curriculum = window.LLWordsetLevels.create({
                 root: $root[0], config: cfg.curriculumLevels, signedIn: isLoggedIn, wordsetId: wordsetId,
