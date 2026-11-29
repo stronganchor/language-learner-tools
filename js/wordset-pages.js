@@ -11682,6 +11682,7 @@
 
         const rawQuery = String(mainCategorySearchQuery || '').trim();
         const query = getMainCategorySearchQueryKey(rawQuery);
+        $root.toggleClass('is-category-search-active', !!query);
         const searchRequestPending = query ? requestMainCategorySearchMatches(rawQuery) : false;
         syncMainCategorySearchClearButton();
         const visibleLookup = {};
@@ -19166,7 +19167,56 @@
         }).fail(() => { delete container.dataset.loaded; });
     }
 
+    function bindWordsetMenu() {
+        const menu = $root[0].querySelector('.ll-wordset-menu');
+        const summary = menu?.querySelector(':scope > summary');
+        const content = menu?.querySelector(':scope > .ll-wordset-menu__content');
+        if (!summary || typeof content?.animate !== 'function') return;
+
+        let motion = null;
+        let targetOpen = menu.open;
+        summary.addEventListener('click', function (event) {
+            if (!motion && prefersReducedMotion()) return;
+            event.preventDefault();
+            targetOpen = motion ? !targetOpen : !menu.open;
+            const from = menu.open ? content.getBoundingClientRect().height : 0;
+            if (motion) {
+                motion.onfinish = null;
+                motion.cancel();
+            }
+            menu.open = true;
+            const to = targetOpen ? content.getBoundingClientRect().height : 0;
+
+            function settle() {
+                menu.open = targetOpen;
+                motion?.cancel();
+                motion = null;
+                summary.removeAttribute('aria-expanded');
+                content.classList.remove('is-animating');
+                content.inert = false;
+            }
+
+            if (!targetOpen && content.contains(document.activeElement)) {
+                summary.focus({ preventScroll: true });
+            }
+            if (from === to || prefersReducedMotion()) {
+                settle();
+                return;
+            }
+
+            summary.setAttribute('aria-expanded', String(targetOpen));
+            content.classList.add('is-animating');
+            content.inert = !targetOpen;
+            motion = content.animate(
+                [{ height: from + 'px' }, { height: to + 'px' }],
+                { duration: 220, easing: 'ease-in-out', fill: 'both' }
+            );
+            motion.onfinish = settle;
+        });
+    }
+
     function bindMainInteractions() {
+        bindWordsetMenu();
         bindProgressMiniPacking();
         if (cfg.curriculumLevels && window.LLWordsetLevels) {
             curriculum = window.LLWordsetLevels.create({
@@ -19177,7 +19227,8 @@
                     if (!$miniDue.length) return;
                     const ready = Number.isInteger(due) && due >= 0;
                     const value = ready ? due.toLocaleString(document.documentElement.lang || undefined) : '';
-                    const description = ready ? cfg.curriculumLevels.i18n.dueLabel + ' · ' + value : '';
+                    const label = cfg.curriculumLevels.i18n.dueLabel;
+                    const description = ready ? label + ' · ' + value : label;
                     $miniDue.text(value).parent()
                         .toggleClass('is-loading', !ready && !unavailable)
                         .prop('hidden', !ready && unavailable)
@@ -19220,7 +19271,8 @@
                 change: function (query) {
                     if (mainCategorySearchQuery !== query) cancelMainCategorySearchActivity();
                     mainCategorySearchQuery = query;
-                    renderMainCategorySearch();
+                    const result = renderMainCategorySearch();
+                    if (result.searchRequestPending) setMainCategorySearchLoading(true, { showSpinner: true });
                 }
             });
         }
@@ -19329,7 +19381,7 @@
 
         $root.on('input search', '[data-ll-wordset-page-search]', function () {
             const value = String($(this).val() || '');
-            if (curriculum) curriculum.input(value);
+            if (curriculum?.input(value)) return;
             mainCategorySearchQuery = value;
             if (mainCategorySearchRefreshingCredentials && !mainCategorySearchQuery.trim()) {
                 cancelMainCategorySearchActivity();

@@ -87,8 +87,9 @@ async function mount(page, options = {}) {
     : '';
   const progressHeader = progressMini && '<header class="ll-wordset-hero"><div class="ll-wordset-hero__identity"><h1 class="ll-wordset-title">Wordset</h1></div>' +
     '<div class="ll-wordset-hero__tools">' + progressMini + '</div></header>';
+  const generalActions = '<div class="ll-wordset-top-actions"><button type="button" data-ll-wordset-start-mode data-mode="practice">Wordset practice</button></div>';
   const body = () => '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
-    '<main class="ll-wordset-page" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden>Clear</button></div></div></div>' +
+    '<main class="ll-wordset-page" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + generalActions + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>' +
     shell + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
     '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
@@ -264,7 +265,7 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   await page.setViewportSize({width:390,height:664});
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
-  const requests=await mount(page,{selectionBar:true});
+  const requests=await mount(page,{selectionBar:true,previewActions:true});
   await page.addStyleTag({content:'.ll-wordset-card {min-height:150px!important;}'});
   const grid=page.locator('[data-ll-wordset-main-grid]');
   const search=page.getByRole('searchbox');
@@ -279,6 +280,17 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   expect(iconBox.x+iconBox.width).toBeLessThan(inputBox.x+startPadding);
   await expect(glass).toHaveCSS('pointer-events','none');
   await expect(grid).toBeHidden();
+  const overview=page.locator('.ll-level-grid');
+  const overviewBox=await overview.boundingBox();
+  const initialHistoryLength=await page.evaluate(()=>history.length);
+  const generalActions=page.getByRole('button',{name:'Wordset practice',exact:true});
+  await search.click();
+  await search.press('Space');
+  await expect(home).toHaveAttribute('data-ll-level-view','home');
+  await expect(grid).toBeHidden();
+  await expect(generalActions).toBeHidden();
+  expect(await page.evaluate(()=>history.length)).toBe(initialHistoryLength);
+  expect(await overview.boundingBox()).toEqual(overviewBox);
   await expect(page.locator('[aria-current="step"],.ll-level-card.is-current')).toHaveCount(0);
   const guestLearn=page.getByRole('button',{name:'Learn · Lesson 1',exact:true});
   await expect(guestLearn.locator('.ll-level-action-name')).toHaveText('Lesson 1');
@@ -296,23 +308,31 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   await expect(grid.locator('article:visible input:checked')).toHaveCount(14);
   await expect(grid.locator('[data-cat-id="15"] input')).not.toBeChecked();
   await search.focus();
-  await expect(home).toHaveAttribute('data-ll-level-view','search');
-  await expect(grid.locator('article:visible')).toHaveCount(16);
-  await expect(grid.locator('[data-cat-id="16"] [data-ll-level-badge]')).toHaveCount(0);
+  await expect(home).toHaveAttribute('data-ll-level-view','level');
+  await expect(grid.locator('article:visible')).toHaveCount(14);
+  await expect(grid.locator('article:visible input:checked')).toHaveCount(14);
   await search.fill('Lesson 16');
+  await expect(home).toHaveAttribute('data-ll-level-view','search');
+  await expect(generalActions).toBeHidden();
   await expect(grid.locator('article:visible')).toHaveCount(1);
   await expect(grid.locator('article:visible')).toContainText('Lesson 16');
+  await expect(grid.locator('[data-cat-id="16"] [data-ll-level-badge]')).toHaveCount(0);
   await search.fill('Everyday');
   await expect(grid.locator('article:visible')).toHaveCount(1);
   await expect(grid.locator('article:visible [data-ll-level-badge]')).toHaveText('Level 2');
+  await expect(grid.getByRole('button',{name:'Listen: Everyday Expressions'})).toBeVisible();
   await grid.locator('article:visible a').click();
   await expect(page).toHaveURL(/\/lesson\/15$/);
   await page.goBack();
   await expect(search).toHaveValue('Everyday');
   await expect(grid.locator('article:visible')).toHaveCount(1);
-  await page.getByRole('button',{name:'Clear'}).click();
+  await page.getByRole('button',{name:'Clear search'}).click();
   await expect(search).toHaveValue('');
-  await expect(grid.locator('article:visible')).toHaveCount(16);
+  await expect(search).toBeFocused();
+  await expect(home).toHaveAttribute('data-ll-level-view','level');
+  await expect(grid.locator('article:visible')).toHaveCount(14);
+  await search.fill('Everyday');
+  await expect(home).toHaveAttribute('data-ll-level-view','search');
   await page.getByRole('button',{name:'Back'}).click();
   await expect(home).toHaveAttribute('data-ll-level-view','level');
   await expect(grid.locator('article:visible')).toHaveCount(14);
@@ -322,6 +342,22 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   await expect(page.locator('[data-ll-level-card]')).toHaveCount(2);
   expect(requests.filter(r=>r.operation)).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('active flat wordset search hides general launch actions and keeps lesson actions available',async({page})=>{
+  await mount(page,{flat:true,previewActions:true});
+  const search=page.getByRole('searchbox');
+  const generalAction=page.getByRole('button',{name:'Wordset practice',exact:true});
+  const result=page.locator('.ll-wordset-card[data-cat-id="15"]');
+  await search.click();
+  await expect(generalAction).toBeVisible();
+  await search.fill('Everyday');
+  await expect(generalAction).toBeHidden();
+  await expect(page.locator('.ll-wordset-card:visible')).toHaveCount(1);
+  await expect(result.getByRole('button',{name:'Listen: Everyday Expressions'})).toBeVisible();
+  await page.getByRole('button',{name:'Clear search'}).click();
+  await expect(generalAction).toBeVisible();
+  await expect(page.locator('.ll-wordset-card:visible')).toHaveCount(categories.length);
 });
 
 test('a short grid loads the next page on continued scrolling without draining the level while stationary',async({page})=>{

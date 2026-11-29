@@ -8,8 +8,7 @@
 .ll-level-shell-title { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .2rem; }
 .ll-wordset-page[data-ll-level-view="home"] [data-ll-wordset-main-grid],
 .ll-wordset-page[data-ll-level-view="home"] [data-ll-wordset-main-sort-root],
-.ll-wordset-page[data-ll-level-view="home"] .ll-wordset-top-actions,
-.ll-wordset-page[data-ll-level-view="level"] .ll-wordset-top-actions,
+.ll-wordset-page[data-ll-level-view] .ll-wordset-top-actions,
 .ll-wordset-page .ll-level-more[hidden],
 .ll-wordset-page .ll-level-filter-panel[hidden],
 .ll-wordset-page [data-ll-wordset-levels][hidden] { display: none !important; }

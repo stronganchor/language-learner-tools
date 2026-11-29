@@ -294,6 +294,58 @@ body.ll-vocab-lesson-bulk-open .ll-tools-header-language-switcher {
     color: #0f5d52;
 }
 
+.ll-tools-compact-site-header {
+    justify-content: center;
+}
+
+.ll-tools-compact-site-header__inner {
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .75rem;
+    width: min(100%, 1100px);
+    position: relative;
+}
+
+.ll-tools-compact-site-header__brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    min-width: 0;
+    color: #26463f;
+    text-decoration: none;
+}
+
+.ll-tools-compact-site-header__brand:focus-visible {
+    outline: 2px solid #1f6b5c;
+    outline-offset: 3px;
+}
+
+.ll-tools-compact-site-header__logo {
+    display: block;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+
+.ll-tools-compact-site-header .ll-tools-compact-site-header__title {
+    margin: 0;
+    color: inherit;
+    font-size: clamp(1rem, 3.6vw, 1.35rem);
+    font-weight: 600;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.ll-tools-compact-site-header__controls {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-inline-start: auto;
+}
+
 @media print {
     .ll-tools-header-language-switcher,
     .ll-lang-switcher {
@@ -313,5 +365,30 @@ body.ll-vocab-lesson-bulk-open .ll-tools-header-language-switcher {
         left: 50%;
         transform: translateX(-50%);
         width: min(20rem, calc(100vw - 1.5rem));
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher--header,
+    .ll-tools-compact-site-header .ll-lang-switcher__details {
+        position: static;
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher--header .ll-lang-switcher__details > .ll-lang-switcher__list {
+        box-sizing: border-box;
+        inset-inline-start: auto;
+        inset-inline-end: 0;
+        transform: none;
+        min-width: 0;
+        width: min(20rem, 100%);
+    }
+}
+
+@media (max-width: 420px) {
+    .ll-tools-compact-site-header .ll-lang-switcher__summary {
+        justify-content: center;
+        min-inline-size: 2.5rem;
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher__summary-current {
+        display: none;
     }
 }

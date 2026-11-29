@@ -2950,6 +2950,8 @@ if (!function_exists('ll_tools_render_login_window')) {
             </div>
         </div>
         <?php
-        return (string) ob_get_clean();
+        $markup = (string) ob_get_clean();
+        do_action('ll_tools_login_window_rendered');
+        return $markup;
     }
 }

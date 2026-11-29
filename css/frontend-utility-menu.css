@@ -158,6 +158,88 @@
     color: var(--ll-wp-pill-blue-text, #1d4d99);
 }
 
+.ll-account-menu {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+}
+
+.ll-account-menu__details {
+    position: relative;
+}
+
+.ll-account-menu__trigger {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    min-height: 36px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 999px;
+    background: var(--ll-wp-card, #fff);
+    color: var(--ll-wp-text, #2e2a24);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+.ll-account-menu__trigger::-webkit-details-marker {
+    display: none;
+}
+
+.ll-account-menu__trigger:is(:hover, :focus-visible),
+.ll-account-menu__details[open] > .ll-account-menu__trigger {
+    border-color: var(--ll-wp-pill-blue-text, #1d4d99);
+    color: var(--ll-wp-pill-blue-text, #1d4d99);
+}
+
+.ll-account-menu__trigger:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.ll-account-menu__panel {
+    position: absolute;
+    z-index: 10;
+    inset-block-start: calc(100% + 6px);
+    inset-inline-end: 0;
+    width: max-content;
+    max-width: min(18rem, calc(100vw - 2rem));
+    padding: 6px;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 12px;
+    background: var(--ll-wp-card, #fff);
+    box-shadow: 0 4px 16px rgba(35, 29, 21, 0.12);
+}
+
+.ll-account-menu .ll-wordset-utility-bar__identity {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    min-height: 36px;
+    padding: 4px 8px;
+}
+
+.ll-account-menu .ll-wordset-utility-bar__identity-logout {
+    min-width: 28px;
+    min-height: 28px;
+}
+
+.ll-account-menu .ll-wordset-utility-bar__links {
+    width: auto;
+    margin: 0;
+    gap: 4px;
+}
+
+.ll-account-menu-login {
+    box-sizing: border-box;
+    width: min(100% - 2rem, 32rem);
+    margin: 1rem auto;
+}
+
 .ll-wordset-utility-bar--context-recorder {
     margin-top: 0.45rem;
     margin-bottom: 0.45rem;

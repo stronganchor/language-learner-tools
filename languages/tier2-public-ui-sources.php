@@ -354,7 +354,7 @@ return [
                 [
                     'name' => 'public-account-menu',
                     'symbol' => 'll_tools_render_frontend_user_utility_menu',
-                    'start' => "esc_attr__('User menu'",
+                    'start' => '<nav class=',
                     'end' => "esc_html__('Sign up'",
                 ],
                 [
@@ -462,8 +462,8 @@ return [
                 [
                     'name' => 'wordset-menu-label',
                     'symbol' => 'll_tools_render_wordset_page_content',
-                    'start' => "esc_html_e('Menu'",
-                    'end' => "esc_html_e('Menu'",
+                    'start' => "__('Menu'",
+                    'end' => "__('Menu'",
                 ],
                 [
                     'name' => 'public-games-link',

@@ -1160,12 +1160,21 @@ function ll_tools_should_render_header_language_switcher(): bool {
     return (bool) apply_filters('ll_tools_header_language_switcher_enabled', true);
 }
 
+function ll_tools_compact_site_header_is_enabled(): bool {
+    return (bool) get_option('ll_tools_compact_site_header', false)
+        && shortcode_exists('ll_account_menu')
+        && ll_tools_should_render_header_language_switcher();
+}
+
 function ll_tools_maybe_enqueue_header_language_switcher_assets(): void {
     if (!ll_tools_should_render_header_language_switcher()) {
         return;
     }
 
     ll_tools_enqueue_language_switcher_assets();
+    if (ll_tools_compact_site_header_is_enabled() && function_exists('ll_tools_enqueue_frontend_utility_assets')) {
+        ll_tools_enqueue_frontend_utility_assets();
+    }
 }
 add_action('wp_enqueue_scripts', 'll_tools_maybe_enqueue_header_language_switcher_assets', 20);
 
@@ -1184,6 +1193,30 @@ function ll_tools_get_header_language_switcher_primary_locales(): array {
     return array_values(array_filter(array_map('strval', $locales)));
 }
 
+function ll_tools_render_compact_site_header(string $language_switcher): string {
+    $title_tag = is_front_page() && get_option('show_on_front') === 'page' ? 'h1' : 'span';
+    $site_icon_url = get_site_icon_url(96);
+
+    ob_start();
+    ?>
+    <header class="ll-tools-header-language-switcher ll-tools-compact-site-header">
+        <div class="ll-tools-compact-site-header__inner">
+            <a class="ll-tools-compact-site-header__brand" href="<?php echo esc_url(home_url('/')); ?>">
+                <?php if ($site_icon_url !== '') : ?>
+                    <img class="ll-tools-compact-site-header__logo" src="<?php echo esc_url($site_icon_url); ?>" width="44" height="44" alt="">
+                <?php endif; ?>
+                <<?php echo esc_html($title_tag); ?> class="ll-tools-compact-site-header__title"><?php echo esc_html(get_bloginfo('name')); ?></<?php echo esc_html($title_tag); ?>>
+            </a>
+            <div class="ll-tools-compact-site-header__controls">
+                <?php echo $language_switcher; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <?php echo do_shortcode('[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            </div>
+        </div>
+    </header>
+    <?php
+    return (string) ob_get_clean();
+}
+
 function ll_tools_render_header_language_switcher(): void {
     static $printed = false;
     if ($printed || !ll_tools_should_render_header_language_switcher()) {
@@ -1199,11 +1232,17 @@ function ll_tools_render_header_language_switcher(): void {
         'secondary_label' => __('Other languages', 'll-tools-text-domain'),
         'class' => 'll-lang-switcher--header',
     ]);
-    if (trim((string) $markup) === '') {
+    $compact_header = ll_tools_compact_site_header_is_enabled();
+    if (!$compact_header && trim((string) $markup) === '') {
         return;
     }
 
     $printed = true;
+    if ($compact_header) {
+        echo ll_tools_render_compact_site_header($markup); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        return;
+    }
+
     echo '<div class="ll-tools-header-language-switcher" role="region" aria-label="' . esc_attr__('Language', 'll-tools-text-domain') . '">';
     echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     echo '</div>';

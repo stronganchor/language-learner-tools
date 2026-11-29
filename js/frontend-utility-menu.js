@@ -39,4 +39,23 @@
         event.stopPropagation();
         window.location.assign(href);
     }, true);
+
+    document.addEventListener('click', function (event) {
+        document.querySelectorAll('.ll-account-menu__details[open]').forEach(function (details) {
+            if (!details.contains(event.target)) {
+                details.open = false;
+            }
+        });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || !event.target.closest) {
+            return;
+        }
+        const details = event.target.closest('.ll-account-menu__details[open]');
+        if (details) {
+            details.open = false;
+            details.querySelector('summary').focus();
+        }
+    });
 })();

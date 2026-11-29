@@ -107,6 +107,83 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_compact_site_header_separates_account_and_role_tools(): void
+    {
+        $wordset = $this->upsertDefaultWordset('Spanish Lessons');
+        update_option('ll_tools_compact_site_header', true);
+        update_option('ll_allow_learner_self_registration', 1);
+        update_option('users_can_register', 1);
+        update_option('ll_default_site_tools_page_id', self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+        ]));
+        ll_tools_register_or_refresh_audio_recorder_role();
+
+        $roles = [
+            'guest' => [],
+            'subscriber' => [],
+            'audio_recorder' => ['Recorder'],
+            'administrator' => ['Recorder', 'Site Tools'],
+        ];
+        foreach ($roles as $role => $expected_tools) {
+            wp_set_current_user($role === 'guest' ? 0 : self::factory()->user->create(['role' => $role]));
+            $xpath = $this->renderWordsetXpath($wordset);
+            $menu = $this->getWordsetMenu($xpath, false);
+            $tools = [];
+            foreach ($xpath->query('.//div[@class="ll-wordset-menu__staff-actions"]/a[@class="ll-wordset-link-chip"]', $menu) as $link) {
+                $tools[] = trim($link->textContent);
+            }
+            $this->assertSame($expected_tools, $tools, $role);
+            $this->assertSame(0, $xpath->query('.//a[@aria-label="Log out" or normalize-space(.)="Log in"]', $menu)->length);
+
+            $account = do_shortcode('[ll_account_menu]');
+            $this->assertStringContainsString('ll-account-menu__trigger', $account);
+            $this->assertStringNotContainsString('>Site Tools<', $account);
+            if ($role === 'guest') {
+                $this->assertStringContainsString('Log in', $account);
+                $this->assertStringContainsString('Sign up', $account);
+            } else {
+                $this->assertStringContainsString('aria-label="Log out"', $account);
+                $this->assertStringContainsString(esc_html(wp_get_current_user()->display_name), $account);
+            }
+        }
+    }
+
+    public function test_account_shortcode_provides_one_login_form_on_an_ordinary_page(): void
+    {
+        $query = $_GET;
+        $form_render_count = $GLOBALS['wp_actions']['ll_tools_login_window_rendered'] ?? null;
+        unset($GLOBALS['wp_actions']['ll_tools_login_window_rendered']);
+        try {
+            wp_set_current_user(0);
+            $_GET['ll_tools_auth'] = 'register';
+            update_option('ll_allow_learner_self_registration', 1);
+            update_option('users_can_register', 1);
+
+            $this->assertStringContainsString('ll_tools_auth=register', do_shortcode('[ll_account_menu]'));
+            $this->assertSame(5, has_action('wp_footer', 'll_tools_render_account_menu_login_fallback'));
+
+            ob_start();
+            ll_tools_render_account_menu_login_fallback();
+            $form = (string) ob_get_clean();
+            $this->assertStringContainsString('id="ll-tools-auth-window"', $form);
+            $this->assertStringContainsString('ll-account-menu-login', $form);
+            $this->assertStringContainsString('Create account', $form);
+
+            ob_start();
+            ll_tools_render_account_menu_login_fallback();
+            $this->assertSame('', (string) ob_get_clean());
+        } finally {
+            remove_action('wp_footer', 'll_tools_render_account_menu_login_fallback', 5);
+            $_GET = $query;
+            if ($form_render_count === null) {
+                unset($GLOBALS['wp_actions']['ll_tools_login_window_rendered']);
+            } else {
+                $GLOBALS['wp_actions']['ll_tools_login_window_rendered'] = $form_render_count;
+            }
+        }
+    }
+
     public function test_document_title_parts_fill_in_wordset_name_without_touching_site_name(): void
     {
         $wordset = $this->upsertDefaultWordset('Spanish Lessons');
@@ -184,7 +261,7 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         return new DOMXPath($document);
     }
 
-    private function getWordsetMenu(DOMXPath $xpath): DOMElement
+    private function getWordsetMenu(DOMXPath $xpath, bool $has_shared_navigation = true): DOMElement
     {
         $menus = $xpath->query('//details[contains(concat(" ", normalize-space(@class), " "), " ll-wordset-menu ")]');
         $this->assertSame(1, $menus->length);
@@ -193,7 +270,7 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         $this->assertFalse($menu->hasAttribute('open'));
         $this->assertSame(0, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length);
         $this->assertSame(1, $xpath->query('following-sibling::a[@data-ll-wordset-progress-mini-root]', $menu)->length);
-        $this->assertSame(1, $xpath->query('//nav[contains(@class, "ll-wordset-utility-bar--shared")]')->length);
+        $this->assertSame((int) $has_shared_navigation, $xpath->query('//nav[contains(@class, "ll-wordset-utility-bar--shared")]')->length);
         return $menu;
     }
 }

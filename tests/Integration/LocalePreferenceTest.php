@@ -408,6 +408,63 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         $this->assertStringContainsString('ll-lang-switcher--has-secondary', $html);
         $this->assertStringContainsString('data-ll-language-switcher-more', $html);
         $this->assertStringContainsString('ll-flag', $html);
+        $this->assertStringNotContainsString('ll-tools-compact-site-header', $html);
+    }
+
+    public function test_compact_site_header_is_opt_in_with_branding_and_account_access(): void
+    {
+        global $shortcode_tags;
+        $previous_account_shortcode = $shortcode_tags['ll_account_menu'] ?? null;
+        $test_logo_url = home_url('/wp-content/uploads/brand-logo.webp');
+        $site_icon = static function () use ($test_logo_url): string {
+            return $test_logo_url;
+        };
+        $front_page = self::factory()->post->create(['post_type' => 'page']);
+        $lesson_page = self::factory()->post->create(['post_type' => 'page']);
+        $previous_front_page = get_option('page_on_front');
+        $previous_front_display = get_option('show_on_front');
+        add_shortcode('ll_account_menu', static function (): string {
+            return '<nav data-test-account-menu></nav>';
+        });
+        add_filter('get_site_icon_url', $site_icon);
+
+        try {
+            $this->assertFalse(ll_tools_compact_site_header_is_enabled());
+            update_option('ll_tools_compact_site_header', 1);
+            $this->assertTrue(ll_tools_compact_site_header_is_enabled());
+
+            update_option('show_on_front', 'page');
+            update_option('page_on_front', $front_page);
+            $this->go_to(home_url('/'));
+            $this->assertTrue(is_front_page());
+            $switcher = '<nav data-test-language-menu></nav>';
+            $html = ll_tools_render_compact_site_header($switcher);
+
+            $this->assertStringContainsString('<header class="ll-tools-header-language-switcher ll-tools-compact-site-header">', $html);
+            $this->assertStringContainsString('<h1 class="ll-tools-compact-site-header__title">' . esc_html(get_bloginfo('name')) . '</h1>', $html);
+            $this->assertStringContainsString('href="' . esc_url(home_url('/')) . '"', $html);
+            $this->assertStringContainsString('src="' . esc_url($test_logo_url) . '"', $html);
+            $this->assertStringContainsString($switcher, $html);
+            $this->assertStringContainsString('<nav data-test-account-menu></nav>', $html);
+
+            $this->go_to(get_permalink($lesson_page));
+            $lesson_header = ll_tools_render_compact_site_header($switcher);
+            $this->assertStringContainsString('<span class="ll-tools-compact-site-header__title">', $lesson_header);
+            $this->assertStringNotContainsString('<h1', $lesson_header);
+
+            remove_shortcode('ll_account_menu');
+            $this->assertFalse(ll_tools_compact_site_header_is_enabled());
+        } finally {
+            remove_filter('get_site_icon_url', $site_icon);
+            delete_option('ll_tools_compact_site_header');
+            update_option('page_on_front', $previous_front_page);
+            update_option('show_on_front', $previous_front_display);
+            if ($previous_account_shortcode !== null) {
+                add_shortcode('ll_account_menu', $previous_account_shortcode);
+            } else {
+                remove_shortcode('ll_account_menu');
+            }
+        }
     }
 
     public function test_language_switcher_dropdown_display_renders_current_language_summary(): void

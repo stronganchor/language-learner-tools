@@ -14021,6 +14021,34 @@ function ll_tools_render_wordset_page_missing_content(array $extra_classes = [],
         '</div></' . $wrapper_tag . '>';
 }
 
+function ll_tools_enqueue_frontend_utility_assets(): void {
+    ll_enqueue_asset_by_timestamp('/css/frontend-utility-menu.css', 'll-tools-frontend-utility-menu-css');
+    ll_enqueue_asset_by_timestamp('/js/frontend-utility-menu.js', 'll-tools-frontend-utility-menu-js', [], true);
+}
+
+function ll_tools_get_frontend_staff_utility_links(WP_User $user): array {
+    $links = [];
+    $is_admin = user_can($user, 'manage_options');
+    if (
+        ($is_admin || in_array('audio_recorder', (array) $user->roles, true))
+        && function_exists('ll_tools_user_can_record')
+        && ll_tools_user_can_record()
+        && function_exists('ll_get_recording_redirect_url')
+    ) {
+        $url = (string) ll_get_recording_redirect_url((int) $user->ID);
+        if ($url !== '') {
+            $links['recorder'] = ['label' => __('Recorder', 'll-tools-text-domain'), 'url' => $url];
+        }
+    }
+    if ($is_admin && function_exists('ll_tools_get_site_tools_page_url')) {
+        $url = (string) ll_tools_get_site_tools_page_url((int) $user->ID);
+        if ($url !== '') {
+            $links['site_tools'] = ['label' => __('Site Tools', 'll-tools-text-domain'), 'url' => $url];
+        }
+    }
+    return $links;
+}
+
 /**
  * Shared front-end utility navigation used across wordset/recorder/editor pages.
  *
@@ -14029,23 +14057,25 @@ function ll_tools_render_wordset_page_missing_content(array $extra_classes = [],
  *     @type int|WP_Term  $wordset       Optional wordset context for Word Set / Manage Word Set links.
  *     @type string       $current_url   Optional current URL for login/logout redirect.
  *     @type bool         $wordset_has_classes_link  The containing wordset already offers the Classes destination.
+ *     @type bool         $account_only  Render only the compact account controls.
  * }
  * @return string
  */
 function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
-    if (function_exists('ll_enqueue_asset_by_timestamp')) {
-        ll_enqueue_asset_by_timestamp('/css/frontend-utility-menu.css', 'll-tools-frontend-utility-menu-css');
-        ll_enqueue_asset_by_timestamp('/js/frontend-utility-menu.js', 'll-tools-frontend-utility-menu-js', [], true);
-    }
-
     $args = wp_parse_args($args, [
         'current_area' => '',
         'wordset' => null,
         'current_url' => '',
         'wordset_has_classes_link' => false,
+        'account_only' => false,
     ]);
 
+    $account_only = (bool) $args['account_only'];
+    $show_identity = $account_only
+        || !function_exists('ll_tools_compact_site_header_is_enabled')
+        || !ll_tools_compact_site_header_is_enabled();
     $current_area = sanitize_key((string) $args['current_area']);
+    $is_wordset_page_context = in_array($current_area, ['wordset', 'wordset_settings', 'wordset_progress', 'wordset_hidden', 'wordset_games'], true);
     $wordset_term = null;
     if (!empty($args['wordset']) && function_exists('ll_tools_resolve_wordset_term')) {
         $resolved_wordset = ll_tools_resolve_wordset_term($args['wordset']);
@@ -14069,7 +14099,6 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     $user_display = '';
     $user_login = '';
     $user_roles = [];
-    $is_admin_user = false;
     if ($user instanceof WP_User) {
         $user_display = trim((string) $user->display_name);
         if ($user_display === '') {
@@ -14077,13 +14106,12 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         }
         $user_login = (string) $user->user_login;
         $user_roles = array_map('strval', (array) $user->roles);
-        $is_admin_user = user_can($user, 'manage_options');
     }
 
     $current_wordset_term = $wordset_term;
     $scoped_wordset_term = null;
     $managed_wordset_term = null;
-    if ($user instanceof WP_User) {
+    if (!$account_only && !$is_wordset_page_context && $user instanceof WP_User) {
         $resolve_first_wordset_term = static function (array $term_ids) {
             foreach ($term_ids as $term_id) {
                 $term_id = (int) $term_id;
@@ -14125,18 +14153,10 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     }
 
     $links = [];
-    $is_wordset_page_context = in_array($current_area, ['wordset', 'wordset_settings', 'wordset_progress', 'wordset_hidden', 'wordset_games'], true);
-    if ($user instanceof WP_User) {
-        $show_recorder_menu_link = $is_admin_user || in_array('audio_recorder', $user_roles, true);
-        if ($show_recorder_menu_link && function_exists('ll_tools_user_can_record') && ll_tools_user_can_record() && function_exists('ll_get_recording_redirect_url')) {
-            $recording_url = (string) ll_get_recording_redirect_url((int) $user->ID);
-            if ($recording_url !== '') {
-                $links[] = [
-                    'label' => __('Recorder', 'll-tools-text-domain'),
-                    'url' => $recording_url,
-                    'is_active' => ($current_area === 'recorder'),
-                ];
-            }
+    if (!$account_only && $user instanceof WP_User) {
+        $staff_links = ll_tools_get_frontend_staff_utility_links($user);
+        if (isset($staff_links['recorder'])) {
+            $links[] = $staff_links['recorder'] + ['is_active' => $current_area === 'recorder'];
         }
 
         if (!$args['wordset_has_classes_link'] && function_exists('ll_tools_user_can_manage_classes') && ll_tools_user_can_manage_classes((int) $user->ID) && function_exists('ll_tools_get_teacher_classes_frontend_url')) {
@@ -14150,15 +14170,8 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
             }
         }
 
-        if ($is_admin_user && function_exists('ll_tools_get_site_tools_page_url')) {
-            $site_tools_url = (string) ll_tools_get_site_tools_page_url((int) $user->ID);
-            if ($site_tools_url !== '') {
-                $links[] = [
-                    'label' => __('Site Tools', 'll-tools-text-domain'),
-                    'url' => $site_tools_url,
-                    'is_active' => ($current_area === 'site_tools'),
-                ];
-            }
+        if (isset($staff_links['site_tools'])) {
+            $links[] = $staff_links['site_tools'] + ['is_active' => $current_area === 'site_tools'];
         }
 
         if (
@@ -14214,6 +14227,10 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         }
     }
 
+    if (!$show_identity && !$links) {
+        return '';
+    }
+    ll_tools_enqueue_frontend_utility_assets();
     $login_url = function_exists('ll_tools_get_frontend_auth_url')
         ? ll_tools_get_frontend_auth_url($current_url, 'login')
         : wp_login_url($current_url);
@@ -14234,10 +14251,22 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     if (!($user instanceof WP_User)) {
         $guest_class = ' ll-wordset-utility-bar--guest';
     }
+    $menu_class = $account_only ? 'll-account-menu' : 'll-wordset-utility-bar ll-wordset-utility-bar--shared';
 
     ob_start();
     ?>
-    <nav class="<?php echo esc_attr('ll-wordset-utility-bar ll-wordset-utility-bar--shared' . $context_class . $guest_class); ?>" aria-label="<?php echo esc_attr__('User menu', 'll-tools-text-domain'); ?>">
+    <nav class="<?php echo esc_attr($menu_class . $context_class . $guest_class); ?>" aria-label="<?php echo esc_attr__('User menu', 'll-tools-text-domain'); ?>">
+        <?php if ($account_only) : ?>
+        <details class="ll-account-menu__details">
+            <summary class="ll-account-menu__trigger" aria-label="<?php echo esc_attr__('User menu', 'll-tools-text-domain'); ?>">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="8" r="3.5"/>
+                    <path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
+                </svg>
+            </summary>
+            <div class="ll-account-menu__panel">
+        <?php endif; ?>
+        <?php if ($show_identity && (!$account_only || $user instanceof WP_User)) : ?>
         <div class="ll-wordset-utility-bar__identity">
             <?php if ($user instanceof WP_User) : ?>
                 <span class="ll-wordset-utility-bar__identity-icon" aria-hidden="true">
@@ -14248,7 +14277,7 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                 </span>
                 <span class="screen-reader-text"><?php echo esc_html__('Signed in', 'll-tools-text-domain'); ?></span>
                 <span class="ll-wordset-utility-bar__identity-name"><?php echo esc_html($user_display); ?></span>
-                <?php if ($user_login !== '' && $user_login !== $user_display) : ?>
+                <?php if (!$account_only && $user_login !== '' && $user_login !== $user_display) : ?>
                     <span class="ll-wordset-utility-bar__identity-login"><?php echo esc_html('@' . $user_login); ?></span>
                 <?php endif; ?>
                 <a class="ll-wordset-utility-bar__identity-logout" href="<?php echo esc_url($logout_url); ?>" aria-label="<?php echo esc_attr__('Log out', 'll-tools-text-domain'); ?>">
@@ -14263,7 +14292,9 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                 <span class="ll-wordset-utility-bar__identity-label"><?php echo esc_html__('Guest', 'll-tools-text-domain'); ?></span>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
 
+        <?php if ((!$account_only && $user instanceof WP_User) || !($user instanceof WP_User)) : ?>
         <div class="ll-wordset-utility-bar__links">
             <?php if ($user instanceof WP_User) : ?>
                 <?php foreach ($links as $link) : ?>
@@ -14296,10 +14327,34 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                 <?php endif; ?>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
+        <?php if ($account_only) : ?>
+            </div>
+        </details>
+        <?php endif; ?>
     </nav>
     <?php
 
     return (string) ob_get_clean();
+}
+
+function ll_tools_account_menu_shortcode(): string {
+    if (!is_user_logged_in() && ll_tools_login_window_requested_mode() !== '') {
+        ll_tools_enqueue_login_window_assets();
+        add_action('wp_footer', 'll_tools_render_account_menu_login_fallback', 5);
+    }
+    return ll_tools_render_frontend_user_utility_menu(['account_only' => true]);
+}
+add_shortcode('ll_account_menu', 'll_tools_account_menu_shortcode');
+
+function ll_tools_render_account_menu_login_fallback(): void {
+    if (did_action('ll_tools_login_window_rendered')) {
+        return;
+    }
+    echo ll_tools_render_login_window([
+        'container_class' => 'll-account-menu-login',
+        'show_registration' => ll_tools_is_learner_self_registration_available(),
+    ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 }
 
 function ll_tools_get_wordset_settings_tool_keys(): array {
@@ -26103,7 +26158,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ? (string) ll_tools_get_wordset_translation_language([$wordset_id], true)
         : (string) get_term_meta($wordset_id, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, true);
     $wordset_profile = function_exists('ll_tools_get_wordset_profile_summary')
-        ? ll_tools_get_wordset_profile_summary($wordset_term, $show_title ? 'thumbnail' : 'large', true, true)
+        ? ll_tools_get_wordset_profile_summary($wordset_term, $show_title ? 'medium' : 'large', true, true)
         : [];
     $category_translation_enabled = function_exists('ll_tools_is_wordset_category_translation_enabled')
         ? (bool) ll_tools_is_wordset_category_translation_enabled([$wordset_id], true)
@@ -27759,12 +27814,16 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             } elseif ($view === 'classes') {
                 $utility_current_area = 'classes';
             }
-            $utility_menu = ll_tools_render_frontend_user_utility_menu([
-                'current_area' => $utility_current_area,
-                'wordset' => $wordset_term,
-                'current_url' => $utility_current_url,
-                'wordset_has_classes_link' => $is_main_view && $can_manage_classes_frontend,
-            ]);
+            $compact_site_header = function_exists('ll_tools_compact_site_header_is_enabled')
+                && ll_tools_compact_site_header_is_enabled();
+            $utility_menu = $is_main_view && $compact_site_header
+                ? ''
+                : ll_tools_render_frontend_user_utility_menu([
+                    'current_area' => $utility_current_area,
+                    'wordset' => $wordset_term,
+                    'current_url' => $utility_current_url,
+                    'wordset_has_classes_link' => $is_main_view && $can_manage_classes_frontend,
+                ]);
             if (!$is_main_view) {
                 echo $utility_menu; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
             }
@@ -28476,7 +28535,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                         <summary aria-label="<?php echo esc_attr($wordset_page_title . ' · ' . __('Menu', 'll-tools-text-domain')); ?>">
                             <h1 class="ll-wordset-title ll-wordset-hero__title-wrap">
                                 <?php if (!empty($wordset_profile['image']['url'])) : ?>
-                                    <img class="ll-wordset-hero__image" src="<?php echo esc_url($wordset_profile['image']['url']); ?>" width="52" height="52" alt="" decoding="async" />
+                                    <img class="ll-wordset-hero__image" src="<?php echo esc_url($wordset_profile['image']['url']); ?>" height="52" alt="" decoding="async" draggable="false" />
                                 <?php else : ?>
                                     <span class="ll-wordset-hero__icon" aria-hidden="true">
                                         <span class="ll-wordset-hero__dot"></span>
@@ -28487,72 +28546,87 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                 <?php endif; ?>
                                 <span class="ll-wordset-menu__title"><?php echo esc_html($wordset_page_title); ?></span>
                                 <span class="ll-wordset-menu__toggle" aria-hidden="true">
-                                    <?php esc_html_e('Menu', 'll-tools-text-domain'); ?>
-                                    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" focusable="false"><path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                    <svg viewBox="0 0 20 20" width="20" height="20" fill="none" focusable="false"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                                 </span>
                             </h1>
                         </summary>
-                        <div class="ll-wordset-menu__body">
-                            <div class="ll-wordset-hero__tools">
-                                <div class="ll-wordset-hero__action-links">
-                                    <a
-                                        class="ll-wordset-link-chip ll-wordset-link-chip--hidden"
-                                        data-ll-wordset-hidden-link
-                                        href="<?php echo esc_url($hidden_categories_url); ?>"
-                                        aria-label="<?php echo esc_attr(__('Hidden Categories', 'll-tools-text-domain') . ': ' . (string) $hidden_category_count); ?>"
-                                        <?php if ($hidden_category_count < 1) : ?>hidden<?php endif; ?>>
-                                        <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                            <?php echo ll_tools_wordset_page_render_hide_icon('ll-wordset-hidden-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                        </span>
-                                        <span class="ll-wordset-link-chip__count" data-ll-wordset-hidden-count><?php echo (int) $hidden_category_count; ?></span>
-                                    </a>
-                                    <?php if ($show_games_link) : ?>
+                        <div class="ll-wordset-menu__content">
+                            <div class="ll-wordset-menu__body">
+                                <div class="ll-wordset-hero__tools">
+                                    <div class="ll-wordset-hero__action-links">
+                                        <?php
+                                        $staff_links = $compact_site_header && $utility_user instanceof WP_User
+                                            ? ll_tools_get_frontend_staff_utility_links($utility_user)
+                                            : [];
+                                        ?>
+                                        <?php if ($staff_links) : ?>
+                                            <div class="ll-wordset-menu__staff-actions">
+                                                <?php foreach ($staff_links as $link) : ?>
+                                                    <a class="ll-wordset-link-chip" href="<?php echo esc_url($link['url']); ?>">
+                                                        <?php echo esc_html($link['label']); ?>
+                                                    </a>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php endif; ?>
                                         <a
-                                            class="ll-wordset-link-chip ll-wordset-link-chip--games"
-                                            href="<?php echo esc_url($games_url); ?>"
-                                            aria-label="<?php echo esc_attr__('Open games', 'll-tools-text-domain'); ?>">
+                                            class="ll-wordset-link-chip ll-wordset-link-chip--hidden"
+                                            data-ll-wordset-hidden-link
+                                            href="<?php echo esc_url($hidden_categories_url); ?>"
+                                            aria-label="<?php echo esc_attr(__('Hidden Categories', 'll-tools-text-domain') . ': ' . (string) $hidden_category_count); ?>"
+                                            <?php if ($hidden_category_count < 1) : ?>hidden<?php endif; ?>>
                                             <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                                <?php echo function_exists('ll_tools_wordset_games_render_page_icon') ? ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                                <?php echo ll_tools_wordset_page_render_hide_icon('ll-wordset-hidden-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                             </span>
-                                            <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></span>
+                                            <span class="ll-wordset-link-chip__count" data-ll-wordset-hidden-count><?php echo (int) $hidden_category_count; ?></span>
                                         </a>
-                                    <?php endif; ?>
-                                    <?php if ($can_manage_classes_frontend) : ?>
-                                        <a
-                                            class="ll-wordset-link-chip ll-wordset-link-chip--classes"
-                                            href="<?php echo esc_url($classes_url); ?>"
-                                            aria-label="<?php echo esc_attr__('Open classes', 'll-tools-text-domain'); ?>">
-                                            <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                                <?php echo ll_tools_wordset_page_render_classes_icon('ll-wordset-classes-link-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                            </span>
-                                            <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Classes', 'll-tools-text-domain'); ?></span>
-                                        </a>
-                                    <?php endif; ?>
-                                    <?php if ($show_plugin_update_link) : ?>
-                                        <a
-                                            class="ll-wordset-link-chip ll-wordset-update-link"
-                                            href="<?php echo esc_url($plugin_update_url); ?>"
-                                            aria-label="<?php echo esc_attr(sprintf(__('Update Language Learner Tools to version %s', 'll-tools-text-domain'), $plugin_update_version)); ?>">
-                                            <span class="ll-wordset-update-link__dot" aria-hidden="true"></span>
-                                            <span class="ll-wordset-update-link__label">
-                                                <?php echo esc_html(sprintf(__('Update to %s', 'll-tools-text-domain'), $plugin_update_version)); ?>
-                                            </span>
-                                        </a>
-                                    <?php endif; ?>
-                                    <?php if ($is_study_user) : ?>
-                                        <a class="ll-wordset-settings-link ll-tools-settings-button" href="<?php echo esc_url($settings_url); ?>" aria-label="<?php echo esc_attr__('Word set tools', 'll-tools-text-domain'); ?>">
-                                            <span class="mode-icon" aria-hidden="true">
-                                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                                    <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                                    <path d="M19.4 12.98c.04-.32.06-.65.06-.98 0-.33-.02-.66-.06-.98l1.73-1.35a.5.5 0 0 0 .12-.64l-1.64-2.84a.5.5 0 0 0-.6-.22l-2.04.82a7.1 7.1 0 0 0-1.7-.98l-.26-2.17A.5.5 0 0 0 14.5 3h-5a.5.5 0 0 0-.5.43l-.26 2.17c-.6.24-1.17.55-1.7.93l-2.04-.82a.5.5 0 0 0-.6.22L2.76 8.58a.5.5 0 0 0 .12.64L4.6 10.57c-.04.32-.06.65-.06.98 0 .33.02.66.06.98l-1.73 1.35a.5.5 0 0 0-.12.64l1.64 2.84a.5.5 0 0 0 .6.22l2.04-.82c.53.38 1.1.69 1.7.93l.26 2.17a.5.5 0 0 0 .5.43h5a.5.5 0 0 0 .5-.43l.26-2.17c.6-.24 1.17-.55 1.7-.93l2.04.82a.5.5 0 0 0 .6-.22l1.64-2.84a.5.5 0 0 0-.12-.64l-1.73-1.35Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                                </svg>
-                                            </span>
-                                        </a>
-                                    <?php endif; ?>
+                                        <?php if ($show_games_link) : ?>
+                                            <a
+                                                class="ll-wordset-link-chip ll-wordset-link-chip--games"
+                                                href="<?php echo esc_url($games_url); ?>"
+                                                aria-label="<?php echo esc_attr__('Open games', 'll-tools-text-domain'); ?>">
+                                                <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                                                    <?php echo function_exists('ll_tools_wordset_games_render_page_icon') ? ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                                </span>
+                                                <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></span>
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($can_manage_classes_frontend) : ?>
+                                            <a
+                                                class="ll-wordset-link-chip ll-wordset-link-chip--classes"
+                                                href="<?php echo esc_url($classes_url); ?>"
+                                                aria-label="<?php echo esc_attr__('Open classes', 'll-tools-text-domain'); ?>">
+                                                <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                                                    <?php echo ll_tools_wordset_page_render_classes_icon('ll-wordset-classes-link-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                                </span>
+                                                <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Classes', 'll-tools-text-domain'); ?></span>
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($show_plugin_update_link) : ?>
+                                            <a
+                                                class="ll-wordset-link-chip ll-wordset-update-link"
+                                                href="<?php echo esc_url($plugin_update_url); ?>"
+                                                aria-label="<?php echo esc_attr(sprintf(__('Update Language Learner Tools to version %s', 'll-tools-text-domain'), $plugin_update_version)); ?>">
+                                                <span class="ll-wordset-update-link__dot" aria-hidden="true"></span>
+                                                <span class="ll-wordset-update-link__label">
+                                                    <?php echo esc_html(sprintf(__('Update to %s', 'll-tools-text-domain'), $plugin_update_version)); ?>
+                                                </span>
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($is_study_user) : ?>
+                                            <a class="ll-wordset-settings-link ll-tools-settings-button" href="<?php echo esc_url($settings_url); ?>" aria-label="<?php echo esc_attr__('Word set tools', 'll-tools-text-domain'); ?>">
+                                                <span class="mode-icon" aria-hidden="true">
+                                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                        <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                                        <path d="M19.4 12.98c.04-.32.06-.65.06-.98 0-.33-.02-.66-.06-.98l1.73-1.35a.5.5 0 0 0 .12-.64l-1.64-2.84a.5.5 0 0 0-.6-.22l-2.04.82a7.1 7.1 0 0 0-1.7-.98l-.26-2.17A.5.5 0 0 0 14.5 3h-5a.5.5 0 0 0-.5.43l-.26 2.17c-.6.24-1.17.55-1.7.93l-2.04-.82a.5.5 0 0 0-.6.22L2.76 8.58a.5.5 0 0 0 .12.64L4.6 10.57c-.04.32-.06.65-.06.98 0 .33.02.66.06.98l-1.73 1.35a.5.5 0 0 0-.12.64l1.64 2.84a.5.5 0 0 0 .6.22l2.04-.82c.53.38 1.1.69 1.7.93l.26 2.17a.5.5 0 0 0 .5.43h5a.5.5 0 0 0 .5-.43l.26-2.17c.6-.24 1.17-.55 1.7-.93l2.04.82a.5.5 0 0 0 .6-.22l1.64-2.84a.5.5 0 0 0-.12-.64l-1.73-1.35Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                                    </svg>
+                                                </span>
+                                            </a>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
+                                <?php echo $utility_menu; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile, true); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                             </div>
-                            <?php echo $utility_menu; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                            <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile, true); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         </div>
                     </details>
                     <a
@@ -28561,32 +28635,26 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                         href="<?php echo esc_url($progress_url); ?>"
                         aria-label="<?php echo esc_attr__('Open progress', 'll-tools-text-domain'); ?>"
                         <?php if ($summary_counts_deferred) : ?>aria-busy="true"<?php endif; ?>>
-                        <span class="ll-wordset-progress-pill ll-wordset-progress-pill--mastered">
-                            <?php echo ll_tools_wordset_page_render_progress_icon('mastered'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                            <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-mastered><?php echo (int) $summary_counts['mastered']; ?></span>
-                        </span>
-                        <span class="ll-wordset-progress-pill ll-wordset-progress-pill--studied">
-                            <?php echo ll_tools_wordset_page_render_progress_icon('studied'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                            <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-studied><?php echo (int) $summary_counts['studied']; ?></span>
-                        </span>
-                        <span class="ll-wordset-progress-pill ll-wordset-progress-pill--new">
-                            <?php echo ll_tools_wordset_page_render_progress_icon('new'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                            <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-new><?php echo (int) $summary_counts['new']; ?></span>
-                        </span>
-                        <span class="ll-wordset-progress-pill ll-wordset-progress-pill--starred">
-                            <?php echo ll_tools_wordset_page_render_progress_icon('starred'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                            <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-starred><?php echo (int) $summary_counts['starred']; ?></span>
-                        </span>
-                        <span class="ll-wordset-progress-pill ll-wordset-progress-pill--hard">
-                            <?php echo ll_tools_wordset_page_render_progress_icon('hard'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                            <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-hard><?php echo (int) $summary_counts['hard']; ?></span>
-                        </span>
-                        <?php if ($curriculum_levels) : ?>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--older is-loading" aria-hidden="true">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('older'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due></span>
+                        <?php foreach ($progress_summary_cards as $stat) : ?>
+                            <?php
+                            $stat_key = $stat['key'];
+                            $is_due = ($stat_key === 'older');
+                            if ($is_due && !$curriculum_levels) {
+                                continue;
+                            }
+                            ?>
+                            <span
+                                class="ll-wordset-progress-pill ll-wordset-progress-pill--<?php echo esc_attr($stat_key); ?><?php echo $is_due ? ' is-loading' : ''; ?>"
+                                title="<?php echo esc_attr($stat['label']); ?>"
+                                <?php if ($is_due) : ?>aria-hidden="true"<?php endif; ?>>
+                                <?php echo ll_tools_wordset_page_render_progress_icon($stat_key); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                <?php if ($is_due) : ?>
+                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due></span>
+                                <?php else : ?>
+                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-<?php echo esc_attr($stat_key); ?>><?php echo (int) $summary_counts[$stat['count_key']]; ?></span>
+                                <?php endif; ?>
                             </span>
-                        <?php endif; ?>
+                        <?php endforeach; ?>
                     </a>
                 </header>
             <?php endif; ?>

@@ -76,6 +76,7 @@
         ];
         const saves = new Map();
         let state = readState(history.state);
+        let focusSearchAfterBack = false;
         let summary = null;
         let lastCompleteSummary = null;
         let fetchError = false;
@@ -139,6 +140,7 @@
             const saved = raw && raw[historyKey];
             if (!saved || saved.wordset !== wordset || !['home','level','search'].includes(saved.view)) return home();
             if (saved.view === 'level' && (!saved.level || (groups.size && !groups.has(saved.level)))) return home();
+            if (saved.view === 'search' && !String(saved.query || '').trim()) return home();
             return Object.assign(home(), saved);
         }
         function writeState(method) {
@@ -146,23 +148,25 @@
             try { history[method](next, '', location.href); } catch (_) { /* History can be disabled. */ }
         }
         function label(level) { return t.level.replace(/%d/g, level); }
-        function go(view, level) {
+        function go(view, level, query = '') {
             if (state.view === view && state.level === level) return;
             state.scroll = window.scrollY;
             writeState('replaceState');
-            state = Object.assign(home(), {view, level, parent: true, origin: state.view === 'level' ? state.level : null});
+            state = Object.assign(home(), {view, level, query, parent: true});
             writeState('pushState');
             apply(true);
             if (view === 'level') window.scrollTo({top:0,behavior:'instant'});
         }
-        function back() {
+        function back(keepSearchFocus = false) {
             if (state.parent && history.state && history.state[historyKey]) {
+                focusSearchAfterBack = keepSearchFocus;
                 history.back();
                 return;
             }
             state = home();
             writeState('replaceState');
-            apply(true);
+            apply(!keepSearchFocus);
+            if (keepSearchFocus) input?.focus({preventScroll:true});
         }
         function apply(focusHeading) {
             paginationReady = false;
@@ -937,12 +941,16 @@
                 fragment.append(grid);
             } else {
                 const nav = element('div','ll-level-nav');
-                const prev = button(t.back,'ll-level-back','back',back);
+                const prev = button(t.back,'ll-level-back','back',() => back());
                 prev.dataset.llFocusKey = 'back';
                 prev.append(element('span','',t.back));
-                const heading = element('h2','ll-level-title',state.view === 'search' ? t.allLessons : label(state.level));
-                heading.tabIndex = -1; heading.dataset.llLevelFocus = '';
-                nav.append(prev,heading); fragment.append(nav);
+                nav.append(prev);
+                if (state.view === 'level') {
+                    const heading = element('h2','ll-level-title',label(state.level));
+                    heading.tabIndex = -1; heading.dataset.llLevelFocus = '';
+                    nav.append(heading);
+                }
+                fragment.append(nav);
             }
             const status = element('div','ll-level-notice',notice);
             status.dataset.llLevelNotice = ''; status.setAttribute('role','status');
@@ -1038,7 +1046,7 @@
         }
         const instance = {
             init(query) {
-                if (query && state.view !== 'search') state = Object.assign(home(),{view:'search',query});
+                if (query.trim() && state.view !== 'search') state = Object.assign(home(),{view:'search',query});
                 writeState('replaceState');
                 apply(false);
                 if (options.signedIn) refresh();
@@ -1090,20 +1098,29 @@
             pageLimit: () => state.limit,
             updateMore,
             input(value) {
-                if (state.view !== 'search') go('search',null);
-                if (input && input.value !== value) input.value = value;
+                if (!value.trim()) {
+                    if (state.view === 'search' && !focusSearchAfterBack) back(true);
+                    return true;
+                }
+                if (state.view !== 'search') {
+                    go('search',null,value);
+                    return true;
+                }
                 state.query = value;
                 writeState('replaceState');
+                return false;
             },
             badges
         };
-        if (input) input.addEventListener('focus',() => { if (state.view !== 'search') go('search',null); });
         window.addEventListener('popstate',event => {
             const previous = state;
+            const restoreSearchFocus = focusSearchAfterBack;
+            focusSearchAfterBack = false;
             state = readState(event.state);
             apply(false);
             if (typeof state.scroll === 'number') window.scrollTo(0,state.scroll);
-            if (previous.view === 'level' && state.view === 'home') {
+            if (restoreSearchFocus) input?.focus({preventScroll:true});
+            else if (previous.view === 'level' && state.view === 'home') {
                 section.querySelector('[data-ll-focus-key="browse-' + previous.level + '"]')?.focus({preventScroll:true});
             } else if (state.view === 'search' && input) input.focus({preventScroll:true});
             else section.querySelector('[data-ll-level-focus], .ll-level-open')?.focus({preventScroll:true});
