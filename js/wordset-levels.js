@@ -231,7 +231,6 @@
                 if (credentialsExpired) { render(); return; }
                 credentialsExpired = true;
                 fetchError = true;
-                hideDailyCompletion(section.querySelector('.ll-level-review-completed'));
                 window.clearTimeout(refreshTimer);
                 window.clearTimeout(dayResetTimer);
                 // A failed launch releases its loading overlay after the AJAX callbacks finish.
@@ -270,7 +269,6 @@
             dailyGoalPending = true;
             const control = section.querySelector('.ll-level-review-all');
             if (control) showDailyGoalLoading(control);
-            hideDailyCompletion(section.querySelector('.ll-level-review-completed'));
         }
         function studySyncPending() {
             return window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset);
@@ -482,12 +480,9 @@
             thumbnailRequest = result;
             result.done(finish).fail(() => finish());
         }
-        function dailyActivity(review) {
-            if (review?.reason === 'least_recent' && review.focus === 'mastered') return ['mastered',t.practiceLearned];
-            return dailyActivities.get(review?.reason);
-        }
         function dailyReview(review) {
-            const reason = dailyActivity(review);
+            const reason = review?.reason === 'least_recent' && review.focus === 'mastered'
+                ? ['mastered',t.practiceLearned] : dailyActivities.get(review?.reason);
             if (!reason || !(Number(review.count) > 0)) return null;
             const [status,heading] = reason;
             const label = [heading,t.dailyRemaining,review.count].join(' · ');
@@ -512,21 +507,6 @@
             control.append(copy,icon('forward'));
             if (dailyGoalPending) showDailyGoalLoading(control);
             return control;
-        }
-        function hideDailyCompletion(receipt) {
-            if (!receipt) return;
-            receipt.classList.add('is-pending');
-            receipt.setAttribute('aria-hidden','true');
-        }
-        function dailyCompletion(completed) {
-            const name = dailyActivity(completed)?.[1];
-            const count = completed?.count;
-            if (!name || !Number.isSafeInteger(count) || count <= 0) return null;
-            const receipt = element('p','ll-level-review-completed');
-            receipt.append(icon('check'),element('span','screen-reader-text',(t.dailyCompleted || '') + ' '),
-                element('span','ll-level-review-completed-name',name + ' '),element('bdi','',count + '/' + count));
-            if (dailyGoalPending || credentialsExpired) hideDailyCompletion(receipt);
-            return receipt;
         }
         function loadingPlaceholder(className) {
             const slot = element('span','ll-level-button ll-level-sheen ll-level-placeholder ' + className);
@@ -983,13 +963,11 @@
                 }
                 const toolbar = element('div','ll-level-toolbar');
                 const daily = unavailable ? null : (summary?.review ?? lastCompleteSummary?.review);
-                const completed = dailyCompletion(daily?.completed);
                 const review = dailyReview(daily);
                 if (review) toolbar.append(review);
                 else if (options.signedIn && (!summary || summary.preparing) && !unavailable) {
                     toolbar.append(loadingPlaceholder('ll-level-review-placeholder'));
                 }
-                if (completed) toolbar.append(completed);
                 if (toolbar.childElementCount) fragment.append(toolbar);
                 const grid = currentGrid || element('div','ll-level-grid');
                 grid.dataset.llInteractive = '';

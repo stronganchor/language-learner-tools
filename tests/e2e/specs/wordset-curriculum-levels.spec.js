@@ -1650,21 +1650,26 @@ test('leaving a daily quiz early shows a sheen until the saved answer updates th
   await expect(due).toHaveText('89');
 });
 
-test('the daily completion receipt separates the 94 reviewed words from the next 78-word goal',async({page})=>{
+test('a completed daily goal only shows the next activity and leaves no space when activities run out',async({page})=>{
   await page.clock.install();
-  let releaseReview, releaseNextDay;
+  await instrumentQuiz(page);
+  let releaseReview, releaseExhausted;
   const refreshed = new Promise(resolve=>{releaseReview=resolve;});
-  const nextDay = new Promise(resolve=>{releaseNextDay=resolve;});
+  const exhausted = new Promise(resolve=>{releaseExhausted=resolve;});
+  const levels = {1:{total:14,mastered:14,studied:14,working:0,new:0,due:0,next_category_id:0,practice_category_id:0}};
   const partial = {json:{success:true,data:{preparing:true,ready_lessons:2,ready_levels:[],levels:{}}}};
   const requests=await mount(page,{
-    signed:true,summary:{due:223,review:{reason:'due',count:94,due:223},levels:{}},
-    summaryResponses:[null,partial,refreshed,nextDay]
+    signed:true,successful:true,summary:{due:223,review:{reason:'due',count:94,due:223},levels},
+    summaryResponses:[null,partial,refreshed,exhausted]
   });
-  const receipt=page.locator('.ll-level-review-completed');
-  const daily=page.locator('.ll-level-review-all');
+  const overview=page.locator('[data-ll-wordset-levels]');
+  const daily=overview.locator('.ll-level-review-all');
+  const receipt=overview.locator('.ll-level-review-completed');
+  const levelCheck=overview.locator('[data-ll-level-card="1"] .ll-level-complete');
   const summaryCount=()=>requests.filter(request=>request.operation==='summary').length;
   await expect(daily).toHaveAccessibleName("Review · Today's goal · 94");
   await expect(receipt).toHaveCount(0);
+  await expect(levelCheck).toBeVisible();
 
   try {
     await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
@@ -1674,39 +1679,38 @@ test('the daily completion receipt separates the 94 reviewed words from the next
     await expectDailyGoalPending(daily);
 
     releaseReview({json:{success:true,data:{
-      due:129,review:{reason:'working',count:78,due:129,completed:{reason:'due',count:94}},levels:{}
+      due:129,review:{reason:'working',count:78,due:129,completed:{reason:'due',count:94}},levels
     }}});
     await expect(daily).toHaveAccessibleName("In progress · Today's goal · 78");
     await expect(daily).toHaveClass(/ll-level-metric-studied/);
-    await expect(daily.getByText('94/94')).toHaveCount(0);
-    await expect(receipt).toBeVisible();
-    await expect(receipt).toHaveText('Completed Review 94/94');
-    const check=receipt.locator('.ll-level-glyph--check');
-    await expect(check).toHaveAttribute('aria-hidden','true');
-    await expect(check).toHaveCSS('color',await paletteColor(receipt,'--ll-wp-pill-green-text'));
-    await expect(receipt).toHaveCSS('background-color',await paletteColor(receipt,'--ll-wp-pill-green'));
+    await expect(overview.getByText('94/94',{exact:true})).toHaveCount(0);
+    await expect(receipt).toHaveCount(0);
     for (const width of [1240,390,320]) {
       await page.setViewportSize({width,height:820});
-      const action=await daily.boundingBox(), done=await receipt.boundingBox();
-      expect(done.x+done.width).toBeLessThanOrEqual(width);
-      if (width === 1240) expect(done.x).toBeGreaterThan(action.x+action.width);
-      else expect(done.y).toBeGreaterThan(action.y+action.height);
-      expect(await receipt.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      const action=await daily.boundingBox();
+      expect(action.x+action.width).toBeLessThanOrEqual(width);
     }
 
-    await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
+    await daily.click();
+    await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+    expect(requests.filter(request=>request.operation==='launch').map(({level,launch_mode})=>[level,launch_mode]))
+      .toEqual([['0','review']]);
+    await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
     await expectDailyGoalPending(daily);
-    await expect(receipt).toBeHidden();
-    await expect(receipt).toHaveAttribute('aria-hidden','true');
+    await expect(receipt).toHaveCount(0);
     await expect.poll(summaryCount).toBe(4);
   } finally {
     releaseReview();
-    releaseNextDay({json:{success:true,data:{
-      due:130,review:{reason:'due',count:94,due:130},levels:{}
+    releaseExhausted({json:{success:true,data:{
+      due:0,review:{reason:'',count:0,due:0,completed:{reason:'working',count:78}},levels
     }}});
   }
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 94");
+
+  await expect(daily).toHaveCount(0);
   await expect(receipt).toHaveCount(0);
+  await expect(overview.getByText('78/78',{exact:true})).toHaveCount(0);
+  await expect(overview.locator(':scope > .ll-level-grid:first-child')).toBeVisible();
+  await expect(levelCheck).toBeVisible();
 });
 
 test('ready levels show exact progress before other lessons finish preparing',async({page})=>{

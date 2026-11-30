@@ -2827,7 +2827,6 @@ msgstr ""
 #: includes/content-lesson-progress.php:325
 #: includes/content-lesson-progress.php:446
 #: includes/content-lesson-progress.php:474
-#: includes/lib/wordset-level-labels.php:54
 #: includes/pages/content-lesson-pages.php:1302
 #: includes/shortcodes/content-lesson-index-shortcode.php:386
 #: includes/shortcodes/content-lesson-index-shortcode.php:621
@@ -17586,11 +17585,11 @@ msgstr ""
 msgid "Words this round"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:55
+#: includes/lib/wordset-level-labels.php:54
 msgid "Practice learned words"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:56
+#: includes/lib/wordset-level-labels.php:55
 msgid "Practice words in progress"
 msgstr ""
 
@@ -17721,26 +17720,26 @@ msgstr ""
 msgid "Today's goal"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:66
+#: includes/lib/wordset-level-labels.php:65
 msgid "New and in progress"
 msgstr ""
 
 #. translators: %d: number of new words in this practice round.
-#: includes/lib/wordset-level-labels.php:70
+#: includes/lib/wordset-level-labels.php:69
 msgid "%d new word"
 msgid_plural "%d new words"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of words still in progress in this practice round.
-#: includes/lib/wordset-level-labels.php:74
+#: includes/lib/wordset-level-labels.php:73
 msgid "%d word in progress"
 msgid_plural "%d words in progress"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already learned words in this practice round.
-#: includes/lib/wordset-level-labels.php:78
+#: includes/lib/wordset-level-labels.php:77
 msgid "%d learned word"
 msgid_plural "%d learned words"
 msgstr[0] ""

@@ -364,7 +364,6 @@
                 "includes/content-lesson-progress.php:325",
                 "includes/content-lesson-progress.php:446",
                 "includes/content-lesson-progress.php:474",
-                "includes/lib/wordset-level-labels.php:54",
                 "includes/pages/content-lesson-pages.php:1302",
                 "includes/shortcodes/content-lesson-index-shortcode.php:386",
                 "includes/shortcodes/content-lesson-index-shortcode.php:621"
@@ -373,7 +372,6 @@
                 "includes/content-lesson-progress.php:325",
                 "includes/content-lesson-progress.php:446",
                 "includes/content-lesson-progress.php:474",
-                "includes/lib/wordset-level-labels.php:54",
                 "includes/shortcodes/content-lesson-index-shortcode.php:386",
                 "includes/shortcodes/content-lesson-index-shortcode.php:621"
             ]
@@ -2933,10 +2931,10 @@
             "msgid": "Practice learned words",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-labels.php:55"
+                "includes/lib/wordset-level-labels.php:54"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:55"
+                "includes/lib/wordset-level-labels.php:54"
             ]
         },
         {
@@ -2945,10 +2943,10 @@
             "msgid": "Practice words in progress",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-labels.php:56"
+                "includes/lib/wordset-level-labels.php:55"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:56"
+                "includes/lib/wordset-level-labels.php:55"
             ]
         },
         {
@@ -2957,10 +2955,10 @@
             "msgid": "New and in progress",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-labels.php:66"
+                "includes/lib/wordset-level-labels.php:65"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:66"
+                "includes/lib/wordset-level-labels.php:65"
             ]
         },
         {
@@ -2969,10 +2967,10 @@
             "msgid": "%d new word",
             "msgid_plural": "%d new words",
             "references": [
-                "includes/lib/wordset-level-labels.php:70"
+                "includes/lib/wordset-level-labels.php:69"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:70"
+                "includes/lib/wordset-level-labels.php:69"
             ]
         },
         {
@@ -2981,10 +2979,10 @@
             "msgid": "%d word in progress",
             "msgid_plural": "%d words in progress",
             "references": [
-                "includes/lib/wordset-level-labels.php:74"
+                "includes/lib/wordset-level-labels.php:73"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:74"
+                "includes/lib/wordset-level-labels.php:73"
             ]
         },
         {
@@ -2993,10 +2991,10 @@
             "msgid": "%d learned word",
             "msgid_plural": "%d learned words",
             "references": [
-                "includes/lib/wordset-level-labels.php:78"
+                "includes/lib/wordset-level-labels.php:77"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:78"
+                "includes/lib/wordset-level-labels.php:77"
             ]
         },
         {
