@@ -15,28 +15,28 @@ msgstr ""
 "X-Domain: ll-tools-text-domain\n"
 
 #. Plugin Name of the plugin
-#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
+#: language-learner-tools.php
 #: includes/privacy.php:2833
 msgid "Language Learner Tools"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
+#: language-learner-tools.php
 msgid "https://github.com/stronganchor/language-learner-tools"
 msgstr ""
 
 #. Description of the plugin
-#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
+#: language-learner-tools.php
 msgid "WordPress tools for building language-learning vocabulary content with word management, audio/image uploads, and ready-to-use flashcard quizzes and embeddable practice pages."
 msgstr ""
 
 #. Author of the plugin
-#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
+#: language-learner-tools.php
 msgid "Strong Anchor Tech"
 msgstr ""
 
 #. Author URI of the plugin
-#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
+#: language-learner-tools.php
 msgid "https://stronganchortech.com"
 msgstr ""
 
