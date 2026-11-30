@@ -24735,7 +24735,7 @@ msgstr "Sanırım biliyorum"
 
 #: includes/shortcodes/flashcard-widget.php:740
 msgid "I got it wrong"
-msgstr "Yanlış anlamışım"
+msgstr "Yanlış bildim"
 
 #: includes/shortcodes/flashcard-widget.php:741
 msgid "I got close"
@@ -24743,7 +24743,7 @@ msgstr "Yaklaştım"
 
 #: includes/shortcodes/flashcard-widget.php:742
 msgid "I got it right"
-msgstr "Doğru anladım"
+msgstr "Doğru bildim"
 
 #: includes/shortcodes/flashcard-widget.php:744
 #, php-format
