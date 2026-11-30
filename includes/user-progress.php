@@ -6109,7 +6109,7 @@ function ll_tools_build_user_study_analytics_summary_only_payload(
     $progress_rows = ll_tools_get_user_word_progress_summary_rows($uid, $all_word_ids, $complete);
     if ($curriculum_due !== null && !$complete) { return []; }
     if ($curriculum_due === null) {
-        ll_tools_context_review_mark_rows($uid, $scope_wordset_id, $progress_rows, $all_word_ids);
+        $curriculum_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids);
     }
     $category_progress = ll_tools_get_user_category_progress($uid);
     $category_url_map = $card_metrics_only ? [] : ll_tools_user_progress_get_vocab_lesson_url_map($scope_wordset_id);
@@ -6136,7 +6136,7 @@ function ll_tools_build_user_study_analytics_summary_only_payload(
         if (ll_tools_user_progress_word_is_hard($progress)) {
             $summary_hard++;
         }
-        if ($curriculum_due === null ? ll_tools_context_review_word_due($progress) : isset($curriculum_due[$wid])) {
+        if (isset($curriculum_due[$wid])) {
             $summary_older++;
         }
     }
@@ -7189,16 +7189,15 @@ function ll_tools_build_user_study_analytics_payload(
         $progress_rows = ll_tools_get_user_word_progress_rows($uid, $all_word_ids, $progress_rows_complete);
         if (isset($options['curriculum_due']) && !$progress_rows_complete) { $complete = false; return []; }
     }
-    ll_tools_context_review_mark_rows($uid, $scope_wordset_id, $progress_rows, $all_word_ids, 30, null, $context_complete);
+    $flat_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids, $context_complete);
     if (isset($options['curriculum_due']) && !$context_complete) { $complete = false; return []; }
     // The last-studied column keeps its calendar windows. The review action
     // follows the learner's course intervals and exact practice eligibility.
-    if (isset($options['curriculum_due'])) {
-        foreach ($progress_rows as $wid => &$row) {
-            $row['review_due'] = isset($options['curriculum_due'][$wid]);
-        }
-        unset($row);
+    $due_lookup = $options['curriculum_due'] ?? $flat_due;
+    foreach ($progress_rows as $wid => &$row) {
+        $row['review_due'] = isset($due_lookup[$wid]);
     }
+    unset($row);
     $starred_word_ids = function_exists('ll_tools_get_user_study_starred_word_ids')
         ? ll_tools_get_user_study_starred_word_ids($uid)
         : (array) ((function_exists('ll_tools_get_user_study_state') ? ll_tools_get_user_study_state($uid) : [])['starred_word_ids'] ?? []);

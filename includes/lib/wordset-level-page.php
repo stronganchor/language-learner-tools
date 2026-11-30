@@ -353,7 +353,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         unset($row);
         if (!empty($dashboard['preparing'])) { return $dashboard; }
         $overall = $dashboard['overall'];
-        $next_midnight = (new DateTimeImmutable('@' . $now))->setTimezone(wp_timezone())->modify('tomorrow');
+        $next_midnight = ll_tools_wordset_level_day_start($now, 1);
         return [
             'levels' => $dashboard['levels'],
             'due' => $overall['due'],

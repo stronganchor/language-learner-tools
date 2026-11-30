@@ -396,7 +396,8 @@ function ll_tools_wordset_level_course_reviews(int $wordset_id, int $user_id, ar
         }
     }
     $rows = array_intersect_key($progress, $owners);
-    ll_tools_context_review_mark_rows($user_id, $wordset_id, $rows, array_keys($owners), 30, $now, $complete, $word_days);
+    $scope = count($levels) === 1 ? 'level_' . array_key_first($levels) : 'course';
+    $due = ll_tools_context_review_daily_flags($user_id, $wordset_id, $scope, $rows, 30, $now, $word_days, array_keys($owners), $complete);
     if (!$complete) { return ll_tools_wordset_level_progress_error(); }
     $candidates = [];
     foreach ($owners as $wid => $cid) {
@@ -406,7 +407,7 @@ function ll_tools_wordset_level_course_reviews(int $wordset_id, int $user_id, ar
         $candidates[$wid] = ['id' => $wid, 'category_id' => $cid, 'days' => $word_days[$wid],
             'date' => ll_tools_context_review_last_studied_at($row),
             'review_in_context' => !empty($row['review_in_context']),
-            'due' => $studied && ll_tools_context_review_word_due($row, $word_days[$wid], $now)];
+            'due' => $studied && isset($due[$wid])];
     }
     return $candidates;
 }
@@ -554,7 +555,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         $rows = array_intersect_key($progress, $available);
         $reviewable = array_intersect_key($rows, $practice_category);
         $complete = true;
-        ll_tools_context_review_mark_rows($user_id, $wordset_id, $reviewable, array_keys($practice_category), $days, $now, $complete);
+        $due_ids = ll_tools_context_review_daily_flags($user_id, $wordset_id, 'level_' . $level, $reviewable, $days, $now, [], array_keys($practice_category), $complete);
         if (!$complete) { return ll_tools_wordset_level_progress_error(); }
         $studied = 0;
         $mastered = 0;
@@ -582,7 +583,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             }
             $candidate = ['id' => $wid, 'category_id' => $practice_category[$wid],
                 'date' => ll_tools_context_review_last_studied_at($review_row), 'status' => $status,
-                'days' => $days, 'due' => $is_studied && ll_tools_context_review_word_due($review_row, $days, $now),
+                'days' => $days, 'due' => $is_studied && isset($due_ids[$wid]),
                 'starred' => isset($starred[$wid])];
             $eligible[$wid] = $candidate;
         }

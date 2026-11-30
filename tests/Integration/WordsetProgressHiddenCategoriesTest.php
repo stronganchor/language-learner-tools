@@ -111,6 +111,43 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
         $this->assertTrue((bool) $incomplete['summaryCountsDeferred']);
     }
 
+    public function test_level_card_review_launch_and_progress_page_refresh_together_after_study_today(): void
+    {
+        update_option('timezone_string', 'Europe/Istanbul');
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $fixture = $this->createWordsetFixture();
+        $ws = $fixture['wordset_id'];
+        $cat = $fixture['visible_category_id'];
+        $word = $fixture['visible_word_id'];
+        $other = $fixture['hidden_category_id'];
+        update_term_meta($ws, 'll_wordset_category_ordering_mode', 'prerequisite');
+        update_term_meta($ws, 'll_wordset_category_prerequisites', [$other => [$cat]]);
+        ll_tools_wordset_level_save_interval($uid, $ws, 1, 7);
+        $last = current_datetime()->modify('-7 days')->setTime(23, 59, 59);
+        $this->seedWordProgressRow($uid, $word, $cat, $ws, [
+            'total_coverage' => 10, 'mastery_unlocked' => 1, 'stage' => 5, 'last_seen_at' => gmdate('Y-m-d H:i:s', $last->getTimestamp()),
+        ]);
+        $this->completeLlToolsSimulatedRequest();
+        $scope = [1 => [['id' => $cat]], 2 => [['id' => $other]]];
+        $assertDue = function (array $ids) use ($scope, $uid, $ws): void {
+            $dashboard = ll_tools_wordset_level_dashboard($ws, $uid, $scope, [1 => 7, 2 => 30]);
+            $this->assertSame(count($ids), $dashboard['levels'][1]['due']);
+            $this->assertSame($ids, $dashboard['overall']['due_word_ids']);
+            $this->assertSame($ids, array_keys(ll_tools_wordset_level_analytics_due_lookup($ws, $uid)));
+            $this->assertSame(count($ids), $this->renderProgressConfig($ws)['analytics']['summary']['older_words']);
+            $launch = ll_tools_wordset_level_launch($ws, $uid, $scope[1], 7, 'due');
+            $this->assertSame($ids, $launch['session_word_ids'] ?? []);
+        };
+        $assertDue([$word]);
+        $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [[
+            'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
+            'is_correct' => true, 'word_id' => $word, 'category_id' => $cat, 'wordset_id' => $ws,
+        ]])['processed']);
+        $this->completeLlToolsSimulatedRequest();
+        $assertDue([]);
+    }
+
     /**
      * @return array{
      *   wordset_id:int,

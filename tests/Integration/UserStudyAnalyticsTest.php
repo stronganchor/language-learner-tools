@@ -69,19 +69,25 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_older_summary_pill_and_selection_share_last_seen_filter_across_payload_shapes(): void
+    public function test_flat_wordset_review_uses_site_dates_across_payload_shapes_and_preserves_elapsed_last_seen_filter(): void
     {
+        update_option('timezone_string', 'Europe/Istanbul');
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
         wp_set_current_user($user_id);
         $fixture = $this->createAnalyticsFixture();
-        [$older, $recent, $future] = $fixture['word_ids'];
+        [$older, $recent, $future, $boundary] = $fixture['word_ids'];
         foreach ([$older => -31, $recent => -29, $future => 1] as $word_id => $days) {
             $this->seedWordProgressRow($user_id, $word_id, $fixture['category_ids'][0], $fixture['wordset_id'], [
                 'total_coverage' => 2,
                 'last_seen_at' => gmdate('Y-m-d H:i:s', time() + $days * DAY_IN_SECONDS),
             ]);
         }
-        // Other words have no progress: Never must not be counted as Older.
+        // Due from midnight today, but the full 30 × 24 hours have not elapsed.
+        $last = current_datetime()->modify('-30 days')->setTime(23, 59, 59);
+        $this->seedWordProgressRow($user_id, $boundary, $fixture['category_ids'][0], $fixture['wordset_id'], [
+            'total_coverage' => 2, 'last_seen_at' => gmdate('Y-m-d H:i:s', $last->getTimestamp()),
+        ]);
+        // The other words have never been studied.
         $build = static function (array $options) use ($user_id, $fixture): array {
             return ll_tools_build_user_study_analytics_payload($user_id, $fixture['wordset_id'], $fixture['category_ids'], 14, false, $options);
         };
@@ -89,21 +95,24 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $page = $build(['include_words' => true, 'word_limit' => 1]);
         $all = $build(['include_words' => false, 'include_word_ids' => true, 'selection_ids_only' => true]);
         foreach ([$summary, $page, $all] as $payload) {
-            $this->assertSame(1, $payload['summary']['older_words']);
+            $this->assertSame(2, $payload['summary']['older_words']);
         }
         $this->assertCount(1, $page['words']);
         $this->assertCount(10, $all['word_ids'], 'All must include words beyond the loaded page.');
         $this->assertSame([], $all['words']);
-        foreach ([['summary' => 'older'], ['column_filters' => ['last' => ['older']]]] as $filter) {
+        foreach ([
+            [['summary' => 'older'], [$older, $boundary]],
+            [['column_filters' => ['last' => ['older']]], [$older]],
+        ] as [$filter, $expected]) {
             $selection = $build([
                 'include_words' => false,
                 'include_word_ids' => true,
                 'selection_ids_only' => true,
                 'word_filter' => $filter,
             ]);
-            $this->assertSame([$older], $selection['word_ids']);
+            $this->assertEqualsCanonicalizing($expected, $selection['word_ids']);
             $this->assertSame([], $selection['words']);
-            $this->assertSame(1, $selection['summary']['older_words']);
+            $this->assertSame(2, $selection['summary']['older_words']);
         }
     }
 
@@ -1811,7 +1820,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->completeLlToolsSimulatedRequest();
         $query_count = 0;
         $fail_membership = static function (string $sql) use (&$query_count): string {
-            if (str_contains($sql, 'category_rel.object_id = p.ID') && str_contains($sql, 'LIMIT 49')) {
+            if (str_contains($sql, 'category_rel.object_id = p.ID') && str_contains($sql, 'LIMIT ' . (LL_TOOLS_LEVEL_INLINE_TARGET_LIMIT + 1))) {
                 ++$query_count;
                 return 'SELECT failed_column FROM ll_test_missing_membership_table';
             }

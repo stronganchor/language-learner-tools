@@ -20,7 +20,7 @@ function ll_tools_wordset_level_daily_layout(string $badge_cookie, string $day, 
         $completed[$reason] = ['reason' => $reason, 'done' => (int) $done, 'target' => (int) $target];
         if ($token === 'mastered') { $completed[$reason]['focus'] = 'mastered'; }
     }
-    return ['day' => $day, 'resetIn' => ll_tools_wordset_level_day_start($now)->modify('+1 day')->getTimestamp() - $now,
+    return ['day' => $day, 'resetIn' => ll_tools_wordset_level_day_start($now, 1)->getTimestamp() - $now,
         'pending' => $pending, 'completed' => array_values($completed)];
 }
 

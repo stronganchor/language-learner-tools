@@ -9,8 +9,8 @@ function ll_tools_wordset_level_daily_meta_key(): string {
     return $wpdb->get_blog_prefix() . 'll_tools_level_daily_review';
 }
 
-function ll_tools_wordset_level_day_start(int $now): DateTimeImmutable {
-    return (new DateTimeImmutable('@' . $now))->setTimezone(wp_timezone())->setTime(0, 0);
+function ll_tools_wordset_level_day_start(int $now, int $days = 0): DateTimeImmutable {
+    return ll_tools_review_site_day_start((new DateTimeImmutable('@' . $now))->setTimezone(wp_timezone()), $days);
 }
 
 /** Actual targets studied today across modes, with separate credit for correct Practice and Gender answers. */
@@ -31,7 +31,7 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
              OR (event_type = 'category_study' AND mode IN ('listening', 'learning')))
          GROUP BY word_id, category_id",
         $uid, $wordset_id, gmdate('Y-m-d H:i:s', $midnight->getTimestamp()),
-        gmdate('Y-m-d H:i:s', $midnight->modify('+1 day')->getTimestamp())
+        gmdate('Y-m-d H:i:s', ll_tools_review_site_day_start($midnight, 1)->getTimestamp())
     ), ARRAY_A);
     if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
     $columns = ['studied' => 'study_id', 'outcomes' => 'outcome_id', 'gender_outcomes' => 'gender_outcome_id'];
@@ -123,9 +123,10 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
 /** Use the current level intervals on each launch, including when resuming an older saved board. */
 function ll_tools_wordset_level_rank_learned(array &$unanswered, array $visible): void {
     $deadlines = [];
+    $timezone = wp_timezone();
     foreach ($unanswered as $id => $_) {
         $word = $visible[$id];
-        $deadline = empty($word['review_in_context']) ? ll_tools_context_review_deadline($word['date'], $word['days']) : null;
+        $deadline = empty($word['review_in_context']) ? ll_tools_context_review_deadline($word['date'], $word['days'], $timezone) : null;
         $deadlines[$id] = $deadline ?? PHP_INT_MAX;
     }
     uksort($unanswered, static fn($a, $b) => ($deadlines[$a] <=> $deadlines[$b])

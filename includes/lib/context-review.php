@@ -87,14 +87,38 @@ function ll_tools_context_review_last_studied_at(array $row): string {
     return max((string) ($row['last_seen_at'] ?? ''), (string) ($row['context_reviewed_at'] ?? ''));
 }
 
-function ll_tools_context_review_deadline(string $last, int $days): ?int {
-    $timestamp = $last !== '' ? strtotime($last . ' UTC') : false;
-    return $timestamp === false ? null : $timestamp + max(1, $days) * DAY_IN_SECONDS;
+/** First instant of the target local date, including zones that skip or repeat midnight. */
+function ll_tools_review_site_day_start(DateTimeImmutable $local, int $days = 0): DateTimeImmutable {
+    $start = $local->modify("{$days} days midnight");
+    // PHP may pick the second midnight if its offset matches the starting date.
+    $before = $start->setTimestamp($start->getTimestamp() - DAY_IN_SECONDS);
+    $rollback = $before->getOffset() - $start->getOffset();
+    if ($rollback > 0) {
+        $earlier = $start->setTimestamp($start->getTimestamp() - $rollback);
+        if ($earlier->format('Y-m-d') === $start->format('Y-m-d')) { return $earlier; }
+    }
+    return $start;
 }
 
-function ll_tools_context_review_word_due(array $row, int $days = 30, ?int $now = null): bool {
-    $deadline = ll_tools_context_review_deadline(ll_tools_context_review_last_studied_at($row), $days);
-    return empty($row['review_in_context']) && $deadline !== null && $deadline < ($now ?? time());
+// Progress stores UTC timestamps. A review interval counts dates on the site's
+// calendar, including the shorter and longer days around clock changes.
+function ll_tools_context_review_deadline(string $last, int $days, ?DateTimeZone $timezone = null): ?int {
+    $timestamp = $last !== '' ? strtotime($last . ' UTC') : false;
+    if ($timestamp === false) { return null; }
+    $local = (new DateTimeImmutable('@' . $timestamp))->setTimezone($timezone ?? wp_timezone());
+    return ll_tools_review_site_day_start($local, max(1, $days))->getTimestamp();
+}
+
+/** Null indicates that the word has no usable study date. */
+function ll_tools_context_review_date_due(string $last, int $days, int $now, DateTimeZone $timezone): ?bool {
+    $deadline = ll_tools_context_review_deadline($last, $days, $timezone);
+    return $deadline === null ? null : $deadline <= $now;
+}
+
+function ll_tools_context_review_word_due(array $row, int $days = 30, ?int $now = null, ?DateTimeZone $timezone = null): bool {
+    return empty($row['review_in_context']) && ll_tools_context_review_date_due(
+        ll_tools_context_review_last_studied_at($row), $days, $now ?? time(), $timezone ?? wp_timezone()
+    ) === true;
 }
 
 // A completed review can come from another lesson. Load only linked ancestors
@@ -132,13 +156,18 @@ function ll_tools_context_review_ancestor_rows(int $uid, int $wordset_id, array 
 
 // Direct progress is authoritative for mastery and outcomes. Project actual
 // event dates onto linked components only in this learner's analytics response.
-function ll_tools_context_review_mark_rows(int $uid, int $wordset_id, array &$rows, array $scope_ids, int $days = 30, ?int $now = null, ?bool &$complete = null, array $days_by_word = []): void {
+function ll_tools_context_review_mark_rows(int $uid, int $wordset_id, array &$rows, array $scope_ids, int $days = 30, ?int $now = null, ?bool &$complete = null, array $days_by_word = [], ?callable $is_due = null): void {
     global $wpdb;
     $complete = true;
     if (!$rows || $wordset_id <= 0) { return; }
     $snapshot = ll_tools_context_review_snapshot($wordset_id);
     if (is_wp_error($snapshot)) { $complete = false; return; }
     if (!$snapshot['edges']) { return; }
+    $now ??= time();
+    if ($is_due === null) {
+        $timezone = wp_timezone();
+        $is_due = static fn(string $date, int $interval) => ll_tools_context_review_date_due($date, $interval, $now, $timezone);
+    }
     $progress = ll_tools_context_review_ancestor_rows($uid, $wordset_id, $snapshot['edges'], $rows, $scope_ids, $complete);
     if (!$complete) { return; }
     $graph = [];
@@ -157,7 +186,7 @@ function ll_tools_context_review_mark_rows(int $uid, int $wordset_id, array &$ro
         $sql = "SELECT word_id, MAX(created_at) AS reviewed_at FROM {$table} WHERE user_id = %d AND wordset_id = %d
             AND event_type = 'word_outcome' AND is_correct = 1 AND mode IN ('learning','practice','self-check')
             AND created_at <= %s AND word_id IN ({$slots}) GROUP BY word_id";
-        $events = $wpdb->get_results($wpdb->prepare($sql, array_merge([$uid, $wordset_id, gmdate('Y-m-d H:i:s', $now ?? time())], $chunk)), ARRAY_A);
+        $events = $wpdb->get_results($wpdb->prepare($sql, array_merge([$uid, $wordset_id, gmdate('Y-m-d H:i:s', $now)], $chunk)), ARRAY_A);
         if ($wpdb->last_error !== '') { $complete = false; return; }
         foreach ($events as $event) {
             $latest[(int) $event['word_id']] = $event['reviewed_at'];
@@ -169,7 +198,8 @@ function ll_tools_context_review_mark_rows(int $uid, int $wordset_id, array &$ro
     $pending = [];
     while ($queue) {
         $source = array_pop($queue);
-        $source_pending = isset($rows[$source]) && (isset($pending[$source]) || ll_tools_context_review_word_due($rows[$source], $days_by_word[$source] ?? $days, $now));
+        $source_pending = isset($rows[$source]) && (isset($pending[$source]) || (empty($rows[$source]['review_in_context'])
+            && $is_due(ll_tools_context_review_last_studied_at($rows[$source]), $days_by_word[$source] ?? $days)));
         foreach ($graph[$source] ?? [] as $base) {
             if ($source_pending && isset($rows[$base])) {
                 $pending[$base] = true;
@@ -180,7 +210,7 @@ function ll_tools_context_review_mark_rows(int $uid, int $wordset_id, array &$ro
                 $latest[$base] = max($latest[$base] ?? '', $date);
                 if (isset($rows[$base])) {
                     $rows[$base]['context_reviewed_at'] = max($rows[$base]['context_reviewed_at'] ?? '', $date);
-                    if (strtotime($date . ' UTC') >= ($now ?? time()) - max(1, $days_by_word[$base] ?? $days) * DAY_IN_SECONDS) {
+                    if ($is_due($date, $days_by_word[$base] ?? $days) === false) {
                         $rows[$base]['review_in_context'] = true;
                     }
                 }
