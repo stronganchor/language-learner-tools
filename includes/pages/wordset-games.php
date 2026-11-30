@@ -2,6 +2,23 @@
 // /includes/pages/wordset-games.php
 if (!defined('WPINC')) { die; }
 
+/** Shown on both sides of a level game's navigation until the game takes focus. */
+function ll_tools_render_level_game_loading_dialog(string $back_url = ''): string {
+    ob_start();
+    ?>
+    <dialog class="ll-level-game-loading" data-ll-level-game-loading aria-label="<?php esc_attr_e('Preparing game...', 'll-tools-text-domain'); ?>">
+        <span class="ll-level-game-loading__spinner" aria-hidden="true"></span>
+        <span role="status"><?php esc_html_e('Preparing game...', 'll-tools-text-domain'); ?></span>
+        <?php if ($back_url !== '') : ?>
+            <a href="<?php echo esc_url($back_url); ?>" data-ll-level-game-cancel><?php esc_html_e('Cancel', 'll-tools-text-domain'); ?></a>
+        <?php else : ?>
+            <button type="button" data-ll-level-game-cancel><?php esc_html_e('Cancel', 'll-tools-text-domain'); ?></button>
+        <?php endif; ?>
+    </dialog>
+    <?php
+    return (string) ob_get_clean();
+}
+
 function ll_tools_wordset_games_min_word_count(): int {
     return max(5, (int) apply_filters('ll_tools_wordset_games_min_word_count', 5));
 }

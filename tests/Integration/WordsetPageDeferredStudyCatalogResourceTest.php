@@ -134,6 +134,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
                 $this->assertSame($user_id, $scope['user_id']);
                 $this->assertSame([$ids[8]], array_column($scope['level_scope'][3], 'id'));
                 $this->assertStringContainsString('data-ll-wordset-levels', $html);
+                $this->assertSame(!empty($curriculum['gamesUrl']), str_contains($html, 'data-ll-level-game-cancel'));
                 $this->assertStringContainsString('data-ll-level-initial', $html);
                 $this->assertSame(1, preg_match('/<section data-ll-wordset-levels[^>]*>(.*?)<div class="ll-wordset-grid" role="list" data-ll-wordset-main-grid>/s', $html, $shell));
                 if ($user_id) {

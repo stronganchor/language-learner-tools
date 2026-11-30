@@ -155,6 +155,15 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     public function test_wordset_page_render_outputs_games_navigation_and_games_view_shell_when_games_are_enabled(): void
     {
         $fixture = $this->createGamesFixture(5);
+        $categoryId = $this->resolveEffectiveCategoryId($fixture['category_id'], $fixture['wordset_id']);
+        self::factory()->post->create([
+            'post_type' => 'll_vocab_lesson',
+            'post_status' => 'publish',
+            'meta_input' => [
+                LL_TOOLS_VOCAB_LESSON_WORDSET_META => $fixture['wordset_id'],
+                LL_TOOLS_VOCAB_LESSON_CATEGORY_META => $categoryId,
+            ],
+        ]);
         $wordset = get_term((int) $fixture['wordset_id'], 'wordset');
         $this->assertInstanceOf(WP_Term::class, $wordset);
         $this->setValidWordsetRewriteRules((string) $wordset->slug);
@@ -187,6 +196,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         set_query_var('ll_wordset_view', 'games');
         $gamesHtml = ll_tools_render_wordset_page_content((int) $fixture['wordset_id']);
+        $this->assertMatchesRegularExpression('~<dialog\b(?![^>]*\bopen\b)[^>]*data-ll-level-game-loading[^>]*>.*?'
+            . '<a href="' . preg_quote(esc_url($expectedBack), '~') . '" data-ll-level-game-cancel>.*?</dialog>\s*'
+            . '<script\b[^>]*data-ll-level-game-slugs="' . implode(',', ll_tools_wordset_level_game_slugs()) . '"[^>]*>.*?</script>'
+            . '.*?data-ll-wordset-games-catalog~s', $gamesHtml);
+        $this->assertStringContainsString('data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"', $gamesHtml);
+        $this->assertStringNotContainsString('data-ll-level-game-slugs=', $mainHtml);
         $this->assertStringContainsString('data-ll-wordset-games-root', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-game-run-modal', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-games-back', $gamesHtml);
@@ -202,6 +217,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertArrayHasKey(1, $matches);
         $gamesData = json_decode((string) $matches[1], true);
         $this->assertIsArray($gamesData);
+        $this->assertContains($categoryId, $gamesData['visibleCategoryIds']);
+        $category = array_column($gamesData['categories'], null, 'id')[$categoryId];
+        $this->assertTrue($category['preview_deferred']);
+        $this->assertArrayNotHasKey('preview', $category);
         $progressScope = (string) ($gamesData['progressStorageScope'] ?? '');
         $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $progressScope);
         $this->assertSame(

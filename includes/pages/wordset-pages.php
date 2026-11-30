@@ -26030,13 +26030,14 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         && $requested_settings_study_access;
     $skip_full_category_catalog = $view === 'settings'
         && !$settings_tool_needs_full_category_catalog;
-    $defer_main_category_previews = $is_main_view
-        && (bool) apply_filters('ll_tools_wordset_page_defer_main_category_previews', true, $wordset_id);
+    // The Games player loads its own scoped media. It never displays lesson thumbnails.
+    $defer_category_previews = $view === 'games' || ($is_main_view
+        && (bool) apply_filters('ll_tools_wordset_page_defer_main_category_previews', true, $wordset_id));
     $page_categories_complete = true;
     $categories = ($use_paged_category_manager || $skip_full_category_catalog)
         ? []
         : ll_tools_get_wordset_page_categories($wordset_id, $preview_limit, [
-            'defer_previews' => $defer_main_category_previews,
+            'defer_previews' => $defer_category_previews,
         ], $page_categories_complete);
     $wordset_url = ll_tools_get_wordset_page_view_url($wordset_term);
     $subpage_return_url = ll_tools_wordset_page_get_subpage_return_url($wordset_term);
@@ -28381,6 +28382,47 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             <?php endif; ?>
         <?php elseif ($view === 'games') : ?>
             <?php
+            echo ll_tools_render_level_game_loading_dialog($back_url);
+            // The signed level is in the fragment, which PHP cannot see. Show the
+            // handoff as the page parses, before downloading the game runtime.
+            wp_print_inline_script_tag(<<<'JS'
+(function () {
+    const script = document.currentScript;
+    const dialog = script.previousElementSibling;
+    if (!dialog || !dialog.hasAttribute('data-ll-level-game-loading')) return;
+    const params = new URLSearchParams(location.hash.slice(1));
+    const slug = params.get('ll_level_game');
+    if (!script.dataset.llLevelGameSlugs.split(',').includes(slug)
+        || !/^[1-9]\d*$/.test(params.get('level'))
+        || !params.get('nonce') || !params.get('token')) return;
+    dialog.hidden = false;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    dialog.addEventListener('cancel', function (event) {
+        event.preventDefault();
+        location.replace(dialog.querySelector('[data-ll-level-game-cancel]').href);
+    });
+    // Reuse this cancellable request once the full game engine takes over.
+    // A theme may load jQuery in the footer; the engine can request the entry then.
+    const url = script.dataset.ajaxUrl;
+    if (window.jQuery && window.jQuery.ajax && url && new URL(url, location.href).origin === location.origin) {
+        const wordset = Number(script.dataset.wordsetId);
+        const request = window.jQuery.ajax({
+            url: url, method: 'POST', dataType: 'json', timeout: Number(script.dataset.timeout),
+            data: {action: 'll_tools_wordset_levels', operation: 'level_game', launch_mode: slug,
+                level: Number(params.get('level')), nonce: params.get('nonce'), token: params.get('token'), wordset_id: wordset}
+        });
+        dialog.llLevelGameLaunch = {hash: location.hash, wordset: wordset, request: request};
+        window.addEventListener('pagehide', function () { request.abort(); }, {once: true});
+    }
+})();
+JS
+            , [
+                'data-ll-level-game-slugs' => implode(',', ll_tools_wordset_level_game_slugs()),
+                'data-wordset-id' => $wordset_id,
+                'data-ajax-url' => $is_study_user ? admin_url('admin-ajax.php') : '',
+                'data-timeout' => $games_frontend_config['launchRequestTimeoutMs'],
+            ]);
             echo ll_tools_render_wordset_games_shell([
                 'wordset_term' => $wordset_term,
                 'games_catalog' => $games_catalog,

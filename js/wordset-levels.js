@@ -50,6 +50,8 @@
         if (!section || !config || !Array.isArray(config.levels) || !config.levels.length) return null;
 
         const t = config.i18n;
+        const gameLoading = root.querySelector('[data-ll-level-game-loading]');
+        let gameNavigationFrame = 0;
         const input = root.querySelector('[data-ll-wordset-page-search]');
         const groups = new Map();
         const categoryLevels = new Map();
@@ -727,6 +729,39 @@
             if (box.right > strip.right + 1) return box.right - strip.right;
             return 0;
         }
+        function closeGameLoading() {
+            cancelAnimationFrame(gameNavigationFrame);
+            gameNavigationFrame = 0;
+            if (!gameLoading?.hasAttribute('open')) return;
+            if (gameLoading.close) gameLoading.close();
+            else gameLoading.removeAttribute('open');
+        }
+        function cancelGameLaunch(event) {
+            event.preventDefault();
+            if (!gameNavigationFrame) window.stop();
+            closeGameLoading();
+        }
+        gameLoading?.querySelector('[data-ll-level-game-cancel]')?.addEventListener('click',cancelGameLaunch);
+        gameLoading?.addEventListener('cancel',cancelGameLaunch);
+
+        function launchLevelGame(slug, level) {
+            if (gameLoading?.hasAttribute('open')) return;
+            const url = new URL(config.gamesUrl,window.location.href);
+            url.hash = new URLSearchParams({ll_level_game:slug,level,nonce:config.nonce,token:config.token});
+            if (!gameLoading) {
+                window.location.assign(url);
+                return;
+            }
+            if (gameLoading.showModal) gameLoading.showModal();
+            else gameLoading.setAttribute('open','');
+            // Safari can suspend painting the current page as soon as navigation starts.
+            gameNavigationFrame = requestAnimationFrame(() => {
+                gameNavigationFrame = requestAnimationFrame(() => {
+                    gameNavigationFrame = 0;
+                    window.location.assign(url);
+                });
+            });
+        }
         function action(group, plan, categoryId, stats, previousCard) {
             const item = categoryId ? options.category(categoryId) : null;
             const fallback = !stats;
@@ -746,9 +781,7 @@
             const btn = button(text,'ll-level-activity',null,() => {
                 announce('');
                 if (game) {
-                    const url = new URL(config.gamesUrl,window.location.href);
-                    url.hash = new URLSearchParams({ll_level_game:planned.game_slug,level:group.level,nonce:config.nonce,token:config.token});
-                    window.location.assign(url);
+                    launchLevelGame(planned.game_slug,group.level);
                 } else {
                     options.launch(group.level,gender ? 'suggest_gender' : plan,categoryId,ajax,() => announce(t.launchError),fallback);
                 }
@@ -1468,7 +1501,10 @@
             }
         });
         window.addEventListener('pageshow',event => {
-            if (event.persisted) refreshOnReturn = true;
+            if (event.persisted) {
+                closeGameLoading();
+                refreshOnReturn = true;
+            }
             resumeSummary();
         });
         window.addEventListener('online',() => {

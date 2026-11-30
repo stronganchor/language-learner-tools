@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { levelGameDialog } = require('../helpers/level-game-handoff');
 const root = path.resolve(__dirname, '../../..');
 const labels = Object.fromEntries([...fs.readFileSync(path.join(root, 'includes/lib/wordset-level-labels.php'), 'utf8')
   .matchAll(/'([a-zA-Z]+)' => (?:__|_x)\((['"])(.*?)\2/g)].map(match => [match[1], match[3]]));
@@ -137,7 +138,7 @@ async function mount(page, options = {}) {
   const generalActions = '<div class="ll-wordset-top-actions"><button type="button" data-ll-wordset-start-mode data-mode="practice">Wordset practice</button></div>';
   const body = () => (options.rtl ? '<html dir="rtl">' : '') + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
     '<main class="ll-wordset-page" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + generalActions + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>' +
-    shell + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
+    shell + (options.games ? levelGameDialog() : '') + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
     '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
   await page.route(base+'/**', async route => {
@@ -1468,14 +1469,51 @@ test('the '+source+' Gender goal opens the staged quiz with its exact targets',a
 });
 }
 
-test('a mastered level opens its suggested game with the signed level selection',async({page})=>{
+async function openSuggestedGameWithSlowNavigation(page) {
   await mount(page,{signed:true,games:{'space-shooter':{label:'Space Shooter',icon:'<svg></svg>'}},summary:{
     levels:{1:{total:12,mastered:12,practice_category_id:2,
       practice_activity:{mode:'game',game_slug:'space-shooter',category_ids:[2],word_count:12}}}}});
   const game=page.locator('[data-ll-level-card="1"] [data-ll-level-action="game"]');
   await expect(game).toContainText('Space Shooter');
-  await game.click();
+  let openingFrame;
+  await page.exposeFunction('recordOpeningFrame',frame=>{openingFrame=frame;});
+  // Playwright locator assertions wait for navigation. Observe the outgoing document's paint instead.
+  await page.evaluate(()=>window.addEventListener('click',()=>{
+    requestAnimationFrame(()=>{
+      const dialog=document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('dialog[open],[role="dialog"]');
+      const cancel=dialog?.querySelector('[data-ll-level-game-cancel]')?.getBoundingClientRect();
+      window.recordOpeningFrame({label:dialog?.textContent || '',url:location.href,
+        cancel:cancel && {x:cancel.left+cancel.width/2,y:cancel.top+cancel.height/2}});
+    });
+  },{once:true}));
+  let receive;
+  const request=new Promise(resolve=>{receive=resolve;});
+  await page.route(base+'/games/',route=>receive(route),{times:1});
+  await game.click({noWaitAfter:true});
+  const route=await request;
+  await expect.poll(()=>openingFrame,{timeout:3000}).toMatchObject({label:expect.stringContaining('Preparing game'),url:base+'/'});
+  return {game,route,cancel:openingFrame.cancel};
+}
+
+test('a mastered level shows the game opening while navigation is pending and restores the card on Back',async({page})=>{
+  const {game,route}=await openSuggestedGameWithSlowNavigation(page);
+  await route.fulfill({contentType:'text/html',body:'<h1>Games</h1>'});
   await expect(page).toHaveURL(base+'/games/#ll_level_game=space-shooter&level=1&nonce=nonce&token=scope');
+  await page.goBack();
+  await expect(game).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await game.click({trial:true});
+});
+
+test('canceling a slow level game navigation keeps the learner on the level card',async({page,hasTouch})=>{
+  const {game,route,cancel}=await openSuggestedGameWithSlowNavigation(page);
+  // A locator click waits for navigation to finish. Tap the actual Cancel control on the outgoing page.
+  if (hasTouch) await page.touchscreen.tap(cancel.x,cancel.y);
+  else await page.mouse.click(cancel.x,cancel.y);
+  await route.fulfill({contentType:'text/html',body:'<h1>Games</h1>'});
+  await expect(page).toHaveURL(base+'/');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await game.click({trial:true});
 });
 
 test('suggested Learn launches only the fresh targets remaining in the lesson',async({page})=>{

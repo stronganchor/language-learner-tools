@@ -88,6 +88,9 @@ function ll_tools_wordset_level_badge_layout(int $user_id, int $wordset_id): arr
 /** Public catalog data and an optional learner layout hint paint the level shell without loading progress. */
 function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $signed_in, array $mode_ui = []): string {
     ob_start();
+    if ($signed_in && !empty($catalog['gamesUrl'])) {
+        echo ll_tools_render_level_game_loading_dialog(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+    }
     ?>
     <section data-ll-wordset-levels aria-label="<?php esc_attr_e('Course levels', 'll-tools-text-domain'); ?>">
         <?php if ($signed_in) : $daily_layout = $catalog['dailyGoalLayout'] ?? []; ?>

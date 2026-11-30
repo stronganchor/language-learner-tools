@@ -1,3 +1,56 @@
+.ll-level-game-loading:not([open]) {
+    display: none;
+}
+
+.ll-level-game-loading[open] {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 16px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 20px;
+    border: 0;
+    background: #f8fafc;
+    color: #12233d;
+    font: 600 1rem/1.4 var(--ll-wp-font-sans, system-ui);
+}
+
+.ll-level-game-loading__spinner {
+    width: 54px;
+    height: 54px;
+    border: 6px solid #d3dbea;
+    border-top-color: #355178;
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-level-game-loading__spinner { animation: ll-level-game-turn 0.85s linear infinite; }
+    @keyframes ll-level-game-turn { to { transform: rotate(1turn); } }
+}
+
+.ll-level-game-loading [data-ll-level-game-cancel] {
+    display: inline-grid;
+    place-items: center;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 6px 20px;
+    border: 1px solid #bdc9d9;
+    border-radius: 12px;
+    background: white;
+    color: #243c5c;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
 .ll-wordset-page {
     --ll-wp-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     --ll-wp-bg: #f8f5ee;

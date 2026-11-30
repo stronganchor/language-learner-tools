@@ -4444,7 +4444,12 @@
         if (!scope && ctx.launchEntryCache && ctx.launchEntryCache[normalizedSlug]) {
             return Promise.resolve(ctx.launchEntryCache[normalizedSlug]);
         }
-        launch.request = postWithDeadline(ctx.ajaxUrl, scope ? {
+        const dialog = scope && ctx.rootEl.querySelector('[data-ll-level-game-loading]');
+        const early = dialog && dialog.llLevelGameLaunch;
+        if (early) delete dialog.llLevelGameLaunch;
+        const matches = early && early.hash === root.location.hash && early.wordset === ctx.wordsetId;
+        if (early && !matches) early.request.abort();
+        launch.request = matches ? early.request : postWithDeadline(ctx.ajaxUrl, scope ? {
             action: 'll_tools_wordset_levels',
             operation: 'level_game',
             launch_mode: scope.slug,
@@ -4518,7 +4523,13 @@
         updateStageGameUi(ctx, normalizedSlug);
         ctx.$stage.attr('data-ll-wordset-game-preparing', '').prop('hidden', false);
         showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
-        setRunModalOpen(ctx, true);
+        if (setRunModalOpen(ctx, true) && scope) {
+            const handoff = ctx.rootEl.querySelector('[data-ll-level-game-loading][open]');
+            if (handoff) {
+                if (typeof handoff.close === 'function') handoff.close();
+                else handoff.removeAttribute('open');
+            }
+        }
         activateGameInteractionGuard();
 
         launch.promise = fetchLaunchEntry(ctx, normalizedSlug, launch).catch(function () {
@@ -6912,7 +6923,8 @@
 
         const shownAt = Number(run.loadingShownAt) || 0;
         const remainingMs = Math.max(0, INITIAL_LOADING_OVERLAY_MIN_MS - Math.max(0, currentTimestamp() - shownAt));
-        if (remainingMs <= 0) {
+        // Level launches already showed their preparing dialog during navigation.
+        if (ctx.levelGame || remainingMs <= 0) {
             onReady();
             return;
         }
