@@ -78,6 +78,32 @@ async function expectCompactProfile(trigger, { signedIn, direction = 'ltr' }) {
   expect((centerX(badgeBox) - centerX(outlineBox)) * (direction === 'rtl' ? -1 : 1)).toBeGreaterThan(0);
 }
 
+async function expectDropdownPosition(list, { clamped } = {}) {
+  const placement = () => list.evaluate(menu => {
+    const header = menu.closest('.ll-tools-compact-site-header__inner');
+    const trigger = menu.closest('details').querySelector('summary').getBoundingClientRect();
+    const bounds = menu.getBoundingClientRect();
+    const left = header.getBoundingClientRect().left + header.clientLeft;
+    const right = left + header.clientWidth;
+    const rtl = getComputedStyle(header).direction === 'rtl';
+    const alignedStart = rtl ? trigger.left : trigger.right - bounds.width;
+    const expectedStart = Math.max(left, Math.min(alignedStart, right - bounds.width));
+    return {
+      alignmentError: Math.abs(bounds.left - expectedStart),
+      overflow: Math.max(left - bounds.left, bounds.right - right, 0),
+      clampDistance: Math.abs(alignedStart - expectedStart)
+    };
+  });
+
+  await expect.poll(async () => {
+    const result = await placement();
+    return Math.max(result.alignmentError, result.overflow);
+  }).toBeLessThanOrEqual(1);
+  if (typeof clamped === 'boolean') {
+    expect((await placement()).clampDistance > 1).toBe(clamped);
+  }
+}
+
 async function mountCompactSiteHeader(page, {
   direction = 'ltr', signedIn = false, expand = true, width = 320,
   currentLanguage = 'English', currentFlag = 'us', currentCode = 'EN', showCurrent = true,
@@ -291,6 +317,7 @@ for (const direction of ['ltr', 'rtl']) {
     expect(bounds.width).toBeLessThan(180);
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+    await expectDropdownPosition(list, { clamped: false });
 
     const account = page.locator('.ll-account-menu__trigger');
     await expectCompactProfile(account, { direction, signedIn: direction === 'rtl' });
@@ -331,23 +358,31 @@ test('compact site header keeps the globe and shows a code for an unflagged lang
   await expect(globeOnly.locator('.ll-lang-switcher__summary-current')).toHaveCount(0);
 });
 
-test('the compact-header language menu grows with revealed names and keeps long labels in the viewport', async ({ page }) => {
-  const longName = 'একটি পরীক্ষামূলক দীর্ঘ স্থানীয় ভাষার নাম '.repeat(4).trim();
-  await mountCompactSiteHeader(page, { menuLabel: 'English', secondaryLabel: longName, width: 1100 });
-  const toggle = page.getByLabel('Language: English');
-  const list = page.locator('.ll-lang-switcher__list');
-  await toggle.click();
-  const collapsed = await list.boundingBox();
-  expect(collapsed.width).toBeLessThan(190);
-  await list.getByRole('button', { name: 'Other languages' }).click();
-  const second = list.getByRole('button', { name: longName });
-  await expect(second).toBeFocused();
-  expect((await list.boundingBox()).width).toBeGreaterThan(collapsed.width);
+for (const direction of ['ltr', 'rtl']) {
+  test(`language menu stays anchored as it grows, clamps and resizes past the compact breakpoint (${direction})`, async ({ page }) => {
+    const longName = 'একটি পরীক্ষামূলক দীর্ঘ স্থানীয় ভাষার নাম '.repeat(4).trim();
+    await mountCompactSiteHeader(page, { direction, menuLabel: 'English', secondaryLabel: longName, width: 560 });
+    const toggle = page.getByLabel('Language: English');
+    const list = page.locator('.ll-lang-switcher__list');
+    await expect(page.getByRole('link', { name: 'Sign up' })).toBeVisible();
+    await toggle.click();
+    await expectDropdownPosition(list, { clamped: false });
+    const collapsed = await list.boundingBox();
+    expect(collapsed.width).toBeLessThan(190);
 
-  await page.setViewportSize({ width: 320, height: 720 });
-  const bounds = await list.boundingBox();
-  expect(bounds.x).toBeGreaterThanOrEqual(0);
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
-  expect(await second.locator('.ll-label').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  await expect(second).toBeVisible();
-});
+    await list.getByRole('button', { name: 'Other languages' }).click();
+    const second = list.getByRole('button', { name: longName });
+    await expect(second).toBeFocused();
+    expect((await list.boundingBox()).width).toBeGreaterThan(collapsed.width);
+    await expectDropdownPosition(list);
+
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expectDropdownPosition(list, { clamped: true });
+    await expect(second).toBeVisible();
+    expect(await second.locator('.ll-label').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+    await page.setViewportSize({ width: 1100, height: 720 });
+    await expectDropdownPosition(list, { clamped: false });
+    await expect(second).toBeVisible();
+  });
+}

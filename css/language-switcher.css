@@ -388,7 +388,7 @@ body.ll-vocab-lesson-bulk-open .ll-tools-header-language-switcher {
 
     .ll-tools-compact-site-header .ll-lang-switcher--header .ll-lang-switcher__details > .ll-lang-switcher__list {
         inset-inline-start: auto;
-        inset-inline-end: 0;
+        inset-inline-end: var(--ll-lang-switcher-header-end, 0px);
         transform: none;
         max-width: 100%;
     }
