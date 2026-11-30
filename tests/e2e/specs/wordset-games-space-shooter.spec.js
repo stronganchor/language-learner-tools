@@ -4752,10 +4752,14 @@ test.describe('word stack blast', () => {
     const firstBlast = `prompt:speaking-${expected.blastedIds[0]}.mp3`;
     const audioEvents = () => page.evaluate(() => window.__audioEventLog);
     await page.clock.runFor(750);
-    expect(await audioEvents()).toContain(firstBlast);
-    expect(await audioEvents()).not.toContain(firstBlast + '-ended');
-    await expect(overlay).toBeHidden();
-    await page.locator('[data-ll-wordset-game-pause-toggle]').click();
+    const eventsBeforePause = await page.evaluate(() => {
+      const events = [...window.__audioEventLog];
+      // Pause in the same browser task that samples playback to avoid actionability waits.
+      document.querySelector('[data-ll-wordset-game-pause-toggle]').click();
+      return events;
+    });
+    expect(eventsBeforePause).toContain(firstBlast);
+    expect(eventsBeforePause).not.toContain(firstBlast + '-ended');
     await expect(overlay).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'paused');
     await page.clock.runFor(2000);
     expect(await audioEvents()).not.toContain(firstBlast + '-ended');

@@ -30,7 +30,12 @@ test('spoken Self Check uses the saved model and scores the current word with it
   });
   await page.goto(origin);
   await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia ||= async () => null;
+    // The worker and decoder are mocked so these engines need no microphone or audio device.
+    if (!navigator.mediaDevices?.getUserMedia) {
+      Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => null } });
+    }
+    window.MediaRecorder ||= class {};
+    window.OfflineAudioContext ||= class {};
     window.llToolsZipaSelfCheck = {
       selfCheck: true, version: 'fixture', assetBase: '/zipa/', wordsetId: 77, ajaxUrl: '/reference', text: {}
     };
