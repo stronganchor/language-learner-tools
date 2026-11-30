@@ -101,14 +101,14 @@ test('shared quiz dialog portals to body, traps focus, isolates the page, and re
   await expect(page.locator('#quiz-opener')).toBeFocused();
 });
 
-test('top-level mobile quiz keeps its established card, header, and audio sizing', async ({ page }) => {
+test('top-level mobile quiz keeps full-sized cards and phone header sizing after portaling', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('about:blank');
   await page.setContent(`
     <div
       id="ll-tools-flashcard-container"
       class="ll-compact-quiz-layout ll-image-options-scaled"
-      style="--ll-answer-option-fit-size: 72px; --ll-repeat-icon-size: 32px; --ll-quiz-header-gap: 8px"
+      style="--ll-answer-option-fit-size: 72px; --ll-repeat-icon-size: 26px; --ll-quiz-header-gap: 8px"
     >
       <div id="ll-tools-flashcard-popup">
         <div id="ll-tools-flashcard-quiz-popup" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
@@ -148,9 +148,12 @@ test('top-level mobile quiz keeps its established card, header, and audio sizing
     window.LLToolsQuizDialog.activate('#ll-tools-flashcard-quiz-popup');
   });
 
-  await expect(page.locator('.ll-answer-option-image-caption-card')).toHaveCSS('width', '150px');
-  await expect(page.locator('#ll-tools-repeat-flashcard .ll-repeat-icon-wrap')).toHaveCSS('width', '42px');
-  await expect(page.locator('#ll-tools-flashcard-header')).toHaveCSS('gap', '15px');
+  const popup = page.locator('body > #ll-tools-flashcard-popup');
+  const repeatButton = popup.locator('#ll-tools-repeat-flashcard');
+  await expect(popup.locator('.ll-answer-option-image-caption-card')).toHaveCSS('width', '150px');
+  await expect(repeatButton.locator('.ll-repeat-icon-wrap')).toHaveCSS('width', '32px');
+  await expect(repeatButton).toHaveCSS('min-height', '44px');
+  await expect(popup.locator('#ll-tools-flashcard-header')).toHaveCSS('gap', '6px');
 });
 
 test('embedded quiz dialog stays in its container with compact layout variables in scope', async ({ page }) => {
