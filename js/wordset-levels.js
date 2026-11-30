@@ -920,7 +920,9 @@
                 if (stats.next_category_id) actions.append(action(group,'learn',Number(stats.next_category_id),stats));
                 if (stats.practice_category_id) actions.append(action(group,'practice',Number(stats.practice_category_id),stats));
             }
-            if (!actions.childElementCount && (group.nextId || group.practiceId)) {
+            // A studied level can legitimately have no suggested activity left today.
+            const allowCatalogFallback = !stats || !Number(stats.studied);
+            if (allowCatalogFallback && !actions.childElementCount && (group.nextId || group.practiceId)) {
                 actions.append(action(group,group.nextId ? 'learn' : 'practice',Number(group.nextId || group.practiceId)));
             }
             if (actions.childElementCount) row.append(actions);

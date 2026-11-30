@@ -602,6 +602,84 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertNotSame(0, $early['next_category_id']);
     }
 
+    public function test_level_practice_moves_past_a_small_finished_pool_until_the_next_local_day(): void
+    {
+        global $wpdb;
+        update_option('timezone_string', 'Europe/Istanbul');
+        $now = strtotime('2026-11-27 20:59:00 UTC');
+        $today = gmdate('Y-m-d H:i:s', $now);
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $tables = ll_tools_user_progress_table_names();
+        $learned = range(801001, 801012);
+        $working = [801013, 801014];
+        $other_working = range(801015, 801022);
+        $categories = [];
+        foreach ([$learned, $working, $other_working] as $index => $words) {
+            $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+            ll_tools_set_category_wordset_owner($category, $wordset);
+            $categories[] = ['id' => $category];
+            $is_learned = $index === 0;
+            $seen = $is_learned ? '2026-11-20 00:00:00' : $today;
+            foreach ($words as $id) {
+                $this->assertNotFalse($wpdb->insert($tables['words'], [
+                    'user_id' => $user, 'wordset_id' => $wordset, 'category_id' => $category, 'word_id' => $id,
+                    'total_coverage' => 1, 'stage' => $is_learned ? 5 : 1, 'mastery_unlocked' => (int) $is_learned,
+                    'last_seen_at' => $seen, 'first_seen_at' => $seen, 'updated_at' => $seen,
+                ]));
+            }
+        }
+        $mixed_category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($mixed_category, $wordset);
+        $this->completeLlToolsSimulatedRequest();
+        foreach ([$learned, $working, $other_working] as $index => $words) {
+            $key = ll_tools_wordset_level_member_key($wordset, $categories[$index]['id']);
+            set_transient($key, array_fill_keys($words, true), HOUR_IN_SECONDS);
+        }
+        $unseen = 801023;
+        $mixed = array_merge(array_slice($learned, 0, 6), $working, [$other_working[0], $unseen]);
+        set_transient(ll_tools_wordset_level_member_key($wordset, $mixed_category), array_fill_keys($mixed, true), HOUR_IN_SECONDS);
+        $scope = [1 => [$categories[0], $categories[1]], 2 => [$categories[1], $categories[2]],
+            3 => [['id' => $mixed_category]], 4 => [$categories[1]]];
+        $dashboard = static fn(int $at) => ll_tools_wordset_level_dashboard($wordset, $user, $scope, [], $at, false)['levels'];
+        $correct = ['user_id' => $user, 'wordset_id' => $wordset, 'category_id' => $categories[1]['id'],
+            'event_type' => 'word_outcome', 'mode' => 'practice', 'is_correct' => 1, 'created_at' => $today];
+        $record = function (int $word, array $overrides = []) use ($wpdb, $tables, $correct): void {
+            $this->assertNotFalse($wpdb->insert($tables['events'],
+                ['word_id' => $word, 'event_uuid' => wp_generate_uuid4()] + $overrides + $correct));
+        };
+
+        $record($working[0], ['is_correct' => 0]);
+        $record($working[0], ['event_type' => 'word_exposure']);
+        $record($working[0], ['mode' => 'learning']);
+        $record($working[0], ['user_id' => $user + 1]);
+        $record($working[0], ['wordset_id' => $wordset + 1]);
+        $record($working[0], ['created_at' => '2026-11-26 20:59:59']);
+        $initial = $dashboard($now);
+        $this->assertSame($working, $initial[1]['practice_activity']['session_word_ids']);
+        $this->assertNotContains($unseen, $initial[3]['practice_activity']['session_word_ids']);
+
+        $record($working[0], ['created_at' => '2026-11-26 21:00:00']); // Local midnight.
+        $this->assertSame([$working[1]], $dashboard($now)[1]['practice_activity']['session_word_ids']);
+        $record($working[1]);
+        $levels = $dashboard($now);
+        $card = $levels[1];
+        $this->assertSame([12, 2, 0], [$card['mastered'], $card['working'], $card['new']]);
+        $this->assertSame($categories[0]['id'], $card['practice_category_id']);
+        $this->assertSame($learned, $card['practice_activity']['session_word_ids']);
+        $this->assertSame($card['practice_activity'], ll_tools_wordset_level_launch($wordset, $user, $scope[1], 30, 'practice', $now, 1));
+        $this->assertSame(array_merge($working, $other_working), $levels[2]['practice_activity']['session_word_ids'],
+            'Ten eligible in-progress words keep their dedicated activity, even when a smaller overlapping level rotates.');
+        $this->assertNull($levels[4]['practice_activity'], 'A level with only the finished pair has no more suggested Practice today.');
+        $record($other_working[0]);
+        $mixed_level = $dashboard($now)[3];
+        $this->assertSame([6, 3, 1], [$mixed_level['mastered'], $mixed_level['working'], $mixed_level['new']]);
+        $this->assertContains($unseen, $mixed_level['practice_activity']['session_word_ids']);
+        $this->assertSame([], array_intersect(array_merge($working, [$other_working[0]]), $mixed_level['practice_activity']['session_word_ids']));
+        $this->assertSame($working, $dashboard($now + 60)[1]['practice_activity']['session_word_ids']);
+    }
+
     public function test_mixed_lesson_practice_labels_the_focus_of_the_round(): void
     {
         $now = time();

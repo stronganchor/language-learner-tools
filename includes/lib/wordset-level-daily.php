@@ -6,6 +6,10 @@ function ll_tools_wordset_level_daily_meta_key(): string {
     return $wpdb->get_blog_prefix() . 'll_tools_level_daily_review';
 }
 
+function ll_tools_wordset_level_day_start(int $now): DateTimeImmutable {
+    return (new DateTimeImmutable('@' . $now))->setTimezone(wp_timezone())->setTime(0, 0);
+}
+
 /** The current site's calendar day, queried against the recorder's UTC timestamps. */
 function ll_tools_wordset_level_daily_outcomes(int $uid, int $wordset_id, DateTimeImmutable $midnight) {
     global $wpdb;
@@ -24,11 +28,11 @@ function ll_tools_wordset_level_daily_outcomes(int $uid, int $wordset_id, DateTi
 
 /** Only the daily CTA launch saves a batch. Its caller holds the learner's personal-data mutation lock. */
 function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eligible, array $progress, array $starred,
-    array $intervals, int $now, bool $start = false) {
+    array $intervals, int $now, bool $start = false, ?array $outcomes = null) {
     global $wpdb;
     if (!$eligible || $uid <= 0 || $wordset_id <= 0) { return ll_tools_wordset_level_global_plan($eligible, $progress, $starred); }
-    $midnight = (new DateTimeImmutable('@' . $now))->setTimezone(wp_timezone())->setTime(0, 0);
-    $outcomes = ll_tools_wordset_level_daily_outcomes($uid, $wordset_id, $midnight);
+    $midnight = ll_tools_wordset_level_day_start($now);
+    $outcomes = $outcomes ?? ll_tools_wordset_level_daily_outcomes($uid, $wordset_id, $midnight);
     if (is_wp_error($outcomes)) { return $outcomes; }
     $wpdb->last_error = '';
     $meta_key = ll_tools_wordset_level_daily_meta_key();

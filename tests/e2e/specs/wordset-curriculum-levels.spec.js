@@ -1250,6 +1250,25 @@ test('a progress refresh arriving during expansion preserves the open level and 
   await expect(toggle).toBeFocused();
 });
 
+test('finishing the last suggested Practice leaves lesson browsing and deliberate replay available',async({page})=>{
+  const stats={total:3,studied:3,mastered:0,working:3,new:0,days:30,
+    next_category_id:0,practice_category_id:1,modes:['practice']};
+  const untracked={total:0,studied:0,mastered:0,working:0,new:0,days:30,next_category_id:0,practice_category_id:0};
+  await mount(page,{signed:true,summary:{levels:{1:stats,2:untracked}}});
+  const card=page.locator('[data-ll-level-card="1"]');
+  await expect(card.getByRole('button',{name:'Practice · Lesson 1',exact:true})).toBeVisible();
+
+  stats.practice_category_id=0;
+  await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
+  await expect(card.locator('.ll-level-activity')).toHaveCount(0);
+  await expect(card.getByRole('button',{name:'Browse lessons · Level 1',exact:true})).toBeVisible();
+  await card.getByLabel('Level details · Level 1',{exact:true}).click();
+  const quizzes=card.getByRole('region',{name:'Quiz modes'});
+  await expect(quizzes.getByRole('button',{name:'Practice: Level 1',exact:true})).toBeVisible();
+  const other=page.locator('[data-ll-level-card="2"]');
+  await expect(other.getByRole('button',{name:'Learn · Everyday Expressions',exact:true})).toBeVisible();
+});
+
 test('complete and unfinished curricula expose actions without singling out a level or activity',async({page})=>{
   const complete={total:10,mastered:10,working:0,new:0,studied:10,due:2,practice_category_id:2,due_category_id:2,days:90};
   await mount(page,{signed:true,summary:{due:2,review:{reason:'due',count:2,due:2},levels:{1:complete,2:{...complete,due:0,practice_category_id:15}}}});

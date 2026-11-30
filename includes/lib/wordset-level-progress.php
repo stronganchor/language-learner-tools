@@ -309,13 +309,18 @@ function ll_tools_wordset_level_exact_practice(array $selected, bool $describe_m
 }
 
 /** Practice in-progress words together. Small pools can draw familiar peers from the same lessons. */
-function ll_tools_wordset_level_focused_practice(array $ordered, array $members, bool $near_completion): ?array {
+function ll_tools_wordset_level_focused_practice(array $ordered, array $members, int $mastered, int $total, array $outcomes): ?array {
     $in_progress = array_filter($ordered, static function (array $word): bool {
         return $word['status'] === 'working' || $word['status'] === 'hard';
     });
     if (count($in_progress) >= 10) {
         return ll_tools_wordset_level_exact_practice($in_progress, true);
     }
+    // Today's finished targets can unlock the next suggestion without changing their mastery.
+    $practiced = array_intersect_key($in_progress, $outcomes);
+    $ordered = array_diff_key($ordered, $practiced);
+    $ready = $mastered + count($practiced);
+    $near_completion = $ready > 0 && ($ready * 5 >= $total * 4 || ($ready * 2 > $total && $total - $ready <= 3));
     $familiar = [];
     $focus = [];
     foreach ($ordered as $wid => $word) {
@@ -467,6 +472,11 @@ function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $
 
 function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $levels, array $members, array $history, array $progress, array $review_days_by_level, int $now, array $placement = [], array $starred = [], bool $include_overall = true) {
     $result = [];
+    $outcomes = null;
+    if ($user_id > 0 && $wordset_id > 0 && $progress) {
+        $outcomes = ll_tools_wordset_level_daily_outcomes($user_id, $wordset_id, ll_tools_wordset_level_day_start($now));
+        if (is_wp_error($outcomes)) { return $outcomes; }
+    }
     foreach ($levels as $level => $categories) {
         $days = max(1, min(365, (int) ($review_days_by_level[$level] ?? 30)));
         $available = [];
@@ -533,8 +543,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         ll_tools_wordset_level_sort_candidates($eligible);
         $due = array_filter($eligible, static function (array $word): bool { return $word['due']; });
         $total = count($available);
-        $near_completion = $mastered > 0 && ($mastered * 5 >= $total * 4 || ($mastered * 2 > $total && $total - $mastered <= 3));
-        $practice_activity = ll_tools_wordset_level_focused_practice($eligible, $members, $near_completion);
+        $practice_activity = ll_tools_wordset_level_focused_practice($eligible, $members, $mastered, $total, $outcomes ?? []);
         $due_activity = ll_tools_wordset_level_exact_practice(array_slice($due, 0, 12, true));
         $result[$level] = ['total' => count($available), 'studied' => $studied, 'mastered' => $mastered,
             'modes' => ll_tools_wordset_level_quiz_modes($categories, $members),
@@ -548,7 +557,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
     if (!$include_overall) { return ['levels' => $result]; }
     $global = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $levels, $members, $progress, $review_days_by_level, $now, $starred);
     if (is_wp_error($global)) { return $global; }
-    $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $review_days_by_level, $now);
+    $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $review_days_by_level, $now, false, $outcomes);
     return is_wp_error($overall) ? $overall : ['levels' => $result, 'overall' => $overall];
 }
 
