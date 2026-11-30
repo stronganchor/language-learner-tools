@@ -15,28 +15,28 @@ msgstr ""
 "X-Domain: ll-tools-text-domain\n"
 
 #. Plugin Name of the plugin
-#: language-learner-tools.php
+#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
 #: includes/privacy.php:2833
 msgid "Language Learner Tools"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: language-learner-tools.php
+#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
 msgid "https://github.com/stronganchor/language-learner-tools"
 msgstr ""
 
 #. Description of the plugin
-#: language-learner-tools.php
+#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
 msgid "WordPress tools for building language-learning vocabulary content with word management, audio/image uploads, and ready-to-use flashcard quizzes and embeddable practice pages."
 msgstr ""
 
 #. Author of the plugin
-#: language-learner-tools.php
+#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
 msgid "Strong Anchor Tech"
 msgstr ""
 
 #. Author URI of the plugin
-#: language-learner-tools.php
+#: C:\Users\messy\.codex\worktrees\lltools-daily-credit-review\language-learner-tools\language-learner-tools.php
 msgid "https://stronganchortech.com"
 msgstr ""
 
@@ -1504,7 +1504,7 @@ msgstr ""
 
 #: includes/admin/audio-processor-admin.php:1707
 #: includes/pages/wordset-games.php:6738
-#: includes/pages/wordset-zipa-games.php:336
+#: includes/pages/wordset-zipa-games.php:353
 #: includes/shortcodes/audio-recording-shortcode.php:464
 #: includes/shortcodes/audio-recording-shortcode.php:5990
 #: includes/shortcodes/audio-recording-shortcode.php:9916
@@ -1936,8 +1936,8 @@ msgstr ""
 #: includes/pages/wordset-games.php:6679
 #: includes/pages/wordset-games.php:6928
 #: includes/pages/wordset-games.php:6942
-#: includes/pages/wordset-zipa-games.php:294
-#: includes/pages/wordset-zipa-games.php:315
+#: includes/pages/wordset-zipa-games.php:311
+#: includes/pages/wordset-zipa-games.php:332
 #: includes/user-study.php:1380
 #: includes/user-study.php:1418
 #: includes/user-study.php:1532
@@ -2827,6 +2827,7 @@ msgstr ""
 #: includes/content-lesson-progress.php:325
 #: includes/content-lesson-progress.php:446
 #: includes/content-lesson-progress.php:474
+#: includes/lib/wordset-level-labels.php:54
 #: includes/pages/content-lesson-pages.php:1302
 #: includes/shortcodes/content-lesson-index-shortcode.php:386
 #: includes/shortcodes/content-lesson-index-shortcode.php:621
@@ -17536,7 +17537,7 @@ msgstr ""
 #. translators: %d: curriculum level number
 #. translators: %d: lesson level number
 #: includes/lib/wordset-level-labels.php:9
-#: includes/lib/wordset-level-page.php:393
+#: includes/lib/wordset-level-page.php:394
 #: includes/shortcodes/content-lesson-index-shortcode.php:584
 msgid "Level %d"
 msgstr ""
@@ -17711,26 +17712,26 @@ msgstr ""
 msgid "Today's goal"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:63
+#: includes/lib/wordset-level-labels.php:64
 msgid "New and in progress"
 msgstr ""
 
 #. translators: %d: number of new words in this practice round.
-#: includes/lib/wordset-level-labels.php:67
+#: includes/lib/wordset-level-labels.php:68
 msgid "%d new word"
 msgid_plural "%d new words"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of words still in progress in this practice round.
-#: includes/lib/wordset-level-labels.php:71
+#: includes/lib/wordset-level-labels.php:72
 msgid "%d word in progress"
 msgid_plural "%d words in progress"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already learned words in this practice round.
-#: includes/lib/wordset-level-labels.php:75
+#: includes/lib/wordset-level-labels.php:76
 msgid "%d learned word"
 msgid_plural "%d learned words"
 msgstr[0] ""
@@ -17768,7 +17769,7 @@ msgid "This level is unavailable."
 msgstr ""
 
 #: includes/lib/wordset-level-page.php:307
-#: includes/lib/wordset-level-page.php:355
+#: includes/lib/wordset-level-page.php:356
 msgid "Unknown level action."
 msgstr ""
 
@@ -17784,7 +17785,7 @@ msgstr ""
 msgid "No quiz words are available for this selection."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:360
+#: includes/lib/wordset-level-page.php:361
 msgid "There is nothing to practice in this selection right now."
 msgstr ""
 
@@ -21081,27 +21082,27 @@ msgstr ""
 
 #: includes/pages/wordset-games.php:4860
 #: includes/pages/wordset-games.php:7078
-#: includes/pages/wordset-zipa-games.php:250
+#: includes/pages/wordset-zipa-games.php:267
 #: includes/taxonomies/word-category-taxonomy.php:3274
 msgid "Speaking Practice"
 msgstr ""
 
 #: includes/pages/wordset-games.php:4861
 #: includes/pages/wordset-games.php:7079
-#: includes/pages/wordset-zipa-games.php:251
+#: includes/pages/wordset-zipa-games.php:268
 msgid "Say the word aloud. Compare what you said to the target text."
 msgstr ""
 
 #: includes/pages/wordset-games.php:4899
 #: includes/pages/wordset-games.php:7114
-#: includes/pages/wordset-zipa-games.php:255
+#: includes/pages/wordset-zipa-games.php:272
 #: includes/taxonomies/word-category-taxonomy.php:3278
 msgid "Word Stack"
 msgstr ""
 
 #: includes/pages/wordset-games.php:4900
 #: includes/pages/wordset-games.php:7115
-#: includes/pages/wordset-zipa-games.php:256
+#: includes/pages/wordset-zipa-games.php:273
 msgid "Say the picture before the stack reaches the top."
 msgstr ""
 
@@ -21234,7 +21235,7 @@ msgid "This speaking set is not configured for server-side transcription."
 msgstr ""
 
 #: includes/pages/wordset-games.php:6730
-#: includes/pages/wordset-zipa-games.php:332
+#: includes/pages/wordset-zipa-games.php:349
 #: includes/shortcodes/audio-recording-shortcode.php:5982
 msgid "Missing audio file."
 msgstr ""
@@ -25098,23 +25099,23 @@ msgid "The recording could not be read. Try again."
 msgstr ""
 
 #: includes/pages/wordset-zipa-games.php:81
-#: includes/pages/wordset-zipa-games.php:351
+#: includes/pages/wordset-zipa-games.php:368
 msgid "The recording could not be processed. Try again."
 msgstr ""
 
-#: includes/pages/wordset-zipa-games.php:272
+#: includes/pages/wordset-zipa-games.php:289
 msgid "Hosted ZIPA"
 msgstr ""
 
-#: includes/pages/wordset-zipa-games.php:272
+#: includes/pages/wordset-zipa-games.php:289
 msgid "On-device ZIPA"
 msgstr ""
 
-#: includes/pages/wordset-zipa-games.php:494
+#: includes/pages/wordset-zipa-games.php:566
 msgid "Invalid speaking attempt."
 msgstr ""
 
-#: includes/pages/wordset-zipa-games.php:499
+#: includes/pages/wordset-zipa-games.php:571
 msgid "A speaking card is unavailable."
 msgstr ""
 

@@ -44,11 +44,13 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
     if ($goal && (!isset($goal['after_id'], $goal['reason']) || !is_array($goal['word_ids'] ?? null))) {
         return ll_tools_wordset_level_progress_error();
     }
-    $plan = ll_tools_wordset_level_global_plan($eligible, $progress, $starred, $goal, $outcomes);
-    if ($start && $plan['activity']) {
+    $plan = ll_tools_wordset_level_global_plan($eligible, $progress, $starred, $goal, $outcomes, $resuming);
+    // Keep the original IDs and watermark when resuming, so finishing credits the whole goal.
+    if ($start && $plan['activity'] && !$resuming) {
         // The watermark allows another pass over the same word after all cohorts have been visited.
         $batch = ['reason' => $plan['reason'], 'word_ids' => $plan['activity']['session_word_ids'],
             'after_id' => $outcomes ? (int) max($outcomes) : 0, 'policy' => $policy];
+        if (isset($plan['completed'])) { $batch['completed'] = $plan['completed']; }
         if ($goal !== $batch) {
             $today[$wordset_id] = $batch;
             if (!ll_tools_user_progress_update_meta_verified($uid, $meta_key, ['day' => $day, 'goals' => $today])) {
@@ -60,7 +62,7 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
 }
 
 /** Size and rank one exact review from unique practice-eligible targets at their shortest intervals. */
-function ll_tools_wordset_level_global_plan(array $eligible, array $progress, array $starred, array $goal = [], array $outcomes = []): array {
+function ll_tools_wordset_level_global_plan(array $eligible, array $progress, array $starred, array $goal = [], array $outcomes = [], ?bool &$resuming = null): array {
     $cohorts = array_fill_keys(['due', 'working', 'hard', 'starred', 'least_recent'], []);
     $interval_counts = [];
     foreach ($eligible as $wid => $word) {
@@ -82,16 +84,28 @@ function ll_tools_wordset_level_global_plan(array $eligible, array $progress, ar
     $result = ['due' => count($due), 'due_word_ids' => $due, 'reason' => '', 'count' => 0, 'activity' => null];
     $reason = $goal['reason'] ?? '';
     $selected = [];
-    foreach ($goal['word_ids'] ?? [] as $wid) {
+    $goal_ids = $goal['word_ids'] ?? [];
+    $answered = 0;
+    foreach ($goal_ids as $wid) {
+        if (($outcomes[$wid] ?? 0) > $goal['after_id']) {
+            ++$answered;
+            continue;
+        }
         // An exposure or a wrong answer updates last_seen_at and may remove the word from the live due list.
         // Keep its place in this batch until the learner actually finishes the practice question.
-        if (isset($eligible[$wid]) && ($outcomes[$wid] ?? 0) <= $goal['after_id']
+        if (isset($eligible[$wid])
             && ($reason !== 'starred' || isset($starred[$wid]))
             && ($reason !== 'due' || empty($eligible[$wid]['review_in_context']))) {
             $selected[$wid] = $eligible[$wid];
         }
     }
-    if (!$selected) {
+    $resuming = (bool) $selected;
+    if ($answered && $answered === count($goal_ids)) {
+        $result['completed'] = ['reason' => $reason, 'count' => $answered];
+    } elseif (isset($goal['completed'])) {
+        $result['completed'] = $goal['completed'];
+    }
+    if (!$resuming) {
         $daily = 0.0;
         foreach ($interval_counts as $days => $count) { $daily += $count / $days; }
         $budget = max(12, (int) ceil(round($daily * 1.2, 8)));

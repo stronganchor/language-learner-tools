@@ -485,12 +485,19 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $remaining = $plan();
         $this->assertSame(['due', 10, 28], [$remaining['reason'], $remaining['count'], $remaining['due']]);
         $this->assertSame(range(3, 12), $plan(true)['activity']['session_word_ids']);
+        $this->assertArrayNotHasKey('completed', $remaining);
+        $this->assertSame(range(1, 12), get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['word_ids']);
         $finish(range(3, 12));
+        $this->assertSame(['reason' => 'due', 'count' => 12], $plan()['completed']);
         foreach (['working' => [31], 'hard' => [32], 'starred' => [33], 'least_recent' => range(13, 24)] as $reason => $ids) {
             $next = $plan(true);
             $this->assertSame($reason, $next['reason']);
             $this->assertSame($ids, $next['activity']['session_word_ids']);
+            if ($reason === 'working') {
+                $this->assertSame(['reason' => 'due', 'count' => 12], $plan()['completed']);
+            }
             if ($reason === 'least_recent') {
+                $this->assertArrayNotHasKey('completed', $plan(false, 60));
                 $this->assertSame('due', $plan(false, 60)['reason'], 'The next local day starts at 21:00 UTC.');
             }
             $finish($ids);
@@ -501,6 +508,27 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertContains(ll_tools_wordset_level_daily_meta_key(), ll_tools_privacy_local_erasure_meta_keys());
         $export = ll_tools_privacy_export_study_settings(get_userdata($uid)->user_email);
         $this->assertContains('ll-tools-daily-review-' . $uid, array_column($export['data'], 'item_id'));
+    }
+
+    public function test_daily_goal_distinguishes_remaining_review_from_next_working_batch(): void
+    {
+        $eligible = $progress = [];
+        foreach (range(1, 2350) as $id) {
+            $eligible[$id] = ['id' => $id, 'category_id' => 7, 'days' => 30, 'due' => $id <= 94, 'date' => '2026-01-01 00:00:00'];
+            $progress[$id] = ['total_coverage' => 1, 'mastery_unlocked' => $id <= 94 || $id > 172];
+        }
+        $plan = static fn(array $goal = [], array $outcomes = []) => ll_tools_wordset_level_global_plan($eligible, $progress, [], $goal, $outcomes);
+        $review = $plan();
+        $this->assertSame(['due', 94], [$review['reason'], $review['count']]);
+        $goal = ['reason' => 'due', 'word_ids' => $review['activity']['session_word_ids'], 'after_id' => 100];
+        $outcomes = array_fill_keys(array_slice($goal['word_ids'], 0, 16), 101);
+        $partial = $plan($goal, $outcomes);
+        $this->assertSame(['due', 78], [$partial['reason'], $partial['count']]);
+        $this->assertArrayNotHasKey('completed', $partial);
+        $next = $plan($goal, array_fill_keys($goal['word_ids'], 102));
+        $this->assertSame(['working', 78], [$next['reason'], $next['count']]);
+        $this->assertSame(['reason' => 'due', 'count' => 94], $next['completed']);
+        $this->assertEmpty(array_intersect($goal['word_ids'], $next['activity']['session_word_ids']));
     }
 
     public function test_large_non_due_daily_goals_have_a_hundred_word_cap(): void

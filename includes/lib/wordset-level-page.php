@@ -341,7 +341,8 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             'levels' => $dashboard['levels'],
             'due' => $overall['due'],
             'next_reset_in' => $next_midnight->getTimestamp() - $now,
-            'review' => ['reason' => $overall['reason'], 'count' => $overall['count'], 'due' => $overall['due']],
+            'review' => ['reason' => $overall['reason'], 'count' => $overall['count'], 'due' => $overall['due']]
+                + array_intersect_key($overall, ['completed' => true]),
         ];
     }
     if ($global_review) {

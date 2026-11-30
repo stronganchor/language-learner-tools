@@ -364,6 +364,7 @@
                 "includes/content-lesson-progress.php:325",
                 "includes/content-lesson-progress.php:446",
                 "includes/content-lesson-progress.php:474",
+                "includes/lib/wordset-level-labels.php:54",
                 "includes/pages/content-lesson-pages.php:1302",
                 "includes/shortcodes/content-lesson-index-shortcode.php:386",
                 "includes/shortcodes/content-lesson-index-shortcode.php:621"
@@ -372,6 +373,7 @@
                 "includes/content-lesson-progress.php:325",
                 "includes/content-lesson-progress.php:446",
                 "includes/content-lesson-progress.php:474",
+                "includes/lib/wordset-level-labels.php:54",
                 "includes/shortcodes/content-lesson-index-shortcode.php:386",
                 "includes/shortcodes/content-lesson-index-shortcode.php:621"
             ]
@@ -2931,10 +2933,10 @@
             "msgid": "New and in progress",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-labels.php:63"
+                "includes/lib/wordset-level-labels.php:64"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:63"
+                "includes/lib/wordset-level-labels.php:64"
             ]
         },
         {
@@ -2943,10 +2945,10 @@
             "msgid": "%d new word",
             "msgid_plural": "%d new words",
             "references": [
-                "includes/lib/wordset-level-labels.php:67"
+                "includes/lib/wordset-level-labels.php:68"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:67"
+                "includes/lib/wordset-level-labels.php:68"
             ]
         },
         {
@@ -2955,10 +2957,10 @@
             "msgid": "%d word in progress",
             "msgid_plural": "%d words in progress",
             "references": [
-                "includes/lib/wordset-level-labels.php:71"
+                "includes/lib/wordset-level-labels.php:72"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:71"
+                "includes/lib/wordset-level-labels.php:72"
             ]
         },
         {
@@ -2967,10 +2969,10 @@
             "msgid": "%d learned word",
             "msgid_plural": "%d learned words",
             "references": [
-                "includes/lib/wordset-level-labels.php:75"
+                "includes/lib/wordset-level-labels.php:76"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:75"
+                "includes/lib/wordset-level-labels.php:76"
             ]
         },
         {
@@ -2980,12 +2982,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:9",
-                "includes/lib/wordset-level-page.php:393",
+                "includes/lib/wordset-level-page.php:394",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:9",
-                "includes/lib/wordset-level-page.php:393",
+                "includes/lib/wordset-level-page.php:394",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
             ]
         },
@@ -3074,11 +3076,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-page.php:307",
-                "includes/lib/wordset-level-page.php:355"
+                "includes/lib/wordset-level-page.php:356"
             ],
             "public_references": [
                 "includes/lib/wordset-level-page.php:307",
-                "includes/lib/wordset-level-page.php:355"
+                "includes/lib/wordset-level-page.php:356"
             ]
         },
         {
@@ -3108,10 +3110,10 @@
             "msgid": "There is nothing to practice in this selection right now.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:360"
+                "includes/lib/wordset-level-page.php:361"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:360"
+                "includes/lib/wordset-level-page.php:361"
             ]
         },
         {
@@ -5119,7 +5121,7 @@
             "references": [
                 "includes/pages/wordset-games.php:4860",
                 "includes/pages/wordset-games.php:7078",
-                "includes/pages/wordset-zipa-games.php:250",
+                "includes/pages/wordset-zipa-games.php:267",
                 "includes/taxonomies/word-category-taxonomy.php:3274"
             ],
             "public_references": [
@@ -5135,7 +5137,7 @@
             "references": [
                 "includes/pages/wordset-games.php:4861",
                 "includes/pages/wordset-games.php:7079",
-                "includes/pages/wordset-zipa-games.php:251"
+                "includes/pages/wordset-zipa-games.php:268"
             ],
             "public_references": [
                 "includes/pages/wordset-games.php:4861",
@@ -5150,7 +5152,7 @@
             "references": [
                 "includes/pages/wordset-games.php:4899",
                 "includes/pages/wordset-games.php:7114",
-                "includes/pages/wordset-zipa-games.php:255",
+                "includes/pages/wordset-zipa-games.php:272",
                 "includes/taxonomies/word-category-taxonomy.php:3278"
             ],
             "public_references": [
@@ -5166,7 +5168,7 @@
             "references": [
                 "includes/pages/wordset-games.php:4900",
                 "includes/pages/wordset-games.php:7115",
-                "includes/pages/wordset-zipa-games.php:256"
+                "includes/pages/wordset-zipa-games.php:273"
             ],
             "public_references": [
                 "includes/pages/wordset-games.php:4900",
@@ -5312,8 +5314,8 @@
                 "includes/pages/wordset-games.php:6679",
                 "includes/pages/wordset-games.php:6928",
                 "includes/pages/wordset-games.php:6942",
-                "includes/pages/wordset-zipa-games.php:294",
-                "includes/pages/wordset-zipa-games.php:315",
+                "includes/pages/wordset-zipa-games.php:311",
+                "includes/pages/wordset-zipa-games.php:332",
                 "includes/user-study.php:1380",
                 "includes/user-study.php:1418",
                 "includes/user-study.php:1532"
@@ -5565,7 +5567,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-games.php:6730",
-                "includes/pages/wordset-zipa-games.php:332",
+                "includes/pages/wordset-zipa-games.php:349",
                 "includes/shortcodes/audio-recording-shortcode.php:5982"
             ],
             "public_references": [
@@ -5580,7 +5582,7 @@
             "references": [
                 "includes/admin/audio-processor-admin.php:1707",
                 "includes/pages/wordset-games.php:6738",
-                "includes/pages/wordset-zipa-games.php:336",
+                "includes/pages/wordset-zipa-games.php:353",
                 "includes/shortcodes/audio-recording-shortcode.php:464",
                 "includes/shortcodes/audio-recording-shortcode.php:5990",
                 "includes/shortcodes/audio-recording-shortcode.php:9916",

@@ -51,6 +51,7 @@ function ll_tools_wordset_level_labels(): array {
         'saveError' => __('Could not save this interval.', 'll-tools-text-domain'),
         'retry' => __('Retry', 'll-tools-text-domain'),
         'dailyRemaining' => __("Today's goal", 'll-tools-text-domain'),
+        'dailyCompleted' => __('Completed', 'll-tools-text-domain'),
     ];
 }
 

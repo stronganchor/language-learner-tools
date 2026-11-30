@@ -74,6 +74,10 @@
             {mode:'hard',status:'hard',name:t.hard,help:t.hardHelp},
             {mode:'starred',status:'starred',name:t.starred,help:t.starredHelp}
         ];
+        const dailyActivities = new Map([
+            ['due',['older',t.reviewAll]],['working',['studied',t.working]],['hard',['hard',t.hard]],
+            ['starred',['starred',t.starred]],['least_recent',['practice',t.practice]]
+        ]);
         const saves = new Map();
         let state = readState(history.state);
         let focusSearchAfterBack = false;
@@ -222,6 +226,7 @@
                 if (credentialsExpired) { render(); return; }
                 credentialsExpired = true;
                 fetchError = true;
+                hideDailyCompletion(section.querySelector('.ll-level-review-completed'));
                 window.clearTimeout(refreshTimer);
                 window.clearTimeout(dayResetTimer);
                 // A failed launch releases its loading overlay after the AJAX callbacks finish.
@@ -260,6 +265,7 @@
             dailyGoalPending = true;
             const control = section.querySelector('.ll-level-review-all');
             if (control) showDailyGoalLoading(control);
+            hideDailyCompletion(section.querySelector('.ll-level-review-completed'));
         }
         function studySyncPending() {
             return window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset);
@@ -468,11 +474,7 @@
             result.done(finish).fail(() => finish());
         }
         function dailyReview(review) {
-            const reasons = {
-                due: ['older',t.reviewAll], working: ['studied',t.working], hard: ['hard',t.hard],
-                starred: ['starred',t.starred], least_recent: ['practice',t.practice]
-            };
-            const reason = review && reasons[review.reason];
+            const reason = dailyActivities.get(review?.reason);
             if (!reason || !(Number(review.count) > 0)) return null;
             const [status,heading] = reason;
             const label = [heading,t.dailyRemaining,review.count].join(' · ');
@@ -497,6 +499,21 @@
             control.append(copy,icon('forward'));
             if (dailyGoalPending) showDailyGoalLoading(control);
             return control;
+        }
+        function hideDailyCompletion(receipt) {
+            if (!receipt) return;
+            receipt.classList.add('is-pending');
+            receipt.setAttribute('aria-hidden','true');
+        }
+        function dailyCompletion(completed) {
+            const name = dailyActivities.get(completed?.reason)?.[1];
+            const count = completed?.count;
+            if (!name || !Number.isSafeInteger(count) || count <= 0) return null;
+            const receipt = element('p','ll-level-review-completed');
+            receipt.append(icon('check'),element('span','screen-reader-text',(t.dailyCompleted || '') + ' '),
+                element('span','ll-level-review-completed-name',name + ' '),element('bdi','',count + '/' + count));
+            if (dailyGoalPending || credentialsExpired) hideDailyCompletion(receipt);
+            return receipt;
         }
         function loadingPlaceholder(className) {
             const slot = element('span','ll-level-button ll-level-sheen ll-level-placeholder ' + className);
@@ -948,11 +965,14 @@
                     fragment.append(status);
                 }
                 const toolbar = element('div','ll-level-toolbar');
-                const review = unavailable ? null : dailyReview(summary?.review ?? lastCompleteSummary?.review);
+                const daily = unavailable ? null : (summary?.review ?? lastCompleteSummary?.review);
+                const completed = dailyCompletion(daily?.completed);
+                const review = dailyReview(daily);
                 if (review) toolbar.append(review);
                 else if (options.signedIn && (!summary || summary.preparing) && !unavailable) {
                     toolbar.append(loadingPlaceholder('ll-level-review-placeholder'));
                 }
+                if (completed) toolbar.append(completed);
                 if (toolbar.childElementCount) fragment.append(toolbar);
                 const grid = element('div','ll-level-grid');
                 const badgeChanges = new Map();
