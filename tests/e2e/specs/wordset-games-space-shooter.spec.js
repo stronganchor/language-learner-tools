@@ -1110,9 +1110,11 @@ async function mountGamesPage(page, {
   speakingProbeFallbackHangs = false,
   bootstrapRequestHangs = false,
   launchRequestHangs = false,
-  beforeLevelGameRuntime
+  beforeLevelGameRuntime,
+  documentLanguage
 } = {}) {
-  await page.setContent(buildGamesMarkup(), { waitUntil: 'domcontentloaded' });
+  await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1">' + buildGamesMarkup(), { waitUntil: 'domcontentloaded' });
+  if (documentLanguage) await page.evaluate(lang => { document.documentElement.lang = lang; }, documentLanguage);
   await page.addScriptTag({ content: jquerySource });
   await page.evaluate(
     ({ config, gameWords, lineupSequences, unscrambleWords, audioLoadDelay, promptAudioDuration, replayGapMs, shooterOverrides, bubbleOverrides, probeFallbackHangs, bootstrapHangs, launchHangs }) => {
@@ -4435,6 +4437,7 @@ test.describe('word stack blast', () => {
 });
 
 test('line up and unscramble launch dedicated sequence stages', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
   await mountGamesPage(page, {
     isLoggedIn: true,
     configOverrides: {
@@ -4488,6 +4491,8 @@ test('line up and unscramble launch dedicated sequence stages', async ({ page })
   await expect(page.locator('[data-ll-wordset-lineup-progress]')).toHaveText('Sequence 1 of 1');
   await expect(page.locator('[data-ll-wordset-lineup-category]')).toHaveText('Plant Cycle');
   await expect(page.locator('[data-ll-wordset-lineup-card]')).toHaveCount(4);
+  expect((await page.locator('.ll-wordset-lineup-stage__card-text').allInnerTexts()).sort())
+    .toEqual(['Flower','Seed','Sprout','Stem']);
   await expect(page.locator('[data-ll-wordset-game-canvas]')).toBeHidden();
 
   const lineUpState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
@@ -4702,32 +4707,13 @@ test('unscramble supports keyboard tile reordering, progress events, and complet
   await expect(page.locator('[data-ll-wordset-game-stage]')).toBeHidden();
 });
 
-test('unscramble keeps dotted and dotless i distinct and accepts identical tiles in either order', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 700 });
-  const answer = 'Pantor pwırtin';
-  await mountGamesPage(page, {
-    isLoggedIn: true,
-    unscrambleWords: buildUnscrambleWords(1, [answer]),
-    configOverrides: {
-      games: {
-        catalog: { unscramble: { slug: 'unscramble', title: 'Unscramble' } },
-        unscramble: { slug: 'unscramble', minimumWordCount: 1, maxLoadedWords: 1 }
-      }
-    }
-  });
-
-  await page.evaluate(() => { document.documentElement.lang = 'en'; });
-  await gameLaunchButton(page, 'unscramble').click();
-  const labels = page.locator('[data-ll-wordset-unscramble-tile] .ll-wordset-lineup-stage__card-text--tile');
-  await expect(labels).toHaveCount(13);
-  expect(await labels.allInnerTexts()).toEqual(expect.arrayContaining(['i', 'ı']));
-
-  const moveId = await page.evaluate(() => {
+async function finishOneUnscrambleMove(page, swaps) {
+  const moveId = await page.evaluate(swaps => {
     const { run, $lineupCards } = window.LLWordsetGames.__ctx;
     const order = run.currentWord.unscramble_units.slice();
-    // Exchange the identical r tiles and leave just the final i/n move to solve.
-    [order[5], order[10]] = [order[10], order[5]];
-    [order[12], order[13]] = [order[13], order[12]];
+    // Let the real keyboard move and its scorer evaluate this arrangement.
+    const penultimate = order.length - 2;
+    for (const [a,b] of [...swaps,[penultimate,penultimate+1]]) [order[a],order[b]] = [order[b],order[a]];
     run.currentOrder = order;
     const board = $lineupCards.get(0);
     const nodes = new Map([...board.children].map(tile => [Number(tile.dataset.unitId), tile]));
@@ -4736,15 +4722,52 @@ test('unscramble keeps dotted and dotless i distinct and accepts identical tiles
       tile.dataset.lineupIndex = String(index + 1);
       return tile;
     }));
-    return order[12].id;
-  });
+    return order[penultimate].id;
+  }, swaps);
   await page.locator(`[data-ll-wordset-unscramble-tile][data-unit-id="${moveId}"]`).press('ArrowRight');
-  await expect(page.locator('[data-ll-wordset-lineup-status]')).toHaveText('Solved.');
-  const solved = await getUnscrambleUnitState(page);
-  expect(solved.orderUnitTexts.join('')).toBe(answer);
-  expect(solved.orderUnitIds[5]).toBe(solved.targetUnitIds[10]);
-  expect(solved.orderUnitIds[10]).toBe(solved.targetUnitIds[5]);
-});
+}
+
+for (const sample of [
+  { language:'Zazaki', locale:'tr', ui:'en', answer:'MIcÊ Lwecın', display:'mıcê lwecın', equivalent:[1,9] },
+  { language:'Turkish', locale:'tr', ui:'en', answer:'Ilık İzmir', display:'ılık izmir', equivalent:[0,2], distinct:[0,5] },
+  { language:'English', locale:'en', ui:'tr', answer:'INDiGO', display:'indigo', equivalent:[0,3] },
+  { language:'Greek', locale:'el', ui:'en', answer:'ΝΟΣΟΣ', display:'νοσος', equivalent:[1,3], distinct:[2,4] }
+]) {
+  test(`Unscramble displays and scores lowercase ${sample.language} tiles with the interface in ${sample.ui}`, async ({ page }) => {
+    const [word] = buildUnscrambleWords(1,[sample.answer]);
+    await mountGamesPage(page, {
+      isLoggedIn:true, documentLanguage:sample.ui, unscrambleWords:[word],
+      configOverrides:{games:{
+        catalog:{unscramble:{slug:'unscramble',title:'Unscramble'}},
+        unscramble:{slug:'unscramble',minimumWordCount:1,maxLoadedWords:1,casingLocale:sample.locale}
+      }}
+    });
+    await gameLaunchButton(page,'unscramble').click();
+    const tiles = page.locator('[data-ll-wordset-unscramble-tile]');
+    const letters = word.unscramble_units.filter(unit=>unit.movable);
+    await expect(tiles).toHaveCount(letters.length);
+    const labels = await tiles.evaluateAll(nodes=>Object.fromEntries(nodes.map(node=>[
+      node.dataset.unitId,[node.innerText.trim(),node.getAttribute('aria-label')]
+    ])));
+    for (const [index,unit] of word.unscramble_units.entries()) {
+      if (unit.movable) expect(labels[unit.id]).toEqual([sample.display[index],sample.display[index]]);
+    }
+    await expect(page.locator('[data-ll-wordset-lineup-prompt-text]')).toHaveText('Clue 1');
+    if (sample.distinct) {
+      await finishOneUnscrambleMove(page,[sample.distinct]);
+      expect((await getUnscrambleUnitState(page)).sequenceLocked).toBe(false);
+    }
+    await finishOneUnscrambleMove(page,[sample.equivalent]);
+    await expect(page.locator('[data-ll-wordset-lineup-status]')).toHaveText('Solved.');
+    expect((await tiles.allInnerTexts()).map(text=>text.trim()).join('')).toBe(sample.display.replaceAll(' ',''));
+    const solved = await getUnscrambleUnitState(page);
+    expect(solved.orderUnitIds[sample.equivalent[0]]).toBe(solved.targetUnitIds[sample.equivalent[1]]);
+    expect(await page.evaluate(()=>window.__unscrambleWords[0])).toEqual(word);
+    const outcomes = await page.evaluate(()=>window.__queuedProgressEvents.filter(event=>event.type==='word_outcome'));
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0].entry).toMatchObject({word:{id:word.id,title:sample.answer,audio:word.audio},isCorrect:true});
+  });
+}
 
 test.describe('mobile Unscramble', () => {
   test.use({ viewport: { width: 360, height: 700 }, hasTouch: true });

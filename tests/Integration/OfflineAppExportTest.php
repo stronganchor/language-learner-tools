@@ -338,6 +338,7 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
             $this->assertIsArray($wordset_term);
             $wordset_id = (int) $wordset_term['term_id'];
             update_term_meta($wordset_id, 'll_wordset_has_gender', '1');
+            update_term_meta($wordset_id, 'll_language', 'Zazaki');
 
             $category_term = wp_insert_term('Offline Bundle Category ' . wp_generate_password(6, false), 'word-category');
             $this->assertFalse(is_wp_error($category_term));
@@ -541,6 +542,7 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertStringContainsString('"gender_supported":true', $offline_data);
                 $this->assertStringContainsString('"genderOptions":["', $offline_data);
                 $this->assertStringContainsString('"games":{', $offline_data);
+                $this->assertStringContainsString('"casingLocale":"tr"', $offline_data);
                 $this->assertStringContainsString('"runtimeMode":"offline"', $offline_data);
                 $this->assertStringContainsString('"./plugin/media/space-shooter-correct-hit.mp3"', $offline_data);
                 $this->assertStringContainsString('"./plugin/media/bubble-pop.mp3"', $offline_data);

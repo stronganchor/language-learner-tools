@@ -516,7 +516,7 @@
         return hasStaticData ? catalog : null;
     }
 
-    function segmentDiffGraphemes(text) {
+    function segmentGraphemes(text) {
         const source = String(text || '');
         if (source === '') {
             return [];
@@ -531,8 +531,8 @@
     }
 
     function buildSpeakingDiffMarkup(sourceText, targetText, variant) {
-        const sourceSegments = segmentDiffGraphemes(sourceText);
-        const targetSegments = segmentDiffGraphemes(targetText);
+        const sourceSegments = segmentGraphemes(sourceText);
+        const targetSegments = segmentGraphemes(targetText);
         if (!sourceSegments.length) {
             return '';
         }
@@ -898,6 +898,31 @@
             unscramble_movable_unit_count: Math.max(0, toInt(word.unscramble_movable_unit_count)),
             unscramble_units: normalizeUnscrambleUnits(word.unscramble_units)
         };
+    }
+
+    function lowercaseUnscrambleText(text, locale) {
+        const source = text.normalize('NFC');
+        if (locale) {
+            try {
+                return source.toLocaleLowerCase(locale).normalize('NFC');
+            } catch (_) {
+                // A custom wordset language may not be a valid locale tag.
+            }
+        }
+        return source.toLowerCase().normalize('NFC');
+    }
+
+    function prepareUnscrambleWord(rawWord, locale) {
+        const word = normalizeWord(rawWord);
+        // Case the whole answer first so context-sensitive letters such as final sigma stay correct.
+        const answer = lowercaseUnscrambleText(word.unscramble_answer_text, locale);
+        const letters = segmentGraphemes(answer);
+        const units = word.unscramble_units;
+        units.forEach(function (unit, index) {
+            unit.text = letters.length === units.length ? letters[index] : lowercaseUnscrambleText(unit.text, locale);
+        });
+        word.unscramble_answer_text = answer;
+        return word;
     }
 
     function normalizeLineupDirection(value) {
@@ -3801,7 +3826,7 @@
                 });
             }
             const eligibleWords = (Array.isArray(entry.words) ? entry.words : [])
-                .map(normalizeWord)
+                .map(word => prepareUnscrambleWord(word, gameConfig?.casingLocale))
                 .filter(function (word) {
                     const unitCount = Math.max(
                         0,
@@ -7406,7 +7431,7 @@
                 continue;
             }
 
-            if (normalizeMatcherText(currentUnit && currentUnit.text) === normalizeMatcherText(targetUnit && targetUnit.text)) {
+            if (currentUnit.text === targetUnit.text) {
                 matchedCount += 1;
             }
         }
@@ -7551,7 +7576,7 @@
             }
 
             movableCount += 1;
-            if (currentId > 0 && normalizeMatcherText(currentUnit && currentUnit.text) === normalizeMatcherText(targetUnit && targetUnit.text)) {
+            if (currentId > 0 && currentUnit.text === targetUnit?.text) {
                 correctUnitIds[currentId] = true;
                 matchedCount += 1;
             } else if (currentId > 0) {
@@ -10709,7 +10734,7 @@
     function extractMatcherTextProfile(word, run) {
         const displayData = getWordSpeakingDisplayData(word, run);
         const normalizedText = normalizeMatcherText(displayData.targetText || word && word.title || '');
-        const graphemes = segmentDiffGraphemes(normalizedText);
+        const graphemes = segmentGraphemes(normalizedText);
         let vowelCount = 0;
         let priorWasVowel = false;
 
@@ -12903,6 +12928,7 @@
         };
         gameConfigs[UNSCRAMBLE_GAME_SLUG] = {
             slug: UNSCRAMBLE_GAME_SLUG,
+            casingLocale: String(unscramble.casingLocale || ''),
             minTileCount: Math.max(2, toInt(unscramble.minTileCount) || 3),
             maxTileCount: Math.max(2, toInt(unscramble.maxTileCount) || 18),
             maxUnitCount: Math.max(2, toInt(unscramble.maxUnitCount) || 14),

@@ -3073,6 +3073,19 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_unscramble_casing_follows_the_target_language_even_when_titles_are_translations(): void
+    {
+        $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_term_meta($wordsetId, LL_TOOLS_WORDSET_WORD_TITLE_LANGUAGE_ROLE_META_KEY, 'translation');
+        update_term_meta($wordsetId, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'tr');
+        foreach (['English' => 'en', 'Türkçe' => 'tr', 'Zazaki' => 'tr', 'diq' => 'tr', 'kiu' => 'tr'] as $target => $locale) {
+            update_term_meta($wordsetId, 'll_language', $target);
+            $config = ll_tools_get_wordset_games_frontend_config($wordsetId);
+            $this->assertSame($locale, $config['unscramble']['casingLocale'], $target);
+        }
+        $this->assertSame('', ll_tools_get_wordset_games_frontend_config()['unscramble']['casingLocale']);
+    }
+
     public function test_wordset_games_frontend_config_uses_three_cards_for_large_image_wordsets(): void
     {
         $wordset = wp_insert_term('Games Large Images ' . wp_generate_password(6, false), 'wordset');

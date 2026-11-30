@@ -13362,6 +13362,7 @@ function ll_tools_wordset_page_render_teacher_classes_view(WP_Term $wordset_term
 }
 
 function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array {
+    $answer_language = ll_tools_wordset_games_get_text_comparison_language_code($wordset_id);
     $round_options = function_exists('ll_tools_wordset_games_round_options')
         ? ll_tools_wordset_games_round_options()
         : [20, 50, 100, 'all'];
@@ -13458,6 +13459,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
         ],
         'unscramble' => [
             'slug' => 'unscramble',
+            'casingLocale' => ll_tools_language_uses_turkish_casing($answer_language) ? 'tr' : $answer_language,
             'minTileCount' => function_exists('ll_tools_wordset_games_unscramble_min_tile_count')
                 ? ll_tools_wordset_games_unscramble_min_tile_count()
                 : 3,
