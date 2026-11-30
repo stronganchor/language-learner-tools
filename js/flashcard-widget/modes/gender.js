@@ -49,7 +49,7 @@
             deferredPlans: [],
             deferredWordsById: {},
             activeWordsById: {},
-            progressMaxAnsweredCount: 0
+            maxPassedWordCount: 0
         };
     }
 
@@ -93,7 +93,6 @@
             deferredPlans: [],
             deferredWordsById: {},
             boundedActiveWordsById: {},
-            progressMaxAnsweredCount: 0,
             resultsActions: null
         };
     }
@@ -767,10 +766,6 @@
         session.deferredPlans = boundedRuntime.deferredPlans;
         session.deferredWordsById = boundedRuntime.deferredWordsById;
         session.boundedActiveWordsById = boundedRuntime.activeWordsById;
-        session.progressMaxAnsweredCount = Math.max(
-            session.progressMaxAnsweredCount || 0,
-            boundedRuntime.progressMaxAnsweredCount || 0
-        );
     }
 
     function resetBoundedRuntime(signature) {
@@ -784,7 +779,7 @@
         const startsNewBoundedSession = isBoundedTransportPlan(plan) &&
             (!completedBefore.configured || completedBefore.count === 0);
 
-        if (!signature || startsNewBoundedSession || boundedRuntime.signature !== signature) {
+        if (!boundedRuntime.isBoundedSession || !signature || startsNewBoundedSession || boundedRuntime.signature !== signature) {
             resetBoundedRuntime(signature);
             return;
         }
@@ -800,7 +795,6 @@
             session.deferredPlans = [];
             session.deferredWordsById = {};
             session.boundedActiveWordsById = {};
-            session.progressMaxAnsweredCount = 0;
         }
         return true;
     }
@@ -1285,7 +1279,6 @@
                 correctStreak: 0,
                 correctTotal: 0,
                 passed: false,
-                answers: 0,
                 wrong: 0
             };
         });
@@ -2086,7 +2079,6 @@
                 correctStreak: 0,
                 correctTotal: 0,
                 passed: false,
-                answers: 0,
                 wrong: 0
             };
         }
@@ -2101,7 +2093,6 @@
             correctStreak: Math.max(0, parseInt(nextState.correctStreak, 10) || 0),
             correctTotal: Math.max(0, parseInt(nextState.correctTotal, 10) || 0),
             passed: !!nextState.passed,
-            answers: Math.max(0, parseInt(nextState.answers, 10) || 0),
             wrong: Math.max(0, parseInt(nextState.wrong, 10) || 0)
         };
     }
@@ -2248,45 +2239,14 @@
         });
     }
 
-    function countAnsweredWords() {
-        if (!Array.isArray(session.activeWordIds) || !session.activeWordIds.length) {
-            return 0;
-        }
-        let count = 0;
+    function countLogicalPassedWords() {
+        let passedCount = countLogicallyCompletedWords();
         session.activeWordIds.forEach(function (wordId) {
-            const state = getWordState(wordId);
-            if (Math.max(0, parseInt(state && state.answers, 10) || 0) > 0) {
-                count += 1;
+            if (!session.logicalCompletedWordLookup[wordId] && isWordPassed(wordId)) {
+                passedCount += 1;
             }
         });
-        return count;
-    }
-
-    function countPassedWords() {
-        if (!Array.isArray(session.activeWordIds) || !session.activeWordIds.length) {
-            return 0;
-        }
-        let count = 0;
-        session.activeWordIds.forEach(function (wordId) {
-            if (isWordPassed(wordId)) {
-                count += 1;
-            }
-        });
-        return count;
-    }
-
-    function countLogicalProgressedWords() {
-        let progressedCount = countLogicallyCompletedWords();
-        session.activeWordIds.forEach(function (wordId) {
-            const state = getWordState(wordId);
-            if (
-                !session.logicalCompletedWordLookup[wordId] &&
-                (isWordPassed(wordId) || Math.max(0, parseInt(state && state.answers, 10) || 0) > 0)
-            ) {
-                progressedCount += 1;
-            }
-        });
-        return progressedCount;
+        return passedCount;
     }
 
     function updateSessionProgressBar() {
@@ -2294,19 +2254,11 @@
         const activeTotal = Array.isArray(session.activeWordIds) ? session.activeWordIds.length : 0;
         const total = Math.max(activeTotal, session.logicalSessionTotal || 0);
         if (!total) return;
-        const progressedCount = countLogicalProgressedWords();
-        session.progressMaxAnsweredCount = Math.max(
-            0,
-            parseInt(session.progressMaxAnsweredCount, 10) || 0,
-            progressedCount
-        );
-        boundedRuntime.progressMaxAnsweredCount = Math.max(
-            boundedRuntime.progressMaxAnsweredCount || 0,
-            session.progressMaxAnsweredCount
-        );
+        // A missed review of a previously passed word leaves the bar where it was.
+        boundedRuntime.maxPassedWordCount = Math.max(boundedRuntime.maxPassedWordCount, countLogicalPassedWords());
         if (Dom && typeof Dom.updateSimpleProgress === 'function') {
             try {
-                Dom.updateSimpleProgress(session.progressMaxAnsweredCount, total);
+                Dom.updateSimpleProgress(boundedRuntime.maxPassedWordCount, total);
             } catch (_) { /* no-op */ }
         }
     }
@@ -2458,7 +2410,6 @@
         const state = getWordState(wordId);
         const isLevelOne = session.level === LEVEL_ONE;
         const stillIntroducingLevelOne = isLevelOne && getNotIntroducedWordIds().length > 0;
-        state.answers += 1;
         if (isCorrect) {
             state.correctStreak += 1;
             state.correctTotal += 1;

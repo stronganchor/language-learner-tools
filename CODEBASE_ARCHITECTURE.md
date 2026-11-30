@@ -893,7 +893,7 @@ wordset can opt into it.
   selection. Option preloads request only media used by the option type; an
   audio prompt must not make image/text distractors preload unused answer audio.
 - `modes/practice.js`, `modes/learning.js`, `modes/listening.js`, `modes/gender.js`, `modes/self-check.js` - mode-specific flows.
-  Gender credits correct answers on tap and waits for the success chime to finish before starting the next prompt or showing results.
+  Gender credits correct answers on tap and waits for the success chime to finish before starting the next prompt or showing results. Its quiz bar counts words that have met the current set's pass requirements, carrying completed words across batches.
   Practice chooses a gap of two to four distinct answered words for each miss.
   Fresh targets in other selected lessons, including the next batch, can fill the gap.
   The replay uses the original lesson and its pool of answer choices. A small pool can shorten
