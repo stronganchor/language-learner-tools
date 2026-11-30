@@ -230,6 +230,34 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertNotSame((string) $fixture['user_id'], $progressScope);
     }
 
+    public function test_catalog_level_buttons_and_offline_cards_use_the_same_six_decorative_game_icons(): void
+    {
+        $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $icons = ll_tools_get_wordset_games_frontend_config($wordsetId)['icons'];
+        $this->assertEqualsCanonicalizing(ll_tools_get_category_game_slugs(), array_keys($icons));
+        $this->assertCount(count($icons), array_unique($icons));
+        $this->assertSame($icons, ll_tools_offline_app_rewrite_games_frontend_config(['icons' => $icons])['icons']);
+        $catalog = [];
+        foreach (ll_tools_get_category_game_definitions() as $slug => $definition) {
+            $catalog[$slug] = ['slug' => $slug, 'title' => $definition['label']];
+        }
+        $shell = ll_tools_render_wordset_games_shell([
+            'wordset_term' => get_term($wordsetId, 'wordset'), 'games_catalog' => $catalog, 'is_study_user' => true,
+        ]);
+        foreach ($icons as $slug => $icon) {
+            $this->assertStringContainsString($icon, $shell, $slug);
+            $this->assertStringContainsString(esc_html($catalog[$slug]['title']), $shell, $slug);
+            $levelIcon = ll_tools_wordset_games_render_game_icon($slug, 'll-level-mode-icon');
+            $this->assertSame($levelIcon, str_replace('ll-wordset-game-card__icon-svg', 'll-level-mode-icon', $icon));
+            $doc = new DOMDocument();
+            $this->assertTrue($doc->loadXML($icon));
+            $this->assertSame('svg', $doc->documentElement->localName);
+            $this->assertSame('true', $doc->documentElement->getAttribute('aria-hidden'));
+            $this->assertSame('false', $doc->documentElement->getAttribute('focusable'));
+        }
+        $this->assertSame($icons['space-shooter'], ll_tools_wordset_games_render_game_icon('unknown', 'll-wordset-game-card__icon-svg'));
+    }
+
     public function test_guest_games_launch_controls_link_to_frontend_login_window(): void
     {
         $term = wp_insert_term('Guest Games Login ' . wp_generate_password(6, false), 'wordset');

@@ -333,66 +333,11 @@
                 : '');
     }
 
-    function getCatalogCardIconMarkup(slug) {
-        const normalizedSlug = normalizeGameSlug(slug);
-        if (normalizedSlug === BUBBLE_POP_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<circle cx="10.8" cy="12" r="5.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"></circle>' +
-                    '<circle cx="8.8" cy="9.9" r="1.4" fill="currentColor" fill-opacity="0.72"></circle>' +
-                    '<circle cx="17.2" cy="7" r="2.6" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.3"></circle>' +
-                    '<circle cx="16.1" cy="6.1" r="0.8" fill="currentColor" fill-opacity="0.64"></circle>' +
-                    '<circle cx="6.5" cy="6.4" r="1.8" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.1"></circle>' +
-                '</svg>';
-        }
-        if (normalizedSlug === LINEUP_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<rect x="3.5" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<rect x="9.95" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<rect x="16.4" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<path d="M5.55 4.2H18.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>' +
-                    '<path d="M17.15 3L18.85 4.2L17.15 5.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>' +
-                '</svg>';
-        }
-        if (normalizedSlug === UNSCRAMBLE_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<rect x="3.6" y="5.1" width="5.6" height="5.6" rx="1.4" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<rect x="10.4" y="12.7" width="5.6" height="5.6" rx="1.4" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<rect x="17.1" y="5.1" width="3.3" height="3.3" rx="1.05" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.2"></rect>' +
-                    '<path d="M9.7 7.9H14.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"></path>' +
-                    '<path d="M13 6.7L14.45 7.9L13 9.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"></path>' +
-                '</svg>';
-        }
-        if (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<path d="M12 3.5c-1.93 0-3.5 1.57-3.5 3.5v4.15c0 1.93 1.57 3.5 3.5 3.5s3.5-1.57 3.5-3.5V7c0-1.93-1.57-3.5-3.5-3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path>' +
-                    '<path d="M8.4 11.3c0 1.96 1.64 3.55 3.6 3.55s3.6-1.59 3.6-3.55" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                    '<path d="M12 15.1v3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                    '<path d="M9.1 18.5h5.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                '</svg>';
-        }
-        if (normalizedSlug === SPEAKING_STACK_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<rect x="4.1" y="4.4" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.5"></rect>' +
-                    '<rect x="13.5" y="4.4" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5"></rect>' +
-                    '<rect x="4.1" y="13.6" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5"></rect>' +
-                    '<rect x="13.5" y="13.6" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.5"></rect>' +
-                '</svg>';
-        }
 
-        return '' +
-            '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                '<path d="M12 3.2L17.95 17.9L12 14.65L6.05 17.9L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"></path>' +
-                '<path d="M12 6.55L14.15 11.9H9.85L12 6.55Z" fill="currentColor"></path>' +
-                '<path d="M9.65 15.1C9.86 16.44 10.74 17.45 12 17.45C13.26 17.45 14.14 16.44 14.35 15.1H9.65Z" fill="currentColor"></path>' +
-                '<path d="M9.25 14.1H14.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                '<path d="M8.15 18.05L6.35 20.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                '<path d="M15.85 18.05L17.65 20.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-            '</svg>';
+    function getCatalogCardIconMarkup(slug, icons) {
+        if (!icons) return '';
+        const icon = icons[normalizeGameSlug(slug)];
+        return typeof icon === 'string' ? icon : (icons[DEFAULT_GAME_SLUG] || '');
     }
 
     function buildCatalogCardMarkup(slug, entry, cfg) {
@@ -409,7 +354,7 @@
         return '' +
             '<article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="' + escapeHtml(normalizedSlug) + '"' + hiddenAttr + '>' +
                 '<div class="ll-wordset-game-card__icon" aria-hidden="true">' +
-                    getCatalogCardIconMarkup(normalizedSlug) +
+                    getCatalogCardIconMarkup(normalizedSlug, options.icons) +
                 '</div>' +
                 '<div class="ll-wordset-game-card__body">' +
                     '<h2 class="ll-wordset-game-card__title">' + title + '</h2>' +
@@ -2081,40 +2026,65 @@
         }
     }
 
-    function renderShip(ctx, run) {
-        if (!isSpaceShooterRun(ctx, run)) {
-            return;
+    function createSpaceShipSprite(size) {
+        const sprite = document.createElement('canvas');
+        sprite.width = sprite.height = size;
+        const pen = sprite.getContext('2d');
+        pen.setTransform(size / 100, 0, 0, size / 100, size / 2, size / 2);
+        pen.lineJoin = 'round';
+        function plate(shape, color, outline) {
+            const path = new Path2D(shape);
+            pen.fillStyle = color;
+            pen.fill(path);
+            if (outline) {
+                pen.lineWidth = 1.8;
+                pen.strokeStyle = outline;
+                pen.stroke(path);
+            }
         }
-        const context = ctx.canvasContext;
+
+        const exhaust = pen.createLinearGradient(0, 23, 0, 41);
+        exhaust.addColorStop(0, '#E5FAFF');
+        exhaust.addColorStop(0.4, '#73DBF1');
+        exhaust.addColorStop(1, 'rgba(63, 155, 214, 0.35)');
+        const canopy = pen.createLinearGradient(-6, -24, 6, -3);
+        canopy.addColorStop(0, '#B3ECFA');
+        canopy.addColorStop(0.4, '#56BBD9');
+        canopy.addColorStop(1, '#23567F');
+
+        // Swept wings and two engine nacelles. Mirror their geometry, with light falling from the left.
+        for (const side of [-1, 1]) {
+            pen.save();
+            pen.scale(side, 1);
+            plate('M10 23 H21 Q21 30 15 41 Q11 36 10 23Z', exhaust);
+            plate('M13 24 H18 L15 34Z', '#E2FAFF');
+            plate('M6 -24 L13 -12 L45 11 Q48 13 48 16 V24 L25 19 L19 25 L7 16Z',
+                side < 0 ? '#CFDADF' : '#ABBDC7', '#263C50');
+            plate('M9 -13 L46 15 V21 L25 15 L18 19Z', side < 0 ? '#879FAC' : '#627E90');
+            plate('M31 3 L40 9 L40 13 L31 7Z', '#E5B34F');
+            plate('M11 -10 Q15 -15 18 -9 L22 14 L21 25 H10 L8 11Z', '#516C7D', '#2B4255');
+            plate('M12 -8 Q15 -12 17 -6 L19 10 L12 8Z', side < 0 ? '#E6EEF0' : '#B9CAD0');
+            plate('M11 18 L21 19 V23 H11Z', '#263C50');
+            pen.restore();
+        }
+
+        // The nose meets the shot origin. The inset canopy keeps the direction readable at phone size.
+        plate('M0 -46 Q4 -44 7 -32 L11 -9 L9 12 L5 22 H-5 L-9 12 L-11 -9 L-7 -32 Q-4 -44 0 -46Z',
+            '#E5EBEC', '#293F52');
+        plate('M0 -45 Q5 -40 7 -30 L10 -9 L8 11 L4 20 H0Z', '#A7BBC6');
+        plate('M0 -29 C5 -25 7 -16 6 -10 L3 -3 H-3 L-6 -10 C-7 -17 -5 -25 0 -29Z', canopy, '#29465E');
+        plate('M-4 -18 Q-3 -23 0 -26 L-1 -16 L-4 -11Z', '#C8F3FA');
+        plate('M-3 4 L0 2 L3 4 L2 13 H-2Z', '#657E8B');
+        return sprite;
+    }
+
+    function renderShip(ctx, run) {
+        if (!isSpaceShooterRun(ctx, run)) return;
         const width = run.metrics.shipWidth;
-        const height = run.metrics.shipHeight;
-        const x = run.shipX;
-        const y = run.metrics.shipY;
-
-        context.save();
-        context.translate(x, y);
-        context.fillStyle = '#E2E8F0';
-        context.beginPath();
-        context.moveTo(0, -height);
-        context.lineTo(width * 0.48, height * 0.72);
-        context.lineTo(0, height * 0.3);
-        context.lineTo(-width * 0.48, height * 0.72);
-        context.closePath();
-        context.fill();
-
-        context.fillStyle = '#38BDF8';
-        context.beginPath();
-        context.moveTo(0, -height * 0.6);
-        context.lineTo(width * 0.18, height * 0.34);
-        context.lineTo(-width * 0.18, height * 0.34);
-        context.closePath();
-        context.fill();
-
-        context.fillStyle = 'rgba(15, 118, 110, 0.92)';
-        context.beginPath();
-        context.arc(0, height * 0.38, width * 0.14, 0, Math.PI, false);
-        context.fill();
-        context.restore();
+        // Paint the artwork once at the current backing resolution; moving the ship only blits it.
+        const size = Math.max(1, Math.round(width * ctx.canvas.width / run.width));
+        if (run.shipSprite?.width !== size) run.shipSprite = createSpaceShipSprite(size);
+        ctx.canvasContext.drawImage(run.shipSprite, run.shipX - width / 2, run.metrics.shipY - width / 2, width, width);
     }
 
     function renderBullets(ctx, run) {
@@ -2122,10 +2092,18 @@
             return;
         }
         const context = ctx.canvasContext;
-        context.fillStyle = '#67E8F9';
         run.bullets.forEach(function (bullet) {
+            const radius = bullet.radius;
+            context.fillStyle = '#53AEC8';
             context.beginPath();
-            context.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2);
+            context.moveTo(bullet.x - radius, bullet.y);
+            context.arc(bullet.x, bullet.y, radius, Math.PI, 2 * Math.PI);
+            context.quadraticCurveTo(bullet.x + radius, bullet.y + radius * 0.7, bullet.x, bullet.y + radius * 2.6);
+            context.quadraticCurveTo(bullet.x - radius, bullet.y + radius * 0.7, bullet.x - radius, bullet.y);
+            context.fill();
+            context.fillStyle = '#E1FBFF';
+            context.beginPath();
+            context.arc(bullet.x, bullet.y, radius * 0.56, 0, Math.PI * 2);
             context.fill();
         });
     }
@@ -4077,9 +4055,10 @@
         ) : '\u2014');
         const canPlay = canPlayCatalogCard(ctx, normalizedSlug);
         card.$launchButton.text(canPlay ? buttonLabel : String(gameText(ctx, 'gamesLocked')));
-        card.$launchButton.prop('disabled', isLoading || !canPlay || !(entry && entry.launchable)
-            || card.$card.is('[data-ll-wordset-zipa-pending]'));
-        card.$card.toggleClass('is-launchable', !!(entry && entry.launchable));
+        const launchable = !isLoading && canPlay && !!(entry && entry.launchable)
+            && !card.$card.is('[data-ll-wordset-zipa-pending]');
+        card.$launchButton.prop('disabled', !launchable);
+        card.$card.toggleClass('is-launchable', launchable);
         card.$card.toggleClass('is-loading', !!isLoading);
     }
 
@@ -6905,6 +6884,8 @@
         const isLoadingMode = String(opts.mode || '') === 'loading';
 
         ctx.overlayMode = String(opts.mode || '');
+        const badgeIcon = isLoadingMode ? '' : getCatalogCardIconMarkup(getCurrentGameSlug(ctx), ctx.catalogIcons);
+        ctx.$overlay.find('[data-ll-wordset-game-overlay-icon]').html(badgeIcon).prop('hidden', !badgeIcon);
         ctx.$overlayTitle.text(title).prop('hidden', isLoadingMode);
         ctx.$overlaySummary.text(summaryText).prop('hidden', summaryText === '');
         if (ctx.$overlayPrimary && ctx.$overlayPrimary.length) {
@@ -12864,6 +12845,7 @@
         const offlineMode = runtimeMode === 'offline';
         const staticCatalog = resolveStaticCatalog(gamesCfg, offlineMode);
         ensureCatalogCardsExist($gamesRoot, gamesCfg, {
+            icons: gamesCfg.icons,
             statusText: (cfg.isLoggedIn || offlineMode)
                 ? String((gameTextFromConfig(cfg, 'gamesLoading')))
                 : String((gameTextFromConfig(cfg, 'gamesLoginRequired'))),
@@ -13129,6 +13111,7 @@
             defaultRoundOption: defaultRoundOption,
             selectedRoundOption: selectedRoundOption,
             canManageSettings: !!gamesCfg.canManageSettings,
+            catalogIcons: gamesCfg.icons,
             speakingSettingsUrl: String(gamesCfg.speakingSettingsUrl || (((cfg.links || {}).settings) || '') || ''),
             speakingHiddenNotice: normalizeSpeakingNotice(gamesCfg.speakingHiddenNotice || null),
             runtimeMode: runtimeMode,
@@ -13286,6 +13269,7 @@
             let card = ctx.catalogCards[slug];
             if (!card) {
                 const $card = $(buildCatalogCardMarkup(slug, entry, {
+                    icons: ctx.catalogIcons,
                     countLabel: gameText(ctx, 'gamesEligibleWords')
                 })).appendTo(ctx.$catalog);
                 card = ctx.catalogCards[slug] = readCatalogCard($card, slug);

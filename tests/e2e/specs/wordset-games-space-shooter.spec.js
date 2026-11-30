@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { levelGameDialog } = require('../helpers/level-game-handoff');
+const { gameLoadingIndicator, levelGameDialog } = require('../helpers/level-game-handoff');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 const optionConflictsSource = fs.readFileSync(
@@ -293,15 +293,20 @@ function buildGamesMarkup(zipaPending = false) {
                 </button>
               </div>
               <div class="ll-wordset-game-stage__overlay" data-ll-wordset-game-overlay hidden>
-                <div class="ll-wordset-game-stage__loading" data-ll-wordset-game-loading hidden role="status" aria-live="polite">
-                  <div class="ll-tools-loading-animation ll-wordset-game-stage__loading-animation" aria-hidden="true"></div>
-                  <span class="screen-reader-text" data-ll-wordset-game-loading-text>Preparing game...</span>
-                </div>
-                <div class="ll-wordset-game-stage__overlay-card" data-ll-wordset-game-overlay-card>
-                  <h2 data-ll-wordset-game-overlay-title></h2>
-                  <p data-ll-wordset-game-overlay-summary></p>
-                  <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay>Replay</button>
-                  <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return>Back</button>
+                <div class="ll-game-popup">
+                  <div class="ll-wordset-game-stage__loading" data-ll-wordset-game-loading hidden role="status" aria-live="polite">
+                    ${gameLoadingIndicator}
+                    <span data-ll-wordset-game-loading-text>Preparing game...</span>
+                  </div>
+                  <div class="ll-wordset-game-stage__overlay-card" data-ll-wordset-game-overlay-card>
+                    <span class="ll-wordset-game-card__icon ll-wordset-game-stage__badge" data-ll-wordset-game-overlay-icon aria-hidden="true" hidden></span>
+                    <h2 class="ll-wordset-game-stage__overlay-title" data-ll-wordset-game-overlay-title></h2>
+                    <p class="ll-wordset-game-stage__overlay-summary" data-ll-wordset-game-overlay-summary></p>
+                    <div class="ll-wordset-game-stage__overlay-actions">
+                      <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay>Replay</button>
+                      <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return>Back</button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
@@ -1973,12 +1978,12 @@ async function mountGamesPage(page, {
       launchHangs: launchRequestHangs
     }
   );
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/wordset-pages.css') });
   await page.addStyleTag({ content: wordsetGamesStyles });
   if (beforeLevelGameRuntime) {
     const php = fs.readFileSync(path.resolve(__dirname, '../../../includes/pages/wordset-pages.php'), 'utf8');
     const render = php.slice(php.indexOf('echo ll_tools_render_level_game_loading_dialog($back_url);'));
     const prelude = render.match(/wp_print_inline_script_tag\(<<<'JS'\r?\n([\s\S]*?)\r?\nJS\b/)[1];
-    await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/wordset-pages.css') });
     await page.evaluate(({ html, prelude }) => {
       const catalog = document.querySelector('[data-ll-wordset-games-root]');
       catalog.insertAdjacentHTML('beforebegin', html);
@@ -2835,12 +2840,21 @@ test('speaking GET fallback shares the timeout signal and cannot hold the catalo
 });
 
 test('speaking practice fits the phone and retries the same word before advancing progress', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
   await page.setViewportSize({ width: 320, height: 568 });
   const imagesBase = 'https://example.test/speaking-practice-images/';
-  const words = buildSpeakingStackWords(5).map((word) => ({ ...word, image: `${imagesBase}${word.id}.svg` }));
+  const words = buildSpeakingStackWords(5).map((word) => ({ ...word, image: `${imagesBase}${word.id}.png` }));
+  const imageData = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 180;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#0ea5e9';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
   const imageResponse = {
-    contentType: 'image/svg+xml',
-    body: decodeURIComponent(buildSvgImage(180, 180, '#0ea5e9').split(',')[1])
+    contentType: 'image/png',
+    body: Buffer.from(imageData, 'base64')
   };
   let imagePending = '';
   let imageToFail = '';
@@ -3051,6 +3065,7 @@ test('speaking practice fits the phone and retries the same word before advancin
 });
 
 test('speaking practice recovers to retry state when microphone permission is denied', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
   await mountGamesPage(page, {
     isLoggedIn: true,
     words: buildSpeakingStackWords(5),
@@ -3333,6 +3348,7 @@ test('word stack fills empty columns before stacking and keeps images from overl
 });
 
 test('word stack uses the phone height and keeps recorder feedback below a stable board', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await mountGamesPage(page, {
     isLoggedIn: true,
@@ -4324,6 +4340,7 @@ test.describe('word stack blast', () => {
   test.use({ hasTouch: true });
 
   test('banks a blast per ten spoken rights and clears the chosen box with touch or keyboard', async ({ page }) => {
+    await openCatalogHistoryEntry(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.clock.install();
     await mountGamesPage(page, {
@@ -5045,40 +5062,72 @@ test('games catalog keeps cards compact on wide screens and uses distinct launch
   await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
   await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
 
-  const catalogStyles = await page.evaluate(() => {
-    const root = document.querySelector('[data-ll-wordset-games-root]');
-    const spaceCard = document.querySelector('[data-game-slug="space-shooter"]');
-    const bubbleCard = document.querySelector('[data-game-slug="bubble-pop"]');
-    const spaceButton = spaceCard ? spaceCard.querySelector('[data-ll-wordset-game-launch]') : null;
-    const bubbleButton = bubbleCard ? bubbleCard.querySelector('[data-ll-wordset-game-launch]') : null;
-    const spaceButtonStyles = spaceButton ? window.getComputedStyle(spaceButton) : null;
-    const buttonStyles = bubbleButton ? window.getComputedStyle(bubbleButton) : null;
+  const catalog = await page.locator('[data-ll-wordset-games-root]').boundingBox();
+  expect(catalog.width).toBeGreaterThan(900);
+  const fills = [];
+  for (const game of ['space-shooter', 'bubble-pop']) {
+    const card = page.locator('[data-game-slug="' + game + '"]');
+    const play = gameLaunchButton(page, game);
+    expect((await card.boundingBox()).width).toBeLessThan(catalog.width * 0.75);
+    await expect(card).toHaveCSS('background-image', 'none');
+    await expect(play).toHaveCSS('background-image', 'none');
+    const fill = await play.evaluate(button => getComputedStyle(button).backgroundColor);
+    expect(fill).not.toBe(await card.evaluate(node => getComputedStyle(node).backgroundColor));
+    fills.push(fill);
+  }
+  expect(new Set(fills).size).toBe(2);
 
-    return {
-      rootWidth: root ? Math.round(root.getBoundingClientRect().width) : 0,
-      spaceCardWidth: spaceCard ? Math.round(spaceCard.getBoundingClientRect().width) : 0,
-      bubbleCardWidth: bubbleCard ? Math.round(bubbleCard.getBoundingClientRect().width) : 0,
-      spaceButtonBackgroundImage: spaceButtonStyles ? String(spaceButtonStyles.backgroundImage || '') : '',
-      spaceButtonBackgroundColor: spaceButtonStyles ? String(spaceButtonStyles.backgroundColor || '') : '',
-      bubbleButtonBackgroundImage: buttonStyles ? String(buttonStyles.backgroundImage || '') : '',
-      bubbleButtonBackgroundColor: buttonStyles ? String(buttonStyles.backgroundColor || '') : ''
-    };
-  });
+  await gameLaunchButton(page, 'space-shooter').focus();
+  await page.keyboard.press('Tab');
+  const keyboardAction = gameLaunchButton(page, 'bubble-pop');
+  await expect(keyboardAction).toBeFocused();
+  await expect(keyboardAction).toHaveCSS('outline-style', 'solid');
+  expect(await keyboardAction.evaluate(button => parseFloat(getComputedStyle(button).outlineWidth))).toBeGreaterThanOrEqual(2);
+});
 
-  expect(catalogStyles.rootWidth).toBeGreaterThan(900);
-  expect(catalogStyles.spaceCardWidth).toBeLessThan(catalogStyles.rootWidth * 0.75);
-  expect(catalogStyles.bubbleCardWidth).toBeLessThan(catalogStyles.rootWidth * 0.75);
-  expect(
-    catalogStyles.spaceButtonBackgroundImage.includes('18, 35, 61')
-      || catalogStyles.spaceButtonBackgroundImage.includes('15, 23, 42')
-      || catalogStyles.spaceButtonBackgroundImage.includes('23, 28, 46')
-      || catalogStyles.spaceButtonBackgroundColor.includes('18, 35, 61')
-  ).toBe(true);
-  expect(
-    catalogStyles.bubbleButtonBackgroundImage.includes('154, 221, 255')
-      || catalogStyles.bubbleButtonBackgroundImage.includes('120, 203, 245')
-      || catalogStyles.bubbleButtonBackgroundColor.includes('154, 221, 255')
-  ).toBe(true);
+test('a phone swipe over Play scrolls the catalog and keeps its game color', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Native touchscreen drag uses the Chromium input protocol.');
+  const context = await browser.newContext({ viewport: { width: 360, height: 450 }, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await mountGamesPage(page, {
+      isLoggedIn: true,
+      configOverrides: { games: { catalog: {
+        unscramble: { slug: 'unscramble', title: 'Unscramble' },
+        'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' }
+      } } }
+    });
+    const play = gameLaunchButton(page, 'bubble-pop');
+    await expect(play).toBeEnabled();
+    const card = gameCard(page, 'bubble-pop');
+    await expect(card.locator('[data-ll-wordset-game-count]')).toBeHidden();
+    const status = card.locator('[data-ll-wordset-game-status]');
+    await expect(status).toBeVisible();
+    const statusBox = await status.boundingBox();
+    const actionBox = await play.boundingBox();
+    expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(actionBox.x);
+    expect(statusBox.y).toBeLessThan(actionBox.y + actionBox.height);
+    expect(actionBox.y).toBeLessThan(statusBox.y + statusBox.height);
+    await play.evaluate(button => button.scrollIntoView({ block: 'center' }));
+    const box = await play.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const readFill = () => play.evaluate(button => getComputedStyle(button).backgroundColor);
+    const fill = await readFill();
+    const initialScroll = await page.evaluate(() => window.scrollY);
+    const touch = await context.newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+    expect(await readFill()).toBe(fill);
+    for (const dy of [12, 44, 88, 120]) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x, y: start.y - dy }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(initialScroll);
+    await expect(page.locator('[data-ll-wordset-game-run-modal]')).toBeHidden();
+    expect(await readFill()).toBe(fill);
+  } finally {
+    await context.close();
+  }
 });
 
 test('play opens a fullscreen game popup without page chrome', async ({ page }) => {
@@ -5728,8 +5777,9 @@ test('bubble pop uses a white matte behind wide images inside the bubble', async
 
     const ctx = canvas.getContext('2d');
     const radius = Math.min(Number(card.width) || 0, Number(card.height) || 0) / 2;
-    const sampleX = Math.round(Number(card.x) || 0);
-    const sampleY = Math.round((Number(card.y) || 0) - (radius * 0.6));
+    const scale = ctx.getTransform();
+    const sampleX = Math.round((Number(card.x) || 0) * scale.a);
+    const sampleY = Math.round(((Number(card.y) || 0) - radius * 0.6) * scale.d);
     const pixel = Array.from(ctx.getImageData(sampleX, sampleY, 1, 1).data);
 
     if (!pixel.length) {
@@ -5852,7 +5902,14 @@ test('bubble pop treats one touch press as one pop even when a synthetic mouse e
 });
 
 test('bubble pop pause overlay uses the bubble theme for resume', async ({ page }) => {
-  await mountGamesPage(page, { isLoggedIn: true });
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    configOverrides: { games: { icons: {
+      'space-shooter': '<svg viewBox="0 0 24 24"><path d="M12 2l6 18H6z"/></svg>',
+      'bubble-pop': '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>'
+    } } }
+  });
+  const launchFill = await gameLaunchButton(page, 'bubble-pop').evaluate(button => getComputedStyle(button).backgroundColor);
 
   await page.evaluate(() => {
     window.LLWordsetGames.__debug.launch('bubble-pop');
@@ -5870,27 +5927,15 @@ test('bubble pop pause overlay uses the bubble theme for resume', async ({ page 
   await expect(page.locator('[data-ll-wordset-game-overlay]')).toBeVisible();
   await expect(page.locator('[data-ll-wordset-game-replay]')).toHaveText('Resume');
 
-  const overlayStyles = await page.evaluate(() => {
-    const button = document.querySelector('[data-ll-wordset-game-replay]');
-    const overlay = document.querySelector('[data-ll-wordset-game-overlay]');
-    if (!button || !overlay) {
-      return null;
-    }
-
-    const styles = window.getComputedStyle(button);
-    return {
-      mode: overlay.getAttribute('data-ll-wordset-game-overlay-mode') || '',
-      backgroundImage: styles.backgroundImage,
-      backgroundColor: styles.backgroundColor
-    };
-  });
-
-  expect(overlayStyles).toBeTruthy();
-  expect(overlayStyles.mode).toBe('paused');
-  expect(
-    overlayStyles.backgroundImage.includes('154, 221, 255')
-      || overlayStyles.backgroundColor.includes('154, 221, 255')
-  ).toBe(true);
+  const overlay = page.locator('[data-ll-wordset-game-overlay]');
+  await expect(overlay).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'paused');
+  await expect(overlay.locator('[data-ll-wordset-game-overlay-icon] svg circle')).toBeVisible();
+  const resume = overlay.locator('[data-ll-wordset-game-replay]');
+  const back = overlay.getByRole('button', { name: 'Back to games' });
+  await expect(resume).toHaveCSS('background-image', 'none');
+  await expect(resume).toHaveCSS('background-color', launchFill);
+  await expect(back).toBeVisible();
+  await expect(back).not.toHaveCSS('background-color', launchFill);
 });
 
 test('Back to games exits a paused game without prompting', async ({ page }) => {
@@ -6477,6 +6522,8 @@ test('a level game retries its signed scope, plays only its level words and retu
     isLoggedIn: true, words, audioLoadDelayMs:15, promptAudioDurationSeconds:0.15,
     beforeLevelGameRuntime:async () => {
       await expect(earlyDialog).toBeVisible();
+      await expect(earlyDialog.locator('.ll-game-loading-indicator')).toBeVisible();
+      await expect(earlyDialog.getByRole('status')).toHaveText('Preparing game...');
       await expect(earlyDialog.getByRole('link', {name:'Cancel'})).toHaveAttribute('href','/wordsets/test-wordset/');
       expect(await earlyDialog.evaluate(el=>el.contains(document.elementFromPoint(innerWidth/2,innerHeight/2)))).toBe(true);
       expect(await page.evaluate(()=>window.LLWordsetGames)).toBeUndefined();
@@ -6488,6 +6535,15 @@ test('a level game retries its signed scope, plays only its level words and retu
   await expect(modal).toBeVisible();
   await expect(modal.locator('[data-ll-wordset-game-stage]')).toHaveAttribute('data-ll-wordset-active-game', 'space-shooter');
   await expect(modal.locator('[data-ll-wordset-game-loading]')).toBeVisible();
+  const indicator = modal.locator('[data-ll-wordset-game-loading] .ll-game-loading-indicator');
+  const message = modal.locator('[data-ll-wordset-game-loading-text]');
+  await expect(indicator).toBeVisible();
+  await expect(message).toHaveText('Preparing game...');
+  expect((await message.boundingBox()).height).toBeGreaterThan(12);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await indicator.evaluate(node => getComputedStyle(node, '::before').animationName)).toBe('none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(await indicator.evaluate(node => getComputedStyle(node, '::before').animationName)).not.toBe('none');
   await expect(overlay).toHaveAttribute('aria-busy', 'true');
   await expect(earlyDialog).toBeHidden();
   await expect(overlay.locator('[data-ll-wordset-game-return]')).toBeFocused();
@@ -6797,6 +6853,36 @@ test('space shooter uses larger rendered picture cards when the run is configure
   expect(largeMetrics.activeCardCount).toBe(3);
   expect(largeMetrics.maxWidth).toBeGreaterThan(defaultMetrics.maxWidth + 20);
   expect(largeMetrics.metricCardHeight).toBeGreaterThan(defaultMetrics.metricCardHeight + 20);
+});
+
+test('Space Shooter renders both engines and the cockpit on its firing axis', async ({page}) => {
+  await mountGamesPage(page,{isLoggedIn:true});
+  await gameLaunchButton(page,'space-shooter').click();
+  await waitForActivePrompt(page,'space-shooter');
+  await expect.poll(()=>page.evaluate(()=>{
+    const {run,canvas,canvasContext} = window.LLWordsetGames.__ctx;
+    const scale = canvas.width / run.width;
+    const width = run.metrics.shipWidth;
+    const x = run.shipX, y = run.metrics.shipY;
+    function hasColor(left,top,right,bottom,match) {
+      const pixels = canvasContext.getImageData(Math.floor((x+left*width)*scale),Math.floor((y+top*width)*scale),
+        Math.ceil((right-left)*width*scale),Math.ceil((bottom-top)*width*scale)).data;
+      for (let i=0;i<pixels.length;i+=4) {
+        if (match(pixels[i],pixels[i+1],pixels[i+2])) return true;
+      }
+      return false;
+    }
+    const blueGlass=(r,g,b)=>b>145 && g>100 && b-r>38;
+    const blueExhaust=(r,g,b)=>g>125 && b>155 && b-r>26;
+    const gold=(r,g,b)=>r>155 && g>100 && r-b>65 && g-b>35;
+    return {
+      cockpit:hasColor(-.045,-.24,.045,-.10,blueGlass),
+      leftExhaust:hasColor(-.20,.27,-.11,.36,blueExhaust),
+      rightExhaust:hasColor(.11,.27,.20,.36,blueExhaust),
+      leftWing:hasColor(-.42,.02,-.30,.14,gold),
+      rightWing:hasColor(.30,.02,.42,.14,gold)
+    };
+  })).toEqual({cockpit:true,leftExhaust:true,rightExhaust:true,leftWing:true,rightWing:true});
 });
 
 test('space shooter keeps aiming time and movement consistent across board sizes', async ({ browser }) => {

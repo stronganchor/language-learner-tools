@@ -2,18 +2,24 @@
 // /includes/pages/wordset-games.php
 if (!defined('WPINC')) { die; }
 
+function ll_tools_wordset_games_loading_indicator(): string {
+    return '<span class="ll-game-loading-indicator" aria-hidden="true">' . ll_tools_wordset_games_render_page_icon() . '</span>';
+}
+
 /** Shown on both sides of a level game's navigation until the game takes focus. */
 function ll_tools_render_level_game_loading_dialog(string $back_url = ''): string {
     ob_start();
     ?>
     <dialog class="ll-level-game-loading" data-ll-level-game-loading aria-label="<?php esc_attr_e('Preparing game...', 'll-tools-text-domain'); ?>">
-        <span class="ll-level-game-loading__spinner" aria-hidden="true"></span>
-        <span role="status"><?php esc_html_e('Preparing game...', 'll-tools-text-domain'); ?></span>
-        <?php if ($back_url !== '') : ?>
-            <a href="<?php echo esc_url($back_url); ?>" data-ll-level-game-cancel><?php esc_html_e('Cancel', 'll-tools-text-domain'); ?></a>
-        <?php else : ?>
-            <button type="button" data-ll-level-game-cancel><?php esc_html_e('Cancel', 'll-tools-text-domain'); ?></button>
-        <?php endif; ?>
+        <div class="ll-game-popup">
+            <?php echo ll_tools_wordset_games_loading_indicator(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <span role="status"><?php esc_html_e('Preparing game...', 'll-tools-text-domain'); ?></span>
+            <?php if ($back_url !== '') : ?>
+                <a href="<?php echo esc_url($back_url); ?>" data-ll-level-game-cancel><?php esc_html_e('Cancel', 'll-tools-text-domain'); ?></a>
+            <?php else : ?>
+                <button type="button" data-ll-level-game-cancel><?php esc_html_e('Cancel', 'll-tools-text-domain'); ?></button>
+            <?php endif; ?>
+        </div>
     </dialog>
     <?php
     return (string) ob_get_clean();
@@ -146,90 +152,69 @@ function ll_tools_wordset_games_render_page_icon(string $class = 'll-wordset-gam
         . '</svg>';
 }
 
-function ll_tools_wordset_games_render_icon(string $class = 'll-wordset-games-icon'): string {
+function ll_tools_wordset_games_render_game_icon(string $slug, string $class = 'll-wordset-games-icon'): string {
+    $glyph = match (sanitize_key($slug)) {
+        'bubble-pop' =>
+            '<circle cx="16.9" cy="5.6" r="3.7" fill="#D7F0EB" stroke="#29796E" stroke-width="1.5"/>'
+            . '<circle cx="8.9" cy="14.1" r="7.2" fill="#31988A" stroke="#1D615B" stroke-width="1.5"/>'
+            . '<path d="M4.9 13.1a4.4 4.4 0 0 1 3.2-3.1" stroke="#FFF" stroke-width="1.9"/>'
+            . '<path d="m18.7 12.2 2.1-1.5m-1.4 5.1 2.6.6" stroke="#A77825" stroke-width="1.7"/>',
+        'unscramble' =>
+            '<g transform="rotate(-9 8 8.5)"><rect x="1.8" y="2.1" width="12.2" height="12.2" rx="2.5" fill="#F5D68D" stroke="#896A31" stroke-width="1.3"/>'
+            . '<path d="M9.9 6v4.4m-.1-2.2a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0" stroke="#534323" stroke-width="1.7"/></g>'
+            . '<rect x="10.1" y="9.7" width="12.1" height="12.1" rx="2.5" fill="#345F91" stroke="#244667" stroke-width="1.3"/>'
+            . '<path d="M14.2 12.6v5.9m.1-1.9a2 2 0 1 0 4 0 2 2 0 0 0-4 0" stroke="#FFF" stroke-width="1.7"/>',
+        'line-up' =>
+            '<rect x="1.4" y="4.7" width="5.9" height="10.6" rx="1.3" fill="#B3DCD4" stroke="#32716A" stroke-width="1.3"/>'
+            . '<rect x="9.1" y="4.7" width="5.9" height="10.6" rx="1.3" fill="#4B9D91" stroke="#28655E" stroke-width="1.3"/>'
+            . '<rect x="16.8" y="4.7" width="5.9" height="10.6" rx="1.3" fill="#305E71" stroke="#254A5A" stroke-width="1.3"/>'
+            . '<circle cx="4.35" cy="10" r="1.1" fill="#2C5C55"/>'
+            . '<path d="M12 8.3h.01M12 11.7h.01M19.75 7h.01M19.75 10h.01M19.75 13h.01" stroke="#FFF" stroke-width="1.95"/>'
+            . '<path d="M2.5 19.7h18.8m-2.4-2.1 2.5 2.1-2.5 2.1" stroke="#906522" stroke-width="1.65"/>',
+        'speaking-practice' =>
+            '<rect x="7.8" y="1.8" width="8.4" height="12.7" rx="4.2" fill="#337F81" stroke="#254E5E" stroke-width="1.5"/>'
+            . '<path d="M8.8 7.4h2.3m-2.3 3.1h2.3" stroke="#D7EEEB" stroke-width="1.5"/>'
+            . '<path d="M4.8 10.2a7.2 7.2 0 0 0 14.4 0M12 17.6v3.5m-3.7.4h7.4" stroke="#2C465D" stroke-width="2.1"/>',
+        'speaking-stack' =>
+            '<rect x="2.1" y="13.1" width="9.3" height="8.2" rx="1.6" fill="#E4B763" stroke="#8A682F" stroke-width="1.4"/>'
+            . '<rect x="12.9" y="13.1" width="9" height="8.2" rx="1.6" fill="#5A889B" stroke="#325567" stroke-width="1.4"/>'
+            . '<path d="M8.8 2.5h8a2 2 0 0 1 2 2v4.1a2 2 0 0 1-2 2h-3.6l-3.8 2.6v-2.6h-.6a2 2 0 0 1-2-2V4.5a2 2 0 0 1 2-2Z" fill="#3A8076" stroke="#265E56" stroke-width="1.4"/>'
+            . '<path d="M10.4 6.6h4.8" stroke="#F4F9F6" stroke-width="1.55"/>',
+        default =>
+            '<path d="m8.2 18.2 1.1 4.1 1.2-4.1m3 0 1.2 4.1 1.1-4.1" fill="#48ACD1"/>'
+            . '<path d="m9.8 9.2-6.7 5.5-1.4 4 6.9-2.1.5 2.4h5.8l.5-2.4 6.9 2.1-1.4-4-6.7-5.5Z" fill="#516879" stroke="#283F54" stroke-width="1.4"/>'
+            . '<path d="m3.8 16.6 3.9-2.3m8.6 0 3.9 2.3" stroke="#E3B456" stroke-width="1.6"/>'
+            . '<path d="M12 1.6c2.5 3 3.6 7 3.2 11.3l-.5 4.5H9.3l-.5-4.5C8.4 8.6 9.5 4.6 12 1.6Z" fill="#E9EEF0" stroke="#283F54" stroke-width="1.4"/>'
+            . '<path d="M12 5.7c1.1 1.5 1.7 3.2 1.6 5.2l-1.6.8-1.6-.8c-.1-2 .5-3.7 1.6-5.2Z" fill="#48ACD1" stroke="#335F78" stroke-width="1"/>',
+    };
+
     $class_attr = $class !== '' ? ' class="' . esc_attr($class) . '"' : '';
-    return '<svg' . $class_attr . ' viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">'
-        . '<path d="M12 3.2L17.95 17.9L12 14.65L6.05 17.9L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>'
-        . '<path d="M12 6.55L14.15 11.9H9.85L12 6.55Z" fill="currentColor"/>'
-        . '<path d="M9.65 15.1C9.86 16.44 10.74 17.45 12 17.45C13.26 17.45 14.14 16.44 14.35 15.1H9.65Z" fill="currentColor"/>'
-        . '<path d="M9.25 14.1H14.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
-        . '<path d="M8.15 18.05L6.35 20.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
-        . '<path d="M15.85 18.05L17.65 20.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
-        . '</svg>';
+    return '<svg' . $class_attr . ' viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+        . $glyph . '</svg>';
+}
+
+function ll_tools_wordset_games_render_icon(string $class = 'll-wordset-games-icon'): string {
+    return ll_tools_wordset_games_render_game_icon('space-shooter', $class);
 }
 
 function ll_tools_wordset_games_render_bubble_icon(string $class = 'll-wordset-games-icon'): string {
-    $class_attr = $class !== '' ? ' class="' . esc_attr($class) . '"' : '';
-    return '<svg' . $class_attr . ' viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">'
-        . '<circle cx="10.8" cy="12" r="5.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>'
-        . '<circle cx="8.8" cy="9.9" r="1.4" fill="currentColor" fill-opacity="0.72"/>'
-        . '<circle cx="17.2" cy="7" r="2.6" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.3"/>'
-        . '<circle cx="16.1" cy="6.1" r="0.8" fill="currentColor" fill-opacity="0.64"/>'
-        . '<circle cx="6.5" cy="6.4" r="1.8" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.1"/>'
-        . '</svg>';
-}
-
-function ll_tools_wordset_games_render_speaking_icon(string $class = 'll-wordset-games-icon'): string {
-    $class_attr = $class !== '' ? ' class="' . esc_attr($class) . '"' : '';
-    return '<svg' . $class_attr . ' viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">'
-        . '<path d="M12 3.5c-1.93 0-3.5 1.57-3.5 3.5v4.15c0 1.93 1.57 3.5 3.5 3.5s3.5-1.57 3.5-3.5V7c0-1.93-1.57-3.5-3.5-3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>'
-        . '<path d="M8.4 11.3c0 1.96 1.64 3.55 3.6 3.55s3.6-1.59 3.6-3.55" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
-        . '<path d="M12 15.1v3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
-        . '<path d="M9.1 18.5h5.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
-        . '</svg>';
-}
-
-function ll_tools_wordset_games_render_speaking_stack_icon(string $class = 'll-wordset-games-icon'): string {
-    $class_attr = $class !== '' ? ' class="' . esc_attr($class) . '"' : '';
-    return '<svg' . $class_attr . ' viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">'
-        . '<rect x="4.1" y="4.4" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.5"/>'
-        . '<rect x="13.5" y="4.4" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5"/>'
-        . '<rect x="4.1" y="13.6" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5"/>'
-        . '<rect x="13.5" y="13.6" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.5"/>'
-        . '</svg>';
-}
-
-function ll_tools_wordset_games_render_lineup_icon(string $class = 'll-wordset-games-icon'): string {
-    $class_attr = $class !== '' ? ' class="' . esc_attr($class) . '"' : '';
-    return '<svg' . $class_attr . ' viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">'
-        . '<rect x="3.5" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"/>'
-        . '<rect x="9.95" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"/>'
-        . '<rect x="16.4" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"/>'
-        . '<path d="M5.55 4.2H18.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'
-        . '<path d="M17.15 3L18.85 4.2L17.15 5.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'
-        . '</svg>';
+    return ll_tools_wordset_games_render_game_icon('bubble-pop', $class);
 }
 
 function ll_tools_wordset_games_render_unscramble_icon(string $class = 'll-wordset-games-icon'): string {
-    $class_attr = $class !== '' ? ' class="' . esc_attr($class) . '"' : '';
-    return '<svg' . $class_attr . ' viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">'
-        . '<rect x="3.6" y="5.1" width="5.6" height="5.6" rx="1.4" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"/>'
-        . '<rect x="10.4" y="12.7" width="5.6" height="5.6" rx="1.4" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"/>'
-        . '<rect x="17.1" y="5.1" width="3.3" height="3.3" rx="1.05" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.2"/>'
-        . '<path d="M9.7 7.9H14.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
-        . '<path d="M13 6.7L14.45 7.9L13 9.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>'
-        . '</svg>';
+    return ll_tools_wordset_games_render_game_icon('unscramble', $class);
 }
 
-function ll_tools_wordset_games_render_game_icon(string $slug, string $class = 'll-wordset-games-icon'): string {
-    $normalized_slug = sanitize_key($slug);
-    if ($normalized_slug === 'bubble-pop') {
-        return ll_tools_wordset_games_render_bubble_icon($class);
-    }
-    if ($normalized_slug === 'unscramble') {
-        return ll_tools_wordset_games_render_unscramble_icon($class);
-    }
-    if ($normalized_slug === 'line-up') {
-        return ll_tools_wordset_games_render_lineup_icon($class);
-    }
-    if ($normalized_slug === 'speaking-stack') {
-        return ll_tools_wordset_games_render_speaking_stack_icon($class);
-    }
-    if ($normalized_slug === 'speaking-practice') {
-        return ll_tools_wordset_games_render_speaking_icon($class);
-    }
+function ll_tools_wordset_games_render_lineup_icon(string $class = 'll-wordset-games-icon'): string {
+    return ll_tools_wordset_games_render_game_icon('line-up', $class);
+}
 
-    return ll_tools_wordset_games_render_icon($class);
+function ll_tools_wordset_games_render_speaking_icon(string $class = 'll-wordset-games-icon'): string {
+    return ll_tools_wordset_games_render_game_icon('speaking-practice', $class);
+}
+
+function ll_tools_wordset_games_render_speaking_stack_icon(string $class = 'll-wordset-games-icon'): string {
+    return ll_tools_wordset_games_render_game_icon('speaking-stack', $class);
 }
 
 function ll_tools_wordset_games_base_catalog(): array {

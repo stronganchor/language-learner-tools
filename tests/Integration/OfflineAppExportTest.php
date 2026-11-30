@@ -524,6 +524,12 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
 
                 $offline_data = $zip->getFromName('www/data/offline-data.js');
                 $this->assertIsString($offline_data);
+                $this->assertSame(1, preg_match('/\Awindow\.llToolsOfflineData\s*=\s*(.+);\s*\z/s', $offline_data, $matches));
+                $payload = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
+                $this->assertSame(
+                    ll_tools_wordset_games_render_game_icon('space-shooter', 'll-wordset-game-card__icon-svg'),
+                    $payload['games']['icons']['space-shooter']
+                );
                 $this->assertStringContainsString('"runtimeMode":"offline"', $offline_data);
                 $this->assertStringContainsString('"availableModes":["learning","practice","listening","self-check","gender"]', $offline_data);
                 $this->assertStringContainsString('"offlineSync":{"enabled":true', $offline_data);

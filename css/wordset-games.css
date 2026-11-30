@@ -78,19 +78,16 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-games-page {
-    --ll-games-ink: #0f172a;
-    --ll-games-accent: #12233d;
-    --ll-games-accent-hover: #0f172a;
-    --ll-games-accent-strong: #171c2e;
-    --ll-games-accent-soft: #f2f6fc;
-    --ll-games-accent-soft-strong: #dde8f7;
-    --ll-games-accent-border: rgba(18, 35, 61, 0.34);
-    --ll-games-accent-border-strong: rgba(15, 23, 42, 0.42);
-    --ll-games-accent-shadow: rgba(18, 35, 61, 0.24);
-    --ll-games-accent-shadow-soft: rgba(18, 35, 61, 0.22);
-    --ll-games-panel: #ffffff;
-    --ll-games-line: rgba(15, 23, 42, 0.12);
-    --ll-games-shadow: 0 24px 54px rgba(15, 23, 42, 0.12);
+    --ll-games-ink: var(--ll-wp-text, #2e2a24);
+    --ll-games-muted: var(--ll-wp-muted, #6b6256);
+    --ll-games-accent: var(--ll-wp-accent, #1f6b5c);
+    --ll-games-accent-border: var(--ll-wp-accent-border, rgba(31, 107, 92, 0.22));
+    --ll-games-panel: var(--ll-wp-card, #fff);
+    --ll-games-line: var(--ll-wp-border, #e6ded1);
+    --ll-games-shadow: 0 4px 14px rgba(35, 29, 21, 0.07);
+    --ll-game-tint: var(--ll-wp-pill-blue, #d8e8ff);
+    --ll-game-ink: var(--ll-wp-pill-blue-text, #1d4d99);
+    --ll-game-line: var(--ll-wp-pill-blue-border, rgba(29, 77, 153, 0.22));
     --ll-games-canvas-bg: radial-gradient(circle at top, rgba(103, 232, 249, 0.18), transparent 34%), linear-gradient(180deg, #0f172a 0%, #12233d 46%, #171c2e 100%);
     width: 100%;
     max-width: var(--ll-wp-main-shell-max-width, 1100px);
@@ -102,11 +99,9 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-games-catalog {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: 18px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    gap: 16px;
     margin-bottom: 24px;
 }
 
@@ -114,15 +109,12 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px 16px;
-    margin: 0 0 20px;
-    padding: 14px 16px;
-    border-radius: 20px;
+    gap: 12px 18px;
+    margin: 0 0 18px;
+    padding: 12px 16px;
     border: 1px solid var(--ll-games-line);
-    background:
-        radial-gradient(circle at top right, rgba(56, 189, 248, 0.08), transparent 42%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(247, 250, 252, 0.98));
-    box-shadow: 0 18px 38px rgba(15, 23, 42, 0.08);
+    border-radius: 16px;
+    background: var(--ll-wp-bg, #f8f5ee);
 }
 
 .ll-wordset-games-length__label {
@@ -139,71 +131,33 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     gap: 10px;
 }
 
-.ll-wordset-games-length__option {
-    min-width: 56px;
-    min-height: 42px;
-    padding: 0 16px;
-    border: 1px solid rgba(15, 23, 42, 0.12);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.98);
-    color: var(--ll-games-ink) !important;
-    box-shadow: 0 10px 18px rgba(15, 23, 42, 0.06);
-}
-
-.ll-wordset-games-length__option:hover,
-.ll-wordset-games-length__option:focus-visible {
-    border-color: rgba(15, 23, 42, 0.24);
-    background: #fff;
-    outline: none;
-}
-
-.ll-wordset-games-length__option.is-active,
-.ll-wordset-games-length__option[aria-pressed="true"] {
-    border-color: var(--ll-games-accent-border-strong);
-    background: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%);
-    color: #fff !important;
-    box-shadow: 0 12px 22px var(--ll-games-accent-shadow);
-}
-
 .ll-wordset-game-card {
-    --ll-wordset-game-theme-start: var(--ll-games-accent);
-    --ll-wordset-game-theme-end: var(--ll-games-accent-strong);
-    --ll-wordset-game-theme-hover-start: var(--ll-games-accent-hover);
-    --ll-wordset-game-theme-hover-end: var(--ll-games-accent-strong);
-    --ll-wordset-game-theme-fg: #fff;
-    --ll-wordset-game-theme-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 14px 24px rgba(18, 35, 61, 0.28);
-    --ll-wordset-game-theme-button-shadow: 0 12px 20px var(--ll-games-accent-shadow);
-    flex: 0 1 460px;
-    width: min(100%, 460px);
+    min-width: 0;
+    box-sizing: border-box;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 18px;
+    gap: 16px;
     padding: 18px;
-    border-radius: 22px;
     border: 1px solid var(--ll-games-line);
-    background:
-        radial-gradient(circle at top right, rgba(56, 189, 248, 0.16), transparent 36%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(247, 250, 252, 0.98));
+    border-radius: 18px;
+    background: var(--ll-games-panel);
     box-shadow: var(--ll-games-shadow);
 }
 
 .ll-wordset-game-card__icon {
-    width: 68px;
-    height: 68px;
-    border-radius: 20px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: linear-gradient(180deg, var(--ll-wordset-game-theme-start) 0%, var(--ll-wordset-game-theme-end) 100%);
-    color: var(--ll-wordset-game-theme-fg);
-    box-shadow: var(--ll-wordset-game-theme-icon-shadow);
+    width: 64px;
+    height: 64px;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid var(--ll-game-line);
+    border-radius: 16px;
+    background: var(--ll-game-tint);
+    color: var(--ll-game-ink);
 }
 
-.ll-wordset-game-card__icon-svg {
-    width: 30px;
-    height: 30px;
-}
+.ll-wordset-game-card__icon-svg { width: 42px; height: 42px; }
 
 .ll-wordset-game-card__body {
     min-width: 0;
@@ -229,14 +183,14 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 
 .ll-wordset-game-card__description {
     margin: 0;
-    color: rgba(15, 23, 42, 0.76);
+    color: var(--ll-games-muted);
     font-size: 0.98rem;
     line-height: 1.45;
 }
 
 .ll-wordset-game-card__status {
     margin: 10px 0 0;
-    color: rgba(15, 23, 42, 0.72);
+    color: var(--ll-games-muted);
     font-size: 0.92rem;
 }
 
@@ -248,52 +202,18 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-game-card__count {
-    min-width: 56px;
-    padding: 7px 12px;
+    padding: 4px 10px;
     border-radius: 999px;
-    background: rgba(15, 23, 42, 0.06);
-    color: var(--ll-games-ink);
+    background: var(--ll-wp-bg, #f8f5ee);
+    color: var(--ll-games-muted);
     text-align: center;
-    font-weight: 700;
+    font-size: .875rem;
+    font-weight: 650;
     font-variant-numeric: tabular-nums;
 }
 
-.ll-wordset-game-card__launch,
-.ll-wordset-game-stage__nav,
-.ll-wordset-game-stage__control,
-.ll-wordset-game-stage__overlay-button {
-    appearance: none;
-    border: 1px solid transparent;
-    border-radius: 14px;
-    box-sizing: border-box;
-    cursor: pointer;
-    font: inherit;
-    font-weight: 700;
-    line-height: 1;
-    text-decoration: none;
-}
-
-.ll-wordset-game-card__launch {
-    min-width: 120px;
-    min-height: 46px;
-    padding: 0 18px;
-    background: linear-gradient(180deg, var(--ll-wordset-game-theme-start) 0%, var(--ll-wordset-game-theme-end) 100%);
-    color: var(--ll-wordset-game-theme-fg) !important;
-    box-shadow: var(--ll-wordset-game-theme-button-shadow);
-}
-
-.ll-wordset-game-card__launch:hover,
-.ll-wordset-game-card__launch:focus-visible {
-    background: linear-gradient(180deg, var(--ll-wordset-game-theme-hover-start) 0%, var(--ll-wordset-game-theme-hover-end) 100%);
-    outline: none;
-}
-
-.ll-wordset-game-card__launch[disabled] {
-    cursor: not-allowed;
-    background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%);
-    color: rgba(255, 255, 255, 0.92) !important;
-    box-shadow: none;
-}
+/* The ready message already gives the eligible word or sequence count. */
+.ll-wordset-game-card.is-launchable .ll-wordset-game-card__count { display: none; }
 
 .ll-wordset-games-login-window {
     margin-top: 22px;
@@ -308,8 +228,8 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     padding: 14px 16px;
     border-radius: 20px;
     border: 1px solid var(--ll-games-accent-border);
-    background: linear-gradient(180deg, rgba(242, 246, 252, 0.98) 0%, rgba(221, 232, 247, 0.88) 100%);
-    box-shadow: 0 18px 34px rgba(18, 35, 61, 0.08);
+    background: var(--ll-wp-bg-accent, #eef6f1);
+    box-shadow: var(--ll-games-shadow);
     color: var(--ll-games-ink);
 }
 
@@ -328,7 +248,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     padding: 0 16px;
     border-radius: 14px;
     border: 1px solid var(--ll-games-accent-border);
-    background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.92) 100%);
+    background: var(--ll-games-panel);
     color: var(--ll-games-accent) !important;
     font: inherit;
     font-weight: 700;
@@ -340,19 +260,18 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 .ll-wordset-games-notice__link:hover,
 .ll-wordset-games-notice__link:focus,
 .ll-wordset-games-notice__link:focus-visible {
-    border-color: var(--ll-games-accent-border-strong);
-    color: var(--ll-games-accent-hover) !important;
+    border-color: var(--ll-games-accent);
+    color: var(--ll-games-accent) !important;
     outline: none;
     text-decoration: none;
 }
 
+.ll-wordset-games-notice__link:focus-visible {
+    outline: 2px solid var(--ll-games-accent);
+    outline-offset: 2px;
+}
+
 .ll-wordset-game-stage {
-    --ll-wordset-game-loader-track: #d3dbea;
-    --ll-wordset-game-loader-fade: rgba(18, 35, 61, 0.22);
-    --ll-wordset-game-loader-primary: #12233d;
-    --ll-wordset-game-loader-secondary: #355178;
-    --ll-wordset-game-loader-shadow: rgba(18, 35, 61, 0.34);
-    --ll-wordset-game-loader-inner-ring: rgba(18, 35, 61, 0.3);
     position: relative;
     width: 100%;
     box-sizing: border-box;
@@ -360,44 +279,13 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     margin-right: auto;
     margin-top: 16px;
     padding: clamp(14px, 1.5vw, 22px);
-    border-radius: clamp(24px, 2.5vw, 36px);
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    background:
-        radial-gradient(circle at top left, rgba(56, 189, 248, 0.12), transparent 24%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(248, 250, 252, 0.94));
-    box-shadow: 0 28px 60px rgba(15, 23, 42, 0.12);
+    border: 1px solid var(--ll-games-line);
+    border-radius: 20px;
+    background: var(--ll-games-panel);
+    box-shadow: var(--ll-games-shadow);
     display: grid;
     align-content: start;
     overflow: hidden;
-}
-
-.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] {
-    --ll-wordset-game-loader-track: #d7ecf8;
-    --ll-wordset-game-loader-fade: rgba(120, 203, 245, 0.22);
-    --ll-wordset-game-loader-primary: #4da1d4;
-    --ll-wordset-game-loader-secondary: #9addff;
-    --ll-wordset-game-loader-shadow: rgba(77, 161, 212, 0.34);
-    --ll-wordset-game-loader-inner-ring: rgba(77, 161, 212, 0.3);
-    background:
-        radial-gradient(circle at top left, rgba(255, 255, 255, 0.4), transparent 26%),
-        linear-gradient(180deg, rgba(235, 248, 255, 0.96), rgba(221, 240, 252, 0.94));
-}
-
-.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__canvas-wrap {
-    box-shadow:
-        inset 0 0 0 1px rgba(143, 197, 228, 0.34),
-        0 20px 42px rgba(102, 168, 209, 0.18);
-}
-
-.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="paused"] .ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost) {
-    background: linear-gradient(180deg, #9addff 0%, #78cbf5 100%);
-    color: #0f3b58 !important;
-    box-shadow: 0 12px 20px rgba(77, 161, 212, 0.24);
-}
-
-.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="paused"] .ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost):hover,
-.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="paused"] .ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost):focus-visible {
-    background: linear-gradient(180deg, #a7e2ff 0%, #68bde8 100%);
 }
 
 .ll-wordset-game-stage__hud {
@@ -416,54 +304,6 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     gap: 10px;
 }
 
-.ll-wordset-game-stage__nav {
-    min-height: 42px;
-    padding: 0 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    transition: box-shadow 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
-    background: #fff !important;
-    background-color: #fff !important;
-    background-image: none !important;
-    color: var(--ll-games-ink) !important;
-    border-color: rgba(15, 23, 42, 0.12);
-    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
-    text-decoration: none !important;
-    -webkit-tap-highlight-color: transparent;
-}
-
-.ll-wordset-game-stage__nav:hover,
-.ll-wordset-game-stage__nav:focus,
-.ll-wordset-game-stage__nav:focus-visible,
-.ll-wordset-game-stage__nav:active {
-    background: #fff !important;
-    background-color: #fff !important;
-    background-image: none !important;
-    color: var(--ll-games-ink) !important;
-    border-color: rgba(15, 23, 42, 0.24);
-    box-shadow: 0 10px 20px rgba(15, 23, 42, 0.1);
-    text-decoration: none !important;
-    outline: none;
-}
-
-.ll-wordset-game-stage__nav--replay {
-    min-width: auto;
-    justify-content: center;
-    padding: 8px 10px;
-}
-
-.ll-wordset-game-stage__nav--pause {
-    min-width: 42px;
-    justify-content: center;
-    padding: 0;
-}
-
-.ll-wordset-game-stage__nav--pause.is-paused {
-    color: var(--ll-games-accent-strong) !important;
-    border-color: var(--ll-games-accent-border);
-}
-
 .ll-wordset-games-page .ll-prompt-audio-button .ll-repeat-audio-ui {
     display: inline-flex;
     align-items: center;
@@ -478,7 +318,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+    background: var(--ll-wp-pill-blue, #d8e8ff);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.74);
 }
 
@@ -575,16 +415,15 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: rgba(255, 255, 255, 0.94);
+    background: var(--ll-wp-bg, #f8f5ee);
     color: var(--ll-games-ink);
-    border: 1px solid rgba(15, 23, 42, 0.1);
-    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+    border: 1px solid var(--ll-games-line);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 
 .ll-wordset-game-stage__stat-icon {
-    color: var(--ll-games-accent-strong);
+    color: var(--ll-game-ink);
     font-size: 1rem;
 }
 
@@ -619,22 +458,6 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
     margin-top: 14px;
-}
-
-.ll-wordset-game-stage__control {
-    min-height: 56px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: linear-gradient(180deg, #fff 0%, #eef4f8 100%);
-    color: var(--ll-games-ink) !important;
-    border-color: rgba(15, 23, 42, 0.12);
-    box-shadow: 0 12px 18px rgba(15, 23, 42, 0.07);
-    font-size: 1rem;
-    line-height: 1;
-    user-select: none;
-    -webkit-user-select: none;
-    touch-action: manipulation;
 }
 
 .ll-wordset-game-stage__control-icon,
@@ -687,30 +510,6 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     background: currentColor;
 }
 
-.ll-wordset-game-stage__control:hover,
-.ll-wordset-game-stage__control:focus-visible,
-.ll-wordset-game-stage__control.is-active {
-    background: linear-gradient(180deg, var(--ll-games-accent-soft) 0%, var(--ll-games-accent-soft-strong) 100%);
-    border-color: var(--ll-games-accent-border);
-    color: var(--ll-games-accent) !important;
-    outline: none;
-}
-
-.ll-wordset-game-stage__control--fire {
-    min-height: 62px;
-    background: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%);
-    border-color: var(--ll-games-accent-border);
-    color: #fff !important;
-}
-
-.ll-wordset-game-stage__control--fire:hover,
-.ll-wordset-game-stage__control--fire:focus-visible,
-.ll-wordset-game-stage__control--fire.is-active {
-    background: linear-gradient(180deg, var(--ll-games-accent-hover) 0%, var(--ll-games-accent-strong) 100%);
-    border-color: var(--ll-games-accent-border-strong);
-    color: #fff !important;
-}
-
 .ll-wordset-game-stage__overlay {
     position: absolute;
     inset: 16px;
@@ -720,8 +519,8 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     align-items: center;
     justify-content: center;
     padding: 20px;
-    background: rgba(15, 23, 42, 0.74);
-    backdrop-filter: blur(10px);
+    background: rgba(43, 40, 34, 0.34);
+    backdrop-filter: blur(4px);
 }
 
 .ll-wordset-game-stage__confetti {
@@ -761,103 +560,31 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     visibility: hidden;
 }
 
-.ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="loading"] {
-    flex-direction: column;
-    gap: 16px;
-}
-
-.ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="loading"] .ll-wordset-game-stage__overlay-card {
-    width: auto;
-    padding: 0;
-    background: transparent;
-    box-shadow: none;
-}
-
 .ll-wordset-game-stage__loading {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 74px;
-    height: 74px;
-    flex: 0 0 auto;
-}
-
-.ll-wordset-game-stage__loading-animation.ll-tools-loading-animation {
-    position: relative;
-    display: block;
-    width: 74px;
-    height: 74px;
-    margin: 0;
-    order: 0;
-    border: none;
-    border-radius: 50%;
-    background: conic-gradient(
-        from 0deg,
-        var(--ll-wordset-game-loader-track) 0deg 360deg
-    );
-    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
-    mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
-    box-shadow: none;
-    transform: translateZ(0);
-    animation: none;
-    overflow: visible;
-    pointer-events: none;
-}
-
-.ll-wordset-game-stage__loading-animation.ll-tools-loading-animation::before,
-.ll-wordset-game-stage__loading-animation.ll-tools-loading-animation::after {
-    content: "";
-    position: absolute;
-    border-radius: 50%;
-    pointer-events: none;
-}
-
-.ll-wordset-game-stage__loading-animation.ll-tools-loading-animation::before {
-    inset: 0;
-    background: conic-gradient(
-        from 8deg,
-        transparent 0deg 236deg,
-        var(--ll-wordset-game-loader-fade) 254deg,
-        var(--ll-wordset-game-loader-primary) 286deg,
-        var(--ll-wordset-game-loader-secondary) 316deg,
-        transparent 346deg 360deg
-    );
-    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
-    mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
-    filter: drop-shadow(0 0 8px var(--ll-wordset-game-loader-shadow));
-    animation: ll-wordset-game-loader-segment-sweep 1.05s linear infinite;
-}
-
-.ll-wordset-game-stage__loading-animation.ll-tools-loading-animation::after {
-    inset: 15px;
-    border: 2px solid var(--ll-wordset-game-loader-inner-ring);
-    background: transparent;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.56);
-}
-
-@keyframes ll-wordset-game-loader-segment-sweep {
-    0% {
-        transform: rotate(0deg);
-    }
-
-    100% {
-        transform: rotate(360deg);
-    }
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    font-weight: 600;
 }
 
 .ll-wordset-game-stage__overlay-card {
-    width: min(100%, 420px);
-    padding: 24px;
-    border-radius: 22px;
-    background: #fff;
-    color: var(--ll-games-ink);
-    text-align: center;
-    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22);
+    width: 100%;
+    display: grid;
+    justify-items: center;
+    gap: 12px;
 }
+
+.ll-wordset-game-stage__overlay-card .ll-wordset-game-stage__badge {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+}
+
+.ll-wordset-game-stage__badge svg { width: 36px; height: 36px; }
 
 .ll-wordset-game-stage__overlay-title,
 :is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) [data-ll-wordset-game-overlay-title] {
-    margin: 0 0 8px !important;
+    margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
     background: transparent !important;
@@ -880,7 +607,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     border: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
-    color: rgba(15, 23, 42, 0.76) !important;
+    color: var(--ll-games-muted) !important;
     font-family: inherit !important;
     font-size: 0.98rem !important;
     font-style: normal !important;
@@ -896,131 +623,103 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     justify-content: center;
     gap: 10px;
     flex-wrap: wrap;
-    margin-top: 18px;
 }
 
-.ll-wordset-game-stage__overlay-button {
-    min-height: 46px;
-    padding: 0 18px;
-    background: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%);
-    color: #fff !important;
-    box-shadow: 0 12px 20px var(--ll-games-accent-shadow-soft);
-}
-
-.ll-wordset-game-stage__overlay-button:hover,
-.ll-wordset-game-stage__overlay-button:focus-visible {
-    background: linear-gradient(180deg, var(--ll-games-accent-hover) 0%, var(--ll-games-accent-strong) 100%);
-    outline: none;
-}
-
-.ll-wordset-game-stage__overlay-button--ghost {
-    background: #fff;
-    color: var(--ll-games-ink) !important;
-    border-color: rgba(15, 23, 42, 0.14);
-    box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08);
-}
-
-.ll-wordset-game-stage__overlay-button--ghost:hover,
-.ll-wordset-game-stage__overlay-button--ghost:focus-visible {
-    background: #f8fafc;
-    border-color: rgba(15, 23, 42, 0.28);
-}
-
-/* Theme-resistant button hardening for front-end game controls. */
-.ll-wordset-games-page button.ll-wordset-game-card__launch:not([hidden]),
-.ll-wordset-games-page a.ll-wordset-game-card__launch,
-.ll-wordset-games-page button.ll-wordset-games-length__option,
-.ll-wordset-games-page button.ll-wordset-game-stage__nav,
-.ll-wordset-games-page button.ll-wordset-game-stage__control,
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button:not([hidden]) {
+/* Front-end themes often override button colors, especially after a touch drag. */
+.ll-wordset-games-page :is(.ll-wordset-game-card__launch, button.ll-wordset-games-length__option,
+    button.ll-wordset-game-stage__nav, button.ll-wordset-game-stage__control, button.ll-wordset-game-stage__overlay-button):where(:not([hidden])) {
     -webkit-appearance: none !important;
     appearance: none !important;
-    border-style: solid !important;
-    box-sizing: border-box !important;
-    cursor: pointer !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-family: inherit !important;
-    font-size: inherit !important;
-    font-weight: 700 !important;
-    letter-spacing: normal !important;
-    line-height: 1 !important;
+    box-sizing: border-box !important;
+    gap: 8px;
+    min-height: 44px;
     margin: 0 !important;
-    text-align: center !important;
+    padding: 7px 15px;
+    border: 1px solid var(--ll-button-line, var(--ll-games-line)) !important;
+    border-radius: 12px;
+    background: var(--ll-button-fill, var(--ll-games-panel)) !important;
+    color: var(--ll-button-ink, var(--ll-games-ink)) !important;
+    box-shadow: 0 2px 5px rgba(35, 29, 21, 0.06) !important;
+    font: 700 1rem/1.2 var(--ll-wp-font-sans, system-ui) !important;
+    letter-spacing: normal !important;
+    text-align: center;
     text-decoration: none !important;
     text-shadow: none !important;
     text-transform: none !important;
-    vertical-align: middle !important;
+    cursor: pointer;
+    touch-action: manipulation;
 }
 
-.ll-wordset-games-page button.ll-wordset-game-card__launch,
-.ll-wordset-games-page a.ll-wordset-game-card__launch {
-    min-width: 120px !important;
-    min-height: 46px !important;
-    padding: 0 18px !important;
-    border-width: 1px !important;
-    border-radius: 14px !important;
-    border-color: transparent !important;
-    background: linear-gradient(180deg, var(--ll-wordset-game-theme-start) 0%, var(--ll-wordset-game-theme-end) 100%) !important;
-    background-image: linear-gradient(180deg, var(--ll-wordset-game-theme-start) 0%, var(--ll-wordset-game-theme-end) 100%) !important;
-    color: var(--ll-wordset-game-theme-fg) !important;
-    box-shadow: var(--ll-wordset-game-theme-button-shadow) !important;
+.ll-wordset-game-card__launch,
+.ll-wordset-game-stage__control--fire,
+.ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost) {
+    --ll-button-fill: var(--ll-game-tint);
+    --ll-button-line: var(--ll-game-line);
+    --ll-button-ink: var(--ll-game-ink);
 }
 
-.ll-wordset-games-page button.ll-wordset-game-card__launch:hover,
-.ll-wordset-games-page button.ll-wordset-game-card__launch:focus,
-.ll-wordset-games-page button.ll-wordset-game-card__launch:focus-visible,
-.ll-wordset-games-page button.ll-wordset-game-card__launch:active,
-.ll-wordset-games-page a.ll-wordset-game-card__launch:hover,
-.ll-wordset-games-page a.ll-wordset-game-card__launch:focus,
-.ll-wordset-games-page a.ll-wordset-game-card__launch:focus-visible,
-.ll-wordset-games-page a.ll-wordset-game-card__launch:active {
-    background: linear-gradient(180deg, var(--ll-wordset-game-theme-hover-start) 0%, var(--ll-wordset-game-theme-hover-end) 100%) !important;
-    background-image: linear-gradient(180deg, var(--ll-wordset-game-theme-hover-start) 0%, var(--ll-wordset-game-theme-hover-end) 100%) !important;
-    color: var(--ll-wordset-game-theme-fg) !important;
-    outline: none !important;
+.ll-wordset-games-page .ll-wordset-game-card__launch { min-width: 6rem; }
+
+.ll-wordset-game-card__launch:not([disabled]):not(.ll-wordset-game-card__launch--login)::before {
+    content: "";
+    width: .68em;
+    height: .8em;
+    background: currentColor;
+    clip-path: polygon(8% 0, 100% 50%, 8% 100%);
 }
 
-.ll-wordset-games-page button.ll-wordset-games-length__option {
-    min-width: 56px !important;
-    min-height: 42px !important;
-    padding: 0 16px !important;
-    border-width: 1px !important;
-    border-radius: 999px !important;
-    border-color: rgba(15, 23, 42, 0.12) !important;
-    background: rgba(255, 255, 255, 0.98) !important;
-    background-image: none !important;
-    color: var(--ll-games-ink) !important;
-    box-shadow: 0 10px 18px rgba(15, 23, 42, 0.06) !important;
+.ll-wordset-games-page button.ll-wordset-games-length__option:not([hidden]) {
+    min-width: 3rem;
+    border-radius: 999px;
 }
 
-.ll-wordset-games-page button.ll-wordset-games-length__option:hover,
-.ll-wordset-games-page button.ll-wordset-games-length__option:focus,
-.ll-wordset-games-page button.ll-wordset-games-length__option:focus-visible,
-.ll-wordset-games-page button.ll-wordset-games-length__option:active {
-    border-color: rgba(15, 23, 42, 0.24) !important;
-    background: #fff !important;
-    background-image: none !important;
-    color: var(--ll-games-ink) !important;
-    outline: none !important;
+.ll-wordset-games-length__option[aria-pressed="true"],
+.ll-wordset-games-length__option.is-active {
+    --ll-button-fill: var(--ll-wp-accent, #1f6b5c);
+    --ll-button-ink: #fff;
+    --ll-button-line: var(--ll-button-fill);
 }
 
-.ll-wordset-games-page button.ll-wordset-games-length__option.is-active,
-.ll-wordset-games-page button.ll-wordset-games-length__option[aria-pressed="true"] {
-    border-color: var(--ll-games-accent-border-strong) !important;
-    background: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%) !important;
-    background-image: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%) !important;
-    color: #fff !important;
-    box-shadow: 0 12px 22px var(--ll-games-accent-shadow) !important;
+.ll-wordset-games-page button.ll-wordset-game-stage__nav--pause:not([hidden]) {
+    min-width: 44px;
+    padding: 0;
 }
 
-.ll-wordset-games-page button.ll-wordset-game-card__launch[disabled] {
-    cursor: not-allowed !important;
-    background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%) !important;
-    background-image: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%) !important;
-    color: rgba(255, 255, 255, 0.92) !important;
-    box-shadow: none !important;
+.ll-wordset-games-page button.ll-wordset-game-stage__nav--replay:not([hidden]) { padding: 4px 9px; }
+
+.ll-wordset-games-page button.ll-wordset-game-stage__control:not([hidden]) {
+    min-height: 54px;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.ll-wordset-games-page .ll-wordset-game-card__launch:disabled {
+    --ll-button-fill: var(--ll-wp-pill-slate, #eceff3);
+    --ll-button-ink: #565f6d;
+    --ll-button-line: var(--ll-wp-pill-slate-border, rgba(73, 84, 99, 0.22));
+    cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ll-wordset-games-page :is(.ll-wordset-game-card__launch, .ll-wordset-games-length__option,
+        .ll-wordset-game-stage__nav, .ll-wordset-game-stage__control, .ll-wordset-game-stage__overlay-button):enabled:hover,
+    .ll-wordset-games-page a.ll-wordset-game-card__launch:hover {
+        --ll-button-line: var(--ll-button-ink, var(--ll-games-muted));
+    }
+}
+
+.ll-wordset-games-page :is(.ll-wordset-game-card__launch, .ll-wordset-games-length__option,
+    .ll-wordset-game-stage__nav, .ll-wordset-game-stage__control, .ll-wordset-game-stage__overlay-button):focus-visible {
+    outline: 3px solid var(--ll-games-accent) !important;
+    outline-offset: 2px;
+}
+
+.ll-wordset-games-page .ll-wordset-game-stage__control:is(:active, .is-active) {
+    --ll-button-fill: var(--ll-game-ink);
+    --ll-button-ink: #fff;
 }
 
 .ll-wordset-game-card[data-ll-wordset-zipa-catalog-card] .ll-wordset-game-card__status {
@@ -1041,203 +740,35 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     }
 }
 
-.ll-wordset-games-page button.ll-wordset-game-stage__nav {
-    min-height: 42px !important;
-    padding: 0 14px !important;
-    gap: 8px !important;
-    border-width: 1px !important;
-    border-radius: 14px !important;
-    background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%) !important;
-    background-color: #eff6ff !important;
-    background-image: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%) !important;
-    border-color: rgba(29, 77, 153, 0.14) !important;
-    box-shadow: 0 10px 20px rgba(29, 77, 153, 0.12) !important;
-    color: var(--ll-games-ink) !important;
+/* A game keeps its catalog color in its launch and results panels. */
+.ll-wordset-games-page :is([data-game-slug="bubble-pop"], [data-ll-wordset-active-game="bubble-pop"]) {
+    --ll-game-tint: #e2f3fa;
+    --ll-game-ink: #245a78;
+    --ll-game-line: #adcddc;
 }
 
-.ll-wordset-games-page button.ll-wordset-game-stage__nav:hover,
-.ll-wordset-games-page button.ll-wordset-game-stage__nav:focus,
-.ll-wordset-games-page button.ll-wordset-game-stage__nav:focus-visible,
-.ll-wordset-games-page button.ll-wordset-game-stage__nav:active {
-    background: linear-gradient(180deg, #e0eeff 0%, #c7defd 100%) !important;
-    background-color: #e0eeff !important;
-    background-image: linear-gradient(180deg, #e0eeff 0%, #c7defd 100%) !important;
-    border-color: rgba(29, 77, 153, 0.26) !important;
-    box-shadow: 0 12px 22px rgba(29, 77, 153, 0.14) !important;
-    color: var(--ll-games-ink) !important;
-    outline: none !important;
+.ll-wordset-games-page :is([data-game-slug="speaking-practice"], [data-ll-wordset-active-game="speaking-practice"]) {
+    --ll-game-tint: var(--ll-wp-pill-gold, #fde7a3);
+    --ll-game-ink: var(--ll-wp-pill-gold-text, #8a5600);
+    --ll-game-line: var(--ll-wp-pill-gold-border, rgba(138, 86, 0, 0.22));
 }
 
-.ll-wordset-games-page button.ll-wordset-game-stage__nav--replay {
-    min-width: auto !important;
-    justify-content: center !important;
-    padding: 8px 10px !important;
+.ll-wordset-games-page :is([data-game-slug="speaking-stack"], [data-ll-wordset-active-game="speaking-stack"]) {
+    --ll-game-tint: var(--ll-wp-pill-green, #d7f8dd);
+    --ll-game-ink: var(--ll-wp-pill-green-text, #15803d);
+    --ll-game-line: var(--ll-wp-pill-green-border, rgba(20, 100, 40, 0.22));
 }
 
-.ll-wordset-games-page button.ll-wordset-game-stage__nav--pause {
-    min-width: 42px !important;
-    justify-content: center !important;
-    padding: 0 !important;
+.ll-wordset-games-page :is([data-game-slug="line-up"], [data-ll-wordset-active-game="line-up"]) {
+    --ll-game-tint: var(--ll-wp-bg-accent, #eef6f1);
+    --ll-game-ink: var(--ll-games-accent);
+    --ll-game-line: var(--ll-games-accent-border);
 }
 
-.ll-wordset-games-page button.ll-wordset-game-stage__nav--pause.is-paused {
-    color: var(--ll-games-accent-strong) !important;
-    border-color: var(--ll-games-accent-border) !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-game-stage__control {
-    min-height: 56px !important;
-    border-width: 1px !important;
-    border-radius: 14px !important;
-    background: linear-gradient(180deg, #fff 0%, #eef4f8 100%) !important;
-    background-image: linear-gradient(180deg, #fff 0%, #eef4f8 100%) !important;
-    border-color: rgba(15, 23, 42, 0.12) !important;
-    box-shadow: 0 12px 18px rgba(15, 23, 42, 0.07) !important;
-    color: var(--ll-games-ink) !important;
-    font-size: 1rem !important;
-    line-height: 1 !important;
-    user-select: none !important;
-    -webkit-user-select: none !important;
-    touch-action: manipulation !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-game-stage__control:hover,
-.ll-wordset-games-page button.ll-wordset-game-stage__control:focus,
-.ll-wordset-games-page button.ll-wordset-game-stage__control:focus-visible,
-.ll-wordset-games-page button.ll-wordset-game-stage__control:active,
-.ll-wordset-games-page button.ll-wordset-game-stage__control.is-active {
-    background: linear-gradient(180deg, var(--ll-games-accent-soft) 0%, var(--ll-games-accent-soft-strong) 100%) !important;
-    background-image: linear-gradient(180deg, var(--ll-games-accent-soft) 0%, var(--ll-games-accent-soft-strong) 100%) !important;
-    border-color: var(--ll-games-accent-border) !important;
-    color: var(--ll-games-accent) !important;
-    outline: none !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-game-stage__control--fire {
-    min-height: 62px !important;
-    background: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%) !important;
-    background-image: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%) !important;
-    border-color: var(--ll-games-accent-border) !important;
-    color: #fff !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-game-stage__control--fire:hover,
-.ll-wordset-games-page button.ll-wordset-game-stage__control--fire:focus,
-.ll-wordset-games-page button.ll-wordset-game-stage__control--fire:focus-visible,
-.ll-wordset-games-page button.ll-wordset-game-stage__control--fire:active,
-.ll-wordset-games-page button.ll-wordset-game-stage__control--fire.is-active {
-    background: linear-gradient(180deg, var(--ll-games-accent-hover) 0%, var(--ll-games-accent-strong) 100%) !important;
-    background-image: linear-gradient(180deg, var(--ll-games-accent-hover) 0%, var(--ll-games-accent-strong) 100%) !important;
-    border-color: var(--ll-games-accent-border-strong) !important;
-    color: #fff !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button {
-    min-height: 46px !important;
-    padding: 0 18px !important;
-    border-width: 1px !important;
-    border-radius: 14px !important;
-    border-color: transparent !important;
-    background: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%) !important;
-    background-image: linear-gradient(180deg, var(--ll-games-accent) 0%, var(--ll-games-accent-strong) 100%) !important;
-    color: #fff !important;
-    box-shadow: 0 12px 20px var(--ll-games-accent-shadow-soft) !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button:hover,
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button:focus,
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button:focus-visible,
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button:active {
-    background: linear-gradient(180deg, var(--ll-games-accent-hover) 0%, var(--ll-games-accent-strong) 100%) !important;
-    background-image: linear-gradient(180deg, var(--ll-games-accent-hover) 0%, var(--ll-games-accent-strong) 100%) !important;
-    color: #fff !important;
-    outline: none !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button--ghost {
-    background: #fff !important;
-    background-color: #fff !important;
-    background-image: none !important;
-    border-color: rgba(15, 23, 42, 0.14) !important;
-    box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08) !important;
-    color: var(--ll-games-ink) !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button--ghost:hover,
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button--ghost:focus,
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button--ghost:focus-visible,
-.ll-wordset-games-page button.ll-wordset-game-stage__overlay-button--ghost:active {
-    background: #f8fafc !important;
-    background-color: #f8fafc !important;
-    background-image: none !important;
-    border-color: rgba(15, 23, 42, 0.28) !important;
-    color: var(--ll-games-ink) !important;
-}
-
-.ll-wordset-games-page .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="paused"] button.ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost) {
-    background: linear-gradient(180deg, #9addff 0%, #78cbf5 100%) !important;
-    background-image: linear-gradient(180deg, #9addff 0%, #78cbf5 100%) !important;
-    color: #0f3b58 !important;
-    box-shadow: 0 12px 20px rgba(77, 161, 212, 0.24) !important;
-}
-
-.ll-wordset-games-page .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="paused"] button.ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost):hover,
-.ll-wordset-games-page .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="paused"] button.ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost):focus,
-.ll-wordset-games-page .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="paused"] button.ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost):focus-visible,
-.ll-wordset-games-page .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay[data-ll-wordset-game-overlay-mode="paused"] button.ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost):active {
-    background: linear-gradient(180deg, #a7e2ff 0%, #68bde8 100%) !important;
-    background-image: linear-gradient(180deg, #a7e2ff 0%, #68bde8 100%) !important;
-    color: #0f3b58 !important;
-}
-
-.ll-wordset-game-card[data-game-slug="bubble-pop"] {
-    --ll-wordset-game-theme-start: #9addff;
-    --ll-wordset-game-theme-end: #78cbf5;
-    --ll-wordset-game-theme-hover-start: #a7e2ff;
-    --ll-wordset-game-theme-hover-end: #68bde8;
-    --ll-wordset-game-theme-fg: #0f3b58;
-    --ll-wordset-game-theme-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 14px 24px rgba(77, 161, 212, 0.26);
-    --ll-wordset-game-theme-button-shadow: 0 12px 20px rgba(77, 161, 212, 0.24);
-}
-
-.ll-wordset-game-card[data-game-slug="speaking-practice"] {
-    --ll-wordset-game-theme-start: #f59e0b;
-    --ll-wordset-game-theme-end: #c2410c;
-    --ll-wordset-game-theme-hover-start: #f7ad24;
-    --ll-wordset-game-theme-hover-end: #b45309;
-    --ll-wordset-game-theme-fg: #fff7ed;
-    --ll-wordset-game-theme-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 14px 24px rgba(194, 65, 12, 0.24);
-    --ll-wordset-game-theme-button-shadow: 0 12px 20px rgba(194, 65, 12, 0.24);
-}
-
-.ll-wordset-game-card[data-game-slug="speaking-stack"] {
-    --ll-wordset-game-theme-start: #83c643;
-    --ll-wordset-game-theme-end: #4c8e28;
-    --ll-wordset-game-theme-hover-start: #91d850;
-    --ll-wordset-game-theme-hover-end: #3f7d1f;
-    --ll-wordset-game-theme-fg: #f7fde8;
-    --ll-wordset-game-theme-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 14px 24px rgba(76, 142, 40, 0.24);
-    --ll-wordset-game-theme-button-shadow: 0 12px 20px rgba(76, 142, 40, 0.24);
-}
-
-.ll-wordset-game-card[data-game-slug="line-up"] {
-    --ll-wordset-game-theme-start: #0f766e;
-    --ll-wordset-game-theme-end: #115e59;
-    --ll-wordset-game-theme-hover-start: #149289;
-    --ll-wordset-game-theme-hover-end: #0f766e;
-    --ll-wordset-game-theme-fg: #ecfeff;
-    --ll-wordset-game-theme-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 14px 24px rgba(15, 118, 110, 0.24);
-    --ll-wordset-game-theme-button-shadow: 0 12px 20px rgba(15, 118, 110, 0.24);
-}
-
-.ll-wordset-game-card[data-game-slug="unscramble"] {
-    --ll-wordset-game-theme-start: #b45309;
-    --ll-wordset-game-theme-end: #9a3412;
-    --ll-wordset-game-theme-hover-start: #c46b1d;
-    --ll-wordset-game-theme-hover-end: #b45309;
-    --ll-wordset-game-theme-fg: #fff7ed;
-    --ll-wordset-game-theme-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 14px 24px rgba(180, 83, 9, 0.24);
-    --ll-wordset-game-theme-button-shadow: 0 12px 20px rgba(180, 83, 9, 0.24);
+.ll-wordset-games-page :is([data-game-slug="unscramble"], [data-ll-wordset-active-game="unscramble"]) {
+    --ll-game-tint: var(--ll-wp-pill-purple, #eee3fa);
+    --ll-game-ink: var(--ll-wp-pill-purple-text, #68369a);
+    --ll-game-line: var(--ll-wp-pill-purple-border, rgba(104, 54, 154, 0.24));
 }
 
 .ll-wordset-game-stage[data-ll-wordset-active-game="speaking-practice"] {
@@ -1716,7 +1247,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-lineup-stage[data-lineup-mode="unscramble"] .ll-wordset-lineup-stage__card--tile[data-ll-wordset-unscramble-tile]:focus-visible {
-    outline: 3px solid rgba(217, 119, 6, 0.38);
+    outline: 3px solid var(--ll-game-ink);
     outline-offset: 2px;
 }
 
@@ -1747,7 +1278,8 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 
 .ll-wordset-lineup-stage__card-audio {
     appearance: none;
-    border: 1px solid rgba(194, 65, 12, 0.16) !important;
+    border: 1px solid var(--ll-wp-pill-blue-border, rgba(29, 77, 153, 0.22)) !important;
+    color: var(--ll-wp-pill-blue-text, #1d4d99) !important;
     box-sizing: border-box;
     cursor: pointer;
     display: inline-flex;
@@ -1757,9 +1289,8 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     max-height: 42px;
     padding: 6px 9px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.96) !important;
-    background-image: none !important;
-    box-shadow: 0 8px 18px rgba(29, 77, 153, 0.1) !important;
+    background: var(--ll-games-panel) !important;
+    box-shadow: var(--ll-games-shadow) !important;
     width: auto;
     -webkit-tap-highlight-color: transparent;
     margin: 0;
@@ -1773,9 +1304,8 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%) !important;
-    color: #1d4d99 !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.74), 0 6px 14px rgba(29, 77, 153, 0.12);
+    background: var(--ll-wp-pill-blue, #d8e8ff) !important;
+    color: var(--ll-wp-pill-blue-text, #1d4d99) !important;
 }
 
 .ll-wordset-lineup-stage__card-audio .ll-audio-play-icon {
@@ -1825,13 +1355,9 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     box-shadow: none;
 }
 
-.ll-wordset-lineup-stage__card-audio:hover,
-.ll-wordset-lineup-stage__card-audio:focus,
-.ll-wordset-lineup-stage__card-audio:focus-visible,
-.ll-wordset-lineup-stage__card-audio:active {
-    border-color: rgba(29, 77, 153, 0.28) !important;
-    box-shadow: 0 10px 22px rgba(29, 77, 153, 0.14) !important;
-    outline: none;
+.ll-wordset-lineup-stage__card-audio:focus-visible {
+    outline: 3px solid var(--ll-wp-pill-blue-text, #1d4d99);
+    outline-offset: 2px;
 }
 
 .ll-wordset-lineup-stage__card-audio .ll-audio-mini-visualizer,
@@ -1887,11 +1413,10 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 .ll-wordset-games-page button.ll-wordset-lineup-stage__action {
     min-height: 42px;
     border-radius: 14px;
-    border: 1px solid rgba(15, 23, 42, 0.12);
-    background: #fff !important;
-    background-image: none !important;
+    border: 1px solid var(--ll-games-line);
+    background: var(--ll-games-panel) !important;
     color: var(--ll-games-ink) !important;
-    box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08);
+    box-shadow: var(--ll-games-shadow);
     text-decoration: none !important;
 }
 
@@ -1907,20 +1432,22 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     font-weight: 800;
 }
 
-.ll-wordset-games-page button.ll-wordset-lineup-stage__move:hover,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__move:focus,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__move:focus-visible,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__move:active,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action:hover,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action:focus,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action:focus-visible,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action:active {
-    border-color: rgba(15, 23, 42, 0.24);
-    background: #fff !important;
-    background-image: none !important;
-    color: var(--ll-games-ink) !important;
-    box-shadow: 0 12px 20px rgba(15, 23, 42, 0.1);
-    outline: none;
+.ll-wordset-games-page button.ll-wordset-lineup-stage__action--primary {
+    border-color: var(--ll-game-line);
+    background: var(--ll-game-tint) !important;
+    color: var(--ll-game-ink) !important;
+}
+
+.ll-wordset-games-page button:is(.ll-wordset-lineup-stage__move, .ll-wordset-lineup-stage__action):focus-visible {
+    outline: 3px solid var(--ll-game-ink);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ll-wordset-games-page button:is(.ll-wordset-lineup-stage__move, .ll-wordset-lineup-stage__action):enabled:hover,
+    .ll-wordset-lineup-stage__card-audio:enabled:hover {
+        border-color: currentColor !important;
+    }
 }
 
 .ll-wordset-games-page button.ll-wordset-lineup-stage__move[disabled],
@@ -1928,26 +1455,6 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     opacity: 0.52;
     cursor: default;
     box-shadow: none;
-}
-
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action--primary {
-    background: linear-gradient(180deg, #0f766e 0%, #115e59 100%) !important;
-    border-color: rgba(15, 118, 110, 0.28);
-    color: #f0fdfa !important;
-    box-shadow: 0 14px 24px rgba(15, 118, 110, 0.22);
-}
-
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action--primary:hover,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action--primary:focus,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action--primary:focus-visible,
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action--primary:active {
-    background: linear-gradient(180deg, #149289 0%, #0f766e 100%) !important;
-    border-color: rgba(15, 118, 110, 0.34);
-    color: #f0fdfa !important;
-}
-
-.ll-wordset-games-page button.ll-wordset-lineup-stage__action--ghost {
-    background: rgba(255, 255, 255, 0.94) !important;
 }
 
 @media (min-width: 980px) {
@@ -1995,11 +1502,11 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     min-width: var(--ll-stack-touch-size);
     min-height: var(--ll-stack-touch-size);
     padding: 0 5px;
-    border: 2px solid #fbbf24;
+    border: 2px solid var(--ll-wp-pill-gold-border, rgba(138, 86, 0, 0.22));
     border-radius: 12px;
-    background: #603300 !important;
-    color: #fff5c4 !important;
-    box-shadow: 0 3px 14px rgba(177, 90, 0, 0.28);
+    background: var(--ll-wp-pill-gold, #fde7a3) !important;
+    color: var(--ll-wp-pill-gold-text, #8a5600) !important;
+    box-shadow: var(--ll-games-shadow);
     font-family: inherit;
     font-size: 0.9rem;
     font-weight: 800;
@@ -2010,15 +1517,14 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     animation: ll-wordset-speaking-stack-blast-arrive 200ms ease-out;
 }
 
-.ll-wordset-speaking-stack-stage button.ll-wordset-speaking-stack-blast:hover,
 .ll-wordset-speaking-stack-stage button.ll-wordset-speaking-stack-blast[aria-pressed="true"] {
-    background: #ffdc65 !important;
-    color: #482400 !important;
-    border-color: #8c4700;
+    background: var(--ll-wp-pill-gold-text, #8a5600) !important;
+    color: #fff !important;
+    border-color: var(--ll-wp-pill-gold-text, #8a5600);
 }
 
 .ll-wordset-speaking-stack-stage button.ll-wordset-speaking-stack-blast:focus-visible {
-    outline: 3px solid #fff;
+    outline: 3px solid var(--ll-wp-pill-gold-text, #8a5600);
     outline-offset: 2px;
 }
 
@@ -2435,12 +1941,16 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-speaking-stage button.ll-wordset-speaking-stage__action--record[data-speaking-state="idle"] {
+    --ll-speaking-recorder-border: var(--ll-games-line);
+    --ll-speaking-recorder-background: var(--ll-games-panel);
     --ll-stack-dot: #bd2d34;
     --ll-stack-dot-ring: #fae0e0;
 }
 
 .ll-wordset-speaking-stage button.ll-wordset-speaking-stage__action--record[data-speaking-state="retry"] {
-    --ll-stack-dot: #1d4d99;
+    --ll-speaking-recorder-border: var(--ll-wp-pill-blue-border, rgba(29, 77, 153, 0.22));
+    --ll-speaking-recorder-background: var(--ll-wp-pill-blue, #d8e8ff);
+    --ll-stack-dot: var(--ll-wp-pill-blue-text, #1d4d99);
 }
 
 .ll-wordset-speaking-stage button.ll-wordset-speaking-stage__action--record:disabled {
@@ -2554,7 +2064,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     padding: 0 !important;
     margin: 0 !important;
     border-radius: 11px !important;
-    border: 1px solid rgba(29, 77, 153, 0.17) !important;
+    border: 1px solid var(--ll-wp-pill-blue-border, rgba(29, 77, 153, 0.22)) !important;
     box-shadow: none !important;
     cursor: pointer;
     touch-action: manipulation;
@@ -2564,13 +2074,12 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 .ll-wordset-speaking-stage button.ll-wordset-speaking-stage__audio-button {
     grid-area: 1 / 2 / span 2;
     align-self: center;
-    background: #edf5ff !important;
-    color: #1d4d99 !important;
+    background: var(--ll-games-panel) !important;
+    color: var(--ll-wp-pill-blue-text, #1d4d99) !important;
 }
 
-.ll-wordset-speaking-stage button.ll-wordset-speaking-stage__audio-button:hover,
 .ll-wordset-speaking-stage button.ll-wordset-speaking-stage__audio-button.playing {
-    background: #d5e7ff !important;
+    background: var(--ll-wp-pill-blue, #d8e8ff) !important;
 }
 
 .ll-wordset-speaking-stage__result audio {
@@ -2622,17 +2131,22 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
 }
 
 .ll-wordset-speaking-stage button.ll-wordset-speaking-stage__icon-action {
-    background: #1d4d99 !important;
-    color: #eff6ff !important;
+    background: var(--ll-game-tint) !important;
+    color: var(--ll-game-ink) !important;
+    border-color: var(--ll-game-line) !important;
 }
 
 .ll-wordset-speaking-stage button.ll-wordset-speaking-stage__icon-action--ghost {
-    background: #fff !important;
-    color: #1d4d99 !important;
+    background: var(--ll-games-panel) !important;
+    color: var(--ll-games-ink) !important;
+    border-color: var(--ll-games-line) !important;
 }
 
-.ll-wordset-speaking-stage button.ll-wordset-speaking-stage__icon-action:hover {
-    filter: brightness(0.94);
+@media (hover: hover) and (pointer: fine) {
+    .ll-wordset-speaking-stage button:is(.ll-wordset-speaking-stage__icon-action, .ll-wordset-speaking-stage__audio-button):enabled:hover,
+    .ll-wordset-speaking-stack-stage button.ll-wordset-speaking-stack-blast:enabled:hover {
+        border-color: currentColor !important;
+    }
 }
 
 .ll-wordset-speaking-stage button:is(
@@ -2640,7 +2154,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     .ll-wordset-speaking-stage__audio-button,
     .ll-wordset-speaking-stage__icon-action
 ):focus-visible {
-    outline: 2px solid #1d4d99 !important;
+    outline: 3px solid var(--ll-game-ink) !important;
     outline-offset: 2px;
 }
 
@@ -2698,8 +2212,6 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     }
 
     .ll-wordset-game-card {
-        flex-basis: 100%;
-        width: 100%;
         grid-template-columns: auto minmax(0, 1fr);
     }
 
@@ -2710,6 +2222,22 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
         justify-content: space-between;
         align-items: center;
     }
+
+    .ll-wordset-game-card.is-launchable {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas: "icon title title" "icon description description" "status status play";
+        row-gap: 6px;
+    }
+
+    .ll-wordset-game-card.is-launchable :is(.ll-wordset-game-card__body, .ll-wordset-game-card__actions) {
+        display: contents;
+    }
+
+    .ll-wordset-game-card.is-launchable > .ll-wordset-game-card__icon { grid-area: icon; }
+    :is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) .ll-wordset-game-card.is-launchable .ll-wordset-game-card__title { grid-area: title; align-self: end; margin-bottom: 0 !important; }
+    .ll-wordset-game-card.is-launchable .ll-wordset-game-card__description { grid-area: description; align-self: start; }
+    .ll-wordset-game-card.is-launchable .ll-wordset-game-card__status { grid-area: status; margin: 0; }
+    .ll-wordset-game-card.is-launchable .ll-wordset-game-card__launch { grid-area: play; }
 }
 
 @media (max-width: 640px) {
@@ -2719,6 +2247,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     }
 
     .ll-wordset-game-run-modal__backdrop {
+        background: var(--ll-games-panel, #fff);
         backdrop-filter: none;
     }
 
@@ -2728,6 +2257,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     }
 
     .ll-wordset-game-run-modal__dialog .ll-wordset-game-stage {
+        width: 100%;
         max-width: 100%;
         height: 100dvh;
         max-height: 100dvh;
@@ -2812,10 +2342,6 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     .ll-wordset-game-stage__overlay {
         inset: 12px;
         padding: 12px;
-    }
-
-    .ll-wordset-game-stage__overlay-card {
-        padding: 20px 16px;
     }
 
     .ll-wordset-lineup-stage {

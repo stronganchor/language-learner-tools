@@ -13382,7 +13382,12 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
         30000,
         $wordset_id
     )));
+    $icons = [];
+    foreach (ll_tools_get_category_game_slugs() as $slug) {
+        $icons[$slug] = ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg');
+    }
     return [
+        'icons' => $icons,
         'bootstrapAction' => 'll_wordset_games_bootstrap',
         'launchAction' => 'll_wordset_games_launch',
         'transcribeAttemptAction' => 'll_wordset_speaking_game_transcribe_attempt',
@@ -30063,15 +30068,20 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         </div>
 
                         <div class="ll-wordset-game-stage__overlay" data-ll-wordset-game-overlay hidden>
-                            <div class="ll-wordset-game-stage__loading" data-ll-wordset-game-loading hidden role="status" aria-live="polite">
-                                <div class="ll-tools-loading-animation ll-wordset-game-stage__loading-animation" aria-hidden="true"></div>
-                                <span class="screen-reader-text" data-ll-wordset-game-loading-text><?php echo esc_html__('Preparing game...', 'll-tools-text-domain'); ?></span>
-                            </div>
-                            <div class="ll-wordset-game-stage__overlay-card" data-ll-wordset-game-overlay-card>
-                                <h2 class="ll-wordset-game-stage__overlay-title" data-ll-wordset-game-overlay-title></h2>
-                                <p class="ll-wordset-game-stage__overlay-summary" data-ll-wordset-game-overlay-summary></p>
-                                <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay><?php echo esc_html__('Replay', 'll-tools-text-domain'); ?></button>
-                                <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return><?php echo esc_html__('Back to games', 'll-tools-text-domain'); ?></button>
+                            <div class="ll-game-popup">
+                                <div class="ll-wordset-game-stage__loading" data-ll-wordset-game-loading hidden role="status" aria-live="polite">
+                                    <?php echo ll_tools_wordset_games_loading_indicator(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                    <span data-ll-wordset-game-loading-text><?php echo esc_html__('Preparing game...', 'll-tools-text-domain'); ?></span>
+                                </div>
+                                <div class="ll-wordset-game-stage__overlay-card" data-ll-wordset-game-overlay-card>
+                                    <span class="ll-wordset-game-card__icon ll-wordset-game-stage__badge" data-ll-wordset-game-overlay-icon aria-hidden="true" hidden></span>
+                                    <h2 class="ll-wordset-game-stage__overlay-title" data-ll-wordset-game-overlay-title></h2>
+                                    <p class="ll-wordset-game-stage__overlay-summary" data-ll-wordset-game-overlay-summary></p>
+                                    <div class="ll-wordset-game-stage__overlay-actions">
+                                        <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay><?php echo esc_html__('Replay', 'll-tools-text-domain'); ?></button>
+                                        <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return><?php echo esc_html__('Back to games', 'll-tools-text-domain'); ?></button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </section>

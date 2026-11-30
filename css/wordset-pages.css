@@ -7,32 +7,65 @@
     inset: 0;
     z-index: 100000;
     display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 16px;
+    place-items: center;
     box-sizing: border-box;
     width: 100%;
     height: 100%;
     max-width: none;
     max-height: none;
     margin: 0;
-    padding: 20px;
+    padding: 16px;
     border: 0;
-    background: #f8fafc;
-    color: #12233d;
+    background: rgba(43, 40, 34, 0.34);
     font: 600 1rem/1.4 var(--ll-wp-font-sans, system-ui);
 }
 
-.ll-level-game-loading__spinner {
-    width: 54px;
-    height: 54px;
-    border: 6px solid #d3dbea;
-    border-top-color: #355178;
-    border-radius: 50%;
+.ll-level-game-loading::backdrop { background: transparent; }
+
+/* Keep the loading card identical during the handoff from a level to a game. */
+.ll-game-popup {
+    box-sizing: border-box;
+    width: min(100%, 23rem);
+    max-height: 100%;
+    overflow: auto;
+    padding: clamp(18px, 4vw, 30px);
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 16px;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 20px;
+    background: var(--ll-wp-card, #fff);
+    color: var(--ll-wp-text, #2e2a24);
+    box-shadow: 0 14px 38px rgba(35, 29, 21, 0.16);
+    text-align: center;
 }
 
+.ll-game-loading-indicator {
+    position: relative;
+    display: inline-grid;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--ll-wp-accent, #1f6b5c);
+    background: var(--ll-wp-bg-accent, #eef6f1);
+}
+
+.ll-game-loading-indicator::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--ll-wp-accent-border, rgba(31, 107, 92, 0.22));
+    border-top-color: currentColor;
+    border-radius: inherit;
+}
+
+.ll-game-loading-indicator svg { width: 26px; height: 26px; fill: currentColor; }
+
 @media (prefers-reduced-motion: no-preference) {
-    .ll-level-game-loading__spinner { animation: ll-level-game-turn 0.85s linear infinite; }
+    .ll-game-loading-indicator::before { animation: ll-level-game-turn 0.9s linear infinite; }
     @keyframes ll-level-game-turn { to { transform: rotate(1turn); } }
 }
 
@@ -41,14 +74,20 @@
     place-items: center;
     min-height: 44px;
     box-sizing: border-box;
-    padding: 6px 20px;
-    border: 1px solid #bdc9d9;
+    padding: 6px 18px;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
     border-radius: 12px;
-    background: white;
-    color: #243c5c;
+    background: var(--ll-wp-bg, #f8f5ee);
+    color: var(--ll-wp-text, #2e2a24);
     font: inherit;
+    text-transform: none;
     text-decoration: none;
     cursor: pointer;
+}
+
+.ll-level-game-loading [data-ll-level-game-cancel]:focus-visible {
+    outline: 2px solid var(--ll-wp-accent, #1f6b5c);
+    outline-offset: 2px;
 }
 
 .ll-wordset-page {
