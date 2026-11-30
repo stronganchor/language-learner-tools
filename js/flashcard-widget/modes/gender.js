@@ -2677,122 +2677,58 @@
         });
     }
 
-    function waitForAudioToEnd(audio, maxMs) {
-        const timeoutMs = Math.max(200, parseInt(maxMs, 10) || 1200);
+    // Gender plays its own introduction after a miss. A standalone feedback
+    // clip avoids the standard wrong-answer player's automatic prompt replay.
+    function playFeedbackClip(clip) {
         return new Promise(function (resolve) {
             let finished = false;
-            let timer = null;
-            const done = function () {
-                if (finished) return;
+            let timer;
+            const finish = function () {
                 finished = true;
-                if (timer) {
-                    clearTimeout(timer);
-                    timer = null;
-                }
+                clearTimeout(timer);
+                clip.onended = null;
+                clip.onerror = null;
                 resolve();
             };
-            timer = setTimeout(done, timeoutMs);
-            if (!audio) {
-                done();
-                return;
-            }
+            clip.onended = finish;
+            clip.onerror = finish;
             try {
-                if (typeof audio.addEventListener === 'function') {
-                    audio.addEventListener('ended', done, { once: true });
-                    audio.addEventListener('error', done, { once: true });
-                    return;
-                }
-            } catch (_) { /* no-op */ }
-            try {
-                const prevEnded = audio.onended;
-                audio.onended = function () {
-                    try {
-                        if (typeof prevEnded === 'function') prevEnded.apply(audio, arguments);
-                    } catch (_) { /* no-op */ }
-                    done();
-                };
-                const prevError = audio.onerror;
-                audio.onerror = function () {
-                    try {
-                        if (typeof prevError === 'function') prevError.apply(audio, arguments);
-                    } catch (_) { /* no-op */ }
-                    done();
-                };
+                Promise.resolve(FlashcardAudio.playAudio(clip)).then(function () {
+                    // Allow the clip its full playback window after buffering.
+                    if (!finished) timer = setTimeout(finish, 1800);
+                }, finish);
             } catch (_) {
-                done();
+                finish();
             }
         });
     }
 
-    async function playAnswerFeedback(isCorrect, isDontKnow, waitForFinish) {
-        if (!FlashcardAudio) return;
+    async function playAnswerFeedback(isCorrect, isDontKnow) {
         if (!isCorrect && isDontKnow) return;
 
         if (isCorrect && typeof FlashcardAudio.playFeedback === 'function') {
             try {
-                // Gender level-2 can answer before target-audio bookkeeping flips;
-                // force the gate open so the standard correct ding always fires.
                 if (typeof FlashcardAudio.setTargetAudioHasPlayed === 'function') {
                     FlashcardAudio.setTargetAudioHasPlayed(true);
                 }
-                if (waitForFinish) {
-                    await new Promise(function (resolve) {
-                        let settled = false;
-                        const finish = function () {
-                            if (settled) return;
-                            settled = true;
-                            resolve();
-                        };
-                        try { FlashcardAudio.playFeedback(true, null, finish); } catch (_) { finish(); return; }
-                        setTimeout(finish, 1200);
-                    });
-                } else {
-                    FlashcardAudio.playFeedback(true, null, null);
-                }
-                return;
-            } catch (_) {
-                // Fall through to URL-based fallback below.
-            }
+                return await FlashcardAudio.playFeedback(true, null, null, { waitForEnd: true });
+            } catch (_) { /* Try a standalone clip if the shared player is unavailable. */ }
         }
 
         const url = isCorrect
             ? (typeof FlashcardAudio.getCorrectAudioURL === 'function' ? FlashcardAudio.getCorrectAudioURL() : '')
             : (typeof FlashcardAudio.getWrongAudioURL === 'function' ? FlashcardAudio.getWrongAudioURL() : '');
-
         if (url && typeof FlashcardAudio.createAudio === 'function' && typeof FlashcardAudio.playAudio === 'function') {
             try {
                 const clip = FlashcardAudio.createAudio(url, {
                     type: isCorrect ? 'feedback-correct' : 'feedback-wrong'
                 });
-                if (clip) {
-                    let played = FlashcardAudio.playAudio(clip);
-                    if (played && typeof played.catch === 'function') {
-                        played = played.catch(function () { return null; });
-                    }
-                    await Promise.resolve(played);
-                    if (waitForFinish) {
-                        await waitForAudioToEnd(clip, 1800);
-                    }
-                    return;
-                }
-            } catch (_) { /* no-op */ }
+                if (clip) return await playFeedbackClip(clip);
+            } catch (_) { /* Use the shared player if standalone setup fails. */ }
         }
 
-        if (typeof FlashcardAudio.playFeedback === 'function') {
-            if (waitForFinish) {
-                await new Promise(function (resolve) {
-                    let settled = false;
-                    const finish = function () {
-                        if (settled) return;
-                        settled = true;
-                        resolve();
-                    };
-                    try { FlashcardAudio.playFeedback(!!isCorrect, null, finish); } catch (_) { finish(); return; }
-                    setTimeout(finish, 1200);
-                });
-                return;
-            }
-            try { FlashcardAudio.playFeedback(!!isCorrect, null, null); } catch (_) { /* no-op */ }
+        if (!isCorrect && typeof FlashcardAudio.playFeedback === 'function') {
+            return FlashcardAudio.playFeedback(false, null, null, { waitForEnd: true });
         }
     }
 
@@ -3395,7 +3331,10 @@
             }
         }
 
-        await playAnswerFeedback(isCorrect, isDontKnow, !isCorrect);
+        const feedbackFinished = playAnswerFeedback(isCorrect, isDontKnow).catch(function () {});
+        // A miss replays the spoken introduction after feedback. A correct
+        // answer can be credited immediately while the success chime plays.
+        if (!isCorrect) await feedbackFinished;
 
         const wordState = applyAnswerToWordState(wordId, isCorrect);
         markCategoryChallenge(wordId, categoryName, isCorrect, isDontKnow);
@@ -3412,7 +3351,7 @@
 
         updateSessionProgressBar();
 
-        // Stop any pending L2 sequence and always replay intro before advancing.
+        // Stop any pending L2 sequence before the optional introduction replay.
         resetRoundSequence();
         await playIntroAfterAnswer(targetWord, {
             isCorrect: isCorrect,
@@ -3434,6 +3373,7 @@
             ignored: false,
             isCorrect: isCorrect,
             hadWrongThisTurn: !isCorrect,
+            feedbackFinished: feedbackFinished,
             progressPayload: {
                 gender: normalizeWordProgress(updatedProgress),
                 gender_answer_timing: timing,

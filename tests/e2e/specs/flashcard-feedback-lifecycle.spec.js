@@ -7,8 +7,8 @@ const audioSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashca
 const stateSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/state.js'), 'utf8');
 const mainSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/main.js'), 'utf8');
 
-async function mountFeedbackHarness(page) {
-  await page.goto('about:blank');
+async function mountFeedbackHarness(page, url = 'about:blank') {
+  await page.goto(url);
   await page.setContent('<div id="ll-tools-flashcard"></div>');
   await page.addScriptTag({ content: jquerySource });
   await page.evaluate(() => {
@@ -500,4 +500,127 @@ test('fast quiz transitions wait for delayed feedback playback before advancing'
   expect(result.beforeStart).toEqual({ state: 'processing_answer', starts: 0, plays: 1 });
   expect(result.shortlyAfterStart).toEqual({ state: 'processing_answer', paused: false });
   expect(result.afterTransition).toBe('quiz_ready');
+});
+
+async function mountGenderFeedbackRound(page, wordCount = 1) {
+  const url = 'https://feedback.test/gender';
+  await page.route(url, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  await mountFeedbackHarness(page, url);
+  await page.clock.install();
+  await page.addScriptTag({ content: stateSource });
+  await page.evaluate((count) => {
+    const quiz = window.LLFlashcards;
+    const fixture = window.feedbackFixture;
+    const words = Array.from({ length: count }, (_, index) => ({
+      id: 100 + index, title: 'word-' + index, grammatical_gender: 'Eril',
+      audio: 'audio-' + index + '.mp3', image: 'image-' + index + '.jpg',
+      part_of_speech: ['noun'], all_categories: ['Animals']
+    }));
+    Object.assign(window.llToolsFlashcardsData, {
+      userStudyState: { wordset_id: 13 }, genderOptions: ['Eril', 'Dişil'],
+      genderSessionPlan: { level: 3, word_ids: words.map(word => word.id), launch_source: 'direct' },
+      genderSessionPlanArmed: true
+    });
+    Object.assign(quiz.State, {
+      wordsByCategory: { Animals: words }, categoryNames: ['Animals'],
+      currentCategoryName: 'Animals', currentCategory: words, widgetActive: true,
+      currentFlowState: quiz.State.STATES.SHOWING_QUESTION, isFirstRound: false,
+      // Rendering the subsequent question is outside the feedback contract.
+      canStartQuizRound: () => false
+    });
+    fixture.credits = [];
+    fixture.resultsShown = 0;
+    quiz.ProgressTracker = { trackWordOutcome(outcome) { fixture.credits.push(outcome.wordId); } };
+    quiz.Selection = { getCategoryConfig() { return { prompt_type: 'audio', option_type: 'image' }; } };
+    quiz.Effects = { startConfetti() {} };
+    quiz.Results = { showResults() { fixture.resultsShown++; } };
+    quiz.Util = {};
+    quiz.Cards = {};
+    quiz.Modes = {};
+    window.FlashcardLoader = { loadAudio() {} };
+    window.FlashcardOptions = {};
+  }, wordCount);
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/flashcard-widget/modes/gender.js') });
+  await page.addScriptTag({ content: mainSource });
+  await page.evaluate(() => {
+    const { Main, Modes, State } = window.LLFlashcards;
+    const fixture = window.feedbackFixture;
+    Modes.Gender.initialize();
+    const target = Modes.Gender.selectTargetWord();
+    const card = window.jQuery('<button class="flashcard-container">Eril</button>').appendTo('#ll-tools-flashcard');
+    fixture.correct = fixture.elements.filter(audio => audio.src.includes('right-answer.mp3')).at(-1);
+    fixture.correct.model.duration = 0.81;
+    fixture.answer = () => Main.onGenderAnswer(target, card, { isCorrect: true, selectedValue: 'Eril' });
+    fixture.snapshot = () => ({
+      state: State.getState(), credited: fixture.credits.length,
+      results: fixture.resultsShown, plays: fixture.correct.model.plays.length
+    });
+  });
+}
+
+for (const [wordCount, destination] of [[1, 'showing_results'], [2, 'quiz_ready']]) {
+  test(`Gender credits a correct answer and waits for the whole chime before ${destination}`, async ({ page }) => {
+    await mountGenderFeedbackRound(page, wordCount);
+    await page.evaluate(() => {
+      window.feedbackFixture.correct.model.behavior = 'deferred';
+      window.feedbackFixture.answer();
+    });
+    const processing = { state: 'processing_answer', credited: 1, results: 0, plays: 1 };
+    await page.clock.runFor(1000);
+    expect(await page.evaluate(() => window.feedbackFixture.snapshot())).toEqual(processing);
+    await page.evaluate(() => window.feedbackFixture.correct.model.begin());
+    await page.clock.runFor(500);
+    // Playback has started, but the learner is still hearing it after the initial buffer.
+    expect(await page.evaluate(() => window.feedbackFixture.snapshot())).toEqual(processing);
+    await page.evaluate(() => {
+      window.feedbackFixture.answer(); // Duplicate input during feedback cannot score twice.
+      window.feedbackFixture.correct.model.finish();
+    });
+    expect(await page.evaluate(() => window.feedbackFixture.snapshot())).toEqual({
+      state: destination, credited: 1, results: wordCount === 1 ? 1 : 0, plays: 1
+    });
+  });
+}
+
+for (const failure of ['fails during playback', 'has no ended event', 'never starts']) {
+  test(`Gender finishes exactly once when correct-answer feedback ${failure}`, async ({ page }) => {
+    await mountGenderFeedbackRound(page);
+    await page.evaluate((reason) => {
+      const fixture = window.feedbackFixture;
+      if (reason === 'never starts') fixture.correct.model.behavior = 'deferred';
+      fixture.answer();
+    }, failure);
+    expect(await page.evaluate(() => window.feedbackFixture.snapshot())).toEqual({
+      state: 'processing_answer', credited: 1, results: 0, plays: 1
+    });
+    if (failure === 'fails during playback') {
+      await page.evaluate(() => window.feedbackFixture.correct.model.failMedia(3));
+    } else {
+      await page.clock.runFor(5000);
+    }
+    const completed = { state: 'showing_results', credited: 1, results: 1, plays: 1 };
+    expect(await page.evaluate(() => window.feedbackFixture.snapshot())).toEqual(completed);
+    await page.evaluate(() => window.feedbackFixture.correct.model.finish());
+    expect(await page.evaluate(() => window.feedbackFixture.snapshot())).toEqual(completed);
+  });
+}
+
+test('closing Gender during its chime keeps the credit and discards the old transition', async ({ page }) => {
+  await mountGenderFeedbackRound(page);
+  await page.evaluate(() => window.feedbackFixture.answer());
+  expect(await page.evaluate(() => window.feedbackFixture.snapshot())).toEqual({
+    state: 'processing_answer', credited: 1, results: 0, plays: 1
+  });
+  await page.evaluate(() => window.LLFlashcards.Main.closeFlashcard());
+  await page.evaluate(async () => {
+    await window.FlashcardAudio.startNewSession();
+    const state = window.LLFlashcards.State;
+    state.widgetActive = true;
+    state.currentFlowState = state.STATES.SHOWING_QUESTION;
+    window.feedbackFixture.correct.model.finish();
+  });
+  await page.clock.runFor(5000);
+  expect(await page.evaluate(() => window.feedbackFixture.snapshot())).toEqual({
+    state: 'showing_question', credited: 1, results: 0, plays: 1
+  });
 });

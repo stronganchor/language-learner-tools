@@ -3671,6 +3671,8 @@
         State.transitionTo(STATES.PROCESSING_ANSWER, 'Gender answer');
         State.userClickedCorrectAnswer = true;
 
+        const answerSession = __LLSession;
+        const isCurrentAnswer = () => answerSession === __LLSession && State.is(STATES.PROCESSING_ANSWER);
         const fallbackCategoryName = State.currentCategoryName;
         const selection = (selectionMeta && typeof selectionMeta === 'object') ? selectionMeta : {};
 
@@ -3682,7 +3684,8 @@
             selectedValue: selection.selectedValue || '',
             selectedLabel: selection.selectedLabel || '',
             optionIndex: selection.optionIndex
-        })).then(function (outcome) {
+        })).then(async function (outcome) {
+            if (!isCurrentAnswer()) return;
             if (!outcome || outcome.ignored) {
                 State.userClickedCorrectAnswer = false;
                 State.transitionTo(STATES.SHOWING_QUESTION, 'Gender answer ignored');
@@ -3705,6 +3708,8 @@
             recordWordResult(targetWord.id, hadWrongThisTurn);
             State.isFirstRound = false;
             State.hadWrongAnswerThisTurn = false;
+            await outcome.feedbackFinished;
+            if (!isCurrentAnswer()) return;
             State.userClickedCorrectAnswer = false;
 
             if (outcome.completed) {
@@ -3723,6 +3728,7 @@
             State.transitionTo(STATES.QUIZ_READY, 'Gender next question');
             startQuizRound();
         }).catch(function (err) {
+            if (!isCurrentAnswer()) return;
             console.error('Gender answer handling failed:', err);
             State.userClickedCorrectAnswer = false;
             State.forceTransitionTo(STATES.QUIZ_READY, 'Gender answer error recovery');

@@ -413,7 +413,7 @@
             clearTimeout(feedback.timer);
             feedback.audio.onended = null;
             feedback.audio.onerror = null;
-            feedback.resolveStart();
+            feedback.resolvePlayback();
         }
 
         function cancelFade(audio) {
@@ -785,9 +785,10 @@
         }
 
         /**
-         * Play feedback sound (correct/wrong)
+         * The default promise settles at playback start. waitForEnd also waits through
+         * the audible clip, using the same error, stall and cancellation handling.
          */
-        function playFeedback(isCorrect, targetWordAudio, callback) {
+        function playFeedback(isCorrect, targetWordAudio, callback, options) {
             var audioToPlay = isCorrect ? correctAudio : wrongAudio;
 
             if (playbackSuspended) {
@@ -819,7 +820,7 @@
             // if feedback fails. A later answer/round/close cancels this sequence.
             if (!isCorrect && target) stopAudio(target);
             return new Promise(function (resolve) {
-                var feedback = { audio: audioToPlay, timer: null, resolveStart: resolve };
+                var feedback = { audio: audioToPlay, timer: null, resolvePlayback: resolve };
                 activeFeedback = feedback;
                 var isActive = function () {
                     return activeFeedback === feedback && !playbackSuspended &&
@@ -857,7 +858,7 @@
                     var duration = Number(audioToPlay.duration);
                     feedback.timer = setTimeout(fail, Number.isFinite(duration)
                         ? Math.max(1000, Math.min(4000, duration * 1000 + 500)) : 1800);
-                    resolve();
+                    if (!options || !options.waitForEnd) resolve();
                 }).catch(fail);
             });
         }
