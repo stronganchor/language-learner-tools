@@ -935,6 +935,7 @@ test('focused level Practice uses progress colors and a matching question mark',
     levels[level] = {total:25,mastered:12,working:6,new:7,studied:18,next_category_id:0,practice_category_id:practiceId,
       practice_activity:{category_ids:focus && !phrase && !brief ? categoryIds : [practiceId],word_count:12,label:brief || label,focus}};
   });
+  Object.assign(levels[1],{due:3,hard:2,starred:4,due_category_id:1});
   const previews=Object.fromEntries(groups.flatMap(group=>group.categoryIds).map(id=>[id,['/thumbnail-first-'+id,'/thumbnail-second-'+id]]));
   await mount(page,{signed:true,groups,summary:{levels},previews,modeUi:{practice:{svg:practiceIcon}}});
   const cards=page.locator('[data-ll-level-card]');
@@ -983,6 +984,23 @@ test('focused level Practice uses progress colors and a matching question mark',
   await expect(manual).toBeEnabled();
   await expect(manual).not.toHaveClass(/ll-level-metric-/);
   await expect(manual.locator('.ll-level-mode-icon svg path').first()).toHaveCSS('fill','rgb(29, 77, 153)');
+
+  for (const [filter,color] of [['hard','red'],['due','purple'],['starred','gold']]) {
+    const badge=cards.first().locator('[data-ll-level-filter="'+filter+'"]');
+    await badge.click();
+    const practice=page.locator('#'+await badge.getAttribute('aria-controls')).getByRole('button',{name:/^Practice/});
+    const label=practice.getByText('Practice',{exact:true});
+    await expect(label).toBeVisible();
+    await expect(label).toHaveCSS('color',await paletteColor(label,'--ll-wp-pill-'+color+'-text'));
+    const textColor=await label.evaluate(el=>getComputedStyle(el).color);
+    const glyph=practice.locator('.ll-level-mode-icon svg path');
+    const ink=()=>glyph.evaluateAll(paths=>paths.map(path=>getComputedStyle(path).fill));
+    expect(await ink()).toEqual([textColor,textColor]);
+    if (await page.evaluate(()=>matchMedia('(hover: hover)').matches)) {
+      await practice.hover();
+      expect(await ink()).toEqual([textColor,textColor]);
+    }
+  }
 });
 
 test('the progress header compacts one row and balances two rows when more room is needed', async ({page}) => {
@@ -1671,7 +1689,13 @@ for (const filter of ['hard','starred']) {
     const launchLabel='Practice · '+labels[filter]+' · Level 1';
     const launch=preview.getByRole('button',{name:launchLabel,exact:true});
     await expect(launch).toHaveText('Practice');
-    await expect(launch.locator('.ll-level-mode-icon')).toHaveAttribute('data-emoji','❓');
+    const fallbackIcon=launch.locator('.ll-level-mode-icon');
+    await expect(fallbackIcon).toHaveAttribute('data-emoji','❓');
+    const textInk=await launch.getByText('Practice',{exact:true}).evaluate(el=>getComputedStyle(el).color);
+    expect(await fallbackIcon.evaluate(el=>{
+      const glyph=getComputedStyle(el,'::before');
+      return [glyph.content,glyph.color];
+    })).toEqual(['"?"',textInk]);
     expect(reqs.filter(r=>r.operation==='launch')).toHaveLength(0);
     await launch.click();
     await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);

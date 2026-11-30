@@ -188,6 +188,7 @@
 .ll-wordset-page .ll-level-filter-panel p { margin: 0; font: inherit; color: inherit; }
 .ll-wordset-page .ll-level-filter-panel strong { color: var(--ll-level-ink); }
 .ll-wordset-page .ll-level-filter-start, .ll-wordset-page .ll-level-filter-start:hover {
+    --ll-quiz-mode-contrast: currentColor;
     margin-top: .2rem;
     border-color: var(--ll-level-ink);
     background: var(--ll-wp-card);
@@ -308,7 +309,7 @@
 }
 /* Keep the two colors and the fallback symbol of the standard Gender icon. */
 .ll-level-metric-gender .ll-level-mode-icon { --ll-quiz-mode-contrast: initial; }
-.ll-wordset-page :is(.ll-level-review-all:not(.ll-level-metric-gender), .ll-level-practice-focus) .ll-level-mode-icon[data-emoji]::before {
+.ll-wordset-page :is(.ll-level-review-all:not(.ll-level-metric-gender), .ll-level-practice-focus, .ll-level-filter-start) .ll-level-mode-icon[data-emoji]::before {
     content: "?";
     font-family: var(--ll-wp-font-sans);
     font-weight: 800;
