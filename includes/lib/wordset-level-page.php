@@ -321,7 +321,8 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         $reported_levels = !empty($request['progressive'])
             ? array_intersect(array_keys($scope), wp_parse_id_list($request['ready_levels'] ?? []))
             : null;
-        $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $scope, $days, $now, true, $reported_levels);
+        $resume_after = (int) filter_var($request['resume_after'] ?? 0, FILTER_VALIDATE_INT);
+        $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $scope, $days, $now, true, $reported_levels, $resume_after);
         if (is_wp_error($dashboard)) {
             return $dashboard;
         }

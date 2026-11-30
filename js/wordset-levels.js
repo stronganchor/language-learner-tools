@@ -67,6 +67,7 @@
                 if (entries.some(entry => entry.isIntersecting)) syncCompletions();
             }) : null;
         const panels = new Set();
+        const cardRenderKeys = new WeakMap();
         let renderAfterMotion = false;
         const openFilters = new Map();
         const levelFilters = [
@@ -93,7 +94,7 @@
         let noticeTimer = 0;
         let refreshTimer = 0;
         let retryUntil = 0;
-        let readyLessonCount = -1;
+        let mostReadyLessons = -1;
         let refreshOnReturn = false;
         let lastSummaryRequestAt = 0;
         let dayResetTimer = 0;
@@ -283,8 +284,11 @@
             if (waitForStudySync) return;
             lastSummaryRequestAt = Date.now();
             dirty = false;
-            const previousRows = summary?.preparing ? summary.levels : {};
-            request = ajax('summary',{progressive:1,ready_levels:Object.keys(previousRows).join(',')});
+            const previousPartial = summary?.preparing ? summary : null;
+            const previousRows = previousPartial?.levels || {};
+            const query = {progressive:1,ready_levels:Object.keys(previousRows).join(',')};
+            if (previousPartial?.resume_after) query.resume_after = previousPartial.resume_after;
+            request = ajax('summary',query);
             request.done(response => {
                 if (credentialsExpired) return;
                 const data = response && response.success && response.data;
@@ -296,16 +300,17 @@
                             const row = data.levels[level] || previousRows[level];
                             if (row) levels[level] = row;
                         });
-                        summary = {levels,preparing:true};
-                        const advanced = Number(data.ready_lessons) > readyLessonCount;
+                        summary = {levels,preparing:true,resume_after:data.resume_after};
+                        const ready = Number(data.ready_lessons) || 0;
+                        const advanced = ready > mostReadyLessons;
                         if (advanced || !retryUntil) retryUntil = Date.now() + 180000;
-                        readyLessonCount = Number(data.ready_lessons) || 0;
+                        mostReadyLessons = Math.max(mostReadyLessons,ready);
                         if (Date.now() < retryUntil) scheduleRefresh(advanced ? 100 : 2000);
                         else { fetchError = true; retryUntil = 0; }
                         return;
                     }
                     retryUntil = 0;
-                    readyLessonCount = -1;
+                    mostReadyLessons = -1;
                     summary = data;
                     lastCompleteSummary = data;
                     window.clearTimeout(dayResetTimer);
@@ -520,7 +525,7 @@
             slot.setAttribute('aria-hidden','true');
             return slot;
         }
-        function action(group, plan, categoryId, stats = null) {
+        function action(group, plan, categoryId, stats, previousCard) {
             const item = categoryId ? options.category(categoryId) : null;
             const fallback = !stats;
             const planned = stats && plan === 'practice' && stats.practice_activity;
@@ -557,6 +562,9 @@
                 const imageIds = imaged.concat(deferred).slice(0,2);
                 if (imageIds.length) {
                     btn.dataset.llThumbCategories = imageIds.join(' ');
+                    const previous = previousCard?.querySelector('[data-ll-level-action="' + plan + '"]');
+                    const strip = previous?.querySelector('.ll-level-thumbs');
+                    if (strip && previous.dataset.llThumbCategories === btn.dataset.llThumbCategories) btn.append(strip);
                     updateButtonThumbnails(btn);
                 }
             }
@@ -842,9 +850,8 @@
             syncLevelSelection();
             selection.update(selectedLevelCategories());
         }
-        function card(group, existingPreviews, badgeChanges) {
+        function card(group, stats, loadingStats, previousCard, badgeChanges) {
             const id = Number(group.level);
-            const stats = summary?.levels[id] ?? lastCompleteSummary?.levels[id];
             const shell = element('article','ll-level-card');
             shell.dataset.llLevelCard = String(id);
             const row = element('div','ll-level-row');
@@ -892,7 +899,6 @@
                 open.setAttribute('aria-describedby',check.id);
                 head.prepend(check);
             }
-            const loadingStats = options.signedIn && !stats && !progressUnavailable() && (!summary || summary.preparing);
             if (stats) {
                 addLevelFilterButtons(id,stats,badges,overview);
                 if (badgeLayout && id <= 3800 && badgeSlots[id - 1] !== String(badges.childElementCount)) {
@@ -917,13 +923,13 @@
             if (loadingStats && (group.nextId || group.practiceId)) {
                 actions.append(loadingPlaceholder('ll-level-activity'));
             } else if (stats) {
-                if (stats.next_category_id) actions.append(action(group,'learn',Number(stats.next_category_id),stats));
-                if (stats.practice_category_id) actions.append(action(group,'practice',Number(stats.practice_category_id),stats));
+                if (stats.next_category_id) actions.append(action(group,'learn',Number(stats.next_category_id),stats,previousCard));
+                if (stats.practice_category_id) actions.append(action(group,'practice',Number(stats.practice_category_id),stats,previousCard));
             }
             // A studied level can legitimately have no suggested activity left today.
             const allowCatalogFallback = !stats || !Number(stats.studied);
             if (allowCatalogFallback && !actions.childElementCount && (group.nextId || group.practiceId)) {
-                actions.append(action(group,group.nextId ? 'learn' : 'practice',Number(group.nextId || group.practiceId)));
+                actions.append(action(group,group.nextId ? 'learn' : 'practice',Number(group.nextId || group.practiceId),null,previousCard));
             }
             if (actions.childElementCount) row.append(actions);
             if (group.categoryIds.size && !complete) {
@@ -931,7 +937,7 @@
                 progress.querySelector('summary').dataset.llFocusKey = 'progress-' + id;
                 shell.append(progress);
             }
-            shell.append(detail(group,stats,existingPreviews));
+            shell.append(detail(group,stats,previousCard?.querySelector('.ll-level-details[open] .ll-level-lesson-previews')));
             return shell;
         }
         function render() {
@@ -943,18 +949,10 @@
             }
             renderAfterMotion = false;
             const focused = document.activeElement;
-            // Updating progress must not eat partially typed interval edits.
-            if (section.contains(focused) && focused.matches('input[type=number]') && state.view === 'home') {
-                focused.addEventListener('blur',render,{once:true});
-                return;
-            }
             const key = section.contains(focused) && focused.dataset.llFocusKey;
-            const openProgress = new Set(Array.from(section.querySelectorAll('[data-ll-level-card] > .ll-wordset-card__progress[open]'),
-                progress => progress.closest('[data-ll-level-card]').dataset.llLevelCard));
-            const visiblePreviews = new Map(Array.from(section.querySelectorAll('.ll-level-details[open] .ll-level-lesson-previews'),
-                previews => [Number(previews.closest('[data-ll-level-card]').dataset.llLevelCard),previews]));
             const focusedPreview = section.contains(focused) && focused.closest('.ll-level-lesson-previews');
             const fragment = document.createDocumentFragment();
+            const currentGrid = state.view === 'home' && section.querySelector(':scope > .ll-level-grid[data-ll-interactive]');
             if (state.view === 'home') {
                 if (options.signedIn && (!summary || summary.preparing || fetchError)) {
                     const status = element('div',unavailable ? 'll-level-state' : 'screen-reader-text ll-level-loading-status');
@@ -976,17 +974,34 @@
                 }
                 if (completed) toolbar.append(completed);
                 if (toolbar.childElementCount) fragment.append(toolbar);
-                const grid = element('div','ll-level-grid');
+                const grid = currentGrid || element('div','ll-level-grid');
+                grid.dataset.llInteractive = '';
+                const previousCards = new Map(Array.from(grid.children,node => [Number(node.dataset.llLevelCard),node]));
                 const badgeChanges = new Map();
                 groups.forEach(group => {
-                    const levelCard = card(group,visiblePreviews.get(Number(group.level)),badgeChanges);
-                    if (openProgress.has(levelCard.dataset.llLevelCard) && !levelCard.classList.contains('is-complete')) {
+                    const id = Number(group.level);
+                    const previous = previousCards.get(id);
+                    const stats = summary?.levels[id] ?? lastCompleteSummary?.levels[id];
+                    const loading = options.signedIn && !stats && !unavailable && (!summary || summary.preparing);
+                    // A later poll can repeat a row or omit it while another level is preparing.
+                    const renderKey = JSON.stringify([stats,loading,credentialsExpired,saves.get(id)]);
+                    if (previous && cardRenderKeys.get(previous) === renderKey) return;
+                    // Preserve an unfinished interval edit while letting other levels finish loading.
+                    if (!credentialsExpired && previous && previous.contains(focused) && focused.matches('input[type=number]')) {
+                        focused.addEventListener('blur',render,{once:true});
+                        return;
+                    }
+                    const openProgress = previous?.querySelector(':scope > .ll-wordset-card__progress[open]');
+                    const levelCard = card(group,stats,loading,previous,badgeChanges);
+                    if (openProgress && !levelCard.classList.contains('is-complete')) {
                         levelCard.querySelector(':scope > .ll-wordset-card__progress').open = true;
                     }
-                    grid.append(levelCard);
+                    cardRenderKeys.set(levelCard,renderKey);
+                    if (previous) previous.replaceWith(levelCard);
+                    else grid.append(levelCard);
                 });
                 rememberBadgeCounts(badgeChanges);
-                fragment.append(grid);
+                if (!currentGrid) fragment.append(grid);
             } else {
                 const nav = element('div','ll-level-nav');
                 const prev = button(t.back,'ll-level-back','back',() => back());
@@ -1000,10 +1015,20 @@
                 }
                 fragment.append(nav);
             }
-            const status = element('div','ll-level-notice',notice);
-            status.dataset.llLevelNotice = ''; status.setAttribute('role','status');
-            fragment.append(status);
-            section.replaceChildren(fragment);
+            if (currentGrid) {
+                // Keep loaded photos connected and avoid re-announcing identical loading text.
+                const oldHeader = Array.from(section.children).filter(node => node !== currentGrid && !node.hasAttribute('data-ll-level-notice'));
+                const header = Array.from(fragment.children);
+                if (header.length !== oldHeader.length || header.some((node,index) => !node.isEqualNode(oldHeader[index]))) {
+                    oldHeader.forEach(node => node.remove());
+                    currentGrid.before(fragment);
+                }
+            } else {
+                const status = element('div','ll-level-notice',notice);
+                status.dataset.llLevelNotice = ''; status.setAttribute('role','status');
+                fragment.append(status);
+                section.replaceChildren(fragment);
+            }
             syncLevelSelection();
             section.hidden = false;
             completionObserver?.disconnect();

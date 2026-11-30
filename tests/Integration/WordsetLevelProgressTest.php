@@ -70,35 +70,79 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         wp_set_current_user($user);
         $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
         $scope = [];
-        for ($i = 0; $i < 18; ++$i) {
+        for ($i = 0; $i < 70; ++$i) {
             $category = self::factory()->term->create(['taxonomy' => 'word-category']);
             ll_tools_set_category_wordset_owner($category, $wordset);
-            $scope[$i < 17 ? 1 : 2][] = ['id' => $category];
+            $scope[$i < 68 ? 1 : $i - 66][] = ['id' => $category];
         }
         $this->completeLlToolsSimulatedRequest();
-        $warm = ll_tools_wordset_level_member_key($wordset, $scope[2][0]['id']);
+        $warm = ll_tools_wordset_level_member_key($wordset, $scope[3][0]['id']);
         set_transient($warm, [900001 => 7], HOUR_IN_SECONDS);
         $token = ll_tools_wordset_page_store_category_search_payload(['user_id' => $user, 'wordset_id' => $wordset,
             'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $user),
             'level_policy' => ll_tools_wordset_level_policy_signature($wordset), 'level_scope' => $scope]);
-        $request = ['wordset_id' => $wordset, 'token' => $token, 'operation' => 'summary', 'progressive' => 1];
+        $request = ['wordset_id' => $wordset, 'token' => $token, 'operation' => 'summary', 'progressive' => 1,
+            'resume_after' => 999999];
         $first = ll_tools_wordset_level_request($user, $request);
-        $this->assertSame([2], $first['ready_levels'], 'A later cached level can render before the first one.');
-        $this->assertSame([2], array_keys($first['levels']));
-        $this->assertSame(1, $first['levels'][2]['total']);
+        $this->assertSame([3], $first['ready_levels'], 'A later cached level can render before the first one.');
+        $this->assertSame([3], array_keys($first['levels']));
+        $this->assertSame(1, $first['levels'][3]['total']);
+        $this->assertArrayHasKey('resume_after', $first);
+        $this->assertContains($first['resume_after'], array_column($scope[1], 'id'));
+        $this->assertLessThanOrEqual(33, $first['ready_lessons']);
         $this->assertArrayNotHasKey('review', $first);
-        $request['ready_levels'] = '1,2,999'; // Client hints never certify incomplete or out-of-scope levels.
+        $request['ready_levels'] = '1,3,999'; // Hints never certify incomplete or out-of-scope levels.
+        $request['resume_after'] = $scope[1][67]['id']; // Beyond two full batches: a stalled prefix must not starve the tail.
         $second = ll_tools_wordset_level_request($user, $request);
-        $this->assertSame([2], $second['ready_levels']);
-        $this->assertSame([], $second['levels']);
-        $this->assertGreaterThan($first['ready_lessons'], $second['ready_lessons']);
-        $final = ll_tools_wordset_level_request($user, $request);
+        $this->assertSame([2, 3], $second['ready_levels']);
+        $this->assertSame([2], array_keys($second['levels']));
+        $final = $second;
+        for ($attempt = 0; !empty($final['preparing']) && $attempt < 70; ++$attempt) {
+            $this->assertArrayNotHasKey('review', $final);
+            $request['ready_levels'] = implode(',', $final['ready_levels']);
+            $request['resume_after'] = $final['resume_after'];
+            $final = ll_tools_wordset_level_request($user, $request);
+        }
         $this->assertArrayNotHasKey('preparing', $final);
         $this->assertArrayHasKey('review', $final);
         unset($request['ready_levels'], $request['progressive']);
         $legacy = ll_tools_wordset_level_request($user, $request);
         $this->assertSame($legacy['levels'], $final['levels']);
         $this->assertSame($legacy['review'], $final['review']);
+    }
+
+    public function test_fifty_word_lesson_projects_exact_ids_without_building_quiz_media(): void
+    {
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($category, $wordset);
+        update_term_meta($category, 'll_quiz_prompt_type', 'text_translation');
+        update_term_meta($category, 'll_quiz_option_type', 'text_title');
+        $words = [];
+        for ($i = 0; $i < 50; ++$i) {
+            $id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish',
+                'post_title' => 'Level word ' . $i]);
+            wp_set_post_terms($id, [$wordset], 'wordset');
+            wp_set_post_terms($id, [$category], 'word-category');
+            update_post_meta($id, 'word_translation', 'Meaning ' . $i);
+            $words[] = $id;
+        }
+        $this->completeLlToolsSimulatedRequest();
+        $worker_queries = 0;
+        $watch = static function (string $sql) use (&$worker_queries): string {
+            if (str_contains($sql, ll_tools_flashcard_payload_table_name())) { ++$worker_queries; }
+            return $sql;
+        };
+        add_filter('query', $watch);
+        try {
+            $budget = 1;
+            $members = ll_tools_wordset_level_members($wordset, $category, $budget);
+        } finally {
+            remove_filter('query', $watch);
+        }
+        $this->assertSame(0, $worker_queries);
+        $this->assertIsArray($members);
+        $this->assertEqualsCanonicalizing($words, array_keys($members));
     }
 
     public function test_counts_launch_and_historical_relationships_use_the_same_visible_words(): void

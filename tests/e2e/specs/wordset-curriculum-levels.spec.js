@@ -206,9 +206,9 @@ async function mount(page, options = {}) {
     if (url.pathname === '/jquery.js' && options.scriptGate) await options.scriptGate;
     if (files[url.pathname]) return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:files[url.pathname]});
     if (options.badgeCookie && options.signed) {
-      const cookies = (await route.request().headerValue('cookie') || '').split(/;\s*/);
-      const pair = cookies.find(value=>value.startsWith(options.badgeCookie+'='));
-      config.curriculumLevels.badgeLayout = {cookie:options.badgeCookie,slots:pair?.split('=')[1] || ''};
+      // WebKit can omit the Cookie header from intercepted navigation requests.
+      const cookies=await page.context().cookies(url.href);
+      config.curriculumLevels.badgeLayout={cookie:options.badgeCookie,slots:cookies.find(item=>item.name===options.badgeCookie)?.value || ''};
     }
     return route.fulfill({contentType:'text/html',body:url.pathname === '/' ? body() : '<h1>Lesson</h1>'});
   });
@@ -701,6 +701,46 @@ for (const width of [360,1240]) {
     expect(await dimensions()).toEqual(before);
   });
 }
+
+test('progressive summaries keep ready cards and their loaded photos in place as other levels arrive',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const row={total:10,studied:5,mastered:3,working:2,new:5,days:30,next_category_id:1,practice_category_id:2};
+  const other={...row,next_category_id:15,practice_category_id:0};
+  const levels=[...groups,{...groups[1],level:3},{...groups[1],level:4}];
+  const response=data=>({json:{success:true,data}});
+  const partial=(ready,rows)=>response({preparing:true,ready_levels:ready,ready_lessons:ready.length,levels:rows});
+  let second,third,last;
+  const responses=[partial([1],{1:row}),new Promise(resolve=>{second=resolve;}),
+    new Promise(resolve=>{third=resolve;}),new Promise(resolve=>{last=resolve;})];
+  await mount(page,{signed:true,groups:levels,previews:{1:['/thumbnail.svg','/thumbnail-two.svg']},
+    summaryResponses:responses});
+  const card=id=>page.locator('[data-ll-level-card="'+id+'"]');
+  const learn=id=>card(id).locator('[data-ll-level-action="learn"]');
+  const photo=learn(1).locator('img').first();
+  await expect(photo).toHaveCSS('opacity','1');
+  const loadedPhoto=await photo.elementHandle();
+  const readyCard=await card(1).elementHandle();
+  await learn(1).focus();
+  second(partial([1,2],{2:other}));
+  await expect(learn(2)).toBeVisible();
+  await expect(learn(1)).toBeFocused();
+  expect(await card(1).evaluate((node,original)=>node===original,readyCard)).toBe(true);
+  expect(await photo.evaluate((node,original)=>node===original,loadedPhoto)).toBe(true);
+
+  await card(1).locator('.ll-level-details-toggle').click();
+  const interval=card(1).locator('input[type=number]');
+  await interval.fill('45');
+  third(partial([1,2,3],{1:{...row},3:other}));
+  await expect(learn(3)).toBeVisible();
+  last(response({levels:{1:{...row,hard:1},2:other,3:other,4:other}}));
+  await expect(learn(4)).toBeVisible();
+  await expect(interval).toBeFocused();
+  await expect(interval).toHaveValue('45');
+  await interval.blur();
+  await expect(card(1).locator('[data-ll-level-filter="hard"]')).toBeVisible();
+  expect(await photo.evaluate((node,original)=>node===original,loadedPhoto)).toBe(true);
+  await expect(photo).toHaveCSS('opacity','1');
+});
 
 test('a returning learner sees the last rendered badge count for each level throughout partial loading',async({page})=>{
   const row = {total:10,mastered:2,working:8,due:0,hard:2,starred:1,practice_category_id:2};
@@ -1662,6 +1702,39 @@ test('an open wordset refreshes its goal at site midnight',async({page})=>{
   }
   await expect(daily).toHaveAccessibleName("Review · Today's goal · 10");
   await expect(daily).not.toHaveClass(/is-pending/);
+});
+
+test('partial summaries resume after the last lesson and fluctuating readiness cannot keep a page loading forever',async({page})=>{
+  const start = Date.UTC(2026,10,30,12);
+  await page.clock.install({time:new Date(start)});
+  const partial = (ready, cursor, levels = {}) => ({json:{success:true,data:{
+    preparing:true, ready_lessons:ready, ready_levels:[1], resume_after:cursor, levels
+  }}});
+  let resolveSecond, resolveThird;
+  const second = new Promise(resolve=>{resolveSecond=resolve;});
+  const third = new Promise(resolve=>{resolveThird=resolve;});
+  const row = {total:10,mastered:4,studied:6,working:2,new:4,next_category_id:1,practice_category_id:2,days:30};
+  const requests = await mount(page,{signed:true,summaryResponses:[partial(8,5,{1:row}),second,third]});
+  const summaries = () => requests.filter(request=>request.operation==='summary');
+  const retry = page.getByRole('button',{name:labels.retry,exact:true});
+  try {
+    await expect.poll(()=>summaries().length).toBe(2);
+    expect(summaries()[1].resume_after).toBe('5');
+    await page.clock.setSystemTime(new Date(start+120000));
+    resolveSecond(partial(7,9));
+    await expect.poll(()=>summaries().length).toBe(3);
+    expect(summaries()[2].resume_after).toBe('9');
+    await page.clock.setSystemTime(new Date(start+190000));
+    resolveThird(partial(8,14));
+    await expect(retry).toBeVisible();
+    await expect(page.locator('[data-ll-level-card="1"] .ll-level-activity')).toHaveCount(2);
+    await retry.click();
+    await expect(page.locator('.ll-level-review-all')).toBeVisible();
+    await expect(retry).toHaveCount(0);
+  } finally {
+    resolveSecond(partial(7,9));
+    resolveThird(partial(8,14));
+  }
 });
 
 test('a failed daily goal refresh stops the sheen and Retry shows a confirmed goal',async({page})=>{

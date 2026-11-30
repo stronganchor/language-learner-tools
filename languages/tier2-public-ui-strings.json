@@ -2982,12 +2982,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:9",
-                "includes/lib/wordset-level-page.php:394",
+                "includes/lib/wordset-level-page.php:395",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:9",
-                "includes/lib/wordset-level-page.php:394",
+                "includes/lib/wordset-level-page.php:395",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
             ]
         },
@@ -3076,11 +3076,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-page.php:307",
-                "includes/lib/wordset-level-page.php:356"
+                "includes/lib/wordset-level-page.php:357"
             ],
             "public_references": [
                 "includes/lib/wordset-level-page.php:307",
-                "includes/lib/wordset-level-page.php:356"
+                "includes/lib/wordset-level-page.php:357"
             ]
         },
         {
@@ -3110,10 +3110,10 @@
             "msgid": "There is nothing to practice in this selection right now.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:361"
+                "includes/lib/wordset-level-page.php:362"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:361"
+                "includes/lib/wordset-level-page.php:362"
             ]
         },
         {
