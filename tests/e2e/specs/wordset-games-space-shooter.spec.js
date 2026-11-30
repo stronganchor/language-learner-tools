@@ -4339,7 +4339,8 @@ test('word stack immediately refills with two cards after the first full clear a
 test.describe('word stack blast', () => {
   test.use({ hasTouch: true });
 
-  test('banks a blast per ten spoken rights and clears the chosen box with touch or keyboard', async ({ page }) => {
+  test('banks a blast per ten spoken rights and clears the chosen box with touch or keyboard', async ({ page, browserName }) => {
+    test.slow(browserName === 'webkit', 'WebKit renders the simulated frames for 21 speaking rounds.');
     await openCatalogHistoryEntry(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.clock.install();
