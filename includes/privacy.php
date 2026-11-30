@@ -738,6 +738,15 @@ if (!function_exists('ll_tools_privacy_export_study_settings')) {
                 )],
             ];
         }
+        $rotation = get_user_meta((int) $user->ID, ll_tools_wordset_level_rotation_meta_key(), true);
+        if (is_array($rotation) && $rotation) {
+            $data[] = [
+                'group_id' => 'll-tools-study-settings',
+                'group_label' => __('LL Tools Study Settings', 'll-tools-text-domain'),
+                'item_id' => 'll-tools-level-rotation-' . (int) $user->ID,
+                'data' => [ll_tools_privacy_export_data_pair(__('Level activity rotation', 'll-tools-text-domain'), $rotation)],
+            ];
+        }
         $completion_history = ll_tools_wordset_level_completion_history((int) $user->ID);
         if (is_array($completion_history) && $completion_history) {
             $data[] = [
@@ -1233,6 +1242,7 @@ function ll_tools_privacy_local_erasure_meta_keys(): array {
         LL_TOOLS_LEVEL_REVIEW_INTERVALS_META,
         ll_tools_wordset_level_completion_key(),
         ll_tools_wordset_level_daily_meta_key(),
+        ll_tools_wordset_level_rotation_meta_key(),
         defined('LL_TOOLS_USER_WORDSET_META') ? LL_TOOLS_USER_WORDSET_META : 'll_user_study_wordset',
         defined('LL_TOOLS_USER_CATEGORY_META') ? LL_TOOLS_USER_CATEGORY_META : 'll_user_study_categories',
         defined('LL_TOOLS_USER_STARRED_META') ? LL_TOOLS_USER_STARRED_META : 'll_user_study_starred',

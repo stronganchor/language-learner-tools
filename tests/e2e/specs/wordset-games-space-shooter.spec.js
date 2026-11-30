@@ -1864,7 +1864,9 @@ async function mountGamesPage(page, {
         } else if (data && data.action === 'll_tools_wordset_levels' && data.operation === 'level_game') {
           (window.__levelGameRequests ||= []).push({ ...data });
           const scopedWords = window.__gameBootstrapWords.slice(0, 5).map(word => ({ ...word, category_ids: [11], category_id: 11 }));
-          deferred.resolve({ success: true, data: { game: buildLaunchEntry(data.launch_mode, 'Space Shooter', '', scopedWords, { category_ids: [11] }) } });
+          deferred.resolve({ success: true, data: { game: buildLaunchEntry(data.launch_mode, 'Level game', '', scopedWords,
+            { category_ids: [11], rotation_turn: 'signed-game-turn', ...(data.launch_mode.startsWith('speaking-')
+              ? {provider:'hosted_api',target_field:'word_title'} : {}) }) } });
         } else if (data && data.action === 'll_wordset_games_launch') {
           const slug = String(data.game_slug || '');
           if (slug === 'space-shooter') {
@@ -2001,8 +2003,16 @@ async function holdZipaResponse(page, matchesUrl) {
   return async (response) => (await receivedRoute).fulfill(response);
 }
 
-async function mountPendingZipaCatalog(page, isLoggedIn) {
+async function mountPendingZipaCatalog(page, isLoggedIn, levelEntry = null) {
   const url = `${zipaTestOrigin}/games/`;
+  await page.addInitScript(()=>{
+    // The Windows WebKit build has no media capture devices. This fixture exercises model setup.
+    window.MediaRecorder ||= class {};
+    window.OfflineAudioContext ||= class {};
+    if (!navigator.mediaDevices) Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
+      throw new DOMException('No microphone attached','NotFoundError');
+    }}});
+  });
   await page.route(url, (route) => route.fulfill({
     contentType: 'text/html',
     body: `<meta charset="utf-8"><style>
@@ -2015,7 +2025,7 @@ async function mountPendingZipaCatalog(page, isLoggedIn) {
       contentType: 'text/javascript', path: path.join(zipaSourceDirectory, asset)
     }));
   }
-  await page.goto(url);
+  await page.goto(levelEntry ? url + '#ll_level_game=' + levelEntry.slug + '&level=3&nonce=nonce&token=scope' : url);
   await expect(gameCard(page, 'speaking-practice').getByRole('heading')).toHaveText('Speaking Practice');
   await expect(gameCard(page, 'speaking-stack').getByRole('heading')).toHaveText('Word Stack');
   for (const slug of zipaTestSlugs) {
@@ -2025,7 +2035,7 @@ async function mountPendingZipaCatalog(page, isLoggedIn) {
 
   await page.addScriptTag({ content: jquerySource });
   await page.addScriptTag({ content: wordsetGamesSource });
-  await page.evaluate(({ config, words }) => {
+  await page.evaluate(({ config, words, levelEntry }) => {
     window.llWordsetPageData = config;
     window.llToolsZipaGames = {
       assetBase: '/zipa/', version: 'fixture', wordsetId: 77, ajaxUrl: '/zipa-catalog',
@@ -2039,14 +2049,21 @@ async function mountPendingZipaCatalog(page, isLoggedIn) {
     };
     window.__initialZipaCards = [...document.querySelectorAll('[data-ll-wordset-zipa-catalog-card]')];
     const nativeCatalog = window.jQuery.Deferred();
-    window.jQuery.post = () => nativeCatalog.promise();
+    window.__zipaLevelRequests = [];
+    window.jQuery.post = (_url, data) => {
+      if (data?.operation === 'level_game') {
+        window.__zipaLevelRequests.push({...data});
+        return window.jQuery.Deferred().resolve({success:true,data:{game:levelEntry}});
+      }
+      return nativeCatalog.promise();
+    };
     window.__releaseZipaFixtureNativeCatalog = () => nativeCatalog.resolve({
       success: true,
       data: { games: Object.fromEntries(Object.keys(config.games.catalog).map((slug) => [slug, {
         slug, words, available_word_count: words.length, launchable: true, minimum_word_count: 5
       }])) }
     });
-  }, { config: buildGamesConfig(isLoggedIn), words: buildSpaceShooterWords() });
+  }, { config: buildGamesConfig(isLoggedIn), words: buildSpaceShooterWords(), levelEntry });
   await page.addScriptTag({ content: zipaGamesSource });
   await page.evaluate(() => {
     window.LLWordsetGames.init(document.querySelector('[data-ll-wordset-page]'), window.llWordsetPageData);
@@ -2485,9 +2502,8 @@ test('ZIPA speaking cards stay in their original slots while the catalog and mod
   await expectLoadingCards();
   const pendingBounds = await cardBounds();
   await page.evaluate(() => {
-    window.caches.has = () => new Promise((resolve) => {
-      window.__finishZipaFixtureCacheCheck = () => resolve(false);
-    });
+    const probe = new Promise(resolve => { window.__finishZipaFixtureCacheCheck = () => resolve(false); });
+    Object.defineProperty(window,'caches',{configurable:true,value:{has:()=>probe,match:async()=>undefined}});
   });
 
   await releaseDeck(zipaFixtureCatalog(zipaTestSlugs, manifestUrl));
@@ -2519,6 +2535,45 @@ test('ZIPA speaking cards stay in their original slots while the catalog and mod
   ))).toBe(true);
   expect(modelRequests).toEqual([]);
 });
+
+for (const slug of zipaTestSlugs) {
+  test('the scoped '+slug+' uses its level ZIPA deck and waits for model consent', async ({page}) => {
+    const globalCatalog=[];
+    page.on('request',req=>{if(req.url().includes('action=ll_wordset_zipa_catalog')) globalCatalog.push(req.url());});
+    await page.addInitScript(()=>{
+      window.__startedModels=0;
+      // Stand in for the model worker; downloading speech weights is outside this browser test.
+      window.Worker=class extends EventTarget {
+        postMessage(message) {
+          if(message.type==='init') {
+            window.__startedModels++;
+            queueMicrotask(()=>this.dispatchEvent(new MessageEvent('message',{data:{type:'ready'}})));
+          }
+        }
+        terminate() {}
+      };
+    });
+    const fixture = zipaFixtureCatalog([slug]).json.data;
+    const words = fixture.games[slug].words.slice(0,5).map(w=>({...w,category_id:11}));
+    const entry = {...fixture.games[slug],words,category_ids:[11],available_word_count:words.length,
+      rotation_turn:'zipa-turn',zipa:{matcher:fixture.matcher,stackCapture:{}}};
+    await mountPendingZipaCatalog(page,true,entry);
+    const modal=page.locator('[data-ll-wordset-game-run-modal]');
+    const consent=modal.getByRole('button',{name:/Download the .* speech model/});
+    await expect(consent).toBeVisible();
+    expect(await page.evaluate(()=>[window.__startedModels,window.LLWordsetGames.__ctx.run])).toEqual([0,null]);
+    await consent.click();
+    await expect.poll(()=>page.evaluate(()=>window.LLWordsetGames.__ctx.run?.slug)).toBe(slug);
+    const actual = await page.evaluate(()=>{
+      const ctx=window.LLWordsetGames.__ctx;
+      return {entries:Object.keys(ctx.browserSpeakingEntries),deck:ctx.run.words.map(w=>w.id).sort((a,b)=>a-b),
+        categories:ctx.visibleCategoryIds,posts:window.__zipaLevelRequests,workers:window.__startedModels};
+    });
+    expect(actual).toMatchObject({entries:[slug],deck:words.map(word=>word.id).sort((a,b)=>a-b),categories:[11],
+      posts:[{operation:'level_game',launch_mode:slug,level:3,wordset_id:77}],workers:1});
+    expect(globalCatalog).toEqual([]);
+  });
+}
 
 test('ZIPA deck errors leave an in-card retry and a partial deck settles only its available card', async ({ page }) => {
   test.setTimeout(30000);
@@ -6461,7 +6516,11 @@ test('a level game retries its signed scope, plays only its level words and retu
   expect(result.requests).toHaveLength(1);
   expect(result.allCalls.every(call => call.action === 'll_tools_wordset_levels')).toBe(true);
   expect(result.requests[0]).toMatchObject({ ...expectedScope, level:3, wordset_id:77 });
+  expect(await page.evaluate(()=>window.__queuedProgressEvents.some(e=>e.entry.payload.level_rotation_turn))).toBe(false);
   await resolveCorrectRounds(page, 'space-shooter', 5);
+  const outcomes=await page.evaluate(()=>window.__queuedProgressEvents.filter(e=>e.type==='word_outcome' && e.entry.isCorrect));
+  expect(outcomes).toHaveLength(5);
+  expect(outcomes.every(e=>e.entry.payload.level_rotation_turn==='signed-game-turn')).toBe(true);
   await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You win');
   await overlay.getByRole('button', { name:'New game' }).click();
   await waitForActivePrompt(page, 'space-shooter');
@@ -6470,6 +6529,24 @@ test('a level game retries its signed scope, plays only its level words and retu
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(origin + '/wordsets/test-wordset/');
 });
+
+for (const slug of zipaTestSlugs) {
+  test('the native '+slug+' handoff starts only its signed level deck',async({page})=>{
+    const origin='https://level-speaking.test';
+    await page.route(origin+'/**',route=>route.fulfill({contentType:'text/html',body:'<main></main>'}));
+    await page.goto(origin+'/games/#ll_level_game='+slug+'&level=3&nonce=signed&token=visible');
+    const words=buildSpeakingStackWords(10);
+    await mountGamesPage(page,{isLoggedIn:true,words});
+    await expect.poll(()=>page.evaluate(()=>window.LLWordsetGames.__ctx.run?.slug)).toBe(slug);
+    const actual=await page.evaluate(()=>{
+      const ctx=window.LLWordsetGames.__ctx;
+      return {ids:ctx.run.words.map(w=>w.id).sort((a,b)=>a-b),provider:ctx.run.provider,
+        requests:window.__levelGameRequests,actions:window.__gameAjaxCalls.map(call=>call.action)};
+    });
+    expect(actual).toMatchObject({ids:words.slice(0,5).map(w=>w.id).sort((a,b)=>a-b),provider:'hosted_api',
+      requests:[{operation:'level_game',launch_mode:slug,level:3}],actions:['ll_tools_wordset_levels']});
+  });
+}
 
 test('rapid launch clicks share one launch continuation and start one run', async ({ page }) => {
   await mountGamesPage(page, { isLoggedIn: true });

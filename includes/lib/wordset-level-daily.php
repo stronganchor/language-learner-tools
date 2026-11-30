@@ -26,8 +26,6 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
                     OR (event_type = 'word_exposure' AND LOCATE('\"event_source\":\"learning_introduction\"', payload_json) > 0)
                     OR (event_type = 'word_outcome' AND is_correct = 1)) THEN id END) AS learn_id,
                 MAX(CASE WHEN mode = 'gender' THEN id END) AS gender_study_id,
-                MAX(CASE WHEN event_type = 'word_outcome' AND mode = 'practice' AND is_correct IN (0, 1)
-                    AND LOCATE('\"game_slug\":', payload_json) > 0 THEN id END) AS game_id,
                 MAX(CASE WHEN event_type = 'word_outcome' AND mode = 'gender' AND is_correct = 1 THEN id END) AS gender_outcome_id
          FROM {$table}
          WHERE user_id = %d AND wordset_id = %d AND created_at >= %s AND created_at < %s
@@ -39,7 +37,7 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
     ), ARRAY_A);
     if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
     $columns = ['studied' => 'study_id', 'outcomes' => 'outcome_id', 'gender_outcomes' => 'gender_outcome_id', 'learn' => 'learn_id'];
-    $study = array_fill_keys(array_keys($columns), []) + ['gender_categories' => [], 'game_categories' => []];
+    $study = array_fill_keys(array_keys($columns), []) + ['gender_categories' => []];
     foreach ($rows as $row) {
         $id = (int) $row['word_id'];
         foreach ($columns as $key => $column) {
@@ -48,7 +46,6 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
         // A shared word is fresh only once course-wide; the activity happened in its actual lesson.
         $cid = (int) $row['category_id'];
         if ($cid && $row['gender_study_id']) { $study['gender_categories'][$cid] = true; }
-        if ($cid && $row['game_id']) { $study['game_categories'][$cid] = true; }
     }
     return $study;
 }

@@ -1,0 +1,106 @@
+<?php
+declare(strict_types=1);
+
+final class WordsetLevelGameRotationTest extends LL_Tools_TestCase
+{
+    private function course(): array {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($cid, $ws);
+        update_term_meta($cid, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ll_tools_get_category_game_slugs());
+        update_term_meta($ws, LL_TOOLS_WORDSET_LOCAL_TRANSCRIPTION_ENDPOINT_META_KEY, 'http://127.0.0.1:8765/transcribe');
+        update_term_meta($ws, LL_TOOLS_WORDSET_LOCAL_TRANSCRIPTION_TARGET_META_KEY, 'recording_ipa');
+        update_term_meta($ws, LL_TOOLS_WORDSET_SPEAKING_GAME_ENABLED_META_KEY, 1);
+        update_term_meta($ws, LL_TOOLS_WORDSET_SPEAKING_GAME_PROVIDER_META_KEY, 'local_browser');
+        update_term_meta($ws, LL_TOOLS_WORDSET_SPEAKING_GAME_TARGET_META_KEY, 'recording_ipa');
+        $ids = [];
+        $now = current_time('mysql', true);
+        foreach (['apple', 'lemon', 'orange', 'peach', 'grape', 'pear', 'plum'] as $name) {
+            $id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => $name]);
+            wp_set_post_terms($id, [$cid], 'word-category');
+            wp_set_post_terms($id, [$ws], 'wordset');
+            update_post_meta($id, 'word_translation', $name . ' translation');
+            $clip = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $id]);
+            wp_set_object_terms($clip, 'isolation', 'recording_type');
+            update_post_meta($clip, 'audio_file_path', '/wp-content/uploads/' . $name . '.mp3');
+            update_post_meta($clip, 'recording_text', $name);
+            update_post_meta($clip, 'recording_ipa', 'ipa' . $name);
+            if ($name !== 'pear') {
+                $image = self::factory()->post->create(['post_type' => 'attachment', 'post_mime_type' => 'image/jpeg', 'post_status' => 'inherit']);
+                update_post_meta($image, '_wp_attached_file', '2026/11/' . $name . '.jpg');
+                set_post_thumbnail($id, $image);
+            }
+            if ($name !== 'plum') {
+                $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['words'], [
+                    'user_id' => $uid, 'word_id' => $id, 'category_id' => $cid, 'wordset_id' => $ws,
+                    'total_coverage' => 6, 'correct_clean' => 4, 'mastery_unlocked' => 1, 'stage' => 6,
+                    'first_seen_at' => $now, 'last_seen_at' => $now, 'updated_at' => $now,
+                ]));
+            }
+            $ids[] = $id;
+        }
+        $this->completeLlToolsSimulatedRequest();
+        return [$uid, $ws, $cid, $ids];
+    }
+
+    private function game($uid, $ws, $cid, $slug, $ids, $studied = []) {
+        $budget = 6;
+        return ll_tools_wordset_level_game_for_slug($ws, $uid, $slug, [$cid => ['id' => $cid]],
+            [$cid => array_fill_keys($ids, LL_TOOLS_LEVEL_MEMBER_DIRECT | LL_TOOLS_LEVEL_MEMBER_RECORDED)], $studied, $budget);
+    }
+
+    public function test_every_defined_game_has_a_level_turn_and_classic_speaking_rechecks_the_level_and_the_learner(): void {
+        $this->assertEqualsCanonicalizing(ll_tools_get_category_game_slugs(), ll_tools_wordset_level_game_slugs());
+        [$uid, $ws, $cid, $ids] = $this->course();
+        // The first five have pictures; the sixth can be spoken from a translation. The seventh is unstudied.
+        foreach (['speaking-practice' => 6, 'speaking-stack' => 5] as $slug => $n) {
+            $game = $this->game($uid, $ws, $cid, $slug, $ids);
+            $this->assertIsArray($game, $slug);
+            $this->assertSame(array_slice($ids, 0, $n), $game['session_word_ids']);
+            $entry = ll_tools_wordset_level_game_entry($ws, $uid, $game);
+            $this->assertSame($game['session_word_ids'], array_column($entry['words'], 'id'));
+            $this->assertSame('local_browser', $entry['provider']);
+            $this->assertSame('recording_ipa', $entry['target_field']);
+            $this->assertNotEmpty($entry['words'][0]['speaking_target_text']);
+        }
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-stack', $ids, [$ids[0] => true]), 'Four fresh pictures are insufficient.');
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-practice', array_slice($ids, 0, 4)), 'Other level words cannot fill a short selection.');
+        update_term_meta($ws, LL_TOOLS_WORDSET_SPEAKING_GAME_ACCESS_META_KEY, 'managers');
+        $this->assertNull(ll_tools_wordset_level_game_entry($ws, $uid, $game));
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-practice', $ids));
+    }
+
+    public function test_zipa_preserves_curated_references_and_the_level_allowlist_even_when_classic_speaking_is_off(): void {
+        [$uid, $ws, $cid, $ids] = $this->course();
+        update_term_meta($ws, LL_TOOLS_WORDSET_SPEAKING_GAME_ENABLED_META_KEY, 0);
+        $roster = array_merge(array_slice($ids, 0, 4), [$ids[5], $ids[6]]);
+        $reference = (int) get_posts(['post_type' => 'word_audio', 'post_parent' => $ids[0], 'fields' => 'ids', 'numberposts' => 1])[0];
+        $settings = ['enabled' => true, 'audience' => 'learners', 'cardIds' => $roster, 'ipaAliases' => [$ids[0] => ['variant']],
+            'cardReferences' => [$ids[0] => ['recordingId' => $reference, 'ipa' => 'aːpəl']]];
+        update_term_meta($ws, LL_TOOLS_ZIPA_SETTINGS_META_KEY, $settings);
+        $this->assertFalse((bool) ll_tools_get_wordset_speaking_game_config([$ws], true)['enabled']);
+        foreach (['speaking-practice' => $roster, 'speaking-stack' => array_diff($roster, [$ids[5]])] as $slug => $expected) {
+            $scope = $this->game($uid, $ws, $cid, $slug, $ids);
+            $this->assertIsArray($scope, $slug);
+            $entry = ll_tools_wordset_level_game_entry($ws, $uid, $scope);
+            $this->assertSame('embedded_model', $entry['provider']);
+            $this->assertSame(array_values($expected), array_column($entry['words'], 'id'));
+            $this->assertSame(['variant'], $entry['words'][0]['ipaVariants']);
+            $this->assertSame('aːpəl', $entry['words'][0]['speaking_target_text']);
+            $this->assertArrayHasKey('stackCapture', $entry['zipa']);
+            $this->assertArrayNotHasKey('cardIds', $entry['zipa']);
+        }
+        $without_first = array_slice($ids, 1);
+        $entry = ll_tools_wordset_level_game_entry($ws, $uid, $this->game($uid, $ws, $cid, 'speaking-practice', $without_first));
+        $this->assertNotContains($ids[0], array_column($entry['words'], 'id'));
+        wp_update_post(['ID' => $reference, 'post_status' => 'private']);
+        $this->assertNull(ll_tools_wordset_level_game_entry($ws, $uid, $scope), 'A withdrawn reference makes the five-picture Stack roster unplayable.');
+        wp_update_post(['ID' => $reference, 'post_status' => 'publish']);
+        update_term_meta($cid, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ['bubble-pop']);
+        $this->assertNull(ll_tools_wordset_level_game_entry($ws, $uid, $scope));
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-practice', $ids));
+    }
+}

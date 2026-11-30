@@ -3094,6 +3094,22 @@ function ll_tools_wordset_games_build_speaking_word_entry(array $word, string $t
     return $word;
 }
 
+function ll_tools_wordset_games_prepare_speaking_candidates(
+    int $wordset_id, int $user_id, string $game_slug, array $candidate_words, string $target_field, string $target_label,
+    bool $require_image, ?array $visible_categories = null
+): array {
+    $collected = ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_pool(
+        $wordset_id, $user_id, $game_slug, $candidate_words, $visible_categories
+    );
+    $words = [];
+    foreach ($collected['words'] as $word) {
+        if ($require_image && !ll_tools_wordset_games_word_has_supported_image($word)) { continue; }
+        $entry = ll_tools_wordset_games_build_speaking_word_entry($word, $target_field, $target_label);
+        if (is_array($entry)) { $words[] = $entry; }
+    }
+    return $words;
+}
+
 function ll_tools_wordset_games_build_speaking_launch_pool(int $wordset_id, int $user_id = 0, string $game_slug = 'speaking-practice', bool $require_image = false): array {
     $game_slug = sanitize_key($game_slug);
     $launch_word_cap = $game_slug === 'speaking-stack'
@@ -3134,21 +3150,9 @@ function ll_tools_wordset_games_build_speaking_launch_pool(int $wordset_id, int 
         return $base;
     }
 
-    $collected = ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_pool($wordset_id, $user_id, $game_slug, $candidate_words);
-    $rows = isset($collected['words']) && is_array($collected['words'])
-        ? array_values(array_filter($collected['words'], 'is_array'))
-        : [];
-    $launch_words = [];
-    foreach ($rows as $word) {
-        if ($require_image && !ll_tools_wordset_games_word_has_supported_image($word)) {
-            continue;
-        }
-
-        $prepared_word = ll_tools_wordset_games_build_speaking_word_entry($word, $target_field, $target_label);
-        if (is_array($prepared_word)) {
-            $launch_words[] = $prepared_word;
-        }
-    }
+    $launch_words = ll_tools_wordset_games_prepare_speaking_candidates(
+        $wordset_id, $user_id, $game_slug, $candidate_words, $target_field, $target_label, $require_image
+    );
     if (count($launch_words) > $launch_word_cap) {
         $launch_words = array_slice($launch_words, 0, $launch_word_cap);
     }

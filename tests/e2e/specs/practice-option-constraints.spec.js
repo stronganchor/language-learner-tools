@@ -1891,6 +1891,7 @@ test('practice mode continues a bounded logical session before emitting final re
     `;
 
     window.__practiceCapturedResults = window.LLFlashcards.Results;
+    window.llToolsFlashcardsData.lastLaunchPlan = {details:{level_rotation_turn:'signed-level-practice-turn'}};
     window.__practiceContractEvents = [];
     window.__practiceModeSessionCompleteCalls = 0;
     window.__practiceModeSessionCompletePayloads = [];
@@ -2022,6 +2023,7 @@ test('practice mode continues a bounded logical session before emitting final re
     mode: 'practice',
     categoryIds: [81, 82],
     payload: {
+      level_rotation_turn: 'signed-level-practice-turn',
       result: {
         schema: 1,
         kind: 'practice_first_try',

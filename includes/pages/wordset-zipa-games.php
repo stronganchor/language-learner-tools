@@ -135,26 +135,34 @@ function ll_tools_zipa_build_cards(int $wordset_id, array $settings, string $slu
     return $pools[$slug];
 }
 
-function ll_tools_zipa_collect_cards(int $wordset_id, array $settings, string $category_scope): array {
+function ll_tools_zipa_collect_cards(int $wordset_id, array $settings, string $category_scope, ?array $level_owners = null): array {
     $uid = get_current_user_id();
     $curated = $settings['cardIds'] ?? [];
     $pools = ['speaking-practice' => [], 'speaking-stack' => []];
-    $category_ids = ll_tools_wordset_games_visible_category_ids($wordset_id, $uid, $category_scope);
-    $ids = ll_tools_zipa_candidate_ids($wordset_id, $category_ids, $curated);
+    if ($level_owners === null) {
+        $category_ids = ll_tools_wordset_games_visible_category_ids($wordset_id, $uid, $category_scope);
+        $ids = ll_tools_zipa_candidate_ids($wordset_id, $category_ids, $curated);
+    } else {
+        // The signed level owns each target. A curated roster can only narrow that selection.
+        $category_ids = array_values(array_unique($level_owners));
+        $ids = array_keys($level_owners);
+        if ($curated) { $ids = array_values(array_intersect($ids, $curated)); }
+    }
     if (!$ids) {
         return $pools;
     }
-    $categories_by_word = ll_tools_get_object_term_ids_map($ids, 'word-category');
+    $categories_by_word = $level_owners === null ? ll_tools_get_object_term_ids_map($ids, 'word-category') : [];
     $categories = array_fill_keys($category_ids, true);
     $candidates = [];
     foreach ($ids as $id) {
-        $candidates[] = ['id' => $id, 'category_ids' => array_values(array_filter(
-            $categories_by_word[$id] ?? [],
-            static fn($category) => isset($categories[$category])
-        )), 'progress_status' => 'new'];
+        $word_categories = $level_owners !== null ? [$level_owners[$id]] : array_values(array_filter(
+            $categories_by_word[$id] ?? [], static fn($category) => isset($categories[$category])
+        ));
+        $candidates[] = ['id' => $id, 'category_ids' => $word_categories, 'progress_status' => 'new'];
     }
+    $visible = $level_owners === null ? null : array_map(static fn($id) => ['id' => $id], $category_ids);
     $words = ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_pool(
-        $wordset_id, $uid, $category_scope, $candidates
+        $wordset_id, $uid, $category_scope, $candidates, $visible
     )['words'];
     $audio_ids = [];
     foreach ($words as $word) {

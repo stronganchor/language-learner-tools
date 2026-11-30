@@ -1487,6 +1487,25 @@ async function showResults(page,mode) {
   await page.evaluate(mode=>window.jQuery(document).trigger('lltools:flashcard-results-shown',[{mode}]),mode);
 }
 
+test('only the suggested learned Practice carries its rotation turn into quiz results', async ({page})=>{
+  await instrumentQuiz(page);
+  const plan={category_ids:[2],session_word_ids:[2002,2003],word_category_ids:{2002:2,2003:2},
+    rotation_turn:'signed-practice-turn'};
+  const summary={levels:{1:{total:2,mastered:2,working:0,new:0,practice_category_id:2,modes:['practice'],
+    practice_activity:{category_ids:[2],word_count:2,focus:'mastered'}}}};
+  await mount(page,{signed:true,successful:true,plan,summary});
+  const level=page.locator('[data-ll-level-card="1"]');
+  await level.locator('[data-ll-level-action="practice"]').click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+  const currentTurn=()=>page.evaluate(()=>window.llToolsFlashcardsData.lastLaunchPlan.details.level_rotation_turn);
+  expect(await currentTurn()).toBe(plan.rotation_turn);
+  await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
+  await level.locator('.ll-level-details-toggle').click();
+  await level.locator('[data-ll-level-quiz-mode="practice"]').click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(2);
+  expect(await currentTurn()).toBeUndefined();
+});
+
 for (const source of ['daily','level']) {
 test('the '+source+' Gender goal opens the staged quiz with its exact targets',async({page})=>{
   await instrumentQuiz(page);

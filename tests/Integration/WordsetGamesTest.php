@@ -817,6 +817,93 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertEqualsCanonicalizing(array_slice($words, 1), array_column($entry['words'], 'id'));
     }
 
+    public function test_level_rotates_playable_games_and_one_practice_session_across_visits(): void
+    {
+        $fixture = $this->createGamesFixture(6);
+        $uid = $fixture['user_id'];
+        $ws = $fixture['wordset_id'];
+        $cid = $fixture['category_id'];
+        $words = $fixture['eligible_word_ids'];
+        wp_set_current_user($uid);
+        $this->setCategoryEnabledGames($cid, ['bubble-pop', 'space-shooter']);
+        $members = [$cid => array_fill_keys($words, LL_TOOLS_LEVEL_MEMBER_DIRECT | LL_TOOLS_LEVEL_MEMBER_RECORDED)];
+        $now = time();
+        $last = gmdate('Y-m-d H:i:s', $now - DAY_IN_SECONDS);
+        $rows = array_fill_keys($words, ['total_coverage' => 4, 'stage' => 6, 'mastery_unlocked' => 1, 'last_seen_at' => $last]);
+        $plan = static function (int $level = 2, int $offset = 0) use ($ws, $uid, $cid, $members, &$rows, $now, $last) {
+            $dashboard = ll_tools_wordset_level_summarize($ws, $uid, [$level => [$cid => ['id' => $cid]]],
+                $members, [$cid => $last], $rows, [], $now + $offset, [], [], false);
+            return $dashboard['levels'][$level]['practice_activity'];
+        };
+        $outcome = static function ($token, $slot, $correct = true) use ($uid, $ws, $cid, $words) {
+            return ll_tools_process_progress_events_batch($uid, [[
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
+                'word_id' => $words[0], 'category_id' => $cid, 'wordset_id' => $ws, 'is_correct' => $correct,
+                'payload' => ['game_slug' => $slot, 'level_rotation_turn' => $token],
+            ]])['processed'];
+        };
+        $first = $plan();
+        $this->assertSame('bubble-pop', $first['game_slug']);
+        $this->assertSame($first, $plan(), 'Reloading the overview cannot consume a turn.');
+        $other_level = $plan(3)['rotation_turn'];
+        $this->assertSame(1, $outcome($first['rotation_turn'], 'space-shooter'));
+        $this->assertSame(1, $outcome($first['rotation_turn'], 'bubble-pop', false));
+        $this->assertSame('bubble-pop', $plan()['game_slug']);
+        $this->assertSame(1, $outcome($first['rotation_turn'], 'bubble-pop'));
+        $second = $plan();
+        $this->assertSame('space-shooter', $second['game_slug']);
+        $this->assertSame($other_level, $plan(3)['rotation_turn'], 'An overlapping lesson in another level keeps its own turn.');
+        $this->assertSame(1, $outcome($first['rotation_turn'], 'bubble-pop'));
+        $this->assertSame($second['rotation_turn'], $plan(2, DAY_IN_SECONDS)['rotation_turn']);
+        $this->assertSame(1, $outcome($second['rotation_turn'], 'space-shooter'));
+        $practice = $plan();
+        $this->assertSame('practice', $practice['mode']);
+        $this->assertNotContains($words[0], $practice['session_word_ids'], 'Practice prefers words the games have not covered today.');
+        $this->assertSame(1, $outcome($practice['rotation_turn'], 'space-shooter'));
+        $this->assertSame($practice['rotation_turn'], $plan()['rotation_turn']);
+        $result = ['schema' => 1, 'kind' => 'practice_first_try', 'score_given' => 3, 'score_maximum' => 4,
+            'score_basis' => 'first_try_distinct_words'];
+        $complete = ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'mode_session_complete', 'mode' => 'practice',
+            'wordset_id' => $ws, 'payload' => ['category_ids' => [$cid], 'result' => $result, 'level_rotation_turn' => $practice['rotation_turn']]];
+        $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [$complete])['processed']);
+        $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [$complete])['duplicates']);
+        $again = $plan();
+        $this->assertSame($first['game_slug'], $again['game_slug']);
+        $this->assertNotSame($first['rotation_turn'], $again['rotation_turn'], 'A late result cannot advance the next lap.');
+        $this->assertSame(1, $outcome($first['rotation_turn'], 'bubble-pop'));
+        $this->assertSame($again['rotation_turn'], $plan()['rotation_turn']);
+        $rows[$words[1]] = ['total_coverage' => 1, 'last_seen_at' => $last];
+        $this->assertSame('working', $plan()['focus'], 'Fresh core work still takes priority.');
+        $this->assertContains(ll_tools_wordset_level_rotation_meta_key(), ll_tools_privacy_local_erasure_meta_keys());
+    }
+
+    public function test_a_small_fully_studied_level_can_reuse_words_and_launch_its_cold_cache_fallback(): void
+    {
+        $fixture = $this->createGamesFixture(5);
+        $uid = $fixture['user_id'];
+        $ws = $fixture['wordset_id'];
+        $cid = $fixture['category_id'];
+        wp_set_current_user($uid);
+        $this->setCategoryEnabledGames($cid, ['bubble-pop']);
+        $members = [$cid => array_fill_keys($fixture['eligible_word_ids'], LL_TOOLS_LEVEL_MEMBER_DIRECT | LL_TOOLS_LEVEL_MEMBER_RECORDED)];
+        $eligible = [];
+        foreach ($fixture['eligible_word_ids'] as $wid) {
+            $eligible[$wid] = ['id' => $wid, 'status' => 'mastered', 'category_id' => $cid];
+        }
+        $budget = 0;
+        $rotation = static function (bool $launch_practice = false) use ($ws, $uid, $cid, $members, $eligible, &$budget) {
+            return ll_tools_wordset_level_rotation($ws, $uid, 1, [$cid => ['id' => $cid]], $members, $eligible, [],
+                array_fill_keys(array_keys($eligible), true), $budget, $launch_practice);
+        };
+        $fallback = $rotation();
+        $this->assertSame(array_keys($eligible), $fallback['session_word_ids']);
+        $this->assertArrayNotHasKey('rotation_turn', $fallback);
+        $budget = 6;
+        $this->assertSame('bubble-pop', $rotation()['game_slug']);
+        $this->assertSame($fallback, $rotation(true), 'The displayed Practice button still opens after game eligibility finishes warming.');
+        $this->assertSame('bubble-pop', $rotation()['game_slug']);
+    }
+
     private function requestUriFromUrl(string $url): string
     {
         $path = (string) wp_parse_url($url, PHP_URL_PATH);

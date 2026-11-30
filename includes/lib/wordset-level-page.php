@@ -350,7 +350,8 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             if ($row['practice_activity']) {
                 // Cards need only the preview. Resolve exact targets again when the learner starts.
                 $row['practice_activity']['word_count'] = count($row['practice_activity']['session_word_ids']);
-                unset($row['practice_activity']['session_word_ids'], $row['practice_activity']['word_category_ids'], $row['practice_activity']['bounded']);
+                unset($row['practice_activity']['session_word_ids'], $row['practice_activity']['word_category_ids'],
+                    $row['practice_activity']['bounded'], $row['practice_activity']['rotation_turn']);
             }
         }
         unset($row);
@@ -370,7 +371,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         if (is_wp_error($levels)) { return $levels; }
         $plan = $levels[$level]['practice_activity'] ?? null;
         $entry = ($plan['game_slug'] ?? '') === $mode ? ll_tools_wordset_level_game_entry($wordset_id, $user_id, $plan) : null;
-        return $entry ? ['game' => $entry] : new WP_Error('ll_level_no_activity', __('Game is unavailable right now.', 'll-tools-text-domain'), ['status' => 409]);
+        return $entry ? ['game' => $entry + array_intersect_key($plan, ['rotation_turn' => true])] : new WP_Error('ll_level_no_activity', __('Game is unavailable right now.', 'll-tools-text-domain'), ['status' => 409]);
     }
     if ($global_review) {
         $reason = $request['goal_reason'] ?? '';

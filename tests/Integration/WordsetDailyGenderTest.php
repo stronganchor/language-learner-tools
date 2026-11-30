@@ -73,8 +73,8 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $this->assertSame($goal, get_user_meta($user, $key, true)['goals'][$wordset]);
         $events = ll_tools_wordset_level_daily_study($user, $wordset, $day);
         $this->assertSame([9 => true], $events['gender_categories']);
-        $this->assertEquals([10 => true, 12 => true], $events['game_categories']);
-        $this->assertArrayNotHasKey(3, $events['outcomes'], 'A wrong game answer rotates its level without completing a Practice target.');
+        $this->assertArrayHasKey(3, $events['studied']);
+        $this->assertArrayNotHasKey(3, $events['outcomes'], 'A wrong game answer is study but does not complete a Practice target.');
         $this->assertSame([1 => $correct_one], $events['gender_outcomes']);
         $this->assertSame($practice_two, $events['outcomes'][2]);
         $record(2, 9, 'gender', 'word_outcome', 1);

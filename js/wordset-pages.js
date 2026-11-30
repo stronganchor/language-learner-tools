@@ -19135,7 +19135,8 @@
                 details: Object.assign({}, plan.details || {}, {
                     curriculum_exact: true, curriculum_level: level, preserve_mixed_presentation: true,
                     word_category_ids: plan.word_category_ids
-                }, filtered ? {curriculum_filter: action} : {}, dailyLearn ? {daily_goal_reason: 'learn'} : {}),
+                }, operation === 'launch' && level > 0 && action === 'practice' && plan.rotation_turn ? {level_rotation_turn: plan.rotation_turn} : {},
+                filtered ? {curriculum_filter: action} : {}, dailyLearn ? {daily_goal_reason: 'learn'} : {}),
                 onLaunchCommitted: filtered ? function () {
                     curriculumFilterSession = {
                         level, filter: action, request, error: continuation?.error || error,

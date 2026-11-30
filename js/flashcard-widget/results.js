@@ -439,6 +439,8 @@
         };
         if (result) {
             event.payload = { result: result };
+            const turn = flashData.lastLaunchPlan?.details?.level_rotation_turn;
+            if (mode === 'practice' && turn) event.payload.level_rotation_turn = turn;
         }
         const eventId = tracker.trackModeSessionComplete(event);
         if (!eventId || typeof tracker.flush !== 'function') {

@@ -1621,6 +1621,11 @@
             return null;
         }
 
+        const payload = buildProgressPayload(ctx, prompt, extraPayload || {});
+        const scope = ctx.levelGame;
+        if (isCorrect && scope?.entry?.rotation_turn && scope.slug === payload.game_slug) {
+            payload.level_rotation_turn = scope.entry.rotation_turn;
+        }
         return tracker.trackWordOutcome({
             mode: 'practice',
             word: prompt.target,
@@ -1629,7 +1634,7 @@
             categoryName: prompt.target.category_name,
             isCorrect: !!isCorrect,
             hadWrongBefore: !!hadWrongBefore,
-            payload: buildProgressPayload(ctx, prompt, extraPayload || {})
+            payload: payload
         });
     }
 
@@ -4296,7 +4301,7 @@
     }
 
     function usesSpeakingBridge(ctx, run) {
-        return !!(ctx && (ctx.offlineMode || isBrowserSpeakingGame(ctx, run && run.slug)));
+        return !!(ctx && (ctx.offlineMode || (isBrowserSpeakingGame(ctx, run && run.slug) && run.provider === 'embedded_model')));
     }
 
     function getSpeakingAttemptBridge(ctx, run) {
@@ -4461,7 +4466,7 @@
         }
         const localEntry = scope ? scope.entry : getPreparedCatalogEntry(ctx, normalizedSlug);
         if (scope && localEntry) return Promise.resolve(localEntry);
-        if (!ctx || isBrowserSpeakingGame(ctx, normalizedSlug)
+        if (!ctx || (!scope && isBrowserSpeakingGame(ctx, normalizedSlug))
             || ctx.offlineMode || !ctx.isLoggedIn || !ctx.ajaxUrl || !ctx.launchAction || !ctx.wordsetId) {
             return Promise.resolve(localEntry);
         }
@@ -4502,6 +4507,8 @@
             if (ctx.pendingLaunch === launch && entry.launchable && entryHasLaunchPayload(entry)) {
                 if (scope) {
                     scope.entry = entry;
+                    // The phonemic scorer needs the raw IPA variants that playing cards do not retain.
+                    if (entry.provider === 'embedded_model') scope.zipaEntry = response.data.game;
                     ctx.visibleCategoryIds = entry.category_ids;
                 } else {
                     ctx.launchEntryCache[normalizedSlug] = entry;
@@ -4529,7 +4536,7 @@
         if (scope && scope.slug !== normalizedSlug) return Promise.resolve(null);
         const fallbackEntry = scope ? (scope.entry || { slug: normalizedSlug, launchable: true }) : getPreparedCatalogEntry(ctx, normalizedSlug);
         if (!fallbackEntry || !fallbackEntry.launchable || (
-            isBrowserSpeakingGame(ctx, normalizedSlug)
+            !scope && isBrowserSpeakingGame(ctx, normalizedSlug)
             && (!ctx.browserSpeakingBridge || !ctx.browserSpeakingBridge.isSpeakingReady())
         )) {
             return Promise.resolve(null);
@@ -4559,7 +4566,7 @@
 
         launch.promise = fetchLaunchEntry(ctx, normalizedSlug, launch).catch(function () {
             return entryHasLaunchPayload(fallbackEntry) ? fallbackEntry : null;
-        }).then(function (entry) {
+        }).then(async function (entry) {
             if (api.__ctx !== ctx || ctx.pendingLaunch !== launch) {
                 return null;
             }
@@ -4567,6 +4574,12 @@
                 throw new Error('game_launch_unavailable');
             }
 
+            if (scope && entry.provider === 'embedded_model' && isBrowserSpeakingGame(ctx, normalizedSlug)
+                && !ctx.browserSpeakingBridge?.isSpeakingReady()) {
+                if (!ctx.prepareLevelSpeaking) throw new Error('level_speech_model_unavailable');
+                await ctx.prepareLevelSpeaking(scope.zipaEntry);
+                if (api.__ctx !== ctx || ctx.pendingLaunch !== launch) return null;
+            }
             startRun(ctx, entry);
             if (!ctx.run || ctx.run.slug !== normalizedSlug) {
                 throw new Error('game_run_unavailable');
@@ -13214,7 +13227,7 @@
 
         const handoff = new URLSearchParams(root.location.hash.slice(1));
         const slug = handoff.get('ll_level_game');
-        if (['bubble-pop', 'space-shooter', UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug)) {
+        if (['bubble-pop', 'space-shooter', UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG, SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].includes(slug)) {
             ctx.levelGame = { slug: slug, level: toInt(handoff.get('level')), nonce: handoff.get('nonce'), token: handoff.get('token') };
             if (ctx.catalogBackDefaultAriaLabel) {
                 ctx.i18n = $.extend({}, ctx.i18n, { gamesBackToCatalog: ctx.catalogBackDefaultAriaLabel });

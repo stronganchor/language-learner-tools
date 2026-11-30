@@ -2914,6 +2914,9 @@ function ll_tools_build_progress_event_payload(string $event_type, string $mode,
         }
     };
 
+    if ($mode === 'practice' && in_array($event_type, ['mode_session_complete', 'word_outcome'], true)) {
+        $copy_text('level_rotation_turn', 128);
+    }
     if ($event_type === 'category_study') {
         $units = $bounded_integer(
             $raw_payload['units'] ?? 1,
@@ -4065,6 +4068,9 @@ function ll_tools_process_progress_events_batch_locked(int $user_id, array $even
             $ok = false;
         }
 
+        if ($ok && !empty($event['payload']['level_rotation_turn'])) {
+            $ok = ll_tools_wordset_level_credit_rotation($user_id, $event);
+        }
         if ($ok && ll_tools_user_progress_commit_event_transaction($transaction)) {
             // update_user_meta() invalidates before the SQL boundary completes,
             // and metadata hooks can repopulate the cache in between. Clear

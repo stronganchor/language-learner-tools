@@ -26,6 +26,7 @@ includes/lib/wordset-level-daily-learn.php
 includes/lib/wordset-level-daily-layout.php
 includes/lib/review-day-cache.php
 includes/lib/wordset-level-game.php
+includes/lib/wordset-level-rotation.php
 includes/lib/wordset-level-gender.php
 includes/lib/wordset-level-labels.php
 includes/lib/wordset-level-page.php
