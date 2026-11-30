@@ -98,6 +98,18 @@ function ll_tools_offline_app_filter_games_catalog_to_categories(array $catalog,
         if (!is_array($entry)) {
             continue;
         }
+        if ($slug === 'line-up') {
+            $sequences = array_values(array_filter($entry['sequences'] ?? [], static function ($sequence) use ($allowed_category_ids): bool {
+                return in_array((int) ($sequence['category_id'] ?? 0), $allowed_category_ids, true);
+            }));
+            $count = count($sequences);
+            $filtered_catalog[$slug] = array_merge($entry, [
+                'sequences' => $sequences, 'category_ids' => array_column($sequences, 'category_id'),
+                'available_sequence_count' => $count, 'available_word_count' => $count,
+                'launch_sequence_count' => min($count, (int) $entry['launch_sequence_cap']), 'launchable' => $count > 0,
+            ]);
+            continue;
+        }
 
         $filtered_words = ll_tools_offline_app_filter_game_entry_words_by_category_ids(
             isset($entry['words']) && is_array($entry['words']) ? $entry['words'] : [],
@@ -193,6 +205,9 @@ function ll_tools_offline_app_rewrite_games_entry_words(array $words, array $off
         }
 
         $offline_word = $offline_word_lookup[$word_id];
+        if (!empty($word['unscramble_prompt_image']) && !empty($offline_word['image'])) {
+            $word['unscramble_prompt_image'] = $offline_word['image'];
+        }
         return array_merge($word, [
             'image' => (string) ($offline_word['image'] ?? ($word['image'] ?? '')),
             'audio' => (string) ($offline_word['audio'] ?? ($word['audio'] ?? '')),
@@ -426,7 +441,7 @@ function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $word
         ? ll_tools_get_wordset_games_i18n_messages()
         : [];
     $catalog = function_exists('ll_tools_wordset_games_build_catalog')
-        ? ll_tools_wordset_games_build_catalog($wordset_id, 0)
+        ? ll_tools_wordset_games_build_catalog($wordset_id, 0, true, $allowed_category_ids)
         : [];
     $catalog = ll_tools_offline_app_filter_games_catalog_to_categories($catalog, $allowed_category_ids);
     $offline_word_lookup = ll_tools_offline_app_build_games_word_lookup($offline_category_data);
@@ -438,21 +453,21 @@ function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $word
             isset($entry['words']) && is_array($entry['words']) ? $entry['words'] : [],
             $offline_word_lookup
         );
+        foreach ($entry['sequences'] ?? [] as $index => $sequence) {
+            $catalog[$slug]['sequences'][$index]['words'] = ll_tools_offline_app_rewrite_games_entry_words($sequence['words'], $offline_word_lookup);
+        }
     }
 
-    if (isset($catalog['speaking-practice']) && is_array($catalog['speaking-practice'])) {
-        unset($catalog['speaking-practice']);
+    $speaking = ll_tools_get_wordset_speaking_game_config([$wordset_id], true);
+    if (!empty($speaking['enabled']) && !empty($speaking['service_enabled'])) {
         $warnings[] = __('Speaking Practice is temporarily disabled in offline app exports.', 'll-tools-text-domain');
-    }
-
-    if (isset($catalog['speaking-stack']) && is_array($catalog['speaking-stack'])) {
-        unset($catalog['speaking-stack']);
         $warnings[] = __('Word Stack speaking mode is temporarily disabled in offline app exports.', 'll-tools-text-domain');
     }
 
     return array_merge($frontend_config, [
         'enabled' => !empty($catalog),
         'runtimeMode' => 'offline',
+        'starterCategoryId' => ll_tools_wordset_games_starter_category_id($wordset_id),
         'catalog' => $catalog,
         'i18n' => $games_i18n,
         'offlineBridge' => [
@@ -2751,27 +2766,22 @@ function ll_tools_offline_app_export_rewrite_games_from_lookup(array $games, arr
     if (empty($games['catalog']) || !is_array($games['catalog'])) {
         return $games;
     }
-    foreach ($games['catalog'] as $slug => $entry) {
-        if (!is_array($entry) || empty($entry['words']) || !is_array($entry['words'])) {
-            continue;
+    $lookup = [];
+    $directory = trailingslashit((string) $job['job_dir']) . 'word-lookup/';
+    $rewrite = static function (array $words) use (&$lookup, $directory): array {
+        foreach (array_column($words, 'id') as $id) {
+            $id = (int) $id;
+            if (!isset($lookup[$id])) {
+                $lookup[$id] = array_intersect_key(ll_tools_offline_app_read_json_file($directory . $id . '.json'),
+                    ['image' => true, 'audio' => true, 'audio_files' => true]);
+            }
         }
-        foreach ($entry['words'] as $index => $word) {
-            if (!is_array($word)) {
-                continue;
-            }
-            $word_id = (int) ($word['id'] ?? 0);
-            $lookup_path = trailingslashit((string) $job['job_dir']) . 'word-lookup/' . $word_id . '.json';
-            $offline_word = ll_tools_offline_app_read_json_file($lookup_path);
-            if (empty($offline_word)) {
-                continue;
-            }
-            $games['catalog'][$slug]['words'][$index] = array_merge($word, [
-                'image' => (string) ($offline_word['image'] ?? ($word['image'] ?? '')),
-                'audio' => (string) ($offline_word['audio'] ?? ($word['audio'] ?? '')),
-                'audio_files' => isset($offline_word['audio_files']) && is_array($offline_word['audio_files'])
-                    ? $offline_word['audio_files']
-                    : (array) ($word['audio_files'] ?? []),
-            ]);
+        return ll_tools_offline_app_rewrite_games_entry_words($words, $lookup);
+    };
+    foreach ($games['catalog'] as $slug => $entry) {
+        $games['catalog'][$slug]['words'] = $rewrite($entry['words'] ?? []);
+        foreach ($entry['sequences'] ?? [] as $index => $sequence) {
+            $games['catalog'][$slug]['sequences'][$index]['words'] = $rewrite($sequence['words']);
         }
     }
     return $games;

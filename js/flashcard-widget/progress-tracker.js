@@ -38,6 +38,7 @@
     let flushTimerKind = '';
     let activityFlushWindowStartedAtMs = 0;
     let inFlight = false;
+    let activeFlushPromise = null;
     let inFlightBatch = [];
     let flushRequestedWhileInFlight = false;
     let context = {
@@ -1625,6 +1626,7 @@
             if (queue.length || opts.allowEmpty) {
                 flushRequestedWhileInFlight = true;
             }
+            if (opts.waitForInFlight && activeFlushPromise) return activeFlushPromise;
             return Promise.resolve({ queued: queue.length, in_flight: true });
         }
         clearScheduledFlushTimer();
@@ -1666,7 +1668,7 @@
         savePendingEvents();
         emitSyncStateChanged();
 
-        return new Promise(function (resolve) {
+        activeFlushPromise = new Promise(function (resolve) {
             let request = null;
             let settled = false;
 
@@ -1677,6 +1679,7 @@
                 settled = true;
                 window.clearTimeout(deadlineTimer);
                 inFlight = false;
+                activeFlushPromise = null;
                 inFlightBatch = [];
                 savePendingEvents();
                 const requestedFollowUp = flushRequestedWhileInFlight;
@@ -1779,6 +1782,7 @@
                 }, true);
             });
         });
+        return activeFlushPromise;
     }
 
     function syncFromServer(options) {

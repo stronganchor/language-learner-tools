@@ -43,7 +43,9 @@ return IPA. Endpoint credentials stay on the WordPress server.
   title and picture. The catalog checks publication, wordset membership and
   category visibility. With an empty list, the game selects a bounded pool
   from enabled categories and words with isolation IPA. Word Stack requires
-  a supported picture. Each round draws up to 60 cards from the eligible deck.
+  a supported picture. Speaking rounds draw up to 60 eligible cards, preferring
+  learned words and filling remaining places with in-progress words. Before a
+  learner has studied any words in the wordset, only Hayvanlar 1 is eligible.
   Larger decks are sampled again when a new round starts. Scoring uses the
   full eligible deck to detect ambiguous answers and exact inactive matches.
   When adding a card or changing its picture, save through WordPress or

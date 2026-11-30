@@ -309,7 +309,7 @@ async function mountOfflineLauncher(page, options = {}) {
           ]
         }
       },
-      games: mountOptions.enableGames ? { catalog: { speaking: {} } } : {},
+      games: mountOptions.enableGames ? (mountOptions.games || { catalog: { speaking: {} } }) : {},
       flashcards: {
         wordset: 'offline-set',
         wordsetIds: [777],
@@ -420,6 +420,39 @@ test('offline app launcher filters, sorts, selects, and launches the real shell 
   expect(launch.lastLaunchPlan.session_word_ids).toEqual([]);
   expect(launch.userStudyState.wordset_id).toBe(777);
   expect(launch.userStudyState.category_ids).toEqual([11, 22]);
+});
+
+test('offline games use current local progress and retain authored Line Up order after backfill', async ({ page }) => {
+  const words = [101, 102, 103, 104, 105, 201, 202, 203].map(id => ({
+    id, category_id: id < 200 ? 11 : 22, progress_status: 'mastered'
+  }));
+  const sequence = { category_id: 11, words: words.slice(0, 5).reverse() };
+  await mountOfflineLauncher(page, { enableGames: true, games: {
+    starterCategoryId: 11, catalog: {
+      'space-shooter': { minimum_word_count: 5, launch_word_cap: 5, words },
+      'line-up': { minimum_sequence_length: 3, sequence_word_cap: 3, sequences: [sequence] }
+    }
+  } });
+  await page.locator('#ll-offline-games-toggle').click();
+  const entries = () => page.evaluate(() => {
+    const catalog = window.__offlineSpeakingBridge.getCatalog();
+    const arcade = catalog['space-shooter'];
+    return { words: arcade.words.map(word => word.id), ready: arcade.launchable,
+      ordered: catalog['line-up'].sequences.map(sequence => sequence.words.map(word => word.id)) };
+  });
+  expect(await entries()).toEqual({ words: [101, 102, 103, 104, 105], ready: true, ordered: [[105, 104, 103]] });
+  await page.evaluate(() => {
+    window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = words => words.forEach(word => {
+      word.progress_status = [101, 102, 201, 202].includes(word.id) ? 'studied' : [104, 105].includes(word.id) ? 'mastered' : 'new';
+    });
+  });
+  expect(await entries()).toEqual({ words: [101, 102, 104, 105, 201, 202], ready: true, ordered: [[105, 102, 101]] });
+  await page.evaluate(() => {
+    window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = words => words.forEach(word => {
+      word.progress_status = word.id === 205 ? 'studied' : 'new';
+    });
+  });
+  expect(await entries()).toEqual({ words: [], ready: false, ordered: [] });
 });
 
 test('offline speaking bridge caps PCM duration before native transcription', async ({ page }) => {

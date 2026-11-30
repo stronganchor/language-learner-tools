@@ -394,7 +394,7 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $attachment = 0;
         try {
             $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
-            $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+            $category = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Hayvanlar 1']);
             $word = self::factory()->post->create([
                 'post_type' => 'words',
                 'post_status' => 'publish',

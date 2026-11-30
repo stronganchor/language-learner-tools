@@ -1672,6 +1672,53 @@
         };
     }
 
+    function getOfflineGamesCatalog() {
+        const base = gamesPayload.catalog || {};
+        const flash = root.llToolsFlashcardsData || {};
+        const legacyStarter = (flash.categories || []).find(category => category.name === 'Hayvanlar 1');
+        const starter = toInt(gamesPayload.starterCategoryId ?? (legacyStarter && legacyStarter.id));
+        const progress = collectOfflineWordIds().map(id => ({ id }));
+        const tracker = getProgressTracker();
+        if (tracker && typeof tracker.applyLocalProgressToWords === 'function') {
+            tracker.applyLocalProgressToWords(progress);
+        }
+        const studied = new Map(progress.filter(word => ['studied', 'mastered'].includes(word.progress_status))
+            .map(word => [word.id, word.progress_status]));
+        function eligible(words, categoryId) {
+            return (words || []).filter(word => studied.size
+                ? studied.has(toInt(word.id))
+                : !!starter && (categoryId === starter || toInt(word.category_id) === starter
+                    || (word.category_ids || []).some(id => toInt(id) === starter)))
+                .map(word => Object.assign({}, word, { progress_status: studied.get(toInt(word.id)) || 'new' }));
+        }
+        const catalog = {};
+        Object.keys(base).forEach(slug => {
+            const entry = base[slug];
+            if (slug === 'line-up') {
+                const sequences = (entry.sequences || []).map(sequence => {
+                    const words = eligible(sequence.words, toInt(sequence.category_id));
+                    const cap = toInt(entry.sequence_word_cap) || 24;
+                    const preferred = words.filter(word => word.progress_status === 'studied');
+                    const ids = new Set(preferred.concat(words.filter(word => word.progress_status !== 'studied'))
+                        .slice(0, cap).map(word => word.id));
+                    return Object.assign({}, sequence, { words: words.filter(word => ids.has(word.id)), word_count: ids.size,
+                        studied_word_count: Math.min(preferred.length, cap) });
+                }).filter(sequence => sequence.word_count >= (toInt(entry.minimum_sequence_length) || 3))
+                    .sort((a, b) => b.studied_word_count - a.studied_word_count);
+                const count = sequences.length;
+                catalog[slug] = Object.assign({}, entry, { sequences, available_sequence_count: count,
+                    available_word_count: count, launch_sequence_count: Math.min(count, entry.launch_sequence_cap || count),
+                    launchable: count > 0 });
+                return;
+            }
+            const words = eligible(entry.words);
+            catalog[slug] = Object.assign({}, entry, { words, available_word_count: words.length,
+                launch_word_count: Math.min(words.length, entry.launch_word_cap || words.length),
+                launchable: words.length >= (toInt(entry.minimum_word_count) || 5) });
+        });
+        return catalog;
+    }
+
     function initOfflineGames() {
         if (!documentRef || !gamesPayload || !Object.keys(gamesPayload).length) {
             return;
@@ -1684,10 +1731,15 @@
 
         const viewToggleButtons = getOfflineGamesViewToggleButtons();
         const bridge = buildOfflineSpeakingBridge();
+        bridge.getCatalog = getOfflineGamesCatalog;
         let gamesInitialized = false;
 
         function ensureGamesInitialized() {
-            if (gamesInitialized || !root.LLWordsetGames || typeof root.LLWordsetGames.init !== 'function') {
+            if (!root.LLWordsetGames || typeof root.LLWordsetGames.init !== 'function') {
+                return;
+            }
+            if (gamesInitialized) {
+                if (root.LLWordsetGames.refreshOfflineCatalog) root.LLWordsetGames.refreshOfflineCatalog();
                 return;
             }
 
@@ -1720,6 +1772,12 @@
                 }
             });
         });
+
+        if ($) {
+            $(documentRef).on('lltools:remote-sync-snapshot lltools:offline-auth-context-updated', function () {
+                if (gamesInitialized && !gamesView.hidden) ensureGamesInitialized();
+            });
+        }
 
         gamesView.addEventListener('click', function (event) {
             const target = event.target;

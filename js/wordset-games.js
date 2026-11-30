@@ -686,6 +686,16 @@
         return selected.slice(0, cap);
     }
 
+    function selectGameWords(slug, words, count) {
+        if (count <= 0) return [];
+        if (words.length <= count) return words.slice();
+        const preferLearned = slug === SPEAKING_PRACTICE_GAME_SLUG || slug === SPEAKING_STACK_GAME_SLUG;
+        const preferredStatus = preferLearned ? 'mastered' : 'studied';
+        const preferred = words.filter(word => word.progress_status === preferredStatus);
+        if (preferred.length >= count) return limitLaunchWords(preferred, count);
+        return preferred.concat(limitLaunchWords(words.filter(word => word.progress_status !== preferredStatus), count - preferred.length));
+    }
+
     function getOptionConflicts() {
         return (root.LLToolsOptionConflicts && typeof root.LLToolsOptionConflicts === 'object')
             ? root.LLToolsOptionConflicts
@@ -814,6 +824,7 @@
             practice_correct_recording_types: Array.isArray(word.practice_correct_recording_types)
                 ? uniqueStringList(word.practice_correct_recording_types)
                 : [],
+            progress_status: String(word.progress_status || 'new'),
             practice_exposure_count: toInt(word.practice_exposure_count),
             game_prompt_recording_types: Array.isArray(word.game_prompt_recording_types)
                 ? uniqueStringList(word.game_prompt_recording_types)
@@ -1571,6 +1582,12 @@
         });
     }
 
+    function markGameProgressChanged(ctx) {
+        if (!ctx.isLoggedIn || ctx.offlineMode) return;
+        ctx.gameProgressVersion = (ctx.gameProgressVersion || 0) + 1;
+        ctx.launchEntryCache = {};
+    }
+
     function queueExposureOnce(ctx, prompt, extraPayload) {
         const tracker = setTrackerContext(ctx);
         if (!tracker || !prompt || prompt.exposureTracked || !prompt.target) {
@@ -1578,6 +1595,7 @@
         }
 
         prompt.exposureTracked = true;
+        markGameProgressChanged(ctx);
         return tracker.trackWordExposure({
             mode: 'practice',
             word: prompt.target,
@@ -1599,6 +1617,7 @@
         if (isCorrect && scope?.entry?.rotation_turn && scope.slug === payload.game_slug) {
             payload.level_rotation_turn = scope.entry.rotation_turn;
         }
+        markGameProgressChanged(ctx);
         return tracker.trackWordOutcome({
             mode: 'practice',
             word: prompt.target,
@@ -1617,6 +1636,35 @@
             return null;
         }
         return tracker.flush({ immediate: true });
+    }
+
+    function flushStudyBeforeLaunch(ctx, launch) {
+        const tracker = getTracker();
+        if (!ctx.isLoggedIn || ctx.offlineMode || !tracker?.flush) return null;
+        if (ctx.gameProgressVersion === ctx.syncedGameProgressVersion && tracker.hasPendingWordsetSync?.(ctx.wordsetId)) {
+            markGameProgressChanged(ctx);
+        }
+        const version = ctx.gameProgressVersion;
+        if (!version || ctx.syncedGameProgressVersion === version) return null;
+
+        // Finishing a run may already have sent its answers. Join that request before
+        // asking for a new roster, while allowing play to continue on a slow connection.
+        let expired = false;
+        let timer;
+        const timeout = new Promise(resolve => {
+            timer = root.setTimeout(() => { expired = true; resolve(); }, 2000);
+        });
+        const sync = async function () {
+            while (!expired && ctx.pendingLaunch === launch) {
+                const result = await tracker.flush({ immediate: true, waitForInFlight: true });
+                if (result?.failed || result?.partial_failure || result?.deferred || result?.stale_context || result?.in_flight) return;
+                if (!result?.queued) {
+                    ctx.syncedGameProgressVersion = version;
+                    return;
+                }
+            }
+        };
+        return Promise.race([timeout, sync().catch(() => {})]).finally(() => root.clearTimeout(timer));
     }
 
     function updateProgressGlobals(ctx) {
@@ -3785,7 +3833,7 @@
                         && movableCount >= minTileCount
                         && movableCount <= maxTileCount;
                 });
-            const words = limitLaunchWords(eligibleWords, maxLoadedWords);
+            const words = selectGameWords(normalizedSlug, eligibleWords, maxLoadedWords);
 
             return $.extend({}, entry, {
                 slug: normalizedSlug,
@@ -3907,7 +3955,7 @@
                 const audio = selectPromptAudio(word);
                 return word.id > 0 && word.image !== '' && audio.url !== '';
             });
-        const words = limitLaunchWords(eligibleWords, maxLoadedWords);
+        const words = selectGameWords(normalizedSlug, eligibleWords, maxLoadedWords);
         const playableTargets = (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG)
             ? words.slice()
             : findPlayableTargets(words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4));
@@ -3932,7 +3980,8 @@
     }
 
     function canPlayCatalogCard(ctx, slug) {
-        return !!(ctx && (ctx.isLoggedIn || ctx.offlineMode || isBrowserSpeakingGame(ctx, slug)));
+        return !!(ctx && (ctx.isLoggedIn || ctx.offlineMode || isBrowserSpeakingGame(ctx, slug)
+            || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, 'bubble-pop', UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
     }
 
     function getCardStatusText(ctx, entry) {
@@ -4396,10 +4445,23 @@
         if (scope && (!ctx.isLoggedIn || ctx.offlineMode || !ctx.ajaxUrl || !scope.level || !scope.nonce || !scope.token || scope.slug !== normalizedSlug)) {
             return Promise.resolve(null);
         }
+        if (ctx?.offlineMode && typeof ctx.offlineBridge?.getCatalog === 'function') {
+            const entry = ctx.offlineBridge.getCatalog()[normalizedSlug];
+            return Promise.resolve(entry ? buildPreparedEntry(ctx, normalizedSlug, entry) : null);
+        }
         const localEntry = scope ? scope.entry : getPreparedCatalogEntry(ctx, normalizedSlug);
         if (scope && localEntry) return Promise.resolve(localEntry);
+        if (!scope && isBrowserSpeakingGame(ctx, normalizedSlug) && ctx.refreshBrowserSpeakingCatalog
+            && ctx.gameProgressVersion && ctx.browserSpeakingVersion !== ctx.gameProgressVersion) {
+            launch.refreshSpeaking = true;
+            const syncedVersion = ctx.syncedGameProgressVersion;
+            return ctx.refreshBrowserSpeakingCatalog(launch).then(() => {
+                ctx.browserSpeakingVersion = syncedVersion;
+                return ctx.browserSpeakingEntries[normalizedSlug] || null;
+            });
+        }
         if (!ctx || (!scope && isBrowserSpeakingGame(ctx, normalizedSlug))
-            || ctx.offlineMode || !ctx.isLoggedIn || !ctx.ajaxUrl || !ctx.launchAction || !ctx.wordsetId) {
+            || ctx.offlineMode || !canPlayCatalogCard(ctx, normalizedSlug) || !ctx.ajaxUrl || !ctx.launchAction || !ctx.wordsetId) {
             return Promise.resolve(localEntry);
         }
 
@@ -4421,7 +4483,7 @@
             wordset_id: ctx.wordsetId
         } : {
             action: ctx.launchAction,
-            nonce: ctx.nonce,
+            nonce: ctx.nonce || ctx.publicGamesNonce,
             wordset_id: ctx.wordsetId,
             game_slug: normalizedSlug
         }, ctx.launchRequestTimeoutMs);
@@ -4442,7 +4504,7 @@
                     // The phonemic scorer needs the raw IPA variants that playing cards do not retain.
                     if (entry.provider === 'embedded_model') scope.zipaEntry = response.data.game;
                     ctx.visibleCategoryIds = entry.category_ids;
-                } else {
+                } else if (!ctx.gameProgressVersion || launch.syncedVersion === ctx.gameProgressVersion) {
                     ctx.launchEntryCache[normalizedSlug] = entry;
                 }
             }
@@ -4496,13 +4558,24 @@
         }
         activateGameInteractionGuard();
 
-        launch.promise = fetchLaunchEntry(ctx, normalizedSlug, launch).catch(function () {
+        const sync = flushStudyBeforeLaunch(ctx, launch);
+        const requestEntry = () => {
+            launch.syncedVersion = ctx.syncedGameProgressVersion;
+            return ctx.pendingLaunch === launch ? fetchLaunchEntry(ctx, normalizedSlug, launch) : null;
+        };
+        const request = sync ? sync.then(requestEntry) : requestEntry();
+        launch.promise = request.catch(function () {
+            if (launch.refreshSpeaking) throw new Error('speaking_catalog_refresh_failed');
             return entryHasLaunchPayload(fallbackEntry) ? fallbackEntry : null;
         }).then(async function (entry) {
             if (api.__ctx !== ctx || ctx.pendingLaunch !== launch) {
                 return null;
             }
             if (!entry || !entry.launchable || !entryHasLaunchPayload(entry)) {
+                if (launch.refreshSpeaking) {
+                    showCatalog(ctx);
+                    return null;
+                }
                 throw new Error('game_launch_unavailable');
             }
 
@@ -5517,7 +5590,8 @@
         if (!run) {
             return;
         }
-        run.playableTargets = findPlayableTargets(run.words, run.cardCount);
+        const eligible = findPlayableTargets(run.words, run.cardCount);
+        run.playableTargets = selectGameWords(run.slug, eligible, run.totalRounds || eligible.length);
         const playableLookup = {};
         run.playableTargets.forEach(function (word) {
             const wordId = toInt(word && word.id);
@@ -7126,6 +7200,8 @@
         if (ctx.levelGame) {
             ctx.levelGame = null;
             bootstrapCatalog(ctx);
+        } else if (ctx.offlineMode && typeof ctx.offlineBridge?.getCatalog === 'function') {
+            bootstrapCatalog(ctx);
         }
     }
 
@@ -7136,7 +7212,7 @@
             return words;
         }
 
-        return limitLaunchWords(toInt(entry.round_word_cap) > 0 ? shuffle(words) : words, desiredCount);
+        return selectGameWords(entry.slug, toInt(entry.round_word_cap) > 0 ? shuffle(words) : words, desiredCount);
     }
 
     function selectShuffledRoundWords(ctx, gameSlug, entry, roundGoal) {
@@ -7178,7 +7254,7 @@
             return targets;
         }
 
-        return limitLaunchWords(targets, desiredCount);
+        return selectGameWords(entry.slug, targets, desiredCount);
     }
 
     function selectRoundSequences(entry, roundGoal) {
@@ -8888,6 +8964,9 @@
     }
 
     function bootstrapCatalog(ctx) {
+        if (ctx.offlineMode && typeof ctx.offlineBridge?.getCatalog === 'function') {
+            ctx.staticCatalog = ctx.offlineBridge.getCatalog();
+        }
         renderAllCatalogCards(ctx, null, true);
         const nativeSlugs = Object.keys(ctx.catalogCards || {}).filter(function (slug) {
             return !isBrowserSpeakingGame(ctx, slug);
@@ -8928,7 +9007,7 @@
             return;
         }
 
-        if (!(ctx.isLoggedIn || ctx.offlineMode) || !ctx.ajaxUrl || !ctx.wordsetId || !ctx.bootstrapAction) {
+        if (!(ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode) || !ctx.ajaxUrl || !ctx.wordsetId || !ctx.bootstrapAction) {
             renderAllCatalogCards(ctx, null, false);
             return;
         }
@@ -8939,8 +9018,9 @@
 
         ctx.bootstrapRequest = postWithDeadline(ctx.ajaxUrl, {
             action: ctx.bootstrapAction,
-            nonce: ctx.nonce,
-            wordset_id: ctx.wordsetId
+            nonce: ctx.nonce || ctx.publicGamesNonce,
+            wordset_id: ctx.wordsetId,
+            ...(ctx.browserSpeakingOnly ? { browser_speaking_only: '1' } : {})
         }, ctx.catalogRequestTimeoutMs).done(function (response) {
             const payload = response && response.success && response.data && typeof response.data === 'object'
                 ? response.data
@@ -12798,10 +12878,10 @@
         const staticCatalog = resolveStaticCatalog(gamesCfg, offlineMode);
         ensureCatalogCardsExist($gamesRoot, gamesCfg, {
             icons: gamesCfg.icons,
-            statusText: (cfg.isLoggedIn || offlineMode)
+            statusText: (cfg.isLoggedIn || cfg.publicGamesNonce || offlineMode)
                 ? String((gameTextFromConfig(cfg, 'gamesLoading')))
                 : String((gameTextFromConfig(cfg, 'gamesLoginRequired'))),
-            buttonText: (cfg.isLoggedIn || offlineMode)
+            buttonText: (cfg.isLoggedIn || cfg.publicGamesNonce || offlineMode)
                 ? String((gameTextFromConfig(cfg, 'gamesPlay')))
                 : String((gameTextFromConfig(cfg, 'gamesLocked'))),
             countLabel: String((gameTextFromConfig(cfg, 'gamesEligibleWords')))
@@ -13046,6 +13126,7 @@
             $pauseIcon: $gamesRoot.find('[data-ll-wordset-game-pause-icon]').first(),
             ajaxUrl: String(cfg.ajaxUrl || ''),
             nonce: String(cfg.nonce || ''),
+            publicGamesNonce: String(cfg.publicGamesNonce || ''),
             isLoggedIn: !!cfg.isLoggedIn || offlineMode,
             progressStorageScope: String(cfg.progressStorageScope || cfg.progress_storage_scope || ''),
             wordsetId: toInt(cfg.wordsetId),
@@ -13132,6 +13213,11 @@
         };
     }
 
+    api.refreshOfflineCatalog = function () {
+        const ctx = api.__ctx;
+        if (ctx && ctx.offlineMode && !ctx.run) bootstrapCatalog(ctx);
+    };
+
     api.init = function (rootEl, cfg) {
         if (!rootEl) {
             return null;
@@ -13158,7 +13244,7 @@
         setGameGuardPageClass(false);
         syncCanvasSize(ctx);
         updateStageGameUi(ctx, '');
-        renderAllCatalogCards(ctx, null, !!(ctx.isLoggedIn || ctx.offlineMode));
+        renderAllCatalogCards(ctx, null, !!(ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode));
 
         const handoff = new URLSearchParams(root.location.hash.slice(1));
         const slug = handoff.get('ll_level_game');
@@ -13168,7 +13254,7 @@
                 ctx.i18n = $.extend({}, ctx.i18n, { gamesBackToCatalog: ctx.catalogBackDefaultAriaLabel });
             }
             launchGame(ctx, slug);
-        } else if (ctx.isLoggedIn || ctx.offlineMode || ctx.staticCatalog) {
+        } else if (ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode || ctx.staticCatalog) {
             bootstrapCatalog(ctx);
         } else {
             renderAllCatalogCards(ctx, null, false);
@@ -13177,7 +13263,7 @@
         return ctx;
     };
 
-    api.useBrowserSpeakingCatalog = function (ctx, entries, bridge, stackOptions) {
+    api.useBrowserSpeakingCatalog = function (ctx, entries, bridge, stackOptions, replacePrevious) {
         const bridgeMethods = ['isSpeakingReady', 'transcribeSpeakingAttempt', 'scoreSpeakingAttempt', 'scoreSpeakingMatchAttempt'];
         if (!ctx || api.__ctx !== ctx || !ctx.browserSpeakingOnly || !ctx.$catalog.length
             || !bridge || bridgeMethods.some(function (method) { return typeof bridge[method] !== 'function'; })) {
@@ -13197,7 +13283,7 @@
             }
             prepared[slug] = localEntry;
         }
-        if (!Object.keys(prepared).length) return false;
+        if (!Object.keys(prepared).length && !replacePrevious) return false;
 
         if (stackOptions) {
             const stack = ctx.gameConfigs[SPEAKING_STACK_GAME_SLUG];
@@ -13214,6 +13300,12 @@
         }
 
         ctx.browserSpeakingBridge = bridge;
+        if (replacePrevious) {
+            for (const slug of Object.keys(ctx.browserSpeakingEntries || {})) {
+                delete ctx.catalogEntries[slug];
+                if (!prepared[slug] && ctx.catalogCards[slug]) ctx.catalogCards[slug].$card.prop('hidden', true);
+            }
+        }
         ctx.browserSpeakingEntries = prepared;
         setCatalogEntries(ctx, ctx.catalogEntries);
         Object.keys(prepared).forEach(function (slug) {

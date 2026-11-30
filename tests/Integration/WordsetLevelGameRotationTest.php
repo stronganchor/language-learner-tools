@@ -73,16 +73,59 @@ final class WordsetLevelGameRotationTest extends LL_Tools_TestCase
         $this->assertNull($this->game($uid, $ws, $cid, 'speaking-practice', $ids));
     }
 
+    public function test_speaking_prefers_learned_and_picture_games_prefer_in_progress_across_lessons(): void {
+        global $wpdb;
+        [$uid, $ws, $cid, $ids] = $this->course();
+        $table = ll_tools_user_progress_table_names()['words'];
+        $wpdb->update($table, ['total_coverage' => 1, 'stage' => 0, 'correct_clean' => 0, 'mastery_unlocked' => 0],
+            ['user_id' => $uid, 'word_id' => $ids[0]]);
+        $other = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($other, $ws);
+        update_term_meta($other, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ll_tools_get_category_game_slugs());
+        wp_set_post_terms($ids[0], [$other], 'word-category');
+        $flags = LL_TOOLS_LEVEL_MEMBER_DIRECT | LL_TOOLS_LEVEL_MEMBER_RECORDED;
+        $members = [$cid => array_fill_keys(array_slice($ids, 1), $flags), $other => [$ids[0] => $flags]];
+        $categories = [$cid => ['id' => $cid], $other => ['id' => $other]];
+        $this->completeLlToolsSimulatedRequest();
+
+        foreach (['speaking-stack', 'bubble-pop'] as $slug) {
+            $budget = 6;
+            $activity = ll_tools_wordset_level_game_for_slug($ws, $uid, $slug, $categories, $members, [], $budget);
+            $entry = ll_tools_wordset_level_game_entry($ws, $uid, $activity);
+            $statuses = array_column($entry['words'], 'progress_status', 'id');
+            $this->assertSame('studied', $statuses[$ids[0]]);
+            $this->assertSame('mastered', $statuses[$ids[1]]);
+            $this->assertArrayNotHasKey($ids[6], $statuses);
+            $this->assertSame($slug === 'speaking-stack' ? $ids[1] : $ids[0], array_key_first($statuses));
+        }
+        $starter = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Hayvanlar 1']);
+        wp_set_post_terms($ids[6], [$starter], 'word-category');
+        ll_tools_set_category_wordset_owner($starter, $ws);
+        $settings = ['cardIds' => [$ids[0], $ids[1], $ids[6]]];
+        foreach (['speaking-practice', 'speaking-stack'] as $slug) {
+            $cards = ll_tools_zipa_build_cards($ws, $settings, $slug);
+            $this->assertSame([$ids[1] => 'mastered', $ids[0] => 'studied'], array_column($cards, 'progress_status', 'id'));
+        }
+        foreach ([0, self::factory()->user->create(['role' => 'subscriber'])] as $beginner) {
+            wp_set_current_user($beginner);
+            $this->completeLlToolsSimulatedRequest();
+            foreach (['speaking-practice', 'speaking-stack'] as $slug) {
+                $cards = ll_tools_zipa_build_cards($ws, $settings, $slug);
+                $this->assertSame([$ids[6] => 'new'], array_column($cards, 'progress_status', 'id'));
+            }
+        }
+    }
+
     public function test_zipa_preserves_curated_references_and_the_level_allowlist_even_when_classic_speaking_is_off(): void {
         [$uid, $ws, $cid, $ids] = $this->course();
         update_term_meta($ws, LL_TOOLS_WORDSET_SPEAKING_GAME_ENABLED_META_KEY, 0);
-        $roster = array_merge(array_slice($ids, 0, 4), [$ids[5], $ids[6]]);
+        $roster = $ids;
         $reference = (int) get_posts(['post_type' => 'word_audio', 'post_parent' => $ids[0], 'fields' => 'ids', 'numberposts' => 1])[0];
         $settings = ['enabled' => true, 'audience' => 'learners', 'cardIds' => $roster, 'ipaAliases' => [$ids[0] => ['variant']],
             'cardReferences' => [$ids[0] => ['recordingId' => $reference, 'ipa' => 'aːpəl']]];
         update_term_meta($ws, LL_TOOLS_ZIPA_SETTINGS_META_KEY, $settings);
         $this->assertFalse((bool) ll_tools_get_wordset_speaking_game_config([$ws], true)['enabled']);
-        foreach (['speaking-practice' => $roster, 'speaking-stack' => array_diff($roster, [$ids[5]])] as $slug => $expected) {
+        foreach (['speaking-practice' => array_slice($ids, 0, 6), 'speaking-stack' => array_slice($ids, 0, 5)] as $slug => $expected) {
             $scope = $this->game($uid, $ws, $cid, $slug, $ids);
             $this->assertIsArray($scope, $slug);
             $entry = ll_tools_wordset_level_game_entry($ws, $uid, $scope);

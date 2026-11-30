@@ -88,18 +88,18 @@ function ll_tools_zipa_enqueue_games(int $wordset_id): bool {
  * Find only a bounded pool of visible word IDs with isolation IPA. The optional
  * curated list is exact and stays bounded independently of wordset size.
  */
-function ll_tools_zipa_candidate_ids(int $wordset_id, array $category_ids, array $curated_ids): array {
-    if (!$category_ids) {
-        return [];
-    }
-    if ($curated_ids) {
-        return ll_tools_wordset_games_filter_visible_candidate_word_ids($curated_ids, $wordset_id, $category_ids);
-    }
-
+function ll_tools_zipa_candidate_statuses(int $wordset_id, int $uid, array $category_ids, bool $has_progress): array {
+    if (!$category_ids) { return []; }
     global $wpdb;
     $category_placeholders = implode(',', array_fill(0, count($category_ids), '%d'));
     $isolation = get_term_by('slug', 'isolation', 'recording_type');
     $isolation_id = $isolation instanceof WP_Term ? (int) $isolation->term_taxonomy_id : 0;
+    $progress_join = '';
+    if ($has_progress) {
+        $table = ll_tools_user_progress_table_names()['words'];
+        $progress_join = $wpdb->prepare("INNER JOIN {$table} progress ON progress.word_id = word.ID AND progress.user_id = %d
+            AND (progress.total_coverage > 0 OR progress.correct_clean > 0 OR progress.correct_after_retry > 0 OR progress.incorrect > 0)", $uid);
+    }
     $sql = "
         SELECT DISTINCT word.ID
         FROM {$wpdb->term_taxonomy} wordset
@@ -107,6 +107,7 @@ function ll_tools_zipa_candidate_ids(int $wordset_id, array $category_ids, array
         INNER JOIN {$wpdb->posts} word ON word.ID = membership.object_id
         INNER JOIN {$wpdb->term_relationships} category ON category.object_id = word.ID
         INNER JOIN {$wpdb->term_taxonomy} category_term ON category_term.term_taxonomy_id = category.term_taxonomy_id
+        {$progress_join}
         WHERE wordset.taxonomy = 'wordset' AND wordset.term_id = %d
           AND category_term.taxonomy = 'word-category' AND category_term.term_id IN ({$category_placeholders})
           AND word.post_status = 'publish' AND word.post_type = 'words' AND word.post_password = ''
@@ -121,12 +122,27 @@ function ll_tools_zipa_candidate_ids(int $wordset_id, array $category_ids, array
                 AND TRIM(ipa.meta_value) <> '' AND audio.meta_value <> ''
                 AND (kind.object_id IS NOT NULL OR LOWER(TRIM(legacy_kind.meta_value)) = 'isolation')
           )
-        ORDER BY word.ID DESC LIMIT 180
+        ORDER BY word.ID DESC LIMIT %d OFFSET %d
     ";
-    return array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
-        $sql,
-        array_merge([$wordset_id], $category_ids, [$isolation_id])
-    )));
+    // Read lightweight IDs in batches; cap card hydration only after prioritizing known words.
+    $limit = 180;
+    $mastered = [];
+    $other = [];
+    for ($offset = 0; ; $offset += $limit) {
+        $ids = array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
+            $sql, array_merge([$wordset_id], $category_ids, [$isolation_id, $limit, $offset])
+        )));
+        $statuses = ll_tools_wordset_games_speaking_statuses($uid, $ids, $has_progress);
+        foreach ($statuses as $id => $status) {
+            if ($status === 'mastered') {
+                $mastered[$id] = $status;
+            } elseif (count($other) < $limit) {
+                $other[$id] = $status;
+            }
+        }
+        if (!$has_progress || count($ids) < $limit || count($mastered) >= $limit) { break; }
+    }
+    return array_slice($mastered + $other, 0, $limit, true);
 }
 
 function ll_tools_zipa_build_cards(int $wordset_id, array $settings, string $slug): array {
@@ -139,15 +155,32 @@ function ll_tools_zipa_collect_cards(int $wordset_id, array $settings, string $c
     $uid = get_current_user_id();
     $curated = $settings['cardIds'] ?? [];
     $pools = ['speaking-practice' => [], 'speaking-stack' => []];
-    if ($level_owners === null) {
-        $category_ids = ll_tools_wordset_games_visible_category_ids($wordset_id, $uid, $category_scope);
-        $ids = ll_tools_zipa_candidate_ids($wordset_id, $category_ids, $curated);
-    } else {
-        // The signed level owns each target. A curated roster can only narrow that selection.
-        $category_ids = array_values(array_unique($level_owners));
-        $ids = array_keys($level_owners);
-        if ($curated) { $ids = array_values(array_intersect($ids, $curated)); }
+    $scope = ll_tools_wordset_games_progress_scope($wordset_id, $uid);
+    $category_ids = $level_owners === null
+        ? ll_tools_wordset_games_visible_category_ids($wordset_id, $uid, $category_scope)
+        : array_values(array_unique($level_owners));
+    if (!$scope['has_progress']) {
+        $category_ids = array_values(array_intersect($category_ids, [$scope['starter_category_id']]));
     }
+    if (!$category_ids) { return $pools; }
+    if ($level_owners !== null || $curated) {
+        $ids = $level_owners === null
+            ? array_intersect($curated, ll_tools_wordset_games_filter_visible_candidate_word_ids($curated, $wordset_id, $category_ids))
+            : array_keys(array_intersect($level_owners, $category_ids));
+        if ($curated && $level_owners !== null) { $ids = array_intersect($ids, $curated); }
+        $statuses = ll_tools_wordset_games_speaking_statuses($uid, $ids, $scope['has_progress']);
+    } else {
+        $statuses = ll_tools_zipa_candidate_statuses($wordset_id, $uid, $category_ids, $scope['has_progress']);
+    }
+    return ll_tools_zipa_hydrate_cards($wordset_id, $settings, $category_scope, $category_ids, $statuses, $level_owners);
+}
+
+function ll_tools_zipa_hydrate_cards(int $wordset_id, array $settings, string $category_scope, array $category_ids,
+    array $statuses, ?array $level_owners = null): array {
+    $uid = get_current_user_id();
+    $curated = $settings['cardIds'] ?? [];
+    $pools = ['speaking-practice' => [], 'speaking-stack' => []];
+    $ids = array_keys($statuses);
     if (!$ids) {
         return $pools;
     }
@@ -158,7 +191,7 @@ function ll_tools_zipa_collect_cards(int $wordset_id, array $settings, string $c
         $word_categories = $level_owners !== null ? [$level_owners[$id]] : array_values(array_filter(
             $categories_by_word[$id] ?? [], static fn($category) => isset($categories[$category])
         ));
-        $candidates[] = ['id' => $id, 'category_ids' => $word_categories, 'progress_status' => 'new'];
+        $candidates[] = ['id' => $id, 'category_ids' => $word_categories, 'progress_status' => $statuses[$id]];
     }
     $visible = $level_owners === null ? null : array_map(static fn($id) => ['id' => $id], $category_ids);
     $words = ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_pool(
@@ -307,6 +340,10 @@ function ll_tools_zipa_build_catalog(int $wordset_id, array $settings, bool $hos
             'target_label' => ll_tools_get_wordset_speaking_game_target_label('recording_ipa', [$wordset_id]),
             'words' => $cards,
         ];
+        if ($hosted) {
+            $ids = implode(',', array_column($cards, 'id'));
+            $games[$slug]['score_roster_nonce'] = wp_create_nonce(ll_tools_zipa_score_roster_action($wordset_id, $slug, $ids));
+        }
     }
     return $games;
 }
@@ -559,6 +596,30 @@ function ll_tools_zipa_result_payload(int $wordset_id, array $result, string $he
     ];
 }
 
+function ll_tools_zipa_score_roster_action(int $wordset_id, string $slug, string $ids): string {
+    return 'll_zipa_score:' . $wordset_id . ':' . $slug . ':' . hash('sha256', $ids);
+}
+
+/** Keep the catalog's opponents for this run even after its first answer changes the learner's progress. */
+function ll_tools_zipa_hosted_score_cards(int $wordset_id, array $settings, string $slug, $raw_roster, $nonce): array {
+    if ($raw_roster === null && $nonce === null) {
+        return ll_tools_zipa_build_cards($wordset_id, $settings, $slug);
+    }
+    if (!is_string($raw_roster) || !is_string($nonce) || strlen($raw_roster) > 21 * LL_TOOLS_ZIPA_CARD_LIMIT
+        || !wp_verify_nonce($nonce, ll_tools_zipa_score_roster_action($wordset_id, $slug, $raw_roster))) {
+        return [];
+    }
+    // The nonce authenticates our own comma-separated list. Recheck publication, category access and media.
+    $ids = array_map('intval', explode(',', $raw_roster));
+    $curated = $settings['cardIds'] ?? [];
+    $category_scope = $curated ? '' : $slug;
+    $category_ids = ll_tools_wordset_games_visible_category_ids($wordset_id, get_current_user_id(), $category_scope);
+    if ($curated) { $ids = array_intersect($ids, $curated); }
+    $ids = ll_tools_wordset_games_filter_visible_candidate_word_ids($ids, $wordset_id, $category_ids);
+    // Only word identity and speech references participate in scoring.
+    return ll_tools_zipa_hydrate_cards($wordset_id, $settings, $category_scope, $category_ids, array_fill_keys($ids, 'new'))[$slug];
+}
+
 function ll_tools_zipa_score_ajax(): void {
     [$wordset_id, $settings] = ll_tools_zipa_require_hosted();
     $transcript = $_POST['transcript'] ?? null;
@@ -574,7 +635,8 @@ function ll_tools_zipa_score_ajax(): void {
         wp_send_json_error(['message' => __('Invalid speaking attempt.', 'll-tools-text-domain')], 400);
     }
     $slug = $asked_id > 0 ? 'speaking-practice' : 'speaking-stack';
-    $cards = ll_tools_zipa_build_cards($wordset_id, $settings, $slug);
+    $cards = ll_tools_zipa_hosted_score_cards($wordset_id, $settings, $slug,
+        wp_unslash($_POST['score_roster'] ?? null), wp_unslash($_POST['score_roster_nonce'] ?? null));
     if (array_diff($active_ids, array_keys($cards))) {
         wp_send_json_error(['message' => __('A speaking card is unavailable.', 'll-tools-text-domain')], 403);
     }

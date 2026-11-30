@@ -39,7 +39,13 @@
         return fetch(settings.ajaxUrl, {method: 'POST', body, credentials: 'same-origin'}).then(readResponse);
     }
 
-    function createHostedBridge() {
+    function createHostedBridge(entries) {
+        const rosters = {};
+        for (const [slug, entry] of Object.entries(entries)) {
+            if (entry.score_roster_nonce) {
+                rosters[slug] = {score_roster: entry.words.map(word => word.id).join(','), score_roster_nonce: entry.score_roster_nonce};
+            }
+        }
         async function transcribe(blob) {
             const result = await hostedRequest('ll_wordset_zipa_transcribe', {}, blob);
             if (!result.transcript) throw new Error(text.noSpeech);
@@ -49,9 +55,11 @@
             isSpeakingReady: () => true,
             transcribeSpeakingAttempt: transcribe,
             scoreSpeakingAttempt: (run, transcript) => hostedRequest('ll_wordset_zipa_score', {
+                ...rosters['speaking-practice'],
                 transcript, word_id: Number(run.prompt?.target?.id || 0),
             }),
             scoreSpeakingMatchAttempt: (_run, transcript, activeIds) => hostedRequest('ll_wordset_zipa_score', {
+                ...rosters['speaking-stack'],
                 transcript, word_ids: activeIds.join(','),
             }),
         };
@@ -534,6 +542,37 @@
             return ctx;
         }
 
+        function requestCatalog(signal) {
+            const url = new URL(settings.ajaxUrl, site);
+            url.searchParams.set('action', 'll_wordset_zipa_catalog');
+            url.searchParams.set('wordset_id', settings.wordsetId);
+            if (hosted) {
+                url.searchParams.set('hosted', '1');
+                url.searchParams.set('nonce', settings.nonce);
+            }
+            return fetch(url, {credentials: 'same-origin', cache: 'no-store', signal}).then(readResponse);
+        }
+
+        function installCatalogRefresh(makeBridge) {
+            if (scope || !ctx.isLoggedIn) return;
+            ctx.refreshBrowserSpeakingCatalog = async function (launch) {
+                const controller = new AbortController();
+                launch.request = controller;
+                const timer = window.setTimeout(() => controller.abort(), CATALOG_TIMEOUT_MS);
+                try {
+                    const config = await requestCatalog(controller.signal);
+                    if (!isCurrent() || ctx.pendingLaunch !== launch) throw new Error(text.missingCards);
+                    if (!config.games || typeof config.games !== 'object'
+                        || !games.useBrowserSpeakingCatalog(ctx, config.games, makeBridge(config), config.stackCapture, true)) {
+                        throw new Error(text.missingCards);
+                    }
+                    showAvailableCards(ctx.browserSpeakingEntries);
+                } finally {
+                    window.clearTimeout(timer);
+                }
+            };
+        }
+
         const loadCards = async (levelEntry) => {
             update('loading-cards', text.loadingCards);
             const controller = new AbortController();
@@ -550,15 +589,7 @@
                     if (levelEntry?.slug !== scope.slug || !levelEntry.zipa) throw new Error(text.missingCards);
                     config = {...levelEntry.zipa, games:{[scope.slug]:levelEntry}};
                 } else {
-                    const catalogUrl = new URL(settings.ajaxUrl, site);
-                    catalogUrl.searchParams.set('action', 'll_wordset_zipa_catalog');
-                    catalogUrl.searchParams.set('wordset_id', settings.wordsetId);
-                    if (hosted) {
-                        catalogUrl.searchParams.set('hosted', '1');
-                        catalogUrl.searchParams.set('nonce', settings.nonce);
-                    }
-                    const request = fetch(catalogUrl, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
-                    config = await Promise.race([request.then(readResponse), deadline]);
+                    config = await Promise.race([requestCatalog(controller.signal), deadline]);
                 }
                 if (!isCurrent()) return;
                 const entries = config.games;
@@ -569,7 +600,8 @@
                     return;
                 }
                 if (hosted) {
-                    if (!games.useBrowserSpeakingCatalog(ctx, entries, createHostedBridge(), config.stackCapture)) throw new Error(text.missingCards);
+                    if (!games.useBrowserSpeakingCatalog(ctx, entries, createHostedBridge(entries), config.stackCapture)) throw new Error(text.missingCards);
+                    installCatalogRefresh(fresh => createHostedBridge(fresh.games));
                     showAvailableCards(ctx.browserSpeakingEntries);
                     update('ready', '');
                     return;
@@ -595,9 +627,9 @@
                 const downloadBytes = Number.isSafeInteger(estimate) && estimate >= 1000000 && estimate <= totalBytes
                     ? estimate : totalBytes;
                 const recognizer = createRecognizer(update, manifest);
-                const matcher = createZipaMatcher(config.matcher);
-                const bridge = createBrowserBridge(entries, matcher, createOrthographicDisplay, config.matcher, recognizer);
-                if (!games.useBrowserSpeakingCatalog(ctx, entries, bridge, config.stackCapture)) throw new Error(text.missingCards);
+                const makeBridge = deck => createBrowserBridge(deck.games, createZipaMatcher(deck.matcher), createOrthographicDisplay, deck.matcher, recognizer);
+                if (!games.useBrowserSpeakingCatalog(ctx, entries, makeBridge(config), config.stackCapture)) throw new Error(text.missingCards);
+                installCatalogRefresh(makeBridge);
                 showAvailableCards(ctx.browserSpeakingEntries);
                 updateActions = installDownloadActions(container, recognizer, downloadBytes, scope && ctx.$overlayPrimary.get(0));
                 const ready = scope ? new Promise(resolve => { levelReady = resolve; }) : null;

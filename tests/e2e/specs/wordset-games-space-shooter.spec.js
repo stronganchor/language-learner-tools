@@ -704,6 +704,7 @@ function buildGamesConfig(isLoggedIn, overrides = null) {
   const config = {
     ajaxUrl: '/fake-admin-ajax.php',
     nonce: isLoggedIn ? 'nonce-77' : '',
+    publicGamesNonce: isLoggedIn ? '' : 'public-games-77',
     isLoggedIn: !!isLoggedIn,
     progressStorageScope: isLoggedIn ? 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' : '',
     sortLocale: 'en_US',
@@ -1613,6 +1614,10 @@ async function mountGamesPage(page, {
           game_slug: String(data && data.game_slug || '')
         });
         const deferred = $.Deferred();
+        if (['ll_wordset_games_bootstrap', 'll_wordset_games_launch'].includes(data?.action)
+            && !window.llWordsetPageData.isLoggedIn && data.nonce !== 'public-games-77') {
+          return deferred.reject().promise();
+        }
         if (
           (window.__gameBootstrapRequestHangs && data && data.action === 'll_wordset_games_bootstrap')
           || (window.__gameLaunchRequestHangs && data && data.action === 'll_wordset_games_launch')
@@ -2312,18 +2317,24 @@ test('picture game checks the selected prompt audio before deciding if its optio
   });
 });
 
-test('games page keeps launch disabled when logged out', async ({ page }) => {
+test('a guest can open a starter picture game without becoming a signed-in learner', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
   await mountGamesPage(page, { isLoggedIn: false });
-
-  await expect(gameLaunchButton(page, 'space-shooter')).toBeDisabled();
-  await expect(gameStatus(page, 'space-shooter')).toHaveText(
-    'Sign in to play with your in-progress words.'
-  );
-  await expect(gameLaunchButton(page, 'bubble-pop')).toBeDisabled();
+  await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
+  await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
+  await gameLaunchButton(page, 'space-shooter').click();
+  await waitForActivePrompt(page, 'space-shooter');
+  expect(await page.evaluate(() => window.__gameAjaxCalls.some(call =>
+    call.action === 'll_wordset_games_launch' && call.game_slug === 'space-shooter'))).toBe(true);
+  expect(await page.evaluate(() => window.__progressAuthContextCalls.at(-1))).toMatchObject({
+    isUserLoggedIn: false, nonce: ''
+  });
+  await closeRunPopup(page);
 });
 
 for (const isLoggedIn of [false, true]) {
   test(`browser speaking merges with the ${isLoggedIn ? 'learner' : 'guest'} games page`, async ({ page }) => {
+    await openCatalogHistoryEntry(page);
     await mountGamesPage(page, {
       isLoggedIn,
       configOverrides: {
@@ -2354,6 +2365,7 @@ for (const isLoggedIn of [false, true]) {
         if (data.action !== 'll_wordset_games_bootstrap') {
           return request;
         }
+        window.__mixedBootstrapBrowserOnly = data.browser_speaking_only;
         const held = $.Deferred();
         request.done((response) => {
           window.__releaseMixedCatalog = () => held.resolve(response);
@@ -2405,23 +2417,25 @@ for (const isLoggedIn of [false, true]) {
       }
       window.__mixedCatalogRegistered = games.useBrowserSpeakingCatalog(ctx, entries, bridge, {closeMic: !guest});
       window.__mixedOriginalPlay = root.querySelector('[data-game-slug="speaking-practice"] [data-ll-wordset-game-launch]');
-    }, { guest: !isLoggedIn, words: buildSpeakingStackWords(100) });
+    }, { guest: !isLoggedIn, words: buildSpeakingStackWords(100).map((word, i) => ({
+      ...word, progress_status: isLoggedIn ? (i < 40 ? 'studied' : 'mastered') : 'new'
+    })) });
 
     expect(await page.evaluate(() => window.__mixedCatalogRegistered)).toBe(true);
     await expect(practiceCard.getByRole('heading')).toHaveText('Browser Speaking Practice');
     await expect(gameStatus(page, 'speaking-practice')).toHaveText('100 words ready');
     await expect(gameStatus(page, 'speaking-stack')).toHaveText('100 words ready');
     await expect(practiceCard.locator('.ll-wordset-game-card__launch--login')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => typeof window.__releaseMixedCatalog)).toBe('function');
+    expect(await page.evaluate(() => window.__mixedBootstrapBrowserOnly)).toBe('1');
+    await page.evaluate(() => window.__releaseMixedCatalog());
+    await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
     if (isLoggedIn) {
-      await page.evaluate(() => window.__releaseMixedCatalog());
-      await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
       await expect(practiceCard.getByRole('heading')).toHaveText('Browser Speaking Practice');
       await expect(gameStatus(page, 'speaking-practice')).toHaveText('100 words ready');
       expect(await gameLaunchButton(page, 'speaking-practice').evaluate((button) => (
         button === window.__mixedOriginalPlay
       ))).toBe(true);
-    } else {
-      await expect(gameLaunchButton(page, 'space-shooter')).toBeDisabled();
     }
 
     await gameLaunchButton(page, 'speaking-practice').click();
@@ -2429,6 +2443,9 @@ for (const isLoggedIn of [false, true]) {
     await page.evaluate(() => { window.__mixedBrowserReady = true; });
     await gameLaunchButton(page, 'speaking-practice').click();
     await expect(page.locator('[data-ll-wordset-speaking-round]')).toHaveJSProperty('max', 60);
+    if (isLoggedIn) {
+      expect(await page.evaluate(() => [...new Set(window.LLWordsetGames.__ctx.run.words.map(word => word.progress_status))])).toEqual(['mastered']);
+    }
     await expect(page.locator('[data-ll-wordset-speaking-round]')).toHaveJSProperty('value', 0);
     await page.locator('[data-ll-wordset-speaking-record]').click();
     await expect(page.locator('[data-ll-wordset-speaking-transcript]')).toHaveText('browser-only transcript');
@@ -2579,6 +2596,74 @@ for (const slug of zipaTestSlugs) {
     expect(globalCatalog).toEqual([]);
   });
 }
+
+test('signed-in ZIPA relaunch waits for pending study and refreshes the deck without reloading the speech model', async ({page}) => {
+  await page.addInitScript(() => {
+    window.__modelStarts = 0;
+    window.Worker = class extends EventTarget {
+      postMessage(message) {
+        if (message.type === 'init') {
+          window.__modelStarts++;
+          queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {data:{type:'ready'}})));
+        }
+      }
+      terminate() {}
+    };
+  });
+  const slug = 'speaking-practice';
+  const initial = zipaFixtureCatalog();
+  const startingIds = initial.json.data.games[slug].words.map(word => word.id);
+  const next = zipaFixtureCatalog([slug]);
+  next.json.data.games[slug].words = next.json.data.games[slug].words.map(word => ({...word, id:word.id+1000}));
+  const responses = [initial, next, zipaFixtureCatalog([])];
+  let reads = 0;
+  await page.route(zipaTestOrigin + '/zipa-catalog?*', route => route.fulfill(responses[reads++]));
+  await mountPendingZipaCatalog(page, true);
+  await page.evaluate(() => window.__releaseZipaFixtureNativeCatalog());
+  await page.addScriptTag({path:path.resolve(__dirname, '../../../js/flashcard-widget/progress-tracker.js')});
+  await page.evaluate(() => {
+    const $ = window.jQuery;
+    const post = $.post;
+    window.__postedStudy = [];
+    $.post = function(url, data) {
+      if (data.action !== 'll_user_study_progress_batch') return post.apply(this, arguments);
+      const batch = $.Deferred();
+      window.__postedStudy.push(JSON.parse(data.events));
+      window.__ackStudy = () => batch.resolve({success:true,data:{}});
+      return batch;
+    };
+    const tracker = window.LLFlashcards.ProgressTracker;
+    const flush = tracker.flush;
+    window.__joinedStudy = 0;
+    tracker.flush = function(options) {
+      if (options?.waitForInFlight) window.__joinedStudy++;
+      return flush(options);
+    };
+  });
+  await gameCard(page, slug).getByRole('button', {name:/Download the .* speech model/}).click();
+  await gameLaunchButton(page, slug).click();
+  const deck = () => page.evaluate(() => window.LLWordsetGames.__ctx.run?.words.map(word=>word.id).sort((a,b)=>a-b));
+  await expect.poll(deck).toEqual(startingIds.slice().sort((a,b)=>a-b));
+  expect(reads).toBe(1);
+  await closeRunPopup(page);
+  await expect.poll(() => page.evaluate(() => window.__postedStudy.flat().some(event=>event.event_type==='word_exposure'))).toBe(true);
+  await gameLaunchButton(page, slug).click();
+  await expect.poll(() => page.evaluate(() => window.__joinedStudy)).toBe(1);
+  expect(reads).toBe(1);
+  await page.evaluate(() => window.__ackStudy());
+  await expect.poll(deck).toEqual(startingIds.map(id=>id+1000).sort((a,b)=>a-b));
+  await expect(gameCard(page, 'speaking-stack')).toBeHidden();
+  expect(await page.evaluate(() => window.__modelStarts)).toBe(1);
+  await closeRunPopup(page);
+  await gameLaunchButton(page, slug).click();
+  await expect.poll(() => page.evaluate(() => window.__joinedStudy)).toBe(2);
+  // A stalled progress write must still allow a fresh, server-authorized deck decision.
+  await expect(gameCard(page, slug)).toBeHidden();
+  await expect(page.locator('[data-ll-wordset-game-run-modal]')).toBeHidden();
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.catalogEntries['speaking-practice'])).toBeFalsy();
+  expect(reads).toBe(3);
+  await page.evaluate(() => window.__ackStudy());
+});
 
 test('ZIPA deck errors leave an in-card retry and a partial deck settles only its available card', async ({ page }) => {
   test.setTimeout(30000);
@@ -5303,6 +5388,20 @@ test('space shooter keeps touch controls visible on short mobile viewports', asy
   expect(controlsRect.controlsBottom).toBeLessThanOrEqual(controlsRect.stageBottom + 1);
 
   await closeRunPopup(page);
+});
+
+test('a selected 20-word picture game keeps all five in-progress targets and fills with learned words', async ({ page }) => {
+  const words = buildLargeSpaceShooterWords(60).map((word, i) => ({
+    ...word, progress_status: i >= 55 ? 'studied' : 'mastered',
+    image: buildSvgImage(180 + i, 180, '#437398')
+  }));
+  await mountGamesPage(page, { isLoggedIn: true, words });
+  await page.locator('[data-ll-wordset-game-length-option][data-word-count="20"]').click();
+  await gameLaunchButton(page, 'space-shooter').click();
+  await waitForActivePrompt(page, 'space-shooter');
+  const targets = await page.evaluate(() => window.LLWordsetGames.__ctx.run.playableTargets.map(w => w.id));
+  expect(new Set(targets).size).toBe(20);
+  expect(targets).toEqual(expect.arrayContaining(words.slice(-5).map(w => w.id)));
 });
 
 test('game length selector defaults to 50 and a selected run ends in a win overlay', async ({ page }) => {

@@ -26095,11 +26095,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $speaking_settings_url = $can_manage_wordset_content
         ? ll_tools_get_wordset_settings_tool_url($wordset_term, 'transcription', $games_url)
         : '';
-    $speaking_hidden_notice = ($view === 'games' && function_exists('ll_tools_wordset_games_get_speaking_hidden_notice'))
-        ? ll_tools_wordset_games_get_speaking_hidden_notice($wordset_id, get_current_user_id(), [
-            'settings_url' => $speaking_settings_url,
-        ])
-        : [];
     if (!$can_manage_wordset_content && in_array($settings_tool, ['language', 'visibility', 'editor', 'advanced', 'import', 'template', 'recorder', 'recorder-queues', 'transcription', 'transcription-review', 'offline-app', 'image-upload', 'audio-upload'], true)) {
         $settings_tool = '';
     }
@@ -26235,9 +26230,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }
 
     $mode_ui = function_exists('ll_flashcards_get_mode_ui_config') ? ll_flashcards_get_mode_ui_config() : [];
-    $games_catalog = ($view === 'games' && function_exists('ll_tools_wordset_games_default_catalog'))
-        ? ll_tools_wordset_games_default_catalog()
-        : [];
     $mode_labels = [
         'practice' => __('Practice', 'll-tools-text-domain'),
         'learning' => __('Learn', 'll-tools-text-domain'),
@@ -27526,6 +27518,17 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         );
     }, $script_categories_source);
 
+    ll_tools_wordset_page_enqueue_styles();
+    ll_tools_wordset_page_enqueue_scripts();
+    $zipa_catalog_pending = $view === 'games' && ll_tools_zipa_enqueue_games($wordset_id);
+    $games_catalog = ($view === 'games' && function_exists('ll_tools_wordset_games_default_catalog'))
+        ? ll_tools_wordset_games_default_catalog(!$zipa_catalog_pending)
+        : [];
+    $speaking_hidden_notice = ($view === 'games' && !$zipa_catalog_pending && function_exists('ll_tools_wordset_games_get_speaking_hidden_notice'))
+        ? ll_tools_wordset_games_get_speaking_hidden_notice($wordset_id, get_current_user_id(), [
+            'settings_url' => $speaking_settings_url,
+        ])
+        : [];
     $games_frontend_config = ($view === 'games' && function_exists('ll_tools_get_wordset_games_frontend_config'))
         ? ll_tools_get_wordset_games_frontend_config($wordset_id)
         : [];
@@ -27581,9 +27584,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ]
         : [];
 
-    ll_tools_wordset_page_enqueue_styles();
-    ll_tools_wordset_page_enqueue_scripts();
-    $zipa_catalog_pending = $view === 'games' && ll_tools_zipa_enqueue_games($wordset_id);
     $localize_wordset_runtime = wp_script_is('ll-wordset-pages-js', 'enqueued');
     $wordset_page_scripts = wp_scripts();
     if ($localize_wordset_runtime && $wordset_page_scripts instanceof WP_Scripts && isset($wordset_page_scripts->registered['ll-wordset-pages-js'])) {
@@ -27594,6 +27594,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'ajaxUrl' => admin_url('admin-ajax.php'),
         'guestLessonAccount' => $is_main_view ? ll_tools_guest_lesson_account_action($utility_current_url) : [],
         'nonce' => $is_study_user ? wp_create_nonce('ll_user_study') : '',
+        'publicGamesNonce' => $view === 'games' && !is_user_logged_in() ? wp_create_nonce('ll_wordset_guest_games_' . $wordset_id) : '',
         'isLoggedIn' => $is_study_user,
         'progressStorageScope' => ($view === 'games' && $is_study_user && function_exists('ll_tools_user_progress_storage_scope'))
             ? ll_tools_user_progress_storage_scope()
@@ -29748,6 +29749,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     <?php if (!is_array($game_row)) { continue; } ?>
                     <?php
                     $zipa_pending = isset($zipa_catalog[$game_slug]);
+                    $can_play = $is_study_user || (!is_user_logged_in() && ll_tools_wordset_games_guest_can_play((string) $game_slug));
                     $initially_hidden = !$zipa_pending && in_array((string) $game_slug, ['speaking-practice', 'speaking-stack'], true);
                     ?>
                     <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="<?php echo esc_attr((string) $game_slug); ?>"<?php if ($zipa_pending) : ?> data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"<?php elseif ($initially_hidden) : ?> hidden<?php endif; ?>>
@@ -29765,7 +29767,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                 <?php
                                 if (!$zipa_pending) {
                                     echo esc_html(
-                                        $is_study_user
+                                        $can_play
                                             ? __('Checking game availability...', 'll-tools-text-domain')
                                             : __('Sign in to play with your in-progress words.', 'll-tools-text-domain')
                                     );
@@ -29775,7 +29777,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         </div>
                         <div class="ll-wordset-game-card__actions">
                             <span class="ll-wordset-game-card__count" data-ll-wordset-game-count aria-label="<?php echo esc_attr__('Eligible words', 'll-tools-text-domain'); ?>">&#8212;</span>
-                            <?php if ($is_study_user || $zipa_pending) : ?>
+                            <?php if ($can_play || $zipa_pending) : ?>
                                 <button
                                     type="button"
                                     class="ll-wordset-game-card__launch"

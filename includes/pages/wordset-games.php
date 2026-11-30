@@ -1,6 +1,7 @@
 <?php
 // /includes/pages/wordset-games.php
 if (!defined('WPINC')) { die; }
+require_once dirname(__DIR__) . '/lib/wordset-game-progress.php';
 
 function ll_tools_wordset_games_loading_indicator(): string {
     return '<span class="ll-game-loading-indicator" aria-hidden="true">' . ll_tools_wordset_games_render_page_icon() . '</span>';
@@ -69,14 +70,20 @@ function ll_tools_wordset_games_default_round_option() {
     return 50;
 }
 
+/** Keep a bounded playable pool large enough for every numeric round length the selector offers. */
+function ll_tools_wordset_games_default_launch_word_cap(): int {
+    $finite_options = array_filter(ll_tools_wordset_games_round_options(), 'is_int');
+    return max(60, ...array_values($finite_options ?: [0]));
+}
+
 function ll_tools_wordset_games_space_shooter_launch_word_cap(): int {
     $minimum = ll_tools_wordset_games_min_word_count();
-    return max($minimum, (int) apply_filters('ll_tools_wordset_games_space_shooter_launch_word_cap', 60));
+    return max($minimum, (int) apply_filters('ll_tools_wordset_games_space_shooter_launch_word_cap', ll_tools_wordset_games_default_launch_word_cap()));
 }
 
 function ll_tools_wordset_games_bubble_pop_launch_word_cap(): int {
     $minimum = ll_tools_wordset_games_min_word_count();
-    return max($minimum, (int) apply_filters('ll_tools_wordset_games_bubble_pop_launch_word_cap', 60));
+    return max($minimum, (int) apply_filters('ll_tools_wordset_games_bubble_pop_launch_word_cap', ll_tools_wordset_games_default_launch_word_cap()));
 }
 
 function ll_tools_wordset_games_speaking_practice_launch_word_cap(): int {
@@ -95,7 +102,7 @@ function ll_tools_wordset_games_speaking_match_candidate_cap(): int {
 
 function ll_tools_wordset_games_unscramble_launch_word_cap(): int {
     $minimum = ll_tools_wordset_games_min_word_count();
-    return max($minimum, (int) apply_filters('ll_tools_wordset_games_unscramble_launch_word_cap', 60));
+    return max($minimum, (int) apply_filters('ll_tools_wordset_games_unscramble_launch_word_cap', ll_tools_wordset_games_default_launch_word_cap()));
 }
 
 function ll_tools_wordset_games_lineup_min_sequence_length(): int {
@@ -217,6 +224,11 @@ function ll_tools_wordset_games_render_speaking_stack_icon(string $class = 'll-w
     return ll_tools_wordset_games_render_game_icon('speaking-stack', $class);
 }
 
+/** Public games only read published words. Hosted speaking, scores and level sessions keep their own access checks. */
+function ll_tools_wordset_games_guest_can_play(string $slug): bool {
+    return in_array($slug, ['space-shooter', 'bubble-pop', 'unscramble', 'line-up'], true);
+}
+
 function ll_tools_wordset_games_base_catalog(): array {
     return [
         'space-shooter' => [
@@ -232,10 +244,10 @@ function ll_tools_wordset_games_base_catalog(): array {
     ];
 }
 
-function ll_tools_wordset_games_default_catalog(): array {
+function ll_tools_wordset_games_default_catalog(bool $include_native_speaking = true): array {
     $wordset_term = function_exists('ll_tools_get_wordset_page_term') ? ll_tools_get_wordset_page_term() : null;
     if ($wordset_term instanceof WP_Term && !is_wp_error($wordset_term)) {
-        return ll_tools_wordset_games_build_catalog((int) $wordset_term->term_id, get_current_user_id(), false);
+        return ll_tools_wordset_games_build_catalog((int) $wordset_term->term_id, get_current_user_id(), false, null, $include_native_speaking);
     }
 
     return ll_tools_wordset_games_base_catalog();
@@ -498,7 +510,8 @@ function ll_tools_wordset_games_visible_categories(
     int $user_id = 0,
     string $game_slug = '',
     ?bool &$complete = null,
-    ?string &$source_operation = null
+    ?string &$source_operation = null,
+    ?array $offline_category_ids = null
 ): array {
     $complete = true;
     $source_operation = '';
@@ -552,17 +565,22 @@ function ll_tools_wordset_games_visible_categories(
         return [];
     }
 
+    if ($offline_category_ids !== null) {
+        $allowed = array_fill_keys($offline_category_ids, true);
+        return array_values(array_filter($categories_payload, static function (array $row) use ($allowed): bool {
+            return isset($allowed[(int) $row['id']]);
+        }));
+    }
+
     if (function_exists('ll_tools_user_progress_category_ids_in_scope')) {
         $goals = function_exists('ll_tools_get_user_study_goals') && $uid > 0
             ? ll_tools_get_user_study_goals($uid)
             : [];
         $visible_ids = ll_tools_user_progress_category_ids_in_scope($categories_payload, [], $goals, false);
-        if (!empty($visible_ids)) {
-            $visible_lookup = array_fill_keys(array_map('intval', (array) $visible_ids), true);
-            return array_values(array_filter($categories_payload, static function ($row) use ($visible_lookup): bool {
-                return is_array($row) && !empty($visible_lookup[(int) ($row['id'] ?? 0)]);
-            }));
-        }
+        $visible_lookup = array_fill_keys($visible_ids, true);
+        return array_values(array_filter($categories_payload, static function ($row) use ($visible_lookup): bool {
+            return isset($visible_lookup[(int) $row['id']]);
+        }));
     }
 
     return $categories_payload;
@@ -1073,7 +1091,7 @@ function ll_tools_wordset_games_parse_lineup_word_order_meta($raw_value, int $un
  * not reuse that unbounded representation merely to decide availability or
  * build a capped sequence.
  */
-function ll_tools_wordset_games_get_category_lineup_runtime_config(int $category_id, int $word_limit = 0): array {
+function ll_tools_wordset_games_get_category_lineup_runtime_config(int $category_id, int $word_limit = 0, ?array $eligible_ids = null): array {
     global $wpdb;
 
     $empty = [
@@ -1089,7 +1107,7 @@ function ll_tools_wordset_games_get_category_lineup_runtime_config(int $category
         'reason_code' => '',
     ];
     $category_id = max(0, $category_id);
-    if ($category_id <= 0) {
+    if ($category_id <= 0 || $eligible_ids === []) {
         return $empty;
     }
 
@@ -1159,7 +1177,7 @@ function ll_tools_wordset_games_get_category_lineup_runtime_config(int $category
 
     $scan_cap = (int) apply_filters(
         'll_tools_wordset_games_lineup_saved_scan_cap',
-        max(240, $word_limit * 4),
+        max(240, $word_limit * 4, $eligible_ids !== null ? ll_tools_category_lineup_replace_limit() : 0),
         $category_id,
         $word_limit
     );
@@ -1170,12 +1188,16 @@ function ll_tools_wordset_games_get_category_lineup_runtime_config(int $category
         $scan_cap,
         $saved_order_scan_truncated
     );
+    if ($eligible_ids !== null) {
+        $saved_ids = array_values(array_intersect($saved_ids, $eligible_ids));
+    }
 
     // Only hash the bounded representation that can affect this request.
     $signature = md5((string) wp_json_encode([
         'limit' => $word_limit,
         'count' => (int) $term->count,
         'saved_ids' => $saved_ids,
+        'eligible_ids' => $eligible_ids,
         'saved_order_scan_truncated' => $saved_order_scan_truncated,
         'direction' => $raw_direction,
     ]));
@@ -1250,7 +1272,6 @@ function ll_tools_wordset_games_get_category_lineup_runtime_config(int $category
             'fields' => 'ids',
             'orderby' => 'title',
             'order' => 'ASC',
-            'post__not_in' => $ordered_ids,
             'no_found_rows' => true,
             'cache_results' => false,
             'tax_query' => [
@@ -1261,7 +1282,9 @@ function ll_tools_wordset_games_get_category_lineup_runtime_config(int $category
                     'include_children' => false,
                 ],
             ],
-        ]);
+        ] + ($eligible_ids === null
+            ? ['post__not_in' => $ordered_ids]
+            : ['post__in' => array_values(array_diff($eligible_ids, $ordered_ids)) ?: [0]]));
         $query_failed = (string) $wpdb->last_error !== '';
         $wpdb->last_error = '';
         if ($query_failed) {
@@ -1512,7 +1535,7 @@ function ll_tools_wordset_games_resolve_unscramble_answer_text(array $word): str
     return trim((string) ($texts['answer_text'] ?? ''));
 }
 
-function ll_tools_wordset_games_resolve_unscramble_prompt(array $word, string $answer_text = ''): array {
+function ll_tools_wordset_games_resolve_unscramble_prompt(array $word, string $answer_text = '', ?array $display_texts = null): array {
     $image = trim((string) ($word['image'] ?? ''));
     if ($image !== '') {
         return [
@@ -1526,7 +1549,7 @@ function ll_tools_wordset_games_resolve_unscramble_prompt(array $word, string $a
         ? $answer_text
         : ll_tools_wordset_games_resolve_unscramble_answer_text($word);
     $normalized_answer = ll_tools_wordset_games_unscramble_normalize_compare_text($answer);
-    $display_texts = ll_tools_wordset_games_resolve_unscramble_display_texts($word);
+    $display_texts ??= ll_tools_wordset_games_resolve_unscramble_display_texts($word);
     $candidates = [
         trim((string) ($display_texts['translation_text'] ?? '')),
         trim((string) ($word['translation'] ?? '')),
@@ -1557,9 +1580,10 @@ function ll_tools_wordset_games_resolve_unscramble_prompt(array $word, string $a
     ];
 }
 
-function ll_tools_wordset_games_build_unscramble_word_entry(array $word, int $wordset_id): ?array {
+function ll_tools_wordset_games_build_unscramble_word_entry(array $word, int $wordset_id, bool $eligibility_only = false): ?array {
     $word_id = (int) ($word['id'] ?? 0);
-    $answer_text = ll_tools_wordset_games_resolve_unscramble_answer_text($word);
+    $display_texts = ll_tools_wordset_games_resolve_unscramble_display_texts($word);
+    $answer_text = $display_texts['answer_text'];
     if ($answer_text === '') {
         return null;
     }
@@ -1578,8 +1602,18 @@ function ll_tools_wordset_games_build_unscramble_word_entry(array $word, int $wo
         return null;
     }
 
-    $prompt = ll_tools_wordset_games_resolve_unscramble_prompt($word, $answer_text);
-    if (($prompt['type'] ?? '') === '') {
+    $prompt = ll_tools_wordset_games_resolve_unscramble_prompt($word, $answer_text, $display_texts);
+    if ($eligibility_only) {
+        // Text eligibility projections omit images. Resolve one only when it is the sole possible clue.
+        if ($prompt['type'] === '') {
+            $image = ll_tools_get_effective_word_image_data_for_word($word_id, 'full', false);
+            if (empty($image['url'])) {
+                return null;
+            }
+        }
+        return $word;
+    }
+    if ($prompt['type'] === '') {
         return null;
     }
 
@@ -1608,42 +1642,7 @@ function ll_tools_wordset_games_unscramble_candidate_word_cap(int $launch_word_c
     );
 }
 
-function ll_tools_wordset_games_count_wordset_category_words(int $wordset_id, array $category_ids): int {
-    global $wpdb;
-
-    $wordset_id = max(0, $wordset_id);
-    $category_ids = array_values(array_unique(array_filter(array_map('intval', $category_ids), static function (int $category_id): bool {
-        return $category_id > 0;
-    })));
-    if ($wordset_id <= 0 || empty($category_ids)) {
-        return 0;
-    }
-
-    $category_placeholders = implode(',', array_fill(0, count($category_ids), '%d'));
-    $sql = $wpdb->prepare(
-        "SELECT COUNT(DISTINCT words.ID)
-         FROM {$wpdb->posts} words
-         INNER JOIN {$wpdb->term_relationships} wordset_relationship
-            ON wordset_relationship.object_id = words.ID
-         INNER JOIN {$wpdb->term_taxonomy} wordset_taxonomy
-            ON wordset_taxonomy.term_taxonomy_id = wordset_relationship.term_taxonomy_id
-           AND wordset_taxonomy.taxonomy = 'wordset'
-           AND wordset_taxonomy.term_id = %d
-         INNER JOIN {$wpdb->term_relationships} category_relationship
-            ON category_relationship.object_id = words.ID
-         INNER JOIN {$wpdb->term_taxonomy} category_taxonomy
-            ON category_taxonomy.term_taxonomy_id = category_relationship.term_taxonomy_id
-           AND category_taxonomy.taxonomy = 'word-category'
-           AND category_taxonomy.term_id IN ({$category_placeholders})
-         WHERE words.post_type = 'words'
-           AND words.post_status = 'publish'",
-        array_merge([$wordset_id], $category_ids)
-    );
-
-    return max(0, (int) $wpdb->get_var($sql));
-}
-
-function ll_tools_wordset_games_collect_unscramble_candidate_rows(
+function ll_tools_wordset_games_scoped_candidate_rows(
     array $word_ids,
     int $user_id,
     array $visible_category_ids
@@ -1662,10 +1661,6 @@ function ll_tools_wordset_games_collect_unscramble_candidate_rows(
     $category_ids_by_word = function_exists('ll_tools_get_object_term_ids_map')
         ? ll_tools_get_object_term_ids_map($word_ids, 'word-category')
         : [];
-    $progress_rows = ($user_id > 0 && function_exists('ll_tools_get_user_word_progress_rows'))
-        ? ll_tools_get_user_word_progress_rows($user_id, $word_ids)
-        : [];
-
     $rows = [];
     foreach ($word_ids as $word_id) {
         $word_category_ids = isset($category_ids_by_word[$word_id]) && is_array($category_ids_by_word[$word_id])
@@ -1677,27 +1672,26 @@ function ll_tools_wordset_games_collect_unscramble_candidate_rows(
             continue;
         }
 
-        $progress = isset($progress_rows[$word_id]) && is_array($progress_rows[$word_id])
-            ? $progress_rows[$word_id]
-            : [];
-        $rows[] = [
+        $rows[$word_id] = [
             'id' => $word_id,
             'category_id' => (int) reset($word_category_ids),
             'category_ids' => $word_category_ids,
-            'progress_status' => function_exists('ll_tools_user_progress_word_status')
-                ? ll_tools_user_progress_word_status($progress)
-                : (!empty($progress) ? 'studied' : 'new'),
         ];
     }
 
-    return $rows;
+    $progress = $user_id > 0 && $rows ? ll_tools_get_user_word_progress_rows($user_id, array_keys($rows)) : [];
+    foreach ($rows as $id => $row) {
+        $rows[$id]['progress_status'] = ll_tools_user_progress_word_status($progress[$id] ?? []);
+    }
+    return array_values($rows);
 }
 
 function ll_tools_wordset_games_prepare_unscramble_candidates(
     int $wordset_id,
     int $user_id,
     array $candidate_rows,
-    ?array $visible_categories = null
+    ?array $visible_categories = null,
+    bool $eligibility_only = false
 ): array {
     if (empty($candidate_rows)) {
         return [];
@@ -1708,14 +1702,21 @@ function ll_tools_wordset_games_prepare_unscramble_candidates(
         $user_id,
         'unscramble',
         $candidate_rows,
-        $visible_categories
+        $visible_categories,
+        $eligibility_only
     );
     $prepared = [];
+    $projected_wordsets = $eligibility_only
+        ? ll_tools_get_object_term_ids_map(array_column($collected['words'], 'id'), 'wordset')
+        : [];
     foreach ((array) ($collected['words'] ?? []) as $word) {
         if (!is_array($word)) {
             continue;
         }
-        $entry = ll_tools_wordset_games_build_unscramble_word_entry($word, $wordset_id);
+        if ($eligibility_only) {
+            $word['wordset_ids'] = $projected_wordsets[$word['id']] ?? [$wordset_id];
+        }
+        $entry = ll_tools_wordset_games_build_unscramble_word_entry($word, $wordset_id, $eligibility_only);
         if (is_array($entry)) {
             $prepared[] = $entry;
         }
@@ -1724,189 +1725,67 @@ function ll_tools_wordset_games_prepare_unscramble_candidates(
     return $prepared;
 }
 
-function ll_tools_wordset_games_collect_unscramble_frontier_candidate_rows(
-    int $wordset_id,
-    int $user_id,
-    array $visible_categories,
-    array $visible_category_ids,
-    int $candidate_cap,
-    array $exclude_word_ids = []
-): array {
-    $frontier_category_ids = ll_tools_wordset_games_lowest_frontier_category_ids($wordset_id, $visible_categories);
-    $ordered_category_ids = array_values(array_unique(array_merge($frontier_category_ids, $visible_category_ids)));
-    $exclude_lookup = array_fill_keys(array_map('intval', $exclude_word_ids), true);
-    $candidate_ids = [];
-    $scan_cap = max($candidate_cap, min(1500, $candidate_cap * 3));
-    $scanned = 0;
+function ll_tools_wordset_games_build_unscramble_pool(int $wordset_id, int $user_id = 0, ?array $offline_category_ids = null): array {
+    return ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'unscramble', $offline_category_ids);
+}
 
-    foreach ($ordered_category_ids as $category_id) {
-        $offset = 0;
-        while (count($candidate_ids) < $candidate_cap && $scanned < $scan_cap) {
-            $batch_limit = min($candidate_cap, $scan_cap - $scanned);
-            $batch_ids = ll_tools_wordset_games_query_word_ids_for_category_batch(
-                $wordset_id,
-                (int) $category_id,
-                $batch_limit,
-                $offset
-            );
-            if (empty($batch_ids)) {
-                break;
-            }
-            $scanned += count($batch_ids);
-            $offset += count($batch_ids);
-            foreach ($batch_ids as $word_id) {
-                $word_id = (int) $word_id;
-                if ($word_id <= 0 || isset($exclude_lookup[$word_id])) {
-                    continue;
-                }
-                $candidate_ids[] = $word_id;
-                $exclude_lookup[$word_id] = true;
-                if (count($candidate_ids) >= $candidate_cap) {
-                    break 2;
-                }
-            }
-            if (count($batch_ids) < $batch_limit) {
-                break;
+/** Select the player's words before limiting the sequence, then recover its authored order. */
+function ll_tools_wordset_games_learner_lineup_config(
+    int $wordset_id, int $user_id, int $category_id, int $limit, array $scope, ?array $member_ids = null, ?array $progress = null
+): array {
+    global $wpdb;
+    if (empty($scope['has_progress'])) {
+        $eligible = $category_id === (int) $scope['starter_category_id'] ? $member_ids : [];
+        return ll_tools_wordset_games_get_category_lineup_runtime_config($category_id, $limit, $eligible);
+    }
+
+    $studied = [];
+    $mastered = [];
+    for ($offset = 0; ; $offset += 250) {
+        $wpdb->last_error = '';
+        $ids = $member_ids === null
+            ? ll_tools_wordset_games_query_word_ids_for_category_batch($wordset_id, $category_id, 250, $offset)
+            : array_slice($member_ids, $offset, 250);
+        if ($wpdb->last_error !== '') {
+            return ['source_complete' => false, 'source_operation' => 'lineup_membership'];
+        }
+        $rows = $progress;
+        if ($rows === null) {
+            $rows = ll_tools_get_user_word_progress_summary_rows($user_id, $ids, $complete);
+            if (!$complete) {
+                return ['source_complete' => false, 'source_operation' => 'lineup_progress'];
             }
         }
-        if ($scanned >= $scan_cap) {
+        foreach ($ids as $id) {
+            $status = ll_tools_user_progress_word_status($rows[$id] ?? []);
+            if ($status === 'studied') {
+                $studied[] = $id;
+            } elseif ($status === 'mastered') {
+                $mastered[] = $id;
+            }
+        }
+        if (count($ids) < 250) {
             break;
         }
     }
-
-    return ll_tools_wordset_games_collect_unscramble_candidate_rows(
-        $candidate_ids,
-        $user_id,
-        $visible_category_ids
-    );
-}
-
-function ll_tools_wordset_games_build_unscramble_pool(int $wordset_id, int $user_id = 0): array {
-    $wordset_id = max(0, $wordset_id);
-    $uid = (int) ($user_id ?: get_current_user_id());
-    $minimum_word_count = ll_tools_wordset_games_min_word_count();
-    $launch_word_cap = ll_tools_wordset_games_unscramble_launch_word_cap();
-
-    if ($wordset_id <= 0) {
-        return [
-            'minimum_word_count' => $minimum_word_count,
-            'available_word_count' => 0,
-            'launch_word_cap' => $launch_word_cap,
-            'launch_word_count' => 0,
-            'pool_source' => 'invalid_wordset',
-            'category_ids' => [],
-            'enabled_category_count' => 0,
-            'words' => [],
-        ];
-    }
-
-    $categories = ll_tools_wordset_games_visible_categories($wordset_id, $uid, 'unscramble');
-    $visible_category_ids = array_values(array_filter(array_map(static function ($row): int {
-        return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
-    }, $categories), static function (int $category_id): bool {
-        return $category_id > 0;
-    }));
-    if (empty($visible_category_ids)) {
-        return [
-            'minimum_word_count' => $minimum_word_count,
-            'available_word_count' => 0,
-            'launch_word_cap' => $launch_word_cap,
-            'launch_word_count' => 0,
-            'pool_source' => 'no_visible_categories',
-            'category_ids' => [],
-            'enabled_category_count' => 0,
-            'words' => [],
-        ];
-    }
-
-    $candidate_cap = ll_tools_wordset_games_unscramble_candidate_word_cap($launch_word_cap);
-    $progress_word_ids = ll_tools_wordset_games_query_progress_word_ids_for_wordset(
-        $wordset_id,
-        $uid,
-        $candidate_cap,
-        0
-    );
-    $progress_candidates = ll_tools_wordset_games_collect_unscramble_candidate_rows(
-        $progress_word_ids,
-        $uid,
-        $visible_category_ids
-    );
-    $prepared_progress_words = ll_tools_wordset_games_prepare_unscramble_candidates(
-        $wordset_id,
-        $uid,
-        $progress_candidates
-    );
-
-    $studied_words = [];
-    $mastered_words = [];
-    foreach ($prepared_progress_words as $prepared_word) {
-        $status = (string) ($prepared_word['progress_status'] ?? 'new');
-        if ($status === 'studied') {
-            $studied_words[] = $prepared_word;
-        } elseif ($status === 'mastered') {
-            $mastered_words[] = $prepared_word;
+    $total = count($studied) + count($mastered);
+    $slots = max(0, $limit - count($studied));
+    if ($slots > 0 && count($mastered) > $slots) {
+        $backfill = ll_tools_wordset_games_get_category_lineup_runtime_config($category_id, $limit, $mastered);
+        if (empty($backfill['source_complete'])) {
+            return $backfill;
         }
+        $mastered = array_slice($backfill['word_ids'], 0, $slots);
     }
-    $has_recorded_progress = !empty($prepared_progress_words);
-
-    $pool = $studied_words;
-    $pool_source = 'studied';
-    if (count($pool) < $minimum_word_count && !empty($mastered_words)) {
-        $pool = array_merge($studied_words, $mastered_words);
-        $pool_source = 'studied_mastered';
+    $selected = $slots > 0 ? array_merge($studied, $mastered) : $studied;
+    $config = ll_tools_wordset_games_get_category_lineup_runtime_config($category_id, $limit, $selected);
+    $config['studied_word_count'] = count(array_intersect($config['word_ids'] ?? [], $studied));
+    if (!empty($config['source_complete']) && $total > $limit) {
+        $config['sequence_truncated'] = true;
+        $config['configured_word_count'] = $config['configured_word_count_lower_bound'] = $limit + 1;
+        $config['configured_word_count_is_exact'] = false;
     }
-
-    $frontier_candidate_count = 0;
-    $frontier_truncated = false;
-    if (count($pool) < $minimum_word_count && !$has_recorded_progress) {
-        $frontier_candidates = ll_tools_wordset_games_collect_unscramble_frontier_candidate_rows(
-            $wordset_id,
-            $uid,
-            $categories,
-            $visible_category_ids,
-            $candidate_cap,
-            $progress_word_ids
-        );
-        $frontier_candidate_count = count($frontier_candidates);
-        $frontier_truncated = $frontier_candidate_count >= $candidate_cap;
-        $eligible_words = ll_tools_wordset_games_prepare_unscramble_candidates(
-            $wordset_id,
-            $uid,
-            $frontier_candidates
-        );
-        $frontier_category_ids = ll_tools_wordset_games_lowest_frontier_category_ids($wordset_id, $categories);
-        $ordered_category_ids = array_values(array_unique(array_merge(
-            $frontier_category_ids,
-            $visible_category_ids
-        )));
-        $pool = ll_tools_wordset_games_expand_pool_by_category_order($eligible_words, $ordered_category_ids, $minimum_word_count);
-        $pool_source = 'frontier_new';
-    }
-
-    $available_word_count = count($pool);
-    if ($pool_source === 'frontier_new' && $frontier_truncated && $available_word_count >= $minimum_word_count) {
-        $available_word_count = max(
-            $available_word_count,
-            ll_tools_wordset_games_count_wordset_category_words($wordset_id, $visible_category_ids)
-        );
-    }
-    $launch_words = ll_tools_wordset_games_limit_launch_words((array) $pool, $launch_word_cap);
-    if (!empty($launch_words) && function_exists('ll_tools_attach_user_practice_progress_to_words')) {
-        $launch_words = ll_tools_attach_user_practice_progress_to_words($launch_words, $uid);
-    }
-
-    return [
-        'minimum_word_count' => $minimum_word_count,
-        'available_word_count' => $available_word_count,
-        'launch_word_cap' => $launch_word_cap,
-        'launch_word_count' => count($launch_words),
-        'pool_source' => $pool_source,
-        'category_ids' => $visible_category_ids,
-        'enabled_category_count' => count($visible_category_ids),
-        'candidate_word_cap' => $candidate_cap,
-        'candidate_word_count' => $has_recorded_progress ? count($progress_candidates) : $frontier_candidate_count,
-        'words' => array_values($launch_words),
-    ];
+    return $config;
 }
 
 function ll_tools_wordset_games_build_lineup_sequence(
@@ -1914,13 +1793,14 @@ function ll_tools_wordset_games_build_lineup_sequence(
     WP_Term $category_term,
     int $word_cap = 0,
     ?bool &$complete = null,
-    ?string &$source_operation = null
+    ?string &$source_operation = null,
+    ?array $runtime_config = null
 ): ?array {
     $complete = true;
     $source_operation = '';
     $minimum_length = ll_tools_wordset_games_lineup_min_sequence_length();
     $word_cap = $word_cap > 0 ? max($minimum_length, min(60, $word_cap)) : ll_tools_wordset_games_lineup_launch_word_cap();
-    $runtime_config = ll_tools_wordset_games_get_category_lineup_runtime_config((int) $category_term->term_id, $word_cap);
+    $runtime_config = $runtime_config ?? ll_tools_wordset_games_get_category_lineup_runtime_config((int) $category_term->term_id, $word_cap);
     if (array_key_exists('source_complete', $runtime_config) && empty($runtime_config['source_complete'])) {
         $complete = false;
         $source_operation = sanitize_key((string) ($runtime_config['source_operation'] ?? 'lineup_runtime_config'));
@@ -2001,11 +1881,11 @@ function ll_tools_wordset_games_build_lineup_sequence(
     ];
 }
 
-function ll_tools_wordset_games_build_lineup_pool(int $wordset_id, int $user_id = 0): array {
+function ll_tools_wordset_games_build_lineup_pool(int $wordset_id, int $user_id = 0, ?array $offline_category_ids = null): array {
     global $wpdb;
 
     $wordset_id = max(0, $wordset_id);
-    $uid = (int) ($user_id ?: get_current_user_id());
+    $uid = $offline_category_ids === null ? (int) ($user_id ?: get_current_user_id()) : 0;
     $source_complete = true;
     $source_operation = '';
     $visible_categories = ll_tools_wordset_games_visible_categories(
@@ -2013,7 +1893,8 @@ function ll_tools_wordset_games_build_lineup_pool(int $wordset_id, int $user_id 
         $uid,
         'line-up',
         $source_complete,
-        $source_operation
+        $source_operation,
+        $offline_category_ids
     );
     $visible_category_ids = array_values(array_filter(array_map(static function ($row): int {
         return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
@@ -2023,11 +1904,18 @@ function ll_tools_wordset_games_build_lineup_pool(int $wordset_id, int $user_id 
     $minimum_sequence_length = ll_tools_wordset_games_lineup_min_sequence_length();
     $sequence_cap = ll_tools_wordset_games_lineup_launch_sequence_cap();
     $sequence_word_cap = ll_tools_wordset_games_lineup_launch_word_cap();
+    $scope = $offline_category_ids === null ? ll_tools_wordset_games_progress_scope($wordset_id, $uid) : null;
     $sequences = [];
+    $configs = [];
     $available_sequence_count = 0;
     $invalid_sequence_count = 0;
     foreach ($visible_category_ids as $category_id) {
-        $runtime_config = ll_tools_wordset_games_get_category_lineup_runtime_config((int) $category_id, $sequence_word_cap);
+        if ($scope !== null && empty($scope['has_progress']) && $category_id !== (int) $scope['starter_category_id']) {
+            continue;
+        }
+        $runtime_config = $scope !== null
+            ? ll_tools_wordset_games_learner_lineup_config($wordset_id, $uid, $category_id, $sequence_word_cap, $scope)
+            : ll_tools_get_category_lineup_config($category_id);
         if (array_key_exists('source_complete', $runtime_config) && empty($runtime_config['source_complete'])) {
             $source_complete = false;
             $source_operation = sanitize_key((string) ($runtime_config['source_operation'] ?? 'lineup_runtime_config'));
@@ -2039,8 +1927,14 @@ function ll_tools_wordset_games_build_lineup_pool(int $wordset_id, int $user_id 
             continue;
         }
         $available_sequence_count++;
-        if (count($sequences) >= $sequence_cap) {
-            continue;
+        $configs[$category_id] = $runtime_config;
+    }
+
+    // Rank complete sequences before capping hydration, preserving authored order within each one.
+    uasort($configs, static fn($a, $b) => ($b['studied_word_count'] ?? 0) <=> ($a['studied_word_count'] ?? 0));
+    foreach ($source_complete ? $configs : [] as $category_id => $runtime_config) {
+        if ($offline_category_ids === null && count($sequences) >= $sequence_cap) {
+            break;
         }
 
         $wpdb->last_error = '';
@@ -2065,7 +1959,8 @@ function ll_tools_wordset_games_build_lineup_pool(int $wordset_id, int $user_id 
             $term,
             $sequence_word_cap,
             $sequence_complete,
-            $sequence_source_operation
+            $sequence_source_operation,
+            $runtime_config
         );
         if (!$sequence_complete) {
             $source_complete = false;
@@ -2112,107 +2007,6 @@ function ll_tools_wordset_games_build_lineup_pool(int $wordset_id, int $user_id 
             ? 'source_incomplete'
             : ($available_sequence_count > 0 ? '' : 'lineup_not_configured'),
     ];
-}
-
-function ll_tools_wordset_games_lowest_frontier_category_ids(int $wordset_id, array $categories): array {
-    $category_rows = array_values(array_filter($categories, static function ($row): bool {
-        return is_array($row) && !empty($row['id']);
-    }));
-    if (empty($category_rows)) {
-        return [];
-    }
-
-    $ordered_ids = array_values(array_filter(array_map(static function ($row): int {
-        return (int) ($row['id'] ?? 0);
-    }, $category_rows), static function (int $id): bool {
-        return $id > 0;
-    }));
-    if (empty($ordered_ids)) {
-        return [];
-    }
-
-    $ordering_mode = function_exists('ll_tools_wordset_get_category_ordering_mode')
-        ? ll_tools_wordset_get_category_ordering_mode($wordset_id)
-        : 'none';
-    if ($ordering_mode === 'prerequisite') {
-        $min_level = null;
-        $frontier = [];
-        foreach ($category_rows as $row) {
-            $level = array_key_exists('logical_order_level', $row)
-                ? max(0, (int) $row['logical_order_level'])
-                : 0;
-            if ($min_level === null || $level < $min_level) {
-                $min_level = $level;
-                $frontier = [(int) $row['id']];
-                continue;
-            }
-            if ($level === $min_level) {
-                $frontier[] = (int) $row['id'];
-            }
-        }
-        $frontier = array_values(array_filter(array_map('intval', $frontier), static function (int $id): bool {
-            return $id > 0;
-        }));
-        if (!empty($frontier)) {
-            return $frontier;
-        }
-    }
-
-    return [(int) $ordered_ids[0]];
-}
-
-function ll_tools_wordset_games_expand_pool_by_category_order(array $words, array $ordered_category_ids, int $minimum_word_count): array {
-    $minimum_word_count = max(1, $minimum_word_count);
-    $ordered_category_ids = array_values(array_filter(array_map('intval', $ordered_category_ids), static function (int $id): bool {
-        return $id > 0;
-    }));
-    if (empty($words) || empty($ordered_category_ids)) {
-        return [];
-    }
-
-    $words_by_category = [];
-    foreach ($words as $word) {
-        if (!is_array($word)) {
-            continue;
-        }
-
-        $word_category_ids = isset($word['category_ids']) && is_array($word['category_ids'])
-            ? array_values(array_filter(array_map('intval', $word['category_ids']), static function (int $id): bool {
-                return $id > 0;
-            }))
-            : [];
-        if (empty($word_category_ids) && !empty($word['category_id'])) {
-            $word_category_ids = [(int) $word['category_id']];
-        }
-
-        foreach ($word_category_ids as $category_id) {
-            if (!isset($words_by_category[$category_id])) {
-                $words_by_category[$category_id] = [];
-            }
-            $words_by_category[$category_id][] = $word;
-        }
-    }
-
-    $selected = [];
-    $selected_lookup = [];
-    foreach ($ordered_category_ids as $category_id) {
-        $category_words = isset($words_by_category[$category_id]) && is_array($words_by_category[$category_id])
-            ? $words_by_category[$category_id]
-            : [];
-        foreach ($category_words as $word) {
-            $word_id = (int) ($word['id'] ?? 0);
-            if ($word_id <= 0 || !empty($selected_lookup[$word_id])) {
-                continue;
-            }
-            $selected[] = $word;
-            $selected_lookup[$word_id] = true;
-        }
-        if (count($selected) >= $minimum_word_count) {
-            break;
-        }
-    }
-
-    return $selected;
 }
 
 function ll_tools_wordset_games_limit_launch_words(array $words, int $word_cap): array {
@@ -2472,7 +2266,8 @@ function ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_poo
     int $user_id,
     string $game_slug,
     array $candidate_words,
-    ?array $visible_categories = null
+    ?array $visible_categories = null,
+    bool $eligibility_only = false
 ): array {
     $wordset_id = max(0, $wordset_id);
     $uid = (int) ($user_id ?: get_current_user_id());
@@ -2571,6 +2366,7 @@ function ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_poo
             'prompt_type' => 'text_title',
             'option_type' => 'text_title',
             '__candidate_word_ids' => array_values($candidate_ids_by_category[$category_id]),
+            '__eligibility_projection' => $eligibility_only,
         ]);
 
         $words = ll_get_words_by_category($term, 'text_title', [$wordset_id], $merged_config);
@@ -2629,142 +2425,48 @@ function ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_poo
     ];
 }
 
-function ll_tools_wordset_games_build_practice_launch_pool(int $wordset_id, int $user_id = 0, string $game_slug = ''): array {
-    $game_slug = sanitize_key($game_slug);
-    $launch_word_cap = $game_slug === 'bubble-pop'
-        ? ll_tools_wordset_games_bubble_pop_launch_word_cap()
-        : ll_tools_wordset_games_space_shooter_launch_word_cap();
-    $count_pool = ll_tools_wordset_games_build_practice_deferred_count_pool($wordset_id, $user_id, $game_slug, $launch_word_cap);
-    $minimum_word_count = max(1, (int) ($count_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count()));
-    $available_word_count = max(0, (int) ($count_pool['available_word_count'] ?? 0));
-    $resolved_launch_word_cap = max($minimum_word_count, $launch_word_cap);
-    $candidate_words = isset($count_pool['launch_candidate_words']) && is_array($count_pool['launch_candidate_words'])
-        ? array_values(array_filter($count_pool['launch_candidate_words'], 'is_array'))
-        : [];
-    $collected = !empty($candidate_words)
-        ? ll_tools_wordset_games_collect_visible_words_for_candidate_pool($wordset_id, $user_id, $game_slug, $candidate_words)
-        : [
-            'category_ids' => isset($count_pool['category_ids']) && is_array($count_pool['category_ids']) ? $count_pool['category_ids'] : [],
-            'words' => [],
-        ];
-    $launch_words = isset($collected['words']) && is_array($collected['words'])
-        ? array_values(array_filter($collected['words'], 'is_array'))
-        : [];
-    if (!empty($launch_words) && function_exists('ll_tools_attach_user_practice_progress_to_words')) {
-        $launch_words = ll_tools_attach_user_practice_progress_to_words($launch_words, (int) ($user_id ?: get_current_user_id()));
+function ll_tools_wordset_games_build_practice_launch_pool(
+    int $wordset_id,
+    int $user_id = 0,
+    string $game_slug = '',
+    ?array $offline_category_ids = null
+): array {
+    $cap = ll_tools_wordset_games_space_shooter_launch_word_cap();
+    if ($game_slug === 'bubble-pop') {
+        $cap = ll_tools_wordset_games_bubble_pop_launch_word_cap();
+    } elseif ($game_slug === 'unscramble') {
+        $cap = ll_tools_wordset_games_unscramble_launch_word_cap();
     }
-    $pool_source = (string) ($count_pool['pool_source'] ?? 'deferred_count');
-    $deferred_suffix = '_deferred_count';
-    if (substr($pool_source, -strlen($deferred_suffix)) === $deferred_suffix) {
-        $pool_source = substr($pool_source, 0, -strlen($deferred_suffix));
+    $plan = ll_tools_wordset_games_build_practice_deferred_count_pool(
+        $wordset_id, $user_id, $game_slug, $cap, $offline_category_ids
+    );
+    $categories = $plan['categories'];
+    $words = [];
+    foreach (array_chunk($plan['launch_candidate_words'], min($cap, 100)) as $batch) {
+        if ($game_slug === 'unscramble') {
+            $rows = ll_tools_wordset_games_prepare_unscramble_candidates($wordset_id, $user_id, $batch, $categories);
+        } else {
+            $collected = ll_tools_wordset_games_collect_visible_words_for_candidate_pool(
+                $wordset_id, $user_id, $game_slug, $batch, $categories
+            );
+            $rows = $collected['words'];
+        }
+        if ($offline_category_ids === null && !empty($rows)) {
+            $rows = ll_tools_attach_user_practice_progress_to_words($rows, (int) ($user_id ?: get_current_user_id()));
+        }
+        array_push($words, ...$rows);
     }
-    if ($pool_source === '') {
-        $pool_source = 'deferred_count';
-    }
-
     return [
         'slug' => $game_slug,
-        'minimum_word_count' => $minimum_word_count,
-        'available_word_count' => $available_word_count,
-        'launch_word_cap' => $resolved_launch_word_cap,
-        'launch_word_count' => count($launch_words),
-        'launchable' => $available_word_count >= $minimum_word_count,
-        'pool_source' => $pool_source,
-        'category_ids' => isset($count_pool['category_ids']) && is_array($count_pool['category_ids']) ? $count_pool['category_ids'] : [],
-        'words' => $launch_words,
-    ];
-}
-
-function ll_tools_wordset_games_build_practice_source_pool(int $wordset_id, int $user_id = 0, string $game_slug = ''): array {
-    $uid = (int) ($user_id ?: get_current_user_id());
-    $collected = function_exists('ll_tools_wordset_games_collect_visible_words')
-        ? ll_tools_wordset_games_collect_visible_words($wordset_id, $uid, $game_slug)
-        : ll_tools_wordset_games_collect_visible_speaking_words($wordset_id, $uid, $game_slug);
-    $categories = isset($collected['categories']) && is_array($collected['categories']) ? $collected['categories'] : [];
-    $words = isset($collected['words']) && is_array($collected['words']) ? $collected['words'] : [];
-    $minimum_word_count = ll_tools_wordset_games_min_word_count();
-    $word_ids = array_values(array_filter(array_map(static function ($row): int {
-        return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
-    }, $words), static function (int $id): bool {
-        return $id > 0;
-    }));
-    $progress_rows = (!empty($word_ids) && function_exists('ll_tools_get_user_word_progress_rows'))
-        ? ll_tools_get_user_word_progress_rows($uid, $word_ids)
-        : [];
-
-    $eligible_words = [];
-    $studied_words = [];
-    $mastered_words = [];
-    $has_recorded_progress = false;
-    foreach ($words as $word) {
-        if (!is_array($word)) {
-            continue;
-        }
-
-        $word_id = (int) ($word['id'] ?? 0);
-        if ($word_id <= 0) {
-            continue;
-        }
-
-        $progress = isset($progress_rows[$word_id]) && is_array($progress_rows[$word_id])
-            ? $progress_rows[$word_id]
-            : [];
-        if (!empty($progress)) {
-            $has_recorded_progress = true;
-        }
-        $status = function_exists('ll_tools_user_progress_word_status')
-            ? ll_tools_user_progress_word_status($progress)
-            : 'new';
-
-        if (!ll_tools_wordset_games_word_has_supported_image($word)) {
-            continue;
-        }
-        $prompt_recording_types = ll_tools_wordset_games_get_word_prompt_recording_types($word);
-        if (empty($prompt_recording_types)) {
-            continue;
-        }
-
-        $word['game_prompt_recording_types'] = $prompt_recording_types;
-        $word['progress_status'] = $status;
-        $eligible_words[] = $word;
-
-        if ($status === 'studied') {
-            $studied_words[] = $word;
-        } elseif ($status === 'mastered') {
-            $mastered_words[] = $word;
-        }
-    }
-
-    $pool = $studied_words;
-    $pool_source = 'studied';
-    if (count($pool) < $minimum_word_count && !empty($mastered_words)) {
-        $pool = array_merge($studied_words, $mastered_words);
-        $pool_source = 'studied_mastered';
-    }
-
-    if (count($pool) < $minimum_word_count && !$has_recorded_progress && !empty($eligible_words)) {
-        $frontier_category_ids = ll_tools_wordset_games_lowest_frontier_category_ids($wordset_id, $categories);
-        $ordered_category_ids = array_values(array_unique(array_merge(
-            $frontier_category_ids,
-            array_values(array_filter(array_map(static function ($row): int {
-                return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
-            }, $categories), static function (int $id): bool {
-                return $id > 0;
-            }))
-        )));
-        $pool = ll_tools_wordset_games_expand_pool_by_category_order($eligible_words, $ordered_category_ids, $minimum_word_count);
-        $pool_source = 'frontier_new';
-    }
-
-    if (!empty($pool) && function_exists('ll_tools_attach_user_practice_progress_to_words')) {
-        $pool = ll_tools_attach_user_practice_progress_to_words($pool, $uid);
-    }
-
-    return [
-        'minimum_word_count' => $minimum_word_count,
-        'pool_source' => $pool_source,
-        'category_ids' => isset($collected['category_ids']) && is_array($collected['category_ids']) ? $collected['category_ids'] : [],
-        'words' => array_values($pool),
+        'minimum_word_count' => $plan['minimum_word_count'],
+        'available_word_count' => $plan['available_word_count'],
+        'launch_word_cap' => $offline_category_ids === null ? $cap : count($words),
+        'launch_word_count' => count($words),
+        'launchable' => count($words) >= $plan['minimum_word_count'],
+        'pool_source' => substr($plan['pool_source'], 0, -strlen('_deferred_count')),
+        'category_ids' => $plan['category_ids'],
+        'enabled_category_count' => count($plan['category_ids']),
+        'words' => $words,
     ];
 }
 
@@ -2947,6 +2649,7 @@ function ll_tools_wordset_games_build_speaking_practice_pool(int $wordset_id, in
         ];
     }
 
+    $scope = ll_tools_wordset_games_progress_scope($wordset_id, $uid);
     $collected = function_exists('ll_tools_wordset_games_collect_visible_speaking_words')
         ? ll_tools_wordset_games_collect_visible_speaking_words($wordset_id, $uid, $game_slug)
         : ll_tools_wordset_games_collect_visible_words($wordset_id, $uid, $game_slug);
@@ -2957,9 +2660,7 @@ function ll_tools_wordset_games_build_speaking_practice_pool(int $wordset_id, in
     }, $words), static function (int $id): bool {
         return $id > 0;
     }));
-    $progress_rows = (!empty($word_ids) && function_exists('ll_tools_get_user_word_progress_rows'))
-        ? ll_tools_get_user_word_progress_rows($uid, $word_ids)
-        : [];
+    $statuses = ll_tools_wordset_games_speaking_statuses($uid, $word_ids, $scope['has_progress']);
 
     $eligible_words = [];
     foreach ($words as $word) {
@@ -2972,13 +2673,8 @@ function ll_tools_wordset_games_build_speaking_practice_pool(int $wordset_id, in
             continue;
         }
 
-        $progress = isset($progress_rows[$word_id]) && is_array($progress_rows[$word_id])
-            ? $progress_rows[$word_id]
-            : [];
-        $status = function_exists('ll_tools_user_progress_word_status')
-            ? ll_tools_user_progress_word_status($progress)
-            : (!empty($progress) ? 'studied' : 'new');
-        if ($status !== 'mastered') {
+        $status = $statuses[$word_id] ?? null;
+        if ($status === null || (!$scope['has_progress'] && !in_array($scope['starter_category_id'], $word['category_ids'] ?? [], true))) {
             continue;
         }
 
@@ -3018,6 +2714,7 @@ function ll_tools_wordset_games_build_speaking_practice_pool(int $wordset_id, in
         $eligible_words[] = $word;
     }
 
+    usort($eligible_words, static fn($a, $b) => ($b['progress_status'] === 'mastered') <=> ($a['progress_status'] === 'mastered'));
     if (!empty($eligible_words) && function_exists('ll_tools_attach_user_practice_progress_to_words')) {
         $eligible_words = ll_tools_attach_user_practice_progress_to_words($eligible_words, $uid);
     }
@@ -3030,7 +2727,7 @@ function ll_tools_wordset_games_build_speaking_practice_pool(int $wordset_id, in
         'target_field' => $target_field,
         'target_label' => $target_label,
         'enabled' => true,
-        'reason_code' => count($eligible_words) >= $minimum_word_count ? '' : 'not_enough_learned_words',
+        'reason_code' => count($eligible_words) >= $minimum_word_count ? '' : 'not_enough_words',
         'provider' => (string) ($config['provider'] ?? ''),
         'provider_label' => (string) ($config['provider_label'] ?? ''),
         'service_enabled' => !empty($config['service_enabled']),
@@ -3118,7 +2815,7 @@ function ll_tools_wordset_games_build_speaking_launch_pool(int $wordset_id, int 
         'target_field' => $target_field,
         'target_label' => $target_label,
         'enabled' => !empty($count_pool['enabled']),
-        'reason_code' => (string) ($count_pool['reason_code'] ?? ($available_word_count >= $minimum_word_count ? '' : 'not_enough_learned_words')),
+        'reason_code' => (string) ($count_pool['reason_code'] ?? ($available_word_count >= $minimum_word_count ? '' : 'not_enough_words')),
         'provider' => (string) ($count_pool['provider'] ?? ''),
         'provider_label' => (string) ($count_pool['provider_label'] ?? ''),
         'service_enabled' => !empty($count_pool['service_enabled']),
@@ -3174,7 +2871,7 @@ function ll_tools_wordset_games_build_speaking_stack_pool(int $wordset_id, int $
         'enabled' => !empty($speaking_pool['enabled']),
         'reason_code' => count($eligible_words) >= (int) ($speaking_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count())
             ? ''
-            : (!empty($speaking_pool['reason_code']) ? (string) $speaking_pool['reason_code'] : 'not_enough_learned_words'),
+            : (!empty($speaking_pool['reason_code']) ? (string) $speaking_pool['reason_code'] : 'not_enough_words'),
         'provider' => (string) ($speaking_pool['provider'] ?? ''),
         'provider_label' => (string) ($speaking_pool['provider_label'] ?? ''),
         'service_enabled' => !empty($speaking_pool['service_enabled']),
@@ -3214,28 +2911,6 @@ function ll_tools_wordset_games_get_audio_recording_type($audio_post): string {
     return '';
 }
 
-function ll_tools_wordset_games_finalize_pool(array $source_pool, string $slug, int $launch_word_cap): array {
-    $minimum_word_count = max(1, (int) ($source_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count()));
-    $available_words = isset($source_pool['words']) && is_array($source_pool['words'])
-        ? array_values(array_filter($source_pool['words'], 'is_array'))
-        : [];
-    $available_word_count = count($available_words);
-    $resolved_launch_word_cap = max($minimum_word_count, $launch_word_cap);
-    $launch_words = ll_tools_wordset_games_limit_launch_words($available_words, $resolved_launch_word_cap);
-
-    return [
-        'slug' => sanitize_key($slug),
-        'minimum_word_count' => $minimum_word_count,
-        'available_word_count' => $available_word_count,
-        'launch_word_cap' => $resolved_launch_word_cap,
-        'launch_word_count' => count($launch_words),
-        'launchable' => $available_word_count >= $minimum_word_count,
-        'pool_source' => isset($source_pool['pool_source']) ? (string) $source_pool['pool_source'] : '',
-        'category_ids' => isset($source_pool['category_ids']) && is_array($source_pool['category_ids']) ? $source_pool['category_ids'] : [],
-        'words' => array_values($launch_words),
-    ];
-}
-
 function ll_tools_wordset_games_build_space_shooter_pool(int $wordset_id, int $user_id = 0): array {
     return ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'space-shooter');
 }
@@ -3248,89 +2923,6 @@ function ll_tools_wordset_games_pool_category_ids(array $pool): array {
     return array_values(array_filter(array_map('intval', (array) ($pool['category_ids'] ?? [])), static function (int $id): bool {
         return $id > 0;
     }));
-}
-
-function ll_tools_wordset_games_count_visible_category_words(
-    int $wordset_id,
-    int $user_id,
-    string $game_slug,
-    string $display_mode,
-    array $forced_config
-): array {
-    $wordset_id = max(0, $wordset_id);
-    $uid = (int) ($user_id ?: get_current_user_id());
-    if ($wordset_id <= 0) {
-        return [
-            'category_ids' => [],
-            'available_word_count' => 0,
-        ];
-    }
-
-    $visible_categories = ll_tools_wordset_games_visible_categories($wordset_id, $uid, $game_slug);
-    $visible_category_ids = array_values(array_filter(array_map(static function ($row): int {
-        return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
-    }, $visible_categories), static function (int $id): bool {
-        return $id > 0;
-    }));
-    if (empty($visible_categories) || empty($visible_category_ids) || !function_exists('ll_get_words_by_category_count')) {
-        return [
-            'category_ids' => $visible_category_ids,
-            'available_word_count' => 0,
-        ];
-    }
-
-    $available_word_count = 0;
-    foreach ($visible_categories as $category_row) {
-        $category_id = is_array($category_row) ? (int) ($category_row['id'] ?? 0) : 0;
-        if ($category_id <= 0) {
-            continue;
-        }
-
-        $term = get_term($category_id, 'word-category');
-        if (!($term instanceof WP_Term) || is_wp_error($term)) {
-            continue;
-        }
-
-        $config = function_exists('ll_tools_get_category_quiz_config')
-            ? ll_tools_get_category_quiz_config($term)
-            : $forced_config;
-        $merged_config = array_merge((array) $config, $forced_config);
-        $available_word_count += max(0, (int) ll_get_words_by_category_count(
-            $term,
-            $display_mode,
-            [$wordset_id],
-            $merged_config
-        ));
-    }
-
-    return [
-        'category_ids' => $visible_category_ids,
-        'available_word_count' => $available_word_count,
-    ];
-}
-
-function ll_tools_wordset_games_build_deferred_count_pool(
-    int $wordset_id,
-    int $user_id,
-    string $game_slug,
-    string $display_mode,
-    array $forced_config
-): array {
-    $counted = ll_tools_wordset_games_count_visible_category_words(
-        $wordset_id,
-        $user_id,
-        $game_slug,
-        $display_mode,
-        $forced_config
-    );
-
-    return [
-        'minimum_word_count' => ll_tools_wordset_games_min_word_count(),
-        'pool_source' => 'deferred_count',
-        'category_ids' => isset($counted['category_ids']) && is_array($counted['category_ids']) ? $counted['category_ids'] : [],
-        'available_word_count' => (int) ($counted['available_word_count'] ?? 0),
-        'words' => [],
-    ];
 }
 
 function ll_tools_wordset_games_finalize_deferred_count_pool(array $source_pool, string $slug, int $launch_word_cap): array {
@@ -3460,20 +3052,11 @@ function ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids(
     int $user_id,
     array $visible_category_ids
 ): array {
-    $word_ids = array_values(array_unique(array_filter(array_map('intval', $word_ids), static function (int $word_id): bool {
-        return $word_id > 0;
-    })));
-    $visible_category_ids = array_values(array_filter(array_map('intval', $visible_category_ids), static function (int $category_id): bool {
-        return $category_id > 0;
-    }));
-    if (empty($word_ids) || empty($visible_category_ids)) {
+    $candidates = ll_tools_wordset_games_scoped_candidate_rows($word_ids, $user_id, $visible_category_ids);
+    if (!$candidates) {
         return [];
     }
-
-    $visible_category_lookup = array_fill_keys($visible_category_ids, true);
-    $word_category_ids_map = function_exists('ll_tools_get_object_term_ids_map')
-        ? ll_tools_get_object_term_ids_map($word_ids, 'word-category')
-        : [];
+    $word_ids = array_column($candidates, 'id');
     $has_image_by_word = function_exists('ll_tools_get_word_effective_image_presence_map')
         ? ll_tools_get_word_effective_image_presence_map($word_ids)
         : [];
@@ -3481,13 +3064,11 @@ function ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids(
     $recording_types_by_word = function_exists('ll_tools_get_word_practice_recording_types_map')
         ? ll_tools_get_word_practice_recording_types_map($word_ids)
         : [];
-    $progress_rows = ($user_id > 0 && function_exists('ll_tools_get_user_word_progress_rows'))
-        ? ll_tools_get_user_word_progress_rows($user_id, $word_ids)
-        : [];
     $allowed_recording_types = array_flip(ll_tools_wordset_games_prompt_recording_types());
 
     $rows = [];
-    foreach ($word_ids as $word_id) {
+    foreach ($candidates as $candidate) {
+        $word_id = $candidate['id'];
         if (empty($supported_image_word_lookup[$word_id])) {
             continue;
         }
@@ -3507,254 +3088,141 @@ function ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids(
             continue;
         }
 
-        $word_category_ids = isset($word_category_ids_map[$word_id]) && is_array($word_category_ids_map[$word_id])
-            ? array_values(array_filter(array_map('intval', $word_category_ids_map[$word_id]), static function (int $category_id) use ($visible_category_lookup): bool {
-                return $category_id > 0 && !empty($visible_category_lookup[$category_id]);
-            }))
-            : [];
-        if (empty($word_category_ids)) {
-            continue;
-        }
-
-        $progress = isset($progress_rows[$word_id]) && is_array($progress_rows[$word_id])
-            ? $progress_rows[$word_id]
-            : [];
-        $status = function_exists('ll_tools_user_progress_word_status')
-            ? ll_tools_user_progress_word_status($progress)
-            : (!empty($progress) ? 'studied' : 'new');
-
-        $rows[] = [
-            'id' => $word_id,
-            'category_id' => (int) reset($word_category_ids),
-            'category_ids' => $word_category_ids,
-            'progress_status' => $status,
-        ];
+        $rows[] = $candidate;
     }
 
     return $rows;
 }
 
-function ll_tools_wordset_games_collect_frontier_new_practice_candidates(
+/** Yield each candidate once while keeping WordPress queries and game eligibility checks bounded. */
+function ll_tools_wordset_games_practice_id_batches(
     int $wordset_id,
     int $user_id,
-    array $visible_categories,
-    array $visible_category_ids,
-    int $target_count,
-    int $minimum_source_count = 0
+    array $category_ids,
+    bool $use_progress,
+    int $batch_size
+): Generator {
+    if (!$category_ids) {
+        return;
+    }
+    if ($use_progress) {
+        for ($offset = 0; ; $offset += $batch_size) {
+            $ids = ll_tools_wordset_games_query_progress_word_ids_for_wordset($wordset_id, $user_id, $batch_size, $offset);
+            if ($ids) {
+                yield $ids;
+            }
+            if (count($ids) < $batch_size) {
+                return;
+            }
+        }
+    }
+
+    $seen = [];
+    foreach ($category_ids as $category_id) {
+        for ($offset = 0; ; $offset += $batch_size) {
+            $ids = ll_tools_wordset_games_query_word_ids_for_category_batch($wordset_id, $category_id, $batch_size, $offset);
+            $fresh = [];
+            foreach ($ids as $id) {
+                if (!isset($seen[$id])) {
+                    $fresh[] = $id;
+                    $seen[$id] = true;
+                }
+            }
+            if ($fresh) {
+                yield $fresh;
+            }
+            if (count($ids) < $batch_size) {
+                break;
+            }
+        }
+    }
+}
+
+function ll_tools_wordset_games_build_practice_deferred_count_pool(
+    int $wordset_id,
+    int $user_id = 0,
+    string $game_slug = '',
+    int $launch_word_cap = 0,
+    ?array $offline_category_ids = null
 ): array {
-    $target_count = max(1, $target_count);
-    $minimum_source_count = max(1, $minimum_source_count > 0 ? $minimum_source_count : $target_count);
-    $frontier_category_ids = ll_tools_wordset_games_lowest_frontier_category_ids($wordset_id, $visible_categories);
-    $ordered_category_ids = array_values(array_unique(array_merge($frontier_category_ids, $visible_category_ids)));
-    if (empty($ordered_category_ids)) {
-        return [
-            'available_word_count' => 0,
-            'launch_candidate_words' => [],
-        ];
+    $uid = $offline_category_ids === null ? (int) ($user_id ?: get_current_user_id()) : 0;
+    $categories = ll_tools_wordset_games_visible_categories(
+        $wordset_id, $uid, $game_slug, $complete, $operation, $offline_category_ids
+    );
+    $use_progress = false;
+    if ($offline_category_ids === null && $categories) {
+        $scope = ll_tools_wordset_games_progress_scope($wordset_id, $uid);
+        $use_progress = $scope['has_progress'];
+        if (!$use_progress) {
+            $starter_id = $scope['starter_category_id'];
+            $categories = array_values(array_filter($categories, static function (array $category) use ($starter_id): bool {
+                return (int) $category['id'] === $starter_id;
+            }));
+        }
+    }
+    $category_ids = array_column($categories, 'id');
+    $batch_size = $game_slug === 'unscramble'
+        ? ll_tools_wordset_games_unscramble_candidate_word_cap($launch_word_cap ?: ll_tools_wordset_games_unscramble_launch_word_cap())
+        : ($launch_word_cap > 0 ? max(50, min(500, $launch_word_cap * 4)) : 250);
+    $groups = ['studied' => [], 'mastered' => [], 'new' => []];
+    $retained_by_category = [];
+    $count = 0;
+    $has_mastered = false;
+    foreach (ll_tools_wordset_games_practice_id_batches($wordset_id, $uid, $category_ids, $use_progress, $batch_size) as $ids) {
+        if ($game_slug === 'unscramble') {
+            $candidates = ll_tools_wordset_games_scoped_candidate_rows($ids, $uid, $category_ids);
+            $projected = ll_tools_wordset_games_prepare_unscramble_candidates($wordset_id, $uid, $candidates, $categories, true);
+            $eligible = array_fill_keys(array_column($projected, 'id'), true);
+            $rows = array_filter($candidates, static function (array $row) use ($eligible): bool {
+                return isset($eligible[$row['id']]);
+            });
+        } else {
+            $rows = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($ids, $uid, $category_ids);
+        }
+        foreach ($rows as $word) {
+            $group = $use_progress ? $word['progress_status'] : 'new';
+            if ($use_progress && $group !== 'studied' && $group !== 'mastered') {
+                continue;
+            }
+            ++$count;
+            $has_mastered = $has_mastered || $group === 'mastered';
+            $cid = $word['category_id'];
+            $retained = $retained_by_category[$group][$cid] ?? 0;
+            if ($offline_category_ids === null && $retained >= $launch_word_cap) {
+                continue;
+            }
+            $groups[$group][] = $word;
+            $retained_by_category[$group][$cid] = $retained + 1;
+        }
     }
 
     $selected = [];
-    $selected_lookup = [];
-    $counted_lookup = [];
-    $available_word_count = 0;
-    $batch_size = max(50, min(500, $target_count * 4));
-    foreach ($ordered_category_ids as $category_id) {
-        $category_id = (int) $category_id;
-        if ($category_id <= 0) {
-            continue;
-        }
-
-        $offset = 0;
-        $category_available_word_count = 0;
-        while (true) {
-            $batch_ids = ll_tools_wordset_games_query_word_ids_for_category_batch($wordset_id, $category_id, $batch_size, $offset);
-            if (empty($batch_ids)) {
+    foreach ($groups as $group) {
+        if ($offline_category_ids === null) {
+            $remaining = $launch_word_cap - count($selected);
+            if ($remaining <= 0) {
                 break;
             }
-
-            $candidate_rows = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($batch_ids, $user_id, $visible_category_ids);
-            foreach ($candidate_rows as $candidate) {
-                $word_id = (int) ($candidate['id'] ?? 0);
-                if ($word_id <= 0 || isset($counted_lookup[$word_id])) {
-                    continue;
-                }
-
-                $available_word_count++;
-                $category_available_word_count++;
-                $counted_lookup[$word_id] = true;
-
-                if (count($selected) < $target_count && !isset($selected_lookup[$word_id])) {
-                    $selected[] = $candidate;
-                    $selected_lookup[$word_id] = true;
-                }
-            }
-
-            if (count($batch_ids) < $batch_size) {
-                break;
-            }
-            $offset += $batch_size;
+            $group = ll_tools_wordset_games_limit_launch_words($group, $remaining);
         }
-
-        if ($category_available_word_count > 0 && $available_word_count >= $minimum_source_count) {
-            break;
-        }
+        array_push($selected, ...$group);
     }
-
+    $source = $use_progress ? ($has_mastered ? 'studied_mastered' : 'studied') : 'starter';
     return [
-        'available_word_count' => $available_word_count,
+        'minimum_word_count' => ll_tools_wordset_games_min_word_count(),
+        'pool_source' => $source . '_deferred_count',
+        'category_ids' => $category_ids,
+        'categories' => $categories,
+        'available_word_count' => $count,
         'launch_candidate_words' => $selected,
-    ];
-}
-
-function ll_tools_wordset_games_build_practice_deferred_count_pool(int $wordset_id, int $user_id = 0, string $game_slug = '', int $launch_word_cap = 0): array {
-    $wordset_id = max(0, $wordset_id);
-    $uid = (int) ($user_id ?: get_current_user_id());
-    $minimum_word_count = ll_tools_wordset_games_min_word_count();
-    if ($wordset_id <= 0) {
-        return [
-            'minimum_word_count' => $minimum_word_count,
-            'pool_source' => 'deferred_count',
-            'category_ids' => [],
-            'available_word_count' => 0,
-            'words' => [],
-        ];
-    }
-
-    $visible_categories = ll_tools_wordset_games_visible_categories($wordset_id, $uid, $game_slug);
-    $visible_category_ids = array_values(array_filter(array_map(static function ($row): int {
-        return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
-    }, $visible_categories), static function (int $id): bool {
-        return $id > 0;
-    }));
-    if (empty($visible_categories) || empty($visible_category_ids)) {
-        return [
-            'minimum_word_count' => $minimum_word_count,
-            'pool_source' => 'deferred_count',
-            'category_ids' => [],
-            'available_word_count' => 0,
-            'words' => [],
-        ];
-    }
-
-    $launch_candidate_target_count = $launch_word_cap > 0 ? max($minimum_word_count, $launch_word_cap) : 0;
-    $progress_batch_size = $launch_candidate_target_count > 0
-        ? max(50, min(500, $launch_candidate_target_count * 4))
-        : 250;
-    $eligible_progress_count = 0;
-    $studied_count = 0;
-    $mastered_count = 0;
-    $studied_words = [];
-    $mastered_words = [];
-    $studied_retained_counts_by_category = [];
-    $mastered_retained_counts_by_category = [];
-    $retained_candidate_count = $launch_candidate_target_count > 0 ? $launch_candidate_target_count : $minimum_word_count;
-    $progress_offset = 0;
-    while (true) {
-        $progress_word_id_batch = ll_tools_wordset_games_query_progress_word_ids_for_wordset($wordset_id, $uid, $progress_batch_size, $progress_offset);
-        if (empty($progress_word_id_batch)) {
-            break;
-        }
-
-        $progress_candidates = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($progress_word_id_batch, $uid, $visible_category_ids);
-        foreach ($progress_candidates as $word) {
-            $eligible_progress_count++;
-            $status = (string) ($word['progress_status'] ?? 'new');
-            $category_id = !empty($word['category_id'])
-                ? (int) $word['category_id']
-                : (!empty($word['category_ids']) && is_array($word['category_ids']) ? (int) reset($word['category_ids']) : 0);
-            if ($status === 'studied') {
-                $studied_count++;
-                $retained_count = (int) ($studied_retained_counts_by_category[$category_id] ?? 0);
-                if ($retained_count < $retained_candidate_count) {
-                    $studied_words[] = $word;
-                    $studied_retained_counts_by_category[$category_id] = $retained_count + 1;
-                }
-            } elseif ($status === 'mastered') {
-                $mastered_count++;
-                $retained_count = (int) ($mastered_retained_counts_by_category[$category_id] ?? 0);
-                if ($retained_count < $retained_candidate_count) {
-                    $mastered_words[] = $word;
-                    $mastered_retained_counts_by_category[$category_id] = $retained_count + 1;
-                }
-            }
-        }
-
-        if (count($progress_word_id_batch) < $progress_batch_size) {
-            break;
-        }
-        $progress_offset += $progress_batch_size;
-    }
-    $has_recorded_progress = $eligible_progress_count > 0;
-
-    $pool = $studied_words;
-    $pool_available_word_count = $studied_count;
-    $pool_source = 'studied';
-    if ($studied_count < $minimum_word_count && $mastered_count > 0) {
-        $pool = array_merge($studied_words, $mastered_words);
-        $pool_available_word_count = $studied_count + $mastered_count;
-        $pool_source = 'studied_mastered';
-    }
-
-    if ($pool_available_word_count < $minimum_word_count && !$has_recorded_progress) {
-        $frontier_target_count = max($minimum_word_count, $launch_word_cap);
-        $frontier_pool = ll_tools_wordset_games_collect_frontier_new_practice_candidates(
-            $wordset_id,
-            $uid,
-            $visible_categories,
-            $visible_category_ids,
-            $frontier_target_count,
-            $minimum_word_count
-        );
-        $frontier_words = isset($frontier_pool['launch_candidate_words']) && is_array($frontier_pool['launch_candidate_words'])
-            ? array_values(array_filter($frontier_pool['launch_candidate_words'], 'is_array'))
-            : [];
-        if (!empty($frontier_words)) {
-            $pool = $frontier_words;
-            $pool_available_word_count = max(count($frontier_words), (int) ($frontier_pool['available_word_count'] ?? 0));
-            $pool_source = 'frontier_new';
-        }
-    }
-
-    $launch_candidate_words = $launch_word_cap > 0
-        ? ll_tools_wordset_games_limit_launch_words($pool, max($minimum_word_count, $launch_word_cap))
-        : [];
-    $launch_candidate_word_ids = array_values(array_filter(array_map(static function ($word): int {
-        return is_array($word) ? (int) ($word['id'] ?? 0) : 0;
-    }, $launch_candidate_words), static function (int $word_id): bool {
-        return $word_id > 0;
-    }));
-
-    return [
-        'minimum_word_count' => $minimum_word_count,
-        'pool_source' => $pool_source . '_deferred_count',
-        'category_ids' => $visible_category_ids,
-        'available_word_count' => $pool_available_word_count,
-        'launch_candidate_words' => $launch_candidate_words,
-        'launch_candidate_word_ids' => $launch_candidate_word_ids,
+        'launch_candidate_word_ids' => array_column($selected, 'id'),
         'words' => [],
     ];
 }
 
 function ll_tools_wordset_games_build_unscramble_deferred_count_pool(int $wordset_id, int $user_id = 0): array {
-    $pool = ll_tools_wordset_games_build_deferred_count_pool(
-        $wordset_id,
-        $user_id,
-        'unscramble',
-        'text_title',
-        [
-            'prompt_type' => 'text_title',
-            'option_type' => 'text_title',
-        ]
-    );
-    $launch_word_cap = ll_tools_wordset_games_unscramble_launch_word_cap();
-    $minimum_word_count = max(1, (int) ($pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count()));
-    $available_word_count = max(0, (int) ($pool['available_word_count'] ?? 0));
-
-    return array_merge($pool, [
-        'launch_word_cap' => max($minimum_word_count, $launch_word_cap),
-        'launch_word_count' => min($available_word_count, max($minimum_word_count, $launch_word_cap)),
-        'enabled_category_count' => count(ll_tools_wordset_games_pool_category_ids($pool)),
-    ]);
+    $pool = ll_tools_wordset_games_build_practice_deferred_count_pool($wordset_id, $user_id, 'unscramble');
+    return ll_tools_wordset_games_finalize_deferred_count_pool($pool, 'unscramble', ll_tools_wordset_games_unscramble_launch_word_cap());
 }
 
 function ll_tools_wordset_games_build_lineup_deferred_count_pool(int $wordset_id, int $user_id = 0): array {
@@ -3772,8 +3240,12 @@ function ll_tools_wordset_games_build_lineup_deferred_count_pool(int $wordset_id
     );
     $available_sequence_count = 0;
 
+    $scope = ll_tools_wordset_games_progress_scope($wordset_id, $uid);
     foreach ($visible_category_ids as $category_id) {
-        $runtime_config = ll_tools_wordset_games_get_category_lineup_runtime_config((int) $category_id, $minimum_sequence_length);
+        if (empty($scope['has_progress']) && $category_id !== (int) $scope['starter_category_id']) {
+            continue;
+        }
+        $runtime_config = ll_tools_wordset_games_learner_lineup_config($wordset_id, $uid, $category_id, $minimum_sequence_length, $scope);
         if (array_key_exists('source_complete', $runtime_config) && empty($runtime_config['source_complete'])) {
             $source_complete = false;
             $source_operation = sanitize_key((string) ($runtime_config['source_operation'] ?? 'lineup_runtime_config'));
@@ -4073,29 +3545,10 @@ function ll_tools_wordset_games_build_speaking_eligible_sql_parts(
     $target_field = function_exists('ll_tools_sanitize_wordset_speaking_game_target')
         ? ll_tools_sanitize_wordset_speaking_game_target($target_field)
         : sanitize_key($target_field);
-    $stage_threshold = function_exists('ll_tools_user_progress_mastered_stage_threshold')
-        ? ll_tools_user_progress_mastered_stage_threshold()
-        : 5;
-    $clean_threshold = function_exists('ll_tools_user_progress_mastered_clean_threshold')
-        ? ll_tools_user_progress_mastered_clean_threshold()
-        : 3;
-    $hard_threshold = function_exists('ll_tools_user_progress_hard_difficulty_threshold')
-        ? ll_tools_user_progress_hard_difficulty_threshold()
-        : 4;
     $duration_meta_key = ll_tools_wordset_games_get_audio_duration_cache_meta_key();
     $isolation_term = get_term_by('slug', 'isolation', 'recording_type');
     $isolation_ttid = ($isolation_term instanceof WP_Term) ? (int) $isolation_term->term_taxonomy_id : 0;
     $category_placeholders = implode(',', array_fill(0, count($category_ids), '%d'));
-    $difficulty_sql = "
-        (
-            (CAST(progress.incorrect AS SIGNED) * 3)
-            + (CAST(progress.lapse_count AS SIGNED) * 2)
-            + GREATEST(0, 2 - CAST(progress.stage AS SIGNED))
-            - LEAST(4, CAST(progress.correct_clean AS SIGNED))
-            - LEAST(2, CAST(progress.correct_after_retry AS SIGNED))
-            - FLOOR((CAST(progress.current_correct_streak AS SIGNED) * (CAST(progress.current_correct_streak AS SIGNED) + 1)) / 2)
-        )
-    ";
     $target_sql = $target_field === 'recording_ipa'
         ? "AND TRIM(COALESCE(ipa_meta.meta_value, '')) <> ''"
         : "AND TRIM(COALESCE(text_meta.meta_value, '')) <> ''
@@ -4123,21 +3576,7 @@ function ll_tools_wordset_games_build_speaking_eligible_sql_parts(
            AND category_tt.taxonomy = %s
            AND category_tt.term_id IN ({$category_placeholders})
         WHERE progress.user_id = %d
-          AND progress.wordset_id = %d
           AND (progress.total_coverage > 0 OR progress.correct_clean > 0 OR progress.correct_after_retry > 0 OR progress.incorrect > 0)
-          AND (
-              progress.mastery_unlocked = 1
-              OR (
-                  progress.stage >= %d
-                  AND progress.correct_clean >= %d
-                  AND (
-                      progress.practice_required_recording_types IS NULL
-                      OR progress.practice_required_recording_types = ''
-                      OR progress.practice_required_recording_types = progress.practice_correct_recording_types
-                  )
-              )
-          )
-          AND {$difficulty_sql} < %d
           AND EXISTS (
               SELECT 1
               FROM {$wpdb->posts} audio_post
@@ -4182,10 +3621,6 @@ function ll_tools_wordset_games_build_speaking_eligible_sql_parts(
         'word-category',
     ], $category_ids, [
         $user_id,
-        $wordset_id,
-        $stage_threshold,
-        $clean_threshold,
-        $hard_threshold,
         $isolation_ttid,
         'recording_type',
         'audio_file_path',
@@ -4338,121 +3773,79 @@ function ll_tools_wordset_games_filter_supported_image_word_ids(array $word_ids)
     }));
 }
 
+/** Return eligible IDs in stable mastered-first order, using the same statuses as the study page. */
+function ll_tools_wordset_games_speaking_statuses(int $uid, array $ids, bool $has_progress, ?bool &$complete = null): array {
+    $complete = true;
+    if (!$has_progress) {
+        return array_fill_keys($ids, 'new');
+    }
+    $rows = ll_tools_get_user_word_progress_summary_rows($uid, $ids, $complete);
+    $mastered = [];
+    $studied = [];
+    foreach ($ids as $id) {
+        $status = ll_tools_user_progress_word_status($rows[$id] ?? []);
+        if ($status === 'mastered') {
+            $mastered[$id] = $status;
+        } elseif ($status === 'studied') {
+            $studied[$id] = $status;
+        }
+    }
+    return $mastered + $studied;
+}
+
 function ll_tools_wordset_games_collect_speaking_eligible_word_ids(
-    int $wordset_id,
-    int $user_id,
-    array $category_ids,
-    string $target_field,
-    bool $require_image,
+    int $wordset_id, int $user_id, array $category_ids, string $target_field, bool $require_image,
     int $candidate_limit = 0
 ): array {
+    $scope = ll_tools_wordset_games_progress_scope($wordset_id, $user_id);
+    $has_progress = $scope['has_progress'];
     $candidate_limit = max(0, $candidate_limit);
-    if (
-        !ll_tools_wordset_games_speaking_can_use_sql_eligibility($target_field)
-        || ll_tools_wordset_games_has_ambiguous_speaking_mastery_rows($wordset_id, $user_id)
-    ) {
-        $available_count = 0;
-        $candidate_ids = [];
-        $counted_lookup = [];
-        $candidate_lookup = [];
-        $offset = 0;
-        $batch_size = max(50, min(500, $candidate_limit > 0 ? $candidate_limit * 4 : 250));
-        while (true) {
-            $batch = ll_tools_wordset_games_query_speaking_mastered_word_id_batch(
-                $wordset_id,
-                $user_id,
-                $category_ids,
-                $batch_size,
-                $offset
-            );
-            $row_count = max(0, (int) ($batch['row_count'] ?? 0));
-            $mastered_ids = isset($batch['word_ids']) && is_array($batch['word_ids'])
-                ? array_values(array_filter(array_map('intval', $batch['word_ids']), static function (int $word_id): bool {
-                    return $word_id > 0;
-                }))
-                : [];
-            if (!empty($mastered_ids)) {
-                if ($require_image) {
-                    $mastered_ids = ll_tools_wordset_games_filter_supported_image_word_ids($mastered_ids);
-                }
-                $eligible_ids = ll_tools_wordset_games_word_ids_with_speaking_isolation_audio($mastered_ids, $target_field);
-                foreach ($eligible_ids as $word_id) {
-                    $word_id = (int) $word_id;
-                    if ($word_id <= 0 || isset($counted_lookup[$word_id])) {
-                        continue;
-                    }
-
-                    $available_count++;
-                    $counted_lookup[$word_id] = true;
-                    if ($candidate_limit > 0 && count($candidate_ids) < $candidate_limit && !isset($candidate_lookup[$word_id])) {
-                        $candidate_ids[] = $word_id;
-                        $candidate_lookup[$word_id] = true;
-                    }
-                }
-            }
-
-            if ($row_count < $batch_size) {
-                break;
-            }
-            $offset += $batch_size;
-        }
-
-        return [
-            'available_word_count' => $available_count,
-            'candidate_word_ids' => $candidate_ids,
-        ];
+    $empty = ['available_word_count' => 0, 'candidate_word_ids' => [], 'statuses' => []];
+    if (!$category_ids || (!$has_progress && !in_array($scope['starter_category_id'], $category_ids, true))) {
+        return $empty;
+    }
+    $sql_audio = $has_progress && ll_tools_wordset_games_speaking_can_use_sql_eligibility($target_field);
+    if ($sql_audio && !$require_image && !$candidate_limit) {
+        return array_merge($empty, ['available_word_count' => ll_tools_wordset_games_count_speaking_eligible_word_ids(
+            $wordset_id, $user_id, $category_ids, $target_field
+        )]);
     }
 
-    if (!$require_image) {
-        $available_count = ll_tools_wordset_games_count_speaking_eligible_word_ids($wordset_id, $user_id, $category_ids, $target_field);
-        $candidate_ids = $candidate_limit > 0
-            ? ll_tools_wordset_games_query_speaking_eligible_word_ids($wordset_id, $user_id, $category_ids, $target_field, $candidate_limit, 0)
-            : [];
-
-        return [
-            'available_word_count' => $available_count,
-            'candidate_word_ids' => $candidate_ids,
-        ];
-    }
-
-    $available_count = 0;
-    $candidate_ids = [];
-    $offset = 0;
-    $batch_size = max(50, min(500, $candidate_limit > 0 ? $candidate_limit * 4 : 250));
-    while (true) {
-        $batch_ids = ll_tools_wordset_games_query_speaking_eligible_word_ids(
-            $wordset_id,
-            $user_id,
-            $category_ids,
-            $target_field,
-            $batch_size,
-            $offset
-        );
-        if (empty($batch_ids)) {
-            break;
+    $available = 0;
+    $selected = ['mastered' => [], 'studied' => [], 'new' => []];
+    $size = max(50, min(500, $candidate_limit ? $candidate_limit * 4 : 250));
+    for ($offset = 0; ; $offset += $size) {
+        if (!$has_progress) {
+            $batch = ll_tools_wordset_games_query_word_ids_for_category_batch($wordset_id, $scope['starter_category_id'], $size, $offset);
+            $ids = $batch;
+        } elseif ($sql_audio) {
+            $batch = ll_tools_wordset_games_query_speaking_eligible_word_ids($wordset_id, $user_id, $category_ids, $target_field, $size, $offset);
+            $ids = $batch;
+        } else {
+            $batch = ll_tools_wordset_games_query_progress_word_ids_for_wordset($wordset_id, $user_id, $size, $offset);
+            $ids = ll_tools_wordset_games_filter_visible_candidate_word_ids($batch, $wordset_id, $category_ids);
         }
-
-        $supported_ids = ll_tools_wordset_games_filter_supported_image_word_ids($batch_ids);
-        $available_count += count($supported_ids);
-        if ($candidate_limit > 0 && count($candidate_ids) < $candidate_limit) {
-            foreach ($supported_ids as $word_id) {
-                if (count($candidate_ids) >= $candidate_limit) {
-                    break;
+        if ($require_image) {
+            $ids = ll_tools_wordset_games_filter_supported_image_word_ids($ids);
+        }
+        if (!$sql_audio) {
+            $ids = ll_tools_wordset_games_word_ids_with_speaking_isolation_audio($ids, $target_field);
+        }
+        if ($sql_audio && !$candidate_limit) {
+            $available += count($ids);
+        } else {
+            $statuses = ll_tools_wordset_games_speaking_statuses($user_id, $ids, $has_progress);
+            $available += count($statuses);
+            foreach ($statuses as $id => $status) {
+                if (count($selected[$status]) < $candidate_limit) {
+                    $selected[$status][$id] = $status;
                 }
-                $candidate_ids[] = (int) $word_id;
             }
         }
-
-        if (count($batch_ids) < $batch_size) {
-            break;
-        }
-        $offset += $batch_size;
+        if (count($batch) < $size) { break; }
     }
-
-    return [
-        'available_word_count' => $available_count,
-        'candidate_word_ids' => $candidate_ids,
-    ];
+    $kept = array_slice($selected['mastered'] + $selected['studied'] + $selected['new'], 0, $candidate_limit, true);
+    return ['available_word_count' => $available, 'candidate_word_ids' => array_keys($kept), 'statuses' => $kept];
 }
 
 function ll_tools_wordset_games_word_ids_with_speaking_isolation_audio(array $word_ids, string $target_field): array {
@@ -4681,7 +4074,7 @@ function ll_tools_wordset_games_build_speaking_deferred_count_pool(
                 'id' => $word_id,
                 'category_id' => (int) reset($word_category_ids),
                 'category_ids' => $word_category_ids,
-                'progress_status' => 'mastered',
+                'progress_status' => $eligible_pool['statuses'][$word_id],
             ];
         }
 
@@ -4701,7 +4094,7 @@ function ll_tools_wordset_games_build_speaking_deferred_count_pool(
         'launch_candidate_word_ids' => $launch_candidate_word_ids,
         'enabled' => true,
         'launchable' => $available_count >= $minimum_word_count,
-        'reason_code' => $available_count >= $minimum_word_count ? '' : 'not_enough_learned_words',
+        'reason_code' => $available_count >= $minimum_word_count ? '' : 'not_enough_words',
     ]);
 }
 
@@ -4721,26 +4114,17 @@ function ll_tools_wordset_games_defer_catalog_entry_payload(array $entry, bool $
     return $entry;
 }
 
-function ll_tools_wordset_games_build_catalog(int $wordset_id, int $user_id = 0, bool $include_payload = true): array {
+function ll_tools_wordset_games_build_catalog(
+    int $wordset_id,
+    int $user_id = 0,
+    bool $include_payload = true,
+    ?array $offline_category_ids = null,
+    bool $include_native_speaking = true
+): array {
     $catalog = ll_tools_wordset_games_base_catalog();
     if ($include_payload) {
-        $space_source_pool = ll_tools_wordset_games_build_practice_source_pool($wordset_id, $user_id, 'space-shooter');
-        $space_shooter = ll_tools_wordset_games_finalize_pool(
-            $space_source_pool,
-            'space-shooter',
-            ll_tools_wordset_games_space_shooter_launch_word_cap()
-        );
-
-        $space_category_ids = ll_tools_wordset_games_pool_category_ids($space_source_pool);
-        $bubble_category_ids = ll_tools_wordset_games_visible_category_ids($wordset_id, $user_id, 'bubble-pop');
-        $bubble_source_pool = ($bubble_category_ids === $space_category_ids)
-            ? $space_source_pool
-            : ll_tools_wordset_games_build_practice_source_pool($wordset_id, $user_id, 'bubble-pop');
-        $bubble_pop = ll_tools_wordset_games_finalize_pool(
-            $bubble_source_pool,
-            'bubble-pop',
-            ll_tools_wordset_games_bubble_pop_launch_word_cap()
-        );
+        $space_shooter = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'space-shooter', $offline_category_ids);
+        $bubble_pop = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'bubble-pop', $offline_category_ids);
     } else {
         $space_source_pool = ll_tools_wordset_games_build_practice_deferred_count_pool($wordset_id, $user_id, 'space-shooter');
         $space_shooter = ll_tools_wordset_games_finalize_deferred_count_pool(
@@ -4788,7 +4172,7 @@ function ll_tools_wordset_games_build_catalog(int $wordset_id, int $user_id = 0,
     ]), $include_payload);
 
     $unscramble_pool = $include_payload
-        ? ll_tools_wordset_games_build_unscramble_pool($wordset_id, $user_id)
+        ? ll_tools_wordset_games_build_unscramble_pool($wordset_id, $user_id, $offline_category_ids)
         : ll_tools_wordset_games_build_unscramble_deferred_count_pool($wordset_id, $user_id);
     $unscramble_minimum = (int) ($unscramble_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
     $unscramble_available = (int) ($unscramble_pool['available_word_count'] ?? 0);
@@ -4812,7 +4196,7 @@ function ll_tools_wordset_games_build_catalog(int $wordset_id, int $user_id = 0,
     }
 
     $lineup_pool = $include_payload
-        ? ll_tools_wordset_games_build_lineup_pool($wordset_id, $user_id)
+        ? ll_tools_wordset_games_build_lineup_pool($wordset_id, $user_id, $offline_category_ids)
         : ll_tools_wordset_games_build_lineup_deferred_count_pool($wordset_id, $user_id);
     $lineup_enabled_category_count = (int) ($lineup_pool['enabled_category_count'] ?? 0);
     $lineup_available_sequence_count = (int) ($lineup_pool['available_sequence_count'] ?? 0);
@@ -4848,6 +4232,11 @@ function ll_tools_wordset_games_build_catalog(int $wordset_id, int $user_id = 0,
         ], $include_payload);
     }
 
+    // Hosted speaking requires an authenticated learner. The optional public ZIPA catalog is loaded separately.
+    if (!$include_native_speaking || $offline_category_ids !== null || ($user_id <= 0 && !is_user_logged_in())) {
+        return $catalog;
+    }
+
     $speaking_pool = $include_payload
         ? ll_tools_wordset_games_build_speaking_launch_pool($wordset_id, $user_id, 'speaking-practice', false)
         : ll_tools_wordset_games_build_speaking_deferred_count_pool($wordset_id, $user_id, 'speaking-practice', false);
@@ -4876,7 +4265,7 @@ function ll_tools_wordset_games_build_catalog(int $wordset_id, int $user_id = 0,
             'launchable' => $speaking_available >= $speaking_minimum,
             'reason_code' => $speaking_available >= $speaking_minimum
                 ? ''
-                : (!empty($speaking_pool['reason_code']) ? (string) ($speaking_pool['reason_code']) : 'not_enough_learned_words'),
+                : (!empty($speaking_pool['reason_code']) ? (string) ($speaking_pool['reason_code']) : 'not_enough_words'),
             'category_ids' => isset($speaking_pool['category_ids']) && is_array($speaking_pool['category_ids']) ? $speaking_pool['category_ids'] : [],
             'words' => $speaking_launch_words,
             'target_field' => (string) ($speaking_pool['target_field'] ?? ''),
@@ -4915,7 +4304,7 @@ function ll_tools_wordset_games_build_catalog(int $wordset_id, int $user_id = 0,
             'launchable' => $speaking_stack_available >= $speaking_stack_minimum,
             'reason_code' => $speaking_stack_available >= $speaking_stack_minimum
                 ? ''
-                : (!empty($speaking_stack_pool['reason_code']) ? (string) ($speaking_stack_pool['reason_code']) : 'not_enough_learned_words'),
+                : (!empty($speaking_stack_pool['reason_code']) ? (string) ($speaking_stack_pool['reason_code']) : 'not_enough_words'),
             'category_ids' => isset($speaking_stack_pool['category_ids']) && is_array($speaking_stack_pool['category_ids']) ? $speaking_stack_pool['category_ids'] : [],
             'words' => $speaking_stack_launch_words,
             'target_field' => (string) ($speaking_stack_pool['target_field'] ?? ''),
@@ -6930,18 +6319,23 @@ function ll_tools_wordset_games_match_attempt_ajax(): void {
 }
 add_action('wp_ajax_ll_wordset_speaking_game_match_attempt', 'll_tools_wordset_games_match_attempt_ajax');
 
-function ll_tools_wordset_games_validate_catalog_request(): array {
-    if (!is_user_logged_in()) {
-        wp_send_json_error(['message' => __('Login required.', 'll-tools-text-domain')], 401);
-    }
-    if (!ll_tools_user_study_can_access()) {
-        wp_send_json_error(['message' => __('You do not have permission.', 'll-tools-text-domain')], 403);
-    }
-    check_ajax_referer('ll_user_study', 'nonce');
-
+function ll_tools_wordset_games_validate_catalog_request(bool $is_launch = false): array {
     $wordset_id = isset($_POST['wordset_id']) ? (int) $_POST['wordset_id'] : 0;
     if ($wordset_id <= 0) {
         wp_send_json_error(['message' => __('Invalid word set.', 'll-tools-text-domain')], 400);
+    }
+    if (is_user_logged_in()) {
+        if (!ll_tools_user_study_can_access()) {
+            wp_send_json_error(['message' => __('You do not have permission.', 'll-tools-text-domain')], 403);
+        }
+        check_ajax_referer('ll_user_study', 'nonce');
+    } else {
+        if ($is_launch && !ll_tools_wordset_games_guest_can_play(sanitize_key(wp_unslash($_POST['game_slug'] ?? '')))) {
+            wp_send_json_error(['message' => __('Login required.', 'll-tools-text-domain')], 401);
+        }
+        if (!check_ajax_referer('ll_wordset_guest_games_' . $wordset_id, 'nonce', false)) {
+            wp_send_json_error(['message' => __('You do not have permission.', 'll-tools-text-domain')], 403);
+        }
     }
 
     $wordset_term = get_term($wordset_id, 'wordset');
@@ -7094,7 +6488,7 @@ function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id
             'launchable' => $available_count >= $minimum,
             'reason_code' => $available_count >= $minimum
                 ? ''
-                : (!empty($speaking_pool['reason_code']) ? (string) ($speaking_pool['reason_code']) : 'not_enough_learned_words'),
+                : (!empty($speaking_pool['reason_code']) ? (string) ($speaking_pool['reason_code']) : 'not_enough_words'),
             'category_ids' => isset($speaking_pool['category_ids']) && is_array($speaking_pool['category_ids']) ? $speaking_pool['category_ids'] : [],
             'words' => $launch_words,
             'target_field' => (string) ($speaking_pool['target_field'] ?? ''),
@@ -7130,7 +6524,7 @@ function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id
             'launchable' => $available_count >= $minimum,
             'reason_code' => $available_count >= $minimum
                 ? ''
-                : (!empty($speaking_stack_pool['reason_code']) ? (string) ($speaking_stack_pool['reason_code']) : 'not_enough_learned_words'),
+                : (!empty($speaking_stack_pool['reason_code']) ? (string) ($speaking_stack_pool['reason_code']) : 'not_enough_words'),
             'category_ids' => isset($speaking_stack_pool['category_ids']) && is_array($speaking_stack_pool['category_ids']) ? $speaking_stack_pool['category_ids'] : [],
             'words' => $launch_words,
             'target_field' => (string) ($speaking_stack_pool['target_field'] ?? ''),
@@ -7146,7 +6540,8 @@ function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id
 
 function ll_tools_wordset_games_bootstrap_ajax(): void {
     [$wordset_id] = ll_tools_wordset_games_validate_catalog_request();
-    $games = ll_tools_wordset_games_build_catalog($wordset_id, get_current_user_id(), false);
+    $include_native_speaking = ($_POST['browser_speaking_only'] ?? '') !== '1';
+    $games = ll_tools_wordset_games_build_catalog($wordset_id, get_current_user_id(), false, null, $include_native_speaking);
     $lineup_entry = isset($games['line-up']) && is_array($games['line-up']) ? $games['line-up'] : null;
     if (is_array($lineup_entry) && array_key_exists('source_complete', $lineup_entry) && empty($lineup_entry['source_complete'])) {
         ll_tools_wordset_games_send_lineup_source_incomplete_error();
@@ -7155,13 +6550,14 @@ function ll_tools_wordset_games_bootstrap_ajax(): void {
     wp_send_json_success([
         'wordset_id' => $wordset_id,
         'games' => $games,
-        'speaking_hidden_notice' => ll_tools_wordset_games_get_speaking_hidden_notice($wordset_id, get_current_user_id()),
+        'speaking_hidden_notice' => $include_native_speaking ? ll_tools_wordset_games_get_speaking_hidden_notice($wordset_id, get_current_user_id()) : [],
     ]);
 }
 add_action('wp_ajax_ll_wordset_games_bootstrap', 'll_tools_wordset_games_bootstrap_ajax');
+add_action('wp_ajax_nopriv_ll_wordset_games_bootstrap', 'll_tools_wordset_games_bootstrap_ajax');
 
 function ll_tools_wordset_games_launch_ajax(): void {
-    [$wordset_id] = ll_tools_wordset_games_validate_catalog_request();
+    [$wordset_id] = ll_tools_wordset_games_validate_catalog_request(true);
 
     $game_slug = isset($_POST['game_slug']) ? sanitize_key(wp_unslash((string) $_POST['game_slug'])) : '';
     if ($game_slug === '') {
@@ -7186,3 +6582,4 @@ function ll_tools_wordset_games_launch_ajax(): void {
     ]);
 }
 add_action('wp_ajax_ll_wordset_games_launch', 'll_tools_wordset_games_launch_ajax');
+add_action('wp_ajax_nopriv_ll_wordset_games_launch', 'll_tools_wordset_games_launch_ajax');
