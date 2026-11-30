@@ -354,18 +354,19 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
                 'incorrect' => $incorrect, 'stage' => $stage, 'mastery_unlocked' => $stage === 5 ? 1 : 0,
             ]));
         }
-        $stars = range(800001, 800015);
+        $stars = range(800001, 800016);
         update_user_meta($user, LL_TOOLS_USER_STARRED_META, array_merge($stars, [800090, 800091]));
         $token = ll_tools_wordset_page_store_category_search_payload(['user_id' => $user, 'wordset_id' => $wordset,
             'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $user),
             'level_policy' => ll_tools_wordset_level_policy_signature($wordset), 'level_scope' => $scope]);
         $base = ['wordset_id' => $wordset, 'token' => $token];
-        $launch = static function (string $filter, int $level) use ($user, $base) {
-            return ll_tools_wordset_level_request($user, $base + ['operation' => 'launch', 'level' => $level, 'launch_mode' => $filter]);
+        $launch = static function (string $filter, int $level, array $finished = []) use ($user, $base) {
+            return ll_tools_wordset_level_request($user, $base + ['operation' => 'launch', 'level' => $level,
+                'launch_mode' => $filter, 'finished_word_ids' => implode(',', $finished)]);
         };
 
         $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
-        $this->assertSame([1, 15], [$summary['levels'][1]['hard'], $summary['levels'][1]['starred']]);
+        $this->assertSame([1, 16], [$summary['levels'][1]['hard'], $summary['levels'][1]['starred']]);
         $this->assertSame([1, 1], [$summary['levels'][2]['hard'], $summary['levels'][2]['starred']]);
         $this->assertArrayNotHasKey('starred_activity', $summary['levels'][1]);
         $this->assertArrayNotHasKey('hard_activity', $summary['levels'][1]);
@@ -373,16 +374,32 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame('practice', $hard['mode']);
         $this->assertSame([800008 => $first], $hard['word_category_ids']);
         $this->assertSame([800008], $hard['bounded']['word_ids']);
+        $this->assertSame('ll_level_no_activity', $launch('hard', 1, [800008])->get_error_code());
         $starred = $launch('starred', 1);
-        $this->assertEqualsCanonicalizing($stars, $starred['session_word_ids']);
-        $this->assertSame($first, $starred['word_category_ids'][800008]);
-        $this->assertSame([12, 3], array_map('count', array_column($starred['bounded']['chunks'], 'word_ids')));
-        $this->assertSame($starred['session_word_ids'], array_merge(...array_column($starred['bounded']['chunks'], 'word_ids')));
+        $played = $starred['session_word_ids'];
+        $this->assertCount(8, $played);
+        $this->assertSame($played, $starred['bounded']['word_ids']);
+        $next = $launch('starred', 1, $played);
+        $this->assertCount(8, $next['session_word_ids']);
+        $this->assertSame([], array_intersect($played, $next['session_word_ids']));
+        $this->assertEqualsCanonicalizing($stars, array_merge($played, $next['session_word_ids']));
+        $this->assertSame($first, ($starred['word_category_ids'] + $next['word_category_ids'])[800008]);
+        $this->assertSame('ll_level_no_activity', $launch('starred', 1, $stars)->get_error_code());
+        foreach (['800001,,800002', [800001], str_repeat('1,', 60000) . '2'] as $invalid) {
+            $error = ll_tools_wordset_level_request($user, $base + ['operation' => 'launch', 'level' => 1,
+                'launch_mode' => 'starred', 'finished_word_ids' => $invalid]);
+            $this->assertWPError($error);
+            $this->assertSame('ll_level_action_invalid', $error->get_error_code());
+            $this->assertSame(400, $error->get_error_data()['status']);
+        }
         foreach (['hard', 'starred'] as $filter) {
             $this->assertSame([800091], $launch($filter, 2)['session_word_ids']);
             $this->assertSame('ll_level_unknown', $launch($filter, 0)->get_error_code());
             $this->assertNull(ll_tools_wordset_level_launch($wordset, 0, $scope[1], 30, $filter));
         }
+        $remaining = $next['session_word_ids'];
+        update_user_meta($user, LL_TOOLS_USER_STARRED_META, array_merge($played, [$remaining[0], 800091]));
+        $this->assertSame([$remaining[0]], $launch('starred', 1, $played)['session_word_ids']);
         update_user_meta($user, LL_TOOLS_USER_STARRED_META, [800091]);
         $this->assertSame('ll_level_no_activity', $launch('starred', 1)->get_error_code());
         $other_user = self::factory()->user->create(['role' => 'subscriber']);
@@ -392,6 +409,50 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             $this->assertSame('ll_level_scope_changed', ll_tools_wordset_level_request($other_user,
                 $base + ['operation' => 'launch', 'level' => 1, 'launch_mode' => $filter])->get_error_code());
         }
+    }
+
+    public function test_due_and_hard_practice_keep_balanced_sets_with_exact_unplayed_targets(): void
+    {
+        global $wpdb;
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($category, $wordset);
+        $this->completeLlToolsSimulatedRequest();
+
+        $ids = range(810001, 810025);
+        set_transient(ll_tools_wordset_level_member_key($wordset, $category), array_fill_keys($ids, true), HOUR_IN_SECONDS);
+        $token = ll_tools_wordset_page_store_category_search_payload(['user_id' => $user, 'wordset_id' => $wordset,
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $user),
+            'level_policy' => ll_tools_wordset_level_policy_signature($wordset), 'level_scope' => [1 => [['id' => $category]]]]);
+        $base = ['wordset_id' => $wordset, 'token' => $token];
+        $old = gmdate('Y-m-d H:i:s', time() - 60 * DAY_IN_SECONDS);
+        $table = ll_tools_user_progress_table_names()['words'];
+        foreach ($ids as $id) {
+            $this->assertNotFalse($wpdb->insert($table, ['user_id' => $user, 'word_id' => $id, 'category_id' => $category,
+                'wordset_id' => $wordset, 'last_seen_at' => $old, 'first_seen_at' => $old, 'updated_at' => $old,
+                'total_coverage' => 1, 'incorrect' => 1, 'stage' => 1]));
+        }
+
+        $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary'])['levels'][1];
+        $this->assertSame(25, $summary['due']);
+        $this->assertSame(array_slice($ids, 0, 13), $summary['due_activity']['session_word_ids']);
+        foreach (['due', 'hard'] as $filter) {
+            $request = $base + ['operation' => 'launch', 'level' => 1, 'launch_mode' => $filter, 'fast_start' => 1];
+            $finished = [];
+            foreach ([13, 12] as $size) {
+                $plan = ll_tools_wordset_level_request($user, $request + ['finished_word_ids' => implode(',', $finished)]);
+                $expected = array_slice($ids, count($finished), $size);
+                $this->assertSame($expected, $plan['session_word_ids']);
+                $this->assertSame($expected, array_merge(...array_column($plan['bounded']['chunks'], 'word_ids')));
+                $finished = array_merge($finished, $expected);
+            }
+            $this->assertSame('ll_level_no_activity', ll_tools_wordset_level_request($user,
+                $request + ['finished_word_ids' => implode(',', $ids)])->get_error_code());
+        }
+        $this->assertSame(13, ll_tools_wordset_level_filter_batch_size(13));
+        $this->assertSame(8, ll_tools_wordset_level_filter_batch_size(16));
     }
 
     public function test_menu_quizzes_keep_the_oldest_eligible_words_in_the_requested_level_and_gender_stage(): void
@@ -588,14 +649,14 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $uid = self::factory()->user->create();
         $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
         $eligible = $rows = [];
-        foreach (range(1, 33) as $id) {
-            $eligible[$id] = ['id' => $id, 'category_id' => 7, 'date' => $old, 'days' => 30, 'due' => $id <= 30];
+        foreach (range(1, 90) as $id) {
+            $eligible[$id] = ['id' => $id, 'category_id' => 7, 'date' => $old, 'days' => 30, 'due' => $id <= 87];
             $rows[$id] = ['total_coverage' => 1, 'last_seen_at' => $old];
-            if ($id === 32) { $rows[$id]['incorrect'] = 8; }
-            if ($id !== 31 && $id !== 32) { $rows[$id]['mastery_unlocked'] = 1; $rows[$id]['stage'] = 5; }
+            if ($id === 89) { $rows[$id]['incorrect'] = 8; }
+            if ($id !== 88 && $id !== 89) { $rows[$id]['mastery_unlocked'] = 1; $rows[$id]['stage'] = 5; }
         }
         $plan = static function (bool $start = false, int $later = 0) use ($uid, $ws, &$eligible, $rows, $now): array {
-            return ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $rows, [33 => true], [1 => 30], $now + $later, $start);
+            return ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $rows, [90 => true], [1 => 30], $now + $later, $start);
         };
         $record = function (array $ids, int $user_id, int $wordset_id) use ($wpdb, $now): void {
             foreach ($ids as $id) {
@@ -621,13 +682,13 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $finish([1, 1, 2]);
         wp_cache_flush();
         $remaining = $plan();
-        $this->assertSame(['due', 10, 28], [$remaining['reason'], $remaining['count'], $remaining['due']]);
+        $this->assertSame(['due', 10, 85], [$remaining['reason'], $remaining['count'], $remaining['due']]);
         $this->assertSame(range(3, 12), $plan(true)['activity']['session_word_ids']);
         $this->assertArrayNotHasKey('completed', $remaining);
         $this->assertSame(range(1, 12), get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['word_ids']);
         $finish(range(3, 12));
         $this->assertSame(['reason' => 'due', 'count' => 12], $plan()['completed']);
-        foreach (['working' => [31], 'hard' => [32], 'starred' => [33], 'least_recent' => range(13, 24)] as $reason => $ids) {
+        foreach (['working' => [88], 'hard' => [89], 'starred' => [90], 'least_recent' => range(13, 62)] as $reason => $ids) {
             $next = $plan(true);
             $this->assertSame($reason, $next['reason']);
             $this->assertSame($ids, $next['activity']['session_word_ids']);
@@ -642,7 +703,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         }
         $next = $plan(true);
         $this->assertSame('due', $next['reason']);
-        $this->assertSame(range(25, 30), $next['activity']['session_word_ids']);
+        $this->assertSame(range(63, 74), $next['activity']['session_word_ids']);
         $this->assertContains(ll_tools_wordset_level_daily_meta_key(), ll_tools_privacy_local_erasure_meta_keys());
         $export = ll_tools_privacy_export_study_settings(get_userdata($uid)->user_email);
         $this->assertContains('ll-tools-daily-review-' . $uid, array_column($export['data'], 'item_id'));
@@ -664,7 +725,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame(['due', 78], [$partial['reason'], $partial['count']]);
         $this->assertArrayNotHasKey('completed', $partial);
         $next = $plan($goal, array_fill_keys($goal['word_ids'], 102));
-        $this->assertSame(['working', 78], [$next['reason'], $next['count']]);
+        $this->assertSame(['working', 50], [$next['reason'], $next['count']]);
         $this->assertSame(['reason' => 'due', 'count' => 94], $next['completed']);
         $this->assertEmpty(array_intersect($goal['word_ids'], $next['activity']['session_word_ids']));
     }
@@ -784,7 +845,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_large_non_due_daily_goals_have_a_hundred_word_cap(): void
+    public function test_large_non_due_daily_goals_target_fifty_words(): void
     {
         $eligible = [];
         $rows = [];
@@ -793,7 +854,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             $rows[$id] = ['total_coverage' => 1];
         }
         $plan = ll_tools_wordset_level_global_plan($eligible, $rows, []);
-        $this->assertSame(['working', 100], [$plan['reason'], $plan['count']]);
+        $this->assertSame(['working', 50], [$plan['reason'], $plan['count']]);
     }
 
     public function test_global_no_due_plan_uses_one_named_pool_and_filters_unsupported_stars(): void
@@ -934,6 +995,39 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame(array_slice($learned, 1), $dashboard($now)[1]['practice_activity']['session_word_ids'],
             'Previously mastered words also rotate after study today.');
         $this->assertSame($working, $dashboard($now + 60)[1]['practice_activity']['session_word_ids']);
+    }
+
+    public function test_learned_level_moves_from_hard_to_remaining_stars_then_to_fresh_learned_words(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $now = time();
+        $yesterday = gmdate('Y-m-d H:i:s', $now - DAY_IN_SECONDS);
+        $learned = ['total_coverage' => 3, 'mastery_unlocked' => 1, 'last_seen_at' => $yesterday];
+        $hard = 91001;
+        $star = 91002;
+        $ordinary = 91003;
+        $rows = [$hard => ['incorrect' => 8] + $learned, $star => $learned, $ordinary => $learned];
+        $members = [$cid => array_fill_keys(array_keys($rows), LL_TOOLS_LEVEL_MEMBER_DIRECT)];
+        $scope = [1 => [$cid => ['id' => $cid]]];
+        $summarize = static fn($rows) => ll_tools_wordset_level_summarize($ws, $uid, $scope, $members,
+            [$cid => $yesterday], $rows, [1 => 30], $now, [], [$hard => true, $star => true], false)['levels'][1];
+        $first = $summarize($rows);
+        $this->assertSame([2, 1, 2], [$first['mastered'], $first['hard'], $first['starred']]);
+        $this->assertSame('hard', $first['practice_activity']['focus']);
+        $this->assertSame([$hard], $first['practice_activity']['session_word_ids']);
+        $events = ll_tools_user_progress_table_names()['events'];
+        foreach ([$hard => ['starred', $star], $star => ['mastered', $ordinary]] as $id => [$expected, $target]) {
+            $this->assertNotFalse($wpdb->insert($events, ['user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $cid,
+                'word_id' => $id, 'event_type' => 'word_outcome', 'mode' => 'practice', 'is_correct' => 1,
+                'event_uuid' => wp_generate_uuid4(), 'created_at' => gmdate('Y-m-d H:i:s', $now)]));
+            $plan = $summarize($rows)['practice_activity'];
+            $this->assertSame($expected, $plan['focus']);
+            $this->assertSame([$target], $plan['session_word_ids']);
+        }
     }
 
     public function test_level_suggestions_use_today_even_before_word_progress_is_available(): void

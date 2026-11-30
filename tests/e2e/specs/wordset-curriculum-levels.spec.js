@@ -38,9 +38,10 @@ async function mount(page, options = {}) {
   const summaryRow = {total:10,mastered:3,working:2,new:5,due:2,hard:1,starred:3,last_studied_at:'2026-09-02 12:00:00',
     next_category_id:1,practice_category_id:2,due_category_id:3,days:30};
   const config = {view:'main',wordsetId:77,ajaxUrl:'/ajax',nonce:'',categories:catalog,isLoggedIn:!!options.signed,
-    curriculumLevels:{levels:options.groups || groups,nonce:'nonce',token:'scope',i18n:labels},
+    curriculumLevels:{levels:options.groups || groups,nonce:'nonce',token:'scope',i18n:labels,
+      games:options.games,gamesUrl:options.games ? '/games/' : undefined},
     state:{category_ids:ids},gender:{enabled:true,options:['Masculine','Feminine']},
-    i18n:{selectAll:'Select all',deselectAll:'Deselect all',selectCategoryAria:'Select %s',selectionWordsOnly:'%d words',repeatLabel:'Repeat',modeCategoryAria:'%1$s: %2$s',quizModesTitle:options.quizTitle || 'Quiz modes',
+    i18n:{selectAll:'Select all',deselectAll:'Deselect all',selectCategoryAria:'Select %s',selectionWordsOnly:'%d words',repeatLabel:'Repeat',nextSetLabel:'Next Set',modeCategoryAria:'%1$s: %2$s',quizModesTitle:options.quizTitle || 'Quiz modes',
       analyticsMastered:labels.mastered,analyticsStudied:labels.working,analyticsNew:labels.unseen,
       modeLearning:modeNames.learning,modePractice:modeNames.practice,modeListening:modeNames.listening,modeSelfCheck:modeNames['self-check'],modeGender:modeNames.gender},
     modeLabels:modeNames};
@@ -161,7 +162,12 @@ async function mount(page, options = {}) {
         }
         if (data.launch_mode === 'learn' && !options.exactLearn) return route.fulfill({json:{success:true,data:{mode:'learning',category_ids:[15],session_word_ids:[]}}});
         const mode=data.launch_mode==='learn' ? 'learning' : data.operation==='quiz' ? data.launch_mode : 'practice';
-        const plan = options.plan || (options.overlap && data.level === '1'
+        const continuation = options.continuationPlans && data.finished_word_ids
+          ? await options.continuationPlans[data.finished_word_ids] : options.plan;
+        if (options.continuationPlans && data.finished_word_ids && !continuation) {
+          return route.fulfill({status:409,json:{success:false,data:{code:'ll_level_no_activity'}}});
+        }
+        const plan = continuation || (options.overlap && data.level === '1'
           ? {category_ids:[1,2],session_word_ids:[2002,1001],word_category_ids:{2002:2,1001:1}}
           : {category_ids:[2],session_word_ids:[2002],word_category_ids:{2002:2}});
         const chunks=[];
@@ -173,7 +179,7 @@ async function mount(page, options = {}) {
           if(mode==='learning') Object.assign(chunk,{target_word_ids:word_ids,compatibility_key:'no-image|audio->image'});
           chunks.push(chunk);
         }
-        const bounded=options.bounded || {...chunks[0],mode,chunks,chunk_count:chunks.length,matched_count:plan.session_word_ids.length,planned_count:plan.session_word_ids.length,truncated:false,
+        const bounded=(!data.finished_word_ids && options.bounded) || {...chunks[0],mode,chunks,chunk_count:chunks.length,matched_count:plan.session_word_ids.length,planned_count:plan.session_word_ids.length,truncated:false,
           ...(mode==='learning'?{expanded_count:0}:{})};
         return route.fulfill({json:{success:true,data:{mode,...plan,bounded}}});
       }
@@ -1421,6 +1427,42 @@ async function showResults(page,mode) {
   await page.evaluate(mode=>window.jQuery(document).trigger('lltools:flashcard-results-shown',[{mode}]),mode);
 }
 
+for (const source of ['daily','level']) {
+test('the '+source+' Gender goal opens the staged quiz with its exact targets',async({page})=>{
+  await instrumentQuiz(page);
+  const catalog=categories.map(cat=>({...cat,gender_supported:cat.id===2}));
+  const wordIds=[2002,2003,2004,2005];
+  const chunk={category_ids:[2],word_ids:wordIds,details:{gender_level:2,gender_auto_continue:true}};
+  const plan={mode:'gender',category_ids:[2],session_word_ids:wordIds,word_category_ids:Object.fromEntries(wordIds.map(id=>[id,2]))};
+  const bounded={...chunk,mode:'gender',chunks:[chunk],chunk_count:1,matched_count:4,planned_count:4,truncated:false};
+  const mockGenderLabel='Cinsiyet';
+  const requests=await mount(page,{signed:true,successful:true,categories:catalog,plan,bounded,
+    modeUi:{gender:{svg:fs.readFileSync(path.join(root,'media/gender-symbol.svg'),'utf8')}},
+    modeLabels:{...quizModes,gender:mockGenderLabel},summary:{due:0,review:{reason:'gender',count:4},
+      levels:{1:{total:4,mastered:4,practice_category_id:2,practice_activity:{mode:'gender',category_ids:[2],word_count:4}}}}});
+  const button=source==='daily' ? page.getByRole('button',{name:mockGenderLabel+" · Today's goal · 4",exact:true}) :
+    page.locator('[data-ll-level-card="1"] [data-ll-level-action="gender"]');
+  await expect(button.locator('svg').first()).toBeVisible();
+  await expect(button).toContainText(mockGenderLabel);
+  await button.click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+  expect(await page.evaluate(()=>window.launchedQuizzes[0])).toMatchObject({mode:'gender',scope:source==='daily' ? 0 : 1,ownership:{2:wordIds}});
+  expect(await page.evaluate(()=>window.llToolsFlashcardsData.genderSessionPlan)).toMatchObject({level:2,word_ids:wordIds});
+  expect(requests.filter(req=>req.operation==='launch').map(req=>[req.level,req.launch_mode]))
+    .toEqual([source==='daily' ? ['0','review'] : ['1','suggest_gender']]);
+});
+}
+
+test('a mastered level opens its suggested game with the signed level selection',async({page})=>{
+  await mount(page,{signed:true,games:{'space-shooter':{label:'Space Shooter',icon:'<svg></svg>'}},summary:{
+    levels:{1:{total:12,mastered:12,practice_category_id:2,
+      practice_activity:{mode:'game',game_slug:'space-shooter',category_ids:[2],word_count:12}}}}});
+  const game=page.locator('[data-ll-level-card="1"] [data-ll-level-action="game"]');
+  await expect(game).toContainText('Space Shooter');
+  await game.click();
+  await expect(page).toHaveURL(base+'/games/#ll_level_game=space-shooter&level=1&nonce=nonce&token=scope');
+});
+
 test('suggested Learn launches only the fresh targets remaining in the lesson',async({page})=>{
   await instrumentQuiz(page);
   const plan={category_ids:[1],session_word_ids:[1002,1003],word_category_ids:{1002:1,1003:1}};
@@ -1582,6 +1624,74 @@ for (const filter of ['hard','starred']) {
     expect(await page.evaluate(()=>window.llToolsFlashcardsData.logicalSessionWordIds)).toEqual(ids);
   });
 }
+
+for (const filter of ['due', 'hard', 'starred']) {
+  test('Next Set continues the same level and '+filter+' filter until its unplayed targets are exhausted',async({page})=>{
+    await instrumentQuiz(page);
+    const first=Array.from({length:8},(_,idx)=>2001+idx);
+    const second=Array.from({length:8},(_,idx)=>2010+idx);
+    const buildPlan=ids=>({category_ids:[2],session_word_ids:ids,
+      word_category_ids:Object.fromEntries(ids.map(id=>[id,2]))});
+    let supplyNext;
+    const nextPlan=new Promise(resolve=>{supplyNext=resolve;});
+    const row={total:18,mastered:2,working:16,due:0,hard:0,starred:0,[filter]:16};
+    const requests=await mount(page,{signed:true,successful:true,plan:buildPlan(first),
+      continuationPlans:{[first.join(',')]:nextPlan},summary:{levels:{1:row}}});
+    const level=page.locator('[data-ll-level-card="1"]');
+    await level.locator('[data-ll-level-filter="'+filter+'"]').click();
+    await level.locator('.ll-level-filter-start:visible').click();
+    await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+
+    try {
+      await showResults(page,'practice');
+      await expect.poll(()=>requests.filter(req=>req.finished_word_ids).length).toBe(1);
+      await expect(page.locator('#ll-study-results-next-chunk')).toBeHidden();
+    } finally {
+      supplyNext(buildPlan(second));
+    }
+    const scope=filter==='due' ? labels.dueLabel : labels[filter];
+    const next=page.getByRole('button',{name:'Next Set · '+scope+' · Level 1',exact:true});
+    await expect(next).toHaveText('Next Set');
+    await expect(next).toBeVisible();
+    await next.click();
+    await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(2);
+    expect(await page.evaluate(()=>window.llToolsFlashcardsData.logicalSessionWordIds)).toEqual(second);
+    expect(await page.evaluate(()=>window.launchedQuizzes[1])).toMatchObject({mode:'practice',scope:1,ownership:{2:second}});
+    await showResults(page,'practice');
+    await expect.poll(()=>requests.filter(req=>req.operation==='launch').map(req=>
+      [req.level,req.launch_mode,req.finished_word_ids || ''])).toEqual([
+      ['1',filter,''],['1',filter,first.join(',')],['1',filter,first.join(',')],['1',filter,first.concat(second).join(',')]
+    ]);
+    await expect(page.locator('#ll-study-results-next-chunk')).toBeHidden();
+    await expect(page.getByRole('button',{name:'Repeat',exact:true})).toBeVisible();
+  });
+}
+
+test('Next Set rechecks the filter before opening a set that may have been unstarred',async({page})=>{
+  await instrumentQuiz(page);
+  const finished='2001,2003';
+  const first={category_ids:[2],session_word_ids:[2001,2003],word_category_ids:{2001:2,2003:2}};
+  const next={category_ids:[2],session_word_ids:[2002],word_category_ids:{2002:2}};
+  const continuationPlans={[finished]:next};
+  const chunks=first.session_word_ids.map(id=>({word_ids:[id],category_ids:[2]}));
+  const bounded={...chunks[0],mode:'practice',chunks,chunk_count:2,matched_count:2,planned_count:2,truncated:false};
+  const requests=await mount(page,{signed:true,successful:true,plan:first,continuationPlans,bounded});
+  const card=page.locator('[data-ll-level-card="1"]');
+  await card.locator('[data-ll-level-filter="starred"]').click();
+  await card.locator('.ll-level-filter-start:visible').click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+  await showResults(page,'practice');
+  const nextButton=page.getByRole('button',{name:'Next Set · '+labels.starred+' · Level 1',exact:true});
+  await expect(nextButton).toBeVisible();
+  delete continuationPlans[finished];
+  await nextButton.click();
+  await expect.poll(()=>requests.filter(req=>req.finished_word_ids===finished).length).toBe(2);
+  await expect(nextButton).toBeHidden();
+  expect(await page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+  await page.getByRole('button',{name:'Repeat',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(2);
+  expect(await page.evaluate(()=>window.llToolsFlashcardsData.logicalSessionWordIds)).toEqual(first.session_word_ids);
+});
 
 async function expectDailyGoalPending(daily) {
   await expect(daily).toHaveClass(/is-pending/);

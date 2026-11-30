@@ -77,11 +77,12 @@
         ];
         const dailyActivities = new Map([
             ['due',['older',t.reviewAll]],['working',['studied',t.working]],['hard',['hard',t.hard]],
-            ['starred',['starred',t.starred]],['least_recent',['practice',t.leastRecent]]
+            ['starred',['starred',t.starred]],['gender',['gender',options.modeLabel('gender')]],
+            ['least_recent',['practice',t.leastRecent]]
         ]);
         const practiceFocus = new Map([
             ['mastered',['mastered',t.practiceLearned]], ['working',['studied',t.practiceWorking]],
-            ['hard',['hard',t.hard]], ['unseen',['new',t.unseen]], ['mixed',['studied','']]
+            ['hard',['hard',t.hard]], ['starred',['starred',t.starred]], ['unseen',['new',t.unseen]], ['mixed',['studied','']]
         ]);
         const saves = new Map();
         let state = readState(history.state);
@@ -498,7 +499,8 @@
                 control.title = t.leastRecent;
                 control.setAttribute('aria-description', t.leastRecent);
             }
-            control.insertAdjacentHTML('beforeend',review.reason === 'least_recent' ? options.modeIcon('practice','ll-level-daily-icon ll-level-mode-icon') :
+            const quizMode = review.reason === 'least_recent' ? 'practice' : review.reason === 'gender' ? 'gender' : '';
+            control.insertAdjacentHTML('beforeend',quizMode ? options.modeIcon(quizMode,'ll-level-daily-icon ll-level-mode-icon') :
                 options.progressIcon(status,'ll-level-daily-icon'));
             const copy = element('span','ll-level-review-copy');
             const size = element('span','ll-level-round-size');
@@ -518,26 +520,35 @@
             const fallback = !stats;
             const planned = stats && plan === 'practice' && stats.practice_activity;
             const severalLessons = !fallback && planned && Array.isArray(planned.category_ids) && planned.category_ids.length > 1;
-            const name = severalLessons
+            const game = planned?.mode === 'game' && config.games?.[planned.game_slug];
+            const gender = planned?.mode === 'gender';
+            const gameOrGender = game || gender;
+            const name = severalLessons && gameOrGender ? '' : severalLessons
                 ? (planned.label || [t.words,planned.word_count || planned.session_word_ids?.length].filter(Boolean).join(' · '))
                 : (item && (item.name || item.translation) || '');
-            const verb = plan === 'learn' ? t.learn : t.practice;
+            const verb = game ? game.label : gender ? options.modeLabel('gender') : plan === 'learn' ? t.learn : t.practice;
             const focus = practiceFocus.get(planned?.focus);
-            const focusLabel = !severalLessons && focus ? (focus[1] || planned.label) : '';
+            const focusLabel = focus && (!severalLessons || planned.focus === 'starred' || (planned.focus === 'hard' && !planned.label)) ? (focus[1] || planned.label) : '';
             const fullAction = focusLabel && (planned.focus === 'mastered' || planned.focus === 'working');
             const text = [fullAction ? '' : verb,focusLabel,name].filter(Boolean).join(' · ');
             const btn = button(text,'ll-level-activity',null,() => {
                 announce('');
-                options.launch(group.level,plan,categoryId,ajax,() => announce(t.launchError),fallback);
+                if (game) {
+                    const url = new URL(config.gamesUrl,window.location.href);
+                    url.hash = new URLSearchParams({ll_level_game:planned.game_slug,level:group.level,nonce:config.nonce,token:config.token});
+                    window.location.assign(url);
+                } else {
+                    options.launch(group.level,gender ? 'suggest_gender' : plan,categoryId,ajax,() => announce(t.launchError),fallback);
+                }
             });
             if (focus) btn.classList.add('ll-level-practice-focus','ll-level-metric-' + focus[0]);
-            btn.dataset.llLevelAction = plan;
+            btn.dataset.llLevelAction = game ? 'game' : gender ? 'gender' : plan;
             btn.dataset.level = String(group.level);
             btn.dataset.category = String(categoryId);
             btn.dataset.llFocusKey = 'activity-' + group.level + '-' + plan;
             const mode = element('span','ll-level-activity-mode');
-            mode.insertAdjacentHTML('beforeend',options.modeIcon(plan === 'learn' ? 'learning' : 'practice','ll-level-mode-icon'));
-            if (!fullAction) mode.append(element('span','ll-level-mode-caption',verb));
+            mode.insertAdjacentHTML('beforeend',game ? game.icon : options.modeIcon(gender ? 'gender' : plan === 'learn' ? 'learning' : 'practice','ll-level-mode-icon'));
+            if (!fullAction && !gameOrGender) mode.append(element('span','ll-level-mode-caption',verb));
             btn.append(mode);
             const previewIds = severalLessons ? [categoryId,...planned.category_ids] : [categoryId];
             if (Array.isArray(previewIds) && previewIds.length) {
@@ -560,9 +571,9 @@
                     updateButtonThumbnails(btn);
                 }
             }
-            if (focusLabel) {
+            if (focusLabel || gameOrGender) {
                 const copy = element('span','ll-level-action-copy');
-                copy.append(element('span','ll-level-action-focus',focusLabel));
+                copy.append(element('span','ll-level-action-focus',gameOrGender ? verb : focusLabel));
                 if (name) copy.append(element('span','ll-level-action-name',name));
                 btn.append(copy);
             } else if (name) btn.append(element('span','ll-level-action-name',name));
@@ -1139,6 +1150,7 @@
             },
             isScoped: () => state.view !== 'search',
             containsCategory: (level,id) => categoryLevels.get(Number(id)) === level,
+            filterScopeLabel: (level, mode) => [levelFilters.find(filter => filter.mode === mode)?.name,label(level)].filter(Boolean).join(' · '),
             resultAction(level, currentIds) {
                 const group = groups.get(level);
                 const browse = () => {

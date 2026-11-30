@@ -156,14 +156,12 @@ function ll_tools_wordset_level_quiz(int $wordset_id, int $user_id, array $categ
 
     $activity = ll_tools_wordset_level_activity($mode, array_values($selected), array_keys($selected));
     $activity['word_category_ids'] = $selected;
-    $plan = $mode === 'learning' ? ll_tools_wordset_level_learning_plan($activity, $compatibility)
-        : ll_tools_wordset_level_bounded_plan($activity, $mode === 'gender' ? $limit : 15,
-            $fast_start && in_array($mode, ['practice', 'self-check', 'listening'], true));
-    if ($mode === 'gender') {
-        foreach ($plan['chunks'] as &$chunk) {
-            $chunk['details'] = ['gender_level' => $stage, 'gender_auto_continue' => $stage > 1];
-        }
-        unset($chunk);
+    if ($mode === 'learning') {
+        $plan = ll_tools_wordset_level_learning_plan($activity, $compatibility);
+    } elseif ($mode === 'gender') {
+        $plan = ll_tools_wordset_level_gender_bounded_plan($activity, $stage, $limit);
+    } else {
+        $plan = ll_tools_wordset_level_bounded_plan($activity, 15, $fast_start);
     }
     $activity['bounded'] = $plan;
     if ($fast_listen) {

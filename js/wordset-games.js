@@ -4430,16 +4430,29 @@
 
     function fetchLaunchEntry(ctx, slug, launch) {
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
-        const localEntry = getPreparedCatalogEntry(ctx, normalizedSlug);
+        const scope = ctx.levelGame;
+        if (scope && (!ctx.isLoggedIn || ctx.offlineMode || !ctx.ajaxUrl || !scope.level || !scope.nonce || !scope.token || scope.slug !== normalizedSlug)) {
+            return Promise.resolve(null);
+        }
+        const localEntry = scope ? scope.entry : getPreparedCatalogEntry(ctx, normalizedSlug);
+        if (scope && localEntry) return Promise.resolve(localEntry);
         if (!ctx || isBrowserSpeakingGame(ctx, normalizedSlug)
             || ctx.offlineMode || !ctx.isLoggedIn || !ctx.ajaxUrl || !ctx.launchAction || !ctx.wordsetId) {
             return Promise.resolve(localEntry);
         }
 
-        if (ctx.launchEntryCache && ctx.launchEntryCache[normalizedSlug]) {
+        if (!scope && ctx.launchEntryCache && ctx.launchEntryCache[normalizedSlug]) {
             return Promise.resolve(ctx.launchEntryCache[normalizedSlug]);
         }
-        launch.request = postWithDeadline(ctx.ajaxUrl, {
+        launch.request = postWithDeadline(ctx.ajaxUrl, scope ? {
+            action: 'll_tools_wordset_levels',
+            operation: 'level_game',
+            launch_mode: scope.slug,
+            level: scope.level,
+            nonce: scope.nonce,
+            token: scope.token,
+            wordset_id: ctx.wordsetId
+        } : {
             action: ctx.launchAction,
             nonce: ctx.nonce,
             wordset_id: ctx.wordsetId,
@@ -4453,11 +4466,16 @@
             const entry = response && response.success && response.data && response.data.game && typeof response.data.game === 'object'
                 ? buildPreparedEntry(ctx, normalizedSlug, response.data.game)
                 : null;
-            if (!entry) {
+            if (!entry || entry.slug !== normalizedSlug) {
                 throw new Error('missing_launch_entry');
             }
             if (ctx.pendingLaunch === launch && entry.launchable && entryHasLaunchPayload(entry)) {
-                ctx.launchEntryCache[normalizedSlug] = entry;
+                if (scope) {
+                    scope.entry = entry;
+                    ctx.visibleCategoryIds = entry.category_ids;
+                } else {
+                    ctx.launchEntryCache[normalizedSlug] = entry;
+                }
             }
             return entry;
         });
@@ -4477,7 +4495,9 @@
 
     function launchGame(ctx, slug) {
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
-        const fallbackEntry = getPreparedCatalogEntry(ctx, normalizedSlug);
+        const scope = ctx.levelGame;
+        if (scope && scope.slug !== normalizedSlug) return Promise.resolve(null);
+        const fallbackEntry = scope ? (scope.entry || { slug: normalizedSlug, launchable: true }) : getPreparedCatalogEntry(ctx, normalizedSlug);
         if (!fallbackEntry || !fallbackEntry.launchable || (
             isBrowserSpeakingGame(ctx, normalizedSlug)
             && (!ctx.browserSpeakingBridge || !ctx.browserSpeakingBridge.isSpeakingReady())
@@ -5259,7 +5279,7 @@
 
         gameInteractionGuard.active = true;
         setGameGuardPageClass(true);
-        if (!gameInteractionGuard.historyActive) {
+        if (!gameInteractionGuard.historyActive && !(api.__ctx && api.__ctx.levelGame)) {
             pushGameHistoryState();
         }
     }
@@ -7108,8 +7128,21 @@
     }
 
     function showCatalog(ctx, options) {
+        const back = ctx.levelGame && ctx.$catalogBackLink.get(0);
+        if (back && back.origin === root.location.origin) {
+            // Request an immediate sync of any recent answers before refreshing the level page.
+            const flushed = flushProgress(ctx);
+            resetGamesSurface(ctx, { historyAlreadyHandled: true });
+            const returnToLevel = function () { root.location.replace(back.href); };
+            Promise.resolve(flushed).then(returnToLevel, returnToLevel);
+            return;
+        }
         resetGamesSurface(ctx, options);
         syncCanvasSize(ctx);
+        if (ctx.levelGame) {
+            ctx.levelGame = null;
+            bootstrapCatalog(ctx);
+        }
     }
 
     function selectRoundWords(entry, roundGoal) {
@@ -12447,7 +12480,7 @@
             }
             const replaySlug = normalizeGameSlug(ctx.activeGameSlug || getDefaultCatalogSlug(ctx));
             const entry = getPreparedCatalogEntry(ctx, replaySlug);
-            if (!entry || !entry.launchable) {
+            if ((!ctx.levelGame || ctx.levelGame.slug !== replaySlug) && (!entry || !entry.launchable)) {
                 return;
             }
             stopRun(ctx, { flush: true });
@@ -13141,7 +13174,15 @@
         updateStageGameUi(ctx, '');
         renderAllCatalogCards(ctx, null, !!(ctx.isLoggedIn || ctx.offlineMode));
 
-        if (ctx.isLoggedIn || ctx.offlineMode || ctx.staticCatalog) {
+        const handoff = new URLSearchParams(root.location.hash.slice(1));
+        const slug = handoff.get('ll_level_game');
+        if (['bubble-pop', 'space-shooter', UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug)) {
+            ctx.levelGame = { slug: slug, level: toInt(handoff.get('level')), nonce: handoff.get('nonce'), token: handoff.get('token') };
+            if (ctx.catalogBackDefaultAriaLabel) {
+                ctx.i18n = $.extend({}, ctx.i18n, { gamesBackToCatalog: ctx.catalogBackDefaultAriaLabel });
+            }
+            launchGame(ctx, slug);
+        } else if (ctx.isLoggedIn || ctx.offlineMode || ctx.staticCatalog) {
             bootstrapCatalog(ctx);
         } else {
             renderAllCatalogCards(ctx, null, false);

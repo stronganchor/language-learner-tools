@@ -27380,6 +27380,14 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $curriculum_levels['nonce'] = $level_token !== '' ? wp_create_nonce('ll_tools_wordset_levels') : '';
         $curriculum_levels['token'] = $level_token;
         $curriculum_levels['i18n'] = ll_tools_wordset_level_labels();
+        if ($is_study_user && $show_games_link) {
+            $curriculum_levels['gamesUrl'] = $games_url;
+            $game_definitions = ll_tools_get_category_game_definitions();
+            foreach (ll_tools_wordset_level_game_slugs() as $slug) {
+                $curriculum_levels['games'][$slug] = ['label' => $game_definitions[$slug]['label'],
+                    'icon' => ll_tools_wordset_games_render_game_icon($slug, 'll-level-mode-icon')];
+            }
+        }
         if ($is_study_user && $level_token !== '') {
             $curriculum_levels['badgeLayout'] = ll_tools_wordset_level_badge_layout($category_search_user_id, $wordset_id);
             $history = ll_tools_wordset_level_completion_history($category_search_user_id);
@@ -27642,6 +27650,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'starredWordsLabel' => __('Starred words', 'll-tools-text-domain'),
             'repeatLabel' => __('Repeat', 'll-tools-text-domain'),
             'continueLabel' => __('Continue', 'll-tools-text-domain'),
+            'nextSetLabel' => __('Next Set', 'll-tools-text-domain'),
             'resultsDifferentChunk' => __('Categories', 'll-tools-text-domain'),
             'resultsRecommendedActivity' => __('Recommended', 'll-tools-text-domain'),
             'selectionLabel' => __('Select categories to study together', 'll-tools-text-domain'),

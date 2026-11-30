@@ -198,6 +198,7 @@
     let pendingProgressAnalyticsRefreshAfterClose = false;
     let pendingProgressAnalyticsRefreshOptions = null;
     let chunkSession = null;
+    let curriculumFilterSession = null;
     let lastFlashcardLaunch = null;
     let resultsFollowupPrefetchState = null;
     let resultsFollowupRefreshToken = 0;
@@ -16212,6 +16213,7 @@
     }
 
     function hideWordsetResultsActions() {
+        if (curriculumFilterSession) curriculumFilterSession.resultRequest = null;
         const $actions = $('#ll-study-results-actions');
         const $same = $('#ll-study-results-same-chunk');
         const $different = $('#ll-study-results-different-chunk');
@@ -16338,8 +16340,51 @@
         }
     }
 
+    function showCurriculumFilteredResultsAction($button, details) {
+        const session = curriculumFilterSession;
+        if (!session || session.level !== details.curriculum_level || session.filter !== details.curriculum_filter) return;
+        const finished = uniqueIntList([...session.finished, ...(lastFlashcardLaunch?.session_word_ids || [])]);
+        const completed = new Set(finished);
+        const xhr = session.request('launch', {
+            level: session.level, launch_mode: session.filter, fast_start: 1, finished_word_ids: finished.join(',')
+        });
+        session.resultRequest = xhr;
+        xhr.done(function (response) {
+            if (curriculumFilterSession !== session || session.resultRequest !== xhr) return;
+            const plan = response?.success && response.data;
+            const ids = uniqueIntList(plan?.category_ids || []);
+            const words = uniqueIntList(plan?.session_word_ids || []);
+            if (plan?.mode !== 'practice' || !ids.length || !words.length || words.some(id => completed.has(id))
+                || !ids.every(id => categoryIdIsLaunchable(id) && curriculum.containsCategory(session.level, id))
+                || !curriculumExactTargetsAreBounded(plan, words)) return;
+
+            setResultsButtonContent($button, getModeIconMarkup('practice', 'll-vocab-lesson-mode-icon'), i18n.nextSetLabel);
+            const scopeLabel = curriculum.filterScopeLabel(session.level, session.filter);
+            const accessibleName = [i18n.nextSetLabel, scopeLabel].join(' · ');
+            $button.attr('aria-label', accessibleName).show().prop('disabled', false).off('click')
+                .on('click.llWordsetResults', function (event) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    if (session.resultRequest !== xhr) return;
+                    $button.prop('disabled', true);
+                    launchCurriculumPlan(session.level, 'launch', session.filter, 'practice', session.request, function () {
+                        $button.prop('disabled', false);
+                        session.error();
+                    }, {
+                        finished,
+                        error: session.error,
+                        onUnavailable: () => $button.hide().off('click.llWordsetResults')
+                    });
+                });
+        });
+    }
+
     function showCurriculumResultAction($button, details, categoryIds) {
         if (!curriculum || !Number.isInteger(details && details.curriculum_level)) return false;
+        if (details.curriculum_filter) {
+            showCurriculumFilteredResultsAction($button, details);
+            return true;
+        }
         const action = curriculum.resultAction(details.curriculum_level, categoryIds);
         setResultsButtonContent($button, getModeIconMarkup('learning', 'll-vocab-lesson-mode-icon'), action.label);
         $button.show().prop('disabled', false).off('click').on('click.llWordsetResults', function (event) {
@@ -18935,7 +18980,7 @@
     }
 
     function launchCurriculumActivity(level, action, categoryId, request, error, catalogFallback) {
-        const mode = action === 'learn' ? 'learning' : 'practice';
+        const mode = action === 'learn' ? 'learning' : action === 'suggest_gender' ? 'gender' : 'practice';
         if (!isLoggedIn || catalogFallback) {
             if (categoryIdIsLaunchable(categoryId)) {
                 launchSelectionMode(mode, {categoryIds: [categoryId], ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level});
@@ -18945,18 +18990,39 @@
         launchCurriculumPlan(level, 'launch', action, mode, request, error);
     }
 
-    function launchCurriculumPlan(level, operation, action, mode, request, error) {
-        if (mode === 'listening') warmupFlashcardVisualizerContext();
-        clearBoundedSessionContinuation(chunkSession);
-        chunkSession = null;
+    function curriculumExactTargetsAreBounded(plan, wordIds) {
+        const bounded = plan.bounded;
+        if (bounded?.planned_count !== wordIds.length || !Array.isArray(bounded.chunks) || !bounded.chunks.length) return false;
+        const remaining = new Set(wordIds);
+        for (const chunk of bounded.chunks) {
+            if (!Array.isArray(chunk?.category_ids) || !Array.isArray(chunk.word_ids) || !chunk.word_ids.length) return false;
+            for (const id of chunk.word_ids) {
+                if (!chunk.category_ids.includes(plan.word_category_ids?.[id]) || !remaining.delete(id)) return false;
+            }
+        }
+        return remaining.size === 0;
+    }
+
+    function launchCurriculumPlan(level, operation, action, requestedMode, request, error, continuation) {
+        const filtered = operation === 'launch' && level > 0 && ['due', 'hard', 'starred'].includes(action);
+        if (requestedMode === 'listening') warmupFlashcardVisualizerContext();
+        const previousChunkSession = continuation ? chunkSession : null;
+        if (!continuation) {
+            clearBoundedSessionContinuation(chunkSession);
+            chunkSession = null;
+        }
         const token = beginFlashcardLaunch();
         const ui = openFlashcardLaunchLoadingState();
         const cleanup = createFlashcardLaunchLoadingCleanup(ui);
+        function reportLaunchError() {
+            if (!chunkSession && previousChunkSession) chunkSession = previousChunkSession;
+            error();
+        }
         function fail() {
             if (!flashcardLaunchIsCurrent(token)) return;
             cleanup();
             finishFlashcardLaunch(token);
-            error();
+            reportLaunchError();
         }
         function streamListening(ids, starterPage) {
             launchFlashcards('listening', ids, [], {
@@ -18967,7 +19033,7 @@
                 launchToken: token, launchUi: ui, launchUiCleanup: cleanup, onLaunchFailure: error
             });
         }
-        if (operation === 'quiz' && mode === 'listening' && !isLoggedIn) {
+        if (operation === 'quiz' && requestedMode === 'listening' && !isLoggedIn) {
             const ids = categories.filter(cat => cat.listening_supported && categoryIdIsLaunchable(cat.id)
                 && curriculum.containsCategory(level, cat.id)).map(cat => cat.id);
             if (ids.length) streamListening(ids);
@@ -18978,11 +19044,19 @@
         function requestPlan() {
             if (!flashcardLaunchIsCurrent(token)) return;
             if (Date.now() >= preparationDeadline) { fail(); return; }
-            const xhr = request(operation, {level: level, launch_mode: action, fast_start: 1});
+            const params = {level: level, launch_mode: action, fast_start: 1};
+            if (continuation) params.finished_word_ids = continuation.finished.join(',');
+            const xhr = request(operation, params);
             trackFlashcardLaunchRequest(token, xhr);
             xhr.done(startPlan).fail(function (response) {
                 if (!flashcardLaunchIsCurrent(token)) return;
                 const data = response.responseJSON?.data || {};
+                if (continuation && response.status === 409 && data.code === 'll_level_no_activity') {
+                    cleanup();
+                    finishFlashcardLaunch(token);
+                    continuation.onUnavailable();
+                    return;
+                }
                 const preparing = response.status === 503 && data.code === 'll_level_progress_preparing';
                 const busy = response.status === 429 && ['cache_warming', 'rate_limited'].includes(data.code);
                 if (operation === 'quiz' && (preparing || busy)) {
@@ -19000,6 +19074,9 @@
         function startPlan(response) {
             if (!flashcardLaunchIsCurrent(token)) return;
             const plan = response && response.success && response.data;
+            // The daily rotation can advance between showing the button and opening the quiz.
+            const dailyGender = level === 0 && operation === 'launch' && action === 'review' && plan?.mode === 'gender';
+            const mode = dailyGender ? 'gender' : requestedMode;
             const ids = uniqueIntList(plan && plan.category_ids || []);
             const wordIds = uniqueIntList(plan && plan.session_word_ids || []);
             const inScope = ids.every(id => categoryIdIsLaunchable(id) && (!level || curriculum.containsCategory(level,id)));
@@ -19008,7 +19085,8 @@
                 streamListening(ids, plan.starter_page);
                 return;
             }
-            if (!plan || !ids.length || !inScope || plan.mode !== mode || (!wordIds.length && (mode !== 'learning' || operation === 'quiz'))) {
+            if (!plan || !ids.length || !inScope || plan.mode !== mode || (!wordIds.length && (mode !== 'learning' || operation === 'quiz'))
+                || (continuation && wordIds.some(id => continuation.finished.includes(id)))) {
                 fail();
                 return;
             }
@@ -19019,12 +19097,7 @@
                 return;
             }
             const bounded = plan.bounded;
-            const targets = new Set(wordIds);
-            const ownsTargets = chunk => {
-                if (!Array.isArray(chunk?.category_ids) || !Array.isArray(chunk.word_ids)) return false;
-                return chunk.word_ids.every(id => targets.has(id) && chunk.category_ids.includes(plan.word_category_ids?.[id]));
-            };
-            if (bounded?.planned_count !== targets.size || !Array.isArray(bounded.chunks) || !bounded.chunks.every(ownsTargets)) {
+            if (!curriculumExactTargetsAreBounded(plan, wordIds)) {
                 fail();
                 return;
             }
@@ -19034,6 +19107,7 @@
                 setCandidateScopedWords(first.category_ids[0], first.word_ids, plan.starter_rows, false);
             }
             const launch = mode === 'learning' ? launchBoundedLearningSelectionPlan : launchBoundedSelectionPlan;
+            if (previousChunkSession) clearBoundedSessionContinuation(previousChunkSession);
             launch(bounded, {
                 mode: mode,
                 categoryIds: ids,
@@ -19047,9 +19121,15 @@
                 details: Object.assign({}, plan.details || {}, {
                     curriculum_exact: true, curriculum_level: level, preserve_mixed_presentation: true,
                     word_category_ids: plan.word_category_ids
-                }),
+                }, filtered ? {curriculum_filter: action} : {}),
+                onLaunchCommitted: filtered ? function () {
+                    curriculumFilterSession = {
+                        level, filter: action, request, error: continuation?.error || error,
+                        finished: continuation?.finished || []
+                    };
+                } : null,
                 onEmpty: fail,
-                onLaunchFailure: error
+                onLaunchFailure: reportLaunchError
             });
         }
         requestPlan();
@@ -19256,7 +19336,7 @@
                         renderSelectionBar();
                     }
                 } : null,
-                modeIcon: getModeIconMarkup, progressIcon: buildProgressIconMarkup,
+                modeLabel: modeLabel, modeIcon: getModeIconMarkup, progressIcon: buildProgressIconMarkup,
                 progressBar: buildLevelProgressBar, quizButtons: buildLevelQuizButtons, showLessons: showLevelLessonPreviews,
                 launchQuiz: function (level, mode, request, error) {
                     launchCurriculumPlan(level, 'quiz', mode, mode, request, error);
@@ -19674,6 +19754,7 @@
         });
 
         $(document).on('lltools:flashcard-mode-switching.llWordsetPage', function () {
+            curriculumFilterSession = null;
             cancelFlashcardLaunch({ skipProgressCleanup: true });
             clearBoundedSessionContinuation(chunkSession);
             chunkSession = null;
@@ -19681,6 +19762,7 @@
         });
 
         $(document).on('lltools:flashcard-closed.llWordsetPage', function () {
+            curriculumFilterSession = null;
             isFlashcardOpen = false;
             resumeMainCategorySearchAfterFlashcardClose();
             clearBoundedSessionContinuation(chunkSession);

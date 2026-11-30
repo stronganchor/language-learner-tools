@@ -1694,7 +1694,8 @@ function ll_tools_wordset_games_collect_unscramble_candidate_rows(
 function ll_tools_wordset_games_prepare_unscramble_candidates(
     int $wordset_id,
     int $user_id,
-    array $candidate_rows
+    array $candidate_rows,
+    ?array $visible_categories = null
 ): array {
     if (empty($candidate_rows)) {
         return [];
@@ -1704,7 +1705,8 @@ function ll_tools_wordset_games_prepare_unscramble_candidates(
         $wordset_id,
         $user_id,
         'unscramble',
-        $candidate_rows
+        $candidate_rows,
+        $visible_categories
     );
     $prepared = [];
     foreach ((array) ($collected['words'] ?? []) as $word) {
@@ -2294,7 +2296,8 @@ function ll_tools_wordset_games_collect_visible_words_for_candidate_pool(
     int $wordset_id,
     int $user_id,
     string $game_slug,
-    array $candidate_words
+    array $candidate_words,
+    ?array $visible_categories = null
 ): array {
     $wordset_id = max(0, $wordset_id);
     $uid = (int) ($user_id ?: get_current_user_id());
@@ -2307,7 +2310,7 @@ function ll_tools_wordset_games_collect_visible_words_for_candidate_pool(
         ];
     }
 
-    $visible_categories = ll_tools_wordset_games_visible_categories($wordset_id, $uid, $game_slug);
+    $visible_categories ??= ll_tools_wordset_games_visible_categories($wordset_id, $uid, $game_slug);
     $visible_category_ids = array_values(array_filter(array_map(static function ($row): int {
         return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
     }, $visible_categories), static function (int $id): bool {
@@ -2466,7 +2469,8 @@ function ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_poo
     int $wordset_id,
     int $user_id,
     string $game_slug,
-    array $candidate_words
+    array $candidate_words,
+    ?array $visible_categories = null
 ): array {
     $wordset_id = max(0, $wordset_id);
     $uid = (int) ($user_id ?: get_current_user_id());
@@ -2479,7 +2483,7 @@ function ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_poo
         ];
     }
 
-    $visible_categories = ll_tools_wordset_games_visible_categories($wordset_id, $uid, $game_slug);
+    $visible_categories ??= ll_tools_wordset_games_visible_categories($wordset_id, $uid, $game_slug);
     $visible_category_ids = array_values(array_filter(array_map(static function ($row): int {
         return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
     }, $visible_categories), static function (int $id): bool {

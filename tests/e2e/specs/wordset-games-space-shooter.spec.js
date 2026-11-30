@@ -1850,6 +1850,14 @@ async function mountGamesPage(page, {
               games: responseGames
             }
           });
+        } else if (data && data.action === 'll_tools_wordset_levels' && data.operation === 'level_game') {
+          (window.__levelGameRequests ||= []).push({ ...data });
+          if (window.__rejectLevelGame) {
+            deferred.reject();
+          } else {
+            const scopedWords = window.__gameBootstrapWords.slice(0, 5).map(word => ({ ...word, category_ids: [11], category_id: 11 }));
+            deferred.resolve({ success: true, data: { game: buildLaunchEntry(data.launch_mode, 'Space Shooter', '', scopedWords, { category_ids: [11] }) } });
+          }
         } else if (data && data.action === 'll_wordset_games_launch') {
           const slug = String(data.game_slug || '');
           if (slug === 'space-shooter') {
@@ -6353,6 +6361,43 @@ test('deferred launch deadline offers a retry inside the game popup', async ({ p
   await overlay.getByRole('button', { name: 'Try again' }).click();
   await waitForActivePrompt(page, 'space-shooter');
   await expect.poll(async () => page.evaluate(() => window.__gameAjaxCalls.length)).toBe(2);
+});
+
+test('a level game retries its signed scope, plays only its level words and returns to that wordset', async ({ page }) => {
+  const origin = 'https://scoped-games.example.test';
+  await page.route(origin + '/**', route => route.fulfill({ contentType: 'text/html', body: '<html><body></body></html>' }));
+  await page.goto(origin + '/wordsets/test-wordset/games/#ll_level_game=space-shooter&level=3&nonce=signed-nonce&token=visible-terms');
+  await page.evaluate(() => { window.__rejectLevelGame = true; });
+  const words = buildLargeSpaceShooterWords(16).slice(7).map(word => ({ ...word, practice_recording_types: ['isolation'],
+    audio_files: [{ url: 'https://example.test/audio/' + word.id + '.mp3', recording_type: 'isolation' }] }));
+  await mountGamesPage(page, { isLoggedIn: true, words, audioLoadDelayMs:15, promptAudioDurationSeconds:0.15 });
+  const overlay = page.locator('[data-ll-wordset-game-overlay]');
+  await expect(overlay).toHaveAttribute('data-ll-wordset-game-overlay-mode','launch-error');
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run)).toBeNull();
+  await page.evaluate(() => { window.__rejectLevelGame = false; });
+  await overlay.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.run?.slug)).toEqual('space-shooter');
+  await waitForActivePrompt(page, 'space-shooter');
+  const result = await page.evaluate(() => {
+    const ctx = window.LLWordsetGames.__ctx;
+    return {
+      requests: window.__levelGameRequests, allCalls: window.__gameAjaxCalls, categories: ctx.visibleCategoryIds,
+      words: ctx.run.words.map(w => w.id), expected: window.__gameBootstrapWords.slice(0,5).map(w => w.id)
+    };
+  });
+  expect(result.words).toEqual(result.expected);
+  expect(result.categories).toEqual([11]);
+  expect(result.requests).toHaveLength(2);
+  expect(result.allCalls.every(call => call.action === 'll_tools_wordset_levels')).toBe(true);
+  expect(result.requests[1]).toMatchObject({ launch_mode: 'space-shooter', level: 3, token: 'visible-terms', nonce: 'signed-nonce', wordset_id: 77 });
+  await resolveCorrectRounds(page, 'space-shooter', 5);
+  await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You win');
+  await overlay.getByRole('button', { name:'New game' }).click();
+  await waitForActivePrompt(page, 'space-shooter');
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.words.map(w => w.id))).toEqual(result.words);
+  expect(await page.evaluate(() => window.__gameAjaxCalls.length)).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(origin + '/wordsets/test-wordset/');
 });
 
 test('rapid launch clicks share one launch continuation and start one run', async ({ page }) => {

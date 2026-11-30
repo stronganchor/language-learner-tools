@@ -332,7 +332,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             if ($row['practice_activity']) {
                 // Cards need only the preview. Resolve exact targets again when the learner starts.
                 $row['practice_activity']['word_count'] = count($row['practice_activity']['session_word_ids']);
-                unset($row['practice_activity']['session_word_ids'], $row['practice_activity']['word_category_ids']);
+                unset($row['practice_activity']['session_word_ids'], $row['practice_activity']['word_category_ids'], $row['practice_activity']['bounded']);
             }
         }
         unset($row);
@@ -347,13 +347,27 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
                 + array_intersect_key($overall, ['completed' => true, 'focus' => true]),
         ];
     }
+    if ($operation === 'level_game' && in_array($mode, ll_tools_wordset_level_game_slugs(), true)) {
+        $levels = ll_tools_wordset_level_progress($wordset_id, $user_id, [$level => $scope[$level]], [$level => $days[$level]], $now);
+        if (is_wp_error($levels)) { return $levels; }
+        $plan = $levels[$level]['practice_activity'] ?? null;
+        $entry = ($plan['game_slug'] ?? '') === $mode ? ll_tools_wordset_level_game_entry($wordset_id, $user_id, $plan) : null;
+        return $entry ? ['game' => $entry] : new WP_Error('ll_level_no_activity', __('Game is unavailable right now.', 'll-tools-text-domain'), ['status' => 409]);
+    }
     if ($global_review) {
         $overall = ll_tools_wordset_level_overall_review($wordset_id, $user_id, $scope, $days, $now, $mode === 'review');
         if (is_wp_error($overall)) { return $overall; }
         $activity = $mode === 'due' && !$overall['due'] ? null : $overall['activity'];
         if ($activity && $mode === 'review') { $activity['reason'] = $overall['reason']; }
-    } elseif ($operation === 'launch' && in_array($mode, ['learn', 'practice', 'due', 'hard', 'starred'], true)) {
-        $activity = ll_tools_wordset_level_launch($wordset_id, $user_id, $scope[$level], $days[$level], $mode, $now, $level);
+    } elseif ($operation === 'launch' && in_array($mode, ['learn', 'practice', 'due', 'hard', 'starred', 'suggest_gender'], true)) {
+        // The finished words can only narrow an independently authorized selection.
+        // A comma-delimited list avoids PHP's per-field limits on long review sequences.
+        $finished = $request['finished_word_ids'] ?? '';
+        if (!is_string($finished) || strlen($finished) > 120000 || ($finished !== '' && !preg_match('/\A[0-9]+(?:,[0-9]+)*+\z/', $finished))) {
+            return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
+        }
+        $excluded = wp_parse_id_list($finished);
+        $activity = ll_tools_wordset_level_launch($wordset_id, $user_id, $scope[$level], $days[$level], $mode, $now, $level, $excluded);
     } else {
         return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
     }

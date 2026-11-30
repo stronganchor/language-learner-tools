@@ -758,6 +758,46 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         ));
     }
 
+    public function test_learned_level_reaches_fresh_playable_picture_words_after_an_empty_page_and_stays_in_scope(): void
+    {
+        $fixture = $this->createGamesFixture(7);
+        $ws = $fixture['wordset_id'];
+        $uid = $fixture['user_id'];
+        $cid = $fixture['category_id'];
+        wp_set_current_user($uid);
+        $this->setCategoryEnabledGames($cid, ['space-shooter']);
+        $scoped = array_slice($fixture['eligible_word_ids'], 0, 6);
+        $members = [$cid => array_fill_keys(array_merge(range(990001, 990024), $scoped), LL_TOOLS_LEVEL_MEMBER_DIRECT | LL_TOOLS_LEVEL_MEMBER_RECORDED)];
+        $categories = [$cid => ['id' => $cid]];
+        $budget = 1;
+        $studied = [$scoped[0] => true];
+        $cold = ll_tools_wordset_level_game_suggestion($ws, $uid, 2, time(), $categories, $members, $studied, $budget);
+        $this->assertWPError($cold);
+        $budget = 1;
+        $activity = ll_tools_wordset_level_game_suggestion($ws, $uid, 2, time(), $categories, $members, $studied, $budget);
+        $this->assertIsArray($activity);
+        $this->assertSame('space-shooter', $activity['game_slug']);
+        $expected = array_slice($scoped, 1);
+        $this->assertEqualsCanonicalizing($expected, $activity['session_word_ids']);
+        $entry = ll_tools_wordset_level_game_entry($ws, $uid, $activity);
+        $this->assertEqualsCanonicalizing($expected, array_column($entry['words'], 'id'));
+        $this->assertSame([$cid], $entry['category_ids']);
+    }
+
+    public function test_learned_level_offers_unscramble_for_text_only_words_and_omits_recent_words(): void
+    {
+        $fixture = $this->createUnscrambleFixture(false, 'Gloss', 7, ['unscramble']);
+        $cid = $fixture['category_id'];
+        wp_set_current_user($fixture['user_id']);
+        $words = array_slice($fixture['word_ids'], 0, 6);
+        $budget = 6;
+        $activity = ll_tools_wordset_level_game_suggestion($fixture['wordset_id'], $fixture['user_id'], 2, time(),
+            [$cid => ['id' => $cid]], [$cid => array_fill_keys($words, LL_TOOLS_LEVEL_MEMBER_DIRECT)], [$words[0] => true], $budget);
+        $this->assertSame('unscramble', $activity['game_slug']);
+        $entry = ll_tools_wordset_level_game_entry($fixture['wordset_id'], $fixture['user_id'], $activity);
+        $this->assertEqualsCanonicalizing(array_slice($words, 1), array_column($entry['words'], 'id'));
+    }
+
     private function requestUriFromUrl(string $url): string
     {
         $path = (string) wp_parse_url($url, PHP_URL_PATH);

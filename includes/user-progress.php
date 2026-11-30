@@ -12605,6 +12605,7 @@ function ll_tools_filter_user_study_gender_selection_matches(
         $complete = $gender_options_complete;
         return [];
     }
+    $available_genders = array_fill_keys($gender_options, true);
 
     $gender_meta_complete = true;
     $gender_by_word = ll_tools_user_progress_get_word_gender_meta_map($all_word_ids, $gender_meta_complete);
@@ -12612,10 +12613,15 @@ function ll_tools_filter_user_study_gender_selection_matches(
         $complete = false;
         return [];
     }
+    // Resolve part of speech and media presence only for words with a selectable answer.
+    $playable_genders = array_filter($gender_by_word, static function ($value) use ($available_genders, $gender_options) {
+        return isset($available_genders[ll_tools_wordset_normalize_gender_value_for_options($value, $gender_options)]);
+    });
+    if (!$playable_genders) { return []; }
 
     $part_of_speech_complete = true;
     $part_of_speech_by_word = ll_tools_get_object_term_slugs_map(
-        $all_word_ids,
+        array_keys($playable_genders),
         'part_of_speech',
         $part_of_speech_complete
     );
@@ -12623,6 +12629,8 @@ function ll_tools_filter_user_study_gender_selection_matches(
         $complete = false;
         return [];
     }
+    $nouns = array_filter($part_of_speech_by_word, static fn($slugs) => in_array('noun', $slugs, true));
+    if (!$nouns) { return []; }
 
     $requires_audio_by_category = [];
     $requires_image_by_category = [];
@@ -12654,7 +12662,7 @@ function ll_tools_filter_user_study_gender_selection_matches(
             return [];
         }
         $audio_complete = true;
-        $audio_presence_by_word = ll_tools_get_word_audio_presence_map($all_word_ids, $audio_complete);
+        $audio_presence_by_word = ll_tools_get_word_audio_presence_map(array_keys($nouns), $audio_complete);
         if (!$audio_complete) {
             $complete = false;
             return [];
@@ -12668,7 +12676,7 @@ function ll_tools_filter_user_study_gender_selection_matches(
             return [];
         }
         $image_complete = true;
-        $image_presence_by_word = ll_tools_get_word_effective_image_presence_map($all_word_ids, $image_complete);
+        $image_presence_by_word = ll_tools_get_word_effective_image_presence_map(array_keys($nouns), $image_complete);
         if (!$image_complete) {
             $complete = false;
             return [];
@@ -12686,17 +12694,8 @@ function ll_tools_filter_user_study_gender_selection_matches(
             if ($word_id <= 0) {
                 continue;
             }
-            $gender_value = ll_tools_wordset_normalize_gender_value_for_options(
-                trim((string) ($gender_by_word[$word_id] ?? '')),
-                $gender_options
-            );
-            $part_of_speech = array_values(array_filter(array_map(
-                'sanitize_key',
-                array_map('strval', (array) ($part_of_speech_by_word[$word_id] ?? []))
-            )));
             if (
-                $gender_value === ''
-                || !in_array('noun', $part_of_speech, true)
+                !isset($nouns[$word_id])
                 || (!empty($requires_audio_by_category[$category_id]) && empty($audio_presence_by_word[$word_id]))
                 || (!empty($requires_image_by_category[$category_id]) && empty($image_presence_by_word[$word_id]))
             ) {
