@@ -322,7 +322,7 @@
     margin-block-end: .7rem;
     padding: .55rem .85rem;
 }
-.ll-wordset-page .ll-level-review-all:is(:hover, :focus-visible),
+.ll-wordset-page .ll-level-review-all:where(:not([data-ll-daily-goal])):is(:hover, :focus-visible),
 .ll-wordset-page .ll-level-activity.ll-level-practice-focus:is(:hover, :focus-visible) {
     background: var(--ll-wp-card);
     color: var(--ll-level-ink);
@@ -587,14 +587,36 @@
     overflow-wrap: anywhere;
 }
 .ll-level-daily-track .ll-level-review-all > .ll-level-glyph { grid-area: 1 / 3; inline-size: .95rem; block-size: .95rem; }
-.ll-wordset-page .ll-level-daily-track .ll-level-review-all.is-complete:not(.is-pending) { background: var(--ll-level-tint); cursor: default; }
-.ll-level-daily-track [data-ll-goal-check] {
-    box-sizing: content-box;
-    padding: .14rem;
-    border-radius: 50%;
-    background: var(--ll-level-ink);
-    color: #fff;
-    stroke-width: 3;
+/* A finger can leave :hover active after panning the gallery. Keep the activity color. */
+.ll-wordset-page .ll-level-daily-track .ll-level-review-all:not(.is-pending):is(:hover, :focus-visible) {
+    background: var(--ll-level-tint);
+    color: var(--ll-level-ink);
+    border-color: var(--ll-level-ink);
+    outline-color: var(--ll-level-ink);
+}
+@media (hover: hover) and (pointer: fine) {
+    .ll-wordset-page .ll-level-daily-track .ll-level-review-all:not(.is-complete, .is-pending):hover {
+        box-shadow: inset 0 0 0 1px var(--ll-level-ink);
+    }
+}
+.ll-wordset-page .ll-level-daily-track .ll-level-review-all.is-complete {
+    flex: none;
+    min-inline-size: 4.25rem;
+    inline-size: max-content;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    place-content: center;
+    cursor: default;
+}
+.ll-level-daily-track .ll-level-review-all.is-complete > [data-ll-goal-hit] {
+    grid-area: 1 / 2;
+    inline-size: 1.3rem;
+    block-size: 1.3rem;
+}
+.ll-level-daily-track .is-complete .ll-level-round-size {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: center;
+    white-space: nowrap;
 }
 @container ll-level-section (max-width: 35rem) {
     .ll-wordset-page .ll-level-daily-track > :is(.ll-level-review-all, .ll-level-review-placeholder) {

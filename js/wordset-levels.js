@@ -10,6 +10,7 @@
         lessons: 'M3.5 3.5h7v7h-7zM13.5 3.5h7v7h-7zM3.5 13.5h7v7h-7zM13.5 13.5h7v7h-7z',
         chevron: 'm3 8 9 9 9-9',
         target: 'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM17 12a5 5 0 1 1-5-5 5 5 0 0 1 5 5ZM13 12a1 1 0 1 1-1-1 1 1 0 0 1 1 1Z',
+        'target-arrow': 'M13.2 4.65a9.25 9.25 0 1 0 6.15 6.15M11.9 8.6a5.1 5.1 0 1 0 3.5 3.5M10.5 13.5l6-6M16.5 4.5l3-3v3h3l-3 3h-3z',
         check: 'm4 12 5 5L20 6'
     };
 
@@ -97,6 +98,7 @@
         let dailyGoalPending = false;
         let dailyScrollLeft = 0;
         let dailyScrollDay = '';
+        let launchedDailyGoal = null;
         let celebratedDay = '';
         let waitForStudySync = false;
         let notice = '';
@@ -502,35 +504,38 @@
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
                 if (complete || dailyGoalPending || progressUnavailable()) return;
                 announce('');
-                options.launch(0,'review',0,ajax,() => announce(t.launchError),false,goal ? review.reason : '',day);
+                if (goal) launchedDailyGoal = {reason:review.reason,day};
+                options.launch(0,'review',0,ajax,() => {
+                    launchedDailyGoal = null;
+                    announce(t.launchError);
+                },false,goal ? review.reason : '',day);
             });
             control.dataset.llLevelAction = 'review';
             control.dataset.level = '0';
             control.dataset.llFocusKey = goal ? 'daily-' + review.reason : 'daily-review';
             if (goal) control.dataset.llDailyGoal = review.reason;
-            if (review.reason === 'least_recent') {
+            if (review.reason === 'least_recent' && !complete) {
                 control.title = t.leastRecent;
                 control.setAttribute('aria-description', t.leastRecent);
             }
             const quizMode = review.reason === 'least_recent' ? 'practice' : review.reason === 'gender' ? 'gender' : '';
             control.insertAdjacentHTML('beforeend',quizMode ? options.modeIcon(quizMode,'ll-level-daily-icon ll-level-mode-icon') :
                 options.progressIcon(status,'ll-level-daily-icon'));
-            const copy = element('span','ll-level-review-copy');
             const size = element('span','ll-level-round-size');
             if (goal) {
                 size.dataset.llDailyCount = '';
                 size.textContent = x + ' / ' + y;
             } else size.append(element('strong','',review.count),element('span','',t.dailyRemaining));
-            copy.append(element('strong','',heading),size);
-            control.append(copy);
             if (complete) {
                 control.setAttribute('aria-disabled','true');
                 control.classList.add('is-complete');
-                const check = icon('check');
-                check.dataset.llGoalCheck = '';
-                control.append(check);
+                const hit = icon('target-arrow');
+                hit.dataset.llGoalHit = '';
+                control.append(hit,size);
             } else {
-                control.append(icon('forward'));
+                const copy = element('span','ll-level-review-copy');
+                copy.append(element('strong','',heading),size);
+                control.append(copy,icon('forward'));
             }
             if (dailyGoalPending) showDailyGoalLoading(control);
             return control;
@@ -546,10 +551,14 @@
             track.dataset.llDailyTrack = '';
             if (review) {
                 board.dataset.day = review.day;
+                const completed = document.createDocumentFragment();
                 review.goals.forEach(goal => {
                     const tile = dailyReview(goal,review.day);
-                    if (tile) track.append(tile);
+                    if (!tile) return;
+                    const group = tile.classList.contains('is-complete') ? completed : track;
+                    group.append(tile);
                 });
+                track.append(completed);
             } else if (loading) {
                 for (let i = 0; i < 3; i++) track.append(loadingPlaceholder('ll-level-review-placeholder'));
             }
@@ -616,6 +625,13 @@
             const slot = element('span','ll-level-button ll-level-sheen ll-level-placeholder ' + className);
             slot.setAttribute('aria-hidden','true');
             return slot;
+        }
+        function dailyScrollAdjustment(track, tile) {
+            const strip = track.getBoundingClientRect();
+            const box = tile.getBoundingClientRect();
+            if (box.left < strip.left - 1) return box.left - strip.left;
+            if (box.right > strip.right + 1) return box.right - strip.right;
+            return 0;
         }
         function action(group, plan, categoryId, stats, previousCard) {
             const item = categoryId ? options.category(categoryId) : null;
@@ -1060,11 +1076,12 @@
             renderAfterMotion = false;
             const focused = document.activeElement;
             const previousTrack = section.querySelector('[data-ll-daily-track]');
+            const dailyFocusWasVisible = previousTrack?.contains(focused) && !dailyScrollAdjustment(previousTrack,focused);
             if (previousTrack) {
                 dailyScrollLeft = previousTrack.scrollLeft;
                 dailyScrollDay = previousTrack.parentElement.dataset.day || '';
             }
-            const key = section.contains(focused) && focused.dataset.llFocusKey;
+            let key = section.contains(focused) && focused.dataset.llFocusKey;
             const focusedPreview = section.contains(focused) && focused.closest('.ll-level-lesson-previews');
             const fragment = document.createDocumentFragment();
             const currentGrid = state.view === 'home' && section.querySelector(':scope > .ll-level-grid[data-ll-interactive]');
@@ -1146,6 +1163,21 @@
             syncCompletions();
             const track = section.querySelector('[data-ll-daily-track]');
             if (track && track !== previousTrack && track.parentElement.dataset.day === dailyScrollDay) track.scrollLeft = dailyScrollLeft;
+            if (track && !dailyGoalPending && !summary?.preparing) {
+                const nextGoal = track.querySelector('[data-ll-daily-goal]:not(.is-complete)');
+                const day = track.parentElement.dataset.day;
+                const finished = reason => track.querySelector('[data-ll-daily-goal="' + reason + '"].is-complete');
+                if (nextGoal && day === dailyScrollDay && focused?.matches('[data-ll-daily-goal]:not(.is-complete)')
+                    && finished(focused.dataset.llDailyGoal)) {
+                    key = nextGoal.dataset.llFocusKey;
+                    track.scrollLeft = 0;
+                } else if (nextGoal && launchedDailyGoal?.returned && launchedDailyGoal.day === day
+                    && focused === document.body && finished(launchedDailyGoal.reason)) {
+                    // Touch browsers can return without focusing the opener. Move only the gallery.
+                    track.scrollLeft = 0;
+                }
+                if (launchedDailyGoal?.returned) launchedDailyGoal = null;
+            }
             syncDailyCompletion();
             if (observer) observer.disconnect();
             const previews = section.querySelectorAll('[data-ll-thumb-categories]');
@@ -1159,7 +1191,12 @@
                 const target = section.querySelector('[data-ll-focus-key="' + key + '"]')
                     || (key.startsWith('progress-')
                         && section.querySelector('[data-ll-focus-key="browse-' + key.split('-').pop() + '"]'));
-                if (target) target.focus({preventScroll:true});
+                if (target) {
+                    target.focus({preventScroll:true});
+                    if (dailyFocusWasVisible && track !== previousTrack && track?.contains(target)) {
+                        track.scrollLeft += dailyScrollAdjustment(track,target);
+                    }
+                }
             }
         }
         const grid = root.querySelector('[data-ll-wordset-main-grid], .ll-wordset-grid');
@@ -1341,6 +1378,7 @@
             if (fetchError) retryProgress();
         });
         $(document).on('lltools:flashcard-closed.llLevels',() => {
+            if (launchedDailyGoal) launchedDailyGoal.returned = true;
             if (credentialsExpired) reloadExpiredPage();
             else refreshSoon();
         });

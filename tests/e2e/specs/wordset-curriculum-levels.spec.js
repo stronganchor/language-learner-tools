@@ -1750,10 +1750,50 @@ test('leaving a daily quiz early shows a sheen until the saved answer updates th
   await expect(due).toHaveText('89');
 });
 
+test.describe('touch daily goals',()=>{
+  test.use({hasTouch:true,viewport:{width:390,height:844}});
+  test('Hard keeps its activity color when the gallery is swiped, hovered or keyboard focused',async({page,browserName})=>{
+    const summary={review:dailyReview(goal('working',10),goal('hard',12,1),goal('starred',8),goal('gender',5)),levels:{}};
+    const requests=await mount(page,{signed:true,summary});
+    const hard=dailyTile(page,'hard');
+    const track=dailyBoard(page).locator('[data-ll-daily-track]');
+    const red=await paletteColor(hard,'--ll-wp-pill-red');
+    await expect(hard).toHaveCSS('background-color',red);
+    await hard.hover();
+    await expect(hard).toHaveCSS('background-color',red);
+
+    if (browserName==='chromium') {
+      const touch=await page.context().newCDPSession(page);
+      const box=await hard.boundingBox();
+      const x=box.x+box.width/2,y=box.y+box.height/2;
+      const start=await track.evaluate(el=>el.scrollLeft);
+      try {
+        await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+        for(const distance of [18,56,100,150]){
+          await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-distance,y}]});
+        }
+        await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeGreaterThan(start+30);
+        await expect(hard).toHaveCSS('background-color',red);
+      } finally { await touch.detach(); }
+    }
+    const working=dailyTile(page,'working');
+    await working.focus();
+    await working.press('ArrowRight');
+    await expect(hard).toBeFocused();
+    await expect(hard).toHaveCSS('outline-style','solid');
+    await expect(hard).toHaveCSS('background-color',red);
+    expect(requests.filter(request=>request.operation==='launch')).toHaveLength(0);
+  });
+});
+
 test("Today's goals permits out-of-order practice and retains a completed tile without repeating or replacing it",async({page})=>{
+  await page.setViewportSize({width:390,height:820});
   await instrumentQuiz(page);
   const levels={1:{total:14,mastered:14,studied:14,working:0,new:0,due:0,next_category_id:0,practice_category_id:0}};
-  const summary={due:223,review:dailyReview(goal('due',94),goal('working',78),goal('hard',3)),levels};
+  const review=(due,working,hard,starred)=>dailyReview(goal('due',94,due),goal('working',78,working),
+    goal('hard',3,hard),goal('starred',4,starred),goal('least_recent',6,6,'mastered'));
+  const summary={due:223,review:review(0,0,0,0),levels};
   const requests=await mount(page,{signed:true,successful:true,summary});
   const board=dailyBoard(page);
   const due=dailyTile(page);
@@ -1762,43 +1802,65 @@ test("Today's goals permits out-of-order practice and retains a completed tile w
   const tiles=board.locator('[data-ll-daily-goal]');
   const levelCheck=page.locator('[data-ll-level-card="1"] .ll-level-complete');
   const launched=()=>requests.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode,r.goal_reason,r.goal_day]);
-  await expect(tiles).toHaveCount(3);
+  const order=()=>tiles.evaluateAll(buttons=>buttons.map(button=>button.dataset.llDailyGoal));
+  await expect(tiles).toHaveCount(5);
+  expect(await order()).toEqual(['due','working','hard','starred','least_recent']);
 
   await hard.focus();
+  await hard.scrollIntoViewIfNeeded();
   await hard.press('Enter');
   await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
   expect(launched()).toEqual([['0','review','hard',day]]);
-  summary.review=dailyReview(goal('due',94),goal('working',78),goal('hard',3,5));
+  summary.review=review(0,0,5,0);
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
   await expectDailyCount(hard,5,3);
-  await expect(hard).toBeFocused();
+  await expect(due).toBeFocused();
+  await expect.poll(()=>due.evaluate(button=>Math.abs(button.getBoundingClientRect().left
+    -button.parentElement.getBoundingClientRect().left))).toBeLessThan(8);
   await expect(hard).toHaveClass(/is-complete/);
   await expect(hard).toHaveAttribute('aria-disabled','true');
   await expect(hard.locator('.ll-level-daily-icon')).toBeVisible();
-  const check=hard.locator('[data-ll-goal-check]');
-  await expect(check).toBeVisible();
-  await expect(check).toHaveCSS('background-color',await paletteColor(hard,'--ll-level-ink'));
-  await expect(hard).toHaveAccessibleName(new RegExp(labels.goalComplete));
+  const hit=hard.locator('[data-ll-goal-hit]');
+  await expect(hit).toBeVisible();
+  await expect(hard).toHaveCSS('background-color',await paletteColor(hard,'--ll-wp-pill-red'));
+  await expect(hard.locator('[data-ll-goal-check],.ll-level-glyph--forward')).toHaveCount(0);
+  await expect(hard).toHaveText('5 / 3',{useInnerText:true});
+  await expect(hard).toHaveAccessibleName([labels.hard,'5 of 3',labels.goalComplete].join(' · '));
+  const [activityBox,hitBox,countBox]=await Promise.all([
+    hard.locator('.ll-level-daily-icon').boundingBox(),hit.boundingBox(),hard.locator('[data-ll-daily-count]').boundingBox()
+  ]);
+  expect(countBox.y).toBeGreaterThanOrEqual(Math.floor(Math.max(activityBox.y+activityBox.height,hitBox.y+hitBox.height)));
+  expect((await hard.boundingBox()).width).toBeLessThan((await working.boundingBox()).width*.8);
+  await page.setViewportSize({width:1000,height:820});
+  expect((await hard.boundingBox()).width).toBeLessThan((await working.boundingBox()).width*.8);
+  await page.setViewportSize({width:390,height:820});
   await expectDailyCount(due,0,94);
   await expectDailyCount(working,0,78);
-  await expect(tiles).toHaveCount(3);
+  expect(await order()).toEqual(['due','working','starred','hard','least_recent']);
   await expect(levelCheck).toBeVisible();
 
   await hard.press('Enter');
   expect(launched()).toEqual([['0','review','hard',day]]);
-  await working.click();
+  const reads=requests.filter(request=>request.operation==='summary').length;
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await expect.poll(()=>requests.filter(request=>request.operation==='summary').length).toBeGreaterThan(reads);
+  await page.waitForFunction(()=>window.jQuery.active===0);
+  await expect(hard).toBeFocused();
+  await working.focus();
+  await working.press('Enter');
   await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(2);
   expect(launched()).toEqual([['0','review','hard',day],['0','review','working',day]]);
 
   summary.due=129;
-  summary.review=dailyReview(goal('due',94,94),goal('working',78,78),goal('hard',3,5));
+  summary.review=review(94,78,5,4);
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
-  await expect(board.locator('[data-ll-daily-goal].is-complete')).toHaveCount(3);
-  await expect(tiles).toHaveCount(3);
+  await expect(board.locator('[data-ll-daily-goal].is-complete')).toHaveCount(5);
+  await expect(working).toBeFocused();
+  expect(await order()).toEqual(['due','working','hard','starred','least_recent']);
   await expectDailyCount(due,94,94);
   await expectDailyCount(working,78,78);
   await page.reload();
-  await expect(board.locator('[data-ll-daily-goal].is-complete')).toHaveCount(3);
+  await expect(board.locator('[data-ll-daily-goal].is-complete')).toHaveCount(5);
   await expectDailyCount(hard,5,3);
   expect(launched()).toHaveLength(2);
 });
@@ -1809,6 +1871,26 @@ test('no eligible daily goals leaves the level space immediately below search',a
   await expect(page.locator('.ll-level-loading-status')).toHaveCount(0);
   await expect(dailyBoard(page)).toHaveCount(0);
   await expect(page.locator('[data-ll-wordset-levels] > .ll-level-grid:first-child')).toBeVisible();
+});
+
+test('the daily gallery keeps the focused activity in view when other goals move behind it',async({page})=>{
+  await page.setViewportSize({width:320,height:640});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const roster=['due','working','hard','starred','gender','least_recent'];
+  const summary={review:dailyReview(...roster.map(reason=>goal(reason,5))),levels:{}};
+  await mount(page,{signed:true,summary});
+  const last=dailyTile(page,'least_recent');
+  const track=dailyBoard(page).locator('[data-ll-daily-track]');
+  await last.focus();
+  await last.scrollIntoViewIfNeeded();
+  await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeGreaterThan(100);
+  const vertical=await page.evaluate(()=>window.scrollY);
+  summary.review=dailyReview(...roster.map(reason=>goal(reason,5,reason==='least_recent'?0:5)));
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await expect(track.locator('.is-complete')).toHaveCount(5);
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ratio:.98});
+  expect(await page.evaluate(()=>window.scrollY)).toBe(vertical);
 });
 
 for (const reducedMotion of ['no-preference','reduce']) {
@@ -1834,7 +1916,7 @@ for (const reducedMotion of ['no-preference','reduce']) {
     });
     const summary={due:2,review:dailyReview(goal('due',2,2)),levels:{}};
     const requests=await mount(page,{signed:true,summary,badgeCookie:'ll-level-test-daily-board'});
-    const done=dailyTile(page).locator('[data-ll-goal-check]');
+    const done=dailyTile(page).locator('[data-ll-goal-hit]');
     const seen=()=>page.evaluate(()=>window.dailyCelebrations);
     const expected=reducedMotion==='reduce' ? 0 : 1;
     const update=async()=>{
