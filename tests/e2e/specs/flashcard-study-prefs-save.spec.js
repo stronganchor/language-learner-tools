@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
+const starSaveSource = fs.readFileSync(path.resolve(__dirname, '../../../js/star-save.js'), 'utf8');
 const mainSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/main.js'),
   'utf8'
@@ -18,6 +19,11 @@ async function mountPracticeStarFixture(page) {
       </div>
       <div id="ll-tools-prompt"></div>
       <div id="ll-tools-flashcard"></div>
+      <div id="ll-tools-listening-controls"></div>
+      <div id="ll-tools-settings-control">
+        <button id="ll-tools-settings-button" type="button"></button>
+        <div id="ll-tools-settings-panel"><button data-speed="fast">Fast</button></div>
+      </div>
     </div>
   `);
 
@@ -122,6 +128,26 @@ async function mountPracticeStarFixture(page) {
 
     window.__llPostCalls = [];
     window.__llPostResolvers = [];
+    window.__starRequests = [];
+    window.__savedStarIds = [101, 102, 404]; // 404 was added in another tab after this page loaded.
+    window.fetch = (url, options) => new Promise(resolve => {
+      const added = JSON.parse(options.body.get('add_ids')), removed = JSON.parse(options.body.get('remove_ids'));
+      const reply = (status, data) => resolve({ status, ok: status === 200, json: () => ({ success: status === 200, data }) });
+      window.__starRequests.push({
+        added, removed, keepalive: options.keepalive,
+        accept() {
+          const saved = new Set(window.__savedStarIds);
+          for (const wordId of added) saved.add(wordId);
+          for (const wordId of removed) saved.delete(wordId);
+          window.__savedStarIds = Array.from(saved);
+          reply(200, { starred_word_ids: window.__savedStarIds });
+        },
+        fail() { reply(403, {}); },
+        rejectLock() {
+          reply(503, { code: 'user_data_mutation_lock_unavailable', retryable: true, retry_after: 1 });
+        }
+      });
+    });
 
     const $ = window.jQuery;
     $.post = function (url, data) {
@@ -142,144 +168,105 @@ async function mountPracticeStarFixture(page) {
     };
   });
 
+  await page.addScriptTag({ content: starSaveSource });
   await page.addScriptTag({ content: mainSource });
 }
 
-test('rapid practice-mode unstars queue study saves and preserve the latest state', async ({ page }) => {
-  await mountPracticeStarFixture(page);
-
-  const firstPass = await page.evaluate(() => {
-    const manager = window.LLFlashcards.StarManager;
-    manager.applyStarChange({ id: 101, title: 'One', label: 'One' }, false);
-    manager.applyStarChange({ id: 102, title: 'Two', label: 'Two' }, false);
-
-    return {
-      postCount: window.__llPostCalls.length,
-      prefs: window.llToolsStudyPrefs.starredWordIds.slice(),
-      state: window.llToolsFlashcardsData.userStudyState.starred_word_ids.slice()
-    };
-  });
-
-  expect(firstPass.postCount).toBe(1);
-  expect(firstPass.prefs).toEqual([]);
-  expect(firstPass.state).toEqual([]);
-
-  await page.evaluate(() => {
-    window.__llPostResolvers[0].resolve({
-      success: true,
-      data: {
-        state: {
-          wordset_id: 77,
-          category_ids: [12],
-          starred_word_ids: [102],
-          star_mode: 'normal',
-          fast_transitions: false
-        }
-      }
-    });
-  });
-
-  await page.waitForFunction(() => window.__llPostCalls.length === 2);
-
-  const secondPass = await page.evaluate(() => ({
-    secondPayload: window.__llPostCalls[1].data.starred_word_ids.slice(),
-    prefsAfterFirstResponse: window.llToolsStudyPrefs.starredWordIds.slice(),
-    stateAfterFirstResponse: window.llToolsFlashcardsData.userStudyState.starred_word_ids.slice()
-  }));
-
-  expect(secondPass.secondPayload).toEqual([]);
-  expect(secondPass.prefsAfterFirstResponse).toEqual([]);
-  expect(secondPass.stateAfterFirstResponse).toEqual([]);
-
-  await page.evaluate(() => {
-    window.__llPostResolvers[1].resolve({
-      success: true,
-      data: {
-        state: {
-          wordset_id: 77,
-          category_ids: [12],
-          starred_word_ids: [],
-          star_mode: 'normal',
-          fast_transitions: false
-        }
-      }
-    });
-  });
-
-  await page.waitForFunction(() => {
-    const state = window.llToolsFlashcardsData && window.llToolsFlashcardsData.userStudyState;
-    return !!state && Array.isArray(state.starred_word_ids) && state.starred_word_ids.length === 0;
-  });
-
-  const finalState = await page.evaluate(() => ({
-    postCount: window.__llPostCalls.length,
-    prefs: window.llToolsStudyPrefs.starredWordIds.slice(),
-    state: window.llToolsFlashcardsData.userStudyState.starred_word_ids.slice()
-  }));
-
-  expect(finalState.postCount).toBe(2);
-  expect(finalState.prefs).toEqual([]);
-  expect(finalState.state).toEqual([]);
-});
-
-function rejectSaveForLock(page, index) {
-  return page.evaluate((index) => {
-    window.__llPostResolvers[index].reject({
-      status: 503,
-      responseJSON: { data: { code: 'user_data_mutation_lock_unavailable', retryable: true, retry_after: 1 } }
-    });
-  }, index);
-}
-
-function acceptSave(page, index) {
-  return page.evaluate((index) => {
-    const state = Object.assign({}, window.__llPostCalls[index].data);
-    window.__llPostResolvers[index].resolve({ success: true, data: { state } });
-  }, index);
-}
-
-async function displayPracticeStar(page, wordId) {
-  await page.evaluate((id) => {
+async function displayStar(page, wordId, listening = false) {
+  await page.evaluate(({ id, listening }) => {
     const { StarManager, State } = window.LLFlashcards;
-    StarManager.updateForWord(State.wordsByCategory['Cat A'].find(word => word.id === id));
-  }, wordId);
+    State.isListeningMode = listening;
+    StarManager.updateForWord(State.wordsByCategory['Cat A'].find(word => word.id === id), { variant: listening ? 'listening' : 'content' });
+  }, { id: wordId, listening });
   return page.locator('.ll-quiz-star-btn');
 }
 
-test('a Practice star retries a rejected lock and survives closing the quiz', async ({ page }) => {
+test('rapid practice unstars send only the tapped words and preserve stars from another tab', async ({ page }) => {
   await mountPracticeStarFixture(page);
-  const star = await displayPracticeStar(page, 103);
-  await expect(star).toHaveAttribute('aria-pressed', 'false');
-  await star.click();
-  await expect(star).toHaveAttribute('aria-pressed', 'true');
-  await rejectSaveForLock(page, 0);
-  await page.evaluate(() => window.LLFlashcards.Main.closeFlashcard());
-  await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toBeHidden();
-
-  await expect.poll(() => page.evaluate(() => window.__llPostCalls.length), { timeout: 3000 }).toBe(2);
-  const payloads = await page.evaluate(() => window.__llPostCalls.map(record => record.data));
-  expect(payloads[1]).toEqual(payloads[0]);
-  expect(payloads[1].starred_word_ids).toEqual([101, 102, 103]);
-  await acceptSave(page, 1);
-  expect(await page.evaluate(() => window.llToolsFlashcardsData.userStudyState.starred_word_ids)).toEqual([101, 102, 103]);
+  await (await displayStar(page, 101)).click();
+  await (await displayStar(page, 102)).click();
+  expect(await page.evaluate(() => window.__starRequests.map(r => r.removed))).toEqual([[101], [102]]);
+  // A later response for the first word must not restore the second.
+  await page.evaluate(() => { window.__starRequests[1].accept(); window.__starRequests[0].accept(); });
+  await expect.poll(() => page.evaluate(() => window.llToolsStudyPrefs.starredWordIds)).toEqual([]);
+  expect(await page.evaluate(() => window.__savedStarIds)).toEqual([404]);
+  expect(await page.evaluate(() => window.__llPostCalls.length)).toBe(0);
 });
 
-test('a newer Practice star toggle wins while a lock retry is pending', async ({ page }) => {
+test('a Practice star retries a refused lock and persists after closing the quiz', async ({ page }) => {
   await mountPracticeStarFixture(page);
-  const star = await displayPracticeStar(page, 103);
+  const star = await displayStar(page, 103);
   await star.click();
-  await rejectSaveForLock(page, 0);
-  await star.click();
-  await expect(star).toHaveAttribute('aria-pressed', 'false');
-  expect(await page.evaluate(() => window.__llPostCalls.length)).toBe(1);
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => {
+    window.__starRequests[0].rejectLock();
+    window.LLFlashcards.Main.closeFlashcard();
+  });
+  await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__starRequests.length), { timeout: 3000 }).toBe(2);
+  expect(await page.evaluate(() => window.__starRequests.map(r => [r.added, r.keepalive]))).toEqual([[[103], true], [[103], true]]);
+  await page.evaluate(() => window.__starRequests[1].accept());
+  expect(await page.evaluate(() => window.__savedStarIds)).toEqual([101, 102, 404, 103]);
+});
 
-  await expect.poll(() => page.evaluate(() => window.__llPostCalls.length), { timeout: 3000 }).toBe(2);
-  await acceptSave(page, 1);
-  await expect.poll(() => page.evaluate(() => window.__llPostCalls.length)).toBe(3);
-  expect(await page.evaluate(() => window.__llPostCalls[2].data.starred_word_ids)).toEqual([101, 102]);
-  expect(await page.evaluate(() => window.llToolsStudyPrefs.starredWordIds)).toEqual([101, 102]);
-  await acceptSave(page, 2);
+test('a second tap on the same star wins during a lock retry', async ({ page }) => {
+  await mountPracticeStarFixture(page);
+  const star = await displayStar(page, 103);
+  await star.click();
+  await page.evaluate(() => window.__starRequests[0].rejectLock());
+  await star.click();
   await expect(star).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => window.__starRequests.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__starRequests.length), { timeout: 3000 }).toBe(2);
+  await page.evaluate(() => window.__starRequests[1].accept());
+  await expect.poll(() => page.evaluate(() => window.__starRequests.length)).toBe(3);
+  await page.evaluate(() => window.__starRequests[2].accept());
+  expect(await page.evaluate(() => window.__savedStarIds)).toEqual([101, 102, 404]);
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a rejected Listen star can be retried after progressing to a different word', async ({ page }) => {
+  await mountPracticeStarFixture(page);
+  const star = await displayStar(page, 103, true);
+  await star.click();
+  await page.evaluate(() => window.__starRequests[0].fail());
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  await displayStar(page, 101, true);
+  await retry.click();
+  await expect(star).toHaveAttribute('data-word-id', '101');
+  expect(await page.evaluate(() => window.__starRequests[1].added)).toEqual([103]);
+  await page.evaluate(() => window.__starRequests[1].accept());
+  await expect(retry).toHaveCount(0);
+  expect(await page.evaluate(() => window.__savedStarIds)).toEqual([101, 102, 404, 103]);
+  await displayStar(page, 103, true);
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a slow quiz speed save cannot overwrite a star tapped while the settings response was in flight', async ({ page }) => {
+  await mountPracticeStarFixture(page);
+  await page.evaluate(() => {
+    const { Main, State } = window.LLFlashcards;
+    State.getState = () => 'showing_question';
+    State.is = state => state === State.STATES.SHOWING_QUESTION;
+    Main.restartQuiz();
+  });
+  await page.locator('#ll-tools-settings-button').click();
+  await page.locator('[data-speed="fast"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llPostCalls.length)).toBe(1);
+  expect(await page.evaluate(() => window.__llPostCalls[0].data)).not.toHaveProperty('starred_word_ids');
+  const star = await displayStar(page, 103);
+  await star.click();
+  await page.evaluate(() => {
+    window.__starRequests[0].accept();
+    window.__llPostResolvers[0].resolve({ success: true, data: {
+      state: { ...window.__llPostCalls[0].data, starred_word_ids: [101, 102] }
+    } });
+  });
+  await displayStar(page, 103);
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => window.llToolsFlashcardsData.userStudyState.starred_word_ids)).toEqual([101, 102, 103]);
 });
 
 test('changing star mode in the flashcard runtime stays session-local and does not queue a study save', async ({ page }) => {

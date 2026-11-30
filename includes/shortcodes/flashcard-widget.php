@@ -769,6 +769,7 @@ function ll_flashcards_get_messages(): array {
         'playOptionAudio'         => __('Play option audio', 'll-tools-text-domain'),
         'pauseAudio'              => __('Pause audio', 'll-tools-text-domain'),
         'starWord'                => __('Star word', 'll-tools-text-domain'),
+        'starSaveError'           => __('Unable to save right now.', 'll-tools-text-domain'),
         'practiceModeText'        => __('Practice', 'll-tools-text-domain'),
         'learningModeText'        => __('Learn', 'll-tools-text-domain'),
         'selfCheckModeText'       => __('Self check', 'll-tools-text-domain'),
@@ -967,10 +968,12 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     ll_enqueue_asset_by_timestamp('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
 
     // Main orchestrator depends on the mode modules as well
+    ll_enqueue_asset_by_timestamp('/js/star-save.js', 'll-tools-star-save', [], true);
     ll_enqueue_asset_by_timestamp(
         $shortcode_folder . 'main.js',
         'll-flc-main',
         [
+            'll-tools-star-save',
             'll-flc-selection',
             'll-flc-results',
             'll-tools-flashcard-audio',

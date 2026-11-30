@@ -6,6 +6,19 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
     private const ONE_PIXEL_PNG_BASE64 =
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO8Bf6kAAAAASUVORK5CYII=';
 
+    public function test_prompt_card_grid_preserves_learner_stars_when_localizing_lesson_assets(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = get_term(self::factory()->term->create(['taxonomy' => 'word-category']), 'word-category');
+        wp_set_current_user($uid);
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [711, 712]);
+        update_user_meta($uid, LL_TOOLS_USER_FAST_TRANSITIONS_META, '1');
+        ll_tools_vocab_lesson_enqueue_word_grid_assets($ws, $category);
+        $this->assertMatchesRegularExpression('/"starred_word_ids":\s*\[711,\s*712\]/', (string) wp_scripts()->get_data('ll-tools-word-grid', 'data'));
+        $this->assertMatchesRegularExpression('/"fast_transitions":\s*true/', (string) wp_scripts()->get_data('ll-tools-word-grid', 'data'));
+    }
+
     public function test_visibility_read_failure_cannot_publish_an_empty_small_or_paged_grid(): void
     {
         $original_status = http_response_code();

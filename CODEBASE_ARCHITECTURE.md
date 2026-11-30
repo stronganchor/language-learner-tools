@@ -68,7 +68,12 @@ bounded recommendation window for settings, study-state saves, progress batches,
 queue removal, and explicit refreshes. These operations retain the shared user
 write/privacy lock; never hydrate the full wordset catalog under that lock.
 `postStudyMutation()` serializes page settings writes. `queueStudyPrefsSave()`
-serializes quiz preference writes, including Practice stars. Both retry only a
+serializes quiz preference writes. Online stars use a separate shared transport,
+`js/star-save.js`. The quiz, lesson grid and Progress page send only the word IDs
+the learner added or removed. The server merges them under the learner's write
+lock and verifies the stored list before confirming the tap. Ordinary settings
+saves omit stars, and star-change UI events never trigger another write.
+These mutations retry only a
 typed pre-write lock refusal (at most four attempts, respecting short server
 backoff). Quiz retries stay active when the popup closes.
 Authentication failures, privacy erasure, and ambiguous transport failures must

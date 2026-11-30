@@ -166,7 +166,6 @@ function ll_tools_save_user_study_state(array $state, $user_id = 0): array {
     $uid = $user_id ?: get_current_user_id();
     $wordset_id   = isset($state['wordset_id']) ? (int) $state['wordset_id'] : 0;
     $category_ids = isset($state['category_ids']) ? (array) $state['category_ids'] : [];
-    $starred_ids  = isset($state['starred_word_ids']) ? (array) $state['starred_word_ids'] : [];
     $star_mode    = 'normal';
     $fast_raw     = isset($state['fast_transitions']) ? $state['fast_transitions'] : false;
     $fast_transitions = filter_var($fast_raw, FILTER_VALIDATE_BOOLEAN);
@@ -178,11 +177,17 @@ function ll_tools_save_user_study_state(array $state, $user_id = 0): array {
             $category_ids = ll_tools_user_study_sanitize_state_id_array($repaired_category_ids, 'category_ids');
         }
     }
-    $starred_ids  = ll_tools_user_study_sanitize_state_id_array($starred_ids, 'starred_word_ids');
+    // A settings-only save from an older tab must leave independently edited stars alone.
+    $save_stars = isset($state['starred_word_ids']);
+    $starred_ids = $save_stars
+        ? ll_tools_user_study_sanitize_state_id_array($state['starred_word_ids'], 'starred_word_ids')
+        : ll_tools_get_user_study_starred_word_ids($uid);
 
     update_user_meta($uid, LL_TOOLS_USER_WORDSET_META, $wordset_id);
     update_user_meta($uid, LL_TOOLS_USER_CATEGORY_META, $category_ids);
-    update_user_meta($uid, LL_TOOLS_USER_STARRED_META, $starred_ids);
+    if ($save_stars) {
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, $starred_ids);
+    }
     delete_user_meta($uid, 'll_user_star_mode');
     update_user_meta($uid, LL_TOOLS_USER_FAST_TRANSITIONS_META, $fast_transitions ? 1 : 0);
 
@@ -1480,7 +1485,7 @@ function ll_tools_user_study_save_request(
     int $user_id,
     int $wordset_id,
     array $category_ids,
-    array $starred_ids,
+    ?array $starred_ids,
     bool $fast_transitions
 ) {
     if (!function_exists('ll_tools_offline_app_run_user_data_write_locked')) {
@@ -1493,7 +1498,7 @@ function ll_tools_user_study_save_request(
 
     return ll_tools_offline_app_run_user_data_write_locked(
         $user_id,
-        static function () use ($user_id, $wordset_id, $category_ids, $starred_ids, $fast_transitions): array {
+        static function () use ($user_id, $wordset_id, $category_ids, $starred_ids, $fast_transitions) {
             if (function_exists('ll_tools_get_user_study_goals')) {
                 $goals = ll_tools_get_user_study_goals($user_id);
                 $ignored_lookup = [];
@@ -1506,10 +1511,17 @@ function ll_tools_user_study_save_request(
             }
 
             $category_ids = ll_tools_user_study_filter_quizzable_category_ids($category_ids, $wordset_id);
+            // Legacy clients explicitly send a replacement. Verify it before reporting success.
+            if ($starred_ids !== null && !ll_tools_user_study_store_stars(
+                $user_id,
+                ll_tools_user_study_sanitize_state_id_array($starred_ids, 'starred_word_ids')
+            )) {
+                return new WP_Error('star_save_failed', __('Something went wrong. Please try again.', 'll-tools-text-domain'),
+                    ['status' => 503, 'retryable' => true, 'retry_after' => 1]);
+            }
             $payload = ll_tools_save_user_study_state([
                 'wordset_id' => $wordset_id,
                 'category_ids' => $category_ids,
-                'starred_word_ids' => $starred_ids,
                 'fast_transitions' => $fast_transitions,
             ], $user_id);
 
@@ -1521,10 +1533,7 @@ function ll_tools_user_study_save_request(
     );
 }
 
-/**
- * AJAX: save selections (wordset, categories, starred words).
- */
-function ll_tools_user_study_save_ajax() {
+function ll_tools_user_study_require_save_access(): void {
     if (!is_user_logged_in()) {
         wp_send_json_error(['message' => __('Login required.', 'll-tools-text-domain')], 401);
     }
@@ -1532,14 +1541,18 @@ function ll_tools_user_study_save_ajax() {
         wp_send_json_error(['message' => __('You do not have permission.', 'll-tools-text-domain')], 403);
     }
     check_ajax_referer('ll_user_study', 'nonce');
+}
+
+/** AJAX: save study preferences. Current clients edit stars in word-level deltas. */
+function ll_tools_user_study_save_ajax() {
+    ll_tools_user_study_require_save_access();
 
     $wordset_id   = isset($_POST['wordset_id']) ? (int) $_POST['wordset_id'] : 0;
     $category_ids = isset($_POST['category_ids']) ? (array) $_POST['category_ids'] : [];
-    $starred_ids  = isset($_POST['starred_word_ids']) ? (array) $_POST['starred_word_ids'] : [];
+    $starred_ids  = isset($_POST['starred_word_ids']) ? (array) $_POST['starred_word_ids'] : null;
     $fast_transitions = filter_var($_POST['fast_transitions'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
     $category_ids = ll_tools_user_study_sanitize_state_id_array($category_ids, 'category_ids');
-    $starred_ids = ll_tools_user_study_sanitize_state_id_array($starred_ids, 'starred_word_ids');
     $result = ll_tools_user_study_save_request(
         get_current_user_id(),
         $wordset_id,
@@ -1554,3 +1567,5 @@ function ll_tools_user_study_save_ajax() {
     wp_send_json_success($result);
 }
 add_action('wp_ajax_ll_user_study_save', 'll_tools_user_study_save_ajax');
+
+require_once __DIR__ . '/lib/user-study-stars.php';

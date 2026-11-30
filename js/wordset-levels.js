@@ -1345,7 +1345,7 @@
             else refreshSoon();
         });
         if (!completionObserver && completionHistory) window.addEventListener('scroll',syncCompletions,{passive:true});
-        $(document).on('lltools:progress-updated.llLevels',() => {
+        $(document).on('lltools:progress-updated.llLevels lltools:stars-saved.llLevels',() => {
             if (!document.body.classList.contains('ll-tools-flashcard-open')) refreshSoon();
         });
         $(document).on('lltools:offline-sync-state-changed.llLevels',() => {

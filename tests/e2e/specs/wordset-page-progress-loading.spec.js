@@ -4172,9 +4172,19 @@ test('progress unstar updates the visible row without reloading analytics', asyn
   const firstStar = firstRow.locator('[data-ll-wordset-progress-word-star]');
   await expect(firstStar).toHaveAttribute('aria-pressed', 'true');
 
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/star-save.js') });
+  await page.evaluate(() => {
+    window.fetch = async (_url, { body }) => {
+      window.__starPost = Object.fromEntries(body);
+      return Response.json({ success: true, data: { starred_word_ids: [2] } });
+    };
+  });
   await firstStar.click();
 
   await expect(firstStar).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => window.__starPost)).toMatchObject({
+    action: 'll_user_study_set_star', add_ids: '[]', remove_ids: '[1]'
+  });
   await expect(page.locator('[data-ll-wordset-progress-words-body] tr')).toHaveCount(2);
   await expect(firstRow).toContainText('Progress Word 1');
   await expect(page.locator('.ll-wordset-progress-kpi--starred .ll-wordset-progress-kpi-value')).toHaveText('1');

@@ -3649,6 +3649,15 @@ body.ll-word-recording-launch-overlay-open {
 }
 
 /* Shared baseline so star toggles keep their shape/colors across aggressive themes. */
+.ll-star-save-error {
+    color: var(--ll-wp-pill-red-text, #8b2f2f);
+    font-size: .875rem;
+}
+button.ll-tools-star-button.ll-tools-star-button[aria-busy="true"],
+[data-ll-word-grid-star-toggle][aria-busy="true"] {
+    opacity: .65 !important;
+    cursor: progress !important;
+}
 button.ll-tools-star-button.ll-tools-star-button {
     all: unset !important;
     box-sizing: border-box !important;

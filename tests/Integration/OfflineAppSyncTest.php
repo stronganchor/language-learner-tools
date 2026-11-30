@@ -431,6 +431,7 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
 
         try {
             $results = [
+                ll_tools_user_study_set_stars_request($user_id, [$fixture['word_id']], []),
                 ll_tools_user_study_save_request(
                     $user_id,
                     $fixture['wordset_id'],
@@ -491,6 +492,85 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
         );
         $this->assertIsArray($saved);
         $this->assertSame($fixture['wordset_id'], (int) ($saved['state']['wordset_id'] ?? 0));
+    }
+
+    public function test_word_level_star_edits_from_two_tabs_survive_settings_saves_and_retries(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $fixture = $this->createOfflineSyncFixture();
+        $nonce = wp_create_nonce('ll_user_study');
+        $request = function (array $post, string $action = 'll_user_study_set_star') use ($nonce): array {
+            $_REQUEST = $_POST = $post + ['nonce' => $nonce];
+            try {
+                return $this->run_json_endpoint(static function () use ($action): void {
+                    do_action('wp_ajax_' . $action);
+                });
+            } finally {
+                $_REQUEST = $_POST = [];
+            }
+        };
+        // These two tabs both opened with the original saved word. A click in each must survive.
+        $initial = $fixture['word_id'];
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [$initial]);
+        $next = $initial + 1;
+        $other = $initial + 2;
+        $one = $request(['word_id' => (string) $next, 'starred' => '1']);
+        $this->assertSame([$initial, $next], $one['data']['starred_word_ids']);
+        $bulk = ['add_ids' => wp_json_encode([$other]), 'remove_ids' => wp_json_encode([$initial])];
+        foreach ([$request($bulk), $request($bulk)] as $saved) {
+            $this->assertTrue($saved['success']);
+            $this->assertSame([$next, $other], $saved['data']['starred_word_ids']);
+        }
+        $settings = $request(['wordset_id' => $fixture['wordset_id'], 'fast_transitions' => '1'], 'll_user_study_save');
+        $this->assertSame([$next, $other], $settings['data']['state']['starred_word_ids']);
+        $this->assertTrue($settings['data']['state']['fast_transitions']);
+        wp_cache_delete($uid, 'user_meta');
+        $this->assertSame([$next, $other], ll_tools_get_user_study_state()['starred_word_ids']);
+        $this->assertFalse($request(['add_ids' => '[21]', 'remove_ids' => '[21]'])['success']);
+        $this->assertSame([], $request(['remove_ids' => wp_json_encode([$next, $other])])['data']['starred_word_ids']);
+        $this->assertSame([], ll_tools_get_user_study_starred_word_ids($uid));
+    }
+
+    public function test_failed_or_over_capacity_star_edit_leaves_the_saved_list_intact(): void
+    {
+        $uid = self::factory()->user->create();
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [101, 102]);
+        $limit = static fn (): int => 2;
+        add_filter('ll_tools_user_study_starred_word_ids_limit', $limit);
+        try {
+            $too_many = ll_tools_user_study_set_stars_request($uid, [103, 104], [101]);
+            $this->assertSame('star_limit_reached', $too_many->get_error_code());
+            $this->assertSame([101, 102], ll_tools_get_user_study_starred_word_ids($uid));
+            $this->assertSame([102, 103], ll_tools_user_study_set_stars_request($uid, [103], [101])['starred_word_ids']);
+        } finally {
+            remove_filter('ll_tools_user_study_starred_word_ids_limit', $limit);
+        }
+        // WordPress allows a plugin to claim it handled the update even when the saved list never changed.
+        $skip_write = static fn ($check, $user_id, $key) => $key === LL_TOOLS_USER_STARRED_META ? true : $check;
+        add_filter('update_user_metadata', $skip_write, 10, 3);
+        try {
+            $failed = ll_tools_user_study_set_stars_request($uid, [104], []);
+            $this->assertSame('star_save_failed', $failed->get_error_code());
+            $this->assertSame([102, 103], ll_tools_get_user_study_starred_word_ids($uid));
+        } finally {
+            remove_filter('update_user_metadata', $skip_write);
+        }
+    }
+
+    public function test_star_mutation_reads_the_other_requests_committed_change_after_priming_user_cache(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [81]);
+        $this->assertSame([81], ll_tools_get_user_study_starred_word_ids($uid));
+        // Another PHP worker adds 82 while this worker is waiting for the learner lock.
+        $this->assertSame(1, $wpdb->update($wpdb->usermeta, ['meta_value' => maybe_serialize([81, 82])],
+            ['user_id' => $uid, 'meta_key' => LL_TOOLS_USER_STARRED_META]));
+        $this->assertSame([81], ll_tools_get_user_study_starred_word_ids($uid), 'The request-local cache is still stale.');
+        $this->assertSame([81, 82, 83], ll_tools_user_study_set_stars_request($uid, [83], [])['starred_word_ids']);
+        wp_cache_delete($uid, 'user_meta');
+        $this->assertSame([81, 82, 83], ll_tools_get_user_study_starred_word_ids($uid));
     }
 
     public function test_guarded_user_data_mutation_does_not_run_without_lock(): void

@@ -13998,6 +13998,8 @@ function ll_tools_wordset_page_enqueue_scripts(): void {
         return;
     }
 
+    ll_enqueue_asset_by_timestamp('/js/star-save.js', 'll-tools-star-save', [], true);
+    $deps[] = 'll-tools-star-save';
     ll_enqueue_asset_by_timestamp('/js/wordset-pages.js', 'll-wordset-pages-js', $deps, true);
 }
 

@@ -4230,6 +4230,8 @@ function ll_tools_word_grid_enqueue_frontend_assets_for_context(array $context, 
             $deps[] = 'jquery-ui-sortable';
         }
     }
+    ll_enqueue_asset_by_timestamp('/js/star-save.js', 'll-tools-star-save', [], true);
+    $deps[] = 'll-tools-star-save';
     ll_enqueue_asset_by_timestamp('/js/word-grid.js', 'll-tools-word-grid', $deps, true);
 
     $config = array_replace_recursive(ll_tools_word_grid_build_base_frontend_config($context), $overrides);

@@ -1660,9 +1660,10 @@ function ll_tools_vocab_lesson_enqueue_word_grid_assets(int $wordset_id, $catego
         'user_study_state' => [
             'wordset_id' => $wordset_id,
             'category_ids' => $category_ids,
-            'starred_word_ids' => [],
+            'starred_word_ids' => ll_tools_get_user_study_starred_word_ids(),
             'star_mode' => 'normal',
-            'fast_transitions' => false,
+            'fast_transitions' => is_user_logged_in()
+                && filter_var(get_user_meta(get_current_user_id(), LL_TOOLS_USER_FAST_TRANSITIONS_META, true), FILTER_VALIDATE_BOOLEAN),
         ],
     ]);
 }

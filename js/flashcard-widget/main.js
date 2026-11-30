@@ -2052,6 +2052,8 @@
         let $listeningSlot = null;
         let listeningSlotObserver = null;
         let delegatedBound = false;
+        const pendingStars = new Map();
+        const failedStars = new Map();
 
         function ensurePrefs() {
             return ensureStudyPrefs();
@@ -2119,6 +2121,51 @@
             try { syncSettingsPanelSelections(); } catch (_) { /* no-op */ }
         }
 
+        function reflectSavedStar(wordId, starred) {
+            if (isStarred(wordId) === starred) return;
+            setStarState(wordId, starred);
+            broadcastStarChange(wordId, starred);
+            if ($starButton && Number($starButton.attr('data-word-id')) === wordId) {
+                $starButton.attr('aria-pressed', String(starred)).text(starred ? '★' : '☆').toggleClass('active', starred);
+            }
+        }
+
+        function renderStarSaveError() {
+            const $notice = $('#ll-quiz-star-save-error');
+            if (!failedStars.size) { $notice.remove(); return; }
+            if ($notice.length) return;
+            const $message = $('<div>', { id: 'll-quiz-star-save-error', role: 'alert' });
+            $('<span>').text(getMessage('starSaveError', 'Unable to save right now.')).appendTo($message);
+            $('<button>', { type: 'button', text: getMessage('retry', 'Retry') }).on('click', function () {
+                for (const [id, desired] of Array.from(failedStars)) {
+                    const previous = isStarred(id);
+                    reflectSavedStar(id, desired);
+                    saveOnlineStar(id, desired, previous);
+                }
+            }).appendTo($message);
+            $message.appendTo(document.body);
+        }
+
+        async function saveOnlineStar(wordId, starred, previous) {
+            const entry = pendingStars.get(wordId) || { confirmed: previous, revision: 0 };
+            const revision = ++entry.revision;
+            pendingStars.set(wordId, entry);
+            failedStars.delete(wordId);
+            renderStarSaveError();
+            try {
+                const savedIds = await root.LLToolsStarSave.save([{ wordId, starred }], getStudyPrefsAjaxContext());
+                entry.confirmed = savedIds.includes(wordId);
+            } catch (_) {
+                if (entry.revision === revision) failedStars.set(wordId, starred);
+            }
+            // A later tap already owns the visible star. Keep the last acknowledged value
+            // so that even two failed toggles can roll back to the original saved state.
+            if (entry.revision !== revision) return;
+            pendingStars.delete(wordId);
+            reflectSavedStar(wordId, entry.confirmed);
+            renderStarSaveError();
+        }
+
         function getStarButton() {
             if ($starButton && $starButton.length) return $starButton;
             $starButton = $('<button>', {
@@ -2139,7 +2186,7 @@
                 const targetId = parseInt($(this).attr('data-word-id'), 10) || (currentWord && currentWord.id) || 0;
                 if (!targetId) return;
                 const found = findWordInState(targetId);
-                const wordObj = found ? found.word : currentWord;
+                const wordObj = found ? found.word : (Number(currentWord?.id) === targetId ? currentWord : null);
                 applyStarChange(wordObj || { id: targetId }, !isStarred(targetId));
             });
         }
@@ -2445,6 +2492,7 @@
             const wordId = word && word.id ? parseInt(word.id, 10) : 0;
             if (!wordId) return;
             currentWord = word;
+            const previouslyStarred = isStarred(wordId);
             const starredNow = setStarState(wordId, desiredState);
             let starMode = getStarMode();
             if (starMode === 'only' && !starredNow) {
@@ -2479,7 +2527,8 @@
                 adjustLearning(wordId, starredNow, starMode);
             }
             broadcastStarChange(wordId, starredNow);
-            persistStudyPrefsDebounced({ immediate: true });
+            if (isOfflineRuntime()) persistStudyPrefsDebounced({ immediate: true });
+            else saveOnlineStar(wordId, starredNow, previouslyStarred);
             updateForWord(currentWord, { variant: State.isListeningMode ? 'listening' : 'content' });
         }
 
@@ -3220,11 +3269,10 @@
         }
 
         const prefs = ensureStudyPrefs();
-        const seenIds = {};
-        const normalizedIds = (Array.isArray(savedState.starred_word_ids) ? savedState.starred_word_ids : [])
-            .map(function (val) { return parseInt(val, 10) || 0; })
-            .filter(function (id) { return id > 0 && !seenIds[id] && (seenIds[id] = true); });
-        const normalizedState = Object.assign({}, savedState, { star_mode: 'normal' });
+        // Online star edits have their own acknowledgement. A settings response may
+        // have captured its list before a newer star tap, even on this page.
+        const normalizedIds = normalizeStudyPrefIds(isOfflineRuntime() ? savedState.starred_word_ids : prefs.starredWordIds);
+        const normalizedState = Object.assign({}, savedState, { star_mode: 'normal', starred_word_ids: normalizedIds });
 
         prefs.starredWordIds = normalizedIds;
         prefs.starred_word_ids = normalizedIds.slice();
@@ -3365,8 +3413,8 @@
             return;
         }
 
-        // Serialize preference saves so an older request cannot overwrite a
-        // newer star change when users toggle several items in one session.
+        if (!isOfflineRuntime()) delete payload.starred_word_ids;
+        // Serialize successive changes to the other study preferences.
         savePrefsInFlightRequest = postStudyPrefs(ajaxContext, payload).done(function (res) {
             if (savePrefsQueued || requestToken !== savePrefsLatestToken) {
                 return;

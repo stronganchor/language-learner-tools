@@ -12001,6 +12001,8 @@
         window.llToolsFlashcardsData.star_mode = state.star_mode;
         window.llToolsFlashcardsData.fastTransitions = !!state.fast_transitions;
         window.llToolsFlashcardsData.fast_transitions = !!state.fast_transitions;
+        window.llToolsFlashcardsData.starredWordIds = window.llToolsStudyPrefs.starredWordIds;
+        window.llToolsFlashcardsData.starred_word_ids = window.llToolsStudyPrefs.starred_word_ids;
 
         const userStudy = window.llToolsFlashcardsData.userStudyState || {};
         userStudy.wordset_id = wordsetId;
@@ -12046,15 +12048,6 @@
             renderNextCard();
         } else if (view === 'progress') {
             applyProgressWordStarVisualUpdate(wordId, starred, starred ? 1 : -1);
-        }
-
-        if (isFlashcardOpen) {
-            pendingSummaryRefreshAfterClose = true;
-        } else {
-            refreshSummaryCounts({
-                animate: false,
-                deferVisibleCategoryProgress: true
-            });
         }
 
         return true;
@@ -12169,7 +12162,6 @@
                 nonce: nonce,
                 wordset_id: wordsetId,
                 category_ids: uniqueIntList(state.category_ids || []),
-                starred_word_ids: uniqueIntList(state.starred_word_ids || []),
                 star_mode: normalizeStarMode(state.star_mode),
                 fast_transitions: state.fast_transitions ? 1 : 0
             }).done(function (res) {
@@ -12178,7 +12170,8 @@
                     return;
                 }
                 if (res && res.success && res.data && res.data.state) {
-                    state = normalizeState(Object.assign({}, state, res.data.state));
+                    // A transition or category save can finish after a separate star tap.
+                    state = normalizeState(Object.assign({}, state, res.data.state, { starred_word_ids: state.starred_word_ids }));
                     if (Object.prototype.hasOwnProperty.call(res.data, 'next_activity') || Object.prototype.hasOwnProperty.call(res.data, 'recommendation_queue')) {
                         applyRecommendationPayload(res.data);
                     }
@@ -19800,10 +19793,6 @@
             flushDeferredProgressAnalyticsRefresh();
         });
 
-        $(document).on('lltools:star-changed.llWordsetPage', function (_evt, detail) {
-            applyExternalStarChange(detail);
-        });
-
         $(document).on('lltools:progress-updated.llWordsetPage', function (_evt, detail) {
             const info = detail || {};
             if (Object.prototype.hasOwnProperty.call(info, 'next_activity') || Object.prototype.hasOwnProperty.call(info, 'recommendation_queue')) {
@@ -21219,18 +21208,10 @@
         $root.on('click', '[data-ll-wordset-progress-word-star]', function () {
             const wordId = parseInt($(this).attr('data-ll-wordset-progress-word-star'), 10) || 0;
             if (!wordId) { return; }
-            const starred = uniqueIntList(state.starred_word_ids || []);
-            const idx = starred.indexOf(wordId);
-            const nextStarred = idx === -1;
-            if (idx === -1) {
-                starred.push(wordId);
-            } else {
-                starred.splice(idx, 1);
-            }
-            state.starred_word_ids = uniqueIntList(starred);
-            syncGlobalPrefs();
-            saveStateDebounced({ immediate: true });
-            applyProgressWordStarVisualUpdate(wordId, nextStarred, nextStarred ? 1 : -1);
+            const change = { wordId, starred: !isWordStarred(wordId) };
+            window.LLToolsStarSave.fromButton(this, [change], { ajaxUrl, nonce }, i18n.saveError, () => {
+                $(document).trigger('lltools:star-changed', [change]);
+            });
         });
 
         $root.on('click', '[data-ll-wordset-progress-word-audio]', function (evt) {
@@ -21296,6 +21277,16 @@
     }
 
     bindCopyTargetInteractions();
+
+    $(document).on('lltools:star-changed.llWordsetPage', function (_evt, detail) {
+        applyExternalStarChange(detail);
+    });
+    if (view === 'main') {
+        document.addEventListener('lltools:stars-saved', () => {
+            if (isFlashcardOpen) pendingSummaryRefreshAfterClose = true;
+            else refreshSummaryCounts({ animate: false, deferVisibleCategoryProgress: true });
+        });
+    }
 
     $(document)
         .off('click.llWordsetFlashcardLaunch', '#ll-tools-close-flashcard')

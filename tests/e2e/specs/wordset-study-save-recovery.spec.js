@@ -131,8 +131,9 @@ for (const [label, code, status] of [
     await page.locator('[data-ll-wordset-state-save-retry]').click();
     await expect.poll(() => page.evaluate(() => window.requests.length)).toBe(2);
     expect(await page.evaluate(() => window.requests[1].data)).toMatchObject({
-      category_ids: [11, 12], starred_word_ids: [101], fast_transitions: 1
+      category_ids: [11, 12], fast_transitions: 1
     });
+    expect(await page.evaluate(() => 'starred_word_ids' in window.requests[1].data)).toBe(false);
     await page.evaluate(() => window.succeed(1));
     await expect(feedback).toContainText('Saved');
     await expect(page.locator('[data-ll-wordset-state-save-retry]')).toBeHidden();

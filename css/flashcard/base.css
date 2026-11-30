@@ -404,6 +404,35 @@ body:not(.ll-tools-flashcard-open):not(.ll-qpg-popup-active) #ll-tools-flashcard
     justify-content: center;
 }
 
+#ll-quiz-star-save-error {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 1000010;
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: .5rem .75rem;
+    border: 1px solid #d9bcb1;
+    border-radius: .65rem;
+    color: #38271f;
+    background: #fff;
+    box-shadow: 0 2px 12px #0002;
+}
+#ll-quiz-star-save-error button {
+    padding: .35rem .65rem;
+    border: 1px solid currentColor;
+    border-radius: .4rem;
+    font: inherit;
+    color: inherit;
+    background: #fff;
+    cursor: pointer;
+}
+
 .ll-quiz-star-audio-row {
     display: flex;
     align-items: center;

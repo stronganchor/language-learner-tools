@@ -1361,6 +1361,9 @@
         const $scope = info.scope && info.scope.jquery
             ? info.scope
             : $(info.scope || []);
+        $scope.find('.ll-word-grid-star[data-word-id]').each(function () {
+            updateStarButton($(this), isStarred(Number(this.dataset.wordId)));
+        });
         if ($scope.length) {
             $scope.each(function () {
                 if (this && this.nodeType === 1) {
@@ -1374,8 +1377,6 @@
     if (!isLoggedIn) { return; }
 
     let starredIds = normalizeIds(state.starred_word_ids);
-    let saveTimer = null;
-    let internalStarChange = false;
     const $starToggles = $('[data-ll-word-grid-star-toggle]');
     const $starModeButtons = $('.ll-vocab-lesson-star-mode');
     const $lessonSettings = $('.ll-vocab-lesson-settings');
@@ -1579,7 +1580,6 @@
             return true;
         }
         setStarMode(normalized);
-        saveStateDebounced();
         return false;
     }
 
@@ -1723,12 +1723,11 @@
     }
 
     function setStudyPrefsGlobal() {
-        if (!window.llToolsFlashcardsData) { return; }
         const synced = starredIds.slice();
-        window.llToolsFlashcardsData.starredWordIds = synced;
-        window.llToolsFlashcardsData.starred_word_ids = synced;
-        if (window.llToolsFlashcardsData.userStudyState) {
-            window.llToolsFlashcardsData.userStudyState.starred_word_ids = synced;
+        const flash = window.llToolsFlashcardsData;
+        if (flash) {
+            flash.starredWordIds = flash.starred_word_ids = synced;
+            if (flash.userStudyState) flash.userStudyState.starred_word_ids = synced;
         }
         if (window.llToolsStudyPrefs) {
             window.llToolsStudyPrefs.starredWordIds = synced;
@@ -1739,26 +1738,10 @@
         }
     }
 
-    function saveStateDebounced(options) {
-        const opts = (options && typeof options === 'object') ? options : {};
-        if (!ajaxUrl || !nonce) { return; }
-        const saveNow = function () {
-            $.post(ajaxUrl, {
-                action: 'll_user_study_save',
-                nonce: nonce,
-                wordset_id: state.wordset_id,
-                category_ids: state.category_ids,
-                starred_word_ids: state.starred_word_ids,
-                star_mode: state.star_mode,
-                fast_transitions: state.fast_transitions ? 1 : 0
-            });
-        };
-        clearTimeout(saveTimer);
-        if (opts.immediate) {
-            saveNow();
-            return;
-        }
-        saveTimer = setTimeout(saveNow, 300);
+    function saveGridStars(button, changes) {
+        window.LLToolsStarSave.fromButton(button, changes, { ajaxUrl, nonce }, editI18n.error, () => {
+            changes.forEach(change => $(document).trigger('lltools:star-changed', [change]));
+        });
     }
 
     if ($starToggles.length) {
@@ -1775,47 +1758,10 @@
                 return;
             }
 
-            const current = new Set(starredIds);
-            const allStarred = wordIds.every(function (wordId) {
-                return current.has(wordId);
-            });
-            const shouldStar = !allStarred;
-            const changed = [];
-
-            wordIds.forEach(function (wordId) {
-                const hasStar = current.has(wordId);
-                if (shouldStar && !hasStar) {
-                    current.add(wordId);
-                    changed.push({ wordId: wordId, starred: true });
-                } else if (!shouldStar && hasStar) {
-                    current.delete(wordId);
-                    changed.push({ wordId: wordId, starred: false });
-                }
-            });
-
-            if (!changed.length) {
-                updateStarToggle($toggle);
-                return;
-            }
-
-            setStarredIds(Array.from(current));
-            changed.forEach(function (entry) {
-                updateStarButtons(entry.wordId, entry.starred);
-            });
-            setStudyPrefsGlobal();
-            saveStateDebounced({ immediate: true });
-
-            internalStarChange = true;
-            try {
-                changed.forEach(function (entry) {
-                    $(document).trigger('lltools:star-changed', [entry]);
-                });
-            } finally {
-                internalStarChange = false;
-            }
-
-            updateAllStarToggles();
-            updateStarModeButtons();
+            const shouldStar = !wordIds.every(isStarred);
+            const changes = wordIds.filter(id => isStarred(id) !== shouldStar)
+                .map(wordId => ({ wordId, starred: shouldStar }));
+            saveGridStars(this, changes);
         });
     }
 
@@ -1927,29 +1873,10 @@
         const wordId = parseInt($btn.attr('data-word-id'), 10) || 0;
         if (!wordId) { return; }
 
-        const shouldStar = !isStarred(wordId);
-        if (shouldStar) {
-            starredIds.push(wordId);
-        } else {
-            starredIds = starredIds.filter(function (id) { return id !== wordId; });
-        }
-        setStarredIds(starredIds);
-        updateStarButtons(wordId, shouldStar);
-        setStudyPrefsGlobal();
-        saveStateDebounced({ immediate: true });
-        updateAllStarToggles();
-        updateStarModeButtons();
-
-        internalStarChange = true;
-        try {
-            $(document).trigger('lltools:star-changed', [{ wordId: wordId, starred: shouldStar }]);
-        } finally {
-            internalStarChange = false;
-        }
+        saveGridStars(this, [{ wordId, starred: !isStarred(wordId) }]);
     });
 
     $(document).on('lltools:star-changed', function (_evt, detail) {
-        if (internalStarChange) { return; }
         const info = detail || {};
         const wordId = parseInt(info.wordId || info.word_id, 10) || 0;
         if (!wordId) { return; }
@@ -1966,7 +1893,6 @@
         setStarredIds(starredIds);
         updateStarButtons(wordId, shouldStar);
         setStudyPrefsGlobal();
-        saveStateDebounced({ immediate: true });
         updateAllStarToggles();
         updateStarModeButtons();
     });
