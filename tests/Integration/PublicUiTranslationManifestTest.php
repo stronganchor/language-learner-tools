@@ -423,7 +423,8 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
             'Row %d: the recording does not belong to the specified word.' => 'Satır %d: kayıt belirtilen kelimeye ait değil.',
             'No match yet.' => 'Henüz eşleşme yok.',
             'Paste a Google Fonts CSS URL (or another font stylesheet URL) to make that font available to LL Tools admin previews, quizzes, and wordset font overrides.' => "Bir Google Fonts CSS URL'sini (veya başka bir yazı tipi stil sayfasının URL'sini) yapıştırarak bu yazı tipini LL Tools yönetici önizlemelerinde, quizlerde ve kelime setine özel yazı tipi ayarlarında kullanılabilir hâle getir.",
-            'This game shows a picture or prompt text, listens for the learner to say the word, runs STT, and compares the result to the chosen target.' => 'Bu oyun bir resim veya metin gösterir, öğrencinin kelimeyi söylemesini dinler, STT\'yi çalıştırır ve sonucu seçilen hedefle karşılaştırır.',
+            'Speaking practice is now part of Self Check.' => 'Konuşma pratiğini artık Kontrol modunda yapabilirsin.',
+            '%s%% similarity' => 'Yüzde %s benzerlik',
         ];
         foreach ($expected as $msgid => $translation) {
             $this->assertSame($translation, $translations[$msgid] ?? null, $msgid);
