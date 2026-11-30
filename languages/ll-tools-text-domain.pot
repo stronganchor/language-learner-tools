@@ -17537,7 +17537,7 @@ msgstr ""
 #. translators: %d: curriculum level number
 #. translators: %d: lesson level number
 #: includes/lib/wordset-level-labels.php:9
-#: includes/lib/wordset-level-page.php:395
+#: includes/lib/wordset-level-page.php:396
 #: includes/shortcodes/content-lesson-index-shortcode.php:584
 msgid "Level %d"
 msgstr ""
@@ -17769,7 +17769,7 @@ msgid "This level is unavailable."
 msgstr ""
 
 #: includes/lib/wordset-level-page.php:307
-#: includes/lib/wordset-level-page.php:357
+#: includes/lib/wordset-level-page.php:358
 msgid "Unknown level action."
 msgstr ""
 
@@ -17785,7 +17785,7 @@ msgstr ""
 msgid "No quiz words are available for this selection."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:362
+#: includes/lib/wordset-level-page.php:363
 msgid "There is nothing to practice in this selection right now."
 msgstr ""
 

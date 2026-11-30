@@ -3116,6 +3116,7 @@ test('learning introduction shows prompt and answer for text-to-text categories'
     window.__createdAudioUrls = [];
     window.__startQuizRoundCalls = 0;
     window.__scheduledDelays = [];
+    window.__introStudyEvents = [];
     window.llToolsFlashcardsData = {
       introSilenceMs: 0,
       introWordSilenceMs: 0,
@@ -3124,7 +3125,7 @@ test('learning introduction shows prompt and answer for text-to-text categories'
     window.LLFlashcards = {
       State: {
         STATES,
-        AUDIO_REPETITIONS: 1,
+        AUDIO_REPETITIONS: 2,
         currentFlowState: STATES.QUIZ_READY,
         currentCategoryName: categoryName,
         wordsByCategory: {},
@@ -3199,6 +3200,9 @@ test('learning introduction shows prompt and answer for text-to-text categories'
           throw new Error('text-to-text intro should render a pair card');
         }
       },
+      ProgressTracker: {
+        trackCategoryStudy(entry) { window.__introStudyEvents.push(entry); }
+      },
       Results: {},
       Modes: {}
     };
@@ -3224,15 +3228,19 @@ test('learning introduction shows prompt and answer for text-to-text categories'
       translation: 'he said'
     };
     const Learning = window.LLFlashcards.Modes.Learning;
+    const studyCountsBeforeEachRead = [];
+    let startQuiz;
+    const started = new Promise(resolve => { startQuiz = resolve; });
     const handled = Learning.handlePostSelection([word], {
       setGuardedTimeout: function (fn, delay) {
         window.__scheduledDelays.push(Number(delay) || 0);
+        if (delay === 1234) studyCountsBeforeEachRead.push(window.__introStudyEvents.length);
         return window.setTimeout(fn, 0);
       },
-      startQuizRound: function () { window.__startQuizRoundCalls += 1; },
+      startQuizRound: function () { window.__startQuizRoundCalls += 1; startQuiz(); },
       showLoadingError: function () {}
     });
-    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    await started;
     const card = document.querySelector('#ll-tools-flashcard .ll-learning-intro-pair-card');
     return {
       handled,
@@ -3241,6 +3249,8 @@ test('learning introduction shows prompt and answer for text-to-text categories'
       pairCardCount: document.querySelectorAll('#ll-tools-flashcard .ll-learning-intro-pair-card').length,
       createdAudioUrls: window.__createdAudioUrls.slice(),
       startQuizRoundCalls: window.__startQuizRoundCalls,
+      studyEvents: window.__introStudyEvents,
+      studyCountsBeforeEachRead,
       scheduledDelays: window.__scheduledDelays.slice(),
       introducedWordIDs: window.LLFlashcards.State.introducedWordIDs.slice(),
       progress: Object.assign({}, window.LLFlashcards.State.wordIntroductionProgress)
@@ -3255,7 +3265,9 @@ test('learning introduction shows prompt and answer for text-to-text categories'
   expect(result.scheduledDelays).toContain(1234);
   expect(result.startQuizRoundCalls).toBe(1);
   expect(result.introducedWordIDs).toEqual([902]);
-  expect(result.progress['902']).toBe(1);
+  expect(result.progress['902']).toBe(2);
+  expect(result.studyCountsBeforeEachRead).toEqual([0,0]);
+  expect(result.studyEvents).toEqual([{mode:'learning',wordId:902,categoryName:category,units:1}]);
 });
 
 test('throws a hard error when fewer than two options are truly available', async ({ page }) => {

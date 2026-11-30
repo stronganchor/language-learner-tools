@@ -47,6 +47,16 @@ function ll_tools_wordset_level_learn_selection(array $ordered, array $owners, a
     return [$best, $best_key];
 }
 
+/** Exact Learn launches use one compatible chunk and carry the target IDs through hydration. */
+function ll_tools_wordset_level_learning_plan(array $activity, string $compatibility): array {
+    $plan = ll_tools_wordset_level_bounded_plan($activity);
+    $count = count($activity['session_word_ids']);
+    $learning = ['target_word_ids' => $activity['session_word_ids'], 'compatibility_key' => $compatibility];
+    $plan['chunks'][0] += $learning;
+    return $plan + $learning + ['expanded_count' => 0, 'minimum_words' => min(8, $count),
+        'maximum_words' => 10, 'preferred_maximum_words' => 10, 'criteria' => ''];
+}
+
 /** Reuse the player payload for one lesson. An unavailable starter falls back to the normal loader. */
 function ll_tools_wordset_level_listening_starter(int $wordset_id, int $user_id, int $cid, array $ids = []): array {
     $term = get_term($cid, 'word-category');
@@ -146,14 +156,10 @@ function ll_tools_wordset_level_quiz(int $wordset_id, int $user_id, array $categ
 
     $activity = ll_tools_wordset_level_activity($mode, array_values($selected), array_keys($selected));
     $activity['word_category_ids'] = $selected;
-    $plan = ll_tools_wordset_level_bounded_plan($activity, $mode === 'gender' ? $limit : 15,
-        $fast_start && in_array($mode, ['practice', 'self-check', 'listening'], true));
-    if ($mode === 'learning') {
-        $learning = ['target_word_ids' => $activity['session_word_ids'], 'compatibility_key' => $compatibility];
-        $plan['chunks'][0] += $learning;
-        $plan += $learning + ['expanded_count' => 0, 'minimum_words' => min(8, count($selected)),
-            'maximum_words' => 10, 'preferred_maximum_words' => 10, 'criteria' => ''];
-    } elseif ($mode === 'gender') {
+    $plan = $mode === 'learning' ? ll_tools_wordset_level_learning_plan($activity, $compatibility)
+        : ll_tools_wordset_level_bounded_plan($activity, $mode === 'gender' ? $limit : 15,
+            $fast_start && in_array($mode, ['practice', 'self-check', 'listening'], true));
+    if ($mode === 'gender') {
         foreach ($plan['chunks'] as &$chunk) {
             $chunk['details'] = ['gender_level' => $stage, 'gender_auto_continue' => $stage > 1];
         }

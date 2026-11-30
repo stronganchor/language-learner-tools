@@ -927,7 +927,7 @@
                 if (stats.practice_category_id) actions.append(action(group,'practice',Number(stats.practice_category_id),stats,previousCard));
             }
             // A studied level can legitimately have no suggested activity left today.
-            const allowCatalogFallback = !stats || !Number(stats.studied);
+            const allowCatalogFallback = !stats || (!Number(stats.studied) && !stats.has_study_today);
             if (allowCatalogFallback && !actions.childElementCount && (group.nextId || group.practiceId)) {
                 actions.append(action(group,group.nextId ? 'learn' : 'practice',Number(group.nextId || group.practiceId),null,previousCard));
             }

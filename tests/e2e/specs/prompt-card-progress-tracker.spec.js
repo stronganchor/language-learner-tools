@@ -200,6 +200,32 @@ test('progress tracker queues prompt-card-only events without a word progress id
   expect(result.queueSize).toBe(2);
 });
 
+test('attributed category study is in the journal without updating offline word progress', async ({ page }) => {
+  await openStorageBackedPage(page);
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData = {runtimeMode:'offline',wordsetIds:[77]};
+  });
+  await page.addScriptTag({content:progressTrackerSource});
+  const result = await page.evaluate(() => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.trackWordExposure({mode:'practice',wordId:21,categoryId:73,wordsetId:77});
+    const key = 'lltools_offline_progress_v2::wordset:77';
+    const before = JSON.parse(localStorage.getItem(key)).words;
+    tracker.trackCategoryStudy({mode:'listening',wordId:21,categoryId:73,wordsetId:77,units:1});
+    tracker.trackCategoryStudy({mode:'learning',wordId:31,categoryId:73,wordsetId:77,units:1});
+    const store = JSON.parse(localStorage.getItem(key));
+    return {
+      before,
+      words:store.words,
+      events:store.queue.filter(event => event.event_type === 'category_study')
+        .map(event => [event.mode,event.word_id,event.category_id,event.wordset_id,event.payload.units])
+    };
+  });
+  expect(Object.keys(result.before)).toEqual(['21']);
+  expect(result.words).toEqual(result.before);
+  expect(result.events).toEqual([['listening',21,73,77,1],['learning',31,73,77,1]]);
+});
+
 test('progress tracker selectively retries UUID failures and fails closed for older responses', async ({ page }) => {
   await openStorageBackedPage(page);
   await page.evaluate(() => {

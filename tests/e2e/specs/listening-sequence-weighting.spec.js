@@ -5,7 +5,7 @@ const path = require('path');
 const listeningScriptPath = path.resolve(__dirname, '../../../js/flashcard-widget/modes/listening.js');
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 
-async function mountStreamedLevel(page, inlineStarter = false) {
+async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = true) {
   await page.goto('about:blank');
   await page.route('https://audio.test/**', route => route.fulfill({
     path: path.resolve(__dirname, '../../../media/right-answer.mp3'),
@@ -27,6 +27,7 @@ async function mountStreamedLevel(page, inlineStarter = false) {
     };
     window.llToolsFlashcardsMessages = {};
     window.heardClips = [];
+    window.listeningStudy = [];
     window.payloadRequests = [];
     window.abortedCursors = [];
     window.jQuery.fx.off = true;
@@ -68,8 +69,11 @@ async function mountStreamedLevel(page, inlineStarter = false) {
     'selection', 'results', 'modes/listening', 'main']) {
     await page.addScriptTag({ path: path.join(widgetDir, module + '.js') });
   }
-  await page.evaluate(() => {
+  await page.evaluate(reportPlayback => {
     // Hold playback open until the user presses Next, independent of media codecs and clocks.
+    window.LLFlashcards.ProgressTracker = {
+      trackCategoryStudy(entry) { window.listeningStudy.push(entry); }
+    };
     let audio;
     window.FlashcardAudio.setTargetWordAudio = (_word, options) => {
       audio = document.createElement('audio');
@@ -79,15 +83,24 @@ async function mountStreamedLevel(page, inlineStarter = false) {
     window.FlashcardAudio.playAudio = clip => {
       window.FlashcardAudio.setTargetAudioHasPlayed(true);
       window.heardClips.push(clip.dataset.clip);
+      if (reportPlayback) {
+        clip.dispatchEvent(new Event('playing'));
+        clip.dispatchEvent(new Event('playing'));
+      } else {
+        return Promise.reject(new Error('Autoplay was blocked'));
+      }
     };
     window.initFlashcardWidget(['Lesson'], 'listening');
-  });
+  }, reportPlayback);
 }
 
 for (const inlineStarter of [false, true]) {
   test('level Listen with '+(inlineStarter ? 'inline' : 'fetched')+' recordings plays before the next page arrives and Next waits for the remaining words', async ({ page }) => {
     await mountStreamedLevel(page, inlineStarter);
     await expect.poll(() => page.evaluate(() => window.heardClips)).toEqual(['https://audio.test/prompt.mp3']);
+    await expect.poll(() => page.evaluate(() => window.listeningStudy)).toEqual([
+      {mode:'listening',wordId:31,categoryName:'Lesson',wordsetId:7,units:1}
+    ]);
     const expectedRequests = inlineStarter ? [] : [{ cursor: '', size: 12 }];
     expectedRequests.push({ cursor: 'page-two', size: 200 });
     await expect.poll(() => page.evaluate(() => window.payloadRequests)).toEqual(expectedRequests);
@@ -97,11 +110,29 @@ for (const inlineStarter of [false, true]) {
     await expect.poll(() => page.evaluate(() => window.heardClips)).toEqual([
       'https://audio.test/prompt.mp3', 'https://audio.test/32.mp3'
     ]);
+    await expect.poll(() => page.evaluate(() => window.listeningStudy.map(entry => entry.wordId))).toEqual([31,32]);
     await page.locator('#ll-listen-forward').click();
     await expect(page.locator('#quiz-results')).toBeVisible();
     expect(await page.evaluate(() => window.payloadRequests)).toEqual(expectedRequests);
   });
 }
+
+test('Listen does not count a playback request that never produces audio', async ({ page }) => {
+  await mountStreamedLevel(page, false, false);
+  await expect.poll(() => page.evaluate(() => window.heardClips.length)).toBe(1);
+  const audioHandle = await page.evaluateHandle(() => window.FlashcardAudio.getCurrentTargetAudio());
+  await page.locator('#ll-tools-close-flashcard').click();
+  await audioHandle.evaluate(audio => audio.dispatchEvent(new Event('playing')));
+  expect(await page.evaluate(() => window.listeningStudy)).toEqual([]);
+});
+
+test('Listen counts manual playback of the same target after autoplay was blocked', async ({ page }) => {
+  await mountStreamedLevel(page, false, false);
+  await expect.poll(() => page.evaluate(() => window.heardClips.length)).toBe(1);
+  expect(await page.evaluate(() => window.listeningStudy)).toEqual([]);
+  await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('playing')));
+  expect(await page.evaluate(() => window.listeningStudy.map(entry => entry.wordId))).toEqual([31]);
+});
 
 test('closing a streamed level before its remaining page arrives keeps the player closed', async ({ page }) => {
   await mountStreamedLevel(page);

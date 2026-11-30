@@ -158,7 +158,8 @@ async function mount(page, options = {}) {
           if(attempt<=2) return route.fulfill({status:attempt===1?429:503,headers:{'Retry-After':'1'},
             json:{success:false,data:{code:attempt===1?'cache_warming':'ll_level_progress_preparing'}}});
         }
-        if (data.launch_mode === 'learn') return route.fulfill({json:{success:true,data:{mode:'learning',category_ids:[15],session_word_ids:[]}}});
+        if (data.launch_mode === 'learn' && !options.exactLearn) return route.fulfill({json:{success:true,data:{mode:'learning',category_ids:[15],session_word_ids:[]}}});
+        const mode=data.launch_mode==='learn' ? 'learning' : data.operation==='quiz' ? data.launch_mode : 'practice';
         const plan = options.plan || (options.overlap && data.level === '1'
           ? {category_ids:[1,2],session_word_ids:[2002,1001],word_category_ids:{2002:2,1001:1}}
           : {category_ids:[2],session_word_ids:[2002],word_category_ids:{2002:2}});
@@ -168,10 +169,9 @@ async function mount(page, options = {}) {
           const category_ids=[...new Set(word_ids.map(id=>plan.word_category_ids[id]))];
           const chunk={word_ids,category_ids};
           if(data.launch_mode==='gender') chunk.details={gender_level:2,gender_auto_continue:true};
-          if(data.launch_mode==='learning') Object.assign(chunk,{target_word_ids:word_ids,compatibility_key:'no-image|audio->image'});
+          if(mode==='learning') Object.assign(chunk,{target_word_ids:word_ids,compatibility_key:'no-image|audio->image'});
           chunks.push(chunk);
         }
-        const mode=data.operation==='quiz' ? data.launch_mode : 'practice';
         const bounded=options.bounded || {...chunks[0],mode,chunks,chunk_count:chunks.length,matched_count:plan.session_word_ids.length,planned_count:plan.session_word_ids.length,truncated:false,
           ...(mode==='learning'?{expanded_count:0}:{})};
         return route.fulfill({json:{success:true,data:{mode,...plan,bounded}}});
@@ -1307,6 +1307,10 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
   await expect(quizzes.getByRole('button',{name:'Practice: Level 1',exact:true})).toBeVisible();
   const other=page.locator('[data-ll-level-card="2"]');
   await expect(other.getByRole('button',{name:'Learn · Everyday Expressions',exact:true})).toBeVisible();
+  Object.assign(untracked, {total:1,new:1,has_study_today:true});
+  await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
+  await expect(other.locator('.ll-level-activity')).toHaveCount(0);
+  await expect(other.getByRole('button',{name:'Browse lessons · Level 2',exact:true})).toBeVisible();
 });
 
 test('complete and unfinished curricula expose actions without singling out a level or activity',async({page})=>{
@@ -1336,6 +1340,18 @@ async function instrumentQuiz(page) {
 async function showResults(page,mode) {
   await page.evaluate(mode=>window.jQuery(document).trigger('lltools:flashcard-results-shown',[{mode}]),mode);
 }
+
+test('suggested Learn launches only the fresh targets remaining in the lesson',async({page})=>{
+  await instrumentQuiz(page);
+  const plan={category_ids:[1],session_word_ids:[1002,1003],word_category_ids:{1002:1,1003:1}};
+  const requests=await mount(page,{signed:true,successful:true,exactLearn:true,plan});
+  const card=page.locator('[data-ll-level-card="1"]');
+  await card.getByRole('button',{name:'Learn · Lesson 1',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+  expect(await page.evaluate(()=>window.launchedQuizzes[0])).toMatchObject({mode:'learning',scope:1,ownership:{1:[1002,1003]}});
+  expect(requests.filter(req=>req.operation==='launch').map(req=>req.launch_mode)).toEqual(['learn']);
+  expect(requests.some(req=>req.action==='ll_user_study_selection_launch_plan')).toBe(false);
+});
 
 for (const signed of [true,false]) {
   test((signed?'returning learners':'guests')+' can launch all five level quizzes from the expanded menu',async({page})=>{

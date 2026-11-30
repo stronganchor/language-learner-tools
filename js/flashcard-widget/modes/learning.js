@@ -1182,6 +1182,16 @@
 
         if (normalizedCurrentId && !State.introducedWordIDs.includes(normalizedCurrentId)) {
             State.introducedWordIDs.push(normalizedCurrentId);
+            const wordId = Util.getProgressWordId?.(currentWord) ?? normalizedCurrentId;
+            if (wordId > 0 && opts.recordStudy !== false && State.wordIntroductionProgress[normalizedCurrentId] > 0
+                && !State.abortAllOperations && State.isIntroducing()) {
+                root.LLFlashcards.ProgressTracker?.trackCategoryStudy?.({
+                    mode: 'learning',
+                    wordId,
+                    categoryName: currentWord.__categoryName || State.currentCategoryName || '',
+                    units: 1
+                });
+            }
         }
         const nextTimeoutId = scheduleTimeout(context, function () {
             if (!State.abortAllOperations) {
@@ -1262,7 +1272,12 @@
                 releaseIntroLoading().then(function () {
                     const readTimeoutId = scheduleTimeout(context, function () {
                         if (State.abortAllOperations || !State.isIntroducing()) return;
-                        continueIntroductionSequence(words, wordIndex, repetition, context, { countProgress: true });
+                        const card = $currentCard?.[0];
+                        const visibleContent = card && (card.textContent.trim() || card.querySelector('.quiz-image')?.naturalWidth > 0);
+                        continueIntroductionSequence(words, wordIndex, repetition, context, {
+                            countProgress: true,
+                            recordStudy: !!visibleContent
+                        });
                     }, INTRO_NO_AUDIO_READ_MS);
                     State.addTimeout(readTimeoutId);
                 });

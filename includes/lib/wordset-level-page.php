@@ -328,6 +328,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         }
         foreach ($dashboard['levels'] as $key => &$row) {
             $row['days'] = $days[$key];
+            unset($row['learn_word_ids']);
             if ($row['practice_activity']) {
                 // Cards need only the preview. Resolve exact targets again when the learner starts.
                 $row['practice_activity']['word_count'] = count($row['practice_activity']['session_word_ids']);
@@ -356,7 +357,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
     } else {
         return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
     }
-    if (!is_wp_error($activity ?? null) && !empty($activity['session_word_ids'])) {
+    if (!is_wp_error($activity ?? null) && !empty($activity['session_word_ids']) && !isset($activity['bounded'])) {
         $activity['bounded'] = ll_tools_wordset_level_bounded_plan($activity, 12, !empty($request['fast_start']));
     }
     return $activity ?? new WP_Error('ll_level_no_activity', __('There is nothing to practice in this selection right now.', 'll-tools-text-domain'), ['status' => 409]);

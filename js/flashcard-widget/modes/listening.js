@@ -1696,23 +1696,21 @@
             } catch (_) { /* no-op */ }
         })();
 
-        try {
-            const tracker = getProgressTracker();
-            if (tracker && typeof tracker.setContext === 'function') {
-                tracker.setContext({
-                    mode: 'listening',
-                    wordsetId: resolveWordsetIdForProgress()
-                });
-            }
-            if (tracker && typeof tracker.trackCategoryStudy === 'function') {
-                tracker.trackCategoryStudy({
-                    mode: 'listening',
-                    categoryName: State.currentCategoryName || '',
-                    wordsetId: resolveWordsetIdForProgress(),
-                    payload: { units: 1 }
-                });
-            }
-        } catch (_) { /* no-op */ }
+        const categoryName = State.currentCategoryName || '';
+        const wordsetId = resolveWordsetIdForProgress();
+        let trackedTarget = false;
+        function trackPresentedTarget() {
+            if (trackedTarget || State.abortAllOperations || !State.isListeningMode || State.listeningCurrentTarget !== target
+                || roundToken !== ListeningPlayback.getToken()) return;
+            trackedTarget = true;
+            getProgressTracker()?.trackCategoryStudy?.({
+                mode: 'listening',
+                wordId: Util.getProgressWordId?.(target) ?? target.id,
+                categoryName,
+                wordsetId,
+                units: 1
+            });
+        }
 
         try { WakeLock.update(); } catch (_) { }
 
@@ -1864,6 +1862,9 @@
                                 $ph.parent().css('--ll-listen-ratio', ratio);
                                 State.listeningLastAspectRatio = ratio;
                             }
+                            if (!optionHasAudio && $ph.hasClass('listening-final') && this.naturalWidth > 0) {
+                                trackPresentedTarget();
+                            }
                         });
                         $ph.prepend($img);
                     } else {
@@ -1967,6 +1968,9 @@
                                 return;
                             }
 
+                            // The learner can start this clip manually after autoplay is blocked.
+                            a.addEventListener('playing', trackPresentedTarget, { once: true });
+
                             let settled = false;
                             let onEnded = null;
                             let onError = null;
@@ -2020,6 +2024,9 @@
                     $overlay.fadeOut(200, function () { $jq(this).remove(); });
                 }
                 try { $ph && $ph.addClass('listening-final'); } catch (_) {}
+                if (!optionHasAudio && ((showAnswerText && String(answerLabel || '').trim()) || $ph?.find('.quiz-image')[0]?.naturalWidth > 0)) {
+                    trackPresentedTarget();
+                }
             };
 
             const scheduleAdvance = function (delayMs) {

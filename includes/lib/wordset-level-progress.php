@@ -314,17 +314,17 @@ function ll_tools_wordset_level_exact_practice(array $selected, bool $describe_m
 }
 
 /** Practice in-progress words together. Small pools can draw familiar peers from the same lessons. */
-function ll_tools_wordset_level_focused_practice(array $ordered, array $members, int $mastered, int $total, array $outcomes): ?array {
+function ll_tools_wordset_level_focused_practice(array $ordered, array $members, int $mastered, int $total, array $studied_today): ?array {
+    $finished = array_intersect_key($ordered, $studied_today);
+    $ordered = array_diff_key($ordered, $finished);
     $in_progress = array_filter($ordered, static function (array $word): bool {
         return $word['status'] === 'working' || $word['status'] === 'hard';
     });
     if (count($in_progress) >= 10) {
         return ll_tools_wordset_level_exact_practice($in_progress, true);
     }
-    // Today's finished targets can unlock the next suggestion without changing their mastery.
-    $practiced = array_intersect_key($in_progress, $outcomes);
-    $ordered = array_diff_key($ordered, $practiced);
-    $ready = $mastered + count($practiced);
+    // Today's study advances the suggestion without changing the level's mastery counts.
+    $ready = $mastered + count(array_filter($finished, static fn($word) => $word['status'] !== 'mastered'));
     $near_completion = $ready > 0 && ($ready * 5 >= $total * 4 || ($ready * 2 > $total && $total - $ready <= 3));
     $familiar = [];
     $focus = [];
@@ -493,10 +493,10 @@ function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $
 
 function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $levels, array $members, array $history, array $progress, array $review_days_by_level, int $now, array $placement = [], array $starred = [], bool $include_overall = true) {
     $result = [];
-    $outcomes = null;
-    if ($user_id > 0 && $wordset_id > 0 && $progress) {
-        $outcomes = ll_tools_wordset_level_daily_outcomes($user_id, $wordset_id, ll_tools_wordset_level_day_start($now));
-        if (is_wp_error($outcomes)) { return $outcomes; }
+    $study = ['studied' => [], 'outcomes' => []];
+    if ($user_id > 0 && $wordset_id > 0) {
+        $study = ll_tools_wordset_level_daily_study($user_id, $wordset_id, ll_tools_wordset_level_day_start($now));
+        if (is_wp_error($study)) { return $study; }
     }
     foreach ($levels as $level => $categories) {
         $days = max(1, min(365, (int) ($review_days_by_level[$level] ?? 30)));
@@ -508,22 +508,19 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         foreach ($categories as $cid => $category) {
             $last = max($last, (string) ($history[$cid] ?? ''));
             $has_new = false;
-            $has_studied = false;
             foreach ($members[$cid] as $wid => $_) {
                 $available[$wid] = true;
                 if (!isset($practice_category[$wid]) && (!isset($category['practice_supported']) || $category['practice_supported'])) {
                     $practice_category[$wid] = $cid;
                 }
-                if (isset($progress[$wid]) && ll_tools_user_progress_word_is_studied($progress[$wid])) {
-                    $has_studied = true;
-                } else {
+                if (!isset($study['studied'][$wid]) && !ll_tools_user_progress_word_is_studied($progress[$wid] ?? [])) {
                     $has_new = true;
                 }
             }
             $learn_supported = !isset($placement[$cid]) && (!isset($category['learning_supported']) || $category['learning_supported']);
             // Exercise-only lessons may have no trackable answer words. Their
             // own category history still distinguishes a first visit.
-            if ($learn_supported && !$next && empty($history[$cid]) && (!$has_studied || $has_new)) {
+            if ($learn_supported && !$next && empty($history[$cid]) && (!$members[$cid] || $has_new)) {
                 $next = $cid;
             }
             if ($learn_supported && !$partial && $has_new) { $partial = $cid; }
@@ -564,13 +561,27 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         ll_tools_wordset_level_sort_candidates($eligible);
         $due = array_filter($eligible, static function (array $word): bool { return $word['due']; });
         $total = count($available);
-        $practice_activity = ll_tools_wordset_level_focused_practice($eligible, $members, $mastered, $total, $outcomes ?? []);
+        $next = $next ?: $partial;
+        $learn_word_ids = [];
+        if ($next && array_intersect_key($members[$next], $study['studied'])) {
+            // Opening the whole lesson here would silently bring back today's targets.
+            $fresh = array_diff_key($members[$next], $study['studied']);
+            $unseen = array_filter($fresh, static fn($wid) => !ll_tools_user_progress_word_is_studied($rows[$wid] ?? []), ARRAY_FILTER_USE_KEY);
+            $learn_word_ids = array_slice(array_keys($unseen + $fresh), 0, 10);
+        }
+        $has_study_today = (bool) array_intersect_key($available, $study['studied']);
+        $practice_activity = ll_tools_wordset_level_focused_practice($eligible, $members, $mastered, $total, $study['studied']);
+        if (!$practice_activity && !$next && $has_study_today) {
+            // Practice-only lessons can still offer unseen words after today's familiar targets.
+            $practice_activity = ll_tools_wordset_level_exact_practice(array_slice(array_diff_key($eligible, $study['studied']), 0, 12, true));
+        }
         $due_activity = ll_tools_wordset_level_exact_practice(array_slice($due, 0, 12, true));
         $result[$level] = ['total' => count($available), 'studied' => $studied, 'mastered' => $mastered,
             'modes' => ll_tools_wordset_level_quiz_modes($categories, $members),
             'working' => $studied - $mastered, 'new' => count($available) - $studied, 'due' => count($due),
             'hard' => $hard, 'starred' => $starred_count,
-            'last_studied_at' => $last, 'next_category_id' => $next ?: $partial,
+            'last_studied_at' => $last, 'next_category_id' => $next, 'learn_word_ids' => $learn_word_ids,
+            'has_study_today' => $has_study_today,
             'practice_category_id' => $practice_activity['category_ids'][0] ?? 0,
             'due_category_id' => $due_activity['category_ids'][0] ?? 0,
             'practice_activity' => $practice_activity, 'due_activity' => $due_activity];
@@ -578,13 +589,23 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
     if (!$include_overall) { return ['levels' => $result]; }
     $global = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $levels, $members, $progress, $review_days_by_level, $now, $starred);
     if (is_wp_error($global)) { return $global; }
-    $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $review_days_by_level, $now, false, $outcomes);
+    $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $review_days_by_level, $now, false,
+        $study['outcomes'], $study['studied'], static fn() => ll_tools_wordset_level_has_fresh_activity($result));
     return is_wp_error($overall) ? $overall : ['levels' => $result, 'overall' => $overall];
 }
 
 function ll_tools_wordset_level_progress(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null) {
     $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $level_categories, $review_days_by_level, $now, false);
     return is_wp_error($dashboard) ? $dashboard : $dashboard['levels'];
+}
+
+function ll_tools_wordset_level_has_fresh_activity(array $levels): bool {
+    foreach ($levels as $row) {
+        if ($row['next_category_id'] || $row['practice_activity']) { return true; }
+        // An untouched Practice-only level still offers its first lesson from the catalog.
+        if ($row['total'] && !$row['studied'] && !$row['has_study_today'] && in_array('practice', $row['modes'], true)) { return true; }
+    }
+    return false;
 }
 
 function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $start_daily = false) {
@@ -599,7 +620,12 @@ function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, ar
         $data['progress'], $review_days_by_level, $now, $starred);
     if (is_wp_error($reviews)) { return $reviews; }
     if (!$start_daily) { return ll_tools_wordset_level_global_plan($reviews, $data['progress'], $starred); }
-    return ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $reviews, $data['progress'], $starred, $review_days_by_level, $now, true);
+    $has_fresh_level_activity = static function () use ($wordset_id, $user_id, $level_categories, $review_days_by_level, $now) {
+        $levels = ll_tools_wordset_level_progress($wordset_id, $user_id, $level_categories, $review_days_by_level, $now);
+        return is_wp_error($levels) ? $levels : ll_tools_wordset_level_has_fresh_activity($levels);
+    };
+    return ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $reviews, $data['progress'], $starred,
+        $review_days_by_level, $now, true, null, null, $has_fresh_level_activity);
 }
 
 function ll_tools_wordset_level_launch(int $wordset_id, int $user_id, array $categories, int $review_days, string $action, ?int $now = null, int $level = 0) {
@@ -631,7 +657,16 @@ function ll_tools_wordset_level_launch(int $wordset_id, int $user_id, array $cat
     if (is_wp_error($levels)) { return $levels; }
     $row = $levels[$level];
     if ($action === 'learn' && $row['next_category_id']) {
-        return ll_tools_wordset_level_activity('learning', [$row['next_category_id']]);
+        $cid = $row['next_category_id'];
+        $activity = ll_tools_wordset_level_activity('learning', [$cid], $row['learn_word_ids']);
+        if ($row['learn_word_ids']) {
+            $meta = ll_tools_user_progress_selection_category_payload_map([$cid], $wordset_id, $complete);
+            if (!$complete) { return ll_tools_wordset_level_progress_error(); }
+            if (!isset($meta[$cid]) || !ll_tools_category_meta_supports_progress_mode('learning', $meta[$cid])) { return null; }
+            $activity['word_category_ids'] = array_fill_keys($row['learn_word_ids'], $cid);
+            $activity['bounded'] = ll_tools_wordset_level_learning_plan($activity, ll_tools_user_study_learning_compatibility_key($meta[$cid]));
+        }
+        return $activity;
     }
     if ($action === 'due' || $action === 'practice') { return $row[$action . '_activity']; }
     return null;

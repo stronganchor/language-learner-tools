@@ -10,30 +10,42 @@ function ll_tools_wordset_level_day_start(int $now): DateTimeImmutable {
     return (new DateTimeImmutable('@' . $now))->setTimezone(wp_timezone())->setTime(0, 0);
 }
 
-/** The current site's calendar day, queried against the recorder's UTC timestamps. */
-function ll_tools_wordset_level_daily_outcomes(int $uid, int $wordset_id, DateTimeImmutable $midnight) {
+/** Actual targets studied today across modes, with separate credit for finished Practice questions. */
+function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeImmutable $midnight) {
     global $wpdb;
     $table = ll_tools_user_progress_table_names()['events'];
     $wpdb->last_error = '';
     $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT word_id, MAX(id) AS outcome_id FROM {$table}
+        "SELECT word_id, MAX(id) AS study_id,
+                MAX(CASE WHEN event_type = 'word_outcome' AND mode = 'practice' AND is_correct = 1 THEN id END) AS outcome_id
+         FROM {$table}
          WHERE user_id = %d AND wordset_id = %d AND created_at >= %s AND created_at < %s
-           AND event_type = 'word_outcome' AND mode = 'practice' AND is_correct = 1 AND word_id > 0
+           AND word_id > 0 AND (event_type IN ('word_exposure', 'word_outcome')
+             OR (event_type = 'category_study' AND mode IN ('listening', 'learning')))
          GROUP BY word_id",
         $uid, $wordset_id, gmdate('Y-m-d H:i:s', $midnight->getTimestamp()),
         gmdate('Y-m-d H:i:s', $midnight->modify('+1 day')->getTimestamp())
     ), ARRAY_A);
-    return $wpdb->last_error !== '' ? ll_tools_wordset_level_progress_error() : array_column($rows, 'outcome_id', 'word_id');
+    if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
+    return [
+        'studied' => array_map('intval', array_column($rows, 'study_id', 'word_id')),
+        'outcomes' => array_map('intval', array_filter(array_column($rows, 'outcome_id', 'word_id'))),
+    ];
 }
 
 /** Only the daily CTA launch saves a batch. Its caller holds the learner's personal-data mutation lock. */
 function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eligible, array $progress, array $starred,
-    array $intervals, int $now, bool $start = false, ?array $outcomes = null) {
+    array $intervals, int $now, bool $start = false, ?array $outcomes = null, ?array $studied = null,
+    ?callable $has_fresh_level_activity = null) {
     global $wpdb;
     if (!$eligible || $uid <= 0 || $wordset_id <= 0) { return ll_tools_wordset_level_global_plan($eligible, $progress, $starred); }
     $midnight = ll_tools_wordset_level_day_start($now);
-    $outcomes = $outcomes ?? ll_tools_wordset_level_daily_outcomes($uid, $wordset_id, $midnight);
-    if (is_wp_error($outcomes)) { return $outcomes; }
+    if ($outcomes === null || $studied === null) {
+        $events = ll_tools_wordset_level_daily_study($uid, $wordset_id, $midnight);
+        if (is_wp_error($events)) { return $events; }
+        $outcomes = $outcomes ?? $events['outcomes'];
+        $studied = $studied ?? $events['studied'];
+    }
     $wpdb->last_error = '';
     $meta_key = ll_tools_wordset_level_daily_meta_key();
     $saved = get_user_meta($uid, $meta_key, true);
@@ -48,7 +60,17 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
     if ($goal && (!isset($goal['after_id'], $goal['reason']) || !is_array($goal['word_ids'] ?? null))) {
         return ll_tools_wordset_level_progress_error();
     }
-    $plan = ll_tools_wordset_level_global_plan($eligible, $progress, $starred, $goal, $outcomes, $resuming);
+    $plan = ll_tools_wordset_level_global_plan($eligible, $progress, $starred, $goal, $outcomes, $resuming, $studied);
+    // A Learn lesson can have fresh words outside all daily Practice cohorts.
+    // Only a repeat-only plan needs this additional check on direct launch.
+    if ($has_fresh_level_activity && $plan['activity']
+        && !array_diff_key($plan['activity']['word_category_ids'], $studied + $outcomes)) {
+        $fresh = $has_fresh_level_activity();
+        if (is_wp_error($fresh)) { return $fresh; }
+        if ($fresh) {
+            return array_merge($plan, ['reason' => '', 'count' => 0, 'activity' => null]);
+        }
+    }
     // Keep the original IDs and watermark when resuming, so finishing credits the whole goal.
     if ($start && $plan['activity'] && !$resuming) {
         // The watermark allows another pass over the same word after all cohorts have been visited.
@@ -66,7 +88,8 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
 }
 
 /** Size and rank one exact review from unique practice-eligible targets at their shortest intervals. */
-function ll_tools_wordset_level_global_plan(array $eligible, array $progress, array $starred, array $goal = [], array $outcomes = [], ?bool &$resuming = null): array {
+function ll_tools_wordset_level_global_plan(array $eligible, array $progress, array $starred, array $goal = [],
+    array $outcomes = [], ?bool &$resuming = null, array $studied = []): array {
     $cohorts = array_fill_keys(['due', 'working', 'hard', 'starred', 'least_recent'], []);
     $interval_counts = [];
     foreach ($eligible as $wid => $word) {
@@ -84,6 +107,8 @@ function ll_tools_wordset_level_global_plan(array $eligible, array $progress, ar
         if (isset($starred[$wid])) { $cohorts['starred'][$wid] = $word; }
     }
     ll_tools_wordset_level_sort_candidates($cohorts['due']);
+    $studied += $outcomes;
+    $fresh_cohorts = array_filter(array_map(static fn($pool) => array_diff_key($pool, $studied), $cohorts));
     $due = array_keys($cohorts['due']);
     $result = ['due' => count($due), 'due_word_ids' => $due, 'reason' => '', 'count' => 0, 'activity' => null];
     $reason = $goal['reason'] ?? '';
@@ -103,6 +128,11 @@ function ll_tools_wordset_level_global_plan(array $eligible, array $progress, ar
             $selected[$wid] = $eligible[$wid];
         }
     }
+    if ($selected) {
+        $untouched = array_diff_key($selected, $studied);
+        // Return to other unfinished slots when the learner has exhausted the fresh suggestions.
+        if ($untouched || $fresh_cohorts) { $selected = $untouched; }
+    }
     $resuming = (bool) $selected;
     if ($answered && $answered === count($goal_ids)) {
         $result['completed'] = ['reason' => $reason, 'count' => $answered];
@@ -118,15 +148,13 @@ function ll_tools_wordset_level_global_plan(array $eligible, array $progress, ar
         if ($previous !== false) {
             $order = array_merge(array_slice($order, $previous + 1), array_slice($order, 0, $previous + 1));
         }
-        // Avoid reassigning today's answered words through overlapping filters while fresh targets exist.
-        foreach ([true, false] as $fresh_only) {
-            foreach ($order as $reason) {
-                $pool = $fresh_only ? array_diff_key($cohorts[$reason], $outcomes) : $cohorts[$reason];
-                if (!$pool) { continue; }
-                if ($reason !== 'due') { ll_tools_wordset_level_sort_candidates($pool); }
-                $selected = array_slice($pool, 0, $reason === 'due' ? $budget : min(100, $budget), true);
-                break 2;
-            }
+        $available = $fresh_cohorts ?: $cohorts;
+        foreach ($order as $reason) {
+            $pool = $available[$reason] ?? [];
+            if (!$pool) { continue; }
+            if ($reason !== 'due') { ll_tools_wordset_level_sort_candidates($pool); }
+            $selected = array_slice($pool, 0, $reason === 'due' ? $budget : min(100, $budget), true);
+            break;
         }
     }
     if ($selected) {

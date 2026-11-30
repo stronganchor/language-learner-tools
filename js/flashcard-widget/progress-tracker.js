@@ -1207,8 +1207,11 @@
     }
 
     function applyEventToLocalProgress(event) {
+        if (!event || (event.event_type !== 'word_exposure' && event.event_type !== 'word_outcome')) {
+            return;
+        }
         const store = getLocalStore();
-        if (!store || !event) {
+        if (!store) {
             return;
         }
         const wordId = toInt(event.word_id);
@@ -1925,6 +1928,7 @@
         const eventId = enqueue({
             event_type: 'category_study',
             mode: entry.mode || context.mode || 'listening',
+            word_id: entry.wordId || entry.word_id,
             category_id: categoryId,
             category_name: categoryName,
             wordset_id: entry.wordsetId || entry.wordset_id,
