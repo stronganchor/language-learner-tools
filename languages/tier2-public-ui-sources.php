@@ -315,6 +315,12 @@ return [
                     'end' => 'data-ll-wordset-hide data-cat-id',
                 ],
                 [
+                    'name' => 'learner-hidden-category-card-controls',
+                    'symbol' => 'll_tools_wordset_page_render_category_card',
+                    'start' => 'data-ll-wordset-hidden-status',
+                    'end' => 'data-ll-wordset-hidden-toggle-label',
+                ],
+                [
                     'name' => 'category-starred-count',
                     'symbol' => 'll_tools_wordset_page_render_category_card',
                     'start' => "_n('%1\$d starred word in %2\$s'",
@@ -396,7 +402,7 @@ return [
                     'name' => 'learner-selection-localization',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "'starredWordsLabel' =>",
-                    'end' => "'hideCategoryAria' =>",
+                    'end' => "'hiddenCategoryVisible' =>",
                 ],
                 [
                     'name' => 'learner-progress-localization',
@@ -420,7 +426,7 @@ return [
                     'name' => 'learner-hidden-categories-view',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "<?php elseif (\$view === 'hidden-categories') : ?>",
-                    'end' => "__('Unhide %s'",
+                    'end' => 'll_tools_wordset_page_render_hidden_category_card($hidden_cat, $wordset_term, $preview_limit)',
                 ],
                 [
                     'name' => 'learner-settings-login',
@@ -597,6 +603,16 @@ return [
                     'name' => 'learner-lazy-load-state',
                     'start' => "'loading' => __('Loading lesson words...'",
                     'end' => "'retry' => __('Retry'",
+                ],
+                [
+                    'name' => 'public-wordset-back-label',
+                    'start' => '$lesson_back_label = $wordset_name',
+                    'end' => "__('Hidden Categories'",
+                ],
+                [
+                    'name' => 'learner-lesson-visibility-localization',
+                    'start' => "'hide' => __('Hide lesson'",
+                    'end' => "'error' => __('Unable to update this lesson right now.",
                 ],
                 [
                     'name' => 'public-wordset-navigation',

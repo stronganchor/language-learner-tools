@@ -5656,3 +5656,43 @@ msgstr "Sincronizzazione in corso…"
 #: includes/admin/offline-app-export.php:2879
 msgid "Hide password"
 msgstr "Nascondi password"
+
+#. ll-tools-public-key: ea6ccd8beaca8353cde3503b22e860c6f393f9d1
+#: includes/pages/wordset-pages.php:27184 includes/pages/wordset-pages.php:7454
+msgid "Hidden"
+msgstr "Nascosta"
+
+#. ll-tools-public-key: 9d49920608d252a5e1833daf33cb48aada6effc8
+#: includes/pages/wordset-pages.php:27183 includes/pages/wordset-pages.php:7460
+msgid "Unhide"
+msgstr "Mostra"
+
+#. ll-tools-public-key: a2f7b443537e0073d027dc6d9f6aae2615165189
+#: includes/pages/wordset-pages.php:27185
+msgid "Visible"
+msgstr "Visibile"
+
+#. ll-tools-public-key: 6e1f6ea5aeef0aedd0a2e5d89ea3f4454baeaca0
+#: templates/vocab-lesson-template.php:206
+msgid "Hide lesson"
+msgstr "Nascondi la lezione"
+
+#. ll-tools-public-key: 6646cad1078031328fd7249b4c1c8e9531ff3076
+#: templates/vocab-lesson-template.php:207
+msgid "Unhide lesson"
+msgstr "Mostra la lezione"
+
+#. ll-tools-public-key: 8eef5ee69a59412269aacf251ea953c22c8b8bcd
+#: templates/vocab-lesson-template.php:208
+msgid "Lesson hidden."
+msgstr "Lezione nascosta."
+
+#. ll-tools-public-key: a18a73d15d2b54c11c6143a23d7dc7c4ea338e07
+#: templates/vocab-lesson-template.php:209
+msgid "Lesson unhidden."
+msgstr "Lezione di nuovo visibile."
+
+#. ll-tools-public-key: 2dcd4ed57f243dd5261549bd40017203e10f63b9
+#: templates/vocab-lesson-template.php:211
+msgid "Unable to update this lesson right now. Please try again."
+msgstr "Al momento non è possibile aggiornare questa lezione. Riprova, per favore."

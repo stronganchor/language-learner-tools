@@ -31106,3 +31106,33 @@ msgstr "Einige frühere Aktivitäten konnten nicht für die Synchronisierung ges
 #: includes/admin/offline-app-export.php:2870
 msgid "Recent progress could not be saved on this device."
 msgstr "Dein neuer Lernfortschritt konnte auf diesem Gerät nicht gespeichert werden."
+
+#. ll-tools-public-key: a2f7b443537e0073d027dc6d9f6aae2615165189
+#: includes/pages/wordset-pages.php:27185
+msgid "Visible"
+msgstr "Sichtbar"
+
+#. ll-tools-public-key: 6e1f6ea5aeef0aedd0a2e5d89ea3f4454baeaca0
+#: templates/vocab-lesson-template.php:206
+msgid "Hide lesson"
+msgstr "Lektion ausblenden"
+
+#. ll-tools-public-key: 6646cad1078031328fd7249b4c1c8e9531ff3076
+#: templates/vocab-lesson-template.php:207
+msgid "Unhide lesson"
+msgstr "Lektion einblenden"
+
+#. ll-tools-public-key: 8eef5ee69a59412269aacf251ea953c22c8b8bcd
+#: templates/vocab-lesson-template.php:208
+msgid "Lesson hidden."
+msgstr "Lektion ausgeblendet."
+
+#. ll-tools-public-key: a18a73d15d2b54c11c6143a23d7dc7c4ea338e07
+#: templates/vocab-lesson-template.php:209
+msgid "Lesson unhidden."
+msgstr "Lektion wieder eingeblendet."
+
+#. ll-tools-public-key: 2dcd4ed57f243dd5261549bd40017203e10f63b9
+#: templates/vocab-lesson-template.php:211
+msgid "Unable to update this lesson right now. Please try again."
+msgstr "Diese Lektion kann im Moment nicht aktualisiert werden. Bitte versuche es noch einmal."

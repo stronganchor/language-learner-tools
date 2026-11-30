@@ -717,6 +717,10 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         $this->assertContains('Sign in', $msgids);
         $this->assertContains('Search dictionary', $msgids);
         $this->assertContains('Star word', $msgids);
+        $this->assertContains('Unhide', $msgids);
+        $this->assertContains('Visible', $msgids);
+        $this->assertContains('Hide lesson', $msgids);
+        $this->assertContains('Lesson unhidden.', $msgids);
         $this->assertContains('Loading next recommendation...', $msgids);
         $this->assertContains('Connect account', $msgids);
         $this->assertContains('Sync failed. Your local progress is still saved.', $msgids);
