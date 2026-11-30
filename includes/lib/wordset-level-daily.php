@@ -68,6 +68,7 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
         $fresh = $has_fresh_level_activity();
         if (is_wp_error($fresh)) { return $fresh; }
         if ($fresh) {
+            unset($plan['focus']);
             return array_merge($plan, ['reason' => '', 'count' => 0, 'activity' => null]);
         }
     }
@@ -76,6 +77,7 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
         // The watermark allows another pass over the same word after all cohorts have been visited.
         $batch = ['reason' => $plan['reason'], 'word_ids' => $plan['activity']['session_word_ids'],
             'after_id' => $outcomes ? (int) max($outcomes) : 0, 'policy' => $policy];
+        if (isset($plan['focus'])) { $batch['focus'] = $plan['focus']; }
         if (isset($plan['completed'])) { $batch['completed'] = $plan['completed']; }
         if ($goal !== $batch) {
             $today[$wordset_id] = $batch;
@@ -136,6 +138,10 @@ function ll_tools_wordset_level_global_plan(array $eligible, array $progress, ar
     $resuming = (bool) $selected;
     if ($answered && $answered === count($goal_ids)) {
         $result['completed'] = ['reason' => $reason, 'count' => $answered];
+        // The receipt describes the original round, even if the learner's answers changed mastery.
+        if ($reason === 'least_recent' && ($goal['focus'] ?? '') === 'mastered') {
+            $result['completed']['focus'] = 'mastered';
+        }
     } elseif (isset($goal['completed'])) {
         $result['completed'] = $goal['completed'];
     }
@@ -161,6 +167,14 @@ function ll_tools_wordset_level_global_plan(array $eligible, array $progress, ar
         $result['reason'] = $reason;
         $result['count'] = count($selected);
         $result['activity'] = ll_tools_wordset_level_exact_practice($selected);
+        if ($reason === 'least_recent') {
+            // A rotating or resumed least-recent round can still include words in progress.
+            $all_mastered = true;
+            foreach ($selected as $wid => $_) {
+                if (!ll_tools_user_progress_word_is_mastered($progress[$wid] ?? [])) { $all_mastered = false; break; }
+            }
+            if ($all_mastered) { $result['focus'] = 'mastered'; }
+        }
     }
     return $result;
 }

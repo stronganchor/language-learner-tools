@@ -6067,6 +6067,14 @@ msgstr "सभी पाठ देखें"
 msgid "Words this round"
 msgstr "इस दौर के शब्द"
 
+#: includes/lib/wordset-level-labels.php:55
+msgid "Practice learned words"
+msgstr "सीखे हुए शब्दों का अभ्यास करें"
+
+#: includes/lib/wordset-level-labels.php:56
+msgid "Practice words in progress"
+msgstr "जो शब्द सीख रहे हैं उनका अभ्यास करें"
+
 #: includes/lib/wordset-level-labels.php:22
 msgid "Least recently studied"
 msgstr "सबसे लंबे समय से नहीं पढ़े गए शब्द"

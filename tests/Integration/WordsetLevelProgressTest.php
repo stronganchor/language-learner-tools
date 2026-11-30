@@ -279,11 +279,12 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $initial = ll_tools_wordset_level_request($uid, $request);
         $this->assertSame(['reason' => 'working', 'count' => 1, 'due' => 0], $initial['review']);
         $this->assertArrayNotHasKey('due_word_ids', $initial['review']);
-        $this->assertSame(['mode' => 'practice', 'category_ids' => [$cat], 'word_count' => 1],
+        $this->assertSame(['mode' => 'practice', 'category_ids' => [$cat], 'focus' => 'working', 'word_count' => 1],
             $initial['levels'][1]['practice_activity']);
         $level_practice = ll_tools_wordset_level_request($uid, array_merge($request,
             ['operation' => 'launch', 'level' => 1, 'launch_mode' => 'practice']));
         $this->assertSame([$ids[0]], $level_practice['bounded']['word_ids']);
+        $this->assertSame('working', $level_practice['focus']);
         $this->assertSame([$ids[0] => $cat], $level_practice['word_category_ids']);
         $review_request = array_merge($request, ['operation' => 'launch', 'level' => 0, 'launch_mode' => 'review']);
         $fallback = ll_tools_wordset_level_request($uid, $review_request);
@@ -731,6 +732,58 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame($repeat['activity'], $plan(false, [1 => 15, 2 => 16], [2 => 16])['activity']);
     }
 
+    public function test_least_recent_daily_focus_describes_remaining_targets_and_receipts_preserve_launch_focus(): void
+    {
+        $uid = self::factory()->user->create();
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $now = time();
+        $intervals = [1 => 30];
+        $day = ll_tools_wordset_level_day_start($now)->format('Y-m-d');
+        $policy = hash('sha256', wp_json_encode($intervals));
+        $meta_key = ll_tools_wordset_level_daily_meta_key();
+        $eligible = [];
+        foreach ([1, 2, 3] as $id) {
+            $eligible[$id] = ['id' => $id, 'category_id' => 7, 'days' => 30, 'due' => false, 'date' => '2026-01-01 00:00:00'];
+        }
+        $working = ['total_coverage' => 1];
+        $learned = $working + ['mastery_unlocked' => 1, 'stage' => 5];
+        $plan = static function ($rows, $outcomes, $start = false, $has_fresh_activity = null) use ($uid, $ws, $eligible, $intervals, $now) {
+            return ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $rows, [], $intervals, $now, $start,
+                $outcomes, $outcomes, $has_fresh_activity);
+        };
+        foreach (['learned', 'mixed', 'legacy'] as $scenario) {
+            $previous = ['reason' => 'starred', 'word_ids' => [3], 'after_id' => 17, 'policy' => $policy];
+            update_user_meta($uid, $meta_key, ['day' => $day, 'goals' => [$ws => $previous]]);
+            $rows = [1 => $scenario === 'mixed' ? $working : $learned, 2 => $learned, 3 => $learned];
+            $launched = $plan($rows, [3 => 20], true);
+            $this->assertSame('least_recent', $launched['reason']);
+            $this->assertSame([1, 2], $launched['activity']['session_word_ids']);
+            $this->assertSame(['reason' => 'starred', 'count' => 1], $launched['completed']);
+            $saved = get_user_meta($uid, $meta_key, true);
+            $goal = $saved['goals'][$ws];
+            $this->assertSame($scenario === 'mixed' ? null : 'mastered', $goal['focus'] ?? null);
+            $this->assertSame($goal['focus'] ?? null, $launched['focus'] ?? null);
+            $this->assertSame([$policy, 20, [1, 2]], [$goal['policy'], $goal['after_id'], $goal['word_ids']]);
+            if ($scenario === 'legacy') {
+                unset($saved['goals'][$ws]['focus']); // Existing goals predate launch-time focus metadata.
+                update_user_meta($uid, $meta_key, $saved);
+            }
+
+            $remaining = $plan($rows, [1 => 21, 3 => 20], true);
+            $this->assertSame([2], $remaining['activity']['session_word_ids']);
+            $this->assertSame('mastered', $remaining['focus']);
+            $this->assertSame($saved, get_user_meta($uid, $meta_key, true), 'Resuming preserves the original selection and receipt.');
+
+            $rows[1] = $scenario === 'learned' ? $working : $learned;
+            $completed = $plan($rows, [1 => 21, 2 => 22, 3 => 20], false, static fn() => true);
+            $receipt = ['reason' => 'least_recent', 'count' => 2];
+            if ($scenario === 'learned') { $receipt['focus'] = 'mastered'; }
+            $this->assertSame($receipt, $completed['completed'], $scenario);
+            $this->assertNull($completed['activity']);
+            $this->assertArrayNotHasKey('focus', $completed, 'A suppressed repeat has no current focus.');
+        }
+    }
+
     public function test_large_non_due_daily_goals_have_a_hundred_word_cap(): void
     {
         $eligible = [];
@@ -785,7 +838,8 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $members = [11 => array_fill_keys(range(1, 8), $old), 12 => [3 => $old, 9 => $old, 10 => $old, 11 => $old, 12 => $today]];
         $level = ll_tools_wordset_level_summarize(0, 0, [1 => [11 => [], 12 => []]], $members, [12 => $old],
             $rows, [1 => 30], $now)['levels'][1];
-        $this->assertArrayNotHasKey('label', $level['practice_activity']);
+        $this->assertSame('mixed', $level['practice_activity']['focus']);
+        $this->assertSame('New and in progress', $level['practice_activity']['label']);
         $this->assertSame(12, $level['next_category_id']);
         $this->assertSame(12, $level['practice_category_id']);
         $this->assertSame([12, 10, 3], $level['practice_activity']['session_word_ids']);
@@ -797,7 +851,8 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         foreach ([4, 5, 6] as $id) { unset($rows[$id]); }
         $early = ll_tools_wordset_level_summarize(0, 0, [1 => [11 => [], 12 => []]], $members, [12 => $old],
             $rows, [1 => 30], $now)['levels'][1];
-        $this->assertContains(10, $early['practice_activity']['session_word_ids']);
+        $this->assertSame('working', $early['practice_activity']['focus']);
+        $this->assertSame([10, 3], $early['practice_activity']['session_word_ids']);
         $this->assertSame([], array_intersect([4, 5, 6, 12], $early['practice_activity']['session_word_ids']));
         $this->assertNotSame(0, $early['next_category_id']);
     }
@@ -910,6 +965,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             [$seen_id => ['total_coverage' => 1, 'last_seen_at' => gmdate('Y-m-d H:i:s', $now)]], [], $now);
         $this->assertSame($unseen, $practice_only['levels'][1]['practice_activity']['session_word_ids'] ?? [],
             'A partially studied Practice-only lesson can offer unseen targets when its familiar word was studied today.');
+        $this->assertSame('unseen', $practice_only['levels'][1]['practice_activity']['focus']);
         $this->assertNull($practice_only['overall']['activity'], 'The daily action yields to the fresh Practice targets.');
     }
 
@@ -924,15 +980,22 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $levels = [1 => [11 => [], 12 => []]];
         $summary = ll_tools_wordset_level_summarize(0, 0, $levels, $members, [], $rows, [1 => 30], $now);
         $practice = $summary['levels'][1]['practice_activity'];
-        $this->assertCount(12, $practice['session_word_ids']);
+        $this->assertSame(range(1, 12), $practice['session_word_ids']);
+        $this->assertSame('mastered', $practice['focus']);
         $this->assertSame('12 learned words', $practice['label']);
 
+        $rows[1] = $rows[9] = $studied + ['incorrect' => 8];
+        $hard = ll_tools_wordset_level_summarize(0, 0, $levels, $members, [], $rows, [1 => 30], $now)['levels'][1]['practice_activity'];
+        $this->assertSame([1, 9, 2], $hard['session_word_ids']);
+        $this->assertSame('hard', $hard['focus']);
+        $this->assertSame('Hard words · 2', $hard['label']);
+
         $rows[1] = $studied;
-        $rows[9] = $studied + ['incorrect' => 8];
         unset($rows[20]);
         $summary = ll_tools_wordset_level_summarize(0, 0, $levels, $members, [], $rows, [1 => 30], $now);
         $practice = $summary['levels'][1]['practice_activity'];
-        $this->assertCount(4, $practice['session_word_ids']);
+        $this->assertSame([20, 1, 9, 10], $practice['session_word_ids']);
+        $this->assertSame('mixed', $practice['focus']);
         $this->assertSame('New and in progress', $practice['label']);
     }
 
@@ -956,6 +1019,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             $level = ll_tools_wordset_level_summarize(0, 0, $levels, $members, [], $rows, [], $now)['levels'][1];
             $activity = $level['practice_activity'];
             if ($count === 9) {
+                $this->assertSame('mixed', $activity['focus']);
                 $this->assertContains(140, $activity['session_word_ids']);
                 $this->assertCount(12, $activity['session_word_ids']);
                 $this->assertNotContains(200, $activity['session_word_ids']);
@@ -963,6 +1027,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             }
             // Keep the older hard word first and a shared word in its first practice-eligible lesson.
             $expected = array_merge([$count], range(1, $count - 1));
+            $this->assertSame('working', $activity['focus']);
             $this->assertSame($expected, $activity['session_word_ids']);
             $this->assertSame($count . ' words in progress', $activity['label']);
             foreach ($expected as $id) {

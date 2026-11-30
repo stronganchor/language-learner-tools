@@ -307,8 +307,23 @@ function ll_tools_wordset_level_exact_practice(array $selected, bool $describe_m
     $ownership = array_column($selected, 'category_id', 'id');
     $activity = ll_tools_wordset_level_activity('practice', array_values($ownership), array_keys($ownership));
     $activity['word_category_ids'] = $ownership;
-    if ($describe_mix && count($activity['category_ids']) > 1) {
-        $activity['label'] = ll_tools_wordset_level_practice_label(array_count_values(array_column($selected, 'status')));
+    if ($describe_mix) {
+        // Learned peers reinforce an unfinished target without changing the focus of its button.
+        $counts = array_count_values(array_column($selected, 'status'));
+        $focus = match (true) {
+            isset($counts['unseen']) && (isset($counts['working']) || isset($counts['hard'])) => 'mixed',
+            isset($counts['working']) => 'working',
+            isset($counts['hard']) => 'hard',
+            isset($counts['unseen']) => 'unseen',
+            ($counts['mastered'] ?? 0) === count($selected) => 'mastered',
+            default => '',
+        };
+        if ($focus !== '') { $activity['focus'] = $focus; }
+        if (count($activity['category_ids']) > 1 || $focus === 'mixed') {
+            $activity['label'] = $focus === 'hard'
+                ? __('Hard words', 'll-tools-text-domain') . ' · ' . number_format_i18n($counts['hard'])
+                : ll_tools_wordset_level_practice_label($counts);
+        }
     }
     return $activity;
 }
@@ -573,7 +588,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         $practice_activity = ll_tools_wordset_level_focused_practice($eligible, $members, $mastered, $total, $study['studied']);
         if (!$practice_activity && !$next && $has_study_today) {
             // Practice-only lessons can still offer unseen words after today's familiar targets.
-            $practice_activity = ll_tools_wordset_level_exact_practice(array_slice(array_diff_key($eligible, $study['studied']), 0, 12, true));
+            $practice_activity = ll_tools_wordset_level_exact_practice(array_slice(array_diff_key($eligible, $study['studied']), 0, 12, true), true);
         }
         $due_activity = ll_tools_wordset_level_exact_practice(array_slice($due, 0, 12, true));
         $result[$level] = ['total' => count($available), 'studied' => $studied, 'mastered' => $mastered,

@@ -6085,6 +6085,14 @@ msgstr "Все уроки"
 msgid "Words this round"
 msgstr "Слов в этом упражнении"
 
+#: includes/lib/wordset-level-labels.php:55
+msgid "Practice learned words"
+msgstr "Повторить выученные слова"
+
+#: includes/lib/wordset-level-labels.php:56
+msgid "Practice words in progress"
+msgstr "Потренировать слова, которые вы учите"
+
 #: includes/lib/wordset-level-labels.php:22
 msgid "Least recently studied"
 msgstr "Давно не повторяли"

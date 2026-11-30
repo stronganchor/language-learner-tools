@@ -255,6 +255,9 @@
     font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif;
 }
 .ll-level-action-name { min-width: 0; overflow-wrap: anywhere; font-size: .96rem; font-weight: 650; }
+.ll-level-action-copy { display: grid; min-width: 0; gap: .15rem; overflow-wrap: anywhere; }
+.ll-level-action-focus { font-size: .96rem; font-weight: 650; }
+.ll-level-action-copy .ll-level-action-name { color: var(--ll-wp-text); font-size: .82rem; font-weight: 500; }
 .ll-level-activity-mode {
     --ll-level-mode-size: 2rem;
     display: flex;
@@ -311,16 +314,28 @@
     color: var(--ll-wp-pill-green-text);
 }
 .ll-level-review-completed > bdi { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ll-wordset-page .ll-level-review-all, .ll-wordset-page .ll-level-activity.ll-level-practice-focus {
+    --ll-quiz-mode-contrast: var(--ll-level-ink);
+    border-color: var(--ll-level-ink);
+    background: var(--ll-level-tint);
+    color: var(--ll-level-ink);
+}
+.ll-wordset-page :is(.ll-level-review-all, .ll-level-practice-focus) .ll-level-mode-icon[data-emoji]::before {
+    content: "?";
+    font-family: var(--ll-wp-font-sans);
+    font-weight: 800;
+    line-height: 1;
+}
+.ll-level-practice-focus :is(.ll-level-mode-caption, .ll-level-action-name, .ll-level-action-focus),
+.ll-level-review-all.ll-level-metric-mastered .ll-level-review-copy { color: var(--ll-wp-text); }
 .ll-wordset-page .ll-level-review-all {
     justify-content: flex-start;
     gap: .75rem;
     margin-block-end: .7rem;
     padding: .55rem .85rem;
-    border-color: var(--ll-level-ink);
-    background: var(--ll-level-tint);
-    color: var(--ll-level-ink);
 }
-.ll-wordset-page .ll-level-review-all:is(:hover, :focus-visible) {
+.ll-wordset-page .ll-level-review-all:is(:hover, :focus-visible),
+.ll-wordset-page .ll-level-activity.ll-level-practice-focus:is(:hover, :focus-visible) {
     background: var(--ll-wp-card);
     color: var(--ll-level-ink);
     border-color: var(--ll-level-ink);

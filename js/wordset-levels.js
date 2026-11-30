@@ -77,7 +77,11 @@
         ];
         const dailyActivities = new Map([
             ['due',['older',t.reviewAll]],['working',['studied',t.working]],['hard',['hard',t.hard]],
-            ['starred',['starred',t.starred]],['least_recent',['practice',t.practice]]
+            ['starred',['starred',t.starred]],['least_recent',['practice',t.leastRecent]]
+        ]);
+        const practiceFocus = new Map([
+            ['mastered',['mastered',t.practiceLearned]], ['working',['studied',t.practiceWorking]],
+            ['hard',['hard',t.hard]], ['unseen',['new',t.unseen]], ['mixed',['studied','']]
         ]);
         const saves = new Map();
         let state = readState(history.state);
@@ -478,8 +482,12 @@
             thumbnailRequest = result;
             result.done(finish).fail(() => finish());
         }
+        function dailyActivity(review) {
+            if (review?.reason === 'least_recent' && review.focus === 'mastered') return ['mastered',t.practiceLearned];
+            return dailyActivities.get(review?.reason);
+        }
         function dailyReview(review) {
-            const reason = dailyActivities.get(review?.reason);
+            const reason = dailyActivity(review);
             if (!reason || !(Number(review.count) > 0)) return null;
             const [status,heading] = reason;
             const label = [heading,t.dailyRemaining,review.count].join(' · ');
@@ -495,7 +503,7 @@
                 control.title = t.leastRecent;
                 control.setAttribute('aria-description', t.leastRecent);
             }
-            control.insertAdjacentHTML('beforeend',status === 'practice' ? options.modeIcon('practice','ll-level-daily-icon ll-level-mode-icon') :
+            control.insertAdjacentHTML('beforeend',review.reason === 'least_recent' ? options.modeIcon('practice','ll-level-daily-icon ll-level-mode-icon') :
                 options.progressIcon(status,'ll-level-daily-icon'));
             const copy = element('span','ll-level-review-copy');
             const size = element('span','ll-level-round-size');
@@ -511,7 +519,7 @@
             receipt.setAttribute('aria-hidden','true');
         }
         function dailyCompletion(completed) {
-            const name = dailyActivities.get(completed?.reason)?.[1];
+            const name = dailyActivity(completed)?.[1];
             const count = completed?.count;
             if (!name || !Number.isSafeInteger(count) || count <= 0) return null;
             const receipt = element('p','ll-level-review-completed');
@@ -534,18 +542,22 @@
                 ? (planned.label || [t.words,planned.word_count || planned.session_word_ids?.length].filter(Boolean).join(' · '))
                 : (item && (item.name || item.translation) || '');
             const verb = plan === 'learn' ? t.learn : t.practice;
-            const text = name ? verb + ' · ' + name : verb;
+            const focus = practiceFocus.get(planned?.focus);
+            const focusLabel = !severalLessons && focus ? (focus[1] || planned.label) : '';
+            const fullAction = focusLabel && (planned.focus === 'mastered' || planned.focus === 'working');
+            const text = [fullAction ? '' : verb,focusLabel,name].filter(Boolean).join(' · ');
             const btn = button(text,'ll-level-activity',null,() => {
                 announce('');
                 options.launch(group.level,plan,categoryId,ajax,() => announce(t.launchError),fallback);
             });
+            if (focus) btn.classList.add('ll-level-practice-focus','ll-level-metric-' + focus[0]);
             btn.dataset.llLevelAction = plan;
             btn.dataset.level = String(group.level);
             btn.dataset.category = String(categoryId);
             btn.dataset.llFocusKey = 'activity-' + group.level + '-' + plan;
             const mode = element('span','ll-level-activity-mode');
             mode.insertAdjacentHTML('beforeend',options.modeIcon(plan === 'learn' ? 'learning' : 'practice','ll-level-mode-icon'));
-            mode.append(element('span','ll-level-mode-caption',verb));
+            if (!fullAction) mode.append(element('span','ll-level-mode-caption',verb));
             btn.append(mode);
             const previewIds = severalLessons ? [categoryId,...planned.category_ids] : [categoryId];
             if (Array.isArray(previewIds) && previewIds.length) {
@@ -568,7 +580,12 @@
                     updateButtonThumbnails(btn);
                 }
             }
-            if (name) btn.append(element('span','ll-level-action-name',name));
+            if (focusLabel) {
+                const copy = element('span','ll-level-action-copy');
+                copy.append(element('span','ll-level-action-focus',focusLabel));
+                if (name) copy.append(element('span','ll-level-action-name',name));
+                btn.append(copy);
+            } else if (name) btn.append(element('span','ll-level-action-name',name));
             btn.append(icon('forward'));
             return btn;
         }

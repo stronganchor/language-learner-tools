@@ -52,6 +52,8 @@ function ll_tools_wordset_level_labels(): array {
         'retry' => __('Retry', 'll-tools-text-domain'),
         'dailyRemaining' => __("Today's goal", 'll-tools-text-domain'),
         'dailyCompleted' => __('Completed', 'll-tools-text-domain'),
+        'practiceLearned' => __('Practice learned words', 'll-tools-text-domain'),
+        'practiceWorking' => __('Practice words in progress', 'll-tools-text-domain'),
     ];
 }
 

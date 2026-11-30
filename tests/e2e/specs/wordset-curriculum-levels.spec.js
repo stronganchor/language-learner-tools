@@ -17,6 +17,7 @@ const groups = [
 const base = 'https://wordset-levels.test';
 const searchIcon = fs.readFileSync(path.join(root, 'includes/pages/wordset-pages.php'), 'utf8')
   .match(/<svg class="ll-wordset-progress-search__icon".*?<\/svg>/s)[0];
+const practiceIcon = fs.readFileSync(path.join(root, 'media/practice-symbol.svg'), 'utf8');
 
 async function paletteColor(locator, property) {
   return locator.evaluate((el, property) => {
@@ -855,6 +856,77 @@ test('photos stay distinct, represent mixed Practice and use one image when only
   expect(label.x).toBeGreaterThan(arrow.x+arrow.width);
 });
 
+test('focused level Practice uses progress colors and a matching question mark', async ({page}) => {
+  const scenarios = [
+    {focus:'mastered', status:'mastered', color:'green', label:'12 learned words'},
+    {focus:'working', status:'studied', color:'blue', label:'27 words in progress'},
+    {focus:'hard', status:'hard', color:'red', label:'2 words in progress'},
+    {focus:'unseen', status:'new', color:'slate', label:'3 new words'},
+    {focus:'', label:'Lesson 9'},
+    {focus:'mastered', status:'mastered', color:'green', label:'Lesson 11', phrase:'Practice learned words'},
+    {focus:'working', status:'studied', color:'blue', label:'Lesson 13', phrase:'Practice words in progress'},
+    {focus:'mixed', status:'studied', color:'blue', label:'Everyday Expressions', brief:'New and in progress'}
+  ];
+  const groups = scenarios.map((scenario,index) => {
+    const cid = 2 * index + 1;
+    return {level:index + 1,categoryIds:[cid,cid + 1],contentIds:[],practiceId:cid,modes:['practice']};
+  });
+  const levels = {};
+  groups.forEach(({level,categoryIds,practiceId},index) => {
+    const {focus,label,phrase,brief} = scenarios[index];
+    levels[level] = {total:25,mastered:12,working:6,new:7,studied:18,next_category_id:0,practice_category_id:practiceId,
+      practice_activity:{category_ids:focus && !phrase && !brief ? categoryIds : [practiceId],word_count:12,label:brief || label,focus}};
+  });
+  const previews=Object.fromEntries(groups.flatMap(group=>group.categoryIds).map(id=>[id,['/thumbnail-first-'+id,'/thumbnail-second-'+id]]));
+  await mount(page,{signed:true,groups,summary:{levels},previews,modeUi:{practice:{svg:practiceIcon}}});
+  const cards=page.locator('[data-ll-level-card]');
+  for (const [index,{status,color,label,phrase,brief}] of scenarios.entries()) {
+    const name=[phrase || 'Practice',brief,label].filter(Boolean).join(' · ');
+    const button=cards.nth(index).getByRole('button',{name,exact:true});
+    await expect(button.locator('.ll-level-action-name')).toHaveText(label);
+    await expect(button.locator('.ll-level-thumb')).toHaveCount(2);
+    const caption=button.locator('.ll-level-mode-caption');
+    const focus=button.locator('.ll-level-action-focus');
+    if (phrase) {
+      await expect(focus).toHaveText(phrase);
+      await expect(focus).toBeVisible();
+      await expect(caption).toHaveCount(0);
+    } else {
+      await expect(caption).toHaveText('Practice');
+      if (brief) await expect(focus).toHaveText(brief);
+      else await expect(focus).toHaveCount(0);
+    }
+    const question=button.locator('.ll-level-mode-icon svg path').first();
+    await expect(question).toBeVisible();
+    if (status) {
+      await expect(button).toHaveClass(new RegExp('ll-level-metric-'+status));
+      const tint=await paletteColor(button,'--ll-wp-pill-'+color);
+      const ink=await paletteColor(button,'--ll-wp-pill-'+color+'-text');
+      await expect(button).toHaveCSS('background-color',tint);
+      await expect(button).toHaveCSS('color',ink);
+      await expect(question).toHaveCSS('fill',ink);
+    } else {
+      await expect(button).not.toHaveClass(/ll-level-metric-/);
+      await expect(button).toHaveCSS('background-color',await paletteColor(button,'--ll-wp-card'));
+      await expect(question).toHaveCSS('fill','rgb(29, 77, 153)');
+    }
+  }
+
+  for (const width of [1240,390,320]) {
+    await page.setViewportSize({width,height:820});
+    const primary=cards.locator('.ll-level-activity[data-ll-level-action="practice"]');
+    for (const button of await primary.all()) {
+      expect(await button.evaluate(el=>el.getBoundingClientRect().right <= window.innerWidth && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
+  }
+
+  await cards.first().locator('.ll-level-details-toggle').click();
+  const manual=cards.first().getByRole('button',{name:'Practice: Level 1',exact:true});
+  await expect(manual).toBeEnabled();
+  await expect(manual).not.toHaveClass(/ll-level-metric-/);
+  await expect(manual.locator('.ll-level-mode-icon svg path').first()).toHaveCSS('fill','rgb(29, 77, 153)');
+});
+
 test('the progress header compacts one row and balances two rows when more room is needed', async ({page}) => {
   await page.setViewportSize({width:480,height:640});
   let finishSummary;
@@ -903,7 +975,7 @@ test('daily review separates the complete due backlog from the next round and fo
   const row={total:900,mastered:800,working:80,new:20,studied:880,due:681,next_category_id:1,practice_category_id:2,due_category_id:3,days:90,
     due_activity:{session_word_ids:Array.from({length:12},(_,i)=>i+1)}};
   const summary={due:681,review:{reason:'due',count:64,due:681},levels:{1:row,2:{...row,due:0,next_category_id:15,practice_category_id:15,due_category_id:0}}};
-  const reqs=await mount(page,{signed:true,summary,progressMini:true});
+  const reqs=await mount(page,{signed:true,summary,progressMini:true,modeUi:{practice:{svg:practiceIcon}}});
   const review=page.locator('.ll-level-review-all');
   const progress=page.getByRole('link',{name:'Open progress'});
   const due=progress.locator('[data-ll-progress-mini-due]');
@@ -961,7 +1033,7 @@ test('daily review separates the complete due backlog from the next round and fo
   const launch=panel.getByRole('button',{name:'Practice · Due for review · Level 1'});
   await expect(launch).toBeFocused();
   await expect(launch).toHaveText('Practice');
-  await expect(launch.locator('.ll-level-mode-icon')).toHaveAttribute('data-emoji','❓');
+  await expect(launch.locator('.ll-level-mode-icon svg path').first()).toBeVisible();
   expect(await panel.evaluate(el=>el.getBoundingClientRect().right<=window.innerWidth)).toBe(true);
   await badge.focus();
   await page.keyboard.press('Space');
@@ -976,7 +1048,7 @@ test('daily review separates the complete due backlog from the next round and fo
   await expect.poll(()=>reqs.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode])).toEqual([['0','review']]);
   await expect(page.getByText(labels.launchError)).toBeVisible();
   for (const [reason,status,title,palette] of [['working','studied',labels.working,'--ll-wp-pill-blue'],['hard','hard',labels.hard,'--ll-wp-pill-red'],
-    ['starred','starred',labels.starred,'--ll-wp-pill-gold'],['least_recent','practice',labels.practice,'--ll-wp-bg-accent']]) {
+    ['starred','starred',labels.starred,'--ll-wp-pill-gold'],['least_recent','practice',labels.leastRecent,'--ll-wp-bg-accent']]) {
     summary.due=0;
     summary.review={reason,count:5,due:0};
     await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
@@ -989,7 +1061,15 @@ test('daily review separates the complete due backlog from the next round and fo
   }
   await expect(review).toHaveAttribute('title', labels.leastRecent);
   await expect(review).toHaveAttribute('aria-description', labels.leastRecent);
-  await expect(review.locator('.ll-level-daily-icon')).toHaveAttribute('data-emoji','❓');
+  const question=review.locator('.ll-level-daily-icon svg path').first();
+  await expect(question).toBeVisible();
+  summary.review={reason:'least_recent',focus:'mastered',count:5,due:0};
+  await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
+  await checkDailyCopy('Practice learned words',5);
+  await expect(review).toHaveClass(/ll-level-metric-mastered/);
+  await checkDailyColors('--ll-wp-pill-green');
+  await expect(question).toHaveCSS('fill',await paletteColor(review,'--ll-wp-pill-green-text'));
+  expect(await review.evaluate(btn=>btn.getBoundingClientRect().right<=window.innerWidth)).toBe(true);
   await review.click();
   await expect.poll(()=>reqs.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode])).toEqual([['0','review'],['0','review']]);
   await expect(page.getByText(labels.launchError)).toBeVisible();

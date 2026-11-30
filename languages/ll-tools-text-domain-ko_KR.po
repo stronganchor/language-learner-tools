@@ -6045,6 +6045,14 @@ msgstr "모든 수업 보기"
 msgid "Words this round"
 msgstr "이번에 연습할 단어"
 
+#: includes/lib/wordset-level-labels.php:55
+msgid "Practice learned words"
+msgstr "익힌 단어 연습하기"
+
+#: includes/lib/wordset-level-labels.php:56
+msgid "Practice words in progress"
+msgstr "학습 중인 단어 연습하기"
+
 #: includes/lib/wordset-level-labels.php:22
 msgid "Least recently studied"
 msgstr "학습한 지 가장 오래된 단어"

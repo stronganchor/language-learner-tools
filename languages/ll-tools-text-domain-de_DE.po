@@ -28504,6 +28504,14 @@ msgstr "Alle Lektionen ansehen"
 msgid "Words this round"
 msgstr "Wörter in dieser Runde"
 
+#: includes/lib/wordset-level-labels.php:55
+msgid "Practice learned words"
+msgstr "Gelernte Wörter üben"
+
+#: includes/lib/wordset-level-labels.php:56
+msgid "Practice words in progress"
+msgstr "Wörter üben, die du gerade lernst"
+
 #: includes/lib/wordset-level-labels.php:22
 msgid "Least recently studied"
 msgstr "Am längsten nicht geübt"

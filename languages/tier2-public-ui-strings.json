@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 911,
+    "entry_count": 913,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -2928,15 +2928,39 @@
             ]
         },
         {
+            "key": "a6c41f1e4f866888b8daf1658476def6612bf945",
+            "context": "",
+            "msgid": "Practice learned words",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:55"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:55"
+            ]
+        },
+        {
+            "key": "be6fcb7ed0c4751b0efa811a34de780124939b2f",
+            "context": "",
+            "msgid": "Practice words in progress",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:56"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:56"
+            ]
+        },
+        {
             "key": "62caa409cac854576af9fd303d6fe4af169f838f",
             "context": "",
             "msgid": "New and in progress",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-labels.php:64"
+                "includes/lib/wordset-level-labels.php:66"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:64"
+                "includes/lib/wordset-level-labels.php:66"
             ]
         },
         {
@@ -2945,10 +2969,10 @@
             "msgid": "%d new word",
             "msgid_plural": "%d new words",
             "references": [
-                "includes/lib/wordset-level-labels.php:68"
+                "includes/lib/wordset-level-labels.php:70"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:68"
+                "includes/lib/wordset-level-labels.php:70"
             ]
         },
         {
@@ -2957,10 +2981,10 @@
             "msgid": "%d word in progress",
             "msgid_plural": "%d words in progress",
             "references": [
-                "includes/lib/wordset-level-labels.php:72"
+                "includes/lib/wordset-level-labels.php:74"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:72"
+                "includes/lib/wordset-level-labels.php:74"
             ]
         },
         {
@@ -2969,10 +2993,10 @@
             "msgid": "%d learned word",
             "msgid_plural": "%d learned words",
             "references": [
-                "includes/lib/wordset-level-labels.php:76"
+                "includes/lib/wordset-level-labels.php:78"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:76"
+                "includes/lib/wordset-level-labels.php:78"
             ]
         },
         {
@@ -2982,12 +3006,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:9",
-                "includes/lib/wordset-level-page.php:395",
+                "includes/lib/wordset-level-page.php:396",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:9",
-                "includes/lib/wordset-level-page.php:395",
+                "includes/lib/wordset-level-page.php:396",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
             ]
         },
@@ -3076,11 +3100,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-page.php:307",
-                "includes/lib/wordset-level-page.php:357"
+                "includes/lib/wordset-level-page.php:358"
             ],
             "public_references": [
                 "includes/lib/wordset-level-page.php:307",
-                "includes/lib/wordset-level-page.php:357"
+                "includes/lib/wordset-level-page.php:358"
             ]
         },
         {
@@ -3110,10 +3134,10 @@
             "msgid": "There is nothing to practice in this selection right now.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:362"
+                "includes/lib/wordset-level-page.php:363"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:362"
+                "includes/lib/wordset-level-page.php:363"
             ]
         },
         {
@@ -3138,6 +3162,27 @@
             ],
             "public_references": [
                 "includes/lib/wordset-level-progress.php:11"
+            ]
+        },
+        {
+            "key": "d5b2f2f1f131ae7989707b0adf992f55e1afcfbe",
+            "context": "",
+            "msgid": "Hard words",
+            "msgid_plural": null,
+            "references": [
+                "includes/admin/teacher-classes-page.php:924",
+                "includes/lib/wordset-level-progress.php:324",
+                "includes/pages/wordset-pages.php:25673",
+                "includes/pages/wordset-pages.php:25850",
+                "includes/pages/wordset-pages.php:27669",
+                "includes/pages/wordset-pages.php:27735"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-progress.php:324",
+                "includes/pages/wordset-pages.php:25673",
+                "includes/pages/wordset-pages.php:25850",
+                "includes/pages/wordset-pages.php:27669",
+                "includes/pages/wordset-pages.php:27735"
             ]
         },
         {
@@ -7141,25 +7186,6 @@
                 "includes/pages/wordset-pages.php:25846",
                 "includes/pages/wordset-pages.php:27642",
                 "includes/pages/wordset-pages.php:27668"
-            ]
-        },
-        {
-            "key": "d5b2f2f1f131ae7989707b0adf992f55e1afcfbe",
-            "context": "",
-            "msgid": "Hard words",
-            "msgid_plural": null,
-            "references": [
-                "includes/admin/teacher-classes-page.php:924",
-                "includes/pages/wordset-pages.php:25673",
-                "includes/pages/wordset-pages.php:25850",
-                "includes/pages/wordset-pages.php:27669",
-                "includes/pages/wordset-pages.php:27735"
-            ],
-            "public_references": [
-                "includes/pages/wordset-pages.php:25673",
-                "includes/pages/wordset-pages.php:25850",
-                "includes/pages/wordset-pages.php:27669",
-                "includes/pages/wordset-pages.php:27735"
             ]
         },
         {

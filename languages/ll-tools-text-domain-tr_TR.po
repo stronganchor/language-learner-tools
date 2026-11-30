@@ -28498,6 +28498,14 @@ msgstr "Tüm dersleri gör"
 msgid "Words this round"
 msgstr "Bu turdaki kelime sayısı"
 
+#: includes/lib/wordset-level-labels.php:55
+msgid "Practice learned words"
+msgstr "Öğrendiğin kelimeleri tekrarla"
+
+#: includes/lib/wordset-level-labels.php:56
+msgid "Practice words in progress"
+msgstr "Çalıştığın kelimeleri tekrarla"
+
 #: includes/lib/wordset-level-labels.php:22
 msgid "Least recently studied"
 msgstr "En uzun süredir tekrar edilmeyenler"

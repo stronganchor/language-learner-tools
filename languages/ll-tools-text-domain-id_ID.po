@@ -6065,6 +6065,14 @@ msgstr "Lihat semua pelajaran"
 msgid "Words this round"
 msgstr "Kata dalam sesi ini"
 
+#: includes/lib/wordset-level-labels.php:55
+msgid "Practice learned words"
+msgstr "Latih kata yang sudah dipelajari"
+
+#: includes/lib/wordset-level-labels.php:56
+msgid "Practice words in progress"
+msgstr "Latih kata yang sedang dipelajari"
+
 #: includes/lib/wordset-level-labels.php:22
 msgid "Least recently studied"
 msgstr "Paling lama tidak dipelajari"

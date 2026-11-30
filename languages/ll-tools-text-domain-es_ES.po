@@ -6097,6 +6097,14 @@ msgstr "Ver todas las lecciones"
 msgid "Words this round"
 msgstr "Palabras de esta ronda"
 
+#: includes/lib/wordset-level-labels.php:55
+msgid "Practice learned words"
+msgstr "Practicar palabras aprendidas"
+
+#: includes/lib/wordset-level-labels.php:56
+msgid "Practice words in progress"
+msgstr "Practicar palabras que estás aprendiendo"
+
 #: includes/lib/wordset-level-labels.php:22
 msgid "Least recently studied"
 msgstr "Las que llevas más tiempo sin repasar"
