@@ -37,7 +37,13 @@ function dailyTile(page,reason='due') {
 }
 
 async function expectDailyCount(tile,done,target) {
-  await expect(tile.locator('[data-ll-daily-count]')).toHaveText(done + ' / ' + target);
+  if (done >= target) {
+    await expect(tile).toHaveClass(/is-complete/);
+    await expect(tile).toHaveAccessibleName(new RegExp(done + ' of ' + target));
+    await expect(tile.locator('[data-ll-daily-count]')).toBeHidden();
+  } else {
+    await expect(tile.locator('[data-ll-daily-count]')).toHaveText(done + ' / ' + target);
+  }
 }
 
 async function paletteColor(locator, property) {
@@ -49,6 +55,24 @@ async function paletteColor(locator, property) {
     sample.remove();
     return color;
   }, property);
+}
+
+// Model the signed page's bootstrap from the browser's actual cookie. PHP integration
+// tests cover the first-paint markup and rejection of individual malformed fields.
+function dailyLayoutFromCookie(cookie, siteDay, resetIn = 3600) {
+  let raw;
+  try { raw = decodeURIComponent(cookie?.value || ''); } catch { return null; }
+  const [savedDay, pending, tokens] = raw.split('|');
+  if (savedDay !== siteDay || !/^\d+$/.test(pending) || !tokens) return null;
+  const completed = [];
+  for (const token of tokens.split(',')) {
+    const match = /^(due|working|hard|starred|gender|least_recent|mastered):(\d+):(\d+)$/.exec(token);
+    if (!match || Number(match[2]) < Number(match[3]) || !Number(match[3])) return null;
+    const [, reason, done, target] = match;
+    completed.push({ reason: reason === 'mastered' ? 'least_recent' : reason, done: Number(done), target: Number(target),
+      ...(reason === 'mastered' ? { focus: 'mastered' } : {}) });
+  }
+  return { day: savedDay, resetIn, pending: Number(pending), completed };
 }
 
 async function mount(page, options = {}) {
@@ -238,6 +262,9 @@ async function mount(page, options = {}) {
       // WebKit can omit the Cookie header from intercepted navigation requests.
       const cookies=await page.context().cookies(url.href);
       config.curriculumLevels.badgeLayout={cookie:options.badgeCookie,slots:cookies.find(item=>item.name===options.badgeCookie)?.value || ''};
+      config.curriculumLevels.dailyGoalDay = options.receiptDay || day;
+      config.curriculumLevels.dailyGoalLayout = dailyLayoutFromCookie(
+        cookies.find(item => item.name === options.badgeCookie + '_daily'), config.curriculumLevels.dailyGoalDay, options.receiptResetIn);
     }
     return route.fulfill({contentType:'text/html',body:url.pathname === '/' ? body() : '<h1>Lesson</h1>'});
   });
@@ -1824,12 +1851,11 @@ test("Today's goals permits out-of-order practice and retains a completed tile w
   await expect(hit).toBeVisible();
   await expect(hard).toHaveCSS('background-color',await paletteColor(hard,'--ll-wp-pill-red'));
   await expect(hard.locator('[data-ll-goal-check],.ll-level-glyph--forward')).toHaveCount(0);
-  await expect(hard).toHaveText('5 / 3',{useInnerText:true});
+  await expect(hard).not.toHaveText(/\d/,{useInnerText:true});
   await expect(hard).toHaveAccessibleName([labels.hard,'5 of 3',labels.goalComplete].join(' · '));
-  const [activityBox,hitBox,countBox]=await Promise.all([
-    hard.locator('.ll-level-daily-icon').boundingBox(),hit.boundingBox(),hard.locator('[data-ll-daily-count]').boundingBox()
-  ]);
-  expect(countBox.y).toBeGreaterThanOrEqual(Math.floor(Math.max(activityBox.y+activityBox.height,hitBox.y+hitBox.height)));
+  const [activityBox,hitBox]=await Promise.all([hard.locator('.ll-level-daily-icon').boundingBox(),hit.boundingBox()]);
+  expect(activityBox.y).toBeGreaterThanOrEqual(Math.floor(hitBox.y+hitBox.height));
+  expect(Math.abs((hitBox.x+hitBox.width/2)-(activityBox.x+activityBox.width/2))).toBeLessThan(2);
   expect((await hard.boundingBox()).width).toBeLessThan((await working.boundingBox()).width*.8);
   await page.setViewportSize({width:1000,height:820});
   expect((await hard.boundingBox()).width).toBeLessThan((await working.boundingBox()).width*.8);
@@ -2183,6 +2209,157 @@ for(const width of [390,1140]) {
     expect(Math.abs((await daily.boundingBox()).height-loadingTop.height)).toBeLessThanOrEqual(1);
     expect(Math.abs(readyButton.height-loadingButton.height)).toBeLessThanOrEqual(1);
     expect(Math.abs(readyButton.y-loadingButton.y)).toBeLessThanOrEqual(2);
+  });
+}
+
+async function withSlowGoalsReload(page, options, checkLoading) {
+  let release;
+  options.holdSummary = new Promise(resolve => { release = resolve; });
+  try {
+    const summaryRequested = page.waitForRequest(request => {
+      return new URL(request.url()).pathname === '/ajax' &&
+        new URLSearchParams(request.postData() || '').get('operation') === 'summary';
+    });
+    await page.reload();
+    await summaryRequested;
+    await checkLoading(dailyBoard(page));
+  } finally {
+    options.holdSummary = null;
+    release();
+  }
+}
+
+test('completed daily goals survive a slow reload while unfinished goals wait for the server', async ({ page }) => {
+  const summary = { review: dailyReview(goal('due', 10, 1), goal('hard', 3, 5), goal('starred', 8), goal('gender', 6, 6)),
+    levels: {}, next_reset_in: 3600 };
+  const options = { signed: true, summary, badgeCookie: 'll-cache-receipts-mixed', receiptDay: day };
+  const requests = await mount(page, options);
+  await expectDailyCount(dailyTile(page, 'hard'), 5, 3);
+  await expectDailyCount(dailyTile(page, 'gender'), 6, 6);
+
+  // While the request waits, another device has completed Due and the updated roster no longer has Gender.
+  summary.review = dailyReview(goal('due', 10, 10), goal('hard', 3, 5), goal('starred', 8, 2));
+  await withSlowGoalsReload(page, options, async board => {
+    await expect(board.locator('.ll-level-review-placeholder.ll-level-sheen')).toHaveCount(2);
+    await expect(board.locator('.is-complete')).toHaveCount(2);
+    for (const reason of ['hard', 'gender']) {
+      const tile = dailyTile(page, reason);
+      await expect(tile.locator('[data-ll-goal-hit]')).toBeVisible();
+      await expect(tile.locator('.ll-level-daily-icon')).toBeVisible();
+      await expect(tile).not.toHaveClass(/ll-level-sheen|is-pending/);
+      await expect(tile).not.toHaveText(/\d/, { useInnerText: true });
+      await expect(tile).toHaveAttribute('aria-disabled', 'true');
+    }
+    await expect(dailyTile(page, 'due')).toHaveCount(0);
+    await expect(dailyTile(page, 'starred')).toHaveCount(0);
+    await dailyTile(page, 'hard').press('Enter');
+    expect(requests.filter(request => request.operation === 'launch')).toHaveLength(0);
+  });
+  await expectDailyCount(dailyTile(page, 'starred'), 2, 8);
+  await expectDailyCount(dailyTile(page, 'due'), 10, 10);
+  await expect(dailyTile(page, 'gender')).toHaveCount(0);
+  await withSlowGoalsReload(page, options, async board => {
+    await expect(board.locator('.ll-level-review-placeholder.ll-level-sheen')).toHaveCount(1);
+    await expect(dailyTile(page, 'due').locator('[data-ll-goal-hit]')).toBeVisible();
+    await expect(dailyTile(page, 'gender')).toHaveCount(0);
+  });
+});
+
+test('a fully completed daily board shows only receipts while a reload is pending', async ({ page }) => {
+  const options = { signed: true, badgeCookie: 'll-cache-finished-board', receiptDay: day,
+    summary: { review: dailyReview(goal('hard', 4, 6), goal('starred', 8, 8)), levels: {}, next_reset_in: 3600 } };
+  await mount(page, options);
+  await expectDailyCount(dailyTile(page, 'hard'), 6, 4);
+  await withSlowGoalsReload(page, options, async board => {
+    await expect(board.locator('.is-complete')).toHaveCount(2);
+    await expect(board.locator('[data-ll-goal-hit]')).toHaveCount(2);
+    await expect(board.locator('.ll-level-sheen,.is-pending')).toHaveCount(0);
+    await expect(board).not.toHaveText(/\d/, { useInnerText: true });
+    await expect(page.locator('[data-ll-daily-confetti]')).toHaveCount(0);
+  });
+});
+
+test('a partial summary retains confirmed daily receipts until the full board can replace them', async ({ page }) => {
+  const summary = { review: dailyReview(goal('due', 2, 2), goal('hard', 3, 1)), levels: {}, next_reset_in: 3600 };
+  const options = { signed: true, badgeCookie: 'll-cache-preparing', receiptDay: day, summary };
+  const requests = await mount(page, options);
+  const due = dailyTile(page);
+  const hard = dailyTile(page, 'hard');
+  await expectDailyCount(due, 2, 2);
+
+  let finish;
+  const complete = new Promise(resolve => { finish = resolve; });
+  options.summaryResponses = [null, { json: { success: true, data: {
+    preparing: true, levels: {}, ready_lessons: 1, ready_levels: [], resume_after: 1
+  } } }, complete];
+  try {
+    await page.reload();
+    await expect.poll(() => requests.filter(request => request.operation === 'summary').length).toBe(3);
+    await expectDailyCount(due, 2, 2);
+    await expect(due).not.toHaveClass(/is-pending|ll-level-sheen/);
+    await expect(dailyBoard(page).locator('.ll-level-review-placeholder.ll-level-sheen')).toHaveCount(1);
+  } finally {
+    finish({ json: { success: true, data: { ...summary, review: dailyReview(goal('due', 3, 2), goal('hard', 3, 3)) } } });
+  }
+  await expectDailyCount(due, 2, 3);
+  await expectDailyCount(hard, 3, 3);
+
+  let release;
+  options.holdSummary = new Promise(resolve => { release = resolve; });
+  try {
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expectDailyGoalPending(due);
+    await expect(hard.locator('[data-ll-goal-hit]')).toBeVisible();
+    await expect(hard).not.toHaveClass(/is-pending|ll-level-sheen/);
+  } finally { release(); }
+});
+
+test('a cached goal disappears at site midnight while the first summary is still loading', async ({ page }) => {
+  await page.clock.install();
+  const options = { signed: true, badgeCookie: 'll-cache-midnight', receiptDay: day, receiptResetIn: 2,
+    summary: { review: dailyReview(goal('starred', 3, 3)), levels: {}, next_reset_in: 3600 } };
+  await mount(page, options);
+  const starred = dailyTile(page, 'starred');
+  await expectDailyCount(starred, 3, 3);
+  options.summary.review = { day: '2026-12-01', goals: [goal('working', 4)] };
+  await withSlowGoalsReload(page, options, async board => {
+    await expectDailyCount(starred, 3, 3);
+    await page.clock.fastForward(2100);
+    await expect(starred).toHaveCount(0);
+    await expect(board.locator('.ll-level-review-placeholder.ll-level-sheen').first()).toBeVisible();
+  });
+  await expectDailyCount(dailyTile(page, 'working'), 0, 4);
+});
+
+for (const scenario of ['new site day', 'different account scope', 'malformed cookie', 'blocked storage']) {
+  test('daily receipts fall back to loading for ' + scenario, async ({ page }) => {
+    const summary = { review: dailyReview(goal('hard', 2, 2)), levels: {}, next_reset_in: 3600 };
+    const options = { signed: true, summary, badgeCookie: 'll-cache-isolation-a', receiptDay: day };
+    if (scenario === 'blocked storage') {
+      await page.addInitScript(() => {
+        const deny = () => { throw new DOMException('Cookies disabled', 'SecurityError'); };
+        Object.defineProperty(document, 'cookie', { get: deny, set: deny });
+      });
+    }
+    await mount(page, options);
+    await expectDailyCount(dailyTile(page, 'hard'), 2, 2);
+    const stored = async () => (await page.context().cookies(base)).some(item => item.name === options.badgeCookie + '_daily');
+    await expect.poll(stored).toBe(scenario !== 'blocked storage');
+    if (scenario === 'new site day') {
+      options.receiptDay = '2026-12-01';
+    } else if (scenario === 'different account scope') {
+      options.badgeCookie = 'll-cache-isolation-b';
+    } else if (scenario === 'malformed cookie') {
+      await page.context().addCookies([{ url: base, name: options.badgeCookie + '_daily', value: day + '|1|broken' }]);
+    }
+    summary.review = { day: options.receiptDay, goals: [goal('working', 3)] };
+    await withSlowGoalsReload(page, options, async board => {
+      await expect(board.locator('.ll-level-review-placeholder.ll-level-sheen').first()).toBeVisible();
+      await expect(board.locator('[data-ll-goal-hit]')).toHaveCount(0);
+      await expect(dailyTile(page, 'hard')).toHaveCount(0);
+    });
+    await expectDailyCount(dailyTile(page, 'working'), 0, 3);
+    await expect(dailyTile(page, 'hard')).toHaveCount(0);
   });
 }
 

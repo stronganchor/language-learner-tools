@@ -634,25 +634,23 @@
         box-shadow: inset 0 0 0 1px var(--ll-level-ink);
     }
 }
-.ll-wordset-page .ll-level-daily-track .ll-level-review-all.is-complete {
+.ll-wordset-page .ll-level-daily-track > .ll-level-review-all.is-complete {
     flex: none;
-    min-inline-size: 4.25rem;
-    inline-size: max-content;
-    grid-template-columns: auto auto;
+    inline-size: 2.75rem;
+    min-inline-size: 0;
+    padding-inline: .3rem;
+    grid-template-columns: auto;
     grid-template-rows: auto auto;
     place-content: center;
+    place-items: center;
     cursor: default;
 }
 .ll-level-daily-track .ll-level-review-all.is-complete > [data-ll-goal-hit] {
-    grid-area: 1 / 2;
+    grid-area: 1 / 1;
     inline-size: 1.3rem;
     block-size: 1.3rem;
 }
-.ll-level-daily-track .is-complete .ll-level-round-size {
-    grid-area: 2 / 1 / 3 / -1;
-    justify-self: center;
-    white-space: nowrap;
-}
+.ll-level-daily-track .is-complete .ll-level-daily-icon { grid-area: 2 / 1; }
 @container ll-level-section (max-width: 35rem) {
     .ll-wordset-page .ll-level-daily-track > :is(.ll-level-review-all, .ll-level-review-placeholder) {
         flex: 0 0 calc((100% - 1rem) / 2.25);

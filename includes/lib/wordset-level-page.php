@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
+require_once __DIR__ . '/wordset-level-daily-layout.php';
 
 const LL_TOOLS_LEVEL_REVIEW_INTERVALS_META = 'll_tools_level_review_intervals';
 
@@ -85,17 +86,20 @@ function ll_tools_wordset_level_badge_layout(int $user_id, int $wordset_id): arr
 }
 
 /** Public catalog data and an optional learner layout hint paint the level shell without loading progress. */
-function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $signed_in): string {
+function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $signed_in, array $mode_ui = []): string {
     ob_start();
     ?>
     <section data-ll-wordset-levels aria-label="<?php esc_attr_e('Course levels', 'll-tools-text-domain'); ?>">
-        <?php if ($signed_in) : ?>
-            <section class="ll-level-daily-board" data-ll-daily-goals aria-label="<?php esc_attr_e("Today's goals", 'll-tools-text-domain'); ?>" aria-busy="true">
+        <?php if ($signed_in) : $daily_layout = $catalog['dailyGoalLayout'] ?? []; ?>
+            <section class="ll-level-daily-board" data-ll-daily-goals data-day="<?php echo esc_attr($catalog['dailyGoalDay'] ?? ''); ?>" aria-label="<?php esc_attr_e("Today's goals", 'll-tools-text-domain'); ?>"<?php if ($daily_layout['pending'] ?? 3) { echo ' aria-busy="true"'; } ?>>
                 <h2 class="ll-level-daily-heading"><svg class="ll-level-glyph ll-level-glyph--target" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span><?php esc_html_e("Today's goals", 'll-tools-text-domain'); ?></span></h2>
                 <div class="ll-level-daily-track" data-ll-daily-track>
-                    <?php for ($slot = 0; $slot < 3; $slot++) : ?>
+                    <?php for ($slot = 0; $slot < ($daily_layout['pending'] ?? 3); $slot++) : ?>
                         <span class="ll-level-button ll-level-review-placeholder ll-level-placeholder ll-level-sheen" aria-hidden="true"></span>
                     <?php endfor; ?>
+                    <?php foreach ($daily_layout['completed'] ?? [] as $goal) {
+                        ll_tools_wordset_level_render_daily_completion($goal, $catalog['i18n'], $mode_ui);
+                    } ?>
                 </div>
             </section>
         <?php endif; ?>

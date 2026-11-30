@@ -3,6 +3,38 @@ declare(strict_types=1);
 
 final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCase
 {
+    public function test_initial_daily_layout_rejects_invalid_receipts_and_uses_site_midnight(): void
+    {
+        update_option('timezone_string', 'Europe/Istanbul');
+        $now = strtotime('2026-11-29 21:15:00 UTC');
+        $day = wp_date('Y-m-d', $now);
+        $this->assertSame('2026-11-30', $day);
+        $cookie = ll_tools_wordset_level_badge_layout(123, 456)['cookie'];
+        $read = static fn() => ll_tools_wordset_level_daily_layout($cookie, $day, $now);
+        try {
+            foreach (['', [], "$day|0|", "$day|6|due:1:1", "$day|4|due:1:1,hard:1:1,starred:1:1",
+                "$day|0|due:1:2", "$day|0|gender:0:0", "$day|0|due:100000:1", "$day|00|due:1:1", "$day|0|unknown:1:1",
+                "$day|0|hard:2:1,hard:5:3", "$day|0|least_recent:1:1,mastered:2:1", "2026-11-29|0|working:1:1"] as $value) {
+                $_COOKIE[$cookie . '_daily'] = $value;
+                $this->assertNull($read());
+            }
+            $_COOKIE[$cookie . '_daily'] = "$day|0|mastered:125:100,starred:2:2";
+            $this->assertSame(['day' => $day, 'resetIn' => 85500, 'pending' => 0, 'completed' => [
+                ['reason' => 'least_recent', 'done' => 125, 'target' => 100, 'focus' => 'mastered'],
+                ['reason' => 'starred', 'done' => 2, 'target' => 2],
+            ]], $read());
+            $this->assertNull(ll_tools_wordset_level_daily_layout(ll_tools_wordset_level_badge_layout(124, 456)['cookie'], $day, $now));
+            $this->assertNull(ll_tools_wordset_level_daily_layout(ll_tools_wordset_level_badge_layout(123, 457)['cookie'], $day, $now));
+            $catalog = ['dailyGoalDay' => $day, 'dailyGoalLayout' => $read(), 'i18n' => ll_tools_wordset_level_labels(), 'levels' => []];
+            $html = ll_tools_wordset_level_render_initial_catalog($catalog, true, ll_flashcards_get_mode_ui_config());
+            $this->assertStringNotContainsString('aria-busy=', $html);
+            $this->assertStringNotContainsString('ll-level-review-placeholder', $html);
+            $this->assertSame(2, substr_count($html, 'data-ll-goal-hit'));
+        } finally {
+            unset($_COOKIE[$cookie . '_daily']);
+        }
+    }
+
     public function test_level_summary_uses_the_rendered_pages_locale_when_the_staff_dashboard_is_english(): void
     {
         global $wpdb;
@@ -75,6 +107,8 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             ll_tools_save_user_study_goals(['ignored_category_ids' => [$ids[0]]], $learner);
             $layout = ll_tools_wordset_level_badge_layout($learner, $wordset_id);
             $_COOKIE[$layout['cookie']] = '2-0';
+            $day = wp_date('Y-m-d');
+            $_COOKIE[$layout['cookie'] . '_daily'] = $day . '|1|due:12:10,working:2:2,hard:4:3,starred:2:2,gender:2:2';
             $this->assertSame('', ll_tools_wordset_level_badge_layout($learner + 1, $wordset_id)['slots']);
             $this->assertSame('', ll_tools_wordset_level_badge_layout($learner, $wordset_id + 1)['slots']);
             foreach ([0, $learner] as $user_id) {
@@ -101,11 +135,27 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
                 $this->assertSame([$ids[8]], array_column($scope['level_scope'][3], 'id'));
                 $this->assertStringContainsString('data-ll-wordset-levels', $html);
                 $this->assertStringContainsString('data-ll-level-initial', $html);
-                $this->assertSame(1, preg_match('/<section data-ll-wordset-levels[^>]*>(.*?)<\/section>/s', $html, $shell));
+                $this->assertSame(1, preg_match('/<section data-ll-wordset-levels[^>]*>(.*?)<div class="ll-wordset-grid" role="list" data-ll-wordset-main-grid>/s', $html, $shell));
                 if ($user_id) {
                     $this->assertSame('2-0', $curriculum['badgeLayout']['slots']);
+                    $this->assertSame($day, $curriculum['dailyGoalDay']);
+                    $hint = $curriculum['dailyGoalLayout'];
+                    $this->assertSame($day, $hint['day']);
+                    $this->assertSame(1, $hint['pending']);
+                    $this->assertGreaterThan(0, $hint['resetIn']);
+                    $this->assertSame(['due', 'working', 'hard', 'starred', 'gender'], array_column($hint['completed'], 'reason'));
+                    $this->assertSame(1, substr_count($shell[1], 'll-level-review-placeholder'));
+                    $this->assertSame(5, substr_count($shell[1], 'data-ll-goal-hit'));
+                    $this->assertLessThan(strpos($shell[1], 'data-ll-daily-goal="due"'), strpos($shell[1], 'll-level-review-placeholder'));
+                    $this->assertStringContainsString('aria-label="Review · 12 of 10 · Completed"', $shell[1]);
+                    $this->assertStringNotContainsString('data-ll-daily-count', $shell[1]);
+                    $this->assertStringContainsString(ll_tools_wordset_page_render_progress_icon('starred', 'll-level-daily-icon'), $shell[1]);
+                    $this->assertStringContainsString(ll_tools_wordset_page_render_mode_icon('gender', ll_flashcards_get_mode_ui_config(), '⚥', 'll-level-daily-icon ll-level-mode-icon'), $shell[1]);
                 } else {
                     $this->assertArrayNotHasKey('badgeLayout', $curriculum);
+                    $this->assertArrayNotHasKey('dailyGoalLayout', $curriculum);
+                    $this->assertArrayNotHasKey('dailyGoalDay', $curriculum);
+                    $this->assertStringNotContainsString('data-ll-daily-goals', $shell[1]);
                 }
                 foreach ($levels as $level => $_) {
                     $this->assertSame(1, preg_match('/data-ll-level-card="' . $level . '"(.*?)<\/article>/s', $shell[1], $card));
@@ -120,7 +170,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
                 foreach ($rows[1] as $row) {
                     $this->assertSame('<span class="ll-level-button ll-level-activity ll-level-placeholder ll-level-sheen"></span>', trim($row));
                 }
-                $this->assertStringNotContainsString('<button', $shell[1]);
+                $this->assertSame($user_id ? 5 : 0, substr_count($shell[1], '<button'));
                 $this->assertSame($user_id !== 0, strpos($shell[1], 'll-level-review-placeholder') !== false);
                 $this->assertStringContainsString('data-ll-level-badge="1"', $html);
                 $this->assertTrue(wp_script_is('ll-wordset-levels-js', 'enqueued'));
@@ -129,7 +179,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             }
         } finally {
             if (isset($layout)) {
-                unset($_COOKIE[$layout['cookie']]);
+                unset($_COOKIE[$layout['cookie']], $_COOKIE[$layout['cookie'] . '_daily']);
             }
             wp_set_current_user(0);
             remove_filter('ll_tools_wordset_page_lazy_card_batch_size', $batch);

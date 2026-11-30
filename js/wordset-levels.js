@@ -60,6 +60,8 @@
         const selectedLevels = new Set();
         const badgeLayout = options.signedIn && config.badgeLayout;
         let badgeSlots = badgeLayout?.slots || '';
+        let initialDailyLayout = badgeLayout && config.dailyGoalDay && config.dailyGoalLayout?.day === config.dailyGoalDay
+            ? config.dailyGoalLayout : null;
         const completionHistory = options.signedIn && config.completionHistory
             ? Object.assign({},config.completionHistory) : null;
         const pendingCelebrations = new Set();
@@ -114,7 +116,7 @@
         let refreshOnReturn = false;
         let lastSummaryRequestAt = 0;
         let dayResetTimer = 0;
-        let dayResetAt = 0;
+        let dayResetAt = initialDailyLayout?.resetIn > 0 ? Date.now() + initialDailyLayout.resetIn * 1000 : 0;
         const staleAfter = 60 * 1000;
         // Search removes this private, cache-bypassing marker from the address bar after initialization.
         let recoveryUsed = new URL(location.href).searchParams.get(options.recoveryParam) === '1';
@@ -239,6 +241,8 @@
                 if (!preserveProgress) {
                     summary = null;
                     lastCompleteSummary = null;
+                    initialDailyLayout = null;
+                    rememberDailyLayout(null,0);
                 }
                 if (credentialsExpired) { render(); return; }
                 credentialsExpired = true;
@@ -271,6 +275,7 @@
             refreshTimer = window.setTimeout(refresh,delay);
         }
         function showDailyGoalLoading(control) {
+            if (control.classList.contains('is-complete')) return;
             control.classList.add('is-pending','ll-level-sheen');
             control.setAttribute('aria-busy','true');
             control.setAttribute('aria-disabled','true');
@@ -279,8 +284,37 @@
         }
         function markDailyGoalPending() {
             dailyGoalPending = true;
+            if (dailyDayExpired() && section.querySelector('[data-ll-daily-goal].is-complete')) render();
             section.querySelectorAll('.ll-level-review-all').forEach(showDailyGoalLoading);
-            section.querySelector('[data-ll-daily-goals]')?.setAttribute('aria-busy','true');
+            const board = section.querySelector('[data-ll-daily-goals]');
+            if (board?.querySelector('.ll-level-sheen')) board.setAttribute('aria-busy','true');
+        }
+        function dailyDayExpired() { return dayResetAt > 0 && Date.now() >= dayResetAt; }
+        // Store only completed receipts and the number of unfinished slots for the next page's first paint.
+        function rememberDailyLayout(review, resetIn) {
+            if (!badgeLayout?.cookie) return;
+            const receipts = [];
+            let pending = 0;
+            if (resetIn > 0 && review?.day && Array.isArray(review.goals)) {
+                for (const goal of review.goals) {
+                    const target = Number(goal.target);
+                    const done = Number(goal.done);
+                    if (!dailyActivities.has(goal.reason) || !(target > 0)) continue;
+                    if (done >= target) {
+                        const token = goal.reason === 'least_recent' && goal.focus === 'mastered' ? 'mastered' : goal.reason;
+                        receipts.push([token,done,target].join(':'));
+                    } else pending++;
+                }
+            }
+            const key = badgeLayout.cookie + '_daily=';
+            const value = receipts.length ? encodeURIComponent([review.day,pending,receipts.join(',')].join('|')) : '';
+            try {
+                const previous = document.cookie.split(/;\s*/).find(pair => pair.startsWith(key))?.slice(key.length) || '';
+                if (previous !== value) {
+                    document.cookie = key + value + '; Path=/; Max-Age=' + (value ? Math.floor(resetIn) : 0)
+                        + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+                }
+            } catch (_) { /* The board works without a first-paint hint when cookies are blocked. */ }
         }
         function studySyncPending() {
             return window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset);
@@ -327,6 +361,8 @@
                     mostReadyLessons = -1;
                     summary = data;
                     lastCompleteSummary = data;
+                    initialDailyLayout = null;
+                    rememberDailyLayout(data.review,Number(data.next_reset_in));
                     window.clearTimeout(dayResetTimer);
                     const resetIn = Number(data.next_reset_in) * 1000;
                     dayResetAt = resetIn > 0 ? Date.now() + resetIn : 0;
@@ -526,18 +562,18 @@
             const quizMode = review.reason === 'least_recent' ? 'practice' : review.reason === 'gender' ? 'gender' : '';
             control.insertAdjacentHTML('beforeend',quizMode ? options.modeIcon(quizMode,'ll-level-daily-icon ll-level-mode-icon') :
                 options.progressIcon(status,'ll-level-daily-icon'));
-            const size = element('span','ll-level-round-size');
-            if (goal) {
-                size.dataset.llDailyCount = '';
-                size.textContent = x + ' / ' + y;
-            } else size.append(element('strong','',review.count),element('span','',t.dailyRemaining));
             if (complete) {
                 control.setAttribute('aria-disabled','true');
                 control.classList.add('is-complete');
                 const hit = icon('target-arrow');
                 hit.dataset.llGoalHit = '';
-                control.append(hit,size);
+                control.prepend(hit);
             } else {
+                const size = element('span','ll-level-round-size');
+                if (goal) {
+                    size.dataset.llDailyCount = '';
+                    size.textContent = x + ' / ' + y;
+                } else size.append(element('strong','',review.count),element('span','',t.dailyRemaining));
                 const copy = element('span','ll-level-review-copy');
                 copy.append(element('strong','',heading),size);
                 control.append(copy,icon('forward'));
@@ -547,6 +583,7 @@
         }
         function dailyBoard(review, loading) {
             if (review && !Array.isArray(review.goals)) return dailyReview(review);
+            const hint = !review && loading && !credentialsExpired && !dailyDayExpired() ? initialDailyLayout : null;
             const board = element('section','ll-level-daily-board');
             board.dataset.llDailyGoals = '';
             board.setAttribute('aria-label',t.dailyGoals);
@@ -554,21 +591,22 @@
             heading.append(icon('target'),element('span','',t.dailyGoals));
             const track = element('div','ll-level-daily-track');
             track.dataset.llDailyTrack = '';
-            if (review) {
-                board.dataset.day = review.day;
-                const completed = document.createDocumentFragment();
-                review.goals.forEach(goal => {
-                    const tile = dailyReview(goal,review.day);
-                    if (!tile) return;
-                    const group = tile.classList.contains('is-complete') ? completed : track;
-                    group.append(tile);
-                });
-                track.append(completed);
-            } else if (loading) {
-                for (let i = 0; i < 3; i++) track.append(loadingPlaceholder('ll-level-review-placeholder'));
+            if (!review && loading) {
+                const pending = hint?.pending ?? 3;
+                for (let i = 0; i < pending; i++) track.append(loadingPlaceholder('ll-level-review-placeholder'));
             }
+            const day = review?.day || hint?.day;
+            if (day) board.dataset.day = day;
+            const completed = document.createDocumentFragment();
+            for (const goal of review?.goals || hint?.completed || []) {
+                const tile = dailyReview(goal,day);
+                if (!tile) continue;
+                const group = tile.classList.contains('is-complete') ? completed : track;
+                group.append(tile);
+            }
+            track.append(completed);
             if (!track.childElementCount) return null;
-            if (dailyGoalPending || loading) board.setAttribute('aria-busy','true');
+            if ((dailyGoalPending || loading) && track.querySelector('.ll-level-sheen')) board.setAttribute('aria-busy','true');
             board.append(heading,track);
             track.addEventListener('keydown',event => {
                 const tile = event.target.closest('[data-ll-daily-goal]');
@@ -1153,8 +1191,9 @@
                     fragment.append(status);
                 }
                 const toolbar = element('div','ll-level-toolbar');
-                const daily = unavailable ? null : (summary?.review ?? lastCompleteSummary?.review);
-                const loadingDaily = options.signedIn && (!summary || summary.preparing) && !unavailable;
+                const expired = dailyDayExpired();
+                const daily = unavailable || expired ? null : (summary?.review ?? lastCompleteSummary?.review);
+                const loadingDaily = options.signedIn && (!summary || summary.preparing || expired) && !unavailable;
                 const review = dailyBoard(daily,loadingDaily);
                 if (review) toolbar.append(review);
                 if (toolbar.childElementCount) fragment.append(toolbar);
@@ -1331,6 +1370,7 @@
                 if (query.trim() && state.view !== 'search') state = Object.assign(home(),{view:'search',query});
                 writeState('replaceState');
                 apply(false);
+                if (dayResetAt) dayResetTimer = window.setTimeout(refresh, Math.max(0,dayResetAt - Date.now()));
                 if (options.signedIn) refresh();
             },
             selectedLevelCategories,

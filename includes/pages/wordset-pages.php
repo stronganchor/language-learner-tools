@@ -27392,6 +27392,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         }
         if ($is_study_user && $level_token !== '') {
             $curriculum_levels['badgeLayout'] = ll_tools_wordset_level_badge_layout($category_search_user_id, $wordset_id);
+            $layout_now = time();
+            $curriculum_levels['dailyGoalDay'] = wp_date('Y-m-d', $layout_now);
+            $daily_layout = ll_tools_wordset_level_daily_layout($curriculum_levels['badgeLayout']['cookie'], $curriculum_levels['dailyGoalDay'], $layout_now);
+            if ($daily_layout) { $curriculum_levels['dailyGoalLayout'] = $daily_layout; }
             $history = ll_tools_wordset_level_completion_history($category_search_user_id);
             if (is_array($history) && is_array($history[$wordset_id] ?? [])) {
                 $curriculum_levels['completionHistory'] = array_intersect_key($history[$wordset_id] ?? [], $category_search_payload['level_scope']);
@@ -28876,7 +28880,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                     </div>
                 <?php endif; ?>
                 <?php if ($curriculum_levels) : ?>
-                    <?php echo ll_tools_wordset_level_render_initial_catalog($curriculum_levels, $is_study_user); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                    <?php echo ll_tools_wordset_level_render_initial_catalog($curriculum_levels, $is_study_user, $mode_ui); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 <?php endif; ?>
                 <div class="ll-wordset-grid" role="list" data-ll-wordset-main-grid>
                     <?php if ($can_manage_wordset_categories) : ?>
