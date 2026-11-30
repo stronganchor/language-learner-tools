@@ -1268,7 +1268,7 @@
         };
     }
 
-    function buildStageMetrics(run, ctx) {
+    function buildStageMetrics(run, ctx, shooterSpriteScale) {
         const gameSlug = normalizeGameSlug(run && run.slug);
         const isShooter = gameSlug === DEFAULT_GAME_SLUG;
         const useMeasuredSize = isShooter || gameSlug === SPEAKING_STACK_GAME_SLUG;
@@ -1288,11 +1288,11 @@
             ? clamp(cardWidth * 1.28, 140, 236)
             : clamp(cardWidth * 1.28, 112, 180);
         if (isShooter) {
-            cardWidth = Math.min(cardWidth, laneWidth * 0.92);
-            cardHeight = Math.min(cardHeight, height * 0.46);
+            cardWidth = Math.min(cardWidth * shooterSpriteScale, laneWidth * 0.92);
+            cardHeight = Math.min(cardHeight * shooterSpriteScale, height * 0.46);
         }
         const preferredShipWidth = clamp(width * 0.14, 54, 90);
-        const shipWidth = isShooter ? Math.min(preferredShipWidth, height * 0.42) : preferredShipWidth;
+        const shipWidth = isShooter ? Math.min(preferredShipWidth * shooterSpriteScale, height * 0.42) : preferredShipWidth;
         const shipHeight = shipWidth * 0.58;
         const shipY = height - Math.max(44, shipHeight * 0.8);
         const shotOriginY = shipY - shipHeight * 0.8;
@@ -1507,7 +1507,8 @@
         run.width = wrapWidth;
         run.height = cssHeight;
         run.dpr = dpr;
-        run.metrics = buildStageMetrics(run, ctx);
+        const shooterSpriteScale = parseFloat(stageStyles?.getPropertyValue('--ll-space-shooter-sprite-scale')) || 1;
+        run.metrics = buildStageMetrics(run, ctx, shooterSpriteScale);
         run.shipY = run.metrics.shipY;
         const rescaledShooter = previousMetrics && isShooter
             && (run.width !== previousWidth || run.height !== previousHeight);

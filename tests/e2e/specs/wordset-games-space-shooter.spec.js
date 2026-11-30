@@ -7083,6 +7083,51 @@ test('Space Shooter renders both engines and the cockpit on its firing axis', as
   })).toEqual({cockpit:true,leftExhaust:true,rightExhaust:true,leftWing:true,rightWing:true});
 });
 
+test('Space Shooter centers a compact laptop playfield and restores the full phone width during the same round', async ({page}) => {
+  await page.setViewportSize({width:1366, height:768});
+  await mountGamesPage(page, {isLoggedIn:true, words:buildLargeSpaceShooterWords(8)});
+  await gameLaunchButton(page, 'space-shooter').click();
+  await waitForActivePrompt(page, 'space-shooter');
+  const promptId = await page.evaluate(() => {
+    const games = window.LLWordsetGames;
+    games.__debug.togglePause();
+    return games.__ctx.run.prompt.promptId;
+  });
+
+  const readBoard = () => page.evaluate(() => {
+    const {canvas, run} = window.LLWordsetGames.__ctx;
+    const board = canvas.getBoundingClientRect();
+    return {
+      width:board.width, logicalWidth:run.width, center:board.left + board.width / 2,
+      viewport:window.innerWidth, prompt:run.prompt.promptId, ship:run.metrics.shipWidth,
+      pictures:run.cards.filter(card => card.promptId === run.prompt.promptId).map(card => card.width)
+    };
+  });
+  for (const viewport of [{width:1366,height:768}, {width:390,height:844}, {width:1920,height:720}]) {
+    await page.setViewportSize(viewport);
+    const desktop = viewport.width >= 1000;
+    await expect(async () => {
+      const board = await readBoard();
+      expect(board.prompt).toBe(promptId);
+      expect(board.logicalWidth).toBeCloseTo(board.width, 0);
+      expect(Math.abs(board.center - board.viewport / 2)).toBeLessThan(2);
+      if (desktop) {
+        const available = Math.min(viewport.width / 2, viewport.height);
+        expect(board.width).toBeGreaterThan(available * 0.9);
+        expect(board.width).toBeLessThanOrEqual(available + 1);
+        expect(board.ship).toBeGreaterThan(57);
+        expect(board.ship).toBeLessThan(75);
+        expect(board.pictures).toHaveLength(4);
+        expect(Math.max(...board.pictures)).toBeGreaterThan(65);
+        expect(Math.max(...board.pictures)).toBeLessThan(110);
+      } else {
+        expect(board.width / board.viewport).toBeGreaterThan(0.9);
+        expect(board.ship).toBeCloseTo(54, 0);
+      }
+    }).toPass({timeout:3000});
+  }
+});
+
 test('space shooter keeps aiming time and movement consistent across board sizes', async ({ browser }) => {
   const layouts = [
     { width: 390, height: 844, touch: true },
