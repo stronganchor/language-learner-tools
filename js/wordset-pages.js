@@ -18979,15 +18979,16 @@
         });
     }
 
-    function launchCurriculumActivity(level, action, categoryId, request, error, catalogFallback) {
-        const mode = action === 'learn' ? 'learning' : action === 'suggest_gender' ? 'gender' : 'practice';
+    function launchCurriculumActivity(level, action, categoryId, request, error, catalogFallback, goalReason, goalDay) {
+        const goal = action === 'review' && level === 0 && goalReason ? { reason: goalReason, day: goalDay } : null;
+        const mode = action === 'learn' ? 'learning' : action === 'suggest_gender' || goal?.reason === 'gender' ? 'gender' : 'practice';
         if (!isLoggedIn || catalogFallback) {
             if (categoryIdIsLaunchable(categoryId)) {
                 launchSelectionMode(mode, {categoryIds: [categoryId], ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level});
             }
             return;
         }
-        launchCurriculumPlan(level, 'launch', action, mode, request, error);
+        launchCurriculumPlan(level, 'launch', action, mode, request, error, null, goal);
     }
 
     function curriculumExactTargetsAreBounded(plan, wordIds) {
@@ -19003,7 +19004,7 @@
         return remaining.size === 0;
     }
 
-    function launchCurriculumPlan(level, operation, action, requestedMode, request, error, continuation) {
+    function launchCurriculumPlan(level, operation, action, requestedMode, request, error, continuation, goal) {
         const filtered = operation === 'launch' && level > 0 && ['due', 'hard', 'starred'].includes(action);
         if (requestedMode === 'listening') warmupFlashcardVisualizerContext();
         const previousChunkSession = continuation ? chunkSession : null;
@@ -19023,6 +19024,11 @@
             cleanup();
             finishFlashcardLaunch(token);
             reportLaunchError();
+        }
+        function refreshChangedGoal() {
+            cleanup();
+            finishFlashcardLaunch(token);
+            curriculum.refreshDailyGoals();
         }
         function streamListening(ids, starterPage) {
             launchFlashcards('listening', ids, [], {
@@ -19046,11 +19052,19 @@
             if (Date.now() >= preparationDeadline) { fail(); return; }
             const params = {level: level, launch_mode: action, fast_start: 1};
             if (continuation) params.finished_word_ids = continuation.finished.join(',');
+            if (goal) {
+                params.goal_reason = goal.reason;
+                params.goal_day = goal.day;
+            }
             const xhr = request(operation, params);
             trackFlashcardLaunchRequest(token, xhr);
             xhr.done(startPlan).fail(function (response) {
                 if (!flashcardLaunchIsCurrent(token)) return;
                 const data = response.responseJSON?.data || {};
+                if (goal && response.status === 409 && data.code === 'll_level_goal_changed') {
+                    refreshChangedGoal();
+                    return;
+                }
                 if (continuation && response.status === 409 && data.code === 'll_level_no_activity') {
                     cleanup();
                     finishFlashcardLaunch(token);
@@ -19074,8 +19088,12 @@
         function startPlan(response) {
             if (!flashcardLaunchIsCurrent(token)) return;
             const plan = response && response.success && response.data;
-            // The daily rotation can advance between showing the button and opening the quiz.
-            const dailyGender = level === 0 && operation === 'launch' && action === 'review' && plan?.mode === 'gender';
+            if (goal && plan && plan.reason !== goal.reason) {
+                refreshChangedGoal();
+                return;
+            }
+            // A reasonless launch from a cached older page uses the first unfinished goal.
+            const dailyGender = !goal && level === 0 && operation === 'launch' && action === 'review' && plan?.mode === 'gender';
             const mode = dailyGender ? 'gender' : requestedMode;
             const ids = uniqueIntList(plan && plan.category_ids || []);
             const wordIds = uniqueIntList(plan && plan.session_word_ids || []);

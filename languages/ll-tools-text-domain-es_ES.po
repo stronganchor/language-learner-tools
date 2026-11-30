@@ -6166,6 +6166,15 @@ msgstr "Estas son las palabras que marcaste con una estrella en este nivel."
 msgid "Today's goal"
 msgstr "Objetivo de hoy"
 
+#: includes/lib/wordset-level-labels.php:54
+msgid "Today's goals"
+msgstr "Objetivos de hoy"
+
+#: includes/lib/wordset-level-labels.php:55
+msgid "All daily goals complete!"
+msgstr "¡Has cumplido todos los objetivos de hoy!"
+
+
 #~ #. ll-tools-public-key: 91649783c0e23511c87fd6ea6b7e7b29d6353216
 #~ #: includes/flashcard-shell.php:174
 #~ msgid "Switch Mode"

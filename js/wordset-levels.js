@@ -9,6 +9,7 @@
         forward: 'M4 12h15m-6-6 6 6-6 6',
         lessons: 'M3.5 3.5h7v7h-7zM13.5 3.5h7v7h-7zM3.5 13.5h7v7h-7zM13.5 13.5h7v7h-7z',
         chevron: 'm3 8 9 9 9-9',
+        target: 'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM17 12a5 5 0 1 1-5-5 5 5 0 0 1 5 5ZM13 12a1 1 0 1 1-1-1 1 1 0 0 1 1 1Z',
         check: 'm4 12 5 5L20 6'
     };
 
@@ -94,6 +95,9 @@
         let request = null;
         let dirty = false;
         let dailyGoalPending = false;
+        let dailyScrollLeft = 0;
+        let dailyScrollDay = '';
+        let celebratedDay = '';
         let waitForStudySync = false;
         let notice = '';
         let noticeTimer = 0;
@@ -268,8 +272,8 @@
         }
         function markDailyGoalPending() {
             dailyGoalPending = true;
-            const control = section.querySelector('.ll-level-review-all');
-            if (control) showDailyGoalLoading(control);
+            section.querySelectorAll('.ll-level-review-all').forEach(showDailyGoalLoading);
+            section.querySelector('[data-ll-daily-goals]')?.setAttribute('aria-busy','true');
         }
         function studySyncPending() {
             return window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset);
@@ -481,20 +485,29 @@
             thumbnailRequest = result;
             result.done(finish).fail(() => finish());
         }
-        function dailyReview(review) {
+        function dailyReview(review, day) {
             const reason = review?.reason === 'least_recent' && review.focus === 'mastered'
                 ? ['mastered',t.practiceLearned] : dailyActivities.get(review?.reason);
-            if (!reason || !(Number(review.count) > 0)) return null;
+            const goal = typeof day === 'string';
+            const target = Math.trunc(Number(review?.target));
+            const done = Math.max(0,Math.trunc(Number(review?.done) || 0));
+            if (!reason || !(goal ? target > 0 : Number(review.count) > 0)) return null;
             const [status,heading] = reason;
-            const label = [heading,t.dailyRemaining,review.count].join(' · ');
+            const complete = goal && done >= target;
+            const locale = document.documentElement.lang || undefined;
+            const x = done.toLocaleString(locale);
+            const y = target.toLocaleString(locale);
+            const label = goal ? [heading,t.goalProgress.replace('%1$d',x).replace('%2$d',y),complete && t.goalComplete].filter(Boolean).join(' · ')
+                : [heading,t.dailyRemaining,review.count].join(' · ');
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
-                if (dailyGoalPending || progressUnavailable()) return;
+                if (complete || dailyGoalPending || progressUnavailable()) return;
                 announce('');
-                options.launch(0,'review',0,ajax,() => announce(t.launchError));
+                options.launch(0,'review',0,ajax,() => announce(t.launchError),false,goal ? review.reason : '',day);
             });
             control.dataset.llLevelAction = 'review';
             control.dataset.level = '0';
-            control.dataset.llFocusKey = 'daily-review';
+            control.dataset.llFocusKey = goal ? 'daily-' + review.reason : 'daily-review';
+            if (goal) control.dataset.llDailyGoal = review.reason;
             if (review.reason === 'least_recent') {
                 control.title = t.leastRecent;
                 control.setAttribute('aria-description', t.leastRecent);
@@ -504,11 +517,100 @@
                 options.progressIcon(status,'ll-level-daily-icon'));
             const copy = element('span','ll-level-review-copy');
             const size = element('span','ll-level-round-size');
-            size.append(element('strong','',review.count),element('span','',t.dailyRemaining));
+            if (goal) {
+                size.dataset.llDailyCount = '';
+                size.textContent = x + ' / ' + y;
+            } else size.append(element('strong','',review.count),element('span','',t.dailyRemaining));
             copy.append(element('strong','',heading),size);
-            control.append(copy,icon('forward'));
+            control.append(copy);
+            if (complete) {
+                control.setAttribute('aria-disabled','true');
+                control.classList.add('is-complete');
+                const check = icon('check');
+                check.dataset.llGoalCheck = '';
+                control.append(check);
+            } else {
+                control.append(icon('forward'));
+            }
             if (dailyGoalPending) showDailyGoalLoading(control);
             return control;
+        }
+        function dailyBoard(review, loading) {
+            if (review && !Array.isArray(review.goals)) return dailyReview(review);
+            const board = element('section','ll-level-daily-board');
+            board.dataset.llDailyGoals = '';
+            board.setAttribute('aria-label',t.dailyGoals);
+            const heading = element('h2','ll-level-daily-heading');
+            heading.append(icon('target'),element('span','',t.dailyGoals));
+            const track = element('div','ll-level-daily-track');
+            track.dataset.llDailyTrack = '';
+            if (review) {
+                board.dataset.day = review.day;
+                review.goals.forEach(goal => {
+                    const tile = dailyReview(goal,review.day);
+                    if (tile) track.append(tile);
+                });
+            } else if (loading) {
+                for (let i = 0; i < 3; i++) track.append(loadingPlaceholder('ll-level-review-placeholder'));
+            }
+            if (!track.childElementCount) return null;
+            if (dailyGoalPending || loading) board.setAttribute('aria-busy','true');
+            board.append(heading,track);
+            track.addEventListener('keydown',event => {
+                const tile = event.target.closest('[data-ll-daily-goal]');
+                if (!tile || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                const rtl = getComputedStyle(track).direction === 'rtl';
+                let next;
+                switch (event.key) {
+                    case 'ArrowLeft': next = rtl ? tile.nextElementSibling : tile.previousElementSibling; break;
+                    case 'ArrowRight': next = rtl ? tile.previousElementSibling : tile.nextElementSibling; break;
+                    case 'Home': next = track.firstElementChild; break;
+                    case 'End': next = track.lastElementChild; break;
+                    default: return;
+                }
+                event.preventDefault();
+                if (!next) return;
+                next.focus({preventScroll:true});
+                next.scrollIntoView({inline:'nearest',block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+            });
+            return board;
+        }
+        function syncDailyCompletion() {
+            const board = section.querySelector('[data-ll-daily-goals]');
+            const review = summary?.review;
+            if (!options.signedIn || state.view !== 'home' || dailyGoalPending || credentialsExpired || progressUnavailable() || summary?.preparing
+                || (dayResetAt && Date.now() >= dayResetAt)
+                || !board || !review?.goals?.length || !review.day || board.dataset.day !== review.day || celebratedDay === review.day
+                || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')
+                || !review.goals.every(goal => Number(goal.target) > 0 && Number(goal.done) >= Number(goal.target))) return;
+            celebratedDay = review.day;
+            const storageKey = badgeLayout?.cookie && 'll-daily-celebration-' + badgeLayout.cookie;
+            if (storageKey) {
+                try {
+                    if (localStorage.getItem(storageKey) === review.day) return;
+                    localStorage.setItem(storageKey,review.day);
+                } catch (_) { /* Keep the in-page acknowledgement if browser storage is unavailable. */ }
+            }
+            announce(t.dailyGoalsComplete);
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const confetti = element('div','ll-daily-confetti');
+            confetti.dataset.llDailyConfetti = '';
+            confetti.setAttribute('aria-hidden','true');
+            const palette = getComputedStyle(root);
+            ['blue','gold','green','purple','red'].forEach(color => {
+                const variable = '--ll-wp-pill-' + color + '-text';
+                confetti.style.setProperty(variable,palette.getPropertyValue(variable));
+            });
+            for (let i = 0; i < 72; i++) {
+                const piece = element('i');
+                piece.style.setProperty('--ll-confetti-x',Math.random() * 100 + '%');
+                piece.style.setProperty('--ll-confetti-drift',(Math.random() - .5) * 35 + 'vw');
+                piece.style.setProperty('--ll-confetti-delay',Math.random() * .55 + 's');
+                piece.style.setProperty('--ll-confetti-turn',(Math.random() > .5 ? 1 : -1) * (200 + Math.random() * 460) + 'deg');
+                confetti.append(piece);
+            }
+            document.body.append(confetti);
+            window.setTimeout(() => confetti.remove(),3100);
         }
         function loadingPlaceholder(className) {
             const slot = element('span','ll-level-button ll-level-sheen ll-level-placeholder ' + className);
@@ -957,6 +1059,11 @@
             }
             renderAfterMotion = false;
             const focused = document.activeElement;
+            const previousTrack = section.querySelector('[data-ll-daily-track]');
+            if (previousTrack) {
+                dailyScrollLeft = previousTrack.scrollLeft;
+                dailyScrollDay = previousTrack.parentElement.dataset.day || '';
+            }
             const key = section.contains(focused) && focused.dataset.llFocusKey;
             const focusedPreview = section.contains(focused) && focused.closest('.ll-level-lesson-previews');
             const fragment = document.createDocumentFragment();
@@ -974,11 +1081,9 @@
                 }
                 const toolbar = element('div','ll-level-toolbar');
                 const daily = unavailable ? null : (summary?.review ?? lastCompleteSummary?.review);
-                const review = dailyReview(daily);
+                const loadingDaily = options.signedIn && (!summary || summary.preparing) && !unavailable;
+                const review = dailyBoard(daily,loadingDaily);
                 if (review) toolbar.append(review);
-                else if (options.signedIn && (!summary || summary.preparing) && !unavailable) {
-                    toolbar.append(loadingPlaceholder('ll-level-review-placeholder'));
-                }
                 if (toolbar.childElementCount) fragment.append(toolbar);
                 const grid = currentGrid || element('div','ll-level-grid');
                 grid.dataset.llInteractive = '';
@@ -1039,6 +1144,9 @@
             section.hidden = false;
             completionObserver?.disconnect();
             syncCompletions();
+            const track = section.querySelector('[data-ll-daily-track]');
+            if (track && track !== previousTrack && track.parentElement.dataset.day === dailyScrollDay) track.scrollLeft = dailyScrollLeft;
+            syncDailyCompletion();
             if (observer) observer.disconnect();
             const previews = section.querySelectorAll('[data-ll-thumb-categories]');
             if (observer) previews.forEach(btn => observer.observe(btn));
@@ -1124,6 +1232,7 @@
             });
         }
         const instance = {
+            refreshDailyGoals: refresh,
             init(query) {
                 if (query.trim() && state.view !== 'search') state = Object.assign(home(),{view:'search',query});
                 writeState('replaceState');
@@ -1221,6 +1330,7 @@
             } else {
                 resumeSummary();
                 syncCompletions();
+                syncDailyCompletion();
             }
         });
         window.addEventListener('pageshow',event => {

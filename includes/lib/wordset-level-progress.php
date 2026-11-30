@@ -490,7 +490,7 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
     return ['levels' => $levels, 'members' => $members, 'progress' => $progress, 'category_ids' => $category_ids] + $partial;
 }
 
-function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $include_overall = true, ?array $reported_levels = null, int $resume_after = 0) {
+function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $include_overall = true, ?array $reported_levels = null, int $resume_after = 0, bool $allow_board_creation = true) {
     global $wpdb;
     $now = $now ?? time();
     $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $level_categories, false, '', false, $reported_levels, $resume_after);
@@ -510,11 +510,11 @@ function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $
         $starred = array_fill_keys(ll_tools_get_user_study_starred_word_ids($user_id), true);
         if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
     }
-    $summary = ll_tools_wordset_level_summarize($wordset_id, $user_id, $levels, $members, $history, $progress, $review_days_by_level, $now, $placement, $starred, $include_overall && !$partial);
+    $summary = ll_tools_wordset_level_summarize($wordset_id, $user_id, $levels, $members, $history, $progress, $review_days_by_level, $now, $placement, $starred, $include_overall && !$partial, $allow_board_creation);
     return is_wp_error($summary) ? $summary : $summary + $partial;
 }
 
-function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $levels, array $members, array $history, array $progress, array $review_days_by_level, int $now, array $placement = [], array $starred = [], bool $include_overall = true) {
+function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $levels, array $members, array $history, array $progress, array $review_days_by_level, int $now, array $placement = [], array $starred = [], bool $include_overall = true, bool $allow_board_creation = true) {
     $result = [];
     $study = ['studied' => [], 'outcomes' => [], 'gender_outcomes' => [], 'gender_categories' => [], 'game_categories' => []];
     if ($user_id > 0 && $wordset_id > 0) {
@@ -646,9 +646,8 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
     if (!$include_overall) { return ['levels' => $result]; }
     $global = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $levels, $members, $progress, $review_days_by_level, $now, $starred);
     if (is_wp_error($global)) { return $global; }
-    $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $review_days_by_level, $now, false,
-        $study['outcomes'], $study['studied'], static fn() => ll_tools_wordset_level_has_fresh_activity($result),
-        ll_tools_wordset_level_gender_pool($gender_by_category, array_keys($gender_by_category)), $study['gender_outcomes']);
+    $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $now,
+        ll_tools_wordset_level_gender_pool($gender_by_category, array_keys($gender_by_category)), $study, '', $allow_board_creation);
     return is_wp_error($overall) ? $overall : ['levels' => $result, 'overall' => $overall];
 }
 
@@ -657,16 +656,7 @@ function ll_tools_wordset_level_progress(int $wordset_id, int $user_id, array $l
     return is_wp_error($dashboard) ? $dashboard : $dashboard['levels'];
 }
 
-function ll_tools_wordset_level_has_fresh_activity(array $levels): bool {
-    foreach ($levels as $row) {
-        if ($row['next_category_id'] || $row['practice_activity']) { return true; }
-        // An untouched Practice-only level still offers its first lesson from the catalog.
-        if ($row['total'] && !$row['studied'] && !$row['has_study_today'] && in_array('practice', $row['modes'], true)) { return true; }
-    }
-    return false;
-}
-
-function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $start_daily = false) {
+function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $start_daily = false, string $reason = '') {
     global $wpdb;
     // Daily Gender may also use a lesson with Practice disabled. Explicit Due keeps its original scope.
     $review_scope = $start_daily ? array_map(static fn($categories) => array_filter($categories, static fn($category) =>
@@ -680,16 +670,17 @@ function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, ar
     $reviews = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $data['levels'], $data['members'],
         $data['progress'], $review_days_by_level, $now, $starred);
     if (is_wp_error($reviews)) { return $reviews; }
-    if (!$start_daily) { return ll_tools_wordset_level_global_plan($reviews, $data['progress'], $starred); }
+    if (!$start_daily) {
+        $due = array_filter($reviews, static fn($word) => $word['due']);
+        ll_tools_wordset_level_sort_candidates($due);
+        $budget = ll_tools_wordset_level_due_budget($reviews, $data['progress']);
+        return ['due' => count($due), 'due_word_ids' => array_keys($due),
+            'activity' => ll_tools_wordset_level_exact_practice(array_slice($due, 0, $budget, true))];
+    }
     $gender = ll_tools_wordset_level_gender_candidates($wordset_id, $user_id, $data['levels'], $data['members'], $data['progress']);
     if (is_wp_error($gender)) { return $gender; }
-    $has_fresh_level_activity = static function () use ($wordset_id, $user_id, $level_categories, $review_days_by_level, $now) {
-        $levels = ll_tools_wordset_level_progress($wordset_id, $user_id, $level_categories, $review_days_by_level, $now);
-        return is_wp_error($levels) ? $levels : ll_tools_wordset_level_has_fresh_activity($levels);
-    };
     return ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $reviews, $data['progress'], $starred,
-        $review_days_by_level, $now, true, null, null, $has_fresh_level_activity,
-        ll_tools_wordset_level_gender_pool($gender, array_keys($gender)));
+        $now, ll_tools_wordset_level_gender_pool($gender, array_keys($gender)), null, $reason);
 }
 
 function ll_tools_wordset_level_launch(int $wordset_id, int $user_id, array $categories, int $review_days, string $action, ?int $now = null, int $level = 0, array $excluded = []) {

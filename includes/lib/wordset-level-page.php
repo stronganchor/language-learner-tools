@@ -90,7 +90,14 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
     ?>
     <section data-ll-wordset-levels aria-label="<?php esc_attr_e('Course levels', 'll-tools-text-domain'); ?>">
         <?php if ($signed_in) : ?>
-            <span class="ll-level-button ll-level-review-placeholder ll-level-placeholder ll-level-sheen" aria-hidden="true"></span>
+            <section class="ll-level-daily-board" data-ll-daily-goals aria-label="<?php esc_attr_e("Today's goals", 'll-tools-text-domain'); ?>" aria-busy="true">
+                <h2 class="ll-level-daily-heading"><svg class="ll-level-glyph ll-level-glyph--target" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span><?php esc_html_e("Today's goals", 'll-tools-text-domain'); ?></span></h2>
+                <div class="ll-level-daily-track" data-ll-daily-track>
+                    <?php for ($slot = 0; $slot < 3; $slot++) : ?>
+                        <span class="ll-level-button ll-level-review-placeholder ll-level-placeholder ll-level-sheen" aria-hidden="true"></span>
+                    <?php endfor; ?>
+                </div>
+            </section>
         <?php endif; ?>
         <div class="ll-level-grid">
             <?php foreach ($catalog['levels'] as $group) :
@@ -266,20 +273,24 @@ function ll_tools_wordset_level_request(int $user_id, array $request) {
         return new WP_Error('ll_level_scope_expired', __('Reload this page to update your levels.', 'll-tools-text-domain'), ['status' => 410]);
     }
     try {
-        if (($request['operation'] ?? '') === 'launch' && ($request['launch_mode'] ?? '') === 'review' && $user_id > 0) {
-            // Resolve current preferences, visible targets and the saved batch under the same learner lock.
-            return ll_tools_offline_app_run_user_data_write_locked($user_id, static function () use ($user_id, $wordset_id, $payload, $request) {
-                wp_cache_delete($user_id, 'user_meta');
-                return ll_tools_wordset_level_request_in_scope($user_id, $wordset_id, $payload, $request);
-            });
+        $operation = $request['operation'] ?? '';
+        $daily_launch = $operation === 'launch' && ($request['launch_mode'] ?? '') === 'review';
+        $needs_board = $operation === 'summary' && $user_id && !ll_tools_wordset_level_daily_has_board($user_id, $wordset_id, time());
+        if (!$daily_launch && !$needs_board) {
+            $result = ll_tools_wordset_level_request_in_scope($user_id, $wordset_id, $payload, $request);
+            if (!is_wp_error($result) || $result->get_error_code() !== 'll_level_daily_board_recheck') { return $result; }
         }
-        return ll_tools_wordset_level_request_in_scope($user_id, $wordset_id, $payload, $request);
+        // Read current inputs under the learner's write lock before setting a target or retiring an unreachable one.
+        return ll_tools_offline_app_run_user_data_write_locked($user_id, static function () use ($user_id, $wordset_id, $payload, $request) {
+            wp_cache_delete($user_id, 'user_meta');
+            return ll_tools_wordset_level_request_in_scope($user_id, $wordset_id, $payload, $request, true);
+        });
     } finally {
         $restore();
     }
 }
 
-function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, array $payload, array $request) {
+function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, array $payload, array $request, bool $board_locked = false) {
     $current_access = ll_tools_wordset_page_category_search_payload_access_signature($wordset_id, $user_id);
     if ($current_access === '' || !hash_equals($current_access, (string) ($payload['access_signature'] ?? ''))
         || empty($payload['level_policy']) || !hash_equals($payload['level_policy'], ll_tools_wordset_level_policy_signature($wordset_id))) {
@@ -322,7 +333,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             ? array_intersect(array_keys($scope), wp_parse_id_list($request['ready_levels'] ?? []))
             : null;
         $resume_after = (int) filter_var($request['resume_after'] ?? 0, FILTER_VALIDATE_INT);
-        $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $scope, $days, $now, true, $reported_levels, $resume_after);
+        $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $scope, $days, $now, true, $reported_levels, $resume_after, $board_locked);
         if (is_wp_error($dashboard)) {
             return $dashboard;
         }
@@ -344,7 +355,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             'due' => $overall['due'],
             'next_reset_in' => $next_midnight->getTimestamp() - $now,
             'review' => ['reason' => $overall['reason'], 'count' => $overall['count'], 'due' => $overall['due']]
-                + array_intersect_key($overall, ['completed' => true, 'focus' => true]),
+                + array_intersect_key($overall, ['day' => true, 'goals' => true, 'completed' => true, 'focus' => true]),
         ];
     }
     if ($operation === 'level_game' && in_array($mode, ll_tools_wordset_level_game_slugs(), true)) {
@@ -355,9 +366,19 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         return $entry ? ['game' => $entry] : new WP_Error('ll_level_no_activity', __('Game is unavailable right now.', 'll-tools-text-domain'), ['status' => 409]);
     }
     if ($global_review) {
-        $overall = ll_tools_wordset_level_overall_review($wordset_id, $user_id, $scope, $days, $now, $mode === 'review');
+        $reason = $request['goal_reason'] ?? '';
+        if ($reason !== '' && ($mode !== 'review' || !in_array($reason, ll_tools_wordset_level_daily_reasons(), true))) {
+            return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
+        }
+        if ($reason !== '' && isset($request['goal_day']) && $request['goal_day'] !== ll_tools_wordset_level_day_start($now)->format('Y-m-d')) {
+            return new WP_Error('ll_level_goal_changed', __('There is nothing to practice in this selection right now.', 'll-tools-text-domain'), ['status' => 409]);
+        }
+        $overall = ll_tools_wordset_level_overall_review($wordset_id, $user_id, $scope, $days, $now, $mode === 'review', $reason);
         if (is_wp_error($overall)) { return $overall; }
         $activity = $mode === 'due' && !$overall['due'] ? null : $overall['activity'];
+        if ($reason !== '' && (!$activity || $reason !== $overall['reason'])) {
+            return new WP_Error('ll_level_goal_changed', __('There is nothing to practice in this selection right now.', 'll-tools-text-domain'), ['status' => 409]);
+        }
         if ($activity && $mode === 'review') { $activity['reason'] = $overall['reason']; }
     } elseif ($operation === 'launch' && in_array($mode, ['learn', 'practice', 'due', 'hard', 'starred', 'suggest_gender'], true)) {
         // The finished words can only narrow an independently authorized selection.

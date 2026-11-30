@@ -38,7 +38,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame([501 => $practice], $today['outcomes']);
     }
 
-    public function test_repeat_daily_goal_waits_for_a_fresh_learn_only_lesson_and_keeps_its_receipt(): void {
+    public function test_completing_the_only_review_word_finishes_both_matching_goals_and_leaves_learn_available(): void {
         global $wpdb;
         $now = time();
         $uid = self::factory()->user->create();
@@ -75,13 +75,13 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame($learn, $preview['levels'][2]['next_category_id']);
         foreach ([$preview['overall'], $start()] as $plan) {
             $this->assertNull($plan['activity']);
-            $this->assertSame(['reason' => 'due', 'count' => 1], $plan['completed']);
+            $this->assertSame(['due' => 1, 'least_recent' => 1], array_column($plan['goals'], 'done', 'reason'));
             $this->assertSame([601], $plan['due_word_ids']);
         }
         $this->assertSame($saved, get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true));
         $record(602, $learn, 'learning', 'category_study');
-        $this->assertSame([601], $overview()['overall']['activity']['session_word_ids']);
-        $this->assertSame([601], $start()['activity']['session_word_ids']);
+        $this->assertNull($overview()['overall']['activity']);
+        $this->assertNull($start()['activity']);
     }
 
     public function test_completion_receipts_baseline_and_claim_once_per_learner_course_and_level(): void {
@@ -277,7 +277,8 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         ]);
         $request = ['operation' => 'summary', 'wordset_id' => $ws, 'token' => $token];
         $initial = ll_tools_wordset_level_request($uid, $request);
-        $this->assertSame(['reason' => 'working', 'count' => 1, 'due' => 0], $initial['review']);
+        $this->assertSame(['due' => 1, 'working' => 1], array_column($initial['review']['goals'], 'target', 'reason'));
+        $this->assertSame(0, $initial['due']);
         $this->assertArrayNotHasKey('due_word_ids', $initial['review']);
         $this->assertSame(['mode' => 'practice', 'category_ids' => [$cat], 'focus' => 'working', 'word_count' => 1],
             $initial['levels'][1]['practice_activity']);
@@ -288,28 +289,28 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame([$ids[0] => $cat], $level_practice['word_category_ids']);
         $review_request = array_merge($request, ['operation' => 'launch', 'level' => 0, 'launch_mode' => 'review']);
         $fallback = ll_tools_wordset_level_request($uid, $review_request);
-        $this->assertSame('working', $fallback['reason']);
+        $this->assertSame('due', $fallback['reason']);
         $this->assertSame([$ids[0]], $fallback['session_word_ids']);
         $this->assertSame([$ids[0]], $fallback['bounded']['word_ids']);
         $this->assertSame('ll_level_no_activity', ll_tools_wordset_level_request($uid,
             array_merge($review_request, ['launch_mode' => 'due']))->get_error_code());
         ll_tools_wordset_level_save_interval($uid, $ws, 1, 7);
-        $this->assertSame(['reason' => 'due', 'count' => 1, 'due' => 1], ll_tools_wordset_level_request($uid, $request)['review']);
+        $this->assertSame(1, ll_tools_wordset_level_request($uid, $request)['due']);
         $this->assertSame('due', ll_tools_wordset_level_request($uid, $review_request)['reason']);
 
         $event = ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
             'word_id' => $ids[0], 'category_id' => $cat, 'wordset_id' => $ws, 'is_correct' => false];
         $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [$event])['processed']);
-        $this->assertSame(['reason' => '', 'count' => 0, 'due' => 0], ll_tools_wordset_level_request($uid, $request)['review']);
-        $deferred = ll_tools_wordset_level_request($uid, $review_request);
-        $this->assertWPError($deferred);
-        $this->assertSame('ll_level_no_activity', $deferred->get_error_code());
-        $this->assertSame([$ids[0]], get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['word_ids']);
+        $after_miss = ll_tools_wordset_level_request($uid, $request);
+        $this->assertSame(['due' => 0, 'working' => 0], array_column($after_miss['review']['goals'], 'done', 'reason'));
+        $this->assertSame([$ids[0]], ll_tools_wordset_level_request($uid, $review_request + ['goal_reason' => 'working'])['session_word_ids']);
         $event['is_correct'] = true;
         $event['had_wrong_before'] = true;
         $event['event_uuid'] = wp_generate_uuid4();
         $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [$event])['processed']);
-        $this->assertSame(['reason' => 'due', 'count' => 1], ll_tools_wordset_level_request($uid, $request)['review']['completed']);
+        $finished = ll_tools_wordset_level_request($uid, $request)['review'];
+        $this->assertSame(['due' => 1, 'working' => 1], array_column($finished['goals'], 'done', 'reason'));
+        $this->assertSame(0, $finished['count']);
         $learn = ll_tools_wordset_level_request($uid, array_merge($request, ['operation' => 'launch', 'launch_mode' => 'learn',
             'level' => 1, 'fast_start' => 1]));
         $this->assertIsArray($learn);
@@ -640,222 +641,6 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame(range(1, 7), $limited['activity']['session_word_ids']);
     }
 
-    public function test_daily_goal_resumes_partial_batches_and_rotates_back_to_due(): void
-    {
-        global $wpdb;
-        update_option('timezone_string', 'Europe/Istanbul');
-        $now = strtotime('2026-11-27 20:59:00 UTC');
-        $old = '2026-06-01 00:00:00';
-        $uid = self::factory()->user->create();
-        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
-        $eligible = $rows = [];
-        foreach (range(1, 90) as $id) {
-            $eligible[$id] = ['id' => $id, 'category_id' => 7, 'date' => $old, 'days' => 30, 'due' => $id <= 87];
-            $rows[$id] = ['total_coverage' => 1, 'last_seen_at' => $old];
-            if ($id === 89) { $rows[$id]['incorrect'] = 8; }
-            if ($id !== 88 && $id !== 89) { $rows[$id]['mastery_unlocked'] = 1; $rows[$id]['stage'] = 5; }
-        }
-        $plan = static function (bool $start = false, int $later = 0) use ($uid, $ws, &$eligible, $rows, $now): array {
-            return ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $rows, [90 => true], [1 => 30], $now + $later, $start);
-        };
-        $record = function (array $ids, int $user_id, int $wordset_id) use ($wpdb, $now): void {
-            foreach ($ids as $id) {
-                $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['events'], [
-                    'user_id' => $user_id, 'wordset_id' => $wordset_id, 'word_id' => $id, 'event_uuid' => wp_generate_uuid4(),
-                    'event_type' => 'word_outcome', 'mode' => 'practice', 'is_correct' => 1, 'created_at' => gmdate('Y-m-d H:i:s', $now),
-                ]));
-            }
-        };
-        $finish = static function (array $ids) use ($record, $uid, $ws, &$eligible, $now): void {
-            $record($ids, $uid, $ws);
-            foreach ($ids as $id) {
-                $eligible[$id]['due'] = false;
-                $eligible[$id]['date'] = gmdate('Y-m-d H:i:s', $now);
-            }
-        };
-
-        $this->assertSame(12, $plan()['count']);
-        $this->assertSame('', get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true));
-        $this->assertSame(range(1, 12), $plan(true)['activity']['session_word_ids']);
-        $record([3], $uid + 1, $ws);
-        $record([4], $uid, $ws + 1);
-        $finish([1, 1, 2]);
-        wp_cache_flush();
-        $remaining = $plan();
-        $this->assertSame(['due', 10, 85], [$remaining['reason'], $remaining['count'], $remaining['due']]);
-        $this->assertSame(range(3, 12), $plan(true)['activity']['session_word_ids']);
-        $this->assertArrayNotHasKey('completed', $remaining);
-        $this->assertSame(range(1, 12), get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['word_ids']);
-        $finish(range(3, 12));
-        $this->assertSame(['reason' => 'due', 'count' => 12], $plan()['completed']);
-        foreach (['working' => [88], 'hard' => [89], 'starred' => [90], 'least_recent' => range(13, 62)] as $reason => $ids) {
-            $next = $plan(true);
-            $this->assertSame($reason, $next['reason']);
-            $this->assertSame($ids, $next['activity']['session_word_ids']);
-            if ($reason === 'working') {
-                $this->assertSame(['reason' => 'due', 'count' => 12], $plan()['completed']);
-            }
-            if ($reason === 'least_recent') {
-                $this->assertArrayNotHasKey('completed', $plan(false, 60));
-                $this->assertSame('due', $plan(false, 60)['reason'], 'The next local day starts at 21:00 UTC.');
-            }
-            $finish($ids);
-        }
-        $next = $plan(true);
-        $this->assertSame('due', $next['reason']);
-        $this->assertSame(range(63, 74), $next['activity']['session_word_ids']);
-        $this->assertContains(ll_tools_wordset_level_daily_meta_key(), ll_tools_privacy_local_erasure_meta_keys());
-        $export = ll_tools_privacy_export_study_settings(get_userdata($uid)->user_email);
-        $this->assertContains('ll-tools-daily-review-' . $uid, array_column($export['data'], 'item_id'));
-    }
-
-    public function test_daily_goal_distinguishes_remaining_review_from_next_working_batch(): void
-    {
-        $eligible = $progress = [];
-        foreach (range(1, 2350) as $id) {
-            $eligible[$id] = ['id' => $id, 'category_id' => 7, 'days' => 30, 'due' => $id <= 94, 'date' => '2026-01-01 00:00:00'];
-            $progress[$id] = ['total_coverage' => 1, 'mastery_unlocked' => $id <= 94 || $id > 172];
-        }
-        $plan = static fn(array $goal = [], array $outcomes = []) => ll_tools_wordset_level_global_plan($eligible, $progress, [], $goal, $outcomes);
-        $review = $plan();
-        $this->assertSame(['due', 94], [$review['reason'], $review['count']]);
-        $goal = ['reason' => 'due', 'word_ids' => $review['activity']['session_word_ids'], 'after_id' => 100];
-        $outcomes = array_fill_keys(array_slice($goal['word_ids'], 0, 16), 101);
-        $partial = $plan($goal, $outcomes);
-        $this->assertSame(['due', 78], [$partial['reason'], $partial['count']]);
-        $this->assertArrayNotHasKey('completed', $partial);
-        $next = $plan($goal, array_fill_keys($goal['word_ids'], 102));
-        $this->assertSame(['working', 50], [$next['reason'], $next['count']]);
-        $this->assertSame(['reason' => 'due', 'count' => 94], $next['completed']);
-        $this->assertEmpty(array_intersect($goal['word_ids'], $next['activity']['session_word_ids']));
-    }
-
-    public function test_daily_goal_uses_fresh_exact_targets_across_overlapping_cohorts_before_repeats(): void
-    {
-        $eligible = $progress = [];
-        foreach (range(1, 6) as $id) {
-            $eligible[$id] = ['id' => $id, 'category_id' => 7, 'days' => 30, 'due' => $id === 1, 'date' => '2026-01-01 00:00:00'];
-            $progress[$id] = ['total_coverage' => 1, 'mastery_unlocked' => $id >= 4, 'incorrect' => $id === 3 ? 8 : 0];
-        }
-        $plan = static function (array $studied_today, array $goal = [], array $outcomes = []) use ($eligible, $progress) {
-            return ll_tools_wordset_level_global_plan($eligible, $progress, [1 => true, 2 => true, 3 => true, 4 => true],
-                $goal, $outcomes, $resuming, array_fill_keys($studied_today, true));
-        };
-        foreach ([
-            [[1], 'working', [2]],
-            [[1, 2], 'hard', [3]],
-            [[1, 2, 3], 'starred', [4]],
-            [[1, 2, 3, 4], 'least_recent', [5, 6]],
-            [[1, 2, 3, 4, 5, 6], 'due', [1]],
-        ] as [$studied, $reason, $expected]) {
-            $next = $plan($studied);
-            $this->assertSame([$reason, $expected], [$next['reason'], $next['activity']['session_word_ids']]);
-            $this->assertSame([1], $next['due_word_ids'], 'Freshness only changes the suggestion, not the total due.');
-        }
-
-        $goal = ['reason' => 'working', 'word_ids' => [1, 2], 'after_id' => 10];
-        $untouched = $plan([1], $goal);
-        $this->assertSame([2], $untouched['activity']['session_word_ids'], 'Offer untouched slots in the current goal first.');
-        $alternative = $plan([1, 2, 3, 4], $goal, [1 => 11, 2 => 9]);
-        $this->assertSame([5, 6], $alternative['activity']['session_word_ids']);
-        $this->assertArrayNotHasKey('completed', $alternative, 'Studying the other slot did not complete its Practice goal.');
-        $remaining = $plan(range(1, 6), $goal, [1 => 11, 2 => 9]);
-        $this->assertSame([2], $remaining['activity']['session_word_ids'], 'A seen word still needs its pending Practice answer.');
-        $this->assertArrayNotHasKey('completed', $remaining);
-        $next = $plan([1, 2, 3, 4], $goal, [1 => 11, 2 => 12]);
-        $this->assertSame([5, 6], $next['activity']['session_word_ids']);
-        $this->assertSame(['reason' => 'working', 'count' => 2], $next['completed']);
-    }
-
-    public function test_daily_goal_only_replaces_an_unfinished_studied_batch_when_the_fresh_alternative_starts(): void
-    {
-        $user = self::factory()->user->create();
-        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
-        $row = ['category_id' => 7, 'days' => 30, 'date' => '2026-01-01 00:00:00'];
-        $eligible = [1 => ['id' => 1, 'due' => true] + $row, 2 => ['id' => 2, 'due' => false] + $row];
-        $progress = [1 => ['total_coverage' => 1, 'mastery_unlocked' => true], 2 => ['total_coverage' => 1]];
-        $now = strtotime('2026-11-27 10:00:00 UTC');
-        $plan = static function (bool $start, array $studied, array $outcomes = []) use ($user, $wordset, $eligible, $progress, $now) {
-            return ll_tools_wordset_level_daily_plan($user, $wordset, $eligible, $progress, [], [1 => 30], $now, $start, $outcomes, $studied);
-        };
-        $saved = static fn() => get_user_meta($user, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$wordset];
-        $this->assertSame([1], $plan(true, [])['activity']['session_word_ids']);
-        $original = $saved();
-        $preview = $plan(false, [1 => 15]);
-        $this->assertSame(['working', [2]], [$preview['reason'], $preview['activity']['session_word_ids']]);
-        $this->assertArrayNotHasKey('completed', $preview);
-        $this->assertSame($original, $saved());
-        $this->assertSame($preview, $plan(true, [1 => 15]));
-        $this->assertSame([2], $saved()['word_ids']);
-        $repeat = $plan(true, [1 => 15, 2 => 16], [2 => 16]);
-        $this->assertSame(['reason' => 'working', 'count' => 1], $repeat['completed']);
-        $this->assertSame(16, $saved()['after_id']);
-        $this->assertSame($repeat['activity'], $plan(false, [1 => 15, 2 => 16], [2 => 16])['activity']);
-    }
-
-    public function test_least_recent_daily_focus_describes_remaining_targets_and_receipts_preserve_launch_focus(): void
-    {
-        $uid = self::factory()->user->create();
-        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
-        $now = time();
-        $intervals = [1 => 30];
-        $day = ll_tools_wordset_level_day_start($now)->format('Y-m-d');
-        $policy = hash('sha256', wp_json_encode($intervals));
-        $meta_key = ll_tools_wordset_level_daily_meta_key();
-        $eligible = [];
-        foreach ([1, 2, 3] as $id) {
-            $eligible[$id] = ['id' => $id, 'category_id' => 7, 'days' => 30, 'due' => false, 'date' => '2026-01-01 00:00:00'];
-        }
-        $working = ['total_coverage' => 1];
-        $learned = $working + ['mastery_unlocked' => 1, 'stage' => 5];
-        $plan = static function ($rows, $outcomes, $start = false, $has_fresh_activity = null) use ($uid, $ws, $eligible, $intervals, $now) {
-            return ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $rows, [], $intervals, $now, $start,
-                $outcomes, $outcomes, $has_fresh_activity);
-        };
-        foreach (['learned', 'mixed', 'legacy'] as $scenario) {
-            $previous = ['reason' => 'starred', 'word_ids' => [3], 'after_id' => 17, 'policy' => $policy];
-            update_user_meta($uid, $meta_key, ['day' => $day, 'goals' => [$ws => $previous]]);
-            $rows = [1 => $scenario === 'mixed' ? $working : $learned, 2 => $learned, 3 => $learned];
-            $launched = $plan($rows, [3 => 20], true);
-            $this->assertSame('least_recent', $launched['reason']);
-            $this->assertSame([1, 2], $launched['activity']['session_word_ids']);
-            $this->assertSame(['reason' => 'starred', 'count' => 1], $launched['completed']);
-            $saved = get_user_meta($uid, $meta_key, true);
-            $goal = $saved['goals'][$ws];
-            $this->assertSame($scenario === 'mixed' ? null : 'mastered', $goal['focus'] ?? null);
-            $this->assertSame($goal['focus'] ?? null, $launched['focus'] ?? null);
-            $this->assertSame([$policy, 20, [1, 2]], [$goal['policy'], $goal['after_id'], $goal['word_ids']]);
-            if ($scenario === 'legacy') {
-                unset($saved['goals'][$ws]['focus']); // Existing goals predate launch-time focus metadata.
-                update_user_meta($uid, $meta_key, $saved);
-            }
-
-            $remaining = $plan($rows, [1 => 21, 3 => 20], true);
-            $this->assertSame([2], $remaining['activity']['session_word_ids']);
-            $this->assertSame('mastered', $remaining['focus']);
-            $this->assertSame($saved, get_user_meta($uid, $meta_key, true), 'Resuming preserves the original selection and receipt.');
-
-            $rows[1] = $scenario === 'learned' ? $working : $learned;
-            $completed = $plan($rows, [1 => 21, 2 => 22, 3 => 20], false, static fn() => true);
-            $receipt = ['reason' => 'least_recent', 'count' => 2];
-            if ($scenario === 'learned') { $receipt['focus'] = 'mastered'; }
-            $this->assertSame($receipt, $completed['completed'], $scenario);
-            $this->assertNull($completed['activity']);
-            $this->assertArrayNotHasKey('focus', $completed, 'A suppressed repeat has no current focus.');
-        }
-    }
-
-    public function test_large_non_due_daily_goals_target_fifty_words(): void
-    {
-        $eligible = [];
-        $rows = [];
-        foreach (range(1, 3000) as $id) {
-            $eligible[$id] = ['id' => $id, 'category_id' => 11, 'date' => '2026-11-25 01:00:00', 'days' => 30, 'due' => false];
-            $rows[$id] = ['total_coverage' => 1];
-        }
-        $plan = ll_tools_wordset_level_global_plan($eligible, $rows, []);
-        $this->assertSame(['working', 50], [$plan['reason'], $plan['count']]);
-    }
 
     public function test_global_no_due_plan_uses_one_named_pool_and_filters_unsupported_stars(): void
     {
@@ -1060,7 +845,8 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame($unseen, $practice_only['levels'][1]['practice_activity']['session_word_ids'] ?? [],
             'A partially studied Practice-only lesson can offer unseen targets when its familiar word was studied today.');
         $this->assertSame('unseen', $practice_only['levels'][1]['practice_activity']['focus']);
-        $this->assertNull($practice_only['overall']['activity'], 'The daily action yields to the fresh Practice targets.');
+        $this->assertSame([$seen_id], $practice_only['overall']['activity']['session_word_ids'],
+            'Listening alone does not complete the explicit daily Practice goal for this word.');
     }
 
     public function test_mixed_lesson_practice_labels_the_focus_of_the_round(): void

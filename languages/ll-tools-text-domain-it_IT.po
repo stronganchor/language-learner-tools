@@ -6172,6 +6172,15 @@ msgstr ""
 msgid "Today's goal"
 msgstr "Obiettivo di oggi"
 
+#: includes/lib/wordset-level-labels.php:54
+msgid "Today's goals"
+msgstr "Obiettivi di oggi"
+
+#: includes/lib/wordset-level-labels.php:55
+msgid "All daily goals complete!"
+msgstr "Hai raggiunto tutti gli obiettivi di oggi!"
+
+
 #~ #. ll-tools-public-key: 91649783c0e23511c87fd6ea6b7e7b29d6353216
 #~ #: includes/flashcard-shell.php:174
 #~ msgid "Switch Mode"

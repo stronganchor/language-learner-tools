@@ -6138,6 +6138,15 @@ msgstr "इस स्तर पर आपने इन शब्दों पर
 msgid "Today's goal"
 msgstr "आज का लक्ष्य"
 
+#: includes/lib/wordset-level-labels.php:54
+msgid "Today's goals"
+msgstr "आज के लक्ष्य"
+
+#: includes/lib/wordset-level-labels.php:55
+msgid "All daily goals complete!"
+msgstr "आज के सभी लक्ष्य पूरे हो गए!"
+
+
 #~ #. ll-tools-public-key: 91649783c0e23511c87fd6ea6b7e7b29d6353216
 #~ #: includes/flashcard-shell.php:174
 #~ msgid "Switch Mode"

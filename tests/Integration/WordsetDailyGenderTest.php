@@ -51,27 +51,25 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
                 'created_at' => gmdate('Y-m-d H:i:s', $now), 'payload_json' => wp_json_encode($payload)]));
             return (int) $wpdb->insert_id;
         };
-        $gender_before_launch = $record(1, 9, 'gender', 'word_outcome', 1);
+        $record(1, 9, 'gender', 'word_outcome', 1);
         $record(2, 10, 'practice', 'word_outcome', 1, ['game_slug' => 'pictures']);
         $record(99, 11, 'practice', 'word_outcome', 1);
-        $plan = static fn($start = false) => ll_tools_wordset_level_daily_plan($user, $wordset, [], [], [], $days,
-            $now, $start, null, null, null, $gender);
+        $plan = static fn() => ll_tools_wordset_level_daily_plan($user, $wordset, [], [], [], $now, $gender);
         $preview = $plan();
         $this->assertSame('gender', $preview['reason']);
         $this->assertSame(['reason' => 'starred', 'count' => 1], $preview['completed']);
-        $this->assertSame($saved, get_user_meta($user, $key, true));
-        $this->assertSame([1, 2], $plan(true)['activity']['session_word_ids']);
+        $this->assertSame([2], $plan()['activity']['session_word_ids'], 'Credit the earlier Gender answer, including one recorded before first viewing the board.');
         $goal = get_user_meta($user, $key, true)['goals'][$wordset];
-        $this->assertSame($gender_before_launch, $goal['after_id']);
+        $this->assertSame(2, $goal['items']['gender']['target']);
         $record(2, 9, 'gender', 'word_exposure', null);
         $record(2, 9, 'gender', 'word_outcome', 0);
         $record(3, 12, 'practice', 'word_outcome', 0, ['game_slug' => 'pictures']);
         $record(4, 14, 'practice', 'word_exposure', null, ['game_slug' => 'pictures']);
         $practice_two = $record(2, 13, 'practice', 'word_outcome', 1);
-        $this->assertSame(2, $plan()['count']);
+        $this->assertSame(1, $plan()['count']);
         $record(1, 9, 'gender', 'word_outcome', 1);
         $correct_one = $record(1, 9, 'gender', 'word_outcome', 1);
-        $this->assertSame([2], $plan(true)['activity']['session_word_ids']);
+        $this->assertSame([2], $plan()['activity']['session_word_ids']);
         $this->assertSame($goal, get_user_meta($user, $key, true)['goals'][$wordset]);
         $events = ll_tools_wordset_level_daily_study($user, $wordset, $day);
         $this->assertSame([9 => true], $events['gender_categories']);
@@ -80,8 +78,8 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $this->assertSame([1 => $correct_one], $events['gender_outcomes']);
         $this->assertSame($practice_two, $events['outcomes'][2]);
         $record(2, 9, 'gender', 'word_outcome', 1);
-        $this->assertSame(['reason' => 'gender', 'count' => 2], $plan(true)['completed']);
-        $this->assertSame(2, $plan()['count'], 'A fresh watermark permits another round once all cohorts are exhausted.');
+        $this->assertSame(['reason' => 'gender', 'count' => 2], $plan()['completed']);
+        $this->assertNull($plan()['activity'], 'A completed day never queues another round.');
     }
 
     public function test_daily_gender_launch_includes_only_familiar_playable_visible_nouns_when_practice_is_disabled(): void {
@@ -142,7 +140,7 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $this->assertSame('gender', $launch['mode']);
         $this->assertSame('gender', $launch['reason']);
         $this->assertSame(['one', 'two'], array_keys(array_intersect($words, $launch['session_word_ids'])));
-        $this->assertSame(['reason' => 'gender', 'count' => 2, 'due' => 0], $summary['review']);
+        $this->assertSame([['reason' => 'gender', 'mode' => 'gender', 'target' => 2, 'done' => 0, 'count' => 2]], $summary['review']['goals']);
         $this->assertSame([$categories['visible']], $launch['category_ids']);
         $this->assertSame(['gender_level' => 2, 'gender_auto_continue' => true], $launch['bounded']['chunks'][0]['details']);
         update_term_meta($ws, 'll_wordset_has_gender', 0);

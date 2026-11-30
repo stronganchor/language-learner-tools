@@ -28581,6 +28581,15 @@ msgstr "Tägliche Übungsziele"
 msgid "Words %1$d and %2$d use the same picture in this deck."
 msgstr "In diesem Kartensatz verwenden die Wörter %1$d und %2$d dasselbe Bild."
 
+#: includes/lib/wordset-level-labels.php:54
+msgid "Today's goals"
+msgstr "Heutige Ziele"
+
+#: includes/lib/wordset-level-labels.php:55
+msgid "All daily goals complete!"
+msgstr "Alle Tagesziele erreicht!"
+
+
 #~ #: includes/pages/wordset-pages.php:26340
 #~ #: includes/pages/wordset-pages.php:27409
 #~ msgid "Older than 30 days"

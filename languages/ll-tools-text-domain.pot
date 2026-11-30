@@ -2827,6 +2827,7 @@ msgstr ""
 #: includes/content-lesson-progress.php:325
 #: includes/content-lesson-progress.php:446
 #: includes/content-lesson-progress.php:474
+#: includes/lib/wordset-level-labels.php:56
 #: includes/pages/content-lesson-pages.php:1302
 #: includes/shortcodes/content-lesson-index-shortcode.php:386
 #: includes/shortcodes/content-lesson-index-shortcode.php:621
@@ -8714,6 +8715,7 @@ msgstr ""
 #. translators: 1: attempt count, 2: limit
 #: includes/admin/login-blocks-admin.php:264
 #: includes/lib/interlinear.php:1771
+#: includes/lib/wordset-level-labels.php:58
 #: includes/pages/wordset-editor.php:4489
 msgid "%1$d of %2$d"
 msgstr ""
@@ -17538,7 +17540,7 @@ msgstr ""
 #. translators: %d: curriculum level number
 #. translators: %d: lesson level number
 #: includes/lib/wordset-level-labels.php:9
-#: includes/lib/wordset-level-page.php:410
+#: includes/lib/wordset-level-page.php:431
 #: includes/shortcodes/content-lesson-index-shortcode.php:584
 msgid "Level %d"
 msgstr ""
@@ -17586,11 +17588,11 @@ msgstr ""
 msgid "Words this round"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:54
+#: includes/lib/wordset-level-labels.php:59
 msgid "Practice learned words"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:55
+#: includes/lib/wordset-level-labels.php:60
 msgid "Practice words in progress"
 msgstr ""
 
@@ -17721,26 +17723,26 @@ msgstr ""
 msgid "Today's goal"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:65
+#: includes/lib/wordset-level-labels.php:70
 msgid "New and in progress"
 msgstr ""
 
 #. translators: %d: number of new words in this practice round.
-#: includes/lib/wordset-level-labels.php:69
+#: includes/lib/wordset-level-labels.php:74
 msgid "%d new word"
 msgid_plural "%d new words"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of words still in progress in this practice round.
-#: includes/lib/wordset-level-labels.php:73
+#: includes/lib/wordset-level-labels.php:78
 msgid "%d word in progress"
 msgid_plural "%d words in progress"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already learned words in this practice round.
-#: includes/lib/wordset-level-labels.php:77
+#: includes/lib/wordset-level-labels.php:82
 msgid "%d learned word"
 msgid_plural "%d learned words"
 msgstr[0] ""
@@ -17750,40 +17752,41 @@ msgstr[1] ""
 msgid "Course levels"
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:155
+#: includes/lib/wordset-level-page.php:162
 msgid "Could not load level progress. Please try again."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:160
+#: includes/lib/wordset-level-page.php:167
 msgid "Choose a review interval from 1 to 365 days."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:175
+#: includes/lib/wordset-level-page.php:182
 msgid "Could not save this review interval. Please try again."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:252
+#: includes/lib/wordset-level-page.php:259
 msgid "Please sign in to view your progress."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:258
-#: includes/lib/wordset-level-page.php:261
-#: includes/lib/wordset-level-page.php:266
-#: includes/lib/wordset-level-page.php:287
+#: includes/lib/wordset-level-page.php:265
+#: includes/lib/wordset-level-page.php:268
+#: includes/lib/wordset-level-page.php:273
+#: includes/lib/wordset-level-page.php:298
 msgid "Reload this page to update your levels."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:303
+#: includes/lib/wordset-level-page.php:314
 msgid "This level is unavailable."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:307
-#: includes/lib/wordset-level-page.php:367
-#: includes/lib/wordset-level-page.php:372
+#: includes/lib/wordset-level-page.php:318
+#: includes/lib/wordset-level-page.php:371
+#: includes/lib/wordset-level-page.php:388
+#: includes/lib/wordset-level-page.php:393
 msgid "Unknown level action."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:310
+#: includes/lib/wordset-level-page.php:321
 #: includes/pages/wordset-pages.php:27685
 #: includes/user-progress.php:12486
 #: includes/user-progress.php:12911
@@ -17795,7 +17798,9 @@ msgstr ""
 msgid "No quiz words are available for this selection."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:377
+#: includes/lib/wordset-level-page.php:374
+#: includes/lib/wordset-level-page.php:380
+#: includes/lib/wordset-level-page.php:398
 msgid "There is nothing to practice in this selection right now."
 msgstr ""
 
@@ -21258,7 +21263,7 @@ msgstr ""
 msgid "Missing active words or transcript."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:355
+#: includes/lib/wordset-level-page.php:366
 #: includes/pages/wordset-games.php:6963
 #: includes/pages/wordset-games.php:7167
 msgid "Game is unavailable right now."
@@ -31607,4 +31612,14 @@ msgstr ""
 #: templates/vocab-lesson-template.php:1917
 #: templates/vocab-lesson-template.php:1929
 msgid "Delete empty category"
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:54
+#: includes/lib/wordset-level-page.php:93
+#: includes/lib/wordset-level-page.php:94
+msgid "Today's goals"
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:55
+msgid "All daily goals complete!"
 msgstr ""

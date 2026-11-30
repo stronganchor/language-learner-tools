@@ -51,6 +51,11 @@ function ll_tools_wordset_level_labels(): array {
         'saveError' => __('Could not save this interval.', 'll-tools-text-domain'),
         'retry' => __('Retry', 'll-tools-text-domain'),
         'dailyRemaining' => __("Today's goal", 'll-tools-text-domain'),
+        'dailyGoals' => __("Today's goals", 'll-tools-text-domain'),
+        'dailyGoalsComplete' => __('All daily goals complete!', 'll-tools-text-domain'),
+        'goalComplete' => __('Completed', 'll-tools-text-domain'),
+        /* translators: 1: number of words studied today, 2: daily goal in words. */
+        'goalProgress' => __('%1$d of %2$d', 'll-tools-text-domain'),
         'practiceLearned' => __('Practice learned words', 'll-tools-text-domain'),
         'practiceWorking' => __('Practice words in progress', 'll-tools-text-domain'),
     ];

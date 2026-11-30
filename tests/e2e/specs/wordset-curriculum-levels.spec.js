@@ -18,6 +18,27 @@ const base = 'https://wordset-levels.test';
 const searchIcon = fs.readFileSync(path.join(root, 'includes/pages/wordset-pages.php'), 'utf8')
   .match(/<svg class="ll-wordset-progress-search__icon".*?<\/svg>/s)[0];
 const practiceIcon = fs.readFileSync(path.join(root, 'media/practice-symbol.svg'), 'utf8');
+const day = '2026-11-30';
+
+function goal(reason,target,done=0,focus) {
+  return {reason,target,done,count:Math.max(0,target-done),...(focus ? {focus} : {})};
+}
+
+function dailyReview(...goals) {
+  return {day,goals};
+}
+
+function dailyBoard(page) {
+  return page.locator('[data-ll-daily-goals]');
+}
+
+function dailyTile(page,reason='due') {
+  return dailyBoard(page).locator('[data-ll-daily-goal="'+reason+'"]');
+}
+
+async function expectDailyCount(tile,done,target) {
+  await expect(tile.locator('[data-ll-daily-count]')).toHaveText(done + ' / ' + target);
+}
 
 async function paletteColor(locator, property) {
   return locator.evaluate((el, property) => {
@@ -143,7 +164,7 @@ async function mount(page, options = {}) {
           await options.partialSummary;
         }
         if (options.secondSummaryModes) second.modes=options.secondSummaryModes;
-        const totals=options.summary || {due:2,review:{reason:'due',count:2,due:2},levels:{1:first,2:second}};
+        const totals=options.summary || {due:2,review:dailyReview(goal('due',2)),levels:{1:first,2:second}};
         return route.fulfill({json:{success:true,data:totals}});
       }
       if (data.operation === 'interval') {
@@ -181,7 +202,8 @@ async function mount(page, options = {}) {
         }
         const bounded=(!data.finished_word_ids && options.bounded) || {...chunks[0],mode,chunks,chunk_count:chunks.length,matched_count:plan.session_word_ids.length,planned_count:plan.session_word_ids.length,truncated:false,
           ...(mode==='learning'?{expanded_count:0}:{})};
-        return route.fulfill({json:{success:true,data:{mode,...plan,bounded}}});
+        const reason=data.goal_reason ? {reason:data.goal_reason} : {};
+        return route.fulfill({json:{success:true,data:{mode,...reason,...plan,bounded}}});
       }
       if (data.action === 'll_user_study_selection_launch_plan' && options.selectionPlan) {
         data.requestedCategoryIds=params.getAll('category_ids[]').map(Number);
@@ -392,7 +414,7 @@ test('personalized cards retry preparing summaries, expose review scopes, and au
   page.on('pageerror', e=>messages.push(e.message));
   const reqs=await mount(page,{signed:true,prepare:true,catalogNonce:true});
   await expect(page.getByText('Loading progress…')).toBeVisible();
-  await expect(page.locator('.ll-level-review-all')).toBeVisible();
+  await expect(dailyTile(page)).toBeVisible();
   const first=page.locator('[data-ll-level-card="1"]');
   await expect(first.getByLabel('3 Learned, 2 In progress, 5 New',{exact:true})).toBeVisible();
   await expect(first.getByRole('img',{name:/Added since/})).toHaveCount(0);
@@ -401,8 +423,8 @@ test('personalized cards retry preparing summaries, expose review scopes, and au
   await expect(first).not.toContainText(/\b3\s*\/\s*10\s*learned\b/i);
   await expect(first.getByRole('button',{name:'Learn · Lesson 1'})).toBeVisible();
   await expect(page.locator('.ll-level-nudge,.is-suggested,.is-current')).toHaveCount(0);
-  await expect(page.locator('.ll-level-review-all')).toHaveAccessibleName("Review · Today's goal · 2");
-  await expect(page.locator('.ll-level-review-all .ll-level-thumbs')).toHaveCount(0);
+  await expectDailyCount(dailyTile(page),0,2);
+  await expect(dailyTile(page).locator('.ll-level-thumbs')).toHaveCount(0);
   await first.getByLabel('Level details · Level 1',{exact:true}).click();
   const days=first.getByRole('spinbutton',{name:labels.interval, exact:true});
   await expect(days).toHaveValue('30');
@@ -414,7 +436,7 @@ test('personalized cards retry preparing summaries, expose review scopes, and au
   await expect(days).toHaveValue('45');
   await expect.poll(()=>reqs.filter(r=>r.operation==='summary').length).toBeGreaterThan(2);
   await expect(page.locator('.ll-level-nudge')).toHaveCount(0);
-  await page.locator('.ll-level-review-all').click();
+  await dailyTile(page).click();
   await localDue.click();
   await expect(localDue).toHaveAttribute('aria-expanded','true');
   await first.locator('.ll-level-overview').getByRole('button',{name:'Practice · Due for review · Level 1'}).click();
@@ -939,7 +961,7 @@ test('the progress header compacts one row and balances two rows when more room 
   const pauseSummary = new Promise(resolve => { finishSummary = resolve; });
   const due = 123456789;
   await mount(page, {signed:true,progressMini:true,pauseSummary,
-    summary:{due,review:{reason:'due',count:64,due},levels:{}}});
+    summary:{due,review:dailyReview(goal('due',64)),levels:{}}});
   const progress = page.getByRole('link',{name:'Open progress'});
   const duePill = progress.locator('.ll-wordset-progress-pill--older');
   const pillRows = () => progress.evaluate(el => {
@@ -977,55 +999,50 @@ test('the progress header compacts one row and balances two rows when more room 
   await expect(progress).not.toHaveClass(/is-compact|is-balanced/);
 });
 
-test('daily review separates the complete due backlog from the next round and follows the fallback reason',async({page})=>{
+test("Today's goals shows parallel progress and keeps the full due backlog in the header",async({page})=>{
   const row={total:900,mastered:800,working:80,new:20,studied:880,due:681,next_category_id:1,practice_category_id:2,due_category_id:3,days:90,
     due_activity:{session_word_ids:Array.from({length:12},(_,i)=>i+1)}};
-  const summary={due:681,review:{reason:'due',count:64,due:681},levels:{1:row,2:{...row,due:0,next_category_id:15,practice_category_id:15,due_category_id:0}}};
-  const reqs=await mount(page,{signed:true,summary,progressMini:true,modeUi:{practice:{svg:practiceIcon}}});
-  const review=page.locator('.ll-level-review-all');
+  const summary={due:681,review:dailyReview(goal('due',64,12),goal('working',21,6),goal('hard',5),
+    goal('starred',8),goal('least_recent',5,0,'mastered')),
+    levels:{1:row,2:{...row,due:0,next_category_id:15,practice_category_id:15,due_category_id:0}}};
+  const requests=await mount(page,{signed:true,summary,progressMini:true,modeUi:{practice:{svg:practiceIcon}}});
+  const board=dailyBoard(page);
+  const track=board.locator('[data-ll-daily-track]');
+  const dueGoal=dailyTile(page);
   const progress=page.getByRole('link',{name:'Open progress'});
   const due=progress.locator('[data-ll-progress-mini-due]');
-  await expect(review).toHaveAccessibleName("Review · Today's goal · 64");
+  await expect(board.getByRole('heading',{name:/Today.?s goals/i})).toBeVisible();
   await expect(due).toHaveText('681');
   await expect(progress).toHaveAttribute('aria-description','Due for review · 681');
-  await expect(review.locator('img')).toHaveCount(0);
-  await expect(review).toHaveClass(/ll-level-metric-older/);
-  async function checkDailyColors(palette) {
-    await page.mouse.move(0,0);
-    await review.evaluate(el => el.blur());
-    const tint = await paletteColor(review,palette);
-    const cardColor = await paletteColor(review,'--ll-wp-card');
-    expect(cardColor).not.toBe(tint);
-    await expect(review).toHaveCSS('background-color',tint);
-    await review.hover();
-    await expect(review).toHaveCSS('background-color',cardColor);
-    await page.mouse.move(0,0);
-    await review.press('Tab');
-    await review.focus();
-    expect(await review.evaluate(el => el.matches(':focus-visible'))).toBe(true);
-    await expect(review).toHaveCSS('background-color',cardColor);
-    await expect(review).toHaveCSS('outline-style','solid');
+  await expect(dueGoal.locator('img')).toHaveCount(0);
+  await expectDailyCount(dueGoal,12,64);
+  await expectDailyCount(dailyTile(page,'working'),6,21);
+  expect(await track.locator('[data-ll-daily-goal]').evaluateAll(nodes=>nodes.map(node=>node.dataset.llDailyGoal)))
+    .toEqual(['due','working','hard','starred','least_recent']);
+  for (const [reason,status,title] of [['due','older',labels.reviewAll],['working','studied',labels.working],
+    ['hard','hard',labels.hard],['starred','starred',labels.starred],['least_recent','mastered',labels.practiceLearned]]) {
+    const tile=dailyTile(page,reason);
+    await expect(tile).toHaveAccessibleName(new RegExp(title));
+    await expect(tile).toHaveClass(new RegExp('ll-level-metric-'+status));
+    await expect(tile.locator('.ll-level-daily-icon')).toBeVisible();
   }
-  async function checkDailyCopy(title, count) {
-    await expect(review).toHaveAccessibleName(title + " · Today's goal · " + count);
-    const lines=review.locator('.ll-level-review-copy > *');
-    await expect(lines).toHaveCount(2);
-    await expect(lines.first()).toHaveText(title);
-    const goalLine=lines.nth(1);
-    await expect(goalLine).toHaveText(new RegExp('^' + count + "\\s*Today's goal$"));
-    const number=goalLine.getByText(String(count),{exact:true});
-    const goal=goalLine.getByText("Today's goal",{exact:true});
-    const headingBox=await lines.first().boundingBox();
-    const goalBox=await goal.boundingBox();
-    const numberBox=await number.boundingBox();
-    expect(headingBox.y+headingBox.height).toBeLessThanOrEqual(goalBox.y);
-    expect(numberBox.x+numberBox.width).toBeLessThan(goalBox.x);
-  }
-  await checkDailyColors('--ll-wp-pill-purple');
+  const learned=dailyTile(page,'least_recent');
+  const question=learned.locator('.ll-level-daily-icon svg path').first();
+  await expect(question).toHaveCSS('fill',await paletteColor(learned,'--ll-wp-pill-green-text'));
   await expect(page.locator('.is-suggested')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Practice · Lesson 2'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Learn · Lesson 1'})).toBeVisible();
+
   await page.setViewportSize({width:320,height:640});
+  expect(await board.evaluate(el=>el.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
+  expect(await track.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+  await dueGoal.focus();
+  await dueGoal.press('ArrowRight');
+  const working=dailyTile(page,'working');
+  await expect(working).toBeFocused();
+  await working.press('End');
+  await expect(learned).toBeFocused();
+  await expect(learned).toBeInViewport();
+  await learned.press('Home');
+  await expect(dueGoal).toBeFocused();
   const first=page.locator('[data-ll-level-card="1"]');
   const badge=first.locator('.ll-level-card-head [data-ll-level-filter="due"]');
   const panel=page.locator('#'+await badge.getAttribute('aria-controls'));
@@ -1038,51 +1055,17 @@ test('daily review separates the complete due backlog from the next round and fo
   await page.keyboard.press('Tab');
   const launch=panel.getByRole('button',{name:'Practice · Due for review · Level 1'});
   await expect(launch).toBeFocused();
-  await expect(launch).toHaveText('Practice');
   await expect(launch.locator('.ll-level-mode-icon svg path').first()).toBeVisible();
   expect(await panel.evaluate(el=>el.getBoundingClientRect().right<=window.innerWidth)).toBe(true);
   await badge.focus();
   await page.keyboard.press('Space');
   await expect(panel).toBeHidden();
-  expect(reqs.filter(r=>r.operation==='launch')).toHaveLength(0);
-  await checkDailyCopy(labels.reviewAll, 64);
-  await expect(review.getByText('Due for review (681)')).toHaveCount(0);
-  expect(await due.evaluate(el=>el.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
-  await expect(review.locator('.ll-level-glyph--forward')).toBeVisible();
-  expect(await review.evaluate(btn=>btn.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
-  await review.click();
-  await expect.poll(()=>reqs.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode])).toEqual([['0','review']]);
+  expect(requests.filter(request=>request.operation==='launch')).toHaveLength(0);
+
+  await dueGoal.click();
+  await expect.poll(()=>requests.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode,r.goal_reason,r.goal_day]))
+    .toEqual([['0','review','due',day]]);
   await expect(page.getByText(labels.launchError)).toBeVisible();
-  for (const [reason,status,title,palette] of [['working','studied',labels.working,'--ll-wp-pill-blue'],['hard','hard',labels.hard,'--ll-wp-pill-red'],
-    ['starred','starred',labels.starred,'--ll-wp-pill-gold'],['least_recent','practice',labels.leastRecent,'--ll-wp-bg-accent']]) {
-    summary.due=0;
-    summary.review={reason,count:5,due:0};
-    await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
-    await checkDailyCopy(title, 5);
-    await expect(due).toHaveText('0');
-    await expect(progress).toHaveAttribute('aria-description','Due for review · 0');
-    await expect(review).toHaveClass(new RegExp('ll-level-metric-'+status));
-    await expect(review.locator('.ll-level-daily-icon')).toBeVisible();
-    await checkDailyColors(palette);
-  }
-  await expect(review).toHaveAttribute('title', labels.leastRecent);
-  await expect(review).toHaveAttribute('aria-description', labels.leastRecent);
-  const question=review.locator('.ll-level-daily-icon svg path').first();
-  await expect(question).toBeVisible();
-  summary.review={reason:'least_recent',focus:'mastered',count:5,due:0};
-  await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
-  await checkDailyCopy('Practice learned words',5);
-  await expect(review).toHaveClass(/ll-level-metric-mastered/);
-  await checkDailyColors('--ll-wp-pill-green');
-  await expect(question).toHaveCSS('fill',await paletteColor(review,'--ll-wp-pill-green-text'));
-  expect(await review.evaluate(btn=>btn.getBoundingClientRect().right<=window.innerWidth)).toBe(true);
-  await review.click();
-  await expect.poll(()=>reqs.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode])).toEqual([['0','review'],['0','review']]);
-  await expect(page.getByText(labels.launchError)).toBeVisible();
-  summary.review={reason:'',count:0,due:0};
-  await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
-  await expect(review).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Learn · Lesson 1'})).toBeVisible();
 });
 
 test('desktop and phone each show one level per row and keep mode icons, statuses and native details accessible',async({page})=>{
@@ -1401,9 +1384,9 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
 
 test('complete and unfinished curricula expose actions without singling out a level or activity',async({page})=>{
   const complete={total:10,mastered:10,working:0,new:0,studied:10,due:2,practice_category_id:2,due_category_id:2,days:90};
-  await mount(page,{signed:true,summary:{due:2,review:{reason:'due',count:2,due:2},levels:{1:complete,2:{...complete,due:0,practice_category_id:15}}}});
+  await mount(page,{signed:true,summary:{due:2,review:dailyReview(goal('due',2)),levels:{1:complete,2:{...complete,due:0,practice_category_id:15}}}});
   await expect(page.locator('.is-suggested,.is-current')).toHaveCount(0);
-  await expect(page.locator('.ll-level-review-all')).toHaveAccessibleName("Review · Today's goal · 2");
+  await expectDailyCount(dailyTile(page),0,2);
   await expect(page.getByRole('img',{name:'Level mastered'})).toHaveCount(2);
   const nextPage=await page.context().newPage();
   const active={...complete,total:20,mastered:12,working:4,new:4,due:0,next_category_id:1};
@@ -1438,9 +1421,9 @@ test('the '+source+' Gender goal opens the staged quiz with its exact targets',a
   const mockGenderLabel='Cinsiyet';
   const requests=await mount(page,{signed:true,successful:true,categories:catalog,plan,bounded,
     modeUi:{gender:{svg:fs.readFileSync(path.join(root,'media/gender-symbol.svg'),'utf8')}},
-    modeLabels:{...quizModes,gender:mockGenderLabel},summary:{due:0,review:{reason:'gender',count:4},
+    modeLabels:{...quizModes,gender:mockGenderLabel},summary:{due:0,review:dailyReview(goal('gender',4)),
       levels:{1:{total:4,mastered:4,practice_category_id:2,practice_activity:{mode:'gender',category_ids:[2],word_count:4}}}}});
-  const button=source==='daily' ? page.getByRole('button',{name:mockGenderLabel+" · Today's goal · 4",exact:true}) :
+  const button=source==='daily' ? dailyTile(page,'gender') :
     page.locator('[data-ll-level-card="1"] [data-ll-level-action="gender"]');
   await expect(button.locator('svg').first()).toBeVisible();
   await expect(button).toContainText(mockGenderLabel);
@@ -1448,8 +1431,8 @@ test('the '+source+' Gender goal opens the staged quiz with its exact targets',a
   await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
   expect(await page.evaluate(()=>window.launchedQuizzes[0])).toMatchObject({mode:'gender',scope:source==='daily' ? 0 : 1,ownership:{2:wordIds}});
   expect(await page.evaluate(()=>window.llToolsFlashcardsData.genderSessionPlan)).toMatchObject({level:2,word_ids:wordIds});
-  expect(requests.filter(req=>req.operation==='launch').map(req=>[req.level,req.launch_mode]))
-    .toEqual([source==='daily' ? ['0','review'] : ['1','suggest_gender']]);
+  expect(requests.filter(req=>req.operation==='launch').map(req=>[req.level,req.launch_mode,req.goal_reason,req.goal_day]))
+    .toEqual([source==='daily' ? ['0','review','gender',day] : ['1','suggest_gender',undefined,undefined]]);
 });
 }
 
@@ -1706,12 +1689,12 @@ async function expectDailyGoalPending(daily) {
 
 test('leaving a daily quiz early shows a sheen until the saved answer updates the goal',async({page})=>{
   await page.clock.install();
-  const summary={due:90,review:{reason:'due',count:2,due:90},levels:{}};
+  const summary={due:90,review:dailyReview(goal('due',2)),levels:{}};
   let releaseSummary;
   const refreshed=new Promise(resolve=>{releaseSummary=resolve;});
   await instrumentQuiz(page);
   const requests=await mount(page,{signed:true,successful:true,summary,progressMini:true,summaryResponses:[null,refreshed]});
-  const daily=page.locator('.ll-level-review-all');
+  const daily=dailyTile(page);
   const due=page.locator('[data-ll-progress-mini-due]');
   await expect(due).toHaveText('90');
   await daily.click();
@@ -1727,7 +1710,7 @@ test('leaving a daily quiz early shows a sheen until the saved answer updates th
     const outcomes=JSON.parse(form.get('events'));
     expect(outcomes.map(e=>[e.wordset_id,e.word_id,e.is_correct])).toEqual([[77,2002,true]]);
     summary.due=89;
-    summary.review={reason:'due',count:1,due:89};
+    summary.review=dailyReview(goal('due',2,1));
     await route.fulfill({json:{success:true,data:{}}});
   });
   await page.evaluate(()=>{
@@ -1751,77 +1734,121 @@ test('leaving a daily quiz early shows a sheen until the saved answer updates th
     release();
     releaseSummary();
   }
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 1");
+  await expectDailyCount(daily,1,2);
   await expect(daily).not.toHaveClass(/is-pending/);
   await expect(due).toHaveText('89');
   expect(requests.filter(request=>request.operation==='launch')).toHaveLength(1);
   await page.reload();
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 1");
+  await expectDailyCount(daily,1,2);
   await expect(due).toHaveText('89');
 });
 
-test('a completed daily goal only shows the next activity and leaves no space when activities run out',async({page})=>{
-  await page.clock.install();
+test("Today's goals permits out-of-order practice and retains a completed tile without repeating or replacing it",async({page})=>{
   await instrumentQuiz(page);
-  let releaseReview, releaseExhausted;
-  const refreshed = new Promise(resolve=>{releaseReview=resolve;});
-  const exhausted = new Promise(resolve=>{releaseExhausted=resolve;});
-  const levels = {1:{total:14,mastered:14,studied:14,working:0,new:0,due:0,next_category_id:0,practice_category_id:0}};
-  const partial = {json:{success:true,data:{preparing:true,ready_lessons:2,ready_levels:[],levels:{}}}};
-  const requests=await mount(page,{
-    signed:true,successful:true,summary:{due:223,review:{reason:'due',count:94,due:223},levels},
-    summaryResponses:[null,partial,refreshed,exhausted]
-  });
-  const overview=page.locator('[data-ll-wordset-levels]');
-  const daily=overview.locator('.ll-level-review-all');
-  const receipt=overview.locator('.ll-level-review-completed');
-  const levelCheck=overview.locator('[data-ll-level-card="1"] .ll-level-complete');
-  const summaryCount=()=>requests.filter(request=>request.operation==='summary').length;
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 94");
-  await expect(receipt).toHaveCount(0);
+  const levels={1:{total:14,mastered:14,studied:14,working:0,new:0,due:0,next_category_id:0,practice_category_id:0}};
+  const summary={due:223,review:dailyReview(goal('due',94),goal('working',78),goal('hard',3)),levels};
+  const requests=await mount(page,{signed:true,successful:true,summary});
+  const board=dailyBoard(page);
+  const due=dailyTile(page);
+  const working=dailyTile(page,'working');
+  const hard=dailyTile(page,'hard');
+  const tiles=board.locator('[data-ll-daily-goal]');
+  const levelCheck=page.locator('[data-ll-level-card="1"] .ll-level-complete');
+  const launched=()=>requests.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode,r.goal_reason,r.goal_day]);
+  await expect(tiles).toHaveCount(3);
+
+  await hard.focus();
+  await hard.press('Enter');
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+  expect(launched()).toEqual([['0','review','hard',day]]);
+  summary.review=dailyReview(goal('due',94),goal('working',78),goal('hard',3,5));
+  await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
+  await expectDailyCount(hard,5,3);
+  await expect(hard).toBeFocused();
+  await expect(hard).toHaveClass(/is-complete/);
+  await expect(hard).toHaveAttribute('aria-disabled','true');
+  await expect(hard.locator('.ll-level-daily-icon')).toBeVisible();
+  const check=hard.locator('[data-ll-goal-check]');
+  await expect(check).toBeVisible();
+  await expect(check).toHaveCSS('background-color',await paletteColor(hard,'--ll-level-ink'));
+  await expect(hard).toHaveAccessibleName(new RegExp(labels.goalComplete));
+  await expectDailyCount(due,0,94);
+  await expectDailyCount(working,0,78);
+  await expect(tiles).toHaveCount(3);
   await expect(levelCheck).toBeVisible();
 
-  try {
-    await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
-    await expectDailyGoalPending(daily);
-    await expect.poll(summaryCount).toBe(3);
-    await expect(receipt).toHaveCount(0);
-    await expectDailyGoalPending(daily);
+  await hard.press('Enter');
+  expect(launched()).toEqual([['0','review','hard',day]]);
+  await working.click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(2);
+  expect(launched()).toEqual([['0','review','hard',day],['0','review','working',day]]);
 
-    releaseReview({json:{success:true,data:{
-      due:129,review:{reason:'working',count:78,due:129,completed:{reason:'due',count:94}},levels
-    }}});
-    await expect(daily).toHaveAccessibleName("In progress · Today's goal · 78");
-    await expect(daily).toHaveClass(/ll-level-metric-studied/);
-    await expect(overview.getByText('94/94',{exact:true})).toHaveCount(0);
-    await expect(receipt).toHaveCount(0);
-    for (const width of [1240,390,320]) {
-      await page.setViewportSize({width,height:820});
-      const action=await daily.boundingBox();
-      expect(action.x+action.width).toBeLessThanOrEqual(width);
-    }
-
-    await daily.click();
-    await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
-    expect(requests.filter(request=>request.operation==='launch').map(({level,launch_mode})=>[level,launch_mode]))
-      .toEqual([['0','review']]);
-    await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
-    await expectDailyGoalPending(daily);
-    await expect(receipt).toHaveCount(0);
-    await expect.poll(summaryCount).toBe(4);
-  } finally {
-    releaseReview();
-    releaseExhausted({json:{success:true,data:{
-      due:0,review:{reason:'',count:0,due:0,completed:{reason:'working',count:78}},levels
-    }}});
-  }
-
-  await expect(daily).toHaveCount(0);
-  await expect(receipt).toHaveCount(0);
-  await expect(overview.getByText('78/78',{exact:true})).toHaveCount(0);
-  await expect(overview.locator(':scope > .ll-level-grid:first-child')).toBeVisible();
-  await expect(levelCheck).toBeVisible();
+  summary.due=129;
+  summary.review=dailyReview(goal('due',94,94),goal('working',78,78),goal('hard',3,5));
+  await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
+  await expect(board.locator('[data-ll-daily-goal].is-complete')).toHaveCount(3);
+  await expect(tiles).toHaveCount(3);
+  await expectDailyCount(due,94,94);
+  await expectDailyCount(working,78,78);
+  await page.reload();
+  await expect(board.locator('[data-ll-daily-goal].is-complete')).toHaveCount(3);
+  await expectDailyCount(hard,5,3);
+  expect(launched()).toHaveLength(2);
 });
+
+test('no eligible daily goals leaves the level space immediately below search',async({page})=>{
+  const summary={due:0,review:dailyReview(),levels:{}};
+  await mount(page,{signed:true,summary});
+  await expect(page.locator('.ll-level-loading-status')).toHaveCount(0);
+  await expect(dailyBoard(page)).toHaveCount(0);
+  await expect(page.locator('[data-ll-wordset-levels] > .ll-level-grid:first-child')).toBeVisible();
+});
+
+for (const reducedMotion of ['no-preference','reduce']) {
+  test("an all-done board celebrates only once per site day with "+reducedMotion,async({page})=>{
+    await page.emulateMedia({reducedMotion});
+    await page.addInitScript(()=>{
+      window.dailyCelebrations=0;
+      const seen=new WeakSet();
+      const confetti='[data-ll-daily-confetti]';
+      new MutationObserver(records=>{
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (!(node instanceof Element)) continue;
+            const matches=node.matches(confetti) ? [node] : node.querySelectorAll(confetti);
+            for (const celebration of matches) {
+              if (seen.has(celebration)) continue;
+              seen.add(celebration);
+              ++window.dailyCelebrations;
+            }
+          }
+        }
+      }).observe(document,{childList:true,subtree:true});
+    });
+    const summary={due:2,review:dailyReview(goal('due',2,2)),levels:{}};
+    const requests=await mount(page,{signed:true,summary,badgeCookie:'ll-level-test-daily-board'});
+    const done=dailyTile(page).locator('[data-ll-goal-check]');
+    const seen=()=>page.evaluate(()=>window.dailyCelebrations);
+    const expected=reducedMotion==='reduce' ? 0 : 1;
+    const update=async()=>{
+      const readCount=requests.filter(r=>r.operation==='summary').length;
+      await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+      await expect.poll(()=>requests.filter(r=>r.operation==='summary').length).toBe(readCount+1);
+      await page.waitForFunction(()=>window.jQuery.active===0);
+    };
+    await expect(done).toBeVisible();
+    await expect.poll(seen).toBe(expected);
+    await update();
+    expect(await seen()).toBe(expected);
+    await page.reload();
+    await expect(done).toBeVisible();
+    expect(await seen()).toBe(0);
+    summary.review={day:'2026-12-01',goals:[goal('due',2,2)]};
+    await update();
+    await expect(done).toBeVisible();
+    await expect.poll(seen).toBe(expected);
+  });
+}
 
 test('ready levels show exact progress before other lessons finish preparing',async({page})=>{
   await instrumentQuiz(page);
@@ -1841,7 +1868,7 @@ test('ready levels show exact progress before other lessons finish preparing',as
     await expect(actions.locator('.ll-level-activity.ll-level-placeholder.ll-level-sheen')).toBeVisible();
     await expect(actions.getByRole('button')).toHaveCount(0);
     await expect(second.locator('.ll-wordset-card__progress-track.is-loading')).toBeVisible();
-    await expect(page.locator('.ll-level-review-all')).toHaveCount(0);
+    await expect(dailyTile(page)).toHaveCount(0);
     await expect(page.locator('.ll-wordset-progress-pill--older')).toHaveClass(/is-loading/);
     await expect(page.locator('[data-ll-progress-mini-due]')).toBeEmpty();
     await expect.poll(()=>reqs.filter(r=>r.operation==='summary').at(-1)?.ready_levels).toBe('1');
@@ -1850,7 +1877,7 @@ test('ready levels show exact progress before other lessons finish preparing',as
     await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes[0]?.categories)).toEqual(['Everyday Expressions']);
     expect(reqs.find(r=>r.operation==='quiz').level).toBe('2');
   } finally { finish(); }
-  await expect(page.locator('.ll-level-review-all')).toBeVisible();
+  await expect(dailyTile(page)).toBeVisible();
   await expect(page.locator('[data-ll-progress-mini-due]')).toHaveText('2');
   await expect(page.locator('.ll-wordset-progress-pill--older')).not.toHaveClass(/is-loading/);
   await expect(second.locator('.ll-level-activities .ll-level-placeholder')).toHaveCount(0);
@@ -1877,10 +1904,15 @@ for(const width of [390,1140]) {
         await expect(row).toHaveText('');
         await expect(row.getByRole('button')).toHaveCount(0);
       }
-      loadingTop=await page.locator('.ll-level-review-placeholder').boundingBox();
+      const board=dailyBoard(page);
+      const placeholders=board.locator('.ll-level-review-placeholder.ll-level-sheen');
+      await expect(board).toHaveAttribute('aria-busy','true');
+      await expect(placeholders).toHaveCount(3);
+      await expect(board.getByRole('button')).toHaveCount(0);
+      loadingTop=await placeholders.first().boundingBox();
       loadingButton=await pending.boundingBox();
     } finally { release(); }
-    const daily=page.locator('.ll-level-review-all');
+    const daily=dailyTile(page);
     await expect(daily).toBeVisible();
     await expect(pending).toHaveCount(0);
     const readyButton=await actions.getByRole('button').first().boundingBox();
@@ -1890,29 +1922,46 @@ for(const width of [390,1140]) {
   });
 }
 
-test('an open wordset refreshes its goal at site midnight',async({page})=>{
+test('an open wordset refreshes the board once at site midnight',async({page})=>{
   await page.clock.install();
-  const summary={review:{reason:'hard',count:3,due:12},levels:{},next_reset_in:45};
+  const summary={due:12,review:dailyReview(goal('hard',3,2)),levels:{},next_reset_in:45};
   let release;
   const response=new Promise(resolve=>{release=resolve;});
-  await mount(page,{signed:true,summary,summaryResponses:[null,response]});
-  const daily=page.locator('.ll-level-review-all');
-  await expect(daily).toHaveAccessibleName("Hard · Today's goal · 3");
-  const previous=await daily.boundingBox();
+  const requests=await mount(page,{signed:true,summary,summaryResponses:[null,response]});
+  const hard=dailyTile(page,'hard');
+  await expectDailyCount(hard,2,3);
   await page.clock.fastForward(46000);
   try {
-    await expectDailyGoalPending(daily);
-    const pending=await daily.boundingBox();
-    expect(Math.abs(pending.width-previous.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(pending.height-previous.height)).toBeLessThanOrEqual(1);
+    await expectDailyGoalPending(hard);
+    await expect.poll(()=>requests.filter(request=>request.operation==='summary').length).toBe(2);
   } finally {
-    summary.review={reason:'due',count:10,due:12};
+    summary.review={day:'2026-12-01',goals:[goal('due',10)]};
     summary.next_reset_in=86400;
     release();
   }
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 10");
-  await expect(daily).not.toHaveClass(/is-pending/);
+  await expectDailyCount(dailyTile(page),0,10);
+  await expect(hard).toHaveCount(0);
+  await page.clock.fastForward(15000);
+  expect(requests.filter(request=>request.operation==='summary')).toHaveLength(2);
 });
+
+for (const scenario of ['stale day error','wrong goal success']) {
+  test('a '+scenario+' refreshes the board without launching a replacement quiz',async({page})=>{
+    await instrumentQuiz(page);
+    const updated={json:{success:true,data:{due:2,levels:{},review:{day:'2026-12-01',goals:[goal('working',3)]}}}};
+    const launch=scenario==='stale day error'
+      ? {launchFailure:{status:409,json:{success:false,data:{code:'ll_level_goal_changed'}}}}
+      : {plan:{reason:'working',category_ids:[2],session_word_ids:[2002],word_category_ids:{2002:2}}};
+    const requests=await mount(page,{signed:true,successful:true,summaryResponses:[null,updated],...launch});
+    await dailyTile(page).click();
+    await expectDailyCount(dailyTile(page,'working'),0,3);
+    await expect(dailyTile(page)).toHaveCount(0);
+    expect(requests.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode,r.goal_reason,r.goal_day]))
+      .toEqual([['0','review','due',day]]);
+    await expect(page.getByText(labels.launchError)).toHaveCount(0);
+    expect(await page.evaluate(()=>window.launchedQuizzes)).toEqual([]);
+  });
+}
 
 test('partial summaries resume after the last lesson and fluctuating readiness cannot keep a page loading forever',async({page})=>{
   const start = Date.UTC(2026,10,30,12);
@@ -1939,7 +1988,7 @@ test('partial summaries resume after the last lesson and fluctuating readiness c
     await expect(retry).toBeVisible();
     await expect(page.locator('[data-ll-level-card="1"] .ll-level-activity')).toHaveCount(2);
     await retry.click();
-    await expect(page.locator('.ll-level-review-all')).toBeVisible();
+    await expect(dailyTile(page)).toBeVisible();
     await expect(retry).toHaveCount(0);
   } finally {
     resolveSecond(partial(7,9));
@@ -1948,14 +1997,14 @@ test('partial summaries resume after the last lesson and fluctuating readiness c
 });
 
 test('a failed daily goal refresh stops the sheen and Retry shows a confirmed goal',async({page})=>{
-  const summary={due:12,review:{reason:'due',count:6,due:12},levels:{}};
+  const summary={due:12,review:dailyReview(goal('due',6)),levels:{}};
   let releaseFailure, releaseRetry;
   const failure=new Promise(resolve=>{releaseFailure=resolve;});
   const retried=new Promise(resolve=>{releaseRetry=resolve;});
   const requests=await mount(page,{signed:true,summary,summaryResponses:[null,failure,retried]});
-  const daily=page.locator('.ll-level-review-all');
+  const daily=dailyTile(page);
   const retry=page.getByRole('button',{name:labels.retry,exact:true});
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 6");
+  await expectDailyCount(daily,0,6);
 
   try {
     await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
@@ -1970,11 +2019,11 @@ test('a failed daily goal refresh stops the sheen and Retry shows a confirmed go
     await expect(page.locator('.ll-level-review-placeholder')).toHaveCount(0);
   } finally {
     releaseFailure();
-    summary.review={reason:'due',count:4,due:10};
+    summary.review=dailyReview(goal('due',6,2));
     summary.due=10;
     releaseRetry();
   }
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 4");
+  await expectDailyCount(daily,2,6);
   await expect(daily).not.toHaveClass(/is-pending/);
   await expect(retry).toHaveCount(0);
 });
@@ -1992,7 +2041,7 @@ test('daily practice prefetches one batch after launch and shares it with a wait
   let release;
   const until=new Promise(resolve=>{release=resolve;});
   const reqs=await mount(page,{signed:true,successful:true,plan,holdCandidate:{id:String(ids[12]),until}});
-  await page.locator('.ll-level-review-all').click();
+  await dailyTile(page).click();
   await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
   const hydrated=()=>reqs.filter(r=>r.action==='ll_get_words_by_category').map(r=>r.candidate_word_ids.split(',').map(Number));
   await expect.poll(hydrated).toEqual([ids.slice(0,12),ids.slice(12)]);
@@ -2012,7 +2061,7 @@ test('a mismatched exact batch owner is rejected before fetching candidate words
   const chunk={category_ids:[1],word_ids:[2002]};
   const bounded={...chunk,mode:'practice',chunks:[chunk],chunk_count:1,matched_count:1,planned_count:1,truncated:false};
   const reqs=await mount(page,{signed:true,successful:true,plan,bounded});
-  await page.locator('.ll-level-review-all').click();
+  await dailyTile(page).click();
   await expect(page.getByText('Could not start this activity.')).toBeVisible();
   expect(reqs.filter(r=>r.action==='ll_get_words_by_category' || r.action==='ll_get_flashcard_payload_page')).toHaveLength(0);
 });
@@ -2034,7 +2083,7 @@ test('closing a level quiz aborts its speculative batch before another launch',a
   const until=new Promise(resolve=>{release=resolve;});
   const reqs=await mount(page,{signed:true,successful:true,plan,holdCandidate:{id:String(ids[12]),until}});
   try {
-    await page.locator('.ll-level-review-all').click();
+    await dailyTile(page).click();
     await expect.poll(()=>reqs.filter(r=>r.action==='ll_get_words_by_category').length).toBe(2);
     await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
     await expect.poll(()=>page.evaluate(()=>window.canceledQuizReads)).toEqual([ids.slice(12).join(',')]);
@@ -2047,7 +2096,7 @@ test('closing a level quiz aborts its speculative batch before another launch',a
 test('one-word review and Repeat keep the exact target, then another level starts with a fresh scope',async({page})=>{
   await instrumentQuiz(page);
   const reqs=await mount(page,{signed:true,successful:true});
-  await page.locator('.ll-level-review-all').click();
+  await dailyTile(page).click();
   const review={mode:'practice',categories:['Lesson 2'],scope:0,ownership:{'2':[2002]}};
   const quizzes=()=>page.evaluate(()=>window.launchedQuizzes);
   await expect.poll(quizzes).toEqual([review]);
@@ -2078,14 +2127,14 @@ test('per-level review uses server-assigned category ownership for overlapping w
 
 test('signed-in learner can start a practice-only level without earlier study',async({page})=>{
   await mount(page,{signed:true,exerciseOnly:true});
-  await expect(page.locator('.ll-level-review-all')).toBeVisible();
+  await expect(dailyTile(page)).toBeVisible();
   await expect(page.locator('[data-ll-level-card="2"]').getByRole('button',{name:'Practice · Everyday Expressions'})).toBeVisible();
 });
 
 test('an answer-only prompt cannot take the place of the planned review word',async({page})=>{
   await instrumentQuiz(page);
   await mount(page,{signed:true,successful:true,untracked:true});
-  await page.locator('.ll-level-review-all').click();
+  await dailyTile(page).click();
   await expect(page.getByText('Could not start this activity.')).toBeVisible();
   expect(await page.evaluate(()=>window.launchedQuizzes)).toEqual([]);
 });
@@ -2107,7 +2156,7 @@ const expiredLevelScope = {status:410,json:{success:false,data:{code:'ll_level_s
 test('an expired level nonce automatically reloads the document and restores personalized activities',async({page})=>{
   const probe = await mountWithFailingSummary(page,[{status:403,contentType:'text/plain',body:'-1'}]);
   probe.release();
-  await expect(page.locator('.ll-level-review-all')).toBeVisible();
+  await expect(dailyTile(page)).toBeVisible();
   await expect(page.getByRole('button',{name:'Reload',exact:true})).toHaveCount(0);
   expect(probe.documents).toEqual(recoveredLevelDocuments);
   await expect(page).toHaveURL(base+'/');
@@ -2136,7 +2185,7 @@ for (const recovery of ['Retry','reconnect']) {
     await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view','home');
     if (recovery === 'Retry') await retry.click();
     else await page.evaluate(()=>window.dispatchEvent(new Event('online')));
-    await expect(page.locator('.ll-level-review-all')).toBeVisible();
+    await expect(dailyTile(page)).toBeVisible();
     await expect(page.getByText(labels.error,{exact:true})).toHaveCount(0);
     await expect(page).toHaveURL(base+'/');
     expect(probe.documents).toEqual([...recoveredLevelDocuments,recoveredLevelDocuments[1]]);
@@ -2206,8 +2255,8 @@ test('a partial refresh keeps known progress without reporting those rows as fre
   const first = page.locator('[data-ll-level-card="1"]');
   const practice = first.getByRole('button',{name:'Practice · 2 words in progress',exact:true});
   const learned = first.locator('.ll-wordset-card__progress-segment--mastered');
-  const daily = page.locator('.ll-level-review-all');
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 2");
+  const daily = dailyTile(page);
+  await expectDailyCount(daily,0,2);
   try {
     await expect(practice).toBeVisible();
     await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
@@ -2225,7 +2274,7 @@ test('a partial refresh keeps known progress without reporting those rows as fre
     release();
     finish();
   }
-  await expect(daily).toHaveAccessibleName("Review · Today's goal · 2");
+  await expectDailyCount(daily,0,2);
   await expect(daily).not.toHaveClass(/is-pending/);
 });
 
@@ -2258,9 +2307,9 @@ for (const view of ['level','search']) {
 test('an expired level launch refreshes after its loading popup closes without replaying the activity',async({page})=>{
   await instrumentQuiz(page);
   const reqs = await mount(page,{signed:true,launchFailure:{status:403,json:{success:false,data:{code:'ll_level_scope_changed'}}}});
-  await page.locator('.ll-level-review-all').click();
+  await dailyTile(page).click();
   await expect.poll(()=>reqs.filter(request=>request.operation==='summary').length).toBe(2);
-  await expect(page.locator('.ll-level-review-all')).toBeVisible();
+  await expect(dailyTile(page)).toBeVisible();
   await expect(page.locator('body')).not.toHaveClass(/ll-tools-flashcard-open/);
   expect(reqs.filter(request=>request.operation==='launch')).toHaveLength(1);
   expect(await page.evaluate(()=>window.launchedQuizzes)).toEqual([]);
@@ -2271,7 +2320,7 @@ for (const status of [403,500]) {
     const probe = await mountWithFailingSummary(page,[{status,json:{success:false,data:{code:'unrelated_error'}}}]);
     probe.release();
     await page.getByRole('button',{name:labels.retry,exact:true}).click();
-    await expect(page.locator('.ll-level-review-all')).toBeVisible();
+    await expect(dailyTile(page)).toBeVisible();
     expect(probe.documents).toEqual([base+'/']);
     expect(probe.summaryCount()).toBe(2);
   });
@@ -2290,7 +2339,7 @@ test('hidden tabs pause warming and refresh once when a stale catalog returns',a
   await page.clock.fastForward(61000);
   expect(reads()).toBe(1);
   await visibility(false);
-  await expect(page.locator('.ll-level-review-all')).toBeVisible();
+  await expect(dailyTile(page)).toBeVisible();
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
   expect(reads()).toBe(2);
   await page.clock.fastForward(61000);
@@ -2375,7 +2424,7 @@ for (const width of [390,1240]) {
     const bar=page.locator('[data-ll-wordset-selection-bar]');
     const selectAll=bar.getByRole('button',{name:'Select all',exact:true});
     const deselectAll=bar.getByRole('button',{name:'Deselect all',exact:true});
-    const daily=page.locator('.ll-level-review-all');
+    const daily=dailyTile(page);
     await expect(daily).toBeVisible();
     await expect(bar).toBeHidden();
     await expect(page.getByRole('button',{name:'Select all',exact:true})).toHaveCount(0);
