@@ -64,10 +64,13 @@
             ? Object.assign({},config.completionHistory) : null;
         const pendingCelebrations = new Set();
         let completionRequest = null;
-        const completionObserver = completionHistory && typeof window.IntersectionObserver === 'function'
+        const completionObserver = options.signedIn && typeof window.IntersectionObserver === 'function'
             ? new IntersectionObserver(entries => {
-                if (entries.some(entry => entry.isIntersecting)) syncCompletions();
-            }) : null;
+                if (entries.some(entry => entry.isIntersecting)) {
+                    syncCompletions();
+                    syncDailyCompletion();
+                }
+            },{threshold:[0,.1]}) : null;
         const panels = new Set();
         const cardRenderKeys = new WeakMap();
         let renderAfterMotion = false;
@@ -586,6 +589,19 @@
             });
             return board;
         }
+        function dailyConfettiOrigins(track) {
+            const strip = track.getBoundingClientRect();
+            const origins = [];
+            for (const tile of track.children) {
+                const box = tile.getBoundingClientRect();
+                const left = Math.max(0, strip.left, box.left);
+                const right = Math.min(window.innerWidth, strip.right, box.right);
+                const top = Math.max(0, strip.top, box.top);
+                const bottom = Math.min(window.innerHeight, strip.bottom, box.bottom);
+                if (right > left && bottom > top) origins.push({x:(left + right) / 2, y:(top + bottom) / 2});
+            }
+            return origins;
+        }
         function syncDailyCompletion() {
             const board = section.querySelector('[data-ll-daily-goals]');
             const review = summary?.review;
@@ -594,6 +610,13 @@
                 || !board || !review?.goals?.length || !review.day || board.dataset.day !== review.day || celebratedDay === review.day
                 || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')
                 || !review.goals.every(goal => Number(goal.target) > 0 && Number(goal.done) >= Number(goal.target))) return;
+            const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const track = board.querySelector('[data-ll-daily-track]');
+            const origins = reduceMotion ? [] : dailyConfettiOrigins(track);
+            if (!reduceMotion && !origins.length) {
+                for (const tile of track.children) completionObserver?.observe(tile);
+                return;
+            }
             celebratedDay = review.day;
             const storageKey = badgeLayout?.cookie && 'll-daily-celebration-' + badgeLayout.cookie;
             if (storageKey) {
@@ -603,7 +626,7 @@
                 } catch (_) { /* Keep the in-page acknowledgement if browser storage is unavailable. */ }
             }
             announce(t.dailyGoalsComplete);
-            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            if (reduceMotion) return;
             const confetti = element('div','ll-daily-confetti');
             confetti.dataset.llDailyConfetti = '';
             confetti.setAttribute('aria-hidden','true');
@@ -612,11 +635,15 @@
                 const variable = '--ll-wp-pill-' + color + '-text';
                 confetti.style.setProperty(variable,palette.getPropertyValue(variable));
             });
+            const spread = Math.min(window.innerWidth * .85, 650);
             for (let i = 0; i < 72; i++) {
                 const piece = element('i');
-                piece.style.setProperty('--ll-confetti-x',Math.random() * 100 + '%');
-                piece.style.setProperty('--ll-confetti-drift',(Math.random() - .5) * 35 + 'vw');
-                piece.style.setProperty('--ll-confetti-delay',Math.random() * .55 + 's');
+                const origin = origins[i % origins.length];
+                piece.style.left = origin.x + 'px';
+                piece.style.top = origin.y + 'px';
+                piece.style.setProperty('--ll-confetti-drift',(Math.random() - .5) * spread + 'px');
+                piece.style.setProperty('--ll-confetti-rise',-(60 + Math.random() * 100) + 'px');
+                piece.style.setProperty('--ll-confetti-delay',Math.random() * .22 + 's');
                 piece.style.setProperty('--ll-confetti-turn',(Math.random() > .5 ? 1 : -1) * (200 + Math.random() * 460) + 'deg');
                 confetti.append(piece);
             }
@@ -1412,7 +1439,10 @@
             if (credentialsExpired) reloadExpiredPage();
             else refreshSoon();
         });
-        if (!completionObserver && completionHistory) window.addEventListener('scroll',syncCompletions,{passive:true});
+        if (!completionObserver && options.signedIn) window.addEventListener('scroll',() => {
+            syncCompletions();
+            syncDailyCompletion();
+        },{passive:true});
         $(document).on('lltools:progress-updated.llLevels lltools:stars-saved.llLevels',() => {
             if (!document.body.classList.contains('ll-tools-flashcard-open')) refreshSoon();
         });

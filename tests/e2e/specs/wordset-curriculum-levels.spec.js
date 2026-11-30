@@ -1992,6 +1992,82 @@ test('the daily gallery keeps the focused activity in view when other goals move
   expect(await page.evaluate(()=>window.scrollY)).toBe(vertical);
 });
 
+test('daily confetti bursts from the visible goals section without moving the page when the board refreshes', async ({ page }) => {
+  await page.setViewportSize({width: 800, height: 720});
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  const summary = {due: 1, review: dailyReview(goal('due', 2, 1), goal('hard', 1, 1)), levels: {}};
+  const requests = await mount(page, {signed: true, summary});
+  const board = dailyBoard(page);
+  const due = dailyTile(page);
+  await expectDailyCount(due, 1, 2);
+  // Mimic an embedded wordset below the site header and off the horizontal center of the viewport.
+  await page.addStyleTag({content: 'body { padding: 1200px 0 950px; } .ll-wordset-page { width: 400px; margin-inline: 28px auto; }'});
+  await due.focus();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await board.evaluate(el => el.getBoundingClientRect().top > window.innerHeight)).toBe(true);
+  summary.review = dailyReview(goal('due', 2, 2), goal('hard', 1, 1));
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+  const confetti = page.locator('[data-ll-daily-confetti]');
+  await expectDailyCount(due, 2, 2);
+  await expect(confetti).toHaveCount(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  const before = await board.evaluate(el => {
+    window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 220);
+    return {top: el.getBoundingClientRect().top, scroll: window.scrollY};
+  });
+  expect(before.scroll).toBeGreaterThan(200);
+  expect(before.top).toBeGreaterThan(150);
+
+  await expect(confetti).toHaveCount(1);
+  const burst = await confetti.elementHandle();
+  const geometry = await burst.evaluate(el => {
+    const center = node => {
+      const box = node.getBoundingClientRect();
+      return {x: box.left + box.width / 2, y: box.top + box.height / 2};
+    };
+    const pieces = [...el.children];
+    // Seek the real animations relative to their individual delays so CPU speed cannot affect the sample.
+    const sample = fraction => {
+      for (const piece of pieces) {
+        const [animation] = piece.getAnimations();
+        const {delay, duration} = animation.effect.getTiming();
+        animation.pause();
+        animation.currentTime = delay + fraction * duration;
+      }
+      return pieces.map(center);
+    };
+    const starts = sample(0);
+    const flight = sample(0.25);
+    const ends = sample(1);
+    const origins = [...document.querySelectorAll('[data-ll-daily-goal].is-complete')].map(center);
+    const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 12;
+    return {
+      count: starts.length,
+      startsAtGoals: starts.every(start => origins.some(origin => near(start, origin))),
+      celebratesEachGoal: origins.every(origin => starts.some(start => near(start, origin))),
+      rise: Math.max(...starts.map((start, i) => start.y - flight[i].y)),
+      fall: Math.max(...ends.map((end, i) => end.y - flight[i].y)),
+      left: Math.max(...starts.map((start, i) => start.x - flight[i].x)),
+      right: Math.max(...starts.map((start, i) => flight[i].x - start.x))
+    };
+  });
+  expect(geometry.count).toBeGreaterThan(1);
+  expect(geometry.startsAtGoals).toBe(true);
+  expect(geometry.celebratesEachGoal).toBe(true);
+  for (const travel of [geometry.rise, geometry.fall, geometry.left, geometry.right]) expect(travel).toBeGreaterThan(12);
+
+  const previousReads = requests.filter(request => request.operation === 'summary').length;
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+  await expect.poll(() => requests.filter(request => request.operation === 'summary').length).toBe(previousReads + 1);
+  await page.waitForFunction(() => window.jQuery.active === 0);
+  expect(await burst.evaluate(el => el.isConnected)).toBe(true);
+  await expect(confetti).toHaveCount(1);
+  await expect(due).toBeFocused();
+  expect(await board.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(before.top, 0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before.scroll);
+});
+
 for (const reducedMotion of ['no-preference','reduce']) {
   test("an all-done board celebrates only once per site day with "+reducedMotion,async({page})=>{
     await page.emulateMedia({reducedMotion});
