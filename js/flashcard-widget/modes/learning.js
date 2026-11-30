@@ -681,7 +681,11 @@
             State.introducedWordIDs.length > 0 &&
             State.introducedWordIDs.every(id => (State.wordCorrectCounts[id] || 0) >= State.MIN_CORRECT_COUNT);
 
-        if (nothingLeftToIntroduce && !hasReadyWrongs && !hasPendingWrongs && allIntroducedMastered) {
+        // A daily goal can end with one compatible word. Its introduction is the whole round.
+        const plan = root.llToolsFlashcardsData?.lastLaunchPlan;
+        const singleDailyIntro = plan?.details?.daily_goal_reason === 'learn'
+            && plan.details.target_word_ids?.length === 1 && State.introducedWordIDs.length === 1;
+        if (nothingLeftToIntroduce && !hasReadyWrongs && !hasPendingWrongs && (allIntroducedMastered || singleDailyIntro)) {
             State.isIntroducingWord = false;
             return null; // main.js will show results
         }
@@ -1185,12 +1189,14 @@
             const wordId = Util.getProgressWordId?.(currentWord) ?? normalizedCurrentId;
             if (wordId > 0 && opts.recordStudy !== false && State.wordIntroductionProgress[normalizedCurrentId] > 0
                 && !State.abortAllOperations && State.isIntroducing()) {
-                root.LLFlashcards.ProgressTracker?.trackCategoryStudy?.({
-                    mode: 'learning',
-                    wordId,
-                    categoryName: currentWord.__categoryName || State.currentCategoryName || '',
-                    units: 1
-                });
+                const tracker = root.LLFlashcards.ProgressTracker;
+                const study = { mode: 'learning', wordId, categoryName: currentWord.__categoryName || State.currentCategoryName || '' };
+                // A daily introduction can be this word's only round. Its exposure updates word and category progress.
+                if (root.llToolsFlashcardsData?.lastLaunchPlan?.details?.daily_goal_reason === 'learn') {
+                    tracker?.trackWordExposure?.({ ...study, word: currentWord, payload: { event_source: 'learning_introduction' } });
+                } else {
+                    tracker?.trackCategoryStudy?.({ ...study, units: 1 });
+                }
             }
         }
         const nextTimeoutId = scheduleTimeout(context, function () {

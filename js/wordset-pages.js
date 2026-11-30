@@ -17137,9 +17137,10 @@
             return invalidResult();
         }
 
-        // Level quizzes can exhaust a compatible set before the regular Learn minimum.
+        // Exact curriculum rounds can exhaust a compatible set before the regular Learn minimum.
         const exactLevelQuiz = fallbackDetails.curriculum_exact === true && hasCandidateScope;
-        if (exactLevelQuiz && (chunkCount !== 1 || expandedCount !== 0 || matchedCount !== Object.keys(candidateWordLookup).length)) {
+        if (exactLevelQuiz && ((chunkCount !== 1 && fallbackDetails.daily_goal_reason !== 'learn')
+            || expandedCount !== 0 || matchedCount !== Object.keys(candidateWordLookup).length)) {
             return invalidResult();
         }
         // An ordinary short Learn plan must cover the entire unfiltered category in one chunk.
@@ -18974,7 +18975,8 @@
 
     function launchCurriculumActivity(level, action, categoryId, request, error, catalogFallback, goalReason, goalDay) {
         const goal = action === 'review' && level === 0 && goalReason ? { reason: goalReason, day: goalDay } : null;
-        const mode = action === 'learn' ? 'learning' : action === 'suggest_gender' || goal?.reason === 'gender' ? 'gender' : 'practice';
+        const mode = action === 'learn' || goal?.reason === 'learn' ? 'learning'
+            : action === 'suggest_gender' || goal?.reason === 'gender' ? 'gender' : 'practice';
         if (!isLoggedIn || catalogFallback) {
             if (categoryIdIsLaunchable(categoryId)) {
                 launchSelectionMode(mode, {categoryIds: [categoryId], ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level});
@@ -19086,8 +19088,9 @@
                 return;
             }
             // A reasonless launch from a cached older page uses the first unfinished goal.
-            const dailyGender = !goal && level === 0 && operation === 'launch' && action === 'review' && plan?.mode === 'gender';
-            const mode = dailyGender ? 'gender' : requestedMode;
+            const daily = level === 0 && operation === 'launch' && action === 'review';
+            const mode = !goal && daily && ['gender', 'learning'].includes(plan?.mode) ? plan.mode : requestedMode;
+            const dailyLearn = daily && mode === 'learning' && plan?.reason === 'learn';
             const ids = uniqueIntList(plan && plan.category_ids || []);
             const wordIds = uniqueIntList(plan && plan.session_word_ids || []);
             const inScope = ids.every(id => categoryIdIsLaunchable(id) && (!level || curriculum.containsCategory(level,id)));
@@ -19096,7 +19099,7 @@
                 streamListening(ids, plan.starter_page);
                 return;
             }
-            if (!plan || !ids.length || !inScope || plan.mode !== mode || (!wordIds.length && (mode !== 'learning' || operation === 'quiz'))
+            if (!plan || !ids.length || !inScope || plan.mode !== mode || (!wordIds.length && (mode !== 'learning' || daily || operation === 'quiz'))
                 || (continuation && wordIds.some(id => continuation.finished.includes(id)))) {
                 fail();
                 return;
@@ -19132,7 +19135,7 @@
                 details: Object.assign({}, plan.details || {}, {
                     curriculum_exact: true, curriculum_level: level, preserve_mixed_presentation: true,
                     word_category_ids: plan.word_category_ids
-                }, filtered ? {curriculum_filter: action} : {}),
+                }, filtered ? {curriculum_filter: action} : {}, dailyLearn ? {daily_goal_reason: 'learn'} : {}),
                 onLaunchCommitted: filtered ? function () {
                     curriculumFilterSession = {
                         level, filter: action, request, error: continuation?.error || error,

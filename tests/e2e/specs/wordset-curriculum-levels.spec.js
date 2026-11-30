@@ -67,7 +67,7 @@ function dailyLayoutFromCookie(cookie, siteDay, resetIn = 3600) {
   if (savedDay !== siteDay || !/^\d+$/.test(pending) || !tokens) return null;
   const completed = [];
   for (const token of tokens.split(',')) {
-    const match = /^(due|working|hard|starred|gender|least_recent|mastered):(\d+):(\d+)$/.exec(token);
+    const match = /^(due|learn|working|hard|starred|gender|least_recent|mastered):(\d+):(\d+)$/.exec(token);
     if (!match || Number(match[2]) < Number(match[3]) || !Number(match[3])) return null;
     const [, reason, done, target] = match;
     completed.push({ reason: reason === 'mastered' ? 'least_recent' : reason, done: Number(done), target: Number(target),
@@ -207,7 +207,7 @@ async function mount(page, options = {}) {
             json:{success:false,data:{code:attempt===1?'cache_warming':'ll_level_progress_preparing'}}});
         }
         if (data.launch_mode === 'learn' && !options.exactLearn) return route.fulfill({json:{success:true,data:{mode:'learning',category_ids:[15],session_word_ids:[]}}});
-        const mode=data.launch_mode==='learn' ? 'learning' : data.operation==='quiz' ? data.launch_mode : 'practice';
+        const mode=data.launch_mode==='learn' || data.goal_reason==='learn' ? 'learning' : data.operation==='quiz' ? data.launch_mode : 'practice';
         const continuation = options.continuationPlans && data.finished_word_ids
           ? await options.continuationPlans[data.finished_word_ids] : options.plan;
         if (options.continuationPlans && data.finished_word_ids && !continuation) {
@@ -1501,7 +1501,10 @@ test('the '+source+' Gender goal opens the staged quiz with its exact targets',a
       levels:{1:{total:4,mastered:4,practice_category_id:2,practice_activity:{mode:'gender',category_ids:[2],word_count:4}}}}});
   const button=source==='daily' ? dailyTile(page,'gender') :
     page.locator('[data-ll-level-card="1"] [data-ll-level-action="gender"]');
-  if (source==='daily') await expect(button).toHaveCSS('border-top-color',await paletteColor(button,'--ll-wp-accent-border'));
+  if (source==='daily') {
+    await expect(button).toHaveCSS('background-color',await paletteColor(button,'--ll-wp-card'));
+    await expect(button).toHaveCSS('border-top-color',await paletteColor(button,'--ll-wp-border'));
+  }
   await expect(button.locator('svg').first()).toBeVisible();
   await expect(button).toContainText(mockGenderLabel);
   await button.click();
@@ -1570,6 +1573,57 @@ test('suggested Learn launches only the fresh targets remaining in the lesson',a
   expect(await page.evaluate(()=>window.launchedQuizzes[0])).toMatchObject({mode:'learning',scope:1,ownership:{1:[1002,1003]}});
   expect(requests.filter(req=>req.operation==='launch').map(req=>req.launch_mode)).toEqual(['learn']);
   expect(requests.some(req=>req.action==='ll_user_study_selection_launch_plan')).toBe(false);
+});
+
+test('the daily Learn goal plays compatible Learning sets and resumes with only the remaining unseen words', async ({page}) => {
+  await instrumentQuiz(page);
+  const pictureWords = [1001,1002,1003,1004,1005,1006,1007];
+  const textWords = [2001,2002,2003,2004,2005];
+  const options = {signed:true, successful:true,
+    categories:categories.map(cat => cat.id === 2 ? {...cat,learning_option_type:'text_translation'} : cat),
+    summary:{review:dailyReview(goal('learn',12)),levels:{}}};
+  function setRemaining(pictures, text) {
+    const chunks = [
+      {category_ids:[1],word_ids:pictures,target_word_ids:pictures,compatibility_key:'no-image|audio->image'},
+      {category_ids:[2],word_ids:text,target_word_ids:text,compatibility_key:'no-image|audio->text'}
+    ].filter(chunk => chunk.word_ids.length);
+    const ids = pictures.concat(text);
+    options.plan = {category_ids:chunks.flatMap(chunk => chunk.category_ids),session_word_ids:ids,
+      word_category_ids:Object.fromEntries(chunks.flatMap(chunk => chunk.word_ids.map(id => [id,chunk.category_ids[0]])))};
+    options.bounded = {...chunks[0],mode:'learning',chunks,chunk_count:chunks.length,matched_count:ids.length,
+      planned_count:ids.length,expanded_count:0,truncated:false};
+  }
+  setRemaining(pictureWords,textWords);
+  const requests = await mount(page,options);
+  const learn = dailyTile(page,'learn');
+  await expectDailyCount(learn,0,12);
+  await learn.click();
+  async function expectLaunch(index, ownership) {
+    await expect.poll(() => page.evaluate(() => window.launchedQuizzes.length)).toBe(index + 1);
+    expect(await page.evaluate(i => window.launchedQuizzes[i],index)).toMatchObject({mode:'learning',scope:0,ownership});
+  }
+  await expectLaunch(0,{1:pictureWords});
+  await showResults(page,'learning');
+  await page.locator('#ll-study-results-next-chunk').click();
+  await expectLaunch(1,{2:textWords});
+
+  const closeQuiz = () => page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
+  for (const [index,remaining] of [textWords,textWords.slice(-1)].entries()) {
+    const done = 12 - remaining.length;
+    setRemaining([],remaining);
+    options.summary.review = dailyReview(goal('learn',12,done));
+    await closeQuiz();
+    await expectDailyCount(learn,done,12);
+    await learn.click();
+    await expectLaunch(index + 2,{2:remaining});
+  }
+  options.summary.review = dailyReview(goal('learn',12,12));
+  await closeQuiz();
+  await expectDailyCount(learn,12,12);
+  await expect(learn).toHaveAttribute('aria-disabled','true');
+  expect(requests.filter(req => req.operation === 'launch').map(req => [req.level,req.launch_mode,req.goal_reason,req.goal_day]))
+    .toEqual(Array.from({length:3},() => ['0','review','learn',day]));
+  expect(requests.some(req => req.action === 'll_user_study_selection_launch_plan')).toBe(false);
 });
 
 for (const signed of [true,false]) {
@@ -2319,6 +2373,80 @@ async function withSlowGoalsReload(page, options, checkLoading) {
     release();
   }
 }
+
+test('all seven daily goal icons stay balanced on open tiles and cached receipts', async ({page}) => {
+  const reasons = ['due','learn','working','hard','starred','gender','least_recent'];
+  const summary = {levels:{},next_reset_in:3600,review:dailyReview(...reasons.map(reason => goal(reason,12)))};
+  const options = {signed:true,summary,badgeCookie:'ll-daily-seven',receiptDay:day,modeUi:{
+    practice:{svg:practiceIcon},learning:{svg:fs.readFileSync(path.join(root,'media/learning-symbol.svg'),'utf8')},
+    gender:{svg:fs.readFileSync(path.join(root,'media/gender-symbol.svg'),'utf8')}
+  }};
+  await mount(page,options);
+  const board = dailyBoard(page);
+  const tiles = board.locator('[data-ll-daily-goal]');
+  const learn = dailyTile(page,'learn');
+  const gender = dailyTile(page,'gender');
+  await expect(tiles).toHaveCount(7);
+  expect(await tiles.evaluateAll(nodes => nodes.map(node => node.dataset.llDailyGoal))).toEqual(reasons);
+  await expect(learn.getByText('Learn',{exact:true})).toBeVisible();
+  async function expectModeColors() {
+    await expect(learn).toHaveCSS('background-color',await paletteColor(learn,'--ll-wp-pill-slate'));
+    await expect(learn).toHaveCSS('border-top-color',await paletteColor(learn,'--ll-wp-pill-slate-border'));
+    await expect(gender).toHaveCSS('background-color',await paletteColor(gender,'--ll-wp-card'));
+    await expect(gender).toHaveCSS('border-top-color',await paletteColor(gender,'--ll-wp-border'));
+    const cap = learn.locator('.ll-level-daily-icon svg path');
+    await expect(cap.first()).toHaveCSS('fill','rgb(0, 0, 0)');
+    await expect(cap.last()).toHaveCSS('fill','rgb(231, 185, 82)');
+    const genderCircles = gender.locator('.ll-level-daily-icon svg circle');
+    await expect(genderCircles.first()).toHaveCSS('stroke','rgb(157, 23, 77)');
+    await expect(genderCircles.last()).toHaveCSS('stroke','rgb(30, 64, 175)');
+  }
+  async function drawnHeights() {
+    return tiles.evaluateAll(nodes => nodes.map(node => {
+      const icon = node.querySelector('.ll-level-daily-icon');
+      let svg = icon.querySelector('svg');
+      let size;
+      if (svg) {
+        size = svg.getBoundingClientRect().height;
+      } else {
+        // The star is a CSS mask. Measure the artwork inside its viewBox just like the inline icons.
+        const pseudo = getComputedStyle(icon,'::before');
+        const mask = pseudo.maskImage || pseudo.webkitMaskImage;
+        const url = mask.match(/^url\(["']?(.*?)["']?\)$/)[1];
+        const xml = decodeURIComponent(url.slice(url.indexOf(',')+1));
+        const star = new DOMParser().parseFromString(xml,'image/svg+xml').documentElement;
+        svg = icon.appendChild(document.importNode(star,true));
+        size = parseFloat(pseudo.height);
+      }
+      const height = svg.getBBox().height * size / svg.viewBox.baseVal.height;
+      if (node.dataset.llDailyGoal === 'starred') svg.remove();
+      return height;
+    }));
+  }
+  await expectModeColors();
+  const heights = await drawnHeights();
+  expect(Math.min(...heights)).toBeGreaterThan(11);
+  expect(Math.max(...heights) / Math.min(...heights)).toBeLessThan(1.3);
+
+  const refresh = () => page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
+  summary.review = dailyReview(...reasons.map(reason => goal(reason,12,reason === 'learn' ? 12 : 0)));
+  await refresh();
+  await expectDailyCount(learn,12,12);
+  await withSlowGoalsReload(page,options,async board => {
+    await expect(board.locator('.ll-level-review-placeholder.ll-level-sheen')).toHaveCount(6);
+    await expectDailyCount(learn,12,12);
+  });
+  await expectDailyCount(gender,0,12);
+  summary.review = dailyReview(...reasons.map(reason => goal(reason,12,12)));
+  await refresh();
+  await expect(board.locator('.is-complete')).toHaveCount(7);
+  await withSlowGoalsReload(page,options,async board => {
+    await expect(board.locator('[data-ll-goal-hit]')).toHaveCount(7);
+    await expect(board.locator('.ll-level-sheen')).toHaveCount(0);
+    await expectModeColors();
+    expect(await drawnHeights()).toEqual(heights);
+  });
+});
 
 test('completed daily goals survive a slow reload while unfinished goals wait for the server', async ({ page }) => {
   const summary = { review: dailyReview(goal('due', 10, 1), goal('hard', 3, 5), goal('starred', 8), goal('gender', 6, 6)),

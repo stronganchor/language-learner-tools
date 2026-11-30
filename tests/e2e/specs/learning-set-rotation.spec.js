@@ -30,6 +30,21 @@ function words(count, lastSeenAt = '') {
   }));
 }
 
+test('a one-word daily Learn round introduces the word and finishes without a one-choice question', async ({ page }) => {
+  await mountLearning(page, { A: words(1) });
+  const result = await page.evaluate(() => {
+    const { State, Modes } = window.LLFlashcards;
+    window.llToolsFlashcardsData = { lastLaunchPlan: { mode: 'learning', details: {
+      daily_goal_reason: 'learn', target_word_ids: [1]
+    } } };
+    Modes.Learning.initialize();
+    const intro = Modes.Learning.selectTargetWord().map(word => word.id);
+    State.introducedWordIDs = intro.slice();
+    return { intro, nextTarget: Modes.Learning.selectTargetWord(), correctAnswers: State.wordCorrectCounts[1] || 0 };
+  });
+  expect(result).toEqual({ intro: [1], nextTarget: null, correctAnswers: 0 });
+});
+
 test('a fresh Learning launch rotates an answered set behind the remaining cached words', async ({ page }) => {
   await mountLearning(page, { A: words(36, '2026-08-01 00:00:00') });
   await page.clock.install({ time: new Date('2026-11-09T12:00:00Z') });

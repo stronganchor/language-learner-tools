@@ -3072,12 +3072,14 @@ test('learning introduction advances image-only sign cards without creating audi
       image: 'https://example.test/hello.jpg'
     };
     const Learning = window.LLFlashcards.Modes.Learning;
+    let finish;
+    const finished = new Promise(resolve => { finish = resolve; });
     const handled = Learning.handlePostSelection([word], {
       setGuardedTimeout: function (fn) { return window.setTimeout(fn, 0); },
-      startQuizRound: function () { window.__startQuizRoundCalls += 1; },
-      showLoadingError: function () { window.__showLoadingErrorCalls += 1; }
+      startQuizRound: function () { window.__startQuizRoundCalls += 1; finish(); },
+      showLoadingError: function () { window.__showLoadingErrorCalls += 1; finish(); }
     });
-    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    await finished;
     return {
       handled,
       createdAudioUrls: window.__createdAudioUrls.slice(),
@@ -3096,9 +3098,7 @@ test('learning introduction advances image-only sign cards without creating audi
   expect(result.progress['901']).toBe(1);
 });
 
-test('learning introduction shows prompt and answer for text-to-text categories', async ({ page }) => {
-  const category = 'Hebrew text pair';
-
+async function mountTextIntroduction(page, category) {
   await page.goto('about:blank');
   await page.setContent(`
     <div id="ll-tools-flashcard-content">
@@ -3107,6 +3107,7 @@ test('learning introduction shows prompt and answer for text-to-text categories'
     </div>
   `);
   await page.addScriptTag({ content: jquerySource });
+  await page.addScriptTag({ content: utilSource });
   await page.evaluate((categoryName) => {
     const STATES = {
       QUIZ_READY: 'quiz_ready',
@@ -3163,31 +3164,7 @@ test('learning introduction shows prompt and answer for text-to-text categories'
           return 'text';
         }
       },
-      Util: {
-        getPromptTextType: function (promptType) {
-          return promptType === 'text_translation' ? 'text_translation' : '';
-        },
-        promptTypeHasText: function (promptType) {
-          return promptType === 'text_translation';
-        },
-        promptTypeHasImage: function () {
-          return false;
-        },
-        promptTypeHasAudio: function () {
-          return false;
-        },
-        isPlainTextOptionType: function (optionType) {
-          return optionType === 'text' || optionType === 'text_title' || optionType === 'text_translation';
-        },
-        isTextToTextQuizPresentation: function (promptType, optionType) {
-          return this.promptTypeHasText(promptType)
-            && !this.promptTypeHasImage(promptType)
-            && this.isPlainTextOptionType(optionType);
-        },
-        getEffectiveOptionLabel: function (word) {
-          return String((word && word.label) || '');
-        }
-      },
+      Util: window.LLFlashcards.Util,
       Dom: {
         hideLoading: function () { return Promise.resolve(); },
         disableRepeatButton: function () {},
@@ -3199,9 +3176,6 @@ test('learning introduction shows prompt and answer for text-to-text categories'
         appendWordToContainer: function () {
           throw new Error('text-to-text intro should render a pair card');
         }
-      },
-      ProgressTracker: {
-        trackCategoryStudy(entry) { window.__introStudyEvents.push(entry); }
       },
       Results: {},
       Modes: {}
@@ -3218,8 +3192,17 @@ test('learning introduction shows prompt and answer for text-to-text categories'
     };
   }, category);
   await page.addScriptTag({ content: learningSource });
+}
 
+test('learning introduction shows prompt and answer for text-to-text categories', async ({ page }) => {
+  const category = 'Hebrew text pair';
+  await mountTextIntroduction(page, category);
   const result = await page.evaluate(async () => {
+    window.LLFlashcards.ProgressTracker = {
+      trackCategoryStudy(entry) { window.__introStudyEvents.push(entry); },
+      trackWordExposure(entry) { window.__introStudyEvents.push(entry); },
+      trackWordOutcome(entry) { window.__introStudyEvents.push(entry); }
+    };
     const word = {
       id: 902,
       title: 'amar',
@@ -3268,6 +3251,66 @@ test('learning introduction shows prompt and answer for text-to-text categories'
   expect(result.progress['902']).toBe(2);
   expect(result.studyCountsBeforeEachRead).toEqual([0,0]);
   expect(result.studyEvents).toEqual([{mode:'learning',wordId:902,categoryName:category,units:1}]);
+});
+
+test('a daily Learn introduction sends one exposure after reading and no answer or duplicate category credit', async ({page}) => {
+  await mountTextIntroduction(page,'Hebrew text pair');
+  await page.evaluate(() => {
+    Object.assign(window.llToolsFlashcardsData,{runtimeMode:'wp',ajaxurl:'/ajax',isUserLoggedIn:true,
+      userStudyNonce:'study',wordsetIds:[77],lastLaunchPlan:{mode:'learning',details:{daily_goal_reason:'learn',target_word_ids:[25,26,27]}}});
+    window.__introBatches = [];
+    window.jQuery.post = (_url, data) => {
+      const events = JSON.parse(data.events);
+      window.__introBatches.push(...events);
+      return window.jQuery.Deferred().resolve({success:true,data:{stats:{
+        received:events.length,processed:events.length,duplicates:0,invalid:0,failed:0,failed_event_uuids:[]
+      }}});
+    };
+  });
+  const trackerSource = fs.readFileSync(path.resolve(__dirname,'../../../js/flashcard-widget/progress-tracker.js'),'utf8');
+  await page.addScriptTag({content:trackerSource});
+  const result = await page.evaluate(async () => {
+    const {State,Modes,ProgressTracker:tracker} = window.LLFlashcards;
+    tracker.setContext({mode:'learning',wordsetId:77,categoryIds:[12]});
+    const target = {id:902,progress_word_id:25,category_id:12,title:'amar',translation:'he said'};
+    const unavailable = {id:903,progress_word_id:26,category_id:12};
+    const readCounts = [];
+    // Present the first target twice, followed by an entry with nothing available to read.
+    await new Promise(resolve => Modes.Learning.handlePostSelection([target,target,unavailable],{
+      setGuardedTimeout(fn,delay) {
+        if (delay === 1234) readCounts.push(tracker.getQueueSize());
+        return window.setTimeout(fn,0);
+      },
+      startQuizRound:resolve
+    }));
+    const pending = tracker.getQueueSize();
+    await tracker.flush();
+
+    // Exit just before the final read interval ends. A stale callback must not record this target.
+    State.isIntroducingWord = true;
+    await new Promise(resolve => {
+      let reads = 0;
+      Modes.Learning.handlePostSelection([{...target,id:904,progress_word_id:27}],{
+        setGuardedTimeout(fn,delay) {
+          if (delay === 1234 && ++reads === 2) {
+            State.abortAllOperations = true;
+            fn();
+            resolve();
+            return 0;
+          }
+          return window.setTimeout(fn,0);
+        }
+      });
+    });
+    await tracker.flush();
+    return {readCounts,pending,events:window.__introBatches,correct:State.wordCorrectCounts};
+  });
+  expect(result.readCounts).toEqual([0,0,1,1,1,1]);
+  expect(result.pending).toBe(1);
+  expect(result.events).toHaveLength(1);
+  expect(result.events[0]).toMatchObject({event_type:'word_exposure',mode:'learning',word_id:25,
+    category_id:12,wordset_id:77,payload:{event_source:'learning_introduction'}});
+  expect(result.correct).toEqual({});
 });
 
 test('throws a hard error when fewer than two options are truly available', async ({ page }) => {

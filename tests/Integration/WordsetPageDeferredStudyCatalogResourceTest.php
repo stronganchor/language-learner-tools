@@ -12,7 +12,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
         $cookie = ll_tools_wordset_level_badge_layout(123, 456)['cookie'];
         $read = static fn() => ll_tools_wordset_level_daily_layout($cookie, $day, $now);
         try {
-            foreach (['', [], "$day|0|", "$day|6|due:1:1", "$day|4|due:1:1,hard:1:1,starred:1:1",
+            foreach (['', [], "$day|0|", "$day|7|due:1:1", "$day|5|due:1:1,hard:1:1,starred:1:1",
                 "$day|0|due:1:2", "$day|0|gender:0:0", "$day|0|due:100000:1", "$day|00|due:1:1", "$day|0|unknown:1:1",
                 "$day|0|hard:2:1,hard:5:3", "$day|0|least_recent:1:1,mastered:2:1", "2026-11-29|0|working:1:1"] as $value) {
                 $_COOKIE[$cookie . '_daily'] = $value;
@@ -30,6 +30,15 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             $this->assertStringNotContainsString('aria-busy=', $html);
             $this->assertStringNotContainsString('ll-level-review-placeholder', $html);
             $this->assertSame(2, substr_count($html, 'data-ll-goal-hit'));
+            $_COOKIE[$cookie . '_daily'] = "$day|5|learn:12:12";
+            $catalog['dailyGoalLayout'] = $read();
+            $html = ll_tools_wordset_level_render_initial_catalog($catalog, true, ll_flashcards_get_mode_ui_config());
+            $this->assertSame(5, substr_count($html, 'll-level-review-placeholder'));
+            $this->assertStringContainsString('data-ll-daily-goal="learn"', $html);
+            $this->assertStringContainsString('ll-level-metric-new is-complete', $html);
+            $this->assertStringContainsString(ll_tools_wordset_page_render_mode_icon(
+                'learning', ll_flashcards_get_mode_ui_config(), '🎓', 'll-level-daily-icon ll-level-mode-icon'
+            ), $html);
         } finally {
             unset($_COOKIE[$cookie . '_daily']);
         }

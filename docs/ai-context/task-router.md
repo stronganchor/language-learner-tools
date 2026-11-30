@@ -9,6 +9,7 @@ For the wordset title image and language details, start with `includes/pages/wor
 For daily review size, the per-level Due, Hard and Starred counts and activities, in-progress Practice batches, and count agreement between
 the level overview and Progress, use `includes/lib/wordset-level-progress.php` and
 `includes/lib/wordset-level-daily.php` (the fixed daily goals, partial answers and extra credit),
+`includes/lib/wordset-level-daily-learn.php` and `WordsetDailyLearnTest` for the daily new-word goal,
 `includes/lib/wordset-level-page.php`, `includes/user-progress.php` and
 `tests/e2e/specs/wordset-curriculum-levels.spec.js`.
 

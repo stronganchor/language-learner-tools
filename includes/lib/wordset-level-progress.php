@@ -648,7 +648,8 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
     $global = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $levels, $members, $progress, $review_days_by_level, $now, $starred);
     if (is_wp_error($global)) { return $global; }
     $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $now,
-        ll_tools_wordset_level_gender_pool($gender_by_category, array_keys($gender_by_category)), $study, '', $allow_board_creation);
+        ll_tools_wordset_level_gender_pool($gender_by_category, array_keys($gender_by_category)), $study, '', $allow_board_creation,
+        compact('levels', 'members', 'placement'));
     return is_wp_error($overall) ? $overall : ['levels' => $result, 'overall' => $overall];
 }
 
@@ -659,9 +660,10 @@ function ll_tools_wordset_level_progress(int $wordset_id, int $user_id, array $l
 
 function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $start_daily = false, string $reason = '') {
     global $wpdb;
-    // Daily Gender may also use a lesson with Practice disabled. Explicit Due keeps its original scope.
+    // Daily Learning and Gender may use lessons with Practice disabled. Explicit Due keeps its original scope.
     $review_scope = $start_daily ? array_map(static fn($categories) => array_filter($categories, static fn($category) =>
-        !is_array($category) || ($category['practice_supported'] ?? true) || !empty($category['gender_supported'])), $level_categories) : $level_categories;
+        !is_array($category) || ($category['practice_supported'] ?? true) || ($category['learning_supported'] ?? true)
+            || !empty($category['gender_supported'])), $level_categories) : $level_categories;
     $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $review_scope, !$start_daily);
     if (is_wp_error($data)) { return $data; }
     $wpdb->last_error = '';
@@ -680,8 +682,12 @@ function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, ar
     }
     $gender = ll_tools_wordset_level_gender_candidates($wordset_id, $user_id, $data['levels'], $data['members'], $data['progress']);
     if (is_wp_error($gender)) { return $gender; }
+    $goals = $user_id ? ll_tools_get_user_study_goals($user_id) : [];
+    if ($user_id && ll_tools_user_progress_get_source_error() instanceof WP_Error) { return ll_tools_wordset_level_progress_error(); }
+    $learning_scope = ['levels' => $data['levels'], 'members' => $data['members'], 'launch' => $reason === '' || $reason === 'learn',
+        'placement' => array_fill_keys((array) ($goals['placement_known_category_ids'] ?? []), true)];
     return ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $reviews, $data['progress'], $starred,
-        $now, ll_tools_wordset_level_gender_pool($gender, array_keys($gender)), null, $reason);
+        $now, ll_tools_wordset_level_gender_pool($gender, array_keys($gender)), null, $reason, true, $learning_scope);
 }
 
 function ll_tools_wordset_level_launch(int $wordset_id, int $user_id, array $categories, int $review_days, string $action, ?int $now = null, int $level = 0, array $excluded = []) {

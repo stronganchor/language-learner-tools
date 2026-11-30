@@ -85,9 +85,9 @@
             {mode:'starred',status:'starred',name:t.starred,help:t.starredHelp}
         ];
         const dailyActivities = new Map([
-            ['due',['older',t.reviewAll]],['working',['studied',t.working]],['hard',['hard',t.hard]],
-            ['starred',['starred',t.starred]],['gender',['gender',options.modeLabel('gender')]],
-            ['least_recent',['practice',t.leastRecent]]
+            ['due',['older',t.reviewAll]],['learn',['new',t.learn,'learning']],['working',['studied',t.working]],
+            ['hard',['hard',t.hard]],['starred',['starred',t.starred]],['gender',['gender',options.modeLabel('gender'),'gender']],
+            ['least_recent',['practice',t.leastRecent,'practice']]
         ]);
         const practiceFocus = new Map([
             ['mastered',['mastered',t.practiceLearned]], ['working',['studied',t.practiceWorking]],
@@ -532,12 +532,12 @@
         }
         function dailyReview(review, day) {
             const reason = review?.reason === 'least_recent' && review.focus === 'mastered'
-                ? ['mastered',t.practiceLearned] : dailyActivities.get(review?.reason);
+                ? ['mastered',t.practiceLearned,'practice'] : dailyActivities.get(review?.reason);
             const goal = typeof day === 'string';
             const target = Math.trunc(Number(review?.target));
             const done = Math.max(0,Math.trunc(Number(review?.done) || 0));
             if (!reason || !(goal ? target > 0 : Number(review.count) > 0)) return null;
-            const [status,heading] = reason;
+            const [status,heading,quizMode] = reason;
             const complete = goal && done >= target;
             const locale = document.documentElement.lang || undefined;
             const x = done.toLocaleString(locale);
@@ -561,7 +561,6 @@
                 control.title = t.leastRecent;
                 control.setAttribute('aria-description', t.leastRecent);
             }
-            const quizMode = review.reason === 'least_recent' ? 'practice' : review.reason === 'gender' ? 'gender' : '';
             control.insertAdjacentHTML('beforeend',quizMode ? options.modeIcon(quizMode,'ll-level-daily-icon ll-level-mode-icon') :
                 options.progressIcon(status,'ll-level-daily-icon'));
             if (complete) {

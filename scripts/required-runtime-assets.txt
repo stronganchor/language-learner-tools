@@ -22,6 +22,7 @@ includes/lib/complete-source-reads.php
 includes/lib/static-cache-maintenance.php
 includes/lib/wordset-curriculum.php
 includes/lib/wordset-level-daily.php
+includes/lib/wordset-level-daily-learn.php
 includes/lib/wordset-level-daily-layout.php
 includes/lib/review-day-cache.php
 includes/lib/wordset-level-game.php

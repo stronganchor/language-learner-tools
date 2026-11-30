@@ -36,9 +36,10 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         ksort($today['studied']);
         $this->assertSame($ids, $today['studied']);
         $this->assertSame([501 => $practice], $today['outcomes']);
+        $this->assertSame([504 => $ids[504]], $today['learn']);
     }
 
-    public function test_completing_the_only_review_word_finishes_both_matching_goals_and_leaves_learn_available(): void {
+    public function test_completing_the_only_review_word_leaves_the_learn_only_lesson_as_a_daily_goal(): void {
         global $wpdb;
         $now = time();
         $uid = self::factory()->user->create();
@@ -74,8 +75,9 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $preview = $overview();
         $this->assertSame($learn, $preview['levels'][2]['next_category_id']);
         foreach ([$preview['overall'], $start()] as $plan) {
-            $this->assertNull($plan['activity']);
-            $this->assertSame(['due' => 1], array_column($plan['goals'], 'done', 'reason'));
+            $this->assertSame('learning', $plan['activity']['mode']);
+            $this->assertSame([602], $plan['activity']['session_word_ids']);
+            $this->assertSame(['due' => 1, 'learn' => 0], array_column($plan['goals'], 'done', 'reason'));
             $this->assertSame([601], $plan['due_word_ids']);
         }
         $this->assertSame($saved, get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true));
@@ -277,7 +279,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         ]);
         $request = ['operation' => 'summary', 'wordset_id' => $ws, 'token' => $token];
         $initial = ll_tools_wordset_level_request($uid, $request);
-        $this->assertSame(['due' => 1, 'working' => 1], array_column($initial['review']['goals'], 'target', 'reason'));
+        $this->assertSame(['due' => 1, 'learn' => 5, 'working' => 1], array_column($initial['review']['goals'], 'target', 'reason'));
         $this->assertSame(0, $initial['due']);
         $this->assertArrayNotHasKey('due_word_ids', $initial['review']);
         $this->assertSame(['mode' => 'practice', 'category_ids' => [$cat], 'focus' => 'working', 'word_count' => 1],
@@ -302,15 +304,16 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             'word_id' => $ids[0], 'category_id' => $cat, 'wordset_id' => $ws, 'is_correct' => false];
         $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [$event])['processed']);
         $after_miss = ll_tools_wordset_level_request($uid, $request);
-        $this->assertSame(['due' => 0, 'working' => 0], array_column($after_miss['review']['goals'], 'done', 'reason'));
+        $this->assertSame(['due' => 0, 'learn' => 0, 'working' => 0], array_column($after_miss['review']['goals'], 'done', 'reason'));
         $this->assertSame([$ids[0]], ll_tools_wordset_level_request($uid, $review_request + ['goal_reason' => 'working'])['session_word_ids']);
         $event['is_correct'] = true;
         $event['had_wrong_before'] = true;
         $event['event_uuid'] = wp_generate_uuid4();
         $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [$event])['processed']);
         $finished = ll_tools_wordset_level_request($uid, $request)['review'];
-        $this->assertSame(['due' => 1, 'working' => 1], array_column($finished['goals'], 'done', 'reason'));
-        $this->assertSame(0, $finished['count']);
+        $this->assertSame(['due' => 1, 'learn' => 0, 'working' => 1], array_column($finished['goals'], 'done', 'reason'));
+        $this->assertSame('learn', $finished['reason']);
+        $this->assertSame(5, $finished['count']);
         $learn = ll_tools_wordset_level_request($uid, array_merge($request, ['operation' => 'launch', 'launch_mode' => 'learn',
             'level' => 1, 'fast_start' => 1]));
         $this->assertIsArray($learn);

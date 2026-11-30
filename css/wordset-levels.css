@@ -306,9 +306,10 @@
     background: var(--ll-level-tint);
     color: var(--ll-level-ink);
 }
-/* Keep the two colors and the fallback symbol of the standard Gender icon. */
-.ll-level-metric-gender .ll-level-mode-icon { --ll-quiz-mode-contrast: initial; }
-.ll-wordset-page :is(.ll-level-review-all:not(.ll-level-metric-gender), .ll-level-practice-focus, .ll-level-filter-start) .ll-level-mode-icon[data-emoji]::before {
+/* Keep the original colors of the Gender symbol and Learn cap. */
+.ll-level-metric-gender .ll-level-mode-icon,
+.ll-level-review-all.ll-level-metric-new .ll-level-mode-icon { --ll-quiz-mode-contrast: initial; }
+.ll-wordset-page :is(.ll-level-review-all:is(.ll-level-metric-mastered, .ll-level-metric-practice), .ll-level-practice-focus, .ll-level-filter-start) .ll-level-mode-icon[data-emoji]::before {
     content: "?";
     font-family: var(--ll-wp-font-sans);
     font-weight: 800;
@@ -361,7 +362,8 @@
 .ll-level-round-size { display: inline-flex; align-items: baseline; gap: .3rem; font-size: .82rem; font-weight: 500; }
 .ll-level-round-size strong { font-size: .98rem; font-variant-numeric: tabular-nums; }
 .ll-level-review-all > .ll-level-glyph--forward { margin-inline-start: auto; }
-.ll-level-metric-practice, .ll-level-metric-gender { --ll-level-tint: var(--ll-wp-bg-accent); --ll-level-ink: var(--ll-wp-accent); --ll-level-border: var(--ll-wp-accent-border); }
+.ll-level-metric-practice { --ll-level-tint: var(--ll-wp-bg-accent); --ll-level-ink: var(--ll-wp-accent); --ll-level-border: var(--ll-wp-accent-border); }
+.ll-level-metric-gender { --ll-level-tint: var(--ll-wp-card); --ll-level-ink: var(--ll-wp-text); --ll-level-border: var(--ll-wp-border); }
 .ll-level-metric-mastered { --ll-level-tint: var(--ll-wp-pill-green); --ll-level-ink: var(--ll-wp-pill-green-text); --ll-level-border: var(--ll-wp-pill-green-border); }
 .ll-level-metric-studied { --ll-level-tint: var(--ll-wp-pill-blue); --ll-level-ink: var(--ll-wp-pill-blue-text); --ll-level-border: var(--ll-wp-pill-blue-border); }
 .ll-level-metric-new { --ll-level-tint: var(--ll-wp-pill-slate); --ll-level-ink: var(--ll-wp-pill-slate-text); --ll-level-border: var(--ll-wp-pill-slate-border); }
@@ -598,6 +600,20 @@
     grid-area: 1 / 1;
     inline-size: 1.55rem;
     block-size: 1.55rem;
+}
+/* The cap, question mark and star have more space inside their artwork than the progress symbols. */
+.ll-level-daily-track [data-ll-daily-goal="learn"] .ll-level-daily-icon svg,
+.ll-level-daily-track .ll-level-daily-icon.ll-wordset-progress-star-glyph-icon::before {
+    inline-size: 1.4rem;
+    block-size: 1.4rem;
+}
+.ll-level-daily-track :is([data-ll-daily-goal="hard"], [data-ll-daily-goal="least_recent"]) .ll-level-daily-icon svg {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+}
+.ll-level-daily-track [data-ll-daily-goal="gender"] .ll-level-daily-icon svg {
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
 }
 .ll-level-daily-track .ll-level-round-size {
     grid-area: 1 / 2;

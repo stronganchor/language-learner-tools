@@ -25,7 +25,7 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         ]);
         $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
         $day = $summary['review']['day'];
-        $this->assertSame(['starred'], array_column($summary['review']['goals'], 'reason'));
+        $this->assertSame(['learn', 'starred'], array_column($summary['review']['goals'], 'reason'));
         $this->assertSame('ll_level_action_invalid', $launch(['starred'], $day)->get_error_code());
         $this->assertSame('ll_level_goal_changed', $launch('starred', '2001-01-01')->get_error_code());
         $this->assertSame('ll_level_goal_changed', $launch('working', $day)->get_error_code());
@@ -38,8 +38,10 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         ]));
         $this->assertSame('ll_level_goal_changed', $launch('starred', $day)->get_error_code());
         $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
-        $this->assertSame(1, $summary['review']['goals'][0]['done']);
-        $this->assertSame(0, $summary['review']['goals'][0]['count']);
+        $goals = array_column($summary['review']['goals'], null, 'reason');
+        $this->assertSame(0, $goals['learn']['done']);
+        $this->assertSame(1, $goals['starred']['done']);
+        $this->assertSame(0, $goals['starred']['count']);
     }
 
     private function targets(array $ids, array $due = []): array {
