@@ -8824,6 +8824,9 @@ function ll_tools_wordset_page_get_query_request_redirect_url(): string {
     $query_args = isset($_GET) && is_array($_GET) ? wp_unslash($_GET) : [];
     unset($query_args['ll_wordset_page'], $query_args['ll_wordset_view']);
 
+    if (isset($query_args['ll_wordset_back']) && is_string($query_args['ll_wordset_back'])) {
+        $query_args['ll_wordset_back'] = rawurlencode($query_args['ll_wordset_back']);
+    }
     if (!empty($query_args)) {
         $redirect_url = (string) add_query_arg($query_args, $redirect_url);
     }
@@ -8879,7 +8882,34 @@ function ll_tools_wordset_page_with_back_url(string $url, string $back_url): str
         return $url;
     }
 
-    return (string) add_query_arg('ll_wordset_back', $back_url, $url);
+    return (string) add_query_arg('ll_wordset_back', rawurlencode($back_url), $url);
+}
+
+/** The Games header and the level launch dialog both promise a return to this wordset. */
+function ll_tools_wordset_games_return_url(string $wordset_url): string {
+    $back = $_GET['ll_wordset_back'] ?? '';
+    if (!is_string($back) || $back === '') {
+        return $wordset_url;
+    }
+
+    $back = wp_parse_url(ll_tools_wordset_page_normalize_same_origin_url(wp_unslash($back)));
+    $home = wp_parse_url($wordset_url);
+    if (empty($back['path']) || untrailingslashit($back['path']) !== untrailingslashit($home['path'] ?? '/')) {
+        return $wordset_url;
+    }
+    wp_parse_str($home['query'] ?? '', $route);
+    wp_parse_str($back['query'] ?? '', $query);
+    // With plain permalinks the wordset and all its subpages share the site's root path.
+    if (($query['ll_wordset_page'] ?? '') !== ($route['ll_wordset_page'] ?? '') || !empty($query['ll_wordset_view'])) {
+        return $wordset_url;
+    }
+
+    // Retain display preferences. Other arguments can select an assignment, a
+    // different WordPress page, or a nested destination on the same path.
+    $context = array_intersect_key($query, array_flip(['lang', 'll_locale', 'll_locale_nonce', 'll_text_view', 'll_translation']));
+    $target = add_query_arg(urlencode_deep(array_filter($context, 'is_string')), $wordset_url);
+    $anchor = $back['fragment'] ?? '';
+    return preg_match('/^[\w.-]+$/D', $anchor) ? $target . '#' . $anchor : $target;
 }
 
 function ll_tools_wordset_page_resolve_back_url(WP_Term $wordset_term): string {
@@ -26074,7 +26104,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $settings_navigation_back_url
     );
     $settings_tool = ($view === 'settings') ? ll_tools_get_wordset_settings_tool() : '';
-    $back_url = ll_tools_wordset_page_resolve_back_url($wordset_term);
+    $back_url = $view === 'games'
+        ? ll_tools_wordset_games_return_url($wordset_url)
+        : ll_tools_wordset_page_resolve_back_url($wordset_term);
     $is_study_user = $requested_settings_study_access;
     $can_manage_classes_frontend = is_user_logged_in()
         && current_user_can('view_ll_tools')

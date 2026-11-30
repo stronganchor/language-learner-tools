@@ -1117,10 +1117,19 @@ async function mountGamesPage(page, {
   bootstrapRequestHangs = false,
   launchRequestHangs = false,
   beforeLevelGameRuntime,
-  documentLanguage
+  documentLanguage,
+  wordsetBack,
+  offlineShell = false
 } = {}) {
   await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1">' + buildGamesMarkup(), { waitUntil: 'domcontentloaded' });
   if (documentLanguage) await page.evaluate(lang => { document.documentElement.lang = lang; }, documentLanguage);
+  if (wordsetBack) {
+    await page.locator('[data-ll-wordset-games-back]').evaluate((link, back) => {
+      link.href = back.href;
+      link.setAttribute('aria-label', back.label);
+      link.querySelector('[data-ll-wordset-games-back-label]').textContent = back.title;
+    }, wordsetBack);
+  }
   await page.addScriptTag({ content: jquerySource });
   await page.evaluate(
     ({ config, gameWords, lineupSequences, unscrambleWords, audioLoadDelay, promptAudioDuration, replayGapMs, shooterOverrides, bubbleOverrides, probeFallbackHangs, bootstrapHangs, launchHangs }) => {
@@ -1987,7 +1996,7 @@ async function mountGamesPage(page, {
   await page.addStyleTag({ content: wordsetGamesStyles });
   if (beforeLevelGameRuntime) {
     const php = fs.readFileSync(path.resolve(__dirname, '../../../includes/pages/wordset-pages.php'), 'utf8');
-    const render = php.slice(php.indexOf('echo ll_tools_render_level_game_loading_dialog($back_url);'));
+    const render = php.slice(php.indexOf('echo ll_tools_render_level_game_loading_dialog('));
     const prelude = render.match(/wp_print_inline_script_tag\(<<<'JS'\r?\n([\s\S]*?)\r?\nJS\b/)[1];
     await page.evaluate(({ html, prelude }) => {
       const catalog = document.querySelector('[data-ll-wordset-games-root]');
@@ -2003,7 +2012,7 @@ async function mountGamesPage(page, {
   }
   await page.addScriptTag({ content: optionConflictsSource });
   await page.addScriptTag({ content: wordsetGamesSource });
-  await page.addScriptTag({ content: wordsetPagesSource });
+  if (!offlineShell) await page.addScriptTag({ content: wordsetPagesSource });
 }
 
 async function holdZipaResponse(page, matchesUrl) {
@@ -5435,6 +5444,112 @@ test('game length selector defaults to 50 and a selected run ends in a win overl
   await expect(page.locator('[data-ll-wordset-game-return]')).toHaveText('Back to games');
 });
 
+for (const staleBack of [false, true]) {
+  test('a completed catalog game returns to its named wordset' + (staleBack ? ' after a stale Games return hint' : ''), async ({page}) => {
+    const home = 'https://learner.example.test/bingol-merkez/';
+    const catalog = home + 'games/';
+    const gamesUrl = staleBack ? catalog + '?ll_wordset_back=' + encodeURIComponent(catalog) : catalog;
+    await page.route(home, route => route.fulfill({contentType:'text/html; charset=utf-8',
+      body:'<meta charset="utf-8"><h1>Bing&ouml;l Merkez</h1><a href="' + gamesUrl + '">Games</a>'}));
+    await page.route(gamesUrl, route => route.fulfill({contentType:'text/html', body:'<h1>Games</h1>'}));
+    await page.goto(home);
+    await page.getByRole('link', {name:'Games'}).click();
+    await expect(page).toHaveURL(gamesUrl);
+    await mountGamesPage(page, {
+      isLoggedIn:true, audioLoadDelayMs:15, promptAudioDurationSeconds:0.15,
+      configOverrides:{wordsetSlug:'bingol-merkez', wordsetName:'Bingöl Merkez', links:{settings:home + 'settings/'}},
+      wordsetBack:{href:home, title:'Bingöl Merkez', label:'Back to Bingöl Merkez'}
+    });
+    const launch = async () => {
+      await gameLaunchButton(page, 'space-shooter').click();
+      await waitForActivePrompt(page, 'space-shooter');
+    };
+    if (!staleBack) {
+      await launch();
+      await page.locator('[data-ll-wordset-game-pause-toggle]').click();
+      await expectGameExit(page, () => page.getByRole('button', {name:'Back to games'}).click());
+      await expect(page).toHaveURL(gamesUrl);
+      await launch();
+      await expectGameExit(page, () => page.evaluate(() => history.back()));
+      await expect(page).toHaveURL(gamesUrl);
+    }
+    await launch();
+    if (staleBack) {
+      await page.evaluate(() => {
+        window.LLWordsetGames.__ctx.run.lives = 1;
+        window.LLWordsetGames.__debug.resolvePrompt('wrong');
+      });
+    } else {
+      const rounds = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().totalRounds);
+      await resolveCorrectRounds(page, 'space-shooter', rounds);
+    }
+    const overlay = page.locator('[data-ll-wordset-game-overlay]');
+    await expect(overlay).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'game-over');
+    await overlay.getByRole('button', {name:'Back to Bingöl Merkez'}).click({timeout:4000});
+    await expect(page).toHaveURL(home);
+    await expect(page.getByRole('heading', {name:'Bingöl Merkez'})).toBeVisible();
+  });
+}
+
+test('a completed game without a same-site wordset destination offers the Games catalog', async ({page}) => {
+  await openCatalogHistoryEntry(page);
+  const catalog = page.url();
+  await mountGamesPage(page, {isLoggedIn:true,
+    wordsetBack:{href:'https://unrelated.example.test/', title:'Test Wordset', label:'Back to Test Wordset'}});
+  await gameLaunchButton(page, 'space-shooter').click();
+  await waitForActivePrompt(page, 'space-shooter');
+  await page.evaluate(() => {
+    window.LLWordsetGames.__ctx.run.lives = 1;
+    window.LLWordsetGames.__debug.resolvePrompt('wrong');
+  });
+  await expect(page.locator('[data-ll-wordset-game-overlay]')).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'game-over');
+  await expectGameExit(page, () => page.getByRole('button', {name:'Back to games'}).click());
+  await expect(page).toHaveURL(catalog);
+});
+
+test('the named return after an offline game switches to the study view in the same document', async ({page}) => {
+  const url = 'https://offline.example.test/pack/index.html';
+  await page.route(url, route => route.fulfill({contentType:'text/html', body:'<body></body>'}));
+  await page.goto(url);
+  await mountGamesPage(page, {isLoggedIn:true, offlineShell:true, words:buildLargeSpaceShooterWords(15).slice(7),
+    wordsetBack:{href:'#ll-offline-study-view', title:'Bingöl Merkez', label:'Back to Bingöl Merkez'}});
+  await page.evaluate(() => {
+    const games = document.querySelector('[data-ll-wordset-page]');
+    games.id = 'll-offline-games-view';
+    games.dataset.llOfflineView = 'games';
+    games.insertAdjacentHTML('beforebegin', '<section id="ll-offline-study-view" data-ll-offline-view="study">'
+      + '<button data-ll-offline-view-toggle data-target-view="games">Games</button></section>');
+    const cfg = window.llWordsetPageData;
+    const words = window.__gameBootstrapWords.map(word => ({...word, category_id:11, category_ids:[11],
+      practice_recording_types:['isolation'], audio_files:[{url:'./audio/' + word.id + '.mp3', recording_type:'isolation'}]}));
+    window.llToolsOfflineData = {
+      flashcards:{wordset:'bingol-merkez', wordsetIds:[77], categories:[{id:11, name:'Animals'}]},
+      games:{...cfg.games, i18n:cfg.i18n, starterCategoryId:11, catalog:{'space-shooter':{
+        slug:'space-shooter', words, launchable:true, minimum_word_count:5, category_ids:[11]
+      }}}
+    };
+  });
+  await page.addScriptTag({path:path.resolve(__dirname, '../../../offline-app/offline-app.js')});
+  const study = page.locator('#ll-offline-study-view');
+  const games = page.locator('#ll-offline-games-view');
+  await study.getByRole('button', {name:'Games'}).click();
+  await expect(games).toBeVisible({timeout:4000});
+  await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled({timeout:4000});
+  await gameLaunchButton(page, 'space-shooter').click();
+  await waitForActivePrompt(page, 'space-shooter');
+  await page.evaluate(() => {
+    window.LLWordsetGames.__ctx.run.lives = 1;
+    window.LLWordsetGames.__debug.resolvePrompt('wrong');
+  });
+  await games.getByRole('button', {name:'Back to Bingöl Merkez'}).click({timeout:4000});
+  await expect(study).toBeVisible();
+  await expect(games).toBeHidden();
+  await expect(page).toHaveURL(url);
+  await study.getByRole('button', {name:'Games'}).click();
+  await expect(gameLaunchButton(page, 'space-shooter')).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-game-run-modal]')).toBeHidden();
+});
+
 test('game popup blocks pinch-style zoom and closes directly on Backspace or browser Back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mountGamesPage(page, { isLoggedIn: true });
@@ -6718,6 +6833,7 @@ test('a level game retries its signed scope, plays only its level words and retu
   const earlyDialog = page.getByRole('dialog', {name:'Preparing game...'});
   await mountGamesPage(page, {
     isLoggedIn: true, words, audioLoadDelayMs:15, promptAudioDurationSeconds:0.15,
+    wordsetBack:{href:'/wordsets/test-wordset/', title:'Test Wordset', label:'Back to Test Wordset'},
     beforeLevelGameRuntime:async () => {
       await expect(earlyDialog).toBeVisible();
       await expect(earlyDialog.locator('.ll-game-loading-indicator')).toBeVisible();
@@ -6776,6 +6892,7 @@ test('a level game retries its signed scope, plays only its level words and retu
   expect(outcomes).toHaveLength(5);
   expect(outcomes.every(e=>e.entry.payload.level_rotation_turn==='signed-game-turn')).toBe(true);
   await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You win');
+  await expect(overlay.getByRole('button', {name:'Back to Test Wordset'})).toBeVisible();
   await overlay.getByRole('button', { name:'New game' }).click();
   await waitForActivePrompt(page, 'space-shooter');
   expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.words.map(w => w.id))).toEqual(result.words);

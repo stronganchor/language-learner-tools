@@ -100,12 +100,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $slug = (string) $wordset->slug;
         $this->setValidWordsetRewriteRules($slug);
 
-        $expectedBack = ll_tools_get_wordset_page_view_url($wordset);
+        $expectedBack = add_query_arg(['ll_locale' => 'tr', 'll_translation' => 'de'], ll_tools_get_wordset_page_view_url($wordset)) . '#lessons';
         $queryUrl = add_query_arg([
             'll_wordset_page' => $slug,
             'll_wordset_view' => 'settings',
             'll_wordset_tool' => 'transcription',
-            'll_wordset_back' => $expectedBack,
+            'll_wordset_back' => rawurlencode($expectedBack),
         ], home_url('/'));
 
         $_GET = [
@@ -124,6 +124,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringStartsWith(ll_tools_wordset_page_get_pretty_view_url($wordset, 'settings'), $redirectUrl);
         $this->assertSame('transcription', $this->getQueryArgFromUrl($redirectUrl, 'll_wordset_tool'));
         $this->assertSame($expectedBack, $this->getQueryArgFromUrl($redirectUrl, 'll_wordset_back'));
+        $this->assertSame('', $this->getQueryArgFromUrl($redirectUrl, 'll_translation'));
+        $this->assertNull(wp_parse_url($redirectUrl, PHP_URL_FRAGMENT));
     }
 
     public function test_reserved_wordset_subpage_slugs_are_not_treated_as_vocab_lesson_categories(): void
@@ -190,7 +192,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $mainHtml
         );
         $this->assertStringContainsString(
-            'll_wordset_back=' . esc_url($expectedBack),
+            'll_wordset_back=' . rawurlencode($expectedBack),
             $mainHtml
         );
 
@@ -765,6 +767,42 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         set_query_var('ll_wordset_view', 'settings');
 
         $this->assertSame($expectedBack, ll_tools_wordset_page_get_subpage_return_url($wordset));
+    }
+
+    public function test_games_header_and_level_cancel_return_to_this_wordset_even_with_a_stale_destination(): void
+    {
+        $fixture = $this->createGamesFixture(4);
+        wp_set_current_user($fixture['user_id']);
+        $wordset = get_term($fixture['wordset_id'], 'wordset');
+        set_query_var('ll_wordset_page', $wordset->slug);
+        set_query_var('ll_wordset_view', 'games');
+        foreach ([false, true] as $pretty) {
+            if ($pretty) {
+                $this->setValidWordsetRewriteRules($wordset->slug);
+            } else {
+                update_option('permalink_structure', '');
+            }
+            $home = ll_tools_get_wordset_page_view_url($wordset);
+            $games = ll_tools_get_wordset_page_view_url($wordset, 'games');
+            $context = add_query_arg(['ll_locale' => 'tr', 'll_translation' => 'de'], $home) . '#lessons';
+            $launch = ll_tools_wordset_page_with_back_url($games, $context);
+            $this->assertSame($context, $this->getQueryArgFromUrl($launch, 'll_wordset_back'));
+            $_SERVER['REQUEST_URI'] = $this->requestUriFromUrl($games);
+            $_SERVER['HTTP_REFERER'] = ll_tools_wordset_page_with_back_url($games, $home);
+            foreach ([
+                '' => $home,
+                ll_tools_get_wordset_page_view_url($wordset, 'settings') => $home,
+                $_SERVER['HTTP_REFERER'] => $home,
+                add_query_arg('ll_wordset_page', 'another-wordset', home_url('/')) => $home,
+                add_query_arg('ll_assignment', 'unrelated', $home) => $home,
+                $context => $context,
+            ] as $back => $expected) {
+                $_GET = $back === '' ? [] : ['ll_wordset_back' => $back];
+                $html = ll_tools_render_wordset_page_content($fixture['wordset_id']);
+                $this->assertStringContainsString('data-ll-wordset-games-back href="' . esc_url($expected) . '"', $html);
+                $this->assertStringContainsString('href="' . esc_url($expected) . '" data-ll-level-game-cancel', $html);
+            }
+        }
     }
 
     public function test_space_shooter_pool_includes_studied_and_mastered_words_with_images_and_core_prompt_recordings_in_scope(): void

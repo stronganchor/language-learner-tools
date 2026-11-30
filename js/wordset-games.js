@@ -1639,7 +1639,7 @@
         return tracker.flush({ immediate: true });
     }
 
-    function flushStudyBeforeLaunch(ctx, launch) {
+    function flushGameStudy(ctx, launch = null) {
         const tracker = getTracker();
         if (!ctx.isLoggedIn || ctx.offlineMode || !tracker?.flush) return null;
         if (ctx.gameProgressVersion === ctx.syncedGameProgressVersion && tracker.hasPendingWordsetSync?.(ctx.wordsetId)) {
@@ -1649,7 +1649,7 @@
         if (!version || ctx.syncedGameProgressVersion === version) return null;
 
         // Finishing a run may already have sent its answers. Join that request before
-        // asking for a new roster, while allowing play to continue on a slow connection.
+        // opening another activity or returning to the wordset, with a bounded wait.
         let expired = false;
         let timer;
         const timeout = new Promise(resolve => {
@@ -4526,6 +4526,7 @@
     }
 
     function launchGame(ctx, slug) {
+        if (ctx.returningToWordset) return Promise.resolve(null);
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
         const scope = ctx.levelGame;
         if (scope && scope.slug !== normalizedSlug) return Promise.resolve(null);
@@ -4559,7 +4560,7 @@
         }
         activateGameInteractionGuard();
 
-        const sync = flushStudyBeforeLaunch(ctx, launch);
+        const sync = flushGameStudy(ctx, launch);
         const requestEntry = () => {
             launch.syncedVersion = ctx.syncedGameProgressVersion;
             return ctx.pendingLaunch === launch ? fetchLaunchEntry(ctx, normalizedSlug, launch) : null;
@@ -6600,8 +6601,7 @@
                 mode: 'game-over',
                 primaryLabel: String(isWin
                     ? (gameText(ctx, 'gamesNewGame'))
-                    : (gameText(ctx, 'gamesReplayRun'))),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                    : (gameText(ctx, 'gamesReplayRun')))
             }
         );
         if (isWin) {
@@ -6899,6 +6899,17 @@
         });
     }
 
+    function wordsetExitLink(ctx, overlayMode) {
+        const link = ctx.$catalogBackLink.get(0);
+        if (!link?.getAttribute('href')) return null;
+        if (!ctx.levelGame && (overlayMode !== 'game-over' || !link.getAttribute('aria-label'))) return null;
+
+        if (ctx.offlineMode) return link.getAttribute('href') === '#ll-offline-study-view' ? link : null;
+        if (link.origin !== root.location.origin || !['https:', 'http:'].includes(link.protocol)) return null;
+        if (link.pathname === root.location.pathname && link.search === root.location.search) return null;
+        return link;
+    }
+
     function showOverlay(ctx, title, summary, options) {
         ctx.$overlay.children('[data-ll-wordset-game-confetti]').remove();
         const opts = options || {};
@@ -6908,7 +6919,7 @@
             : String(gameText(ctx, 'gamesReplayRun'));
         const secondaryLabel = Object.prototype.hasOwnProperty.call(opts, 'secondaryLabel')
             ? String(opts.secondaryLabel || '')
-            : String(gameText(ctx, 'gamesBackToCatalog'));
+            : (wordsetExitLink(ctx, opts.mode)?.getAttribute('aria-label') || String(gameText(ctx, 'gamesBackToCatalog')));
         const isLoadingMode = String(opts.mode || '') === 'loading';
 
         ctx.overlayMode = String(opts.mode || '');
@@ -7023,8 +7034,7 @@
                 : '',
             {
                 mode: 'paused',
-                primaryLabel: String(gameText(ctx, 'gamesResumeRun')),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                primaryLabel: String(gameText(ctx, 'gamesResumeRun'))
             }
         );
     }
@@ -7145,8 +7155,7 @@
                 mode: 'game-over',
                 primaryLabel: String(isWin
                     ? (gameText(ctx, 'gamesNewGame'))
-                    : (gameText(ctx, 'gamesReplayRun'))),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                    : (gameText(ctx, 'gamesReplayRun')))
             }
         );
     }
@@ -7187,13 +7196,25 @@
     }
 
     function showCatalog(ctx, options) {
-        const back = ctx.levelGame && ctx.$catalogBackLink.get(0);
-        if (back && back.origin === root.location.origin) {
-            // Request an immediate sync of any recent answers before refreshing the level page.
-            const flushed = flushProgress(ctx);
-            resetGamesSurface(ctx, { historyAlreadyHandled: true });
-            const returnToLevel = function () { root.location.replace(back.href); };
-            Promise.resolve(flushed).then(returnToLevel, returnToLevel);
+        if (ctx.returningToWordset) return;
+        const back = wordsetExitLink(ctx, options?.overlayMode);
+        if (back) {
+            if (ctx.offlineMode) {
+                resetGamesSurface(ctx, options);
+                back.click();
+                return;
+            }
+            ctx.returningToWordset = true;
+            clearPendingLaunch(ctx);
+            stopRun(ctx, { flush: false });
+            const leave = function () {
+                resetGamesSurface(ctx, { historyAlreadyHandled: true });
+                ctx.returningToWordset = false;
+                root.location.replace(back.href);
+            };
+            const flushed = flushGameStudy(ctx);
+            if (flushed) Promise.resolve(flushed).then(leave, leave);
+            else leave();
             return;
         }
         resetGamesSurface(ctx, options);
@@ -7961,8 +7982,7 @@
             ]),
             {
                 mode: 'game-over',
-                primaryLabel: String(gameText(ctx, 'gamesNewGame')),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                primaryLabel: String(gameText(ctx, 'gamesNewGame'))
             }
         );
     }
@@ -8700,8 +8720,7 @@
             ]),
             {
                 mode: 'game-over',
-                primaryLabel: String(gameText(ctx, 'gamesNewGame')),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                primaryLabel: String(gameText(ctx, 'gamesNewGame'))
             }
         );
     }
@@ -12015,8 +12034,7 @@
             ]),
             {
                 mode: 'game-over',
-                primaryLabel: String(gameText(ctx, 'gamesNewGame')),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                primaryLabel: String(gameText(ctx, 'gamesNewGame'))
             }
         );
     }
@@ -12533,7 +12551,7 @@
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-return]', function (event) {
             event.preventDefault();
-            showCatalog(ctx);
+            showCatalog(ctx, { overlayMode: ctx.overlayMode });
         });
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-replay]', function (event) {
@@ -13038,7 +13056,6 @@
             catalogCards: catalogCards,
             catalogOrder: catalogOrder,
             catalogBackDefaultLabel: String($page.find('[data-ll-wordset-games-back-label]').first().text() || ''),
-            catalogBackDefaultAriaLabel: String($page.find('[data-ll-wordset-games-back]').first().attr('aria-label') || ''),
             catalogPageDefaultTitle: String($page.find('[data-ll-wordset-games-page-title]').first().text() || ''),
             defaultCatalogSlug: defaultCatalogSlug,
             catalogEntries: {},
@@ -13174,6 +13191,7 @@
             bootstrapRequest: null,
             launchEntryCache: {},
             pendingLaunch: null,
+            returningToWordset: false,
             run: null,
             pageHidden: false,
             speakingStackWakeLock: null,
@@ -13251,9 +13269,6 @@
         const slug = handoff.get('ll_level_game');
         if (['bubble-pop', 'space-shooter', UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG, SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].includes(slug)) {
             ctx.levelGame = { slug: slug, level: toInt(handoff.get('level')), nonce: handoff.get('nonce'), token: handoff.get('token') };
-            if (ctx.catalogBackDefaultAriaLabel) {
-                ctx.i18n = $.extend({}, ctx.i18n, { gamesBackToCatalog: ctx.catalogBackDefaultAriaLabel });
-            }
             launchGame(ctx, slug);
         } else if (ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode || ctx.staticCatalog) {
             bootstrapCatalog(ctx);
