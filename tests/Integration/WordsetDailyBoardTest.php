@@ -70,12 +70,14 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
             return ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $rows, $stars, $now, [], $events, $reason);
         };
         $start = $plan();
-        $this->assertSame(['due' => 94, 'working' => 50, 'hard' => 1, 'starred' => 50, 'least_recent' => 50],
+        $this->assertSame(['due' => 94, 'working' => 50, 'hard' => 1, 'starred' => 50],
             array_column($start['goals'], 'target', 'reason'));
         $snapshot = get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true);
         $this->assertSame(range(1, 94), $start['activity']['session_word_ids']);
         $this->assertSame([79], $plan('hard')['activity']['session_word_ids']);
         $this->assertNull($plan('gender')['activity']);
+        $this->assertNull($plan('least_recent')['activity'], 'At least one word in the course is due.');
+
         $events = $this->study(array_fill_keys(range(1, 16), 41), [17 => 42]);
         $partial = $plan('due');
         $this->assertSame(78, $partial['count']);
@@ -90,17 +92,110 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         wp_cache_flush();
         $after_switch = $plan('starred');
         $this->assertNull($after_switch['activity']);
-        $this->assertSame(['due' => 58, 'working' => 58, 'hard' => 0, 'starred' => 58, 'least_recent' => 0],
+        $this->assertSame(['due' => 58, 'working' => 58, 'hard' => 0, 'starred' => 58],
             array_column($after_switch['goals'], 'done', 'reason'));
-        $this->assertSame(['due' => 36, 'working' => 0, 'hard' => 1, 'starred' => 0, 'least_recent' => 50],
+        $this->assertSame(['due' => 36, 'working' => 0, 'hard' => 1, 'starred' => 0],
             array_column($after_switch['goals'], 'count', 'reason'));
         $events = $this->study(array_fill_keys(range(1, 179), 101));
         $finished = $plan();
         $this->assertNull($finished['activity']);
-        $this->assertSame([0, 0, 0, 0, 0], array_column($finished['goals'], 'count'));
-        $this->assertSame(['due' => 172, 'working' => 78, 'hard' => 1, 'starred' => 65, 'least_recent' => 100],
+        $this->assertSame([0, 0, 0, 0], array_column($finished['goals'], 'count'));
+        $this->assertSame(['due' => 172, 'working' => 78, 'hard' => 1, 'starred' => 65],
             array_column($finished['goals'], 'done', 'reason'));
         $this->assertSame($snapshot, get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true));
+        foreach ($eligible as &$word) { $word['due'] = false; }
+        unset($word);
+        $this->assertArrayNotHasKey('least_recent', array_column($plan()['goals'], 'target', 'reason'),
+            'Clearing the entire backlog does not add a new goal to a board frozen this morning.');
+    }
+
+    public function test_learned_goal_selects_up_to_100_mastered_words_by_their_next_personal_deadline_and_resumes(): void {
+        $uid = self::factory()->user->create();
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $now = strtotime('2026-11-30 12:00 UTC');
+        $seen = static fn(int $days) => gmdate('Y-m-d H:i:s', $now - $days * DAY_IN_SECONDS);
+        $mastered = ['total_coverage' => 1, 'mastery_unlocked' => 1, 'stage' => 5];
+        $levels = [1 => [10 => []], 2 => [20 => []], 3 => [30 => [], 31 => ['practice_supported' => false]]];
+        $intervals = [1 => 90, 2 => 10, 3 => 60];
+        $members = [10 => array_fill_keys([...range(1, 108), 201], true), 20 => [201 => true, 203 => true, 204 => true],
+            30 => [202 => true], 31 => [205 => true]];
+        $rows = array_fill_keys(range(1, 108), $mastered + ['last_seen_at' => $seen(31)]);
+        $rows[108]['last_seen_at'] = ''; // No known deadline; do not displace a word with a scheduled one.
+        $rows[201] = $mastered + ['last_seen_at' => $seen(9)]; // Shared word, due tomorrow on its shortest interval.
+        $rows[202] = $mastered + ['last_seen_at' => $seen(58)]; // Due in two days despite the older study date.
+        $rows[203] = $mastered + ['last_seen_at' => $seen(0)];
+        $rows[204] = ['total_coverage' => 1, 'last_seen_at' => $seen(9)];
+        $rows[205] = $mastered + ['last_seen_at' => $seen(59)];
+        $eligible = ll_tools_wordset_level_course_reviews($ws, $uid, $levels, $members, $rows, $intervals, $now);
+        $events = $this->study([]);
+        $plan = static function (bool $locked = true) use ($uid, $ws, &$eligible, $rows, $now, &$events) {
+            return ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $rows, [], $now, [], $events, 'least_recent', $locked);
+        };
+        $full = $plan();
+        $this->assertSame(0, $full['due']);
+        $this->assertSame(100, array_column($full['goals'], 'target', 'reason')['least_recent']);
+        $this->assertSame([201, 202, 203, ...range(1, 97)], $full['activity']['session_word_ids']);
+        $this->assertSame(20, $full['activity']['word_category_ids'][201]);
+
+        $eligible[107]['days'] = 32; // A changed interval puts this word one day from review.
+        $events = $this->study([201 => 31, 1 => 32], [202 => 33]);
+        $partial = $plan();
+        $this->assertSame([2, 98], [array_column($partial['goals'], 'done', 'reason')['least_recent'], $partial['count']]);
+        $this->assertSame([107, 203, ...range(2, 97)], $partial['activity']['session_word_ids'],
+            'Resume with the nearest untouched deadlines, leaving answered and just-exposed words out of this batch.');
+        $eligible[2]['due'] = true;
+        $this->assertSame('ll_level_daily_board_recheck', $plan(false)->get_error_code());
+        $retired = $plan();
+        $this->assertNull($retired['activity'], 'A saved learned-goal link cannot launch while even one word is now due.');
+        $receipt = array_column($retired['goals'], null, 'reason')['least_recent'];
+        $this->assertSame([2, 2, 0], [$receipt['target'], $receipt['done'], $receipt['count']]);
+        $eligible[2]['due'] = false;
+        $revisited = $plan(false);
+        $this->assertNull($revisited['activity']);
+        $this->assertSame($receipt, array_column($revisited['goals'], null, 'reason')['least_recent'],
+            'Clearing newly due words leaves the earned receipt and does not reopen the learned goal.');
+    }
+
+    public function test_saved_learned_targets_preserve_credit_and_finished_goals_when_the_quota_changes(): void {
+        $uid = self::factory()->user->create();
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $now = time();
+        $day = ll_tools_wordset_level_day_start($now)->format('Y-m-d');
+        $key = ll_tools_wordset_level_daily_meta_key();
+        $pool = $this->targets(range(1, 120));
+        $rows = array_fill_keys(range(1, 120), ['total_coverage' => 1, 'mastery_unlocked' => true]);
+        foreach ($pool as $id => $_) { $pool[$id]['date'] = gmdate('Y-m-d H:i:s', $now); }
+        $pool[110]['days'] = 5; // The saved IDs are in last-study order from the old version.
+        $pool[120]['days'] = 1; // This newer member is outside the agreed daily roster.
+        $old = ['target' => 50, 'ids' => range(1, 110), 'focus' => 'mastered'];
+        $save = static function (array $items) use ($uid, $ws, $day, $key) {
+            update_user_meta($uid, $key, ['day' => $day, 'goals' => [$ws => ['items' => $items]]]);
+        };
+        $events = $this->study(array_fill_keys(range(1, 12), 50));
+        $plan = static function () use ($uid, $ws, &$pool, $rows, $now, &$events) {
+            return ll_tools_wordset_level_daily_plan($uid, $ws, $pool, $rows, [], $now, [], $events, 'least_recent');
+        };
+
+        $save(['least_recent' => $old]);
+        $partial = $plan();
+        $this->assertSame([100, 12, 88], [$partial['goals'][0]['target'], $partial['goals'][0]['done'], $partial['count']]);
+        $this->assertSame([110, ...range(13, 99)], $partial['activity']['session_word_ids'],
+            'Frozen membership survives an upgrade, while an older saved order yields to the nearest deadline.');
+
+        $events = $this->study(array_fill_keys(range(1, 51), 80));
+        $save(['least_recent' => $old]);
+        $completed = $plan();
+        $this->assertSame([50, 51, 0], [$completed['goals'][0]['target'], $completed['goals'][0]['done'], $completed['goals'][0]['count']]);
+        $this->assertNull($completed['activity']);
+        $pool[52]['due'] = true;
+        $this->assertSame($completed['goals'], $plan()['goals'], 'A newly due word cannot erase a completed 51/50 receipt.');
+        $pool[52]['due'] = false;
+
+        // The old roster had promised both activities. Finishing Due must not introduce a second review quota.
+        $save(['due' => ['target' => 5, 'ids' => range(1, 5)], 'least_recent' => $old]);
+        $updated = $plan();
+        $this->assertSame(['due' => 5], array_column($updated['goals'], 'done', 'reason'));
+        $this->assertNull($updated['activity']);
     }
 
     public function test_first_snapshot_is_serialized_courses_are_independent_and_local_midnight_resets_the_roster(): void {

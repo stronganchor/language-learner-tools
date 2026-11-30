@@ -2,6 +2,8 @@
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__ . '/wordset-level-gender.php';
 
+const LL_TOOLS_LEVEL_DAILY_LEARNED_LIMIT = 100;
+
 function ll_tools_wordset_level_daily_meta_key(): string {
     global $wpdb;
     return $wpdb->get_blog_prefix() . 'll_tools_level_daily_review';
@@ -84,9 +86,10 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
     $due_budget = ll_tools_wordset_level_due_budget($eligible, $progress);
     $items = [];
     foreach ($cohorts as $reason => $pool) {
+        if ($reason === 'least_recent' && $cohorts['due']) { continue; }
         $old = ($legacy['reason'] ?? '') === $reason ? $legacy : [];
         $receipt = (($legacy['completed']['reason'] ?? '') === $reason) ? $legacy['completed'] : [];
-        if ($reason !== 'gender') { ll_tools_wordset_level_sort_candidates($pool); }
+        if ($reason !== 'gender' && $reason !== 'least_recent') { ll_tools_wordset_level_sort_candidates($pool); }
         if ($old) {
             // The old rotating button promised these exact words even if an attempt changed their status.
             // Old answered IDs still earn credit. A launch always intersects their IDs with the live scope.
@@ -97,6 +100,8 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
             $target = count($old['word_ids']);
         } elseif ($reason === 'gender') {
             $target = count(ll_tools_wordset_level_gender_activity($ws, $pool)['session_word_ids'] ?? []);
+        } elseif ($reason === 'least_recent') {
+            $target = min(count($pool), LL_TOOLS_LEVEL_DAILY_LEARNED_LIMIT);
         } else {
             $target = min(count($pool), $reason === 'due' ? $due_budget : 50);
         }
@@ -115,6 +120,18 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
     return ['items' => $items];
 }
 
+/** Use the current level intervals on each launch, including when resuming an older saved board. */
+function ll_tools_wordset_level_rank_learned(array &$unanswered, array $visible): void {
+    $deadlines = [];
+    foreach ($unanswered as $id => $_) {
+        $word = $visible[$id];
+        $deadline = empty($word['review_in_context']) ? ll_tools_context_review_deadline($word['date'], $word['days']) : null;
+        $deadlines[$id] = $deadline ?? PHP_INT_MAX;
+    }
+    uksort($unanswered, static fn($a, $b) => ($deadlines[$a] <=> $deadlines[$b])
+        ?: strcmp($visible[$a]['date'], $visible[$b]['date']) ?: ($a <=> $b));
+}
+
 /** Project the saved goals against actual distinct answers and reauthorize every proposed launch word. */
 function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board, array $eligible, array $gender, array $starred,
     array $outcomes, array $gender_outcomes, array $studied, string $requested = ''): array {
@@ -122,6 +139,8 @@ function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board
     ll_tools_wordset_level_sort_candidates($due);
     $result = ['day' => $day, 'goals' => [], 'due' => count($due), 'due_word_ids' => array_keys($due),
         'reason' => '', 'count' => 0, 'activity' => null];
+    // Older boards could contain both activities. Keep the original Due goal for the rest of that day.
+    if (isset($board['items']['due'])) { unset($board['items']['least_recent']); }
     foreach ($board['items'] as $reason => $item) {
         $is_gender = $reason === 'gender';
         $mode = $is_gender ? 'gender' : 'practice';
@@ -136,8 +155,15 @@ function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board
         $visible = $is_gender ? $gender : $eligible;
         if ($reason === 'starred') { $visible = array_intersect_key($visible, $starred); }
         if ($reason === 'due') { $visible = array_filter($visible, static fn($word) => empty($word['review_in_context'])); }
+        // If a deadline passes during the day, close the learned goal once and retain any earned credit.
+        if ($reason === 'least_recent' && $due) { $visible = []; }
         $unanswered = array_diff_key(array_intersect_key($ids, $visible), $answered);
         $target = $item['target'];
+        // Upgrade an open goal saved with the former cap, keeping earned credit and finished goals intact.
+        if ($reason === 'least_recent' && $target === 50 && $done < $target && empty($item['legacy_batch_size'])) {
+            $target = max($target, min(LL_TOOLS_LEVEL_DAILY_LEARNED_LIMIT, count($answered) + count($unanswered)));
+            $board['items'][$reason]['target'] = $target;
+        }
         if (!$unanswered && $done < $target) {
             // Permanently retire an unreachable remainder without manufacturing answers. Do not re-open it
             // if a learner later restores an excluded lesson or star. The caller commits under the learner lock.
@@ -155,6 +181,7 @@ function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board
             continue;
         }
         if ($result['activity'] || ($requested !== '' && $requested !== $reason)) { continue; }
+        if ($reason === 'least_recent') { ll_tools_wordset_level_rank_learned($unanswered, $visible); }
         $fresh = array_diff_key($unanswered, $studied);
         $preferred = [];
         if (!empty($item['legacy_batch_size'])) {

@@ -516,7 +516,7 @@
             control.dataset.level = '0';
             control.dataset.llFocusKey = goal ? 'daily-' + review.reason : 'daily-review';
             if (goal) control.dataset.llDailyGoal = review.reason;
-            if (review.reason === 'least_recent' && !complete) {
+            if (review.reason === 'least_recent' && review.focus !== 'mastered' && !complete) {
                 control.title = t.leastRecent;
                 control.setAttribute('aria-description', t.leastRecent);
             }

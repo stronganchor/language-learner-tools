@@ -87,11 +87,14 @@ function ll_tools_context_review_last_studied_at(array $row): string {
     return max((string) ($row['last_seen_at'] ?? ''), (string) ($row['context_reviewed_at'] ?? ''));
 }
 
-function ll_tools_context_review_word_due(array $row, int $days = 30, ?int $now = null): bool {
-    $last = ll_tools_context_review_last_studied_at($row);
+function ll_tools_context_review_deadline(string $last, int $days): ?int {
     $timestamp = $last !== '' ? strtotime($last . ' UTC') : false;
-    return empty($row['review_in_context']) && $timestamp !== false
-        && $timestamp < ($now ?? time()) - max(1, $days) * DAY_IN_SECONDS;
+    return $timestamp === false ? null : $timestamp + max(1, $days) * DAY_IN_SECONDS;
+}
+
+function ll_tools_context_review_word_due(array $row, int $days = 30, ?int $now = null): bool {
+    $deadline = ll_tools_context_review_deadline(ll_tools_context_review_last_studied_at($row), $days);
+    return empty($row['review_in_context']) && $deadline !== null && $deadline < ($now ?? time());
 }
 
 // A completed review can come from another lesson. Load only linked ancestors

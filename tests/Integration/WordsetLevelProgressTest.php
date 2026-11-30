@@ -75,7 +75,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame($learn, $preview['levels'][2]['next_category_id']);
         foreach ([$preview['overall'], $start()] as $plan) {
             $this->assertNull($plan['activity']);
-            $this->assertSame(['due' => 1, 'least_recent' => 1], array_column($plan['goals'], 'done', 'reason'));
+            $this->assertSame(['due' => 1], array_column($plan['goals'], 'done', 'reason'));
             $this->assertSame([601], $plan['due_word_ids']);
         }
         $this->assertSame($saved, get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true));
@@ -669,6 +669,8 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $rows[4]['last_seen_at'] = gmdate('Y-m-d H:i:s', $now - DAY_IN_SECONDS);
         $least_recent = $plan($rows, [7]);
         $this->assertSame('least_recent', $least_recent['reason']);
+        $this->assertSame(4, array_column($least_recent['goals'], 'target', 'reason')['least_recent'],
+            'When fewer than 100 learned words qualify, the daily target is their actual count.');
         $this->assertSame([4, 1, 2, 3], $least_recent['activity']['session_word_ids']);
         $this->assertNull($plan([], [7])['activity']);
     }
