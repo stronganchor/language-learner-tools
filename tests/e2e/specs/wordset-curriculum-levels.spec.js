@@ -961,9 +961,16 @@ test('focused level Practice uses progress colors and a matching question mark',
       await expect(button).toHaveClass(new RegExp('ll-level-metric-'+status));
       const tint=await paletteColor(button,'--ll-wp-pill-'+color);
       const ink=await paletteColor(button,'--ll-wp-pill-'+color+'-text');
+      const border=await paletteColor(button,'--ll-wp-pill-'+color+'-border');
       await expect(button).toHaveCSS('background-color',tint);
+      await expect(button).toHaveCSS('border-top-color',border);
       await expect(button).toHaveCSS('color',ink);
       await expect(question).toHaveCSS('fill',ink);
+      if (index===0) {
+        await button.hover();
+        await expect(button).toHaveCSS('border-top-color',border);
+        await page.mouse.move(0,0);
+      }
     } else {
       await expect(button).not.toHaveClass(/ll-level-metric-/);
       await expect(button).toHaveCSS('background-color',await paletteColor(button,'--ll-wp-card'));
@@ -984,13 +991,19 @@ test('focused level Practice uses progress colors and a matching question mark',
   await expect(manual).toBeEnabled();
   await expect(manual).not.toHaveClass(/ll-level-metric-/);
   await expect(manual.locator('.ll-level-mode-icon svg path').first()).toHaveCSS('fill','rgb(29, 77, 153)');
+  await manual.hover();
+  await expect(manual).toHaveCSS('border-top-color',await paletteColor(manual,'--ll-wp-accent-border'));
 
   for (const [filter,color] of [['hard','red'],['due','purple'],['starred','gold']]) {
     const badge=cards.first().locator('[data-ll-level-filter="'+filter+'"]');
+    const border=await paletteColor(badge,'--ll-wp-pill-'+color+'-border');
+    await badge.hover();
+    await expect(badge.locator('.ll-level-badge')).toHaveCSS('border-top-color',border);
     await badge.click();
     const practice=page.locator('#'+await badge.getAttribute('aria-controls')).getByRole('button',{name:/^Practice/});
     const label=practice.getByText('Practice',{exact:true});
     await expect(label).toBeVisible();
+    await expect(practice).toHaveCSS('border-top-color',border);
     await expect(label).toHaveCSS('color',await paletteColor(label,'--ll-wp-pill-'+color+'-text'));
     const textColor=await label.evaluate(el=>getComputedStyle(el).color);
     const glyph=practice.locator('.ll-level-mode-icon svg path');
@@ -998,6 +1011,7 @@ test('focused level Practice uses progress colors and a matching question mark',
     expect(await ink()).toEqual([textColor,textColor]);
     if (await page.evaluate(()=>matchMedia('(hover: hover)').matches)) {
       await practice.hover();
+      await expect(practice).toHaveCSS('border-top-color',border);
       expect(await ink()).toEqual([textColor,textColor]);
     }
   }
@@ -1067,16 +1081,23 @@ test("Today's goals shows parallel progress and keeps the full due backlog in th
   await expectDailyCount(dailyTile(page,'working'),6,21);
   expect(await track.locator('[data-ll-daily-goal]').evaluateAll(nodes=>nodes.map(node=>node.dataset.llDailyGoal)))
     .toEqual(['due','working','hard','starred','least_recent']);
-  for (const [reason,status,title] of [['due','older',labels.reviewAll],['working','studied',labels.working],
-    ['hard','hard',labels.hard],['starred','starred',labels.starred],['least_recent','mastered',labels.practiceLearned]]) {
+  for (const [reason,status,title,color] of [['due','older',labels.reviewAll,'purple'],['working','studied',labels.working,'blue'],
+    ['hard','hard',labels.hard,'red'],['starred','starred',labels.starred,'gold'],['least_recent','mastered',labels.practiceLearned,'green']]) {
     const tile=dailyTile(page,reason);
     await expect(tile).toHaveAccessibleName(new RegExp(title));
     await expect(tile).toHaveClass(new RegExp('ll-level-metric-'+status));
+    await expect(tile).toHaveCSS('border-top-color',await paletteColor(tile,'--ll-wp-pill-'+color+'-border'));
     await expect(tile.locator('.ll-level-daily-icon')).toBeVisible();
   }
   const learned=dailyTile(page,'least_recent');
   const question=learned.locator('.ll-level-daily-icon svg path').first();
   await expect(question).toHaveCSS('fill',await paletteColor(learned,'--ll-wp-pill-green-text'));
+  if (await page.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine)').matches)) {
+    await learned.hover();
+    const border=await paletteColor(learned,'--ll-wp-pill-green-border');
+    await expect(learned).toHaveCSS('border-top-color',border);
+    expect(await learned.evaluate(el=>getComputedStyle(el).boxShadow)).toContain(border);
+  }
   await expect(page.locator('.is-suggested')).toHaveCount(0);
 
   await page.setViewportSize({width:320,height:640});
@@ -1127,6 +1148,8 @@ test('desktop and phone each show one level per row and keep mode icons, statuse
   const learn=first.locator('[data-ll-level-action="learn"]');
   await expect(learn).toHaveCSS('background-color',await paletteColor(learn,'--ll-wp-pill-slate'));
   await expect(learn).toHaveCSS('color',await paletteColor(learn,'--ll-wp-text'));
+  await learn.hover();
+  await expect(learn).toHaveCSS('border-top-color',await paletteColor(learn,'--ll-wp-pill-slate-border'));
   await expect(first.locator('[data-ll-level-action="learn"] .ll-level-mode-icon svg')).toHaveCSS('fill','rgb(49, 117, 175)');
   await expect(first.locator('[data-ll-level-action="practice"] .ll-level-mode-icon')).toHaveAttribute('data-emoji','❓');
   await expect(first.locator('.ll-level-nudge,.is-suggested')).toHaveCount(0);
@@ -1167,6 +1190,7 @@ test('desktop and phone each show one level per row and keep mode icons, statuse
   await expect(chevron).toHaveCSS('color',await paletteColor(details,'--ll-wp-muted'));
   await expect(chevron).toHaveCSS('background-color',await paletteColor(details,'--ll-wp-bg'));
   await details.hover();
+  await expect(chevron).toHaveCSS('border-top-color',await paletteColor(details,'--ll-wp-border'));
   await expect(chevron).toHaveCSS('color',await paletteColor(details,'--ll-wp-text'));
   await expect(chevron).toHaveCSS('background-color',await paletteColor(details,'--ll-wp-border'));
   await page.mouse.move(0,0);
@@ -1174,6 +1198,7 @@ test('desktop and phone each show one level per row and keep mode icons, statuse
   await details.focus();
   await expect(details).toHaveCSS('outline-color',await paletteColor(details,'--ll-wp-muted'));
   await expect(details).toHaveCSS('outline-style','solid');
+  await expect(chevron).toHaveCSS('border-top-color',await paletteColor(details,'--ll-wp-border'));
   const tail=async()=>first.evaluate(node=>node.getBoundingClientRect().bottom-node.querySelector('.ll-level-details-toggle').getBoundingClientRect().bottom);
   expect(await tail()).toBeLessThan(20);
   await expect(chevron).toHaveCSS('transform','none');
@@ -1476,6 +1501,7 @@ test('the '+source+' Gender goal opens the staged quiz with its exact targets',a
       levels:{1:{total:4,mastered:4,practice_category_id:2,practice_activity:{mode:'gender',category_ids:[2],word_count:4}}}}});
   const button=source==='daily' ? dailyTile(page,'gender') :
     page.locator('[data-ll-level-card="1"] [data-ll-level-action="gender"]');
+  if (source==='daily') await expect(button).toHaveCSS('border-top-color',await paletteColor(button,'--ll-wp-accent-border'));
   await expect(button.locator('svg').first()).toBeVisible();
   await expect(button).toContainText(mockGenderLabel);
   await button.click();
@@ -1871,6 +1897,8 @@ test.describe('touch daily goals',()=>{
     await working.press('ArrowRight');
     await expect(hard).toBeFocused();
     await expect(hard).toHaveCSS('outline-style','solid');
+    await expect(hard).toHaveCSS('outline-color',await paletteColor(hard,'--ll-wp-pill-red-text'));
+    await expect(hard).toHaveCSS('border-top-color',await paletteColor(hard,'--ll-wp-pill-red-border'));
     await expect(hard).toHaveCSS('background-color',red);
     expect(requests.filter(request=>request.operation==='launch')).toHaveLength(0);
   });
@@ -1912,6 +1940,7 @@ test("Today's goals permits out-of-order practice and retains a completed tile w
   const hit=hard.locator('[data-ll-goal-hit]');
   await expect(hit).toBeVisible();
   await expect(hard).toHaveCSS('background-color',await paletteColor(hard,'--ll-wp-pill-red'));
+  await expect(hard).toHaveCSS('border-top-color',await paletteColor(hard,'--ll-wp-pill-red-border'));
   await expect(hard.locator('[data-ll-goal-check],.ll-level-glyph--forward')).toHaveCount(0);
   await expect(hard).not.toHaveText(/\d/,{useInnerText:true});
   await expect(hard).toHaveAccessibleName([labels.hard,'5 of 3',labels.goalComplete].join(' · '));

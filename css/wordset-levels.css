@@ -112,7 +112,7 @@
     cursor: pointer;
 }
 .ll-wordset-page .ll-level-button:hover {
-    border-color: var(--ll-wp-accent);
+    border-color: var(--ll-wp-accent-border);
     background: var(--ll-wp-bg-accent);
     color: var(--ll-wp-accent);
 }
@@ -164,7 +164,7 @@
     border-color: transparent;
     background: transparent;
 }
-.ll-level-filter-toggle:hover .ll-level-badge { border-color: var(--ll-level-ink); }
+.ll-level-filter-toggle:hover .ll-level-badge { box-shadow: inset 0 0 0 1px var(--ll-level-border); }
 .ll-level-filter-toggle .ll-level-glyph--chevron { width: .7rem; height: .7rem; stroke-width: 2.5; }
 .ll-level-filter-toggle[aria-expanded="true"] .ll-level-glyph--chevron { transform: rotate(180deg); }
 .ll-wordset-page .ll-level-filter-panel {
@@ -190,7 +190,7 @@
 .ll-wordset-page .ll-level-filter-start, .ll-wordset-page .ll-level-filter-start:hover {
     --ll-quiz-mode-contrast: currentColor;
     margin-top: .2rem;
-    border-color: var(--ll-level-ink);
+    border-color: var(--ll-level-border);
     background: var(--ll-wp-card);
     color: var(--ll-level-ink);
 }
@@ -232,7 +232,6 @@
 }
 .ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled:is(:hover, :focus-visible) {
     background: var(--ll-wp-card);
-    border-color: var(--ll-wp-pill-slate-text);
     outline-color: var(--ll-wp-pill-slate-text);
 }
 .ll-level-thumbs { display: inline-flex; align-items: center; gap: .2rem; flex: 0 0 auto; }
@@ -303,7 +302,7 @@
 .ll-wordset-page .ll-level-toolbar :is(.ll-level-review-all, .ll-level-review-placeholder) { margin-block-end: 0; }
 .ll-wordset-page .ll-level-review-all, .ll-wordset-page .ll-level-activity.ll-level-practice-focus {
     --ll-quiz-mode-contrast: var(--ll-level-ink);
-    border-color: var(--ll-level-ink);
+    border-color: var(--ll-level-border);
     background: var(--ll-level-tint);
     color: var(--ll-level-ink);
 }
@@ -327,7 +326,7 @@
 .ll-wordset-page .ll-level-activity.ll-level-practice-focus:is(:hover, :focus-visible) {
     background: var(--ll-wp-card);
     color: var(--ll-level-ink);
-    border-color: var(--ll-level-ink);
+    border-color: var(--ll-level-border);
     outline-color: var(--ll-level-ink);
 }
 .ll-wordset-page .ll-level-review-all,
@@ -362,10 +361,10 @@
 .ll-level-round-size { display: inline-flex; align-items: baseline; gap: .3rem; font-size: .82rem; font-weight: 500; }
 .ll-level-round-size strong { font-size: .98rem; font-variant-numeric: tabular-nums; }
 .ll-level-review-all > .ll-level-glyph--forward { margin-inline-start: auto; }
-.ll-level-metric-practice, .ll-level-metric-gender { --ll-level-tint: var(--ll-wp-bg-accent); --ll-level-ink: var(--ll-wp-accent); --ll-level-border: var(--ll-wp-border); }
-.ll-level-metric-mastered { --ll-level-tint: var(--ll-wp-pill-green); --ll-level-ink: var(--ll-wp-pill-green-text); }
+.ll-level-metric-practice, .ll-level-metric-gender { --ll-level-tint: var(--ll-wp-bg-accent); --ll-level-ink: var(--ll-wp-accent); --ll-level-border: var(--ll-wp-accent-border); }
+.ll-level-metric-mastered { --ll-level-tint: var(--ll-wp-pill-green); --ll-level-ink: var(--ll-wp-pill-green-text); --ll-level-border: var(--ll-wp-pill-green-border); }
 .ll-level-metric-studied { --ll-level-tint: var(--ll-wp-pill-blue); --ll-level-ink: var(--ll-wp-pill-blue-text); --ll-level-border: var(--ll-wp-pill-blue-border); }
-.ll-level-metric-new { --ll-level-tint: var(--ll-wp-pill-slate); --ll-level-ink: var(--ll-wp-pill-slate-text); }
+.ll-level-metric-new { --ll-level-tint: var(--ll-wp-pill-slate); --ll-level-ink: var(--ll-wp-pill-slate-text); --ll-level-border: var(--ll-wp-pill-slate-border); }
 .ll-level-metric-starred { --ll-level-tint: var(--ll-wp-pill-gold); --ll-level-ink: var(--ll-wp-pill-gold-text); --ll-level-border: var(--ll-wp-pill-gold-border); }
 .ll-level-metric-hard { --ll-level-tint: var(--ll-wp-pill-red); --ll-level-ink: var(--ll-wp-pill-red-text); --ll-level-border: var(--ll-wp-pill-red-border); }
 .ll-level-metric-older { --ll-level-tint: var(--ll-wp-pill-purple); --ll-level-ink: var(--ll-wp-pill-purple-text); --ll-level-border: var(--ll-wp-pill-purple-border); }
@@ -418,7 +417,6 @@
     stroke-width: 2.2;
 }
 .ll-level-details-toggle:hover .ll-level-glyph, .ll-level-details-toggle:focus-visible .ll-level-glyph {
-    border-color: var(--ll-wp-muted);
     background: var(--ll-wp-border);
     color: var(--ll-wp-text);
 }
@@ -627,12 +625,12 @@
 .ll-wordset-page .ll-level-daily-track .ll-level-review-all:not(.is-pending):is(:hover, :focus-visible) {
     background: var(--ll-level-tint);
     color: var(--ll-level-ink);
-    border-color: var(--ll-level-ink);
+    border-color: var(--ll-level-border);
     outline-color: var(--ll-level-ink);
 }
 @media (hover: hover) and (pointer: fine) {
     .ll-wordset-page .ll-level-daily-track .ll-level-review-all:not(.is-complete, .is-pending):hover {
-        box-shadow: inset 0 0 0 1px var(--ll-level-ink);
+        box-shadow: inset 0 0 0 1px var(--ll-level-border);
     }
 }
 .ll-wordset-page .ll-level-daily-track > .ll-level-review-all.is-complete {
