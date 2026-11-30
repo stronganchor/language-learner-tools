@@ -3258,6 +3258,8 @@ test('speaking practice handles hosted score failure without leaking provider te
 });
 
 test('word stack fills empty columns before stacking and keeps images from overlapping across columns', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   await mountGamesPage(page, {
     isLoggedIn: true,
     words: buildSpeakingStackWords(6),
@@ -3438,12 +3440,14 @@ test('word stack uses the phone height and keeps recorder feedback below a stabl
   await closeRunPopup(page);
 });
 
-test('word stack gives the same stack capacity and opening fall time after rotating the screen', async ({ page }) => {
+test('word stack fits readable, closely spaced pictures to laptop and phone shapes with the same capacity and fall time', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.install();
   await mountGamesPage(page, {
     isLoggedIn: true,
-    words: buildSpeakingStackWords(18),
+    words: buildSpeakingStackWords(18).map((word, index) => ({
+      ...word, image: buildSvgImage(180, 180, `hsl(${index * 20}, 65%, 45%)`)
+    })),
     configOverrides: {
       games: {
         catalog: { 'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' } },
@@ -3463,12 +3467,18 @@ test('word stack gives the same stack capacity and opening fall time after rotat
   await expect(page.locator('[data-ll-wordset-speaking-stack-stage]')).toBeVisible();
 
   const readBoard = () => page.evaluate(() => {
-    const run = window.LLWordsetGames.__ctx.run;
+    const ctx = window.LLWordsetGames.__ctx;
+    const run = ctx.run;
     const { width, height, spawnedWordCount, ended } = run;
+    const canvas = ctx.canvas.getBoundingClientRect();
     return {
       width, height, spawnedWordCount, ended,
       cards: run.cards.map((card) => ({
+        id: card.word.id,
         column: card.stackSlotIndex,
+        centerX: card.stackTargetX * canvas.width / width,
+        displayedWidth: card.width * canvas.width / width,
+        displayedHeight: card.height * canvas.height / height,
         targetTop: card.stackTargetY - card.height / 2,
         landed: card.y >= card.stackTargetY - 0.5,
         secondsToBottom: (height - 34 - 14) / (card.speed / card.stackFallSpeedFactor)
@@ -3489,22 +3499,56 @@ test('word stack gives the same stack capacity and opening fall time after rotat
   for (let tick = 0; tick < 16 && (await readBoard()).spawnedWordCount < 12; tick += 1) {
     await page.clock.fastForward(6000);
   }
-  for (const viewport of [{ width: 1366, height: 940 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  // Hold the next scheduled word while the browser physically rotates and lays out each board.
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 250));
+  const ids = (await readBoard()).cards.map(card => card.id).sort((a, b) => a - b);
+  expect(new Set(ids).size).toBe(12);
+  for (const { viewport, columns, minPicture } of [
+    { viewport: { width: 1366, height: 940 }, columns: 4, minPicture: 160 },
+    { viewport: { width: 390, height: 844 }, columns: 3, minPicture: 75 },
+    { viewport: { width: 844, height: 390 }, columns: 6, minPicture: 66 },
+    { viewport: { width: 1366, height: 768 }, columns: 6, minPicture: 150 }
+  ]) {
     const oldHeight = (await readBoard()).height;
     await page.setViewportSize(viewport);
-    await expect.poll(async () => (await readBoard()).height).not.toBe(oldHeight);
+    await expect.poll(async () => {
+      await page.clock.runFor(50);
+      return (await readBoard()).height;
+    }).not.toBe(oldHeight);
     const { cards, ended, spawnedWordCount } = await readBoard();
     expect(spawnedWordCount).toBe(12);
     expect(ended).toBe(false);
+    expect(cards.map(card => card.id).sort((a, b) => a - b)).toEqual(ids);
     expect(cards.every((card) => card.targetTop > 14)).toBe(true);
-    const counts = cards.reduce((cols, card) => cols.set(card.column, (cols.get(card.column) || 0) + 1), new Map());
-    expect([...counts.values()]).toEqual([4, 4, 4]);
+    const byColumn = new Map();
+    for (const card of cards) {
+      if (!byColumn.has(card.column)) byColumn.set(card.column, []);
+      byColumn.get(card.column).push(card);
+      expect(Math.min(card.displayedHeight, card.displayedWidth)).toBeGreaterThanOrEqual(minPicture);
+      expect(card.secondsToBottom).toBeCloseTo(portrait.cards[0].secondsToBottom, 3);
+    }
+    expect(byColumn.size).toBe(columns);
+    expect([...byColumn.values()].every(group => group.length === 12 / columns)).toBe(true);
+    const neighbors = [...byColumn.values()].map(group => group[0]).sort((a, b) => a.centerX - b.centerX);
+    neighbors.slice(1).forEach((card, i) => {
+      const edgeGap = card.centerX - neighbors[i].centerX - (card.displayedWidth + neighbors[i].displayedWidth) / 2;
+      expect(edgeGap).toBeGreaterThanOrEqual(1);
+      expect(edgeGap).toBeLessThan(card.displayedWidth * 0.65);
+    });
   }
   await page.clock.fastForward(6000);
+  const overflow = await readBoard();
+  expect(overflow.spawnedWordCount).toBe(13);
+  expect(overflow.ended).toBe(false);
+  // Even if the next spawn timer fires before the falling card gets another full frame,
+  // no fourteenth picture can occupy the same danger slot.
+  await page.clock.fastForward(6000);
+  expect(await readBoard()).toMatchObject({ spawnedWordCount: 13, ended: false });
   await page.clock.runFor(3500);
   const result = await readBoard();
   expect(result.spawnedWordCount).toBe(13);
   expect(result.ended).toBe(true);
+  await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('The stack reached the top');
 });
 
 test('word stack starts with a much slower fall speed before the first transcription attempt', async ({ page }) => {
@@ -4336,8 +4380,73 @@ test('word stack immediately refills with two cards after the first full clear a
   await closeRunPopup(page);
 });
 
+async function expectBlastTargetsAligned(targets) {
+  const errors = await targets.evaluateAll(buttons => {
+    const ctx = window.LLWordsetGames.__ctx;
+    const run = ctx.run;
+    const canvas = ctx.canvas.getBoundingClientRect();
+    const scaleX = canvas.width / run.width;
+    const scaleY = canvas.height / run.height;
+    return buttons.map(button => {
+      const id = Number(button.dataset.llWordsetSpeakingStackBlastTarget);
+      const card = run.cards.find(candidate => candidate.word.id === id);
+      const bounds = button.getBoundingClientRect();
+      return Math.max(
+        Math.abs(bounds.x - (canvas.x + (card.x - card.width / 2) * scaleX)),
+        Math.abs(bounds.y - (canvas.y + (card.y - card.height / 2) * scaleY)),
+        Math.abs(bounds.width - card.width * scaleX),
+        Math.abs(bounds.height - card.height * scaleY)
+      );
+    });
+  });
+  expect(errors.length).toBeGreaterThan(0);
+  expect(Math.max(...errors)).toBeLessThan(2);
+}
+
 test.describe('word stack blast', () => {
   test.use({ hasTouch: true });
+
+  test('keeps each Blast target on its picture while resizing a running stack', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.install();
+    await mountGamesPage(page, {
+      isLoggedIn: true,
+      words: buildSpeakingStackWords(9),
+      configOverrides: { games: {
+        catalog: { 'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' } },
+        speakingStack: {
+          slug: 'speaking-stack', provider: 'hosted_api', targetField: 'title',
+          initialSpawnCount: 3, initialSpawnDelayMs: 20000, spawnGapMs: 20000,
+          preFirstAttemptFallSpeed: 900, fallSpeed: 900, silenceWindowMs: 400, finalSilenceMs: 60000
+        }
+      } }
+    });
+    await mockWordStackAttempts(page);
+    await gameLaunchButton(page, 'speaking-stack').click();
+    await expect(page.locator('[data-ll-wordset-speaking-stack-stage]')).toBeVisible();
+    // Start with nine correct answers, then earn the charge through the normal recording path.
+    await page.evaluate(() => { window.LLWordsetGames.__ctx.run.spokenCorrectCount = 9; });
+    await page.clock.runFor(1000);
+    await speakMockWordStackAttempt(page, 'right');
+    const blast = page.locator('[data-ll-wordset-speaking-stack-blast]');
+    await blast.click();
+    const targets = page.locator('[data-ll-wordset-speaking-stack-blast-target]');
+    await expect(targets.first()).toBeVisible();
+    const focusedWord = await targets.first().getAttribute('data-ll-wordset-speaking-stack-blast-target');
+    await targets.first().focus();
+    // Resize while aiming. Every overlay must move and resize with the actual canvas picture.
+    for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.run.width > 1000)).toBe(viewport.width > 1000);
+      await expect(page.locator(`[data-ll-wordset-speaking-stack-blast-target="${focusedWord}"]`)).toBeFocused();
+      await expectBlastTargetsAligned(targets);
+    }
+    await page.keyboard.press('Enter');
+    await expect(targets).toHaveCount(0);
+    const survivingIds = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().cardSnapshot
+      .filter(card => !card.exploding && !card.removedFromStack).map(card => card.wordId));
+    expect(survivingIds).not.toContain(Number(focusedWord));
+  });
 
   test('banks a blast per ten spoken rights and clears the chosen box with touch or keyboard', async ({ page, browserName }) => {
     test.slow(browserName === 'webkit', 'WebKit renders the simulated frames for 21 speaking rounds.');
@@ -4458,18 +4567,7 @@ test.describe('word stack blast', () => {
       await expect(target).toBeVisible();
       const id = Number(await target.getAttribute('data-ll-wordset-speaking-stack-blast-target'));
       expect(await activeIds()).toContain(id);
-      const alignment = await target.evaluate((button, wordId) => {
-        const ctx = window.LLWordsetGames.__ctx;
-        const card = ctx.run.cards.find((entry) => Number(entry.word.id) === wordId);
-        const canvas = ctx.$canvas[0].getBoundingClientRect();
-        const hitbox = button.getBoundingClientRect();
-        return {
-          horizontal: Math.abs(hitbox.left + hitbox.width / 2 - (canvas.left + card.x * canvas.width / ctx.run.width)),
-          vertical: Math.abs(hitbox.top + hitbox.height / 2 - (canvas.top + card.y * canvas.height / ctx.run.height))
-        };
-      }, id);
-      expect(alignment.horizontal).toBeLessThan(2);
-      expect(alignment.vertical).toBeLessThan(2);
+      await expectBlastTargetsAligned(targets);
       if (useKeyboard) {
         await page.evaluate((wordId) => {
           window.__audioCompletionDelayByFile = { [`speaking-${wordId}.mp3`]: 1500 };

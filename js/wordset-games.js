@@ -17,7 +17,7 @@
     const SPEAKING_STACK_RIGHTS_PER_PACE_STEP = 3;
     const SPEAKING_STACK_MAX_PACE_STEP = 2;
     const SPEAKING_STACK_MAX_REFILL_CARDS = 3;
-    const SPEAKING_STACK_SAFE_ROWS = 4;
+    const SPEAKING_STACK_DEFAULT_ROWS = 4;
     const SPEAKING_STACK_REFERENCE_HEIGHT = 600;
     const GAME_LENGTH_ALL = 'all';
     const MODULE_NS = '.llWordsetGames';
@@ -1212,11 +1212,57 @@
         };
     }
 
+    function buildSpeakingStackGrid(ctx, run, width) {
+        const baseColumns = Math.max(3, toInt(run.cardCount));
+        const capacity = baseColumns * SPEAKING_STACK_DEFAULT_ROWS;
+        const playHeight = Math.max(1, getSpeakingStackGroundTop(ctx, run) - getSpeakingStackTopDangerY(ctx, run));
+        const usableWidth = width - 2 * Math.min(24, width * 0.045);
+        const preferredGap = (getGameConfig(ctx, run) || {}).stackGapPx || 12;
+        let bestSize = 0;
+        let chosen;
+
+        // Compare the largest square picture each equal-capacity grid can display.
+        // Keeping at least two rows leaves a visible stack on very wide screens.
+        for (let rows = SPEAKING_STACK_DEFAULT_ROWS; rows >= 2; rows--) {
+            if (capacity % rows !== 0) continue;
+            const columns = capacity / rows;
+            const rowHeight = playHeight / rows;
+            const gap = Math.min(preferredGap, rowHeight * 0.18, usableWidth / columns * 0.18);
+            const cellWidth = (usableWidth - (columns - 1) * gap) / columns;
+            const cellHeight = rowHeight - gap;
+            const size = Math.max(1, Math.min(cellWidth, cellHeight));
+            if (size <= bestSize) continue;
+            bestSize = size;
+            chosen = { columns, rows, rowHeight, cellHeight, gap };
+        }
+
+        const { columns, rows, rowHeight, cellHeight, gap } = chosen;
+        const spacing = bestSize + gap;
+        const firstX = (width - (columns - 1) * spacing) / 2;
+        const centers = Array.from({ length: columns }, (_, index) => firstX + index * spacing);
+        return {
+            cardWidth: bestSize,
+            cardHeight: Math.max(1, Math.min(cellHeight, bestSize * 1.28)),
+            stackColumnCount: columns,
+            stackSafeRows: rows,
+            stackRowHeight: rowHeight,
+            stackPlayHeight: playHeight,
+            stackLayout: {
+                bounds: { minX: firstX, maxX: centers[columns - 1] },
+                slotCount: columns,
+                slotCenters: centers,
+                slotSpacing: spacing,
+                centerIndex: (columns - 1) / 2
+            }
+        };
+    }
+
     function buildStageMetrics(run, ctx) {
         const gameSlug = normalizeGameSlug(run && run.slug);
         const isShooter = gameSlug === DEFAULT_GAME_SLUG;
-        const width = Math.max(isShooter ? 1 : 280, run.width || 720);
-        const height = Math.max(isShooter ? 1 : 360, run.height || 720);
+        const useMeasuredSize = isShooter || gameSlug === SPEAKING_STACK_GAME_SLUG;
+        const width = Math.max(useMeasuredSize ? 1 : 280, run.width || 720);
+        const height = Math.max(useMeasuredSize ? 1 : 360, run.height || 720);
         const laneCount = run.cardCount || 4;
         const laneWidth = width / laneCount;
         const defaultCardWidth = clamp(width * 0.185, 84, 132);
@@ -1227,28 +1273,12 @@
         let cardWidth = useExpandedImageCards
             ? clamp(laneWidth * 0.88, defaultCardWidth, 188)
             : defaultCardWidth;
-        let stackRowHeight = 0;
-        if (gameSlug === SPEAKING_STACK_GAME_SLUG) {
-            // Fit the same number of columns and safe rows in the measured playfield.
-            const stackColumnCount = Math.max(SPEAKING_STACK_MAX_REFILL_CARDS, laneCount);
-            const bounds = getSpeakingStackHorizontalBounds(run, cardWidth);
-            const gap = getSpeakingStackSlotSpacing(run, cardWidth) - cardWidth;
-            const availableWidth = bounds.maxX - bounds.minX + cardWidth;
-            const columnsGapWidth = (stackColumnCount - 1) * gap;
-            cardWidth = Math.min(cardWidth, Math.floor((availableWidth - columnsGapWidth) / stackColumnCount));
-            stackRowHeight = Math.max(1, (getSpeakingStackGroundTop(ctx, run) - getSpeakingStackTopDangerY(ctx, run))
-                / SPEAKING_STACK_SAFE_ROWS);
-        }
         let cardHeight = useExpandedImageCards
             ? clamp(cardWidth * 1.28, 140, 236)
             : clamp(cardWidth * 1.28, 112, 180);
         if (isShooter) {
             cardWidth = Math.min(cardWidth, laneWidth * 0.92);
             cardHeight = Math.min(cardHeight, height * 0.46);
-        }
-        if (stackRowHeight) {
-            const gap = (getGameConfig(ctx, run) || {}).stackGapPx || 12;
-            cardHeight = Math.max(1, Math.min(cardHeight, stackRowHeight - Math.min(gap, stackRowHeight * 0.18)));
         }
         const preferredShipWidth = clamp(width * 0.14, 54, 90);
         const shipWidth = isShooter ? Math.min(preferredShipWidth, height * 0.42) : preferredShipWidth;
@@ -1262,7 +1292,7 @@
             laneWidth: laneWidth,
             cardWidth: cardWidth,
             cardHeight: cardHeight,
-            stackRowHeight: stackRowHeight,
+            ...(gameSlug === SPEAKING_STACK_GAME_SLUG ? buildSpeakingStackGrid(ctx, run, width) : {}),
             shipWidth: shipWidth,
             shipHeight: shipHeight,
             shipY: shipY,
@@ -1492,14 +1522,12 @@
         } else if (isSpeakingStackRun(ctx, run) && (run.width !== previousWidth || run.height !== previousHeight)) {
             scaleSpeakingStackRunLayout(run, run.width / previousWidth, run.height / previousHeight);
             relayoutSpeakingStackCards(ctx, run, {
-                preserveFallProgress: true
+                preserveFallProgress: true,
+                repackColumns: previousMetrics && previousMetrics.stackColumnCount !== run.metrics.stackColumnCount
             });
             syncSpeakingStackCardSpeeds(ctx, run);
             if (!getVisibleSpeakingStackCards(run).length) {
                 run.visibleTargetSince = null;
-            }
-            if (run.blastTargeting) {
-                renderSpeakingStackBlastTargets(ctx, run);
             }
         }
         bullets.forEach(function (bullet) {
@@ -3091,16 +3119,6 @@
             });
     }
 
-    function getSpeakingStackHorizontalBounds(run, cardWidth) {
-        const width = Math.max(1, Number(cardWidth) || Number(run && run.metrics && run.metrics.cardWidth) || 96);
-        const halfWidth = width / 2;
-        const margin = Math.max(18, (Number(run && run.width) || 0) * 0.045);
-        return {
-            minX: margin + halfWidth,
-            maxX: Math.max(margin + halfWidth, (Number(run && run.width) || 0) - margin - halfWidth)
-        };
-    }
-
     function getSpeakingStackReferenceY(card) {
         if (isFinite(Number(card && card.stackTargetY))) {
             return Number(card.stackTargetY);
@@ -3127,41 +3145,6 @@
             return rightY - leftY;
         }
         return toInt(left && left.promptId) - toInt(right && right.promptId);
-    }
-
-    function getSpeakingStackSlotSpacing(run, cardWidth) {
-        const width = Math.max(1, Number(cardWidth) || Number(run && run.metrics && run.metrics.cardWidth) || 96);
-        return width + Math.max(14, Math.round(width * 0.12));
-    }
-
-    function getSpeakingStackSlotLayout(run) {
-        const baseCardWidth = Math.max(1, Number(run && run.metrics && run.metrics.cardWidth) || 96);
-        const bounds = getSpeakingStackHorizontalBounds(run, baseCardWidth);
-        const preferredSlotCount = Math.max(SPEAKING_STACK_MAX_REFILL_CARDS, toInt(run && run.cardCount));
-        const slotSpacing = getSpeakingStackSlotSpacing(run, baseCardWidth);
-        const usableWidth = Math.max(0, bounds.maxX - bounds.minX);
-        const maxSlotCount = usableWidth > 0
-            ? Math.max(1, Math.floor(usableWidth / Math.max(1, slotSpacing)) + 1)
-            : 1;
-        const slotCount = Math.max(1, Math.min(preferredSlotCount, maxSlotCount));
-        const slotCenters = [];
-
-        if (slotCount === 1) {
-            slotCenters.push((bounds.minX + bounds.maxX) / 2);
-        } else {
-            const step = usableWidth / Math.max(1, slotCount - 1);
-            for (let index = 0; index < slotCount; index += 1) {
-                slotCenters.push(bounds.minX + (step * index));
-            }
-        }
-
-        return {
-            bounds: bounds,
-            slotCount: slotCount,
-            slotCenters: slotCenters,
-            slotSpacing: slotCount > 1 ? (usableWidth / Math.max(1, slotCount - 1)) : usableWidth,
-            centerIndex: (slotCount - 1) / 2
-        };
     }
 
     function getSpeakingStackSlotIndexForX(layout, x) {
@@ -3217,7 +3200,7 @@
     function occupySpeakingStackSlot(ctx, run, slotState, card) {
         const row = slotState.cardCount;
         slotState.cardCount += 1;
-        if (row >= SPEAKING_STACK_SAFE_ROWS) {
+        if (row >= run.metrics.stackSafeRows) {
             // The last card reaches the danger line while its picture is still visible.
             return getSpeakingStackTopDangerY(ctx, run) + (card.height / 2) - 1;
         }
@@ -3225,7 +3208,7 @@
     }
 
     function buildSpeakingStackSlotStates(ctx, run, cards, layout) {
-        const slotLayout = layout || getSpeakingStackSlotLayout(run);
+        const slotLayout = layout || run.metrics.stackLayout;
         const slotStates = createSpeakingStackSlotStates(slotLayout);
         const orderedCards = (Array.isArray(cards) ? cards : []).slice().sort(sortSpeakingStackCardsBottomFirst);
 
@@ -3247,13 +3230,23 @@
         return slotStates;
     }
 
+    // Fill the shallowest column, keeping it near the previous position when possible.
+    function pickSpeakingStackSlot(slotStates, preferredX, centerX) {
+        return slotStates.reduce(function (best, slot) {
+            if (slot.cardCount !== best.cardCount) return slot.cardCount < best.cardCount ? slot : best;
+            const distance = Math.abs(slot.x - preferredX) - Math.abs(best.x - preferredX);
+            if (Math.abs(distance) > 0.01) return distance < 0 ? slot : best;
+            return Math.abs(slot.x - centerX) < Math.abs(best.x - centerX) ? slot : best;
+        });
+    }
+
     function relayoutSpeakingStackCards(ctx, run, options) {
         if (!run) {
             return;
         }
 
         const opts = (options && typeof options === 'object') ? options : {};
-        const layout = getSpeakingStackSlotLayout(run);
+        const layout = run.metrics.stackLayout;
         const slotStates = createSpeakingStackSlotStates(layout);
         const activeCards = getSpeakingStackActiveCards(run).slice().sort(sortSpeakingStackCardsBottomFirst);
 
@@ -3262,22 +3255,17 @@
                 return;
             }
 
-            const slotIndex = getSpeakingStackResolvedSlotIndex(run, card, layout);
-            const slotState = slotStates[slotIndex] || slotStates[0];
-            if (!slotState) {
-                return;
-            }
-
-            const targetX = Number(slotState.x) || 0;
-            const previousTargetX = isFinite(Number(card.stackTargetX))
-                ? Number(card.stackTargetX)
-                : (Number(card.x) || targetX);
+            const previousTargetX = Number(card.stackTargetX ?? card.x);
+            const slotState = opts.repackColumns
+                ? pickSpeakingStackSlot(slotStates, previousTargetX, run.width / 2)
+                : slotStates[getSpeakingStackResolvedSlotIndex(run, card, layout)];
+            const targetX = slotState.x;
             const previousTargetY = isFinite(Number(card.stackTargetY))
                 ? Number(card.stackTargetY)
                 : getSpeakingStackReferenceY(card);
             const nextTargetY = occupySpeakingStackSlot(ctx, run, slotState, card);
 
-            card.stackSlotIndex = slotIndex;
+            card.stackSlotIndex = slotState.index;
             card.stackTargetX = targetX;
             card.stackTargetY = nextTargetY;
             if (!isFinite(Number(card.stackRotation))) {
@@ -3298,52 +3286,14 @@
                 card.entryStartY = Number(card.y) || previousTargetY;
             }
         });
+        if (run.blastTargeting) renderSpeakingStackBlastTargets(ctx, run);
     }
 
     function chooseSpeakingStackPlacement(ctx, run, card) {
-        const layout = getSpeakingStackSlotLayout(run);
+        const layout = run.metrics.stackLayout;
         const slotStates = buildSpeakingStackSlotStates(ctx, run, getSpeakingStackPlacedCards(run), layout);
-        const previousSlotIndex = getSpeakingStackIndex(run && run.lastPlacementSlotIndex);
-        const preferredSlotIndex = previousSlotIndex >= 0 && previousSlotIndex < Math.max(1, Number(layout && layout.slotCount) || 0)
-            ? previousSlotIndex
-            : Math.max(0, Math.min(Math.max(0, (Number(layout && layout.slotCount) || 1) - 1), Math.round(Number(layout && layout.centerIndex) || 0)));
-        const emptySlots = slotStates.filter(function (slotState) {
-            return (Number(slotState && slotState.cardCount) || 0) === 0;
-        });
-        const candidateSlots = emptySlots.length ? emptySlots : slotStates.slice();
-
-        candidateSlots.sort(function (left, right) {
-            if (!emptySlots.length && (Number(left && left.cardCount) || 0) !== (Number(right && right.cardCount) || 0)) {
-                return (Number(left && left.cardCount) || 0) - (Number(right && right.cardCount) || 0);
-            }
-
-            const leftPreferredDistance = Math.abs(getSpeakingStackIndex(left && left.index) - preferredSlotIndex);
-            const rightPreferredDistance = Math.abs(getSpeakingStackIndex(right && right.index) - preferredSlotIndex);
-            if (leftPreferredDistance !== rightPreferredDistance) {
-                return leftPreferredDistance - rightPreferredDistance;
-            }
-
-            const leftCenterDistance = Math.abs(Number(left && left.index) - Number(layout && layout.centerIndex));
-            const rightCenterDistance = Math.abs(Number(right && right.index) - Number(layout && layout.centerIndex));
-            if (Math.abs(leftCenterDistance - rightCenterDistance) > 0.01) {
-                return leftCenterDistance - rightCenterDistance;
-            }
-
-            return getSpeakingStackIndex(left && left.index) - getSpeakingStackIndex(right && right.index);
-        });
-
-        const best = candidateSlots[0] || slotStates[0];
-        if (!best) {
-            const fallbackX = Number(run && run.width) / 2;
-            const fallbackY = getSpeakingStackGroundTop(ctx, run) - ((Number(card && card.height) || 0) / 2);
-            return {
-                slotIndex: 0,
-                x: fallbackX,
-                y: fallbackY,
-                rotation: 0
-            };
-        }
-
+        const centerX = run.width / 2;
+        const best = pickSpeakingStackSlot(slotStates, run.lastPlacementX ?? centerX, centerX);
         return {
             slotIndex: getSpeakingStackIndex(best.index),
             x: Number(best.x) || 0,
@@ -3396,8 +3346,7 @@
         const speed = run.hasStartedFirstTranscriptionAttempt
             ? getSpeakingStackBaseFallSpeed(ctx, run) * (1 + 0.1 * getSpeakingStackPaceStep(run))
             : getSpeakingStackPreFirstAttemptFallSpeed(ctx, run);
-        const playHeight = run.metrics.stackRowHeight * SPEAKING_STACK_SAFE_ROWS;
-        return speed * (playHeight / SPEAKING_STACK_REFERENCE_HEIGHT);
+        return speed * (run.metrics.stackPlayHeight / SPEAKING_STACK_REFERENCE_HEIGHT);
     }
 
     function syncSpeakingStackCardSpeeds(ctx, run) {
@@ -3485,6 +3434,11 @@
             return null;
         }
 
+        // Let the overflow card land or be cleared before exposing another word.
+        if (getSpeakingStackActiveCards(run).length > run.metrics.stackColumnCount * run.metrics.stackSafeRows) {
+            return null;
+        }
+
         const nextWord = run.wordQueue.shift();
         if (!nextWord) {
             run.allWordsQueued = true;
@@ -3494,7 +3448,7 @@
 
         const card = createCard(run, nextWord, 0, true, 0, 0);
         const placement = chooseSpeakingStackPlacement(ctx, run, card);
-        const layout = getSpeakingStackSlotLayout(run);
+        const layout = run.metrics.stackLayout;
         const bounds = layout.bounds;
         const maxEntryDrift = Math.min(
             Math.max(10, (Number(layout && layout.slotSpacing) || Number(card && card.width) || 96) * 0.18),
@@ -3505,7 +3459,7 @@
             bounds.minX,
             bounds.maxX
         );
-        const startY = -(card.height / 2) - (run.metrics.stackRowHeight * 0.12);
+        const startY = -(card.height / 2) - run.metrics.stackPlayHeight * 0.03;
         card.promptId = toInt(run.spawnedWordCount) + 1;
         card.stackSlotIndex = getSpeakingStackIndex(placement.slotIndex);
         card.stackTargetX = placement.x;
@@ -3525,7 +3479,6 @@
         run.spawnedWordCount += 1;
         run.lastSpawnedAt = Number(now) || currentTimestamp();
         run.lastPlacementX = placement.x;
-        run.lastPlacementSlotIndex = getSpeakingStackIndex(placement.slotIndex);
 
         ensureAudioLoaded(ctx, String(nextWord && nextWord.speaking_best_correct_audio_url || '')).catch(function () {});
 
@@ -12080,8 +12033,7 @@
             nextSpawnAt: launchedAt,
             spawnHoldUntil: launchedAt,
             hasStartedFirstTranscriptionAttempt: false,
-            lastPlacementX: null,
-            lastPlacementSlotIndex: -1
+            lastPlacementX: null
         };
 
         syncCanvasSize(ctx);
