@@ -322,6 +322,8 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   expect(await overview.boundingBox()).toEqual(overviewBox);
   await expect(page.locator('[aria-current="step"],.ll-level-card.is-current')).toHaveCount(0);
   const guestLearn=page.getByRole('button',{name:'Learn · Lesson 1',exact:true});
+  await expect(guestLearn).toHaveCSS('background-color',await paletteColor(guestLearn,'--ll-wp-pill-slate'));
+  await expect(guestLearn).toHaveCSS('border-top-color',await paletteColor(guestLearn,'--ll-wp-pill-slate-border'));
   await expect(guestLearn.locator('.ll-level-action-name')).toHaveText('Lesson 1');
   await expect(guestLearn.locator('.ll-level-activity-mode:first-child .ll-level-mode-icon')).toBeVisible();
   await expect(guestLearn.locator('.ll-level-mode-caption')).toHaveText('Learn');
@@ -1076,6 +1078,9 @@ test('desktop and phone each show one level per row and keep mode icons, statuse
   const rows=page.locator('[data-ll-level-card]');
   const first=rows.first();
   await expect(first.getByRole('button',{name:'Practice · Lesson 2'})).toBeVisible();
+  const learn=first.locator('[data-ll-level-action="learn"]');
+  await expect(learn).toHaveCSS('background-color',await paletteColor(learn,'--ll-wp-pill-slate'));
+  await expect(learn).toHaveCSS('color',await paletteColor(learn,'--ll-wp-text'));
   await expect(first.locator('[data-ll-level-action="learn"] .ll-level-mode-icon svg')).toHaveCSS('fill','rgb(49, 117, 175)');
   await expect(first.locator('[data-ll-level-action="practice"] .ll-level-mode-icon')).toHaveAttribute('data-emoji','❓');
   await expect(first.locator('.ll-level-nudge,.is-suggested')).toHaveCount(0);
@@ -1479,6 +1484,8 @@ for (const signed of [true,false]) {
     await expect(quizSection.getByRole('heading',{name:quizTitle,level:3})).toBeVisible();
     const buttons=quizSection.getByRole('button');
     await expect(buttons).toHaveCount(5);
+    const learnButton=quizSection.locator('[data-ll-level-quiz-mode="learning"]');
+    await expect(learnButton).toHaveCSS('background-color',await paletteColor(learnButton,'--ll-wp-pill-slate'));
     const detailHeading=card.getByRole('heading',{name:labels.stats,exact:true});
     expect(await quizSection.evaluate((section,heading)=>Boolean(section.compareDocumentPosition(heading)&Node.DOCUMENT_POSITION_FOLLOWING),await detailHeading.elementHandle())).toBe(true);
     const quizBox=await quizSection.boundingBox(), headingBox=await detailHeading.boundingBox();

@@ -224,6 +224,16 @@
     gap: .6rem;
 }
 .ll-wordset-page .ll-level-activity:only-child { width: min(100%, 22rem); justify-self: start; }
+.ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled {
+    background: var(--ll-wp-pill-slate);
+    border-color: var(--ll-wp-pill-slate-border);
+    color: var(--ll-wp-text);
+}
+.ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled:is(:hover, :focus-visible) {
+    background: var(--ll-wp-card);
+    border-color: var(--ll-wp-pill-slate-text);
+    outline-color: var(--ll-wp-pill-slate-text);
+}
 .ll-level-thumbs { display: inline-flex; align-items: center; gap: .2rem; flex: 0 0 auto; }
 .ll-level-thumb-slot {
     display: block;
