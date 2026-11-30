@@ -97,7 +97,7 @@
         let dirty = false;
         let dailyGoalPending = false;
         let dailyTrack = null;
-        const dailyResize = typeof window.ResizeObserver === 'function' ? new ResizeObserver(updateDailyEdge) : null;
+        const dailyResize = typeof window.ResizeObserver === 'function' ? new ResizeObserver(updateDailyEdges) : null;
         let dailyScrollLeft = 0;
         let dailyScrollDay = '';
         let launchedDailyGoal = null;
@@ -628,27 +628,32 @@
             slot.setAttribute('aria-hidden','true');
             return slot;
         }
-        function updateDailyEdge() {
-            const tile = dailyTrack && (getComputedStyle(dailyTrack).direction === 'rtl'
-                ? dailyTrack.firstElementChild : dailyTrack.lastElementChild);
-            const clipped = tile && tile.getBoundingClientRect().right > dailyTrack.getBoundingClientRect().right + 1;
-            section.classList.toggle('ll-daily-overflow-right', Boolean(clipped));
+        function updateDailyEdges() {
+            if (!dailyTrack?.firstElementChild) {
+                section.classList.remove('ll-daily-overflow-left','ll-daily-overflow-right');
+                return;
+            }
+            const strip = dailyTrack.getBoundingClientRect();
+            const first = dailyTrack.firstElementChild.getBoundingClientRect();
+            const last = dailyTrack.lastElementChild.getBoundingClientRect();
+            section.classList.toggle('ll-daily-overflow-left', Math.min(first.left, last.left) < strip.left - 1);
+            section.classList.toggle('ll-daily-overflow-right', Math.max(first.right, last.right) > strip.right + 1);
         }
         function watchDailyTrack(track) {
             if (dailyTrack !== track) {
                 dailyResize?.disconnect();
-                dailyTrack?.removeEventListener('scroll',updateDailyEdge);
-                if (!dailyResize) window.removeEventListener('resize',updateDailyEdge);
+                dailyTrack?.removeEventListener('scroll',updateDailyEdges);
+                if (!dailyResize) window.removeEventListener('resize',updateDailyEdges);
                 dailyTrack = track;
                 if (track) {
-                    track.addEventListener('scroll',updateDailyEdge,{passive:true});
+                    track.addEventListener('scroll',updateDailyEdges,{passive:true});
                     if (dailyResize) {
                         dailyResize.observe(track);
                         for (const tile of track.children) dailyResize.observe(tile);
-                    } else window.addEventListener('resize',updateDailyEdge);
+                    } else window.addEventListener('resize',updateDailyEdges);
                 }
             }
-            updateDailyEdge();
+            updateDailyEdges();
         }
         function dailyScrollAdjustment(track, tile) {
             const strip = track.getBoundingClientRect();

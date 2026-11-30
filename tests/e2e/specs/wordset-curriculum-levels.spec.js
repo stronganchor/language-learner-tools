@@ -1873,18 +1873,20 @@ test('no eligible daily goals leaves the level space immediately below search',a
   await expect(page.locator('[data-ll-wordset-levels] > .ll-level-grid:first-child')).toBeVisible();
 });
 
-async function hasDailyRightEdge(board) {
+async function dailyEdgeBlurs(board) {
   return board.evaluate(el => {
-    const edge = getComputedStyle(el, '::after');
-    return !['none', 'normal', ''].includes(edge.content) && edge.display !== 'none' &&
-      edge.visibility === 'visible' && Number(edge.opacity) > 0.01 && parseFloat(edge.width) > 0 &&
-      (edge.backdropFilter || edge.webkitBackdropFilter || '').includes('blur(') &&
-      (edge.maskImage || edge.webkitMaskImage || '').includes('gradient(');
+    return ['::before', '::after'].map(pseudo => {
+      const edge = getComputedStyle(el, pseudo);
+      return !['none', 'normal', ''].includes(edge.content) && edge.display !== 'none' &&
+        edge.visibility === 'visible' && Number(edge.opacity) > 0.01 && parseFloat(edge.width) > 0 &&
+        (edge.backdropFilter || edge.webkitBackdropFilter || '').includes('blur(') &&
+        (edge.maskImage || edge.webkitMaskImage || '').includes('gradient(');
+    });
   });
 }
 
 for (const dir of ['ltr', 'rtl']) {
-  test(`daily goals blur only their physical right edge when more goals are offscreen (${dir})`, async ({ page }) => {
+  test(`daily goals blur each physical edge only while goals extend past it (${dir})`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 720 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const reasons = ['due', 'working', 'hard', 'starred'];
@@ -1897,30 +1899,48 @@ for (const dir of ['ltr', 'rtl']) {
     const scrollTo = fraction => track.evaluate((el, n) => {
       const max = el.scrollWidth - el.clientWidth;
       el.scrollTo({ left: max * n, behavior: 'instant' });
-    }, fraction);
-    const edge = () => hasDailyRightEdge(board);
+    }, dir === 'rtl' ? -fraction : fraction);
+    const edges = () => dailyEdgeBlurs(board);
+    const start = dir === 'rtl' ? [true, false] : [false, true];
+    const end = dir === 'rtl' ? [false, true] : [true, false];
 
     await expect.poll(overflow).toBeGreaterThan(100);
     await expect(track).toHaveCSS('scrollbar-width', 'none');
-    await expect.poll(edge).toBe(dir === 'ltr');
-    await scrollTo(dir === 'rtl' ? -1 : 1);
-    await expect.poll(edge).toBe(dir === 'rtl');
-    await scrollTo(dir === 'rtl' ? -0.5 : 0.5);
-    await expect.poll(edge).toBe(true);
+    await expect.poll(edges).toEqual(start);
+    await scrollTo(1);
+    await expect.poll(edges).toEqual(end);
+    await scrollTo(0.5);
+    await expect.poll(edges).toEqual([true, true]);
 
-    // Hit-test through the visible effect to an actual partially visible button.
-    const hit = await track.evaluate(el => {
-      const strip = el.getBoundingClientRect();
-      const x = strip.right - 8;
-      const y = strip.top + strip.height / 2;
-      const tile = [...el.children].find(button => {
-        const rect = button.getBoundingClientRect();
-        return rect.left <= x && rect.right >= x && rect.top <= y && rect.bottom >= y;
+    for (const side of ['left', 'right']) {
+      const overlay = await track.evaluate((el, side) => {
+        const edge = getComputedStyle(el.parentElement, side === 'left' ? '::before' : '::after');
+        const strip = el.getBoundingClientRect();
+        const y = strip.top + strip.height / 2;
+        // Use a pixel above a real button, even if the gap between goals falls under the fade.
+        let point = null;
+        for (let i = 2; i < parseFloat(edge.width); i++) {
+          const x = side === 'left' ? strip.left + i : strip.right - i;
+          const tile = document.elementFromPoint(x, y)?.closest('[data-ll-daily-goal]');
+          if (tile && el.contains(tile)) { point = { x, y, reason: tile.dataset.llDailyGoal }; break; }
+        }
+        return { anchor: edge.justifySelf, row: edge.gridRowStart, trackRow: getComputedStyle(el).gridRowStart,
+          pointerEvents: edge.pointerEvents, point };
+      }, side);
+      expect(overlay.anchor).toBe(side);
+      expect(overlay.row).toBe(overlay.trackRow);
+      expect(overlay.pointerEvents).toBe('none');
+      expect(overlay.point).not.toBeNull();
+      // Capture the native click before the quiz opens so both edges can be checked on the same board.
+      await track.evaluate(el => {
+        el.addEventListener('click', event => {
+          el.dataset.clickedGoal = event.target.closest('[data-ll-daily-goal]')?.dataset.llDailyGoal || '';
+          event.stopPropagation();
+        }, {capture:true, once:true});
       });
-      return Boolean(tile && tile.contains(document.elementFromPoint(x, y)));
-    });
-    expect(hit).toBe(true);
-    expect(await board.evaluate(el => getComputedStyle(el, '::after').pointerEvents)).toBe('none');
+      await page.mouse.click(overlay.point.x, overlay.point.y);
+      await expect(track).toHaveAttribute('data-clicked-goal', overlay.point.reason);
+    }
 
     const first = dailyTile(page, 'due');
     const last = dailyTile(page, 'starred');
@@ -1928,26 +1948,26 @@ for (const dir of ['ltr', 'rtl']) {
     await first.press('End');
     await expect(last).toBeFocused();
     await expect(last).toBeInViewport({ ratio: 0.98 });
-    await expect.poll(edge).toBe(dir === 'rtl');
+    await expect.poll(edges).toEqual(end);
     await last.press('Home');
     await expect(first).toBeFocused();
-    await expect.poll(edge).toBe(dir === 'ltr');
-    await scrollTo(dir === 'rtl' ? -0.5 : 0.5);
+    await expect.poll(edges).toEqual(start);
+    await scrollTo(0.5);
 
     // A wider viewport clears the blur even when the user last left the track in its middle.
     await page.setViewportSize({ width: 1100, height: 720 });
     await expect.poll(overflow).toBeLessThanOrEqual(1);
-    await expect.poll(edge).toBe(false);
+    await expect.poll(edges).toEqual([false, false]);
     await page.setViewportSize({ width: 390, height: 720 });
-    await scrollTo(dir === 'rtl' ? -1 : 0);
-    await expect.poll(edge).toBe(true);
+    await scrollTo(1);
+    await expect.poll(edges).toEqual(end);
 
     // A summary refresh replaces the track; finishing the four goals makes their compact tiles fit.
     summary.review = dailyReview(...reasons.map(reason => goal(reason, 10, 10)));
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await expect(track.locator('.is-complete')).toHaveCount(4);
     await expect.poll(overflow).toBeLessThanOrEqual(1);
-    await expect.poll(edge).toBe(false);
+    await expect.poll(edges).toEqual([false, false]);
     expect(requests.filter(request => request.operation === 'launch')).toHaveLength(0);
   });
 }

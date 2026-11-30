@@ -544,20 +544,29 @@
     padding: .2rem;
 }
 .ll-level-daily-track::-webkit-scrollbar { display: none; }
+.ll-daily-overflow-left .ll-level-daily-board::before {
+    --ll-edge-direction: to left;
+    justify-self: left;
+}
+.ll-daily-overflow-right .ll-level-daily-board::after {
+    --ll-edge-direction: to right;
+    justify-self: right;
+}
+.ll-daily-overflow-left .ll-level-daily-board::before,
 .ll-daily-overflow-right .ll-level-daily-board::after {
     content: "";
     grid-area: 2 / 1;
-    justify-self: right;
     inline-size: clamp(1.25rem, 6vw, 2.25rem);
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(to right, transparent, var(--ll-wp-card));
+    background: linear-gradient(var(--ll-edge-direction), transparent, var(--ll-wp-card));
     -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
-    -webkit-mask-image: linear-gradient(to right, transparent, black);
-    mask-image: linear-gradient(to right, transparent, black);
+    -webkit-mask-image: linear-gradient(var(--ll-edge-direction), transparent, black);
+    mask-image: linear-gradient(var(--ll-edge-direction), transparent, black);
 }
 @media (forced-colors: active) {
+    .ll-daily-overflow-left .ll-level-daily-board::before,
     .ll-daily-overflow-right .ll-level-daily-board::after {
         inline-size: 0;
         border-right: 2px dotted CanvasText;
