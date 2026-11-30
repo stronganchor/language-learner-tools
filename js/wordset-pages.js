@@ -18160,8 +18160,18 @@
         launchEnsureOptions.onRequest = noteLaunchRequest;
         launchEnsureOptions.isRequestCurrent = launchIsCurrent;
 
-        notifyLaunchStage('hydrate');
-        ensureWordsForCategories(ids, launchEnsureOptions).done(function () {
+        let retriedIncompleteContinuation = false;
+        function hydrateLaunchBatch() {
+            ensureWordsForCategories(ids, launchEnsureOptions).done(launchHydratedBatch).fail(function () {
+                if (!launchIsCurrent()) {
+                    rejectStaleLaunch();
+                    return;
+                }
+                abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
+            });
+        }
+
+        function launchHydratedBatch() {
             if (!launchIsCurrent()) {
                 rejectStaleLaunch();
                 return;
@@ -18235,6 +18245,11 @@
                     launchCategoryIds.forEach(function (categoryId) {
                         delete candidateScopedWordsByCategory[candidateScopedWordsKey(categoryId, effectiveSessionIds)];
                     });
+                    if (appendToLogicalSession && !retriedIncompleteContinuation) {
+                        retriedIncompleteContinuation = true;
+                        hydrateLaunchBatch();
+                        return;
+                    }
                     abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
                     return;
                 }
@@ -18358,13 +18373,9 @@
                 selectedCats = shuffleList(selectedCats);
             }
             commitFlashcardLaunch(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
-        }).fail(function () {
-            if (!launchIsCurrent()) {
-                rejectStaleLaunch();
-                return;
-            }
-            abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
-        });
+        }
+        notifyLaunchStage('hydrate');
+        hydrateLaunchBatch();
     }
 
     function launchSelectionMode(mode, options) {

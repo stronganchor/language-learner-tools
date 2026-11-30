@@ -4366,7 +4366,7 @@
         return String(targetWord.__runtimePromptAudio || targetWord.prompt_audio || '').trim();
     }
 
-    function retryPromptAudioForRound(targetWord, forceReload) {
+    function retryPromptAudioForRound(targetWord) {
         const explicitPromptAudioUrl = getExplicitPromptCardAudioUrl(targetWord);
         const promptAudioUrl = explicitPromptAudioUrl || ((Util && typeof Util.getPromptAudioUrl === 'function')
             ? Util.getPromptAudioUrl(targetWord)
@@ -4378,11 +4378,8 @@
         const mountedAudio = root.FlashcardAudio.getCurrentTargetAudio
             ? root.FlashcardAudio.getCurrentTargetAudio()
             : null;
-        if (mountedAudio && !mountedAudio.error && mountedAudio.networkState !== 3) {
-            if (mountedAudio.readyState >= 2) return Promise.resolve(true);
-            // A readiness deadline is not a failed request. Replacing an active
-            // download discards its progress and can keep slow connections stuck.
-            if (!forceReload) return waitForTargetAudioReady('audio', 5200);
+        if (mountedAudio && !mountedAudio.error && mountedAudio.networkState !== 3 && mountedAudio.readyState >= 2) {
+            return Promise.resolve(true);
         }
 
         const audioOptions = { autoplay: false };
@@ -4676,6 +4673,24 @@
                 return true;
             }
 
+            async function recoverPendingPromptAudio(reason, details) {
+                let ready = false;
+                try {
+                    const audio = root.FlashcardAudio.getCurrentTargetAudio?.();
+                    // Give a slow transfer time to finish before replacing it. Mobile
+                    // browsers can stay in NETWORK_LOADING indefinitely without an error.
+                    if (audio && !audio.error && audio.networkState !== 3 && audio.readyState < 2) {
+                        ready = await waitForTargetAudioReady('audio', 5200);
+                    }
+                    if (isStaleRound() || recoverInterruptedMedia()) return;
+                    if (!ready) ready = await retryPromptAudioForRound(target);
+                } catch (error) {
+                    console.warn('Unable to recover quiz prompt audio', error);
+                }
+                if (ready) finalizeQuestionDisplay();
+                else showRoundMediaRetry(target, reason, details);
+            }
+
             async function retryMountedMedia(afterInterruption) {
                 try {
                     if (afterInterruption) {
@@ -4686,7 +4701,7 @@
                     }
                     const ready = await Promise.all([
                         retryRenderedImagesForRound(6200),
-                        needsPromptAudio ? retryPromptAudioForRound(target, true) : Promise.resolve(true)
+                        needsPromptAudio ? retryPromptAudioForRound(target) : Promise.resolve(true)
                     ]);
                     if (isStaleRound()) return;
                     if (!ready.every(Boolean)) {
@@ -4729,23 +4744,49 @@
                 const messages = root.llToolsFlashcardsMessages || {};
                 const progressWasVisible = $('#ll-tools-learning-progress').is(':visible');
                 showLoadingError({ reason: 'round-media-retry', preserveRoundMedia: true });
-                $('#restart-quiz').text(messages.retry || 'Retry').prop('disabled', false).show()
+                const $retry = $('#restart-quiz');
+                const audio = needsPromptAudio ? root.FlashcardAudio.getCurrentTargetAudio?.() : null;
+                const images = getRenderedQuizImages();
+                const $retainedMedia = $(images).add(audio);
+                loadingRoundMedia = media;
+
+                function resumeRound() {
+                    if (isStaleRound() || loadingRoundMedia !== media || !State.is(STATES.SHOWING_RESULTS)) return;
+                    $retainedMedia.off('.llRoundMediaReady');
+                    media.onReturn = null;
+                    media.interrupted = false;
+                    $retry.off('.llRoundMediaRetry').prop('disabled', true).hide();
+                    $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
+                    $('#quiz-results').hide();
+                    Dom.restoreHeaderUI({ preserveProgress: true });
+                    $('#ll-tools-learning-progress').toggle(progressWasVisible);
+                    Dom.updateCategoryNameDisplay(categoryNameForRound);
+                    $('#ll-tools-flashcard').show();
+                    State.forceTransitionTo(STATES.QUIZ_READY, 'Resuming the same round media');
+                    applyRoundSoundRequirement(roundRequiresAudio({ promptType: promptType, optionType: displayMode }));
+                    Dom.showLoading();
+                    retryMountedMedia(false);
+                }
+
+                function resumeWhenReady() {
+                    if (isStaleRound() || loadingRoundMedia !== media) return;
+                    // A late load can arrive with the dialog already open or the phone asleep.
+                    // Check the actual elements together before making the held choices playable.
+                    media.onReturn = resumeWhenReady;
+                    if (document.hidden || quizPageHidden || !images.every(isImageElementReady)) return;
+                    if (needsPromptAudio && !(audio && !audio.error && audio.readyState >= 2)) return;
+                    resumeRound();
+                }
+
+                $retry.text(messages.retry || 'Retry').prop('disabled', false).show()
                     .off('click').on('click.llRoundMediaRetry', function (event) {
                         event.preventDefault();
-                        if (isStaleRound() || !State.is(STATES.SHOWING_RESULTS)) return;
-                        $(this).prop('disabled', true).hide();
-                        $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
-                        $('#quiz-results').hide();
-                        Dom.restoreHeaderUI({ preserveProgress: true });
-                        $('#ll-tools-learning-progress').toggle(progressWasVisible);
-                        Dom.updateCategoryNameDisplay(categoryNameForRound);
-                        $('#ll-tools-flashcard').show();
-                        Dom.showLoading();
-                        State.forceTransitionTo(STATES.QUIZ_READY, 'Retrying the same round media');
-                        applyRoundSoundRequirement(roundRequiresAudio({ promptType: promptType, optionType: displayMode }));
-                        loadingRoundMedia = media;
-                        retryMountedMedia(false);
+                        resumeRound();
                     });
+                if (reason !== 'same-round-media-retry-exception') {
+                    $retainedMedia.on('load.llRoundMediaReady loadeddata.llRoundMediaReady canplay.llRoundMediaReady', resumeWhenReady);
+                    resumeWhenReady();
+                }
             };
 
             Promise.all([
@@ -4804,17 +4845,10 @@
                     const promptAudioReady = !needsPromptAudio || targetElementAudioReady;
 
                     if (needsPromptAudio && !promptAudioReady) {
-                        retryPromptAudioForRound(target).then(function (retryReady) {
-                            if (isStaleRound()) { return; }
-                            if (!retryReady) {
-                                showRoundMediaRetry(target, 'prompt-audio-not-ready', {
-                                    targetMediaStatus: targetMediaStatus,
-                                    optionStatus: optionStatus,
-                                    renderedStatus: readyRenderedStatus
-                                });
-                                return;
-                            }
-                            finalizeQuestionDisplay();
+                        recoverPendingPromptAudio('prompt-audio-not-ready', {
+                            targetMediaStatus: targetMediaStatus,
+                            optionStatus: optionStatus,
+                            renderedStatus: readyRenderedStatus
                         });
                         return;
                     }
@@ -5044,14 +5078,7 @@
                 if (isStaleRound() || recoverInterruptedMedia()) return;
                 console.warn('Round media readiness wait failed', waitErr);
                 if (needsPromptAudio) {
-                    retryPromptAudioForRound(target).then(function (retryReady) {
-                        if (isStaleRound()) { return; }
-                        if (!retryReady) {
-                            showRoundMediaRetry(target, 'prompt-audio-readiness-exception');
-                            return;
-                        }
-                        finalizeQuestionDisplay();
-                    });
+                    recoverPendingPromptAudio('prompt-audio-readiness-exception');
                     return;
                 }
                 finalizeQuestionDisplay();
@@ -5071,6 +5098,7 @@
         loadingRoundMedia = null;
         const opts = (options && typeof options === 'object') ? options : {};
         const reason = String(opts.reason || '').toLowerCase();
+        const isBoundedSessionContinuationError = reason === 'bounded-session-continuation';
         const msgs = root.llToolsFlashcardsMessages || {};
         applyRoundSoundRequirement(false);
         try { State.clearActiveTimeouts(); } catch (_) { /* no-op */ }
@@ -5082,12 +5110,12 @@
             if (!opts.preserveRoundMedia && root.FlashcardAudio && typeof root.FlashcardAudio.setTargetWordAudio === 'function') {
                 root.FlashcardAudio.setTargetWordAudio(null);
             }
-            if (!opts.preserveRoundMedia && root.FlashcardAudio && typeof root.FlashcardAudio.suspendPlayback === 'function') {
+            // Retrying a continuation plays the next prompt in this same audio session.
+            if (!opts.preserveRoundMedia && !isBoundedSessionContinuationError && root.FlashcardAudio && typeof root.FlashcardAudio.suspendPlayback === 'function') {
                 root.FlashcardAudio.suspendPlayback();
             }
         } catch (_) { /* no-op */ }
         const isMinimumOptionsError = reason === 'minimum-options';
-        const isBoundedSessionContinuationError = reason === 'bounded-session-continuation';
         const isInitialCategoryRetryError = reason === 'initial-category-retry';
         const title = isMinimumOptionsError
             ? (msgs.optionsInvariantErrorTitle || msgs.loadingError || 'Loading Error')

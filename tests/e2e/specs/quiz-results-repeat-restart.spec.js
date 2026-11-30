@@ -906,6 +906,9 @@ test('bounded continuation error renders a localized retry state and clears it o
       retry: 'Yeniden Dene'
     };
     window.__continuationCalls = 0;
+    window.__continuationAudio = { pauses: 0, suspended: false };
+    window.FlashcardAudio.pauseAllAudio = () => { window.__continuationAudio.pauses += 1; };
+    window.FlashcardAudio.suspendPlayback = () => { window.__continuationAudio.suspended = true; };
     window.__pendingRetry = new Promise(() => {});
     window.llToolsFlashcardsData.boundedSessionContinuation = () => {
       window.__continuationCalls += 1;
@@ -942,6 +945,9 @@ test('bounded continuation error renders a localized retry state and clears it o
     window.__continuationCalls === 2
     && window.LLFlashcards.State.getState() === 'loading'
   ));
+  const audio = await page.evaluate(() => window.__continuationAudio);
+  expect(audio.pauses).toBeGreaterThan(0);
+  expect(audio.suspended).toBe(false);
   await expect(results).toBeHidden();
   await expect(popup).not.toHaveClass(/ll-tools-error-state/);
   await expect(results).not.toHaveClass(/ll-tools-error-state/);
@@ -1436,7 +1442,7 @@ for (const preserveWordOrder of [false, true]) {
   });
 }
 
-test('unready target media retains the round and progress until explicit Retry succeeds', async ({ page }) => {
+test('unready target media retains the round and resumes when the picture loads after Retry', async ({ page }) => {
   await mountRenderedImageReadinessHarness(page);
 
   await page.evaluate(() => {
@@ -1466,8 +1472,8 @@ test('unready target media retains the round and progress until explicit Retry s
     const image = document.querySelector('#ll-tools-flashcard img');
     image.src = document.querySelectorAll('#ll-tools-flashcard img')[1].src;
   });
-  await retry.click();
   await page.waitForFunction(() => window.__shownWordIds.includes(501));
+  await expect(retry).toBeHidden();
 
   const result = await page.evaluate(() => {
     const images = Array.from(document.querySelectorAll('#ll-tools-flashcard img'));
@@ -1876,11 +1882,16 @@ for (const failureKind of ['throw', 'status', 'reject']) {
     await retry.click();
     await expect(retry).toBeVisible();
     expect(await snapshot()).toEqual(before);
-    await page.evaluate(goodImage => {
-      document.querySelectorAll('#ll-tools-flashcard img').forEach(image => { image.src = goodImage; });
+    await page.evaluate(async goodImage => {
+      const first = document.querySelector('[data-word-id="900"] img');
+      first.src = goodImage;
+      await first.decode();
     }, goodImage);
-    await retry.click();
+    await expect(retry).toBeVisible();
+    expect(await snapshot()).toEqual(before);
+    await page.evaluate(goodImage => { document.querySelector('[data-word-id="901"] img').src = goodImage; }, goodImage);
     await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+    await expect(retry).toBeHidden();
     expect(await snapshot()).toEqual({ ...before, shown: [502] });
   });
 }
@@ -2016,7 +2027,9 @@ test('practice rounds limit failed distractor refills to one bounded attempt and
   await expect(retry).toBeVisible();
   await page.evaluate(goodImage => {
     window.__refilledCards = Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container'));
-    document.querySelector('[data-word-id="912"] img').src = goodImage;
+    document.getElementById('restart-quiz').addEventListener('click', () => {
+      document.querySelector('[data-word-id="912"] img').src = goodImage;
+    }, { once: true, capture: true });
   }, goodImage);
   await retry.click();
   await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
@@ -2383,7 +2396,7 @@ for (const outcome of ['ready while asleep', 'surviving download', 'failure deli
   });
 }
 
-for (const recovery of ['pending download', 'explicit retry', 'closed retry']) {
+for (const recovery of ['pending download', 'automatic remount', 'late loadeddata', 'late loadeddata while hidden', 'explicit retry', 'remount throws', 'closed before remount', 'closed retry']) {
   test(`slow prompt audio preserves its round and handles ${recovery}`, async ({ page }) => {
     await mountRenderedImageReadinessHarness(page);
     await page.evaluate((recovery) => {
@@ -2392,27 +2405,42 @@ for (const recovery of ['pending download', 'explicit retry', 'closed retry']) {
       window.__targetMountCalls = 0;
       window.__audioWaitCalls = 0;
       window.__mountedAudio = null;
+      window.__resultsVisits = 0;
+      const state = window.LLFlashcards.State;
+      state.quizResults.correctOnFirstTry = 5;
+      state.onStateChange(next => { if (next === state.STATES.SHOWING_RESULTS) window.__resultsVisits++; });
       window.jQuery('#quiz-results').html('<h2 id="quiz-results-title"></h2><p id="quiz-results-message"></p><button id="restart-quiz" style="display:none"></button>');
       window.LLFlashcards.Util.getPromptAudioUrl = word => (word && word.audio) || '';
       window.LLFlashcards.Selection.getCategoryConfig = () => ({ option_type: 'text', prompt_type: 'audio' });
       window.LLFlashcards.Selection.fillQuizOptions = word => {
-        window.jQuery('#ll-tools-flashcard').html(`<button class="flashcard-container" data-word-id="${word.id}">Slow prompt</button><button class="flashcard-container" data-word-id="900">Other</button>`);
+        window.jQuery('#ll-tools-flashcard').append(`<button class="flashcard-container" data-word-id="${word.id}">Slow prompt</button><button class="flashcard-container" data-word-id="900">Other</button>`);
+        window.__retainedCards = Array.from(document.querySelectorAll('.flashcard-container'));
         return Promise.resolve({ ready: true });
       };
       window.FlashcardAudio.setTargetWordAudio = () => {
         window.__targetMountCalls++;
-        window.__mountedAudio = { readyState: 0, networkState: 2, error: null };
+        if (recovery === 'remount throws' && window.__targetMountCalls === 2) throw new Error('Audio mount failed');
+        window.__mountedAudio?.remove();
+        window.__mountedAudio = document.createElement('audio');
+        Object.defineProperties(window.__mountedAudio, {
+          readyState: { writable: true, value: 0 },
+          networkState: { value: 2 } // NETWORK_LOADING, with no terminal error.
+        });
+        document.querySelector('#ll-tools-flashcard').append(window.__mountedAudio);
         return Promise.resolve(window.__mountedAudio);
       };
       window.FlashcardAudio.getCurrentTargetAudio = () => window.__mountedAudio;
       window.FlashcardAudio.waitForAudioPlayable = audio => {
         window.__audioWaitCalls++;
         if (window.__audioWaitCalls === 1) return Promise.resolve(false);
-        if (recovery === 'pending download') {
+        if (recovery === 'pending download' || (recovery === 'automatic remount' && window.__targetMountCalls === 2)) {
           audio.readyState = 3;
           return Promise.resolve(true);
         }
-        if (window.__targetMountCalls === 1) return Promise.resolve(false);
+        if (recovery === 'closed before remount' && window.__targetMountCalls === 1) {
+          return new Promise(resolve => { window.__finishStaleWait = () => resolve(false); });
+        }
+        if (window.__targetMountCalls <= 2) return Promise.resolve(false);
         return new Promise(resolve => {
           window.__resolveRetryAudio = () => { audio.readyState = 3; resolve(true); };
         });
@@ -2423,11 +2451,31 @@ for (const recovery of ['pending download', 'explicit retry', 'closed retry']) {
       window.LLFlashcards.Main.runQuizRound();
     }, recovery);
 
-    if (recovery !== 'pending download') {
+    if (recovery === 'closed before remount') {
+      await page.waitForFunction(() => typeof window.__finishStaleWait === 'function');
+      await page.evaluate(() => {
+        window.LLFlashcards.State.widgetActive = false;
+        window.LLFlashcards.State.forceTransitionTo('idle', 'closed during readiness wait');
+        window.__finishStaleWait();
+      });
+      expect(await page.evaluate(() => [window.__targetMountCalls, window.__resultsVisits])).toEqual([1, 0]);
+    } else if (recovery.startsWith('late loadeddata')) {
       await expect(page.locator('#restart-quiz')).toBeVisible();
-      expect(await page.evaluate(() => window.__targetMountCalls)).toBe(1);
-      expect(await page.evaluate(() => window.__targetSelectionCalls)).toBe(1);
-      await page.evaluate(() => { window.__retainedCards = Array.from(document.querySelectorAll('.flashcard-container')); });
+      if (recovery === 'late loadeddata while hidden') await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await page.evaluate(() => {
+        window.__mountedAudio.readyState = 3;
+        window.__mountedAudio.dispatchEvent(new Event('loadeddata'));
+        window.__mountedAudio.dispatchEvent(new Event('canplay'));
+      });
+      if (recovery === 'late loadeddata while hidden') {
+        await expect(page.locator('#restart-quiz')).toBeVisible();
+        expect(await page.evaluate(() => window.__shownWordIds)).toEqual([]);
+        await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+      }
+      await expect(page.locator('#restart-quiz')).toBeHidden();
+    } else if (['explicit retry', 'remount throws', 'closed retry'].includes(recovery)) {
+      await expect(page.locator('#restart-quiz')).toBeVisible();
+      expect(await page.evaluate(() => [window.__targetMountCalls, window.__targetSelectionCalls, window.__resultsVisits])).toEqual([2, 1, 1]);
       await page.locator('#restart-quiz').click();
       await page.waitForFunction(() => typeof window.__resolveRetryAudio === 'function');
       await page.evaluate((closed) => {
@@ -2439,17 +2487,20 @@ for (const recovery of ['pending download', 'explicit retry', 'closed retry']) {
       }, recovery === 'closed retry');
     }
 
-    if (recovery === 'closed retry') {
+    if (recovery === 'closed retry' || recovery === 'closed before remount') {
       await expect.poll(() => page.evaluate(() => window.LLFlashcards.State.getState())).toBe('idle');
       expect(await page.evaluate(() => window.__shownWordIds)).toEqual([]);
     } else {
-      await page.waitForFunction(() => window.__shownWordIds.includes(703));
-      expect(await page.evaluate(() => window.__targetSelectionCalls)).toBe(1);
-      expect(await page.evaluate(() => window.__targetMountCalls)).toBe(recovery === 'pending download' ? 1 : 2);
-      if (recovery === 'explicit retry') {
-        expect(await page.evaluate(() => window.__retainedCards.every((card, i) => card === document.querySelectorAll('.flashcard-container')[i]))).toBe(true);
-      }
+      await expect.poll(() => page.evaluate(() => window.__shownWordIds)).toEqual([703]);
+      const expectedMounts = { 'pending download': 1, 'automatic remount': 2, 'late loadeddata': 2, 'late loadeddata while hidden': 2, 'explicit retry': 3, 'remount throws': 3 };
+      const shouldVisitRetry = recovery === 'explicit retry' || recovery === 'remount throws' || recovery.startsWith('late loadeddata');
+      expect(await page.evaluate(() => [window.__targetMountCalls, window.__resultsVisits]))
+        .toEqual([expectedMounts[recovery], shouldVisitRetry ? 1 : 0]);
+      expect(await page.evaluate(() => window.__retainedCards.every((card, i) => card === document.querySelectorAll('.flashcard-container')[i]))).toBe(true);
+      expect(await page.evaluate(() => window.__mountedAudio.isConnected)).toBe(true);
     }
+    expect(await page.evaluate(() => [window.__targetSelectionCalls, window.LLFlashcards.State.quizResults.correctOnFirstTry]))
+      .toEqual([1, 5]);
   });
 }
 

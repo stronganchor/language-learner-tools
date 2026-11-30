@@ -526,7 +526,7 @@ async function mountWordsetPage(page, options = {}) {
     window.__llFailPublicCategoryOnce = '';
     window.__llFailPublicCategoryRemaining = {};
     window.__llHangPublicCategoryOnce = '';
-    window.__llPartialPublicCategoryOnce = null;
+    window.__llPartialPublicCategory = null;
     window.__llInitAttempts = [];
     window.__llInitFailureOnce = '';
     window.__llBoundedSessionAppends = [];
@@ -739,14 +739,16 @@ async function mountWordsetPage(page, options = {}) {
             ? bootstrap.wordsByCategoryName[categoryName]
             : [];
           let responseRows = categoryRows;
-          const partialSpec = window.__llPartialPublicCategoryOnce;
+          const partialSpec = window.__llPartialPublicCategory;
           if (
             partialSpec
             && typeof partialSpec === 'object'
             && String(partialSpec.categoryName || '') === categoryName
           ) {
             const omitId = Number(partialSpec.omitId) || 0;
-            window.__llPartialPublicCategoryOnce = null;
+            if (--partialSpec.remaining === 0) {
+              window.__llPartialPublicCategory = null;
+            }
             responseRows = categoryRows.filter((row) => (Number(row && row.id) || 0) !== omitId);
           }
           deferred.resolve({
@@ -3317,7 +3319,38 @@ test('final repeat restarts the first bounded batch with the full logical scope'
   await expect(page.locator('#ll-study-results-next-chunk')).toBeHidden();
 });
 
-test('partial bounded hydration fails closed and refetches the same batch on continuation retry', async ({ page }) => {
+test('partial bounded hydration refetches the exact continuation batch automatically', async ({ page }) => {
+  const fixture = buildBoundedChunkFixture();
+  await mountWordsetPage(page, {
+    isLoggedIn: true,
+    wordsByCategory: fixture.wordsByCategory,
+    selectionLaunchPlan: fixture.selectionLaunchPlan,
+    configPatch: fixture.configPatch
+  });
+  await startInProgressPracticeSelection(page);
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  await page.evaluate((omitId) => {
+    window.__llPartialPublicCategory = { categoryName: 'Cat C', omitId, remaining: 1 };
+  }, fixture.wordsByCategory[33][0].id);
+
+  const continuation = await invokeBoundedSessionContinuation(page);
+  expect(continuation.samePromise).toBe(true);
+  expect(continuation.outcomes).toEqual([{
+    status: 'fulfilled',
+    value: { success: true, index: 1, chunk_count: 2 }
+  }]);
+  const state = await page.evaluate(() => ({
+    appends: window.__llBoundedSessionAppends.map((append) => append.sessionWordIds),
+    requests: window.__llPublicCategoryRequests.requests.slice(2)
+  }));
+  expect(state.appends).toEqual([fixture.secondChunkWordIds]);
+  expect(state.requests.map((request) => request.categoryName)).toEqual(['Cat B', 'Cat C', 'Cat B', 'Cat C']);
+  for (const request of state.requests) {
+    expect(request.candidateIds).toEqual(fixture.secondChunkWordIds);
+  }
+});
+
+test('persistently partial bounded hydration fails closed and preserves the same batch for manual retry', async ({ page }) => {
   const fixture = buildBoundedChunkFixture();
   const omittedWordId = fixture.wordsByCategory[33][0].id;
   await mountWordsetPage(page, {
@@ -3330,9 +3363,10 @@ test('partial bounded hydration fails closed and refetches the same batch on con
   await startInProgressPracticeSelection(page);
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
   await page.evaluate(({ omitId }) => {
-    window.__llPartialPublicCategoryOnce = {
+    window.__llPartialPublicCategory = {
       categoryName: 'Cat C',
-      omitId
+      omitId,
+      remaining: 2
     };
   }, { omitId: omittedWordId });
   const failedContinuation = await invokeBoundedSessionContinuation(page);
@@ -3362,8 +3396,8 @@ test('partial bounded hydration fails closed and refetches the same batch on con
   expect(failedState.launches).toHaveLength(1);
   expect(failedState.initAttempts).toHaveLength(1);
   expect(failedState.appends).toHaveLength(0);
-  expect(failedState.categories).toEqual(['Cat A', 'Cat B', 'Cat B', 'Cat C']);
-  expect(failedState.requests.slice(-2).every((request) => (
+  expect(failedState.categories).toEqual(['Cat A', 'Cat B', 'Cat B', 'Cat C', 'Cat B', 'Cat C']);
+  expect(failedState.requests.slice(2).every((request) => (
     JSON.stringify(request.candidateIds) === JSON.stringify(fixture.secondChunkWordIds)
   ))).toBeTruthy();
   expect(failedState.maxActive).toBe(1);
@@ -3389,7 +3423,7 @@ test('partial bounded hydration fails closed and refetches the same batch on con
   expect(result.appends).toHaveLength(1);
   expect(result.appends[0].catNames.slice().sort()).toEqual(['Cat B', 'Cat C']);
   expect(result.appends[0].sessionWordIds).toEqual(fixture.secondChunkWordIds);
-  expect(result.categories).toEqual(['Cat A', 'Cat B', 'Cat B', 'Cat C', 'Cat B', 'Cat C']);
+  expect(result.categories).toEqual(['Cat A', 'Cat B', 'Cat B', 'Cat C', 'Cat B', 'Cat C', 'Cat B', 'Cat C']);
   expect(result.requests.slice(-2).every((request) => (
     request.candidateIds.length === 15
       && JSON.stringify(request.candidateIds) === JSON.stringify(fixture.secondChunkWordIds)
