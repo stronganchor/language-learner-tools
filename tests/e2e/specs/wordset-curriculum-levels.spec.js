@@ -111,7 +111,7 @@ async function mount(page, options = {}) {
   const progressHeader = progressMini && '<header class="ll-wordset-hero"><div class="ll-wordset-hero__identity"><h1 class="ll-wordset-title">Wordset</h1></div>' +
     '<div class="ll-wordset-hero__tools">' + progressMini + '</div></header>';
   const generalActions = '<div class="ll-wordset-top-actions"><button type="button" data-ll-wordset-start-mode data-mode="practice">Wordset practice</button></div>';
-  const body = () => '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
+  const body = () => (options.rtl ? '<html dir="rtl">' : '') + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
     '<main class="ll-wordset-page" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + generalActions + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>' +
     shell + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
@@ -1872,6 +1872,85 @@ test('no eligible daily goals leaves the level space immediately below search',a
   await expect(dailyBoard(page)).toHaveCount(0);
   await expect(page.locator('[data-ll-wordset-levels] > .ll-level-grid:first-child')).toBeVisible();
 });
+
+async function hasDailyRightEdge(board) {
+  return board.evaluate(el => {
+    const edge = getComputedStyle(el, '::after');
+    return !['none', 'normal', ''].includes(edge.content) && edge.display !== 'none' &&
+      edge.visibility === 'visible' && Number(edge.opacity) > 0.01 && parseFloat(edge.width) > 0 &&
+      (edge.backdropFilter || edge.webkitBackdropFilter || '').includes('blur(') &&
+      (edge.maskImage || edge.webkitMaskImage || '').includes('gradient(');
+  });
+}
+
+for (const dir of ['ltr', 'rtl']) {
+  test(`daily goals blur only their physical right edge when more goals are offscreen (${dir})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const reasons = ['due', 'working', 'hard', 'starred'];
+    const summary = { review: dailyReview(...reasons.map(reason => goal(reason, 10))), levels: {} };
+    const requests = await mount(page, { signed: true, summary, rtl: dir === 'rtl' });
+    const board = dailyBoard(page);
+    const track = board.locator('[data-ll-daily-track]');
+    await expect(track.locator('[data-ll-daily-goal]')).toHaveCount(4);
+    const overflow = () => track.evaluate(el => el.scrollWidth - el.clientWidth);
+    const scrollTo = fraction => track.evaluate((el, n) => {
+      const max = el.scrollWidth - el.clientWidth;
+      el.scrollTo({ left: max * n, behavior: 'instant' });
+    }, fraction);
+    const edge = () => hasDailyRightEdge(board);
+
+    await expect.poll(overflow).toBeGreaterThan(100);
+    await expect(track).toHaveCSS('scrollbar-width', 'none');
+    await expect.poll(edge).toBe(dir === 'ltr');
+    await scrollTo(dir === 'rtl' ? -1 : 1);
+    await expect.poll(edge).toBe(dir === 'rtl');
+    await scrollTo(dir === 'rtl' ? -0.5 : 0.5);
+    await expect.poll(edge).toBe(true);
+
+    // Hit-test through the visible effect to an actual partially visible button.
+    const hit = await track.evaluate(el => {
+      const strip = el.getBoundingClientRect();
+      const x = strip.right - 8;
+      const y = strip.top + strip.height / 2;
+      const tile = [...el.children].find(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.left <= x && rect.right >= x && rect.top <= y && rect.bottom >= y;
+      });
+      return Boolean(tile && tile.contains(document.elementFromPoint(x, y)));
+    });
+    expect(hit).toBe(true);
+    expect(await board.evaluate(el => getComputedStyle(el, '::after').pointerEvents)).toBe('none');
+
+    const first = dailyTile(page, 'due');
+    const last = dailyTile(page, 'starred');
+    await first.focus();
+    await first.press('End');
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 0.98 });
+    await expect.poll(edge).toBe(dir === 'rtl');
+    await last.press('Home');
+    await expect(first).toBeFocused();
+    await expect.poll(edge).toBe(dir === 'ltr');
+    await scrollTo(dir === 'rtl' ? -0.5 : 0.5);
+
+    // A wider viewport clears the blur even when the user last left the track in its middle.
+    await page.setViewportSize({ width: 1100, height: 720 });
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+    await expect.poll(edge).toBe(false);
+    await page.setViewportSize({ width: 390, height: 720 });
+    await scrollTo(dir === 'rtl' ? -1 : 0);
+    await expect.poll(edge).toBe(true);
+
+    // A summary refresh replaces the track; finishing the four goals makes their compact tiles fit.
+    summary.review = dailyReview(...reasons.map(reason => goal(reason, 10, 10)));
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(track.locator('.is-complete')).toHaveCount(4);
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+    await expect.poll(edge).toBe(false);
+    expect(requests.filter(request => request.operation === 'launch')).toHaveLength(0);
+  });
+}
 
 test('the daily gallery keeps the focused activity in view when other goals move behind it',async({page})=>{
   await page.setViewportSize({width:320,height:640});

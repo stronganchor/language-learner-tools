@@ -96,6 +96,8 @@
         let request = null;
         let dirty = false;
         let dailyGoalPending = false;
+        let dailyTrack = null;
+        const dailyResize = typeof window.ResizeObserver === 'function' ? new ResizeObserver(updateDailyEdge) : null;
         let dailyScrollLeft = 0;
         let dailyScrollDay = '';
         let launchedDailyGoal = null;
@@ -625,6 +627,28 @@
             const slot = element('span','ll-level-button ll-level-sheen ll-level-placeholder ' + className);
             slot.setAttribute('aria-hidden','true');
             return slot;
+        }
+        function updateDailyEdge() {
+            const tile = dailyTrack && (getComputedStyle(dailyTrack).direction === 'rtl'
+                ? dailyTrack.firstElementChild : dailyTrack.lastElementChild);
+            const clipped = tile && tile.getBoundingClientRect().right > dailyTrack.getBoundingClientRect().right + 1;
+            section.classList.toggle('ll-daily-overflow-right', Boolean(clipped));
+        }
+        function watchDailyTrack(track) {
+            if (dailyTrack !== track) {
+                dailyResize?.disconnect();
+                dailyTrack?.removeEventListener('scroll',updateDailyEdge);
+                if (!dailyResize) window.removeEventListener('resize',updateDailyEdge);
+                dailyTrack = track;
+                if (track) {
+                    track.addEventListener('scroll',updateDailyEdge,{passive:true});
+                    if (dailyResize) {
+                        dailyResize.observe(track);
+                        for (const tile of track.children) dailyResize.observe(tile);
+                    } else window.addEventListener('resize',updateDailyEdge);
+                }
+            }
+            updateDailyEdge();
         }
         function dailyScrollAdjustment(track, tile) {
             const strip = track.getBoundingClientRect();
@@ -1198,6 +1222,7 @@
                     }
                 }
             }
+            watchDailyTrack(track);
         }
         const grid = root.querySelector('[data-ll-wordset-main-grid], .ll-wordset-grid');
         let paginationReady = false;

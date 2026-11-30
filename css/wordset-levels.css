@@ -513,6 +513,9 @@
 }
 
 .ll-wordset-page .ll-level-daily-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    isolation: isolate;
     min-inline-size: 0;
     inline-size: 100%;
     margin: 0 0 .65rem;
@@ -530,14 +533,37 @@
 }
 .ll-level-daily-heading .ll-level-glyph { inline-size: 1.3rem; block-size: 1.3rem; }
 .ll-level-daily-track {
+    grid-area: 2 / 1;
     display: flex;
     align-items: stretch;
     gap: .5rem;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: inline proximity;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     padding: .2rem;
+}
+.ll-level-daily-track::-webkit-scrollbar { display: none; }
+.ll-daily-overflow-right .ll-level-daily-board::after {
+    content: "";
+    grid-area: 2 / 1;
+    justify-self: right;
+    inline-size: clamp(1.25rem, 6vw, 2.25rem);
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--ll-wp-card));
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    -webkit-mask-image: linear-gradient(to right, transparent, black);
+    mask-image: linear-gradient(to right, transparent, black);
+}
+@media (forced-colors: active) {
+    .ll-daily-overflow-right .ll-level-daily-board::after {
+        inline-size: 0;
+        border-right: 2px dotted CanvasText;
+        -webkit-mask-image: none;
+        mask-image: none;
+    }
 }
 .ll-wordset-page .ll-level-daily-track > :is(.ll-level-review-all, .ll-level-review-placeholder) {
     box-sizing: border-box;
