@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) { exit; }
 
 /** These native games can validate their complete target set before opening the player. */
 function ll_tools_wordset_level_game_slugs(): array {
-    return ['bubble-pop', 'space-shooter', 'unscramble', 'line-up', 'speaking-practice', 'speaking-stack'];
+    return ['bubble-pop', 'space-shooter', 'unscramble', 'line-up', 'speaking-stack'];
 }
 
 /** Legacy single-game recommendation. The level cards use the learner's saved rotation instead. */
@@ -59,7 +59,7 @@ function ll_tools_wordset_level_game_groups(int $ws, int $uid, string $slug, arr
     $preferred = [];
     $backfill = [];
     $scope = ll_tools_wordset_games_progress_scope($ws, $uid);
-    $wanted = in_array($slug, ['speaking-practice', 'speaking-stack'], true) ? 'mastered' : 'studied';
+    $wanted = $slug === 'speaking-stack' ? 'mastered' : 'studied';
     foreach ($categories as $cid => $category) {
         if (!$scope['has_progress'] && $cid !== $scope['starter_category_id']) { continue; }
         $direct = $members[$cid] ?? [];
@@ -91,7 +91,7 @@ function ll_tools_wordset_level_game_for_slug(int $wordset_id, int $uid, string 
     if ($wordset_id <= 0 || $uid <= 0 || !in_array($slug, ll_tools_wordset_level_game_slugs(), true)) { return null; }
     if ($slug === 'unscramble' && ll_tools_wordset_hide_lesson_text_for_non_text_quiz($wordset_id)) { return null; }
     $speaking = null;
-    if (in_array($slug, ['speaking-practice', 'speaking-stack'], true)) {
+    if ($slug === 'speaking-stack') {
         $speaking = ll_tools_wordset_level_speaking_config($wordset_id, $uid);
         if (!$speaking) { return null; }
     }
@@ -204,7 +204,7 @@ function ll_tools_wordset_level_game_entry(int $wordset_id, int $uid, array $act
             'minimum_sequence_length' => ll_tools_wordset_games_lineup_min_sequence_length()];
     }
     $speaking = null;
-    if (in_array($slug, ['speaking-practice', 'speaking-stack'], true)) {
+    if ($slug === 'speaking-stack') {
         $speaking = ll_tools_wordset_level_speaking_config($wordset_id, $uid);
         if (!$speaking) { return null; }
     }

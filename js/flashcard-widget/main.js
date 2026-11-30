@@ -866,6 +866,7 @@
 
     function newSession() {
         __LLSession++;
+        root.LLFlashcards?.Modes?.SelfCheck?.stopActiveRound?.();
         loadingRoundMedia = null;
         logicalSessionContinuationPromise = null;
         clearInitialCategoryWarmupRetry();

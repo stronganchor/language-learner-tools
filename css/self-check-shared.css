@@ -479,16 +479,41 @@
   color: inherit;
 }
 
-#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn--know {
-  background: #15803d;
-  border-color: #15803d;
-  color: #ffffff !important;
+#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-speech-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  margin-block-end: -10px;
+  text-align: center;
 }
 
-#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn--know:hover {
-  background: #15803d;
-  border-color: #15803d;
-  color: #ffffff !important;
+.ll-study-check-speech-tools:not(:has(button, .ll-study-check-speech-status:not(:empty))) {
+  display: none !important;
+}
+
+.ll-study-check-speech-status {
+  color: #475569;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard :is(.ll-study-check-btn--record, .ll-study-check-btn--play, .ll-study-check-btn--play:hover) {
+  background: #eef6f1;
+  border-color: #87b4a7 !important;
+  color: #1f6b5c !important;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard :is(.ll-study-check-btn--stop, .ll-study-check-btn--play.is-playing) {
+  background: #1f6b5c;
+  color: #fff !important;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn--matched {
+  outline: 2px solid #15803d;
+  outline-offset: 2px;
 }
 
 #ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn--right {
@@ -503,14 +528,12 @@
   color: #ffffff !important;
 }
 
-#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn--think,
 #ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn--close {
   background: #D39A00;
   border-color: #D39A00;
   color: #ffffff !important;
 }
 
-#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn--think:hover,
 #ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn--close:hover {
   background: #D39A00;
   border-color: #D39A00;
@@ -592,6 +615,12 @@
 }
 
 @media (max-width: 640px) {
+  #ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-btn {
+    min-width: 0 !important;
+    height: auto !important;
+    max-width: 100%;
+  }
+
   .ll-study-check-text {
     font-size: 20px;
   }

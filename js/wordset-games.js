@@ -6618,6 +6618,13 @@
             removeResolvedObjects(run, now);
             return;
         }
+        if (canAutoBlastSpeakingStack(run)) {
+            removeResolvedObjects(run, now);
+            if (!hasSpeakingStackAttemptInProgress(ctx) && !run.cards.some(card => card.exploding)) {
+                autoBlastSpeakingStackCard(ctx, run, now);
+            }
+            return;
+        }
 
         const simulationWindowMs = Math.min(160, Math.max(0, dtMs || 0));
         if (!run.allWordsQueued && now >= Number(run.nextSpawnAt || 0) && !isSpeakingStackSpawnBlocked(ctx, run, now)) {
@@ -7060,7 +7067,10 @@
         if (isSpeakingStackRun(ctx, run)) {
             syncSpeakingStackWakeLock(ctx);
             updateSpeakingStackBlastControl(ctx, run);
-            speakingState(ctx).audioContext = createSpeakingAudioContext();
+            const needsCapture = !isSpeakingStackCleared(run) && !canAutoBlastSpeakingStack(run);
+            if (needsCapture) {
+                speakingState(ctx).audioContext = createSpeakingAudioContext();
+            }
             if (ctx.feedbackAudio) {
                 // Reset the native player after the microphone session was released.
                 try {
@@ -7079,7 +7089,7 @@
                         queueSpeakingStackCaptureRestart(ctx, 120);
                     }
                 });
-            } else {
+            } else if (needsCapture) {
                 setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackReady')));
                 queueSpeakingStackCaptureRestart(ctx, 40);
             }
@@ -9447,7 +9457,7 @@
 
         setSpeakingStackProgress(ctx, formatMessage(
             gameText(ctx, 'gamesSpeakingStackProgress'),
-            [Math.max(0, toInt(run.totalWordCount) - toInt(run.clearedCount))]
+            [getSpeakingStackRemainingCount(run)]
         ));
     }
 
@@ -9816,7 +9826,7 @@
         const stack = isSpeakingStackRun(ctx, run);
         const bridge = stack && !run.rollingCaptureUnavailable ? getSpeakingAttemptBridge(ctx, run) : null;
         const rolling = typeof bridge?.startSpeakingWindowCapture === 'function';
-        if (run.blastTargeting || run.blastPlayback || (stack && ctx.feedbackPlaying)
+        if (run.blastTargeting || run.blastPlayback || (stack && (ctx.feedbackPlaying || canAutoBlastSpeakingStack(run)))
             || (rolling && (ctx.pageHidden || root.document?.visibilityState === 'hidden'))) {
             return Promise.resolve();
         }
@@ -11188,6 +11198,15 @@
         return run.allWordsQueued && !getSpeakingStackActiveCards(run).length;
     }
 
+    function getSpeakingStackRemainingCount(run) {
+        return Math.max(0, toInt(run.totalWordCount) - toInt(run.clearedCount));
+    }
+
+    function canAutoBlastSpeakingStack(run) {
+        const remaining = getSpeakingStackRemainingCount(run);
+        return remaining > 0 && run.blastCharges >= remaining;
+    }
+
     function pickBestSpeakingStackMatch(results) {
         const bucketRank = {
             wrong: 0,
@@ -11436,7 +11455,8 @@
         }
 
         clearSpeakingTimeout(state, 'restartTimer');
-        if (!run || run.ended || run.paused || !isSpeakingStackRun(ctx, run) || isSpeakingStackCleared(run)) {
+        if (!run || run.ended || run.paused || !isSpeakingStackRun(ctx, run)
+            || isSpeakingStackCleared(run) || canAutoBlastSpeakingStack(run)) {
             return;
         }
 
@@ -11458,7 +11478,7 @@
     }
 
     function updateSpeakingStackBlastControl(ctx, run) {
-        const available = !!(run && !run.paused && !run.ended && run.blastCharges);
+        const available = !!(run && !run.paused && !run.ended && run.blastCharges && !canAutoBlastSpeakingStack(run));
         const targeting = available && run.blastTargeting;
         ctx.$speakingStackBlast
             .prop('hidden', !available)
@@ -11530,7 +11550,8 @@
 
     function toggleSpeakingStackBlast(ctx) {
         const run = ctx.run;
-        if (!run || !isSpeakingStackRun(ctx, run) || run.ended || run.paused || !run.blastCharges || run.blastPlayback) {
+        if (!run || !isSpeakingStackRun(ctx, run) || run.ended || run.paused || !run.blastCharges
+            || run.blastPlayback || canAutoBlastSpeakingStack(run)) {
             return;
         }
         if (cancelSpeakingStackBlastAim(ctx) || !getVisibleSpeakingStackCards(run).length) {
@@ -11630,16 +11651,36 @@
             return;
         }
         run.blastTargeting = false;
-        run.blastCharges -= 1;
         run.pendingReferenceAudio.clear();
         stopFeedbackAudio(ctx);
+        playSpeakingStackBlast(ctx, run, card);
+        ctx.$pauseButton.get(0)?.focus({ preventScroll: true });
+    }
+
+    function autoBlastSpeakingStackCard(ctx, run, now) {
+        const card = getVisibleSpeakingStackCards(run)[0]
+            || getSpeakingStackActiveCards(run)[0]
+            || spawnSpeakingStackCard(ctx, run, now);
+        if (!card) {
+            return;
+        }
+        // Unspawned words can count toward the final blasts. Bring them onto the board first.
+        if (card.y + card.height / 2 <= 0) {
+            card.x = card.stackTargetX;
+            card.y = card.stackTargetY;
+        }
+        teardownSpeaking(ctx);
+        playSpeakingStackBlast(ctx, run, card);
+    }
+
+    function playSpeakingStackBlast(ctx, run, card) {
+        run.blastCharges -= 1;
         setSpeakingStackHeard(ctx, '');
         setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackBlastUsed')), { state: 'playback' });
         const playback = clearSpeakingStackCard(ctx, run, card, String(card.word.speaking_best_correct_audio_url || ''), true);
         refreshSpeakingStackAfterClear(ctx, run);
         run.blastPlayback = playback;
         updateSpeakingStackBlastControl(ctx, run);
-        ctx.$pauseButton.get(0)?.focus({ preventScroll: true });
         playback.finally(function () {
             if (ctx.run !== run || run.blastPlayback !== playback || run.ended) {
                 return;
@@ -13267,7 +13308,15 @@
 
         const handoff = new URLSearchParams(root.location.hash.slice(1));
         const slug = handoff.get('ll_level_game');
-        if (['bubble-pop', 'space-shooter', UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG, SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].includes(slug)) {
+        if (slug === SPEAKING_PRACTICE_GAME_SLUG) {
+            const back = wordsetExitLink(ctx, 'game-over');
+            if (back && !ctx.offlineMode) {
+                root.location.replace(back.href);
+                return ctx;
+            }
+            root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
+        }
+        if (['bubble-pop', 'space-shooter', UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].includes(slug)) {
             ctx.levelGame = { slug: slug, level: toInt(handoff.get('level')), nonce: handoff.get('nonce'), token: handoff.get('token') };
             launchGame(ctx, slug);
         } else if (ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode || ctx.staticCatalog) {

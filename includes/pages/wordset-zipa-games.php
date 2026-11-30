@@ -34,13 +34,17 @@ function ll_tools_zipa_can_use_hosted(int $wordset_id, array $settings): bool {
         && !empty(ll_tools_zipa_hosted_service($wordset_id)['endpoint']);
 }
 
+function ll_tools_zipa_games_is_hosted_preview(int $wordset_id): bool {
+    return (($_GET['ll_zipa_hosted'] ?? '') === '1' || ($_GET['ll_zipa_pilot'] ?? '') === '1')
+        && ll_tools_zipa_can_use_hosted($wordset_id, ll_tools_zipa_get_settings($wordset_id));
+}
+
 function ll_tools_zipa_enqueue_games(int $wordset_id): bool {
     if (!wp_script_is('ll-wordset-pages-js', 'enqueued')) {
         return false;
     }
     $settings = ll_tools_zipa_get_settings($wordset_id);
-    $preview = ($_GET['ll_zipa_hosted'] ?? '') === '1' || ($_GET['ll_zipa_pilot'] ?? '') === '1';
-    $hosted = $preview && ll_tools_zipa_can_use_hosted($wordset_id, $settings);
+    $hosted = ll_tools_zipa_games_is_hosted_preview($wordset_id);
     if (!$hosted && !ll_tools_zipa_can_play($wordset_id, $settings)) {
         return false;
     }
@@ -57,13 +61,32 @@ function ll_tools_zipa_enqueue_games(int $wordset_id): bool {
     }
     $scripts = wp_scripts();
     $scripts->registered['ll-wordset-pages-js']->deps[] = $handle;
-    return wp_add_inline_script($handle, 'window.llToolsZipaGames = ' . wp_json_encode([
+    return ll_tools_zipa_localize_browser_script($handle, $wordset_id, $hosted);
+}
+
+function ll_tools_zipa_enqueue_self_check(int $wordset_id): void {
+    if (!ll_tools_zipa_can_play($wordset_id, ll_tools_zipa_get_settings($wordset_id))) {
+        return;
+    }
+    $handle = 'll-zipa-self-check';
+    if (wp_script_is($handle, 'enqueued')) {
+        return;
+    }
+    ll_enqueue_asset_by_timestamp('/js/zipa/zipa-games.js', $handle, [], true);
+    ll_tools_zipa_localize_browser_script($handle, $wordset_id, false, true);
+}
+
+function ll_tools_zipa_localize_browser_script(string $handle, int $wordset_id, bool $hosted, bool $self_check = false): bool {
+    $variable = $self_check ? 'llToolsZipaSelfCheck' : 'llToolsZipaGames';
+    return wp_add_inline_script($handle, 'window.' . $variable . ' = ' . wp_json_encode([
         'assetBase' => LL_TOOLS_BASE_URL . 'js/zipa/',
         'version' => LL_TOOLS_VERSION,
         'wordsetId' => $wordset_id,
         'ajaxUrl' => admin_url('admin-ajax.php'),
         'nonce' => $hosted ? wp_create_nonce('ll_user_study') : '',
         'hosted' => $hosted,
+        'selfCheck' => $self_check,
+        'browserModelManifestUrl' => $self_check ? ll_tools_zipa_get_settings($wordset_id)['browserModelManifestUrl'] : '',
         'text' => [
             'loadingCards' => __('Loading the game cards…', 'll-tools-text-domain'),
             'missingCards' => __('The game cards could not load.', 'll-tools-text-domain'),
@@ -83,6 +106,47 @@ function ll_tools_zipa_enqueue_games(int $wordset_id): bool {
         ],
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';', 'before');
 }
+
+function ll_tools_zipa_self_check_reference(int $wordset_id, int $word_id, array $settings): ?array {
+    if ($word_id <= 0 || !ll_tools_zipa_can_play($wordset_id, $settings)) {
+        return null;
+    }
+    $post = get_post($word_id);
+    if (!$post instanceof WP_Post || $post->post_type !== 'words' || $post->post_status !== 'publish'
+        || $post->post_password !== '' || !has_term($wordset_id, 'wordset', $post)) {
+        return null;
+    }
+    $terms = get_the_terms($post, 'word-category');
+    if (!is_array($terms)) {
+        return null;
+    }
+    $visible = ll_tools_filter_category_terms_for_user($terms, get_current_user_id(), $complete);
+    if (!$complete || !$visible) {
+        return null;
+    }
+    $category_id = (int) reset($visible)->term_id;
+    $cards = ll_tools_zipa_hydrate_cards(
+        $wordset_id, $settings, 'speaking-practice', [$category_id], [$word_id => 'new'], [$word_id => $category_id]
+    );
+    $card = $cards['speaking-practice'][$word_id] ?? null;
+    return $card ? array_intersect_key($card, array_flip(['id', 'title', 'recording_ipa', 'ipaVariants'])) : null;
+}
+
+function ll_tools_zipa_self_check_reference_ajax(): void {
+    $wordset_id = filter_var($_GET['wordset_id'] ?? 0, FILTER_VALIDATE_INT);
+    $word_id = filter_var($_GET['word_id'] ?? 0, FILTER_VALIDATE_INT);
+    if ($wordset_id <= 0 || $word_id <= 0) {
+        wp_send_json_error([], 400);
+    }
+    $settings = ll_tools_zipa_get_settings($wordset_id);
+    $card = ll_tools_zipa_self_check_reference($wordset_id, $word_id, $settings);
+    if (!$card) {
+        wp_send_json_error([], 404);
+    }
+    wp_send_json_success(['card' => $card, 'matcher' => $settings['matcher']]);
+}
+add_action('wp_ajax_ll_wordset_zipa_self_check_reference', 'll_tools_zipa_self_check_reference_ajax');
+add_action('wp_ajax_nopriv_ll_wordset_zipa_self_check_reference', 'll_tools_zipa_self_check_reference_ajax');
 
 /**
  * Find only a bounded pool of visible word IDs with isolation IPA. The optional
@@ -301,25 +365,30 @@ function ll_tools_zipa_hydrate_cards(int $wordset_id, array $settings, string $c
 }
 
 /** Labels shared by the initial page and the deferred catalog. */
-function ll_tools_zipa_catalog_metadata(): array {
-    return [
-        'speaking-practice' => [
-            'slug' => 'speaking-practice',
-            'title' => __('Speaking Practice', 'll-tools-text-domain'),
-            'description' => __('Say the word aloud. Compare what you said to the target text.', 'll-tools-text-domain'),
-        ],
+function ll_tools_zipa_catalog_metadata(bool $hosted_preview = false): array {
+    $catalog = [
         'speaking-stack' => [
             'slug' => 'speaking-stack',
             'title' => __('Word Stack', 'll-tools-text-domain'),
             'description' => __('Say the picture before the stack reaches the top.', 'll-tools-text-domain'),
         ],
     ];
+    if (!$hosted_preview) {
+        return $catalog;
+    }
+    return [
+        'speaking-practice' => [
+            'slug' => 'speaking-practice',
+            'title' => __('Speaking Practice', 'll-tools-text-domain'),
+            'description' => __('Say the word aloud. Compare what you said to the target text.', 'll-tools-text-domain'),
+        ],
+    ] + $catalog;
 }
 
 function ll_tools_zipa_build_catalog(int $wordset_id, array $settings, bool $hosted): array {
     $games = [];
     $curated_pools = !empty($settings['cardIds']) ? ll_tools_zipa_collect_cards($wordset_id, $settings, '') : null;
-    foreach (ll_tools_zipa_catalog_metadata() as $slug => $metadata) {
+    foreach (ll_tools_zipa_catalog_metadata($hosted) as $slug => $metadata) {
         $cards = array_values($curated_pools[$slug] ?? ll_tools_zipa_build_cards($wordset_id, $settings, $slug));
         $minimum = ll_tools_wordset_games_min_word_count();
         if (count($cards) < $minimum) {

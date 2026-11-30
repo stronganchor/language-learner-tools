@@ -13416,6 +13416,9 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
     foreach (ll_tools_get_category_game_slugs() as $slug) {
         $icons[$slug] = ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg');
     }
+    if (ll_tools_zipa_games_is_hosted_preview($wordset_id)) {
+        $icons['speaking-practice'] = ll_tools_wordset_games_render_game_icon('speaking-practice', 'll-wordset-game-card__icon-svg');
+    }
     return [
         'icons' => $icons,
         'bootstrapAction' => 'll_wordset_games_bootstrap',
@@ -18065,19 +18068,19 @@ function ll_tools_wordset_page_render_settings_transcription_tool(WP_Term $words
                 </div>
 
                 <div class="ll-wordset-settings-card__group">
-                    <h3 class="ll-wordset-settings-card__subtitle"><?php echo esc_html__('Speaking Practice Game', 'll-tools-text-domain'); ?></h3>
+                    <h3 class="ll-wordset-settings-card__subtitle"><?php echo esc_html__('Speech Scoring', 'll-tools-text-domain'); ?></h3>
                     <label style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
                         <input type="checkbox" name="ll_wordset_speaking_game_enabled" value="1" <?php checked($speaking_enabled); ?> />
-                        <span><?php echo esc_html__('Enable speaking practice in Games', 'll-tools-text-domain'); ?></span>
+                        <span><?php echo esc_html__('Enable speech scoring for this word set', 'll-tools-text-domain'); ?></span>
                     </label>
                     <p class="description" style="margin-top:0;">
-                        <?php echo esc_html__('This game shows a picture or prompt text, listens for the learner to say the word, runs STT, and compares the result to the chosen target.', 'll-tools-text-domain'); ?>
+                        <?php echo esc_html__('Use the configured provider to compare speech with the reference recordings.', 'll-tools-text-domain'); ?>
                     </p>
                 </div>
 
                 <div class="ll-wordset-settings-card__group">
-                    <h3 class="ll-wordset-settings-card__subtitle"><?php echo esc_html__('Speaking Games Access', 'll-tools-text-domain'); ?></h3>
-                    <label for="ll-wordset-settings-speaking-access" class="screen-reader-text"><?php echo esc_html__('Who can view speaking games', 'll-tools-text-domain'); ?></label>
+                    <h3 class="ll-wordset-settings-card__subtitle"><?php echo esc_html__('Speech Scoring Access', 'll-tools-text-domain'); ?></h3>
+                    <label for="ll-wordset-settings-speaking-access" class="screen-reader-text"><?php echo esc_html__('Who can use speech scoring', 'll-tools-text-domain'); ?></label>
                     <select id="ll-wordset-settings-speaking-access" name="ll_wordset_speaking_game_access" class="ll-tools-settings-select" style="max-width: 360px;">
                         <?php foreach ($speaking_access_options as $access_key => $access_row) : ?>
                             <?php $access_label = is_array($access_row) ? (string) ($access_row['label'] ?? $access_key) : (string) $access_row; ?>
@@ -18085,7 +18088,7 @@ function ll_tools_wordset_page_render_settings_transcription_tool(WP_Term $words
                         <?php endforeach; ?>
                     </select>
                     <p class="description" style="margin-top:8px;">
-                        <?php echo esc_html__('Users who do not match this access setting will not see speaking games on the Games page.', 'll-tools-text-domain'); ?>
+                        <?php echo esc_html__('This setting controls access to the configured speech scoring provider.', 'll-tools-text-domain'); ?>
                     </p>
                 </div>
 
@@ -18103,7 +18106,7 @@ function ll_tools_wordset_page_render_settings_transcription_tool(WP_Term $words
                         <?php echo esc_html__('Built-in audio matcher compares learner audio directly to each word\'s isolation recording (no STT transcript required). AssemblyAI transcribes both the learner audio and each word\'s saved isolation recording, then caches the saved recording transcript for reuse. Local browser model reuses the endpoint and output format above. Hosted STT API reuses the same endpoint, output format, and token, but routes the audio through WordPress server-side.', 'll-tools-text-domain'); ?>
                     </p>
                     <p class="description" style="margin-top:0;">
-                        <?php echo esc_html__('If speaking practice is enabled and no provider is selected, LL Tools now defaults to the built-in audio matcher.', 'll-tools-text-domain'); ?>
+                        <?php echo esc_html__('If speech scoring is enabled and no provider is selected, LL Tools uses the built-in audio matcher for Word Stack.', 'll-tools-text-domain'); ?>
                     </p>
                 </div>
 
@@ -29694,7 +29697,12 @@ function ll_tools_render_wordset_games_shell(array $args): string {
     $wordset_page_title = ll_tools_get_wordset_page_display_title($wordset_term);
 
     $games_catalog = is_array($args['games_catalog'] ?? null) ? $args['games_catalog'] : [];
-    $zipa_catalog = !empty($args['zipa_catalog_pending']) ? ll_tools_zipa_catalog_metadata() : [];
+    $hosted_preview = !empty($args['zipa_catalog_pending'])
+        && ll_tools_zipa_games_is_hosted_preview((int) $wordset_term->term_id);
+    $zipa_catalog = !empty($args['zipa_catalog_pending'])
+        ? ll_tools_zipa_catalog_metadata($hosted_preview)
+        : [];
+    unset($games_catalog['speaking-practice']);
     $games_catalog = array_diff_key($games_catalog, $zipa_catalog) + $zipa_catalog;
     $speaking_hidden_notice = !$zipa_catalog && is_array($args['speaking_hidden_notice'] ?? null)
         ? $args['speaking_hidden_notice']

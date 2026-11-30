@@ -298,20 +298,20 @@ function ll_tools_wordset_games_get_speaking_hidden_notice(int $wordset_id, int 
     $message = '';
     if (empty($config['enabled_flag'])) {
         $reason_code = 'speaking_disabled';
-        $message = __('Speaking games are hidden because speaking practice is turned off for this word set.', 'll-tools-text-domain');
+        $message = __('Word Stack is hidden because speech scoring is turned off for this word set.', 'll-tools-text-domain');
     } elseif (empty($config['compatible'])) {
         $reason_code = 'speaking_configuration_incompatible';
         $compatibility_message = trim((string) ($config['compatibility_message'] ?? ''));
         $message = $compatibility_message !== ''
             ? sprintf(
                 /* translators: %s: speaking configuration compatibility problem */
-                __('Speaking games are hidden because the current speaking configuration is incompatible: %s', 'll-tools-text-domain'),
+                __('Word Stack is hidden because the current speech scoring configuration is incompatible: %s', 'll-tools-text-domain'),
                 $compatibility_message
             )
-            : __('Speaking games are hidden because the current speaking configuration is incompatible.', 'll-tools-text-domain');
+            : __('Word Stack is hidden because the current speech scoring configuration is incompatible.', 'll-tools-text-domain');
     } else {
         $reason_code = 'speaking_configuration_incomplete';
-        $message = __('Speaking games are hidden because the current speaking configuration is incomplete for this word set.', 'll-tools-text-domain');
+        $message = __('Word Stack is hidden because the current speech scoring configuration is incomplete for this word set.', 'll-tools-text-domain');
     }
 
     return [
@@ -4238,45 +4238,6 @@ function ll_tools_wordset_games_build_catalog(
         return $catalog;
     }
 
-    $speaking_pool = $include_payload
-        ? ll_tools_wordset_games_build_speaking_launch_pool($wordset_id, $user_id, 'speaking-practice', false)
-        : ll_tools_wordset_games_build_speaking_deferred_count_pool($wordset_id, $user_id, 'speaking-practice', false);
-    $speaking_minimum = (int) ($speaking_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
-    $speaking_words = isset($speaking_pool['words']) && is_array($speaking_pool['words']) ? $speaking_pool['words'] : [];
-    $speaking_available = $include_payload
-        ? (int) ($speaking_pool['available_word_count'] ?? count((array) $speaking_words))
-        : (int) ($speaking_pool['available_word_count'] ?? 0);
-    $speaking_launch_cap = (int) ($speaking_pool['launch_word_cap'] ?? ll_tools_wordset_games_speaking_practice_launch_word_cap());
-    $speaking_launch_words = $include_payload
-        ? $speaking_words
-        : [];
-    $speaking_launch_count = $include_payload
-        ? (int) ($speaking_pool['launch_word_count'] ?? count($speaking_launch_words))
-        : min($speaking_available, $speaking_launch_cap);
-    $speaking_enabled = !empty($speaking_pool['enabled']) && !empty($speaking_pool['service_enabled']);
-    if ($speaking_enabled) {
-        $catalog['speaking-practice'] = ll_tools_wordset_games_defer_catalog_entry_payload([
-            'slug' => 'speaking-practice',
-            'title' => __('Speaking Practice', 'll-tools-text-domain'),
-            'description' => __('Say the word aloud. Compare what you said to the target text.', 'll-tools-text-domain'),
-            'minimum_word_count' => $speaking_minimum,
-            'available_word_count' => $speaking_available,
-            'launch_word_cap' => $speaking_launch_cap,
-            'launch_word_count' => $speaking_launch_count,
-            'launchable' => $speaking_available >= $speaking_minimum,
-            'reason_code' => $speaking_available >= $speaking_minimum
-                ? ''
-                : (!empty($speaking_pool['reason_code']) ? (string) ($speaking_pool['reason_code']) : 'not_enough_words'),
-            'category_ids' => isset($speaking_pool['category_ids']) && is_array($speaking_pool['category_ids']) ? $speaking_pool['category_ids'] : [],
-            'words' => $speaking_launch_words,
-            'target_field' => (string) ($speaking_pool['target_field'] ?? ''),
-            'target_label' => (string) ($speaking_pool['target_label'] ?? ''),
-            'provider' => (string) ($speaking_pool['provider'] ?? ''),
-            'provider_label' => (string) ($speaking_pool['provider_label'] ?? ''),
-            'local_endpoint' => ll_tools_wordset_games_public_local_endpoint((string) ($speaking_pool['provider'] ?? ''), (string) ($speaking_pool['local_endpoint'] ?? '')),
-        ], $include_payload);
-    }
-
     $speaking_stack_pool = $include_payload
         ? ll_tools_wordset_games_build_speaking_launch_pool($wordset_id, $user_id, 'speaking-stack', true)
         : ll_tools_wordset_games_build_speaking_deferred_count_pool($wordset_id, $user_id, 'speaking-stack', true);
@@ -6563,6 +6524,10 @@ function ll_tools_wordset_games_launch_ajax(): void {
     $game_slug = isset($_POST['game_slug']) ? sanitize_key(wp_unslash((string) $_POST['game_slug'])) : '';
     if ($game_slug === '') {
         wp_send_json_error(['message' => __('Invalid game.', 'll-tools-text-domain')], 400);
+    }
+
+    if ($game_slug === 'speaking-practice') {
+        wp_send_json_error(['message' => __('Speaking practice is now part of Self Check.', 'll-tools-text-domain')], 404);
     }
 
     $entry = ll_tools_wordset_games_build_launch_entry($game_slug, $wordset_id, get_current_user_id());

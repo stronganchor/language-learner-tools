@@ -3,9 +3,9 @@
 Open **Tools → ZIPA Speaking Games** in WordPress and choose a wordset. The
 Wordsets edit screen also links to this page. Enable ZIPA for the wordset and
 choose its audience. A wordset with no saved ZIPA settings has ZIPA disabled.
-When enabled for the current visitor, the Games page renders the speaking cards
-with the rest of the catalog. The count and action show a loading state while
-the available words are checked. A failed check can be retried from the card.
+When enabled for the current visitor, the Games page includes Word Stack. The
+count and action show a loading state while the available words are checked.
+A failed check can be retried from the card.
 The existing settings for other speaking providers apply when ZIPA is disabled.
 
 With the manifest field empty, the browser uses the pinned public ZIPA-CR Small
@@ -13,6 +13,22 @@ checkpoint with its full phoneme vocabulary. A learner chooses when to download
 the model. The browser checks file hashes and reuses the verified copies after
 refresh or account changes in the same browser profile. Microphone audio stays
 on that device in browser mode.
+
+## Spoken Self Check
+
+Self Check asks the learner to recall each word aloud. It plays back the
+learner's attempt and the reference audio, then asks for one result. A learner
+can select **I don't know** to discard or skip the recording. If the browser
+cannot open the microphone, the learner can reveal the answer and score it.
+
+When the authorized wordset's ZIPA model is already saved on the device, Self
+Check looks up an isolation reference and compares the current recording.
+For a match, **Continue** records Right. The learner can also choose Close or
+Wrong. Grouped answers and words without a usable model or reference use
+self-rating. The browser keeps the learner's recording only for comparison
+and releases it when they leave the card.
+
+## Model and manager settings
 
 A custom checkpoint uses a same-origin HTTPS manifest. Supply `model` and
 `tokens` entries with HTTPS `url`, byte `size`, and lowercase `sha256`.
@@ -25,7 +41,8 @@ and browser engine.
 The hosted preview uses the wordset's saved transcription endpoint and token.
 Enable the hosted preview and follow its link from the ZIPA settings page while
 signed in as a wordset manager. The service must accept an audio upload and
-return IPA. Endpoint credentials stay on the WordPress server.
+return IPA. The hosted preview includes a single-word comparison for checking
+recognition. Endpoint credentials stay on the WordPress server.
 
 ## Configure scoring
 
@@ -71,7 +88,8 @@ Word Stack shows the card's spelling under **Expected** alongside **Heard**
 when an accepted Close match contains different letters. A multiword attempt
 can show the expected spelling for each Close match.
 
-Speaking Practice shows similarity to the prompted word when ZIPA finds no
+Spoken Self Check and the hosted Speaking Practice preview show similarity to
+the prompted word when ZIPA finds no
 accepted form for the utterance. It compares the written forms when available
 and otherwise uses normalized IPA units. A single difference on a word with
 at least three units can earn Close. Exact matches to a different card stay

@@ -13,19 +13,28 @@
     const $ = root.jQuery;
     let currentPromptAudio = null;
     let currentPromptAudioButton = null;
+    let cancelPromptAudio = null;
+    let disposeActiveRound = null;
+    let roundGeneration = 0;
+    let microphoneUnavailableForSession = false;
     const SELF_CHECK_AUTO_ADVANCE_DELAY_MS = 700;
     const SELF_CHECK_AUDIO_FAIL_DELAY_MS = 900;
     const SELF_CHECK_AUDIO_TIMEOUT_MS = 10000;
-    const SELF_CHECK_ACTIONS_CONFIDENCE = [
-        { value: 'idk', labelKey: 'selfCheckDontKnow', fallback: "I don't know it", className: 'll-study-check-btn--idk' },
-        { value: 'think', labelKey: 'selfCheckThinkKnow', fallback: 'I think I know it', className: 'll-study-check-btn--think' },
-        { value: 'know', labelKey: 'selfCheckKnow', fallback: 'I know it', className: 'll-study-check-btn--know' }
-    ];
+    const SELF_CHECK_RECORDING_LIMIT_MS = 10000;
+    const SELF_CHECK_SCORE_LIMIT_MS = 7000;
+    const SELF_CHECK_ACTION_DONT_KNOW = {
+        value: 'idk', labelKey: 'selfCheckDontKnow', fallback: "I don't know it", className: 'll-study-check-btn--idk'
+    };
     const SELF_CHECK_ACTIONS_RESULT = [
         { value: 'wrong', labelKey: 'selfCheckGotWrong', fallback: 'I got it wrong', className: 'll-study-check-btn--wrong' },
         { value: 'close', labelKey: 'selfCheckGotClose', fallback: 'I got close', className: 'll-study-check-btn--close' },
         { value: 'right', labelKey: 'selfCheckGotRight', fallback: 'I got it right', className: 'll-study-check-btn--right' }
     ];
+    const SELF_CHECK_SPEECH_GLYPHS = {
+        record: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/>',
+        stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+        play: '<path d="m7 4 14 8-14 8Z" fill="currentColor"/>'
+    };
 
     function getProgressTracker() {
         return root.LLFlashcards && root.LLFlashcards.ProgressTracker
@@ -476,7 +485,7 @@
         return '';
     }
 
-    function getSelfCheckRenderOptions(msgs, ctx) {
+    function getSelfCheckRenderOptions(msgs, ctx, onManualPlayback) {
         const messages = msgs || {};
         return {
             emptyLabel: messages.noContentAvailable || messages.noWordsFound || '',
@@ -485,14 +494,19 @@
             recordingIsolation: messages.recordingIsolation || 'Isolation',
             recordingIntroduction: messages.recordingIntroduction || 'Introduction',
             recordingsLabel: messages.recordingsLabel || 'Recordings',
-            selfCheckPlayAudio: messages.selfCheckPlayAudio || 'Play audio',
             onPlayAudio: function (audioUrl, buttonEl) {
+                onManualPlayback();
                 playAudioUrl(audioUrl, ctx, buttonEl);
             }
         };
     }
 
     function stopPromptAudio() {
+        if (cancelPromptAudio) {
+            const cancel = cancelPromptAudio;
+            cancelPromptAudio = null;
+            cancel();
+        }
         if (currentPromptAudio) {
             try {
                 currentPromptAudio.pause();
@@ -509,16 +523,11 @@
     function playAudioUrl(audioUrl, ctx, buttonEl) {
         if (!audioUrl) { return; }
 
-        if (currentPromptAudio && buttonEl && currentPromptAudioButton === buttonEl) {
-            if (!currentPromptAudio.paused) {
-                currentPromptAudio.pause();
-                try { currentPromptAudio.currentTime = 0; } catch (_) { /* no-op */ }
-                if ($) { $(buttonEl).removeClass('is-playing'); }
-                return;
-            }
-        } else {
+        if (currentPromptAudio && buttonEl && currentPromptAudioButton === buttonEl && !currentPromptAudio.paused) {
             stopPromptAudio();
+            return;
         }
+        stopPromptAudio();
 
         try {
             if (ctx.FlashcardAudio && typeof ctx.FlashcardAudio.pauseAllAudio === 'function') {
@@ -555,12 +564,11 @@
         });
 
         promptAudio.play().catch(function () {
-            stopPromptAudio();
+            if (currentPromptAudio === promptAudio) { stopPromptAudio(); }
         });
     }
 
-    function playIsolationAudio(word, ctx) {
-        const audioUrl = getIsolationAudioUrl(word);
+    function playRoundAudio(audioUrl, ctx, buttonEl) {
         if (!audioUrl) {
             return Promise.resolve(false);
         }
@@ -575,7 +583,8 @@
             let done = false;
             const promptAudio = new Audio(audioUrl);
             currentPromptAudio = promptAudio;
-            currentPromptAudioButton = null;
+            currentPromptAudioButton = buttonEl || null;
+            if (buttonEl) { $(buttonEl).addClass('is-playing'); }
             const timeoutId = setTimeout(function () {
                 finish(true);
             }, SELF_CHECK_AUDIO_TIMEOUT_MS);
@@ -586,6 +595,7 @@
                 clearTimeout(timeoutId);
                 promptAudio.removeEventListener('ended', onEnded);
                 promptAudio.removeEventListener('error', onError);
+                if (buttonEl) { $(buttonEl).removeClass('is-playing'); }
                 try {
                     if (!promptAudio.paused) {
                         promptAudio.pause();
@@ -595,11 +605,13 @@
                     currentPromptAudio = null;
                     currentPromptAudioButton = null;
                 }
+                if (cancelPromptAudio === onError) { cancelPromptAudio = null; }
                 resolve(!!played);
             };
 
             const onEnded = function () { finish(true); };
             const onError = function () { finish(false); };
+            cancelPromptAudio = onError;
             promptAudio.addEventListener('ended', onEnded);
             promptAudio.addEventListener('error', onError);
             if (promptAudio.play) {
@@ -612,36 +624,82 @@
         });
     }
 
-    function playIsolationAudioSequence(words, ctx) {
-        const roundWords = Array.isArray(words) ? words : [];
-        const seenAudioUrls = {};
-        const queue = roundWords.filter(function (word) {
-            const audioUrl = getIsolationAudioUrl(word);
-            if (!audioUrl || seenAudioUrls[audioUrl]) {
-                return false;
-            }
-            seenAudioUrls[audioUrl] = true;
-            return true;
-        });
+    async function playReviewSequence(words, ctx, stillPlaying, attemptUrl, attemptButton) {
+        const queue = new Set(words.map(getIsolationAudioUrl).filter(Boolean));
+        if (attemptUrl && stillPlaying()) {
+            await playRoundAudio(attemptUrl, ctx, attemptButton);
+        }
+        let playedAny = false;
+        for (const url of queue) {
+            if (!stillPlaying()) { break; }
+            playedAny = await playRoundAudio(url, ctx) || playedAny;
+        }
+        return playedAny;
+    }
 
-        if (!queue.length) {
-            return Promise.resolve(false);
+    function warmupSpeechRecognition() {
+        Promise.resolve().then(() => root.LLToolsSelfCheckSpeech?.warmup?.()).catch(() => {});
+    }
+
+    function releaseMicrophone(stream) {
+        stream.getTracks().forEach((track) => track.stop());
+    }
+
+    function createRecording(stream, onComplete) {
+        const recorder = new root.MediaRecorder(stream);
+        const chunks = [];
+        let active = true;
+        let timeout;
+
+        function release() {
+            active = false;
+            clearTimeout(timeout);
+            recorder.ondataavailable = recorder.onstop = recorder.onerror = null;
+            releaseMicrophone(stream);
         }
 
-        let playedAny = false;
-        let chain = Promise.resolve();
+        function finish() {
+            if (!active || recorder.state === 'inactive') { return; }
+            try {
+                recorder.stop();
+            } catch (_) {
+                release();
+                onComplete(null);
+            }
+        }
 
-        queue.forEach(function (word) {
-            chain = chain.then(function () {
-                return playIsolationAudio(word, ctx).then(function (played) {
-                    playedAny = playedAny || played;
-                });
-            });
-        });
+        recorder.ondataavailable = function (event) {
+            if (event.data && event.data.size) { chunks.push(event.data); }
+        };
+        recorder.onstop = function () {
+            const blob = chunks.length ? new Blob(chunks, { type: recorder.mimeType || chunks[0].type }) : null;
+            release();
+            onComplete(blob);
+        };
+        recorder.onerror = function () {
+            release();
+            onComplete(null);
+        };
+        recorder.start();
+        timeout = setTimeout(finish, SELF_CHECK_RECORDING_LIMIT_MS);
+        return {
+            finish: finish,
+            discard: function () {
+                release();
+                if (recorder.state !== 'inactive') {
+                    try { recorder.stop(); } catch (_) { /* The tracks have already stopped. */ }
+                }
+            }
+        };
+    }
 
-        return chain.then(function () {
-            return playedAny;
-        });
+    function stopActiveRound() {
+        roundGeneration += 1;
+        if (disposeActiveRound) {
+            disposeActiveRound();
+            disposeActiveRound = null;
+        }
+        stopPromptAudio();
     }
 
     function appendDisplayContentFallback($host, displayMode, word, ctx) {
@@ -740,10 +798,10 @@
     function buildActionIcon(choiceValue) {
         const key = String(choiceValue || '').toLowerCase();
         const isCross = (key === 'idk' || key === 'wrong');
-        const isCheck = (key === 'know' || key === 'right');
-        const isThink = (key === 'think');
+        const isCheck = key === 'right';
+        const speechGlyph = Object.hasOwn(SELF_CHECK_SPEECH_GLYPHS, key) && SELF_CHECK_SPEECH_GLYPHS[key];
         const isClose = (key === 'close');
-        if (!isCross && !isCheck && !isThink && !isClose) { return null; }
+        if (!isCross && !isCheck && !speechGlyph && !isClose) { return null; }
 
         const $icon = $('<span>', { class: 'll-study-check-icon', 'aria-hidden': 'true' });
         if (isCross) {
@@ -756,24 +814,8 @@
             return $icon;
         }
 
-        if (isThink) {
-            $icon.append($(`
-                <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-                    <g fill="currentColor">
-                        <circle cx="22" cy="18" r="7.5"></circle>
-                        <circle cx="33" cy="14" r="8.5"></circle>
-                        <circle cx="44" cy="18" r="7.5"></circle>
-                        <circle cx="17" cy="27" r="7"></circle>
-                        <circle cx="49" cy="27" r="7"></circle>
-                        <circle cx="23" cy="35" r="7.5"></circle>
-                        <circle cx="33" cy="36" r="8.5"></circle>
-                        <circle cx="43" cy="34" r="7.5"></circle>
-                        <circle cx="33" cy="26" r="11"></circle>
-                        <circle cx="44.6" cy="51.2" r="4.3"></circle>
-                        <circle cx="54.8" cy="56.6" r="3.4"></circle>
-                    </g>
-                </svg>
-            `));
+        if (speechGlyph) {
+            $icon.append($('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">' + speechGlyph + '</svg>'));
             return $icon;
         }
 
@@ -800,7 +842,7 @@
         $actions.find('button').prop('disabled', !!disabled).toggleClass('disabled', !!disabled);
     }
 
-    function renderPromptAndAnswerDisplays($front, $back, roundData, ctx, msgs) {
+    function renderPromptAndAnswerDisplays($front, $back, roundData, ctx, msgs, onManualPlayback) {
         if (!$front || !$front.length || !$back || !$back.length) {
             return;
         }
@@ -808,7 +850,7 @@
         const roundWords = (roundData && Array.isArray(roundData.words) && roundData.words.length)
             ? roundData.words
             : (promptWord ? [promptWord] : []);
-        const renderOptions = getSelfCheckRenderOptions(msgs, ctx);
+        const renderOptions = getSelfCheckRenderOptions(msgs, ctx, onManualPlayback);
 
         if (SelfCheckShared && typeof SelfCheckShared.renderSelfCheckPromptDisplay === 'function' && typeof SelfCheckShared.renderSelfCheckAnswerDisplay === 'function') {
             SelfCheckShared.renderSelfCheckPromptDisplay($front, promptWord, Object.assign({}, renderOptions, {
@@ -831,7 +873,7 @@
         appendDisplayContent($back, 'image', promptWord, ctx);
     }
 
-    function buildRound(roundData, promptType, optionType, ctx, meta) {
+    function buildRound(roundData, ctx, meta) {
         const msgs = root.llToolsFlashcardsMessages || {};
         const $flashcard = (ctx && ctx.flashcardContainer && ctx.flashcardContainer.length)
             ? ctx.flashcardContainer
@@ -868,7 +910,9 @@
         const $inner = $('<div>', { class: 'll-study-check-card-inner' });
         const $front = $('<div>', { class: 'll-study-check-prompt ll-study-check-face ll-study-check-face--front' });
         const $back = $('<div>', { class: 'll-study-check-prompt ll-study-check-face ll-study-check-face--back' });
-        const $actions = $('<div>', { class: 'll-study-check-actions' });
+        const $actions = $('<div>', { class: 'll-study-check-actions', tabindex: -1 });
+        const $speechTools = $('<div>', { class: 'll-study-check-speech-tools' });
+        const $speechStatus = $('<span>', { class: 'll-study-check-speech-status', role: 'status' }).appendTo($speechTools);
 
         $('<span>', {
             class: 'll-study-check-title',
@@ -888,14 +932,20 @@
         }
         $header.append($headerTitleWrap, $headerMeta);
 
-        // Match dashboard self-check behavior: image prompt first, then image + recordings on answer side.
-        renderPromptAndAnswerDisplays($front, $back, roundData, ctx, msgs);
-
         let answered = false;
-        let phase = 'confidence';
-        let pendingConfidence = '';
-        let advanceTimer = null;
+        let phase = 'recall';
+        let recording = null;
+        let attemptUrl = '';
+        let advanceTimer;
+        let scoreTimer;
+        let scoreController;
         let actionToken = 0;
+        let comparisonInterrupted = false;
+        const canRecord = !!(root.navigator.mediaDevices?.getUserMedia && root.MediaRecorder
+            && root.URL?.createObjectURL);
+
+        // Keep the native recordings with the answers and let manual replay take over from autoplay.
+        renderPromptAndAnswerDisplays($front, $back, roundData, ctx, msgs, () => { comparisonInterrupted = true; });
 
         const clearAdvanceTimer = function () {
             if (advanceTimer) {
@@ -912,26 +962,53 @@
         };
         const setFlipped = function (isFlipped) {
             $card.toggleClass('is-flipped', !!isFlipped);
+            $front.attr('aria-hidden', String(isFlipped)).prop('inert', isFlipped);
+            $back.attr('aria-hidden', String(!isFlipped)).prop('inert', !isFlipped);
         };
+
+        function resetSpeechTools() {
+            $speechStatus.text('');
+            $speechTools.find('button').remove();
+        }
+
+        function disposeCapture() {
+            if (recording) { recording.discard(); }
+            recording = null;
+        }
+
+        function disposeRound() {
+            bumpActionToken();
+            clearAdvanceTimer();
+            disposeCapture();
+            clearTimeout(scoreTimer);
+            scoreController?.abort();
+            if (attemptUrl) { root.URL.revokeObjectURL(attemptUrl); }
+            attemptUrl = '';
+            root.document.removeEventListener('visibilitychange', handleVisibilityChange);
+        }
+
+        function makeActionButton(opt, onSelect) {
+            const label = msgs[opt.labelKey] || opt.fallback;
+            const $btn = $('<button>', {
+                type: 'button',
+                class: 'll-study-btn ll-study-check-btn ' + opt.className,
+                'data-ll-check-choice': opt.value
+            });
+            const $icon = buildActionIcon(opt.value);
+            if ($icon) { $btn.append($icon); }
+            $btn.append($('<span>', { class: 'll-study-check-btn-text', text: label }));
+            return $btn.on('click', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                onSelect();
+            });
+        }
 
         const renderActions = function (options, onSelect) {
             $actions.empty();
             (Array.isArray(options) ? options : []).forEach(function (opt) {
-                const label = msgs[opt.labelKey] || opt.fallback || '';
-                const $btn = $('<button>', {
-                    type: 'button',
-                    class: 'll-study-btn ll-study-check-btn ' + opt.className,
-                    'data-ll-check-choice': opt.value
-                });
-                const $icon = buildActionIcon(opt.value);
-                if ($icon && $icon.length) {
-                    $btn.append($icon);
-                }
-                $btn.append($('<span>', { class: 'll-study-check-btn-text', text: label }));
-                $btn.on('click', function (e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onSelect(String(opt.value || '').toLowerCase());
+                const $btn = makeActionButton(opt, function () {
+                    onSelect(opt.value);
                 });
                 $btn.appendTo($actions);
             });
@@ -940,8 +1017,7 @@
         const finalizeRound = function (confidence, result) {
             if (answered) { return; }
             answered = true;
-            clearAdvanceTimer();
-            stopPromptAudio();
+            stopActiveRound();
 
             const confidenceKey = String(confidence || '').toLowerCase();
             const resultKey = String(result || '').toLowerCase();
@@ -1034,68 +1110,152 @@
             }
         };
 
-        const openResultPhase = function (confidence) {
-            if (answered) { return; }
-            pendingConfidence = String(confidence || '').toLowerCase();
-            if (!pendingConfidence) { return; }
-            phase = 'result';
-            renderActions(SELF_CHECK_ACTIONS_RESULT, function (choice) {
-                if (answered) { return; }
-                if (choice !== 'wrong' && choice !== 'close' && choice !== 'right') { return; }
-                const conf = pendingConfidence === 'idk' ? 'idk' : (pendingConfidence || 'think');
-                finalizeRound(conf, choice);
-            });
-            setActionsDisabled($actions, true);
-            const token = bumpActionToken();
+        function showSpeechFeedback(blob, token) {
+            const speech = root.LLToolsSelfCheckSpeech;
+            if (!blob || uniqueRoundWords.length !== 1 || typeof speech?.score !== 'function') { return; }
+            scoreController = new AbortController();
+            const signal = scoreController.signal;
+            scoreTimer = setTimeout(() => scoreController.abort(), SELF_CHECK_SCORE_LIMIT_MS);
+            Promise.resolve().then(() => speech.score(blob, uniqueRoundWords[0], roundCategoryName, { signal })).then((feedback) => {
+                if (!isActionTokenCurrent(token) || signal.aborted || !feedback) { return; }
+                const parts = [];
+                if (feedback.grade === 'right') {
+                    parts.push(msgs.selfCheckSpeechMatched || 'Matched');
+                    $actions.find('[data-ll-check-choice="right"]')
+                        .addClass('ll-study-check-btn--matched')
+                        .find('.ll-study-check-btn-text').text(msgs.selfCheckSpeechContinue || 'Continue');
+                }
+                if (Number.isFinite(feedback.similarity)) {
+                    const scoreText = msgs.selfCheckSpeechSimilarity || '%s%% similarity';
+                    parts.push(scoreText.replace('%s', Math.round(feedback.similarity)).replace('%%', '%'));
+                }
+                if (feedback.heard) {
+                    parts.push((msgs.selfCheckSpeechHeard || 'Heard: %s').replace('%s', feedback.heard));
+                }
+                $speechStatus.text(parts.join(' · '));
+                scheduleLayoutFitCheck($shell);
+            }).catch(() => {
+                // Recording playback and self-rating are available if recognition fails.
+            }).finally(() => clearTimeout(scoreTimer));
+        }
 
-            if (pendingConfidence === 'idk') {
-                setFlipped(false);
-                playIsolationAudioSequence(roundWords, ctx).then(function (played) {
+        function openResultPhase(confidence, blob) {
+            if (answered || phase === 'result') { return; }
+            phase = 'result';
+            const token = bumpActionToken();
+            disposeCapture();
+            resetSpeechTools();
+
+            if (confidence === 'idk') {
+                setActionsDisabled($actions, true);
+                playReviewSequence(roundWords, ctx, () => isActionTokenCurrent(token) && !root.document.hidden).then(function (played) {
                     if (!isActionTokenCurrent(token)) { return; }
-                    clearAdvanceTimer();
                     advanceTimer = setTimeout(function () {
-                        if (!isActionTokenCurrent(token)) { return; }
-                        finalizeRound('idk', 'idk');
+                        if (isActionTokenCurrent(token)) { finalizeRound('idk', 'idk'); }
                     }, played ? SELF_CHECK_AUTO_ADVANCE_DELAY_MS : SELF_CHECK_AUDIO_FAIL_DELAY_MS);
                 });
-                scheduleLayoutFitCheck($shell);
                 return;
             }
 
+            let attemptButton = null;
+            const hadActionFocus = $actions[0].contains(root.document.activeElement);
             setFlipped(true);
-            playIsolationAudioSequence(roundWords, ctx).then(function (played) {
-                if (!isActionTokenCurrent(token)) { return; }
-                const enableResultButtons = function () {
-                    if (!isActionTokenCurrent(token)) { return; }
-                    setActionsDisabled($actions, false);
-                };
-                if (played) {
-                    enableResultButtons();
-                } else {
-                    setTimeout(enableResultButtons, SELF_CHECK_AUDIO_FAIL_DELAY_MS);
-                }
-            });
+            renderActions(SELF_CHECK_ACTIONS_RESULT, (choice) => finalizeRound(confidence, choice));
+            if (blob) {
+                attemptUrl = root.URL.createObjectURL(blob);
+                const $play = makeActionButton({
+                    value: 'play', labelKey: 'selfCheckPlayAttempt', fallback: 'Play my recording', className: 'll-study-check-btn--play'
+                }, () => {
+                    comparisonInterrupted = true;
+                    playAudioUrl(attemptUrl, ctx, attemptButton);
+                }).prependTo($speechTools);
+                attemptButton = $play[0];
+            }
+            if (hadActionFocus) { (attemptButton || $actions[0]).focus({ preventScroll: true }); }
+            showSpeechFeedback(blob, token);
+            playReviewSequence(roundWords, ctx, () => isActionTokenCurrent(token)
+                && !comparisonInterrupted && !root.document.hidden, attemptUrl, attemptButton);
             scheduleLayoutFitCheck($shell);
-        };
+        }
 
-        const openConfidencePhase = function () {
-            phase = 'confidence';
-            pendingConfidence = '';
+        function openCapturePhase(microphoneUnavailable) {
+            phase = 'recall';
             setFlipped(false);
-            renderActions(SELF_CHECK_ACTIONS_CONFIDENCE, function (choice) {
-                if (answered) { return; }
-                if (choice !== 'idk' && choice !== 'think' && choice !== 'know') { return; }
-                openResultPhase(choice);
+            resetSpeechTools();
+            const actions = [SELF_CHECK_ACTION_DONT_KNOW];
+            if (microphoneUnavailable || microphoneUnavailableForSession || !canRecord) {
+                $speechStatus.text(msgs.selfCheckRecordingUnavailable || 'Microphone unavailable');
+                actions.unshift({
+                    value: 'reveal', labelKey: 'selfCheckRevealAnswer', fallback: 'Reveal answer', className: 'll-study-check-btn--record'
+                });
+            } else {
+                actions.unshift({
+                    value: 'record', labelKey: 'selfCheckRecord', fallback: 'Say the word', className: 'll-study-check-btn--record'
+                });
+            }
+            renderActions(actions, function (choice) {
+                if (choice === 'record') { startCapture(); }
+                else { openResultPhase(choice === 'idk' ? 'idk' : 'think'); }
             });
-            setActionsDisabled($actions, false);
             scheduleLayoutFitCheck($shell);
-        };
+        }
+
+        function handleVisibilityChange() {
+            if (!root.document.hidden) { return; }
+            stopPromptAudio();
+            if (phase === 'opening' || phase === 'recording') {
+                bumpActionToken();
+                disposeCapture();
+                openCapturePhase(false);
+            }
+        }
+
+        async function startCapture() {
+            phase = 'opening';
+            const token = bumpActionToken();
+            warmupSpeechRecognition();
+            $actions.find('[data-ll-check-choice="record"]').prop('disabled', true);
+            $speechStatus.text(msgs.selfCheckMicPending || 'Opening microphone…');
+            scheduleLayoutFitCheck($shell);
+            let stream = null;
+            try {
+                stream = await root.navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                if (!isActionTokenCurrent(token)) {
+                    releaseMicrophone(stream);
+                    return;
+                }
+                recording = createRecording(stream, function (blob) {
+                    if (!isActionTokenCurrent(token)) { return; }
+                    recording = null;
+                    if (blob) { openResultPhase('think', blob); }
+                    else { openCapturePhase(true); }
+                });
+                phase = 'recording';
+                resetSpeechTools();
+                renderActions([{
+                    value: 'stop', labelKey: 'selfCheckStopRecording', fallback: 'Done speaking', className: 'll-study-check-btn--stop'
+                }, SELF_CHECK_ACTION_DONT_KNOW], function (choice) {
+                    if (choice === 'idk') { openResultPhase('idk'); }
+                    else { recording?.finish(); }
+                });
+                $actions.find('[data-ll-check-choice="stop"]').trigger('focus');
+                scheduleLayoutFitCheck($shell);
+            } catch (error) {
+                if (stream) { releaseMicrophone(stream); }
+                if (!isActionTokenCurrent(token)) { return; }
+                microphoneUnavailableForSession = ['NotAllowedError', 'SecurityError', 'NotFoundError'].includes(error?.name);
+                openCapturePhase(true);
+                $actions.find('[data-ll-check-choice="reveal"]').trigger('focus');
+            }
+        }
 
         $card.append($inner.append($front, $back));
-        $round.append($card, $actions);
+        $round.append($card, $speechTools, $actions);
         $shell.append($header, $round);
         $flashcard.append($shell);
-        openConfidencePhase();
+        disposeActiveRound = disposeRound;
+        root.document.addEventListener('visibilitychange', handleVisibilityChange);
+        openCapturePhase(false);
     }
 
     function syncLayoutFit() {
@@ -1189,7 +1349,7 @@
     }
 
     function handleNoTarget(ctx) {
-        stopPromptAudio();
+        stopActiveRound();
         if (State.isFirstRound && !hasAnyWords()) {
             if (ctx && typeof ctx.showLoadingError === 'function') {
                 ctx.showLoadingError();
@@ -1213,8 +1373,10 @@
     }
 
     function initialize() {
-        stopPromptAudio();
+        stopActiveRound();
+        microphoneUnavailableForSession = false;
         ensureSelfCheckLayout();
+        warmupSpeechRecognition();
         // Self-check always runs "all words once" regardless of starred preferences.
         State.starModeOverride = 'normal';
         if (root.llToolsFlashcardsData) {
@@ -1235,6 +1397,8 @@
     }
 
     function runRound(ctx) {
+        stopActiveRound();
+        const generation = roundGeneration;
         ensureSelfCheckLayout(ctx);
         if ($) {
             try { $('#ll-tools-prompt').hide().empty(); } catch (_) { /* no-op */ }
@@ -1310,7 +1474,7 @@
 
         const loader = ctx.FlashcardLoader;
         if (!loader || typeof loader.loadResourcesForWord !== 'function') {
-            buildRound(roundData, promptType, optionType, ctx, roundMeta);
+            buildRound(roundData, ctx, roundMeta);
             if (ctx.Dom && typeof ctx.Dom.hideLoading === 'function') {
                 ctx.Dom.hideLoading();
             }
@@ -1321,7 +1485,8 @@
         }
 
         loader.loadResourcesForWord(targetWord, optionType, categoryNameForRound, categoryConfig).then(function () {
-            buildRound(roundData, promptType, optionType, ctx, roundMeta);
+            if (generation !== roundGeneration) { return; }
+            buildRound(roundData, ctx, roundMeta);
             if (ctx.Dom && typeof ctx.Dom.hideLoading === 'function') {
                 ctx.Dom.hideLoading();
             }
@@ -1329,10 +1494,11 @@
                 State.transitionTo(STATES.SHOWING_QUESTION, 'Self check question displayed');
             }
         }).catch(function (err) {
+            if (generation !== roundGeneration) { return; }
             console.error('Self check round failed:', err);
             // Degrade gracefully instead of leaving a spinner-only screen when a
             // specific resource (image/audio) cannot be loaded for the target word.
-            buildRound(roundData, promptType, optionType, ctx, roundMeta);
+            buildRound(roundData, ctx, roundMeta);
             if (ctx.Dom && typeof ctx.Dom.hideLoading === 'function') {
                 ctx.Dom.hideLoading();
             }
@@ -1344,10 +1510,14 @@
         });
     }
 
+    root.addEventListener('pagehide', function (event) {
+        if (!event.persisted) { stopActiveRound(); }
+    });
     root.LLFlashcards.Modes.SelfCheck = {
         initialize: initialize,
         onFirstRoundStart: onFirstRoundStart,
         runRound: runRound,
+        stopActiveRound: stopActiveRound,
         handleNoTarget: handleNoTarget,
         appendBoundedSelectionChunk: appendBoundedSelectionChunk
     };

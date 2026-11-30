@@ -8272,10 +8272,6 @@ msgstr "Wähle ein gültiges Vokabelset aus."
 msgid "The configured offline STT bundle path does not exist: %s"
 msgstr "Der konfigurierte Offline-STT-Bündelpfad existiert nicht: %s"
 
-#: includes/admin/offline-app-export.php:445
-msgid "Speaking Practice is temporarily disabled in offline app exports."
-msgstr "Die Sprechübungen sind beim Export der Offline-App vorübergehend deaktiviert."
-
 #: includes/admin/offline-app-export.php:450
 msgid "Word Stack speaking mode is temporarily disabled in offline app exports."
 msgstr "Der Sprechmodus von Vokabeln ist beim Export der Offline-App vorübergehend deaktiviert."
@@ -18401,24 +18397,6 @@ msgstr "Höre die Vokabel. Lass die passende Blase platzen."
 msgid "Open speaking settings"
 msgstr "Einstellungen für das Sprechen öffnen"
 
-#: includes/pages/wordset-games.php:286
-msgid "Speaking games are hidden because speaking practice is turned off for this word set."
-msgstr "Sprechspiele sind ausgeblendet, weil die Sprechübungen für dieses Vokabelset ausgeschaltet sind."
-
-#. translators: %s: speaking configuration compatibility problem
-#: includes/pages/wordset-games.php:293
-#, php-format
-msgid "Speaking games are hidden because the current speaking configuration is incompatible: %s"
-msgstr "Sprechspiele werden ausgeblendet, weil die aktuelle Sprechkonfiguration nicht kompatibel ist: %s"
-
-#: includes/pages/wordset-games.php:296
-msgid "Speaking games are hidden because the current speaking configuration is incompatible."
-msgstr "Sprechspiele sind ausgeblendet, weil die aktuelle Sprechkonfiguration nicht kompatibel ist."
-
-#: includes/pages/wordset-games.php:299
-msgid "Speaking games are hidden because the current speaking configuration is incomplete for this word set."
-msgstr "Sprechspiele sind ausgeblendet, weil die aktuelle Sprechkonfiguration für dieses Vokabelset unvollständig ist."
-
 #: includes/pages/wordset-games.php:4788 includes/pages/wordset-games.php:7001 includes/taxonomies/word-category-taxonomy.php:3270
 msgid "Unscramble"
 msgstr "Buchstabensalat"
@@ -20741,30 +20719,6 @@ msgstr "Reserviert für zukünftige mobile STT Unterstützung. Offline-App-Expor
 msgid "You can keep the path here for later, but exported learner apps currently ship without offline speaking."
 msgstr "Du kannst den Pfad hier für später aufbewahren, aber exportierte Lernende-Apps werden derzeit ohne Offline-Sprechen ausgeliefert."
 
-#: includes/pages/wordset-pages.php:17920
-msgid "Speaking Practice Game"
-msgstr "Sprechübungsspiel"
-
-#: includes/pages/wordset-pages.php:17923
-msgid "Enable speaking practice in Games"
-msgstr "Aktiviere die Sprechübungen in Spielen"
-
-#: includes/pages/wordset-pages.php:17926
-msgid "This game shows a picture or prompt text, listens for the learner to say the word, runs STT, and compares the result to the chosen target."
-msgstr "Dieses Spiel zeigt ein Bild und prüft per Spracherkennung, ob Lernende die Vokabel sagen."
-
-#: includes/pages/wordset-pages.php:17931
-msgid "Speaking Games Access"
-msgstr "Zugriff auf Sprechspiele"
-
-#: includes/pages/wordset-pages.php:17932
-msgid "Who can view speaking games"
-msgstr "Wer kann Sprachspiele ansehen"
-
-#: includes/pages/wordset-pages.php:17940
-msgid "Users who do not match this access setting will not see speaking games on the Games page."
-msgstr "Nutzer/innen, die diese Zugriffseinstellung nicht erfüllen, sehen keine Sprechspiele auf der Seite Spiele."
-
 #: includes/pages/wordset-pages.php:17945
 msgid "Speaking Game STT Provider"
 msgstr "STT-Anbieter für Sprechspiele"
@@ -20776,10 +20730,6 @@ msgstr "Sprachspiel STT Anbieter"
 #: includes/pages/wordset-pages.php:17955
 msgid "Built-in audio matcher compares learner audio directly to each word's isolation recording (no STT transcript required). AssemblyAI transcribes both the learner audio and each word's saved isolation recording, then caches the saved recording transcript for reuse. Local browser model reuses the endpoint and output format above. Hosted STT API reuses the same endpoint, output format, and token, but routes the audio through WordPress server-side."
 msgstr "Der integrierte Audio-Abgleich vergleicht das Audio der Lernenden direkt mit der Isolationsaufnahme jeder Vokabel (kein STT-Transkript erforderlich). AssemblyAI transkribiert sowohl das Audio der Lernenden als auch die gespeicherte Isolationsaufnahme jeder Vokabel und speichert das Referenztranskript zur Wiederverwendung im Cache. Das lokale Browsermodell verwendet den oben angegebenen Endpunkt und das Ausgabeformat erneut. Die gehostete STT-API verwendet denselben Endpunkt, dasselbe Ausgabeformat und dasselbe Token, leitet das Audio aber serverseitig über WordPress."
-
-#: includes/pages/wordset-pages.php:17958
-msgid "If speaking practice is enabled and no provider is selected, LL Tools now defaults to the built-in audio matcher."
-msgstr "Wenn die Sprechübungen aktiviert sind und kein Anbieter ausgewählt wurde, verwenden die LL Tools jetzt standardmäßig den integrierten Audio-Matcher."
 
 #: includes/pages/wordset-pages.php:17963
 msgid "Speaking Game AssemblyAI Language"
@@ -28624,3 +28574,115 @@ msgstr "Alle Tagesziele erreicht!"
 #~ #: includes/lms/lti-accounts.php:509
 #~ msgid "This instructor launch was verified. Copy its course and resource identifiers into your Moodle / LTI activity configuration."
 #~ msgstr "Dieser Start durch eine Lehrkraft wurde überprüft. Kopiere die Kurs- und Ressourcenkennungen in die Aktivitätskonfiguration unter Moodle / LTI."
+
+#: includes/pages/wordset-games.php:301
+msgid ""
+"Word Stack is hidden because speech scoring is turned off for this word set."
+msgstr ""
+"Der Vokabel-Stapel ist ausgeblendet, weil die Sprachbewertung für dieses "
+"Vokabelset deaktiviert ist."
+
+#. translators: %s: speaking configuration compatibility problem
+#: includes/pages/wordset-games.php:308
+msgid ""
+"Word Stack is hidden because the current speech scoring configuration is "
+"incompatible: %s"
+msgstr ""
+"Der Vokabel-Stapel ist ausgeblendet. Die Einstellungen zur Sprachbewertung "
+"sind nicht kompatibel: %s"
+
+#: includes/pages/wordset-games.php:311
+msgid ""
+"Word Stack is hidden because the current speech scoring configuration is "
+"incompatible."
+msgstr ""
+"Der Vokabel-Stapel ist ausgeblendet, weil die aktuellen Einstellungen zur "
+"Sprachbewertung nicht kompatibel sind."
+
+#: includes/pages/wordset-games.php:314
+msgid ""
+"Word Stack is hidden because the current speech scoring configuration is "
+"incomplete for this word set."
+msgstr ""
+"Der Vokabel-Stapel ist ausgeblendet, weil die Einstellungen zur "
+"Sprachbewertung für dieses Vokabelset unvollständig sind."
+
+#: includes/pages/wordset-games.php:6530
+msgid "Speaking practice is now part of Self Check."
+msgstr "Du kannst jetzt in der Selbstkontrolle sprechen üben."
+
+#: includes/pages/wordset-pages.php:18071
+msgid "Speech Scoring"
+msgstr "Sprachbewertung"
+
+#: includes/pages/wordset-pages.php:18074
+msgid "Enable speech scoring for this word set"
+msgstr "Sprachbewertung für dieses Vokabelset aktivieren"
+
+#: includes/pages/wordset-pages.php:18077
+msgid ""
+"Use the configured provider to compare speech with the reference recordings."
+msgstr ""
+"Der ausgewählte Anbieter vergleicht das Gesprochene mit den "
+"Referenzaufnahmen."
+
+#: includes/pages/wordset-pages.php:18082
+msgid "Speech Scoring Access"
+msgstr "Zugriff auf die Sprachbewertung"
+
+#: includes/pages/wordset-pages.php:18083
+msgid "Who can use speech scoring"
+msgstr "Wer kann die Sprachbewertung nutzen?"
+
+#: includes/pages/wordset-pages.php:18091
+msgid ""
+"This setting controls access to the configured speech scoring provider."
+msgstr ""
+"Diese Einstellung legt fest, wer den ausgewählten Anbieter zur "
+"Sprachbewertung nutzen kann."
+
+#: includes/pages/wordset-pages.php:18109
+msgid ""
+"If speech scoring is enabled and no provider is selected, LL Tools uses the "
+"built-in audio matcher for Word Stack."
+msgstr ""
+"Wenn die Sprachbewertung aktiv ist und kein Anbieter ausgewählt wurde, nutzt"
+" LL Tools für den Vokabel-Stapel den integrierten Audioabgleich."
+
+#: includes/shortcodes/flashcard-widget.php:762
+msgid "Say the word"
+msgstr "Sag das Wort"
+
+#: includes/shortcodes/flashcard-widget.php:763
+msgid "Done speaking"
+msgstr "Fertig"
+
+#: includes/shortcodes/flashcard-widget.php:764
+msgid "Opening microphone…"
+msgstr "Mikrofon wird aktiviert…"
+
+#: includes/shortcodes/flashcard-widget.php:765
+msgid "Microphone unavailable"
+msgstr "Mikrofon nicht verfügbar"
+
+#: includes/shortcodes/flashcard-widget.php:766
+msgid "Reveal answer"
+msgstr "Antwort anzeigen"
+
+#: includes/shortcodes/flashcard-widget.php:767
+msgid "Play my recording"
+msgstr "Meine Aufnahme abspielen"
+
+#. translators: %s: numerical percentage.
+#: includes/shortcodes/flashcard-widget.php:769
+msgid "%s%% similarity"
+msgstr "%s %% Ähnlichkeit"
+
+#: includes/shortcodes/flashcard-widget.php:770
+msgid "Matched"
+msgstr "Stimmt überein"
+
+#. translators: %s: what speech recognition heard.
+#: includes/shortcodes/flashcard-widget.php:773
+msgid "Heard: %s"
+msgstr "Gehört: %s"

@@ -8273,10 +8273,6 @@ msgstr "Geçerli bir kelime seti seç."
 msgid "The configured offline STT bundle path does not exist: %s"
 msgstr "Yapılandırılmış çevrimdışı STT paketi yolu mevcut değil: %s"
 
-#: includes/admin/offline-app-export.php:445
-msgid "Speaking Practice is temporarily disabled in offline app exports."
-msgstr "Çevrimdışı uygulama dışa aktarımlarında Konuşma Pratiği geçici olarak devre dışı bırakıldı."
-
 #: includes/admin/offline-app-export.php:450
 msgid "Word Stack speaking mode is temporarily disabled in offline app exports."
 msgstr "Çevrimdışı uygulama dışa aktarmalarında Kelime Yığını konuşma modu geçici olarak devre dışı bırakıldı."
@@ -18400,24 +18396,6 @@ msgstr "Sözü duy. Eşleşen balonu patlatın."
 msgid "Open speaking settings"
 msgstr "Konuşma ayarlarını aç"
 
-#: includes/pages/wordset-games.php:286
-msgid "Speaking games are hidden because speaking practice is turned off for this word set."
-msgstr "Bu kelime seti için konuşma pratiği kapatıldığı için konuşma oyunları gizlendi."
-
-#. translators: %s: speaking configuration compatibility problem
-#: includes/pages/wordset-games.php:293
-#, php-format
-msgid "Speaking games are hidden because the current speaking configuration is incompatible: %s"
-msgstr "Mevcut konuşma yapılandırması uyumsuz olduğundan konuşma oyunları gizlendi: %s"
-
-#: includes/pages/wordset-games.php:296
-msgid "Speaking games are hidden because the current speaking configuration is incompatible."
-msgstr "Mevcut konuşma yapılandırması uyumsuz olduğundan konuşma oyunları gizlendi."
-
-#: includes/pages/wordset-games.php:299
-msgid "Speaking games are hidden because the current speaking configuration is incomplete for this word set."
-msgstr "Bu kelime seti için mevcut konuşma yapılandırması eksik olduğundan konuşma oyunları gizlenmiştir."
-
 #: includes/pages/wordset-games.php:4788 includes/pages/wordset-games.php:7001 includes/taxonomies/word-category-taxonomy.php:3270
 msgid "Unscramble"
 msgstr "Şifreyi çöz"
@@ -20740,30 +20718,6 @@ msgstr "Gelecekteki mobil STT desteği için ayrılmıştır. Çevrimdışı uyg
 msgid "You can keep the path here for later, but exported learner apps currently ship without offline speaking."
 msgstr "Yolu daha sonra kullanmak üzere burada tutabilirsiniz ancak dışa aktarılan öğrenci uygulamaları şu anda çevrimdışı konuşma olmadan gönderilmektedir."
 
-#: includes/pages/wordset-pages.php:17920
-msgid "Speaking Practice Game"
-msgstr "Konuşma Alıştırması Oyunu"
-
-#: includes/pages/wordset-pages.php:17923
-msgid "Enable speaking practice in Games"
-msgstr "Oyunlarda konuşma pratiğini etkinleştirin"
-
-#: includes/pages/wordset-pages.php:17926
-msgid "This game shows a picture or prompt text, listens for the learner to say the word, runs STT, and compares the result to the chosen target."
-msgstr "Bu oyun bir resim veya metin gösterir, öğrencinin kelimeyi söylemesini dinler, STT'yi çalıştırır ve sonucu seçilen hedefle karşılaştırır."
-
-#: includes/pages/wordset-pages.php:17931
-msgid "Speaking Games Access"
-msgstr "Konuşma Oyunlarına Erişim"
-
-#: includes/pages/wordset-pages.php:17932
-msgid "Who can view speaking games"
-msgstr "Konuşma oyunlarını kimler görebilir?"
-
-#: includes/pages/wordset-pages.php:17940
-msgid "Users who do not match this access setting will not see speaking games on the Games page."
-msgstr "Bu erişim ayarına uymayan kullanıcılar, Oyunlar sayfasında konuşma oyunlarını göremeyecektir."
-
 #: includes/pages/wordset-pages.php:17945
 msgid "Speaking Game STT Provider"
 msgstr "Konuşma Oyunu STT Sağlayıcısı"
@@ -20775,10 +20729,6 @@ msgstr "Konuşma oyunu STT sağlayıcısı"
 #: includes/pages/wordset-pages.php:17955
 msgid "Built-in audio matcher compares learner audio directly to each word's isolation recording (no STT transcript required). AssemblyAI transcribes both the learner audio and each word's saved isolation recording, then caches the saved recording transcript for reuse. Local browser model reuses the endpoint and output format above. Hosted STT API reuses the same endpoint, output format, and token, but routes the audio through WordPress server-side."
 msgstr "Yerleşik ses eşleştirici, öğrenci sesini doğrudan her kelimenin izolasyon kaydıyla karşılaştırır (STT transkriptine gerek yoktur). AssemblyAI, hem öğrencinin sesini hem de her kelimenin kayıtlı izolasyon kaydını yazıya döküyor ve ardından kaydedilen kayıt metnini yeniden kullanım için önbelleğe alıyor. Yerel tarayıcı modeli, yukarıdaki uç nokta ve çıktı biçimini yeniden kullanır. Barındırılan STT API aynı uç noktayı, çıktı biçimini ve belirteci yeniden kullanır ancak sesi WordPress sunucu tarafı üzerinden yönlendirir."
-
-#: includes/pages/wordset-pages.php:17958
-msgid "If speaking practice is enabled and no provider is selected, LL Tools now defaults to the built-in audio matcher."
-msgstr "Konuşma pratiği etkinleştirilmişse ve hiçbir sağlayıcı seçilmemişse, LL Tools artık varsayılan olarak yerleşik ses eşleştiriciyi kullanıyor."
 
 #: includes/pages/wordset-pages.php:17963
 msgid "Speaking Game AssemblyAI Language"
@@ -28617,3 +28567,114 @@ msgstr "Bugünkü hedeflerinin hepsini tamamladın!"
 #~ #: includes/lms/lti-accounts.php:509
 #~ msgid "This instructor launch was verified. Copy its course and resource identifiers into your Moodle / LTI activity configuration."
 #~ msgstr "Bu öğretmen etkinlik açılışı doğrulandı. Ders ve kaynak kimliklerini Moodle / LTI etkinlik yapılandırmana kopyala."
+
+#: includes/pages/wordset-games.php:301
+msgid ""
+"Word Stack is hidden because speech scoring is turned off for this word set."
+msgstr ""
+"Bu kelime setinde konuşma değerlendirmesi kapalı olduğu için Kelime Yığını "
+"görünmüyor."
+
+#. translators: %s: speaking configuration compatibility problem
+#: includes/pages/wordset-games.php:308
+msgid ""
+"Word Stack is hidden because the current speech scoring configuration is "
+"incompatible: %s"
+msgstr ""
+"Kelime Yığını görünmüyor. Konuşma değerlendirmesi ayarları uyumlu değil: %s"
+
+#: includes/pages/wordset-games.php:311
+msgid ""
+"Word Stack is hidden because the current speech scoring configuration is "
+"incompatible."
+msgstr ""
+"Konuşma değerlendirmesi ayarları uyumlu olmadığı için Kelime Yığını "
+"görünmüyor."
+
+#: includes/pages/wordset-games.php:314
+msgid ""
+"Word Stack is hidden because the current speech scoring configuration is "
+"incomplete for this word set."
+msgstr ""
+"Bu kelime setinin konuşma değerlendirmesi ayarları eksik olduğu için Kelime "
+"Yığını görünmüyor."
+
+#: includes/pages/wordset-games.php:6530
+msgid "Speaking practice is now part of Self Check."
+msgstr "Konuşma pratiğini artık Kontrol modunda yapabilirsin."
+
+#: includes/pages/wordset-pages.php:18071
+msgid "Speech Scoring"
+msgstr "Konuşma değerlendirmesi"
+
+#: includes/pages/wordset-pages.php:18074
+msgid "Enable speech scoring for this word set"
+msgstr "Bu kelime seti için konuşma değerlendirmesini aç"
+
+#: includes/pages/wordset-pages.php:18077
+msgid ""
+"Use the configured provider to compare speech with the reference recordings."
+msgstr ""
+"Söylenenleri örnek kayıtlarla karşılaştırmak için seçilen sağlayıcıyı "
+"kullan."
+
+#: includes/pages/wordset-pages.php:18082
+msgid "Speech Scoring Access"
+msgstr "Konuşma değerlendirmesine erişim"
+
+#: includes/pages/wordset-pages.php:18083
+msgid "Who can use speech scoring"
+msgstr "Konuşma değerlendirmesini kimler kullanabilir?"
+
+#: includes/pages/wordset-pages.php:18091
+msgid ""
+"This setting controls access to the configured speech scoring provider."
+msgstr ""
+"Bu ayar, seçilen konuşma değerlendirme sağlayıcısını kimlerin "
+"kullanabileceğini belirler."
+
+#: includes/pages/wordset-pages.php:18109
+msgid ""
+"If speech scoring is enabled and no provider is selected, LL Tools uses the "
+"built-in audio matcher for Word Stack."
+msgstr ""
+"Konuşma değerlendirmesi açıksa ve sağlayıcı seçilmemişse LL Tools, Kelime "
+"Yığını için kendi ses eşleştirme aracını kullanır."
+
+#: includes/shortcodes/flashcard-widget.php:762
+msgid "Say the word"
+msgstr "Kelimeyi söyle"
+
+#: includes/shortcodes/flashcard-widget.php:763
+msgid "Done speaking"
+msgstr "Bitirdim"
+
+#: includes/shortcodes/flashcard-widget.php:764
+msgid "Opening microphone…"
+msgstr "Mikrofon açılıyor…"
+
+#: includes/shortcodes/flashcard-widget.php:765
+msgid "Microphone unavailable"
+msgstr "Mikrofon kullanılamıyor"
+
+#: includes/shortcodes/flashcard-widget.php:766
+msgid "Reveal answer"
+msgstr "Cevabı göster"
+
+#: includes/shortcodes/flashcard-widget.php:767
+msgid "Play my recording"
+msgstr "Kaydımı dinle"
+
+#. translators: %s: numerical percentage.
+#: includes/shortcodes/flashcard-widget.php:769
+msgid "%s%% similarity"
+msgstr "Yüzde %s benzerlik"
+
+#: includes/shortcodes/flashcard-widget.php:770
+msgid "Matched"
+msgstr "Eşleşti"
+
+#. translators: %s: what speech recognition heard.
+#: includes/shortcodes/flashcard-widget.php:773
+msgid "Heard: %s"
+msgstr "Duydum: %s"

@@ -759,6 +759,18 @@ function ll_flashcards_get_messages(): array {
         'selfCheckGotWrong'       => __('I got it wrong', 'll-tools-text-domain'),
         'selfCheckGotClose'       => __('I got close', 'll-tools-text-domain'),
         'selfCheckGotRight'       => __('I got it right', 'll-tools-text-domain'),
+        'selfCheckRecord'         => __('Say the word', 'll-tools-text-domain'),
+        'selfCheckStopRecording'  => __('Done speaking', 'll-tools-text-domain'),
+        'selfCheckMicPending'     => __('Opening microphone…', 'll-tools-text-domain'),
+        'selfCheckRecordingUnavailable' => __('Microphone unavailable', 'll-tools-text-domain'),
+        'selfCheckRevealAnswer'   => __('Reveal answer', 'll-tools-text-domain'),
+        'selfCheckPlayAttempt'    => __('Play my recording', 'll-tools-text-domain'),
+        /* translators: %s: numerical percentage. */
+        'selfCheckSpeechSimilarity' => __('%s%% similarity', 'll-tools-text-domain'),
+        'selfCheckSpeechMatched'  => __('Matched', 'll-tools-text-domain'),
+        'selfCheckSpeechContinue' => __('Continue', 'll-tools-text-domain'),
+        /* translators: %s: what speech recognition heard. */
+        'selfCheckSpeechHeard'    => __('Heard: %s', 'll-tools-text-domain'),
         'selfCheckPlayAudio'      => __('Play audio', 'll-tools-text-domain'),
         'selfCheckMultipleAnswers'=> __('%d answers', 'll-tools-text-domain'),
         'noContentAvailable'      => __('No content available.', 'll-tools-text-domain'),
@@ -1019,6 +1031,9 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     $wordset_ids = array_map('intval', (array) $wordset_ids);
     $wordset_ids = array_values(array_filter(array_unique($wordset_ids), function ($id) { return $id > 0; }));
     $gender_wordset_id = (count($wordset_ids) === 1) ? (int) $wordset_ids[0] : 0;
+    if ($gender_wordset_id && function_exists('ll_tools_zipa_enqueue_self_check')) {
+        ll_tools_zipa_enqueue_self_check($gender_wordset_id);
+    }
     $gender_enabled = ($gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
         ? ll_tools_wordset_has_grammatical_gender($gender_wordset_id)
         : false;

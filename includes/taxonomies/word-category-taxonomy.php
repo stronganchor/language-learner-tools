@@ -3269,10 +3269,6 @@ function ll_tools_get_category_game_definitions(): array {
             'slug' => 'unscramble',
             'label' => __('Unscramble', 'll-tools-text-domain'),
         ],
-        'speaking-practice' => [
-            'slug' => 'speaking-practice',
-            'label' => __('Speaking Practice', 'll-tools-text-domain'),
-        ],
         'speaking-stack' => [
             'slug' => 'speaking-stack',
             'label' => __('Word Stack', 'll-tools-text-domain'),
@@ -3297,7 +3293,7 @@ function ll_tools_get_category_default_enabled_game_slugs(): array {
     ));
 }
 
-function ll_tools_normalize_category_enabled_games($value): array {
+function ll_tools_normalize_category_enabled_games($value, bool $include_speaking_preview = false): array {
     if (is_string($value)) {
         $trimmed = trim($value);
         if ($trimmed === '') {
@@ -3321,6 +3317,10 @@ function ll_tools_normalize_category_enabled_games($value): array {
     }
 
     $allowed = array_fill_keys(ll_tools_get_category_game_slugs(), true);
+    if ($include_speaking_preview) {
+        // The hosted diagnostic preview can still use categories configured for the retired game.
+        $allowed['speaking-practice'] = true;
+    }
     $enabled = [];
     foreach ($value as $raw_slug) {
         $slug = sanitize_key((string) $raw_slug);
@@ -3333,7 +3333,7 @@ function ll_tools_normalize_category_enabled_games($value): array {
     return array_values($enabled);
 }
 
-function ll_tools_get_category_enabled_games($term, ?bool &$complete = null): array {
+function ll_tools_get_category_enabled_games($term, ?bool &$complete = null, bool $include_speaking_preview = false): array {
     $complete = true;
     if (!($term instanceof WP_Term)) {
         $term_complete = true;
@@ -3359,7 +3359,7 @@ function ll_tools_get_category_enabled_games($term, ?bool &$complete = null): ar
         return [];
     }
 
-    return ll_tools_normalize_category_enabled_games($enabled_games);
+    return ll_tools_normalize_category_enabled_games($enabled_games, $include_speaking_preview);
 }
 
 function ll_tools_is_category_enabled_for_game($term, string $game_slug, ?bool &$complete = null): bool {
@@ -3385,13 +3385,14 @@ function ll_tools_is_category_enabled_for_game($term, string $game_slug, ?bool &
     }
 
     $enabled_games_complete = true;
-    $enabled_games = ll_tools_get_category_enabled_games($term, $enabled_games_complete);
+    $enabled_games = ll_tools_get_category_enabled_games($term, $enabled_games_complete, $game_slug === 'speaking-practice');
     if (!$enabled_games_complete) {
         $complete = false;
         return false;
     }
 
-    return in_array($game_slug, $enabled_games, true);
+    return in_array($game_slug, $enabled_games, true)
+        || ($game_slug === 'speaking-practice' && in_array('speaking-stack', $enabled_games, true));
 }
 
 function ll_tools_seed_existing_categories_enabled_games(): void {

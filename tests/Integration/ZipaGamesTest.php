@@ -381,7 +381,7 @@ final class ZipaGamesTest extends LL_Tools_TestCase
         $this->assertTrue(ll_tools_zipa_score(10, 'wel', $cards, [42], 0, $profile)['matched']);
     }
 
-    public function test_reviewed_audio_attachment_changes_only_the_speaking_game_reference(): void
+    public function test_reviewed_audio_attachment_supplies_the_speaking_reference(): void
     {
         $test_origin = static fn(): string => 'https://zipa.example.org';
         $test_upload_urls = static function (array $uploads): array {
@@ -400,8 +400,8 @@ final class ZipaGamesTest extends LL_Tools_TestCase
                 'post_status' => 'publish',
                 'post_title' => 'Gwêş',
             ]);
-            wp_set_post_terms($word, [$category], 'word-category');
-            wp_set_post_terms($word, [$wordset], 'wordset');
+            wp_set_object_terms($word, [(int) $category], 'word-category');
+            wp_set_object_terms($word, [(int) $wordset], 'wordset');
             $recording = self::factory()->post->create([
                 'post_type' => 'word_audio',
                 'post_status' => 'publish',
@@ -434,11 +434,22 @@ final class ZipaGamesTest extends LL_Tools_TestCase
                 'imageUrl' => '/wp-content/uploads/ear.jpg',
             ];
             $this->assertTrue(ll_tools_zipa_save_settings($wordset, [
+                'enabled' => true,
+                'audience' => 'everyone',
                 'cardIds' => [$word],
                 'cardReferences' => [$word => $reference],
             ]));
             $settings = ll_tools_zipa_get_settings($wordset);
             $this->assertSame($attachment, $settings['cardReferences'][$word]['audioAttachmentId']);
+            $this->assertSame([
+                'id' => $word,
+                'title' => 'Gweş',
+                'recording_ipa' => 'gʷɛʃ',
+                'ipaVariants' => [],
+            ], ll_tools_zipa_self_check_reference($wordset, $word, $settings));
+            $this->assertNull(ll_tools_zipa_self_check_reference($wordset, $word, ['enabled' => false]));
+            $outside_wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+            $this->assertNull(ll_tools_zipa_self_check_reference($outside_wordset, $word, $settings));
             foreach (['speaking-practice' => $word, 'speaking-stack' => 0] as $mode => $asked_word) {
                 $cards = ll_tools_zipa_build_cards($wordset, $settings, $mode);
                 $this->assertSame([$word], array_keys($cards));

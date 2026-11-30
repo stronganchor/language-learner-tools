@@ -108,7 +108,9 @@ async function mountSelfCheckHarness(page, options = {}) {
       : [201, 202, 203],
     initialTargetId: Number(options.initialTargetId || 201),
     logicalSessionTotal: Math.max(0, Number(options.logicalSessionTotal) || 0),
-    widgetActive: !!options.widgetActive
+    widgetActive: !!options.widgetActive,
+    recording: options.recording || 'unsupported',
+    speechFeedback: options.speechFeedback || null
   };
 
   await page.goto('about:blank');
@@ -118,6 +120,40 @@ async function mountSelfCheckHarness(page, options = {}) {
 
   await page.evaluate((setup) => {
     window.__playedAudioUrls = [];
+    window.__capture = { requests: 0, stoppedTracks: 0, scoreCalls: [] };
+    window.LLToolsSelfCheckSpeech = {
+      async score(blob, word, categoryName) {
+        window.__capture.scoreCalls.push({ size: blob.size, id: Number(word.id), categoryName });
+        return setup.speechFeedback;
+      }
+    };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: setup.recording === 'unsupported' ? undefined : {
+        async getUserMedia() {
+          window.__capture.requests += 1;
+          if (setup.recording === 'denied') { throw new DOMException('Denied', 'NotAllowedError'); }
+          if (setup.recording === 'pending') {
+            await new Promise(resolve => { window.__grantSelfCheckMicrophone = resolve; });
+          }
+          return { getTracks: () => [{ stop: () => { window.__capture.stoppedTracks += 1; } }] };
+        }
+      }
+    });
+    if (setup.recording !== 'unsupported') {
+      window.MediaRecorder = class {
+        state = 'inactive';
+        mimeType = 'audio/webm';
+        start() { this.state = 'recording'; }
+        stop() {
+          this.state = 'inactive';
+          queueMicrotask(() => {
+            this.ondataavailable?.({ data: new Blob(['sample'], { type: this.mimeType }) });
+            this.onstop?.();
+          });
+        }
+      };
+    }
 
     window.Audio = function AudioStub(url) {
       this.url = String(url || '');
@@ -345,9 +381,9 @@ test('self-check groups words that share one image into a single review card', a
   const answerWords = await page.locator('.ll-study-check-face--back .ll-study-check-answer-word').allTextContents();
   expect(answerWords).toEqual(['father', 'mother']);
 
-  await page.locator('.ll-study-check-btn--think').click();
+  await page.locator('[data-ll-check-choice="reveal"]').click();
   await expect(page.locator('.ll-study-check-flip-card')).toHaveClass(/is-flipped/);
-  await expect(page.locator('.ll-study-check-btn--right')).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => window.__playedAudioUrls.length)).toBe(2);
 
   const playedAudio = await page.evaluate(() => window.__playedAudioUrls.slice());
   expect(playedAudio).toEqual([
@@ -388,7 +424,7 @@ test('self-check continues bounded chunks without resetting scores or replaying 
 
   await expect(page.locator('.ll-study-check-progress')).toHaveText('1 / 2');
   await expect(page.locator('.ll-study-check-face--back .ll-study-check-image img')).toHaveAttribute('alt', 'mother');
-  await page.locator('.ll-study-check-btn--think').click();
+  await page.locator('[data-ll-check-choice="reveal"]').click();
   await expect(page.locator('.ll-study-check-btn--right')).toBeEnabled();
   await page.locator('.ll-study-check-btn--right').click();
 
@@ -497,7 +533,7 @@ test('self-check continues bounded chunks without resetting scores or replaying 
   await expect(page.locator('.ll-study-check-progress')).toHaveText('2 / 2');
   await expect(page.locator('.ll-study-check-face--back .ll-study-check-answer-item')).toHaveCount(0);
   await expect(page.locator('.ll-study-check-face--back .ll-study-check-image img')).toHaveAttribute('alt', 'father');
-  await page.locator('.ll-study-check-btn--think').click();
+  await page.locator('[data-ll-check-choice="reveal"]').click();
   await expect(page.locator('.ll-study-check-btn--right')).toBeEnabled();
   await page.locator('.ll-study-check-btn--right').click();
 
@@ -522,4 +558,81 @@ test('self-check continues bounded chunks without resetting scores or replaying 
   expect(finalOutcome.wordAttempts['201']).toMatchObject({ seen: 1, clean: 1, hadWrong: false });
   expect(finalOutcome.wordAttempts['202']).toMatchObject({ seen: 1, clean: 1, hadWrong: false });
   expect(finalOutcome.usedWordIDs).toEqual([201, 202]);
+});
+
+
+for (const speechFeedback of [null, { grade: 'right', similarity: 100, heard: 'mother' }, { grade: 'wrong', similarity: 30, heard: 'another word' }]) {
+  const description = speechFeedback?.grade || 'no model';
+  test('self-check saves the learner’s rating with ' + description, async ({ page }) => {
+    await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available', speechFeedback });
+    await page.locator('[data-ll-check-choice="record"]').click();
+    await page.locator('[data-ll-check-choice="stop"]').click();
+
+    await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([
+      expect.stringMatching(/^blob:/), 'https://audio.test/mother-isolation.mp3'
+    ]);
+    const rating = speechFeedback?.grade === 'right' ? 'close' : 'right';
+    if (speechFeedback) {
+      await expect(page.locator('.ll-study-check-speech-status')).toContainText(speechFeedback.similarity + '%');
+    } else {
+      await expect(page.locator('.ll-study-check-speech-status')).toBeEmpty();
+    }
+    if (speechFeedback?.grade === 'right') {
+      await expect(page.locator('[data-ll-check-choice="right"]')).toHaveClass(/--matched/);
+      await expect(page.locator('[data-ll-check-choice="right"]')).toHaveText('Continue');
+    }
+    await expect(page.locator('[data-ll-check-choice="play"]')).toBeVisible();
+    expect(await page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts)).toEqual({});
+    await page.locator('[data-ll-check-choice="' + rating + '"]').click();
+    const outcome = await page.evaluate(() => ({
+      ...window.__capture,
+      attempt: window.LLFlashcards.State.quizResults.wordAttempts['201']
+    }));
+    expect(outcome).toMatchObject({
+      requests: 1,
+      stoppedTracks: 1,
+      scoreCalls: [{ id: 201, categoryName: 'Family', size: 6 }],
+      attempt: { seen: 1, clean: 1, hadWrong: rating === 'close' }
+    });
+  });
+}
+
+test('self-check discards microphone capture when the learner chooses I don’t know', async ({ page }) => {
+  await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available' });
+  await page.locator('[data-ll-check-choice="record"]').click();
+  await expect(page.locator('[data-ll-check-choice="stop"]')).toBeVisible();
+  await page.locator('[data-ll-check-choice="idk"]').click();
+  await expect.poll(() => page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts['201']))
+    .toMatchObject({ seen: 1, clean: 0, hadWrong: true });
+  const result = await page.evaluate(() => ({
+    ...window.__capture, playback: window.__playedAudioUrls
+  }));
+  expect(result).toMatchObject({
+    stoppedTracks: 1,
+    scoreCalls: [],
+    playback: ['https://audio.test/mother-isolation.mp3']
+  });
+});
+
+test('self-check releases a microphone granted after a round is closed', async ({ page }) => {
+  await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'pending' });
+  await page.locator('[data-ll-check-choice="record"]').click();
+  await expect(page.locator('.ll-study-check-speech-status')).toHaveText('Opening microphone…');
+  await page.evaluate(() => {
+    window.LLFlashcards.Modes.SelfCheck.stopActiveRound();
+    window.__grantSelfCheckMicrophone();
+  });
+  await expect.poll(() => page.evaluate(() => window.__capture.stoppedTracks)).toBe(1);
+  await expect(page.locator('[data-ll-check-choice="stop"]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__capture.scoreCalls)).toEqual([]);
+});
+
+test('self-check supports self-rating after microphone access is denied', async ({ page }) => {
+  await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'denied' });
+  await page.locator('[data-ll-check-choice="record"]').click();
+  await expect(page.locator('.ll-study-check-speech-status')).toHaveText('Microphone unavailable');
+  await page.locator('[data-ll-check-choice="reveal"]').click();
+  await page.locator('[data-ll-check-choice="right"]').click();
+  expect(await page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts['201']))
+    .toMatchObject({ seen: 1, clean: 1, hadWrong: false });
 });

@@ -232,7 +232,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertNotSame((string) $fixture['user_id'], $progressScope);
     }
 
-    public function test_catalog_level_buttons_and_offline_cards_use_the_same_six_decorative_game_icons(): void
+    public function test_catalog_level_buttons_and_offline_cards_use_the_same_five_decorative_game_icons(): void
     {
         $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset']);
         $icons = ll_tools_get_wordset_games_frontend_config($wordsetId)['icons'];
@@ -298,17 +298,45 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertTrue(ll_tools_zipa_save_settings($wordsetId, ['enabled' => true, 'audience' => 'everyone']));
         $publicHtml = ll_tools_render_wordset_page_content($wordsetId);
         preg_match_all('/<article[^>]*data-ll-wordset-game-card[^>]*data-game-slug="([^"]+)"[^>]*>.*?<\/article>/s', $publicHtml, $cards);
-        $this->assertSame(['speaking-practice', 'speaking-stack'], array_slice($cards[1], -2));
+        $this->assertSame('speaking-stack', end($cards[1]));
+        $this->assertNotContains('speaking-practice', $cards[1]);
         $this->assertContains('space-shooter', $cards[1]);
         $this->assertContains('bubble-pop', $cards[1]);
-        $this->assertCount(2, array_filter($cards[0], static fn(string $card): bool => str_contains($card, 'data-ll-wordset-zipa-catalog-card')));
+        $this->assertCount(1, array_filter($cards[0], static fn(string $card): bool => str_contains($card, 'data-ll-wordset-zipa-catalog-card')));
 
-        foreach (array_combine(array_slice($cards[1], -2), array_slice($cards[0], -2)) as $slug => $card) {
+        foreach (array_combine(array_slice($cards[1], -1), array_slice($cards[0], -1)) as $slug => $card) {
             $this->assertMatchesRegularExpression('/<article[^>]*data-ll-wordset-zipa-pending aria-busy="true">/', $card);
             $this->assertStringContainsString(esc_html(ll_tools_zipa_catalog_metadata()[$slug]['title']), $card);
             $this->assertMatchesRegularExpression('/<button[^>]+data-ll-wordset-game-launch\s+disabled>/', $card);
             $this->assertStringNotContainsString('ll-wordset-game-card__launch--login', $card);
         }
+    }
+
+    public function test_retired_speaking_practice_is_only_in_the_hosted_preview_catalog(): void
+    {
+        $fixture = $this->createSpeakingGamesFixture(6);
+        $wordsetId = (int) $fixture['wordset_id'];
+        wp_set_current_user((int) $fixture['user_id']);
+        $this->assertArrayNotHasKey('speaking-practice', ll_tools_zipa_catalog_metadata());
+        $this->assertArrayHasKey('speaking-practice', ll_tools_zipa_catalog_metadata(true));
+        $this->assertNotContains('speaking-practice', ll_tools_wordset_level_game_slugs());
+
+        $settings = ['enabled' => true, 'hostedEnabled' => true, 'audience' => 'everyone', 'cardIds' => []];
+        $catalog = ll_tools_zipa_build_catalog($wordsetId, $settings, false);
+        $this->assertSame(['speaking-stack'], array_keys($catalog));
+        $this->assertEqualsCanonicalizing($fixture['eligible_word_ids'], array_column($catalog['speaking-stack']['words'], 'id'));
+        $preview = ll_tools_zipa_build_catalog($wordsetId, $settings, true);
+        $this->assertSame(['speaking-practice', 'speaking-stack'], array_keys($preview));
+        $this->assertEqualsCanonicalizing($fixture['eligible_word_ids'], array_column($preview['speaking-practice']['words'], 'id'));
+
+        $_REQUEST = $_POST = ['wordset_id' => $wordsetId, 'nonce' => wp_create_nonce('ll_user_study'), 'game_slug' => 'speaking-practice'];
+        try {
+            $response = $this->runJsonEndpoint(static function (): void { ll_tools_wordset_games_launch_ajax(); });
+        } finally {
+            $_REQUEST = $_POST = [];
+        }
+        $this->assertFalse($response['success']);
+        $this->assertSame('Speaking practice is now part of Self Check.', $response['data']['message']);
     }
 
     public function test_wordset_page_hides_games_navigation_when_no_category_has_games_enabled(): void
@@ -682,7 +710,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertTrue((bool) ($managerNotice['show'] ?? false));
         $this->assertSame('speaking_disabled', (string) ($managerNotice['reason_code'] ?? ''));
         $this->assertSame(
-            'Speaking games are hidden because speaking practice is turned off for this word set.',
+            'Word Stack is hidden because speech scoring is turned off for this word set.',
             (string) ($managerNotice['message'] ?? '')
         );
         $this->assertSame($settingsUrl, (string) ($managerNotice['settings_url'] ?? ''));
@@ -707,7 +735,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         $this->assertStringContainsString('data-ll-wordset-games-speaking-notice', $gamesHtml);
         $this->assertStringContainsString(
-            'Speaking games are hidden because speaking practice is turned off for this word set.',
+            'Word Stack is hidden because speech scoring is turned off for this word set.',
             $gamesHtml
         );
         $this->assertStringContainsString('ll_wordset_tool=transcription', $gamesHtml);
@@ -3398,7 +3426,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         wp_set_current_user($uid);
         $this->setCategoryEnabledGames($this->resolveEffectiveCategoryId((int) $f['category_id'], $ws), ['space-shooter', 'speaking-practice', 'speaking-stack']);
         $native = ll_tools_wordset_games_build_catalog($ws, $uid, false);
-        $this->assertSame(6, $native['speaking-practice']['available_word_count']);
+        $this->assertArrayNotHasKey('speaking-practice', $native);
         $this->assertSame(6, $native['speaking-stack']['available_word_count']);
         $this->assertSame(6, $native['space-shooter']['available_word_count']);
         $speech_reads = 0;
@@ -3729,12 +3757,14 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         wp_update_post(['ID' => $ids[7], 'post_password' => 'private']);
         $curated = array_map(static fn($index) => $ids[$index], [3, 5, 7, 0, 4, 1, 2]);
-        $catalog = ll_tools_zipa_build_catalog($ws, ['cardIds' => $curated], false);
-        foreach (['speaking-practice', 'speaking-stack'] as $slug) {
-            $words = $catalog[$slug]['words'];
-            $this->assertSame([$ids[5], $ids[0], $ids[2], $ids[3], $ids[1]], array_column($words, 'id'));
-            $this->assertSame(['mastered', 'mastered', 'mastered', 'studied', 'studied'], array_column($words, 'progress_status'));
-            $this->assertArrayNotHasKey('score_roster_nonce', $catalog[$slug]);
+        foreach ([false, true] as $hosted) {
+            $catalog = ll_tools_zipa_build_catalog($ws, ['cardIds' => $curated], $hosted);
+            $this->assertSame($hosted ? ['speaking-practice', 'speaking-stack'] : ['speaking-stack'], array_keys($catalog));
+            foreach ($catalog as $entry) {
+                $this->assertSame([$ids[5], $ids[0], $ids[2], $ids[3], $ids[1]], array_column($entry['words'], 'id'));
+                $this->assertSame(['mastered', 'mastered', 'mastered', 'studied', 'studied'], array_column($entry['words'], 'progress_status'));
+                $this->assertSame($hosted, array_key_exists('score_roster_nonce', $entry));
+            }
         }
     }
 
@@ -3789,6 +3819,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 8
             );
             $catalog = ll_tools_wordset_games_build_catalog((int) $fixture['wordset_id'], (int) $fixture['user_id']);
+            $preview = ll_tools_wordset_games_build_launch_entry('speaking-practice', (int) $fixture['wordset_id'], (int) $fixture['user_id']);
         } finally {
             remove_filter('ll_tools_wordset_games_speaking_practice_launch_word_cap', $practiceCapFilter);
             remove_filter('ll_tools_wordset_games_speaking_stack_launch_word_cap', $stackCapFilter);
@@ -3801,12 +3832,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertCount(8, (array) ($stackCountPool['launch_candidate_words'] ?? []));
         $this->assertCount(8, (array) ($stackCountPool['launch_candidate_word_ids'] ?? []));
 
-        $expectedCaps = [
-            'speaking-practice' => 7,
-            'speaking-stack' => 8,
+        $entries = [
+            7 => $preview,
+            8 => $catalog['speaking-stack'] ?? null,
         ];
-        foreach ($expectedCaps as $slug => $expectedCap) {
-            $entry = $catalog[$slug] ?? null;
+        $this->assertArrayNotHasKey('speaking-practice', $catalog);
+        foreach ($entries as $expectedCap => $entry) {
             $this->assertIsArray($entry);
             $this->assertSame(10, (int) ($entry['available_word_count'] ?? 0));
             $this->assertSame($expectedCap, (int) ($entry['launch_word_cap'] ?? 0));
@@ -4048,34 +4079,30 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('isolation', (string) ($firstAudio['recording_type'] ?? ''));
         $this->assertNotSame('', (string) ($firstAudio['url'] ?? ''));
 
-        $catalog = ll_tools_wordset_games_build_catalog($wordsetId, $userId);
-        $this->assertArrayHasKey('speaking-practice', $catalog);
-        $this->assertSame(6, (int) ($catalog['speaking-practice']['available_word_count'] ?? 0));
-        $this->assertTrue((bool) ($catalog['speaking-practice']['launchable'] ?? false));
-        $this->assertCount(6, (array) ($catalog['speaking-practice']['words'] ?? []));
-        $this->assertSame('recording_ipa', (string) ($catalog['speaking-practice']['target_field'] ?? ''));
-        $this->assertSame('text', (string) ($catalog['speaking-practice']['words'][0]['speaking_prompt_type'] ?? ''));
+        $entry = ll_tools_wordset_games_build_launch_entry('speaking-practice', $wordsetId, $userId);
+        $this->assertIsArray($entry);
+        $this->assertSame(6, (int) ($entry['available_word_count'] ?? 0));
+        $this->assertTrue((bool) ($entry['launchable'] ?? false));
+        $this->assertCount(6, (array) ($entry['words'] ?? []));
+        $this->assertSame('recording_ipa', (string) ($entry['target_field'] ?? ''));
+        $this->assertSame('text', (string) ($entry['words'][0]['speaking_prompt_type'] ?? ''));
         $returnedIds = array_values(array_filter(array_map(static function ($row): int {
             return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
-        }, (array) ($catalog['speaking-practice']['words'] ?? []))));
+        }, (array) ($entry['words'] ?? []))));
         $this->assertSame($studiedWordId, end($returnedIds));
         sort($returnedIds);
         $expectedIds = array_merge($wordIds, [$studiedWordId]);
         sort($expectedIds);
         $this->assertSame($expectedIds, $returnedIds);
         $this->assertNotContains($newWordId, $returnedIds);
-        foreach ((array) ($catalog['speaking-practice']['words'] ?? []) as $wordRow) {
+        foreach ((array) ($entry['words'] ?? []) as $wordRow) {
             $this->assertSame((int) $wordRow['id'] === $studiedWordId ? 'studied' : 'mastered', $wordRow['progress_status']);
         }
 
-        $summaryCatalog = ll_tools_wordset_games_build_catalog($wordsetId, $userId, false);
-        $this->assertArrayHasKey('speaking-practice', $summaryCatalog);
-        $this->assertTrue((bool) ($summaryCatalog['speaking-practice']['payload_deferred'] ?? false));
-        $this->assertSame(6, (int) ($summaryCatalog['speaking-practice']['available_word_count'] ?? 0));
-        $this->assertSame(6, (int) ($summaryCatalog['speaking-practice']['launch_word_count'] ?? 0));
-        $this->assertTrue((bool) ($summaryCatalog['speaking-practice']['launchable'] ?? false));
-        $this->assertSame([], (array) ($summaryCatalog['speaking-practice']['words'] ?? []));
-        $this->assertSame('recording_ipa', (string) ($summaryCatalog['speaking-practice']['target_field'] ?? ''));
+        foreach ([true, false] as $includePayload) {
+            $catalog = ll_tools_wordset_games_build_catalog($wordsetId, $userId, $includePayload);
+            $this->assertArrayNotHasKey('speaking-practice', $catalog);
+        }
     }
 
     public function test_speaking_practice_payload_preserves_recording_text_and_ipa_for_display(): void
@@ -4130,13 +4157,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         ]);
 
         wp_set_current_user($userId);
-        $catalog = ll_tools_wordset_games_build_catalog($wordsetId, $userId);
+        $entry = ll_tools_wordset_games_build_launch_entry('speaking-practice', $wordsetId, $userId);
+        $this->assertIsArray($entry);
+        $this->assertSame('recording_text', (string) ($entry['target_field'] ?? ''));
+        $this->assertCount(1, (array) ($entry['words'] ?? []));
 
-        $this->assertArrayHasKey('speaking-practice', $catalog);
-        $this->assertSame('recording_text', (string) ($catalog['speaking-practice']['target_field'] ?? ''));
-        $this->assertCount(1, (array) ($catalog['speaking-practice']['words'] ?? []));
-
-        $wordRow = (array) ($catalog['speaking-practice']['words'][0] ?? []);
+        $wordRow = (array) ($entry['words'][0] ?? []);
         $displayTexts = (array) ($wordRow['speaking_display_texts'] ?? []);
         $this->assertSame('cat', (string) ($wordRow['recording_text'] ?? ''));
         $this->assertSame('kæt', (string) ($wordRow['recording_ipa'] ?? ''));
@@ -4338,9 +4364,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $managerCatalog = ll_tools_wordset_games_build_catalog($wordsetId, $managerId);
         $managerHtml = ll_tools_render_wordset_page_content($wordsetId);
 
-        $this->assertArrayHasKey('speaking-practice', $managerCatalog);
+        $this->assertArrayNotHasKey('speaking-practice', $managerCatalog);
         $this->assertArrayHasKey('speaking-stack', $managerCatalog);
-        $this->assertStringContainsString('data-game-slug="speaking-practice"', $managerHtml);
+        $this->assertStringNotContainsString('data-game-slug="speaking-practice"', $managerHtml);
         $this->assertStringContainsString('data-game-slug="speaking-stack"', $managerHtml);
     }
 

@@ -581,7 +581,7 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertStringContainsString('id="ll-offline-sync-sheet"', $index_html);
                 $this->assertStringContainsString('id="ll-offline-sync-connect"', $index_html);
                 $this->assertStringContainsString('id="ll-offline-sync-password-toggle"', $index_html);
-                $this->assertStringContainsString('Speaking Practice is temporarily disabled in offline app exports.', $index_html);
+                $this->assertStringNotContainsString('Speaking Practice is temporarily disabled in offline app exports.', $index_html);
                 $this->assertStringContainsString('src="./app/offline-app.js"', $index_html);
                 $this->assertStringContainsString('href="./plugin/css/language-learner-tools.css"', $index_html);
                 $this->assertStringContainsString('href="./plugin/css/wordset-pages.css"', $index_html);

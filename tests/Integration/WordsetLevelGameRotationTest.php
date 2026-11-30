@@ -55,22 +55,22 @@ final class WordsetLevelGameRotationTest extends LL_Tools_TestCase
     public function test_every_defined_game_has_a_level_turn_and_classic_speaking_rechecks_the_level_and_the_learner(): void {
         $this->assertEqualsCanonicalizing(ll_tools_get_category_game_slugs(), ll_tools_wordset_level_game_slugs());
         [$uid, $ws, $cid, $ids] = $this->course();
-        // The first five have pictures; the sixth can be spoken from a translation. The seventh is unstudied.
-        foreach (['speaking-practice' => 6, 'speaking-stack' => 5] as $slug => $n) {
-            $game = $this->game($uid, $ws, $cid, $slug, $ids);
-            $this->assertIsArray($game, $slug);
-            $this->assertSame(array_slice($ids, 0, $n), $game['session_word_ids']);
-            $entry = ll_tools_wordset_level_game_entry($ws, $uid, $game);
-            $this->assertSame($game['session_word_ids'], array_column($entry['words'], 'id'));
-            $this->assertSame('local_browser', $entry['provider']);
-            $this->assertSame('recording_ipa', $entry['target_field']);
-            $this->assertNotEmpty($entry['words'][0]['speaking_target_text']);
-        }
+        // The first five studied words have pictures. The sixth is text-only and the seventh is unstudied.
+        $game = $this->game($uid, $ws, $cid, 'speaking-stack', $ids);
+        $this->assertIsArray($game);
+        $this->assertSame(array_slice($ids, 0, 5), $game['session_word_ids']);
+        $entry = ll_tools_wordset_level_game_entry($ws, $uid, $game);
+        $this->assertSame($game['session_word_ids'], array_column($entry['words'], 'id'));
+        $this->assertSame('local_browser', $entry['provider']);
+        $this->assertSame('recording_ipa', $entry['target_field']);
+        $this->assertNotEmpty($entry['words'][0]['speaking_target_text']);
+
         $this->assertNull($this->game($uid, $ws, $cid, 'speaking-stack', $ids, [$ids[0] => true]), 'Four fresh pictures are insufficient.');
-        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-practice', array_slice($ids, 0, 4)), 'Other level words cannot fill a short selection.');
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-stack', array_slice($ids, 0, 4)), 'Other level words cannot fill a short selection.');
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-practice', $ids));
         update_term_meta($ws, LL_TOOLS_WORDSET_SPEAKING_GAME_ACCESS_META_KEY, 'managers');
         $this->assertNull(ll_tools_wordset_level_game_entry($ws, $uid, $game));
-        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-practice', $ids));
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-stack', $ids));
     }
 
     public function test_speaking_prefers_learned_and_picture_games_prefer_in_progress_across_lessons(): void {
@@ -125,25 +125,22 @@ final class WordsetLevelGameRotationTest extends LL_Tools_TestCase
             'cardReferences' => [$ids[0] => ['recordingId' => $reference, 'ipa' => 'aːpəl']]];
         update_term_meta($ws, LL_TOOLS_ZIPA_SETTINGS_META_KEY, $settings);
         $this->assertFalse((bool) ll_tools_get_wordset_speaking_game_config([$ws], true)['enabled']);
-        foreach (['speaking-practice' => array_slice($ids, 0, 6), 'speaking-stack' => array_slice($ids, 0, 5)] as $slug => $expected) {
-            $scope = $this->game($uid, $ws, $cid, $slug, $ids);
-            $this->assertIsArray($scope, $slug);
-            $entry = ll_tools_wordset_level_game_entry($ws, $uid, $scope);
-            $this->assertSame('embedded_model', $entry['provider']);
-            $this->assertSame(array_values($expected), array_column($entry['words'], 'id'));
-            $this->assertSame(['variant'], $entry['words'][0]['ipaVariants']);
-            $this->assertSame('aːpəl', $entry['words'][0]['speaking_target_text']);
-            $this->assertArrayHasKey('stackCapture', $entry['zipa']);
-            $this->assertArrayNotHasKey('cardIds', $entry['zipa']);
-        }
-        $without_first = array_slice($ids, 1);
-        $entry = ll_tools_wordset_level_game_entry($ws, $uid, $this->game($uid, $ws, $cid, 'speaking-practice', $without_first));
-        $this->assertNotContains($ids[0], array_column($entry['words'], 'id'));
+        $scope = $this->game($uid, $ws, $cid, 'speaking-stack', $ids);
+        $this->assertIsArray($scope);
+        $entry = ll_tools_wordset_level_game_entry($ws, $uid, $scope);
+        $this->assertSame('embedded_model', $entry['provider']);
+        $this->assertSame(array_slice($ids, 0, 5), array_column($entry['words'], 'id'));
+        $this->assertSame(['variant'], $entry['words'][0]['ipaVariants']);
+        $this->assertSame('aːpəl', $entry['words'][0]['speaking_target_text']);
+        $this->assertArrayHasKey('stackCapture', $entry['zipa']);
+        $this->assertArrayNotHasKey('cardIds', $entry['zipa']);
+
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-stack', array_slice($ids, 1)), 'A restricted level cannot add a card outside its roster.');
         wp_update_post(['ID' => $reference, 'post_status' => 'private']);
         $this->assertNull(ll_tools_wordset_level_game_entry($ws, $uid, $scope), 'A withdrawn reference makes the five-picture Stack roster unplayable.');
         wp_update_post(['ID' => $reference, 'post_status' => 'publish']);
         update_term_meta($cid, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ['bubble-pop']);
         $this->assertNull(ll_tools_wordset_level_game_entry($ws, $uid, $scope));
-        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-practice', $ids));
+        $this->assertNull($this->game($uid, $ws, $cid, 'speaking-stack', $ids));
     }
 }

@@ -460,7 +460,6 @@ function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $word
 
     $speaking = ll_tools_get_wordset_speaking_game_config([$wordset_id], true);
     if (!empty($speaking['enabled']) && !empty($speaking['service_enabled'])) {
-        $warnings[] = __('Speaking Practice is temporarily disabled in offline app exports.', 'll-tools-text-domain');
         $warnings[] = __('Word Stack speaking mode is temporarily disabled in offline app exports.', 'll-tools-text-domain');
     }
 

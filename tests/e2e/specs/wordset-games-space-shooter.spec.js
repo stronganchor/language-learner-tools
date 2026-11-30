@@ -2567,7 +2567,7 @@ test('ZIPA speaking cards stay in their original slots while the catalog and mod
   expect(modelRequests).toEqual([]);
 });
 
-for (const slug of zipaTestSlugs) {
+for (const slug of zipaTestSlugs.filter(game => game !== 'speaking-practice')) {
   test('the scoped '+slug+' uses its level ZIPA deck and waits for model consent', async ({page}) => {
     const globalCatalog=[];
     page.on('request',req=>{if(req.url().includes('action=ll_wordset_zipa_catalog')) globalCatalog.push(req.url());});
@@ -4549,7 +4549,7 @@ test.describe('word stack blast', () => {
     await page.clock.install();
     await mountGamesPage(page, {
       isLoggedIn: true,
-      words: buildSpeakingStackWords(23),
+      words: buildSpeakingStackWords(24),
       audioLoadDelayMs: 0,
       promptAudioDurationSeconds: 0.1,
       configOverrides: {
@@ -4565,7 +4565,7 @@ test.describe('word stack blast', () => {
             slug: 'speaking-stack',
             provider: 'hosted_api',
             targetField: 'title',
-            maxLoadedWords: 23,
+            maxLoadedWords: 24,
             initialSpawnCount: 3,
             spawnGapMs: 4000,
             initialSpawnDelayMs: 4000,
@@ -4694,10 +4694,87 @@ test.describe('word stack blast', () => {
 
     await expect(blast).toBeHidden();
     await page.clock.runFor(750);
+    await expect(page.locator('[data-ll-wordset-speaking-stack-progress]')).toHaveText('1 left');
+    await speakMockWordStackAttempt(page, 'right');
+    await page.clock.runFor(750);
     await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You cleared the stack');
     await expect(page.locator('[data-ll-wordset-speaking-stack-progress]')).toHaveText('0 left');
     await closeRunPopup(page);
     await expect(targets).toHaveCount(0);
+  });
+
+  test('spends banked blasts on the final cards including queued words and finishes after their recordings', async ({ page }) => {
+    await openCatalogHistoryEntry(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.install();
+    await mountGamesPage(page, {
+      isLoggedIn: true,
+      words: buildSpeakingStackWords(6),
+      audioLoadDelayMs: 0,
+      promptAudioDurationSeconds: 0.1,
+      configOverrides: { games: {
+        catalog: { 'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' } },
+        speakingStack: {
+          slug: 'speaking-stack', provider: 'hosted_api', targetField: 'title',
+          initialSpawnCount: 2, maxLoadedWords: 6, spawnGapMs: 60000, initialSpawnDelayMs: 60000,
+          fallSpeed: 1600, preFirstAttemptFallSpeed: 1600,
+          maxRecordingMs: 60000, silenceWindowMs: 400, finalSilenceMs: 60000
+        }
+      } }
+    });
+    await mockWordStackAttempts(page);
+    await gameLaunchButton(page, 'speaking-stack').click();
+    const overlay = page.locator('[data-ll-wordset-game-overlay]');
+    const remaining = page.locator('[data-ll-wordset-speaking-stack-progress]');
+    await expect(remaining).toHaveText('6 left');
+    const expected = await page.evaluate(() => {
+      const run = window.LLWordsetGames.__ctx.run;
+      // The fixture starts near the end of a longer round, one right answer from the fourth blast.
+      run.blastCharges = 3;
+      run.spokenCorrectCount = 39;
+      run.clearedCount = 39;
+      run.totalWordCount += 39;
+      window.__wordStackMatchResponder = ids => ({ matches: ids.map(word_id => ({
+        matched: true, word_id, bucket: 'right', score: 100
+      })) });
+      const spokenIds = run.cards.map(card => Number(card.word.id));
+      const blastedIds = run.wordQueue.map(word => Number(word.id));
+      window.__audioCompletionDelayByFile = Object.fromEntries(blastedIds.map(id => [`speaking-${id}.mp3`, 1500]));
+      return { spokenIds, blastedIds };
+    });
+    expect(expected.spokenIds).toHaveLength(2);
+    expect(expected.blastedIds).toHaveLength(4);
+    await page.clock.runFor(700);
+    await expect(remaining).toHaveText('6 left');
+    const attempts = await page.evaluate(() => window.__mediaRecorderLog.filter(entry => entry === 'recorder-start').length);
+    expect(attempts).toBeGreaterThan(0);
+    await speakMockWordStackAttempt(page, 'right');
+    const firstBlast = `prompt:speaking-${expected.blastedIds[0]}.mp3`;
+    const audioEvents = () => page.evaluate(() => window.__audioEventLog);
+    await page.clock.runFor(750);
+    expect(await audioEvents()).toContain(firstBlast);
+    expect(await audioEvents()).not.toContain(firstBlast + '-ended');
+    await expect(overlay).toBeHidden();
+    await page.locator('[data-ll-wordset-game-pause-toggle]').click();
+    await expect(overlay).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'paused');
+    await page.clock.runFor(2000);
+    expect(await audioEvents()).not.toContain(firstBlast + '-ended');
+    await page.locator('[data-ll-wordset-game-replay]').click();
+    await page.clock.runFor(8000);
+    await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You cleared the stack');
+    await expect(remaining).toHaveText('0 left');
+    const events = await audioEvents();
+    for (const id of [...expected.spokenIds, ...expected.blastedIds]) {
+      expect(events.filter(event => event === `prompt:speaking-${id}.mp3-ended`)).toHaveLength(1);
+    }
+    const progress = await page.evaluate(() => ({
+      wordOutcomes: window.__queuedProgressEvents.filter(event => event.type === 'word_outcome'),
+      recorderStarts: window.__mediaRecorderLog.filter(entry => entry === 'recorder-start').length,
+      charges: window.LLWordsetGames.__ctx.run.blastCharges
+    }));
+    expect(progress.wordOutcomes).toHaveLength(2);
+    expect(progress.charges).toBe(0);
+    expect(progress.recorderStarts).toBe(attempts);
   });
 });
 
@@ -5258,7 +5335,7 @@ test('games catalog keeps cards compact and uses one background for every game i
       speaking_best_correct_audio_url: word.audio_files[0].url
     })),
     configOverrides: { games: { catalog: {
-      ...zipaTestGames,
+      'speaking-stack': zipaTestGames['speaking-stack'],
       'line-up': { title: 'Line Up' },
       unscramble: { title: 'Unscramble' }
     } } }
@@ -5269,7 +5346,8 @@ test('games catalog keeps cards compact and uses one background for every game i
   const referenceIcon = gameCard(page, 'space-shooter').locator('.ll-wordset-game-card__icon');
   const fill = await referenceIcon.evaluate(icon => getComputedStyle(icon).backgroundColor);
   expect(fill).not.toBe('rgba(0, 0, 0, 0)');
-  for (const game of ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', ...zipaTestSlugs]) {
+  await expect(gameCard(page, 'speaking-practice')).toHaveCount(0);
+  for (const game of ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', 'speaking-stack']) {
     const card = gameCard(page, game);
     const icon = card.locator('.ll-wordset-game-card__icon');
     const play = gameLaunchButton(page, game);
@@ -6914,7 +6992,7 @@ test('a level game retries its signed scope, plays only its level words and retu
   await expect(page).toHaveURL(origin + '/wordsets/test-wordset/');
 });
 
-for (const slug of zipaTestSlugs) {
+for (const slug of zipaTestSlugs.filter(game => game !== 'speaking-practice')) {
   test('the native '+slug+' handoff starts only its signed level deck',async({page})=>{
     const origin='https://level-speaking.test';
     await page.route(origin+'/**',route=>route.fulfill({contentType:'text/html',body:'<main></main>'}));
@@ -6931,6 +7009,19 @@ for (const slug of zipaTestSlugs) {
       requests:[{operation:'level_game',launch_mode:slug,level:3}],actions:['ll_tools_wordset_levels']});
   });
 }
+
+test('an old Speaking Practice handoff opens the wordset so the learner can use Self Check', async ({page}) => {
+  const origin = 'https://level-speaking.test';
+  await page.route(origin + '/games/', route => route.fulfill({contentType: 'text/html', body: '<main></main>'}));
+  await page.route(origin + '/wordsets/test-wordset/', route => route.fulfill({contentType: 'text/html', body: '<h1>Test Wordset</h1>'}));
+  await page.goto(origin + '/games/#ll_level_game=speaking-practice&level=3&nonce=signed&token=visible');
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    wordsetBack: {href: '/wordsets/test-wordset/', title: 'Test Wordset', label: 'Back to Test Wordset'}
+  });
+  await expect(page).toHaveURL(origin + '/wordsets/test-wordset/');
+  await expect(page.getByRole('heading', {name: 'Test Wordset', exact: true})).toBeVisible();
+});
 
 test('rapid launch clicks share one launch continuation and start one run', async ({ page }) => {
   await mountGamesPage(page, { isLoggedIn: true });

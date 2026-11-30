@@ -1,9 +1,11 @@
 (function (window) {
     'use strict';
 
-    const settings = window.llToolsZipaGames;
+    const settings = document.currentScript?.id === 'll-zipa-self-check-js'
+        ? window.llToolsZipaSelfCheck
+        : (window.llToolsZipaGames || window.llToolsZipaSelfCheck);
     const games = window.LLWordsetGames;
-    if (!settings || !games || typeof games.init !== 'function') return;
+    if (!settings || (!settings.selfCheck && typeof games?.init !== 'function')) return;
 
     const site = new URL(window.location.href);
     const base = new URL(settings.assetBase, site);
@@ -275,7 +277,7 @@
             return result;
         }
 
-        async function transcribe(blob) {
+        async function transcribe(blob, signal) {
             audioDecoder ||= import(asset('runtime/zipa-audio.mjs').href).catch(() => {
                 audioDecoder = null;
                 throw new Error(text.decodeFailed);
@@ -287,7 +289,7 @@
             } catch {
                 throw new Error(text.decodeFailed);
             }
-            return transcribePcm(current, recording, true);
+            return transcribePcm(current, recording, true, signal);
         }
 
         window.addEventListener('pagehide', () => {
@@ -501,6 +503,60 @@
                 }
             }
         };
+    }
+
+    if (settings.selfCheck) {
+        if (!isSupported()) return;
+        let recognizer;
+        let initialization;
+        function warmup() {
+            if (recognizer) return recognizer.prepare(true).catch(() => {});
+            if (initialization) return initialization;
+            initialization = (async () => {
+                const modelAssets = await import(asset('runtime/zipa-model-assets.mjs').href);
+                let manifest;
+                if (settings.browserModelManifestUrl) {
+                    const response = await fetch(new URL(settings.browserModelManifestUrl, site), {
+                        credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS),
+                    });
+                    if (!response.ok) return;
+                    manifest = await response.json();
+                }
+                if (!await modelAssets.hasSavedModel(manifest)) return;
+                recognizer = createRecognizer(() => {}, manifest);
+                await recognizer.prepare(true);
+            })().catch(() => {});
+            return initialization;
+        }
+        window.addEventListener('pageshow', event => {
+            if (event.persisted && !recognizer) initialization = null;
+        });
+
+        window.LLToolsSelfCheckSpeech = {
+            warmup,
+            async score(blob, word, _category, {signal} = {}) {
+                const id = Number(word?.id);
+                if (!recognizer?.isReady() || !Number.isSafeInteger(id) || id <= 0) return null;
+                const url = new URL(settings.ajaxUrl, site);
+                url.searchParams.set('action', 'll_wordset_zipa_self_check_reference');
+                url.searchParams.set('wordset_id', settings.wordsetId);
+                url.searchParams.set('word_id', id);
+                const [reference, {createZipaMatcher}, {createOrthographicDisplay}] = await Promise.all([
+                    fetch(url, {credentials: 'same-origin', cache: 'no-store', signal}).then(readResponse),
+                    import(asset('zipa-phonemic-matcher.mjs').href),
+                    import(asset('zipa-orthographic-display.mjs').href),
+                ]);
+                if (reference.card?.id !== id) return null;
+                const transcript = await recognizer.transcribe(blob, signal);
+                if (!transcript?.trim()) return null;
+                const matcher = createZipaMatcher(reference.matcher);
+                const cards = [reference.card];
+                const compare = createCardScorer(cards, matcher, createOrthographicDisplay(cards, matcher, reference.matcher));
+                const result = compare(transcript, [id], id);
+                return {grade: result.bucket, similarity: result.score, heard: result.display_transcript_text};
+            },
+        };
+        return;
     }
 
     const initGames = games.init;
