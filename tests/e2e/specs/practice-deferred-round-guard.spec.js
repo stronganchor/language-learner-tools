@@ -7,6 +7,74 @@ const practiceScriptSource = fs.readFileSync(
   'utf8'
 );
 
+for (const hasFreshWords of [true, false]) {
+  test(`missed Practice target waits for a selected lesson that loads ${hasFreshWords ? 'fresh targets' : 'empty'}`, async ({ page }) => {
+    const scriptDir = path.resolve(__dirname, '../../../js/flashcard-widget');
+    await page.goto('about:blank');
+    await page.addScriptTag({ path: require.resolve('jquery') });
+    await page.addScriptTag({ path: path.join(scriptDir, 'state.js') });
+    await page.evaluate(() => {
+      window.log = { loads: [], starts: 0, errors: 0, results: 0, picks: [] };
+      window.FlashcardOptions = { calculateNumberOfOptions() {} };
+      window.LLFlashcards.Util = { randomInt: min => min };
+      window.LLFlashcards.Dom = { updateCategoryNameDisplay() {} };
+      window.LLFlashcards.Results = { showResults() { window.log.results++; } };
+    });
+    await page.addScriptTag({ path: path.join(scriptDir, 'selection.js') });
+    await page.addScriptTag({ content: practiceScriptSource });
+
+    const beforeLoad = await page.evaluate(() => {
+      const { State, Modes: { Practice } } = window.LLFlashcards;
+      Practice.initialize();
+      const original = [{ id: 1 }, { id: 2 }];
+      Object.assign(State, {
+        currentFlowState: State.STATES.QUIZ_READY, widgetActive: true, isFirstRound: false,
+        categoryNames: ['Original', 'Pending'], initialCategoryNames: ['Original', 'Pending'],
+        wordsByCategory: { Original: original }, currentCategoryName: 'Original', currentCategory: original,
+        usedWordIDs: [1, 2], lastWordShownId: 1, wrongIndexes: [0]
+      });
+      window.FlashcardLoader = {
+        isCategoryLoaded: name => Array.isArray(State.wordsByCategory[name]),
+        loadResourcesForCategory(name, callback) {
+          window.log.loads.push(name);
+          window.finishLoad = words => {
+            State.wordsByCategory[name] = words;
+            callback();
+          };
+        }
+      };
+      Practice.onWrongAnswer({ targetWord: original[0] });
+      Practice.onCorrectAnswer({ targetWord: original[0] });
+      State.wrongIndexes = [];
+      const target = Practice.selectTargetWord();
+      const context = {
+        showLoadingError() { window.log.errors++; },
+        startQuizRound() {
+          window.log.starts++;
+          for (let i = 0; i < 5; i++) {
+            const next = Practice.selectTargetWord();
+            if (!next) {
+              Practice.handleNoTarget(context);
+              break;
+            }
+            window.log.picks.push({ id: next.id, replay: !!next.__practiceForcedReplay });
+            Practice.onCorrectAnswer({ targetWord: next });
+          }
+        }
+      };
+      if (!target) Practice.handleNoTarget(context);
+      return { firstPick: target?.id || null, log: window.log };
+    });
+    expect(beforeLoad).toEqual({ firstPick: null, log: { loads: ['Pending'], starts: 0, errors: 0, results: 0, picks: [] } });
+    await page.evaluate(words => window.finishLoad(words), hasFreshWords ? [{ id: 3 }, { id: 4 }] : []);
+    await expect.poll(() => page.evaluate(() => window.log.results)).toBe(1);
+    const log = await page.evaluate(() => window.log);
+    expect(log).toMatchObject({ loads: ['Pending'], starts: 1, errors: 0 });
+    expect(log.picks.at(-1)).toEqual({ id: 1, replay: true });
+    expect(log.picks.slice(0, -1).map(pick => pick.id).sort()).toEqual(hasFreshWords ? [3, 4] : [2]);
+  });
+}
+
 test('practice pending category load does not replace an active unanswered round', async ({ page }) => {
   await page.goto('about:blank');
 

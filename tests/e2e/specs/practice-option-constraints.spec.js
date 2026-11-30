@@ -1273,7 +1273,7 @@ test('practice selector marks forced replays so the next round can downgrade opt
   });
 });
 
-test('practice wrong-answer queue marks words as needing a clean replay', async ({ page }) => {
+test('several wrong guesses in one Practice round schedule one clean replay', async ({ page }) => {
   const category = 'Replay marker category';
   await mountPracticeModeHarness(page, {
     state: {
@@ -1291,10 +1291,17 @@ test('practice wrong-answer queue marks words as needing a clean replay', async 
       id: 2071,
       title: 'Replay marker word'
     };
-    window.LLFlashcards.Modes.Practice.onWrongAnswer({ targetWord });
+    const { Practice } = window.LLFlashcards.Modes;
+    let draws = 0;
+    window.LLFlashcards.Util.randomInt = min => { draws++; return min; };
+    Practice.onWrongAnswer({ targetWord });
+    Practice.onWrongAnswer({ targetWord });
+    window.LLFlashcards.State.wrongIndexes = [1, 2];
+    Practice.onCorrectAnswer({ targetWord });
     const queue = window.LLFlashcards.State.categoryRepetitionQueues['Replay marker category'] || [];
     const queued = queue[0] || {};
     return {
+      draws,
       forcedReplayCount: Number(window.LLFlashcards.State.practiceForcedReplays['2071']) || 0,
       queueLength: queue.length,
       forceReplay: !!queued.forceReplay,
@@ -1303,11 +1310,118 @@ test('practice wrong-answer queue marks words as needing a clean replay', async 
   });
 
   expect(queueState).toEqual({
+    draws: 1,
     forcedReplayCount: 1,
     queueLength: 1,
     forceReplay: true,
     needsCleanReplay: true
   });
+});
+
+async function selectPracticeAcrossLessons(page, {draw, wordsPerLesson, missedRounds, selection}) {
+  const categories = wordsPerLesson.map((_, index) => ({
+    id: index + 1,
+    name: 'Lesson ' + (index + 1),
+    prompt_type: 'text_title',
+    option_type: 'text_title'
+  }));
+  const names = categories.filter(category => !selection || selection.categoryIds.includes(category.id)).map(category => category.name);
+  const words = Object.fromEntries(categories.map(category => [
+    category.name,
+    Array.from({length: wordsPerLesson[category.id - 1]}, (_, index) => ({
+      id: category.id * 100 + index, title: category.name + ' target ' + index
+    }))
+  ]));
+  const optionWords = Object.fromEntries(categories.map(category => [
+    category.name,
+    [...words[category.name], {id: category.id * 100 + 99, title: 'Distractor ' + category.id}]
+  ]));
+  await mountSelectionHarness(page, {
+    categories,
+    wordsByCategory: words,
+    optionWordsByCategory: optionWords,
+    targetCategoryName: names[0],
+    state: {isFirstRound: true, firstCategoryName: names[0], categoryNames: names, initialCategoryNames: names}
+  });
+  await page.addScriptTag({content: practiceSource});
+
+  const targets = await page.evaluate(({draw, limit, missedRounds, selection}) => {
+    Math.random = () => draw;
+    const {Modes, Selection, State} = window.LLFlashcards;
+    if (selection) {
+      window.llToolsFlashcardsData.logicalSessionWordIds = selection.wordIds;
+      window.llToolsStudyPrefs = {starMode: 'only', starredWordIds: selection.starredWordIds};
+    }
+    Modes.Practice.initialize();
+    const selected = [];
+    for (let i = 0; i < limit; i++) {
+      const target = Selection.selectTargetWordAndCategory();
+      if (!target) break;
+      const missed = missedRounds.includes(i);
+      State.wrongIndexes = missed ? [0] : [];
+      if (missed) Modes.Practice.onWrongAnswer({targetWord: target});
+      Modes.Practice.onCorrectAnswer({targetWord: target, hadWrongThisTurn: missed});
+      const attempts = State.quizResults.wordAttempts[target.id] || {seen: 0, clean: 0, hadWrong: false};
+      State.quizResults.wordAttempts[target.id] = {
+        seen: attempts.seen + 1,
+        clean: attempts.clean + Number(!missed),
+        hadWrong: attempts.hadWrong || missed,
+        needsCleanReplay: missed
+      };
+      selected.push({id: target.id, category: target.__categoryName, replay: !!target.__practiceForcedReplay});
+      State.isFirstRound = false;
+      if (selection && selected[selected.length - 1].replay) break;
+    }
+    return selected;
+  }, {draw, limit: wordsPerLesson.reduce((total, count) => total + count, 0) + missedRounds.length + 3, missedRounds, selection});
+
+  for (const target of targets) {
+    expect(words[target.category]?.some(word => word.id === target.id)).toBe(true);
+  }
+  return targets;
+}
+
+for (const [draw, expectedGap] of [[0, 2], [0.999, 4]]) {
+  test(`cross-category Practice spaces each of two missed targets by ${expectedGap} intervening rounds`, async ({ page }) => {
+    const targets = await selectPracticeAcrossLessons(page, {draw, wordsPerLesson: Array(8).fill(1), missedRounds: [0, 1]});
+    const firstMiss = targets[0].id;
+    const secondMiss = targets[1].id;
+    expect(secondMiss).not.toBe(firstMiss);
+    expect(targets.findIndex(target => target.id === firstMiss && target.replay) - 1).toBe(expectedGap);
+    expect(targets.findIndex(target => target.id === secondMiss && target.replay) - 2).toBe(expectedGap);
+    expect(targets.filter(target => target.replay).map(target => target.id)).toEqual([firstMiss, secondMiss]);
+    expect(targets.filter(target => !target.replay).map(target => target.id).sort((a, b) => a - b))
+      .toEqual([100, 200, 300, 400, 500, 600, 700, 800]);
+  });
+}
+
+test('cross-category Practice uses fresh targets from the next lesson rather than repeating an old filler', async ({ page }) => {
+  const targets = await selectPracticeAcrossLessons(page, {draw: 0, wordsPerLesson: [2, 5], missedRounds: [1]});
+  expect(targets.slice(0, 5).map(target => [target.id, target.replay]))
+    .toEqual([[100, false], [101, false], [200, false], [201, false], [101, true]]);
+  expect(targets.filter(target => !target.replay).map(target => target.id)).toEqual([100, 101, 200, 201, 202, 203, 204]);
+});
+
+test('cross-category Practice spaces starred replays with selected and starred words only', async ({ page }) => {
+  const targets = await selectPracticeAcrossLessons(page, {
+    draw: 0,
+    wordsPerLesson: [2, 3, 1],
+    missedRounds: [1],
+    selection: {
+      categoryIds: [1, 2],
+      // 200 is unstarred, 201 is out of the plan, and 300 belongs to a cached lesson outside the selection.
+      wordIds: [100, 101, 200, 202, 300],
+      starredWordIds: [100, 101, 201, 202, 300]
+    }
+  });
+  expect(targets.map(target => [target.id, target.replay]))
+    .toEqual([[100, false], [101, false], [202, false], [100, false], [101, true]]);
+});
+
+test('cross-category Practice keeps a missed replay queued and finishes with the only legal bridge', async ({ page }) => {
+  const targets = await selectPracticeAcrossLessons(page, {draw: 0.999, wordsPerLesson: [1, 1], missedRounds: [0, 2]});
+  expect(targets.map(target => [target.id, target.replay]))
+    .toEqual([[100, false], [200, false], [100, true], [200, false], [100, true]]);
 });
 
 test('practice selector bridges to an already covered word before replaying the wrong word', async ({ page }) => {
@@ -2029,10 +2143,18 @@ test('flashcard main appends a same-category bounded chunk without resetting cum
 });
 
 test('bounded Practice can replay a singleton target after moving to another lesson', async ({ page }) => {
+  await checkSingletonReplayAcrossBatches(page, false);
+});
+
+test('a missed target keeps its own answer options across a second batch from the same lesson', async ({ page }) => {
+  await checkSingletonReplayAcrossBatches(page, true);
+});
+
+async function checkSingletonReplayAcrossBatches(page, sameLesson) {
   const previous = { id: 21, name: 'Previous lesson', prompt_type: 'text_title', option_type: 'text_title' };
-  const next = { id: 22, name: 'Next lesson', prompt_type: 'text_title', option_type: 'text_title' };
+  const next = sameLesson ? previous : { ...previous, id: 22, name: 'Next lesson' };
   await mountSelectionHarness(page, {
-    categories: [previous, next],
+    categories: sameLesson ? [previous] : [previous, next],
     targetCategoryName: previous.name,
     desiredCount: 2,
     state: { widgetActive: true, categoryNames: [previous.name], initialCategoryNames: [previous.name] }
@@ -2046,9 +2168,10 @@ test('bounded Practice can replay a singleton target after moving to another les
   });
   await page.addScriptTag({ content: loaderSource });
   await page.addScriptTag({ content: mainSource });
+  await page.addScriptTag({ content: practiceSource });
 
   const outcome = await page.evaluate(async ({ previous, next }) => {
-    const { Main, Selection, State } = window.LLFlashcards;
+    const { Main, Selection, State, Modes: { Practice } } = window.LLFlashcards;
     const data = window.llToolsFlashcardsData;
     window.wordsByCategory = State.wordsByCategory;
     window.categoryRoundCount = State.categoryRoundCount;
@@ -2066,24 +2189,27 @@ test('bounded Practice can replay a singleton target after moving to another les
     function stageChunk(category, targetId, optionId) {
       data.sessionWordIds = [targetId];
       data.sessionWordIdsByCategoryId = { [category.id]: [targetId] };
-      data.boundedCandidateRowsByCategoryId = { [category.id]: [row(targetId), row(optionId)] };
+      data.boundedCandidateRowsByCategoryId = {
+        [category.id]: [
+          { ...row(targetId), specific_wrong_answer_ids: [optionId] },
+          { ...row(optionId), is_specific_wrong_answer_only: true, specific_wrong_answer_owner_ids: [targetId] }
+        ]
+      };
     }
 
     stageChunk(previous, 4101, 4102);
     await window.FlashcardLoader.consumeBoundedPreloadedCategoryData([previous.name]);
     const originalTarget = State.wordsByCategory[previous.name][0];
-    State.categoryRepetitionQueues[previous.name] = [{
-      wordData: originalTarget, reappearRound: 1, forceReplay: true, needsCleanReplay: true
-    }];
+    Practice.onWrongAnswer({ targetWord: originalTarget });
     State.categoryRoundCount[previous.name] = 1;
     State.usedWordIDs = [4101];
     State.lastWordShownId = 4101;
+    const waitingForBatch = Selection.selectTargetWordAndCategory({ hasLogicalSessionContinuation: true }) === null;
 
     stageChunk(next, 4201, 4202);
     const appended = await Main.appendBoundedSelectionChunk([next.name]);
     const bridge = Selection.selectTargetWordAndCategory();
-    State.currentCategoryName = previous.name;
-    State.currentCategory = State.wordsByCategory[previous.name];
+    Practice.onCorrectAnswer({ targetWord: bridge });
     const replay = Selection.selectTargetWordAndCategory();
 
     let roundError = null;
@@ -2094,22 +2220,28 @@ test('bounded Practice can replay a singleton target after moving to another les
     }
     return {
       appended,
+      waitingForBatch,
       bridgeId: bridge?.id,
       replay: { id: replay?.id, forced: replay?.__practiceForcedReplay },
       roundError,
       choiceIds: [...document.querySelectorAll('#ll-tools-flashcard .flashcard-container')]
         .map(card => Number(card.dataset.wordId)).sort((a, b) => a - b),
-      targets: State.wordsByCategory[previous.name].map(word => word.id)
+      targets: State.wordsByCategory[previous.name].map(word => word.id),
+      nextOptions: window.optionWordsByCategory[next.name].map(word => word.id).sort(),
+      drained: Selection.selectTargetWordAndCategory() === null
     };
   }, { previous, next });
 
   expect(outcome.appended).toMatchObject({ success: true, sessionWordIds: [4201] });
+  expect(outcome.waitingForBatch).toBe(true);
   expect(outcome.bridgeId).toBe(4201);
   expect(outcome.replay).toEqual({ id: 4101, forced: true });
   expect(outcome.roundError).toBeNull();
   expect(outcome.choiceIds).toEqual([4101, 4102]);
-  expect(outcome.targets).toEqual([4101]);
-});
+  expect(outcome.targets).toEqual(sameLesson ? [4201] : [4101]);
+  expect(outcome.nextOptions).toEqual([4201, 4202]);
+  expect(outcome.drained).toBe(true);
+}
 
 test('practice options never include duplicate images', async ({ page }) => {
   const category = 'Baby animals';

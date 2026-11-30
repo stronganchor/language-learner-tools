@@ -397,13 +397,6 @@
         return !!lookup[wordId];
     }
 
-    function incrementForcedReplayCount(wordId) {
-        if (!wordId) return;
-        const map = (State.practiceForcedReplays = State.practiceForcedReplays || {});
-        const key = String(wordId);
-        map[key] = (map[key] || 0) + 1;
-    }
-
     function findWordAndCategoryById(wordId) {
         if (!wordId || !State || !State.wordsByCategory) return null;
         const idStr = String(wordId);
@@ -701,51 +694,55 @@
         const queue = (State.categoryRepetitionQueues[categoryName] = State.categoryRepetitionQueues[categoryName] || []);
         const force = !!(options && options.force);
 
-        const starMode = getStarMode();
-        // If it's already queued, upgrade the entry to a forced replay (used for wrong answers)
-        const existingIndex = queue.findIndex(item => item.wordData.id === targetWord.id);
-        if (existingIndex !== -1) {
-            if (force) {
-                queue[existingIndex].forceReplay = true;
-                queue[existingIndex].needsCleanReplay = true;
-            }
+        const existing = queue.find(item => String(item.wordData.id) === String(targetWord.id));
+        if (existing && (!force || existing.replayGap)) return;
+        // Optional weighted-star replays are limited to two plays per target.
+        if (!force && (State.starPlayCounts?.[targetWord.id] || 0) >= 2) return;
+
+        const maxGap = force ? 4 : 3;
+        const gap = typeof Util.randomInt === 'function' ? Util.randomInt(2, maxGap) : 2 + Math.floor(Math.random() * (maxGap - 1));
+        if (force) {
+            // Several wrong taps and the eventual correct tap belong to one round.
+            // A miss on the replay itself schedules a new gap.
+            const entry = existing || { wordData: targetWord };
+            entry.forceReplay = true;
+            entry.needsCleanReplay = true;
+            entry.replayGap = gap;
+            entry.interveningWordIds = [];
+            if (!existing) queue.push(entry);
+            State.practiceForcedReplays = State.practiceForcedReplays || {};
+            State.practiceForcedReplays[targetWord.id] = 1;
             return;
         }
-
-        const starredLookup = getStarredLookup();
-        const applyStarBias = starMode !== 'normal';
-        const isStarredWord = applyStarBias && !!starredLookup[targetWord.id];
-
-        // Avoid endlessly re-queuing starred words once they've hit their allowed plays
-        State.starPlayCounts = State.starPlayCounts || {};
-        const plays = State.starPlayCounts[targetWord.id] || 0;
-        const maxUses = (applyStarBias && isStarredWord) ? 2 : 1;
-        if (!force && applyStarBias && isStarredWord && plays >= maxUses) {
-            return;
-        }
-
         const base = State.categoryRoundCount[categoryName] || 0;
-        const offset = (applyStarBias && isStarred(targetWord.id))
-            ? ((Util && typeof Util.randomInt === 'function') ? Util.randomInt(2, 3) : (Math.floor(Math.random() * 2) + 2)) // delay slightly to avoid immediate repeat
-            : ((Util && typeof Util.randomInt === 'function') ? Util.randomInt(2, 4) : (Math.floor(Math.random() * 3) + 2));
         queue.push({
             wordData: targetWord,
-            reappearRound: base + offset,
-            forceReplay: force,
-            needsCleanReplay: force
+            reappearRound: base + gap,
+            forceReplay: false,
+            needsCleanReplay: false
         });
     }
 
     function onCorrectAnswer(ctx) {
         if (!ctx || !ctx.targetWord) return;
         markRecordingTypeCorrect(ctx.targetWord);
+        if (Object.keys(State.practiceForcedReplays || {}).length) {
+            const answeredId = String(ctx.targetWord.id);
+            Object.values(State.categoryRepetitionQueues).forEach(function (queue) {
+                queue.forEach(function (entry) {
+                    const ids = entry.interveningWordIds;
+                    if (ids && ids.length < entry.replayGap && String(entry.wordData.id) !== answeredId && !ids.includes(answeredId)) {
+                        ids.push(answeredId);
+                    }
+                });
+            });
+        }
         if (State.wrongIndexes.length === 0) return;
         queueForRepetition(ctx.targetWord, { force: true });
     }
 
     function onWrongAnswer(ctx) {
         if (!ctx || !ctx.targetWord) return;
-        incrementForcedReplayCount(ctx.targetWord.id);
         queueForRepetition(ctx.targetWord, { force: true });
     }
 
@@ -756,8 +753,10 @@
         return true;
     }
 
-    function selectTargetWord() {
-        const picked = Selection.selectTargetWordAndCategory();
+    function selectTargetWord(ctx) {
+        const picked = Selection.selectTargetWordAndCategory({
+            hasLogicalSessionContinuation: !!(ctx && ctx.hasLogicalSessionContinuation)
+        });
         const targetCategoryName = (picked && picked.__categoryName)
             ? String(picked.__categoryName)
             : State.currentCategoryName;
@@ -771,16 +770,15 @@
         if (picked && starMode === 'weighted' && isStarred(picked.id)) {
             queueForRepetition(picked);
         }
-        maybeQueueCategoryPrefetch({
-            loader: root.FlashcardLoader
-        });
+        // handleNoTarget owns pending category loads when nothing was picked.
+        if (picked) maybeQueueCategoryPrefetch({ loader: root.FlashcardLoader });
         return picked;
     }
 
     function handleNoTarget(ctx) {
         const context = (ctx && typeof ctx === 'object') ? ctx : {};
         const loader = context.FlashcardLoader || root.FlashcardLoader;
-        const restartAfterPendingLoad = function () {
+        const restartAfterPendingLoad = function (canReplayCoveredWords) {
             const sessionGeneration = practiceSessionGeneration;
             const sessionWordsetKey = getWordsetCacheKey();
             if (!canStartDeferredPracticeRound(sessionGeneration, sessionWordsetKey)) {
@@ -795,7 +793,8 @@
                 if (!canStartDeferredPracticeRound(sessionGeneration, sessionWordsetKey)) {
                     return;
                 }
-                if (hasLoadedWords && typeof context.startQuizRound === 'function') {
+                const loadedEmpty = canReplayCoveredWords && !getPendingCategoryNames(loader).length;
+                if ((hasLoadedWords || loadedEmpty) && typeof context.startQuizRound === 'function') {
                     context.startQuizRound();
                     return;
                 }
@@ -825,6 +824,7 @@
         const queues = State.categoryRepetitionQueues || {};
         const queuedCategories = [];
         const queuedIds = new Set();
+        let hasSpacedMiss = false;
         Object.keys(queues).forEach(function (cat) {
             const list = queues[cat];
             if (Array.isArray(list) && list.length) {
@@ -832,6 +832,7 @@
                 list.forEach(function (item) {
                     const id = item && item.wordData && item.wordData.id;
                     if (id) queuedIds.add(String(id));
+                    if (item && item.replayGap) hasSpacedMiss = true;
                 });
             }
         });
@@ -853,7 +854,10 @@
             }
         });
 
-        if (queuedCategories.length) {
+        // The spaced selector returns no target only when it needs fresh
+        // content or when the last word has no legal alternative. In both
+        // cases the normal load/continue/finish path below is sufficient.
+        if (queuedCategories.length && !hasSpacedMiss) {
             const lastShownKey = String(State.lastWordShownId || '');
             const queuedOnlyLastShown = !!lastShownKey && queuedIds.size === 1 && queuedIds.has(lastShownKey);
             const hasBridgeWord = !!(
@@ -899,8 +903,8 @@
             return true;
         }
 
-        if (hasPendingOrUnloadedCategories(loader)) {
-            return restartAfterPendingLoad();
+        if (hasSpacedMiss ? getPendingCategoryNames(loader).length : hasPendingOrUnloadedCategories(loader)) {
+            return restartAfterPendingLoad(hasSpacedMiss);
         }
 
         if (context && typeof context.tryContinueLogicalSession === 'function' && context.tryContinueLogicalSession()) {

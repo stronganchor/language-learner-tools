@@ -1231,8 +1231,9 @@
         });
     }
 
-    function buildWordLookupById() {
+    function buildWordLookupById(replayOptions) {
         const lookup = {};
+        if (replayOptions) appendWordMapToLookup(lookup, { replay: replayOptions });
         appendWordMapToLookup(lookup, State.wordsByCategory || {});
         appendWordMapToLookup(lookup, getOptionWordsByCategory());
         appendWordMapToLookup(lookup, root.wordsByCategory || {});
@@ -1294,16 +1295,15 @@
         return id > 0 ? id : 0;
     }
 
-    function getPracticeReplayCategoryOrder(preferredCategoryName) {
+    function getPracticeReplayCategoryOrder(preferredCategoryName, includeCachedCategories) {
         const out = [];
         const seen = {};
-        const activeWords = getActiveWordsByCategory() || {};
         const sourceLists = [
             preferredCategoryName ? [preferredCategoryName] : [],
             Array.isArray(State.categoryNames) ? State.categoryNames : [],
-            Array.isArray(State.initialCategoryNames) ? State.initialCategoryNames : [],
-            Object.keys(activeWords)
+            Array.isArray(State.initialCategoryNames) ? State.initialCategoryNames : []
         ];
+        if (includeCachedCategories) sourceLists.push(Object.keys(getActiveWordsByCategory()));
 
         sourceLists.forEach(function (list) {
             (Array.isArray(list) ? list : []).forEach(function (name) {
@@ -1342,6 +1342,84 @@
         return seenIds;
     }
 
+    // Ordinary Practice stays in its lesson. While a clean replay is owed,
+    // use the learner's selected targets across lessons to space it out.
+    function selectSpacedPracticeTarget(misses, options) {
+        const lastId = String(State.lastWordShownId || '');
+        const starMode = getStarMode();
+        const stars = getStarredLookup();
+        const data = root.llToolsFlashcardsData || {};
+        const logicalIds = data.logicalSessionWordIds || data.logical_session_word_ids;
+        const directIds = data.sessionWordIds || data.session_word_ids;
+        const hasLogicalIds = Array.isArray(logicalIds) && logicalIds.length > 0;
+        const sessionIds = normalizeWordIdSet(hasLogicalIds ? logicalIds : directIds);
+        const chunkScopedIds = !hasLogicalIds && parseBooleanFlag(data.boundedSelectionPlan || data.bounded_selection_plan);
+        const categories = getPracticeReplayCategoryOrder();
+        const seen = getSeenPracticeWordIdSet();
+        function canUse(word) {
+            if (!word || isWordBlockedFromPromptRounds(word)) return false;
+            if (starMode === 'only' && !stars[word.id]) return false;
+            // Older bounded launches expose only the current chunk's IDs. Their
+            // already answered targets still belong to this logical session.
+            if (chunkScopedIds && seen.has(normalizeWordId(word.id))) return true;
+            return !sessionIds.size || [word.id, word.answer_word_id, word.progress_word_id].some(id => sessionIds.has(normalizeWordId(id)));
+        }
+        function removeMiss(miss) {
+            const queue = State.categoryRepetitionQueues[miss.categoryName];
+            queue.splice(queue.indexOf(miss.entry), 1);
+            delete State.practiceForcedReplays[miss.entry.wordData.id];
+        }
+        function replay(miss) {
+            removeMiss(miss);
+            return commitSelectedTarget(miss.entry.wordData, miss.categoryName, { isForcedReplay: true, starredLookup: stars, starMode });
+        }
+        const playableMisses = misses.filter(miss => {
+            if (categories.includes(miss.categoryName) && canUse(miss.entry.wordData)) return true;
+            removeMiss(miss);
+            return false;
+        });
+        if (!playableMisses.length) return;
+
+        const due = playableMisses.find(({entry}) => String(entry.wordData.id) !== lastId && entry.interveningWordIds.length >= entry.replayGap);
+        if (due) return replay(due);
+
+        const waiting = playableMisses[0];
+        const excluded = new Set(waiting.entry.interveningWordIds);
+        playableMisses.forEach(({entry}) => excluded.add(String(entry.wordData.id)));
+        excluded.add(lastId);
+        const plays = getStarPlayCounts();
+        let bestRank = Infinity;
+        let candidates = [];
+        const rows = getActiveWordsByCategory();
+        categories.forEach(categoryName => {
+            (rows[categoryName] || []).forEach(word => {
+                if (!canUse(word) || excluded.has(String(word.id))) return;
+                const covered = seen.has(normalizeWordId(word.id)) || plays[word.id] > 0;
+                // Prefer fresh targets, then lessons other than the one with the miss.
+                const rank = (covered ? 2 : 0) + (categoryName === waiting.categoryName ? 1 : 0);
+                if (rank > bestRank) return;
+                if (rank < bestRank) {
+                    bestRank = rank;
+                    candidates = [];
+                }
+                candidates.push({ word, categoryName });
+            });
+        });
+        if (bestRank >= 2 && (options.hasLogicalSessionContinuation ||
+            categories.some(name => !State.completedCategories?.[name] && !isCategoryLoaded(name)))) {
+            // Let handleNoTarget hydrate fresh selected targets before reusing covered ones.
+            return null;
+        }
+        if (candidates.length) {
+            const picked = candidates[Math.floor(Math.random() * candidates.length)];
+            return commitSelectedTarget(picked.word, picked.categoryName, { starredLookup: stars, starMode });
+        }
+        // A small pool can run out of distinct intervening words. Release an
+        // owed replay without alternating the only available filler indefinitely.
+        const next = playableMisses.find(({entry}) => String(entry.wordData.id) !== lastId);
+        return next ? replay(next) : null;
+    }
+
     function findPracticeBridgeWord(excludedWordId, preferredCategoryName) {
         const excludedId = normalizeWordId(excludedWordId);
         const seenWordIds = getSeenPracticeWordIdSet();
@@ -1350,7 +1428,7 @@
         }
 
         const activeWords = getActiveWordsByCategory();
-        const categoryOrder = getPracticeReplayCategoryOrder(preferredCategoryName);
+        const categoryOrder = getPracticeReplayCategoryOrder(preferredCategoryName, true);
 
         for (let i = 0; i < categoryOrder.length; i += 1) {
             const categoryName = categoryOrder[i];
@@ -1956,8 +2034,21 @@
         return found;
     }
 
-    function selectTargetWordAndCategory() {
+    function selectTargetWordAndCategory(options) {
         let target = null;
+        if (!State.isLearningMode && !State.isListeningMode && !State.isGenderMode && !State.isSelfCheckMode &&
+            Object.keys(State.practiceForcedReplays || {}).length) {
+            const misses = [];
+            Object.entries(State.categoryRepetitionQueues || {}).forEach(([categoryName, queue]) => {
+                queue.forEach(entry => {
+                    if (entry.replayGap) misses.push({ entry, categoryName });
+                });
+            });
+            if (misses.length) {
+                const spaced = selectSpacedPracticeTarget(misses, options || {});
+                if (spaced !== undefined) return spaced;
+            }
+        }
         const stayInCategory = shouldCompleteCategoryBeforeSwitch();
         if (!Array.isArray(State.categoryNames) || State.categoryNames.length === 0) {
             return null;
@@ -2327,6 +2418,7 @@
         // In other modes, keep options scoped to the target category pool only.
         const activeWordsByCategory = getActiveWordsByCategory();
         const optionWordsByCategory = getOptionWordsByCategory();
+        const replayOptions = root.FlashcardLoader?.getPracticeReplayOptions?.(targetWord);
         let availableWords = [];
 
         if (State.isLearningMode) {
@@ -2343,7 +2435,7 @@
             });
         } else {
             // Keep distractors in the same category as the target word.
-            const categoryPool = optionWordsByCategory[targetCategoryName] || activeWordsByCategory[targetCategoryName] || [];
+            const categoryPool = replayOptions || optionWordsByCategory[targetCategoryName] || activeWordsByCategory[targetCategoryName] || [];
             availableWords.push(...categoryPool);
         }
 
@@ -2494,7 +2586,7 @@
         const specificWrongAnswerTexts = getWordSpecificWrongAnswerTexts(targetWord);
         const hasSpecificWrongAnswerTexts = isTextOptionMode && !optionRequiresAudio && specificWrongAnswerTexts.length > 0;
         if (optionRequiresAudio && hasSpecificWrongAnswerIds) {
-            const lookup = buildWordLookupById();
+            const lookup = buildWordLookupById(replayOptions);
             specificWrongAnswerIds.forEach(function (wrongId) {
                 if (!canAddOption()) return;
                 const candidate = findWordById(wrongId, lookup);
@@ -2524,7 +2616,7 @@
                 });
             });
         } else if (hasSpecificWrongAnswerIds) {
-            const lookup = buildWordLookupById();
+            const lookup = buildWordLookupById(replayOptions);
             specificWrongAnswerIds.forEach(function (wrongId) {
                 if (!canAddOption()) return;
                 const candidate = findWordById(wrongId, lookup);

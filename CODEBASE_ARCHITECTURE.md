@@ -887,6 +887,10 @@ wordset can opt into it.
   selection. Option preloads request only media used by the option type; an
   audio prompt must not make image/text distractors preload unused answer audio.
 - `modes/practice.js`, `modes/learning.js`, `modes/listening.js`, `modes/gender.js`, `modes/self-check.js` - mode-specific flows.
+  Practice chooses a gap of two to four distinct answered words for each miss.
+  Fresh targets in other selected lessons, including the next batch, can fill the gap.
+  The replay uses the original lesson and its pool of answer choices. A small pool can shorten
+  the gap. See `practice-option-constraints.spec.js` for scheduling and selection scope.
 - `audio.js` - playback + `selectBestAudio()` priority logic. Persistent feedback media errors/watchdog stalls reload the same element on the next answer gesture; one failure must never permanently silence subsequent rounds. The native recovery waveform test complements lifecycle mocks and does not establish physical-device audibility.
   - The two feedback MP3 files must preserve byte-range integrity through the origin/CDN. `media/.htaccess` disables gzip/Brotli transformation only for these files and sends `no-transform`; versioned feedback URLs avoid previously cached malformed ranges. Keep this runtime asset in release packages. `tests/bin/check-feedback-media-ranges.cjs` checks actual full/range bytes at an explicitly supplied URL; it is a read-only deployed check requiring the live-site runbook, not part of routine local browser tests.
 - `loader.js` - wordset-aware preloading and cache management; no-candidate

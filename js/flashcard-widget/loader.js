@@ -15,6 +15,7 @@
         const loadedCategories = [];
         const loadedResources = {};
         const inFlightRequests = {};
+        let practiceReplayOptions = new WeakMap();
         // A level's first Listen lesson can resume from this verified response cursor after audio starts.
         const partialListeningPages = new Map();
         const inFlightMediaLoads = {};
@@ -443,6 +444,7 @@
         }
 
         function resetCacheForNewWordset(keepPracticeOptions = false) {
+            if (!keepPracticeOptions) practiceReplayOptions = new WeakMap();
             partialListeningPages.clear();
             loadedCategories.length = 0;
             Object.keys(loadedResources).forEach(function (k) { delete loadedResources[k]; });
@@ -1357,6 +1359,18 @@
                 }
 
                 categoryPlans.forEach(function (plan) {
+                    // A later batch can replace this lesson's options while a missed target
+                    // still needs its original distractors. Only that queued target uses them.
+                    const priorOptions = previousState[plan.categoryName].options;
+                    const queue = window.LLFlashcards?.State?.categoryRepetitionQueues?.[plan.categoryName];
+                    if (keepPracticeOptions && Array.isArray(priorOptions) && Array.isArray(queue)) {
+                        queue.forEach(entry => {
+                            const target = entry?.wordData;
+                            if (target && typeof target === 'object' && !practiceReplayOptions.has(target)) {
+                                practiceReplayOptions.set(target, priorOptions);
+                            }
+                        });
+                    }
                     const cacheKey = wordsetKey + '::' + plan.categoryName;
                     if (!loadedCategories.includes(cacheKey)) {
                         loadedCategories.push(cacheKey);
@@ -2185,6 +2199,7 @@
             loadResourcesForWord,
             processFetchedWordData,
             curriculumProgressWordId,
+            getPracticeReplayOptions: word => practiceReplayOptions.get(word),
             consumeBoundedPreloadedCategoryData,
             randomlySort,
             resetCacheForNewWordset,

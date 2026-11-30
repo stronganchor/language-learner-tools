@@ -953,6 +953,31 @@ test('bounded continuation error renders a localized retry state and clears it o
   await expect(results).not.toHaveClass(/ll-tools-error-state/);
 });
 
+test('Practice selection sees the next bounded batch until the final handoff commits', async ({ page }) => {
+  await mountRestartHarness(page);
+  await page.evaluate(() => {
+    const { Main, Modes, State } = window.LLFlashcards;
+    window.__practiceBatchStates = [];
+    Modes.Practice = {
+      selectTargetWord(context) {
+        window.__practiceBatchStates.push(context?.hasLogicalSessionContinuation);
+        return null;
+      },
+      handleNoTarget({ tryContinueLogicalSession }) {
+        tryContinueLogicalSession();
+        return true;
+      }
+    };
+    window.llToolsFlashcardsData.boundedSessionContinuation = () => {
+      delete window.llToolsFlashcardsData.boundedSessionContinuation;
+      return Promise.resolve({ success: true });
+    };
+    State.forceTransitionTo(State.STATES.QUIZ_READY, 'Start bounded Practice selection');
+    Main.runQuizRound();
+  });
+  await expect.poll(() => page.evaluate(() => window.__practiceBatchStates)).toEqual([true, false]);
+});
+
 test('practice progress reaches full on the actual last answer without inserting an extra replay', async ({ page }) => {
   await mountPracticeProgressHarness(page);
 

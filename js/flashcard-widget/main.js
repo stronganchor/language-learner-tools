@@ -4460,7 +4460,9 @@
 
         let target = null;
         if (modeModule && typeof modeModule.selectTargetWord === 'function') {
-            target = modeModule.selectTargetWord();
+            target = modeModule.selectTargetWord({
+                hasLogicalSessionContinuation: !!getLogicalSessionContinuation()
+            });
         } else {
             target = Selection.selectTargetWordAndCategory();
         }
