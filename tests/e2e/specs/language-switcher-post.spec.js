@@ -80,7 +80,8 @@ async function expectCompactProfile(trigger, { signedIn, direction = 'ltr' }) {
 
 async function mountCompactSiteHeader(page, {
   direction = 'ltr', signedIn = false, expand = true, width = 320,
-  currentLanguage = 'English', currentFlag = 'us'
+  currentLanguage = 'English', currentFlag = 'us', currentCode = 'EN', showCurrent = true,
+  menuLabel = 'Português (Brasil)', secondaryLabel = ''
 } = {}) {
   const flagData = currentFlag
     ? fs.readFileSync(path.resolve(__dirname, '../../../media/language-flags', currentFlag + '.png')).toString('base64')
@@ -89,6 +90,7 @@ async function mountCompactSiteHeader(page, {
   await page.setContent(`
     <!doctype html>
     <html lang="tr" dir="${direction}">
+      <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
       <body style="margin:0">
         <header class="ll-tools-header-language-switcher ll-tools-compact-site-header">
           <div class="ll-tools-compact-site-header__inner">
@@ -97,17 +99,20 @@ async function mountCompactSiteHeader(page, {
               <h1 class="ll-tools-compact-site-header__title">Zazaca Öğren</h1>
             </a>
             <div class="ll-tools-compact-site-header__controls">
-              <nav class="ll-lang-switcher ll-lang-switcher--dropdown ll-lang-switcher--header" data-ll-language-switcher>
+              <nav class="ll-lang-switcher ll-lang-switcher--dropdown ll-lang-switcher--header${secondaryLabel ? ' ll-lang-switcher--has-secondary' : ''}" data-ll-language-switcher>
                 <details class="ll-lang-switcher__details">
                   <summary class="ll-lang-switcher__summary" aria-label="Language: ${currentLanguage}">
                     <span class="ll-lang-switcher__summary-icon" aria-hidden="true">🌐</span>
-                    <span class="ll-lang-switcher__summary-current">
+                    ${showCurrent ? `<span class="ll-lang-switcher__summary-current">
                       ${flagData ? `<span class="ll-flag" aria-hidden="true"><img class="ll-lang-switcher__flag-image" src="data:image/png;base64,${flagData}" width="24" height="16" alt=""></span>` : ''}
                       <span class="ll-label" dir="auto">${currentLanguage}</span>
-                    </span>
+                      <span class="ll-lang-switcher__summary-code" aria-hidden="true">${currentCode}</span>
+                    </span>` : ''}
                   </summary>
                   <ul class="ll-lang-switcher__list">
-                    <li><button type="button" class="ll-lang-link">Português (Brasil)</button></li>
+                    <li><button type="button" class="ll-lang-link"><span class="ll-label" dir="auto">${menuLabel}</span></button></li>
+                    ${secondaryLabel ? `<li class="ll-lang-switcher__more-item"><button type="button" class="ll-lang-switcher__more" data-ll-language-switcher-more aria-expanded="false">Other languages</button></li>
+                    <li class="ll-lang-switcher__secondary-locale"><button type="button" class="ll-lang-link"><span class="ll-label" dir="auto">${secondaryLabel}</span></button></li>` : ''}
                   </ul>
                 </details>
               </nav>
@@ -252,14 +257,16 @@ test('language switcher exposes POST locale actions and focuses the first second
 
 for (const direction of ['ltr', 'rtl']) {
   test(`compact site header fits phone width and opens the language list within the viewport (${direction})`, async ({ page }) => {
-    const currentLanguage = direction === 'rtl' ? 'Türkçe' : 'English';
-    const currentFlag = direction === 'rtl' ? 'tr' : 'us';
-    await mountCompactSiteHeader(page, { direction, currentLanguage, currentFlag, signedIn: direction === 'rtl' });
+    const currentLanguage = direction === 'rtl' ? 'Türkçe' : 'Português (Brasil)';
+    const currentFlag = direction === 'rtl' ? 'tr' : 'br';
+    const currentCode = direction === 'rtl' ? 'TR' : 'PT';
+    await mountCompactSiteHeader(page, { direction, currentLanguage, currentFlag, currentCode, signedIn: direction === 'rtl', menuLabel: 'English' });
 
     const language = page.getByLabel(`Language: ${currentLanguage}`);
     const flag = language.locator('.ll-flag');
     const image = flag.locator('.ll-lang-switcher__flag-image');
     const label = language.locator('.ll-label');
+    const code = language.locator('.ll-lang-switcher__summary-code');
     await expect(language).toBeVisible();
     await expect(language).toHaveAccessibleName(`Language: ${currentLanguage}`);
     await expect(flag).toBeVisible();
@@ -267,7 +274,10 @@ for (const direction of ['ltr', 'rtl']) {
     await expect(image).toBeVisible();
     await expect(image).toHaveAttribute('alt', '');
     await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+    await expect(image).toHaveCSS('width', '20px');
     await expect(label).toBeHidden();
+    await expect(code).toHaveText(currentCode);
+    await expect(code).toBeVisible();
     await expect(language.locator('.ll-lang-switcher__summary-icon')).toBeHidden();
     const brandBox = await page.getByRole('link', { name: 'Zazaca Öğren' }).boundingBox();
     const accountBox = await page.locator('.ll-account-menu').boundingBox();
@@ -276,8 +286,9 @@ for (const direction of ['ltr', 'rtl']) {
     await language.click();
     const list = page.locator('.ll-lang-switcher__list');
     await expect(list).toBeVisible();
-    await expect(list.getByRole('button', { name: 'Português (Brasil)' })).toBeVisible();
+    await expect(list.getByRole('button', { name: 'English' })).toBeVisible();
     const bounds = await list.boundingBox();
+    expect(bounds.width).toBeLessThan(180);
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
 
@@ -294,18 +305,49 @@ for (const direction of ['ltr', 'rtl']) {
     await page.setViewportSize({ width: 1100, height: 720 });
     await expect(label).toBeVisible();
     await expect(label).toHaveText(currentLanguage);
+    await expect(code).toBeHidden();
+    await expect(image).toHaveCSS('width', '24px');
     await expect(language.locator('.ll-lang-switcher__summary-icon')).toBeVisible();
     await expect(language).toHaveAccessibleName(`Language: ${currentLanguage}`);
   });
 }
 
-test('compact site header keeps the globe when the current language has no flag', async ({ page }) => {
-  await mountCompactSiteHeader(page, { currentLanguage: 'Esperanto', currentFlag: '' });
+test('compact site header keeps the globe and shows a code for an unflagged language', async ({ page }) => {
+  await mountCompactSiteHeader(page, { currentLanguage: 'Esperanto', currentFlag: '', currentCode: 'EO' });
   const language = page.getByLabel('Language: Esperanto');
   await expect(language).toHaveAccessibleName('Language: Esperanto');
   await expect(language.locator('.ll-flag')).toHaveCount(0);
   await expect(language.locator('.ll-lang-switcher__summary-icon')).toBeVisible();
   await expect(language.locator('.ll-label')).toBeHidden();
+  const code = language.locator('.ll-lang-switcher__summary-code');
+  await expect(code).toHaveText('EO');
+  await expect(code).toBeVisible();
   await language.press('Space');
   await expect(page.getByRole('button', { name: 'Português (Brasil)' })).toBeVisible();
+
+  await mountCompactSiteHeader(page, { showCurrent: false });
+  const globeOnly = page.getByLabel('Language: English');
+  await expect(globeOnly.locator('.ll-lang-switcher__summary-icon')).toBeVisible();
+  await expect(globeOnly.locator('.ll-lang-switcher__summary-current')).toHaveCount(0);
+});
+
+test('the compact-header language menu grows with revealed names and keeps long labels in the viewport', async ({ page }) => {
+  const longName = 'একটি পরীক্ষামূলক দীর্ঘ স্থানীয় ভাষার নাম '.repeat(4).trim();
+  await mountCompactSiteHeader(page, { menuLabel: 'English', secondaryLabel: longName, width: 1100 });
+  const toggle = page.getByLabel('Language: English');
+  const list = page.locator('.ll-lang-switcher__list');
+  await toggle.click();
+  const collapsed = await list.boundingBox();
+  expect(collapsed.width).toBeLessThan(190);
+  await list.getByRole('button', { name: 'Other languages' }).click();
+  const second = list.getByRole('button', { name: longName });
+  await expect(second).toBeFocused();
+  expect((await list.boundingBox()).width).toBeGreaterThan(collapsed.width);
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  const bounds = await list.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  expect(await second.locator('.ll-label').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(second).toBeVisible();
 });

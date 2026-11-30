@@ -121,17 +121,21 @@ button.ll-lang-switcher__summary {
     object-fit: contain;
 }
 
+.ll-lang-switcher__summary-code {
+    display: none;
+}
+
 .ll-lang-switcher--dropdown .ll-lang-switcher__details > .ll-lang-switcher__list,
 .ll-lang-switcher--button .ll-lang-switcher__details > .ll-lang-switcher__list {
+    box-sizing: border-box;
     position: absolute;
     z-index: 100000;
-    right: 0;
+    inset-inline-end: 0;
     top: calc(100% + 6px);
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
     justify-items: stretch;
-    min-width: 100%;
     width: max-content;
     max-width: min(18rem, calc(100vw - 1.5rem));
     max-height: calc(100vh - 5rem);
@@ -144,6 +148,10 @@ button.ll-lang-switcher__summary {
     border-radius: .45rem;
     background: #fff;
     box-shadow: 0 12px 28px rgba(0, 0, 0, .16);
+}
+
+.ll-lang-switcher__details .ll-label {
+    overflow-wrap: anywhere;
 }
 
 .ll-lang-switcher--dropdown .ll-lang-link,
@@ -368,10 +376,9 @@ body.ll-vocab-lesson-bulk-open .ll-tools-header-language-switcher {
 
     .ll-lang-switcher--dropdown .ll-lang-switcher__details > .ll-lang-switcher__list,
     .ll-lang-switcher--button .ll-lang-switcher__details > .ll-lang-switcher__list {
-        right: auto;
+        inset-inline-end: auto;
         left: 50%;
         transform: translateX(-50%);
-        width: min(20rem, calc(100vw - 1.5rem));
     }
 
     .ll-tools-compact-site-header .ll-lang-switcher--header,
@@ -380,12 +387,10 @@ body.ll-vocab-lesson-bulk-open .ll-tools-header-language-switcher {
     }
 
     .ll-tools-compact-site-header .ll-lang-switcher--header .ll-lang-switcher__details > .ll-lang-switcher__list {
-        box-sizing: border-box;
         inset-inline-start: auto;
         inset-inline-end: 0;
         transform: none;
-        min-width: 0;
-        width: min(20rem, 100%);
+        max-width: 100%;
     }
 }
 
@@ -396,7 +401,18 @@ body.ll-vocab-lesson-bulk-open .ll-tools-header-language-switcher {
         padding-inline: .4rem;
     }
 
-    .ll-tools-compact-site-header .ll-lang-switcher__summary-current:not(:has(> .ll-flag)),
+    .ll-tools-compact-site-header .ll-lang-switcher__flag-image {
+        inline-size: 1.25rem;
+        block-size: .875rem;
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher__summary-code {
+        display: inline;
+        font-size: .75rem;
+        font-weight: 600;
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher__summary-current:not(:has(> .ll-flag, > .ll-lang-switcher__summary-code)),
     .ll-tools-compact-site-header .ll-lang-switcher__summary-current > .ll-label,
     .ll-tools-compact-site-header .ll-lang-switcher__summary:has(> .ll-lang-switcher__summary-current > .ll-flag) > .ll-lang-switcher__summary-icon {
         display: none;

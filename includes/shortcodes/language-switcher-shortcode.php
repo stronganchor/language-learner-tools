@@ -937,6 +937,12 @@ function ll_tools_language_switcher_current_summary_markup($locale, string $styl
         }
         $markup .= '<span class="ll-flag" aria-hidden="true">' . $flag_markup . '</span>';
     }
+    if ($compact_header) {
+        $language = explode('_', ll_tools_normalize_switcher_locale_code($locale), 2)[0];
+        if ($language !== '') {
+            $markup .= '<span class="ll-lang-switcher__summary-code" dir="ltr" aria-hidden="true">' . esc_html(strtoupper($language)) . '</span>';
+        }
+    }
     $markup .= '<span class="ll-label" dir="' . esc_attr($dir) . '">' . esc_html($label) . '</span>';
     $markup .= '</span>';
 

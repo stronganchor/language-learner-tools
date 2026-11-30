@@ -524,12 +524,14 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('ll-flag', $html);
     }
 
-    public function test_compact_header_only_uses_the_packaged_flag_for_its_current_language(): void
+    public function test_compact_header_uses_packaged_flags_and_base_language_codes(): void
     {
         $attributes = ['display' => 'dropdown', 'class' => 'll-lang-switcher--header'];
         $previous_option = get_option('ll_tools_compact_site_header', null);
         update_option('ll_tools_compact_site_header', 0);
-        $this->assertStringNotContainsString('ll-lang-switcher__flag-image', ll_language_switcher_shortcode($attributes));
+        $ordinary_header = ll_language_switcher_shortcode($attributes);
+        $this->assertStringNotContainsString('ll-lang-switcher__flag-image', $ordinary_header);
+        $this->assertStringNotContainsString('ll-lang-switcher__summary-code', $ordinary_header);
 
         try {
             update_option('ll_tools_compact_site_header', 1);
@@ -540,9 +542,22 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
                 esc_url(LL_TOOLS_BASE_URL . 'media/language-flags/us.png') . '" width="24" height="16" alt=""></span>',
                 $html
             );
+            $this->assertMatchesRegularExpression('~<span class="ll-lang-switcher__summary-code"[^>]* aria-hidden="true"[^>]*>EN</span>~', $html);
             $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/language-flags/us.png');
-            $this->assertStringNotContainsString('ll-lang-switcher__flag-image', ll_language_switcher_shortcode(['display' => 'dropdown']));
-            $this->assertStringNotContainsString('ll-flag', ll_tools_language_switcher_current_summary_markup('zz_ZZ', 'native', true, true));
+
+            $regional = ll_tools_language_switcher_current_summary_markup('pt_BR', 'native', true, true);
+            $this->assertStringContainsString('media/language-flags/br.png', $regional);
+            $this->assertStringContainsString('>Português (Brasil)</span>', $regional);
+            $this->assertMatchesRegularExpression('~<span class="ll-lang-switcher__summary-code"[^>]* aria-hidden="true"[^>]*>PT</span>~', $regional);
+            $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/language-flags/br.png');
+
+            $standalone = ll_language_switcher_shortcode(['display' => 'dropdown']);
+            $this->assertStringNotContainsString('ll-lang-switcher__flag-image', $standalone);
+            $this->assertStringNotContainsString('ll-lang-switcher__summary-code', $standalone);
+            $unflagged = ll_tools_language_switcher_current_summary_markup('zz_ZZ', 'native', true, true);
+            $this->assertStringNotContainsString('ll-flag', $unflagged);
+            $this->assertMatchesRegularExpression('~<span class="ll-lang-switcher__summary-code"[^>]* aria-hidden="true"[^>]*>ZZ</span>~', $unflagged);
+            $this->assertStringNotContainsString('ll-lang-switcher__summary-code', ll_language_switcher_shortcode($attributes + ['show_current' => '0']));
         } finally {
             if ($previous_option === null) {
                 delete_option('ll_tools_compact_site_header');
@@ -688,7 +703,7 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
             $css
         );
         $this->assertMatchesRegularExpression(
-            '/\.ll-lang-switcher--dropdown \.ll-lang-switcher__details > \.ll-lang-switcher__list,\s*\.ll-lang-switcher--button \.ll-lang-switcher__details > \.ll-lang-switcher__list\s*\{[^}]*z-index:\s*100000;[^}]*min-width:\s*100%;[^}]*width:\s*max-content;[^}]*overflow-x:\s*hidden;/',
+            '/\.ll-lang-switcher--dropdown \.ll-lang-switcher__details > \.ll-lang-switcher__list,\s*\.ll-lang-switcher--button \.ll-lang-switcher__details > \.ll-lang-switcher__list\s*\{[^}]*z-index:\s*100000;[^}]*width:\s*max-content;[^}]*max-width:\s*min\([^;]*100vw[^;]*\);[^}]*overflow-x:\s*hidden;/',
             $css
         );
         $this->assertMatchesRegularExpression(

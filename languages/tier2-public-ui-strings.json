@@ -11904,20 +11904,20 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:14413",
-                "includes/shortcodes/language-switcher-shortcode.php:1044",
-                "includes/shortcodes/language-switcher-shortcode.php:1069",
+                "includes/shortcodes/language-switcher-shortcode.php:1050",
                 "includes/shortcodes/language-switcher-shortcode.php:1075",
-                "includes/shortcodes/language-switcher-shortcode.php:1244",
-                "includes/shortcodes/language-switcher-shortcode.php:1260",
+                "includes/shortcodes/language-switcher-shortcode.php:1081",
+                "includes/shortcodes/language-switcher-shortcode.php:1250",
+                "includes/shortcodes/language-switcher-shortcode.php:1266",
                 "includes/taxonomies/language-taxonomy.php:12",
                 "includes/taxonomies/wordset-taxonomy.php:1529"
             ],
             "public_references": [
-                "includes/shortcodes/language-switcher-shortcode.php:1044",
-                "includes/shortcodes/language-switcher-shortcode.php:1069",
+                "includes/shortcodes/language-switcher-shortcode.php:1050",
                 "includes/shortcodes/language-switcher-shortcode.php:1075",
-                "includes/shortcodes/language-switcher-shortcode.php:1244",
-                "includes/shortcodes/language-switcher-shortcode.php:1260"
+                "includes/shortcodes/language-switcher-shortcode.php:1081",
+                "includes/shortcodes/language-switcher-shortcode.php:1250",
+                "includes/shortcodes/language-switcher-shortcode.php:1266"
             ]
         },
         {
@@ -11926,12 +11926,12 @@
             "msgid": "Other languages",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/language-switcher-shortcode.php:1048",
-                "includes/shortcodes/language-switcher-shortcode.php:1246"
+                "includes/shortcodes/language-switcher-shortcode.php:1054",
+                "includes/shortcodes/language-switcher-shortcode.php:1252"
             ],
             "public_references": [
-                "includes/shortcodes/language-switcher-shortcode.php:1048",
-                "includes/shortcodes/language-switcher-shortcode.php:1246"
+                "includes/shortcodes/language-switcher-shortcode.php:1054",
+                "includes/shortcodes/language-switcher-shortcode.php:1252"
             ]
         },
         {
@@ -11940,10 +11940,10 @@
             "msgid": "Language: %s",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/language-switcher-shortcode.php:1061"
+                "includes/shortcodes/language-switcher-shortcode.php:1067"
             ],
             "public_references": [
-                "includes/shortcodes/language-switcher-shortcode.php:1061"
+                "includes/shortcodes/language-switcher-shortcode.php:1067"
             ]
         },
         {
@@ -11960,13 +11960,13 @@
                 "includes/admin/offline-app-export.php:3681",
                 "includes/admin/split-word-admin.php:178",
                 "includes/lib/word-copy.php:463",
-                "includes/shortcodes/language-switcher-shortcode.php:1080",
+                "includes/shortcodes/language-switcher-shortcode.php:1086",
                 "includes/shortcodes/word-grid-shortcode.php:5960",
                 "templates/offline-app-shell-template.php:691",
                 "templates/vocab-lesson-template.php:688"
             ],
             "public_references": [
-                "includes/shortcodes/language-switcher-shortcode.php:1080",
+                "includes/shortcodes/language-switcher-shortcode.php:1086",
                 "templates/offline-app-shell-template.php:691"
             ]
         },
