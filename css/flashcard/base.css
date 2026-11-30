@@ -1146,7 +1146,7 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
 
 /* Portrait uses two picture columns. Landscape uses the regular centered flex rows. */
 @media (orientation: portrait) {
-    #ll-tools-flashcard.ll-phone-image-choices {
+    #ll-tools-flashcard.ll-phone-image-choices:has(> .ll-answer-option-image-card) {
         display: grid;
         grid-template-columns: repeat(2, max-content);
         align-content: start;

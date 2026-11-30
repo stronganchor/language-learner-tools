@@ -283,7 +283,7 @@
     }
 
     function refitTextAnswerOptionCards() {
-        $('.flashcard-container.ll-answer-option-text-card').each(function () {
+        $('.flashcard-container.ll-answer-option-text-card:not(.ll-gender-option)').each(function () {
             refitTextCard($(this));
         });
     }
