@@ -227,6 +227,11 @@
     gap: .6rem;
 }
 .ll-wordset-page .ll-level-activity:only-child { width: min(100%, 22rem); justify-self: start; }
+.ll-wordset-page .ll-level-button[data-ll-level-action="game"] {
+    border-color: var(--ll-wp-accent-border);
+    background: var(--ll-wp-bg-accent);
+    color: var(--ll-wp-accent);
+}
 .ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled {
     background: var(--ll-wp-pill-slate);
     border-color: var(--ll-wp-pill-slate-border);
@@ -330,6 +335,9 @@
 }
 /* Touch browsers may keep :hover after a swipe. Keep the activity tint on touch screens. */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .ll-wordset-page .ll-level-button[data-ll-level-action="game"]:hover {
+        border-color: currentColor;
+    }
     .ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled:hover,
     .ll-wordset-page .ll-level-review-all:where(:not([data-ll-daily-goal])):hover,
     .ll-wordset-page .ll-level-activity.ll-level-practice-focus:hover {

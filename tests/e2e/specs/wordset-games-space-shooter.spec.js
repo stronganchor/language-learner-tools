@@ -5248,27 +5248,40 @@ test.describe('mobile Unscramble', () => {
   });
 });
 
-test('games catalog keeps cards compact on wide screens and uses distinct launch themes for each game', async ({ page }) => {
+test('games catalog keeps cards compact and uses one background for every game icon and Play button', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
-  await mountGamesPage(page, { isLoggedIn: true });
-
-  await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
-  await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpaceShooterWords().map(word => ({
+      ...word,
+      speaking_target_text: word.title,
+      speaking_best_correct_audio_url: word.audio_files[0].url
+    })),
+    configOverrides: { games: { catalog: {
+      ...zipaTestGames,
+      'line-up': { title: 'Line Up' },
+      unscramble: { title: 'Unscramble' }
+    } } }
+  });
 
   const catalog = await page.locator('[data-ll-wordset-games-root]').boundingBox();
   expect(catalog.width).toBeGreaterThan(900);
-  const fills = [];
-  for (const game of ['space-shooter', 'bubble-pop']) {
-    const card = page.locator('[data-game-slug="' + game + '"]');
+  const referenceIcon = gameCard(page, 'space-shooter').locator('.ll-wordset-game-card__icon');
+  const fill = await referenceIcon.evaluate(icon => getComputedStyle(icon).backgroundColor);
+  expect(fill).not.toBe('rgba(0, 0, 0, 0)');
+  for (const game of ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', ...zipaTestSlugs]) {
+    const card = gameCard(page, game);
+    const icon = card.locator('.ll-wordset-game-card__icon');
     const play = gameLaunchButton(page, game);
+    await expect(play).toBeEnabled();
     expect((await card.boundingBox()).width).toBeLessThan(catalog.width * 0.75);
     await expect(card).toHaveCSS('background-image', 'none');
+    await expect(icon).toHaveCSS('background-image', 'none');
+    await expect(icon).toHaveCSS('background-color', fill);
     await expect(play).toHaveCSS('background-image', 'none');
-    const fill = await play.evaluate(button => getComputedStyle(button).backgroundColor);
-    expect(fill).not.toBe(await card.evaluate(node => getComputedStyle(node).backgroundColor));
-    fills.push(fill);
+    await expect(play).toHaveCSS('background-color', fill);
+    await expect(card).not.toHaveCSS('background-color', fill);
   }
-  expect(new Set(fills).size).toBe(2);
 
   await gameLaunchButton(page, 'space-shooter').focus();
   await page.keyboard.press('Tab');
@@ -5278,7 +5291,7 @@ test('games catalog keeps cards compact on wide screens and uses distinct launch
   expect(await keyboardAction.evaluate(button => parseFloat(getComputedStyle(button).outlineWidth))).toBeGreaterThanOrEqual(2);
 });
 
-test('a phone swipe over Play scrolls the catalog and keeps its game color', async ({ browser, browserName }) => {
+test('a phone swipe over Play scrolls the catalog and keeps its shared launch color', async ({ browser, browserName }) => {
   test.skip(browserName !== 'chromium', 'Native touchscreen drag uses the Chromium input protocol.');
   const context = await browser.newContext({ viewport: { width: 360, height: 450 }, isMobile: true, hasTouch: true });
   try {
@@ -6214,7 +6227,7 @@ test('bubble pop treats one touch press as one pop even when a synthetic mouse e
   expect(bubbleFeedbackCount).toBe(1);
 });
 
-test('bubble pop pause overlay uses the bubble theme for resume', async ({ page }) => {
+test('Bubble Pop uses the shared launch color for Resume on the pause overlay', async ({ page }) => {
   await mountGamesPage(page, {
     isLoggedIn: true,
     configOverrides: { games: { icons: {

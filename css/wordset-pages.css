@@ -903,10 +903,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     height: var(--ll-wp-top-chip-height);
     padding: 0 12px;
     gap: 8px;
-    border-color: rgba(21, 92, 123, 0.28);
-    background: linear-gradient(180deg, #f4fbff 0%, #eef7ff 100%);
-    color: #14506b !important;
-    box-shadow: 0 1px 0 rgba(20, 80, 107, 0.08);
+    border-color: var(--ll-wp-accent-border);
+    background: var(--ll-wp-bg-accent);
 }
 
 .ll-wordset-link-chip--classes {
@@ -915,13 +913,6 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     padding: 0 12px;
     gap: 8px;
     white-space: nowrap;
-}
-
-.ll-wordset-link-chip--games:hover,
-.ll-wordset-link-chip--games:focus-visible {
-    border-color: rgba(21, 92, 123, 0.42);
-    background: linear-gradient(180deg, #edf8ff 0%, #e1f0fb 100%);
-    color: #103f54 !important;
 }
 
 .ll-wordset-games-link-icon {
@@ -955,6 +946,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-link-chip:focus-visible {
     border-color: rgba(31, 107, 92, 0.4);
     outline: none;
+}
+
+.ll-wordset-link-chip--games:focus-visible {
+    outline: 2px solid var(--ll-wp-accent);
+    outline-offset: 2px;
 }
 
 .ll-wordset-link-chip.ll-wordset-update-link {

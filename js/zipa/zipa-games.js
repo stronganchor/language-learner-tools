@@ -410,7 +410,7 @@
             const area = element('div');
             Object.assign(area.style, {
                 display: 'inline-flex', flexDirection: 'column', justifyContent: 'center',
-                minInlineSize: '120px', minBlockSize: '46px', gap: '0.4rem',
+                minInlineSize: '120px', minBlockSize: 'var(--ll-game-button-min-height)', gap: '0.4rem',
             });
             const download = element('button');
             download.type = 'button';
@@ -435,7 +435,7 @@
             const progress = element('progress');
             Object.assign(progress.style, {
                 inlineSize: '100%', blockSize: '0.4rem',
-                accentColor: 'var(--ll-wordset-game-theme-start)',
+                accentColor: 'var(--ll-game-ink)',
             });
             area.append(download);
             return {

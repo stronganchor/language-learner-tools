@@ -162,10 +162,11 @@ function ll_tools_wordset_games_render_page_icon(string $class = 'll-wordset-gam
 function ll_tools_wordset_games_render_game_icon(string $slug, string $class = 'll-wordset-games-icon'): string {
     $glyph = match (sanitize_key($slug)) {
         'bubble-pop' =>
-            '<circle cx="16.9" cy="5.6" r="3.7" fill="#D7F0EB" stroke="#29796E" stroke-width="1.5"/>'
-            . '<circle cx="8.9" cy="14.1" r="7.2" fill="#31988A" stroke="#1D615B" stroke-width="1.5"/>'
-            . '<path d="M4.9 13.1a4.4 4.4 0 0 1 3.2-3.1" stroke="#FFF" stroke-width="1.9"/>'
-            . '<path d="m18.7 12.2 2.1-1.5m-1.4 5.1 2.6.6" stroke="#A77825" stroke-width="1.7"/>',
+            '<path d="M13.8 4.3a7.4 7.4 0 1 0 6.5 7.2" fill="#B3DCD4" stroke="#28655E" stroke-width="1.6"/>'
+            . '<path d="M8.5 10.6a4.6 4.6 0 0 1 3.7-3.5" stroke="#FFF" stroke-width="1.8"/>'
+            . '<circle cx="5.4" cy="17.8" r="3.7" fill="#5AABB0" stroke="#285B65" stroke-width="1.5"/>'
+            . '<path d="M4 17.4a1.6 1.6 0 0 1 1-1" stroke="#FFF" stroke-width="1.2"/>'
+            . '<path d="m16.5 4.3.8-2.6m1.3 4.5 2.6-2.3m-1 5 2.6-.3" stroke="#A77825" stroke-width="1.8"/>',
         'unscramble' =>
             '<g transform="rotate(-9 8 8.5)"><rect x="1.8" y="2.1" width="12.2" height="12.2" rx="2.5" fill="#F5D68D" stroke="#896A31" stroke-width="1.3"/>'
             . '<path d="M9.9 6v4.4m-.1-2.2a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0" stroke="#534323" stroke-width="1.7"/></g>'

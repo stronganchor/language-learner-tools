@@ -1542,6 +1542,7 @@ async function openSuggestedGameWithSlowNavigation(page) {
       practice_activity:{mode:'game',game_slug:'space-shooter',category_ids:[2],word_count:12}}}}});
   const game=page.locator('[data-ll-level-card="1"] [data-ll-level-action="game"]');
   await expect(game).toContainText('Space Shooter');
+  await expect(game).toHaveCSS('background-color',await paletteColor(game,'--ll-wp-bg-accent'));
   let openingFrame;
   await page.exposeFunction('recordOpeningFrame',frame=>{openingFrame=frame;});
   // Playwright locator assertions wait for navigation. Observe the outgoing document's paint instead.
