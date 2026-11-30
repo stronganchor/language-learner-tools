@@ -992,7 +992,8 @@ test('focused level Practice uses progress colors and a matching question mark',
   await expect(manual).not.toHaveClass(/ll-level-metric-/);
   await expect(manual.locator('.ll-level-mode-icon svg path').first()).toHaveCSS('fill','rgb(29, 77, 153)');
   await manual.hover();
-  await expect(manual).toHaveCSS('border-top-color',await paletteColor(manual,'--ll-wp-accent-border'));
+  const mouseHover=await page.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(any-pointer: coarse)').matches);
+  await expect(manual).toHaveCSS('border-top-color',await paletteColor(manual,mouseHover ? '--ll-wp-accent-border' : '--ll-wp-border'));
 
   for (const [filter,color] of [['hard','red'],['due','purple'],['starred','gold']]) {
     const badge=cards.first().locator('[data-ll-level-filter="'+filter+'"]');
@@ -1919,8 +1920,89 @@ test('leaving a daily quiz early shows a sheen until the saved answer updates th
   await expect(due).toHaveText('89');
 });
 
-test.describe('touch daily goals',()=>{
-  test.use({hasTouch:true,viewport:{width:390,height:844}});
+async function mountLessonQuizButtons(page) {
+  await instrumentQuiz(page);
+  const groups = Array.from({length:6},(_,index) => {
+    const nextId = index * 2 + 1;
+    return {level:index + 1,categoryIds:[nextId,nextId + 1],contentIds:[],nextId,practiceId:nextId + 1,modes:['learning','practice']};
+  });
+  const levels = Object.fromEntries(groups.map(({level,nextId,practiceId}) => [level,{
+    total:20,mastered:4,working:3,new:13,studied:7,next_category_id:nextId,practice_category_id:practiceId,
+    practice_activity:{category_ids:[practiceId],word_count:3,focus:'working'}
+  }]));
+  const requests=await mount(page,{signed:true,successful:true,groups,summary:{levels,review:{reason:'due',count:3}}});
+  const first = page.locator('[data-ll-level-card="1"]');
+  const actions = [
+    [first.locator('[data-ll-level-action="practice"]'),'--ll-wp-pill-blue'],
+    [first.locator('[data-ll-level-action="learn"]'),'--ll-wp-pill-slate'],
+    [page.locator('.ll-level-review-all:not([data-ll-daily-goal])'),'--ll-wp-pill-purple']
+  ];
+  await first.locator('.ll-level-details-toggle').click();
+  actions.push([first.locator('[data-ll-level-quiz-mode="learning"]'),'--ll-wp-pill-slate']);
+  return {actions,requests};
+}
+
+async function swipeFromButton(page,button,deltaX,deltaY) {
+  await button.scrollIntoViewIfNeeded();
+  const box=await button.boundingBox();
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  const touch=await page.context().newCDPSession(page);
+  try {
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    // Deliver a paced drag and stop before lifting, so a later tap does not just cancel a fling.
+    for(const fraction of [.12,.35,.66,1,1]){
+      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+deltaX*fraction,y:y+deltaY*fraction}]});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    }
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  } finally { await touch.detach(); }
+}
+
+test.describe('lesson quiz buttons with a mouse',()=>{
+  test.use({hasTouch:false,isMobile:false,viewport:{width:1200,height:900}});
+  test('colored lesson quiz buttons keep the mouse rollover and show keyboard focus on the activity color',async({page})=>{
+    const {actions} = await mountLessonQuizButtons(page);
+    for (const [button,token] of actions) {
+      await button.hover();
+      await expect(button).toHaveCSS('background-color',await paletteColor(button,'--ll-wp-card'));
+      await page.mouse.move(0,0);
+      await button.focus();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      await expect(button).toBeFocused();
+      await expect(button).toHaveCSS('outline-style','solid');
+      await expect(button).toHaveCSS('background-color',await paletteColor(button,token));
+    }
+  });
+});
+
+test.describe('touch lesson and daily goals',()=>{
+  test.use({hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+  test('swiping over a lesson quiz button keeps its activity color and a later tap still launches it',async({page,browserName})=>{
+    const {actions,requests} = await mountLessonQuizButtons(page);
+    const [practice,blue] = actions[0];
+    const starts=()=>requests.filter(request=>request.operation==='launch');
+    const tint=await paletteColor(practice,blue);
+    if (browserName==='chromium') {
+      await practice.evaluate(el=>el.scrollIntoView({block:'center'}));
+      const before=await page.evaluate(()=>scrollY);
+      await swipeFromButton(page,practice,0,-135);
+      await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(before+35);
+      await expect(practice).toHaveCSS('background-color',tint);
+    }
+    // Touch UAs can retain :hover after the finger lifts. Exercise that state for each style.
+    for(const [button,token] of actions){
+      await button.hover();
+      await expect(button).toHaveCSS('background-color',await paletteColor(button,token));
+    }
+    expect(starts()).toHaveLength(0);
+    await practice.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await practice.tap();
+    await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.map(quiz=>quiz.mode))).toEqual(['practice']);
+    expect(starts().map(req=>[req.level,req.launch_mode])).toEqual([['1','practice']]);
+    await expect(practice).toHaveCSS('background-color',tint);
+  });
+
   test('Hard keeps its activity color when the gallery is swiped, hovered or keyboard focused',async({page,browserName})=>{
     const summary={review:dailyReview(goal('working',10),goal('hard',12,1),goal('starred',8),goal('gender',5)),levels:{}};
     const requests=await mount(page,{signed:true,summary});
@@ -1932,19 +2014,10 @@ test.describe('touch daily goals',()=>{
     await expect(hard).toHaveCSS('background-color',red);
 
     if (browserName==='chromium') {
-      const touch=await page.context().newCDPSession(page);
-      const box=await hard.boundingBox();
-      const x=box.x+box.width/2,y=box.y+box.height/2;
       const start=await track.evaluate(el=>el.scrollLeft);
-      try {
-        await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
-        for(const distance of [18,56,100,150]){
-          await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-distance,y}]});
-        }
-        await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-        await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeGreaterThan(start+30);
-        await expect(hard).toHaveCSS('background-color',red);
-      } finally { await touch.detach(); }
+      await swipeFromButton(page,hard,-150,0);
+      await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeGreaterThan(start+30);
+      await expect(hard).toHaveCSS('background-color',red);
     }
     const working=dailyTile(page,'working');
     await working.focus();

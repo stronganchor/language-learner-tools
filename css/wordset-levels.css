@@ -111,10 +111,12 @@
     text-decoration: none;
     cursor: pointer;
 }
-.ll-wordset-page .ll-level-button:hover {
-    border-color: var(--ll-wp-accent-border);
-    background: var(--ll-wp-bg-accent);
-    color: var(--ll-wp-accent);
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .ll-wordset-page .ll-level-button:where(:hover) {
+        border-color: var(--ll-wp-accent-border);
+        background: var(--ll-wp-bg-accent);
+        color: var(--ll-wp-accent);
+    }
 }
 .ll-wordset-page .ll-level-button:focus-visible, .ll-wordset-page .ll-level-details-toggle:focus-visible,
 .ll-wordset-page .ll-level-interval input:focus-visible {
@@ -230,8 +232,7 @@
     border-color: var(--ll-wp-pill-slate-border);
     color: var(--ll-wp-text);
 }
-.ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled:is(:hover, :focus-visible) {
-    background: var(--ll-wp-card);
+.ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled:focus-visible {
     outline-color: var(--ll-wp-pill-slate-text);
 }
 .ll-level-thumbs { display: inline-flex; align-items: center; gap: .2rem; flex: 0 0 auto; }
@@ -323,12 +324,17 @@
     margin-block-end: .7rem;
     padding: .55rem .85rem;
 }
-.ll-wordset-page .ll-level-review-all:where(:not([data-ll-daily-goal])):is(:hover, :focus-visible),
-.ll-wordset-page .ll-level-activity.ll-level-practice-focus:is(:hover, :focus-visible) {
-    background: var(--ll-wp-card);
-    color: var(--ll-level-ink);
-    border-color: var(--ll-level-border);
+.ll-wordset-page .ll-level-review-all:focus-visible,
+.ll-wordset-page .ll-level-activity.ll-level-practice-focus:focus-visible {
     outline-color: var(--ll-level-ink);
+}
+/* Touch browsers may keep :hover after a swipe. Keep the activity tint on touch screens. */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled:hover,
+    .ll-wordset-page .ll-level-review-all:where(:not([data-ll-daily-goal])):hover,
+    .ll-wordset-page .ll-level-activity.ll-level-practice-focus:hover {
+        background: var(--ll-wp-card);
+    }
 }
 .ll-wordset-page .ll-level-review-all,
 .ll-wordset-page .ll-level-review-placeholder { display: flex; width: fit-content; min-width: min(100%, 13rem); min-height: 4rem; }
