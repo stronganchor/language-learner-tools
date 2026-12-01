@@ -64,8 +64,8 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         $event(92, 'learning', 'word_outcome', 1);
         $event(93, 'learning', 'word_outcome', 0);
         $event(1, 'learning', 'word_exposure');
-        $event(2, 'listening', 'category_study');
-        $event(3, 'practice', 'word_outcome', 1);
+        $event(102, 'listening', 'category_study');
+        $event(103, 'practice', 'word_outcome', 1);
         $event(100, 'learning', 'category_study');
         $event(0, 'learning', 'mode_session_complete');
         $this->assertSame(2, $summary()['review']['goals'][0]['done']);
@@ -135,9 +135,10 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         $plan = static fn($when) => ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], $when, [], null, 'learn', true, $scope);
         $first = $plan($now);
         $this->assertSame([703], $first['activity']['session_word_ids'], 'Pre-board activity and history exclude only this learner’s actual words in this course.');
-        $this->assertSame(1, $first['goals'][0]['target']);
+        $this->assertSame(2, $first['goals'][0]['target']);
+        $this->assertSame(1, $first['goals'][0]['done'], 'New Learn activity before the first board counts.');
         $record($uid, $ws, 703, 'learning', $now);
-        $this->assertSame(1, $plan($now)['goals'][0]['done']);
+        $this->assertSame(2, $plan($now)['goals'][0]['done']);
         $this->assertSame([], $plan(ll_tools_wordset_level_day_start($now, 1)->getTimestamp())['goals'],
             'The introduction remains visible to the next roster even without a word outcome or a word-progress row.');
     }
@@ -171,5 +172,99 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         // A raw event may be erased by retention. The durable word row still excludes the word from a later roster.
         $this->assertSame(1, $wpdb->delete(ll_tools_user_progress_table_names()['events'], ['user_id' => $uid, 'word_id' => $wid]));
         $this->assertSame([], $plan(ll_tools_wordset_level_day_start($now, 1)->getTimestamp(), $row)['goals']);
+    }
+
+    public function test_new_words_learned_outside_daily_roster_count_once_and_shorten_its_launch(): void {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $other_ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $level_cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $other_cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $private_cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        update_term_meta($private_cid, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        foreach ([$level_cid, $other_cid, $private_cid] as $category) {
+            ll_tools_set_category_wordset_owner($category, $ws);
+        }
+        $word = static function (int $wordset, int $category): int {
+            $id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+            wp_set_post_terms($id, [$wordset], 'wordset');
+            wp_set_post_terms($id, [$category], 'word-category');
+            return $id;
+        };
+        $progress_word = $word($ws, $other_cid);
+        $old_intro = $word($ws, $other_cid);
+        $known_word = $word($ws, $other_cid);
+        $inaccessible_word = $word($ws, $private_cid);
+        $outside_word = $word($other_ws, $other_cid);
+        $roster = range(10001, 10013);
+        $scope = ['levels' => [1 => [$level_cid => ['learning_supported' => true]]],
+            'members' => [$level_cid => array_fill_keys($roster, 1)], 'launch' => true, 'placement' => []];
+        ll_tools_user_progress_prime_selection_category_payload_cache($ws, [$level_cid => ['id' => $level_cid]]);
+        $midnight = ll_tools_wordset_level_day_start(time())->getTimestamp();
+        $plan = static fn() => ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], $midnight + HOUR_IN_SECONDS,
+            [], null, 'learn', true, $scope);
+        $rows = ll_tools_user_progress_table_names();
+        $event = function (int $id, int $cid, string $mode = 'learning', string $type = 'category_study', int $offset = 60,
+            ?int $correct = null) use ($wpdb, $rows, $uid, $ws, $midnight) {
+            $this->assertNotFalse($wpdb->insert($rows['events'], [
+                'event_uuid' => wp_generate_uuid4(), 'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $cid, 'word_id' => $id,
+                'mode' => $mode, 'event_type' => $type, 'is_correct' => $correct, 'created_at' => gmdate('Y-m-d H:i:s', $midnight + $offset),
+            ]));
+        };
+
+        $initial = $plan();
+        $this->assertSame(array_slice($roster, 0, 12), $initial['activity']['session_word_ids']);
+        $event(10001, $level_cid, 'practice', 'word_exposure');
+        $event(10001, $level_cid, 'learning', 'category_study', 120);
+        $replacement = $plan();
+        $this->assertSame([['reason' => 'learn', 'mode' => 'learning', 'target' => 12, 'done' => 0, 'count' => 12]], $replacement['goals']);
+        $this->assertSame(array_slice($roster, 1), $replacement['activity']['session_word_ids']);
+        $this->assertSame(array_slice($roster, 1), get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['items']['learn']['ids']);
+
+        // Earlier Learn round exposure is part of the same first encounter, even if the journal arrives late.
+        $event(10002, $level_cid, 'practice', 'word_exposure', 180);
+        $event(10002, $level_cid, 'learning', 'word_exposure', 120);
+        $event(10002, $level_cid, 'learning', 'word_outcome', 240, 1);
+        $event($progress_word, $other_cid);
+        $event($progress_word, $other_cid);
+        $event($old_intro, $other_cid, 'listening', 'category_study', -DAY_IN_SECONDS);
+        $event($old_intro, $other_cid);
+        $event($inaccessible_word, $private_cid);
+        $event($outside_word, $other_cid);
+        $this->assertNotFalse($wpdb->insert($rows['words'], [
+            'user_id' => $uid, 'word_id' => $known_word, 'wordset_id' => $ws, 'category_id' => $other_cid,
+            'first_seen_at' => gmdate('Y-m-d H:i:s', $midnight - DAY_IN_SECONDS),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $midnight - DAY_IN_SECONDS),
+            'updated_at' => gmdate('Y-m-d H:i:s', $midnight - DAY_IN_SECONDS), 'last_mode' => 'practice',
+            'total_coverage' => 1,
+        ]));
+        $event($known_word, $other_cid);
+
+        $partial = $plan();
+        $this->assertSame([['reason' => 'learn', 'mode' => 'learning', 'target' => 12, 'done' => 2, 'count' => 10]], $partial['goals']);
+        $this->assertSame(range(10003, 10012), $partial['activity']['session_word_ids']);
+        $this->assertSame(range(10003, 10012), $partial['activity']['bounded']['chunks'][0]['target_word_ids']);
+        foreach (range(10003, 10012) as $id) { $event($id, $level_cid); }
+        $finished = $plan();
+        $this->assertSame([['reason' => 'learn', 'mode' => 'learning', 'target' => 12, 'done' => 12, 'count' => 0]], $finished['goals']);
+        $this->assertNull($finished['activity']);
+    }
+
+    public function test_first_board_can_show_a_finished_goal_when_earlier_learning_used_every_new_word(): void {
+        global $wpdb;
+        $uid = self::factory()->user->create();
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $scope = ['levels' => [1 => [$cid => ['learning_supported' => true]]], 'members' => [$cid => [902 => 1]]];
+        $now = time();
+        $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['events'], [
+            'event_uuid' => wp_generate_uuid4(), 'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $cid, 'word_id' => 902,
+            'mode' => 'learning', 'event_type' => 'category_study', 'created_at' => gmdate('Y-m-d H:i:s', $now),
+        ]));
+        $result = ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], $now, [], null, 'learn', true, $scope);
+        $this->assertSame([['reason' => 'learn', 'mode' => 'learning', 'target' => 1, 'done' => 1, 'count' => 0]], $result['goals']);
+        $this->assertNull($result['activity']);
     }
 }

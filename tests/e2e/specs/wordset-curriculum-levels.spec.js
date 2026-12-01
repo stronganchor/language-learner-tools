@@ -1985,6 +1985,48 @@ test('leaving a daily quiz early shows a sheen until the saved answer updates th
   await expect(due).toHaveText('89');
 });
 
+test('closing an ordinary Learn quiz refreshes the daily goal after the introduction saves', async ({page}) => {
+  const summary = {review:dailyReview(goal('learn',12,10)),levels:{
+    1:{total:10,mastered:0,working:0,new:10,next_category_id:1,modes:['learning']}
+  }};
+  await instrumentQuiz(page);
+  const requests = await mount(page,{signed:true,successful:true,exactLearn:true,summary,plan:{
+    category_ids:[1],session_word_ids:[1002,1003],word_category_ids:{1002:1,1003:1}
+  }});
+  const daily = dailyTile(page,'learn');
+  await expectDailyCount(daily,10,12);
+  await page.locator('[data-ll-level-card="1"] [data-ll-level-action="learn"]').click();
+  await expect.poll(() => page.evaluate(() => window.launchedQuizzes.length)).toBe(1);
+  expect(await page.evaluate(() => window.llToolsFlashcardsData.lastLaunchPlan.details.daily_goal_reason)).toBeUndefined();
+
+  await page.addScriptTag({path:path.join(root,'js/flashcard-widget/progress-tracker.js')});
+  let saveIntroduction;
+  const saved = new Promise(resolve => { saveIntroduction = resolve; });
+  await page.route(base+'/ajax',async route => {
+    const data = new URLSearchParams(route.request().postData());
+    if (data.get('action') !== 'll_user_study_progress_batch') return route.fallback();
+    const [event] = JSON.parse(data.get('events'));
+    expect(event).toMatchObject({event_type:'category_study',mode:'learning',word_id:1002,wordset_id:77,payload:{units:1}});
+    await saved;
+    summary.review = dailyReview(goal('learn',12,11));
+    await route.fulfill({json:{success:true,data:{}}});
+  });
+  await page.evaluate(() => {
+    Object.assign(window.llToolsFlashcardsData,{isUserLoggedIn:true,ajaxurl:'/ajax',userStudyNonce:'test'});
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.trackCategoryStudy({wordsetId:77,wordId:1002,categoryName:'Lesson 1',mode:'learning',units:1});
+    tracker.flush();
+    window.jQuery(document).trigger('lltools:flashcard-closed');
+  });
+  try {
+    await expectDailyGoalPending(daily);
+  } finally {
+    saveIntroduction();
+  }
+  await expectDailyCount(daily,11,12);
+  expect(requests.filter(request => request.operation === 'launch').map(request => request.goal_reason || '')).toEqual(['']);
+});
+
 async function mountLessonQuizButtons(page) {
   await instrumentQuiz(page);
   const groups = Array.from({length:6},(_,index) => {
