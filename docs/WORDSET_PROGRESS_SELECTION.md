@@ -30,10 +30,11 @@ It stays available at portrait phone widths even when the Last column is hidden.
   learned intermediate cards. Each distinct due phrase keeps its own place.
 - The overview's daily **Learn** goal recommends up to 12 new words. Each
   new word introduced in Learn that day counts once, including words chosen
-  from Progress or a lesson. The goal button offers only as many additional
-  words as the learner still needs. Picture and text sets play back to back
-  in one session, with a single progress bar and results after the last set.
-  A later launch resumes with the remaining words.
+  from Progress or a lesson marked as already known. The goal button offers
+  only as many additional words as the learner still needs. Picture and
+  text sets play back to back in one session, with a single progress bar
+  and results after the last set. A later launch resumes with the remaining
+  words.
 - The **Last** column, its date filters, and their totals use the later of
   direct study and a correct review through a linked card. The date comes
   from that learner's recorded outcome, including outcomes before a link

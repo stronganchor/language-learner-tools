@@ -42,17 +42,12 @@ function ll_tools_wordset_level_daily_learning_credit(int $uid, int $ws, DateTim
     }
     if (!$credit) { return []; }
 
-    $assigned = $allowed = [];
-    foreach ($scope['levels'] ?? [] as $categories) {
-        foreach ($categories as $cid => $category) {
-            $matches = array_intersect_key($credit, $scope['members'][$cid] ?? []);
-            $assigned += $matches;
-            if (!isset($scope['placement'][$cid]) && ll_tools_wordset_level_category_supports_quiz($category, 'learning')) {
-                $allowed += $matches;
-            }
-        }
+    $allowed = [];
+    // Placement and lesson mode constrain recommendations, not credit already earned by studying.
+    foreach ($scope['members'] ?? [] as $members) {
+        $allowed += array_intersect_key($credit, $members);
     }
-    $unassigned = array_diff_key($credit, $assigned);
+    $unassigned = array_diff_key($credit, $allowed);
     foreach (array_chunk(array_keys($unassigned), 64) as $ids) {
         $wpdb->last_error = '';
         $posts = get_posts([

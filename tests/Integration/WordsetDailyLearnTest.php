@@ -26,7 +26,7 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
             ['id' => $lessons['hidden']] + $learn_only, ['id' => $lessons['placed']] + $learn_only, ['id' => $prior] + $learn_only,
         ]];
         $ids = ['early' => [91, 92, 93], 'later' => array_merge([93], range(1, 15)),
-            'hidden' => [81], 'placed' => [82], 'practice only' => [83]];
+            'hidden' => [81], 'placed' => [82, 84], 'practice only' => [83]];
         foreach ($ids as $name => $words) {
             set_transient(ll_tools_wordset_level_member_key($ws, $lessons[$name]), array_fill_keys($words, 1), HOUR_IN_SECONDS);
         }
@@ -52,9 +52,9 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         $this->assertSame(0, $activity['bounded']['expanded_count']);
         $this->assertSame($activity, $launch($day), 'Opening a session earns no credit.');
 
-        $event = function ($id, $mode, $type, $correct = null) use ($wpdb, $ws, $uid, $prior, $later) {
+        $event = function ($id, $mode, $type, $correct = null, $category = null) use ($wpdb, $ws, $uid, $prior, $later) {
             $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['events'], [
-                'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $id >= 91 ? $prior : $later, 'word_id' => $id,
+                'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $category ?? ($id >= 91 ? $prior : $later), 'word_id' => $id,
                 'mode' => $mode, 'event_type' => $type, 'is_correct' => $correct,
                 'event_uuid' => wp_generate_uuid4(), 'created_at' => current_time('mysql', true),
             ]));
@@ -70,11 +70,15 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         $event(0, 'learning', 'mode_session_complete');
         $this->assertSame(2, $summary()['review']['goals'][0]['done']);
         $this->assertSame(array_slice($expected, 2), $launch($day)['session_word_ids']);
-        foreach (array_slice($expected, 2, 9) as $id) { $event($id, 'learning', 'category_study'); }
+        $event(82, 'learning', 'category_study', null, $lessons['placed']);
+        $this->assertSame(3, $summary()['review']['goals'][0]['done'], 'Manually learning a placement-known lesson word earns credit.');
+        $this->assertSame(array_slice($expected, 2, 9), $launch($day)['session_word_ids'],
+            'The new credit shortens the exact launch without adding words from the placement-known lesson.');
+        foreach (array_slice($expected, 2, 8) as $id) { $event($id, 'learning', 'category_study'); }
         $final = $launch($day);
-        $this->assertSame([9], $final['session_word_ids']);
-        $this->assertSame([9], $final['bounded']['chunks'][0]['target_word_ids']);
-        $event(9, 'learning', 'category_study');
+        $this->assertSame([8], $final['session_word_ids']);
+        $this->assertSame([8], $final['bounded']['chunks'][0]['target_word_ids']);
+        $event(8, 'learning', 'category_study');
         $this->assertSame(['reason' => 'learn', 'mode' => 'learning', 'target' => 12, 'done' => 12, 'count' => 0],
             $summary()['review']['goals'][0]);
         $this->assertSame('ll_level_goal_changed', $launch($day)->get_error_code());
