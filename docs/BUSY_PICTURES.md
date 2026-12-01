@@ -7,7 +7,7 @@ and its introduction when both are available.
 A question can play after the learner pauses. The game waits for the learner
 to pick an object. A correct choice plays “yes” and its introduction. An
 incorrect choice plays “no” followed by the introduction for the selected
-object. The learner can then try the same question again.
+object, then repeats the same question so the learner can try again.
 
 The microphone lets the learner say a word hands-free. If the on-device ZIPA
 model is missing, the control offers to download it. Busy Pictures shares this

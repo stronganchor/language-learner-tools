@@ -187,7 +187,7 @@
                 return;
             }
             onStatus(answer.title || answer.label);
-            playAndResume([noUrl, answer.introductionUrl || answer.audioUrl], epoch);
+            playAndResume([noUrl, answer.introductionUrl || answer.audioUrl, pendingQuestion.questionUrl], epoch);
         }
 
         async function recognize(operation, utterance) {
