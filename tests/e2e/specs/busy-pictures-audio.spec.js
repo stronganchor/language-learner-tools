@@ -362,6 +362,131 @@ test('wrong taps during the initial question or its replay do not start another 
   ]);
 });
 
+async function openSceneUI(page) {
+  await page.addStyleTag({path: path.join(root, 'css/busy-pictures.css')});
+  await page.addScriptTag({path: path.join(root, 'js/busy-pictures.js')});
+  await page.getByRole('button', {name: 'Open pictures'}).click();
+}
+
+async function openShelfScene(page, {holdQuestion = false} = {}) {
+  await mount(page, {sceneUI: true, signedIn: true});
+  await page.evaluate(holdQuestion => {
+    HTMLElement.prototype.requestFullscreen = undefined;
+    const imageUrl = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>');
+    const target = (id, label, regions) => ({
+      id, label, title: label, regions, categoryId: 11,
+      audioUrl: 'isolation-' + label, introductionUrl: 'intro-' + label, questionUrl: 'question-' + label,
+    });
+    const targets = [
+      target(1, 'Shelf', [{
+        outline: [[.19, .18], [.68, .18], [.68, .44], [.55, .44], [.55, .74], [.19, .74]],
+        holes: [[[.27, .32], [.50, .32], [.50, .61], [.27, .61]]],
+      }]),
+      target(2, 'Book', [{box: [33, 40, 10, 12]}]), // Inside the shelf opening.
+      target(3, 'Vase', [{box: [58, 53, 8, 11]}]), // In the notch outside its silhouette.
+      target(4, 'Cup', [{box: [16, 67, 13, 7]}, {box: [76, 70, 7, 9]}]),
+    ];
+    // Only the first cup sits on the shelf, with its handle sticking out.
+    targets[0].acceptedAnswerRegions = [[4, 0, 0]];
+    window.llToolsBusyPictures = {
+      scenes: [{id: 'library', title: 'Library', imageUrl, width: 600, height: 400, targets}],
+      progress: window.progressConfig, yesUrl: 'yes', noUrl: 'no', correctSoundUrl: 'effect-correct',
+      text: {title: 'Busy Pictures', close: 'Close', listen: 'Explore', matched: 'You found %s!'},
+    };
+    if (holdQuestion) window.clipDelays.add('question-Shelf');
+  }, holdQuestion);
+  await openSceneUI(page);
+  await expect(page.getByRole('button', {name: 'Shelf', exact: true})).toBeVisible();
+}
+
+async function waitForShelfQuestion(page) {
+  await page.clock.runFor(5300);
+  await expect.poll(() => page.evaluate(() => window.played.at(-1))).toBe('question-Shelf');
+}
+
+async function outsideShelf(page, distance) {
+  const box = await page.getByRole('button', {name: 'Shelf', exact: true}).boundingBox();
+  return [box.x - distance, box.y + box.height / 2];
+}
+
+test('exploration uses the exact outline while a question accepts a nearby click', async ({page}) => {
+  await openShelfScene(page);
+  const near = await outsideShelf(page, 7);
+  await page.mouse.click(...near);
+  expect(await page.evaluate(() => window.played)).toEqual([]);
+  await page.getByRole('button', {name: 'Book', exact: true}).click();
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['isolation-Book']);
+
+  await waitForShelfQuestion(page);
+  await page.mouse.click(...await outsideShelf(page, 30));
+  expect(await progressEvents(page)).toEqual([]);
+  await page.mouse.click(...near);
+  await expect(page.getByRole('button', {name: 'Shelf', exact: true})).toHaveAttribute('data-feedback', 'match');
+  expect(await progressEvents(page)).toMatchObject([
+    {type: 'exposure', wordId: 1}, {type: 'outcome', wordId: 1, isCorrect: true, hadWrongBefore: false},
+  ]);
+});
+
+test('a pointer answer on a book inside the shelf opening celebrates the shelf before narration ends', async ({page}) => {
+  await openShelfScene(page, {holdQuestion: true});
+  await waitForShelfQuestion(page);
+  const book = page.getByRole('button', {name: 'Book', exact: true});
+  await book.click();
+  await expect(page.getByRole('button', {name: 'Shelf', exact: true})).toHaveAttribute('data-feedback', 'match');
+  await expect(book).not.toHaveAttribute('data-feedback', 'match');
+  expect(await page.evaluate(() => window.played)).toEqual(['question-Shelf']);
+  expect(await page.evaluate(() => window.effectsPlayed)).toEqual(['effect-correct']);
+  expect(await progressEvents(page)).toMatchObject([
+    {type: 'exposure', wordId: 1},
+    {type: 'outcome', wordId: 1, isCorrect: true, hadWrongBefore: false, payload: {answered_before_audio_end: true}},
+  ]);
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-Shelf', 'yes', 'intro-Shelf']);
+});
+
+test('an unrelated pointer target and a named keyboard answer keep their own identities', async ({page}) => {
+  await openShelfScene(page);
+  await waitForShelfQuestion(page);
+  await page.getByRole('button', {name: 'Vase', exact: true}).click();
+  await expect.poll(() => page.evaluate(() => window.played.slice(-3))).toEqual(['no', 'intro-Vase', 'question-Shelf']);
+  await page.getByRole('button', {name: 'Book', exact: true}).press('Enter');
+  await expect.poll(() => page.evaluate(() => window.played.slice(-3))).toEqual(['no', 'intro-Book', 'question-Shelf']);
+  await page.getByRole('button', {name: 'Shelf', exact: true}).press('Space');
+  await expect.poll(() => page.evaluate(() => window.played.slice(-2))).toEqual(['yes', 'intro-Shelf']);
+  expect(await progressEvents(page)).toMatchObject([
+    {type: 'exposure', wordId: 1}, {type: 'outcome', wordId: 1, isCorrect: false},
+    {type: 'outcome', wordId: 1, isCorrect: false}, {type: 'outcome', wordId: 1, isCorrect: true, hadWrongBefore: true},
+  ]);
+});
+
+test('only the cup sitting on the shelf counts, including its protruding edge', async ({page}) => {
+  await openShelfScene(page);
+  await waitForShelfQuestion(page);
+  const cups = page.getByRole('button', {name: 'Cup', exact: true});
+  await cups.nth(1).click();
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-Shelf', 'no', 'intro-Cup', 'question-Shelf']);
+  const {height} = await cups.first().boundingBox();
+  await cups.first().click({position: {x: 2, y: height / 2}});
+  await expect.poll(() => page.evaluate(() => window.played.slice(-2))).toEqual(['yes', 'intro-Shelf']);
+  await expect(page.getByRole('button', {name: 'Shelf', exact: true})).toHaveAttribute('data-feedback', 'match');
+});
+
+test.describe('touch answers', () => {
+  test.use({hasTouch: true, viewport: {width: 390, height: 844}});
+
+  test('a nearby tap counts in a portrait scene while a distant tap leaves the question open', async ({page}) => {
+    await openShelfScene(page);
+    await waitForShelfQuestion(page);
+    await page.touchscreen.tap(...await outsideShelf(page, 36));
+    expect(await progressEvents(page)).toEqual([]);
+    await page.touchscreen.tap(...await outsideShelf(page, 17));
+    await expect(page.getByRole('button', {name: 'Shelf', exact: true})).toHaveAttribute('data-feedback', 'match');
+    expect(await progressEvents(page)).toMatchObject([
+      {type: 'exposure', wordId: 1}, {type: 'outcome', wordId: 1, isCorrect: true, hadWrongBefore: false},
+    ]);
+  });
+});
+
 test('the exit stays in the current scene during a question and works after narration', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'});
   await mount(page, {sceneUI: true});
@@ -381,9 +506,7 @@ test('the exit stays in the current scene during a question and works after narr
     };
     window.clipDelays.add('question-chair');
   });
-  await page.addStyleTag({path: path.join(root, 'css/busy-pictures.css')});
-  await page.addScriptTag({path: path.join(root, 'js/busy-pictures.js')});
-  await page.getByRole('button', {name: 'Open pictures'}).click();
+  await openSceneUI(page);
   const exit = page.getByRole('button', {name: 'Next room'});
   await expect(exit).toBeVisible();
   await page.clock.runFor(5300);

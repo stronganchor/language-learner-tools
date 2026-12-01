@@ -131,6 +131,7 @@ async function load(page, options = {}) {
           activity() { log('activity'); },
           resume() { log('resume'); },
           selectTarget(target) {
+            if (!target) return;
             log('tap', target.id);
             onTarget(target.id, window.__busyTapFeedback || 'tap');
             onStatus(target.title);

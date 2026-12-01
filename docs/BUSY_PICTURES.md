@@ -22,6 +22,10 @@ game ignores incorrect choices and celebrates the first correct choice. The
 spoken “yes” and introduction follow as soon as the question ends. After the
 question, an incorrect choice plays “no” and the selected object's
 introduction, then repeats the question so the learner can try again.
+During a question, a pointer tap just outside the answer's outline or on a
+smaller object nested inside it can count as correct. For example, a book on
+the bookshelf can earn credit for the bookshelf and highlight that shelf.
+During exploration, the same tap plays the book's recording.
 The success chime uses `media/busy-pictures-correct.mp3`, leveled to remain
 audible when it plays over a question.
 
@@ -74,10 +78,16 @@ fields:
   region, and 384 points overall.
   Optionally provide `voice_alias_word_ids` with up to four distinct IDs of
   other words in the same wordset. An alias needs an eligible ZIPA isolation
-  reference. Saying an alias plays the word's usual audio and outlines all
+  reference. Saying an alias plays its own audio and outlines all
   its copies. If an alias fits multiple words, the active question can
   identify which word the learner means. All copies of a word share one
   question and one progress record.
+  Optionally provide `accepted_answer_regions` on a container or surface
+  to count taps on related objects that extend past its outline. Each of
+  its up to 64 entries is `[child_word_id, child_region_index, answer_region_index]`.
+  Use zero-based indices within the two words' region lists in that scene.
+  A word defined by a single box uses index zero. Reference the specific
+  shelved book or tabletop object and its supporting shelf or table.
 - `exit`: an optional `box` with the same coordinates as a target. Set a
   destination scene ID as `nextId`. Set an accessible name via `label` or
   localized `titles`. If a scene has no playable destination, its exit

@@ -8,6 +8,7 @@ const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 12;
 const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
 const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 24;
 const LL_TOOLS_BUSY_PICTURES_MAX_VOICE_ALIASES = 4;
+const LL_TOOLS_BUSY_PICTURES_MAX_ACCEPTED_ANSWER_REGIONS = 64;
 const LL_TOOLS_BUSY_PICTURES_MAX_REGIONS = 16;
 const LL_TOOLS_BUSY_PICTURES_MAX_RING_VERTICES = 128;
 const LL_TOOLS_BUSY_PICTURES_MAX_HOLES = 8;
@@ -369,6 +370,32 @@ function ll_tools_busy_pictures_voice_aliases(array $references, array $words): 
     return $aliases;
 }
 
+/**
+ * Each answer points from an active child instance to an expected instance.
+ * Indices follow the sanitized regions. A target with a legacy box has one instance.
+ */
+function ll_tools_busy_pictures_accepted_answer_regions($raw, int $word_id, array $scene_targets): array {
+    if (!is_array($raw)) {
+        return [];
+    }
+    $accepted = [];
+    $expected_count = max(1, count($scene_targets[$word_id]['regions']));
+    foreach (array_slice($raw, 0, LL_TOOLS_BUSY_PICTURES_MAX_ACCEPTED_ANSWER_REGIONS) as $entry) {
+        if (!is_array($entry) || array_keys($entry) !== [0, 1, 2]) {
+            continue;
+        }
+        [$child_id, $child_index, $expected_index] = $entry;
+        if (!is_int($child_id) || $child_id === $word_id || !isset($scene_targets[$child_id])
+            || !is_int($child_index) || $child_index < 0
+            || $child_index >= max(1, count($scene_targets[$child_id]['regions']))
+            || !is_int($expected_index) || $expected_index < 0 || $expected_index >= $expected_count) {
+            continue;
+        }
+        $accepted[$child_id . ':' . $child_index] ??= $entry;
+    }
+    return array_values($accepted);
+}
+
 function ll_tools_busy_pictures_config(int $wordset_id): array {
     if ($wordset_id <= 0 || !ll_tools_user_can_view_wordset($wordset_id)) {
         return [];
@@ -409,6 +436,7 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
                 'box' => $box,
                 'regions' => $regions,
                 'alias_ids' => ll_tools_busy_pictures_voice_alias_ids($target['voice_alias_word_ids'] ?? null, $word_id),
+                'accepted_answers' => $target['accepted_answer_regions'] ?? null,
             ];
         }
         if (count($targets) >= LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
@@ -449,13 +477,15 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
         $targets = [];
         $scene_progress_categories = [];
         $learned_count = 0;
-        foreach ($scene['targets'] as $word_id => $target) {
-            if (!isset($words[$word_id])) {
-                continue;
-            }
+        $scene_targets = array_intersect_key($scene['targets'], $words);
+        foreach ($scene_targets as $word_id => $target) {
             $payload = $words[$word_id] + ['box' => $target['box']];
             if ($target['regions']) {
                 $payload['regions'] = $target['regions'];
+            }
+            $accepted_answers = ll_tools_busy_pictures_accepted_answer_regions($target['accepted_answers'], $word_id, $scene_targets);
+            if ($accepted_answers) {
+                $payload['acceptedAnswerRegions'] = $accepted_answers;
             }
             if (isset($progress_targets[$word_id])) {
                 $payload += $progress_targets[$word_id];

@@ -236,7 +236,91 @@
         return Math.abs(area) / 2;
     }
 
-    function createRegion(target, shape) {
+    function insideOutline([x, y], outline) {
+        let inside = false;
+        let [previousX, previousY] = outline[outline.length - 1];
+        for (const [nextX, nextY] of outline) {
+            if ((nextY > y) !== (previousY > y)
+                && x < nextX + (previousX - nextX) * (y - nextY) / (previousY - nextY)) {
+                inside = !inside;
+            }
+            [previousX, previousY] = [nextX, nextY];
+        }
+        return inside;
+    }
+
+    function outlineDistanceSquared([x, y], outline, width, height) {
+        let shortest = Infinity;
+        let [previousX, previousY] = outline[outline.length - 1];
+        for (const [nextX, nextY] of outline) {
+            const dx = (nextX - previousX) * width;
+            const dy = (nextY - previousY) * height;
+            const offsetX = (x - previousX) * width;
+            const offsetY = (y - previousY) * height;
+            const projection = (offsetX * dx + offsetY * dy) / (dx * dx + dy * dy || 1);
+            const along = Math.max(0, Math.min(1, projection));
+            shortest = Math.min(shortest, (offsetX - along * dx) ** 2 + (offsetY - along * dy) ** 2);
+            [previousX, previousY] = [nextX, nextY];
+        }
+        return shortest;
+    }
+
+    function questionRegionAt(target, clickedRegion, event) {
+        const regions = targetRegions.get(target.id);
+        if (!regions?.length) return undefined;
+        if (clickedRegion) {
+            const authored = target.acceptedAnswerRegions?.find(([wordId, index]) =>
+                wordId === clickedRegion.id && index === clickedRegion.index);
+            return regions[authored?.[2]] || regions.find(region =>
+                clickedRegion.outerArea < region.outerArea &&
+                clickedRegion.outline.every(point => insideOutline(point, region.outline)));
+        }
+
+        // The portrait phone fallback rotates the picture by 90 degrees.
+        // Use the displayed bounds so proximity is measured in CSS pixels on both layouts.
+        const rect = regions[0].path.ownerSVGElement.getBoundingClientRect();
+        const rotated = getComputedStyle(world).transform !== 'none';
+        const width = rotated ? rect.height : rect.width;
+        const height = rotated ? rect.width : rect.height;
+        const point = rotated
+            ? [(event.clientY - rect.top) / width, (rect.right - event.clientX) / height]
+            : [(event.clientX - rect.left) / width, (event.clientY - rect.top) / height];
+        if (!point.every(value => value >= 0 && value <= 1)) return undefined;
+        // WebKit can report a touch-generated click as a mouse click.
+        const touch = event.pointerType === 'touch' || touchScreen.matches;
+        let bestDistance = (touch ? 22 : 12) ** 2;
+        let best;
+        for (const region of regions) {
+            const distance = outlineDistanceSquared(point, region.outline, width, height);
+            if (distance <= bestDistance) {
+                bestDistance = distance;
+                best = region;
+            }
+        }
+        return best;
+    }
+
+    function tapTarget(target, region, event) {
+        if (!sceneReady) return;
+        selectedRegion = region;
+        const fromPointer = event && (event.detail > 0 || event.pointerType);
+        try {
+            controller.selectTarget(target, fromPointer ? expected => {
+                selectedRegion = questionRegionAt(expected, region, event);
+                return !!selectedRegion;
+            } : undefined);
+        } finally {
+            selectedRegion = undefined;
+        }
+    }
+
+    frame.addEventListener('click', event => {
+        if (event.target instanceof Element && !event.target.closest('.ll-busy-target, .ll-busy-control')) {
+            tapTarget(undefined, undefined, event);
+        }
+    });
+
+    function createRegion(target, shape, index) {
         const outline = shape.outline || boxOutline(shape.box);
         const holes = shape.holes || [];
         const rings = [outline, ...holes];
@@ -249,27 +333,19 @@
             tabindex: '0',
             'aria-label': target.label,
         });
-        const area = ringArea(outline) - holes.reduce((total, hole) => total + ringArea(hole), 0);
-        const region = {id: target.id, path, box: shape.box || outlineBounds(outline), area};
-        const activate = () => {
-            if (!sceneReady) return;
-            selectedRegion = region;
-            try {
-                controller.selectTarget(target);
-            } finally {
-                selectedRegion = undefined;
-            }
-        };
-        path.addEventListener('click', activate);
+        const outerArea = ringArea(outline);
+        const area = outerArea - holes.reduce((total, hole) => total + ringArea(hole), 0);
+        const region = {id: target.id, path, index, outline, outerArea, box: shape.box || outlineBounds(outline), area};
+        path.addEventListener('click', event => tapTarget(target, region, event));
         path.addEventListener('keydown', event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
-            if (event.key === 'Enter' && !event.repeat) activate();
+            if (event.key === 'Enter' && !event.repeat) tapTarget(target, region);
         });
         path.addEventListener('keyup', event => {
             if (event.key !== ' ') return;
             event.preventDefault();
-            activate();
+            tapTarget(target, region);
         });
         return region;
     }
@@ -402,7 +478,7 @@
         const layers = [];
         for (const target of scene.targets) {
             const shapes = target.regions?.length ? target.regions : [{box: target.box}];
-            const regions = shapes.map(shape => createRegion(target, shape));
+            const regions = shapes.map((shape, index) => createRegion(target, shape, index));
             targetRegions.set(target.id, regions);
             const area = regions.reduce((total, region) => total + region.area, 0);
             layers.push({area, regions});

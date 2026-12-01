@@ -310,17 +310,21 @@
             syncMic();
         }
 
-        function selectTarget(target) {
+        function selectTarget(target, matchesQuestion) {
             if (!isOpen || !sceneReady || document.hidden) return;
+            if (playback && !playback.asking) return;
+            const expected = pendingQuestion?.target;
+            const answer = expected && (expected.id === target?.id || matchesQuestion?.(expected)) ? expected : target;
+            if (!answer) return;
             if (playback) {
-                if (playback.asking && pendingQuestion?.target.id === target.id) {
-                    answerQuestion(target, {earlySequence: playback});
+                if (answer === expected) {
+                    answerQuestion(answer, {earlySequence: playback});
                 }
                 return;
             }
             interrupt();
-            if (pendingQuestion) {
-                answerQuestion(target);
+            if (expected) {
+                answerQuestion(answer);
                 return;
             }
             const intro = tapIntroductions.has(target.id);

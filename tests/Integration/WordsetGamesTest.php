@@ -340,6 +340,47 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_busy_pictures_limits_accepted_answers_to_valid_regions_in_the_same_scene(): void
+    {
+        wp_set_current_user(0);
+        $fixture = $this->createSpeakingGamesFixture(8);
+        $wordIds = $fixture['eligible_word_ids'];
+        [$table, $boxChild, $multiChild] = $wordIds;
+        [$privateChild, $otherSceneChild] = array_slice($wordIds, 6);
+        wp_update_post(['ID' => $privateChild, 'post_password' => 'locked']);
+        $scene = $this->busyPicturesScene(array_slice($wordIds, 0, 7));
+        $scene['targets'][0]['regions'] = [['box' => [10, 20, 30, 40]], ['box' => [60, 50, 30, 40]]];
+        $scene['targets'][2]['regions'] = [['box' => [10, 20, 5, 10]], ['box' => [20, 20, 5, 10]]];
+        $valid = [[$boxChild, 0, 1], [$multiChild, 1, 0]];
+        $scene['targets'][0]['accepted_answer_regions'] = array_pad([
+            ...$valid,
+            [$boxChild, 0, 1],
+            [$boxChild, 0, 0],
+            [$table, 1, 0],
+            [$privateChild, 0, 0],
+            [$otherSceneChild, 0, 0],
+            [$boxChild, 1, 0],
+            [$multiChild, -1, 0],
+            [$multiChild, 0, 2],
+            [$multiChild, 0, 0.5],
+            [$boxChild, 0],
+            'invalid',
+        ], LL_TOOLS_BUSY_PICTURES_MAX_ACCEPTED_ANSWER_REGIONS, $valid[0]);
+        $scene['targets'][0]['accepted_answer_regions'][] = [$multiChild, 0, 1];
+        $scene['targets'][1]['accepted_answer_regions'] = [[$multiChild, 0, 1]];
+        $otherScene = array_replace(
+            $this->busyPicturesScene([...array_slice($wordIds, 0, 5), $otherSceneChild]),
+            ['id' => 'other']
+        );
+        update_term_meta($fixture['wordset_id'], LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$scene, $otherScene]);
+
+        $scenes = ll_tools_busy_pictures_config($fixture['wordset_id'])['scenes'];
+        $this->assertSame(array_slice($wordIds, 0, 6), array_column($scenes[0]['targets'], 'id'));
+        $this->assertContains($otherSceneChild, array_column($scenes[1]['targets'], 'id'));
+        $this->assertSame($valid, $scenes[0]['targets'][0]['acceptedAnswerRegions']);
+        $this->assertArrayNotHasKey('acceptedAnswerRegions', $scenes[0]['targets'][1]);
+    }
+
     public function test_busy_pictures_voice_aliases_are_scoped_to_speech_and_the_current_wordset(): void
     {
         wp_set_current_user(0);
