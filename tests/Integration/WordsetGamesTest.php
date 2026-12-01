@@ -348,6 +348,17 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $wordIds = $fixture['eligible_word_ids'];
         $targetIds = array_slice($wordIds, 0, 6);
         [$alias, $secondAlias, $excessAlias, $privateWord, $privateAudioWord, $untranscribedWord] = array_slice($wordIds, 6);
+        $this->ensureRecordingTypeTerm('introduction');
+        foreach ([$alias => '', $secondAlias => 'locked'] as $id => $password) {
+            $introductionId = self::factory()->post->create([
+                'post_type' => 'word_audio',
+                'post_status' => 'publish',
+                'post_parent' => $id,
+                'post_password' => $password,
+            ]);
+            update_post_meta($introductionId, 'audio_file_path', '/wp-content/uploads/alias-' . $id . '-introduction.mp3');
+            wp_set_post_terms($introductionId, ['introduction'], 'recording_type', false);
+        }
         wp_update_post(['ID' => $privateWord, 'post_password' => 'locked']);
         $privateRecording = ll_tools_wordset_games_get_word_audio_posts($privateAudioWord)[0];
         wp_update_post(['ID' => $privateRecording->ID, 'post_password' => 'locked']);
@@ -395,9 +406,16 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 'title' => get_the_title($alias),
                 'recording_ipa' => 'speaking launch ipa 7',
                 'ipaVariants' => ['reviewed variant'],
+                'audioUrl' => ll_tools_busy_pictures_public_audio($alias, 'isolation'),
+                'introductionUrl' => ll_tools_busy_pictures_public_audio($alias, 'introduction'),
             ], $targets[0]['voiceAliases'][0]);
+            $this->assertStringEndsWith('/speaking-launch-word-7-isolation.mp3', $targets[0]['voiceAliases'][0]['audioUrl']);
+            $this->assertStringEndsWith('/alias-' . $alias . '-introduction.mp3', $targets[0]['voiceAliases'][0]['introductionUrl']);
+            $this->assertStringEndsWith('/speaking-launch-word-8-isolation.mp3', $targets[0]['voiceAliases'][1]['audioUrl']);
+            $this->assertArrayNotHasKey('introductionUrl', $targets[0]['voiceAliases'][1]);
             $this->assertArrayNotHasKey('voiceAliases', $targets[1]);
             $this->assertSame([$alias, $targetIds[0]], array_column($targets[2]['voiceAliases'], 'id'));
+            $this->assertSame($targets[0]['audioUrl'], $targets[2]['voiceAliases'][1]['audioUrl']);
         } finally {
             wp_set_current_user(0);
         }

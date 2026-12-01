@@ -3,8 +3,9 @@
 Busy Pictures appears in a wordset's Games catalog when it has at least one
 usable authored scene. During exploration, taps alternate between the word
 and its introduction when both are available. Each pictured copy can be
-tapped and outlined separately. A voice match outlines every copy of that
-word in the scene. Narration and answers play
+tapped and outlined separately. A voice match outlines every copy of the
+matched object in the scene. When a learner says an accepted alternate word,
+the confirmation uses the recording for the word they said. Narration and answers play
 without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
 

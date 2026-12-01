@@ -344,6 +344,31 @@ function ll_tools_busy_pictures_words(array $posts, array $references): array {
     return $words;
 }
 
+function ll_tools_busy_pictures_voice_aliases(array $references, array $words): array {
+    $aliases = [];
+    foreach ($references as $id => $reference) {
+        $title = sanitize_text_field((string) ($reference['title'] ?? ''));
+        $url = esc_url_raw($reference['audio'] ?? '', ['http', 'https']);
+        if ($title === '' || $url === '' || empty($reference['recording_ipa'])) {
+            continue;
+        }
+        $aliases[$id] = [
+            'id' => $id,
+            'title' => $title,
+            'recording_ipa' => $reference['recording_ipa'],
+            'ipaVariants' => $reference['ipaVariants'] ?? [],
+            'audioUrl' => $url,
+        ];
+        $introduction = isset($words[$id])
+            ? ($words[$id]['introductionUrl'] ?? '')
+            : ll_tools_busy_pictures_public_audio($id, 'introduction');
+        if ($introduction !== '') {
+            $aliases[$id]['introductionUrl'] = $introduction;
+        }
+    }
+    return $aliases;
+}
+
 function ll_tools_busy_pictures_config(int $wordset_id): array {
     if ($wordset_id <= 0 || !ll_tools_user_can_view_wordset($wordset_id)) {
         return [];
@@ -410,6 +435,7 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
     $categories = ($zipa !== null || $learner_id > 0) ? ll_tools_busy_pictures_visible_categories(array_keys($posts)) : [];
     $references = $zipa === null ? [] : ll_tools_busy_pictures_speech_references($wordset_id, $categories, $zipa);
     $words = ll_tools_busy_pictures_words(array_intersect_key($posts, $word_ids), $references);
+    $voice_aliases = ll_tools_busy_pictures_voice_aliases(array_intersect_key($references, $voice_alias_ids), $words);
     $progress_targets = $learner_id > 0 && $words
         ? ll_tools_busy_pictures_progress_targets(array_intersect_key($categories, $words), $learner_id)
         : [];
@@ -438,16 +464,8 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
                 $scene_progress_categories[$payload['categoryId']] = true;
             }
             foreach ($target['alias_ids'] as $alias_id) {
-                $reference = $references[$alias_id] ?? [];
-                $alias_title = sanitize_text_field((string) ($reference['title'] ?? ''));
-                if ($alias_title !== '' && !empty($reference['recording_ipa'])
-                    && esc_url_raw($reference['audio'] ?? '', ['http', 'https']) !== '') {
-                    $payload['voiceAliases'][] = [
-                        'id' => $alias_id,
-                        'title' => $alias_title,
-                        'recording_ipa' => $reference['recording_ipa'],
-                        'ipaVariants' => $reference['ipaVariants'] ?? [],
-                    ];
+                if (isset($voice_aliases[$alias_id])) {
+                    $payload['voiceAliases'][] = $voice_aliases[$alias_id];
                 }
             }
             $targets[] = $payload;

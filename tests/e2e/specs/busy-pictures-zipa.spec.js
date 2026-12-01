@@ -94,7 +94,8 @@ test('scene speech requires consent for a new model and matches only targets in 
     cachedOnlyRejected: true, starts: [true, false], match: { id: 42, grade: 'right' },
     liveMatch: { id: 42, grade: 'right' }, livePcm: {length: 2400, sampleRate: 48000}, offScene: null,
     differentHeldObject: null, close: { id: 98, grade: 'close' },
-    alias: { id: 90, grade: 'right' }, ambiguous: null, preferred: { id: 90, grade: 'right' },
+    alias: { id: 90, grade: 'right', aliasId: 89 }, ambiguous: null,
+    preferred: { id: 90, grade: 'right', aliasId: 89 },
     canonical: { id: 89, grade: 'right' }, unrelated: { id: 77, grade: 'right' }, cancelled: null,
   });
   expect(await page.evaluate(() => window.LLToolsBusyPicturesSpeech.availability())).toEqual({ state: 'ready' });

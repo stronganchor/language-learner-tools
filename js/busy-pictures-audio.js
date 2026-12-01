@@ -314,7 +314,7 @@
             if (!isOpen || !sceneReady || document.hidden) return;
             if (playback) {
                 if (playback.asking && pendingQuestion?.target.id === target.id) {
-                    answerQuestion(target, playback);
+                    answerQuestion(target, {earlySequence: playback});
                 }
                 return;
             }
@@ -349,12 +349,12 @@
             return [{url: yesUrl}, wordClip(target)];
         }
 
-        function respondCorrectly(target) {
+        function respondCorrectly(target, spokenWord = target) {
             celebrate(target);
-            playAndResume(confirmation(target), epoch, {correct: true});
+            playAndResume(confirmation(spokenWord), epoch, {correct: true});
         }
 
-        function answerQuestion(answer, earlySequence) {
+        function answerQuestion(answer, {earlySequence, spokenWord = answer} = {}) {
             const expected = pendingQuestion.target;
             const isCorrect = answer.id === expected.id;
             recordQuestionAnswer(pendingQuestion, isCorrect, !!earlySequence);
@@ -365,12 +365,12 @@
                     celebrate(expected);
                     playCorrectSound();
                 } else {
-                    respondCorrectly(expected);
+                    respondCorrectly(expected, spokenWord);
                 }
                 return;
             }
             onStatus(answer.title || answer.label);
-            playAndResume([{url: noUrl}, wordClip(answer)], epoch, {question: expected});
+            playAndResume([{url: noUrl}, wordClip(spokenWord)], epoch, {question: expected});
         }
 
         async function recognize(operation, utterance) {
@@ -383,6 +383,7 @@
             syncMic();
             let target;
             let grade;
+            let spokenWord;
             try {
                 const result = await speech().match(utterance, targets, {
                     signal: attempt.signal, preferredId: pendingQuestion?.target.id,
@@ -390,15 +391,16 @@
                 if (!attempt.signal.aborted && ['right', 'close'].includes(result?.grade)) {
                     target = targets.find(item => item.id === result.id);
                     grade = result.grade;
+                    spokenWord = target?.voiceAliases?.find(alias => alias.id === result.aliasId);
                 }
             } catch (_) { /* A missing or unrecognized word leaves the scene listening. */ }
             finally { clearTimeout(timeout); }
             if (recognizing !== attempt) return;
             recognizing = undefined;
-            if (target && pendingQuestion) answerQuestion(target);
+            if (target && pendingQuestion) answerQuestion(target, {spokenWord});
             else if (target) {
                 recordFreeSpeech(target, grade);
-                respondCorrectly(target);
+                respondCorrectly(target, spokenWord);
             }
             else scheduleIdle();
             syncMic();

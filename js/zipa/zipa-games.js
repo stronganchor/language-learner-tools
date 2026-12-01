@@ -699,11 +699,17 @@
                 const result = compare(transcript, expectedId ? [expectedId] : Array.from(words.keys()), expectedId);
                 if (!result.matched) return null;
 
-                const matchingTargets = targetsByWord.get(result.word_id);
-                if (matchingTargets.has(preferredId)) return {id: preferredId, grade: result.bucket};
-                if (canonicalIds.has(result.word_id)) return {id: result.word_id, grade: result.bucket};
-                if (matchingTargets.size !== 1) return null;
-                return {id: matchingTargets.values().next().value, grade: result.bucket};
+                const wordId = result.word_id;
+                const matchingTargets = targetsByWord.get(wordId);
+                let id = wordId;
+                if (matchingTargets.has(preferredId)) {
+                    id = preferredId;
+                } else if (!canonicalIds.has(wordId)) {
+                    if (matchingTargets.size !== 1) return null;
+                    id = matchingTargets.values().next().value;
+                }
+                const grade = result.bucket;
+                return id === wordId ? {id, grade} : {id, grade, aliasId: wordId};
             },
         };
     }

@@ -164,13 +164,13 @@ function voicePracticeEvents(wordId, recordingType) {
   ];
 }
 
-async function speakMatch(page, id, grade) {
+async function speakMatch(page, id, grade, aliasId) {
   await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
   const count = await page.evaluate(() => window.targetsFound.length);
-  await page.evaluate(({id, grade}) => {
-    window.speechMatch = {id, grade};
+  await page.evaluate(({id, grade, aliasId}) => {
+    window.speechMatch = {id, grade, aliasId};
     window.say();
-  }, {id, grade});
+  }, {id, grade, aliasId});
   await expect.poll(() => page.evaluate(() => window.targetsFound.length)).toBe(count + 1);
   await page.clock.runFor(300);
 }
@@ -475,6 +475,39 @@ test('hands-free speech matches objects only after consent and ignores the game 
   await page.clock.runFor(300);
   await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
   expect(await progressEvents(page)).toEqual([]);
+});
+
+test('recognizing a broader word names it while highlighting the pictured object', async ({page}) => {
+  await mount(page, {permissionGranted: true});
+  await page.evaluate(() => {
+    window.tree = {id: 5, title: 'Tree', audioUrl: 'isolation-tree', introductionUrl: 'intro-tree'};
+    window.willow = {id: 4, title: 'Willow', audioUrl: 'isolation-willow', introductionUrl: 'intro-willow',
+      voiceAliases: [window.tree]};
+    window.sceneTargets = [window.willow];
+  });
+  await speakMatch(page, 4, 'right', 5);
+  expect(await page.evaluate(() => window.played)).toEqual(['yes', 'intro-tree']);
+  await page.evaluate(() => { delete window.tree.introductionUrl; });
+  await speakMatch(page, 4, 'right', 5);
+  expect(await page.evaluate(() => window.played.slice(-2))).toEqual(['yes', 'isolation-tree']);
+  await speakMatch(page, 4, 'right');
+  expect(await page.evaluate(() => window.played.slice(-2))).toEqual(['yes', 'intro-willow']);
+  expect(await page.evaluate(() => window.targetsFound)).toEqual([[4, 'match'], [4, 'match'], [4, 'match']]);
+  await page.evaluate(() => window.player.selectTarget(window.willow));
+  await expect.poll(() => page.evaluate(() => window.played.at(-1))).toBe('isolation-willow');
+});
+
+test('a broader spoken answer uses its own recording and still counts for the pictured question', async ({page}) => {
+  await mount(page, {permissionGranted: true, signedIn: true});
+  await page.evaluate(() => {
+    window.chair.voiceAliases = [{id: 5, title: 'Seat', audioUrl: 'isolation-seat', introductionUrl: 'intro-seat'}];
+  });
+  await page.clock.runFor(5600);
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-chair']);
+  await speakMatch(page, 1, 'right', 5);
+  expect(await page.evaluate(() => window.played)).toEqual(['question-chair', 'yes', 'intro-seat']);
+  expect(await page.evaluate(() => window.targetsFound)).toEqual([[1, 'match']]);
+  expect(await progressEvents(page)).toMatchObject(voicePracticeEvents(1, 'question'));
 });
 
 test('unprompted speech earns Self Check before hearing a word and one Practice credit after', async ({page}) => {
