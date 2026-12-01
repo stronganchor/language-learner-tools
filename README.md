@@ -237,6 +237,13 @@ For this Local/WSL checkout, use `bash bin/ll-rest-local.sh ...` when Linux
 
 ## Shortcodes (details)
 
+### Account menu
+
+`[ll_account_menu]` adds the compact account menu to a site header. Set
+`expand="auto"` to show the signed-in identity when the header has room.
+Parents can switch to a linked child, manage their return PIN, or add a
+learner from this menu. See [Family profiles](docs/FAMILY_PROFILES.md).
+
 ### `[flashcard_widget]`
 - **Attributes**
   - `category`: target `word-category` term **slug** (CSV accepted).

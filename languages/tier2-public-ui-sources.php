@@ -159,6 +159,9 @@ return [
             ],
         ],
         ['path' => 'templates/assignment-player.php'],
+        ['path' => 'includes/family-profiles.php'],
+        ['path' => 'includes/family-profile-switch.php'],
+        ['path' => 'includes/family-profiles-ui.php'],
         [
             'path' => 'includes/login-window.php',
             'symbols' => [

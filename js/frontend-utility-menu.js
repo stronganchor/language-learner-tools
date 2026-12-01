@@ -1,10 +1,23 @@
 (function () {
     'use strict';
 
+    function fitFamilyPanel(details) {
+        if (!details.open) { return; }
+        const panel = details.querySelector('.ll-account-menu__panel');
+        panel.style.transform = '';
+        const box = panel.getBoundingClientRect();
+        const shift = Math.max(0, 8 - box.left) + Math.min(0, document.documentElement.clientWidth - 8 - box.right);
+        if (shift) { panel.style.transform = 'translateX(' + shift + 'px)'; }
+    }
+
     function initResponsiveAccount(menu) {
         const details = menu.querySelector('.ll-account-menu__details');
         const summary = details.querySelector('summary');
         const panel = details.querySelector('.ll-account-menu__panel');
+        const familyMenu = menu.classList.contains('ll-account-menu--family');
+        const wideClass = familyMenu ? 'is-wide' : 'is-inline';
+        const identity = familyMenu && panel.querySelector('.ll-wordset-utility-bar__identity');
+        const logout = identity && identity.querySelector('.ll-wordset-utility-bar__identity-logout');
         const header = menu.closest('.ll-tools-compact-site-header__inner');
         const container = header || menu.parentElement;
         const brand = header && header.querySelector('.ll-tools-compact-site-header__brand');
@@ -13,24 +26,37 @@
         function fitAccount() {
             frame = 0;
             if (!container.clientWidth || !menu.getClientRects().length) { return; }
-            const wasInline = menu.classList.contains('is-inline');
+            const wasInline = menu.classList.contains(wideClass);
             const wasOpen = details.open;
             const focus = document.activeElement;
 
             // Measure the real localized controls in their row before the next paint.
-            details.open = true;
-            menu.classList.add('is-inline');
-            const box = panel.getBoundingClientRect();
+            if (!familyMenu) { details.open = true; }
+            menu.classList.add(wideClass);
+            if (logout && logout.parentElement !== menu) { menu.appendChild(logout); }
+            const box = (familyMenu ? summary : panel).getBoundingClientRect();
+            const logoutBox = logout ? logout.getBoundingClientRect() : box;
             const bounds = container.getBoundingClientRect();
             const style = window.getComputedStyle(container);
             const left = bounds.left + container.clientLeft + parseFloat(style.paddingLeft);
             const right = bounds.left + container.clientLeft + container.clientWidth - parseFloat(style.paddingRight);
             const brandBox = brand && brand.getBoundingClientRect();
-            const fits = box.left >= left - 0.5 && box.right <= right + 0.5 &&
-                box.width <= menu.clientWidth + 0.5 &&
+            const rowLeft = Math.min(box.left, logoutBox.left);
+            const rowRight = Math.max(box.right, logoutBox.right);
+            const fits = rowLeft >= left - 0.5 && rowRight <= right + 0.5 &&
+                rowRight - rowLeft <= menu.clientWidth + 0.5 &&
                 (!brandBox || (box.top < brandBox.bottom && box.bottom > brandBox.top));
 
-            menu.classList.toggle('is-inline', fits);
+            menu.classList.toggle(wideClass, fits);
+            // Keep the wide profile switcher closed until requested, with its original logout beside it.
+            if (familyMenu) {
+                if (!fits && logout) { identity.appendChild(logout); }
+                if (logout && focus === logout && document.activeElement !== logout) {
+                    (fits || details.open ? logout : summary).focus({ preventScroll: true });
+                }
+                fitFamilyPanel(details);
+                return;
+            }
             details.open = fits || (wasInline ? panel.contains(focus) : wasOpen);
             if (focus === summary) {
                 const target = fits ? panel.querySelector('a') : summary;
@@ -62,6 +88,15 @@
     } else {
         initAccountMenus();
     }
+
+    document.addEventListener('toggle', function (event) {
+        if (event.target.matches('.ll-account-menu--family .ll-account-menu__details')) {
+            fitFamilyPanel(event.target);
+        }
+    }, true);
+    window.addEventListener('resize', function () {
+        document.querySelectorAll('.ll-account-menu--family .ll-account-menu__details[open]').forEach(fitFamilyPanel);
+    });
 
     function isModifiedClick(event) {
         return !!(

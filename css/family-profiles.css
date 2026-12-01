@@ -1,0 +1,186 @@
+.ll-account-menu--family .ll-account-menu__panel {
+    box-sizing: border-box;
+    width: min(18rem, calc(100vw - 1.25rem));
+    max-width: none;
+    max-height: min(72vh, 30rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .5rem;
+    color: var(--ll-wp-text, #2e2a24);
+    font: 400 .9rem/1.35 system-ui, sans-serif;
+    text-align: start;
+    z-index: 30;
+}
+
+.ll-account-menu--family .ll-wordset-utility-bar__identity {
+    display: flex;
+    width: auto;
+    padding-inline: .5rem;
+}
+
+.ll-account-menu--family .ll-wordset-utility-bar__identity-logout {
+    margin-inline-start: auto;
+    min-width: 36px;
+    min-height: 36px;
+}
+.ll-account-menu--family.is-wide { gap: .25rem; }
+.ll-account-menu--family.is-wide > .ll-wordset-utility-bar__identity-logout {
+    box-sizing: border-box;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    background: var(--ll-wp-card, #fff);
+}
+
+.ll-family-trigger-name { display: none; }
+
+.ll-account-menu--family:is(.is-wide, .ll-account-menu--utility) .ll-account-menu__trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    width: max-content;
+    max-width: 100%;
+    padding-inline: .55rem;
+}
+
+.ll-account-menu--family:is(.is-wide, .ll-account-menu--utility) .ll-family-trigger-name {
+    display: block;
+    overflow: hidden;
+    max-width: 13rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 650 .875rem/1.3 system-ui, sans-serif;
+}
+
+.ll-account-menu--family:is(.is-wide, .ll-account-menu--utility) .ll-account-menu__trigger::after,
+.ll-family__action > summary::after {
+    content: "";
+    width: .4em;
+    height: .4em;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    margin: 0 .2rem .2rem;
+    flex: none;
+}
+
+.ll-account-menu--family:is(.is-wide, .ll-account-menu--utility) .ll-account-menu__details[open] > summary::after,
+.ll-family__action[open] > summary::after { transform: rotate(225deg); margin-block: .2rem 0; }
+.ll-account-menu--family:is(.is-wide, .ll-account-menu--utility) .ll-account-menu__initial { display: none; }
+.ll-account-menu--utility .ll-account-menu__panel { inset-inline: 0 auto; }
+
+.ll-family-avatar {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: var(--ll-wp-bg-accent, #eef6f1);
+    color: var(--ll-wp-accent, #1f6b5c);
+    overflow: hidden;
+    font-size: 1.35rem;
+    line-height: 1;
+}
+
+.ll-family-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ll-account-menu__trigger .ll-family-avatar { width: 30px; height: 30px; }
+.ll-account-menu--family .ll-wordset-utility-bar__identity-icon:has(.ll-family-avatar),
+.ll-wordset-utility-bar__identity .ll-family-avatar { width: 28px; height: 28px; }
+
+.ll-family { margin-block-start: .45rem; }
+.ll-family [hidden], .ll-family-avatar img[hidden] { display: none !important; }
+.ll-family .ll-family__heading {
+    margin: .5rem .5rem .25rem;
+    color: var(--ll-wp-muted, #655c51);
+    font: 650 .8rem/1.4 system-ui, sans-serif;
+}
+
+.ll-family .ll-family__child, .ll-family .ll-family__return, .ll-family__action > summary {
+    box-sizing: border-box;
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    gap: .65rem;
+    padding: .3rem .5rem;
+    margin: 0;
+    border: 0;
+    border-radius: .5rem;
+    background: transparent;
+    color: var(--ll-wp-text, #2e2a24);
+    box-shadow: none;
+    list-style: none;
+    font: 600 .9rem/1.35 system-ui, sans-serif;
+    text-transform: none;
+    text-align: start;
+    cursor: pointer;
+}
+
+.ll-family__child-name { min-width: 0; overflow-wrap: anywhere; }
+.ll-family__next {
+    flex: none;
+    width: .4rem;
+    height: .4rem;
+    margin-inline: auto .2rem;
+    border: solid var(--ll-wp-muted, #655c51);
+    border-width: 1.5px 1.5px 0 0;
+    transform: rotate(45deg);
+}
+[dir="rtl"] .ll-family__next { transform: rotate(-135deg); }
+.ll-family__action { margin: 0; padding: 0; border: 0; background: transparent; }
+.ll-family__children + template + .ll-family__action { border-top: 1px solid var(--ll-wp-border, #e6ded1); }
+.ll-family__action > summary::-webkit-details-marker { display: none; }
+.ll-family__action > summary::after { margin-inline-start: auto; }
+.ll-family__action > summary svg {
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.ll-family__return-icon { font: 600 1.25rem/1 system-ui, sans-serif; }
+.ll-family :is(.ll-family__child, .ll-family__return, summary):hover { background: var(--ll-wp-bg-accent, #eef6f1); }
+.ll-family :is(button, summary, input):focus-visible { outline: 2px solid var(--ll-wp-accent, #1f6b5c); outline-offset: -2px; }
+.ll-family[aria-busy="true"] button { opacity: .65; cursor: wait; }
+
+.ll-family form {
+    display: grid;
+    gap: .6rem;
+    margin: 0 .25rem .5rem;
+    padding: .625rem;
+    background: var(--ll-wp-bg-accent, #eef6f1);
+    border-radius: .5rem;
+}
+.ll-family form p, .ll-family [data-family-status] { margin: 0; font: inherit; }
+.ll-family label { display: grid; gap: .2rem; color: inherit; font: 600 .85rem/1.35 system-ui, sans-serif; }
+.ll-family input:not([type="hidden"]) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    padding: .45rem .6rem;
+    margin: 0;
+    color: var(--ll-wp-text, #2e2a24);
+    background: var(--ll-wp-card, #fff);
+    border: 1px solid var(--ll-wp-muted, #766f64);
+    border-radius: .4rem;
+    font-size: 1rem;
+}
+.ll-family__form-buttons { display: flex; flex-wrap: wrap; gap: .3rem; }
+.ll-family form button {
+    justify-self: start;
+    min-height: 40px;
+    padding: .4rem .8rem;
+    border: 1px solid var(--ll-wp-accent, #1f6b5c);
+    border-radius: 999px;
+    background: var(--ll-wp-accent, #1f6b5c);
+    color: #fff;
+    font: 650 .85rem/1.35 system-ui, sans-serif;
+    text-transform: none;
+    cursor: pointer;
+}
+.ll-family form [data-family-clear-pin] { background: var(--ll-wp-card, #fff); color: var(--ll-wp-text, #2e2a24); }
+.ll-family [data-family-status]:not(:empty) { padding: .5rem; color: var(--ll-wp-accent, #1f6b5c); }
+.ll-family [data-family-status].is-error { color: #a12525; }

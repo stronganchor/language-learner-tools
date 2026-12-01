@@ -167,7 +167,8 @@ this document owns the detailed contracts and ordered bootstrap include index.
   - Loads all CPTs, taxonomies, roles, admin tools, pages, shortcodes, API wrappers, utilities, and vendor update checker.
   - Also loads shared quiz/data helpers like `includes/lib/flashcard-payload-materializer.php`, `includes/lib/word-option-rules.php`, `includes/lib/internal-review-notes.php`, `includes/lib/learner-registration-settings.php`, `includes/lib/expired-transient-maintenance.php`, `includes/lib/public-ajax-resource-guards.php`, `includes/lib/wordset-category-search-index.php`, `includes/user-progress.php`, `includes/privacy.php`, `includes/login-window.php`, and `includes/teacher-classes.php`.
   - Loads `includes/api/automation-rest.php` directly; that controller loads `includes/api/word-metadata-plan-rest.php` for durable word-metadata plan job storage, processing, status, discard, and result helpers.
-  - Import jobs and metadata-plan jobs load `includes/lib/mutation-job-state.php` transitively. It owns connection-bound database locks, uncached durable state reads, and fenced checkpoints. Every processor acquires the canonical job lock before loading state and keeps it through the final checkpoint; an uncertain in-progress step requires recovery rather than automatic replay. See `tests/Integration/MutationJobReliabilityTest.php`.
+  - `includes/lib/mutation-job-state.php` owns connection-bound database locks, uncached durable state reads, and fenced checkpoints. Import and metadata-plan processors acquire the canonical job lock before loading state and keep it through the final checkpoint. An uncertain in-progress step requires recovery rather than automatic replay. See `tests/Integration/MutationJobReliabilityTest.php`.
+  - [Family profiles](docs/FAMILY_PROFILES.md) extend the shared account menu. Profile creation and switching preserve separate learner accounts as well as the original parent's native session and expiry.
   - Recording metadata writers load `includes/lib/recording-metadata.php` transitively. Its reentrant per-recording lock covers transcription fields and review state across the frontend review tool, existing editor/admin helpers, imports and sync. Conditional metadata SQL and verified readback retain that boundary after connection loss and support nontransactional metadata storage. Keep logical multi-field review changes within `ll_tools_recording_write_run()`.
   - Recording metadata snapshots keep both the connection-decoded `meta_value` for WordPress cache/readback semantics and `HEX(meta_value)` for the exact stored bytes. Update/delete conditions must compare the captured row identity and physical bytes through `UNHEX()` while retaining the connection/lock fence; a connection charset can differ from the column charset, so encoding the decoded PHP value cannot recover the storage preimage. Outer admission, field reads, and refreshed snapshots must preserve the same shape; an absent byte snapshot must fail closed. `tests/Integration/RecordingMetadataWriteTest.php` covers this boundary.
 - `includes/assets.php`
@@ -225,6 +226,7 @@ module list.
 - includes/assets.php
 - includes/lib/php-compat.php
 - includes/lib/learner-registration-settings.php
+- includes/lib/mutation-job-state.php
 - includes/lib/schema-maintenance.php
 - includes/lib/static-cache-maintenance.php
 - includes/lib/expired-transient-maintenance.php
@@ -246,6 +248,10 @@ module list.
 - includes/template-loader.php
 - includes/teacher-classes.php
 - includes/login-window.php
+- includes/lib/family-profile-avatars.php
+- includes/family-profiles.php
+- includes/family-profile-switch.php
+- includes/family-profiles-ui.php
 - includes/lib/media-proxy.php
 - includes/lib/image-aspect.php
 - includes/lib/image-animation.php

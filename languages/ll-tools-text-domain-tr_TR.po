@@ -28747,3 +28747,129 @@ msgstr "Mikrofon kaydediyor…"
 #: includes/pages/wordset-busy-pictures.php:301
 msgid "Mute microphone"
 msgstr "Mikrofonu kapat"
+
+#: includes/family-profiles-ui.php:76
+msgid "Add child profile"
+msgstr "Çocuk profili ekle"
+
+#: includes/family-profiles-ui.php:81
+msgid "Add profile"
+msgstr "Profil ekle"
+
+#: includes/family-profiles-ui.php:64
+msgid "Ask for a PIN when switching back to your profile."
+msgstr "Profiline geri dönerken PIN sorulsun."
+
+#: includes/family-profiles-ui.php:86 includes/family-profiles-ui.php:95
+msgid "Back to parent profile"
+msgstr "Ebeveyn profiline dön"
+
+#: includes/family-profiles-ui.php:50
+msgid "Child profile added."
+msgstr "Çocuk profili eklendi."
+
+#: includes/family-profiles-ui.php:78
+msgid "Child’s name"
+msgstr "Çocuğun adı"
+
+#: includes/family-profiles.php:68
+msgid "Choose a learner account for this child profile."
+msgstr "Bu çocuk profili için bir öğrenci hesabı seç."
+
+#: includes/family-profiles.php:122
+msgid "Choose a valid username for the child profile."
+msgstr "Çocuk profili için geçerli bir kullanıcı adı seç."
+
+#: includes/family-profile-switch.php:15
+msgid "Could not switch profiles. Please try again."
+msgstr "Profil değiştirilemedi. Tekrar dene."
+
+#: includes/family-profile-switch.php:179
+#: includes/family-profile-switch.php:210
+#: includes/family-profile-switch.php:318
+msgid "Enter a four-digit PIN."
+msgstr "4 haneli bir PIN gir."
+
+#: includes/family-profiles.php:116
+msgid "Enter a name for the child profile."
+msgstr "Çocuk profili için bir ad gir."
+
+#: includes/family-profile-switch.php:207
+msgid "Enter the parent PIN."
+msgstr "Ebeveyn PIN’ini gir."
+
+#: includes/family-profiles-ui.php:65
+msgid "New 4-digit PIN"
+msgstr "Yeni 4 haneli PIN"
+
+#: includes/family-profile-switch.php:299
+msgid "Only POST requests are supported."
+msgstr "Yalnızca POST istekleri desteklenir."
+
+#: includes/family-profiles-ui.php:62 includes/family-profiles-ui.php:88
+msgid "Parent PIN"
+msgstr "Ebeveyn PIN’i"
+
+#: includes/family-profiles-ui.php:52
+msgid "Parent PIN removed."
+msgstr "Ebeveyn PIN’i kaldırıldı."
+
+#: includes/family-profiles-ui.php:51
+msgid "Parent PIN saved."
+msgstr "Ebeveyn PIN’i kaydedildi."
+
+#: includes/family-profiles-ui.php:49
+msgid "Please try again."
+msgstr "Lütfen tekrar dene."
+
+#: includes/family-profiles-ui.php:70
+msgid "Remove PIN"
+msgstr "PIN’i kaldır"
+
+#: includes/family-profiles-ui.php:69
+msgid "Save PIN"
+msgstr "PIN’i kaydet"
+
+#: includes/family-profiles-ui.php:56 includes/family-profiles-ui.php:91
+msgid "Switch profile"
+msgstr "Profil değiştir"
+
+#: includes/family-profile-switch.php:222
+msgid "That PIN is incorrect."
+msgstr "PIN yanlış."
+
+#: includes/family-profiles.php:149
+msgid "That username is already in use."
+msgstr "Bu kullanıcı adı zaten kullanılıyor."
+
+#: includes/family-profiles.php:177
+msgid "The child profile could not be created. Try again."
+msgstr "Çocuk profili oluşturulamadı. Tekrar dene."
+
+#: includes/family-profiles.php:77
+msgid "The child profile could not be linked."
+msgstr "Çocuk profili hesaba bağlanamadı."
+
+#: includes/family-profiles.php:194
+msgid "This page has expired. Refresh it and try again."
+msgstr "Bu sayfanın süresi doldu. Sayfayı yenileyip tekrar dene."
+
+#: includes/family-profile-switch.php:11
+msgid "This profile switch is no longer available."
+msgstr "Artık bu profile geçemezsin."
+
+#: includes/family-profile-switch.php:219
+msgid "Too many PIN attempts. Try again in a few minutes."
+msgstr "PIN’i çok fazla kez denedin. Birkaç dakika sonra tekrar dene."
+
+#: includes/family-profiles.php:119
+msgid "You cannot add a child profile from this account."
+msgstr "Bu hesaptan çocuk profili ekleyemezsin."
+
+#: includes/family-profiles.php:74 includes/family-profiles.php:154
+msgid "You have reached the child profile limit."
+msgstr "Daha fazla çocuk profili ekleyemezsin."
+
+#: includes/family-profile-switch.php:305
+msgid "Your session expired. Refresh and try again."
+msgstr "Oturumunun süresi doldu. Sayfayı yenileyip tekrar dene."

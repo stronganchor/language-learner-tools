@@ -1,0 +1,273 @@
+<?php
+declare(strict_types=1);
+
+final class FamilyProfileSwitchTest extends LL_Tools_TestCase
+{
+    private array $originalCookies;
+    private ?string $originalMethod;
+    private int $expires;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->originalCookies = $_COOKIE;
+        $this->originalMethod = $_SERVER['REQUEST_METHOD'] ?? null;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $this->expires = time() + HOUR_IN_SECONDS;
+    }
+
+    protected function tearDown(): void
+    {
+        $_COOKIE = $this->originalCookies;
+        if ($this->originalMethod === null) {
+            unset($_SERVER['REQUEST_METHOD']);
+        } else {
+            $_SERVER['REQUEST_METHOD'] = $this->originalMethod;
+        }
+        parent::tearDown();
+    }
+
+    public function test_same_browser_switch_uses_a_one_time_child_session_and_preserves_the_original_expiry(): void
+    {
+        [$parent, $child] = $this->family();
+        $otherParent = self::factory()->user->create(['role' => 'administrator']);
+        $otherChild = self::factory()->user->create(['role' => 'subscriber']);
+        $parentSessions = WP_Session_Tokens::get_instance($parent);
+        $parentToken = $this->browserSession($parent);
+        $original = $parentSessions->get($parentToken);
+        $parentNonce = wp_create_nonce('ll_tools_family_switch');
+
+        $this->assertError('invalid_method', ll_tools_family_switch_request(
+            'll_tools_family_switch_to_child', ['_ajax_nonce' => $parentNonce, 'child_id' => $child], 'GET'
+        ));
+        $this->assertError('invalid_session', ll_tools_family_switch_request(
+            'll_tools_family_switch_to_child', ['child_id' => $child], 'POST'
+        ));
+        $this->assertError('switch_unavailable', $this->request('ll_tools_family_switch_to_child', ['child_id' => $otherChild]));
+
+        $switch = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertIsArray($switch);
+        $this->assertSame($child, $switch['user_id']);
+        $this->assertSame($original, $parentSessions->get($parentToken));
+        $childSessions = WP_Session_Tokens::get_instance($child);
+        $childSession = $childSessions->get($switch['token']);
+        $this->assertSame($this->expires, $childSession['expiration']);
+        $this->assertStringNotContainsString($parentToken, wp_json_encode($childSession));
+        $this->browserSession($child, $switch['token']);
+        $this->assertSame([
+            'canReturn' => true, 'requiresPin' => false, 'hasPin' => false, 'parentId' => $parent,
+        ], ll_tools_family_switch_state());
+        $this->assertError('invalid_session', ll_tools_family_switch_request(
+            'll_tools_family_switch_to_parent', ['_ajax_nonce' => $parentNonce], 'POST'
+        ));
+        $restored = $this->request('ll_tools_family_switch_to_parent', ['parent_id' => $otherParent]);
+        $this->assertIsArray($restored);
+        $this->assertSame($parent, $restored['user_id']);
+        $this->assertSame($parentToken, $restored['token']);
+        $this->assertSame($this->expires, $parentSessions->get($restored['token'])['expiration']);
+        $this->assertCount(1, $parentSessions->get_all());
+        $this->assertFalse($childSessions->verify($switch['token']));
+        $this->assertError('switch_unavailable', ll_tools_family_switch_return($child, $switch['token'], ''));
+    }
+
+    public function test_direct_login_context_copy_and_parent_revocation_cannot_restore(): void
+    {
+        [$parent, $child] = $this->family();
+        $parentToken = $this->browserSession($parent);
+        $issued = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertIsArray($issued);
+        $directToken = $this->browserSession($child);
+        $this->assertFalse(ll_tools_family_switch_state()['canReturn']);
+        $this->assertError('switch_unavailable', $this->request('ll_tools_family_switch_to_parent', ['parent_id' => $parent]));
+
+        $childSessions = WP_Session_Tokens::get_instance($child);
+        $direct = $childSessions->get($directToken);
+        $direct[LL_TOOLS_FAMILY_SWITCH_CONTEXT] = $childSessions->get($issued['token'])[LL_TOOLS_FAMILY_SWITCH_CONTEXT];
+        $childSessions->update($directToken, $direct);
+        $this->assertError('switch_unavailable', $this->request('ll_tools_family_switch_to_parent'));
+
+        $parentSessions = WP_Session_Tokens::get_instance($parent);
+        $otherParentToken = $parentSessions->create($this->expires);
+        $parentSessions->destroy($parentToken);
+        $this->browserSession($child, $issued['token']);
+        $this->assertFalse(ll_tools_family_switch_state()['canReturn']);
+        $this->assertError('switch_unavailable', $this->request('ll_tools_family_switch_to_parent'));
+        $this->assertTrue($parentSessions->verify($otherParentToken));
+    }
+
+    public function test_two_parents_using_the_same_child_restore_their_own_sessions(): void
+    {
+        [$firstParent, $child] = $this->family();
+        $secondParent = self::factory()->user->create(['role' => 'editor']);
+        $this->assertTrue(ll_tools_family_link_child($secondParent, $child));
+        $firstParentToken = $this->browserSession($firstParent);
+        $first = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertIsArray($first);
+        $secondParentToken = $this->browserSession($secondParent);
+        $second = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertIsArray($second);
+        $this->assertNotSame($first['token'], $second['token']);
+
+        $this->browserSession($child, $first['token']);
+        $this->assertSame($firstParent, ll_tools_family_switch_state()['parentId']);
+        $this->assertSame(
+            ['user_id' => $firstParent, 'token' => $firstParentToken],
+            $this->request('ll_tools_family_switch_to_parent', ['parent_id' => $secondParent])
+        );
+        $this->browserSession($child, $second['token']);
+        $this->assertSame($secondParent, ll_tools_family_switch_state()['parentId']);
+        $this->assertSame(
+            ['user_id' => $secondParent, 'token' => $secondParentToken],
+            $this->request('ll_tools_family_switch_to_parent', ['parent_id' => $firstParent])
+        );
+    }
+
+    public function test_parent_password_child_role_and_relationship_changes_revoke_live_handoffs(): void
+    {
+        [$parent, $child] = $this->family();
+        $this->browserSession($parent);
+        $issued = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertIsArray($issued);
+        $this->browserSession($child, $issued['token']);
+        $user = get_userdata($child);
+        $user->set_role('editor');
+        $this->assertError('switch_unavailable', $this->request('ll_tools_family_switch_to_parent'));
+        $user->set_role('subscriber');
+        $this->assertTrue(ll_tools_family_switch_state()['canReturn']);
+
+        delete_user_meta($child, ll_tools_family_parent_meta_key(), $parent);
+        $this->assertError('switch_unavailable', $this->request('ll_tools_family_switch_to_parent'));
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertTrue(ll_tools_family_switch_state()['canReturn']);
+
+        wp_set_password(wp_generate_password(32), $parent);
+        $this->assertError('switch_unavailable', $this->request('ll_tools_family_switch_to_parent'));
+    }
+
+    public function test_pin_changes_apply_to_active_handoffs_and_guesses_share_the_parent_limit(): void
+    {
+        [$parent, $child] = $this->family();
+        $sibling = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $sibling));
+        $parentToken = $this->browserSession($parent);
+        $first = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $second = $this->request('ll_tools_family_switch_to_child', ['child_id' => $sibling]);
+        $this->assertIsArray($first);
+        $this->assertIsArray($second);
+        $this->assertError('invalid_pin', $this->request('ll_tools_family_set_switch_pin', ['pin' => '42']));
+        $this->assertSame(['requiresPin' => true], $this->request('ll_tools_family_set_switch_pin', ['pin' => '0042']));
+        $this->assertNotSame('0042', ll_tools_family_switch_get_pin($parent));
+        $this->assertTrue(ll_tools_family_switch_state()['hasPin']);
+
+        $this->browserSession($child, $first['token']);
+        $this->assertTrue(ll_tools_family_switch_state()['requiresPin']);
+        $this->assertError('pin_required', $this->request('ll_tools_family_switch_to_parent'));
+        $this->assertError('switch_unavailable', $this->request('ll_tools_family_set_switch_pin', ['pin' => '', 'parent_id' => $parent]));
+
+        for ($index = 0; $index < LL_TOOLS_FAMILY_SWITCH_PIN_ATTEMPTS; $index++) {
+            $active = $index % 2 === 0 ? $first : $second;
+            $this->browserSession($active['user_id'], $active['token']);
+            $this->assertError('wrong_pin', $this->request('ll_tools_family_switch_to_parent', ['pin' => '9999']));
+        }
+        $this->browserSession($sibling, $second['token']);
+        $this->assertError('rate_limited', $this->request('ll_tools_family_switch_to_parent', ['pin' => '0042']));
+
+        $this->browserSession($parent, $parentToken);
+        $this->assertSame(['requiresPin' => false], $this->request('ll_tools_family_set_switch_pin', ['pin' => '']));
+        $this->browserSession($sibling, $second['token']);
+        $this->assertFalse(ll_tools_family_switch_state()['requiresPin']);
+        $restored = $this->request('ll_tools_family_switch_to_parent');
+        $this->assertIsArray($restored);
+        $this->assertSame($parent, $restored['user_id']);
+    }
+
+    public function test_correct_pin_restores_and_redirects_stay_on_the_site(): void
+    {
+        [$parent, $child] = $this->family();
+        $this->browserSession($parent);
+        $this->assertSame(['requiresPin' => true], $this->request('ll_tools_family_set_switch_pin', ['pin' => '0086']));
+        $switch = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertIsArray($switch);
+        $this->browserSession($child, $switch['token']);
+        $this->assertError('wrong_pin', $this->request('ll_tools_family_switch_to_parent', ['pin' => '0087']));
+        $restored = $this->request('ll_tools_family_switch_to_parent', ['pin' => '0086']);
+        $this->assertIsArray($restored);
+        $this->assertSame($parent, $restored['user_id']);
+        $this->assertSame(home_url('/'), ll_tools_family_switch_redirect_url(''));
+        $this->assertSame(home_url('/'), ll_tools_family_switch_redirect_url('https://other.example/path'));
+        $this->assertSame(home_url('/'), ll_tools_family_switch_redirect_url('//other.example/path'));
+        $this->assertSame(home_url('/'), ll_tools_family_switch_redirect_url('javascript:alert(1)'));
+        $public = home_url('/learn/?level=1#lessons');
+        $this->assertSame($public, ll_tools_family_switch_redirect_url($public));
+    }
+
+    public function test_ajax_return_sends_the_original_token_only_in_the_native_cookie(): void
+    {
+        [$parent, $child] = $this->family();
+        $parentToken = $this->browserSession($parent);
+        $switch = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertIsArray($switch);
+        $this->browserSession($child, $switch['token']);
+        $previousPost = $_POST;
+        $public = home_url('/learn/');
+        $_POST = ['_ajax_nonce' => wp_create_nonce('ll_tools_family_switch'), 'redirect_to' => $public];
+        $cookie = '';
+        $capture = static function (string $current) use (&$cookie): void {
+            $cookie = $current;
+        };
+        $interceptDie = static function (): callable {
+            return static function (): void {
+                throw new RuntimeException('family-ajax-complete');
+            };
+        };
+        add_action('set_logged_in_cookie', $capture);
+        add_filter('send_auth_cookies', '__return_false');
+        add_filter('wp_doing_ajax', '__return_true');
+        add_filter('wp_die_ajax_handler', $interceptDie);
+        ob_start();
+        try {
+            do_action('wp_ajax_ll_tools_family_switch_to_parent');
+            $this->fail('Expected the JSON response to end the AJAX request.');
+        } catch (RuntimeException $error) {
+            $this->assertSame('family-ajax-complete', $error->getMessage());
+        } finally {
+            $response = ob_get_clean();
+            remove_action('set_logged_in_cookie', $capture);
+            remove_filter('send_auth_cookies', '__return_false');
+            remove_filter('wp_doing_ajax', '__return_true');
+            remove_filter('wp_die_ajax_handler', $interceptDie);
+            $_POST = $previousPost;
+        }
+        $this->assertSame(['success' => true, 'data' => ['redirectUrl' => $public]], json_decode($response, true));
+        $this->assertSame($parent, wp_validate_auth_cookie($cookie, 'logged_in'));
+        $this->assertSame($parentToken, wp_parse_auth_cookie($cookie, 'logged_in')['token']);
+    }
+
+    private function family(): array
+    {
+        $parent = self::factory()->user->create(['role' => 'administrator']);
+        ll_tools_register_or_refresh_learner_role();
+        $child = self::factory()->user->create(['role' => 'll_tools_learner']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        return [$parent, $child];
+    }
+
+    private function browserSession(int $userId, string $token = ''): string
+    {
+        wp_set_current_user($userId);
+        $token = $token !== '' ? $token : WP_Session_Tokens::get_instance($userId)->create($this->expires);
+        $_COOKIE[LOGGED_IN_COOKIE] = wp_generate_auth_cookie($userId, $this->expires, 'logged_in', $token);
+        return $token;
+    }
+
+    private function request(string $action, array $data = []): array|WP_Error
+    {
+        return ll_tools_family_switch_request($action, $data + ['_ajax_nonce' => wp_create_nonce('ll_tools_family_switch')], 'POST');
+    }
+
+    private function assertError(string $code, $result): void
+    {
+        $this->assertWPError($result);
+        $this->assertSame($code, $result->get_error_code());
+    }
+}

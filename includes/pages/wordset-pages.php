@@ -14299,17 +14299,29 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     if ($account_only && $args['expand_account']) {
         $menu_class .= ' ll-account-menu--auto';
     }
+    $family = ($show_identity && $user instanceof WP_User)
+        ? ll_tools_family_profile_menu_context($user)
+        : [];
+    if ($account_only && $family) {
+        $menu_class .= ' ll-account-menu--family';
+    }
 
     ob_start();
     ?>
     <nav class="<?php echo esc_attr($menu_class . $context_class . $guest_class); ?>" aria-label="<?php echo esc_attr__('User menu', 'll-tools-text-domain'); ?>">
-        <?php if ($account_only) : ?>
+        <?php if (!$account_only && $family) : ?>
+        <div class="ll-account-menu ll-account-menu--family ll-account-menu--utility">
+        <?php endif; ?>
+        <?php if ($account_only || $family) : ?>
         <details class="ll-account-menu__details">
             <?php
             $signed_in = $user instanceof WP_User;
             $status = $signed_in ? __('Signed in', 'll-tools-text-domain') . ' · ' . $user_display : __('Guest', 'll-tools-text-domain');
             ?>
             <summary class="ll-account-menu__trigger" aria-label="<?php echo esc_attr(__('User menu', 'll-tools-text-domain') . ' · ' . $status); ?>">
+                <?php if (!empty($family['avatar'])) : ?>
+                <?php ll_tools_family_render_avatar($family['avatar']); ?>
+                <?php else : ?>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
                     <circle cx="12" cy="8" r="3.5"/>
                     <path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
@@ -14318,6 +14330,10 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                 <?php if ($signed_in && preg_match('/^\X/u', $user_login !== '' ? $user_login : $user_display, $initial)) : ?>
                 <span class="ll-account-menu__initial" aria-hidden="true"><?php echo esc_html($initial[0]); ?></span>
                 <?php endif; ?>
+                <?php endif; ?>
+                <?php if ($family) : ?>
+                <strong class="ll-family-trigger-name" aria-hidden="true"><?php echo esc_html($user_display); ?></strong>
+                <?php endif; ?>
             </summary>
             <div class="ll-account-menu__panel">
         <?php endif; ?>
@@ -14325,10 +14341,14 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         <div class="ll-wordset-utility-bar__identity">
             <?php if ($user instanceof WP_User) : ?>
                 <span class="ll-wordset-utility-bar__identity-icon" aria-hidden="true">
+                    <?php if (!empty($family['avatar'])) : ?>
+                    <?php ll_tools_family_render_avatar($family['avatar']); ?>
+                    <?php else : ?>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" focusable="false" aria-hidden="true">
                         <circle cx="12" cy="8" r="4"/>
                         <path d="M4 20c0-3.5 3.5-6 8-6s8 2.5 8 6v1H4v-1z"/>
                     </svg>
+                    <?php endif; ?>
                 </span>
                 <span class="screen-reader-text"><?php echo esc_html__('Signed in', 'll-tools-text-domain'); ?></span>
                 <span class="ll-wordset-utility-bar__identity-name"><?php echo esc_html($user_display); ?></span>
@@ -14349,6 +14369,10 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         </div>
         <?php endif; ?>
 
+        <?php if ($family) : ?>
+            <?php ll_tools_family_render_profile_actions($family); ?>
+            <?php if (!$account_only) : ?></div></details></div><?php endif; ?>
+        <?php endif; ?>
         <?php if ((!$account_only && $user instanceof WP_User) || !($user instanceof WP_User)) : ?>
         <div class="ll-wordset-utility-bar__links">
             <?php if ($user instanceof WP_User) : ?>

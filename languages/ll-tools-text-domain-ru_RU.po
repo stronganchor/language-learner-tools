@@ -6271,3 +6271,131 @@ msgstr "Все цели на сегодня достигнуты!"
 #~ #: includes/shortcodes/dictionary-shortcode.php
 #~ msgid "All parts of speech"
 #~ msgstr "Все части речи"
+
+#: includes/family-profiles-ui.php:76
+msgid "Add child profile"
+msgstr "Добавить детский профиль"
+
+#: includes/family-profiles-ui.php:81
+msgid "Add profile"
+msgstr "Добавить профиль"
+
+#: includes/family-profiles-ui.php:64
+msgid "Ask for a PIN when switching back to your profile."
+msgstr "Запрашивать ПИН-код при возврате в твой профиль."
+
+#: includes/family-profiles-ui.php:86 includes/family-profiles-ui.php:95
+msgid "Back to parent profile"
+msgstr "Вернуться в профиль родителя"
+
+#: includes/family-profiles-ui.php:50
+msgid "Child profile added."
+msgstr "Детский профиль добавлен."
+
+#: includes/family-profiles-ui.php:78
+msgid "Child’s name"
+msgstr "Имя ребёнка"
+
+#: includes/family-profiles.php:68
+msgid "Choose a learner account for this child profile."
+msgstr "Выбери учётную запись ученика для этого детского профиля."
+
+#: includes/family-profiles.php:122
+msgid "Choose a valid username for the child profile."
+msgstr "Выбери допустимое имя пользователя для детского профиля."
+
+#: includes/family-profile-switch.php:15
+msgid "Could not switch profiles. Please try again."
+msgstr "Не удалось сменить профиль. Попробуй ещё раз."
+
+#: includes/family-profile-switch.php:179
+#: includes/family-profile-switch.php:210
+#: includes/family-profile-switch.php:318
+msgid "Enter a four-digit PIN."
+msgstr "Введи ПИН-код из 4 цифр."
+
+#: includes/family-profiles.php:116
+msgid "Enter a name for the child profile."
+msgstr "Введи имя для детского профиля."
+
+#: includes/family-profile-switch.php:207
+msgid "Enter the parent PIN."
+msgstr "Введи ПИН-код родителя."
+
+#: includes/family-profiles-ui.php:65
+msgid "New 4-digit PIN"
+msgstr "Новый ПИН-код из 4 цифр"
+
+#: includes/family-profile-switch.php:299
+msgid "Only POST requests are supported."
+msgstr "Поддерживаются только запросы POST."
+
+#: includes/family-profiles-ui.php:62 includes/family-profiles-ui.php:88
+msgid "Parent PIN"
+msgstr "ПИН-код родителя"
+
+#: includes/family-profiles-ui.php:52
+msgid "Parent PIN removed."
+msgstr "ПИН-код родителя удалён."
+
+#: includes/family-profiles-ui.php:51
+msgid "Parent PIN saved."
+msgstr "ПИН-код родителя сохранён."
+
+#: includes/family-profiles-ui.php:49
+msgid "Please try again."
+msgstr "Попробуй ещё раз."
+
+#: includes/family-profiles-ui.php:70
+msgid "Remove PIN"
+msgstr "Удалить ПИН-код"
+
+#: includes/family-profiles-ui.php:69
+msgid "Save PIN"
+msgstr "Сохранить ПИН-код"
+
+#: includes/family-profiles-ui.php:56 includes/family-profiles-ui.php:91
+msgid "Switch profile"
+msgstr "Сменить профиль"
+
+#: includes/family-profile-switch.php:222
+msgid "That PIN is incorrect."
+msgstr "Неверный ПИН-код."
+
+#: includes/family-profiles.php:149
+msgid "That username is already in use."
+msgstr "Это имя пользователя уже занято."
+
+#: includes/family-profiles.php:177
+msgid "The child profile could not be created. Try again."
+msgstr "Не удалось создать детский профиль. Попробуй ещё раз."
+
+#: includes/family-profiles.php:77
+msgid "The child profile could not be linked."
+msgstr "Не удалось привязать детский профиль."
+
+#: includes/family-profiles.php:194
+msgid "This page has expired. Refresh it and try again."
+msgstr "Срок действия страницы истёк. Обнови её и попробуй ещё раз."
+
+#: includes/family-profile-switch.php:11
+msgid "This profile switch is no longer available."
+msgstr "Переключиться на этот профиль больше нельзя."
+
+#: includes/family-profile-switch.php:219
+msgid "Too many PIN attempts. Try again in a few minutes."
+msgstr ""
+"Слишком много попыток ввода ПИН-кода. Попробуй ещё раз через несколько "
+"минут."
+
+#: includes/family-profiles.php:119
+msgid "You cannot add a child profile from this account."
+msgstr "С этой учётной записи нельзя добавить детский профиль."
+
+#: includes/family-profiles.php:74 includes/family-profiles.php:154
+msgid "You have reached the child profile limit."
+msgstr "Достигнуто максимальное число детских профилей."
+
+#: includes/family-profile-switch.php:305
+msgid "Your session expired. Refresh and try again."
+msgstr "Срок действия сеанса истёк. Обнови страницу и попробуй ещё раз."

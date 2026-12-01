@@ -6248,3 +6248,130 @@ msgstr "आज के सभी लक्ष्य पूरे हो गए!"
 #~ #: includes/shortcodes/dictionary-shortcode.php
 #~ msgid "All parts of speech"
 #~ msgstr "सभी शब्द-भेद"
+
+#: includes/family-profiles-ui.php:76
+msgid "Add child profile"
+msgstr "बच्चे की प्रोफ़ाइल जोड़ें"
+
+#: includes/family-profiles-ui.php:81
+msgid "Add profile"
+msgstr "प्रोफ़ाइल जोड़ें"
+
+#: includes/family-profiles-ui.php:64
+msgid "Ask for a PIN when switching back to your profile."
+msgstr "अपनी प्रोफ़ाइल पर वापस जाने के लिए पिन माँगें।"
+
+#: includes/family-profiles-ui.php:86 includes/family-profiles-ui.php:95
+msgid "Back to parent profile"
+msgstr "अभिभावक की प्रोफ़ाइल पर वापस जाएँ"
+
+#: includes/family-profiles-ui.php:50
+msgid "Child profile added."
+msgstr "बच्चे की प्रोफ़ाइल जोड़ दी गई है।"
+
+#: includes/family-profiles-ui.php:78
+msgid "Child’s name"
+msgstr "बच्चे का नाम"
+
+#: includes/family-profiles.php:68
+msgid "Choose a learner account for this child profile."
+msgstr "बच्चे की इस प्रोफ़ाइल के लिए एक शिक्षार्थी खाता चुनें।"
+
+#: includes/family-profiles.php:122
+msgid "Choose a valid username for the child profile."
+msgstr "बच्चे की प्रोफ़ाइल के लिए मान्य उपयोगकर्ता नाम चुनें।"
+
+#: includes/family-profile-switch.php:15
+msgid "Could not switch profiles. Please try again."
+msgstr "प्रोफ़ाइल नहीं बदली जा सकी। फिर से कोशिश करें।"
+
+#: includes/family-profile-switch.php:179
+#: includes/family-profile-switch.php:210
+#: includes/family-profile-switch.php:318
+msgid "Enter a four-digit PIN."
+msgstr "4 अंकों का पिन दर्ज करें।"
+
+#: includes/family-profiles.php:116
+msgid "Enter a name for the child profile."
+msgstr "बच्चे की प्रोफ़ाइल के लिए नाम दर्ज करें।"
+
+#: includes/family-profile-switch.php:207
+msgid "Enter the parent PIN."
+msgstr "अभिभावक का पिन दर्ज करें।"
+
+#: includes/family-profiles-ui.php:65
+msgid "New 4-digit PIN"
+msgstr "नया 4 अंकों का पिन"
+
+#: includes/family-profile-switch.php:299
+msgid "Only POST requests are supported."
+msgstr "केवल POST अनुरोध समर्थित हैं।"
+
+#: includes/family-profiles-ui.php:62 includes/family-profiles-ui.php:88
+msgid "Parent PIN"
+msgstr "अभिभावक का पिन"
+
+#: includes/family-profiles-ui.php:52
+msgid "Parent PIN removed."
+msgstr "अभिभावक का पिन हटा दिया गया है।"
+
+#: includes/family-profiles-ui.php:51
+msgid "Parent PIN saved."
+msgstr "अभिभावक का पिन सेव हो गया है।"
+
+#: includes/family-profiles-ui.php:49
+msgid "Please try again."
+msgstr "फिर से कोशिश करें।"
+
+#: includes/family-profiles-ui.php:70
+msgid "Remove PIN"
+msgstr "पिन हटाएँ"
+
+#: includes/family-profiles-ui.php:69
+msgid "Save PIN"
+msgstr "पिन सेव करें"
+
+#: includes/family-profiles-ui.php:56 includes/family-profiles-ui.php:91
+msgid "Switch profile"
+msgstr "प्रोफ़ाइल बदलें"
+
+#: includes/family-profile-switch.php:222
+msgid "That PIN is incorrect."
+msgstr "यह पिन गलत है।"
+
+#: includes/family-profiles.php:149
+msgid "That username is already in use."
+msgstr "यह उपयोगकर्ता नाम पहले से इस्तेमाल में है।"
+
+#: includes/family-profiles.php:177
+msgid "The child profile could not be created. Try again."
+msgstr "बच्चे की प्रोफ़ाइल नहीं बन पाई। फिर से कोशिश करें।"
+
+#: includes/family-profiles.php:77
+msgid "The child profile could not be linked."
+msgstr "बच्चे की प्रोफ़ाइल को खाते से नहीं जोड़ा जा सका।"
+
+#: includes/family-profiles.php:194
+msgid "This page has expired. Refresh it and try again."
+msgstr "इस पेज की समय सीमा समाप्त हो गई है। पेज रीफ़्रेश करके फिर कोशिश करें।"
+
+#: includes/family-profile-switch.php:11
+msgid "This profile switch is no longer available."
+msgstr "अब इस प्रोफ़ाइल पर नहीं जा सकते।"
+
+#: includes/family-profile-switch.php:219
+msgid "Too many PIN attempts. Try again in a few minutes."
+msgstr ""
+"पिन दर्ज करने के बहुत ज़्यादा प्रयास हो गए हैं। कुछ मिनट बाद फिर कोशिश करें।"
+
+#: includes/family-profiles.php:119
+msgid "You cannot add a child profile from this account."
+msgstr "इस खाते से बच्चे की प्रोफ़ाइल नहीं जोड़ी जा सकती।"
+
+#: includes/family-profiles.php:74 includes/family-profiles.php:154
+msgid "You have reached the child profile limit."
+msgstr "आप और बच्चों की प्रोफ़ाइल नहीं जोड़ सकते।"
+
+#: includes/family-profile-switch.php:305
+msgid "Your session expired. Refresh and try again."
+msgstr "आपका सत्र समाप्त हो गया है। पेज रीफ़्रेश करके फिर कोशिश करें।"

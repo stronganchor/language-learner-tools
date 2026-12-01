@@ -5,6 +5,7 @@ if (!defined('WPINC')) { die; }
 require_once(__DIR__ . '/assets.php');
 require_once __DIR__ . '/lib/php-compat.php';
 require_once __DIR__ . '/lib/learner-registration-settings.php';
+require_once __DIR__ . '/lib/mutation-job-state.php';
 require_once __DIR__ . '/lib/schema-maintenance.php';
 require_once __DIR__ . '/lib/static-cache-maintenance.php';
 require_once __DIR__ . '/lib/expired-transient-maintenance.php';
@@ -28,6 +29,10 @@ require_once __DIR__ . '/lib/site-sync.php';
 require_once __DIR__ . '/template-loader.php';
 require_once __DIR__ . '/teacher-classes.php';
 require_once __DIR__ . '/login-window.php';
+require_once __DIR__ . '/lib/family-profile-avatars.php';
+require_once __DIR__ . '/family-profiles.php';
+require_once __DIR__ . '/family-profile-switch.php';
+require_once __DIR__ . '/family-profiles-ui.php';
 require_once __DIR__ . '/lib/media-proxy.php';
 require_once __DIR__ . '/lib/image-aspect.php';
 require_once __DIR__ . '/lib/image-animation.php';
