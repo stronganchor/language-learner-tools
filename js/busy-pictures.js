@@ -7,6 +7,7 @@
     if (!config?.scenes?.length || !launchers.length || !createAudio || typeof HTMLDialogElement === 'undefined') return;
 
     const {scenes, text} = config;
+    const touchScreen = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function element(tag, className, content) {
@@ -35,6 +36,7 @@
             + paths + '</svg>';
     }
 
+    const shell = element('div', 'll-busy-shell');
     const dialog = element('dialog', 'll-busy-dialog');
     dialog.setAttribute('aria-label', text.title);
     const world = element('div', 'll-busy-world');
@@ -65,7 +67,8 @@
     indicator.hidden = true;
     world.append(frame, close, fallbackNext, indicator, status);
     dialog.append(world);
-    mount.append(dialog);
+    shell.append(dialog);
+    mount.append(shell);
 
     let sceneIndex = 0;
     let sceneReady = false;
@@ -82,6 +85,8 @@
     let sceneAnimation;
     const targetRegions = new Map();
     let history = {seen: [], last: ''};
+    let fullscreenPending = false;
+    let landscapeLock;
     const storageKey = config.rotationKey ? 'll-tools:busy-pictures:' + config.rotationKey : '';
 
     function currentScene() {
@@ -443,6 +448,45 @@
         layoutScene();
     }
 
+    async function lockLandscape() {
+        const orientation = screen.orientation;
+        if (!touchScreen.matches || document.fullscreenElement !== shell || !orientation?.lock) return;
+        let lock;
+        try {
+            lock = orientation.lock('landscape');
+            landscapeLock = lock;
+            await lock;
+        } catch (_) {
+            if (landscapeLock === lock) landscapeLock = undefined;
+        }
+    }
+
+    function releaseLandscape() {
+        if (!landscapeLock) return;
+        landscapeLock = undefined;
+        try {
+            screen.orientation?.unlock?.();
+        } catch (_) { /* The browser can release the lock as fullscreen exits. */ }
+    }
+
+    async function exitGameFullscreen() {
+        if (document.fullscreenElement !== shell) return;
+        try {
+            await document.exitFullscreen();
+        } catch (_) { /* Fullscreen may already be exiting. */ }
+    }
+
+    async function enterGameFullscreen() {
+        if (fullscreenPending || document.fullscreenElement || !shell.requestFullscreen) return;
+        fullscreenPending = true;
+        try {
+            await shell.requestFullscreen({navigationUI: 'hide'});
+            if (dialog.open) lockLandscape();
+            else await exitGameFullscreen();
+        } catch (_) { /* The in-page landscape layout still works. */ }
+        finally { fullscreenPending = false; }
+    }
+
     function closeGame() {
         renderGeneration += 1;
         sceneReady = false;
@@ -457,11 +501,20 @@
         artwork = undefined;
         plane = undefined;
         backdrop = undefined;
+        releaseLandscape();
         const launcher = openedBy;
         openedBy = undefined;
-        launcher?.focus();
+        const restoreFocus = () => {
+            if (!dialog.open) launcher?.focus();
+        };
+        if (document.fullscreenElement === shell) exitGameFullscreen().then(restoreFocus);
+        else restoreFocus();
     }
 
+    document.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement !== shell) releaseLandscape();
+        layoutScene();
+    });
     dialog.addEventListener('cancel', event => {
         event.preventDefault();
         closeGame();
@@ -491,6 +544,7 @@
             dialog.showModal();
             showScene(pickScene());
             controller.open();
+            enterGameFullscreen();
         });
     }
 })();

@@ -8,9 +8,11 @@ word in the scene. Narration and answers play
 without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
 
-The game fills the visible browser page. On a phone held in portrait, the
-scene rotates to landscape inside the page. Opening the game keeps the
-browser's own fullscreen mode unchanged.
+Opening the game requests browser fullscreen. On a touch screen, the game
+also requests a landscape lock once fullscreen starts. If either request
+fails, the game still fills the page and rotates its scene into landscape on
+a phone held in portrait. The browser or device may show its own fullscreen
+exit instructions.
 
 A question can play after the learner pauses. While the question plays, the
 game ignores incorrect choices and celebrates the first correct choice. The
