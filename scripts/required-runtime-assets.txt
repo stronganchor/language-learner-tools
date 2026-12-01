@@ -1,6 +1,7 @@
 # Runtime assets that must be present in any installable plugin archive.
 # This release safety check covers required modules and enqueued assets.
 language-learner-tools.php
+includes/guest-activity.php
 includes/admin/zipa-settings.php
 includes/lib/zipa-settings.php
 includes/lib/zipa-matcher.php

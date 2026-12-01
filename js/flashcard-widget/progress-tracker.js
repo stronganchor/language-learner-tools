@@ -54,6 +54,9 @@
     let progressJournalGeneration = 0;
     let syncRetryNotBeforeMs = 0;
     let syncRetryFailureCode = '';
+    let guestActivityDay = '';
+    let guestActivityAttemptedAt = 0;
+    let guestActivityInFlight = false;
 
     function toInt(value) {
         const parsed = parseInt(value, 10);
@@ -1410,6 +1413,64 @@
         return changed;
     }
 
+    async function reportGuestActivity() {
+        const flash = getFlashData();
+        const nonce = sanitizeString(flash.guestActivityNonce);
+        if (isOfflineRuntime() || isUserLoggedIn() || !nonce || typeof root.fetch !== 'function' || guestActivityInFlight) {
+            return;
+        }
+
+        const now = Date.now();
+        const day = new Date(now).toISOString().slice(0, 10);
+        if (guestActivityDay === day || now - guestActivityAttemptedAt < 15000) {
+            return;
+        }
+
+        const url = getAjaxUrl();
+        if (!url) {
+            return;
+        }
+        const storageKey = 'lltools_guest_activity_day:' + url;
+        try {
+            if (root.sessionStorage.getItem(storageKey) === day) {
+                guestActivityDay = day;
+                return;
+            }
+        } catch (_) { /* The in-memory marker works with storage disabled. */ }
+
+        const send = (requestNonce) => root.fetch(url, {
+            method: 'POST',
+            mode: 'same-origin',
+            credentials: 'same-origin',
+            referrerPolicy: 'no-referrer',
+            keepalive: true,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: new URLSearchParams({ action: 'll_tools_record_guest_activity', nonce: requestNonce })
+        });
+
+        guestActivityAttemptedAt = now;
+        guestActivityInFlight = true;
+        try {
+            let response = await send(nonce);
+            if (response.status === 403 && !isUserLoggedIn()) {
+                const reason = await response.json();
+                const freshNonce = reason && reason.data && reason.data.nonce;
+                if (typeof freshNonce === 'string' && freshNonce && freshNonce !== nonce) {
+                    flash.guestActivityNonce = freshNonce;
+                    response = await send(freshNonce);
+                }
+            }
+            if (response.ok || response.status === 429) {
+                guestActivityDay = day;
+                root.sessionStorage.setItem(storageKey, day);
+            }
+        } catch (_) {
+            // Reporting must never interrupt guest study or signed-in progress sync.
+        } finally {
+            guestActivityInFlight = false;
+        }
+    }
+
     function enqueue(eventLike) {
         const event = normalizeEvent(eventLike || {});
         if (!event) {
@@ -1422,6 +1483,10 @@
         }
         savePendingEvents();
         applyEventToLocalProgress(event);
+        // Only activity that reached a round or listening item qualifies.
+        if (event.event_type !== 'mode_session_complete') {
+            reportGuestActivity();
+        }
         return event.event_uuid;
     }
 

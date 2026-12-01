@@ -1,24 +1,6 @@
 <?php
 if (!defined('WPINC')) { die; }
 
-if (!function_exists('ll_tools_get_user_progress_report_page_slug')) {
-    function ll_tools_get_user_progress_report_page_slug(): string {
-        return 'll-tools-user-progress-report';
-    }
-}
-
-if (!function_exists('ll_tools_get_user_progress_report_capability')) {
-    function ll_tools_get_user_progress_report_capability(): string {
-        return (string) apply_filters('ll_tools_user_progress_report_capability', 'manage_options');
-    }
-}
-
-if (!function_exists('ll_tools_current_user_can_view_user_progress_report')) {
-    function ll_tools_current_user_can_view_user_progress_report(): bool {
-        return current_user_can(ll_tools_get_user_progress_report_capability());
-    }
-}
-
 if (!function_exists('ll_tools_register_user_progress_report_page')) {
     function ll_tools_register_user_progress_report_page(): void {
         $parent_slug = function_exists('ll_tools_get_admin_menu_slug')

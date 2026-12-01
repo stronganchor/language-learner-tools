@@ -96,6 +96,7 @@ final class SiteToolsCustomUiTest extends LL_Tools_TestCase
         $this->assertStringContainsString('name="action" value="ll_tools_save_site_tools"', $html);
         $this->assertStringContainsString('name="ll_language_switcher_primary_count"', $html);
         $this->assertStringContainsString('name="ll_language_switcher_locale_order"', $html);
+        $this->assertStringContainsString('type="checkbox" name="' . LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION . '"', $html);
         $this->assertStringContainsString('name="action" value="ll_tools_site_tools_recording_type"', $html);
         $this->assertStringContainsString('name="action" value="ll_tools_manage_site_tools_page"', $html);
         $this->assertStringContainsString('name="action" value="ll_tools_run_site_tools_maintenance"', $html);
@@ -208,11 +209,13 @@ final class SiteToolsCustomUiTest extends LL_Tools_TestCase
         $page_id = $this->createSiteToolsPage();
         $page_url = (string) get_permalink($page_id);
 
+        update_option(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION, 1);
         $_POST = [
             'll_site_tools_section' => 'privacy-retention',
             'll_site_tools_nonce' => wp_create_nonce('ll_tools_site_tools_privacy-retention'),
             'redirect_to' => $page_url,
             LL_TOOLS_USER_PROGRESS_RETENTION_OPTION => '365',
+            LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION => '0',
         ];
         $_REQUEST = $_POST;
 
@@ -224,6 +227,7 @@ final class SiteToolsCustomUiTest extends LL_Tools_TestCase
         $this->assertSame('settings_saved', (string) ($query['ll_site_tools_notice'] ?? ''));
         $this->assertSame('privacy-retention', (string) ($query['ll_site_tools_section'] ?? ''));
         $this->assertSame(365, (int) get_option(LL_TOOLS_USER_PROGRESS_RETENTION_OPTION, 0));
+        $this->assertFalse(ll_tools_guest_activity_enabled());
     }
 
     public function test_save_handler_updates_plugin_update_channel(): void
@@ -417,6 +421,7 @@ final class SiteToolsCustomUiTest extends LL_Tools_TestCase
             'll_uncategorized_desired_recording_types',
             'll_languages_populated',
             LL_TOOLS_USER_PROGRESS_RETENTION_OPTION,
+            LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION,
             'll_update_branch',
             'll_default_recording_page_id',
             'll_default_editor_hub_page_id',

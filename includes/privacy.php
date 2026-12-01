@@ -2839,6 +2839,14 @@ if (!function_exists('ll_tools_add_privacy_policy_content')) {
         );
         $content .= '</p>';
 
+        if (ll_tools_guest_activity_enabled()) {
+            $content .= '<p>' . sprintf(
+                /* translators: %d: retention days */
+                esc_html__('When you take an LL Tools quiz or use Listening mode while signed out, the site uses your network address to estimate how many addresses were active. LL Tools stores a keyed hash of that address and the UTC date, and its daily cleanup removes activity outside the latest %d days. A browser session marker limits repeated submissions. The report shows site administrators aggregate counts and stores no raw addresses or quiz answers.', 'll-tools-text-domain'),
+                LL_TOOLS_GUEST_ACTIVITY_RETENTION_DAYS
+            ) . '</p>';
+        }
+
         wp_add_privacy_policy_content(
             __('Language Learner Tools', 'll-tools-text-domain'),
             wp_kses_post(wpautop($content, false))

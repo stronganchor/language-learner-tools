@@ -19,6 +19,56 @@ async function openStorageBackedPage(page) {
   await page.goto(storageTestUrl);
 }
 
+test('guest activity sends only a nonce after an actual round and retries a stale cached nonce once', async ({ page }) => {
+  await openStorageBackedPage(page);
+  const pings = [];
+  await page.route('**/wp-admin/admin-ajax.php', async route => {
+    const request = route.request();
+    const body = Object.fromEntries(new URLSearchParams(request.postData()));
+    pings.push({ method: request.method(), body });
+    if (body.nonce === 'cached-nonce') {
+      await route.fulfill({ status: 403, json: { success: false, data: { nonce: 'fresh-nonce' } } });
+    } else {
+      await route.fulfill({ json: { success: true } });
+    }
+  });
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData = {
+      runtimeMode: 'wp',
+      ajaxurl: '/wp-admin/admin-ajax.php',
+      isUserLoggedIn: false,
+      guestActivityNonce: 'cached-nonce'
+    };
+  });
+  await page.addScriptTag({ content: progressTrackerSource });
+
+  await page.evaluate(() => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.setContext({ mode: 'practice', wordsetId: 77 });
+    tracker.trackModeSessionComplete({ mode: 'practice' });
+    tracker.trackWordExposure({ wordId: 0 });
+    window.llToolsFlashcardsData.isUserLoggedIn = true;
+    tracker.trackWordExposure({ wordId: 14 });
+    window.llToolsFlashcardsData.isUserLoggedIn = false;
+  });
+  expect(pings).toEqual([]);
+
+  await page.evaluate(() => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.trackWordExposure({ wordId: 15 });
+    tracker.trackWordOutcome({ wordId: 15, isCorrect: true });
+  });
+  await expect.poll(() => pings).toEqual([
+    { method: 'POST', body: { action: 'll_tools_record_guest_activity', nonce: 'cached-nonce' } },
+    { method: 'POST', body: { action: 'll_tools_record_guest_activity', nonce: 'fresh-nonce' } }
+  ]);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('lltools_guest_activity_day:/wp-admin/admin-ajax.php')))
+    .toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+  await page.evaluate(() => window.LLFlashcards.ProgressTracker.trackWordExposure({ wordId: 16 }));
+  expect(pings).toHaveLength(2);
+});
+
 test('continuous answers flush within a bounded window without waiting for inactivity', async ({ page }) => {
   await page.goto('about:blank');
   await page.setContent('<!doctype html><html><body></body></html>');

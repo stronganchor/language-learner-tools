@@ -3,7 +3,7 @@
 Plugin Name: Language Learner Tools
 Plugin URI: https://github.com/stronganchor/language-learner-tools
 Description: WordPress tools for building language-learning vocabulary content with word management, audio/image uploads, and ready-to-use flashcard quizzes and embeddable practice pages.
-Version: 6.7.219
+Version: 6.7.220
 Author: Strong Anchor Tech
 Author URI: https://stronganchortech.com
 Text Domain: ll-tools-text-domain
@@ -20,7 +20,7 @@ if (!defined('WPINC')) {
 define('LL_TOOLS_BASE_URL', plugin_dir_url(__FILE__));
 define('LL_TOOLS_BASE_PATH', plugin_dir_path(__FILE__));
 define('LL_TOOLS_MAIN_FILE', __FILE__);
-define('LL_TOOLS_VERSION', '6.7.219');
+define('LL_TOOLS_VERSION', '6.7.220');
 define('LL_TOOLS_MIN_PHP_VERSION', '8.0');
 define('LL_TOOLS_MIN_WORDS_PER_QUIZ', 5);
 define('LL_TOOLS_SETTINGS_SLUG', 'language-learning-tools-settings');
@@ -1093,6 +1093,10 @@ register_deactivation_hook(__FILE__, function () {
     if (defined('LL_TOOLS_OFFLINE_APP_SESSION_CLEANUP_HOOK')) {
         wp_clear_scheduled_hook(LL_TOOLS_OFFLINE_APP_SESSION_CLEANUP_HOOK);
         wp_clear_scheduled_hook(LL_TOOLS_OFFLINE_APP_SESSION_CLEANUP_HOOK, ['continuation']);
+    }
+    if (defined('LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK')) {
+        wp_clear_scheduled_hook(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK);
+        wp_clear_scheduled_hook(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, ['continuation']);
     }
     if (defined('LL_TOOLS_GRADE_DELIVERY_WORKER_HOOK')) {
         wp_clear_scheduled_hook(LL_TOOLS_GRADE_DELIVERY_WORKER_HOOK);

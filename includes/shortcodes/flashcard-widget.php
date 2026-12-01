@@ -1178,6 +1178,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
             'pageSize' => max(0, (int) ($catalog_page['page_size'] ?? 0)),
         ],
         'isUserLoggedIn'        => is_user_logged_in(),
+        'guestActivityNonce'    => ll_tools_guest_activity_nonce(),
         'progressStorageScope'  => is_user_logged_in() ? ll_tools_user_progress_storage_scope() : '',
         'categoriesPreselected' => $preselected,
         'firstCategoryData'     => $initial_words,

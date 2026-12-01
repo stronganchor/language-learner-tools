@@ -198,6 +198,8 @@ this document owns the detailed contracts and ordered bootstrap include index.
   - Ensures a default Site Tools page with `[ll_site_tools]`.
   - Uses shared shortcode-page admin helpers for notices, settings-row actions, and AJAX recreation.
   - Provides a front-end home for selected sitewide settings, managed shortcode pages, plugin-update controls, privacy retention, and maintenance actions that previously lived only in wp-admin.
+  - The Activity Report view at `ll_site_tools_view=activity` requires `view_ll_tools`, `manage_options`, and the existing Learner Progress capability. It links to the existing signed-in report and reads aggregate guest IP counts from `includes/guest-activity.php`. Activity Report responses use private, no-store headers.
+  - Guest activity starts with valid quiz rounds or listening activity in the online progress tracker. The guest endpoint stores one site-keyed address hash per UTC date using the web server's peer address. Reads cover at most 30 UTC dates, and scheduled cleanup removes older rows in bounded batches even when collection is disabled.
 - `includes/lib/ai-crawler-support.php`
   - Serves generated `/llms.txt`, `/ll-tools/*.md`, and `/ll-tools/index.jsonld` exports for anonymous public AI-crawler discovery.
   - Exports must stay bounded and filter through explicit anonymous wordset/category visibility checks; canonical HTML pages remain the source of record.
@@ -287,6 +289,7 @@ module list.
 - includes/admin/uploads/audio-upload-form.php
 - includes/admin/uploads/image-upload-form.php
 - includes/lib/context-review.php
+- includes/lib/review-day-cache.php
 - includes/user-progress.php
 - includes/content-lesson-progress.php
 - includes/user-study.php
@@ -299,6 +302,7 @@ module list.
 - includes/lms/lti-accounts.php
 - includes/lms/google-classroom.php
 - includes/offline-app-sync.php
+- includes/guest-activity.php
 - includes/privacy.php
 - includes/admin/privacy-cleanup-health.php
 - includes/admin/example-sentence-migration.php
@@ -311,6 +315,7 @@ module list.
 - includes/admin/missing-audio-admin-page.php
 - includes/admin/audio-image-matcher.php
 - includes/admin/settings.php
+- includes/admin/zipa-settings.php
 - includes/admin/audio-processor-admin.php
 - includes/admin/login-blocks-admin.php
 - includes/admin/recording-types-admin.php
@@ -342,6 +347,10 @@ module list.
 - includes/pages/vocab-lesson-pages.php
 - includes/pages/content-lesson-pages.php
 - includes/pages/wordset-games.php
+- includes/lib/zipa-settings.php
+- includes/lib/zipa-matcher.php
+- includes/pages/wordset-zipa-games.php
+- includes/pages/wordset-busy-pictures.php
 - includes/pages/wordset-pages.php
 - includes/pages/wordset-editor.php
 - includes/pages/wordset-transcription-review.php
@@ -380,6 +389,7 @@ includes/
   bootstrap.php               # Central includes
   flashcard-shell.php         # Shared flashcard overlay shell/results/repeat-button renderer
   offline-app-sync.php        # REST/manifest sync support for offline exports
+  guest-activity.php          # Guest study address counts and retention
   privacy.php                 # Progress privacy controls, exporter/eraser hooks, policy text, retention cleanup
   template-loader.php         # Theme override resolver
   teacher-classes.php         # Teacher class helpers, frontend actions, class membership
