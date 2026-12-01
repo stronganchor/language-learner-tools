@@ -578,6 +578,42 @@ test('object outlines exclude open space and distinguish multiple instances of t
   await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
 });
 
+test('a wide crop retains the playable area and a tap highlights the visible pieces of one object', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 300 });
+  await load(page, {
+    config: {
+      scenes: [{
+        ...config.scenes[1],
+        targets: [{
+          ...words[2],
+          regions: [
+            { box: [20, 68, 20, 10], instance: 1 },
+            { box: [58, 68, 20, 10], instance: 1 },
+            { box: [38, 32, 20, 15] },
+          ],
+        }],
+      }],
+    },
+  });
+  await launch(page);
+  const pieces = page.getByRole('button', { name: 'Bread', exact: true });
+  await expect(pieces).toHaveCount(3);
+  const bottom = await scenePoint(page, .70, .78);
+  expect(bottom.y).toBeLessThanOrEqual(300);
+  const point = await scenePoint(page, .70, .75);
+  await page.mouse.click(point.x, point.y);
+  await expect(pieces.nth(0)).toHaveAttribute('data-feedback', 'tap');
+  await expect(pieces.nth(1)).toHaveAttribute('data-feedback', 'tap');
+  await expect(pieces.nth(2)).not.toHaveAttribute('data-feedback');
+  await expect(pieces.nth(0)).toHaveAttribute('tabindex', '0');
+  await expect(pieces.nth(1)).toHaveAttribute('tabindex', '-1');
+  await expect(pieces.nth(2)).toHaveAttribute('tabindex', '0');
+
+  const gap = await scenePoint(page, .48, .75);
+  await page.mouse.click(gap.x, gap.y);
+  expect((await log(page)).filter(([kind]) => kind === 'tap')).toEqual([['tap', 3]]);
+});
+
 test('zooms toward the exit, then fades in once, and blocks clicks on the departing scene', async ({ page }) => {
   await load(page);
   await launch(page);

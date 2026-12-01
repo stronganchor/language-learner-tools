@@ -14,8 +14,9 @@ also requests a landscape lock once fullscreen starts. If either request
 fails, the game still fills the page and rotates its scene into landscape on
 a phone held in portrait. The browser or device may show its own fullscreen
 exit instructions. The art scales proportionally to fill the screen and crops
-at the edges. The crop keeps the whole exit in view whenever it fits. If less
-than half of the exit is visible, a Next scene control appears.
+at the edges. The crop shifts to keep all playable areas in view whenever they
+fit. On tighter screens it keeps the whole exit in view whenever it fits. If
+less than half of the exit is visible, a Next scene control appears.
 
 At least half of a region's filled area must be visible for it to respond to
 taps, voice matches, or questions. A word with multiple copies stays available
@@ -84,6 +85,10 @@ fields:
   `box` serves as the fallback when there are no valid regions. Give each
   word up to 16 regions, with at most 128 points per ring, eight holes per
   region, and 384 points overall.
+  When furniture hides part of an object, trace each visible section and give
+  the sections the same `instance` number from 1 to 16. A tap on one section
+  then highlights the visible portions of that object together. Use a
+  different number for a separate object, or omit it for a single outline.
   Optionally provide `voice_alias_word_ids` with up to four distinct IDs of
   other words in the same wordset. An alias needs an eligible ZIPA isolation
   reference. Saying an alias plays its own audio and outlines all

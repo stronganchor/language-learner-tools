@@ -161,13 +161,18 @@ function ll_tools_busy_pictures_regions($raw): array {
                 continue;
             }
             $vertex_count += $size;
-            $regions[] = $region;
         } else {
             $box = ll_tools_busy_pictures_box($definition['box'] ?? null);
-            if ($box) {
-                $regions[] = ['box' => $box];
+            if (!$box) {
+                continue;
             }
+            $region = ['box' => $box];
         }
+        $instance = $definition['instance'] ?? null;
+        if (is_int($instance) && $instance > 0 && $instance <= LL_TOOLS_BUSY_PICTURES_MAX_REGIONS) {
+            $region['instance'] = $instance;
+        }
+        $regions[] = $region;
     }
     return $regions;
 }

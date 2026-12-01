@@ -298,8 +298,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         ];
         unset($scene['targets'][0]['box']);
         $scene['targets'][0]['regions'] = [
-            ['outline' => [...$outline, $outline[0]], 'holes' => $holes],
-            ['box' => [60, 45, 20, 10]],
+            ['outline' => [...$outline, $outline[0]], 'holes' => $holes, 'instance' => 1],
+            ['box' => [60, 45, 20, 10], 'instance' => 1],
+            ['box' => [80, 45, 10, 10], 'instance' => 17],
             ['outline' => [[-0.1, 0.2], [0.3, 0.1], [0.4, 0.4]]],
         ];
         $scene['targets'][1]['regions'] = [
@@ -323,10 +324,11 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $targets = $result['targets'];
             $this->assertSame($wordIds, array_column($targets, 'id'));
             $this->assertSame(6, $result['learnedCount']);
-            $this->assertSame([10.0, 15.0, 70.0, 40.0], $targets[0]['box']);
+            $this->assertSame([10.0, 15.0, 80.0, 40.0], $targets[0]['box']);
             $this->assertSame([
-                ['outline' => $outline, 'holes' => $holes],
-                ['box' => [60.0, 45.0, 20.0, 10.0]],
+                ['outline' => $outline, 'holes' => $holes, 'instance' => 1],
+                ['box' => [60.0, 45.0, 20.0, 10.0], 'instance' => 1],
+                ['box' => [80.0, 45.0, 10.0, 10.0]],
             ], $targets[0]['regions']);
             $this->assertSame([13.5, 4.75, 8.5, 18.0], $targets[1]['box']);
             $this->assertArrayNotHasKey('regions', $targets[1]);

@@ -82,6 +82,7 @@
     let artwork;
     let exit;
     let exitButton;
+    let sceneBounds;
     let sceneChanging = false;
     let sceneAnimation;
     const targetRegions = new Map();
@@ -172,7 +173,8 @@
     function highlightTarget(id, state) {
         if (!['tap', 'match'].includes(state)) return;
         clearHighlight();
-        const regions = selectedRegion?.id === id ? [selectedRegion] : visibleRegions(id);
+        const visible = visibleRegions(id);
+        const regions = selectedRegion?.id === id ? visible.filter(region => sameInstance(selectedRegion, region)) : visible;
         if (!regions.length) return;
         highlightedRegions = regions;
         const particleCount = Math.min(36, Math.floor(144 / regions.length));
@@ -274,7 +276,8 @@
         if (clickedRegion) {
             const authored = target.acceptedAnswerRegions?.find(([wordId, index]) =>
                 wordId === clickedRegion.id && index === clickedRegion.index);
-            return regions.find(region => region.index === authored?.[2]) || regions.find(region =>
+            const authoredRegion = authored && targetRegions.get(target.id)[authored[2]];
+            return regions.find(region => sameInstance(authoredRegion, region)) || regions.find(region =>
                 clickedRegion.outerArea < region.outerArea &&
                 clickedRegion.outline.every(point => insideOutline(point, region.outline)));
         }
@@ -338,7 +341,8 @@
         });
         const outerArea = ringArea(outline);
         const area = outerArea - holes.reduce((total, hole) => total + ringArea(hole), 0);
-        const region = {id: target.id, path, index, outline, holes, outerArea, box: shape.box || outlineBounds(outline), area};
+        const region = {id: target.id, path, index, instance: shape.instance, outline, holes,
+            outerArea, box: shape.box || outlineBounds(outline), area};
         path.addEventListener('click', event => tapTarget(target, region, event));
         path.addEventListener('keydown', event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -357,13 +361,32 @@
         return (targetRegions.get(id) || []).filter(region => !region.path.hasAttribute('hidden'));
     }
 
+    function sameInstance(first, second) {
+        return first === second || (first?.instance && first.instance === second.instance);
+    }
+
+    function getSceneBounds() {
+        const boxes = [...targetRegions.values()].flatMap(regions => regions.map(region => region.box));
+        if (exitButton) boxes.push(exit.box);
+        const left = Math.min(...boxes.map(box => box[0]));
+        const top = Math.min(...boxes.map(box => box[1]));
+        return [
+            left, top,
+            Math.max(...boxes.map(box => box[0] + box[2])) - left,
+            Math.max(...boxes.map(box => box[1] + box[3])) - top,
+        ];
+    }
+
     function cropOffset(viewLength, pictureLength, axis) {
         const center = (viewLength - pictureLength) / 2;
-        if (!exitButton) return center;
-        const start = exit.box[axis] / 100 * pictureLength;
-        const length = exit.box[axis + 2] / 100 * pictureLength;
+        // Shift only as needed to retain the whole playable area if it fits.
+        // On tighter screens, keep the way out in view and center the rest.
+        const bounds = sceneBounds[axis + 2] / 100 * pictureLength <= viewLength
+            ? sceneBounds : exitButton && exit.box;
+        if (!bounds) return center;
+        const start = bounds[axis] / 100 * pictureLength;
+        const length = bounds[axis + 2] / 100 * pictureLength;
         if (length > viewLength) return center;
-        // Keep the full way out visible whenever it fits.
         return Math.max(viewLength - pictureLength, -start, Math.min(center, 0, viewLength - start - length));
     }
 
@@ -411,10 +434,14 @@
         const previous = visibleTargets;
         visibleTargets = scene.targets.filter(target => {
             let hasVisibleRegion = false;
+            const focusableInstances = new Set();
             for (const region of targetRegions.get(target.id)) {
                 const visible = regionIsVisible(region, axis, start, end);
                 region.path.toggleAttribute('hidden', !visible);
                 if (region.celebration) region.celebration.hidden = !visible;
+                const focusable = visible && !focusableInstances.has(region.instance);
+                region.path.setAttribute('tabindex', focusable ? '0' : '-1');
+                if (focusable && region.instance) focusableInstances.add(region.instance);
                 hasVisibleRegion ||= visible;
             }
             return hasVisibleRegion;
@@ -556,6 +583,7 @@
             overlay.append(exitButton);
         }
         overlay.append(contours);
+        sceneBounds = getSceneBounds();
 
         const generation = ++renderGeneration;
         picture.addEventListener('load', async () => {
