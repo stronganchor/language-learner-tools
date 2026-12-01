@@ -63,8 +63,8 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
       prepare: async (_onProgress, {download}) => {
         window.downloadRequested = download;
       },
-      match: async (utterance, targets, {signal}) => {
-        window.inspected = {ids: targets.map(target => target.id), sampleRate: utterance.sampleRate};
+      match: async (utterance, targets, {signal, preferredId}) => {
+        window.inspected = {ids: targets.map(target => target.id), sampleRate: utterance.sampleRate, preferredId};
         if (window.blockRecognition) {
           return new Promise(resolve => signal.addEventListener('abort', () => resolve(), {once: true}));
         }
@@ -196,6 +196,7 @@ test('speech answers pending questions and muting persists across game launches'
     window.say();
   });
   await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-chair', 'no', 'intro-desk', 'question-chair']);
+  expect(await page.evaluate(() => window.inspected.preferredId)).toBe(1);
   expect(await page.evaluate(() => window.targetsFound)).toEqual([]);
   await page.clock.runFor(300);
   await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);

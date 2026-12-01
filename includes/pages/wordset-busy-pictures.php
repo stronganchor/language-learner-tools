@@ -6,7 +6,8 @@ const LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY = 'll_tools_busy_pictures_yes_wor
 const LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY = 'll_tools_busy_pictures_no_word_id';
 const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 12;
 const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
-const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 12;
+const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 16;
+const LL_TOOLS_BUSY_PICTURES_MAX_VOICE_ALIASES = 4;
 
 /**
  * An authored scene uses its original attachment dimensions. Each target is a
@@ -115,43 +116,49 @@ function ll_tools_busy_pictures_public_audio(int $word_id, string $type): string
     return esc_url_raw((string) $audio['url'], ['http', 'https']);
 }
 
-/** Read only the explicitly authored IDs. Private or retired words never reach the browser. */
-function ll_tools_busy_pictures_words(int $wordset_id, array $word_ids, ?array $zipa): array {
-    $posts = ll_tools_busy_pictures_word_posts($wordset_id, $word_ids);
-    if (!$posts) {
-        return [];
+function ll_tools_busy_pictures_voice_alias_ids($raw, int $word_id): array {
+    $ids = [];
+    foreach (is_array($raw) ? array_slice($raw, 0, LL_TOOLS_BUSY_PICTURES_MAX_VOICE_ALIASES) : [] as $value) {
+        if (!is_int($value) && !is_string($value)) {
+            continue;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id && $id !== $word_id) {
+            $ids[$id] = true;
+        }
     }
+    return array_keys($ids);
+}
 
-    $references = [];
-    if ($zipa !== null) {
-        $ids = array_map(static fn(WP_Post $post): int => (int) $post->ID, $posts);
-        // The authored scene determines the roster here. The exact-word ZIPA
-        // lookup still checks the visible category and public reference audio,
-        // as it does in Self Check.
-        $category_map = ll_tools_get_object_term_ids_map($ids, 'word-category', $terms_complete);
-        $owners = [];
-        $visibility = [];
-        foreach ($terms_complete ? $category_map : [] as $id => $categories) {
-            foreach ($categories as $category_id) {
-                $visibility[$category_id] ??= ll_tools_user_can_view_category($category_id);
-                if ($visibility[$category_id]) {
-                    $owners[$id] = $category_id;
-                    break;
-                }
+/** The authored word IDs supply the exact-word scope for ZIPA, as in Self Check. */
+function ll_tools_busy_pictures_speech_references(int $wordset_id, array $word_ids, array $zipa): array {
+    $category_map = ll_tools_get_object_term_ids_map($word_ids, 'word-category', $terms_complete);
+    $owners = [];
+    $visibility = [];
+    foreach ($terms_complete ? $category_map : [] as $id => $categories) {
+        foreach ($categories as $category_id) {
+            $visibility[$category_id] ??= ll_tools_user_can_view_category($category_id);
+            if ($visibility[$category_id]) {
+                $owners[$id] = $category_id;
+                break;
             }
         }
-        foreach (array_chunk($owners, LL_TOOLS_ZIPA_ROUND_WORD_LIMIT, true) as $chunk) {
-            $references += ll_tools_zipa_hydrate_cards(
-                $wordset_id,
-                $zipa,
-                'speaking-practice',
-                array_values(array_unique($chunk)),
-                array_fill_keys(array_keys($chunk), 'new'),
-                $chunk
-            )['speaking-practice'];
-        }
     }
+    $references = [];
+    foreach (array_chunk($owners, LL_TOOLS_ZIPA_ROUND_WORD_LIMIT, true) as $chunk) {
+        $references += ll_tools_zipa_hydrate_cards(
+            $wordset_id,
+            $zipa,
+            'speaking-practice',
+            array_values(array_unique($chunk)),
+            array_fill_keys(array_keys($chunk), 'new'),
+            $chunk
+        )['speaking-practice'];
+    }
+    return $references;
+}
 
+function ll_tools_busy_pictures_words(array $posts, array $references): array {
     $words = [];
     foreach ($posts as $post) {
         $id = (int) $post->ID;
@@ -184,6 +191,7 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
     }
     $scenes = [];
     $word_ids = [];
+    $voice_alias_ids = [];
     foreach (ll_tools_busy_pictures_scene_definitions($wordset_id) as $definition) {
         if (!is_array($definition) || !is_string($definition['id'] ?? null)
             || !is_array($definition['titles'] ?? null) || !is_array($definition['targets'] ?? null)) {
@@ -207,7 +215,10 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
             $word_id = filter_var($target['word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $box = ll_tools_busy_pictures_box($target['box'] ?? null);
             if ($word_id && $box && !isset($targets[$word_id])) {
-                $targets[$word_id] = $box;
+                $targets[$word_id] = [
+                    'box' => $box,
+                    'alias_ids' => ll_tools_busy_pictures_voice_alias_ids($target['voice_alias_word_ids'] ?? null, $word_id),
+                ];
             }
         }
         if (count($targets) >= LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
@@ -216,7 +227,10 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
             if ($exit) {
                 $scenes[$id]['exit'] = $exit;
             }
-            $word_ids += $targets;
+            $word_ids += array_fill_keys(array_keys($targets), true);
+            foreach ($targets as $target) {
+                $voice_alias_ids += array_fill_keys($target['alias_ids'], true);
+            }
         }
     }
     if (!$scenes) {
@@ -225,7 +239,10 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
 
     $settings = ll_tools_zipa_get_settings($wordset_id);
     $zipa = ll_tools_zipa_can_play($wordset_id, $settings) ? $settings : null;
-    $words = ll_tools_busy_pictures_words($wordset_id, array_keys($word_ids), $zipa);
+    $lookup_ids = $zipa === null ? $word_ids : $word_ids + $voice_alias_ids;
+    $posts = array_column(ll_tools_busy_pictures_word_posts($wordset_id, array_keys($lookup_ids)), null, 'ID');
+    $references = $zipa === null ? [] : ll_tools_busy_pictures_speech_references($wordset_id, array_keys($posts), $zipa);
+    $words = ll_tools_busy_pictures_words(array_intersect_key($posts, $word_ids), $references);
     $learner_id = ll_tools_zipa_current_user_can_study() ? get_current_user_id() : 0;
     $statuses = $learner_id > 0 && $words
         ? ll_tools_wordset_games_speaking_statuses($learner_id, array_keys($words), true)
@@ -233,11 +250,26 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
     foreach ($scenes as $id => &$scene) {
         $targets = [];
         $learned_count = 0;
-        foreach ($scene['targets'] as $word_id => $box) {
-            if (isset($words[$word_id])) {
-                $targets[] = $words[$word_id] + ['box' => $box];
-                $learned_count += ($statuses[$word_id] ?? '') === 'mastered' ? 1 : 0;
+        foreach ($scene['targets'] as $word_id => $target) {
+            if (!isset($words[$word_id])) {
+                continue;
             }
+            $payload = $words[$word_id] + ['box' => $target['box']];
+            foreach ($target['alias_ids'] as $alias_id) {
+                $reference = $references[$alias_id] ?? [];
+                $alias_title = sanitize_text_field((string) ($reference['title'] ?? ''));
+                if ($alias_title !== '' && !empty($reference['recording_ipa'])
+                    && esc_url_raw($reference['audio'] ?? '', ['http', 'https']) !== '') {
+                    $payload['voiceAliases'][] = [
+                        'id' => $alias_id,
+                        'title' => $alias_title,
+                        'recording_ipa' => $reference['recording_ipa'],
+                        'ipaVariants' => $reference['ipaVariants'] ?? [],
+                    ];
+                }
+            }
+            $targets[] = $payload;
+            $learned_count += ($statuses[$word_id] ?? '') === 'mastered' ? 1 : 0;
         }
         if (count($targets) < LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
             unset($scenes[$id]);

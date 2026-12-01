@@ -200,7 +200,9 @@
             syncMic();
             let target;
             try {
-                const result = await speech().match(utterance, targets, {signal: attempt.signal});
+                const result = await speech().match(utterance, targets, {
+                    signal: attempt.signal, preferredId: pendingQuestion?.id,
+                });
                 if (!attempt.signal.aborted && ['right', 'close'].includes(result?.grade)) {
                     target = targets.find(item => item.id === result.id);
                 }

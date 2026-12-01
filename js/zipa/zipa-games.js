@@ -585,6 +585,35 @@
         return catalogModel;
     }
 
+    function busyPictureSpeechReferences(targets) {
+        const words = new Map();
+        const targetsByWord = new Map();
+        const canonicalIds = new Set();
+
+        function add(word, targetId) {
+            if (!Number.isSafeInteger(word?.id) || word.id < 1
+                || typeof word.recording_ipa !== 'string' || !word.recording_ipa.trim()) return;
+            if (!words.has(word.id)) {
+                words.set(word.id, {
+                    id: word.id, title: word.title || word.label,
+                    recording_ipa: word.recording_ipa, ipaVariants: word.ipaVariants || [],
+                });
+                targetsByWord.set(word.id, new Set());
+            }
+            targetsByWord.get(word.id).add(targetId);
+        }
+
+        for (const target of (Array.isArray(targets) ? targets : []).slice(0, 24)) {
+            if (!Number.isSafeInteger(target?.id) || target.id < 1) continue;
+            canonicalIds.add(target.id);
+            add(target, target.id);
+            for (const alias of (Array.isArray(target.voiceAliases) ? target.voiceAliases : []).slice(0, 4)) {
+                add(alias, target.id);
+            }
+        }
+        return {words, targetsByWord, canonicalIds};
+    }
+
     function createBusyPicturesSpeech() {
         let dependencies;
 
@@ -650,16 +679,11 @@
                     if (model.updatePicture === showProgress) model.updatePicture = null;
                 }
             },
-            async match(recording, targets, {signal, expectedId = 0} = {}) {
+            async match(recording, targets, {signal, expectedId = 0, preferredId = 0} = {}) {
                 const config = await getDependencies();
                 if (!config?.model.recognizer.isReady() || signal?.aborted) return null;
-                const cards = (Array.isArray(targets) ? targets : []).slice(0, 24).filter(target => (
-                    Number.isSafeInteger(target.id) && typeof target.recording_ipa === 'string' && target.recording_ipa.trim()
-                )).map(target => ({
-                    id: target.id, title: target.title || target.label,
-                    recording_ipa: target.recording_ipa, ipaVariants: target.ipaVariants || [],
-                }));
-                if (!cards.length || (expectedId && !cards.some(card => card.id === expectedId))) return null;
+                const {words, targetsByWord, canonicalIds} = busyPictureSpeechReferences(targets);
+                if (!words.size || (expectedId && !words.has(expectedId))) return null;
                 let transcript;
                 try {
                     transcript = recording instanceof Blob
@@ -670,9 +694,16 @@
                     throw error;
                 }
                 if (!transcript || signal?.aborted) return null;
+                const cards = Array.from(words.values());
                 const compare = createCardScorer(cards, config.matcher, config.createOrthographicDisplay(cards, config.matcher, config.profile));
-                const result = compare(transcript, expectedId ? [expectedId] : cards.map(card => card.id), expectedId);
-                return result.matched ? {id: result.word_id, grade: result.bucket} : null;
+                const result = compare(transcript, expectedId ? [expectedId] : Array.from(words.keys()), expectedId);
+                if (!result.matched) return null;
+
+                const matchingTargets = targetsByWord.get(result.word_id);
+                if (matchingTargets.has(preferredId)) return {id: preferredId, grade: result.bucket};
+                if (canonicalIds.has(result.word_id)) return {id: result.word_id, grade: result.bucket};
+                if (matchingTargets.size !== 1) return null;
+                return {id: matchingTargets.values().next().value, grade: result.bucket};
             },
         };
     }

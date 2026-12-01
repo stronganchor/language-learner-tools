@@ -74,16 +74,28 @@ test('scene speech requires consent for a new model and matches only targets in 
     const close = await speech.match(recording, [
       { id: 98, title: 'Marmalade', recording_ipa: 'marmalade' }, secondTarget,
     ], { expectedId: 98 });
+    const tree = { id: 89, title: 'Dar', recording_ipa: 'dɑɾ' };
+    const willow = { id: 90, title: 'Willow', voiceAliases: [tree] };
+    const poplar = { id: 91, title: 'Poplar', recording_ipa: 'poplaɾ', voiceAliases: [tree] };
+    window.recognized = 'dɑɾ';
+    const alias = await speech.match(recording, [willow, secondTarget], { preferredId: 77 });
+    const ambiguous = await speech.match(recording, [willow, poplar, secondTarget]);
+    const preferred = await speech.match(recording, [willow, poplar, tree], { preferredId: 90 });
+    const canonical = await speech.match(recording, [willow, poplar, tree]);
+    window.recognized = 'kitab';
+    const unrelated = await speech.match(recording, [willow, secondTarget], { preferredId: 90 });
     const controller = new AbortController();
     controller.abort();
     const cancelled = await speech.match(recording, [firstTarget], { signal: controller.signal });
-    return { first, beforeConsent, unpreparedMatch, cachedOnlyRejected, starts: window.modelStarts, match, liveMatch, livePcm, offScene, differentHeldObject, close, cancelled };
+    return { first, beforeConsent, unpreparedMatch, cachedOnlyRejected, starts: window.modelStarts, match, liveMatch, livePcm, offScene, differentHeldObject, close, alias, ambiguous, preferred, canonical, unrelated, cancelled };
   });
   expect(result).toEqual({
     first: { state: 'download', downloadBytes: 2000000 }, beforeConsent: [], unpreparedMatch: null,
     cachedOnlyRejected: true, starts: [true, false], match: { id: 42, grade: 'right' },
     liveMatch: { id: 42, grade: 'right' }, livePcm: {length: 2400, sampleRate: 48000}, offScene: null,
-    differentHeldObject: null, close: { id: 98, grade: 'close' }, cancelled: null,
+    differentHeldObject: null, close: { id: 98, grade: 'close' },
+    alias: { id: 90, grade: 'right' }, ambiguous: null, preferred: { id: 90, grade: 'right' },
+    canonical: { id: 89, grade: 'right' }, unrelated: { id: 77, grade: 'right' }, cancelled: null,
   });
   expect(await page.evaluate(() => window.LLToolsBusyPicturesSpeech.availability())).toEqual({ state: 'ready' });
 });

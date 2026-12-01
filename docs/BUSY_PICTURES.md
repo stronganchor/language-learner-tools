@@ -33,13 +33,19 @@ fields:
 - `image_id`: the ID of a publicly viewable image attachment
 - `targets`: entries with `word_id` and `box`. Use percentages of the full
   image as `[left, top, width, height]`, measured from its top-left corner.
+  Optionally provide `voice_alias_word_ids` with up to four distinct IDs of
+  other words in the same wordset. An alias needs an eligible ZIPA isolation
+  reference. Saying an alias selects the same hotspot and plays its usual
+  audio. If a name fits multiple hotspots, the active question can identify
+  which one the learner means. The hotspot counts once toward progress and
+  scene size.
 - `exit`: an optional `box` with the same coordinates as a target. Set a
   destination scene ID as `nextId`. Set an accessible name via `label` or
   localized `titles`. If a scene has no playable destination, its exit
   continues the scene rotation.
 
 The catalog reads up to twelve authored scenes in manifest order. Each scene
-needs six to twelve distinct public words from the wordset. A target needs a
+needs six to sixteen distinct public words from the wordset. A target needs a
 public isolation recording. Attached public recordings of type `introduction`
 and `question` supply the additional audio. Where ZIPA is enabled for the
 learner, authored targets can also use a public isolation recording with IPA
