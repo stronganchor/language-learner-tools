@@ -12,10 +12,7 @@
         const audio = new Audio();
         audio.preload = 'none';
         const chime = correctSoundUrl ? new Audio() : null;
-        if (chime) {
-            chime.preload = 'auto';
-            chime.volume = 0.4;
-        }
+        if (chime) chime.preload = 'auto';
         const tapIntroductions = new Set();
         const heardRecordingTypes = new Map();
         const voiceScores = new Map();

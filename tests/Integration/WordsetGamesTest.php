@@ -457,7 +457,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         $this->assertStringEndsWith('/answer-yes-isolation.mp3', $config['yesUrl']);
         $this->assertStringEndsWith('/answer-no-isolation.mp3', $config['noUrl']);
-        $this->assertSame(LL_TOOLS_BASE_URL . 'media/right-answer.mp3', $config['correctSoundUrl']);
+        $this->assertSame(LL_TOOLS_BASE_URL . 'media/busy-pictures-correct.mp3', $config['correctSoundUrl']);
+        $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/busy-pictures-correct.mp3');
         $scenes = $config['scenes'];
         $this->assertSame(['garden', 'house', 'yard'], array_column($scenes, 'id'));
         $this->assertSame(['box' => [89.0, 2.0, 8.0, 25.0], 'label' => 'İçeri gir', 'nextId' => 'house'], $scenes[0]['exit']);

@@ -15,6 +15,7 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
   await page.evaluate(({permissionGranted, modelSaved, muted, signedIn}) => {
     window.played = [];
     window.effectsPlayed = [];
+    window.audioMix = [];
     window.pausedClips = [];
     window.targetsFound = [];
     window.micStates = [];
@@ -40,6 +41,8 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
       constructor(src = '') {
         super();
         this.src = src;
+        this.volume = 1;
+        this.muted = false;
         this.paused = true;
         this.ended = false;
         this.currentTime = 0;
@@ -54,6 +57,9 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
       play() {
         this.paused = false;
         this.ended = false;
+        if (this.src && !this.src.startsWith('data:')) {
+          window.audioMix.push([this.src, this.volume, this.muted]);
+        }
         if (this.src === 'effect-correct') {
           window.effectAudio = this;
           window.effectsPlayed.push(this.src);
@@ -218,6 +224,9 @@ test('an early correct tap celebrates once while the question finishes before ve
   });
   await expect.poll(() => page.evaluate(() => window.effectsPlayed)).toEqual(['effect-correct']);
   expect(await page.evaluate(() => window.effectAudio !== window.playerAudio)).toBe(true);
+  expect(await page.evaluate(() => window.audioMix)).toEqual([
+    ['question-chair', 1, false], ['effect-correct', 1, false],
+  ]);
   expect(await page.evaluate(() => window.targetsFound)).toEqual([[1, 'match']]);
   expect(await page.evaluate(() => window.played)).toEqual(['question-chair']);
   expect(await page.evaluate(() => window.pausedClips)).not.toContain('question-chair');
@@ -240,6 +249,9 @@ test('an early correct tap celebrates once while the question finishes before ve
   }))).toEqual({
     played: ['question-chair', 'yes', 'intro-chair'], effects: ['effect-correct'], canNavigate: true,
   });
+  expect(await page.evaluate(() => window.audioMix.slice(-2))).toEqual([
+    ['yes', 1, false], ['intro-chair', 1, false],
+  ]);
   expect(await page.evaluate(() => window.targetsFound)).toEqual([[1, 'match']]);
   expect(await progressEvents(page)).toMatchObject([
     {type: 'exposure', mode: 'practice', wordId: 1, categoryId: 11, categoryName: 'Furniture',
@@ -452,6 +464,9 @@ test('hands-free speech matches objects only after consent and ignores the game 
   await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
   await page.evaluate(() => window.say());
   await expect.poll(() => page.evaluate(() => window.played)).toEqual(['yes', 'intro-desk']);
+  expect(await page.evaluate(() => window.audioMix)).toEqual([
+    ['effect-correct', 1, false], ['yes', 1, false], ['intro-desk', 1, false],
+  ]);
   expect(await page.evaluate(() => window.targetsFound)).toEqual([[2, 'match']]);
   expect(await page.evaluate(() => window.inspected)).toEqual({ids: [1, 2], sampleRate: 48000});
   expect(await page.evaluate(() => window.micListening)).toBe(false);

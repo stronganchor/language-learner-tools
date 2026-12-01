@@ -21,6 +21,8 @@ game ignores incorrect choices and celebrates the first correct choice. The
 spoken “yes” and introduction follow as soon as the question ends. After the
 question, an incorrect choice plays “no” and the selected object's
 introduction, then repeats the question so the learner can try again.
+The success chime uses `media/busy-pictures-correct.mp3`, leveled to remain
+audible when it plays over a question.
 
 The microphone lets the learner say a word hands-free. If the on-device ZIPA
 model is missing, the control offers to download it. Busy Pictures shares this

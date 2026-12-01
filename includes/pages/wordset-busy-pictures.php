@@ -485,7 +485,7 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
             'signedIn' => true,
         ] : null,
         'text' => ll_tools_busy_pictures_text(),
-        'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/right-answer.mp3',
+        'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-correct.mp3',
     ];
     $answer_recordings = [
         'yesUrl' => LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY,
