@@ -38,12 +38,17 @@ fields:
   localized `titles`. If a scene has no playable destination, its exit
   continues the scene rotation.
 
-The catalog accepts up to six scenes, each with six to twelve distinct public
-words from the wordset. A target needs a public isolation recording. Attached
-public recordings of type `introduction` and `question` supply the additional
-audio. Set the wordset's `ll_tools_busy_pictures_yes_word_id` and
-`ll_tools_busy_pictures_no_word_id` term metadata to the IDs of the words for
-“yes” and “no” in that wordset. Their public isolation recordings supply the
-short replies. Use the full image as the coordinate reference and give each
-target and exit an accessible touch area at phone widths. Confirm the scene
-count and media links by opening Games in a signed-out browser after publishing.
+The catalog reads up to twelve authored scenes in manifest order. Each scene
+needs six to twelve distinct public words from the wordset. A target needs a
+public isolation recording. Attached public recordings of type `introduction`
+and `question` supply the additional audio. Where ZIPA is enabled for the
+learner, authored targets can also use a public isolation recording with IPA
+as a speech reference. The scene manifest supplies the roster for speech
+recognition.
+
+For the short replies, set the wordset's `ll_tools_busy_pictures_yes_word_id`
+and `ll_tools_busy_pictures_no_word_id` term metadata to the IDs of the words
+for “yes” and “no”. Their public isolation recordings supply the replies.
+Use the full image as the coordinate reference and give each target and exit
+an accessible touch area at phone widths. Confirm the scene count and media
+links by opening Games in a signed-out browser after publishing.

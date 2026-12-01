@@ -120,6 +120,94 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_busy_pictures_keeps_the_first_twelve_scenes_and_their_valid_exits(): void
+    {
+        wp_set_current_user(0);
+        $wordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $categoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
+        $definitions = [];
+        foreach (range(1, 13) as $sceneNumber) {
+            $wordIds = [];
+            foreach (range(1, 6) as $wordNumber) {
+                $wordIds[] = $this->createWordWithGameMedia(
+                    "Scene $sceneNumber Word $wordNumber", 'Word', $categoryId, $wordsetId, false, ['isolation' => 'Word']
+                );
+            }
+            $definitions[] = array_replace($this->busyPicturesScene($wordIds), [
+                'id' => "scene-$sceneNumber",
+                'exit' => ['box' => [85, 10, 10, 25], 'nextId' => 'scene-' . ($sceneNumber + 1)],
+            ]);
+        }
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, $definitions);
+
+        $scenes = ll_tools_busy_pictures_config($wordsetId)['scenes'];
+        $expectedIds = array_map(static fn(int $number): string => "scene-$number", range(1, 12));
+        $this->assertSame($expectedIds, array_column($scenes, 'id'));
+        foreach ($scenes as $index => $scene) {
+            $this->assertSame(array_column($definitions[$index]['targets'], 'word_id'), array_column($scene['targets'], 'id'));
+        }
+        $this->assertSame(array_slice($expectedIds, 1), array_column(array_column($scenes, 'exit'), 'nextId'));
+        $this->assertArrayNotHasKey('nextId', $scenes[11]['exit']);
+    }
+
+    public function test_busy_pictures_gets_public_exact_speech_references_outside_the_curated_deck(): void
+    {
+        wp_set_current_user(0);
+        $fixture = $this->createSpeakingGamesFixture(8);
+        $wordsetId = $fixture['wordset_id'];
+        $wordIds = $fixture['eligible_word_ids'];
+        [$curatedWord, $authoredWord] = $wordIds;
+        $approvedRecording = ll_tools_wordset_games_get_word_audio_posts($curatedWord)[0];
+        $untranscribedRecording = ll_tools_wordset_games_get_word_audio_posts($wordIds[5])[0];
+        delete_post_meta($untranscribedRecording->ID, 'recording_ipa');
+        wp_update_post(['ID' => $wordIds[6], 'post_password' => 'locked']);
+        $privateRecording = ll_tools_wordset_games_get_word_audio_posts($wordIds[7])[0];
+        wp_update_post(['ID' => $privateRecording->ID, 'post_password' => 'locked']);
+
+        $otherWordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $outsideWord = $this->createWordWithGameMedia(
+            'Outside Word', 'Word', $fixture['category_id'], $otherWordsetId, false, ['isolation' => 'Word']
+        );
+        $outsideRecording = ll_tools_wordset_games_get_word_audio_posts($outsideWord)[0];
+        update_post_meta($outsideRecording->ID, 'recording_ipa', 'outside ipa');
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [
+            $this->busyPicturesScene([...$wordIds, $outsideWord]),
+        ]);
+        $this->assertTrue(ll_tools_zipa_save_settings($wordsetId, [
+            'enabled' => true,
+            'audience' => 'everyone',
+            'cardIds' => [$curatedWord],
+            'cardReferences' => [$curatedWord => [
+                'recordingId' => $approvedRecording->ID,
+                'ipa' => 'reviewed ipa',
+                'title' => 'Reviewed Word',
+            ]],
+            'ipaAliases' => [$curatedWord => ['reviewed alternative']],
+        ]));
+
+        $settings = ll_tools_zipa_get_settings($wordsetId);
+        $targets = ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['targets'];
+        $this->assertSame(array_slice($wordIds, 0, 6), array_column($targets, 'id'));
+        $this->assertSame('Reviewed Word', $targets[0]['title']);
+        $this->assertSame('reviewed ipa', $targets[0]['recording_ipa']);
+        $this->assertSame(['reviewed alternative'], $targets[0]['ipaVariants']);
+        $this->assertSame('speaking launch ipa 2', $targets[1]['recording_ipa']);
+        $this->assertStringEndsWith('/speaking-launch-word-2-isolation.mp3', $targets[1]['audioUrl']);
+        $this->assertSame(
+            ll_tools_zipa_self_check_reference($wordsetId, $authoredWord, $settings),
+            array_intersect_key($targets[1], array_flip(['id', 'title', 'recording_ipa', 'ipaVariants']))
+        );
+        $this->assertStringEndsWith('/speaking-launch-word-6-isolation.mp3', $targets[5]['audioUrl']);
+        $this->assertArrayNotHasKey('recording_ipa', $targets[5]);
+
+        wp_set_current_user($fixture['user_id']);
+        try {
+            $this->assertSame([$curatedWord], array_keys(ll_tools_zipa_build_cards($wordsetId, $settings, 'speaking-stack')));
+        } finally {
+            wp_set_current_user(0);
+        }
+    }
+
     public function test_busy_pictures_loads_public_dialogue_audio_and_valid_scene_exits(): void
     {
         wp_set_current_user(0);

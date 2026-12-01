@@ -4,7 +4,7 @@ defined('ABSPATH') || exit;
 const LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY = 'll_tools_busy_pictures_scenes_v1';
 const LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY = 'll_tools_busy_pictures_yes_word_id';
 const LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY = 'll_tools_busy_pictures_no_word_id';
-const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 6;
+const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 12;
 const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
 const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 12;
 
@@ -125,9 +125,9 @@ function ll_tools_busy_pictures_words(int $wordset_id, array $word_ids, ?array $
     $references = [];
     if ($zipa !== null) {
         $ids = array_map(static fn(WP_Post $post): int => (int) $post->ID, $posts);
-        if (!empty($zipa['cardIds'])) {
-            $ids = array_values(array_intersect($ids, $zipa['cardIds']));
-        }
+        // The authored scene determines the roster here. The exact-word ZIPA
+        // lookup still checks the visible category and public reference audio,
+        // as it does in Self Check.
         $category_map = ll_tools_get_object_term_ids_map($ids, 'word-category', $terms_complete);
         $owners = [];
         $visibility = [];
