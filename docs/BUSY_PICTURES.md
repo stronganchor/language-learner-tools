@@ -6,6 +6,10 @@ and its introduction when both are available. Narration and answers play
 without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
 
+The game fills the visible browser page. On a phone held in portrait, the
+scene rotates to landscape inside the page. Opening the game keeps the
+browser's own fullscreen mode unchanged.
+
 A question can play after the learner pauses. While the question plays, the
 game ignores incorrect choices and celebrates the first correct choice. The
 spoken “yes” and introduction follow as soon as the question ends. After the

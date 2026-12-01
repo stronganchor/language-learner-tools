@@ -7,7 +7,6 @@
     if (!config?.scenes?.length || !launchers.length || !createAudio || typeof HTMLDialogElement === 'undefined') return;
 
     const {scenes, text} = config;
-    const mobile = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function element(tag, className, content) {
@@ -30,7 +29,6 @@
             + paths + '</svg>';
     }
 
-    const shell = element('div', 'll-busy-shell');
     const dialog = element('dialog', 'll-busy-dialog');
     dialog.setAttribute('aria-label', text.title);
     const world = element('div', 'll-busy-world');
@@ -61,8 +59,7 @@
     indicator.hidden = true;
     world.append(frame, close, fallbackNext, indicator, status);
     dialog.append(world);
-    shell.append(dialog);
-    mount.append(shell);
+    mount.append(dialog);
 
     let sceneIndex = 0;
     let sceneReady = false;
@@ -78,9 +75,6 @@
     let sceneAnimation;
     let activeButtons = new Map();
     let history = {seen: [], last: ''};
-    let ownedFullscreen = false;
-    let ownedOrientation = false;
-    let fullscreenSession = 0;
     const storageKey = config.rotationKey ? 'll-tools:busy-pictures:' + config.rotationKey : '';
 
     function currentScene() {
@@ -367,28 +361,7 @@
         layoutScene();
     }
 
-    function releaseOrientation() {
-        if (!ownedOrientation) return;
-        ownedOrientation = false;
-        screen.orientation?.unlock?.();
-    }
-
-    function enterFullscreen(session) {
-        if (!shell.requestFullscreen) return;
-        shell.requestFullscreen().then(async () => {
-            if (session !== fullscreenSession || !dialog.open) {
-                if (document.fullscreenElement === shell) await document.exitFullscreen();
-                return;
-            }
-            if (!mobile.matches || !screen.orientation?.lock) return;
-            await screen.orientation.lock('landscape');
-            ownedOrientation = true;
-            if (session !== fullscreenSession || !dialog.open) releaseOrientation();
-        }).catch(() => { /* The viewport-filling portrait rotation remains available. */ });
-    }
-
     function closeGame() {
-        const closedSession = ++fullscreenSession;
         renderGeneration += 1;
         sceneReady = false;
         clearHighlight();
@@ -402,25 +375,11 @@
         artwork = undefined;
         plane = undefined;
         backdrop = undefined;
-        releaseOrientation();
         const launcher = openedBy;
         openedBy = undefined;
-        const restoreFocus = () => {
-            if (fullscreenSession === closedSession) launcher?.focus();
-        };
-        if (document.fullscreenElement === shell) document.exitFullscreen().then(restoreFocus, restoreFocus);
-        else restoreFocus();
+        launcher?.focus();
     }
 
-    document.addEventListener('fullscreenchange', () => {
-        if (document.fullscreenElement === shell) {
-            ownedFullscreen = true;
-        } else if (ownedFullscreen) {
-            ownedFullscreen = false;
-            releaseOrientation();
-            if (dialog.open) closeGame();
-        }
-    });
     dialog.addEventListener('cancel', event => {
         event.preventDefault();
         closeGame();
@@ -447,7 +406,6 @@
         launcher.addEventListener('click', () => {
             if (dialog.open) return;
             openedBy = launcher;
-            enterFullscreen(++fullscreenSession);
             dialog.showModal();
             showScene(pickScene());
             controller.open();

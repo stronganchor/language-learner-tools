@@ -50,26 +50,12 @@ async function load(page, options = {}) {
       if (this.classList.contains('ll-busy-artwork')) window.__busyLog.animations.push(frames);
       return animate.call(this, frames, timing);
     };
-    if (options.native) {
-      let fullscreen;
-      Object.defineProperty(document, 'fullscreenElement', { get: () => fullscreen });
-      HTMLElement.prototype.requestFullscreen = async function () {
-        fullscreen = this;
-        window.__busyLog.presentation.push(['request', this.className]);
-        document.dispatchEvent(new Event('fullscreenchange'));
-      };
-      document.exitFullscreen = async function () {
-        fullscreen = null;
-        window.__busyLog.presentation.push(['exit']);
-        document.dispatchEvent(new Event('fullscreenchange'));
-      };
-      Object.defineProperty(screen, 'orientation', { value: {
-        async lock(mode) { window.__busyLog.presentation.push(['lock', mode]); },
-        unlock() { window.__busyLog.presentation.push(['unlock']); },
-      } });
-    } else if (!options.realFullscreen) {
-      HTMLElement.prototype.requestFullscreen = undefined;
-    }
+    Element.prototype.requestFullscreen = async () => { window.__busyLog.presentation.push('fullscreen'); };
+    document.exitFullscreen = async () => { window.__busyLog.presentation.push('exitFullscreen'); };
+    Object.defineProperty(screen, 'orientation', { value: {
+      async lock() { window.__busyLog.presentation.push('lock'); },
+      unlock() { window.__busyLog.presentation.push('unlock'); },
+    } });
     window.LLToolsBusyPicturesAudio = {
       create({ onStatus, onTarget, onMicState, onMicLevel, getTargets, micKey }) {
         const log = (kind, id) => window.__busyLog.audio.push([kind, id ?? null]);
@@ -117,14 +103,27 @@ const frame = page => page.locator('.ll-busy-frame');
 const close = page => page.getByRole('button', { name: 'Close', exact: true }).click();
 const log = page => page.evaluate(() => window.__busyLog.audio);
 
-test('native Chromium fullscreen paints the foreground artwork', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Native fullscreen compositor exercised in desktop Chromium.');
+test('opens a text-free viewport scene without requesting browser fullscreen', async ({ page }) => {
   await load(page, {
-    realFullscreen: true,
     scenePicture: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4U2wBAAO2AYgHZrluAAAAAElFTkSuQmCC',
   });
-  await launch(page);
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe('ll-busy-shell');
+  let releasePicture;
+  const pictureReady = new Promise(resolve => { releasePicture = resolve; });
+  await page.route(origin + '/*.png', async route => {
+    await pictureReady;
+    await route.fallback();
+  });
+  const dialog = page.getByRole('dialog', { name: 'Busy Pictures' });
+  try {
+    await launch(page);
+    await expect(dialog.locator('.ll-busy-picture-status .ll-busy-spinner')).toBeVisible();
+    await expect(dialog).toHaveText('Loading…');
+    await expect(dialog.getByRole('status')).toHaveCSS('clip-path', 'inset(50%)');
+    expect(await page.evaluate(() => window.__busyLog.presentation)).toEqual([]);
+    expect(await page.evaluate(() => document.fullscreenElement ?? null)).toBeNull();
+  } finally {
+    releasePicture();
+  }
   await expect(page.getByRole('button', { name: 'Bread' })).toBeVisible();
   const screenshot = await page.screenshot();
   const center = await page.evaluate(async base64 => {
@@ -138,6 +137,10 @@ test('native Chromium fullscreen paints the foreground artwork', async ({ page, 
     return Array.from(ctx.getImageData(0, 0, 1, 1).data);
   }, screenshot.toString('base64'));
   expect(center).toEqual([220, 115, 56, 255]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Play Busy Pictures' })).toBeFocused();
+  expect(await page.evaluate(() => window.__busyLog.presentation)).toEqual([]);
 });
 
 test('fills the desktop viewport with clean art and follows the authored scene exits', async ({ page }) => {
@@ -302,7 +305,7 @@ async function phonePage(browser, browserName) {
   return browser.newPage({ ...profile, viewport: { width: 390, height: 844 } });
 }
 
-test('phone portrait fallback rotates the picture and keeps tap targets registered to the art', async ({ browser, browserName }) => {
+test('phone portrait rotates the picture without native APIs and restores focus on close', async ({ browser, browserName }) => {
   const page = await phonePage(browser, browserName);
   try {
     await load(page);
@@ -322,24 +325,10 @@ test('phone portrait fallback rotates the picture and keeps tap targets register
     // All authored targets remain tappable even if the responsive art cover would trim one.
     await page.getByRole('button', { name: 'Cat' }).tap();
     await expect.poll(() => log(page)).toContainEqual(['tap', 1]);
-  } finally {
-    await page.close();
-  }
-});
-
-test('uses native landscape on a phone when available and restores the browser on close', async ({ browser, browserName }) => {
-  const page = await phonePage(browser, browserName);
-  try {
-    await load(page, { native: true });
-    await launch(page);
-    await expect.poll(() => page.evaluate(() => window.__busyLog.presentation)).toEqual([
-      ['request', 'll-busy-shell'], ['lock', 'landscape'],
-    ]);
-    await close(page);
-    await expect.poll(() => page.evaluate(() => window.__busyLog.presentation)).toEqual([
-      ['request', 'll-busy-shell'], ['lock', 'landscape'], ['unlock'], ['exit'],
-    ]);
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(page.getByRole('dialog', { name: 'Busy Pictures' })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Play Busy Pictures' })).toBeFocused();
+    expect(await page.evaluate(() => window.__busyLog.presentation)).toEqual([]);
   } finally {
     await page.close();
   }

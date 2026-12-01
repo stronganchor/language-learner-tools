@@ -8,12 +8,6 @@
     content: "";
 }
 
-/* Chromium can paint the fullscreen layer above its already-open modal. */
-.ll-busy-shell:fullscreen,
-.ll-busy-shell:fullscreen::backdrop {
-    background: transparent;
-}
-
 .ll-busy-dialog {
     position: fixed;
     inset: 0;
