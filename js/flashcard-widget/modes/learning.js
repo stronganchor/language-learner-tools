@@ -119,14 +119,35 @@
         }
     }
 
+    function isDailyLearn() {
+        return root.llToolsFlashcardsData?.lastLaunchPlan?.details?.daily_goal_reason === 'learn';
+    }
+
+    function completedDailyLearnWords() {
+        return isDailyLearn() ? Number(root.llToolsFlashcardsData.logicalSessionCompletedBefore) || 0 : 0;
+    }
+
     function syncProgressUI() {
         if (!Dom || typeof Dom.updateLearningProgress !== 'function') return;
+        const total = isDailyLearn() ? Number(root.llToolsFlashcardsData.logicalSessionTotal) || State.totalWordCount : State.totalWordCount;
         Dom.updateLearningProgress(
             State.introducedWordIDs.length,
-            State.totalWordCount,
+            total,
             State.wordCorrectCounts,
-            State.wordIntroductionProgress
+            State.wordIntroductionProgress,
+            completedDailyLearnWords()
         );
+    }
+
+    function getDailyLearnResults() {
+        if (!isDailyLearn()) return null;
+        const completedBefore = completedDailyLearnWords();
+        const mastered = Object.values(State.wordCorrectCounts).filter(count => count >= State.MIN_CORRECT_COUNT).length;
+        const introOnly = State.wordsToIntroduce.length === 1 && State.introducedWordIDs.length === 1;
+        return {
+            total: completedBefore + State.wordsToIntroduce.length,
+            correct: completedBefore + (introOnly ? 1 : mastered)
+        };
     }
 
     function getCurrentDisplayMode() {
@@ -682,9 +703,7 @@
             State.introducedWordIDs.every(id => (State.wordCorrectCounts[id] || 0) >= State.MIN_CORRECT_COUNT);
 
         // A daily goal can end with one compatible word. Its introduction is the whole round.
-        const plan = root.llToolsFlashcardsData?.lastLaunchPlan;
-        const singleDailyIntro = plan?.details?.daily_goal_reason === 'learn'
-            && plan.details.target_word_ids?.length === 1 && State.introducedWordIDs.length === 1;
+        const singleDailyIntro = isDailyLearn() && State.wordsToIntroduce.length === 1 && State.introducedWordIDs.length === 1;
         if (nothingLeftToIntroduce && !hasReadyWrongs && !hasPendingWrongs && (allIntroducedMastered || singleDailyIntro)) {
             State.isIntroducingWord = false;
             return null; // main.js will show results
@@ -1192,7 +1211,7 @@
                 const tracker = root.LLFlashcards.ProgressTracker;
                 const study = { mode: 'learning', wordId, categoryName: currentWord.__categoryName || State.currentCategoryName || '' };
                 // A daily introduction can be this word's only round. Its exposure updates word and category progress.
-                if (root.llToolsFlashcardsData?.lastLaunchPlan?.details?.daily_goal_reason === 'learn') {
+                if (isDailyLearn()) {
                     tracker?.trackWordExposure?.({ ...study, word: currentWord, payload: { event_source: 'learning_introduction' } });
                 } else {
                     tracker?.trackCategoryStudy?.({ ...study, units: 1 });
@@ -1379,6 +1398,7 @@
             }
             return true;
         }
+        if (isDailyLearn() && utils?.tryContinueLogicalSession?.()) return true;
         State.transitionTo(STATES.SHOWING_RESULTS, 'Quiz complete');
         if (Results && typeof Results.showResults === 'function') {
             Results.showResults();
@@ -1526,6 +1546,7 @@
         recordAnswerResult,
         selectTargetWord,
         getSetProgress,
+        getDailyLearnResults,
         hasNextSet,
         startNextSet,
         onCorrectAnswer,

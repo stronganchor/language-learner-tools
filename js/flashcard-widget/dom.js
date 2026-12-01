@@ -808,17 +808,18 @@
         hideLoadingImmediately() {
             return hideLoadingInternal({ forceImmediate: true });
         },
-        updateLearningProgress(introducedCount, totalCount, wordCorrectCounts, wordIntroductionProgress) {
+        updateLearningProgress(introducedCount, totalCount, wordCorrectCounts, wordIntroductionProgress, completedBefore = 0) {
             const $progress = $('#ll-tools-learning-progress');
             if (!$progress.length) return;
 
             // Calculate granular completion based on total correct answers (capped at 3 per word)
-            const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, 3), 0);
+            const priorRepetitions = completedBefore * 3;
+            const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, 3), priorRepetitions);
             const maxPossibleAnswers = totalCount * 3;
             const completedPercentage = maxPossibleAnswers > 0 ? Math.round((totalCorrectAnswers / maxPossibleAnswers) * 100) : 0;
 
             // Calculate granular introduction progress (3 repetitions per word)
-            const totalIntroductionRepetitions = Object.values(wordIntroductionProgress || {}).reduce((sum, count) => sum + Math.min(count, 3), 0);
+            const totalIntroductionRepetitions = Object.values(wordIntroductionProgress || {}).reduce((sum, count) => sum + Math.min(count, 3), priorRepetitions);
             const maxPossibleIntroductions = totalCount * 3;
             const introducedPercentage = maxPossibleIntroductions > 0 ? Math.round((totalIntroductionRepetitions / maxPossibleIntroductions) * 100) : 0;
 

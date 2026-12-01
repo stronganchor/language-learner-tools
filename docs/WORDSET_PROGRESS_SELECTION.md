@@ -28,6 +28,11 @@ It stays available at portrait phone widths even when the Last column is hidden.
   attempt alone leaves the base word eligible for direct review. New and
   hard base words retain their own progress. Links can compose through
   learned intermediate cards. Each distinct due phrase keeps its own place.
+- The overview's daily **Learn** goal keeps up to 12 new words in a fixed
+  roster. Picture and text sets retain their own compatible rounds and play
+  back to back in one session. The progress bar spans the remaining roster
+  for that launch, and results appear after the last set. Closing the quiz
+  early leaves any words without credit available when the learner resumes.
 - The **Last** column, its date filters, and their totals use the later of
   direct study and a correct review through a linked card. The date comes
   from that learner's recorded outcome, including outcomes before a link

@@ -800,8 +800,9 @@
             $('#ll-tools-learning-progress').hide();
             renderCategories(true);
 
-            const totalWords = Object.keys(State.wordCorrectCounts).length;
-            const completedWords = Object.values(State.wordCorrectCounts).filter(count => count >= State.MIN_CORRECT_COUNT).length;
+            const dailyResult = learning?.getDailyLearnResults?.();
+            const totalWords = dailyResult?.total ?? Object.keys(State.wordCorrectCounts).length;
+            const completedWords = dailyResult?.correct ?? Object.values(State.wordCorrectCounts).filter(count => count >= State.MIN_CORRECT_COUNT).length;
             if (!hasNextSet && totalWords > 0 && completedWords === totalWords) showGuestLessonAccount();
 
             if (completedWords === totalWords) {

@@ -5261,8 +5261,9 @@
         const isListeningContinuation = !!State.isListeningMode;
         const isSelfCheckContinuation = !!State.isSelfCheckMode;
         const isGenderContinuation = !!State.isGenderMode;
+        const isDailyLearnContinuation = State.isLearningMode && data.lastLaunchPlan?.details?.daily_goal_reason === 'learn';
 
-        if (!State.widgetActive || State.isLearningMode) {
+        if (!State.widgetActive || (State.isLearningMode && !isDailyLearnContinuation)) {
             return Promise.reject(new Error('A bounded quiz continuation is not active.'));
         }
         if (!names.length || !loader || typeof loader.consumeBoundedPreloadedCategoryData !== 'function') {
@@ -5270,7 +5271,7 @@
         }
 
         // Practice can revisit earlier targets after a later batch supplies a bridge round.
-        const keepPracticeOptions = !isListeningContinuation && !isSelfCheckContinuation && !isGenderContinuation;
+        const keepPracticeOptions = !State.isLearningMode && !isListeningContinuation && !isSelfCheckContinuation && !isGenderContinuation;
         return Promise.resolve(loader.consumeBoundedPreloadedCategoryData(names, keepPracticeOptions)).then(function (result) {
             if (currentSession !== __LLSession || !State.widgetActive) {
                 const staleError = new Error('The bounded quiz continuation is stale.');
@@ -5350,14 +5351,18 @@
                 }
             }
 
-            State.totalWordCount = Math.max(
-                State.totalWordCount || 0,
-                parseInt(data.logicalSessionTotal || data.logical_session_total, 10) || 0
-            );
-            root.categoryNames = State.categoryNames;
-            if (!isListeningContinuation && !isSelfCheckContinuation && !isGenderContinuation) {
-                updatePracticeModeProgress();
+            if (isDailyLearnContinuation) {
+                // Learning introduces and tests one compatible set at a time.
+                State.categoryNames = availableNames;
+                getActiveModeModule().initialize();
+            } else {
+                State.totalWordCount = Math.max(
+                    State.totalWordCount || 0,
+                    parseInt(data.logicalSessionTotal || data.logical_session_total, 10) || 0
+                );
+                if (keepPracticeOptions) updatePracticeModeProgress();
             }
+            root.categoryNames = State.categoryNames;
 
             return {
                 success: true,
@@ -5398,7 +5403,7 @@
             if (!result || result.success !== true) {
                 throw new Error('The bounded quiz continuation did not load.');
             }
-            const ready = State.transitionTo(STATES.QUIZ_READY, 'Bounded practice continuation ready');
+            const ready = State.transitionTo(STATES.QUIZ_READY, 'Bounded quiz continuation ready');
             if (!ready) {
                 State.forceTransitionTo(STATES.QUIZ_READY, 'Forcing bounded quiz continuation ready');
             }

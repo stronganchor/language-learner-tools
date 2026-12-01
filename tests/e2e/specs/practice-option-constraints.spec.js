@@ -2049,6 +2049,79 @@ test('practice mode continues a bounded logical session before emitting final re
   });
 });
 
+test('Daily Learn automatically appends a final singleton and reports the whole activity at completion', async ({ page }) => {
+  const firstCategory = 'First picture lesson';
+  const lastCategory = 'Final text lesson';
+  await mountPracticeExposureHarness(page, { categoryName: firstCategory });
+  await page.addScriptTag({ content: learningSource });
+
+  const result = await page.evaluate(async ({ firstCategory, lastCategory }) => {
+    const { State, Main, Dom, Modes, Results } = window.LLFlashcards;
+    const learning = Modes.Learning;
+    const data = window.llToolsFlashcardsData;
+    const firstIds = [4101, 4102, 4103, 4104, 4105];
+    const finalId = 4201;
+    Object.assign(data, {
+      lastLaunchPlan: {mode:'learning', details:{daily_goal_reason:'learn', target_word_ids:firstIds}},
+      logicalSessionWordIds: firstIds.concat(finalId),
+      logicalSessionTotal: 6,
+      sessionWordIds: firstIds,
+    });
+    State.wordsByCategory[firstCategory] = firstIds.map(id => ({id, title:'Word ' + id}));
+    State.initialCategoryNames = [firstCategory];
+    State.isFirstRound = false;
+    learning.initialize();
+    State.introducedWordIDs = firstIds.slice();
+    State.wordCorrectCounts = Object.fromEntries(firstIds.map(id => [id, State.MIN_CORRECT_COUNT]));
+    State.quizResults.correctOnFirstTry = 5;
+
+    const shown = [];
+    const bars = [];
+    Results.showResults = () => shown.push(learning.getDailyLearnResults());
+    Dom.updateLearningProgress = (introduced, total, _counts, _intros, completedBefore) => {
+      bars.push({introduced, total, completedBefore});
+    };
+    let keepEarlierOptions;
+    window.FlashcardLoader.consumeBoundedPreloadedCategoryData = async (_names, keepOptions) => {
+      keepEarlierOptions = keepOptions;
+      State.wordsByCategory[lastCategory] = [{id:finalId, title:'Last word'}];
+      return {success:true};
+    };
+
+    let continuation;
+    const advance = () => {
+      if (continuation) return false;
+      data.sessionWordIds = [finalId];
+      data.logicalSessionCompletedBefore = 5;
+      continuation = Main.appendBoundedSelectionChunk([lastCategory]);
+      return true;
+    };
+    const firstExhausted = learning.selectTargetWord();
+    learning.handleNoTarget({tryContinueLogicalSession:advance});
+    const intermediateResults = shown.slice();
+    if (!continuation) throw new Error('Learning did not request the final batch');
+    const appended = await continuation;
+    learning.beforeOptionsFill();
+    const lastIntro = learning.selectTargetWord().map(word => word.id);
+    State.introducedWordIDs = lastIntro;
+    const lastExhausted = learning.selectTargetWord();
+    learning.handleNoTarget({tryContinueLogicalSession:advance});
+    return {
+      firstExhausted, intermediateResults, appended, bars, keepEarlierOptions, lastIntro, lastExhausted,
+      shown, cumulativeCorrect:State.quizResults.correctOnFirstTry,
+      compatibleCategories:State.categoryNames,
+    };
+  }, { firstCategory, lastCategory });
+
+  expect(result).toEqual({
+    firstExhausted:null, intermediateResults:[],
+    appended:{success:true,categories:[lastCategory],sessionWordIds:[4201]},
+    bars:[{introduced:0,total:6,completedBefore:5}], keepEarlierOptions:false,
+    lastIntro:[4201], lastExhausted:null, shown:[{total:6,correct:6}], cumulativeCorrect:5,
+    compatibleCategories:[lastCategory],
+  });
+});
+
 test('flashcard main appends a same-category bounded chunk without resetting cumulative practice state', async ({ page }) => {
   const categoryName = 'Actions';
   await mountPracticeExposureHarness(page, { categoryName });

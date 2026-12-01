@@ -16519,14 +16519,14 @@
     // Fetch only the next batch while this one plays. The player still owns
     // advancement, results and cancellation at the normal round boundary.
     function prefetchNextLevelBatch(session) {
-        if (!boundedModeAutomaticallyContinues(session.mode) || chunkSession !== session) return;
+        if (!session.continuous || chunkSession !== session) return;
         const next = getChunkSessionEntry(session, session.index + 1);
         if (!next?.details?.curriculum_exact) return;
         const requests = new Set();
         session.levelPrefetchRequests = requests;
         session.levelPrefetch = Promise.resolve(ensureWordsForCategories(next.category_ids, {
             sessionWordIds: next.session_word_ids,
-            includeOptionPool: session.mode === 'practice',
+            includeOptionPool: session.mode === 'practice' || session.mode === 'learning',
             rejectOnFailure: true,
             requestTimeoutMs: session.request_timeout_ms,
             parallelLevelReads: true,
@@ -16554,6 +16554,11 @@
                 return Promise.reject(new Error('The next bounded quiz batch is unavailable.'));
             }
 
+            const isLearning = session.mode === 'learning';
+            const details = isLearning ? Object.assign({}, nextEntry.details, {
+                logical_session_completed_before: session.chunks.slice(0, nextIndex)
+                    .reduce((total, chunk) => total + chunk.session_word_ids.length, 0)
+            }) : nextEntry.details;
             const continuationLaunchToken = beginFlashcardLaunch();
             session.pending_index = nextIndex;
             session.pending_promise = Promise.resolve(session.levelPrefetch).then(function () {
@@ -16573,11 +16578,12 @@
                         requestTimeoutMs: session.request_timeout_ms,
                         chunked: true,
                         sessionStarMode: session.star_mode || 'normal',
-                        randomizeSessionCategoryOrder: true,
+                        randomizeSessionCategoryOrder: !isLearning,
                         allowSessionCategoryDisplay: true,
                         skipCompatibilityFilter: true,
+                        preserveCategoryOrder: isLearning,
                         categoryLabelOverride: nextEntry.category_label_override || session.category_label_override,
-                        details: nextEntry.details,
+                        details: details,
                         boundedSelectionPlan: true,
                         rejectOnLoadFailure: true,
                         appendToLogicalSession: true,
@@ -16655,7 +16661,7 @@
             randomizeSessionCategoryOrder: activeSession.mode === 'practice',
             allowSessionCategoryDisplay: true,
             skipCompatibilityFilter: true,
-            preserveCategoryOrder: activeSession.mode === 'listening',
+            preserveCategoryOrder: activeSession.mode === 'listening' || activeSession.mode === 'learning',
             categoryLabelOverride: firstEntry.category_label_override || activeSession.category_label_override,
             details: firstEntry.details,
             launchUi: opts.launchUi,
@@ -17320,6 +17326,7 @@
         const categoryLabelOverride = String(opts.categoryLabelOverride || '').trim();
         const source = String(opts.source || 'wordset_progress_bounded_start');
         const firstEntry = planChunks[0];
+        const dailyLearn = launchDetails.daily_goal_reason === 'learn';
         if (planChunks.length > 1) {
             chunkSession = {
                 mode: 'learning',
@@ -17334,13 +17341,26 @@
                 category_label_override: categoryLabelOverride,
                 request_timeout_ms: opts.continuationRequestTimeoutMs || opts.requestTimeoutMs,
                 bounded_selection_plan: true,
-                continuous: false
+                continuous: dailyLearn,
+                supports_continuation: dailyLearn
             };
         } else {
             chunkSession = null;
         }
 
         const activeSession = chunkSession;
+        const onLaunchFailure = function () {
+            if (activeSession && chunkSession === activeSession) {
+                chunkSession = null;
+            }
+            if (typeof opts.onLaunchFailure === 'function') {
+                opts.onLaunchFailure();
+            }
+        };
+        if (activeSession?.supports_continuation) {
+            return launchContinuousChunkSession(activeSession, Object.assign({}, opts, { source, onLaunchFailure }));
+        }
+
         launchFlashcards('learning', firstEntry.category_ids, firstEntry.session_word_ids, {
             source: source,
             requestTimeoutMs: opts.requestTimeoutMs,
@@ -17366,14 +17386,7 @@
                 }
             },
             onLaunchStage: typeof opts.onLaunchStage === 'function' ? opts.onLaunchStage : null,
-            onLaunchFailure: function () {
-                if (activeSession && chunkSession === activeSession) {
-                    chunkSession = null;
-                }
-                if (typeof opts.onLaunchFailure === 'function') {
-                    opts.onLaunchFailure();
-                }
-            },
+            onLaunchFailure: onLaunchFailure,
             onLaunchCanceled: typeof opts.onLaunchCanceled === 'function' ? opts.onLaunchCanceled : null
         });
         return true;

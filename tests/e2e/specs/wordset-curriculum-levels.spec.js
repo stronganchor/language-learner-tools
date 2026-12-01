@@ -1596,10 +1596,26 @@ test('suggested Learn launches only the fresh targets remaining in the lesson',a
   expect(requests.some(req=>req.action==='ll_user_study_selection_launch_plan')).toBe(false);
 });
 
-test('the daily Learn goal plays compatible Learning sets and resumes with only the remaining unseen words', async ({page}) => {
+test('the daily Learn goal uses one logical session across compatible batches and resumes unseen words', async ({page}) => {
   await instrumentQuiz(page);
-  const pictureWords = [1001,1002,1003,1004,1005,1006,1007];
-  const textWords = [2001,2002,2003,2004,2005];
+  await page.addInitScript(() => {
+    window.appendedLearningBatches = [];
+    window.LLFlashcards = {Main: {async appendBoundedSelectionChunk(categoryNames) {
+      if (window.failNextLearningAppend) {
+        window.failNextLearningAppend = false;
+        throw new Error('Simulated continuation failure');
+      }
+      const data = window.llToolsFlashcardsData;
+      window.appendedLearningBatches.push({
+        categoryNames,
+        ownership: data.sessionWordIdsByCategoryId,
+        logicalIds: data.logicalSessionWordIds,
+        total: data.logicalSessionTotal
+      });
+    }}};
+  });
+  const pictureWords = [1001,1002,1003,1004,1005];
+  const textWords = [2001,2002,2003,2004,2005,2006,2007];
   const options = {signed:true, successful:true,
     categories:categories.map(cat => cat.id === 2 ? {...cat,learning_option_type:'text_translation'} : cat),
     summary:{review:dailyReview(goal('learn',12)),levels:{}}};
@@ -1617,18 +1633,45 @@ test('the daily Learn goal plays compatible Learning sets and resumes with only 
   setRemaining(pictureWords,textWords);
   const requests = await mount(page,options);
   const learn = dailyTile(page,'learn');
+  const closeQuiz = () => page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
+  const continued = () => page.evaluate(() => window.llToolsFlashcardsData.boundedSessionContinuation());
   await expectDailyCount(learn,0,12);
   await learn.click();
-  async function expectLaunch(index, ownership) {
+  async function expectLaunch(index, ownership, logicalIds) {
     await expect.poll(() => page.evaluate(() => window.launchedQuizzes.length)).toBe(index + 1);
     expect(await page.evaluate(i => window.launchedQuizzes[i],index)).toMatchObject({mode:'learning',scope:0,ownership});
+    if (logicalIds) {
+      expect(await page.evaluate(() => window.llToolsFlashcardsData.logicalSessionWordIds)).toEqual(logicalIds);
+    }
   }
-  await expectLaunch(0,{1:pictureWords});
-  await showResults(page,'learning');
-  await page.locator('#ll-study-results-next-chunk').click();
-  await expectLaunch(1,{2:textWords});
+  await expectLaunch(0,{1:pictureWords},pictureWords.concat(textWords));
+  expect(await page.evaluate(() => typeof window.llToolsFlashcardsData.boundedSessionContinuation)).toBe('function');
 
-  const closeQuiz = () => page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
+  const remainingPictures = pictureWords.slice(2);
+  setRemaining(remainingPictures,textWords);
+  options.summary.review = dailyReview(goal('learn',12,2));
+  await closeQuiz();
+  await expectDailyCount(learn,2,12);
+  expect(await page.evaluate(() => typeof window.llToolsFlashcardsData.boundedSessionContinuation)).toBe('undefined');
+  await learn.click();
+  const remainingWords = remainingPictures.concat(textWords);
+  await expectLaunch(1,{1:remainingPictures},remainingWords);
+
+  // The Learning player calls this continuation at its ordinary round boundary.
+  // A failed append leaves the current scope available while the same exact batch is retried.
+  await page.evaluate(() => { window.failNextLearningAppend = true; });
+  await expect(continued()).rejects.toThrow('bounded quiz continuation failed');
+  expect(await page.evaluate(() => window.llToolsFlashcardsData.sessionWordIds)).toEqual(remainingPictures);
+  await continued();
+  expect(await page.evaluate(() => window.appendedLearningBatches)).toEqual([
+    {categoryNames:['Lesson 2'],ownership:{2:textWords},logicalIds:remainingWords,total:10}
+  ]);
+  expect(await page.evaluate(() => window.launchedQuizzes.length)).toBe(2);
+  await expect(page.locator('#ll-study-results-actions')).toBeHidden();
+  expect(await page.evaluate(() => typeof window.llToolsFlashcardsData.boundedSessionContinuation)).toBe('undefined');
+  await showResults(page,'learning');
+  await expect(page.locator('#ll-study-results-next-chunk')).toHaveText(labels.allLevels);
+
   for (const [index,remaining] of [textWords,textWords.slice(-1)].entries()) {
     const done = 12 - remaining.length;
     setRemaining([],remaining);
@@ -1643,7 +1686,7 @@ test('the daily Learn goal plays compatible Learning sets and resumes with only 
   await expectDailyCount(learn,12,12);
   await expect(learn).toHaveAttribute('aria-disabled','true');
   expect(requests.filter(req => req.operation === 'launch').map(req => [req.level,req.launch_mode,req.goal_reason,req.goal_day]))
-    .toEqual(Array.from({length:3},() => ['0','review','learn',day]));
+    .toEqual(Array.from({length:4},() => ['0','review','learn',day]));
   expect(requests.some(req => req.action === 'll_user_study_selection_launch_plan')).toBe(false);
 });
 
