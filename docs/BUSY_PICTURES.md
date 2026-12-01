@@ -13,10 +13,14 @@ Opening the game requests browser fullscreen. On a touch screen, the game
 also requests a landscape lock once fullscreen starts. If either request
 fails, the game still fills the page and rotates its scene into landscape on
 a phone held in portrait. The browser or device may show its own fullscreen
-exit instructions. The art fills common screen shapes by cropping around
-the edges and adjusting its proportions within a limit. The center of each
-tappable region and the full scene exit stay in the picture. A soft backdrop
-fills any space left by unusually wide or narrow screens.
+exit instructions. The art scales proportionally to fill the screen and crops
+at the edges. The crop keeps the whole exit in view whenever it fits. If less
+than half of the exit is visible, a Next scene control appears.
+
+At least half of a region's filled area must be visible for it to respond to
+taps, voice matches, or questions. A word with multiple copies stays available
+as long as one copy is visible enough. The game reevaluates visibility after a
+resize or rotation and discards any question whose answer has left the view.
 When the browser supports screen wake lock, the game
 keeps the display awake while it is open and visible, including during
 hands-free play. Closing it or switching away releases the wake lock.
@@ -120,6 +124,7 @@ recognition.
 For the short replies, set the wordset's `ll_tools_busy_pictures_yes_word_id`
 and `ll_tools_busy_pictures_no_word_id` term metadata to the IDs of the words
 for “yes” and “no”. Their public isolation recordings supply the replies.
-Use the full image as the coordinate reference and give each target and exit
-an accessible touch area at phone widths. Confirm the scene count and media
-links by opening Games in a signed-out browser after publishing.
+Use the full image as the coordinate reference. Keep key objects near the
+middle, leave room to crop around the edges, and check the exit and touch
+areas on wide desktops and landscape phones. Confirm the scene count and
+media links by opening Games in a signed-out browser after publishing.

@@ -519,6 +519,55 @@ test('the exit stays in the current scene during a question and works after narr
   await expect(page.getByRole('button', {name: 'Desk'})).toBeVisible();
 });
 
+test('resizing dismisses a newly cropped question and keeps visible words in voice play', async ({page}) => {
+  await page.setViewportSize({width: 900, height: 600});
+  await mount(page, {sceneUI: true, signedIn: true, permissionGranted: true});
+  await page.evaluate(() => {
+    HTMLElement.prototype.requestFullscreen = undefined;
+    const imageUrl = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>');
+    window.llToolsBusyPictures = {
+      scenes: [{
+        id: 'room', title: 'Room', imageUrl, width: 600, height: 400,
+        targets: [
+          {...window.chair, label: 'Chair', box: [8, 3, 18, 12]},
+          {...window.desk, label: 'Desk', box: [45, 43, 20, 19]},
+        ],
+      }],
+      progress: window.progressConfig, yesUrl: 'yes', noUrl: 'no', correctSoundUrl: 'effect-correct',
+      text: {title: 'Busy Pictures', close: 'Close', listen: 'Explore', matched: 'You found %s!'},
+    };
+    window.clipDelays.add('question-chair');
+    window.clipDelays.add('question-desk');
+  });
+  await openSceneUI(page);
+  await expect(page.getByRole('button', {name: 'Chair', exact: true})).toBeVisible();
+  await page.clock.runFor(5300);
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-chair']);
+
+  await page.setViewportSize({width: 2000, height: 600});
+  await expect(page.getByRole('button', {name: 'Chair', exact: true})).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.pausedClips)).toContain('question-chair');
+  await page.clock.runFor(300);
+  await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
+  await page.evaluate(() => window.say());
+  await expect.poll(() => page.evaluate(() => window.inspected?.ids)).toEqual([2]);
+  expect(await page.evaluate(() => window.inspected.preferredId)).toBeUndefined();
+
+  await page.clock.runFor(5300);
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-chair', 'question-desk']);
+  await page.setViewportSize({width: 1600, height: 600});
+  const desk = page.getByRole('button', {name: 'Desk', exact: true});
+  await desk.click();
+  await expect(desk).toHaveAttribute('data-feedback', 'match');
+  expect(await page.evaluate(() => window.pausedClips)).not.toContain('question-desk');
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await expect.poll(() => page.evaluate(() => window.played.slice(-2))).toEqual(['yes', 'intro-desk']);
+  expect(await progressEvents(page)).toMatchObject([
+    {type: 'exposure', wordId: 2},
+    {type: 'outcome', wordId: 2, isCorrect: true},
+  ]);
+});
+
 test('each wrong tap names the selected object and repeats the same question', async ({page}) => {
   await mount(page, {signedIn: true});
   await page.evaluate(() => {

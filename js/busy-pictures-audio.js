@@ -262,7 +262,7 @@
             try {
                 if (correct) await playCorrectSound();
                 await playClips(clips, ticket);
-                if (!question || !isCurrent(ticket)) return;
+                if (!question || pendingQuestion?.target !== question || !isCurrent(ticket)) return;
 
                 sequence.asking = true;
                 const played = await playClip({url: question.questionUrl, target: question, recordingType: 'question'});
@@ -308,6 +308,14 @@
             quietForPlayback = false;
             stopRecognition();
             syncMic();
+        }
+
+        function targetsChanged() {
+            if (pendingQuestion && !getTargets().some(target => target.id === pendingQuestion.target.id)) {
+                pendingQuestion = undefined;
+                if (playback?.asking) interrupt();
+            }
+            scheduleIdle();
         }
 
         function selectTarget(target, matchesQuestion) {
@@ -401,6 +409,8 @@
             finally { clearTimeout(timeout); }
             if (recognizing !== attempt) return;
             recognizing = undefined;
+            // The crop may have changed while recognition was running.
+            if (target && !getTargets().some(visible => visible.id === target.id)) target = undefined;
             if (target && pendingQuestion) answerQuestion(target, {spokenWord});
             else if (target) {
                 recordFreeSpeech(target, grade);
@@ -499,6 +509,7 @@
                 syncMic();
                 scheduleIdle();
             },
+            targetsChanged,
             selectTarget,
             toggleMic,
             canNavigate() {

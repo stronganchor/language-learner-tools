@@ -402,49 +402,56 @@ test('fills the desktop viewport with clean art and follows the authored scene e
   await expect(page.getByRole('button', { name: 'Play Busy Pictures' })).toBeFocused();
 });
 
+const cropRoom = {
+  id: 'room', title: 'Room', width: 1536, height: 1024, learnedCount: 2,
+  imageUrl: 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024"><rect width="1536" height="1024" fill="beige"/></svg>'
+  ),
+  targets: [
+    { id: 21, title: 'Lamp', label: 'Lamp', box: [12, 1, 10, 12] },
+    { id: 22, title: 'Rug', label: 'Rug', box: [57, 28, 11, 21] },
+    {
+      id: 23, title: 'Hammer', label: 'Hammer',
+      regions: [{ outline: [
+        [.63, .04], [.77, .04], [.77, .21], [.715, .21], [.715, .61], [.705, .61], [.705, .21], [.63, .21],
+      ] }],
+    },
+    { id: 24, title: 'Cup', label: 'Cup', regions: [{ box: [46, 1, 9, 13] }, { box: [46, 45, 9, 11] }] },
+    { id: 25, title: 'Chair', label: 'Chair', box: [12, 50, 10, 13] },
+  ],
+  exit: { box: [79, 34, 12, 34], label: 'Leave room', nextId: 'yard' },
+};
+
 for (const display of [
-  { name: '16:9 desktop', viewport: { width: 1280, height: 720 }, touch: false, fillsScreen: true },
-  { name: 'rotated portrait phone', viewport: { width: 390, height: 844 }, touch: true, fillsScreen: true },
-  { name: 'ultrawide desktop', viewport: { width: 2560, height: 720 }, touch: false, fillsScreen: false },
+  { name: '16:9 desktop', viewport: { width: 1280, height: 720 }, touch: false },
+  { name: 'rotated portrait phone', viewport: { width: 390, height: 844 }, touch: true },
+  { name: 'ultrawide desktop', viewport: { width: 2560, height: 720 }, touch: false },
+  { name: 'tall desktop window', viewport: { width: 750, height: 1040 }, touch: false },
 ]) {
   test.describe(display.name, () => {
     test.use({ viewport: display.viewport, hasTouch: display.touch });
 
-    test('fits the foreground picture while keeping the edge objects and exit reachable', async ({ page }) => {
-      const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 100 100" preserveAspectRatio="none">'
-        + '<rect width="100" height="100" fill="beige"/><rect x="32" width="10" height="26" fill="gold"/>'
-        + '<rect x="4" y="71" width="51" height="29" fill="seagreen"/><rect x="79" y="25" width="12" height="63" fill="navy"/></svg>';
-      const room = {
-        id: 'room', title: 'Room', imageUrl: 'data:image/svg+xml,' + encodeURIComponent(drawing), width: 1536, height: 1024,
-        learnedCount: 2, targets: [
-          { id: 21, title: 'Lamp', label: 'Lamp', box: [32, 0, 10, 26] },
-          { id: 22, title: 'Rug', label: 'Rug', box: [4, 71, 51, 29] },
-        ],
-        exit: { box: [79, 25, 12, 63], label: 'Leave room', nextId: 'yard' },
-      };
+    test('covers the viewport at the original proportions and keeps clickable geometry aligned', async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await load(page, { config: { scenes: [room, config.scenes[0]] } });
+      await load(page, { config: { scenes: [cropRoom, config.scenes[0]] } });
       await launch(page);
-      await expect(page.getByRole('button', { name: 'Lamp' })).toBeVisible();
-      const image = page.locator('.ll-busy-image');
-      const dimensions = await image.evaluate(node => {
+      await expect(page.getByRole('button', { name: 'Rug' })).toBeVisible();
+      const dimensions = await page.locator('.ll-busy-image').evaluate(node => {
         const { left, top, right, bottom } = node.getBoundingClientRect();
-        const plane = node.closest('.ll-busy-plane');
-        const contours = plane.querySelector('.ll-busy-contours').getBoundingClientRect();
+        const contours = node.closest('.ll-busy-plane').querySelector('.ll-busy-contours').getBoundingClientRect();
         return {
           gutters: [left, top, innerWidth - right, innerHeight - bottom],
           misalignment: [left - contours.left, top - contours.top, right - contours.right, bottom - contours.bottom],
           aspect: node.clientWidth / node.clientHeight,
+          naturalAspect: node.naturalWidth / node.naturalHeight,
         };
       });
-      if (display.fillsScreen) expect(Math.max(...dimensions.gutters)).toBeLessThanOrEqual(1);
+      expect(Math.max(...dimensions.gutters)).toBeLessThanOrEqual(1);
       expect(Math.max(...dimensions.misalignment.map(Math.abs))).toBeLessThanOrEqual(1);
-      const stretch = dimensions.aspect / (room.width / room.height);
-      expect(Math.max(stretch, 1 / stretch)).toBeLessThanOrEqual(1.301);
-      await expect(page.locator('.ll-busy-backdrop')).toBeVisible({visible: !display.fillsScreen});
-      await expect(page.getByRole('button', {name: 'Leave room'})).toBeInViewport({ratio: .99});
+      expect(dimensions.aspect).toBeCloseTo(dimensions.naturalAspect, 2);
+      await expect(page.getByRole('button', { name: 'Leave room' })).toBeInViewport({ ratio: .99 });
 
-      for (const [x, y, id] of [[.37, .22, 21], [.27, .78, 22], [.85, .55, null]]) {
+      for (const [x, y, id] of [[.63, .42, 22], [.50, .50, 24], [.85, .55, null]]) {
         const point = await scenePoint(page, x, y);
         if (display.touch) await page.touchscreen.tap(point.x, point.y);
         else await page.mouse.click(point.x, point.y);
@@ -454,6 +461,41 @@ for (const display of [
     });
   });
 }
+
+test('a clipped word needs one mostly visible contour to remain tappable and in the audio roster', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await load(page, { config: { scenes: [cropRoom, config.scenes[0]] } });
+  await launch(page);
+  await expect.poll(() => log(page)).toContainEqual(['scene', [22, 24, 25]]);
+  await expect(page.getByRole('button', { name: 'Lamp' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hammer' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Rug' })).toHaveCount(1);
+  const cups = page.getByRole('button', { name: 'Cup' });
+  await expect(cups).toHaveCount(1);
+
+  // The handle is in view, but most of this hammer's actual silhouette is above the crop.
+  const handle = await scenePoint(page, .71, .40);
+  await page.mouse.click(handle.x, handle.y);
+  expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([]);
+
+  await page.evaluate(() => window.__busyFeedback(24, 'match'));
+  await expect(cups).toHaveAttribute('data-feedback', 'match');
+  await expect(frame(page).locator('[data-feedback="match"]')).toHaveCount(1);
+});
+
+test('a cropped exit can still lead to its authored destination through Next scene', async ({ page }) => {
+  await page.setViewportSize({ width: 350, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const room = { ...cropRoom, exit: { ...cropRoom.exit, box: [4, 40, 92, 20], nextId: 'market' } };
+  await load(page, { config: { scenes: [room, config.scenes[0], config.scenes[2]] } });
+  await launch(page);
+  const next = page.getByRole('button', { name: 'Next scene', exact: true });
+  await expect(next).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Leave room' })).toHaveCount(0);
+  await next.click();
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
+});
 
 test('keeps launch rotation across reopen, reload, and separate profiles', async ({ page }) => {
   await load(page);
@@ -719,7 +761,6 @@ test('phone portrait rotates the picture without native APIs and restores focus 
     await expect(loaves.first()).not.toHaveAttribute('data-feedback');
     await page.getByRole('button', { name: 'Go through the door' }).tap();
     await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
-    // All authored targets remain tappable even if the responsive art cover would trim one.
     await page.getByRole('button', { name: 'Cat' }).tap();
     await expect.poll(() => log(page)).toContainEqual(['tap', 1]);
     await page.getByRole('button', { name: 'Close', exact: true }).tap();
