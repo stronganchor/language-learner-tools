@@ -1646,6 +1646,8 @@ test('the daily Learn goal uses one logical session across compatible batches an
   }
   await expectLaunch(0,{1:pictureWords},pictureWords.concat(textWords));
   expect(await page.evaluate(() => typeof window.llToolsFlashcardsData.boundedSessionContinuation)).toBe('function');
+  await expect.poll(() => requests.some(req => req.action === 'll_get_words_by_category'
+    && req.candidate_word_ids === textWords.join(',') && req.include_option_pool === '1')).toBe(true);
 
   const remainingPictures = pictureWords.slice(2);
   setRemaining(remainingPictures,textWords);
