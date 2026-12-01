@@ -13,7 +13,11 @@ Opening the game requests browser fullscreen. On a touch screen, the game
 also requests a landscape lock once fullscreen starts. If either request
 fails, the game still fills the page and rotates its scene into landscape on
 a phone held in portrait. The browser or device may show its own fullscreen
-exit instructions. When the browser supports screen wake lock, the game
+exit instructions. The art fills common screen shapes by cropping around
+the edges and adjusting its proportions within a limit. The center of each
+tappable region and the full scene exit stay in the picture. A soft backdrop
+fills any space left by unusually wide or narrow screens.
+When the browser supports screen wake lock, the game
 keeps the display awake while it is open and visible, including during
 hands-free play. Closing it or switching away releases the wake lock.
 

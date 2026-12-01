@@ -402,6 +402,59 @@ test('fills the desktop viewport with clean art and follows the authored scene e
   await expect(page.getByRole('button', { name: 'Play Busy Pictures' })).toBeFocused();
 });
 
+for (const display of [
+  { name: '16:9 desktop', viewport: { width: 1280, height: 720 }, touch: false, fillsScreen: true },
+  { name: 'rotated portrait phone', viewport: { width: 390, height: 844 }, touch: true, fillsScreen: true },
+  { name: 'ultrawide desktop', viewport: { width: 2560, height: 720 }, touch: false, fillsScreen: false },
+]) {
+  test.describe(display.name, () => {
+    test.use({ viewport: display.viewport, hasTouch: display.touch });
+
+    test('fits the foreground picture while keeping the edge objects and exit reachable', async ({ page }) => {
+      const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 100 100" preserveAspectRatio="none">'
+        + '<rect width="100" height="100" fill="beige"/><rect x="32" width="10" height="26" fill="gold"/>'
+        + '<rect x="4" y="71" width="51" height="29" fill="seagreen"/><rect x="79" y="25" width="12" height="63" fill="navy"/></svg>';
+      const room = {
+        id: 'room', title: 'Room', imageUrl: 'data:image/svg+xml,' + encodeURIComponent(drawing), width: 1536, height: 1024,
+        learnedCount: 2, targets: [
+          { id: 21, title: 'Lamp', label: 'Lamp', box: [32, 0, 10, 26] },
+          { id: 22, title: 'Rug', label: 'Rug', box: [4, 71, 51, 29] },
+        ],
+        exit: { box: [79, 25, 12, 63], label: 'Leave room', nextId: 'yard' },
+      };
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await load(page, { config: { scenes: [room, config.scenes[0]] } });
+      await launch(page);
+      await expect(page.getByRole('button', { name: 'Lamp' })).toBeVisible();
+      const image = page.locator('.ll-busy-image');
+      const dimensions = await image.evaluate(node => {
+        const { left, top, right, bottom } = node.getBoundingClientRect();
+        const plane = node.closest('.ll-busy-plane');
+        const contours = plane.querySelector('.ll-busy-contours').getBoundingClientRect();
+        return {
+          gutters: [left, top, innerWidth - right, innerHeight - bottom],
+          misalignment: [left - contours.left, top - contours.top, right - contours.right, bottom - contours.bottom],
+          aspect: node.clientWidth / node.clientHeight,
+        };
+      });
+      if (display.fillsScreen) expect(Math.max(...dimensions.gutters)).toBeLessThanOrEqual(1);
+      expect(Math.max(...dimensions.misalignment.map(Math.abs))).toBeLessThanOrEqual(1);
+      const stretch = dimensions.aspect / (room.width / room.height);
+      expect(Math.max(stretch, 1 / stretch)).toBeLessThanOrEqual(1.301);
+      await expect(page.locator('.ll-busy-backdrop')).toBeVisible({visible: !display.fillsScreen});
+      await expect(page.getByRole('button', {name: 'Leave room'})).toBeInViewport({ratio: .99});
+
+      for (const [x, y, id] of [[.37, .22, 21], [.27, .78, 22], [.85, .55, null]]) {
+        const point = await scenePoint(page, x, y);
+        if (display.touch) await page.touchscreen.tap(point.x, point.y);
+        else await page.mouse.click(point.x, point.y);
+        if (id) expect((await log(page)).filter(([event]) => event === 'tap').at(-1)).toEqual(['tap', id]);
+        else await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
+      }
+    });
+  });
+}
+
 test('keeps launch rotation across reopen, reload, and separate profiles', async ({ page }) => {
   await load(page);
   for (const firstScene of ['kitchen', 'yard']) {

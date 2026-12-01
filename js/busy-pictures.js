@@ -9,6 +9,8 @@
     const {scenes, text} = config;
     const touchScreen = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const TARGET_EDGE_INSET = .25;
+    const MAX_EDGE_STRETCH = 1.3;
 
     function element(tag, className, content) {
         const node = document.createElement(tag);
@@ -351,7 +353,14 @@
     }
 
     function boundsForScene(scene) {
-        const boxes = [...targetRegions.values()].flat().map(region => region.box);
+        // Allow a little crop around the edges of each object while preserving
+        // the central part of every instance and the entire scene exit.
+        const boxes = [...targetRegions.values()].flat().map(({box: [x, y, width, height]}) => [
+            x + width * TARGET_EDGE_INSET,
+            y + height * TARGET_EDGE_INSET,
+            width * (1 - 2 * TARGET_EDGE_INSET),
+            height * (1 - 2 * TARGET_EDGE_INSET),
+        ]);
         if (scene.exit && scenes.length > 1) boxes.push(scene.exit.box);
         return {
             left: Math.min(...boxes.map(box => box[0])) / 100 * scene.width,
@@ -375,14 +384,17 @@
         const width = frame.clientWidth;
         const height = frame.clientHeight;
         const cover = Math.max(width / scene.width, height / scene.height);
-        // On unusually wide or narrow screens, use the largest plane that preserves every authored target.
+        // Crop proportionally first. Stretch only the underfilled axis, up to
+        // the limit where a narrow backdrop looks better than distorted objects.
         const scale = Math.min(cover, width / (bounds.right - bounds.left), height / (bounds.bottom - bounds.top));
-        const pictureWidth = scene.width * scale;
-        const pictureHeight = scene.height * scale;
+        const scaleX = Math.max(scale, Math.min(width / scene.width, scale * MAX_EDGE_STRETCH));
+        const scaleY = Math.max(scale, Math.min(height / scene.height, scale * MAX_EDGE_STRETCH));
+        const pictureWidth = scene.width * scaleX;
+        const pictureHeight = scene.height * scaleY;
         plane.style.width = pictureWidth + 'px';
         plane.style.height = pictureHeight + 'px';
-        plane.style.left = positionAxis(width, pictureWidth, bounds.left * scale, bounds.right * scale) + 'px';
-        plane.style.top = positionAxis(height, pictureHeight, bounds.top * scale, bounds.bottom * scale) + 'px';
+        plane.style.left = positionAxis(width, pictureWidth, bounds.left * scaleX, bounds.right * scaleX) + 'px';
+        plane.style.top = positionAxis(height, pictureHeight, bounds.top * scaleY, bounds.bottom * scaleY) + 'px';
         backdrop.hidden = pictureWidth >= width - 1 && pictureHeight >= height - 1;
     }
 
