@@ -120,6 +120,62 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_busy_pictures_provides_progress_scope_only_for_visible_learner_categories(): void
+    {
+        wp_set_current_user(0);
+        $learnerId = (int) self::factory()->user->create(['role' => 'subscriber']);
+        $wordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $categoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
+        $otherCategoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
+        $ignoredCategoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
+        $privateCategoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
+        update_term_meta($privateCategoryId, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $wordIds = [];
+        $categories = [$otherCategoryId, ...array_fill(0, 5, $categoryId), $ignoredCategoryId, $privateCategoryId];
+        foreach ($categories as $index => $wordCategoryId) {
+            $recordings = $index === 0
+                ? ['isolation' => 'Word', 'introduction' => 'This is a word', 'question' => 'Where is the word?']
+                : ['isolation' => 'Word'];
+            $wordIds[] = $this->createWordWithGameMedia(
+                'Progress Word ' . $index, 'Word', $wordCategoryId, $wordsetId, false, $recordings
+            );
+        }
+        $categoryId = $this->resolveEffectiveCategoryId($categoryId, $wordsetId);
+        $otherCategoryId = $this->resolveEffectiveCategoryId($otherCategoryId, $wordsetId);
+        $ignoredCategoryId = $this->resolveEffectiveCategoryId($ignoredCategoryId, $wordsetId);
+        ll_tools_save_user_study_goals(['ignored_category_ids' => [$ignoredCategoryId]], $learnerId);
+        $this->seedWordProgressRow($learnerId, $wordIds[1], $categoryId, $wordsetId, ['total_coverage' => 1]);
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($wordIds)]);
+
+        $guest = ll_tools_busy_pictures_config($wordsetId);
+        $expectedWordIds = array_slice($wordIds, 0, 7);
+        $this->assertNull($guest['progress']);
+        $this->assertSame($expectedWordIds, array_column($guest['scenes'][0]['targets'], 'id'));
+        $this->assertSame([], array_column($guest['scenes'][0]['targets'], 'categoryId'));
+
+        wp_set_current_user($learnerId);
+        try {
+            $learner = ll_tools_busy_pictures_config($wordsetId);
+            $this->assertNull($learner['speech']);
+            $this->assertSame([
+                'wordsetId' => $wordsetId,
+                'categoryIds' => [$otherCategoryId, $categoryId],
+                'signedIn' => true,
+            ], $learner['progress']);
+            $targets = $learner['scenes'][0]['targets'];
+            $this->assertSame($expectedWordIds, array_column($targets, 'id'));
+            $this->assertSame($otherCategoryId, $targets[0]['categoryId']);
+            $this->assertSame(get_term($otherCategoryId, 'word-category')->name, $targets[0]['categoryName']);
+            $this->assertTrue($targets[0]['isNew']);
+            $this->assertEqualsCanonicalizing(['isolation', 'introduction', 'question'], $targets[0]['practiceRecordingTypes']);
+            $this->assertSame($categoryId, $targets[1]['categoryId']);
+            $this->assertFalse($targets[1]['isNew']);
+            $this->assertArrayNotHasKey('categoryId', $targets[6]);
+        } finally {
+            wp_set_current_user(0);
+        }
+    }
+
     public function test_busy_pictures_keeps_the_first_twelve_scenes_and_their_valid_exits(): void
     {
         wp_set_current_user(0);

@@ -130,20 +130,25 @@ function ll_tools_busy_pictures_voice_alias_ids($raw, int $word_id): array {
     return array_keys($ids);
 }
 
-/** The authored word IDs supply the exact-word scope for ZIPA, as in Self Check. */
-function ll_tools_busy_pictures_speech_references(int $wordset_id, array $word_ids, array $zipa): array {
+/** Use actual word-category relationships for the words already authorized by the scene. */
+function ll_tools_busy_pictures_visible_categories(array $word_ids): array {
     $category_map = ll_tools_get_object_term_ids_map($word_ids, 'word-category', $terms_complete);
-    $owners = [];
+    $visible = [];
     $visibility = [];
     foreach ($terms_complete ? $category_map : [] as $id => $categories) {
         foreach ($categories as $category_id) {
             $visibility[$category_id] ??= ll_tools_user_can_view_category($category_id);
             if ($visibility[$category_id]) {
-                $owners[$id] = $category_id;
-                break;
+                $visible[$id][] = $category_id;
             }
         }
     }
+    return $visible;
+}
+
+/** The authored word IDs supply the exact-word scope for ZIPA, as in Self Check. */
+function ll_tools_busy_pictures_speech_references(int $wordset_id, array $categories, array $zipa): array {
+    $owners = array_map(static fn(array $ids): int => $ids[0], $categories);
     $references = [];
     foreach (array_chunk($owners, LL_TOOLS_ZIPA_ROUND_WORD_LIMIT, true) as $chunk) {
         $references += ll_tools_zipa_hydrate_cards(
@@ -156,6 +161,30 @@ function ll_tools_busy_pictures_speech_references(int $wordset_id, array $word_i
         )['speaking-practice'];
     }
     return $references;
+}
+
+function ll_tools_busy_pictures_progress_targets(array $categories, int $learner_id): array {
+    $ignored = array_fill_keys(ll_tools_get_user_study_goals($learner_id)['ignored_category_ids'], true);
+    $names = [];
+    $targets = [];
+    foreach ($categories as $word_id => $ids) {
+        foreach ($ids as $category_id) {
+            if (isset($ignored[$category_id])) {
+                continue;
+            }
+            if (!array_key_exists($category_id, $names)) {
+                $term = get_term($category_id, 'word-category');
+                $names[$category_id] = $term instanceof WP_Term && $term->slug !== 'uncategorized'
+                    ? sanitize_text_field($term->name)
+                    : null;
+            }
+            if ($names[$category_id] !== null) {
+                $targets[$word_id] = ['categoryId' => $category_id, 'categoryName' => $names[$category_id]];
+                break;
+            }
+        }
+    }
+    return $targets;
 }
 
 function ll_tools_busy_pictures_words(array $posts, array $references): array {
@@ -239,22 +268,36 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
 
     $settings = ll_tools_zipa_get_settings($wordset_id);
     $zipa = ll_tools_zipa_can_play($wordset_id, $settings) ? $settings : null;
+    $learner_id = ll_tools_zipa_current_user_can_study() ? get_current_user_id() : 0;
     $lookup_ids = $zipa === null ? $word_ids : $word_ids + $voice_alias_ids;
     $posts = array_column(ll_tools_busy_pictures_word_posts($wordset_id, array_keys($lookup_ids)), null, 'ID');
-    $references = $zipa === null ? [] : ll_tools_busy_pictures_speech_references($wordset_id, array_keys($posts), $zipa);
+    $categories = ($zipa !== null || $learner_id > 0) ? ll_tools_busy_pictures_visible_categories(array_keys($posts)) : [];
+    $references = $zipa === null ? [] : ll_tools_busy_pictures_speech_references($wordset_id, $categories, $zipa);
     $words = ll_tools_busy_pictures_words(array_intersect_key($posts, $word_ids), $references);
-    $learner_id = ll_tools_zipa_current_user_can_study() ? get_current_user_id() : 0;
-    $statuses = $learner_id > 0 && $words
-        ? ll_tools_wordset_games_speaking_statuses($learner_id, array_keys($words), true)
+    $progress_targets = $learner_id > 0 && $words
+        ? ll_tools_busy_pictures_progress_targets(array_intersect_key($categories, $words), $learner_id)
         : [];
+    $progress_categories = [];
+    $statuses_complete = false;
+    $statuses = $learner_id > 0 && $words
+        ? ll_tools_wordset_games_speaking_statuses($learner_id, array_keys($words), true, $statuses_complete)
+        : [];
+    $recording_types = $progress_targets ? ll_tools_get_word_practice_recording_types_map(array_keys($progress_targets)) : [];
     foreach ($scenes as $id => &$scene) {
         $targets = [];
+        $scene_progress_categories = [];
         $learned_count = 0;
         foreach ($scene['targets'] as $word_id => $target) {
             if (!isset($words[$word_id])) {
                 continue;
             }
             $payload = $words[$word_id] + ['box' => $target['box']];
+            if (isset($progress_targets[$word_id])) {
+                $payload += $progress_targets[$word_id];
+                $payload['isNew'] = $statuses_complete && !isset($statuses[$word_id]);
+                $payload['practiceRecordingTypes'] = $recording_types[$word_id] ?? [];
+                $scene_progress_categories[$payload['categoryId']] = true;
+            }
             foreach ($target['alias_ids'] as $alias_id) {
                 $reference = $references[$alias_id] ?? [];
                 $alias_title = sanitize_text_field((string) ($reference['title'] ?? ''));
@@ -276,6 +319,7 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
         } else {
             $scene['targets'] = $targets;
             $scene['learnedCount'] = $learned_count;
+            $progress_categories += $scene_progress_categories;
         }
     }
     unset($scene);
@@ -296,6 +340,11 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
             'modelManifestUrl' => $zipa['browserModelManifestUrl'],
             'matcher' => $zipa['matcher'],
         ],
+        'progress' => $progress_categories ? [
+            'wordsetId' => $wordset_id,
+            'categoryIds' => array_keys($progress_categories),
+            'signedIn' => true,
+        ] : null,
         'text' => ll_tools_busy_pictures_text(),
         'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/right-answer.mp3',
     ];
@@ -355,7 +404,7 @@ function ll_tools_busy_pictures_enqueue(array $config): void {
     }
     ll_enqueue_asset_by_timestamp('/js/busy-pictures-mic.js', 'll-busy-pictures-mic-js', [], true);
     ll_enqueue_asset_by_timestamp('/js/busy-pictures-audio.js', 'll-busy-pictures-audio-js', ['ll-busy-pictures-mic-js'], true);
-    $deps = ['ll-busy-pictures-audio-js'];
+    $deps = ['ll-busy-pictures-audio-js', 'll-wordset-pages-js'];
     if (wp_script_is('ll-zipa-games', 'enqueued')) {
         $deps[] = 'll-zipa-games';
     }

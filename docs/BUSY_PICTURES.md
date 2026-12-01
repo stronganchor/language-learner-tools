@@ -29,6 +29,21 @@ learned words and breaking ties randomly. The browser remembers the rotation
 for the wordset and learner. Guests get the same scene coverage with random
 ordering. An authored exit in the picture can link directly to another scene.
 
+Signed-in learners earn word progress through the shared study tracker.
+Progress is attributed to the hotspot's word and a lesson the learner can
+study. Learners can still explore hotspots in lessons they have hidden.
+
+- Playing a recording by exploring a New word moves it to In progress. The
+  Games page counts that first listen once.
+- Answers to questions use Practice scoring. Choosing the wrong object counts
+  as a miss on the word asked about, and a correct retry gets the usual credit.
+- Identifying an object by voice before the game has said its word in the
+  current play session uses Self Check scoring. An accepted close match gets
+  the usual partial credit.
+- After hearing a word in the game, identifying it by voice earns a correct
+  Practice answer for the recording type last heard. Each word can earn one
+  free-speaking credit of each kind per play session, including across scenes.
+
 ## Authoring
 
 Store the list of scenes in the wordset's
@@ -44,8 +59,8 @@ fields:
   other words in the same wordset. An alias needs an eligible ZIPA isolation
   reference. Saying an alias selects the same hotspot and plays its usual
   audio. If a name fits multiple hotspots, the active question can identify
-  which one the learner means. The hotspot counts once toward progress and
-  scene size.
+  which one the learner means. Each hotspot contributes one word to the scene
+  size and its learned-word tally.
 - `exit`: an optional `box` with the same coordinates as a target. Set a
   destination scene ID as `nextId`. Set an accessible name via `label` or
   localized `titles`. If a scene has no playable destination, its exit

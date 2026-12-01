@@ -86,6 +86,7 @@
         yesUrl: config.yesUrl,
         noUrl: config.noUrl,
         correctSoundUrl: config.correctSoundUrl,
+        progress: config.progress,
         micKey: config.rotationKey,
         getTargets: () => sceneReady ? currentScene().targets : [],
         onStatus(message) { status.textContent = message; },

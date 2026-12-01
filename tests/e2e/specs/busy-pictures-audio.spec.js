@@ -5,14 +5,14 @@ const root = path.resolve(__dirname, '../../..');
 const controllerPath = path.join(root, 'js/busy-pictures-audio.js');
 const playerUrl = 'https://busy-pictures-audio.test/';
 
-async function mount(page, {permissionGranted = false, modelSaved = true, muted = false, sceneUI = false} = {}) {
+async function mount(page, {permissionGranted = false, modelSaved = true, muted = false, sceneUI = false, signedIn = false} = {}) {
   await page.route(playerUrl, route => route.fulfill({
     contentType: 'text/html',
     body: '<!doctype html><html lang="en"><button data-ll-busy-pictures-open>Open pictures</button></html>',
   }));
   await page.goto(playerUrl);
   await page.clock.install();
-  await page.evaluate(({permissionGranted, modelSaved, muted}) => {
+  await page.evaluate(({permissionGranted, modelSaved, muted, signedIn}) => {
     window.played = [];
     window.effectsPlayed = [];
     window.pausedClips = [];
@@ -22,22 +22,48 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
     window.closedTracks = 0;
     window.micListening = false;
     window.clipDelays = new Set();
+    window.clipRejections = new Set();
+    window.progressEvents = [];
+    window.progressConfig = {wordsetId: 55, categoryIds: [11, 12, 13], signedIn};
+    const track = (type, event) => {
+      window.progressEvents.push({type, ...event});
+      return 'progress-' + window.progressEvents.length;
+    };
+    window.LLFlashcards = {ProgressTracker: {
+      setContext() {},
+      trackWordExposure: event => track('exposure', event),
+      trackWordOutcome: event => track('outcome', event),
+      flush: async () => {},
+    }};
     window.Math.random = () => 0;
     window.Audio = class extends EventTarget {
       constructor(src = '') {
         super();
         this.src = src;
         this.paused = true;
-        this.addEventListener('ended', () => { this.paused = true; });
+        this.ended = false;
+        this.currentTime = 0;
+        this.duration = 4;
+        this.addEventListener('ended', () => {
+          this.paused = true;
+          this.ended = true;
+          this.currentTime = this.duration;
+        });
+        this.addEventListener('error', () => { this.paused = true; });
       }
       play() {
         this.paused = false;
+        this.ended = false;
         if (this.src === 'effect-correct') {
           window.effectAudio = this;
           window.effectsPlayed.push(this.src);
         } else if (this.src && !this.src.startsWith('data:')) {
           window.playerAudio = this;
           window.played.push(this.src);
+        }
+        if (window.clipRejections.has(this.src)) {
+          this.paused = true;
+          return Promise.reject(new Error('Playback failed'));
         }
         if (!window.clipDelays.has(this.src)) {
           queueMicrotask(() => this.dispatchEvent(new Event('ended')));
@@ -90,11 +116,16 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
       },
     };
     window.chair = {id: 1, title: 'Chair', audioUrl: 'isolation-chair', introductionUrl: 'intro-chair',
-      questionUrl: 'question-chair', recording_ipa: 'chair'};
+      questionUrl: 'question-chair', recording_ipa: 'chair', categoryId: 11, categoryName: 'Furniture',
+      isNew: true, practiceRecordingTypes: ['isolation', 'introduction', 'question']};
     window.desk = {id: 2, title: 'Desk', audioUrl: 'isolation-desk', introductionUrl: 'intro-desk',
-      questionUrl: 'question-desk', recording_ipa: 'desk'};
+      questionUrl: 'question-desk', recording_ipa: 'desk', categoryId: 12, categoryName: 'Office',
+      isNew: false, practiceRecordingTypes: ['isolation', 'introduction', 'question']};
+    window.lamp = {id: 3, title: 'Lamp', audioUrl: 'isolation-lamp', introductionUrl: 'intro-lamp',
+      questionUrl: 'question-lamp', recording_ipa: 'lamp', categoryId: 13, categoryName: 'Lights',
+      isNew: false, practiceRecordingTypes: ['isolation', 'introduction', 'question']};
     window.sceneTargets = [window.chair];
-  }, {permissionGranted, modelSaved, muted});
+  }, {permissionGranted, modelSaved, muted, signedIn});
   await page.addScriptTag({path: controllerPath});
   if (sceneUI) return;
   await page.evaluate(() => {
@@ -104,6 +135,7 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
       noUrl: 'no',
       correctSoundUrl: 'effect-correct',
       micKey: 'test',
+      progress: window.progressConfig,
       getTargets: () => window.sceneTargets,
       onTarget: (id, state) => window.targetsFound.push([id, state]),
       onStatus: () => {},
@@ -112,6 +144,29 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
     window.player.open();
     window.player.sceneChanged();
   });
+}
+
+const progressEvents = page => page.evaluate(() => window.progressEvents);
+
+function voicePracticeEvents(wordId, recordingType) {
+  const payload = {game_slug: 'busy-pictures', recording_type: recordingType,
+    available_recording_types: ['isolation', 'introduction', 'question']};
+  const details = {mode: 'practice', wordId, wordsetId: 55, payload};
+  return [
+    {...details, type: 'exposure'},
+    {...details, type: 'outcome', isCorrect: true, hadWrongBefore: false},
+  ];
+}
+
+async function speakMatch(page, id, grade) {
+  await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
+  const count = await page.evaluate(() => window.targetsFound.length);
+  await page.evaluate(({id, grade}) => {
+    window.speechMatch = {id, grade};
+    window.say();
+  }, {id, grade});
+  await expect.poll(() => page.evaluate(() => window.targetsFound.length)).toBe(count + 1);
+  await page.clock.runFor(300);
 }
 
 test('taps alternate clips until an idle question waits for an unprompted answer', async ({page}) => {
@@ -131,10 +186,11 @@ test('taps alternate clips until an idle question waits for an unprompted answer
   await page.evaluate(() => window.player.selectTarget(window.chair));
   await expect.poll(() => page.evaluate(() => window.played.slice(-2))).toEqual(['yes', 'intro-chair']);
   expect(await page.evaluate(() => window.targetsFound.at(-1))).toEqual([1, 'match']);
+  expect(await progressEvents(page)).toEqual([]);
 });
 
 test('an early correct tap celebrates once while the question finishes before verbal feedback', async ({page}) => {
-  await mount(page);
+  await mount(page, {signedIn: true});
   await page.evaluate(() => {
     window.sceneTargets.push(window.desk);
     window.clipDelays.add('question-chair');
@@ -150,7 +206,9 @@ test('an early correct tap celebrates once while the question finishes before ve
   expect(await page.evaluate(() => window.targetsFound)).toEqual([]);
   expect(await page.evaluate(() => window.effectsPlayed)).toEqual([]);
   expect(await page.evaluate(() => window.played)).toEqual(['question-chair']);
+  expect(await progressEvents(page)).toEqual([]);
   await page.evaluate(() => {
+    window.playerAudio.currentTime = 1;
     window.player.activity();
     window.player.selectTarget(window.chair);
     window.player.activity();
@@ -183,6 +241,14 @@ test('an early correct tap celebrates once while the question finishes before ve
     played: ['question-chair', 'yes', 'intro-chair'], effects: ['effect-correct'], canNavigate: true,
   });
   expect(await page.evaluate(() => window.targetsFound)).toEqual([[1, 'match']]);
+  expect(await progressEvents(page)).toMatchObject([
+    {type: 'exposure', mode: 'practice', wordId: 1, categoryId: 11, categoryName: 'Furniture',
+      wordsetId: 55, payload: {game_slug: 'busy-pictures'}},
+    {type: 'outcome', mode: 'practice', wordId: 1, wordsetId: 55, isCorrect: true, hadWrongBefore: false,
+      payload: {game_slug: 'busy-pictures', recording_type: 'question',
+        available_recording_types: ['isolation', 'introduction', 'question'], answered_before_audio_end: true,
+        audio_progress_ratio: .25}},
+  ]);
 });
 
 test('rapid exploration taps leave the current recording and the next tap variant intact', async ({page}) => {
@@ -208,6 +274,39 @@ test('rapid exploration taps leave the current recording and the next tap varian
   await expect.poll(() => page.evaluate(() => window.player.canNavigate())).toBe(true);
   await page.evaluate(() => window.player.selectTarget(window.chair));
   await expect.poll(() => page.evaluate(() => window.played)).toEqual(['isolation-chair', 'intro-chair']);
+});
+
+test('successful exploration playback credits a new word once for the page', async ({page}) => {
+  await mount(page, {signedIn: true});
+  await page.evaluate(() => {
+    window.sceneTargets.push(window.desk);
+    window.clipRejections.add('isolation-chair');
+    window.player.selectTarget(window.chair);
+  });
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['isolation-chair']);
+  await expect.poll(() => page.evaluate(() => window.player.canNavigate())).toBe(true);
+  expect(await progressEvents(page)).toEqual([]);
+  await page.evaluate(() => {
+    window.clipRejections.delete('isolation-chair');
+    window.player.selectTarget(window.chair);
+  });
+  await expect.poll(() => progressEvents(page)).toMatchObject([
+    {type: 'exposure', mode: 'listening', wordId: 1, categoryId: 11, categoryName: 'Furniture',
+      wordsetId: 55, payload: {game_slug: 'busy-pictures'}},
+  ]);
+
+  await page.evaluate(() => window.player.selectTarget(window.desk));
+  await expect.poll(() => page.evaluate(() => window.played.at(-1))).toBe('isolation-desk');
+  await expect.poll(() => page.evaluate(() => window.player.canNavigate())).toBe(true);
+  await page.evaluate(() => {
+    window.player.close();
+    window.player.open();
+    window.player.sceneChanged();
+    window.player.selectTarget(window.chair);
+  });
+  await expect.poll(() => page.evaluate(() => window.played.at(-1))).toBe('isolation-chair');
+  await expect.poll(() => page.evaluate(() => window.player.canNavigate())).toBe(true);
+  expect(await progressEvents(page)).toHaveLength(1);
 });
 
 test('wrong taps during the initial question or its replay do not start another response', async ({page}) => {
@@ -286,7 +385,7 @@ test('the exit stays in the current scene during a question and works after narr
 });
 
 test('each wrong tap names the selected object and repeats the same question', async ({page}) => {
-  await mount(page);
+  await mount(page, {signedIn: true});
   await page.evaluate(() => {
     window.sceneTargets.push(window.desk);
     window.clipDelays.add('intro-desk');
@@ -314,6 +413,12 @@ test('each wrong tap names the selected object and repeats the same question', a
     'question-chair', 'no', 'intro-desk', 'question-chair', 'no', 'intro-desk', 'question-chair', 'yes', 'intro-chair'
   ]);
   expect(await page.evaluate(() => window.targetsFound)).toEqual([[1, 'match']]);
+  expect(await progressEvents(page)).toMatchObject([
+    {type: 'exposure', mode: 'practice', wordId: 1, wordsetId: 55},
+    {type: 'outcome', mode: 'practice', wordId: 1, isCorrect: false, hadWrongBefore: false},
+    {type: 'outcome', mode: 'practice', wordId: 1, isCorrect: false, hadWrongBefore: false},
+    {type: 'outcome', mode: 'practice', wordId: 1, isCorrect: true, hadWrongBefore: true},
+  ]);
 });
 
 test('changing scenes interrupts the previous question and waits for the new scene', async ({page}) => {
@@ -354,10 +459,62 @@ test('hands-free speech matches objects only after consent and ignores the game 
   await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
   await page.clock.runFor(300);
   await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
+  expect(await progressEvents(page)).toEqual([]);
+});
+
+test('unprompted speech earns Self Check before hearing a word and one Practice credit after', async ({page}) => {
+  await mount(page, {permissionGranted: true, signedIn: true});
+  await page.evaluate(() => window.sceneTargets.push(window.desk, window.lamp));
+
+  await speakMatch(page, 1, 'right');
+  expect(await progressEvents(page)).toMatchObject([
+    {type: 'exposure', mode: 'self-check', wordId: 1, categoryId: 11, wordsetId: 55,
+      payload: {game_slug: 'busy-pictures'}},
+    {type: 'outcome', mode: 'self-check', wordId: 1, isCorrect: true, hadWrongBefore: false,
+      payload: {game_slug: 'busy-pictures', self_check_bucket: 'right'}},
+  ]);
+  await speakMatch(page, 1, 'right');
+  const chairPractice = (await progressEvents(page)).slice(2);
+  expect(chairPractice).toMatchObject(voicePracticeEvents(1, 'introduction'));
+  expect(chairPractice[1].payload.answered_before_audio_end).not.toBe(true);
+  expect(chairPractice[1].payload).not.toHaveProperty('audio_progress_ratio');
+  await speakMatch(page, 1, 'right');
+  expect(await progressEvents(page)).toHaveLength(4);
+  await page.evaluate(() => {
+    window.player.cancel();
+    window.player.sceneChanged();
+  });
+  await speakMatch(page, 1, 'right');
+  expect(await progressEvents(page)).toHaveLength(4);
+
+  await page.evaluate(() => window.player.selectTarget(window.desk));
+  await expect.poll(() => page.evaluate(() => window.played.at(-1))).toBe('isolation-desk');
+  await page.clock.runFor(300);
+  await speakMatch(page, 2, 'close');
+  expect((await progressEvents(page)).slice(4)).toMatchObject(voicePracticeEvents(2, 'isolation'));
+
+  await speakMatch(page, 3, 'close');
+  expect((await progressEvents(page)).slice(6)).toMatchObject([
+    {type: 'exposure', mode: 'self-check', wordId: 3, categoryId: 13, wordsetId: 55},
+    {type: 'outcome', mode: 'self-check', wordId: 3, isCorrect: true, hadWrongBefore: true,
+      payload: {game_slug: 'busy-pictures', self_check_bucket: 'close'}},
+  ]);
+  await page.evaluate(() => {
+    window.player.close();
+    window.player.open();
+    window.player.sceneChanged();
+  });
+  await speakMatch(page, 1, 'right');
+  expect((await progressEvents(page)).slice(8)).toMatchObject([
+    {type: 'exposure', mode: 'self-check', wordId: 1},
+    {type: 'outcome', mode: 'self-check', wordId: 1, payload: {self_check_bucket: 'right'}},
+  ]);
+  await speakMatch(page, 1, 'right');
+  expect((await progressEvents(page)).slice(10)).toMatchObject(voicePracticeEvents(1, 'introduction'));
 });
 
 test('speech answers pending questions and muting persists across game launches', async ({page}) => {
-  await mount(page, {permissionGranted: true});
+  await mount(page, {permissionGranted: true, signedIn: true});
   await page.evaluate(() => window.sceneTargets.push(window.desk));
   await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
   await page.clock.runFor(5600);
@@ -379,6 +536,22 @@ test('speech answers pending questions and muting persists across game launches'
   await expect.poll(() => page.evaluate(() => window.played)).toEqual([
     'question-chair', 'no', 'intro-desk', 'question-chair', 'yes', 'intro-chair'
   ]);
+  expect(await progressEvents(page)).toMatchObject([
+    {type: 'exposure', mode: 'practice', wordId: 1, wordsetId: 55},
+    {type: 'outcome', mode: 'practice', wordId: 1, isCorrect: false},
+    {type: 'outcome', mode: 'practice', wordId: 1, isCorrect: true, hadWrongBefore: true},
+  ]);
+  await page.evaluate(() => {
+    window.player.cancel();
+    window.player.sceneChanged();
+  });
+  await speakMatch(page, 2, 'right');
+  await expect.poll(() => page.evaluate(() => window.played.slice(-2))).toEqual(['yes', 'intro-desk']);
+  expect((await progressEvents(page)).slice(3)).toMatchObject(voicePracticeEvents(2, 'introduction'));
+  await speakMatch(page, 1, 'right');
+  expect((await progressEvents(page)).slice(5)).toMatchObject(voicePracticeEvents(1, 'introduction'));
+  await speakMatch(page, 1, 'right');
+  expect(await progressEvents(page)).toHaveLength(7);
   await page.evaluate(() => window.player.toggleMic());
   await expect.poll(() => page.evaluate(() => window.micStates.at(-1))).toBe('off');
   expect(await page.evaluate(() => window.closedTracks)).toBe(1);
