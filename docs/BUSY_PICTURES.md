@@ -12,7 +12,9 @@ Opening the game requests browser fullscreen. On a touch screen, the game
 also requests a landscape lock once fullscreen starts. If either request
 fails, the game still fills the page and rotates its scene into landscape on
 a phone held in portrait. The browser or device may show its own fullscreen
-exit instructions.
+exit instructions. When the browser supports screen wake lock, the game
+keeps the display awake while it is open and visible, including during
+hands-free play. Closing it or switching away releases the wake lock.
 
 A question can play after the learner pauses. While the question plays, the
 game ignores incorrect choices and celebrates the first correct choice. The

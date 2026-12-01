@@ -87,6 +87,8 @@
     let history = {seen: [], last: ''};
     let fullscreenPending = false;
     let landscapeLock;
+    let screenWakeLock;
+    let screenWakeLockRequest;
     const storageKey = config.rotationKey ? 'll-tools:busy-pictures:' + config.rotationKey : '';
 
     function currentScene() {
@@ -487,7 +489,43 @@
         finally { fullscreenPending = false; }
     }
 
+    async function releaseWakeLock(lock) {
+        if (!lock || lock.released) return;
+        try {
+            await lock.release();
+        } catch (_) { /* The browser may have already released it. */ }
+    }
+
+    function clearWakeLock() {
+        const lock = screenWakeLock;
+        screenWakeLock = undefined;
+        screenWakeLockRequest = undefined;
+        releaseWakeLock(lock);
+    }
+
+    async function keepScreenAwake() {
+        const wakeLock = navigator.wakeLock;
+        if (!dialog.open || document.hidden || typeof wakeLock?.request !== 'function' ||
+            screenWakeLockRequest || (screenWakeLock && !screenWakeLock.released)) return;
+
+        const request = {};
+        screenWakeLockRequest = request;
+        try {
+            const lock = await wakeLock.request('screen');
+            if (screenWakeLockRequest === request && dialog.open && !document.hidden) {
+                screenWakeLock = lock;
+            } else {
+                await releaseWakeLock(lock);
+            }
+        } catch (_) {
+            // Wake locks are optional and can be denied by the browser or device.
+        } finally {
+            if (screenWakeLockRequest === request) screenWakeLockRequest = undefined;
+        }
+    }
+
     function closeGame() {
+        clearWakeLock();
         renderGeneration += 1;
         sceneReady = false;
         clearHighlight();
@@ -525,10 +563,12 @@
     document.addEventListener('visibilitychange', () => {
         if (!dialog.open) return;
         if (document.hidden) {
+            clearWakeLock();
             controller.cancel();
             clearHighlight();
-        } else if (sceneReady) {
-            controller.resume();
+        } else {
+            keepScreenAwake();
+            if (sceneReady) controller.resume();
         }
     });
     window.addEventListener('pagehide', () => {
@@ -545,6 +585,7 @@
             showScene(pickScene());
             controller.open();
             enterGameFullscreen();
+            keepScreenAwake();
         });
     }
 })();

@@ -263,6 +263,118 @@ test('a late fullscreen grant is released on close and can still serve a reopene
   await expect(page.getByRole('button', { name: 'Play Busy Pictures' })).toBeFocused();
 });
 
+async function mockScreenWakeLock(page, { deferFirst = false, reject = false } = {}) {
+  await page.evaluate(({ deferFirst, reject }) => {
+    let visible = true;
+    const requests = [];
+    const locks = [];
+    const grant = id => {
+      const lock = new EventTarget();
+      lock.released = false;
+      lock.type = 'screen';
+      lock.release = async () => {
+        if (lock.released) return;
+        lock.released = true;
+        lock.dispatchEvent(new Event('release'));
+      };
+      locks.push({ id, lock });
+      return lock;
+    };
+    Object.defineProperties(document, {
+      hidden: { configurable: true, get: () => !visible },
+      visibilityState: { configurable: true, get: () => visible ? 'visible' : 'hidden' },
+    });
+    let grantFirst;
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: {
+        async request(type) {
+          const id = requests.push(type);
+          if (reject) throw new DOMException('Screen wake lock denied', 'NotAllowedError');
+          if (deferFirst && id === 1) return new Promise(resolve => { grantFirst = () => resolve(grant(id)); });
+          return grant(id);
+        },
+      },
+    });
+    window.__busyWakeTest = {
+      grantFirst: () => grantFirst(),
+      setVisible(next) {
+        visible = next;
+        document.dispatchEvent(new Event('visibilitychange'));
+      },
+      state: () => ({
+        requests,
+        held: locks.filter(({ lock }) => !lock.released).map(({ id }) => id).sort(),
+        released: locks.filter(({ lock }) => lock.released).map(({ id }) => id).sort(),
+      }),
+    };
+  }, { deferFirst, reject });
+}
+
+function expectScreenWakeLock(page, count, held, released) {
+  return expect.poll(() => page.evaluate(() => window.__busyWakeTest.state()))
+    .toEqual({ requests: Array(count).fill('screen'), held, released });
+}
+
+test('Busy Pictures keeps the screen awake through voice play and scene changes while visible', async ({ page }) => {
+  await load(page, { listen: true });
+  await mockScreenWakeLock(page);
+  await launch(page);
+  await expectScreenWakeLock(page, 1, [1], []);
+  await expect(page.getByRole('button', { name: 'Mute microphone' })).toBeVisible();
+  const bread = page.getByRole('button', { name: 'Bread' });
+  await expect(bread).toBeVisible();
+  await page.evaluate(() => window.__busyFeedback(3, 'match'));
+  await expect(bread).toHaveAttribute('data-feedback', 'match');
+  await expectScreenWakeLock(page, 1, [1], []);
+
+  await page.getByRole('button', { name: 'Go through the door' }).click();
+  await expect(page.getByRole('button', { name: 'Cat' })).toBeVisible();
+  await expectScreenWakeLock(page, 1, [1], []);
+  await page.evaluate(() => window.__busyWakeTest.setVisible(false));
+  await expectScreenWakeLock(page, 1, [], [1]);
+  await page.evaluate(() => window.__busyWakeTest.setVisible(true));
+  await expectScreenWakeLock(page, 2, [2], [1]);
+  await close(page);
+  await expectScreenWakeLock(page, 2, [], [1, 2]);
+
+  await launch(page);
+  await expectScreenWakeLock(page, 3, [3], [1, 2]);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await expectScreenWakeLock(page, 3, [], [1, 2, 3]);
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('a late screen wake lock grant from a closed game is released after reopening', async ({ page }) => {
+  await load(page);
+  await mockScreenWakeLock(page, { deferFirst: true });
+  await launch(page);
+  await expectScreenWakeLock(page, 1, [], []);
+  await close(page);
+  await launch(page);
+  await page.evaluate(() => window.__busyWakeTest.grantFirst());
+  await expectScreenWakeLock(page, 2, [2], [1]);
+  await close(page);
+  await expectScreenWakeLock(page, 2, [], [1, 2]);
+});
+
+test('Busy Pictures stays playable with a denied or unavailable screen wake lock', async ({ page }) => {
+  await load(page);
+  await mockScreenWakeLock(page, { reject: true });
+  await launch(page);
+  await expectScreenWakeLock(page, 1, [], []);
+  await page.getByRole('button', { name: 'Bread' }).click();
+  expect(await log(page)).toContainEqual(['tap', 3]);
+  await close(page);
+
+  await page.evaluate(() => Object.defineProperty(navigator, 'wakeLock', { value: undefined }));
+  await launch(page);
+  await page.getByRole('button', { name: 'Cat' }).click();
+  expect(await log(page)).toContainEqual(['tap', 1]);
+  await expectScreenWakeLock(page, 1, [], []);
+  await close(page);
+});
+
 test('fills the desktop viewport with clean art and follows the authored scene exits', async ({ page }) => {
   await page.setViewportSize({ width: 1119, height: 630 });
   await load(page);
