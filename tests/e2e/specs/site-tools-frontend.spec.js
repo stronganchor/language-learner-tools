@@ -138,17 +138,23 @@ test('Site Tools frontend exposes activity reporting, admin forms and maintenanc
     expect(activityReportResponse.headers()['cache-control']).toMatch(/\bno-store\b/i);
     expect(activityReportResponse.headers()['cache-control']).toMatch(/\bprivate\b/i);
     await expect(root.getByRole('heading', { name: 'Activity Report', level: 1 })).toBeVisible();
+    await expect(root.getByRole('heading', { name: 'Signed-in Learners', exact: true })).toBeVisible();
     await expect(root.getByRole('heading', { name: 'Guest Activity', exact: true })).toBeVisible();
-    await expect(root.getByRole('link', { name: /Learner Progress/ })).toHaveAttribute(
-      'href',
-      /\/wp-admin\/admin\.php\?page=ll-tools-user-progress-report$/
-    );
+    const learnerTable = root.locator('table.ll-site-tools-learner-table');
+    await expect(learnerTable.getByRole('columnheader', { name: 'Rounds (30d)' })).toBeVisible();
+    await expect(learnerTable.getByRole('columnheader', { name: 'Outcomes (30d)' })).toBeVisible();
+    await expect(root.locator('#ll-site-tools-learner-search')).toBeVisible();
+    await expect(root.locator('#ll-site-tools-learner-wordset')).toBeVisible();
+    await expect(root.locator('a[href*="page=ll-tools-user-progress-report"]')).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const reportOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(reportOverflow).toBeLessThanOrEqual(2);
 
     await root.getByRole('link', { name: 'Back to Site Tools' }).click();
     await expect(page).toHaveURL(siteToolsUrl.href);
     await expect(root.getByRole('heading', { name: 'Site Tools', level: 1 })).toBeVisible();
 
-    await page.setViewportSize({ width: 390, height: 844 });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(root).toBeVisible({ timeout: 60000 });
     await expect(root.getByRole('button', { name: 'Save Study Defaults' })).toBeVisible();

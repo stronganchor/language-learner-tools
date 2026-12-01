@@ -19,6 +19,165 @@ if (!function_exists('ll_tools_current_user_can_view_user_progress_report')) {
     }
 }
 
+if (!function_exists('ll_tools_user_progress_report_wordsets')) {
+    function ll_tools_user_progress_report_wordsets(): array {
+        $terms = get_terms([
+            'taxonomy' => 'wordset',
+            'hide_empty' => false,
+        ]);
+
+        if (is_wp_error($terms) || !is_array($terms)) {
+            return [];
+        }
+
+        return array_values(array_filter($terms, static function ($term): bool {
+            return ($term instanceof WP_Term) && !is_wp_error($term);
+        }));
+    }
+}
+
+if (!function_exists('ll_tools_user_progress_report_query_users')) {
+    /**
+     * Query one report page while keeping progress-user intersection in SQL.
+     *
+     * @return array{users:WP_User[],user_ids:int[],total:int,page:int,per_page:int,query_failed:bool,failure_stage:string}
+     */
+    function ll_tools_user_progress_report_query_users(
+        int $wordset_id = 0,
+        string $search = '',
+        int $page = 1,
+        int $per_page = 20
+    ): array {
+        global $wpdb;
+
+        $wordset_id = max(0, $wordset_id);
+        $search = sanitize_text_field($search);
+        $page = max(1, $page);
+        $per_page = max(1, min(100, $per_page));
+        if (!function_exists('ll_tools_user_progress_table_names')) {
+            return [
+                'users' => [],
+                'user_ids' => [],
+                'total' => 0,
+                'page' => $page,
+                'per_page' => $per_page,
+                'query_failed' => true,
+                'failure_stage' => 'schema',
+            ];
+        }
+
+        $tables = ll_tools_user_progress_table_names();
+        if ($wordset_id > 0) {
+            $tracked_sql = $wpdb->prepare(
+                "SELECT progress_words.user_id
+                 FROM {$tables['words']} progress_words
+                 WHERE progress_words.wordset_id = %d
+                 GROUP BY progress_words.user_id
+                 UNION
+                 SELECT progress_events.user_id
+                 FROM {$tables['events']} progress_events
+                 WHERE progress_events.wordset_id = %d
+                 GROUP BY progress_events.user_id",
+                $wordset_id,
+                $wordset_id
+            );
+        } else {
+            $tracked_sql = "SELECT progress_words.user_id
+                            FROM {$tables['words']} progress_words
+                            GROUP BY progress_words.user_id
+                            UNION
+                            SELECT progress_events.user_id
+                            FROM {$tables['events']} progress_events
+                            GROUP BY progress_events.user_id";
+        }
+
+        $search_sql = '';
+        if ($search !== '') {
+            $like = '%' . $wpdb->esc_like($search) . '%';
+            $search_sql = $wpdb->prepare(
+                ' WHERE (users.user_login LIKE %s OR users.user_email LIKE %s OR users.display_name LIKE %s)',
+                $like,
+                $like,
+                $like
+            );
+        }
+
+        $from_sql = " FROM {$wpdb->users} users
+                      INNER JOIN ({$tracked_sql}) tracked_users
+                         ON tracked_users.user_id = users.ID";
+        $wpdb->last_error = '';
+        $total_result = $wpdb->get_var("SELECT COUNT(*){$from_sql}{$search_sql}");
+        if ($total_result === null || (string) $wpdb->last_error !== '') {
+            return [
+                'users' => [],
+                'user_ids' => [],
+                'total' => 0,
+                'page' => $page,
+                'per_page' => $per_page,
+                'query_failed' => true,
+                'failure_stage' => 'count',
+            ];
+        }
+        $total = max(0, (int) $total_result);
+        $offset = ($page - 1) * $per_page;
+        $ids_sql = $wpdb->prepare(
+            "SELECT users.ID{$from_sql}{$search_sql}
+             ORDER BY users.display_name ASC, users.user_login ASC, users.ID ASC
+             LIMIT %d OFFSET %d",
+            $per_page,
+            $offset
+        );
+        $wpdb->last_error = '';
+        $user_id_rows = $wpdb->get_col($ids_sql);
+        if (!is_array($user_id_rows) || (string) $wpdb->last_error !== '') {
+            return [
+                'users' => [],
+                'user_ids' => [],
+                'total' => $total,
+                'page' => $page,
+                'per_page' => $per_page,
+                'query_failed' => true,
+                'failure_stage' => 'ids',
+            ];
+        }
+        $user_ids = array_values(array_filter(array_map('intval', $user_id_rows)));
+        $users = [];
+        if (!empty($user_ids)) {
+            $wpdb->last_error = '';
+            $users = get_users([
+                'include' => $user_ids,
+                'orderby' => 'include',
+                'count_total' => false,
+                'fields' => 'all',
+            ]);
+            if (!is_array($users) || (string) $wpdb->last_error !== '') {
+                return [
+                    'users' => [],
+                    'user_ids' => [],
+                    'total' => $total,
+                    'page' => $page,
+                    'per_page' => $per_page,
+                    'query_failed' => true,
+                    'failure_stage' => 'users',
+                ];
+            }
+            $users = array_values(array_filter((array) $users, static function ($user): bool {
+                return $user instanceof WP_User;
+            }));
+        }
+
+        return [
+            'users' => $users,
+            'user_ids' => $user_ids,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $per_page,
+            'query_failed' => false,
+            'failure_stage' => '',
+        ];
+    }
+}
+
 if (!function_exists('ll_tools_user_progress_report_practice_result_payload_byte_limit')) {
     /**
      * Maximum stored event payload that the teacher Practice report will hydrate.

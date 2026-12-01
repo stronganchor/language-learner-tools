@@ -29,11 +29,51 @@ final class SiteToolsActivityReportTest extends LL_Tools_TestCase
 
         $html = $this->renderSiteTools(true);
         $this->assertMatchesRegularExpression('/<h1\b[^>]*>\s*Activity Report\s*<\/h1>/', $html);
+        $this->assertMatchesRegularExpression('/<h2\b[^>]*>\s*Signed-in Learners\s*<\/h2>/', $html);
         $this->assertMatchesRegularExpression('/<h2\b[^>]*>\s*Guest Activity\s*<\/h2>/', $html);
-        $this->assertStringContainsString(
-            'href="' . esc_url(admin_url('admin.php?page=ll-tools-user-progress-report')) . '"',
-            $html
-        );
+        $this->assertStringContainsString('ll-site-tools-learner-table', $html);
+        $this->assertStringContainsString('id="ll-site-tools-learner-search"', $html);
+        $this->assertStringContainsString('id="ll-site-tools-learner-wordset"', $html);
+        $this->assertStringNotContainsString('page=ll-tools-user-progress-report', $html);
+    }
+
+    public function test_activity_report_shows_recorded_learner_activity_inline_and_filters_it(): void
+    {
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        $learner_id = self::factory()->user->create([
+            'role' => 'subscriber',
+            'display_name' => 'Activity Fixture Learner',
+        ]);
+        $wordset_id = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Activity Fixture Word Set']);
+        $category_id = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Activity Fixture Category']);
+        $word_id = self::factory()->post->create([
+            'post_type' => 'words',
+            'post_status' => 'publish',
+            'post_title' => 'Activity Fixture Word',
+        ]);
+        wp_set_post_terms($word_id, [$wordset_id], 'wordset');
+        wp_set_post_terms($word_id, [$category_id], 'word-category');
+
+        $context = ['mode' => 'practice', 'wordset_id' => $wordset_id, 'category_id' => $category_id, 'word_id' => $word_id];
+        $stats = ll_tools_process_progress_events_batch($learner_id, [
+            array_merge($context, ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure']),
+            array_merge($context, ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'is_correct' => true]),
+        ]);
+        $this->assertSame(2, $stats['processed']);
+
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $html = $this->renderSiteTools(true, [
+            'll_learner_search' => 'Activity Fixture Learner',
+            'll_learner_wordset' => $wordset_id,
+        ]);
+        $this->assertMatchesRegularExpression('/>\s*Activity Fixture Learner\s*</', $html);
+        $this->assertMatchesRegularExpression('/data-ll-learner-metric="rounds_30d"[^>]*>\s*1\s*<\/td>/', $html);
+        $this->assertMatchesRegularExpression('/data-ll-learner-metric="outcomes_30d"[^>]*>\s*1\s*<\/td>/', $html);
+        $this->assertStringContainsString('Guest Activity', $html);
+
+        $html = $this->renderSiteTools(true, ['ll_learner_search' => 'Unmatched learner query']);
+        $this->assertStringNotContainsString('Activity Fixture Learner', $html);
+        $this->assertStringContainsString('Guest Activity', $html);
     }
 
     public function test_ll_tools_access_and_report_capability_do_not_grant_activity_access(): void
@@ -80,14 +120,14 @@ final class SiteToolsActivityReportTest extends LL_Tools_TestCase
 
         $html = $this->renderSiteTools(true);
         $this->assertDoesNotMatchRegularExpression('/<h1\b[^>]*>\s*Activity Report\s*<\/h1>/', $html);
+        $this->assertStringNotContainsString('ll-site-tools-learner-table', $html);
         $this->assertStringNotContainsString('Guest Activity', $html);
-        $this->assertStringNotContainsString('page=ll-tools-user-progress-report', $html);
     }
 
-    private function renderSiteTools(bool $show_activity = false): string
+    private function renderSiteTools(bool $show_activity = false, array $query = []): string
     {
         $url = $show_activity
-            ? add_query_arg('ll_site_tools_view', 'activity', $this->siteToolsUrl)
+            ? add_query_arg(['ll_site_tools_view' => 'activity'] + $query, $this->siteToolsUrl)
             : $this->siteToolsUrl;
         $this->go_to($url);
         return do_shortcode('[ll_site_tools]');
