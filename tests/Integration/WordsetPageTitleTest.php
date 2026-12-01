@@ -327,7 +327,7 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         $this->assertInstanceOf(DOMElement::class, $menu);
         $this->assertFalse($menu->hasAttribute('open'));
         $this->assertSame(0, $xpath->query('.//a[@data-ll-wordset-progress-mini-root]', $menu)->length);
-        $this->assertSame(1, $xpath->query('following-sibling::a[@data-ll-wordset-progress-mini-root]', $menu)->length);
+        $this->assertSame(1, $xpath->query('../following-sibling::a[@data-ll-wordset-progress-mini-root]', $menu)->length);
         $this->assertSame((int) $has_shared_navigation, $xpath->query('//nav[contains(@class, "ll-wordset-utility-bar--shared")]')->length);
         return $menu;
     }

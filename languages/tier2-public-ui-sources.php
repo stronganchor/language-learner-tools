@@ -476,7 +476,7 @@ return [
                     'name' => 'public-games-link',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "esc_attr__('Open games'",
-                    'end' => "esc_html__('Games'",
+                    'end' => "esc_attr__('Open games'",
                 ],
                 [
                     'name' => 'learner-progress-link',

@@ -558,6 +558,23 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     }
 }
 
+.ll-wordset-menu-row {
+    --ll-wordset-menu-control-size: 44px;
+    --ll-wordset-menu-control-gap: 8px;
+    --ll-wordset-menu-control-top: 4px;
+    position: relative;
+    min-width: 0;
+}
+
+.ll-wordset-menu-row:has(> .ll-wordset-menu__games) .ll-wordset-menu__title {
+    margin-inline-end: calc(var(--ll-wordset-menu-control-size) + var(--ll-wordset-menu-control-gap));
+}
+
+.ll-wordset-menu-row:has(> .ll-wordset-menu__games) .ll-wordset-menu__toggle {
+    align-self: flex-start;
+    margin-block-start: var(--ll-wordset-menu-control-top);
+}
+
 .ll-wordset-menu {
     width: 100%;
     min-width: 0;
@@ -582,8 +599,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    width: 44px;
-    height: 44px;
+    width: var(--ll-wordset-menu-control-size, 44px);
+    height: var(--ll-wordset-menu-control-size, 44px);
     margin-inline-start: auto;
     border: 1px solid var(--ll-wp-border);
     border-radius: 999px;
@@ -905,6 +922,28 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 8px;
     border-color: var(--ll-wp-accent-border);
     background: var(--ll-wp-bg-accent);
+}
+
+.ll-wordset-menu-row > .ll-wordset-menu__games {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: var(--ll-wordset-menu-control-top);
+    inset-inline-end: calc(var(--ll-wordset-menu-control-size) + var(--ll-wordset-menu-control-gap));
+    box-sizing: border-box;
+    justify-content: center;
+    width: var(--ll-wordset-menu-control-size);
+    height: var(--ll-wordset-menu-control-size);
+    padding: 0;
+}
+
+.ll-wordset-menu__games .ll-wordset-games-link-icon {
+    width: 22px;
+    height: 22px;
+}
+
+.ll-wordset-menu__games:focus-visible {
+    outline: 2px solid var(--ll-wp-pill-blue-text);
+    outline-offset: 3px;
 }
 
 .ll-wordset-link-chip--classes {

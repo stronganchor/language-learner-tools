@@ -504,11 +504,17 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         );
         $expectedSettingsUrl = ll_tools_get_wordset_settings_tool_url($wordset, '', $expectedBack);
         $this->assertStringContainsString('ll-wordset-hero__action-links', $mainHtml);
-        $this->assertStringContainsString('ll-wordset-link-chip--games', $mainHtml);
-        $this->assertStringContainsString(
-            'href="' . esc_url($expectedGamesUrl) . '"',
-            $mainHtml
-        );
+        $mainDocument = new DOMDocument();
+        $this->assertTrue($mainDocument->loadHTML('<?xml encoding="utf-8" ?>' . $mainHtml, LIBXML_NOERROR | LIBXML_NOWARNING));
+        $mainXpath = new DOMXPath($mainDocument);
+        $gamesLinks = $mainXpath->query('//header//a[@aria-label="Open games"]');
+        $this->assertSame(1, $gamesLinks->length);
+        $gamesLink = $gamesLinks->item(0);
+        $this->assertInstanceOf(DOMElement::class, $gamesLink);
+        $this->assertSame($expectedGamesUrl, $gamesLink->getAttribute('href'));
+        $this->assertSame('', trim($gamesLink->textContent));
+        $this->assertSame(1, $mainXpath->query('.//*[local-name()="svg" and @aria-hidden="true"]', $gamesLink)->length);
+        $this->assertSame(1, $mainXpath->query('following-sibling::*[1][self::details]', $gamesLink)->length);
         $this->assertStringContainsString(
             'href="' . esc_url(ll_tools_get_wordset_page_view_url($wordset, 'settings')),
             $mainHtml

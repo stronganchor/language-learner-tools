@@ -97,10 +97,17 @@ function buildMarkup({
             </span>`).join('')}
           </a>`;
   return `
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>${wordsetCssSource}</style>
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77" dir="${direction}">
       <header class="ll-wordset-hero${compactMenu ? ' ll-wordset-hero--with-menu' : ''}">
-        ${compactMenu ? '<details class="ll-wordset-menu"><summary aria-label="Test Wordset · Menu">' : ''}
+        ${compactMenu ? `<div class="ll-wordset-menu-row">
+          <a class="ll-wordset-link-chip ll-wordset-link-chip--games ll-wordset-menu__games" href="#games" aria-label="Open games">
+            <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+              <svg class="ll-wordset-games-link-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="3" y="6" width="14" height="8" rx="3" /></svg>
+            </span>
+          </a>
+          <details class="ll-wordset-menu"><summary aria-label="Test Wordset · Menu">` : ''}
         <${titleTag} class="ll-wordset-hero__title-wrap${compactMenu ? ' ll-wordset-title' : ''}">
           ${compactMenu ? `<img class="ll-wordset-hero__image" src="${bannerImage}" alt="" height="52" draggable="false">` : `
           <div class="ll-wordset-hero__icon" aria-hidden="true">
@@ -124,14 +131,14 @@ function buildMarkup({
               <span class="ll-wordset-link-chip__icon" aria-hidden="true"></span>
               <span class="ll-wordset-link-chip__count" data-ll-wordset-hidden-count>0</span>
             </a>
-            <a
+            ${compactMenu ? '' : `<a
               class="ll-wordset-link-chip ll-wordset-link-chip--games"
               href="#games"
               aria-label="Open games"
             >
               <span class="ll-wordset-link-chip__icon" aria-hidden="true"></span>
               <span class="ll-wordset-link-chip__label">Games</span>
-            </a>
+            </a>`}
             <a
               class="ll-wordset-link-chip ll-wordset-link-chip--classes"
               href="#classes"
@@ -155,7 +162,7 @@ function buildMarkup({
         ${compactMenu ? `
           ${legacyMenu ? '<nav class="ll-wordset-utility-bar ll-wordset-utility-bar--shared" aria-label="User menu"><a class="ll-wordset-utility-bar__link" href="#recorder">Recorder</a></nav>' : ''}
           <section class="ll-wordset-profile ll-wordset-profile--under-title"><p>Wordset description</p></section>
-        </div></div></details>${progressChip}` : ''}
+        </div></div></details></div>${progressChip}` : ''}
       </header>
 
       ${compactMenu ? '<input type="search" aria-label="Search words" data-ll-wordset-page-search>' : ''}
@@ -498,12 +505,12 @@ test('mobile hero keeps the games chip anchored while progress metrics hydrate',
   expectMobileActionTargets(settled);
 });
 
-for (const [width, direction] of [[320, 'rtl'], [1240, 'ltr']]) {
+for (const [width, direction] of [[320, 'ltr'], [320, 'rtl'], [1240, 'ltr']]) {
   test(`compact wordset header exposes its actions by keyboard at ${width}px (${direction})`, async ({ page, browserName }) => {
     await mountWordsetHeroHarness(page, { compactMenu: true, width, direction });
     const menu = page.locator('details.ll-wordset-menu');
     const summary = menu.locator(':scope > summary');
-    const games = menu.getByRole('link', { name: 'Open games' });
+    const games = page.getByRole('link', { name: 'Open games' });
     const progress = page.getByRole('link', { name: 'Open progress' });
     const recorder = menu.getByRole('link', { name: 'Recorder' });
     const profile = menu.getByText('Wordset description');
@@ -513,7 +520,10 @@ for (const [width, direction] of [[320, 'rtl'], [1240, 'ltr']]) {
     await expect(summary.locator('.ll-wordset-menu__toggle')).toHaveText('');
     await expect(summary.locator('.ll-wordset-menu__toggle svg')).toBeVisible();
     await expect(menu).not.toHaveAttribute('open');
-    await expect(games).toBeHidden();
+    await expect(menu.locator('a[href="#games"]')).toHaveCount(0);
+    await expect(games).toBeVisible();
+    await expect(games).toHaveText('');
+    await expect(games.locator('svg')).toBeVisible();
     await expect(progress).toBeVisible();
     await expect(menu.locator('[data-ll-wordset-progress-mini-root]')).toHaveCount(0);
     await expect(recorder).toBeHidden();
@@ -523,16 +533,41 @@ for (const [width, direction] of [[320, 'rtl'], [1240, 'ltr']]) {
     await expect(progress.locator('.ll-wordset-progress-pill--starred')).toHaveAttribute('title', 'Starred');
     await expect(progress.locator('.ll-wordset-progress-pill--hard')).toHaveAttribute('title', 'Hard');
     const image = summary.locator('img');
-    await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBe(150);
+    await expect.poll(() => image.evaluate(el => el.naturalWidth / el.naturalHeight)).toBe(1.5);
     const imageSize = await image.boundingBox();
     const summaryBox = await summary.boundingBox();
     const progressBox = await progress.boundingBox();
+    const gamesBox = await games.boundingBox();
+    const toggleBox = await summary.locator('.ll-wordset-menu__toggle').boundingBox();
+    const titleBox = await summary.locator('.ll-wordset-menu__title').boundingBox();
+    expect(gamesBox.width).toBeGreaterThanOrEqual(44);
+    expect(gamesBox.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(gamesBox.y + gamesBox.height / 2 - toggleBox.y - toggleBox.height / 2)).toBeLessThanOrEqual(1);
+    const gap = direction === 'rtl'
+      ? gamesBox.x - toggleBox.x - toggleBox.width
+      : toggleBox.x - gamesBox.x - gamesBox.width;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(16);
+    const titleGap = direction === 'rtl'
+      ? titleBox.x - gamesBox.x - gamesBox.width
+      : gamesBox.x - titleBox.x - titleBox.width;
+    expect(titleGap).toBeGreaterThanOrEqual(0);
     expect(Math.abs((imageSize.width - 2) / (imageSize.height - 2) - 1.5)).toBeLessThan(0.04);
     if (width > 900) {
       expect(progressBox.x).toBeGreaterThanOrEqual(summaryBox.x + summaryBox.width);
       expect(progressBox.y).toBeLessThan(summaryBox.y + summaryBox.height);
     } else {
       expect(progressBox.y).toBeGreaterThanOrEqual(summaryBox.y + summaryBox.height);
+    }
+
+    await games.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#games$/);
+    await expect(menu).not.toHaveAttribute('open');
+    if (browserName !== 'webkit') {
+      await games.focus();
+      await page.keyboard.press('Tab');
+      await expect(summary).toBeFocused();
     }
 
     await summary.focus();
@@ -542,8 +577,12 @@ for (const [width, direction] of [[320, 'rtl'], [1240, 'ltr']]) {
     await expect(progress).toBeVisible();
     await expect(recorder).toBeVisible();
     await expect(profile).toBeVisible();
-    await expect(profile).not.toHaveCSS('user-select', 'none');
-    await expect(summary).toHaveCSS('user-select', 'none');
+    const userSelect = el => {
+      const style = window.getComputedStyle(el);
+      return style.userSelect || style.webkitUserSelect;
+    };
+    expect(await profile.evaluate(userSelect)).not.toBe('none');
+    expect(await summary.evaluate(userSelect)).toBe('none');
     if (direction === 'ltr') {
       await expect(menu.locator('.ll-wordset-menu__content')).not.toHaveClass(/is-animating/);
       const text = await profile.evaluate(el => {
@@ -561,12 +600,9 @@ for (const [width, direction] of [[320, 'rtl'], [1240, 'ltr']]) {
       await summary.focus();
     }
     // WebKit's default tab preference can skip links.
-    if (browserName === 'webkit') {
-      await games.focus();
-    } else {
-      await page.keyboard.press('Tab');
-    }
-    await expect(games).toBeFocused();
+    if (browserName === 'webkit') await menu.getByRole('link', { name: 'Open classes' }).focus();
+    else await page.keyboard.press('Tab');
+    await expect(menu.getByRole('link', { name: 'Open classes' })).toBeFocused();
     expect(await menu.evaluate(el => {
       const { left, right } = el.getBoundingClientRect();
       return left >= 0 && right <= window.innerWidth && el.scrollWidth <= el.clientWidth;
