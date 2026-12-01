@@ -264,13 +264,13 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_busy_pictures_keeps_up_to_sixteen_targets(): void
+    public function test_busy_pictures_keeps_up_to_twenty_four_targets(): void
     {
         wp_set_current_user(0);
         $wordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
         $categoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
         $wordIds = [];
-        foreach (range(1, 17) as $index) {
+        foreach (range(1, 25) as $index) {
             $wordIds[] = $this->createWordWithGameMedia(
                 'Scene Word ' . $index, 'Word', $categoryId, $wordsetId, false, ['isolation' => 'Word']
             );
@@ -278,8 +278,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($wordIds)]);
 
         $targets = ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['targets'];
-        $this->assertSame(array_slice($wordIds, 0, 16), array_column($targets, 'id'));
-        $this->assertArrayNotHasKey('voiceAliases', $targets[15]);
+        $this->assertSame(array_slice($wordIds, 0, 24), array_column($targets, 'id'));
+        $this->assertArrayNotHasKey('voiceAliases', $targets[23]);
     }
 
     public function test_busy_pictures_uses_multiple_valid_regions_under_one_canonical_target(): void

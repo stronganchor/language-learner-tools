@@ -453,6 +453,8 @@ test('object outlines exclude open space and distinguish multiple instances of t
   const firstLoaf = await scenePoint(page, .29, .40);
   await page.mouse.click(firstLoaf.x, firstLoaf.y);
   await expect(loaves.first()).toHaveAttribute('data-feedback', 'tap');
+  await expect(loaves.first()).toHaveCSS('stroke-width', '4px');
+  await expect(loaves.first()).toHaveCSS('filter', /drop-shadow/);
   await expect(loaves.last()).not.toHaveAttribute('data-feedback');
 
   await page.evaluate(() => { window.__busyTapFeedback = 'match'; });

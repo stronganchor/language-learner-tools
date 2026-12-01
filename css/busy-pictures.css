@@ -122,21 +122,21 @@
 .ll-busy-object[data-feedback="tap"],
 .ll-busy-object:focus-visible:not([data-feedback]) {
     stroke: #fff;
-    stroke-width: 2px;
-    filter: drop-shadow(0 0 2px #16211b);
+    stroke-width: 4px;
+    filter: drop-shadow(0 0 2px #16211b) drop-shadow(0 0 4px #fffe);
 }
 
 .ll-busy-object[data-feedback="match"] {
     stroke: #fef8db;
-    stroke-width: 4px;
-    filter: drop-shadow(0 0 2px #386748) drop-shadow(0 0 7px #7dfa9b);
+    stroke-width: 6px;
+    filter: drop-shadow(0 0 3px #386748) drop-shadow(0 0 9px #7dfa9b);
     animation: ll-busy-contour-glow .9s ease-out;
 }
 
 @keyframes ll-busy-contour-glow {
     30% {
-        stroke-width: 7px;
-        filter: drop-shadow(0 0 4px #9cfab7) drop-shadow(0 0 12px #ffde56);
+        stroke-width: 9px;
+        filter: drop-shadow(0 0 5px #9cfab7) drop-shadow(0 0 14px #ffde56);
     }
 }
 

@@ -64,7 +64,9 @@ fields:
 - `targets`: one entry per `word_id`. Use `regions` for each visible copy of
   the word. A region can have an `outline` of `[x, y]` points measured in
   fractions from the image's top-left corner (0 to 1), plus optional nested
-  `holes` for gaps inside the silhouette. A rectangular region uses `box`
+  `holes` for gaps inside the silhouette. Trace a flowering plant with
+  its foliage and blooms, and a path along the visible walking surface.
+  A rectangular region uses `box`
   with percentages `[left, top, width, height]`. An existing top-level
   `box` serves as the fallback when there are no valid regions. Give each
   word up to 16 regions, with at most 128 points per ring, eight holes per
@@ -93,7 +95,7 @@ This example gives one word two independently clickable copies.
 ```
 
 The catalog reads up to twelve authored scenes in manifest order. Each scene
-needs six to sixteen distinct public words from the wordset. A target needs a
+needs six to twenty-four distinct public words from the wordset. A target needs a
 public isolation recording. Attached public recordings of type `introduction`
 and `question` supply the additional audio. Where ZIPA is enabled for the
 learner, authored targets can also use a public isolation recording with IPA
