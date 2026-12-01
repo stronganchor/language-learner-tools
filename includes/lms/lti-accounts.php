@@ -104,8 +104,8 @@ function ll_tools_lti_resource_preflight(array $input, int $actor_user_id) {
             return ll_tools_lti_account_error('lti_grade_service_unavailable');
         }
     }
-    $choices = ll_tools_lms_assignment_category_choices($class_id, $actor_user_id);
-    if (is_wp_error($choices) || !in_array($category_id, array_map('intval', array_column($choices, 'id')), true)) { return ll_tools_lti_account_error('lti_resource_category_invalid'); }
+    $choices = ll_tools_lms_assignment_category_choices($class_id, $actor_user_id, $category_id);
+    if (is_wp_error($choices) || $choices === []) { return ll_tools_lti_account_error('lti_resource_category_invalid'); }
     return count(ll_tools_lti_get_resources()) < 100 ? true : ll_tools_lti_account_error('lti_resource_limit');
 }
 
@@ -126,10 +126,6 @@ function ll_tools_lti_register_resource(array $input, int $actor_user_id = 0) {
         || strlen($resource_link_id) > 255 || $wordset_id <= 0
         || !ll_tools_lms_assignment_user_can_manage_class($class_id, $actor_user_id)) {
         return ll_tools_lti_account_error('lti_resource_scope_invalid');
-    }
-    $choices = ll_tools_lms_assignment_category_choices($class_id, $actor_user_id);
-    if (is_wp_error($choices) || !in_array($category_id, array_map('intval', array_column($choices, 'id')), true)) {
-        return ll_tools_lti_account_error('lti_resource_category_invalid');
     }
     $assignment = null;
     if ($kind === 'assignment') {

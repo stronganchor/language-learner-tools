@@ -192,6 +192,58 @@ final class LtiAccountsTest extends LL_Tools_TestCase {
         $this->assertWPError(ll_tools_lti_resolve_resource($student));
     }
 
+    public function test_instructor_can_select_a_late_quiz_in_natural_name_order(): void {
+        wp_set_current_user($this->teacher);
+        $quizNames = ['Quiz 45.10', 'Quiz 1.2', 'Quiz 45.2', 'Quiz 10.1'];
+        for ($number = 100; $number < 200; $number++) {
+            $quizNames[] = 'Quiz ' . $number . '.1';
+        }
+        $quizNames[] = 'Quiz 1.1';
+        $quizIds = [];
+        foreach ($quizNames as $name) {
+            $id = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => $name]);
+            ll_tools_set_category_wordset_owner($id, $this->wordset);
+            $quizIds[$name] = $id;
+        }
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        wp_set_object_terms($word, [$this->wordset], 'wordset');
+        wp_set_object_terms($word, array_values($quizIds), 'word-category');
+
+        $draftOnlyId = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Quiz 1.3']);
+        ll_tools_set_category_wordset_owner($draftOnlyId, $this->wordset);
+        $draftWord = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        wp_set_object_terms($draftWord, [$this->wordset], 'wordset');
+        wp_set_object_terms($draftWord, [$draftOnlyId], 'word-category');
+
+        $choices = ll_tools_lms_assignment_category_choices($this->class, $this->teacher);
+        $this->assertIsArray($choices);
+        $this->assertCount(count($quizIds) + 1, $choices);
+        $choiceNames = array_values(array_intersect(array_column($choices, 'name'), $quizNames));
+        $this->assertSame(['Quiz 1.1', 'Quiz 1.2', 'Quiz 10.1', 'Quiz 45.2', 'Quiz 45.10'], array_slice($choiceNames, 0, 5));
+        $this->assertNotContains($draftOnlyId, array_column($choices, 'id'));
+
+        $instructor = $this->context;
+        $instructor['roles'] = ['http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor'];
+        $instructor['custom'] = [];
+        $ticket = ll_tools_lti_teacher_setup_ticket($instructor);
+        $this->assertIsString($ticket);
+        $scope = ll_tools_lti_teacher_setup_scope($ticket);
+        $this->assertIsArray($scope);
+        $input = $scope + ['setup_ticket' => $ticket, 'class_id' => $this->class,
+            'category_id' => $quizIds['Quiz 1.1'], 'name' => 'Guided practice', 'kind' => 'practice'];
+        $this->assertTrue(ll_tools_lti_resource_preflight($input, $this->teacher));
+        $invalidInput = array_replace($input, ['category_id' => $draftOnlyId]);
+        $invalid = ll_tools_lti_resource_preflight($invalidInput, $this->teacher);
+        $this->assertWPError($invalid);
+        $this->assertSame('lti_resource_category_invalid', $invalid->get_error_code());
+        $outsider = self::factory()->user->create(['role' => 'll_tools_teacher']);
+        $this->assertWPError(ll_tools_lms_assignment_category_choices($this->class, $outsider));
+
+        $row = ll_tools_lti_register_resource($input);
+        $this->assertIsArray($row);
+        $this->assertSame($quizIds['Quiz 1.1'], $row['category_id']);
+    }
+
     protected function tearDown(): void {
         global $wpdb;
         foreach (ll_tools_grade_delivery_table_names() as $table) { $wpdb->query("DELETE FROM {$table}"); }

@@ -295,28 +295,57 @@ function ll_tools_lms_assignment_create_from_category(int $class_id, int $catego
     return is_wp_error($created) ? $created : ll_tools_lms_assignment_get((int) $created);
 }
 
-/** Class-owned category picker: ID-only SQL aggregate, at most 100 hydrated terms. */
-function ll_tools_lms_assignment_category_choices(int $class_id, int $actor_user_id = 0) {
+/** List the class's eligible categories, or validate one selected category. */
+function ll_tools_lms_assignment_category_choices(int $class_id, int $actor_user_id = 0, ?int $selected_category_id = null) {
     global $wpdb;
     $actor_user_id = $actor_user_id ?: get_current_user_id();
     if (!ll_tools_lms_assignment_user_can_manage_class($class_id, $actor_user_id)) {
         return ll_tools_lms_assignment_experience_error('assignment_forbidden', __('You cannot manage this class.', 'll-tools-text-domain'), 403);
     }
     $wordset_id = ll_tools_teacher_class_get_wordset_id($class_id);
-    $wpdb->last_error = '';
-    $ids = $wpdb->get_col($wpdb->prepare("SELECT DISTINCT cat.term_id FROM {$wpdb->term_taxonomy} cat INNER JOIN {$wpdb->term_relationships} cr ON cr.term_taxonomy_id=cat.term_taxonomy_id INNER JOIN {$wpdb->posts} p ON p.ID=cr.object_id INNER JOIN {$wpdb->term_relationships} wr ON wr.object_id=p.ID INNER JOIN {$wpdb->term_taxonomy} ws ON ws.term_taxonomy_id=wr.term_taxonomy_id WHERE cat.taxonomy='word-category' AND ws.taxonomy='wordset' AND ws.term_id=%d AND p.post_type='words' AND p.post_status='publish' ORDER BY cat.term_id ASC LIMIT 101", $wordset_id));
-    if ($wpdb->last_error !== '') { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Categories could not be read.', 'll-tools-text-domain'), 503); }
-    $choices = [];
-    foreach (array_slice((array) $ids, 0, 100) as $category_id) {
-        $category = get_term((int) $category_id, 'word-category');
-        $complete = true;
-        if (!($category instanceof WP_Term) || !ll_tools_user_can_view_category($category, $actor_user_id, $complete) || !$complete) { continue; }
-        $complete = true;
-        $owner = ll_tools_get_category_wordset_owner_id($category, $complete);
-        if (!$complete) { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Category ownership could not be read.', 'll-tools-text-domain'), 503); }
-        if ($owner > 0 && $owner !== $wordset_id) { continue; }
-        $choices[] = ['id' => (int) $category->term_id, 'name' => (string) $category->name, 'slug' => (string) $category->slug];
+    if ($wordset_id <= 0 || ($selected_category_id !== null && $selected_category_id <= 0)) {
+        return [];
     }
+
+    $sql = "SELECT DISTINCT cat.term_id
+        FROM {$wpdb->term_taxonomy} ws
+        INNER JOIN {$wpdb->term_relationships} wr ON wr.term_taxonomy_id = ws.term_taxonomy_id
+        INNER JOIN {$wpdb->posts} p ON p.ID = wr.object_id
+        INNER JOIN {$wpdb->term_relationships} cr ON cr.object_id = p.ID
+        INNER JOIN {$wpdb->term_taxonomy} cat ON cat.term_taxonomy_id = cr.term_taxonomy_id
+        WHERE ws.taxonomy = 'wordset' AND ws.term_id = %d AND cat.taxonomy = 'word-category'
+            AND p.post_type = 'words' AND p.post_status = 'publish'";
+    $args = [$wordset_id];
+    if ($selected_category_id !== null) {
+        $sql .= ' AND cat.term_id = %d LIMIT 1';
+        $args[] = $selected_category_id;
+    }
+    $wpdb->last_error = '';
+    $ids = $wpdb->get_col($wpdb->prepare($sql, $args));
+    if ($wpdb->last_error !== '') { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Categories could not be read.', 'll-tools-text-domain'), 503); }
+
+    $choices = [];
+    foreach (array_chunk(array_map('intval', $ids), 200) as $batch) {
+        // Prime only category terms and their access metadata. No vocabulary posts are loaded.
+        _prime_term_caches($batch, true);
+        if ($wpdb->last_error !== '') {
+            return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Categories could not be read.', 'll-tools-text-domain'), 503);
+        }
+        foreach ($batch as $category_id) {
+            $category = get_term($category_id, 'word-category');
+            if (!($category instanceof WP_Term)) { continue; }
+            $visible = ll_tools_user_can_view_category($category, $actor_user_id, $complete);
+            if (!$complete) { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Categories could not be read.', 'll-tools-text-domain'), 503); }
+            if (!$visible) { continue; }
+            $owner = ll_tools_get_category_wordset_owner_id($category, $complete);
+            if (!$complete) { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Category ownership could not be read.', 'll-tools-text-domain'), 503); }
+            if ($owner > 0 && $owner !== $wordset_id) { continue; }
+            $choices[] = ['id' => (int) $category->term_id, 'name' => (string) $category->name, 'slug' => (string) $category->slug];
+        }
+    }
+    usort($choices, static function (array $left, array $right): int {
+        return ll_tools_locale_compare_strings($left['name'], $right['name']) ?: ($left['id'] <=> $right['id']);
+    });
     return $choices;
 }
 
