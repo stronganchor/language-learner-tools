@@ -203,6 +203,8 @@ this document owns the detailed contracts and ordered bootstrap include index.
   - Ensures a default Site Tools page with `[ll_site_tools]`.
   - Uses shared shortcode-page admin helpers for notices, settings-row actions, and AJAX recreation.
   - Provides a front-end home for selected sitewide settings, managed shortcode pages, plugin-update controls, privacy retention, and maintenance actions that previously lived only in wp-admin.
+  - The Activity Report view at `ll_site_tools_view=activity` requires `view_ll_tools`, `manage_options`, and the existing Learner Progress capability. It links to the existing signed-in report and reads aggregate guest IP counts from `includes/guest-activity.php`. Activity Report responses use private, no-store headers.
+  - Guest activity starts with valid quiz rounds or listening activity in the online progress tracker. The guest endpoint stores one site-keyed address hash per UTC date using the web server's peer address. Reads cover at most 30 UTC dates, and scheduled cleanup removes older rows in bounded batches even when collection is disabled.
 - `includes/lib/ai-crawler-support.php`
   - Serves generated `/llms.txt`, `/ll-tools/*.md`, and `/ll-tools/index.jsonld` exports for anonymous public AI-crawler discovery.
   - Exports must stay bounded and filter through explicit anonymous wordset/category visibility checks; canonical HTML pages remain the source of record.
@@ -297,6 +299,7 @@ module list.
 - includes/lms/grade-delivery.php
 - includes/lms/google-classroom.php
 - includes/offline-app-sync.php
+- includes/guest-activity.php
 - includes/privacy.php
 - includes/admin/privacy-cleanup-health.php
 - includes/admin/example-sentence-migration.php
@@ -377,6 +380,7 @@ includes/
   bootstrap.php               # Central includes
   flashcard-shell.php         # Shared flashcard overlay shell/results/repeat-button renderer
   offline-app-sync.php        # REST/manifest sync support for offline exports
+  guest-activity.php          # Guest study address counts and retention
   privacy.php                 # Progress privacy controls, exporter/eraser hooks, policy text, retention cleanup
   template-loader.php         # Theme override resolver
   teacher-classes.php         # Teacher class helpers, frontend actions, class membership

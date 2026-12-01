@@ -1132,6 +1132,10 @@ register_deactivation_hook(__FILE__, function ($network_wide = false) {
         wp_clear_scheduled_hook(LL_TOOLS_OFFLINE_APP_SESSION_CLEANUP_HOOK);
         wp_clear_scheduled_hook(LL_TOOLS_OFFLINE_APP_SESSION_CLEANUP_HOOK, ['continuation']);
     }
+    if (defined('LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK')) {
+        wp_clear_scheduled_hook(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK);
+        wp_clear_scheduled_hook(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, ['continuation']);
+    }
     if (defined('LL_TOOLS_GRADE_DELIVERY_WORKER_HOOK')) {
         wp_clear_scheduled_hook(LL_TOOLS_GRADE_DELIVERY_WORKER_HOOK);
     }
