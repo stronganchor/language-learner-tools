@@ -2,6 +2,7 @@
 defined('ABSPATH') || exit;
 
 const LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY = 'll_tools_busy_pictures_scenes_v1';
+const LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY = 'll_tools_busy_pictures_yes_word_id';
 const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 6;
 const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
 const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 12;
@@ -63,8 +64,30 @@ function ll_tools_busy_pictures_box($raw): array {
         && round($left + $width, 3) <= 100 && round($top + $height, 3) <= 100 ? $box : [];
 }
 
-/** Read only the explicitly authored IDs. Private or retired words never reach the browser. */
-function ll_tools_busy_pictures_words(int $wordset_id, array $word_ids, ?array $zipa): array {
+function ll_tools_busy_pictures_exit($raw): array {
+    if (!is_array($raw)) {
+        return [];
+    }
+    $box = ll_tools_busy_pictures_box($raw['box'] ?? null);
+    if (!$box) {
+        return [];
+    }
+    $label = is_array($raw['titles'] ?? null)
+        ? ll_tools_busy_pictures_scene_title($raw['titles'])
+        : '';
+    if ($label === '' && is_string($raw['label'] ?? null)) {
+        $label = wp_html_excerpt(sanitize_text_field($raw['label']), 120);
+    }
+    $exit = ['box' => $box, 'label' => $label !== '' ? $label : __('Next scene', 'll-tools-text-domain')];
+    $next_id = is_string($raw['nextId'] ?? null) ? sanitize_key($raw['nextId']) : '';
+    if ($next_id !== '' && strlen($next_id) <= 40) {
+        $exit['nextId'] = $next_id;
+    }
+    return $exit;
+}
+
+/** @return WP_Post[] */
+function ll_tools_busy_pictures_word_posts(int $wordset_id, array $word_ids): array {
     if (!$word_ids) {
         return [];
     }
@@ -82,8 +105,19 @@ function ll_tools_busy_pictures_words(int $wordset_id, array $word_ids, ?array $
             'include_children' => false,
         ]],
     ]);
-    $posts = ll_tools_filter_viewable_vocab_posts($posts, get_current_user_id(), $complete);
-    if (!$complete || !$posts) {
+    $visible = ll_tools_filter_viewable_vocab_posts($posts, get_current_user_id(), $complete);
+    return $complete ? $visible : [];
+}
+
+function ll_tools_busy_pictures_public_audio(int $word_id, string $type): string {
+    $audio = ll_tools_wordset_games_get_audio_details($word_id, $type, ['public_only' => true]);
+    return esc_url_raw((string) $audio['url'], ['http', 'https']);
+}
+
+/** Read only the explicitly authored IDs. Private or retired words never reach the browser. */
+function ll_tools_busy_pictures_words(int $wordset_id, array $word_ids, ?array $zipa): array {
+    $posts = ll_tools_busy_pictures_word_posts($wordset_id, $word_ids);
+    if (!$posts) {
         return [];
     }
 
@@ -122,12 +156,19 @@ function ll_tools_busy_pictures_words(int $wordset_id, array $word_ids, ?array $
         $id = (int) $post->ID;
         $reference = $references[$id] ?? null;
         $title = sanitize_text_field((string) ($reference['title'] ?? $post->post_title));
-        $audio = $reference['audio'] ?? ll_tools_wordset_games_get_audio_details($id, 'isolation', ['public_only' => true])['url'];
-        $url = esc_url_raw((string) $audio, ['http', 'https']);
+        $url = isset($reference['audio'])
+            ? esc_url_raw((string) $reference['audio'], ['http', 'https'])
+            : ll_tools_busy_pictures_public_audio($id, 'isolation');
         if ($title === '' || $url === '') {
             continue;
         }
         $words[$id] = ['id' => $id, 'label' => $title, 'title' => $title, 'audioUrl' => $url];
+        foreach (['introduction', 'question'] as $type) {
+            $extra_url = ll_tools_busy_pictures_public_audio($id, $type);
+            if ($extra_url !== '') {
+                $words[$id][$type . 'Url'] = $extra_url;
+            }
+        }
         if ($reference !== null && !empty($reference['recording_ipa'])) {
             $words[$id]['recording_ipa'] = $reference['recording_ipa'];
             $words[$id]['ipaVariants'] = $reference['ipaVariants'] ?? [];
@@ -170,6 +211,10 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
         }
         if (count($targets) >= LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
             $scenes[$id] = ['id' => $id, 'title' => $title, 'targets' => $targets] + $image;
+            $exit = ll_tools_busy_pictures_exit($definition['exit'] ?? null);
+            if ($exit) {
+                $scenes[$id]['exit'] = $exit;
+            }
             $word_ids += $targets;
         }
     }
@@ -205,7 +250,13 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
         return [];
     }
 
-    return [
+    foreach ($scenes as $id => $scene) {
+        $next_id = $scene['exit']['nextId'] ?? null;
+        if ($next_id !== null && ($next_id === $id || !isset($scenes[$next_id]))) {
+            unset($scenes[$id]['exit']['nextId']);
+        }
+    }
+    $config = [
         'scenes' => array_values($scenes),
         'rotationKey' => wp_hash('busy-pictures:' . get_current_blog_id() . ':' . $wordset_id . ':' . $learner_id),
         'speech' => $zipa === null ? null : [
@@ -214,6 +265,18 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
         ],
         'text' => ll_tools_busy_pictures_text(),
     ];
+    $yes_word_id = filter_var(
+        get_term_meta($wordset_id, LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY, true),
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    if ($yes_word_id && ll_tools_busy_pictures_word_posts($wordset_id, [$yes_word_id])) {
+        $yes_url = ll_tools_busy_pictures_public_audio($yes_word_id, 'isolation');
+        if ($yes_url !== '') {
+            $config['yesUrl'] = $yes_url;
+        }
+    }
+    return $config;
 }
 
 function ll_tools_busy_pictures_text(): array {
@@ -228,6 +291,8 @@ function ll_tools_busy_pictures_text(): array {
         'listen' => __('Tap something to hear its word.', 'll-tools-text-domain'),
         'say' => __('Say a word', 'll-tools-text-domain'),
         'stop' => __('Done speaking', 'll-tools-text-domain'),
+        'enableMic' => __('Enable microphone', 'll-tools-text-domain'),
+        'micDenied' => __('Microphone access was denied.', 'll-tools-text-domain'),
         /* translators: %s: download size, e.g. 56 MB. */
         'download' => __('Download the %s speech model', 'll-tools-text-domain'),
         'downloadWithoutSize' => __('Enable speaking', 'll-tools-text-domain'),
@@ -242,7 +307,7 @@ function ll_tools_busy_pictures_text(): array {
         'imageFailed' => __('This picture could not load.', 'll-tools-text-domain'),
         'tryAgain' => __('Try again', 'll-tools-text-domain'),
         'permission' => __('Waiting for microphone permission…', 'll-tools-text-domain'),
-        'recording' => __('Say one word you see, then tap Done.', 'll-tools-text-domain'),
+        'recording' => __('Microphone recording…', 'll-tools-text-domain'),
         'recognizing' => __('Listening for a match…', 'll-tools-text-domain'),
         'audioFailed' => __('Tap Replay to hear the word.', 'll-tools-text-domain'),
     ];
@@ -260,7 +325,11 @@ function ll_tools_busy_pictures_enqueue(array $config): void {
             nocache_headers();
         }
     }
-    $deps = wp_script_is('ll-zipa-games', 'enqueued') ? ['ll-zipa-games'] : [];
+    ll_enqueue_asset_by_timestamp('/js/busy-pictures-audio.js', 'll-busy-pictures-audio-js', [], true);
+    $deps = ['ll-busy-pictures-audio-js'];
+    if (wp_script_is('ll-zipa-games', 'enqueued')) {
+        $deps[] = 'll-zipa-games';
+    }
     ll_enqueue_asset_by_timestamp('/js/busy-pictures.js', 'll-busy-pictures-js', $deps, true);
     ll_enqueue_asset_by_timestamp('/css/busy-pictures.css', 'll-busy-pictures-css', ['ll-wordset-games-css']);
     wp_add_inline_script('ll-busy-pictures-js', 'window.llToolsBusyPictures = ' . wp_json_encode(

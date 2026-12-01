@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect, devices } = require('@playwright/test');
 const path = require('node:path');
 
 const origin = 'https://busy-pictures.test';
@@ -6,30 +6,26 @@ const root = path.resolve(__dirname, '../../..');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQ1sAAAAASUVORK5CYII=', 'base64');
 
 const words = [
-  { id: 1, title: 'Pısing', label: 'Cat', box: [10, 10, 30, 30] },
-  { id: 2, title: 'Munga', label: 'Cow', box: [60, 20, 30, 40] },
+  { id: 1, title: 'Pısing', label: 'Cat', box: [10, 12, 27, 24] },
+  { id: 2, title: 'Munga', label: 'Cow', box: [60, 35, 27, 35] },
   { id: 3, title: 'Nun', label: 'Bread', box: [15, 20, 40, 40] },
 ];
-for (const word of words) {
-  word.audioUrl = origin + '/audio/' + word.id + '.mp3';
-  word.recording_ipa = 'test';
-}
-
 const config = {
   rotationKey: '77.profile-a',
   scenes: [
-    { id: 'yard', title: 'Farmyard', imageUrl: origin + '/yard.png', width: 600, height: 400, targets: words.slice(0, 2), learnedCount: 1 },
-    { id: 'kitchen', title: 'Kitchen', imageUrl: origin + '/kitchen.png', width: 600, height: 400, targets: [words[2]], learnedCount: 2 },
-    { id: 'market', title: 'Market', imageUrl: origin + '/market.png', width: 600, height: 400, targets: [words[2]], learnedCount: 0 },
+    { id: 'yard', title: 'Farmyard', imageUrl: origin + '/yard.png', width: 600, height: 400, targets: words.slice(0, 2), learnedCount: 1,
+      exit: { box: [40, 22, 14, 16], label: 'Take the lane', nextId: 'market' } },
+    { id: 'kitchen', title: 'Kitchen', imageUrl: origin + '/kitchen.png', width: 600, height: 400, targets: [words[2]], learnedCount: 2,
+      exit: { box: [63, 17, 24, 42], label: 'Go through the door', nextId: 'yard' } },
+    { id: 'market', title: 'Market', imageUrl: origin + '/market.png', width: 600, height: 400, targets: [words[2]], learnedCount: 0,
+      exit: { box: [65, 20, 20, 24], label: 'Leave the stall', nextId: 'kitchen' } },
   ],
   text: {
-    title: 'Busy Pictures', close: 'Close', scenes: 'Choose a scene', previous: 'Previous scene', next: 'Next scene',
-    replay: 'Replay', listen: 'Tap a picture to hear its word.', say: 'Say a word', stop: 'Stop', download: 'Enable speaking (%s)',
-    downloadWithoutSize: 'Enable speaking', downloading: 'Downloading…', preparing: 'Preparing the speech model…',
-    permission: 'Waiting for microphone permission…', recording: 'Say one word, then stop.', recognizing: 'Listening for a match…',
-    matched: 'Good! %s', noMatch: 'Try a word you see.', microphoneUnavailable: 'Microphone unavailable. You can tap.',
-    modelUnavailable: 'Speaking is unavailable.', loading: 'Loading picture…', imageFailed: 'Could not load the picture.',
-    tryAgain: 'Try again', audioFailed: 'Tap Replay to hear the word.',
+    title: 'Busy Pictures', close: 'Close', next: 'Next scene', listen: 'Tap something to hear its word.',
+    say: 'Say a word', stop: 'Done speaking', downloadWithoutSize: 'Enable speaking', recording: 'Microphone recording…',
+    recognizing: 'Listening for a match…', microphoneUnavailable: 'Microphone unavailable', micDenied: 'Microphone access was denied.',
+    modelUnavailable: 'Speech recognition is unavailable. Tap to hear words.', audioFailed: 'Tap to hear the word again.',
+    loading: 'Loading…', imageFailed: 'This picture could not load.', tryAgain: 'Try again',
   },
 };
 
@@ -38,161 +34,230 @@ async function load(page, options = {}) {
     if (route.request().resourceType() === 'image') {
       await route.fulfill({ contentType: 'image/png', body: png });
     } else {
-      await route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="en"><body><main class="ll-wordset-games-page"><button data-ll-busy-pictures-open>Play Busy Pictures</button></main></body></html>' });
+      await route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main class="ll-wordset-games-page"><button data-ll-busy-pictures-open>Play Busy Pictures</button></main></body></html>',
+      });
     }
   });
   await page.goto(origin);
   await page.evaluate(({ config, options }) => {
     window.llToolsBusyPictures = { ...config, ...options.config };
-    window.__busyLog = { plays: [], pauses: 0, prepares: [], matches: [], released: 0 };
-    window.Audio = class {
-      play() {
-        if (!this.src.startsWith('data:audio/')) window.__busyLog.plays.push(this.src);
-        return Promise.resolve();
-      }
-      pause() { window.__busyLog.pauses += 1; }
-      removeAttribute() { this.src = ''; }
-      load() {}
-    };
-    window.MediaRecorder = class extends EventTarget {
-      state = 'inactive';
-      mimeType = 'audio/webm';
-      start() { this.state = 'recording'; }
-      stop() {
-        this.state = 'inactive';
-        queueMicrotask(() => {
-          const data = new Event('dataavailable');
-          data.data = new Blob(['test'], { type: this.mimeType });
-          this.dispatchEvent(data);
-          this.dispatchEvent(new Event('stop'));
-        });
-      }
-    };
-    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
-      async getUserMedia() {
-        if (options.denied) throw new Error('Microphone denied');
-        return { getTracks: () => [{ stop: () => window.__busyLog.released++ }] };
-      },
-    } });
-    if (options.speech) {
-      window.LLToolsBusyPicturesSpeech = {
-        availability: async () => ({ state: options.speech, downloadBytes: 56000000 }),
-        prepare: async (progress, settings) => {
-          window.__busyLog.prepares.push(settings?.download === true);
-          progress?.(0.5);
-        },
-        match: async (_blob, targets, { signal }) => {
-          window.__busyLog.matches.push({ ids: targets.map(item => item.id), signal });
-          return new Promise(resolve => {
-            window.__busyCompleteMatch = id => resolve({ id, grade: 'exact' });
-          });
-        },
+    window.__busyLog = { audio: [], presentation: [] };
+    if (options.native) {
+      let fullscreen;
+      Object.defineProperty(document, 'fullscreenElement', { get: () => fullscreen });
+      HTMLElement.prototype.requestFullscreen = async function () {
+        fullscreen = this;
+        window.__busyLog.presentation.push(['request', this.className]);
+        document.dispatchEvent(new Event('fullscreenchange'));
       };
+      document.exitFullscreen = async function () {
+        fullscreen = null;
+        window.__busyLog.presentation.push(['exit']);
+        document.dispatchEvent(new Event('fullscreenchange'));
+      };
+      Object.defineProperty(screen, 'orientation', { value: {
+        async lock(mode) { window.__busyLog.presentation.push(['lock', mode]); },
+        unlock() { window.__busyLog.presentation.push(['unlock']); },
+      } });
+    } else {
+      HTMLElement.prototype.requestFullscreen = undefined;
     }
+    window.LLToolsBusyPicturesAudio = {
+      create({ onStatus, onTarget, onMicState, getTargets }) {
+        const log = (kind, id) => window.__busyLog.audio.push([kind, id ?? null]);
+        let current;
+        return {
+          open() {
+            log('open');
+            if (options.download) {
+              onMicState({ state: 'download', label: 'Download 56 MB' });
+            }
+          },
+          close() { log('close'); },
+          sceneChanged() { log('scene', getTargets().map(target => target.id)); },
+          cancel() { log('cancel'); },
+          activity() { log('activity'); },
+          resume() { log('resume'); },
+          selectTarget(target) {
+            log('tap', target.id);
+            onTarget(target.id, 'tap');
+            onStatus(target.title);
+          },
+          startHold(target) {
+            log('hold', target.id);
+            if (!options.allowHold) return false;
+            current = target;
+            onMicState({ state: 'recording', label: 'Done speaking' });
+            return true;
+          },
+          stopHold() {
+            log('release', current.id);
+            onMicState({ state: 'ready' });
+            onTarget(current.id, 'match');
+          },
+          speak(target) { log('speak', target?.id); },
+        };
+      },
+    };
   }, { config, options });
   await page.addStyleTag({ path: path.join(root, 'css/busy-pictures.css') });
   await page.addScriptTag({ path: path.join(root, 'js/busy-pictures.js') });
 }
 
-const open = page => page.getByRole('button', {name: 'Play Busy Pictures'}).click();
-const scene = page => page.locator('.ll-busy-frame');
-const close = page => page.getByRole('button', {name: 'Close', exact: true}).click();
+const launch = page => page.getByRole('button', { name: 'Play Busy Pictures' }).click();
+const frame = page => page.locator('.ll-busy-frame');
+const close = page => page.getByRole('button', { name: 'Close', exact: true }).click();
+const log = page => page.evaluate(() => window.__busyLog.audio);
 
-test('shows scene controls and plays, replays, and pauses hotspot audio on mobile', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('fills the desktop viewport with clean art and follows the authored scene exits', async ({ page }) => {
+  await page.setViewportSize({ width: 1119, height: 630 });
   await load(page);
-  await open(page);
-  const dialog = page.getByRole('dialog', {name: 'Busy Pictures'});
+  await launch(page);
+  const dialog = page.getByRole('dialog', { name: 'Busy Pictures' });
   await expect(dialog).toBeVisible();
-  await expect(scene(page)).toHaveAttribute('data-scene-id', 'kitchen');
-  await dialog.getByRole('combobox', {name: 'Choose a scene'}).selectOption('yard');
-  const card = dialog.getByRole('button', {name: 'Cat'});
-  await expect(card).toBeVisible();
-  const area = await card.boundingBox();
-  const frame = await scene(page).boundingBox();
-  expect(Math.round(area.width)).toBe(Math.round(frame.width * 0.3));
-  expect(Math.round(area.x)).toBe(Math.round(frame.x + frame.width * 0.1));
-  await card.focus();
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'kitchen');
+  const rect = await frame(page).boundingBox();
+  expect(rect).toEqual({ x: 0, y: 0, width: 1119, height: 630 });
+  await expect(dialog.locator('select')).toHaveCount(0);
+  const bread = dialog.getByRole('button', { name: 'Bread' });
+  await expect(bread).toBeVisible();
+  expect(await bread.evaluate(button => getComputedStyle(button, '::after').content)).toBe('none');
+  await bread.focus();
   await page.keyboard.press('Enter');
-  await expect(dialog.getByRole('status')).toHaveText('Pısing');
-  await expect(card).toHaveClass(/is-selected/);
-  await dialog.getByRole('button', {name: 'Replay'}).click();
-  expect(await page.evaluate(() => window.__busyLog.plays)).toEqual([words[0].audioUrl, words[0].audioUrl]);
-  await dialog.getByRole('button', {name: 'Next scene'}).click();
-  await expect(dialog.getByRole('button', {name: 'Replay'})).toBeDisabled();
-  expect(await page.evaluate(() => window.__busyLog.pauses)).toBeGreaterThan(2);
+  await expect(dialog.getByRole('status')).toHaveText('Nun');
+  expect(await log(page)).toContainEqual(['tap', 3]);
+  await dialog.getByRole('button', { name: 'Go through the door' }).click();
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
+  await dialog.getByRole('button', { name: 'Take the lane' }).click();
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', {name: 'Play Busy Pictures'})).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Play Busy Pictures' })).toBeFocused();
 });
 
-test('starts with the most familiar remaining scene and persists launch rotation per profile', async ({ page }) => {
+test('keeps launch rotation across reopen, reload, and separate profiles', async ({ page }) => {
   await load(page);
   for (const firstScene of ['kitchen', 'yard']) {
-    await open(page);
-    await expect(scene(page)).toHaveAttribute('data-scene-id', firstScene);
+    await launch(page);
+    await expect(frame(page)).toHaveAttribute('data-scene-id', firstScene);
     await close(page);
   }
   await load(page);
-  await open(page);
-  await expect(scene(page)).toHaveAttribute('data-scene-id', 'market');
+  await launch(page);
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
   await close(page);
-  await open(page);
-  await expect(scene(page)).toHaveAttribute('data-scene-id', 'kitchen');
+  await launch(page);
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'kitchen');
   await close(page);
-  await load(page, {config: {rotationKey: '77.profile-b'}});
-  await open(page);
-  await expect(scene(page)).toHaveAttribute('data-scene-id', 'kitchen');
+  await load(page, { config: { rotationKey: '77.profile-b' } });
+  await launch(page);
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'kitchen');
 });
 
-test('requires download consent and plays only recognized words from the active scene', async ({ page }) => {
-  await load(page, { speech: 'download' });
-  await open(page);
-  const dialog = page.getByRole('dialog');
-  const download = dialog.getByRole('button', {name: 'Enable speaking (56 MB)'});
-  await expect(download).toBeVisible();
-  expect(await page.evaluate(() => window.__busyLog.prepares)).toEqual([]);
-  await download.click();
-  await dialog.getByRole('combobox').selectOption('yard');
-  await dialog.getByRole('button', {name: 'Say a word'}).click();
-  await dialog.getByRole('button', {name: 'Stop', exact: true}).click();
-  await expect.poll(() => page.evaluate(() => window.__busyLog.matches.map(entry => entry.ids))).toEqual([[1, 2]]);
-  await page.evaluate(() => window.__busyCompleteMatch(2));
-  await expect(dialog.getByRole('status')).toHaveText('Good! Munga');
-  await expect(dialog.getByRole('button', {name: 'Cow'})).toHaveClass(/is-matched/);
-  expect(await page.evaluate(() => window.__busyLog.plays)).toEqual([words[1].audioUrl]);
-  expect(await page.evaluate(() => window.__busyLog.prepares)).toEqual([true, false]);
-
-  await dialog.getByRole('button', {name: 'Say a word'}).click();
-  await dialog.getByRole('button', {name: 'Stop', exact: true}).click();
-  await expect.poll(() => page.evaluate(() => window.__busyLog.matches.length)).toBe(2);
-  await page.evaluate(() => window.__busyCompleteMatch(3));
-  await expect(dialog.getByRole('status')).toHaveText(config.text.noMatch);
-  expect(await page.evaluate(() => window.__busyLog.plays)).toEqual([words[1].audioUrl]);
+test('holding a word consumes the tap, ends on release and shows match confetti', async ({ page }) => {
+  await load(page, { allowHold: true });
+  await launch(page);
+  const bread = page.getByRole('button', { name: 'Bread' });
+  const rect = await bread.boundingBox();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.ll-busy-indicator')).toBeVisible();
+  await expect(page.locator('.ll-busy-indicator')).toHaveText(config.text.recording);
+  await page.mouse.up();
+  await expect(page.locator('.ll-busy-indicator')).toBeHidden();
+  await expect(bread).toHaveAttribute('data-feedback', 'match');
+  await expect(bread.locator('.ll-busy-confetti i')).toHaveCount(12);
+  expect(await log(page)).toContainEqual(['hold', 3]);
+  expect(await log(page)).toContainEqual(['release', 3]);
+  expect(await log(page)).not.toContainEqual(['tap', 3]);
 });
 
-test('ignores stale recognition after changing scenes and keeps touch playback', async ({ page }) => {
-  await load(page, { speech: 'ready' });
-  await open(page);
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', {name: 'Say a word'}).click();
-  await dialog.getByRole('button', {name: 'Stop', exact: true}).click();
-  await expect.poll(() => page.evaluate(() => window.__busyLog.matches.length)).toBe(1);
-  await dialog.getByRole('combobox').selectOption('yard');
-  await page.evaluate(() => window.__busyCompleteMatch(3));
-  expect(await page.evaluate(() => window.__busyLog.matches[0].signal.aborted)).toBe(true);
-  expect(await page.evaluate(() => window.__busyLog.plays)).toEqual([]);
-  await dialog.getByRole('button', {name: 'Cat'}).click();
-  await expect(dialog.getByRole('status')).toHaveText('Pısing');
-  expect(await page.evaluate(() => window.__busyLog.released)).toBeGreaterThan(0);
+test('reduced motion keeps the match highlight, and visibility restores the idle activity', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await load(page, { allowHold: true });
+  await launch(page);
+  const bread = page.getByRole('button', { name: 'Bread' });
+  const rect = await bread.boundingBox();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.ll-busy-indicator')).toBeVisible();
+  await page.mouse.up();
+  await expect(bread).toHaveAttribute('data-feedback', 'match');
+  await expect(bread.locator('.ll-busy-confetti')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    let hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect((await log(page)).slice(-2)).toEqual([['cancel', null], ['resume', null]]);
 });
 
-test('mic denial keeps the active scene available by touch', async ({ page }) => {
-  await load(page, { speech: 'ready', denied: true });
-  await open(page);
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', {name: 'Say a word'}).click();
-  await expect(dialog.getByRole('status')).toHaveText(config.text.microphoneUnavailable);
-  await dialog.getByRole('button', {name: 'Bread'}).click();
-  await expect(dialog.getByRole('status')).toHaveText('Nun');
+test('a hold without mic permission falls through to a tap and model downloads require explicit consent', async ({ page }) => {
+  await load(page, { download: true });
+  await launch(page);
+  const bread = page.getByRole('button', { name: 'Bread' });
+  const rect = await bread.boundingBox();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => log(page)).toContainEqual(['hold', 3]);
+  await page.mouse.up();
+  await expect.poll(() => log(page)).toContainEqual(['tap', 3]);
+  expect(await log(page)).not.toContainEqual(['release', 3]);
+  await page.getByRole('button', { name: 'Enable speaking' }).click();
+  expect(await log(page)).not.toContainEqual(['speak', 3]);
+  await page.getByRole('button', { name: 'Download 56 MB' }).click();
+  expect(await log(page)).toContainEqual(['speak', 3]);
+});
+
+async function phonePage(browser, browserName) {
+  const profile = devices[browserName === 'webkit' ? 'iPhone 13' : 'Pixel 7'];
+  return browser.newPage({ ...profile, viewport: { width: 390, height: 844 } });
+}
+
+test('phone portrait fallback rotates the picture and keeps tap targets registered to the art', async ({ browser, browserName }) => {
+  const page = await phonePage(browser, browserName);
+  try {
+    await load(page);
+    await launch(page);
+    const art = page.locator('.ll-busy-frame');
+    await expect.poll(() => art.evaluate(node => [node.clientWidth, node.clientHeight])).toEqual([844, 390]);
+    const box = await art.boundingBox();
+    expect(Math.round(box.width)).toBe(390);
+    expect(Math.round(box.height)).toBe(844);
+    await page.getByRole('button', { name: 'Bread' }).tap();
+    await expect.poll(() => log(page)).toContainEqual(['tap', 3]);
+    await page.getByRole('button', { name: 'Go through the door' }).tap();
+    await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => art.evaluate(node => [node.clientWidth, node.clientHeight])).toEqual([844, 390]);
+    await expect.poll(() => art.boundingBox()).toEqual({ x: 0, y: 0, width: 844, height: 390 });
+    // All authored targets remain tappable even if the responsive art cover would trim one.
+    await page.getByRole('button', { name: 'Cat' }).tap();
+    await expect.poll(() => log(page)).toContainEqual(['tap', 1]);
+  } finally {
+    await page.close();
+  }
+});
+
+test('uses native landscape on a phone when available and restores the browser on close', async ({ browser, browserName }) => {
+  const page = await phonePage(browser, browserName);
+  try {
+    await load(page, { native: true });
+    await launch(page);
+    await expect.poll(() => page.evaluate(() => window.__busyLog.presentation)).toEqual([
+      ['request', 'll-busy-shell'], ['lock', 'landscape'],
+    ]);
+    await close(page);
+    await expect.poll(() => page.evaluate(() => window.__busyLog.presentation)).toEqual([
+      ['request', 'll-busy-shell'], ['lock', 'landscape'], ['unlock'], ['exit'],
+    ]);
+    await expect(page.getByRole('button', { name: 'Play Busy Pictures' })).toBeFocused();
+  } finally {
+    await page.close();
+  }
 });

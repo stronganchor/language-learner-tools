@@ -650,7 +650,7 @@
                     if (model.updatePicture === showProgress) model.updatePicture = null;
                 }
             },
-            async match(blob, targets, {signal} = {}) {
+            async match(blob, targets, {signal, expectedId = 0} = {}) {
                 const config = await getDependencies();
                 if (!config?.model.recognizer.isReady() || signal?.aborted) return null;
                 const cards = (Array.isArray(targets) ? targets : []).slice(0, 24).filter(target => (
@@ -659,7 +659,7 @@
                     id: target.id, title: target.title || target.label,
                     recording_ipa: target.recording_ipa, ipaVariants: target.ipaVariants || [],
                 }));
-                if (!cards.length) return null;
+                if (!cards.length || (expectedId && !cards.some(card => card.id === expectedId))) return null;
                 let transcript;
                 try {
                     transcript = await config.model.recognizer.transcribe(blob, signal, false);
@@ -669,7 +669,7 @@
                 }
                 if (!transcript || signal?.aborted) return null;
                 const compare = createCardScorer(cards, config.matcher, config.createOrthographicDisplay(cards, config.matcher, config.profile));
-                const result = compare(transcript, cards.map(card => card.id), 0);
+                const result = compare(transcript, expectedId ? [expectedId] : cards.map(card => card.id), expectedId);
                 return result.matched ? {id: result.word_id, grade: result.bucket} : null;
             },
         };

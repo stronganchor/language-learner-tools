@@ -28758,10 +28758,6 @@ msgstr "Das Bild konnte nicht geladen werden."
 msgid "Waiting for microphone permission…"
 msgstr "Warten auf Mikrofonzugriff…"
 
-#: includes/pages/wordset-busy-pictures.php:245
-msgid "Say one word you see, then tap Done."
-msgstr "Benenne etwas auf dem Bild und tippe dann auf „Fertig“."
-
 #: includes/pages/wordset-busy-pictures.php:246
 msgid "Listening for a match…"
 msgstr "Passendes Wort wird gesucht…"
@@ -28776,3 +28772,15 @@ msgid "%s scene"
 msgid_plural "%s scenes"
 msgstr[0] "%s Szene"
 msgstr[1] "%s Szenen"
+
+#: includes/pages/wordset-busy-pictures.php:294
+msgid "Enable microphone"
+msgstr "Mikrofon aktivieren"
+
+#: includes/pages/wordset-busy-pictures.php:295
+msgid "Microphone access was denied."
+msgstr "Der Mikrofonzugriff wurde abgelehnt."
+
+#: includes/pages/wordset-busy-pictures.php:310
+msgid "Microphone recording…"
+msgstr "Mikrofon nimmt auf…"

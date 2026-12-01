@@ -3,14 +3,14 @@
 
     const config = window.llToolsBusyPictures;
     const launchers = [...document.querySelectorAll('[data-ll-busy-pictures-open]')];
-    if (!config?.scenes?.length || !launchers.length || typeof HTMLDialogElement === 'undefined') {
-        return;
-    }
+    const createAudio = window.LLToolsBusyPicturesAudio?.create;
+    if (!config?.scenes?.length || !launchers.length || !createAudio || typeof HTMLDialogElement === 'undefined') return;
 
     const {scenes, text} = config;
-    const audio = new Audio();
-    audio.preload = 'none';
-    const silentClip = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+    const HOLD_MS = 450;
+    const MOVE_THRESHOLD = 12;
+    const mobile = window.matchMedia('(pointer: coarse)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function element(tag, className, content) {
         const node = document.createElement(tag);
@@ -20,69 +20,90 @@
     }
 
     function button(label, className, onClick) {
-        const control = element('button', className, label);
+        const control = element('button', className);
         control.type = 'button';
+        control.setAttribute('aria-label', label);
         control.addEventListener('click', onClick);
         return control;
     }
 
-    function arrow(glyph, label, onClick) {
-        const control = button(glyph, 'll-busy-control ll-busy-arrow', onClick);
-        control.setAttribute('aria-label', label);
-        return control;
-    }
-
+    const shell = element('div', 'll-busy-shell');
     const dialog = element('dialog', 'll-busy-dialog');
-    dialog.setAttribute('aria-labelledby', 'll-busy-dialog-heading');
-    const header = element('header', 'll-busy-header');
-    const heading = element('h2', 'll-busy-heading', text.title);
-    heading.id = 'll-busy-dialog-heading';
-    const close = arrow('×', text.close, () => closeGame());
-    header.append(heading, close);
-
-    const navigation = element('div', 'll-busy-navigation');
-    const chooser = element('select', 'll-busy-chooser');
-    chooser.setAttribute('aria-label', text.scenes);
-    for (const scene of scenes) {
-        const option = element('option', '', scene.title);
-        option.value = scene.id;
-        chooser.append(option);
-    }
-    const previous = arrow('‹', text.previous, () => showScene(sceneIndex - 1));
-    const next = arrow('›', text.next, () => showScene(sceneIndex + 1));
-    chooser.addEventListener('change', () => showScene(chooser.selectedIndex));
-    navigation.append(previous, chooser, next);
-    navigation.hidden = scenes.length < 2;
-
+    dialog.setAttribute('aria-label', text.title);
+    const world = element('div', 'll-busy-world');
     const frame = element('div', 'll-busy-frame');
-    const controls = element('div', 'll-busy-controls');
-    const speak = button(text.say, 'll-busy-control ll-busy-speak', handleSpeech);
-    speak.hidden = true;
-    const replay = button(text.replay, 'll-busy-control ll-busy-replay', () => {
-        cancelSpeech();
-        if (selected) playTarget(selected, selectionMatch);
-    });
-    replay.disabled = true;
-    controls.append(speak, replay);
+    const mount = launchers[0].closest('.ll-wordset-games-page') || document.body;
+    const close = button(text.close, 'll-busy-control ll-busy-close', () => closeGame());
+    close.append(element('span', '', '×'));
+    const micSymbol = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>';
+    const mic = button(text.say, 'll-busy-control ll-busy-mic', handleMic);
+    mic.innerHTML = micSymbol;
+    mic.hidden = true;
+    const fallbackNext = button(text.next, 'll-busy-control ll-busy-fallback-next', () => advanceScene());
+    fallbackNext.append(element('span', '', '›'));
+    fallbackNext.hidden = true;
     const status = element('p', 'll-busy-status', text.listen);
     status.setAttribute('role', 'status');
     status.setAttribute('aria-atomic', 'true');
-    dialog.append(header, navigation, frame, controls, status);
-    (launchers[0].closest('.ll-wordset-games-page') || document.body).append(dialog);
+    const indicator = element('div', 'll-busy-indicator');
+    indicator.innerHTML = micSymbol;
+    indicator.setAttribute('aria-hidden', 'true');
+    const indicatorLabel = element('span', 'll-busy-indicator-label');
+    indicator.append(indicatorLabel);
+    indicator.hidden = true;
+    const downloadPanel = element('div', 'll-busy-download');
+    const downloadConfirm = button(text.downloadWithoutSize, 'll-busy-control ll-busy-download-confirm', () => {
+        downloadPanel.hidden = true;
+        mic.focus();
+        controller.speak(selected);
+    });
+    const downloadDismiss = button(text.close, 'll-busy-control ll-busy-download-dismiss', () => {
+        downloadPanel.hidden = true;
+        mic.focus();
+    });
+    downloadDismiss.append(element('span', '', '×'));
+    downloadPanel.append(downloadConfirm, downloadDismiss);
+    downloadPanel.hidden = true;
+    const notice = element('p', 'll-busy-notice');
+    notice.setAttribute('aria-hidden', 'true');
+    notice.hidden = true;
+    world.append(frame, close, mic, fallbackNext, indicator, downloadPanel, notice, status);
+    dialog.append(world);
+    shell.append(dialog);
+    mount.append(shell);
 
     let sceneIndex = 0;
-    let session = 0;
-    let startingControl;
+    let sceneReady = false;
+    let renderGeneration = 0;
+    let openedBy;
     let selected;
-    let selectionMatch;
-    let playbackVersion = 0;
-    let playbackPrimed = false;
-    let offer;
-    let activeSpeech;
-    let modelTask;
+    let activeTarget;
+    let activeTargetTimer;
+    let press;
+    let plane;
+    let backdrop;
+    let exit;
+    let micState;
+    let noticeTimer;
     let activeButtons = new Map();
     let history = {seen: [], last: ''};
+    let ownedFullscreen = false;
+    let ownedOrientation = false;
+    let fullscreenSession = 0;
     const storageKey = config.rotationKey ? 'll-tools:busy-pictures:' + config.rotationKey : '';
+
+    function currentScene() {
+        return scenes[sceneIndex];
+    }
+
+    const controller = createAudio({
+        text,
+        yesUrl: config.yesUrl,
+        getTargets: () => sceneReady ? currentScene().targets : [],
+        onStatus,
+        onTarget: highlightTarget,
+        onMicState: showMicState,
+    });
 
     function pickScene() {
         if (storageKey) {
@@ -110,315 +131,334 @@
         return scenes.indexOf(pick);
     }
 
-    function sayStatus(message, isMatch = false) {
+    function clearHighlight() {
+        window.clearTimeout(activeTargetTimer);
+        activeTarget?.removeAttribute('data-feedback');
+        activeTarget?.querySelector('.ll-busy-confetti')?.remove();
+        activeTarget = undefined;
+    }
+
+    function confetti(control) {
+        if (reducedMotion.matches) return;
+        const sprinkles = element('span', 'll-busy-confetti');
+        sprinkles.setAttribute('aria-hidden', 'true');
+        const radius = Math.max(38, Math.min(120, Math.max(control.clientWidth, control.clientHeight) * 0.68));
+        for (let i = 0; i < 12; i++) {
+            const piece = element('i');
+            const angle = Math.PI * i / 6;
+            const distance = radius * (i % 2 === 0 ? 1 : 0.72);
+            piece.style.setProperty('--ll-busy-confetti-x', Math.round(Math.cos(angle) * distance) + 'px');
+            piece.style.setProperty('--ll-busy-confetti-y', Math.round(Math.sin(angle) * distance) + 'px');
+            piece.style.setProperty('--ll-busy-confetti-color', ['#f5c745', '#a4ebad', '#64d0dc', '#ff987c'][i % 4]);
+            sprinkles.append(piece);
+        }
+        control.append(sprinkles);
+    }
+
+    function highlightTarget(id, state) {
+        clearHighlight();
+        const target = activeButtons.get(id);
+        if (!target) return;
+        target.dataset.feedback = state;
+        activeTarget = target;
+        if (state === 'match') confetti(target);
+        activeTargetTimer = window.setTimeout(clearHighlight, state === 'match' ? 1400 : 1200);
+    }
+
+    function showMicState(info = {}) {
+        const state = info.state;
+        micState = state;
+        const recording = state === 'recording';
+        const processing = state === 'matching' || state === 'preparing';
+        mic.hidden = !state || state === 'unavailable';
+        mic.disabled = processing;
+        mic.toggleAttribute('data-recording', recording);
+        mic.setAttribute('aria-label', state === 'download' ? text.downloadWithoutSize : info.label || (recording ? text.stop : text.say));
+        mic.title = mic.getAttribute('aria-label');
+        const label = recording ? text.recording : info.label || text.recognizing;
+        const progress = Number.isFinite(info.progress)
+            ? new Intl.NumberFormat(document.documentElement.lang || undefined, {style: 'percent'}).format(info.progress)
+            : '';
+        indicatorLabel.textContent = progress ? label + ' ' + progress : label;
+        indicator.toggleAttribute('data-recording', recording);
+        indicator.hidden = !recording && !processing;
+        if (state === 'download') {
+            downloadConfirm.textContent = info.label || text.downloadWithoutSize;
+            downloadConfirm.setAttribute('aria-label', downloadConfirm.textContent);
+        } else {
+            downloadPanel.hidden = true;
+        }
+    }
+
+    function handleMic() {
+        if (micState !== 'download') {
+            controller.speak(selected);
+            return;
+        }
+        downloadPanel.hidden = !downloadPanel.hidden;
+        if (!downloadPanel.hidden) downloadConfirm.focus();
+    }
+
+    function onStatus(message) {
         status.textContent = message;
-        status.classList.toggle('ll-busy-status--matched', isMatch);
+        if (![text.micDenied, text.microphoneUnavailable, text.modelUnavailable, text.audioFailed].includes(message)) return;
+        window.clearTimeout(noticeTimer);
+        notice.textContent = message;
+        notice.hidden = false;
+        noticeTimer = window.setTimeout(() => { notice.hidden = true; }, 4000);
     }
 
-    function stopAudio() {
-        playbackVersion += 1;
-        audio.pause();
-        audio.removeAttribute('src');
-        audio.load();
-    }
-
-    function primeSpokenReplay() {
-        if (playbackPrimed) return;
-        // Reuse this audio element after asynchronous recognition, including on iOS.
-        audio.src = silentClip;
-        audio.play().then(() => { playbackPrimed = true; }).catch(() => {});
-    }
-
-    function playTarget(target, isMatch = false) {
-        if (target !== selected) activeButtons.get(selected?.id)?.classList.remove('is-selected', 'is-matched');
-        const control = activeButtons.get(target.id);
-        control?.classList.add('is-selected');
-        control?.classList.toggle('is-matched', isMatch);
-        selected = target;
-        selectionMatch = isMatch;
-        replay.disabled = false;
-        const word = target.title || target.label;
-        const message = isMatch ? text.matched.replace('%s', () => word) : word;
-        sayStatus(message, isMatch);
-        stopAudio();
-        audio.src = target.audioUrl;
-        const version = playbackVersion;
-        audio.play().then(() => { playbackPrimed = true; }).catch(() => {
-            if (version === playbackVersion) sayStatus(message + ' ' + text.audioFailed, isMatch);
+    function setBox(control, box) {
+        const [left, top, width, height] = box;
+        Object.assign(control.style, {
+            left: left + '%', top: top + '%', width: width + '%', height: height + '%',
         });
     }
 
+    function boundsForScene(scene) {
+        const boxes = scene.targets.map(target => target.box);
+        if (scene.exit && scenes.length > 1) boxes.push(scene.exit.box);
+        return {
+            left: Math.min(...boxes.map(box => box[0])) / 100 * scene.width,
+            top: Math.min(...boxes.map(box => box[1])) / 100 * scene.height,
+            right: Math.max(...boxes.map(box => box[0] + box[2])) / 100 * scene.width,
+            bottom: Math.max(...boxes.map(box => box[1] + box[3])) / 100 * scene.height,
+        };
+    }
+
+    function positionAxis(visible, scaled, from, to) {
+        if (scaled <= visible) return (visible - scaled) / 2;
+        const min = Math.max(visible - scaled, -from);
+        const max = Math.min(0, visible - to);
+        return Math.max(min, Math.min(max, (visible - scaled) / 2));
+    }
+
+    function layoutScene() {
+        if (!dialog.open || !plane || !frame.clientWidth || !frame.clientHeight) return;
+        const scene = currentScene();
+        const bounds = boundsForScene(scene);
+        const width = frame.clientWidth;
+        const height = frame.clientHeight;
+        const cover = Math.max(width / scene.width, height / scene.height);
+        // On unusually wide or narrow screens, use the largest plane that preserves every authored target.
+        const scale = Math.min(cover, width / (bounds.right - bounds.left), height / (bounds.bottom - bounds.top));
+        const pictureWidth = scene.width * scale;
+        const pictureHeight = scene.height * scale;
+        plane.style.width = pictureWidth + 'px';
+        plane.style.height = pictureHeight + 'px';
+        plane.style.left = positionAxis(width, pictureWidth, bounds.left * scale, bounds.right * scale) + 'px';
+        plane.style.top = positionAxis(height, pictureHeight, bounds.top * scale, bounds.bottom * scale) + 'px';
+        backdrop.hidden = pictureWidth >= width - 1 && pictureHeight >= height - 1;
+    }
+
+    function clearPress(cancel) {
+        const previous = press;
+        if (!previous) return;
+        press = undefined;
+        window.clearTimeout(previous.timer);
+        if (!previous.holding) return;
+        if (cancel) controller.activity();
+        else controller.stopHold();
+    }
+
+    function addHoldEvents(control, target) {
+        let suppressClick = false;
+        control.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0 || press) return;
+            suppressClick = false;
+            const operation = {control, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
+            press = operation;
+            control.setPointerCapture?.(event.pointerId);
+            operation.timer = window.setTimeout(() => {
+                if (press !== operation) return;
+                selected = target;
+                operation.holding = controller.startHold(target);
+                suppressClick = operation.holding;
+            }, HOLD_MS);
+        });
+        control.addEventListener('pointermove', event => {
+            if (press?.control !== control || press.pointerId !== event.pointerId) return;
+            if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE_THRESHOLD) {
+                suppressClick = true;
+                clearPress(true);
+            }
+        });
+        control.addEventListener('pointerup', event => {
+            if (press?.control === control && press.pointerId === event.pointerId) clearPress(false);
+        });
+        for (const eventName of ['pointercancel', 'lostpointercapture']) {
+            control.addEventListener(eventName, event => {
+                if (press?.control !== control || press.pointerId !== event.pointerId) return;
+                suppressClick = true;
+                clearPress(true);
+            });
+        }
+        control.addEventListener('contextmenu', event => event.preventDefault());
+        control.addEventListener('click', event => {
+            if (suppressClick && (event.detail > 0 || event.pointerType)) return;
+            selected = target;
+            controller.selectTarget(target);
+        });
+    }
+
+    function advanceScene(event) {
+        const linked = scenes.findIndex(scene => scene.id === exit?.nextId);
+        showScene(linked >= 0 && linked !== sceneIndex ? linked : (sceneIndex + 1) % scenes.length);
+        if (event?.detail === 0) close.focus();
+    }
+
     function showScene(index) {
-        cancelSpeech();
-        stopAudio();
+        clearPress(true);
+        controller.cancel();
+        clearHighlight();
+        downloadPanel.hidden = true;
+        notice.hidden = true;
+        sceneReady = false;
         selected = undefined;
-        replay.disabled = true;
         activeButtons = new Map();
-        sceneIndex = (index + scenes.length) % scenes.length;
-        chooser.selectedIndex = sceneIndex;
-        const scene = scenes[sceneIndex];
+        sceneIndex = index;
+        const scene = currentScene();
         frame.dataset.sceneId = scene.id;
+        exit = scene.exit;
+        fallbackNext.hidden = !!exit || scenes.length < 2;
+
+        plane = element('div', 'll-busy-plane');
+        backdrop = element('img', 'll-busy-backdrop');
+        backdrop.alt = '';
+        backdrop.setAttribute('aria-hidden', 'true');
         const picture = element('img', 'll-busy-image');
         picture.alt = scene.title;
         picture.width = scene.width;
         picture.height = scene.height;
         picture.decoding = 'async';
         const overlay = element('div', 'll-busy-hotspots');
-        const loading = element('div', 'll-busy-picture-status', text.loading);
         overlay.hidden = true;
-        frame.style.setProperty('--ll-busy-ratio', String(scene.width / scene.height));
-        frame.replaceChildren(picture, overlay, loading);
+        const loading = element('div', 'll-busy-picture-status', text.loading);
+        plane.append(picture, overlay);
+        frame.replaceChildren(backdrop, plane, loading);
 
         for (const target of scene.targets) {
-            const hotspot = button('', 'll-busy-target', () => {
-                cancelSpeech();
-                playTarget(target);
-            });
+            const hotspot = element('button', 'll-busy-target');
+            hotspot.type = 'button';
             hotspot.setAttribute('aria-label', target.label);
-            const [left, top, width, height] = target.box;
-            Object.assign(hotspot.style, {
-                left: left + '%', top: top + '%', width: width + '%', height: height + '%',
-            });
+            setBox(hotspot, target.box);
+            addHoldEvents(hotspot, target);
             activeButtons.set(target.id, hotspot);
             overlay.append(hotspot);
         }
+        if (exit && scenes.length > 1) {
+            const hotspot = button(exit.label || text.next, 'll-busy-target ll-busy-exit', advanceScene);
+            setBox(hotspot, exit.box);
+            overlay.prepend(hotspot);
+        }
+
+        const generation = ++renderGeneration;
         picture.addEventListener('load', () => {
+            if (generation !== renderGeneration) return;
             loading.hidden = true;
             overlay.hidden = false;
+            sceneReady = true;
+            controller.sceneChanged();
         });
         picture.addEventListener('error', () => {
-            if (!picture.isConnected) return;
+            if (generation !== renderGeneration) return;
             loading.replaceChildren(
                 element('span', '', text.imageFailed),
                 button(text.tryAgain, 'll-busy-control', () => showScene(sceneIndex)),
             );
         });
+        status.textContent = text.listen;
         picture.src = scene.imageUrl;
-        sayStatus(text.listen);
-        updateSpeakButton();
+        backdrop.src = scene.imageUrl;
+        layoutScene();
     }
 
-    function updateSpeakButton() {
-        const phase = activeSpeech?.phase;
-        const hasSpeechTargets = scenes[sceneIndex].targets.some(target => target.recording_ipa);
-        speak.hidden = !hasSpeechTargets || !offer || offer.state === 'unavailable';
-        speak.disabled = Boolean(modelTask || (phase && phase !== 'recording'));
-        speak.toggleAttribute('data-recording', phase === 'recording');
-        if (phase === 'recording') {
-            speak.textContent = text.stop;
-        } else if (offer?.state === 'download') {
-            const size = offer.downloadBytes > 0
-                ? new Intl.NumberFormat(document.documentElement.lang || undefined, {
-                    style: 'unit', unit: 'megabyte', unitDisplay: 'short',
-                }).format(Math.ceil(offer.downloadBytes / 1000000))
-                : '';
-            speak.textContent = size ? text.download.replace('%s', () => size) : text.downloadWithoutSize;
-        } else {
-            speak.textContent = text.say;
-        }
+    function releaseOrientation() {
+        if (!ownedOrientation) return;
+        ownedOrientation = false;
+        screen.orientation?.unlock?.();
     }
 
-    function releaseCapture(operation) {
-        clearTimeout(operation.recordTimeout);
-        operation.stream?.getTracks().forEach(track => track.stop());
-        operation.stream = undefined;
-    }
-
-    function cancelSpeech() {
-        const operation = activeSpeech;
-        if (!operation) return;
-        activeSpeech = undefined;
-        operation.controller.abort();
-        clearTimeout(operation.matchTimeout);
-        try {
-            if (operation.recorder && operation.recorder.state !== 'inactive') operation.recorder.stop();
-        } catch (_) {
-            // The recorder may have ended on its own during cancellation.
-        } finally {
-            releaseCapture(operation);
-        }
-        updateSpeakButton();
+    function enterFullscreen(session) {
+        if (!shell.requestFullscreen) return;
+        shell.requestFullscreen().then(async () => {
+            if (session !== fullscreenSession || !dialog.open) {
+                if (document.fullscreenElement === shell) await document.exitFullscreen();
+                return;
+            }
+            if (!mobile.matches || !screen.orientation?.lock) return;
+            await screen.orientation.lock('landscape');
+            ownedOrientation = true;
+            if (session !== fullscreenSession || !dialog.open) releaseOrientation();
+        }).catch(() => { /* The viewport-filling portrait rotation remains available. */ });
     }
 
     function closeGame() {
-        session += 1;
-        cancelSpeech();
-        stopAudio();
-        modelTask = undefined;
-        offer = undefined;
+        const closedSession = ++fullscreenSession;
+        renderGeneration += 1;
+        sceneReady = false;
+        clearPress(true);
+        clearHighlight();
+        window.clearTimeout(noticeTimer);
+        controller.close();
         if (dialog.open) dialog.close();
-        startingControl?.focus();
-        startingControl = undefined;
+        frame.replaceChildren();
+        activeButtons.clear();
+        plane = undefined;
+        backdrop = undefined;
+        releaseOrientation();
+        const launcher = openedBy;
+        openedBy = undefined;
+        const restoreFocus = () => {
+            if (fullscreenSession === closedSession) launcher?.focus();
+        };
+        if (document.fullscreenElement === shell) document.exitFullscreen().then(restoreFocus, restoreFocus);
+        else restoreFocus();
     }
 
-    function normalSpeechSupported() {
-        return window.LLToolsBusyPicturesSpeech
-            && typeof window.MediaRecorder === 'function'
-            && typeof navigator.mediaDevices?.getUserMedia === 'function';
-    }
-
-    async function checkAvailability(sessionId) {
-        if (!normalSpeechSupported()) return;
-        let result;
-        try {
-            result = await window.LLToolsBusyPicturesSpeech.availability();
-        } catch (_) {
-            result = {state: 'unavailable'};
+    document.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement === shell) {
+            ownedFullscreen = true;
+        } else if (ownedFullscreen) {
+            ownedFullscreen = false;
+            releaseOrientation();
+            if (dialog.open) closeGame();
         }
-        if (session !== sessionId) return;
-        offer = result;
-        updateSpeakButton();
-    }
-
-    async function offerDownload() {
-        const task = {};
-        modelTask = task;
-        sayStatus(text.downloading);
-        updateSpeakButton();
-        try {
-            await window.LLToolsBusyPicturesSpeech.prepare((progress) => {
-                if (modelTask !== task) return;
-                const percentage = Number.isFinite(progress)
-                    ? new Intl.NumberFormat(document.documentElement.lang || undefined, {style: 'percent'}).format(progress)
-                    : '';
-                sayStatus(percentage ? text.downloading + ' ' + percentage : text.downloading);
-            }, {download: true});
-            if (modelTask !== task) return;
-            offer = {state: 'ready'};
-            sayStatus(text.listen);
-        } catch (_) {
-            if (modelTask === task) sayStatus(text.modelUnavailable);
-        } finally {
-            if (modelTask === task) {
-                modelTask = undefined;
-                updateSpeakButton();
-            }
-        }
-    }
-
-    function finishRecording(operation) {
-        if (activeSpeech !== operation || operation.phase !== 'recording') return;
-        operation.phase = 'matching';
-        try {
-            operation.recorder.stop();
-        } catch (_) {
-            cancelSpeech();
-            sayStatus(text.microphoneUnavailable);
-            return;
-        }
-        releaseCapture(operation);
-        sayStatus(text.recognizing);
-        updateSpeakButton();
-    }
-
-    async function recognize(operation, chunks) {
-        if (activeSpeech !== operation) return;
-        const {signal} = operation.controller;
-        const targets = scenes[sceneIndex].targets;
-        const speechTargets = targets.filter(target => target.recording_ipa);
-        const recording = new Blob(chunks, {type: operation.recorder.mimeType || chunks[0]?.type || ''});
-        operation.matchTimeout = setTimeout(() => {
-            if (activeSpeech !== operation) return;
-            cancelSpeech();
-            sayStatus(text.noMatch);
-        }, 20000);
-        try {
-            const result = recording.size && speechTargets.length
-                ? await window.LLToolsBusyPicturesSpeech.match(recording, speechTargets, {signal})
-                : null;
-            if (activeSpeech !== operation) return;
-            const target = speechTargets.find(item => item.id === result?.id);
-            if (target) playTarget(target, true);
-            else sayStatus(text.noMatch);
-        } catch (_) {
-            if (activeSpeech === operation) sayStatus(text.noMatch);
-        } finally {
-            if (activeSpeech === operation) cancelSpeech();
-        }
-    }
-
-    async function startRecording() {
-        const operation = {phase: 'preparing', controller: new AbortController()};
-        activeSpeech = operation;
-        sayStatus(text.preparing);
-        updateSpeakButton();
-        try {
-            await window.LLToolsBusyPicturesSpeech.prepare();
-        } catch (_) {
-            if (activeSpeech === operation) {
-                cancelSpeech();
-                sayStatus(text.modelUnavailable);
-                checkAvailability(session);
-            }
-            return;
-        }
-        if (activeSpeech !== operation) return;
-        sayStatus(text.permission);
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({audio: true});
-            if (activeSpeech !== operation) {
-                stream.getTracks().forEach(track => track.stop());
-                return;
-            }
-            operation.stream = stream;
-            const recorder = new MediaRecorder(stream);
-            operation.recorder = recorder;
-            const chunks = [];
-            recorder.addEventListener('dataavailable', event => {
-                if (event.data.size && activeSpeech === operation) chunks.push(event.data);
-            });
-            recorder.addEventListener('stop', () => recognize(operation, chunks), {once: true});
-            recorder.addEventListener('error', () => {
-                if (activeSpeech !== operation) return;
-                cancelSpeech();
-                sayStatus(text.microphoneUnavailable);
-            }, {once: true});
-            recorder.start();
-            operation.phase = 'recording';
-            operation.recordTimeout = setTimeout(() => finishRecording(operation), 15000);
-            sayStatus(text.recording);
-            updateSpeakButton();
-        } catch (_) {
-            if (activeSpeech !== operation) return;
-            cancelSpeech();
-            sayStatus(text.microphoneUnavailable);
-        }
-    }
-
-    function handleSpeech() {
-        if (activeSpeech?.phase === 'recording') {
-            finishRecording(activeSpeech);
-        } else if (!activeSpeech && !modelTask && offer?.state === 'download') {
-            offerDownload();
-        } else if (!activeSpeech && !modelTask && offer?.state === 'ready') {
-            stopAudio();
-            primeSpokenReplay();
-            startRecording();
-        }
-    }
-
+    });
     dialog.addEventListener('cancel', event => {
         event.preventDefault();
         closeGame();
     });
+    dialog.addEventListener('pointerdown', event => {
+        if (event.target instanceof Element && !event.target.closest('.ll-busy-control')) controller.activity();
+    });
+    dialog.addEventListener('keydown', event => {
+        if (event.key === 'Tab' && micState !== 'recording') controller.activity();
+    });
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden && dialog.open) {
-            stopAudio();
-            cancelSpeech();
-            sayStatus(text.listen);
+        if (!dialog.open) return;
+        if (document.hidden) {
+            clearPress(true);
+            controller.cancel();
+            clearHighlight();
+        } else if (sceneReady) {
+            controller.resume();
         }
     });
     window.addEventListener('pagehide', () => {
         if (dialog.open) closeGame();
     });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(layoutScene).observe(frame);
+    window.addEventListener('resize', layoutScene);
 
     for (const launcher of launchers) {
         launcher.addEventListener('click', () => {
             if (dialog.open) return;
-            startingControl = launcher;
+            openedBy = launcher;
+            enterFullscreen(++fullscreenSession);
             dialog.showModal();
             showScene(pickScene());
-            checkAvailability(++session);
+            controller.open();
         });
     }
 })();

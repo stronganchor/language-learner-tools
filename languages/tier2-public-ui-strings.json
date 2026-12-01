@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 946,
+    "entry_count": 948,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -121,7 +121,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/content-lesson-cloze.php:108",
-                "includes/pages/wordset-busy-pictures.php:243",
+                "includes/pages/wordset-busy-pictures.php:308",
                 "includes/pages/wordset-pages.php:13572",
                 "includes/pages/wordset-pages.php:13648",
                 "includes/pages/wordset-pages.php:30075",
@@ -132,7 +132,7 @@
             ],
             "public_references": [
                 "includes/content-lesson-cloze.php:108",
-                "includes/pages/wordset-busy-pictures.php:243",
+                "includes/pages/wordset-busy-pictures.php:308",
                 "includes/pages/wordset-pages.php:13572",
                 "includes/pages/wordset-pages.php:13648",
                 "includes/pages/wordset-pages.php:30075",
@@ -4780,14 +4780,14 @@
                 "includes/lib/word-copy.php:463",
                 "includes/pages/quiz-pages.php:2068",
                 "includes/pages/vocab-lesson-pages.php:4829",
-                "includes/pages/wordset-busy-pictures.php:224",
+                "includes/pages/wordset-busy-pictures.php:287",
                 "includes/pages/wordset-pages.php:13647",
                 "includes/shortcodes/audio-recording-shortcode.php:1918",
                 "includes/shortcodes/audio-recording-shortcode.php:1943"
             ],
             "public_references": [
                 "includes/pages/quiz-pages.php:2068",
-                "includes/pages/wordset-busy-pictures.php:224",
+                "includes/pages/wordset-busy-pictures.php:287",
                 "includes/pages/wordset-pages.php:13647"
             ]
         },
@@ -5047,10 +5047,10 @@
             "msgid": "Busy Pictures",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:221"
+                "includes/pages/wordset-busy-pictures.php:284"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:221"
+                "includes/pages/wordset-busy-pictures.php:284"
             ]
         },
         {
@@ -5059,10 +5059,10 @@
             "msgid": "Tap or say something you see.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:222"
+                "includes/pages/wordset-busy-pictures.php:285"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:222"
+                "includes/pages/wordset-busy-pictures.php:285"
             ]
         },
         {
@@ -5071,10 +5071,10 @@
             "msgid": "Choose a scene",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:223"
+                "includes/pages/wordset-busy-pictures.php:286"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:223"
+                "includes/pages/wordset-busy-pictures.php:286"
             ]
         },
         {
@@ -5083,10 +5083,10 @@
             "msgid": "Previous scene",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:225"
+                "includes/pages/wordset-busy-pictures.php:288"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:225"
+                "includes/pages/wordset-busy-pictures.php:288"
             ]
         },
         {
@@ -5095,10 +5095,11 @@
             "msgid": "Next scene",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:226"
+                "includes/pages/wordset-busy-pictures.php:289",
+                "includes/pages/wordset-busy-pictures.php:81"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:226"
+                "includes/pages/wordset-busy-pictures.php:289"
             ]
         },
         {
@@ -5108,12 +5109,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/flashcard-shell.php:173",
-                "includes/pages/wordset-busy-pictures.php:227",
+                "includes/pages/wordset-busy-pictures.php:290",
                 "includes/pages/wordset-pages.php:13605",
                 "includes/pages/wordset-pages.php:30129"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:227",
+                "includes/pages/wordset-busy-pictures.php:290",
                 "includes/pages/wordset-pages.php:13605",
                 "includes/pages/wordset-pages.php:30129"
             ]
@@ -5124,10 +5125,10 @@
             "msgid": "Tap something to hear its word.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:228"
+                "includes/pages/wordset-busy-pictures.php:291"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:228"
+                "includes/pages/wordset-busy-pictures.php:291"
             ]
         },
         {
@@ -5136,10 +5137,10 @@
             "msgid": "Say a word",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:229"
+                "includes/pages/wordset-busy-pictures.php:292"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:229"
+                "includes/pages/wordset-busy-pictures.php:292"
             ]
         },
         {
@@ -5148,12 +5149,36 @@
             "msgid": "Done speaking",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:230",
+                "includes/pages/wordset-busy-pictures.php:293",
                 "includes/shortcodes/flashcard-widget.php:763"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:230",
+                "includes/pages/wordset-busy-pictures.php:293",
                 "includes/shortcodes/flashcard-widget.php:763"
+            ]
+        },
+        {
+            "key": "ba9c602096178de96ea423af64402424eada44e9",
+            "context": "",
+            "msgid": "Enable microphone",
+            "msgid_plural": null,
+            "references": [
+                "includes/pages/wordset-busy-pictures.php:294"
+            ],
+            "public_references": [
+                "includes/pages/wordset-busy-pictures.php:294"
+            ]
+        },
+        {
+            "key": "ccdb670ba5e1b88b64b8ee8742b42b9394563f4b",
+            "context": "",
+            "msgid": "Microphone access was denied.",
+            "msgid_plural": null,
+            "references": [
+                "includes/pages/wordset-busy-pictures.php:295"
+            ],
+            "public_references": [
+                "includes/pages/wordset-busy-pictures.php:295"
             ]
         },
         {
@@ -5162,11 +5187,11 @@
             "msgid": "Download the %s speech model",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:232",
+                "includes/pages/wordset-busy-pictures.php:297",
                 "includes/pages/wordset-zipa-games.php:95"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:232"
+                "includes/pages/wordset-busy-pictures.php:297"
             ]
         },
         {
@@ -5175,10 +5200,10 @@
             "msgid": "Enable speaking",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:233"
+                "includes/pages/wordset-busy-pictures.php:298"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:233"
+                "includes/pages/wordset-busy-pictures.php:298"
             ]
         },
         {
@@ -5187,11 +5212,11 @@
             "msgid": "Downloading the speech model\u2026",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:234",
+                "includes/pages/wordset-busy-pictures.php:299",
                 "includes/pages/wordset-zipa-games.php:98"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:234"
+                "includes/pages/wordset-busy-pictures.php:299"
             ]
         },
         {
@@ -5200,11 +5225,11 @@
             "msgid": "Preparing the speech model\u2026",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:235",
+                "includes/pages/wordset-busy-pictures.php:300",
                 "includes/pages/wordset-zipa-games.php:99"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:235"
+                "includes/pages/wordset-busy-pictures.php:300"
             ]
         },
         {
@@ -5213,10 +5238,10 @@
             "msgid": "You found %s!",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:237"
+                "includes/pages/wordset-busy-pictures.php:302"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:237"
+                "includes/pages/wordset-busy-pictures.php:302"
             ]
         },
         {
@@ -5225,10 +5250,10 @@
             "msgid": "Try another word, or tap to hear it.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:238"
+                "includes/pages/wordset-busy-pictures.php:303"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:238"
+                "includes/pages/wordset-busy-pictures.php:303"
             ]
         },
         {
@@ -5237,11 +5262,11 @@
             "msgid": "Microphone unavailable",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:239",
+                "includes/pages/wordset-busy-pictures.php:304",
                 "includes/shortcodes/flashcard-widget.php:765"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:239",
+                "includes/pages/wordset-busy-pictures.php:304",
                 "includes/shortcodes/flashcard-widget.php:765"
             ]
         },
@@ -5251,10 +5276,10 @@
             "msgid": "Speech recognition is unavailable. Tap to hear words.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:240"
+                "includes/pages/wordset-busy-pictures.php:305"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:240"
+                "includes/pages/wordset-busy-pictures.php:305"
             ]
         },
         {
@@ -5266,12 +5291,12 @@
                 "includes/admin/audio-image-matcher.php:59",
                 "includes/admin/category-video-export.php:34",
                 "includes/lib/word-copy.php:460",
-                "includes/pages/wordset-busy-pictures.php:241",
+                "includes/pages/wordset-busy-pictures.php:306",
                 "includes/pages/wordset-transcription-review.php:283",
                 "includes/shortcodes/editor-hub-shortcode.php:1066"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:241"
+                "includes/pages/wordset-busy-pictures.php:306"
             ]
         },
         {
@@ -5280,10 +5305,10 @@
             "msgid": "This picture could not load.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:242"
+                "includes/pages/wordset-busy-pictures.php:307"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:242"
+                "includes/pages/wordset-busy-pictures.php:307"
             ]
         },
         {
@@ -5292,22 +5317,22 @@
             "msgid": "Waiting for microphone permission\u2026",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:244"
+                "includes/pages/wordset-busy-pictures.php:309"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:244"
+                "includes/pages/wordset-busy-pictures.php:309"
             ]
         },
         {
-            "key": "f88b265454ee93205df3b953c633cf1671437ecc",
+            "key": "de3c7bc392d1d805726d8896e2eda3a54e26c2d6",
             "context": "",
-            "msgid": "Say one word you see, then tap Done.",
+            "msgid": "Microphone recording\u2026",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:245"
+                "includes/pages/wordset-busy-pictures.php:310"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:245"
+                "includes/pages/wordset-busy-pictures.php:310"
             ]
         },
         {
@@ -5316,10 +5341,10 @@
             "msgid": "Listening for a match\u2026",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:246"
+                "includes/pages/wordset-busy-pictures.php:311"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:246"
+                "includes/pages/wordset-busy-pictures.php:311"
             ]
         },
         {
@@ -5328,10 +5353,10 @@
             "msgid": "Tap Replay to hear the word.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:247"
+                "includes/pages/wordset-busy-pictures.php:312"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:247"
+                "includes/pages/wordset-busy-pictures.php:312"
             ]
         },
         {
@@ -5340,10 +5365,10 @@
             "msgid": "%s scene",
             "msgid_plural": "%s scenes",
             "references": [
-                "includes/pages/wordset-busy-pictures.php:285"
+                "includes/pages/wordset-busy-pictures.php:354"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:285"
+                "includes/pages/wordset-busy-pictures.php:354"
             ]
         },
         {
@@ -5352,12 +5377,12 @@
             "msgid": "Play",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:291",
+                "includes/pages/wordset-busy-pictures.php:360",
                 "includes/pages/wordset-pages.php:13581",
                 "includes/pages/wordset-pages.php:29832"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:291",
+                "includes/pages/wordset-busy-pictures.php:360",
                 "includes/pages/wordset-pages.php:13581",
                 "includes/pages/wordset-pages.php:29832"
             ]

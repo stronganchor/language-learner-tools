@@ -66,14 +66,20 @@ test('scene speech requires consent for a new model and matches only targets in 
     window.recognized = 'mila';
     const match = await speech.match(recording, [firstTarget, secondTarget]);
     const offScene = await speech.match(recording, [secondTarget]);
+    const differentHeldObject = await speech.match(recording, [firstTarget, secondTarget], { expectedId: 77 });
+    window.recognized = 'narmalade';
+    const close = await speech.match(recording, [
+      { id: 98, title: 'Marmalade', recording_ipa: 'marmalade' }, secondTarget,
+    ], { expectedId: 98 });
     const controller = new AbortController();
     controller.abort();
     const cancelled = await speech.match(recording, [firstTarget], { signal: controller.signal });
-    return { first, beforeConsent, unpreparedMatch, cachedOnlyRejected, starts: window.modelStarts, match, offScene, cancelled };
+    return { first, beforeConsent, unpreparedMatch, cachedOnlyRejected, starts: window.modelStarts, match, offScene, differentHeldObject, close, cancelled };
   });
   expect(result).toEqual({
     first: { state: 'download', downloadBytes: 2000000 }, beforeConsent: [], unpreparedMatch: null,
-    cachedOnlyRejected: true, starts: [true, false], match: { id: 42, grade: 'right' }, offScene: null, cancelled: null,
+    cachedOnlyRejected: true, starts: [true, false], match: { id: 42, grade: 'right' }, offScene: null,
+    differentHeldObject: null, close: { id: 98, grade: 'close' }, cancelled: null,
   });
   expect(await page.evaluate(() => window.LLToolsBusyPicturesSpeech.availability())).toEqual({ state: 'ready' });
 });

@@ -120,6 +120,64 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_busy_pictures_loads_public_dialogue_audio_and_valid_scene_exits(): void
+    {
+        wp_set_current_user(0);
+        $wordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $otherWordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $categoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
+        $words = [];
+        for ($index = 0; $index < 6; $index++) {
+            $recordings = ['isolation' => 'Name'];
+            if ($index < 2) {
+                $recordings += ['introduction' => 'This is the name', 'question' => 'Where is it?'];
+            }
+            $words[] = $this->createWordWithGameMedia(
+                'Dialog Word ' . $index, 'Word', $categoryId, $wordsetId, false, $recordings
+            );
+        }
+        foreach (ll_tools_wordset_games_get_word_audio_posts($words[1]) as $audio) {
+            if (ll_tools_wordset_games_get_audio_recording_type($audio) === 'question') {
+                wp_update_post(['ID' => $audio->ID, 'post_password' => 'locked']);
+            }
+        }
+        $yesWord = $this->createWordWithGameMedia('Answer Yes', 'Yes', $categoryId, $wordsetId, false, ['isolation' => 'Yes']);
+        $externalYes = $this->createWordWithGameMedia('Other Yes', 'Yes', $categoryId, $otherWordsetId, false, ['isolation' => 'Yes']);
+        $scene = $this->busyPicturesScene($words);
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [
+            $scene + ['exit' => [
+                'box' => [89, 2, 8, 25],
+                'titles' => ['en' => 'Go inside', 'tr' => 'İçeri gir'],
+                'nextId' => 'house',
+            ]],
+            array_replace($scene, ['id' => 'house']) + ['exit' => ['box' => [1, 4, 18, 42], 'nextId' => 'retired']],
+            array_replace($scene, ['id' => 'yard']) + ['exit' => ['box' => [98, 4, 18, 42], 'nextId' => 'house']],
+            array_replace($scene, ['id' => 'retired', 'targets' => array_slice($scene['targets'], 0, 5)]),
+        ]);
+
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY, $externalYes);
+        $this->assertArrayNotHasKey('yesUrl', ll_tools_busy_pictures_config($wordsetId));
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY, $yesWord);
+
+        $locale = static fn() => 'tr_TR';
+        add_filter('determine_locale', $locale);
+        try {
+            $config = ll_tools_busy_pictures_config($wordsetId);
+        } finally {
+            remove_filter('determine_locale', $locale);
+        }
+        $this->assertStringEndsWith('/answer-yes-isolation.mp3', $config['yesUrl']);
+        $scenes = $config['scenes'];
+        $this->assertSame(['garden', 'house', 'yard'], array_column($scenes, 'id'));
+        $this->assertSame(['box' => [89.0, 2.0, 8.0, 25.0], 'label' => 'İçeri gir', 'nextId' => 'house'], $scenes[0]['exit']);
+        $this->assertArrayNotHasKey('nextId', $scenes[1]['exit']);
+        $this->assertArrayNotHasKey('exit', $scenes[2]);
+        $this->assertStringEndsWith('/dialog-word-0-introduction.mp3', $scenes[0]['targets'][0]['introductionUrl']);
+        $this->assertStringEndsWith('/dialog-word-0-question.mp3', $scenes[0]['targets'][0]['questionUrl']);
+        $this->assertArrayNotHasKey('questionUrl', $scenes[0]['targets'][1]);
+        $this->assertArrayNotHasKey('introductionUrl', $scenes[0]['targets'][2]);
+    }
+
     public function test_games_view_url_normalization_and_rewrite_detection_work(): void
     {
         $term = wp_insert_term('Games View Wordset ' . wp_generate_password(6, false), 'wordset');
