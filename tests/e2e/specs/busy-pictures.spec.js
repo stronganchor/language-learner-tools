@@ -87,6 +87,7 @@ async function load(page, options = {}) {
           close() { log('close'); },
           sceneChanged() { log('scene', getTargets().map(target => target.id)); },
           cancel() { log('cancel'); },
+          canNavigate() { return true; },
           activity() { log('activity'); },
           resume() { log('resume'); },
           selectTarget(target) {

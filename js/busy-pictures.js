@@ -91,6 +91,7 @@
         text,
         yesUrl: config.yesUrl,
         noUrl: config.noUrl,
+        correctSoundUrl: config.correctSoundUrl,
         micKey: config.rotationKey,
         getTargets: () => sceneReady ? currentScene().targets : [],
         onStatus(message) { status.textContent = message; },
@@ -267,7 +268,7 @@
     }
 
     async function advanceScene(event) {
-        if (sceneChanging || !sceneReady) return;
+        if (sceneChanging || !sceneReady || !controller.canNavigate()) return;
         const linked = scenes.findIndex(scene => scene.id === exit?.nextId);
         const index = linked >= 0 && linked !== sceneIndex ? linked : (sceneIndex + 1) % scenes.length;
         const keyboard = event.detail === 0 && !event.pointerType;

@@ -2,12 +2,15 @@
 
 Busy Pictures appears in a wordset's Games catalog when it has at least one
 usable authored scene. During exploration, taps alternate between the word
-and its introduction when both are available.
+and its introduction when both are available. Narration and answers play
+without interruption from rapid taps. Scene exits wait for narration to
+finish, and learners can close the game at any time.
 
-A question can play after the learner pauses. The game waits for the learner
-to pick an object. A correct choice plays “yes” and its introduction. An
-incorrect choice plays “no” followed by the introduction for the selected
-object, then repeats the same question so the learner can try again.
+A question can play after the learner pauses. While the question plays, the
+game ignores incorrect choices and celebrates the first correct choice. The
+spoken “yes” and introduction follow as soon as the question ends. After the
+question, an incorrect choice plays “no” and the selected object's
+introduction, then repeats the question so the learner can try again.
 
 The microphone lets the learner say a word hands-free. If the on-device ZIPA
 model is missing, the control offers to download it. Busy Pictures shares this

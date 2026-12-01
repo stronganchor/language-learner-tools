@@ -3,13 +3,19 @@
 
     const IDLE_MS = 5200;
     const PLAYBACK_LIMIT_MS = 16000;
+    const CHIME_LIMIT_MS = 2500;
     const MATCH_LIMIT_MS = 18000;
     const MIC_TAIL_MS = 260;
     const SILENT_CLIP = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 
-    function create({text, yesUrl, noUrl, micKey, getTargets, onTarget, onStatus, onMicState, onMicLevel}) {
+    function create({text, yesUrl, noUrl, correctSoundUrl, micKey, getTargets, onTarget, onStatus, onMicState, onMicLevel}) {
         const audio = new Audio();
         audio.preload = 'none';
+        const chime = correctSoundUrl ? new Audio() : null;
+        if (chime) {
+            chime.preload = 'auto';
+            chime.volume = 0.4;
+        }
         const tapIntroductions = new Set();
         const storageKey = micKey ? 'll-tools:busy-pictures-mic:' + micKey : '';
         let allowAutoMic = true;
@@ -24,8 +30,11 @@
         let idleTimer;
         let lastQuestion;
         let pendingQuestion;
-        let finishClip;
+        let playback;
+        let voiceClip;
+        let chimeClip;
         let playbackPrimed = false;
+        let chimePrimed = false;
         let permission;
         let micOffer;
         let mic;
@@ -56,7 +65,7 @@
 
         function syncMic() {
             const listening = !!(isOpen && sceneReady && !document.hidden && mic?.ready
-                && !quietForPlayback && !recognizing);
+                && !playback && !quietForPlayback && !recognizing);
             if (mic?.capture && listening !== mic.listening) {
                 mic.listening = listening;
                 mic.capture.setListening(listening);
@@ -81,85 +90,160 @@
         }
 
         function unlockPlayback() {
-            if (playbackPrimed || finishClip) return;
-            audio.src = SILENT_CLIP;
-            audio.play().then(() => { playbackPrimed = true; }).catch(() => {});
+            if (!playbackPrimed && !voiceClip) {
+                audio.src = SILENT_CLIP;
+                audio.play().then(() => { playbackPrimed = true; }).catch(() => {});
+            }
+            if (chime && !chimePrimed && !chimeClip) {
+                chime.src = SILENT_CLIP;
+                chime.play().then(() => {
+                    chimePrimed = true;
+                    if (isOpen && !chimeClip) chime.src = correctSoundUrl;
+                }).catch(() => {});
+            }
         }
 
         function stopAudio() {
-            finishClip?.(false);
+            voiceClip?.finish(false);
+            chimeClip?.finish(false);
+            voiceClip = undefined;
+            chimeClip = undefined;
             audio.pause();
+            chime?.pause();
         }
 
-        function playClip(url) {
+        function startClip(player, url, limit) {
+            let finish;
+            const completion = new Promise(resolve => {
+                let settled = false;
+                finish = (played) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    player.removeEventListener('ended', ended);
+                    player.removeEventListener('error', failed);
+                    resolve(played);
+                };
+                const ended = () => finish(true);
+                const failed = () => finish(false);
+                const timer = setTimeout(() => {
+                    player.pause();
+                    failed();
+                }, limit);
+                player.addEventListener('ended', ended);
+                player.addEventListener('error', failed);
+                if (player.src !== url || player.error) player.src = url;
+                else player.currentTime = 0;
+                player.play().then(() => {
+                    if (player === audio) playbackPrimed = true;
+                    else chimePrimed = true;
+                }).catch(failed);
+            });
+            return {finish, completion};
+        }
+
+        async function playClip(url) {
             clearTimeout(micTailTimer);
             quietForPlayback = true;
             syncMic();
-            return new Promise(resolve => {
-                function done(played) {
-                    if (finishClip !== done) return;
-                    finishClip = undefined;
-                    clearTimeout(timer);
-                    audio.removeEventListener('ended', ended);
-                    audio.removeEventListener('error', failed);
-                    micTailTimer = setTimeout(() => {
-                        quietForPlayback = false;
-                        syncMic();
-                    }, MIC_TAIL_MS);
-                    resolve(played);
-                }
-                const ended = () => done(true);
-                const failed = () => done(false);
-                const timer = setTimeout(failed, PLAYBACK_LIMIT_MS);
-                finishClip = done;
-                audio.addEventListener('ended', ended);
-                audio.addEventListener('error', failed);
-                audio.src = url;
-                audio.play().then(() => { playbackPrimed = true; }).catch(failed);
-            });
+            const clip = startClip(audio, url, PLAYBACK_LIMIT_MS);
+            voiceClip = clip;
+            const played = await clip.completion;
+            if (voiceClip === clip) {
+                voiceClip = undefined;
+                micTailTimer = setTimeout(() => {
+                    quietForPlayback = false;
+                    syncMic();
+                }, MIC_TAIL_MS);
+            }
+            return played;
+        }
+
+        async function playCorrectSound() {
+            if (!chime) return;
+            const clip = startClip(chime, correctSoundUrl, CHIME_LIMIT_MS);
+            chimeClip = clip;
+            await clip.completion;
+            if (chimeClip === clip) chimeClip = undefined;
         }
 
         function isCurrent(ticket) {
             return isOpen && !document.hidden && ticket === epoch;
         }
 
-        async function playAndResume(urls, ticket) {
+        async function playClips(urls, ticket) {
             for (const url of urls.filter(Boolean)) {
                 if (!isCurrent(ticket)) return;
                 if (!await playClip(url) && isCurrent(ticket)) onStatus(text.audioFailed);
             }
-            if (isCurrent(ticket)) scheduleIdle();
+        }
+
+        async function playAndResume(urls, ticket, {question, correct = false} = {}) {
+            const sequence = {asking: false, earlyAnswer: null};
+            playback = sequence;
+            syncMic();
+            try {
+                if (correct) await playCorrectSound();
+                await playClips(urls, ticket);
+                if (!question || !isCurrent(ticket)) return;
+
+                sequence.asking = true;
+                const played = await playClip(question.questionUrl);
+                sequence.asking = false;
+                if (!isCurrent(ticket)) return;
+                if (sequence.earlyAnswer) {
+                    await playClips(confirmation(sequence.earlyAnswer), ticket);
+                    await chimeClip?.completion;
+                } else if (!played) {
+                    pendingQuestion = undefined;
+                    onStatus(text.audioFailed);
+                }
+            } finally {
+                if (playback === sequence) {
+                    playback = undefined;
+                    syncMic();
+                }
+                if (isCurrent(ticket)) scheduleIdle();
+            }
         }
 
         function scheduleIdle() {
             clearTimeout(idleTimer);
-            if (!isOpen || !sceneReady || document.hidden || recognizing || pendingQuestion) return;
-            idleTimer = setTimeout(async () => {
+            if (!isOpen || !sceneReady || document.hidden || playback || recognizing || pendingQuestion) return;
+            idleTimer = setTimeout(() => {
                 const choices = getTargets().filter(target => target.questionUrl && target.introductionUrl);
                 if (!choices.length || document.hidden) return;
                 const fresh = choices.filter(target => target.id !== lastQuestion);
                 const pool = fresh.length ? fresh : choices;
                 const target = pool[Math.floor(Math.random() * pool.length)];
-                const ticket = epoch;
                 pendingQuestion = target;
                 lastQuestion = target.id;
-                if (!await playClip(target.questionUrl) && isCurrent(ticket)) {
-                    pendingQuestion = undefined;
-                    onStatus(text.audioFailed);
-                    scheduleIdle();
-                }
+                playAndResume([], epoch, {question: target});
             }, IDLE_MS);
         }
 
         function interrupt() {
             epoch += 1;
             clearTimeout(idleTimer);
+            playback = undefined;
             stopAudio();
+            clearTimeout(micTailTimer);
+            quietForPlayback = false;
             stopRecognition();
             syncMic();
         }
 
         function selectTarget(target) {
+            if (!isOpen || !sceneReady || document.hidden) return;
+            if (playback) {
+                if (playback.asking && pendingQuestion?.id === target.id) {
+                    playback.earlyAnswer = pendingQuestion;
+                    pendingQuestion = undefined;
+                    celebrate(playback.earlyAnswer);
+                    playCorrectSound();
+                }
+                return;
+            }
             interrupt();
             if (pendingQuestion) {
                 answerQuestion(target);
@@ -173,10 +257,18 @@
             playAndResume([intro ? target.introductionUrl : target.audioUrl], epoch);
         }
 
-        function respondCorrectly(target) {
+        function celebrate(target) {
             onTarget(target.id, 'match');
             onStatus(text.matched.replace('%s', () => target.title || target.label));
-            playAndResume([yesUrl, target.introductionUrl || target.audioUrl], epoch);
+        }
+
+        function confirmation(target) {
+            return [yesUrl, target.introductionUrl || target.audioUrl];
+        }
+
+        function respondCorrectly(target) {
+            celebrate(target);
+            playAndResume(confirmation(target), epoch, {correct: true});
         }
 
         function answerQuestion(answer) {
@@ -187,7 +279,7 @@
                 return;
             }
             onStatus(answer.title || answer.label);
-            playAndResume([noUrl, answer.introductionUrl || answer.audioUrl, pendingQuestion.questionUrl], epoch);
+            playAndResume([noUrl, answer.introductionUrl || answer.audioUrl], epoch, {question: pendingQuestion});
         }
 
         async function recognize(operation, utterance) {
@@ -281,7 +373,7 @@
                 startMic(micOffer.state === 'download');
             } else {
                 stopMic();
-                if (!finishClip) scheduleIdle();
+                if (!playback) scheduleIdle();
             }
         }
 
@@ -302,8 +394,11 @@
             },
             selectTarget,
             toggleMic,
+            canNavigate() {
+                return !playback;
+            },
             activity() {
-                if (pendingQuestion && !recognizing) return;
+                if (playback || (pendingQuestion && !recognizing)) return;
                 interrupt();
                 scheduleIdle();
             },
