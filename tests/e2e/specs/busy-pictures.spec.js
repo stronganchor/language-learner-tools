@@ -32,7 +32,7 @@ const config = {
 async function load(page, options = {}) {
   await page.route(origin + '/**', async route => {
     if (route.request().resourceType() === 'image') {
-      await route.fulfill({ contentType: 'image/png', body: png });
+      await route.fulfill({ contentType: 'image/png', body: options.scenePicture ? Buffer.from(options.scenePicture, 'base64') : png });
     } else {
       await route.fulfill({
         contentType: 'text/html',
@@ -61,7 +61,7 @@ async function load(page, options = {}) {
         async lock(mode) { window.__busyLog.presentation.push(['lock', mode]); },
         unlock() { window.__busyLog.presentation.push(['unlock']); },
       } });
-    } else {
+    } else if (!options.realFullscreen) {
       HTMLElement.prototype.requestFullscreen = undefined;
     }
     window.LLToolsBusyPicturesAudio = {
@@ -110,6 +110,29 @@ const launch = page => page.getByRole('button', { name: 'Play Busy Pictures' }).
 const frame = page => page.locator('.ll-busy-frame');
 const close = page => page.getByRole('button', { name: 'Close', exact: true }).click();
 const log = page => page.evaluate(() => window.__busyLog.audio);
+
+test('native Chromium fullscreen paints the foreground artwork', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Native fullscreen compositor exercised in desktop Chromium.');
+  await load(page, {
+    realFullscreen: true,
+    scenePicture: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4U2wBAAO2AYgHZrluAAAAAElFTkSuQmCC',
+  });
+  await launch(page);
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe('ll-busy-shell');
+  await expect(page.getByRole('button', { name: 'Bread' })).toBeVisible();
+  const screenshot = await page.screenshot();
+  const center = await page.evaluate(async base64 => {
+    const picture = new Image();
+    picture.src = 'data:image/png;base64,' + base64;
+    await picture.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(picture, Math.floor(picture.width / 2), Math.floor(picture.height / 2), 1, 1, 0, 0, 1, 1);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+  }, screenshot.toString('base64'));
+  expect(center).toEqual([220, 115, 56, 255]);
+});
 
 test('fills the desktop viewport with clean art and follows the authored scene exits', async ({ page }) => {
   await page.setViewportSize({ width: 1119, height: 630 });
