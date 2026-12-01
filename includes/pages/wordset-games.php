@@ -162,16 +162,15 @@ function ll_tools_wordset_games_render_page_icon(string $class = 'll-wordset-gam
 function ll_tools_wordset_games_render_game_icon(string $slug, string $class = 'll-wordset-games-icon'): string {
     $glyph = match (sanitize_key($slug)) {
         'bubble-pop' =>
-            '<path d="M13.8 4.3a7.4 7.4 0 1 0 6.5 7.2" fill="#B3DCD4" stroke="#28655E" stroke-width="1.6"/>'
-            . '<path d="M8.5 10.6a4.6 4.6 0 0 1 3.7-3.5" stroke="#FFF" stroke-width="1.8"/>'
-            . '<circle cx="5.4" cy="17.8" r="3.7" fill="#5AABB0" stroke="#285B65" stroke-width="1.5"/>'
-            . '<path d="M4 17.4a1.6 1.6 0 0 1 1-1" stroke="#FFF" stroke-width="1.2"/>'
-            . '<path d="m16.5 4.3.8-2.6m1.3 4.5 2.6-2.3m-1 5 2.6-.3" stroke="#A77825" stroke-width="1.8"/>',
+            '<path d="M14.3 4.3a8.2 8.2 0 1 0 6 6.3" fill="#B9DDE7" stroke="#283F54" stroke-width="1.65"/>'
+            . '<path d="M6.8 11a4.9 4.9 0 0 1 3.8-3.9" stroke="#FFF" stroke-width="1.9"/>'
+            . '<path d="m16.8 4.5.8-2.1m1.5 4.1 2.5-1.4m-1.4 4.2 2.2.1" stroke="#A46D23" stroke-width="1.65"/>',
         'unscramble' =>
-            '<g transform="rotate(-9 8 8.5)"><rect x="1.8" y="2.1" width="12.2" height="12.2" rx="2.5" fill="#F5D68D" stroke="#896A31" stroke-width="1.3"/>'
-            . '<path d="M9.9 6v4.4m-.1-2.2a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0" stroke="#534323" stroke-width="1.7"/></g>'
-            . '<rect x="10.1" y="9.7" width="12.1" height="12.1" rx="2.5" fill="#345F91" stroke="#244667" stroke-width="1.3"/>'
-            . '<path d="M14.2 12.6v5.9m.1-1.9a2 2 0 1 0 4 0 2 2 0 0 0-4 0" stroke="#FFF" stroke-width="1.7"/>',
+            '<rect x="2" y="3" width="8.7" height="10.7" rx="1.9" fill="#F1CD82" stroke="#283F54" stroke-width="1.55"/>'
+            . '<rect x="13.3" y="7" width="8.7" height="10.7" rx="1.9" fill="#3B7790" stroke="#283F54" stroke-width="1.55"/>'
+            . '<path d="M7.9 7.1v3.8m-.1-1.9a1.55 1.55 0 1 0-3.1 0 1.55 1.55 0 0 0 3.1 0" stroke="#283F54" stroke-width="1.45"/>'
+            . '<path d="M16.1 9.7v5.1m0-1.9a1.6 1.6 0 1 1 3.2 0 1.6 1.6 0 0 1-3.2 0" stroke="#FFF" stroke-width="1.45"/>'
+            . '<path d="M4.7 17.3a11 11 0 0 0 8.2 4m-1.5-2 1.6 2.1-2.3.9" stroke="#A46D23" stroke-width="1.6"/>',
         'line-up' =>
             '<rect x="1.4" y="4.7" width="5.9" height="10.6" rx="1.3" fill="#B3DCD4" stroke="#32716A" stroke-width="1.3"/>'
             . '<rect x="9.1" y="4.7" width="5.9" height="10.6" rx="1.3" fill="#4B9D91" stroke="#28655E" stroke-width="1.3"/>'
@@ -180,19 +179,21 @@ function ll_tools_wordset_games_render_game_icon(string $slug, string $class = '
             . '<path d="M12 8.3h.01M12 11.7h.01M19.75 7h.01M19.75 10h.01M19.75 13h.01" stroke="#FFF" stroke-width="1.95"/>'
             . '<path d="M2.5 19.7h18.8m-2.4-2.1 2.5 2.1-2.5 2.1" stroke="#906522" stroke-width="1.65"/>',
         'busy-pictures' =>
-            '<rect x="1.8" y="3.5" width="20.4" height="17" rx="2.9" fill="#D7F0EB" stroke="#28655E" stroke-width="1.5"/>'
-            . '<circle cx="16.8" cy="8.5" r="2.2" fill="#DCA845"/>'
-            . '<path d="m3.8 16.8 5.1-6.3 3.8 4.5 2.3-2.6 5.4 5.2" fill="#78AB9D" stroke="#28655E" stroke-width="1.5"/>'
-            . '<path d="m7 17.2 2 1.9 3.1-3.2" stroke="#184D42" stroke-width="1.6"/>',
+            '<rect x="1.75" y="3.5" width="20.5" height="17" rx="2.8" fill="#D7F0EB" stroke="#283F54" stroke-width="1.45"/>'
+            . '<circle cx="17.5" cy="8.35" r="2.1" fill="#DCA845"/>'
+            . '<path d="M3.4 17.1c3.9-1.45 6.8-.25 9.4.15 2.6.4 4.7-.3 7.8-1.25v2.1c0 .5-.4.9-.9.9H4.3c-.5 0-.9-.4-.9-.9Z" fill="#78AB9D"/>'
+            . '<path d="M5.45 13.2 9.7 9.45l4.2 3.75v4.45H5.45Z" fill="#E9EEF0" stroke="#28655E" stroke-width="1.35"/>'
+            . '<path d="M8.7 17.5v-2.45a.95.95 0 0 1 1.9 0v2.45" stroke="#28655E" stroke-width="1.25"/>',
         'speaking-practice' =>
             '<rect x="7.8" y="1.8" width="8.4" height="12.7" rx="4.2" fill="#337F81" stroke="#254E5E" stroke-width="1.5"/>'
             . '<path d="M8.8 7.4h2.3m-2.3 3.1h2.3" stroke="#D7EEEB" stroke-width="1.5"/>'
             . '<path d="M4.8 10.2a7.2 7.2 0 0 0 14.4 0M12 17.6v3.5m-3.7.4h7.4" stroke="#2C465D" stroke-width="2.1"/>',
         'speaking-stack' =>
-            '<rect x="2.1" y="13.1" width="9.3" height="8.2" rx="1.6" fill="#E4B763" stroke="#8A682F" stroke-width="1.4"/>'
-            . '<rect x="12.9" y="13.1" width="9" height="8.2" rx="1.6" fill="#5A889B" stroke="#325567" stroke-width="1.4"/>'
-            . '<path d="M8.8 2.5h8a2 2 0 0 1 2 2v4.1a2 2 0 0 1-2 2h-3.6l-3.8 2.6v-2.6h-.6a2 2 0 0 1-2-2V4.5a2 2 0 0 1 2-2Z" fill="#3A8076" stroke="#265E56" stroke-width="1.4"/>'
-            . '<path d="M10.4 6.6h4.8" stroke="#F4F9F6" stroke-width="1.55"/>',
+            '<rect x="2.1" y="13.25" width="9.25" height="8.75" rx="1.8" fill="#E4B763" stroke="#896A31" stroke-width="1.4"/>'
+            . '<rect x="12.65" y="13.25" width="9.25" height="8.75" rx="1.8" fill="#5A889B" stroke="#283F54" stroke-width="1.4"/>'
+            . '<rect x="4.8" y="2.5" width="10.6" height="9.3" rx="1.9" fill="#78AB9D" stroke="#28655E" stroke-width="1.4" transform="rotate(-8 10.1 7.15)"/>'
+            . '<path d="m7.2 8.2 2.3-2.65 2.6 2.65" stroke="#FFF" stroke-width="1.4"/>'
+            . '<path d="M17.55 6.15a2.2 2.2 0 0 1 0 3.05m2.15-4.55a4.4 4.4 0 0 1 0 6.05" stroke="#283F54" stroke-width="1.55"/>',
         default =>
             '<path d="m8.2 18.2 1.1 4.1 1.2-4.1m3 0 1.2 4.1 1.1-4.1" fill="#48ACD1"/>'
             . '<path d="m9.8 9.2-6.7 5.5-1.4 4 6.9-2.1.5 2.4h5.8l.5-2.4 6.9 2.1-1.4-4-6.7-5.5Z" fill="#516879" stroke="#283F54" stroke-width="1.4"/>'
