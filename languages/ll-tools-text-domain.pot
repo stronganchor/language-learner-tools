@@ -671,7 +671,7 @@ msgstr ""
 #: includes/admin/audio-image-matcher.php:59
 #: includes/admin/category-video-export.php:34
 #: includes/lib/word-copy.php:460
-#: includes/pages/wordset-busy-pictures.php:379
+#: includes/pages/wordset-busy-pictures.php:518
 #: includes/pages/wordset-transcription-review.php:283
 #: includes/shortcodes/editor-hub-shortcode.php:1066
 msgid "Loading…"
@@ -7284,7 +7284,7 @@ msgstr ""
 #: includes/lib/user-study-stars.php:29
 #: includes/lib/user-study-stars.php:41
 #: includes/offline-app-sync.php:1420
-#: includes/pages/wordset-busy-pictures.php:389
+#: includes/pages/wordset-busy-pictures.php:528
 #: includes/pages/wordset-pages.php:27745
 #: includes/shortcodes/flashcard-widget.php:834
 #: includes/shortcodes/quiz-pages-shortcodes.php:1871
@@ -14591,7 +14591,7 @@ msgid "Correct"
 msgstr ""
 
 #: includes/content-lesson-cloze.php:108
-#: includes/pages/wordset-busy-pictures.php:381
+#: includes/pages/wordset-busy-pictures.php:520
 #: includes/pages/wordset-pages.php:13572
 #: includes/pages/wordset-pages.php:13648
 #: includes/pages/wordset-pages.php:30076
@@ -14813,7 +14813,7 @@ msgstr ""
 #: includes/lib/word-copy.php:463
 #: includes/pages/quiz-pages.php:2068
 #: includes/pages/vocab-lesson-pages.php:4829
-#: includes/pages/wordset-busy-pictures.php:374
+#: includes/pages/wordset-busy-pictures.php:513
 #: includes/pages/wordset-pages.php:13647
 #: includes/shortcodes/audio-recording-shortcode.php:1918
 #: includes/shortcodes/audio-recording-shortcode.php:1943
@@ -20334,67 +20334,67 @@ msgstr ""
 msgid "Sync Now"
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:83
-#: includes/pages/wordset-busy-pictures.php:375
+#: includes/pages/wordset-busy-pictures.php:213
+#: includes/pages/wordset-busy-pictures.php:514
 msgid "Next scene"
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:372
+#: includes/pages/wordset-busy-pictures.php:511
 msgid "Busy Pictures"
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:373
+#: includes/pages/wordset-busy-pictures.php:512
 msgid "Tap or say something you see."
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:376
+#: includes/pages/wordset-busy-pictures.php:515
 msgid "Tap something to hear its word."
 msgstr ""
 
 #. translators: %s: matched word.
-#: includes/pages/wordset-busy-pictures.php:378
+#: includes/pages/wordset-busy-pictures.php:517
 msgid "You found %s!"
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:380
+#: includes/pages/wordset-busy-pictures.php:519
 msgid "This picture could not load."
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:382
+#: includes/pages/wordset-busy-pictures.php:521
 msgid "Enable microphone"
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:383
+#: includes/pages/wordset-busy-pictures.php:522
 msgid "Mute microphone"
 msgstr ""
 
 #. translators: %s: download size, e.g. 56 MB.
 #. translators: %s: download size.
-#: includes/pages/wordset-busy-pictures.php:385
+#: includes/pages/wordset-busy-pictures.php:524
 #: includes/pages/wordset-zipa-games.php:95
 msgid "Download the %s speech model"
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:386
+#: includes/pages/wordset-busy-pictures.php:525
 msgid "Enable speaking"
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:387
+#: includes/pages/wordset-busy-pictures.php:526
 msgid "Microphone recording…"
 msgstr ""
 
-#: includes/pages/wordset-busy-pictures.php:388
+#: includes/pages/wordset-busy-pictures.php:527
 msgid "Listening for a match…"
 msgstr ""
 
 #. translators: %s: number of available scenes.
-#: includes/pages/wordset-busy-pictures.php:432
+#: includes/pages/wordset-busy-pictures.php:571
 msgid "%s scene"
 msgid_plural "%s scenes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages/wordset-busy-pictures.php:438
+#: includes/pages/wordset-busy-pictures.php:577
 #: includes/pages/wordset-pages.php:13581
 #: includes/pages/wordset-pages.php:29833
 msgctxt "launch game action"

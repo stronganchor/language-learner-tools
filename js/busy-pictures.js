@@ -24,6 +24,12 @@
         return control;
     }
 
+    function svgElement(tag, attributes) {
+        const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+        return node;
+    }
+
     function addIcon(control, paths) {
         control.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
             + paths + '</svg>';
@@ -65,7 +71,8 @@
     let sceneReady = false;
     let renderGeneration = 0;
     let openedBy;
-    let activeTarget;
+    let highlightedRegions = [];
+    let selectedRegion;
     let activeTargetTimer;
     let plane;
     let artwork;
@@ -73,7 +80,7 @@
     let exit;
     let sceneChanging = false;
     let sceneAnimation;
-    let activeButtons = new Map();
+    const targetRegions = new Map();
     let history = {seen: [], last: ''};
     const storageKey = config.rotationKey ? 'll-tools:busy-pictures:' + config.rotationKey : '';
 
@@ -123,21 +130,26 @@
 
     function clearHighlight() {
         window.clearTimeout(activeTargetTimer);
-        activeTarget?.removeAttribute('data-feedback');
-        activeTarget?.querySelector('.ll-busy-celebration')?.remove();
-        activeTarget = undefined;
+        for (const region of highlightedRegions) {
+            region.path.removeAttribute('data-feedback');
+            region.celebration?.remove();
+            region.celebration = undefined;
+        }
+        highlightedRegions = [];
     }
 
-    function confetti(control) {
+    function confetti(region, particleCount) {
         if (reducedMotion.matches) return;
         const sprinkles = element('span', 'll-busy-celebration');
         sprinkles.setAttribute('aria-hidden', 'true');
-        sprinkles.append(element('span', 'll-busy-success-halo'));
-        const radius = Math.max(78, Math.min(192, Math.max(control.clientWidth, control.clientHeight) * 0.78));
+        setBox(sprinkles, region.box);
+        region.path.ownerSVGElement.after(sprinkles);
+        region.celebration = sprinkles;
+        const radius = Math.max(78, Math.min(192, Math.max(sprinkles.clientWidth, sprinkles.clientHeight) * 0.78));
         const colors = ['#ffde56', '#7dfa9b', '#67e1ff', '#ff8cad', '#ffd381', '#fefaea'];
-        for (let i = 0; i < 36; i++) {
+        for (let i = 0; i < particleCount; i++) {
             const piece = element('i');
-            const angle = Math.PI * i / 18 + .1 * (i % 3);
+            const angle = 2 * Math.PI * i / particleCount + .1 * (i % 3);
             const distance = radius * (.63 + .15 * (i % 5));
             piece.style.setProperty('--ll-busy-confetti-x', Math.round(Math.cos(angle) * distance) + 'px');
             piece.style.setProperty('--ll-busy-confetti-y', Math.round(Math.sin(angle) * distance) + 'px');
@@ -146,17 +158,19 @@
             piece.style.setProperty('--ll-busy-confetti-spin', (i % 2 ? 280 : -230) + 'deg');
             sprinkles.append(piece);
         }
-        control.append(sprinkles);
     }
 
     function highlightTarget(id, state) {
         if (!['tap', 'match'].includes(state)) return;
         clearHighlight();
-        const target = activeButtons.get(id);
-        if (!target) return;
-        target.dataset.feedback = state;
-        activeTarget = target;
-        if (state === 'match') confetti(target);
+        const regions = selectedRegion?.id === id ? [selectedRegion] : targetRegions.get(id);
+        if (!regions?.length) return;
+        highlightedRegions = regions;
+        const particleCount = Math.min(36, Math.floor(144 / regions.length));
+        for (const region of regions) {
+            region.path.dataset.feedback = state;
+            if (state === 'match') confetti(region, particleCount);
+        }
         activeTargetTimer = window.setTimeout(clearHighlight, state === 'tap' ? 1000 : 2000);
     }
 
@@ -192,8 +206,69 @@
         });
     }
 
+    function boxOutline(box) {
+        const [left, top, width, height] = box.map(value => value / 100);
+        return [[left, top], [left + width, top], [left + width, top + height], [left, top + height]];
+    }
+
+    function outlineBounds(outline) {
+        const x = outline.map(point => point[0]);
+        const y = outline.map(point => point[1]);
+        const left = Math.min(...x);
+        const top = Math.min(...y);
+        return [left, top, Math.max(...x) - left, Math.max(...y) - top].map(value => value * 100);
+    }
+
+    function ringArea(ring) {
+        let area = 0;
+        let previous = ring[ring.length - 1];
+        for (const point of ring) {
+            area += previous[0] * point[1] - point[0] * previous[1];
+            previous = point;
+        }
+        return Math.abs(area) / 2;
+    }
+
+    function createRegion(target, shape) {
+        const outline = shape.outline || boxOutline(shape.box);
+        const holes = shape.holes || [];
+        const rings = [outline, ...holes];
+        const path = svgElement('path', {
+            class: 'll-busy-target ll-busy-object',
+            d: rings.map(ring => 'M' + ring.map(point => point.join(' ')).join(' L') + ' Z').join(' '),
+            'fill-rule': 'evenodd',
+            'vector-effect': 'non-scaling-stroke',
+            role: 'button',
+            tabindex: '0',
+            'aria-label': target.label,
+        });
+        const area = ringArea(outline) - holes.reduce((total, hole) => total + ringArea(hole), 0);
+        const region = {id: target.id, path, box: shape.box || outlineBounds(outline), area};
+        const activate = () => {
+            if (!sceneReady) return;
+            selectedRegion = region;
+            try {
+                controller.selectTarget(target);
+            } finally {
+                selectedRegion = undefined;
+            }
+        };
+        path.addEventListener('click', activate);
+        path.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            if (event.key === 'Enter' && !event.repeat) activate();
+        });
+        path.addEventListener('keyup', event => {
+            if (event.key !== ' ') return;
+            event.preventDefault();
+            activate();
+        });
+        return region;
+    }
+
     function boundsForScene(scene) {
-        const boxes = scene.targets.map(target => target.box);
+        const boxes = [...targetRegions.values()].flat().map(region => region.box);
         if (scene.exit && scenes.length > 1) boxes.push(scene.exit.box);
         return {
             left: Math.min(...boxes.map(box => box[0])) / 100 * scene.width,
@@ -288,7 +363,7 @@
         sceneAnimation?.cancel();
         sceneAnimation = undefined;
         sceneReady = false;
-        activeButtons = new Map();
+        targetRegions.clear();
         sceneIndex = index;
         const scene = currentScene();
         frame.dataset.sceneId = scene.id;
@@ -316,19 +391,25 @@
         artwork.append(backdrop, plane);
         frame.replaceChildren(artwork, loading);
 
+        const contours = svgElement('svg', {class: 'll-busy-contours', viewBox: '0 0 1 1', preserveAspectRatio: 'none'});
+        const layers = [];
         for (const target of scene.targets) {
-            const hotspot = button(target.label, 'll-busy-target', () => {
-                if (sceneReady) controller.selectTarget(target);
-            });
-            setBox(hotspot, target.box);
-            activeButtons.set(target.id, hotspot);
-            overlay.append(hotspot);
+            const shapes = target.regions?.length ? target.regions : [{box: target.box}];
+            const regions = shapes.map(shape => createRegion(target, shape));
+            targetRegions.set(target.id, regions);
+            const area = regions.reduce((total, region) => total + region.area, 0);
+            layers.push({area, regions});
+        }
+        // Draw the room and furniture first so their outlines cannot catch a tap on a small object in front.
+        for (const {regions} of layers.sort((left, right) => right.area - left.area)) {
+            contours.append(...regions.map(region => region.path));
         }
         if (exit && scenes.length > 1) {
             const hotspot = button(exit.label || text.next, 'll-busy-target ll-busy-exit', advanceScene);
             setBox(hotspot, exit.box);
-            overlay.prepend(hotspot);
+            overlay.append(hotspot);
         }
+        overlay.append(contours);
 
         const generation = ++renderGeneration;
         picture.addEventListener('load', async () => {
@@ -372,7 +453,7 @@
         controller.close();
         if (dialog.open) dialog.close();
         frame.replaceChildren();
-        activeButtons.clear();
+        targetRegions.clear();
         artwork = undefined;
         plane = undefined;
         backdrop = undefined;

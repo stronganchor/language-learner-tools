@@ -30,6 +30,28 @@ const config = {
   },
 };
 
+const detailedSceneConfig = {
+  ...config,
+  scenes: config.scenes.map(scene => scene.id === 'kitchen' ? {
+    ...scene,
+    targets: [
+      {
+        ...words[2],
+        regions: [
+          {
+            outline: [[.12, .17], [.52, .17], [.52, .33], [.36, .33], [.36, .61], [.12, .61]],
+            holes: [[[.16, .24], [.24, .24], [.24, .32], [.16, .32]]],
+          },
+          { box: [47, 65, 17, 17] },
+        ],
+      },
+      { id: 4, title: 'Fincan', label: 'Cup', box: [70, 63, 12, 14] },
+      { id: 5, title: 'Dezgah', label: 'Workbench', box: [8, 60, 80, 24] },
+      { id: 6, title: 'Ber', label: 'Door', box: [72, 55, 8, 15] },
+    ],
+  } : scene),
+};
+
 async function load(page, options = {}) {
   await page.route(origin + '/**', async route => {
     if (route.request().resourceType() === 'image') {
@@ -78,7 +100,7 @@ async function load(page, options = {}) {
           resume() { log('resume'); },
           selectTarget(target) {
             log('tap', target.id);
-            onTarget(target.id, 'tap');
+            onTarget(target.id, window.__busyTapFeedback || 'tap');
             onStatus(target.title);
           },
           toggleMic() {
@@ -102,6 +124,17 @@ const launch = page => page.getByRole('button', { name: 'Play Busy Pictures' }).
 const frame = page => page.locator('.ll-busy-frame');
 const close = page => page.getByRole('button', { name: 'Close', exact: true }).click();
 const log = page => page.evaluate(() => window.__busyLog.audio);
+
+function scenePoint(page, x, y) {
+  return page.locator('.ll-busy-contours').evaluate((svg, [x, y]) => {
+    // WebKit's SVG screen matrix can omit the rotated HTML ancestor.
+    const { left, top, width, height } = svg.getBoundingClientRect();
+    const rotated = getComputedStyle(svg.closest('.ll-busy-world')).transform !== 'none';
+    return rotated
+      ? { x: left + width * (1 - y), y: top + height * x }
+      : { x: left + width * x, y: top + height * y };
+  }, [x, y]);
+}
 
 test('opens a text-free viewport scene without requesting browser fullscreen', async ({ page }) => {
   await load(page, {
@@ -197,11 +230,55 @@ test('a question never gives away its answer and a match celebrates', async ({ p
   await expect(bread).not.toHaveAttribute('data-feedback');
   await page.evaluate(() => window.__busyFeedback(3, 'correction'));
   await expect(bread).not.toHaveAttribute('data-feedback');
-  await expect(bread.locator('.ll-busy-celebration')).toHaveCount(0);
+  await expect(frame(page).locator('.ll-busy-celebration')).toHaveCount(0);
   await page.evaluate(() => window.__busyFeedback(3, 'match'));
   await expect(bread).toHaveAttribute('data-feedback', 'match');
-  await expect(bread.locator('.ll-busy-success-halo')).toHaveCount(1);
-  await expect(bread.locator('.ll-busy-celebration i')).toHaveCount(36);
+  await expect(bread).toHaveCSS('stroke', 'rgb(254, 248, 219)');
+  await expect(frame(page).locator('.ll-busy-celebration i')).toHaveCount(36);
+});
+
+test('object outlines exclude open space and distinguish multiple instances of the same word', async ({ page }) => {
+  await page.setViewportSize({ width: 1119, height: 630 });
+  await load(page, { config: detailedSceneConfig });
+  await launch(page);
+  const loaves = page.getByRole('button', { name: 'Bread', exact: true });
+  await expect(loaves).toHaveCount(2);
+  await expect(loaves.first()).toHaveAttribute('fill-rule', 'evenodd');
+  await expect(loaves.first()).toHaveCSS('stroke', 'none');
+  for (const [x, y] of [[.20, .28], [.45, .51]]) {
+    const point = await scenePoint(page, x, y);
+    await page.mouse.click(point.x, point.y);
+  }
+  expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([]);
+
+  const firstLoaf = await scenePoint(page, .29, .40);
+  await page.mouse.click(firstLoaf.x, firstLoaf.y);
+  await expect(loaves.first()).toHaveAttribute('data-feedback', 'tap');
+  await expect(loaves.last()).not.toHaveAttribute('data-feedback');
+
+  await page.evaluate(() => { window.__busyTapFeedback = 'match'; });
+  await loaves.last().focus();
+  await page.keyboard.press('Space');
+  await expect(loaves.first()).not.toHaveAttribute('data-feedback');
+  await expect(loaves.last()).toHaveAttribute('data-feedback', 'match');
+  expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([['tap', 3], ['tap', 3]]);
+
+  await page.evaluate(() => window.__busyFeedback(3, 'match'));
+  await expect(loaves.first()).toHaveAttribute('data-feedback', 'match');
+  await expect(loaves.last()).toHaveAttribute('data-feedback', 'match');
+  await expect(page.getByRole('button', { name: 'Cup' })).not.toHaveAttribute('data-feedback');
+  await expect(frame(page).locator('.ll-busy-celebration i')).toHaveCount(72);
+  expect((await log(page)).filter(([event]) => event === 'tap')).toHaveLength(2);
+
+  await page.evaluate(() => { window.__busyTapFeedback = 'tap'; });
+  for (const [x, y, id] of [[.76, .735, 4], [.81, .82, 5], [.75, .575, 6]]) {
+    const point = await scenePoint(page, x, y);
+    await page.mouse.click(point.x, point.y);
+    expect((await log(page)).filter(([event]) => event === 'tap').at(-1)).toEqual(['tap', id]);
+  }
+  const openDoor = await scenePoint(page, .67, .35);
+  await page.mouse.click(openDoor.x, openDoor.y);
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
 });
 
 test('zooms toward the exit, then fades in once, and blocks clicks on the departing scene', async ({ page }) => {
@@ -213,7 +290,7 @@ test('zooms toward the exit, then fades in once, and blocks clicks on the depart
     const target = document.querySelector('.ll-busy-target:not(.ll-busy-exit)');
     exit.click();
     exit.click();
-    target.click();
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     return document.querySelector('.ll-busy-artwork').inert;
   });
   expect(guarded).toBe(true);
@@ -238,7 +315,7 @@ test('reduced motion keeps the match highlight, and visibility restores the idle
   await expect(bread).toBeVisible();
   await page.evaluate(() => window.__busyFeedback(3, 'match'));
   await expect(bread).toHaveAttribute('data-feedback', 'match');
-  await expect(bread.locator('.ll-busy-celebration')).toHaveCount(0);
+  await expect(frame(page).locator('.ll-busy-celebration')).toHaveCount(0);
 
   await page.evaluate(() => {
     let hidden = true;
@@ -308,20 +385,31 @@ async function phonePage(browser, browserName) {
 test('phone portrait rotates the picture without native APIs and restores focus on close', async ({ browser, browserName }) => {
   const page = await phonePage(browser, browserName);
   try {
-    await load(page);
+    await load(page, { config: detailedSceneConfig });
     await launch(page);
     const art = page.locator('.ll-busy-frame');
     await expect.poll(() => art.evaluate(node => [node.clientWidth, node.clientHeight])).toEqual([844, 390]);
     const box = await art.boundingBox();
     expect(Math.round(box.width)).toBe(390);
     expect(Math.round(box.height)).toBe(844);
-    await page.getByRole('button', { name: 'Bread' }).tap();
+    const hole = await scenePoint(page, .2, .28);
+    await page.touchscreen.tap(hole.x, hole.y);
+    expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([]);
+    const loaf = await scenePoint(page, .29, .40);
+    await page.touchscreen.tap(loaf.x, loaf.y);
     await expect.poll(() => log(page)).toContainEqual(['tap', 3]);
-    await page.getByRole('button', { name: 'Go through the door' }).tap();
-    await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
+    const loaves = page.getByRole('button', { name: 'Bread', exact: true });
+    await expect(loaves.first()).toHaveAttribute('data-feedback', 'tap');
+    await expect(loaves.last()).not.toHaveAttribute('data-feedback');
     await page.setViewportSize({ width: 844, height: 390 });
     await expect.poll(() => art.evaluate(node => [node.clientWidth, node.clientHeight])).toEqual([844, 390]);
     await expect.poll(() => art.boundingBox()).toEqual({ x: 0, y: 0, width: 844, height: 390 });
+    const secondLoaf = await scenePoint(page, .55, .73);
+    await page.touchscreen.tap(secondLoaf.x, secondLoaf.y);
+    await expect(loaves.last()).toHaveAttribute('data-feedback', 'tap');
+    await expect(loaves.first()).not.toHaveAttribute('data-feedback');
+    await page.getByRole('button', { name: 'Go through the door' }).tap();
+    await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
     // All authored targets remain tappable even if the responsive art cover would trim one.
     await page.getByRole('button', { name: 'Cat' }).tap();
     await expect.poll(() => log(page)).toContainEqual(['tap', 1]);

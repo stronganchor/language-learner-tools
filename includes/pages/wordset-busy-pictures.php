@@ -8,10 +8,14 @@ const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 12;
 const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
 const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 16;
 const LL_TOOLS_BUSY_PICTURES_MAX_VOICE_ALIASES = 4;
+const LL_TOOLS_BUSY_PICTURES_MAX_REGIONS = 16;
+const LL_TOOLS_BUSY_PICTURES_MAX_RING_VERTICES = 128;
+const LL_TOOLS_BUSY_PICTURES_MAX_HOLES = 8;
+const LL_TOOLS_BUSY_PICTURES_MAX_TARGET_VERTICES = 384;
 
 /**
- * An authored scene uses its original attachment dimensions. Each target is a
- * word post ID and a [left, top, width, height] rectangle in percentages.
+ * Scene coordinates follow the original image. A word may have multiple
+ * polygon or box regions and a legacy percentage box as a fallback.
  */
 function ll_tools_busy_pictures_scene_definitions(int $wordset_id): array {
     $stored = get_term_meta($wordset_id, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, true);
@@ -64,6 +68,132 @@ function ll_tools_busy_pictures_box($raw): array {
     [$left, $top, $width, $height] = $box;
     return $width > 0 && $height > 0
         && round($left + $width, 3) <= 100 && round($top + $height, 3) <= 100 ? $box : [];
+}
+
+function ll_tools_busy_pictures_ring($raw): array {
+    if (!is_array($raw) || count($raw) < 3 || count($raw) > LL_TOOLS_BUSY_PICTURES_MAX_RING_VERTICES) {
+        return [];
+    }
+    $ring = [];
+    foreach ($raw as $point) {
+        if (!is_array($point) || array_keys($point) !== [0, 1]) {
+            return [];
+        }
+        $coordinates = [];
+        foreach ($point as $value) {
+            if (!is_numeric($value) || !is_finite((float) $value) || $value < 0 || $value > 1) {
+                return [];
+            }
+            $coordinates[] = round((float) $value, 6);
+        }
+        $ring[] = $coordinates;
+    }
+    if ($ring[0] === end($ring)) {
+        array_pop($ring);
+    }
+    if (count($ring) < 3) {
+        return [];
+    }
+
+    $area = 0.0;
+    $previous = end($ring);
+    foreach ($ring as $point) {
+        $area += $previous[0] * $point[1] - $point[0] * $previous[1];
+        $previous = $point;
+    }
+    return abs($area) > 1e-12 ? $ring : [];
+}
+
+function ll_tools_busy_pictures_ring_contains(array $ring, array $point): bool {
+    [$x, $y] = $point;
+    $inside = false;
+    [$previous_x, $previous_y] = end($ring);
+    foreach ($ring as [$next_x, $next_y]) {
+        if (($previous_y > $y) !== ($next_y > $y)
+            && $x < $next_x + ($previous_x - $next_x) * ($y - $next_y) / ($previous_y - $next_y)) {
+            $inside = !$inside;
+        }
+        [$previous_x, $previous_y] = [$next_x, $next_y];
+    }
+    return $inside;
+}
+
+function ll_tools_busy_pictures_outline_region(array $raw): array {
+    $outline = ll_tools_busy_pictures_ring($raw['outline']);
+    $raw_holes = $raw['holes'] ?? [];
+    if (!$outline || !is_array($raw_holes) || count($raw_holes) > LL_TOOLS_BUSY_PICTURES_MAX_HOLES) {
+        return [];
+    }
+    $region = ['outline' => $outline];
+    foreach ($raw_holes as $raw_hole) {
+        $hole = ll_tools_busy_pictures_ring($raw_hole);
+        if (!$hole) {
+            return [];
+        }
+        foreach ($hole as $point) {
+            if (!ll_tools_busy_pictures_ring_contains($outline, $point)) {
+                return [];
+            }
+        }
+        $region['holes'][] = $hole;
+    }
+    return $region;
+}
+
+function ll_tools_busy_pictures_regions($raw): array {
+    if (!is_array($raw)) {
+        return [];
+    }
+    $regions = [];
+    $vertex_count = 0;
+    foreach (array_slice($raw, 0, LL_TOOLS_BUSY_PICTURES_MAX_REGIONS) as $definition) {
+        if (!is_array($definition)) {
+            continue;
+        }
+        if (array_key_exists('outline', $definition)) {
+            $region = ll_tools_busy_pictures_outline_region($definition);
+            if (!$region) {
+                continue;
+            }
+            $size = count($region['outline']) + array_sum(array_map('count', $region['holes'] ?? []));
+            if ($vertex_count + $size > LL_TOOLS_BUSY_PICTURES_MAX_TARGET_VERTICES) {
+                continue;
+            }
+            $vertex_count += $size;
+            $regions[] = $region;
+        } else {
+            $box = ll_tools_busy_pictures_box($definition['box'] ?? null);
+            if ($box) {
+                $regions[] = ['box' => $box];
+            }
+        }
+    }
+    return $regions;
+}
+
+function ll_tools_busy_pictures_regions_bounds(array $regions): array {
+    if (!$regions) {
+        return [];
+    }
+    $left = $top = 100.0;
+    $right = $bottom = 0.0;
+    foreach ($regions as $region) {
+        if (isset($region['box'])) {
+            [$x, $y, $w, $h] = $region['box'];
+            $left = min($left, $x);
+            $top = min($top, $y);
+            $right = max($right, $x + $w);
+            $bottom = max($bottom, $y + $h);
+            continue;
+        }
+        foreach ($region['outline'] as [$x, $y]) {
+            $left = min($left, 100 * $x);
+            $top = min($top, 100 * $y);
+            $right = max($right, 100 * $x);
+            $bottom = max($bottom, 100 * $y);
+        }
+    }
+    return [round($left, 6), round($top, 6), round($right - $left, 6), round($bottom - $top, 6)];
 }
 
 function ll_tools_busy_pictures_exit($raw): array {
@@ -242,13 +372,19 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
                 continue;
             }
             $word_id = filter_var($target['word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            $box = ll_tools_busy_pictures_box($target['box'] ?? null);
-            if ($word_id && $box && !isset($targets[$word_id])) {
-                $targets[$word_id] = [
-                    'box' => $box,
-                    'alias_ids' => ll_tools_busy_pictures_voice_alias_ids($target['voice_alias_word_ids'] ?? null, $word_id),
-                ];
+            if (!$word_id || isset($targets[$word_id])) {
+                continue;
             }
+            $regions = ll_tools_busy_pictures_regions($target['regions'] ?? null);
+            $box = ll_tools_busy_pictures_box($target['box'] ?? null) ?: ll_tools_busy_pictures_regions_bounds($regions);
+            if (!$box) {
+                continue;
+            }
+            $targets[$word_id] = [
+                'box' => $box,
+                'regions' => $regions,
+                'alias_ids' => ll_tools_busy_pictures_voice_alias_ids($target['voice_alias_word_ids'] ?? null, $word_id),
+            ];
         }
         if (count($targets) >= LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
             $scenes[$id] = ['id' => $id, 'title' => $title, 'targets' => $targets] + $image;
@@ -292,6 +428,9 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
                 continue;
             }
             $payload = $words[$word_id] + ['box' => $target['box']];
+            if ($target['regions']) {
+                $payload['regions'] = $target['regions'];
+            }
             if (isset($progress_targets[$word_id])) {
                 $payload += $progress_targets[$word_id];
                 $payload['isNew'] = $statuses_complete && !isset($statuses[$word_id]);

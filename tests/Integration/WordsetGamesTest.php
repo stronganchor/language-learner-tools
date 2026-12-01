@@ -282,6 +282,64 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertArrayNotHasKey('voiceAliases', $targets[15]);
     }
 
+    public function test_busy_pictures_uses_multiple_valid_regions_under_one_canonical_target(): void
+    {
+        $fixture = $this->createSpeakingGamesFixture(6);
+        $wordsetId = $fixture['wordset_id'];
+        $wordIds = $fixture['eligible_word_ids'];
+        $scene = $this->busyPicturesScene($wordIds);
+        $outline = [[0.1, 0.15], [0.4, 0.15], [0.4, 0.35], [0.1, 0.35]];
+        $holes = [
+            [[0.2, 0.2], [0.25, 0.2], [0.23, 0.25]],
+            [[0.12, 0.17], [0.17, 0.17], [0.15, 0.21]],
+            [[0.27, 0.16], [0.32, 0.16], [0.3, 0.2]],
+            [[0.31, 0.25], [0.37, 0.25], [0.34, 0.3]],
+            [[0.14, 0.27], [0.19, 0.27], [0.17, 0.32]],
+        ];
+        unset($scene['targets'][0]['box']);
+        $scene['targets'][0]['regions'] = [
+            ['outline' => [...$outline, $outline[0]], 'holes' => $holes],
+            ['box' => [60, 45, 20, 10]],
+            ['outline' => [[-0.1, 0.2], [0.3, 0.1], [0.4, 0.4]]],
+        ];
+        $scene['targets'][1]['regions'] = [
+            ['outline' => $outline, 'holes' => [[[0.2, 0.2], [0.8, 0.3], [0.25, 0.3]]]],
+            ['outline' => [[0.2, 0.3], [0.4, 0.3], [0.5, 0.3]]],
+            ['box' => [97, 20, 5, 10]],
+        ];
+        $scene['targets'][2]['regions'] = array_fill(0, 17, ['box' => [20, 25, 10, 10]]);
+        $scene['targets'][3]['regions'] = [['outline' => array_fill(0, 129, [0.3, 0.4])]];
+        $circle = array_map(static function (int $index): array {
+            $angle = $index * 2 * M_PI / 128;
+            return [0.5 + 0.1 * cos($angle), 0.5 + 0.1 * sin($angle)];
+        }, range(0, 127));
+        $scene['targets'][4]['regions'] = array_fill(0, 4, ['outline' => $circle]);
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$scene]);
+
+        wp_set_current_user($fixture['user_id']);
+        try {
+            $config = ll_tools_busy_pictures_config($wordsetId);
+            $result = $config['scenes'][0];
+            $targets = $result['targets'];
+            $this->assertSame($wordIds, array_column($targets, 'id'));
+            $this->assertSame(6, $result['learnedCount']);
+            $this->assertSame([10.0, 15.0, 70.0, 40.0], $targets[0]['box']);
+            $this->assertSame([
+                ['outline' => $outline, 'holes' => $holes],
+                ['box' => [60.0, 45.0, 20.0, 10.0]],
+            ], $targets[0]['regions']);
+            $this->assertSame([13.5, 4.75, 8.5, 18.0], $targets[1]['box']);
+            $this->assertArrayNotHasKey('regions', $targets[1]);
+            $this->assertSame([24.5, 4.75, 8.5, 18.0], $targets[2]['box']);
+            $this->assertCount(16, $targets[2]['regions']);
+            $this->assertArrayNotHasKey('regions', $targets[3]);
+            $this->assertCount(3, $targets[4]['regions']);
+            $this->assertSame([$targets[0]['categoryId']], $config['progress']['categoryIds']);
+        } finally {
+            wp_set_current_user(0);
+        }
+    }
+
     public function test_busy_pictures_voice_aliases_are_scoped_to_speech_and_the_current_wordset(): void
     {
         wp_set_current_user(0);

@@ -2,7 +2,9 @@
 
 Busy Pictures appears in a wordset's Games catalog when it has at least one
 usable authored scene. During exploration, taps alternate between the word
-and its introduction when both are available. Narration and answers play
+and its introduction when both are available. Each pictured copy can be
+tapped and outlined separately. A voice match outlines every copy of that
+word in the scene. Narration and answers play
 without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
 
@@ -53,18 +55,36 @@ fields:
 - `id`: a unique stable slug
 - `titles`: titles keyed by interface language, with `en` as the fallback
 - `image_id`: the ID of a publicly viewable image attachment
-- `targets`: entries with `word_id` and `box`. Use percentages of the full
-  image as `[left, top, width, height]`, measured from its top-left corner.
+- `targets`: one entry per `word_id`. Use `regions` for each visible copy of
+  the word. A region can have an `outline` of `[x, y]` points measured in
+  fractions from the image's top-left corner (0 to 1), plus optional nested
+  `holes` for gaps inside the silhouette. A rectangular region uses `box`
+  with percentages `[left, top, width, height]`. An existing top-level
+  `box` serves as the fallback when there are no valid regions. Give each
+  word up to 16 regions, with at most 128 points per ring, eight holes per
+  region, and 384 points overall.
   Optionally provide `voice_alias_word_ids` with up to four distinct IDs of
   other words in the same wordset. An alias needs an eligible ZIPA isolation
-  reference. Saying an alias selects the same hotspot and plays its usual
-  audio. If a name fits multiple hotspots, the active question can identify
-  which one the learner means. Each hotspot contributes one word to the scene
-  size and its learned-word tally.
+  reference. Saying an alias plays the word's usual audio and outlines all
+  its copies. If an alias fits multiple words, the active question can
+  identify which word the learner means. All copies of a word share one
+  question and one progress record.
 - `exit`: an optional `box` with the same coordinates as a target. Set a
   destination scene ID as `nextId`. Set an accessible name via `label` or
   localized `titles`. If a scene has no playable destination, its exit
   continues the scene rotation.
+
+This example gives one word two independently clickable copies.
+
+```json
+{
+  "word_id": 42,
+  "regions": [
+    { "outline": [[0.1, 0.15], [0.22, 0.14], [0.25, 0.28], [0.12, 0.3]] },
+    { "outline": [[0.64, 0.48], [0.74, 0.49], [0.75, 0.61], [0.63, 0.6]] }
+  ]
+}
+```
 
 The catalog reads up to twelve authored scenes in manifest order. Each scene
 needs six to sixteen distinct public words from the wordset. A target needs a
