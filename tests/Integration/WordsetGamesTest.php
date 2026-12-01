@@ -143,6 +143,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         $yesWord = $this->createWordWithGameMedia('Answer Yes', 'Yes', $categoryId, $wordsetId, false, ['isolation' => 'Yes']);
         $externalYes = $this->createWordWithGameMedia('Other Yes', 'Yes', $categoryId, $otherWordsetId, false, ['isolation' => 'Yes']);
+        $noWord = $this->createWordWithGameMedia('Answer No', 'No', $categoryId, $wordsetId, false, ['isolation' => 'No']);
+        $externalNo = $this->createWordWithGameMedia('Other No', 'No', $categoryId, $otherWordsetId, false, ['isolation' => 'No']);
         $scene = $this->busyPicturesScene($words);
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [
             $scene + ['exit' => [
@@ -156,8 +158,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         ]);
 
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY, $externalYes);
-        $this->assertArrayNotHasKey('yesUrl', ll_tools_busy_pictures_config($wordsetId));
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY, $externalNo);
+        $excluded = ll_tools_busy_pictures_config($wordsetId);
+        $this->assertArrayNotHasKey('yesUrl', $excluded);
+        $this->assertArrayNotHasKey('noUrl', $excluded);
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY, $yesWord);
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY, $noWord);
 
         $locale = static fn() => 'tr_TR';
         add_filter('determine_locale', $locale);
@@ -167,6 +173,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             remove_filter('determine_locale', $locale);
         }
         $this->assertStringEndsWith('/answer-yes-isolation.mp3', $config['yesUrl']);
+        $this->assertStringEndsWith('/answer-no-isolation.mp3', $config['noUrl']);
         $scenes = $config['scenes'];
         $this->assertSame(['garden', 'house', 'yard'], array_column($scenes, 'id'));
         $this->assertSame(['box' => [89.0, 2.0, 8.0, 25.0], 'label' => 'İçeri gir', 'nextId' => 'house'], $scenes[0]['exit']);
@@ -176,6 +183,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringEndsWith('/dialog-word-0-question.mp3', $scenes[0]['targets'][0]['questionUrl']);
         $this->assertArrayNotHasKey('questionUrl', $scenes[0]['targets'][1]);
         $this->assertArrayNotHasKey('introductionUrl', $scenes[0]['targets'][2]);
+
+        $noRecording = ll_tools_wordset_games_get_word_audio_posts($noWord)[0];
+        wp_update_post(['ID' => $noRecording->ID, 'post_password' => 'locked']);
+        $this->assertArrayNotHasKey('noUrl', ll_tools_busy_pictures_config($wordsetId));
     }
 
     public function test_games_view_url_normalization_and_rewrite_detection_work(): void

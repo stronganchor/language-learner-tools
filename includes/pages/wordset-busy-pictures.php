@@ -3,6 +3,7 @@ defined('ABSPATH') || exit;
 
 const LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY = 'll_tools_busy_pictures_scenes_v1';
 const LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY = 'll_tools_busy_pictures_yes_word_id';
+const LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY = 'll_tools_busy_pictures_no_word_id';
 const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 6;
 const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
 const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 12;
@@ -265,15 +266,20 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
         ],
         'text' => ll_tools_busy_pictures_text(),
     ];
-    $yes_word_id = filter_var(
-        get_term_meta($wordset_id, LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY, true),
-        FILTER_VALIDATE_INT,
-        ['options' => ['min_range' => 1]]
-    );
-    if ($yes_word_id && ll_tools_busy_pictures_word_posts($wordset_id, [$yes_word_id])) {
-        $yes_url = ll_tools_busy_pictures_public_audio($yes_word_id, 'isolation');
-        if ($yes_url !== '') {
-            $config['yesUrl'] = $yes_url;
+    $answer_recordings = [
+        'yesUrl' => LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY,
+        'noUrl' => LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY,
+    ];
+    foreach ($answer_recordings as $field => $meta_key) {
+        $word_id = filter_var(get_term_meta($wordset_id, $meta_key, true), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]);
+        if (!$word_id || !ll_tools_busy_pictures_word_posts($wordset_id, [$word_id])) {
+            continue;
+        }
+        $url = ll_tools_busy_pictures_public_audio($word_id, 'isolation');
+        if ($url !== '') {
+            $config[$field] = $url;
         }
     }
     return $config;
@@ -283,33 +289,22 @@ function ll_tools_busy_pictures_text(): array {
     return [
         'title' => __('Busy Pictures', 'll-tools-text-domain'),
         'description' => __('Tap or say something you see.', 'll-tools-text-domain'),
-        'scenes' => __('Choose a scene', 'll-tools-text-domain'),
         'close' => __('Close', 'll-tools-text-domain'),
-        'previous' => __('Previous scene', 'll-tools-text-domain'),
         'next' => __('Next scene', 'll-tools-text-domain'),
-        'replay' => __('Replay', 'll-tools-text-domain'),
         'listen' => __('Tap something to hear its word.', 'll-tools-text-domain'),
-        'say' => __('Say a word', 'll-tools-text-domain'),
-        'stop' => __('Done speaking', 'll-tools-text-domain'),
-        'enableMic' => __('Enable microphone', 'll-tools-text-domain'),
-        'micDenied' => __('Microphone access was denied.', 'll-tools-text-domain'),
-        /* translators: %s: download size, e.g. 56 MB. */
-        'download' => __('Download the %s speech model', 'll-tools-text-domain'),
-        'downloadWithoutSize' => __('Enable speaking', 'll-tools-text-domain'),
-        'downloading' => __('Downloading the speech model…', 'll-tools-text-domain'),
-        'preparing' => __('Preparing the speech model…', 'll-tools-text-domain'),
         /* translators: %s: matched word. */
         'matched' => __('You found %s!', 'll-tools-text-domain'),
-        'noMatch' => __('Try another word, or tap to hear it.', 'll-tools-text-domain'),
-        'microphoneUnavailable' => __('Microphone unavailable', 'll-tools-text-domain'),
-        'modelUnavailable' => __('Speech recognition is unavailable. Tap to hear words.', 'll-tools-text-domain'),
         'loading' => __('Loading…', 'll-tools-text-domain'),
         'imageFailed' => __('This picture could not load.', 'll-tools-text-domain'),
         'tryAgain' => __('Try again', 'll-tools-text-domain'),
-        'permission' => __('Waiting for microphone permission…', 'll-tools-text-domain'),
+        'enableMic' => __('Enable microphone', 'll-tools-text-domain'),
+        'muteMic' => __('Mute microphone', 'll-tools-text-domain'),
+        /* translators: %s: download size, e.g. 56 MB. */
+        'download' => __('Download the %s speech model', 'll-tools-text-domain'),
+        'downloadWithoutSize' => __('Enable speaking', 'll-tools-text-domain'),
         'recording' => __('Microphone recording…', 'll-tools-text-domain'),
         'recognizing' => __('Listening for a match…', 'll-tools-text-domain'),
-        'audioFailed' => __('Tap Replay to hear the word.', 'll-tools-text-domain'),
+        'audioFailed' => __('Something went wrong. Please try again.', 'll-tools-text-domain'),
     ];
 }
 
@@ -325,7 +320,8 @@ function ll_tools_busy_pictures_enqueue(array $config): void {
             nocache_headers();
         }
     }
-    ll_enqueue_asset_by_timestamp('/js/busy-pictures-audio.js', 'll-busy-pictures-audio-js', [], true);
+    ll_enqueue_asset_by_timestamp('/js/busy-pictures-mic.js', 'll-busy-pictures-mic-js', [], true);
+    ll_enqueue_asset_by_timestamp('/js/busy-pictures-audio.js', 'll-busy-pictures-audio-js', ['ll-busy-pictures-mic-js'], true);
     $deps = ['ll-busy-pictures-audio-js'];
     if (wp_script_is('ll-zipa-games', 'enqueued')) {
         $deps[] = 'll-zipa-games';

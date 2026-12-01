@@ -3,56 +3,81 @@
 
     const IDLE_MS = 5200;
     const PLAYBACK_LIMIT_MS = 16000;
-    const RECORD_LIMIT_MS = 9000;
     const MATCH_LIMIT_MS = 18000;
+    const MIC_TAIL_MS = 260;
     const SILENT_CLIP = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 
-    function create({text, yesUrl, getTargets, onTarget, onStatus, onMicState}) {
+    function create({text, yesUrl, noUrl, micKey, getTargets, onTarget, onStatus, onMicState, onMicLevel}) {
         const audio = new Audio();
         audio.preload = 'none';
         const tapIntroductions = new Set();
+        const storageKey = micKey ? 'll-tools:busy-pictures-mic:' + micKey : '';
+        let allowAutoMic = true;
+        try {
+            if (storageKey) allowAutoMic = localStorage.getItem(storageKey) !== 'off';
+        } catch (_) { /* The toggle still works in this page. */ }
+
         let isOpen = false;
         let sceneReady = false;
         let epoch = 0;
         let session = 0;
         let idleTimer;
         let lastQuestion;
+        let pendingQuestion;
         let finishClip;
         let playbackPrimed = false;
-        let permissionStatus;
-        let hadPermission = false;
-        let waitingForPermission;
-        let offer;
-        let modelTask;
-        let recording;
+        let permission;
+        let micOffer;
+        let mic;
+        let recognizing;
+        let micTailTimer;
+        let quietForPlayback = false;
 
         function speech() {
             return window.LLToolsBusyPicturesSpeech;
         }
 
-        function micAllowed() {
-            return permissionStatus ? permissionStatus.state === 'granted' : hadPermission;
+        function showMic() {
+            let state = 'unavailable';
+            let label;
+            if (isOpen && mic) {
+                state = !mic.ready ? 'starting' : mic.listening ? 'recording' : 'paused';
+            } else if (isOpen && micOffer?.state === 'ready') {
+                state = 'off';
+            } else if (isOpen && micOffer?.state === 'download') {
+                state = 'download';
+                const size = micOffer.downloadBytes > 0 ? new Intl.NumberFormat(document.documentElement.lang || undefined, {
+                    style: 'unit', unit: 'megabyte', unitDisplay: 'short',
+                }).format(Math.ceil(micOffer.downloadBytes / 1000000)) : '';
+                label = size ? text.download?.replace('%s', () => size) : text.downloadWithoutSize;
+            }
+            onMicState({state, label, progress: mic?.progress});
         }
 
-        function showMic() {
-            if (!isOpen || !offer || offer.state === 'unavailable') {
-                onMicState({state: 'unavailable'});
-            } else if (recording?.phase === 'recording') {
-                onMicState({state: 'recording', label: text.stop});
-            } else if (recording?.phase === 'matching') {
-                onMicState({state: 'matching', label: text.recognizing});
-            } else if (modelTask || recording || waitingForPermission) {
-                onMicState({state: 'preparing', label: modelTask ? text.downloading : text.permission, progress: modelTask?.progress});
-            } else if (offer.state === 'download') {
-                const size = offer.downloadBytes > 0
-                    ? new Intl.NumberFormat(document.documentElement.lang || undefined, {
-                        style: 'unit', unit: 'megabyte', unitDisplay: 'short',
-                    }).format(Math.ceil(offer.downloadBytes / 1000000))
-                    : '';
-                onMicState({state: 'download', label: size ? text.download.replace('%s', () => size) : text.downloadWithoutSize});
-            } else {
-                onMicState({state: micAllowed() ? 'ready' : 'enable', label: micAllowed() ? text.say : text.enableMic});
+        function syncMic() {
+            const listening = !!(isOpen && sceneReady && !document.hidden && mic?.ready
+                && !quietForPlayback && !recognizing);
+            if (mic?.capture && listening !== mic.listening) {
+                mic.listening = listening;
+                mic.capture.setListening(listening);
             }
+            showMic();
+        }
+
+        function stopMic() {
+            const previous = mic;
+            mic = undefined;
+            previous?.controller.abort();
+            previous?.capture?.stop();
+            onMicLevel?.(0);
+            stopRecognition();
+            showMic();
+        }
+
+        function stopRecognition() {
+            const previous = recognizing;
+            recognizing = undefined;
+            previous?.abort();
         }
 
         function unlockPlayback() {
@@ -67,6 +92,9 @@
         }
 
         function playClip(url) {
+            clearTimeout(micTailTimer);
+            quietForPlayback = true;
+            syncMic();
             return new Promise(resolve => {
                 function done(played) {
                     if (finishClip !== done) return;
@@ -74,6 +102,10 @@
                     clearTimeout(timer);
                     audio.removeEventListener('ended', ended);
                     audio.removeEventListener('error', failed);
+                    micTailTimer = setTimeout(() => {
+                        quietForPlayback = false;
+                        syncMic();
+                    }, MIC_TAIL_MS);
                     resolve(played);
                 }
                 const ended = () => done(true);
@@ -87,279 +119,224 @@
             });
         }
 
-        async function playSequence(urls, ticket, resumeIdle) {
+        function isCurrent(ticket) {
+            return isOpen && !document.hidden && ticket === epoch;
+        }
+
+        async function playSequence(urls, ticket) {
             for (const url of urls.filter(Boolean)) {
-                if (!isOpen || document.hidden || epoch !== ticket) return;
-                if (!await playClip(url)) {
-                    if (epoch === ticket) onStatus(text.audioFailed);
-                    break;
-                }
+                if (!isCurrent(ticket)) return false;
+                if (!await playClip(url) && isCurrent(ticket)) onStatus(text.audioFailed);
             }
-            if (epoch === ticket && resumeIdle) scheduleIdle();
+            return isCurrent(ticket);
+        }
+
+        async function playAndResume(urls, ticket) {
+            if (await playSequence(urls, ticket)) scheduleIdle();
         }
 
         function scheduleIdle() {
             clearTimeout(idleTimer);
-            if (!isOpen || !sceneReady || document.hidden || recording || waitingForPermission || modelTask) return;
-            idleTimer = setTimeout(() => {
+            if (!isOpen || !sceneReady || document.hidden || recognizing || pendingQuestion) return;
+            idleTimer = setTimeout(async () => {
                 const choices = getTargets().filter(target => target.questionUrl && target.introductionUrl);
                 if (!choices.length || document.hidden) return;
                 const fresh = choices.filter(target => target.id !== lastQuestion);
                 const pool = fresh.length ? fresh : choices;
                 const target = pool[Math.floor(Math.random() * pool.length)];
+                const ticket = epoch;
+                pendingQuestion = target;
                 lastQuestion = target.id;
-                onTarget(target.id, 'question');
-                playSequence([target.questionUrl, yesUrl, target.introductionUrl], epoch, false);
+                if (!await playClip(target.questionUrl) && isCurrent(ticket)) {
+                    pendingQuestion = undefined;
+                    onStatus(text.audioFailed);
+                    scheduleIdle();
+                }
             }, IDLE_MS);
-        }
-
-        function release(stream) {
-            stream?.getTracks().forEach(track => track.stop());
-        }
-
-        function cleanRecording(operation) {
-            clearTimeout(operation.timer);
-            clearTimeout(operation.resultTimer);
-            operation.recorder?.removeEventListener('stop', operation.stopped);
-            if (operation.recorder?.state === 'recording') {
-                try { operation.recorder.stop(); } catch (_) { /* The device may have disconnected. */ }
-            }
-            release(operation.stream);
         }
 
         function interrupt() {
             epoch += 1;
             clearTimeout(idleTimer);
             stopAudio();
-            if (recording) {
-                const operation = recording;
-                recording = undefined;
-                operation.controller.abort();
-                cleanRecording(operation);
-            }
-            waitingForPermission = undefined;
-            showMic();
+            stopRecognition();
+            syncMic();
         }
 
         function selectTarget(target) {
             interrupt();
+            if (pendingQuestion) {
+                answerQuestion(target);
+                return;
+            }
             const intro = tapIntroductions.has(target.id);
             if (intro) tapIntroductions.delete(target.id);
             else if (target.introductionUrl) tapIntroductions.add(target.id);
             onTarget(target.id, 'tap');
             onStatus(target.title || target.label);
-            playSequence([intro ? target.introductionUrl : target.audioUrl], epoch, true);
+            playAndResume([intro ? target.introductionUrl : target.audioUrl], epoch);
         }
 
-        function respond(operation, matched) {
-            if (recording !== operation || !isOpen) return;
-            recording = undefined;
-            operation.controller.abort();
-            cleanRecording(operation);
-            showMic();
-            const target = operation.target;
-            onTarget(target.id, matched ? 'match' : 'tap');
-            const label = target.title || target.label;
-            onStatus(matched ? text.matched.replace('%s', () => label) : label, matched);
-            const reply = matched ? [yesUrl, target.introductionUrl || target.audioUrl] : [target.audioUrl];
-            playSequence(reply, epoch, true);
+        function respondCorrectly(target) {
+            onTarget(target.id, 'match');
+            onStatus(text.matched.replace('%s', () => target.title || target.label));
+            playAndResume([yesUrl, target.introductionUrl || target.audioUrl], epoch);
         }
 
-        async function evaluate(operation) {
-            if (recording !== operation) return;
-            release(operation.stream);
-            operation.stream = undefined;
-            const blob = new Blob(operation.chunks, {type: operation.recorder.mimeType || operation.chunks[0]?.type || ''});
-            if (!blob.size) {
-                respond(operation, false);
+        async function answerQuestion(answer) {
+            const expected = pendingQuestion;
+            pendingQuestion = undefined;
+            if (answer.id === expected.id) {
+                respondCorrectly(expected);
                 return;
             }
+            const ticket = epoch;
+            if (!await playSequence([noUrl, answer.introductionUrl || answer.audioUrl], ticket)) return;
+            onTarget(expected.id, 'correction');
+            onStatus(expected.title || expected.label);
+            await playAndResume([expected.introductionUrl], ticket);
+        }
+
+        async function recognize(operation, utterance) {
+            if (mic !== operation || !mic.listening || recognizing) return;
+            const targets = getTargets();
+            const attempt = new AbortController();
+            const timeout = setTimeout(() => attempt.abort(), MATCH_LIMIT_MS);
+            recognizing = attempt;
+            clearTimeout(idleTimer);
+            syncMic();
+            let target;
             try {
-                if (!await operation.prepared || recording !== operation) {
-                    respond(operation, false);
-                    return;
+                const result = await speech().match(utterance, targets, {signal: attempt.signal});
+                if (!attempt.signal.aborted && ['right', 'close'].includes(result?.grade)) {
+                    target = targets.find(item => item.id === result.id);
                 }
-                const result = await speech().match(blob, getTargets(), {
-                    signal: operation.controller.signal, expectedId: operation.target.id,
+            } catch (_) { /* A missing or unrecognized word leaves the scene listening. */ }
+            finally { clearTimeout(timeout); }
+            if (recognizing !== attempt) return;
+            recognizing = undefined;
+            if (target && pendingQuestion) answerQuestion(target);
+            else if (target) respondCorrectly(target);
+            else scheduleIdle();
+            syncMic();
+        }
+
+        async function startMic(download = false) {
+            if (mic || !isOpen || document.hidden) return;
+            const operation = {controller: new AbortController(), listening: false};
+            mic = operation;
+            showMic();
+            try {
+                operation.capture = await window.LLToolsBusyPicturesMic.start({
+                    signal: operation.controller.signal,
+                    onLevel: level => {
+                        if (mic === operation) onMicLevel?.(level);
+                    },
+                    onSpeechStart: () => {
+                        if (mic === operation && !pendingQuestion) scheduleIdle();
+                    },
+                    onUtterance: utterance => recognize(operation, utterance),
                 });
-                respond(operation, result?.id === operation.target.id && ['right', 'close'].includes(result.grade));
-            } catch (_) {
-                respond(operation, false);
-            }
-        }
-
-        function stopHold() {
-            const operation = recording;
-            if (!operation || operation.phase === 'matching') return;
-            clearTimeout(operation.timer);
-            if (operation.phase !== 'recording') {
-                respond(operation, false);
-                return;
-            }
-            operation.phase = 'matching';
-            operation.resultTimer = setTimeout(() => respond(operation, false), MATCH_LIMIT_MS);
-            showMic();
-            try { operation.recorder.stop(); } catch (_) { respond(operation, false); }
-        }
-
-        async function capture(operation, stream) {
-            try {
-                stream ||= await navigator.mediaDevices.getUserMedia({audio: true});
-                if (recording !== operation) {
-                    release(stream);
-                    return;
-                }
-                hadPermission = true;
-                operation.stream = stream;
-                operation.recorder = new MediaRecorder(stream);
-                operation.recorder.addEventListener('dataavailable', event => {
-                    if (event.data.size && recording === operation) operation.chunks.push(event.data);
-                });
-                operation.stopped = () => evaluate(operation);
-                operation.recorder.addEventListener('stop', operation.stopped, {once: true});
-                operation.recorder.addEventListener('error', () => respond(operation, false), {once: true});
-                operation.recorder.start();
-                operation.phase = 'recording';
-                operation.timer = setTimeout(stopHold, RECORD_LIMIT_MS);
-                showMic();
-            } catch (_) {
-                if (recording === operation) {
-                    hadPermission = false;
-                    respond(operation, false);
-                }
-            }
-        }
-
-        function startHold(target, stream) {
-            if (!isOpen || !sceneReady || offer?.state !== 'ready' || (!micAllowed() && !stream)
-                || !target?.recording_ipa) return false;
-            interrupt();
-            unlockPlayback();
-            const operation = {
-                phase: 'starting', target, chunks: [], controller: new AbortController(),
-                prepared: speech().prepare().then(() => true, () => false),
-            };
-            recording = operation;
-            showMic();
-            capture(operation, stream);
-            return true;
-        }
-
-        async function askPermission(target) {
-            interrupt();
-            unlockPlayback();
-            const request = {};
-            waitingForPermission = request;
-            showMic();
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({audio: true});
-                if (waitingForPermission !== request) {
-                    release(stream);
-                    return;
-                }
-                waitingForPermission = undefined;
-                hadPermission = true;
-                if (target && startHold(target, stream)) return;
-                release(stream);
-            } catch (_) {
-                if (waitingForPermission !== request) return;
-                waitingForPermission = undefined;
-                hadPermission = false;
-                onStatus(text.micDenied);
-            }
-            showMic();
-            scheduleIdle();
-        }
-
-        async function downloadModel() {
-            interrupt();
-            unlockPlayback();
-            const task = {};
-            modelTask = task;
-            showMic();
-            try {
+                if (mic !== operation) return;
                 await speech().prepare(progress => {
-                    if (modelTask !== task) return;
-                    task.progress = progress;
+                    if (mic !== operation) return;
+                    operation.progress = progress;
                     showMic();
-                }, {download: true});
-                if (modelTask === task) offer = {state: 'ready'};
+                }, {download});
+                micOffer = {state: 'ready'};
+                if (mic !== operation) return;
+                operation.ready = true;
+                syncMic();
             } catch (_) {
-                if (modelTask === task) onStatus(text.modelUnavailable);
-            } finally {
-                if (modelTask === task) {
-                    modelTask = undefined;
-                    showMic();
-                    scheduleIdle();
-                }
+                if (mic !== operation) return;
+                stopMic();
+                onStatus(text.audioFailed);
             }
         }
 
-        async function checkAvailability(ticket) {
-            if (!speech() || typeof MediaRecorder !== 'function' || !navigator.mediaDevices?.getUserMedia) return;
+        function autoMic() {
+            if (allowAutoMic && permission?.state === 'granted' && micOffer?.state === 'ready') startMic();
+        }
+
+        async function checkMic(ticket) {
+            if (!speech() || !window.LLToolsBusyPicturesMic?.isSupported()) return;
             try {
-                const checked = await speech().availability();
+                const offer = await speech().availability();
                 if (session !== ticket) return;
-                offer = checked;
+                micOffer = offer;
                 showMic();
-            } catch (_) { /* Listening stays available. */ }
+            } catch (_) { return; }
             try {
-                const status = await navigator.permissions?.query({name: 'microphone'});
-                if (status && session === ticket) {
-                    permissionStatus?.removeEventListener('change', showMic);
-                    permissionStatus = status;
-                    permissionStatus.addEventListener('change', showMic);
-                    showMic();
-                }
-            } catch (_) { /* Older browsers use the last successful permission in this page. */ }
+                const current = await navigator.permissions?.query({name: 'microphone'});
+                if (!current || session !== ticket) return;
+                permission = current;
+                permission.addEventListener('change', autoMic);
+                autoMic();
+            } catch (_) { /* Some browsers expose permission only during an explicit press. */ }
+        }
+
+        function toggleMic() {
+            if (!isOpen || !['download', 'ready'].includes(micOffer?.state)) return;
+            allowAutoMic = !mic;
+            try {
+                if (storageKey) localStorage.setItem(storageKey, allowAutoMic ? 'on' : 'off');
+            } catch (_) { /* The toggle still works in this page. */ }
+            if (allowAutoMic) {
+                unlockPlayback();
+                startMic(micOffer.state === 'download');
+            } else {
+                stopMic();
+                if (!finishClip) scheduleIdle();
+            }
         }
 
         return {
             open() {
                 isOpen = true;
                 unlockPlayback();
-                checkAvailability(++session);
+                checkMic(++session);
             },
             sceneChanged() {
                 interrupt();
                 tapIntroductions.clear();
                 lastQuestion = undefined;
+                pendingQuestion = undefined;
                 sceneReady = true;
+                syncMic();
                 scheduleIdle();
             },
             selectTarget,
-            startHold: target => startHold(target),
-            stopHold,
+            toggleMic,
             activity() {
+                if (pendingQuestion && !recognizing) return;
                 interrupt();
                 scheduleIdle();
             },
             cancel() {
-                interrupt();
+                pendingQuestion = undefined;
                 sceneReady = false;
+                interrupt();
+                if (document.hidden) stopMic();
             },
             resume() {
                 sceneReady = true;
+                autoMic();
+                syncMic();
                 scheduleIdle();
             },
             close() {
                 isOpen = false;
                 sceneReady = false;
-                modelTask = undefined;
+                pendingQuestion = undefined;
                 session += 1;
-                permissionStatus?.removeEventListener('change', showMic);
+                permission?.removeEventListener('change', autoMic);
+                permission = undefined;
                 interrupt();
+                stopMic();
+                clearTimeout(micTailTimer);
+                quietForPlayback = false;
                 audio.removeAttribute('src');
                 audio.load();
-            },
-            speak(target) {
-                if (recording) stopHold();
-                else if (offer?.state === 'download' && !modelTask) downloadModel();
-                else if (offer?.state === 'ready' && !waitingForPermission) {
-                    if (!micAllowed()) askPermission(target);
-                    else if (target) startHold(target);
-                    else onStatus(text.listen);
-                }
             },
         };
     }

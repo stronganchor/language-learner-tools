@@ -650,7 +650,7 @@
                     if (model.updatePicture === showProgress) model.updatePicture = null;
                 }
             },
-            async match(blob, targets, {signal, expectedId = 0} = {}) {
+            async match(recording, targets, {signal, expectedId = 0} = {}) {
                 const config = await getDependencies();
                 if (!config?.model.recognizer.isReady() || signal?.aborted) return null;
                 const cards = (Array.isArray(targets) ? targets : []).slice(0, 24).filter(target => (
@@ -662,7 +662,9 @@
                 if (!cards.length || (expectedId && !cards.some(card => card.id === expectedId))) return null;
                 let transcript;
                 try {
-                    transcript = await config.model.recognizer.transcribe(blob, signal, false);
+                    transcript = recording instanceof Blob
+                        ? await config.model.recognizer.transcribe(recording, signal, false)
+                        : await config.model.recognizer.transcribeWindow(recording, signal);
                 } catch (error) {
                     if (signal?.aborted || error.code === 'empty_transcript') return null;
                     throw error;

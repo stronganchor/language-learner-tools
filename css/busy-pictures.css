@@ -61,8 +61,13 @@
     }
 }
 
-.ll-busy-plane, .ll-busy-hotspots, .ll-busy-backdrop, .ll-busy-picture-status {
+.ll-busy-artwork, .ll-busy-plane, .ll-busy-hotspots, .ll-busy-backdrop, .ll-busy-picture-status {
     position: absolute;
+}
+
+.ll-busy-artwork {
+    inset: 0;
+    overflow: hidden;
 }
 
 .ll-busy-backdrop {
@@ -106,6 +111,19 @@
     color: #fff;
 }
 
+.ll-busy-spinner {
+    width: 27px;
+    height: 27px;
+    border: 3px solid rgb(255 255 255 / 26%);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: ll-busy-spin .8s linear infinite;
+}
+
+@keyframes ll-busy-spin {
+    to { transform: rotate(360deg); }
+}
+
 .ll-busy-dialog button:is(.ll-busy-target, .ll-busy-control) {
     appearance: none !important;
     box-sizing: border-box !important;
@@ -138,7 +156,20 @@
 }
 
 .ll-busy-dialog button.ll-busy-target[data-feedback="match"] {
-    box-shadow: inset 0 0 0 4px #a4ebad;
+    outline: 4px solid #fef8db;
+    outline-offset: -5px;
+    box-shadow: inset 0 0 0 8px #a4ebad, 0 0 21px rgb(122 250 155 / 56%);
+}
+
+.ll-busy-dialog button.ll-busy-target[data-feedback="correction"] {
+    outline: 3px solid #fff2aa;
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 6px #573711;
+    animation: ll-busy-correct-target .66s ease-in-out 3;
+}
+
+@keyframes ll-busy-correct-target {
+    50% { outline-color: #fff; outline-offset: 4px; box-shadow: inset 0 0 0 4px #c28928, 0 0 0 6px rgb(255 222 86 / 50%); }
 }
 
 .ll-busy-dialog button.ll-busy-target:focus-visible {
@@ -172,18 +203,9 @@
     cursor: default;
 }
 
-.ll-busy-dialog button.ll-busy-control[data-recording] {
-    background: #9b392a !important;
-}
-
-.ll-busy-close, .ll-busy-mic, .ll-busy-fallback-next {
+.ll-busy-close, .ll-busy-fallback-next {
     position: absolute;
     z-index: 3;
-}
-
-.ll-busy-dialog button.ll-busy-close,
-.ll-busy-dialog button.ll-busy-fallback-next {
-    font-size: 1.65rem;
 }
 
 .ll-busy-close {
@@ -191,61 +213,59 @@
     right: max(10px, env(safe-area-inset-right));
 }
 
-.ll-busy-mic {
-    top: max(10px, env(safe-area-inset-top));
-    left: max(10px, env(safe-area-inset-left));
-}
-
 .ll-busy-fallback-next {
     bottom: max(10px, env(safe-area-inset-bottom));
     right: max(10px, env(safe-area-inset-right));
 }
 
-.ll-busy-indicator,
-.ll-busy-notice,
-.ll-busy-download {
+.ll-busy-dialog button.ll-busy-indicator {
     position: absolute;
     z-index: 4;
-    box-sizing: border-box;
-    max-width: calc(100% - 24px);
-    padding: 8px 12px;
-    border-radius: 999px;
-    background: rgb(17 27 22 / 90%);
-    color: #fff;
-    font: inherit;
-    font-weight: 600;
-}
-
-.ll-busy-indicator, .ll-busy-notice {
+    bottom: max(10px, env(safe-area-inset-bottom));
     left: 50%;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: calc(100% - 24px);
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0;
+    justify-content: center;
+    gap: 12px;
+    padding: 7px 13px !important;
+    background: rgb(17 27 22 / 91%) !important;
+    color: #ff7670 !important;
     transform: translateX(-50%);
-    pointer-events: none;
 }
 
-.ll-busy-indicator[data-recording] svg {
-    color: #ff9c86;
+.ll-busy-dialog button.ll-busy-indicator:is([data-microphone="off"], [data-microphone="download"]) {
+    color: white !important;
 }
 
-.ll-busy-download {
-    top: max(62px, calc(env(safe-area-inset-top) + 52px));
-    left: max(10px, env(safe-area-inset-left));
+.ll-busy-dialog button.ll-busy-indicator:is([data-microphone="paused"], [data-microphone="starting"]) {
+    color: #f0b4ae !important;
+}
+
+.ll-busy-mic-spinner {
+    width: 17px;
+    height: 17px;
+    border-width: 2px;
+}
+
+.ll-busy-mic-symbol {
+    display: grid;
+}
+
+.ll-busy-mic-meter {
     display: flex;
     align-items: center;
     gap: 4px;
-    border-radius: 10px;
+    height: 27px;
 }
 
-.ll-busy-dialog .ll-busy-download button.ll-busy-download-confirm {
-    padding: 5px 8px !important;
-}
-
-.ll-busy-dialog .ll-busy-picture-status button.ll-busy-control {
-    padding: 6px 14px !important;
+.ll-busy-mic-meter i {
+    width: 4px;
+    height: 100%;
+    border-radius: 4px;
+    background: currentColor;
+    transform: scaleY(var(--ll-busy-mic-level, .18));
+    transition: transform .07s linear;
 }
 
 .ll-busy-dialog .ll-busy-status {
@@ -258,35 +278,75 @@
     white-space: nowrap;
 }
 
-.ll-busy-confetti {
+.ll-busy-celebration {
     position: absolute;
     inset: 0;
     pointer-events: none;
 }
 
-.ll-busy-confetti i {
+.ll-busy-success-halo {
+    position: absolute;
+    inset: -5px;
+    border: 4px solid #ffde56;
+    border-radius: 16%;
+    box-shadow: 0 0 14px #fbdd71;
+    animation: ll-busy-halo-out .93s ease-out both;
+}
+
+.ll-busy-success-halo::after {
+    position: absolute;
+    inset: -10px;
+    border: 3px solid #9cfab7;
+    border-radius: inherit;
+    content: "";
+}
+
+@keyframes ll-busy-halo-out {
+    from { transform: scale(.9); opacity: 1; }
+    38% { opacity: .9; }
+    to { transform: scale(1.38); opacity: 0; }
+}
+
+.ll-busy-celebration i {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 8px;
-    height: 5px;
+    width: 12px;
+    height: 6px;
     border-radius: 1px;
     background: var(--ll-busy-confetti-color);
-    animation: ll-busy-confetti-out .82s ease-out both;
+    animation: ll-busy-confetti-out 1.05s ease-out var(--ll-busy-confetti-delay) both;
 }
 
-.ll-busy-confetti i:nth-child(even) {
+.ll-busy-celebration i:nth-of-type(even) {
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
 }
 
+.ll-busy-celebration i:nth-of-type(5n) {
+    width: 15px;
+    height: 15px;
+    clip-path: polygon(50% 0%, 62% 37%, 100% 50%, 62% 62%, 50% 100%, 37% 62%, 0% 50%, 37% 37%);
+}
+
 @keyframes ll-busy-confetti-out {
-    from { transform: translate(-50%, -50%) scale(.65); opacity: .9; }
+    from { transform: translate(-50%, -50%) scale(.4); opacity: .75; }
     28% { opacity: 1; }
-    to { transform: translate(var(--ll-busy-confetti-x), var(--ll-busy-confetti-y)) rotate(142deg); opacity: 0; }
+    67% { opacity: .95; }
+    to { transform: translate(var(--ll-busy-confetti-x), var(--ll-busy-confetti-y)) rotate(var(--ll-busy-confetti-spin)); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ll-busy-confetti {
+    .ll-busy-celebration {
         display: none;
+    }
+
+    .ll-busy-dialog button.ll-busy-target[data-feedback="correction"], .ll-busy-spinner {
+        animation: none;
+    }
+
+    .ll-busy-mic-meter i {
+        transition: none;
     }
 }

@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 948,
+    "entry_count": 939,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -121,7 +121,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/content-lesson-cloze.php:108",
-                "includes/pages/wordset-busy-pictures.php:308",
+                "includes/pages/wordset-busy-pictures.php:299",
                 "includes/pages/wordset-pages.php:13572",
                 "includes/pages/wordset-pages.php:13648",
                 "includes/pages/wordset-pages.php:30075",
@@ -132,7 +132,7 @@
             ],
             "public_references": [
                 "includes/content-lesson-cloze.php:108",
-                "includes/pages/wordset-busy-pictures.php:308",
+                "includes/pages/wordset-busy-pictures.php:299",
                 "includes/pages/wordset-pages.php:13572",
                 "includes/pages/wordset-pages.php:13648",
                 "includes/pages/wordset-pages.php:30075",
@@ -4780,14 +4780,14 @@
                 "includes/lib/word-copy.php:463",
                 "includes/pages/quiz-pages.php:2068",
                 "includes/pages/vocab-lesson-pages.php:4829",
-                "includes/pages/wordset-busy-pictures.php:287",
+                "includes/pages/wordset-busy-pictures.php:292",
                 "includes/pages/wordset-pages.php:13647",
                 "includes/shortcodes/audio-recording-shortcode.php:1918",
                 "includes/shortcodes/audio-recording-shortcode.php:1943"
             ],
             "public_references": [
                 "includes/pages/quiz-pages.php:2068",
-                "includes/pages/wordset-busy-pictures.php:287",
+                "includes/pages/wordset-busy-pictures.php:292",
                 "includes/pages/wordset-pages.php:13647"
             ]
         },
@@ -5047,10 +5047,10 @@
             "msgid": "Busy Pictures",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:284"
+                "includes/pages/wordset-busy-pictures.php:290"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:284"
+                "includes/pages/wordset-busy-pictures.php:290"
             ]
         },
         {
@@ -5059,34 +5059,10 @@
             "msgid": "Tap or say something you see.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:285"
+                "includes/pages/wordset-busy-pictures.php:291"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:285"
-            ]
-        },
-        {
-            "key": "8838a4fd2401718354a72f3cfe0d0a085b6a4a0a",
-            "context": "",
-            "msgid": "Choose a scene",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:286"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:286"
-            ]
-        },
-        {
-            "key": "3def0ab0916e658ce4d9e67306200e3a1bc2e246",
-            "context": "",
-            "msgid": "Previous scene",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:288"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:288"
+                "includes/pages/wordset-busy-pictures.php:291"
             ]
         },
         {
@@ -5095,28 +5071,11 @@
             "msgid": "Next scene",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:289",
-                "includes/pages/wordset-busy-pictures.php:81"
+                "includes/pages/wordset-busy-pictures.php:293",
+                "includes/pages/wordset-busy-pictures.php:82"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:289"
-            ]
-        },
-        {
-            "key": "02817a4a27a724af6384417228801c0d6a678530",
-            "context": "",
-            "msgid": "Replay",
-            "msgid_plural": null,
-            "references": [
-                "includes/flashcard-shell.php:173",
-                "includes/pages/wordset-busy-pictures.php:290",
-                "includes/pages/wordset-pages.php:13605",
-                "includes/pages/wordset-pages.php:30129"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:290",
-                "includes/pages/wordset-pages.php:13605",
-                "includes/pages/wordset-pages.php:30129"
+                "includes/pages/wordset-busy-pictures.php:293"
             ]
         },
         {
@@ -5125,111 +5084,10 @@
             "msgid": "Tap something to hear its word.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:291"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:291"
-            ]
-        },
-        {
-            "key": "ecc29736c485625f2f282f9534577275dad42628",
-            "context": "",
-            "msgid": "Say a word",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:292"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:292"
-            ]
-        },
-        {
-            "key": "ce38f5121aa887e074aa9ed0a51cf84a01343497",
-            "context": "",
-            "msgid": "Done speaking",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:293",
-                "includes/shortcodes/flashcard-widget.php:763"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:293",
-                "includes/shortcodes/flashcard-widget.php:763"
-            ]
-        },
-        {
-            "key": "ba9c602096178de96ea423af64402424eada44e9",
-            "context": "",
-            "msgid": "Enable microphone",
-            "msgid_plural": null,
-            "references": [
                 "includes/pages/wordset-busy-pictures.php:294"
             ],
             "public_references": [
                 "includes/pages/wordset-busy-pictures.php:294"
-            ]
-        },
-        {
-            "key": "ccdb670ba5e1b88b64b8ee8742b42b9394563f4b",
-            "context": "",
-            "msgid": "Microphone access was denied.",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:295"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:295"
-            ]
-        },
-        {
-            "key": "0cab793a0c8f667a837f33ee09accb987bf5be2b",
-            "context": "",
-            "msgid": "Download the %s speech model",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:297",
-                "includes/pages/wordset-zipa-games.php:95"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:297"
-            ]
-        },
-        {
-            "key": "3aa34b101a71381b26a42d13a0d13867b4d15444",
-            "context": "",
-            "msgid": "Enable speaking",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:298"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:298"
-            ]
-        },
-        {
-            "key": "5086c33259ad5c6a3cbf660a79d21058eed8e6ca",
-            "context": "",
-            "msgid": "Downloading the speech model\u2026",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:299",
-                "includes/pages/wordset-zipa-games.php:98"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:299"
-            ]
-        },
-        {
-            "key": "5c8f361aaa30be6293e3ab9aaae1c81525993cf7",
-            "context": "",
-            "msgid": "Preparing the speech model\u2026",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:300",
-                "includes/pages/wordset-zipa-games.php:99"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:300"
             ]
         },
         {
@@ -5238,48 +5096,10 @@
             "msgid": "You found %s!",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:302"
+                "includes/pages/wordset-busy-pictures.php:296"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:302"
-            ]
-        },
-        {
-            "key": "f32cbfeb21dee2587313940f85110bf3a782f1bf",
-            "context": "",
-            "msgid": "Try another word, or tap to hear it.",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:303"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:303"
-            ]
-        },
-        {
-            "key": "a3c7086b46a84f0e17c29313d936b2bde271dc8f",
-            "context": "",
-            "msgid": "Microphone unavailable",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:304",
-                "includes/shortcodes/flashcard-widget.php:765"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:304",
-                "includes/shortcodes/flashcard-widget.php:765"
-            ]
-        },
-        {
-            "key": "fb5d44040e596bcb41e58eaa87856b901c97c272",
-            "context": "",
-            "msgid": "Speech recognition is unavailable. Tap to hear words.",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-busy-pictures.php:305"
-            ],
-            "public_references": [
-                "includes/pages/wordset-busy-pictures.php:305"
+                "includes/pages/wordset-busy-pictures.php:296"
             ]
         },
         {
@@ -5291,12 +5111,12 @@
                 "includes/admin/audio-image-matcher.php:59",
                 "includes/admin/category-video-export.php:34",
                 "includes/lib/word-copy.php:460",
-                "includes/pages/wordset-busy-pictures.php:306",
+                "includes/pages/wordset-busy-pictures.php:297",
                 "includes/pages/wordset-transcription-review.php:283",
                 "includes/shortcodes/editor-hub-shortcode.php:1066"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:306"
+                "includes/pages/wordset-busy-pictures.php:297"
             ]
         },
         {
@@ -5305,22 +5125,59 @@
             "msgid": "This picture could not load.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:307"
+                "includes/pages/wordset-busy-pictures.php:298"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:307"
+                "includes/pages/wordset-busy-pictures.php:298"
             ]
         },
         {
-            "key": "9c947d64b478fd25256ed3b0738a3cf18a7c3a3d",
+            "key": "ba9c602096178de96ea423af64402424eada44e9",
             "context": "",
-            "msgid": "Waiting for microphone permission\u2026",
+            "msgid": "Enable microphone",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:309"
+                "includes/pages/wordset-busy-pictures.php:300"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:309"
+                "includes/pages/wordset-busy-pictures.php:300"
+            ]
+        },
+        {
+            "key": "40475a69bc58c38c744343b2dac77380fed956ad",
+            "context": "",
+            "msgid": "Mute microphone",
+            "msgid_plural": null,
+            "references": [
+                "includes/pages/wordset-busy-pictures.php:301"
+            ],
+            "public_references": [
+                "includes/pages/wordset-busy-pictures.php:301"
+            ]
+        },
+        {
+            "key": "0cab793a0c8f667a837f33ee09accb987bf5be2b",
+            "context": "",
+            "msgid": "Download the %s speech model",
+            "msgid_plural": null,
+            "references": [
+                "includes/pages/wordset-busy-pictures.php:303",
+                "includes/pages/wordset-zipa-games.php:95"
+            ],
+            "public_references": [
+                "includes/pages/wordset-busy-pictures.php:303"
+            ]
+        },
+        {
+            "key": "3aa34b101a71381b26a42d13a0d13867b4d15444",
+            "context": "",
+            "msgid": "Enable speaking",
+            "msgid_plural": null,
+            "references": [
+                "includes/pages/wordset-busy-pictures.php:304"
+            ],
+            "public_references": [
+                "includes/pages/wordset-busy-pictures.php:304"
             ]
         },
         {
@@ -5329,10 +5186,10 @@
             "msgid": "Microphone recording\u2026",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:310"
+                "includes/pages/wordset-busy-pictures.php:305"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:310"
+                "includes/pages/wordset-busy-pictures.php:305"
             ]
         },
         {
@@ -5341,22 +5198,45 @@
             "msgid": "Listening for a match\u2026",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:311"
+                "includes/pages/wordset-busy-pictures.php:306"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:311"
+                "includes/pages/wordset-busy-pictures.php:306"
             ]
         },
         {
-            "key": "69e30a00039250e58a6251017a80bd00cbccd815",
+            "key": "e3b9b9e78329edcd2cae87adeb360db28ad0c68c",
             "context": "",
-            "msgid": "Tap Replay to hear the word.",
+            "msgid": "Something went wrong. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:312"
+                "includes/admin/ipa-keyboard-admin.php:397",
+                "includes/lib/user-study-stars.php:29",
+                "includes/lib/user-study-stars.php:41",
+                "includes/offline-app-sync.php:1420",
+                "includes/pages/wordset-busy-pictures.php:307",
+                "includes/pages/wordset-pages.php:27745",
+                "includes/shortcodes/flashcard-widget.php:834",
+                "includes/shortcodes/quiz-pages-shortcodes.php:1871",
+                "includes/user-progress.php:11636",
+                "includes/user-progress.php:11792",
+                "includes/user-progress.php:11842",
+                "includes/user-progress.php:13341",
+                "includes/user-progress.php:13367",
+                "includes/user-progress.php:13450",
+                "includes/user-progress.php:13526",
+                "includes/user-progress.php:13590",
+                "includes/user-progress.php:13615",
+                "includes/user-progress.php:13756",
+                "includes/user-progress.php:13938",
+                "includes/user-study.php:1494",
+                "includes/user-study.php:1519"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:312"
+                "includes/pages/wordset-busy-pictures.php:307",
+                "includes/pages/wordset-pages.php:27745",
+                "includes/shortcodes/flashcard-widget.php:834",
+                "includes/shortcodes/quiz-pages-shortcodes.php:1871"
             ]
         },
         {
@@ -5365,10 +5245,10 @@
             "msgid": "%s scene",
             "msgid_plural": "%s scenes",
             "references": [
-                "includes/pages/wordset-busy-pictures.php:354"
+                "includes/pages/wordset-busy-pictures.php:350"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:354"
+                "includes/pages/wordset-busy-pictures.php:350"
             ]
         },
         {
@@ -5377,12 +5257,12 @@
             "msgid": "Play",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-busy-pictures.php:360",
+                "includes/pages/wordset-busy-pictures.php:356",
                 "includes/pages/wordset-pages.php:13581",
                 "includes/pages/wordset-pages.php:29832"
             ],
             "public_references": [
-                "includes/pages/wordset-busy-pictures.php:360",
+                "includes/pages/wordset-busy-pictures.php:356",
                 "includes/pages/wordset-pages.php:13581",
                 "includes/pages/wordset-pages.php:29832"
             ]
@@ -6524,6 +6404,21 @@
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13604"
+            ]
+        },
+        {
+            "key": "02817a4a27a724af6384417228801c0d6a678530",
+            "context": "",
+            "msgid": "Replay",
+            "msgid_plural": null,
+            "references": [
+                "includes/flashcard-shell.php:173",
+                "includes/pages/wordset-pages.php:13605",
+                "includes/pages/wordset-pages.php:30129"
+            ],
+            "public_references": [
+                "includes/pages/wordset-pages.php:13605",
+                "includes/pages/wordset-pages.php:30129"
             ]
         },
         {
@@ -8394,39 +8289,6 @@
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27744"
-            ]
-        },
-        {
-            "key": "e3b9b9e78329edcd2cae87adeb360db28ad0c68c",
-            "context": "",
-            "msgid": "Something went wrong. Please try again.",
-            "msgid_plural": null,
-            "references": [
-                "includes/admin/ipa-keyboard-admin.php:397",
-                "includes/lib/user-study-stars.php:29",
-                "includes/lib/user-study-stars.php:41",
-                "includes/offline-app-sync.php:1420",
-                "includes/pages/wordset-pages.php:27745",
-                "includes/shortcodes/flashcard-widget.php:834",
-                "includes/shortcodes/quiz-pages-shortcodes.php:1871",
-                "includes/user-progress.php:11636",
-                "includes/user-progress.php:11792",
-                "includes/user-progress.php:11842",
-                "includes/user-progress.php:13341",
-                "includes/user-progress.php:13367",
-                "includes/user-progress.php:13450",
-                "includes/user-progress.php:13526",
-                "includes/user-progress.php:13590",
-                "includes/user-progress.php:13615",
-                "includes/user-progress.php:13756",
-                "includes/user-progress.php:13938",
-                "includes/user-study.php:1494",
-                "includes/user-study.php:1519"
-            ],
-            "public_references": [
-                "includes/pages/wordset-pages.php:27745",
-                "includes/shortcodes/flashcard-widget.php:834",
-                "includes/shortcodes/quiz-pages-shortcodes.php:1871"
             ]
         },
         {
@@ -11614,6 +11476,18 @@
             ]
         },
         {
+            "key": "ce38f5121aa887e074aa9ed0a51cf84a01343497",
+            "context": "",
+            "msgid": "Done speaking",
+            "msgid_plural": null,
+            "references": [
+                "includes/shortcodes/flashcard-widget.php:763"
+            ],
+            "public_references": [
+                "includes/shortcodes/flashcard-widget.php:763"
+            ]
+        },
+        {
             "key": "898dd3890cceb91a60e1440193401b45feb58d47",
             "context": "",
             "msgid": "Opening microphone\u2026",
@@ -11623,6 +11497,18 @@
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:764"
+            ]
+        },
+        {
+            "key": "a3c7086b46a84f0e17c29313d936b2bde271dc8f",
+            "context": "",
+            "msgid": "Microphone unavailable",
+            "msgid_plural": null,
+            "references": [
+                "includes/shortcodes/flashcard-widget.php:765"
+            ],
+            "public_references": [
+                "includes/shortcodes/flashcard-widget.php:765"
             ]
         },
         {

@@ -7,8 +7,6 @@
     if (!config?.scenes?.length || !launchers.length || !createAudio || typeof HTMLDialogElement === 'undefined') return;
 
     const {scenes, text} = config;
-    const HOLD_MS = 450;
-    const MOVE_THRESHOLD = 12;
     const mobile = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -27,6 +25,11 @@
         return control;
     }
 
+    function addIcon(control, paths) {
+        control.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+            + paths + '</svg>';
+    }
+
     const shell = element('div', 'll-busy-shell');
     const dialog = element('dialog', 'll-busy-dialog');
     dialog.setAttribute('aria-label', text.title);
@@ -34,40 +37,29 @@
     const frame = element('div', 'll-busy-frame');
     const mount = launchers[0].closest('.ll-wordset-games-page') || document.body;
     const close = button(text.close, 'll-busy-control ll-busy-close', () => closeGame());
-    close.append(element('span', '', '×'));
-    const micSymbol = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>';
-    const mic = button(text.say, 'll-busy-control ll-busy-mic', handleMic);
-    mic.innerHTML = micSymbol;
-    mic.hidden = true;
-    const fallbackNext = button(text.next, 'll-busy-control ll-busy-fallback-next', () => advanceScene());
-    fallbackNext.append(element('span', '', '›'));
+    addIcon(close, '<path d="m6 6 12 12M18 6 6 18"/>');
+    const fallbackNext = button(text.next, 'll-busy-control ll-busy-fallback-next', advanceScene);
+    addIcon(fallbackNext, '<path d="m9 5 7 7-7 7"/>');
     fallbackNext.hidden = true;
     const status = element('p', 'll-busy-status', text.listen);
     status.setAttribute('role', 'status');
     status.setAttribute('aria-atomic', 'true');
-    const indicator = element('div', 'll-busy-indicator');
-    indicator.innerHTML = micSymbol;
-    indicator.setAttribute('aria-hidden', 'true');
-    const indicatorLabel = element('span', 'll-busy-indicator-label');
-    indicator.append(indicatorLabel);
+    const indicator = button(text.enableMic, 'll-busy-control ll-busy-indicator', () => controller.toggleMic());
+    const micOn = element('span', 'll-busy-mic-symbol');
+    const micOff = element('span', 'll-busy-mic-symbol');
+    const micDownload = element('span', 'll-busy-mic-symbol');
+    addIcon(micOn, '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>');
+    addIcon(micOff, '<path d="m3 3 18 18M9 8v4a3 3 0 0 0 4.4 2.6M9.4 4.5A3 3 0 0 1 15 6v4M5 11a7 7 0 0 0 7 7 7 7 0 0 0 4.6-1.7M19 11a7.3 7.3 0 0 1-.6 3M12 18v3M9 21h6"/>');
+    addIcon(micDownload, '<rect x="6" y="3" width="6" height="12" rx="3"/><path d="M2 11a7 7 0 0 0 12 4.9M9 18v3M6 21h6M18.5 5v10m-3-3 3 3 3-3M16 19h5"/>');
+    const micSpinner = element('span', 'll-busy-spinner ll-busy-mic-spinner');
+    micSpinner.setAttribute('aria-hidden', 'true');
+    const meter = element('span', 'll-busy-mic-meter');
+    const meterPattern = [.44, .75, .92, 1, .87, .69, .51];
+    const bars = meterPattern.map(() => element('i'));
+    meter.append(...bars);
+    indicator.append(micOn, micOff, micDownload, micSpinner, meter);
     indicator.hidden = true;
-    const downloadPanel = element('div', 'll-busy-download');
-    const downloadConfirm = button(text.downloadWithoutSize, 'll-busy-control ll-busy-download-confirm', () => {
-        downloadPanel.hidden = true;
-        mic.focus();
-        controller.speak(selected);
-    });
-    const downloadDismiss = button(text.close, 'll-busy-control ll-busy-download-dismiss', () => {
-        downloadPanel.hidden = true;
-        mic.focus();
-    });
-    downloadDismiss.append(element('span', '', '×'));
-    downloadPanel.append(downloadConfirm, downloadDismiss);
-    downloadPanel.hidden = true;
-    const notice = element('p', 'll-busy-notice');
-    notice.setAttribute('aria-hidden', 'true');
-    notice.hidden = true;
-    world.append(frame, close, mic, fallbackNext, indicator, downloadPanel, notice, status);
+    world.append(frame, close, fallbackNext, indicator, status);
     dialog.append(world);
     shell.append(dialog);
     mount.append(shell);
@@ -76,15 +68,14 @@
     let sceneReady = false;
     let renderGeneration = 0;
     let openedBy;
-    let selected;
     let activeTarget;
     let activeTargetTimer;
-    let press;
     let plane;
+    let artwork;
     let backdrop;
     let exit;
-    let micState;
-    let noticeTimer;
+    let sceneChanging = false;
+    let sceneAnimation;
     let activeButtons = new Map();
     let history = {seen: [], last: ''};
     let ownedFullscreen = false;
@@ -99,10 +90,13 @@
     const controller = createAudio({
         text,
         yesUrl: config.yesUrl,
+        noUrl: config.noUrl,
+        micKey: config.rotationKey,
         getTargets: () => sceneReady ? currentScene().targets : [],
-        onStatus,
+        onStatus(message) { status.textContent = message; },
         onTarget: highlightTarget,
         onMicState: showMicState,
+        onMicLevel: showMicLevel,
     });
 
     function pickScene() {
@@ -134,78 +128,65 @@
     function clearHighlight() {
         window.clearTimeout(activeTargetTimer);
         activeTarget?.removeAttribute('data-feedback');
-        activeTarget?.querySelector('.ll-busy-confetti')?.remove();
+        activeTarget?.querySelector('.ll-busy-celebration')?.remove();
         activeTarget = undefined;
     }
 
     function confetti(control) {
         if (reducedMotion.matches) return;
-        const sprinkles = element('span', 'll-busy-confetti');
+        const sprinkles = element('span', 'll-busy-celebration');
         sprinkles.setAttribute('aria-hidden', 'true');
-        const radius = Math.max(38, Math.min(120, Math.max(control.clientWidth, control.clientHeight) * 0.68));
-        for (let i = 0; i < 12; i++) {
+        sprinkles.append(element('span', 'll-busy-success-halo'));
+        const radius = Math.max(78, Math.min(192, Math.max(control.clientWidth, control.clientHeight) * 0.78));
+        const colors = ['#ffde56', '#7dfa9b', '#67e1ff', '#ff8cad', '#ffd381', '#fefaea'];
+        for (let i = 0; i < 36; i++) {
             const piece = element('i');
-            const angle = Math.PI * i / 6;
-            const distance = radius * (i % 2 === 0 ? 1 : 0.72);
+            const angle = Math.PI * i / 18 + .1 * (i % 3);
+            const distance = radius * (.63 + .15 * (i % 5));
             piece.style.setProperty('--ll-busy-confetti-x', Math.round(Math.cos(angle) * distance) + 'px');
             piece.style.setProperty('--ll-busy-confetti-y', Math.round(Math.sin(angle) * distance) + 'px');
-            piece.style.setProperty('--ll-busy-confetti-color', ['#f5c745', '#a4ebad', '#64d0dc', '#ff987c'][i % 4]);
+            piece.style.setProperty('--ll-busy-confetti-color', colors[i % colors.length]);
+            piece.style.setProperty('--ll-busy-confetti-delay', (i % 4) * 25 + 'ms');
+            piece.style.setProperty('--ll-busy-confetti-spin', (i % 2 ? 280 : -230) + 'deg');
             sprinkles.append(piece);
         }
         control.append(sprinkles);
     }
 
     function highlightTarget(id, state) {
+        if (!['tap', 'match', 'correction'].includes(state)) return;
         clearHighlight();
         const target = activeButtons.get(id);
         if (!target) return;
         target.dataset.feedback = state;
         activeTarget = target;
         if (state === 'match') confetti(target);
-        activeTargetTimer = window.setTimeout(clearHighlight, state === 'match' ? 1400 : 1200);
+        activeTargetTimer = window.setTimeout(clearHighlight, state === 'tap' ? 1000 : 2000);
     }
 
     function showMicState(info = {}) {
-        const state = info.state;
-        micState = state;
-        const recording = state === 'recording';
-        const processing = state === 'matching' || state === 'preparing';
-        mic.hidden = !state || state === 'unavailable';
-        mic.disabled = processing;
-        mic.toggleAttribute('data-recording', recording);
-        mic.setAttribute('aria-label', state === 'download' ? text.downloadWithoutSize : info.label || (recording ? text.stop : text.say));
-        mic.title = mic.getAttribute('aria-label');
-        const label = recording ? text.recording : info.label || text.recognizing;
-        const progress = Number.isFinite(info.progress)
-            ? new Intl.NumberFormat(document.documentElement.lang || undefined, {style: 'percent'}).format(info.progress)
-            : '';
-        indicatorLabel.textContent = progress ? label + ' ' + progress : label;
-        indicator.toggleAttribute('data-recording', recording);
-        indicator.hidden = !recording && !processing;
-        if (state === 'download') {
-            downloadConfirm.textContent = info.label || text.downloadWithoutSize;
-            downloadConfirm.setAttribute('aria-label', downloadConfirm.textContent);
-        } else {
-            downloadPanel.hidden = true;
-        }
+        const {state, label} = info;
+        const metering = state === 'recording' || state === 'paused';
+        const starting = state === 'starting';
+        const download = state === 'download';
+        const enabled = metering || starting;
+        indicator.hidden = !state || state === 'unavailable';
+        indicator.dataset.microphone = state;
+        indicator.setAttribute('aria-pressed', String(enabled));
+        indicator.setAttribute('aria-label', label || (download ? text.downloadWithoutSize : enabled ? text.muteMic : text.enableMic));
+        micOn.hidden = !enabled;
+        micOff.hidden = enabled || download;
+        micDownload.hidden = !download;
+        micSpinner.hidden = !starting;
+        meter.hidden = !metering;
+        if (state !== 'recording') showMicLevel(0);
     }
 
-    function handleMic() {
-        if (micState !== 'download') {
-            controller.speak(selected);
-            return;
-        }
-        downloadPanel.hidden = !downloadPanel.hidden;
-        if (!downloadPanel.hidden) downloadConfirm.focus();
-    }
-
-    function onStatus(message) {
-        status.textContent = message;
-        if (![text.micDenied, text.microphoneUnavailable, text.modelUnavailable, text.audioFailed].includes(message)) return;
-        window.clearTimeout(noticeTimer);
-        notice.textContent = message;
-        notice.hidden = false;
-        noticeTimer = window.setTimeout(() => { notice.hidden = true; }, 4000);
+    function showMicLevel(level) {
+        const amplitude = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
+        bars.forEach((bar, index) => {
+            bar.style.setProperty('--ll-busy-mic-level', (.18 + amplitude * .82 * meterPattern[index]).toFixed(3));
+        });
     }
 
     function setBox(control, box) {
@@ -251,70 +232,66 @@
         backdrop.hidden = pictureWidth >= width - 1 && pictureHeight >= height - 1;
     }
 
-    function clearPress(cancel) {
-        const previous = press;
-        if (!previous) return;
-        press = undefined;
-        window.clearTimeout(previous.timer);
-        if (!previous.holding) return;
-        if (cancel) controller.activity();
-        else controller.stopHold();
+    function setSceneChanging(changing) {
+        sceneChanging = changing;
+        frame.toggleAttribute('data-transitioning', changing);
+        fallbackNext.disabled = changing;
+        if (artwork) artwork.inert = changing;
     }
 
-    function addHoldEvents(control, target) {
-        let suppressClick = false;
-        control.addEventListener('pointerdown', event => {
-            if (!event.isPrimary || event.button !== 0 || press) return;
-            suppressClick = false;
-            const operation = {control, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
-            press = operation;
-            control.setPointerCapture?.(event.pointerId);
-            operation.timer = window.setTimeout(() => {
-                if (press !== operation) return;
-                selected = target;
-                operation.holding = controller.startHold(target);
-                suppressClick = operation.holding;
-            }, HOLD_MS);
-        });
-        control.addEventListener('pointermove', event => {
-            if (press?.control !== control || press.pointerId !== event.pointerId) return;
-            if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE_THRESHOLD) {
-                suppressClick = true;
-                clearPress(true);
-            }
-        });
-        control.addEventListener('pointerup', event => {
-            if (press?.control === control && press.pointerId === event.pointerId) clearPress(false);
-        });
-        for (const eventName of ['pointercancel', 'lostpointercapture']) {
-            control.addEventListener(eventName, event => {
-                if (press?.control !== control || press.pointerId !== event.pointerId) return;
-                suppressClick = true;
-                clearPress(true);
-            });
+    async function animateScene(keyframes, timing) {
+        const animation = artwork.animate(keyframes, timing);
+        sceneAnimation = animation;
+        try {
+            await animation.finished;
+        } catch (_) {
+            return false;
         }
-        control.addEventListener('contextmenu', event => event.preventDefault());
-        control.addEventListener('click', event => {
-            if (suppressClick && (event.detail > 0 || event.pointerType)) return;
-            selected = target;
-            controller.selectTarget(target);
-        });
+        return sceneAnimation === animation && dialog.open;
     }
 
-    function advanceScene(event) {
+    function zoomTowardExit() {
+        const width = frame.clientWidth;
+        const height = frame.clientHeight;
+        const [left, top, boxWidth, boxHeight] = exit?.box || [];
+        const x = exit ? plane.offsetLeft + plane.clientWidth * (left + boxWidth / 2) / 100 : width * .86;
+        const y = exit ? plane.offsetTop + plane.clientHeight * (top + boxHeight / 2) / 100 : height * .75;
+        const origin = x + 'px ' + y + 'px';
+        const dx = (width / 2 - x) * .62;
+        const dy = (height / 2 - y) * .62;
+        return animateScene([
+            {opacity: 1, transformOrigin: origin, transform: 'scale(1)'},
+            {opacity: .94, offset: .61, transformOrigin: origin, transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(1.26)'},
+            {opacity: 0, transformOrigin: origin, transform: 'translate(' + dx * 1.3 + 'px, ' + dy * 1.3 + 'px) scale(1.38)'},
+        ], {duration: 500, easing: 'ease-in-out', fill: 'forwards'});
+    }
+
+    async function advanceScene(event) {
+        if (sceneChanging || !sceneReady) return;
         const linked = scenes.findIndex(scene => scene.id === exit?.nextId);
-        showScene(linked >= 0 && linked !== sceneIndex ? linked : (sceneIndex + 1) % scenes.length);
-        if (event?.detail === 0) close.focus();
+        const index = linked >= 0 && linked !== sceneIndex ? linked : (sceneIndex + 1) % scenes.length;
+        const keyboard = event.detail === 0 && !event.pointerType;
+        if (reducedMotion.matches || typeof artwork.animate !== 'function') {
+            showScene(index);
+        } else {
+            controller.cancel();
+            clearHighlight();
+            sceneReady = false;
+            setSceneChanging(true);
+            const incoming = new Image();
+            incoming.src = scenes[index].imageUrl;
+            if (!await zoomTowardExit()) return;
+            showScene(index, true);
+        }
+        if (keyboard) close.focus();
     }
 
-    function showScene(index) {
-        clearPress(true);
+    function showScene(index, fadeIn = false) {
         controller.cancel();
         clearHighlight();
-        downloadPanel.hidden = true;
-        notice.hidden = true;
+        sceneAnimation?.cancel();
+        sceneAnimation = undefined;
         sceneReady = false;
-        selected = undefined;
         activeButtons = new Map();
         sceneIndex = index;
         const scene = currentScene();
@@ -322,6 +299,8 @@
         exit = scene.exit;
         fallbackNext.hidden = !!exit || scenes.length < 2;
 
+        artwork = element('div', 'll-busy-artwork');
+        setSceneChanging(fadeIn);
         plane = element('div', 'll-busy-plane');
         backdrop = element('img', 'll-busy-backdrop');
         backdrop.alt = '';
@@ -333,16 +312,19 @@
         picture.decoding = 'async';
         const overlay = element('div', 'll-busy-hotspots');
         overlay.hidden = true;
-        const loading = element('div', 'll-busy-picture-status', text.loading);
+        const loading = element('div', 'll-busy-picture-status');
+        const spinner = element('span', 'll-busy-spinner');
+        spinner.setAttribute('aria-hidden', 'true');
+        loading.append(spinner);
         plane.append(picture, overlay);
-        frame.replaceChildren(backdrop, plane, loading);
+        artwork.append(backdrop, plane);
+        frame.replaceChildren(artwork, loading);
 
         for (const target of scene.targets) {
-            const hotspot = element('button', 'll-busy-target');
-            hotspot.type = 'button';
-            hotspot.setAttribute('aria-label', target.label);
+            const hotspot = button(target.label, 'll-busy-target', () => {
+                if (sceneReady) controller.selectTarget(target);
+            });
             setBox(hotspot, target.box);
-            addHoldEvents(hotspot, target);
             activeButtons.set(target.id, hotspot);
             overlay.append(hotspot);
         }
@@ -353,21 +335,32 @@
         }
 
         const generation = ++renderGeneration;
-        picture.addEventListener('load', () => {
+        picture.addEventListener('load', async () => {
             if (generation !== renderGeneration) return;
             loading.hidden = true;
+            if (fadeIn && !reducedMotion.matches) {
+                const finished = await animateScene([
+                    {opacity: 0, transform: 'scale(1.035)'},
+                    {opacity: 1, transform: 'scale(1)'},
+                ], {duration: 360, easing: 'ease-out'});
+                if (!finished || generation !== renderGeneration) return;
+            }
+            sceneAnimation = undefined;
+            setSceneChanging(false);
             overlay.hidden = false;
             sceneReady = true;
+            status.textContent = text.listen;
             controller.sceneChanged();
         });
         picture.addEventListener('error', () => {
             if (generation !== renderGeneration) return;
-            loading.replaceChildren(
-                element('span', '', text.imageFailed),
-                button(text.tryAgain, 'll-busy-control', () => showScene(sceneIndex)),
-            );
+            setSceneChanging(false);
+            status.textContent = text.imageFailed;
+            const retry = button(text.tryAgain, 'll-busy-control', () => showScene(sceneIndex));
+            addIcon(retry, '<path d="M3 10a9 9 0 1 1 2 7m-2-7V4m0 6h6"/>');
+            loading.replaceChildren(retry);
         });
-        status.textContent = text.listen;
+        status.textContent = text.loading;
         picture.src = scene.imageUrl;
         backdrop.src = scene.imageUrl;
         layoutScene();
@@ -397,13 +390,15 @@
         const closedSession = ++fullscreenSession;
         renderGeneration += 1;
         sceneReady = false;
-        clearPress(true);
         clearHighlight();
-        window.clearTimeout(noticeTimer);
+        sceneAnimation?.cancel();
+        sceneAnimation = undefined;
+        setSceneChanging(false);
         controller.close();
         if (dialog.open) dialog.close();
         frame.replaceChildren();
         activeButtons.clear();
+        artwork = undefined;
         plane = undefined;
         backdrop = undefined;
         releaseOrientation();
@@ -430,15 +425,11 @@
         closeGame();
     });
     dialog.addEventListener('pointerdown', event => {
-        if (event.target instanceof Element && !event.target.closest('.ll-busy-control')) controller.activity();
-    });
-    dialog.addEventListener('keydown', event => {
-        if (event.key === 'Tab' && micState !== 'recording') controller.activity();
+        if (!sceneChanging && event.target instanceof Element && !event.target.closest('.ll-busy-control')) controller.activity();
     });
     document.addEventListener('visibilitychange', () => {
         if (!dialog.open) return;
         if (document.hidden) {
-            clearPress(true);
             controller.cancel();
             clearHighlight();
         } else if (sceneReady) {

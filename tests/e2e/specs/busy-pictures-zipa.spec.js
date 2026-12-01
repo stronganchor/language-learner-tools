@@ -46,6 +46,7 @@ test('scene speech requires consent for a new model and matches only targets in 
           incoming(this, { type: 'ready' });
           return;
         }
+        window.lastPcm = {length: message.pcm.length, sampleRate: message.sampleRate};
         incoming(this, { type: 'result', id: message.id, predicted_ipa: window.recognized });
       }
       terminate() {}
@@ -65,6 +66,8 @@ test('scene speech requires consent for a new model and matches only targets in 
     await speech.prepare(null, { download: true });
     window.recognized = 'mila';
     const match = await speech.match(recording, [firstTarget, secondTarget]);
+    const liveMatch = await speech.match({pcm: new Float32Array(2400), sampleRate: 48000}, [firstTarget, secondTarget]);
+    const livePcm = window.lastPcm;
     const offScene = await speech.match(recording, [secondTarget]);
     const differentHeldObject = await speech.match(recording, [firstTarget, secondTarget], { expectedId: 77 });
     window.recognized = 'narmalade';
@@ -74,11 +77,12 @@ test('scene speech requires consent for a new model and matches only targets in 
     const controller = new AbortController();
     controller.abort();
     const cancelled = await speech.match(recording, [firstTarget], { signal: controller.signal });
-    return { first, beforeConsent, unpreparedMatch, cachedOnlyRejected, starts: window.modelStarts, match, offScene, differentHeldObject, close, cancelled };
+    return { first, beforeConsent, unpreparedMatch, cachedOnlyRejected, starts: window.modelStarts, match, liveMatch, livePcm, offScene, differentHeldObject, close, cancelled };
   });
   expect(result).toEqual({
     first: { state: 'download', downloadBytes: 2000000 }, beforeConsent: [], unpreparedMatch: null,
-    cachedOnlyRejected: true, starts: [true, false], match: { id: 42, grade: 'right' }, offScene: null,
+    cachedOnlyRejected: true, starts: [true, false], match: { id: 42, grade: 'right' },
+    liveMatch: { id: 42, grade: 'right' }, livePcm: {length: 2400, sampleRate: 48000}, offScene: null,
     differentHeldObject: null, close: { id: 98, grade: 'close' }, cancelled: null,
   });
   expect(await page.evaluate(() => window.LLToolsBusyPicturesSpeech.availability())).toEqual({ state: 'ready' });

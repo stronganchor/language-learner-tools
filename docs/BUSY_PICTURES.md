@@ -1,12 +1,21 @@
 # Busy Pictures
 
 Busy Pictures appears in a wordset's Games catalog when it has at least one
-usable authored scene. Object taps alternate between the isolation recording
-and the introduction when both are available. A question can play after the
-learner pauses, followed by the answer and introduction. With on-device ZIPA
-available, the learner can enable the microphone and hold an object to say its
-word. A match highlights the object and plays the answer and introduction. The
-learner chooses when to download the model, which is shared with Word Stack.
+usable authored scene. During exploration, taps alternate between the word
+and its introduction when both are available.
+
+A question can play after the learner pauses. The game waits for the learner
+to pick an object. A correct choice plays “yes” and its introduction. An
+incorrect choice plays “no,” introduces the selected object, then highlights
+and introduces the correct object.
+
+The microphone lets the learner say a word hands-free. If the on-device ZIPA
+model is missing, the control offers to download it. Busy Pictures shares this
+model with Word Stack. The browser asks for microphone permission on first use.
+The learner can mute the microphone at any time. Recording stops when the tab
+is hidden or the game closes. On a later visit, recording can start
+automatically when the model is installed, browser permission is already
+granted, and the learner has left the microphone on.
 
 Each launch selects a scene from the current rotation, preferring the most
 learned words and breaking ties randomly. The browser remembers the rotation
@@ -32,8 +41,9 @@ fields:
 The catalog accepts up to six scenes, each with six to twelve distinct public
 words from the wordset. A target needs a public isolation recording. Attached
 public recordings of type `introduction` and `question` supply the additional
-audio. Set the wordset's `ll_tools_busy_pictures_yes_word_id` term metadata to
-the same wordset's word for “yes” to use its public isolation recording in
-responses. Use the full image as the coordinate reference and give each target
-and exit an accessible touch area at phone widths. Confirm the scene count and
-media links by opening Games in a signed-out browser after publishing.
+audio. Set the wordset's `ll_tools_busy_pictures_yes_word_id` and
+`ll_tools_busy_pictures_no_word_id` term metadata to the IDs of the words for
+“yes” and “no” in that wordset. Their public isolation recordings supply the
+short replies. Use the full image as the coordinate reference and give each
+target and exit an accessible touch area at phone widths. Confirm the scene
+count and media links by opening Games in a signed-out browser after publishing.

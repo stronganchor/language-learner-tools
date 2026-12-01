@@ -28695,14 +28695,6 @@ msgstr "Wimmelbilder"
 msgid "Tap or say something you see."
 msgstr "Tippe etwas an oder sage, was du siehst."
 
-#: includes/pages/wordset-busy-pictures.php:223
-msgid "Choose a scene"
-msgstr "Szene auswählen"
-
-#: includes/pages/wordset-busy-pictures.php:225
-msgid "Previous scene"
-msgstr "Vorherige Szene"
-
 #: includes/pages/wordset-busy-pictures.php:226
 msgid "Next scene"
 msgstr "Nächste Szene"
@@ -28710,10 +28702,6 @@ msgstr "Nächste Szene"
 #: includes/pages/wordset-busy-pictures.php:228
 msgid "Tap something to hear its word."
 msgstr "Tippe etwas an, um das Wort zu hören."
-
-#: includes/pages/wordset-busy-pictures.php:229
-msgid "Say a word"
-msgstr "Sag ein Wort"
 
 #. translators: %s: download size, e.g. 56 MB.
 #. translators: %s: download size.
@@ -28741,30 +28729,13 @@ msgstr "Sprachmodell wird vorbereitet…"
 msgid "You found %s!"
 msgstr "Gefunden: %s!"
 
-#: includes/pages/wordset-busy-pictures.php:238
-msgid "Try another word, or tap to hear it."
-msgstr "Versuch ein anderes Wort oder tippe auf das Bild, um es zu hören."
-
-#: includes/pages/wordset-busy-pictures.php:240
-msgid "Speech recognition is unavailable. Tap to hear words."
-msgstr ""
-"Spracherkennung ist nicht verfügbar. Tippe auf das Bild, um Wörter zu hören."
-
 #: includes/pages/wordset-busy-pictures.php:242
 msgid "This picture could not load."
 msgstr "Das Bild konnte nicht geladen werden."
 
-#: includes/pages/wordset-busy-pictures.php:244
-msgid "Waiting for microphone permission…"
-msgstr "Warten auf Mikrofonzugriff…"
-
 #: includes/pages/wordset-busy-pictures.php:246
 msgid "Listening for a match…"
 msgstr "Passendes Wort wird gesucht…"
-
-#: includes/pages/wordset-busy-pictures.php:247
-msgid "Tap Replay to hear the word."
-msgstr "Tippe auf „Wiederholen“, um das Wort zu hören."
 
 #. translators: %s: number of available scenes.
 #: includes/pages/wordset-busy-pictures.php:285
@@ -28777,10 +28748,10 @@ msgstr[1] "%s Szenen"
 msgid "Enable microphone"
 msgstr "Mikrofon aktivieren"
 
-#: includes/pages/wordset-busy-pictures.php:295
-msgid "Microphone access was denied."
-msgstr "Der Mikrofonzugriff wurde abgelehnt."
-
 #: includes/pages/wordset-busy-pictures.php:310
 msgid "Microphone recording…"
 msgstr "Mikrofon nimmt auf…"
+
+#: includes/pages/wordset-busy-pictures.php:301
+msgid "Mute microphone"
+msgstr "Mikrofon stummschalten"

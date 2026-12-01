@@ -22,7 +22,8 @@ const config = {
   ],
   text: {
     title: 'Busy Pictures', close: 'Close', next: 'Next scene', listen: 'Tap something to hear its word.',
-    say: 'Say a word', stop: 'Done speaking', downloadWithoutSize: 'Enable speaking', recording: 'Microphone recording…',
+    enableMic: 'Enable microphone', muteMic: 'Mute microphone', recording: 'Microphone recording…',
+    downloadWithoutSize: 'Enable speaking',
     recognizing: 'Listening for a match…', microphoneUnavailable: 'Microphone unavailable', micDenied: 'Microphone access was denied.',
     modelUnavailable: 'Speech recognition is unavailable. Tap to hear words.', audioFailed: 'Tap to hear the word again.',
     loading: 'Loading…', imageFailed: 'This picture could not load.', tryAgain: 'Try again',
@@ -43,7 +44,12 @@ async function load(page, options = {}) {
   await page.goto(origin);
   await page.evaluate(({ config, options }) => {
     window.llToolsBusyPictures = { ...config, ...options.config };
-    window.__busyLog = { audio: [], presentation: [] };
+    window.__busyLog = { audio: [], presentation: [], animations: [] };
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, timing) {
+      if (this.classList.contains('ll-busy-artwork')) window.__busyLog.animations.push(frames);
+      return animate.call(this, frames, timing);
+    };
     if (options.native) {
       let fullscreen;
       Object.defineProperty(document, 'fullscreenElement', { get: () => fullscreen });
@@ -65,15 +71,18 @@ async function load(page, options = {}) {
       HTMLElement.prototype.requestFullscreen = undefined;
     }
     window.LLToolsBusyPicturesAudio = {
-      create({ onStatus, onTarget, onMicState, getTargets }) {
+      create({ onStatus, onTarget, onMicState, onMicLevel, getTargets, micKey }) {
         const log = (kind, id) => window.__busyLog.audio.push([kind, id ?? null]);
-        let current;
+        let micState = options.download ? 'download' : options.listen ? 'recording' : 'unavailable';
+        const showMic = () => onMicState({ state: micState, label: micState === 'download' ? options.download : undefined });
+        window.__busyFeedback = (id, state) => onTarget(id, state);
+        window.__busyMicState = state => { micState = state; showMic(); };
+        window.__busyMicLevel = onMicLevel;
         return {
           open() {
             log('open');
-            if (options.download) {
-              onMicState({ state: 'download', label: 'Download 56 MB' });
-            }
+            log('micKey', micKey);
+            showMic();
           },
           close() { log('close'); },
           sceneChanged() { log('scene', getTargets().map(target => target.id)); },
@@ -85,19 +94,15 @@ async function load(page, options = {}) {
             onTarget(target.id, 'tap');
             onStatus(target.title);
           },
-          startHold(target) {
-            log('hold', target.id);
-            if (!options.allowHold) return false;
-            current = target;
-            onMicState({ state: 'recording', label: 'Done speaking' });
-            return true;
+          toggleMic() {
+            if (micState === 'download') {
+              micState = 'starting';
+            } else {
+              micState = ['starting', 'recording', 'paused'].includes(micState) ? 'off' : 'recording';
+            }
+            log('toggleMic', micState);
+            showMic();
           },
-          stopHold() {
-            log('release', current.id);
-            onMicState({ state: 'ready' });
-            onTarget(current.id, 'match');
-          },
-          speak(target) { log('speak', target?.id); },
         };
       },
     };
@@ -179,36 +184,58 @@ test('keeps launch rotation across reopen, reload, and separate profiles', async
   await expect(frame(page)).toHaveAttribute('data-scene-id', 'kitchen');
 });
 
-test('holding a word consumes the tap, ends on release and shows match confetti', async ({ page }) => {
-  await load(page, { allowHold: true });
+test('a question never gives away its answer, correction pulses, and a match celebrates', async ({ page }) => {
+  await load(page);
   await launch(page);
   const bread = page.getByRole('button', { name: 'Bread' });
-  const rect = await bread.boundingBox();
-  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
-  await page.mouse.down();
-  await expect(page.locator('.ll-busy-indicator')).toBeVisible();
-  await expect(page.locator('.ll-busy-indicator')).toHaveText(config.text.recording);
-  await page.mouse.up();
-  await expect(page.locator('.ll-busy-indicator')).toBeHidden();
+  await expect(bread).toBeVisible();
+  await page.evaluate(() => window.__busyFeedback(3, 'question'));
+  await expect(bread).not.toHaveAttribute('data-feedback');
+  await page.evaluate(() => window.__busyFeedback(3, 'correction'));
+  await expect(bread).toHaveAttribute('data-feedback', 'correction');
+  await expect(bread).toHaveCSS('animation-name', 'll-busy-correct-target');
+  await expect(bread.locator('.ll-busy-celebration')).toHaveCount(0);
+  await page.evaluate(() => window.__busyFeedback(3, 'match'));
   await expect(bread).toHaveAttribute('data-feedback', 'match');
-  await expect(bread.locator('.ll-busy-confetti i')).toHaveCount(12);
-  expect(await log(page)).toContainEqual(['hold', 3]);
-  expect(await log(page)).toContainEqual(['release', 3]);
-  expect(await log(page)).not.toContainEqual(['tap', 3]);
+  await expect(bread.locator('.ll-busy-success-halo')).toHaveCount(1);
+  await expect(bread.locator('.ll-busy-celebration i')).toHaveCount(36);
+});
+
+test('zooms toward the exit, then fades in once, and blocks clicks on the departing scene', async ({ page }) => {
+  await load(page);
+  await launch(page);
+  await expect(page.getByRole('button', { name: 'Go through the door' })).toBeVisible();
+  const guarded = await page.evaluate(() => {
+    const exit = document.querySelector('.ll-busy-exit');
+    const target = document.querySelector('.ll-busy-target:not(.ll-busy-exit)');
+    exit.click();
+    exit.click();
+    target.click();
+    return document.querySelector('.ll-busy-artwork').inert;
+  });
+  expect(guarded).toBe(true);
+  await expect(page.getByRole('button', { name: 'Take the lane' })).toBeVisible();
+  await expect(frame(page)).not.toHaveAttribute('data-transitioning');
+  const motion = await page.evaluate(() => window.__busyLog.animations);
+  expect(motion).toHaveLength(2);
+  expect(motion[0][0].transformOrigin).toMatch(/px .*px/);
+  expect(motion[0][1].transform).toMatch(/translate\(-[\d.]+px, .*\) scale\(1\.26\)/);
+  expect(motion[0].at(-1).opacity).toBe(0);
+  expect(motion[1].map(frame => frame.opacity)).toEqual([0, 1]);
+  const events = await log(page);
+  expect(events.filter(([kind]) => kind === 'scene')).toEqual([['scene', [3]], ['scene', [1, 2]]]);
+  expect(events).not.toContainEqual(['tap', 3]);
 });
 
 test('reduced motion keeps the match highlight, and visibility restores the idle activity', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await load(page, { allowHold: true });
+  await load(page);
   await launch(page);
   const bread = page.getByRole('button', { name: 'Bread' });
-  const rect = await bread.boundingBox();
-  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
-  await page.mouse.down();
-  await expect(page.locator('.ll-busy-indicator')).toBeVisible();
-  await page.mouse.up();
+  await expect(bread).toBeVisible();
+  await page.evaluate(() => window.__busyFeedback(3, 'match'));
   await expect(bread).toHaveAttribute('data-feedback', 'match');
-  await expect(bread.locator('.ll-busy-confetti')).toHaveCount(0);
+  await expect(bread.locator('.ll-busy-celebration')).toHaveCount(0);
 
   await page.evaluate(() => {
     let hidden = true;
@@ -218,23 +245,56 @@ test('reduced motion keeps the match highlight, and visibility restores the idle
     document.dispatchEvent(new Event('visibilitychange'));
   });
   expect((await log(page)).slice(-2)).toEqual([['cancel', null], ['resume', null]]);
+  await page.getByRole('button', { name: 'Go through the door' }).click();
+  await expect(page.getByRole('button', { name: 'Take the lane' })).toBeVisible();
+  expect(await page.evaluate(() => window.__busyLog.animations)).toEqual([]);
 });
 
-test('a hold without mic permission falls through to a tap and model downloads require explicit consent', async ({ page }) => {
-  await load(page, { download: true });
+test('the red microphone meter responds to real levels and can mute and resume via an icon-only toggle', async ({ page }) => {
+  await load(page, { listen: true });
   await launch(page);
-  const bread = page.getByRole('button', { name: 'Bread' });
-  const rect = await bread.boundingBox();
-  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
-  await page.mouse.down();
-  await expect.poll(() => log(page)).toContainEqual(['hold', 3]);
-  await page.mouse.up();
-  await expect.poll(() => log(page)).toContainEqual(['tap', 3]);
-  expect(await log(page)).not.toContainEqual(['release', 3]);
-  await page.getByRole('button', { name: 'Enable speaking' }).click();
-  expect(await log(page)).not.toContainEqual(['speak', 3]);
-  await page.getByRole('button', { name: 'Download 56 MB' }).click();
-  expect(await log(page)).toContainEqual(['speak', 3]);
+  const meter = page.locator('.ll-busy-indicator');
+  await expect(meter).toHaveAttribute('aria-pressed', 'true');
+  await expect(meter).toHaveCSS('color', 'rgb(255, 118, 112)');
+  await page.evaluate(() => window.__busyMicLevel(.85));
+  const level = meter.locator('.ll-busy-mic-meter i').nth(3);
+  await expect.poll(() => level.evaluate(node => Number(node.style.getPropertyValue('--ll-busy-mic-level')))).toBeGreaterThan(.75);
+  await page.evaluate(() => window.__busyMicState('paused'));
+  await expect(meter).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => level.evaluate(node => Number(node.style.getPropertyValue('--ll-busy-mic-level')))).toBe(.18);
+  await page.getByRole('button', { name: 'Mute microphone' }).click();
+  const enable = page.getByRole('button', { name: 'Enable microphone' });
+  await expect(enable).toHaveAttribute('aria-pressed', 'false');
+  await expect(enable.locator('.ll-busy-mic-meter')).toBeHidden();
+  await page.getByRole('button', { name: 'Bread' }).click();
+  expect(await log(page)).toContainEqual(['tap', 3]);
+  await enable.click();
+  await expect(meter).toHaveAttribute('aria-pressed', 'true');
+  const dialog = page.getByRole('dialog');
+  const remainingText = await dialog.evaluate(node => {
+    const clone = node.cloneNode(true);
+    clone.querySelector('.ll-busy-status').remove();
+    return clone.textContent;
+  });
+  expect(remainingText.trim()).toBe('');
+});
+
+test('the speech download is an explicit icon action and can be canceled', async ({ page }) => {
+  const downloadLabel = 'Enable speaking (45 MB)';
+  await load(page, { download: downloadLabel });
+  await launch(page);
+  const mic = page.locator('.ll-busy-indicator');
+  await expect(mic).toHaveAttribute('aria-pressed', 'false');
+  await expect(mic.locator('.ll-busy-mic-symbol svg').filter({ visible: true })).toHaveCount(1);
+  expect(await log(page)).toContainEqual(['micKey', config.rotationKey]);
+  expect(await log(page)).not.toContainEqual(['toggleMic', 'starting']);
+  await page.getByRole('button', { name: downloadLabel }).click();
+  await expect(mic).toHaveAttribute('aria-pressed', 'true');
+  await expect(mic.locator('.ll-busy-mic-spinner')).toBeVisible();
+  await page.getByRole('button', { name: 'Mute microphone' }).click();
+  await expect(mic).toHaveAttribute('aria-pressed', 'false');
+  await expect(mic.locator('.ll-busy-mic-spinner')).toBeHidden();
+  expect(await log(page)).toContainEqual(['toggleMic', 'off']);
 });
 
 async function phonePage(browser, browserName) {
