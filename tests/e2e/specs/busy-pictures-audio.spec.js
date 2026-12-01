@@ -113,7 +113,7 @@ test('taps alternate clips until an idle question waits for an unprompted answer
   expect(await page.evaluate(() => window.targetsFound.at(-1))).toEqual([1, 'match']);
 });
 
-test('a wrong tap plays no, names the tapped item, and pulses only as it names the answer', async ({page}) => {
+test('a wrong tap only names the selected object and keeps the question open', async ({page}) => {
   await mount(page);
   await page.evaluate(() => {
     window.sceneTargets.push(window.desk);
@@ -126,8 +126,14 @@ test('a wrong tap plays no, names the tapped item, and pulses only as it names t
   await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-chair', 'no', 'intro-desk']);
   expect(await page.evaluate(() => window.targetsFound)).toEqual([]);
   await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
-  await expect.poll(() => page.evaluate(() => window.played.at(-1))).toBe('intro-chair');
-  expect(await page.evaluate(() => window.targetsFound)).toEqual([[1, 'correction']]);
+  await page.clock.runFor(6000);
+  expect(await page.evaluate(() => window.played)).toEqual(['question-chair', 'no', 'intro-desk']);
+  expect(await page.evaluate(() => window.targetsFound)).toEqual([]);
+  await page.evaluate(() => window.player.selectTarget(window.chair));
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([
+    'question-chair', 'no', 'intro-desk', 'yes', 'intro-chair'
+  ]);
+  expect(await page.evaluate(() => window.targetsFound)).toEqual([[1, 'match']]);
 });
 
 test('changing scenes interrupts the previous question and waits for the new scene', async ({page}) => {
@@ -172,15 +178,26 @@ test('hands-free speech matches objects only after consent and ignores the game 
 
 test('speech answers pending questions and muting persists across game launches', async ({page}) => {
   await mount(page, {permissionGranted: true});
+  await page.evaluate(() => window.sceneTargets.push(window.desk));
   await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
   await page.clock.runFor(5600);
   await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-chair']);
   await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
   await page.evaluate(() => {
+    window.speechMatch = {id: 2, grade: 'right'};
+    window.say();
+  });
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-chair', 'no', 'intro-desk']);
+  expect(await page.evaluate(() => window.targetsFound)).toEqual([]);
+  await page.clock.runFor(300);
+  await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
+  await page.evaluate(() => {
     window.speechMatch = {id: 1, grade: 'right'};
     window.say();
   });
-  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-chair', 'yes', 'intro-chair']);
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([
+    'question-chair', 'no', 'intro-desk', 'yes', 'intro-chair'
+  ]);
   await page.evaluate(() => window.player.toggleMic());
   await expect.poll(() => page.evaluate(() => window.micStates.at(-1))).toBe('off');
   expect(await page.evaluate(() => window.closedTracks)).toBe(1);

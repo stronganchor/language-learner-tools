@@ -184,7 +184,7 @@ test('keeps launch rotation across reopen, reload, and separate profiles', async
   await expect(frame(page)).toHaveAttribute('data-scene-id', 'kitchen');
 });
 
-test('a question never gives away its answer, correction pulses, and a match celebrates', async ({ page }) => {
+test('a question never gives away its answer and a match celebrates', async ({ page }) => {
   await load(page);
   await launch(page);
   const bread = page.getByRole('button', { name: 'Bread' });
@@ -192,8 +192,7 @@ test('a question never gives away its answer, correction pulses, and a match cel
   await page.evaluate(() => window.__busyFeedback(3, 'question'));
   await expect(bread).not.toHaveAttribute('data-feedback');
   await page.evaluate(() => window.__busyFeedback(3, 'correction'));
-  await expect(bread).toHaveAttribute('data-feedback', 'correction');
-  await expect(bread).toHaveCSS('animation-name', 'll-busy-correct-target');
+  await expect(bread).not.toHaveAttribute('data-feedback');
   await expect(bread.locator('.ll-busy-celebration')).toHaveCount(0);
   await page.evaluate(() => window.__busyFeedback(3, 'match'));
   await expect(bread).toHaveAttribute('data-feedback', 'match');

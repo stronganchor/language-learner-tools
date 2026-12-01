@@ -123,16 +123,12 @@
             return isOpen && !document.hidden && ticket === epoch;
         }
 
-        async function playSequence(urls, ticket) {
+        async function playAndResume(urls, ticket) {
             for (const url of urls.filter(Boolean)) {
-                if (!isCurrent(ticket)) return false;
+                if (!isCurrent(ticket)) return;
                 if (!await playClip(url) && isCurrent(ticket)) onStatus(text.audioFailed);
             }
-            return isCurrent(ticket);
-        }
-
-        async function playAndResume(urls, ticket) {
-            if (await playSequence(urls, ticket)) scheduleIdle();
+            if (isCurrent(ticket)) scheduleIdle();
         }
 
         function scheduleIdle() {
@@ -183,18 +179,15 @@
             playAndResume([yesUrl, target.introductionUrl || target.audioUrl], epoch);
         }
 
-        async function answerQuestion(answer) {
-            const expected = pendingQuestion;
-            pendingQuestion = undefined;
-            if (answer.id === expected.id) {
+        function answerQuestion(answer) {
+            if (answer.id === pendingQuestion.id) {
+                const expected = pendingQuestion;
+                pendingQuestion = undefined;
                 respondCorrectly(expected);
                 return;
             }
-            const ticket = epoch;
-            if (!await playSequence([noUrl, answer.introductionUrl || answer.audioUrl], ticket)) return;
-            onTarget(expected.id, 'correction');
-            onStatus(expected.title || expected.label);
-            await playAndResume([expected.introductionUrl], ticket);
+            onStatus(answer.title || answer.label);
+            playAndResume([noUrl, answer.introductionUrl || answer.audioUrl], epoch);
         }
 
         async function recognize(operation, utterance) {

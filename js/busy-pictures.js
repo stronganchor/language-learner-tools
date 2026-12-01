@@ -154,7 +154,7 @@
     }
 
     function highlightTarget(id, state) {
-        if (!['tap', 'match', 'correction'].includes(state)) return;
+        if (!['tap', 'match'].includes(state)) return;
         clearHighlight();
         const target = activeButtons.get(id);
         if (!target) return;
