@@ -28686,6 +28686,7 @@ JS
                                     <?php echo function_exists('ll_tools_wordset_games_render_page_icon') ? ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                 </span>
                             </a>
+                            <span class="screen-reader-text" role="status" data-ll-wordset-games-navigation-status data-message="<?php echo esc_attr__('Loading...', 'll-tools-text-domain'); ?>"></span>
                         <?php endif; ?>
                         <details class="ll-wordset-menu">
                             <summary aria-label="<?php echo esc_attr($wordset_page_title . ' · ' . __('Menu', 'll-tools-text-domain')); ?>">

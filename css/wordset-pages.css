@@ -924,6 +924,46 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     background: var(--ll-wp-bg-accent);
 }
 
+.ll-wordset-link-chip--games[aria-busy="true"] {
+    cursor: progress;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon {
+    position: relative;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon svg {
+    visibility: hidden;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+        animation: ll-wordset-progress-spin 0.8s linear infinite;
+    }
+}
+
+[data-ll-wordset-games-navigation-status] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 .ll-wordset-menu-row > .ll-wordset-menu__games {
     position: absolute;
     z-index: 1;

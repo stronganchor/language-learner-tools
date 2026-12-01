@@ -78,7 +78,8 @@ function buildMarkup({
   summaryCountsDeferred = true,
   compactMenu = false,
   legacyMenu = false,
-  direction = 'ltr'
+  direction = 'ltr',
+  gamesHref = '#games'
 } = {}) {
   const titleTag = compactMenu ? 'h1' : 'div';
   const statLabels = { mastered: 'Learned', studied: 'In progress', new: 'New', starred: 'Starred', hard: 'Hard' };
@@ -102,11 +103,12 @@ function buildMarkup({
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77" dir="${direction}">
       <header class="ll-wordset-hero${compactMenu ? ' ll-wordset-hero--with-menu' : ''}">
         ${compactMenu ? `<div class="ll-wordset-menu-row">
-          <a class="ll-wordset-link-chip ll-wordset-link-chip--games ll-wordset-menu__games" href="#games" aria-label="Open games">
+          <a class="ll-wordset-link-chip ll-wordset-link-chip--games ll-wordset-menu__games" href="${gamesHref}" aria-label="Open games">
             <span class="ll-wordset-link-chip__icon" aria-hidden="true">
               <svg class="ll-wordset-games-link-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="3" y="6" width="14" height="8" rx="3" /></svg>
             </span>
           </a>
+          <span role="status" data-ll-wordset-games-navigation-status data-message="Loading..."></span>
           <details class="ll-wordset-menu"><summary aria-label="Test Wordset · Menu">` : ''}
         <${titleTag} class="ll-wordset-hero__title-wrap${compactMenu ? ' ll-wordset-title' : ''}">
           ${compactMenu ? `<img class="ll-wordset-hero__image" src="${bannerImage}" alt="" height="52" draggable="false">` : `
@@ -396,6 +398,74 @@ async function mountWordsetHeroHarness(page, options = {}) {
   }, config);
 
   await page.addScriptTag({ content: wordsetScriptSource });
+}
+
+for (const width of [390, 1024]) {
+  test(`Games shows loading during native navigation at ${width}px`, async ({ page }) => {
+    const origin = 'https://wordset-navigation.test';
+    const startUrl = origin + '/wordset/';
+    const gamesUrl = origin + '/wordset/games/?ll_wordset_back=' + encodeURIComponent(startUrl);
+    const markup = buildMarkup({ compactMenu: true, gamesHref: gamesUrl });
+    const config = buildConfig({ links: {}, isLoggedIn: false, summaryCountsDeferred: false });
+    const script = `window.llWordsetPageData = ${JSON.stringify(config)};\n${wordsetScriptSource}`;
+    let releaseGames;
+    const heldResponse = new Promise(resolve => { releaseGames = resolve; });
+    await page.route(origin + '/jquery.js', route => route.fulfill({ contentType: 'text/javascript', body: jquerySource }));
+    await page.route(origin + '/wordset.js', route => route.fulfill({ contentType: 'text/javascript', body: script }));
+    await page.route(startUrl, route => route.fulfill({
+      contentType: 'text/html',
+      body: markup + '<script src="/jquery.js"></script><script src="/wordset.js"></script>'
+    }));
+    await page.route(gamesUrl, async route => {
+      await heldResponse;
+      await route.fulfill({ contentType: 'text/html', body: '<h1>Games catalog</h1>' });
+    });
+    // Report from the source page's next frame. Browser evaluation commands can
+    // wait behind the pending navigation even while the source still paints.
+    await page.addInitScript(() => {
+      window.addEventListener('click', event => {
+        const link = event.target.closest('.ll-wordset-link-chip--games');
+        if (!link) return;
+        requestAnimationFrame(() => {
+          const icon = link.querySelector('.ll-wordset-link-chip__icon');
+          const status = document.querySelector('[data-ll-wordset-games-navigation-status]');
+          console.debug('Games navigation ' + JSON.stringify({
+            busy: link.getAttribute('aria-busy'),
+            message: status.textContent,
+            animation: getComputedStyle(icon, '::after').animationName
+          }));
+        });
+      });
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(startUrl);
+    const link = page.getByRole('link', { name: 'Open games' });
+    const feedbackPrefix = 'Games navigation ';
+    const navigation = Promise.all([
+      page.waitForRequest(gamesUrl, { timeout: 5000 }),
+      page.waitForEvent('console', { predicate: message => message.text().startsWith(feedbackPrefix), timeout: 5000 })
+    ]);
+    try {
+      if (width === 390) {
+        await link.click({ noWaitAfter: true });
+      } else {
+        await link.focus();
+        await page.keyboard.press('Enter');
+      }
+      const [, feedback] = await navigation;
+      const indicator = JSON.parse(feedback.text().slice(feedbackPrefix.length));
+      expect(indicator).toEqual({ busy: 'true', message: 'Loading...', animation: 'll-wordset-progress-spin' });
+      expect(page.url()).toBe(startUrl);
+    } finally {
+      releaseGames();
+    }
+    await expect(page.getByRole('heading', { name: 'Games catalog' })).toBeVisible();
+    await page.goBack();
+    await expect(link).toBeVisible();
+    await expect(link).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('[data-ll-wordset-games-navigation-status]')).toHaveText('');
+  });
 }
 
 async function measureHeroTools(page) {

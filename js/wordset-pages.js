@@ -8,6 +8,28 @@
     const $root = $('[data-ll-wordset-page]');
     if (!$root.length) { return; }
 
+    const gamesLinkSelector = 'a.ll-wordset-link-chip--games[href]';
+    const gamesNavigationStatusSelector = '[data-ll-wordset-games-navigation-status]';
+    $root.on('click', gamesLinkSelector, function (event) {
+        if (event.isDefaultPrevented() || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+            || (this.target && this.target.toLowerCase() !== '_self') || this.hasAttribute('download')
+            || this.origin !== window.location.origin
+            || this.href.split('#')[0] === window.location.href.split('#')[0]) {
+            return;
+        }
+
+        // Show feedback while the link's normal navigation loads the Games page.
+        this.setAttribute('aria-busy', 'true');
+        const status = this.nextElementSibling;
+        if (status?.matches(gamesNavigationStatusSelector)) {
+            status.textContent = status.dataset.message;
+        }
+    });
+    window.addEventListener('pageshow', () => {
+        $root.find(gamesLinkSelector).removeAttr('aria-busy');
+        $root.find(gamesNavigationStatusSelector).empty();
+    });
+
     const view = String(cfg.view || 'main');
     const ajaxUrl = String(cfg.ajaxUrl || '');
     const nonce = String(cfg.nonce || '');
