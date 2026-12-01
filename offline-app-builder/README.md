@@ -209,3 +209,17 @@ running the WordPress or browser tests.
 ```
 
 - The runtime currently expects 16kHz mono PCM from the offline web app and resolves the model from the exported `embedded_model` metadata.
+
+## December 2026 dependency security maintenance
+
+The lockfile pins patched `glob` 14.0.7 (GHSA-qxr8-q827-836c) and
+`cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m). These are Capacitor CLI build-time
+dependencies, through `rimraf` and `@ionic/utils-subprocess`; they are not
+WordPress PHP or packaged Android application dependencies. Keep installs on
+the committed lockfile with `npm ci`. Updating this tooling does not require
+a WordPress release or an APK rebuild.
+
+Run `npm test` for the builder suite, including excessive glob-ignore rejection
+and literal Windows batch-argument forwarding, plus `npm audit` when updating
+this chain. Dependency tests use isolated temporary files; no real bundle,
+signing key, Android workspace or production site is touched.
