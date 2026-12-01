@@ -39,6 +39,7 @@ if (!function_exists('ll_tools_user_progress_report_wordsets')) {
 if (!function_exists('ll_tools_user_progress_report_query_users')) {
     /**
      * Query one report page while keeping progress-user intersection in SQL.
+     * When ranking by activity, order the entire filtered set before pagination.
      *
      * @return array{users:WP_User[],user_ids:int[],total:int,page:int,per_page:int,query_failed:bool,failure_stage:string}
      */
@@ -46,7 +47,9 @@ if (!function_exists('ll_tools_user_progress_report_query_users')) {
         int $wordset_id = 0,
         string $search = '',
         int $page = 1,
-        int $per_page = 20
+        int $per_page = 20,
+        bool $most_active_first = false,
+        ?int $now = null
     ): array {
         global $wpdb;
 
@@ -120,12 +123,28 @@ if (!function_exists('ll_tools_user_progress_report_query_users')) {
         }
         $total = max(0, (int) $total_result);
         $offset = ($page - 1) * $per_page;
+        $group_sql = '';
+        $activity_order = '';
+        $id_query_args = [];
+        if ($most_active_first) {
+            // Match the Rounds (30d) column and retain learners with zero recent rounds.
+            $from_sql .= " LEFT JOIN {$tables['events']} recent_rounds
+                              ON recent_rounds.user_id = users.ID
+                             AND recent_rounds.event_type = 'word_exposure'
+                             AND recent_rounds.created_at >= %s";
+            $id_query_args[] = gmdate('Y-m-d H:i:s', ($now ?? time()) - (30 * DAY_IN_SECONDS));
+            if ($wordset_id > 0) {
+                $from_sql .= ' AND recent_rounds.wordset_id = %d';
+                $id_query_args[] = $wordset_id;
+            }
+            $group_sql = ' GROUP BY users.ID, users.display_name, users.user_login';
+            $activity_order = 'COUNT(recent_rounds.user_id) DESC, MAX(recent_rounds.created_at) DESC, ';
+        }
         $ids_sql = $wpdb->prepare(
-            "SELECT users.ID{$from_sql}{$search_sql}
-             ORDER BY users.display_name ASC, users.user_login ASC, users.ID ASC
+            "SELECT users.ID{$from_sql}{$search_sql}{$group_sql}
+             ORDER BY {$activity_order}users.display_name ASC, users.user_login ASC, users.ID ASC
              LIMIT %d OFFSET %d",
-            $per_page,
-            $offset
+            array_merge($id_query_args, [$per_page, $offset])
         );
         $wpdb->last_error = '';
         $user_id_rows = $wpdb->get_col($ids_sql);
@@ -400,7 +419,7 @@ if (!function_exists('ll_tools_user_progress_report_practice_results_for_users')
 }
 
 if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
-    function ll_tools_user_progress_report_stats_for_users(array $user_ids, int $wordset_id = 0): array {
+    function ll_tools_user_progress_report_stats_for_users(array $user_ids, int $wordset_id = 0, ?int $now = null): array {
         global $wpdb;
 
         $user_ids = array_values(array_unique(array_filter(array_map('intval', $user_ids), static function (int $user_id): bool {
@@ -792,8 +811,9 @@ if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
             }
         }
 
-        $cutoff = gmdate('Y-m-d H:i:s', time() - (30 * DAY_IN_SECONDS));
-        $cutoff_7d = gmdate('Y-m-d H:i:s', time() - (7 * DAY_IN_SECONDS));
+        $now = $now ?? time();
+        $cutoff = gmdate('Y-m-d H:i:s', $now - (30 * DAY_IN_SECONDS));
+        $cutoff_7d = gmdate('Y-m-d H:i:s', $now - (7 * DAY_IN_SECONDS));
 
         foreach (array_chunk($user_ids, 100) as $user_batch) {
             $placeholders = implode(', ', array_fill(0, count($user_batch), '%d'));

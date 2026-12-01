@@ -76,6 +76,67 @@ final class SiteToolsActivityReportTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Guest Activity', $html);
     }
 
+    public function test_activity_report_ranks_recent_rounds_before_pagination(): void
+    {
+        global $wpdb;
+
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        $wordset_id = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Activity Ranking Word Set']);
+        $word_id = self::factory()->post->create([
+            'post_type' => 'words',
+            'post_status' => 'publish',
+            'post_title' => 'Activity Ranking Word',
+        ]);
+        wp_set_post_terms($word_id, [$wordset_id], 'wordset');
+
+        $events_table = ll_tools_user_progress_table_names()['events'];
+        $now = time();
+        $activity_by_name = [
+            'Activity Ranking Aaron Historical' => ['word_exposure' => [35, 34, 33, 32, 31]],
+            'Activity Ranking Betty Earlier' => ['word_exposure' => [9, 4]],
+            'Activity Ranking Alice Earlier' => ['word_exposure' => [8, 4], 'word_outcome' => [0]],
+            'Activity Ranking Zara Recent' => ['word_exposure' => [7, 3]],
+            'Activity Ranking Marcy Highest' => ['word_exposure' => [7, 6, 5]],
+        ];
+        $learner_ids = [];
+        foreach ($activity_by_name as $name => $activity) {
+            $learner_id = self::factory()->user->create(['role' => 'subscriber', 'display_name' => $name]);
+            $learner_ids[$name] = $learner_id;
+            foreach ($activity as $event_type => $days_ago) {
+                foreach ($days_ago as $age) {
+                    $this->assertSame(1, $wpdb->insert($events_table, [
+                        'user_id' => $learner_id,
+                        'event_uuid' => wp_generate_uuid4(),
+                        'event_type' => $event_type,
+                        'mode' => 'practice',
+                        'word_id' => $word_id,
+                        'wordset_id' => $wordset_id,
+                        'created_at' => gmdate('Y-m-d H:i:s', $now - $age * DAY_IN_SECONDS),
+                    ]));
+                }
+            }
+        }
+
+        $expected_names = [
+            'Activity Ranking Marcy Highest',
+            'Activity Ranking Zara Recent',
+            'Activity Ranking Alice Earlier',
+            'Activity Ranking Betty Earlier',
+            'Activity Ranking Aaron Historical',
+        ];
+        foreach ($expected_names as $index => $name) {
+            $page = ll_tools_user_progress_report_query_users($wordset_id, 'Activity Ranking', $index + 1, 1, true);
+            $this->assertFalse($page['query_failed']);
+            $this->assertSame(count($expected_names), $page['total']);
+            $this->assertSame([$learner_ids[$name]], $page['user_ids']);
+        }
+
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $html = $this->renderSiteTools(true, ['ll_learner_search' => 'Activity Ranking']);
+        preg_match_all('/<th scope="row">\s*(Activity Ranking [^\r\n<]+)/', $html, $matches);
+        $this->assertSame($expected_names, array_map('trim', $matches[1]));
+    }
+
     public function test_ll_tools_access_and_report_capability_do_not_grant_activity_access(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);

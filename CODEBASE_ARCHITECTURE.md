@@ -198,7 +198,7 @@ this document owns the detailed contracts and ordered bootstrap include index.
   - Ensures a default Site Tools page with `[ll_site_tools]`.
   - Uses shared shortcode-page admin helpers for notices, settings-row actions, and AJAX recreation.
   - Provides a front-end home for selected sitewide settings, managed shortcode pages, plugin-update controls, privacy retention, and maintenance actions that previously lived only in wp-admin.
-  - The Activity Report view at `ll_site_tools_view=activity` requires `view_ll_tools`, `manage_options`, and the existing Learner Progress capability. It displays the paged signed-in learner table using the shared progress report queries and reads aggregate guest IP counts from `includes/guest-activity.php` on the same screen. Activity Report responses use private, no-store headers.
+  - The Activity Report view at `ll_site_tools_view=activity` requires `view_ll_tools`, `manage_options`, and the existing Learner Progress capability. Its shared report query orders signed-in learners by 30-day rounds before pagination, breaking ties by latest round and then name and ID. It reads aggregate guest IP counts from `includes/guest-activity.php` on the same screen. Activity Report responses use private, no-store headers.
   - Guest activity starts with valid quiz rounds or listening activity in the online progress tracker. The guest endpoint stores one site-keyed address hash per UTC date using the web server's peer address. Reads cover at most 30 UTC dates, and scheduled cleanup removes older rows in bounded batches even when collection is disabled.
 - `includes/lib/ai-crawler-support.php`
   - Serves generated `/llms.txt`, `/ll-tools/*.md`, and `/ll-tools/index.jsonld` exports for anonymous public AI-crawler discovery.

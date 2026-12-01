@@ -977,8 +977,9 @@ function ll_tools_site_tools_render_learner_activity(string $current_url): void 
     $page_query = $_GET['ll_learner_page'] ?? '';
     $per_page = 20;
     $page = is_string($page_query) ? max(1, min(intdiv(PHP_INT_MAX, $per_page), (int) $page_query)) : 1;
-    $learners = ll_tools_user_progress_report_query_users($wordset_id, $search, $page, $per_page);
-    $stats = ll_tools_user_progress_report_stats_for_users($learners['user_ids'], $wordset_id);
+    $now = time();
+    $learners = ll_tools_user_progress_report_query_users($wordset_id, $search, $page, $per_page, true, $now);
+    $stats = ll_tools_user_progress_report_stats_for_users($learners['user_ids'], $wordset_id, $now);
     $total_pages = max(1, (int) ceil($learners['total'] / $per_page));
     $columns = [
         'rounds_30d' => __('Rounds (30d)', 'll-tools-text-domain'),
@@ -1026,8 +1027,11 @@ function ll_tools_site_tools_render_learner_activity(string $current_url): void 
                 <thead>
                     <tr>
                         <th scope="col"><?php esc_html_e('Learner', 'll-tools-text-domain'); ?></th>
-                        <?php foreach ($columns as $label) : ?>
-                            <th scope="col"><?php echo esc_html($label); ?></th>
+                        <?php foreach ($columns as $metric => $label) : ?>
+                            <th scope="col"<?php if ($metric === 'rounds_30d') : ?> aria-sort="descending"<?php endif; ?>>
+                                <?php echo esc_html($label); ?>
+                                <?php if ($metric === 'rounds_30d') : ?><span aria-hidden="true">&darr;</span><?php endif; ?>
+                            </th>
                         <?php endforeach; ?>
                     </tr>
                 </thead>
