@@ -195,6 +195,7 @@ require_once(__DIR__ . '/pages/wordset-games.php');
 require_once(__DIR__ . '/lib/zipa-settings.php');
 require_once(__DIR__ . '/lib/zipa-matcher.php');
 require_once(__DIR__ . '/pages/wordset-zipa-games.php');
+require_once(__DIR__ . '/pages/wordset-busy-pictures.php');
 require_once(__DIR__ . '/pages/wordset-pages.php');
 require_once(__DIR__ . '/pages/wordset-editor.php');
 require_once(__DIR__ . '/pages/wordset-transcription-review.php');

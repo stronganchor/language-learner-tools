@@ -1,0 +1,79 @@
+const { test, expect } = require('@playwright/test');
+const path = require('node:path');
+
+const source = path.resolve(__dirname, '../../../js/zipa');
+const origin = 'https://busy-pictures.test';
+
+test('scene speech requires consent for a new model and matches only targets in that picture', async ({ page }) => {
+  await page.route(origin + '/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  for (const file of ['zipa-phonemic-matcher.mjs', 'zipa-orthographic-display.mjs']) {
+    await page.route(origin + '/zipa/' + file + '?*', route => route.fulfill({
+      contentType: 'text/javascript', path: path.join(source, file)
+    }));
+  }
+  await page.route(origin + '/zipa/runtime/zipa-model-assets.mjs?*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export const hasSavedModel = async () => !!globalThis.savedModel; export const getModelManifest = () => ({model:{sha256:"model",size:2000000}});'
+  }));
+  await page.route(origin + '/zipa/runtime/zipa-audio.mjs?*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export const decodeRecording = async () => ({pcm: new Float32Array(160), sampleRate: 16000});'
+  }));
+  await page.goto(origin);
+  await page.evaluate(() => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => null } });
+    }
+    window.MediaRecorder ||= class {};
+    window.OfflineAudioContext ||= class {};
+    window.LLWordsetGames = { init() {} };
+    window.llToolsZipaGames = { assetBase: '/zipa/', version: 'test', text: {} };
+    window.llToolsBusyPictures = { speech: { matcher: {} } };
+    window.modelStarts = [];
+    window.Worker = class extends EventTarget {
+      postMessage(message) {
+        function incoming(worker, data) {
+          queueMicrotask(() => worker.dispatchEvent(new MessageEvent('message', { data })));
+        }
+        if (message.type === 'init') {
+          window.modelStarts.push(message.savedOnly);
+          if (message.savedOnly && !window.savedModel) {
+            incoming(this, { type: 'error', code: 'cache_miss' });
+            return;
+          }
+          window.savedModel = true;
+          incoming(this, { type: 'progress', loaded: 1, total: 2 });
+          incoming(this, { type: 'ready' });
+          return;
+        }
+        incoming(this, { type: 'result', id: message.id, predicted_ipa: window.recognized });
+      }
+      terminate() {}
+    };
+  });
+  await page.addScriptTag({ path: path.join(source, 'zipa-games.js') });
+  const result = await page.evaluate(async () => {
+    const speech = window.LLToolsBusyPicturesSpeech;
+    const first = await speech.availability();
+    const beforeConsent = [...window.modelStarts];
+    const recording = new Blob(['voice']);
+    const firstTarget = { id: 42, title: 'Mula', recording_ipa: 'mula', ipaVariants: ['mila'] };
+    const secondTarget = { id: 77, title: 'Kitab', recording_ipa: 'kitab' };
+    const unpreparedMatch = await speech.match(recording, [firstTarget]);
+    let cachedOnlyRejected = false;
+    try { await speech.prepare(); } catch { cachedOnlyRejected = true; }
+    await speech.prepare(null, { download: true });
+    window.recognized = 'mila';
+    const match = await speech.match(recording, [firstTarget, secondTarget]);
+    const offScene = await speech.match(recording, [secondTarget]);
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = await speech.match(recording, [firstTarget], { signal: controller.signal });
+    return { first, beforeConsent, unpreparedMatch, cachedOnlyRejected, starts: window.modelStarts, match, offScene, cancelled };
+  });
+  expect(result).toEqual({
+    first: { state: 'download', downloadBytes: 2000000 }, beforeConsent: [], unpreparedMatch: null,
+    cachedOnlyRejected: true, starts: [true, false], match: { id: 42, grade: 'right' }, offScene: null, cancelled: null,
+  });
+  expect(await page.evaluate(() => window.LLToolsBusyPicturesSpeech.availability())).toEqual({ state: 'ready' });
+});

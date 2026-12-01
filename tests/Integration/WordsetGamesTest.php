@@ -37,6 +37,89 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_busy_pictures_only_exposes_playable_targets_from_the_current_wordset(): void
+    {
+        wp_set_current_user(0);
+        $wordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $otherWordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $categoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
+        $wordIds = [];
+        for ($index = 0; $index < 8; $index++) {
+            $wordIds[] = $this->createWordWithGameMedia(
+                'Busy Word ' . $index,
+                'Word ' . $index,
+                $categoryId,
+                $index === 6 ? $otherWordsetId : $wordsetId,
+                false,
+                ['isolation' => 'Word']
+            );
+        }
+        $scene = $this->busyPicturesScene($wordIds);
+        $scene['targets'][7]['box'] = [95, 10, 9, 20];
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [
+            $scene,
+            array_replace($scene, ['id' => 'too-few', 'targets' => array_slice($scene['targets'], 0, 5)]),
+        ]);
+
+        $locale = static fn() => 'tr_TR';
+        add_filter('determine_locale', $locale);
+        try {
+            $config = ll_tools_busy_pictures_config($wordsetId);
+        } finally {
+            remove_filter('determine_locale', $locale);
+        }
+        $this->assertCount(1, $config['scenes']);
+        $this->assertSame('Bahçe', $config['scenes'][0]['title']);
+        $this->assertSame(1536, $config['scenes'][0]['width']);
+        $this->assertSame(1024, $config['scenes'][0]['height']);
+        $this->assertSame(array_slice($wordIds, 0, 6), array_column($config['scenes'][0]['targets'], 'id'));
+        $this->assertSame([2.5, 4.75, 8.5, 18.0], $config['scenes'][0]['targets'][0]['box']);
+        $this->assertStringEndsWith('-isolation.mp3', $config['scenes'][0]['targets'][0]['audioUrl']);
+        $this->assertSame(0, $config['scenes'][0]['learnedCount']);
+        $this->assertArrayNotHasKey('recording_ipa', $config['scenes'][0]['targets'][0]);
+        $this->assertNull($config['speech']);
+
+        $args = ['wordset_term' => get_term($wordsetId, 'wordset')];
+        $this->assertStringNotContainsString('data-ll-busy-pictures-open', ll_tools_render_wordset_games_shell($args));
+        $this->assertStringContainsString('data-ll-busy-pictures-open', ll_tools_render_wordset_games_shell($args + ['busy_pictures' => $config]));
+        $this->assertSame([], ll_tools_busy_pictures_config($otherWordsetId));
+
+        wp_update_post(['ID' => $wordIds[0], 'post_password' => 'locked']);
+        $this->assertSame([], ll_tools_busy_pictures_config($wordsetId));
+    }
+
+    public function test_busy_pictures_counts_only_the_current_learners_words_and_checks_speech_access(): void
+    {
+        $fixture = $this->createSpeakingGamesFixture(6);
+        $wordsetId = $fixture['wordset_id'];
+        $wordIds = $fixture['eligible_word_ids'];
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($wordIds)]);
+        $this->assertTrue(ll_tools_zipa_save_settings($wordsetId, [
+            'enabled' => true,
+            'audience' => 'learners',
+            'cardIds' => $wordIds,
+        ]));
+
+        wp_set_current_user(0);
+        $guest = ll_tools_busy_pictures_config($wordsetId);
+        $this->assertSame(0, $guest['scenes'][0]['learnedCount']);
+        $this->assertNull($guest['speech']);
+
+        wp_set_current_user($fixture['user_id']);
+        try {
+            $learner = ll_tools_busy_pictures_config($wordsetId);
+            $this->assertSame(6, $learner['scenes'][0]['learnedCount']);
+            $this->assertNotSame($guest['rotationKey'], $learner['rotationKey']);
+            $this->assertSame('', $learner['speech']['modelManifestUrl']);
+            $target = $learner['scenes'][0]['targets'][0];
+            $this->assertSame('speaking launch ipa 1', $target['recording_ipa']);
+            $this->assertSame([], $target['ipaVariants']);
+            $this->assertSame($target['title'], $target['label']);
+        } finally {
+            wp_set_current_user(0);
+        }
+    }
+
     public function test_games_view_url_normalization_and_rewrite_detection_work(): void
     {
         $term = wp_insert_term('Games View Wordset ' . wp_generate_password(6, false), 'wordset');
@@ -5440,6 +5523,17 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         update_post_meta($attachmentId, '_wp_attached_file', '2026/03/' . $filename);
 
         return (int) $attachmentId;
+    }
+
+    private function busyPicturesScene(array $wordIds): array
+    {
+        $imageId = $this->createImageAttachment('busy-pictures.jpg');
+        wp_update_attachment_metadata($imageId, ['width' => 1536, 'height' => 1024, 'file' => '2026/03/busy-pictures.jpg']);
+        $targets = [];
+        foreach ($wordIds as $index => $wordId) {
+            $targets[] = ['word_id' => $wordId, 'box' => [2.5 + 11 * $index, 4.75, 8.5, 18]];
+        }
+        return ['id' => 'garden', 'titles' => ['en' => 'Garden', 'tr' => 'Bahçe'], 'image_id' => $imageId, 'targets' => $targets];
     }
 
     private function createAnimatedWebpAttachment(string $filename): int

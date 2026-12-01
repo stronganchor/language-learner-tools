@@ -28686,3 +28686,93 @@ msgstr "Stimmt überein"
 #: includes/shortcodes/flashcard-widget.php:773
 msgid "Heard: %s"
 msgstr "Gehört: %s"
+
+#: includes/pages/wordset-busy-pictures.php:221
+msgid "Busy Pictures"
+msgstr "Wimmelbilder"
+
+#: includes/pages/wordset-busy-pictures.php:222
+msgid "Tap or say something you see."
+msgstr "Tippe etwas an oder sage, was du siehst."
+
+#: includes/pages/wordset-busy-pictures.php:223
+msgid "Choose a scene"
+msgstr "Szene auswählen"
+
+#: includes/pages/wordset-busy-pictures.php:225
+msgid "Previous scene"
+msgstr "Vorherige Szene"
+
+#: includes/pages/wordset-busy-pictures.php:226
+msgid "Next scene"
+msgstr "Nächste Szene"
+
+#: includes/pages/wordset-busy-pictures.php:228
+msgid "Tap something to hear its word."
+msgstr "Tippe etwas an, um das Wort zu hören."
+
+#: includes/pages/wordset-busy-pictures.php:229
+msgid "Say a word"
+msgstr "Sag ein Wort"
+
+#. translators: %s: download size, e.g. 56 MB.
+#. translators: %s: download size.
+#: includes/pages/wordset-busy-pictures.php:232
+#: includes/pages/wordset-zipa-games.php:95
+msgid "Download the %s speech model"
+msgstr "Sprachmodell herunterladen (%s)"
+
+#: includes/pages/wordset-busy-pictures.php:233
+msgid "Enable speaking"
+msgstr "Sprechen aktivieren"
+
+#: includes/pages/wordset-busy-pictures.php:234
+#: includes/pages/wordset-zipa-games.php:98
+msgid "Downloading the speech model…"
+msgstr "Sprachmodell wird heruntergeladen…"
+
+#: includes/pages/wordset-busy-pictures.php:235
+#: includes/pages/wordset-zipa-games.php:99
+msgid "Preparing the speech model…"
+msgstr "Sprachmodell wird vorbereitet…"
+
+#. translators: %s: matched word.
+#: includes/pages/wordset-busy-pictures.php:237
+msgid "You found %s!"
+msgstr "Gefunden: %s!"
+
+#: includes/pages/wordset-busy-pictures.php:238
+msgid "Try another word, or tap to hear it."
+msgstr "Versuch ein anderes Wort oder tippe auf das Bild, um es zu hören."
+
+#: includes/pages/wordset-busy-pictures.php:240
+msgid "Speech recognition is unavailable. Tap to hear words."
+msgstr ""
+"Spracherkennung ist nicht verfügbar. Tippe auf das Bild, um Wörter zu hören."
+
+#: includes/pages/wordset-busy-pictures.php:242
+msgid "This picture could not load."
+msgstr "Das Bild konnte nicht geladen werden."
+
+#: includes/pages/wordset-busy-pictures.php:244
+msgid "Waiting for microphone permission…"
+msgstr "Warten auf Mikrofonzugriff…"
+
+#: includes/pages/wordset-busy-pictures.php:245
+msgid "Say one word you see, then tap Done."
+msgstr "Benenne etwas auf dem Bild und tippe dann auf „Fertig“."
+
+#: includes/pages/wordset-busy-pictures.php:246
+msgid "Listening for a match…"
+msgstr "Passendes Wort wird gesucht…"
+
+#: includes/pages/wordset-busy-pictures.php:247
+msgid "Tap Replay to hear the word."
+msgstr "Tippe auf „Wiederholen“, um das Wort zu hören."
+
+#. translators: %s: number of available scenes.
+#: includes/pages/wordset-busy-pictures.php:285
+msgid "%s scene"
+msgid_plural "%s scenes"
+msgstr[0] "%s Szene"
+msgstr[1] "%s Szenen"

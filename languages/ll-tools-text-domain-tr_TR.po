@@ -28678,3 +28678,92 @@ msgstr "Eşleşti"
 #: includes/shortcodes/flashcard-widget.php:773
 msgid "Heard: %s"
 msgstr "Duydum: %s"
+
+#: includes/pages/wordset-busy-pictures.php:221
+msgid "Busy Pictures"
+msgstr "Resim Keşfi"
+
+#: includes/pages/wordset-busy-pictures.php:222
+msgid "Tap or say something you see."
+msgstr "Resimde gördüğün bir şeye dokun ya da adını söyle."
+
+#: includes/pages/wordset-busy-pictures.php:223
+msgid "Choose a scene"
+msgstr "Sahne seç"
+
+#: includes/pages/wordset-busy-pictures.php:225
+msgid "Previous scene"
+msgstr "Önceki sahne"
+
+#: includes/pages/wordset-busy-pictures.php:226
+msgid "Next scene"
+msgstr "Sonraki sahne"
+
+#: includes/pages/wordset-busy-pictures.php:228
+msgid "Tap something to hear its word."
+msgstr "Bir kelimeyi duymak için resimdeki nesneye dokun."
+
+#: includes/pages/wordset-busy-pictures.php:229
+msgid "Say a word"
+msgstr "Bir kelime söyle"
+
+#. translators: %s: download size, e.g. 56 MB.
+#. translators: %s: download size.
+#: includes/pages/wordset-busy-pictures.php:232
+#: includes/pages/wordset-zipa-games.php:95
+msgid "Download the %s speech model"
+msgstr "%s boyutundaki konuşma modelini indir"
+
+#: includes/pages/wordset-busy-pictures.php:233
+msgid "Enable speaking"
+msgstr "Konuşmayı aç"
+
+#: includes/pages/wordset-busy-pictures.php:234
+#: includes/pages/wordset-zipa-games.php:98
+msgid "Downloading the speech model…"
+msgstr "Konuşma modeli indiriliyor…"
+
+#: includes/pages/wordset-busy-pictures.php:235
+#: includes/pages/wordset-zipa-games.php:99
+msgid "Preparing the speech model…"
+msgstr "Konuşma modeli hazırlanıyor…"
+
+#. translators: %s: matched word.
+#: includes/pages/wordset-busy-pictures.php:237
+msgid "You found %s!"
+msgstr "Buldun: %s!"
+
+#: includes/pages/wordset-busy-pictures.php:238
+msgid "Try another word, or tap to hear it."
+msgstr "Başka bir kelime söyle ya da duymak için resme dokun."
+
+#: includes/pages/wordset-busy-pictures.php:240
+msgid "Speech recognition is unavailable. Tap to hear words."
+msgstr "Konuşma tanıma kullanılamıyor. Kelimeleri duymak için resme dokun."
+
+#: includes/pages/wordset-busy-pictures.php:242
+msgid "This picture could not load."
+msgstr "Resim yüklenemedi."
+
+#: includes/pages/wordset-busy-pictures.php:244
+msgid "Waiting for microphone permission…"
+msgstr "Mikrofon izni bekleniyor…"
+
+#: includes/pages/wordset-busy-pictures.php:245
+msgid "Say one word you see, then tap Done."
+msgstr "Gördüğün bir şeyin adını söyle, sonra «Bitirdim»e dokun."
+
+#: includes/pages/wordset-busy-pictures.php:246
+msgid "Listening for a match…"
+msgstr "Kelime aranıyor…"
+
+#: includes/pages/wordset-busy-pictures.php:247
+msgid "Tap Replay to hear the word."
+msgstr "Kelimeyi duymak için tekrar dinleme düğmesine dokun."
+
+#. translators: %s: number of available scenes.
+#: includes/pages/wordset-busy-pictures.php:285
+msgid "%s scene"
+msgid_plural "%s scenes"
+msgstr[0] "%s sahne"
+msgstr[1] "%s sahne"

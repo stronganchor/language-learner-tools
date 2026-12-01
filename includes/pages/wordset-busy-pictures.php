@@ -1,0 +1,296 @@
+<?php
+defined('ABSPATH') || exit;
+
+const LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY = 'll_tools_busy_pictures_scenes_v1';
+const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 6;
+const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
+const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 12;
+
+/**
+ * An authored scene uses its original attachment dimensions. Each target is a
+ * word post ID and a [left, top, width, height] rectangle in percentages.
+ */
+function ll_tools_busy_pictures_scene_definitions(int $wordset_id): array {
+    $stored = get_term_meta($wordset_id, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, true);
+    return is_array($stored) ? array_slice($stored, 0, LL_TOOLS_BUSY_PICTURES_MAX_SCENES) : [];
+}
+
+function ll_tools_busy_pictures_image(int $image_id): array {
+    $image = get_post($image_id);
+    if (!$image instanceof WP_Post || $image->post_type !== 'attachment'
+        || !in_array($image->post_status, ['inherit', 'publish'], true) || $image->post_password !== ''
+        || !in_array($image->post_mime_type, ['image/webp', 'image/jpeg', 'image/png', 'image/avif'], true)) {
+        return [];
+    }
+    if ($image->post_parent > 0) {
+        $parent = get_post($image->post_parent);
+        if (!$parent instanceof WP_Post || !is_post_publicly_viewable($parent)
+            || $parent->post_password !== '' || !ll_tools_user_can_view_vocab_post($parent)) {
+            return [];
+        }
+    }
+    $source = wp_get_attachment_image_src($image_id, 'full');
+    $url = is_array($source) ? esc_url_raw((string) $source[0], ['http', 'https']) : '';
+    if ($url === '' || (int) $source[1] <= 0 || (int) $source[2] <= 0) {
+        return [];
+    }
+    return ['imageUrl' => $url, 'width' => (int) $source[1], 'height' => (int) $source[2]];
+}
+
+function ll_tools_busy_pictures_scene_title(array $titles): string {
+    foreach (array_unique(array_merge(ll_tools_entity_translation_locale_candidates(), ['en'])) as $locale) {
+        $title = $titles[$locale] ?? null;
+        if (is_string($title) && trim($title) !== '') {
+            return wp_html_excerpt(sanitize_text_field($title), 120);
+        }
+    }
+    return '';
+}
+
+function ll_tools_busy_pictures_box($raw): array {
+    if (!is_array($raw) || array_keys($raw) !== [0, 1, 2, 3]) {
+        return [];
+    }
+    $box = [];
+    foreach ($raw as $value) {
+        if (!is_numeric($value) || !is_finite((float) $value) || (float) $value < 0 || (float) $value > 100) {
+            return [];
+        }
+        $box[] = round((float) $value, 3);
+    }
+    [$left, $top, $width, $height] = $box;
+    return $width > 0 && $height > 0
+        && round($left + $width, 3) <= 100 && round($top + $height, 3) <= 100 ? $box : [];
+}
+
+/** Read only the explicitly authored IDs. Private or retired words never reach the browser. */
+function ll_tools_busy_pictures_words(int $wordset_id, array $word_ids, ?array $zipa): array {
+    if (!$word_ids) {
+        return [];
+    }
+    $posts = get_posts([
+        'post_type' => 'words',
+        'post_status' => 'publish',
+        'has_password' => false,
+        'post__in' => $word_ids,
+        'posts_per_page' => count($word_ids),
+        'no_found_rows' => true,
+        'tax_query' => [[
+            'taxonomy' => 'wordset',
+            'field' => 'term_id',
+            'terms' => [$wordset_id],
+            'include_children' => false,
+        ]],
+    ]);
+    $posts = ll_tools_filter_viewable_vocab_posts($posts, get_current_user_id(), $complete);
+    if (!$complete || !$posts) {
+        return [];
+    }
+
+    $references = [];
+    if ($zipa !== null) {
+        $ids = array_map(static fn(WP_Post $post): int => (int) $post->ID, $posts);
+        if (!empty($zipa['cardIds'])) {
+            $ids = array_values(array_intersect($ids, $zipa['cardIds']));
+        }
+        $category_map = ll_tools_get_object_term_ids_map($ids, 'word-category', $terms_complete);
+        $owners = [];
+        $visibility = [];
+        foreach ($terms_complete ? $category_map : [] as $id => $categories) {
+            foreach ($categories as $category_id) {
+                $visibility[$category_id] ??= ll_tools_user_can_view_category($category_id);
+                if ($visibility[$category_id]) {
+                    $owners[$id] = $category_id;
+                    break;
+                }
+            }
+        }
+        foreach (array_chunk($owners, LL_TOOLS_ZIPA_ROUND_WORD_LIMIT, true) as $chunk) {
+            $references += ll_tools_zipa_hydrate_cards(
+                $wordset_id,
+                $zipa,
+                'speaking-practice',
+                array_values(array_unique($chunk)),
+                array_fill_keys(array_keys($chunk), 'new'),
+                $chunk
+            )['speaking-practice'];
+        }
+    }
+
+    $words = [];
+    foreach ($posts as $post) {
+        $id = (int) $post->ID;
+        $reference = $references[$id] ?? null;
+        $title = sanitize_text_field((string) ($reference['title'] ?? $post->post_title));
+        $audio = $reference['audio'] ?? ll_tools_wordset_games_get_audio_details($id, 'isolation', ['public_only' => true])['url'];
+        $url = esc_url_raw((string) $audio, ['http', 'https']);
+        if ($title === '' || $url === '') {
+            continue;
+        }
+        $words[$id] = ['id' => $id, 'label' => $title, 'title' => $title, 'audioUrl' => $url];
+        if ($reference !== null && !empty($reference['recording_ipa'])) {
+            $words[$id]['recording_ipa'] = $reference['recording_ipa'];
+            $words[$id]['ipaVariants'] = $reference['ipaVariants'] ?? [];
+        }
+    }
+    return $words;
+}
+
+function ll_tools_busy_pictures_config(int $wordset_id): array {
+    if ($wordset_id <= 0 || !ll_tools_user_can_view_wordset($wordset_id)) {
+        return [];
+    }
+    $scenes = [];
+    $word_ids = [];
+    foreach (ll_tools_busy_pictures_scene_definitions($wordset_id) as $definition) {
+        if (!is_array($definition) || !is_string($definition['id'] ?? null)
+            || !is_array($definition['titles'] ?? null) || !is_array($definition['targets'] ?? null)) {
+            continue;
+        }
+        $id = sanitize_key($definition['id']);
+        $title = ll_tools_busy_pictures_scene_title($definition['titles']);
+        $image_id = filter_var($definition['image_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === '' || strlen($id) > 40 || isset($scenes[$id]) || $title === '' || !$image_id) {
+            continue;
+        }
+        $image = ll_tools_busy_pictures_image($image_id);
+        if (!$image) {
+            continue;
+        }
+        $targets = [];
+        foreach (array_slice($definition['targets'], 0, LL_TOOLS_BUSY_PICTURES_MAX_TARGETS) as $target) {
+            if (!is_array($target)) {
+                continue;
+            }
+            $word_id = filter_var($target['word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $box = ll_tools_busy_pictures_box($target['box'] ?? null);
+            if ($word_id && $box && !isset($targets[$word_id])) {
+                $targets[$word_id] = $box;
+            }
+        }
+        if (count($targets) >= LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
+            $scenes[$id] = ['id' => $id, 'title' => $title, 'targets' => $targets] + $image;
+            $word_ids += $targets;
+        }
+    }
+    if (!$scenes) {
+        return [];
+    }
+
+    $settings = ll_tools_zipa_get_settings($wordset_id);
+    $zipa = ll_tools_zipa_can_play($wordset_id, $settings) ? $settings : null;
+    $words = ll_tools_busy_pictures_words($wordset_id, array_keys($word_ids), $zipa);
+    $learner_id = ll_tools_zipa_current_user_can_study() ? get_current_user_id() : 0;
+    $statuses = $learner_id > 0 && $words
+        ? ll_tools_wordset_games_speaking_statuses($learner_id, array_keys($words), true)
+        : [];
+    foreach ($scenes as $id => &$scene) {
+        $targets = [];
+        $learned_count = 0;
+        foreach ($scene['targets'] as $word_id => $box) {
+            if (isset($words[$word_id])) {
+                $targets[] = $words[$word_id] + ['box' => $box];
+                $learned_count += ($statuses[$word_id] ?? '') === 'mastered' ? 1 : 0;
+            }
+        }
+        if (count($targets) < LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
+            unset($scenes[$id]);
+        } else {
+            $scene['targets'] = $targets;
+            $scene['learnedCount'] = $learned_count;
+        }
+    }
+    unset($scene);
+    if (!$scenes) {
+        return [];
+    }
+
+    return [
+        'scenes' => array_values($scenes),
+        'rotationKey' => wp_hash('busy-pictures:' . get_current_blog_id() . ':' . $wordset_id . ':' . $learner_id),
+        'speech' => $zipa === null ? null : [
+            'modelManifestUrl' => $zipa['browserModelManifestUrl'],
+            'matcher' => $zipa['matcher'],
+        ],
+        'text' => ll_tools_busy_pictures_text(),
+    ];
+}
+
+function ll_tools_busy_pictures_text(): array {
+    return [
+        'title' => __('Busy Pictures', 'll-tools-text-domain'),
+        'description' => __('Tap or say something you see.', 'll-tools-text-domain'),
+        'scenes' => __('Choose a scene', 'll-tools-text-domain'),
+        'close' => __('Close', 'll-tools-text-domain'),
+        'previous' => __('Previous scene', 'll-tools-text-domain'),
+        'next' => __('Next scene', 'll-tools-text-domain'),
+        'replay' => __('Replay', 'll-tools-text-domain'),
+        'listen' => __('Tap something to hear its word.', 'll-tools-text-domain'),
+        'say' => __('Say a word', 'll-tools-text-domain'),
+        'stop' => __('Done speaking', 'll-tools-text-domain'),
+        /* translators: %s: download size, e.g. 56 MB. */
+        'download' => __('Download the %s speech model', 'll-tools-text-domain'),
+        'downloadWithoutSize' => __('Enable speaking', 'll-tools-text-domain'),
+        'downloading' => __('Downloading the speech model…', 'll-tools-text-domain'),
+        'preparing' => __('Preparing the speech model…', 'll-tools-text-domain'),
+        /* translators: %s: matched word. */
+        'matched' => __('You found %s!', 'll-tools-text-domain'),
+        'noMatch' => __('Try another word, or tap to hear it.', 'll-tools-text-domain'),
+        'microphoneUnavailable' => __('Microphone unavailable', 'll-tools-text-domain'),
+        'modelUnavailable' => __('Speech recognition is unavailable. Tap to hear words.', 'll-tools-text-domain'),
+        'loading' => __('Loading…', 'll-tools-text-domain'),
+        'imageFailed' => __('This picture could not load.', 'll-tools-text-domain'),
+        'tryAgain' => __('Try again', 'll-tools-text-domain'),
+        'permission' => __('Waiting for microphone permission…', 'll-tools-text-domain'),
+        'recording' => __('Say one word you see, then tap Done.', 'll-tools-text-domain'),
+        'recognizing' => __('Listening for a match…', 'll-tools-text-domain'),
+        'audioFailed' => __('Tap Replay to hear the word.', 'll-tools-text-domain'),
+    ];
+}
+
+function ll_tools_busy_pictures_enqueue(array $config): void {
+    if (!$config) {
+        return;
+    }
+    if (is_user_logged_in()) {
+        if (!defined('DONOTCACHEPAGE')) {
+            define('DONOTCACHEPAGE', true);
+        }
+        if (!headers_sent()) {
+            nocache_headers();
+        }
+    }
+    $deps = wp_script_is('ll-zipa-games', 'enqueued') ? ['ll-zipa-games'] : [];
+    ll_enqueue_asset_by_timestamp('/js/busy-pictures.js', 'll-busy-pictures-js', $deps, true);
+    ll_enqueue_asset_by_timestamp('/css/busy-pictures.css', 'll-busy-pictures-css', ['ll-wordset-games-css']);
+    wp_add_inline_script('ll-busy-pictures-js', 'window.llToolsBusyPictures = ' . wp_json_encode(
+        $config,
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+    ) . ';', 'before');
+}
+
+function ll_tools_busy_pictures_render_card(array $config): void {
+    ?>
+    <article class="ll-wordset-game-card is-launchable" data-ll-busy-pictures-card>
+        <div class="ll-wordset-game-card__icon" aria-hidden="true">
+            <?php echo ll_tools_wordset_games_render_game_icon('busy-pictures', 'll-wordset-game-card__icon-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+        </div>
+        <div class="ll-wordset-game-card__body">
+            <h2 class="ll-wordset-game-card__title"><?php echo esc_html($config['text']['title']); ?></h2>
+            <p class="ll-wordset-game-card__description"><?php echo esc_html($config['text']['description']); ?></p>
+            <p class="ll-wordset-game-card__status">
+                <?php
+                $count = count($config['scenes']);
+                /* translators: %s: number of available scenes. */
+                echo esc_html(sprintf(_n('%s scene', '%s scenes', $count, 'll-tools-text-domain'), number_format_i18n($count)));
+                ?>
+            </p>
+        </div>
+        <div class="ll-wordset-game-card__actions">
+            <button type="button" class="ll-wordset-game-card__launch" data-ll-busy-pictures-open aria-haspopup="dialog">
+                <?php echo esc_html_x('Play', 'launch game action', 'll-tools-text-domain'); ?>
+            </button>
+        </div>
+    </article>
+    <?php
+}

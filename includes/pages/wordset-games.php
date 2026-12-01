@@ -179,6 +179,11 @@ function ll_tools_wordset_games_render_game_icon(string $slug, string $class = '
             . '<circle cx="4.35" cy="10" r="1.1" fill="#2C5C55"/>'
             . '<path d="M12 8.3h.01M12 11.7h.01M19.75 7h.01M19.75 10h.01M19.75 13h.01" stroke="#FFF" stroke-width="1.95"/>'
             . '<path d="M2.5 19.7h18.8m-2.4-2.1 2.5 2.1-2.5 2.1" stroke="#906522" stroke-width="1.65"/>',
+        'busy-pictures' =>
+            '<rect x="1.8" y="3.5" width="20.4" height="17" rx="2.9" fill="#D7F0EB" stroke="#28655E" stroke-width="1.5"/>'
+            . '<circle cx="16.8" cy="8.5" r="2.2" fill="#DCA845"/>'
+            . '<path d="m3.8 16.8 5.1-6.3 3.8 4.5 2.3-2.6 5.4 5.2" fill="#78AB9D" stroke="#28655E" stroke-width="1.5"/>'
+            . '<path d="m7 17.2 2 1.9 3.1-3.2" stroke="#184D42" stroke-width="1.6"/>',
         'speaking-practice' =>
             '<rect x="7.8" y="1.8" width="8.4" height="12.7" rx="4.2" fill="#337F81" stroke="#254E5E" stroke-width="1.5"/>'
             . '<path d="M8.8 7.4h2.3m-2.3 3.1h2.3" stroke="#D7EEEB" stroke-width="1.5"/>'

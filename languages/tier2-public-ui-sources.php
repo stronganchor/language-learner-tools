@@ -287,6 +287,13 @@ return [
             ],
         ],
         [
+            'path' => 'includes/pages/wordset-busy-pictures.php',
+            'symbols' => [
+                'll_tools_busy_pictures_text',
+                'll_tools_busy_pictures_render_card',
+            ],
+        ],
+        [
             'path' => 'includes/pages/wordset-games.php',
             'symbols' => [
                 'll_tools_wordset_games_base_catalog',

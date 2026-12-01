@@ -26089,6 +26089,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $show_games_link = $is_main_view && (
         !function_exists('ll_tools_wordset_games_has_enabled_categories')
         || ll_tools_wordset_games_has_enabled_categories($wordset_id)
+        || ll_tools_busy_pictures_scene_definitions($wordset_id)
     );
     $games_url = ll_tools_wordset_page_with_back_url(
         ll_tools_get_wordset_page_view_url($wordset_term, 'games'),
@@ -27556,6 +27557,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     ll_tools_wordset_page_enqueue_styles();
     ll_tools_wordset_page_enqueue_scripts();
     $zipa_catalog_pending = $view === 'games' && ll_tools_zipa_enqueue_games($wordset_id);
+    $busy_pictures = $view === 'games' ? ll_tools_busy_pictures_config($wordset_id) : [];
+    ll_tools_busy_pictures_enqueue($busy_pictures);
     $games_catalog = ($view === 'games' && function_exists('ll_tools_wordset_games_default_catalog'))
         ? ll_tools_wordset_games_default_catalog(!$zipa_catalog_pending)
         : [];
@@ -28469,6 +28472,7 @@ JS
             echo ll_tools_render_wordset_games_shell([
                 'wordset_term' => $wordset_term,
                 'games_catalog' => $games_catalog,
+                'busy_pictures' => $busy_pictures,
                 'zipa_catalog_pending' => $zipa_catalog_pending,
                 'speaking_hidden_notice' => $speaking_hidden_notice,
                 'is_study_user' => $is_study_user,
@@ -29697,6 +29701,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
     $wordset_page_title = ll_tools_get_wordset_page_display_title($wordset_term);
 
     $games_catalog = is_array($args['games_catalog'] ?? null) ? $args['games_catalog'] : [];
+    $busy_pictures = $args['busy_pictures'] ?? [];
     $hosted_preview = !empty($args['zipa_catalog_pending'])
         && ll_tools_zipa_games_is_hosted_preview((int) $wordset_term->term_id);
     $zipa_catalog = !empty($args['zipa_catalog_pending'])
@@ -29785,6 +29790,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
             </section>
 
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
+                <?php if ($busy_pictures) { ll_tools_busy_pictures_render_card($busy_pictures); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
                     <?php

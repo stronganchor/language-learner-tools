@@ -277,7 +277,7 @@
             return result;
         }
 
-        async function transcribe(blob, signal) {
+        async function transcribe(blob, signal, announce = true) {
             audioDecoder ||= import(asset('runtime/zipa-audio.mjs').href).catch(() => {
                 audioDecoder = null;
                 throw new Error(text.decodeFailed);
@@ -289,7 +289,7 @@
             } catch {
                 throw new Error(text.decodeFailed);
             }
-            return transcribePcm(current, recording, true, signal);
+            return transcribePcm(current, recording, announce, signal);
         }
 
         window.addEventListener('pagehide', () => {
@@ -298,6 +298,10 @@
         return {
             prepare,
             transcribe,
+            retry(savedOnly) {
+                failure = null;
+                return prepare(savedOnly);
+            },
             async transcribeWindow(recording, signal) {
                 return transcribePcm(await prepare(), recording, false, signal);
             },
@@ -559,6 +563,120 @@
         return;
     }
 
+    function downloadSize(manifest, assets) {
+        const total = Object.values(assets).reduce((size, item) => size + item.size, 0);
+        const estimate = manifest?.downloadBytes;
+        return Number.isSafeInteger(estimate) && estimate >= 1000000 && estimate <= total ? estimate : total;
+    }
+
+    // Word Stack and Busy Pictures can share one on-device worker in the catalog.
+    // Model identity comes from the verified files, including the fixed WASM runtime.
+    let catalogModel;
+    function getCatalogModel(manifest, assets) {
+        const id = Object.values(assets).map(item => item.sha256).join(':');
+        if (catalogModel?.id !== id) {
+            const model = {id, updateGame: null, updatePicture: null};
+            model.recognizer = createRecognizer((...params) => {
+                model.updateGame?.(...params);
+                model.updatePicture?.(...params);
+            }, manifest);
+            catalogModel = model;
+        }
+        return catalogModel;
+    }
+
+    function createBusyPicturesSpeech() {
+        let dependencies;
+
+        function getDependencies() {
+            const speech = window.llToolsBusyPictures?.speech;
+            if (!speech || !isSupported()) return Promise.resolve(null);
+            if (dependencies) return dependencies;
+            dependencies = (async () => {
+                const manifestUrl = speech.modelManifestUrl ? new URL(speech.modelManifestUrl, site) : null;
+                if (manifestUrl && manifestUrl.origin !== site.origin) return null;
+                const controller = new AbortController();
+                const timer = window.setTimeout(() => controller.abort(), CATALOG_TIMEOUT_MS);
+                try {
+                    const [modelAssets, {createZipaMatcher}, {createOrthographicDisplay}, manifest] = await Promise.all([
+                        import(asset('runtime/zipa-model-assets.mjs').href),
+                        import(asset('zipa-phonemic-matcher.mjs').href),
+                        import(asset('zipa-orthographic-display.mjs').href),
+                        manifestUrl ? fetch(manifestUrl, {
+                            credentials: 'omit', redirect: 'error', signal: controller.signal,
+                        }).then(response => {
+                            if (!response.ok) throw new Error(text.loadFailed);
+                            return response.json();
+                        }) : null,
+                    ]);
+                    const assets = modelAssets.getModelManifest(manifest);
+                    const profile = speech.matcher || {};
+                    return {
+                        manifest, modelAssets, matcher: createZipaMatcher(profile), profile, createOrthographicDisplay,
+                        bytes: downloadSize(manifest, assets),
+                        model: getCatalogModel(manifest, assets),
+                    };
+                } finally {
+                    window.clearTimeout(timer);
+                }
+            })().catch(() => {
+                dependencies = null;
+                return null;
+            });
+            return dependencies;
+        }
+
+        return {
+            async availability() {
+                const config = await getDependencies();
+                if (!config) return {state: 'unavailable'};
+                const saved = config.model.recognizer.isReady() || await config.modelAssets.hasSavedModel(config.manifest);
+                return saved ? {state: 'ready'} : {state: 'download', downloadBytes: config.bytes};
+            },
+            async prepare(onProgress, {download = false} = {}) {
+                const config = await getDependencies();
+                if (!config) throw new Error(text.unsupported);
+                const model = config.model;
+                const showProgress = (state, _label, loaded, total) => {
+                    if (state === 'loading-model' || state === 'preparing-model') {
+                        onProgress?.(total > 0 ? Math.min(1, Math.max(0, loaded / total)) : null);
+                    }
+                };
+                model.updatePicture = showProgress;
+                try {
+                    // Saved-only startup must never consent to a download on the learner's behalf.
+                    await model.recognizer.retry(!download);
+                } finally {
+                    if (model.updatePicture === showProgress) model.updatePicture = null;
+                }
+            },
+            async match(blob, targets, {signal} = {}) {
+                const config = await getDependencies();
+                if (!config?.model.recognizer.isReady() || signal?.aborted) return null;
+                const cards = (Array.isArray(targets) ? targets : []).slice(0, 24).filter(target => (
+                    Number.isSafeInteger(target.id) && typeof target.recording_ipa === 'string' && target.recording_ipa.trim()
+                )).map(target => ({
+                    id: target.id, title: target.title || target.label,
+                    recording_ipa: target.recording_ipa, ipaVariants: target.ipaVariants || [],
+                }));
+                if (!cards.length) return null;
+                let transcript;
+                try {
+                    transcript = await config.model.recognizer.transcribe(blob, signal, false);
+                } catch (error) {
+                    if (signal?.aborted || error.code === 'empty_transcript') return null;
+                    throw error;
+                }
+                if (!transcript || signal?.aborted) return null;
+                const compare = createCardScorer(cards, config.matcher, config.createOrthographicDisplay(cards, config.matcher, config.profile));
+                const result = compare(transcript, cards.map(card => card.id), 0);
+                return result.matched ? {id: result.word_id, grade: result.bucket} : null;
+            },
+        };
+    }
+
+    if (!settings.hosted) window.LLToolsBusyPicturesSpeech = createBusyPicturesSpeech();
+
     const initGames = games.init;
     games.init = function initBrowserSpeaking(root, cfg) {
         if (cfg?.view !== 'games' || Number(cfg.wordsetId) !== settings.wordsetId
@@ -678,11 +796,15 @@
                 const [{createZipaMatcher}, {createOrthographicDisplay}, modelAssets, manifest] = await Promise.race([dependencies, deadline]);
                 if (!isCurrent()) return;
                 const assets = modelAssets.getModelManifest(manifest);
-                const totalBytes = Object.values(assets).reduce((total, item) => total + item.size, 0);
-                const estimate = manifest?.downloadBytes;
-                const downloadBytes = Number.isSafeInteger(estimate) && estimate >= 1000000 && estimate <= totalBytes
-                    ? estimate : totalBytes;
-                const recognizer = createRecognizer(update, manifest);
+                const downloadBytes = downloadSize(manifest, assets);
+                let recognizer;
+                if (scope) {
+                    recognizer = createRecognizer(update, manifest);
+                } else {
+                    const model = getCatalogModel(manifest, assets);
+                    model.updateGame = update;
+                    recognizer = model.recognizer;
+                }
                 const makeBridge = deck => createBrowserBridge(deck.games, createZipaMatcher(deck.matcher), createOrthographicDisplay, deck.matcher, recognizer);
                 if (!games.useBrowserSpeakingCatalog(ctx, entries, makeBridge(config), config.stackCapture)) throw new Error(text.missingCards);
                 installCatalogRefresh(makeBridge);
@@ -690,6 +812,10 @@
                 updateActions = installDownloadActions(container, recognizer, downloadBytes, scope && ctx.$overlayPrimary.get(0));
                 const ready = scope ? new Promise(resolve => { levelReady = resolve; }) : null;
                 async function restoreSavedModel(limit) {
+                    if (recognizer.isReady()) {
+                        update('ready', '');
+                        return;
+                    }
                     update('checking-model', '');
                     const check = modelAssets.hasSavedModel(manifest);
                     const saved = await (limit ? Promise.race([check, limit]).catch(() => false) : check);

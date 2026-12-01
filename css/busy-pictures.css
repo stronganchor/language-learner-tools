@@ -1,0 +1,222 @@
+.ll-wordset-games-page [data-ll-busy-pictures-open]::before {
+    display: inline-block;
+    inline-size: 0;
+    block-size: 0;
+    margin-inline-end: 7px;
+    border-block: .33em solid transparent;
+    border-inline-start: .53em solid currentColor;
+    content: "";
+}
+
+.ll-busy-dialog {
+    --ll-busy-ink: var(--ll-games-ink, #2e2a24);
+    --ll-busy-muted: var(--ll-games-muted, #655c50);
+    --ll-busy-accent: var(--ll-games-accent, #1f6b5c);
+    --ll-busy-tint: var(--ll-game-tint, #eef6f1);
+    --ll-busy-border: var(--ll-games-line, #e6ded1);
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    inline-size: min(1080px, calc(100% - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    margin: auto;
+    padding: clamp(12px, 2vw, 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--ll-busy-border);
+    border-radius: 18px;
+    background: var(--ll-games-panel, #fff);
+    color: var(--ll-busy-ink);
+    box-shadow: 0 16px 48px rgb(35 29 21 / 22%);
+}
+
+.ll-busy-dialog::backdrop {
+    background: rgb(25 23 19 / 64%);
+}
+
+.ll-busy-dialog [hidden] {
+    display: none !important;
+}
+
+.ll-busy-header, .ll-busy-navigation, .ll-busy-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ll-busy-header {
+    justify-content: space-between;
+    margin-block-end: 8px;
+}
+
+.ll-busy-dialog .ll-busy-heading {
+    margin: 0;
+    color: var(--ll-busy-ink);
+    font-family: inherit;
+    font-size: clamp(1.2rem, 3vw, 1.55rem);
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.ll-busy-navigation, .ll-busy-controls {
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.ll-busy-navigation {
+    margin-block-end: 10px;
+}
+
+.ll-busy-dialog :is(button.ll-busy-control, select.ll-busy-chooser) {
+    display: inline-flex;
+    box-sizing: border-box;
+    min-block-size: 44px;
+    margin: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 13px;
+    border: 1px solid var(--ll-busy-border);
+    border-radius: 8px;
+    background: var(--ll-busy-tint);
+    color: var(--ll-busy-ink);
+    box-shadow: none;
+    text-transform: none;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.1;
+    cursor: pointer;
+}
+
+.ll-busy-dialog select.ll-busy-chooser {
+    display: block;
+    inline-size: auto;
+    max-inline-size: calc(100% - 104px);
+}
+
+.ll-busy-dialog button.ll-busy-arrow {
+    inline-size: 44px;
+    padding: 0;
+    font-size: 1.55rem;
+}
+
+.ll-busy-dialog button.ll-busy-control:disabled {
+    opacity: .56;
+    cursor: default;
+}
+
+.ll-busy-dialog button.ll-busy-speak[data-recording] {
+    border-color: #b43c2a;
+    background: #fff0eb;
+    color: #8d2f20;
+}
+
+.ll-busy-dialog :is(.ll-busy-control, .ll-busy-chooser):focus-visible {
+    outline: 2px solid var(--ll-busy-accent);
+    outline-offset: 2px;
+}
+
+.ll-busy-frame {
+    position: relative;
+    inline-size: min(100%, calc(max(220px, 100dvh - 15rem) * var(--ll-busy-ratio, 1.5)));
+    aspect-ratio: var(--ll-busy-ratio, 1.5);
+    margin-inline: auto;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 10px;
+    background: var(--ll-busy-tint);
+}
+
+.ll-busy-frame .ll-busy-image {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+}
+
+.ll-busy-hotspots, .ll-busy-picture-status {
+    position: absolute;
+    inset: 0;
+}
+
+.ll-busy-picture-status {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 8px;
+    padding: 8px;
+    text-align: center;
+    background: var(--ll-busy-tint);
+    color: var(--ll-busy-muted);
+}
+
+.ll-busy-frame button.ll-busy-target {
+    position: absolute;
+    appearance: none;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 10%;
+    outline: 0;
+    background: transparent;
+    box-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ll-busy-frame button.ll-busy-target::after {
+    position: absolute;
+    inset: calc(50% - 4px) auto auto calc(50% - 4px);
+    inline-size: 8px;
+    block-size: 8px;
+    border: 1.5px solid white;
+    border-radius: 50%;
+    background: rgb(38 35 27 / 52%);
+    box-shadow: 0 1px 4px rgb(24 21 18 / 55%);
+    content: "";
+}
+
+.ll-busy-frame button.ll-busy-target:is(:hover, :focus-visible, .is-selected) {
+    z-index: 1;
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+    background: rgb(238 246 241 / 15%);
+    box-shadow: 0 0 0 2px var(--ll-busy-accent), inset 0 0 0 4px var(--ll-busy-accent);
+}
+
+.ll-busy-frame button.ll-busy-target.is-matched {
+    background: rgb(128 207 152 / 35%);
+}
+
+.ll-busy-frame button.ll-busy-target:is(:focus-visible, .is-selected)::after {
+    opacity: 0;
+}
+
+.ll-busy-controls {
+    margin-block-start: 10px;
+}
+
+.ll-busy-dialog .ll-busy-status {
+    min-block-size: 1.35em;
+    margin: 6px 0 0;
+    color: var(--ll-busy-muted);
+    text-align: center;
+    font: inherit;
+}
+
+.ll-busy-dialog .ll-busy-status--matched {
+    color: var(--ll-busy-accent);
+    font-weight: 700;
+}
+
+@media (max-width: 600px) {
+    .ll-busy-dialog {
+        inline-size: calc(100% - 16px);
+        max-block-size: calc(100dvh - 16px);
+        padding: 10px;
+        border-radius: 12px;
+    }
+}
