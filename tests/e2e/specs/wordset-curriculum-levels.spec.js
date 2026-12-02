@@ -299,7 +299,7 @@ test('young home keeps lesson stars and quiz buttons without daily goals or word
   await expect(lessonButton).toBeVisible();
   await expect(lessonButton).toHaveCSS('width', '56px');
   await expect(lessonButton).toHaveCSS('height', '56px');
-  await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(248, 240, 223)');
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(215, 237, 255)');
   const stars = grid.getByRole('meter', {name:'Progress'}).first();
   await expect(stars).toBeVisible();
   await expect(stars.locator('.ll-wordset-card__progress-star')).toHaveCount(5);
@@ -1514,7 +1514,7 @@ test('ages 5–9 retain Hard Words, lesson text, and standard quizzes without ad
   const modes = level.getByRole('region', {name:'Quiz modes'}).getByRole('button');
   await expect(modes).toHaveText(['Learn', 'Practice', 'Listen']);
   await expect(modes.first()).toHaveCSS('min-block-size', '56px');
-  await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(248, 240, 223)');
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(215, 237, 255)');
   await expect(level.locator('.ll-level-interval')).toHaveCount(0);
 });
 
