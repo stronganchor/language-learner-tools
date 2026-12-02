@@ -9,6 +9,12 @@ the confirmation uses the recording for the word they said. Narration and answer
 without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
 
+An authored first-tap effect can animate a scene object and play a sound before
+its word. A short action recording can follow the word. The effect runs once per
+scene visit during free exploration. A question or a spoken match leaves the
+effect available for later. With reduced motion enabled, the same recordings
+play while the picture stays still.
+
 Opening the game requests browser fullscreen. On a touch screen, the game
 also requests a landscape lock once fullscreen starts. If either request
 fails, the game still fills the page and rotates its scene into landscape on
@@ -105,6 +111,11 @@ fields:
   destination scene ID as `nextId`. Set an accessible name via `label` or
   localized `titles`. If a scene has no playable destination, its exit
   continues the scene rotation.
+- `tap_effect`: optional first-tap experiment. Set `type` to `rooster-crow`
+  and `word_id` to the scene's rooster target. An optional `action_word_id`
+  references a public word in the same wordset. Its introduction recording
+  plays after the rooster's name. The bundled crow is excerpted from
+  [Benchill's public-domain rooster recording](https://commons.wikimedia.org/wiki/File:Rooster_crowing_small.ogv).
 
 This example gives one word two independently clickable copies.
 

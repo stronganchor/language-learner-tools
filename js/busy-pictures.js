@@ -85,6 +85,8 @@
     let sceneBounds;
     let sceneChanging = false;
     let sceneAnimation;
+    let tapEffectUsed = false;
+    let tapEffect;
     const targetRegions = new Map();
     let visibleTargets = [];
     let history = {seen: [], last: ''};
@@ -108,9 +110,25 @@
         getTargets: () => sceneReady ? visibleTargets : [],
         onStatus(message) { status.textContent = message; },
         onTarget: highlightTarget,
+        onExplore: exploreTapEffect,
         onMicState: showMicState,
         onMicLevel: showMicLevel,
     });
+
+    function exploreTapEffect(target) {
+        const scene = currentScene();
+        const effect = scene.tapEffect;
+        if (tapEffectUsed || effect?.wordId !== target.id || !selectedRegion) return;
+
+        tapEffectUsed = true;
+        const box = targetRegions.get(target.id).find(region => sameInstance(selectedRegion, region))?.box;
+        if (!reducedMotion.matches && box && effect.type === 'rooster-crow') {
+            return {...effect, onStart() {
+                tapEffect = window.LLToolsBusyPicturesEffects?.crow(plane, scene, box);
+            }};
+        }
+        return effect;
+    }
 
     function pickScene() {
         if (storageKey) {
@@ -534,6 +552,9 @@
     function showScene(index, fadeIn = false) {
         controller.cancel();
         clearHighlight();
+        tapEffect?.remove();
+        tapEffect = undefined;
+        tapEffectUsed = false;
         sceneAnimation?.cancel();
         sceneAnimation = undefined;
         sceneReady = false;
@@ -695,6 +716,8 @@
         renderGeneration += 1;
         sceneReady = false;
         clearHighlight();
+        tapEffect?.remove();
+        tapEffect = undefined;
         sceneAnimation?.cancel();
         sceneAnimation = undefined;
         setSceneChanging(false);
@@ -733,6 +756,7 @@
             clearWakeLock();
             controller.cancel();
             clearHighlight();
+            tapEffect?.remove();
         } else {
             keepScreenAwake();
             if (sceneReady) controller.resume();

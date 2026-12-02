@@ -55,6 +55,11 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             );
         }
         $scene = $this->busyPicturesScene($wordIds);
+        $actionId = $this->createWordWithGameMedia(
+            'Busy Word Action', 'Word action', $categoryId, $wordsetId, false,
+            ['isolation' => 'Acts', 'introduction' => 'The word acts']
+        );
+        $scene['tap_effect'] = ['type' => 'rooster-crow', 'word_id' => $wordIds[0], 'action_word_id' => $actionId];
         $scene['targets'][7]['box'] = [95, 10, 9, 20];
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [
             $scene,
@@ -76,8 +81,16 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([2.5, 4.75, 8.5, 18.0], $config['scenes'][0]['targets'][0]['box']);
         $this->assertStringEndsWith('-isolation.mp3', $config['scenes'][0]['targets'][0]['audioUrl']);
         $this->assertSame(0, $config['scenes'][0]['learnedCount']);
+        $effect = $config['scenes'][0]['tapEffect'];
+        $this->assertSame('rooster-crow', $effect['type']);
+        $this->assertSame($wordIds[0], $effect['wordId']);
+        $this->assertStringEndsWith('/busy-pictures-rooster.mp3', $effect['soundUrl']);
+        $this->assertStringEndsWith('-introduction.mp3', $effect['actionUrl']);
         $this->assertArrayNotHasKey('recording_ipa', $config['scenes'][0]['targets'][0]);
         $this->assertNull($config['speech']);
+
+        wp_update_post(['ID' => $actionId, 'post_password' => 'locked']);
+        $this->assertArrayNotHasKey('actionUrl', ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['tapEffect']);
 
         $args = ['wordset_term' => get_term($wordsetId, 'wordset')];
         $this->assertStringNotContainsString('data-ll-busy-pictures-open', ll_tools_render_wordset_games_shell($args));

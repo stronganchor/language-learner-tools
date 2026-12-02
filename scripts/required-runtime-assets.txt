@@ -121,3 +121,5 @@ media/learning-symbol.svg
 media/self-check-symbol.svg
 media/listening-symbol.svg
 media/gender-symbol.svg
+js/busy-pictures-effects.js
+media/busy-pictures-rooster.mp3

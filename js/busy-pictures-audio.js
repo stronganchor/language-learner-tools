@@ -8,7 +8,7 @@
     const MIC_TAIL_MS = 260;
     const SILENT_CLIP = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 
-    function create({text, yesUrl, noUrl, correctSoundUrl, micKey, progress, getTargets, onTarget, onStatus, onMicState, onMicLevel}) {
+    function create({text, yesUrl, noUrl, correctSoundUrl, micKey, progress, getTargets, onTarget, onExplore, onStatus, onMicState, onMicLevel}) {
         const audio = new Audio();
         audio.preload = 'none';
         const chime = correctSoundUrl ? new Audio() : null;
@@ -215,12 +215,14 @@
             return {finish, completion};
         }
 
-        async function playClip({url, target, recordingType, explore}) {
+        async function playClip({url, target, recordingType, explore, onStart}) {
             clearTimeout(micTailTimer);
             quietForPlayback = true;
             syncMic();
             const clip = startClip(audio, url, PLAYBACK_LIMIT_MS, () => {
-                if (voiceClip !== clip || !target) return;
+                if (voiceClip !== clip) return;
+                onStart?.();
+                if (!target) return;
                 heardRecordingTypes.set(target.id, recordingType);
                 if (explore) recordListening(target);
             });
@@ -340,7 +342,13 @@
             else if (target.introductionUrl) tapIntroductions.add(target.id);
             onTarget(target.id, 'tap');
             onStatus(target.title || target.label);
-            playAndResume([{...wordClip(target, intro), explore: true}], epoch);
+            const clips = [{...wordClip(target, intro), explore: true}];
+            const effect = onExplore?.(target);
+            if (effect) {
+                clips.unshift({url: effect.soundUrl, onStart: effect.onStart});
+                clips.push({url: effect.actionUrl});
+            }
+            playAndResume(clips, epoch);
         }
 
         function celebrate(target) {

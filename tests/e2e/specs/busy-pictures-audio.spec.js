@@ -368,6 +368,108 @@ async function openSceneUI(page) {
   await page.getByRole('button', {name: 'Open pictures'}).click();
 }
 
+const crowSound = playerUrl + 'rooster.mp3';
+const crowPhrase = playerUrl + 'crow-phrase.mp3';
+
+async function openRoosterScene(page, {reduced = false, microphone = false} = {}) {
+  await page.setViewportSize({width: 900, height: 600});
+  await page.emulateMedia({reducedMotion: reduced ? 'reduce' : 'no-preference'});
+  await mount(page, {sceneUI: true, signedIn: true, permissionGranted: microphone});
+  await page.evaluate(({soundUrl, actionUrl}) => {
+    HTMLElement.prototype.requestFullscreen = undefined;
+    const scene = {imageUrl: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>'),
+      width: 600, height: 400};
+    const hen = {id: 2499, label: 'Hen', title: 'Hen', box: [20,35,12,22], audioUrl: 'hen', introductionUrl: 'intro-hen', questionUrl: 'question-hen'};
+    const rooster = {id: 2664, label: 'Rooster', title: 'Rooster', regions: [
+      {instance: 1, box: [44,30,16,26]}, {instance: 1, box: [46,27,4,3]},
+    ], audioUrl: 'rooster-noun', introductionUrl: 'intro-rooster', categoryId: 11, isNew: true};
+    window.llToolsBusyPictures = {
+      scenes: [
+        {...scene, id: 'farmyard', title: 'Farmyard', learnedCount: 1, targets: [hen, rooster],
+          tapEffect: {type: 'rooster-crow', wordId: 2664, soundUrl, actionUrl},
+          exit: {box: [74,30,15,35], label: 'Visit garden', nextId: 'garden'}},
+        {...scene, id: 'garden', title: 'Garden', targets: [hen],
+          exit: {box: [74,30,15,35], label: 'Visit farmyard', nextId: 'farmyard'}},
+      ],
+      progress: window.progressConfig, yesUrl: 'yes', noUrl: 'no', correctSoundUrl: 'effect-correct',
+      text: {title: 'Busy Pictures', close: 'Close', next: 'Next', listen: 'Explore', matched: 'You found %s!'},
+    };
+  }, {soundUrl: crowSound, actionUrl: crowPhrase});
+  await page.addScriptTag({path: path.join(root, 'js/busy-pictures-effects.js')});
+  await openSceneUI(page);
+  return page.getByRole('button', {name: 'Rooster', exact: true}).first();
+}
+
+test('the first rooster tap animates and plays the crow, noun and action once without interrupting the recording', async ({page}) => {
+  const rooster = await openRoosterScene(page);
+  await page.evaluate(url => window.clipDelays.add(url), crowSound);
+  await rooster.click();
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound]);
+  await expect(page.locator('.ll-busy-rooster')).toBeVisible();
+  await expect.poll(() => page.locator('.ll-busy-rooster img').evaluate(picture =>
+    picture.complete && picture.naturalWidth > 0 && picture.getAnimations().some(animation => animation.playState === 'running'))).toBe(true);
+  await rooster.click();
+  await page.getByRole('button', {name: 'Hen', exact: true}).click();
+  expect(await page.evaluate(() => window.pausedClips)).not.toContain(crowSound);
+  expect(await page.evaluate(() => window.played)).toEqual([crowSound]);
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound, 'rooster-noun', crowPhrase]);
+  await rooster.click();
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound, 'rooster-noun', crowPhrase, 'intro-rooster']);
+  expect(await progressEvents(page)).toMatchObject([{type: 'exposure', mode: 'listening', wordId: 2664}]);
+});
+
+test('a failed crow recording leaves the rooster noun and action playable', async ({page}) => {
+  const rooster = await openRoosterScene(page);
+  await page.evaluate(url => window.clipRejections.add(url), crowSound);
+  await rooster.click();
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound, 'rooster-noun', crowPhrase]);
+  await expect(page.locator('.ll-busy-rooster')).toHaveCount(0);
+  expect(await progressEvents(page)).toMatchObject([{type: 'exposure', wordId: 2664}]);
+});
+
+test('an ignored tap during a question and a correct voice identification leave the rooster animation available', async ({page}) => {
+  const rooster = await openRoosterScene(page, {microphone: true});
+  await page.evaluate(() => window.clipDelays.add('question-hen'));
+  await page.clock.runFor(5300);
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-hen']);
+  await rooster.click();
+  await expect(page.locator('.ll-busy-rooster')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Hen', exact: true}).click();
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['question-hen', 'yes', 'intro-hen']);
+  await page.clock.runFor(350);
+  await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
+  await page.evaluate(() => {window.speechMatch = {id: 2664, grade: 'right'}; window.say();});
+  await expect.poll(() => page.evaluate(() => window.played.slice(-2))).toEqual(['yes', 'intro-rooster']);
+  await expect(page.locator('.ll-busy-rooster')).toHaveCount(0);
+  await rooster.click();
+  await expect.poll(() => page.evaluate(() => window.played.slice(-3))).toEqual([crowSound, 'rooster-noun', crowPhrase]);
+});
+
+test('the rooster can crow on a new visit with reduced motion and closing cancels its unfinished sequence', async ({page}) => {
+  const rooster = await openRoosterScene(page, {reduced: true});
+  await page.evaluate(url => window.clipDelays.add(url), crowSound);
+  await rooster.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound]);
+  expect(await page.locator('.ll-busy-rooster').evaluateAll(nodes =>
+    nodes.flatMap(node => node.getAnimations({subtree: true})).filter(animation => animation.playState === 'running').length)).toBe(0);
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound, 'rooster-noun', crowPhrase]);
+  await page.getByRole('button', {name: 'Visit garden'}).click();
+  await expect(page.locator('.ll-busy-rooster')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Visit farmyard'}).click();
+  await rooster.click();
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound, 'rooster-noun', crowPhrase, crowSound]);
+  await page.getByRole('button', {name: 'Close', exact: true}).click();
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await page.clock.runFor(18000);
+  expect(await page.evaluate(() => window.played)).toEqual([crowSound, 'rooster-noun', crowPhrase, crowSound]);
+  expect(await page.evaluate(() => window.pausedClips)).toContain(crowSound);
+  await expect(page.locator('.ll-busy-rooster')).toHaveCount(0);
+});
+
 async function openShelfScene(page, {holdQuestion = false} = {}) {
   await mount(page, {sceneUI: true, signedIn: true});
   await page.evaluate(holdQuestion => {

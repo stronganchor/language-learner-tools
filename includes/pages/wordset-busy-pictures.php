@@ -401,11 +401,35 @@ function ll_tools_busy_pictures_accepted_answer_regions($raw, int $word_id, arra
     return array_values($accepted);
 }
 
+function ll_tools_busy_pictures_tap_effect($raw, int $wordset_id, array $targets): array {
+    if (!is_array($raw) || ($raw['type'] ?? null) !== 'rooster-crow') {
+        return [];
+    }
+    $word_id = filter_var($raw['word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$word_id || !isset($targets[$word_id])) {
+        return [];
+    }
+    $effect = [
+        'type' => 'rooster-crow',
+        'wordId' => $word_id,
+        'soundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-rooster.mp3',
+    ];
+    $action_id = filter_var($raw['action_word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($action_id && ll_tools_busy_pictures_word_posts($wordset_id, [$action_id])) {
+        $url = ll_tools_busy_pictures_public_audio($action_id, 'introduction');
+        if ($url !== '') {
+            $effect['actionUrl'] = $url;
+        }
+    }
+    return $effect;
+}
+
 function ll_tools_busy_pictures_config(int $wordset_id): array {
     if ($wordset_id <= 0 || !ll_tools_user_can_view_wordset($wordset_id)) {
         return [];
     }
     $scenes = [];
+    $tap_effects = [];
     $word_ids = [];
     $voice_alias_ids = [];
     foreach (ll_tools_busy_pictures_scene_definitions($wordset_id) as $definition) {
@@ -446,6 +470,9 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
         }
         if (count($targets) >= LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
             $scenes[$id] = ['id' => $id, 'title' => $title, 'targets' => $targets] + $image;
+            if (isset($definition['tap_effect'])) {
+                $tap_effects[$id] = $definition['tap_effect'];
+            }
             $exit = ll_tools_busy_pictures_exit($definition['exit'] ?? null);
             if ($exit) {
                 $scenes[$id]['exit'] = $exit;
@@ -511,6 +538,10 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
         } else {
             $scene['targets'] = $targets;
             $scene['learnedCount'] = $learned_count;
+            $effect = ll_tools_busy_pictures_tap_effect($tap_effects[$id] ?? null, $wordset_id, $scene_targets);
+            if ($effect) {
+                $scene['tapEffect'] = $effect;
+            }
             $progress_categories += $scene_progress_categories;
         }
     }
@@ -596,7 +627,8 @@ function ll_tools_busy_pictures_enqueue(array $config): void {
     }
     ll_enqueue_asset_by_timestamp('/js/busy-pictures-mic.js', 'll-busy-pictures-mic-js', [], true);
     ll_enqueue_asset_by_timestamp('/js/busy-pictures-audio.js', 'll-busy-pictures-audio-js', ['ll-busy-pictures-mic-js'], true);
-    $deps = ['ll-busy-pictures-audio-js', 'll-wordset-pages-js'];
+    ll_enqueue_asset_by_timestamp('/js/busy-pictures-effects.js', 'll-busy-pictures-effects-js', [], true);
+    $deps = ['ll-busy-pictures-audio-js', 'll-busy-pictures-effects-js', 'll-wordset-pages-js'];
     if (wp_script_is('ll-zipa-games', 'enqueued')) {
         $deps[] = 'll-zipa-games';
     }
