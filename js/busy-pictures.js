@@ -82,7 +82,7 @@
     let openedBy;
     let highlightedRegions = [];
     let glowLayer;
-    const glowFilterId = 'll-busy-outer-glow-' + document.querySelectorAll('.ll-busy-dialog').length;
+    const glowFilterId = 'll-busy-contour-glow-' + document.querySelectorAll('.ll-busy-dialog').length;
     let selectedRegion;
     let activeTargetTimer;
     let plane;
@@ -213,20 +213,28 @@
         if (!regions.length) return;
         highlightedRegions = regions;
         const contours = regions[0].path.ownerSVGElement;
-        // The outer SVG uses CSS pixels even when the picture is cropped or rotated.
-        // Subtract the original silhouette after blurring so thin objects retain their detail.
+        // Both fades use CSS pixels even when the picture is cropped or rotated.
         glowLayer = svgElement('svg', {class: 'll-busy-glow ll-busy-glow--' + state, 'aria-hidden': 'true', focusable: 'false'});
         const filter = svgElement('filter', {
             id: glowFilterId, filterUnits: 'userSpaceOnUse', x: '0', y: '0', width: '100%', height: '100%',
             'color-interpolation-filters': 'sRGB',
         });
         const match = state === 'match';
+        // Blurred alpha measures how much of the nearby area is inside the outline.
+        // Tint broad edges lightly while preserving sparse details and solid interiors.
+        const edgeFade = svgElement('feComponentTransfer', {});
+        edgeFade.append(svgElement('feFuncA', {type: 'table',
+            tableValues: '0 0 0 0 0 0 0 0 0 0 .24 .27 .24 .20 .16 .12 .08 .05 .025 .01 0'}));
         filter.append(
             svgElement('feMorphology', {in: 'SourceAlpha', operator: 'dilate', radius: match ? 4 : 2}),
-            svgElement('feGaussianBlur', {stdDeviation: match ? 8 : 5, result: 'halo'}),
+            svgElement('feGaussianBlur', {stdDeviation: match ? 8 : 5}),
+            svgElement('feComposite', {in2: 'SourceAlpha', operator: 'out', result: 'outer'}),
+            svgElement('feGaussianBlur', {in: 'SourceAlpha', stdDeviation: match ? 9 : 8}),
+            edgeFade,
+            svgElement('feComposite', {in2: 'SourceAlpha', operator: 'in'}),
+            svgElement('feComposite', {in2: 'outer', operator: 'over', result: 'glowMask'}),
             svgElement('feFlood', {'flood-color': match ? '#ffdf83' : '#ffedb9'}),
-            svgElement('feComposite', {in2: 'halo', operator: 'in'}),
-            svgElement('feComposite', {in2: 'SourceAlpha', operator: 'out'})
+            svgElement('feComposite', {in2: 'glowMask', operator: 'in'})
         );
         const light = svgElement('g', {filter: 'url(#' + glowFilterId + ')'});
         const drawing = svgElement('svg', {viewBox: contours.getAttribute('viewBox'), preserveAspectRatio: 'none', focusable: 'false'});

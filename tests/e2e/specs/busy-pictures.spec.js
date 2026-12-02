@@ -291,11 +291,13 @@ async function screenshotCenter(page) {
   }, screenshot.toString('base64'));
 }
 
-test('the warm glow fades outside broad and thin objects while their artwork stays readable on a phone', async ({ page }) => {
+test('the warm glow fades inward on broad edges and stays outside thin objects on a phone', async ({ page }) => {
   await page.setViewportSize({width: 960, height: 432});
   await page.emulateMedia({reducedMotion: 'reduce'});
+  const broad = words[2];
   const thin = {id: 9, label: 'Fork handle', title: 'Fork handle', box: [68, 20, .6, 40]};
-  const kitchen = {...config.scenes[1], targets: [words[2], thin]};
+  const small = {id: 10, label: 'Pea', title: 'Pea', box: [82, 63, .95, 1.7]};
+  const kitchen = {...config.scenes[1], targets: [broad, thin, small]};
   await load(page, {fullscreen: 'reject', scenePicture: paintedScene, config: {scenes: [kitchen]}});
   await launch(page);
   async function sample(bounds) {
@@ -310,21 +312,33 @@ test('the warm glow fades outside broad and thin objects while their artwork sta
       canvas.width = image.width;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(image, 0, 0);
-      return [6, 28, 32, 34, 38, image.width - 2].map(x => ctx.getImageData(x, 0, 1, 1).data[2]);
+      // The left contour is at x=36. Clamp the interior samples to the center of a thin handle.
+      const center = image.width - 2;
+      return [6, 28, 32, 34, 38, Math.min(43, center), center].map(x => ctx.getImageData(x, 0, 1, 1).data[2]);
     }, png.toString('base64'));
   }
   for (const word of kitchen.targets) {
     const bounds = await page.getByRole('button', {name: word.label}).boundingBox();
+    if (word === small) {
+      expect(bounds.width).toBeLessThan(11);
+      expect(bounds.height).toBeLessThan(13);
+    }
     const untouched = await sample(bounds);
     for (const state of ['tap', 'match']) {
       await page.evaluate(([id, state]) => window.__busyFeedback(id, state), [word.id, state]);
       const values = (await sample(bounds)).map((value, i) => value - untouched[i]);
-      const [far, halo, near, outerEdge, innerEdge, middle] = values;
+      const [far, halo, near, outerEdge, innerEdge, innerFade, middle] = values;
       expect(far, word.label + ' ' + state + ' blue-channel changes: ' + values.join(', ')).toBeLessThan(halo);
       expect(halo).toBeGreaterThan(3);
       expect(near).toBeGreaterThan(halo);
       expect(outerEdge).toBeGreaterThan(near);
-      expect(innerEdge).toBeLessThanOrEqual(3);
+      if (word !== broad) {
+        expect(innerEdge).toBeLessThanOrEqual(3);
+      } else {
+        expect(innerEdge).toBeLessThan(outerEdge * .65);
+        expect(innerEdge).toBeGreaterThan(innerFade);
+        expect(innerFade).toBeGreaterThan(3);
+      }
       expect(middle).toBeLessThanOrEqual(3);
     }
   }
