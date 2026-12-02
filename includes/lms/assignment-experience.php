@@ -188,7 +188,6 @@ function ll_tools_lms_assignment_distractor_allowed(array $target, array $other,
     if ($target_id === $other_id || !empty($other['is_specific_wrong_answer_only']) || !empty($other['is_prompt_card_support_only'])) { return false; }
     $specific = array_map('intval', (array) ($target['specific_wrong_answer_ids'] ?? []));
     if ($specific !== [] && !in_array($other_id, $specific, true)) { return false; }
-    if (!empty($target['specific_wrong_answer_texts'])) { return false; }
     foreach ([[$target, $other_id], [$other, $target_id]] as $pair) {
         if (in_array($pair[1], array_map('intval', (array) ($pair[0]['option_blocked_ids'] ?? [])), true)) { return false; }
         if ($recording_type !== '' && in_array($pair[1], array_map('intval', (array) ($pair[0]['option_blocked_ids_by_recording_type'][$recording_type] ?? [])), true)) { return false; }
@@ -199,7 +198,13 @@ function ll_tools_lms_assignment_distractor_allowed(array $target, array $other,
 }
 
 /** Create one draft from an exact category and at most fifteen selected words. */
-function ll_tools_lms_assignment_create_from_category(int $class_id, int $category_id, array $options = [], int $actor_user_id = 0) {
+function ll_tools_lms_assignment_create_from_category(
+    int $class_id,
+    int $category_id,
+    array $options = [],
+    int $actor_user_id = 0,
+    bool $allow_automatic_subset = false
+) {
     global $wpdb;
     $actor_user_id = $actor_user_id ?: get_current_user_id();
     if (!ll_tools_lms_assignment_user_can_manage_class($class_id, $actor_user_id)) {
@@ -222,7 +227,9 @@ function ll_tools_lms_assignment_create_from_category(int $class_id, int $catego
     }
     $tax_query = ll_tools_exact_vocabulary_tax_query($category, $wordset_id);
     if ($tax_query === null) { return ll_tools_lms_assignment_experience_error('assignment_category_scope', __('Choose a category in this class wordset.', 'll-tools-text-domain'), 403); }
-    $args = ['post_type' => 'words', 'post_status' => 'publish', 'fields' => 'ids', 'posts_per_page' => 16, 'orderby' => 'ID', 'order' => 'ASC', 'no_found_rows' => true, 'update_post_meta_cache' => false, 'update_post_term_cache' => false, 'tax_query' => $tax_query];
+    $can_auto_select = $allow_automatic_subset && $selected === [];
+    // Bound both the candidate query and the media/option work for a large category.
+    $args = ['post_type' => 'words', 'post_status' => 'publish', 'fields' => 'ids', 'posts_per_page' => $can_auto_select ? 64 : 16, 'orderby' => 'ID', 'order' => 'ASC', 'no_found_rows' => true, 'update_post_meta_cache' => false, 'update_post_term_cache' => false, 'tax_query' => $tax_query];
     if ($selected !== []) { $args['post__in'] = $selected; }
     $wpdb->last_error = '';
     $query = new WP_Query($args);
@@ -231,12 +238,17 @@ function ll_tools_lms_assignment_create_from_category(int $class_id, int $catego
     sort($ids);
     $selected_compare = $selected;
     sort($selected_compare);
-    if (count($ids) < 5 || count($ids) > 15 || ($selected !== [] && $selected_compare !== $ids)) {
+    $automatic_subset = $can_auto_select && count($ids) > 15;
+    if (count($ids) < 5 || (!$automatic_subset && count($ids) > 15) || ($selected !== [] && $selected_compare !== $ids)) {
         return ll_tools_lms_assignment_experience_error('assignment_word_scope', __('The category must have 5 to 15 usable words, or select an exact 5 to 15 word subset.', 'll-tools-text-domain'));
     }
     $complete = true;
     $config = ll_tools_get_category_quiz_config($category, $complete);
     if (!$complete) { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('The quiz configuration could not be read.', 'll-tools-text-domain'), 503); }
+    if ($automatic_subset) {
+        $config = ll_tools_apply_wordset_quiz_presentation_overrides($config, [$wordset_id], $complete);
+        if (!$complete) { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('The quiz configuration could not be read.', 'll-tools-text-domain'), 503); }
+    }
     $config['__candidate_word_ids'] = $ids;
     $config['__class_assignment_vocabulary'] = true;
     // This vocabulary pilot excludes prompt cards. Supplying an explicit empty
@@ -245,47 +257,92 @@ function ll_tools_lms_assignment_create_from_category(int $class_id, int $catego
     $config['__prompt_card_reference_rows'] = [];
     $config['__skip_image_similarity_pairs'] = false;
     $rows = ll_get_words_by_category($category, (string) $config['option_type'], [$wordset_id], $config, $complete);
-    if (!$complete || count($rows) !== count($ids)) { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Every selected word needs the category’s configured quiz media.', 'll-tools-text-domain'), 409); }
+    if ($automatic_subset && !$complete) {
+        return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('The vocabulary could not be read. Please try again.', 'll-tools-text-domain'), 503);
+    }
+    if (!$complete || (!$automatic_subset && count($rows) !== count($ids))) { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Every selected word needs the category’s configured quiz media.', 'll-tools-text-domain'), 409); }
     $by_id = [];
     foreach ($rows as $word) {
         if (!empty($word['is_prompt_card']) || !empty($word['is_prompt_card_support_only']) || !empty($word['is_specific_wrong_answer_only'])) {
+            if ($automatic_subset) { continue; }
             return ll_tools_lms_assignment_experience_error('assignment_unsupported_word', __('This pilot supports ordinary vocabulary words only.', 'll-tools-text-domain'));
         }
         $by_id[(int) $word['id']] = $word;
     }
-    if (array_diff($ids, array_keys($by_id)) !== []) { return ll_tools_lms_assignment_experience_error('assignment_word_scope', __('The selected words changed. Please retry.', 'll-tools-text-domain'), 409); }
+    if ($automatic_subset) {
+        $by_id = array_intersect_key($by_id, array_fill_keys($ids, true));
+        $ids = array_values(array_intersect($ids, array_keys($by_id)));
+        if (count($ids) < 5) {
+            return ll_tools_lms_assignment_experience_error('assignment_word_scope', __('Wordboat could not find five usable words for this graded assignment.', 'll-tools-text-domain'));
+        }
+    } elseif (array_diff($ids, array_keys($by_id)) !== []) {
+        return ll_tools_lms_assignment_experience_error('assignment_word_scope', __('The selected words changed. Please retry.', 'll-tools-text-domain'), 409);
+    }
     $items = [];
+    $option_type = (string) $config['option_type'];
+    $use_titles = !empty($config['use_titles']);
+    $text_choices = in_array($option_type, ['text', 'text_title', 'text_translation'], true);
     foreach ($ids as $id) {
         $target = $by_id[$id];
-        $prompt = ll_tools_lms_assignment_word_presentation($target, (string) $config['prompt_type'], true, !empty($config['use_titles']));
+        $prompt = ll_tools_lms_assignment_normalize_presentation(
+            ll_tools_lms_assignment_word_presentation($target, (string) $config['prompt_type'], true, $use_titles)
+        );
+        $correct_presentation = ll_tools_lms_assignment_normalize_presentation(
+            ll_tools_lms_assignment_word_presentation($target, $option_type, false, $use_titles)
+        );
+        foreach ([$prompt, $correct_presentation] as $presentation) {
+            if (is_wp_error($presentation)) {
+                if ($automatic_subset) { continue 2; }
+                return $presentation;
+            }
+        }
         $recording_type = '';
         if ($prompt['audio'] !== '') {
             foreach ((array) ($target['audio_files'] ?? []) as $audio) {
                 if ((string) ($audio['url'] ?? '') === $prompt['audio']) { $recording_type = ll_tools_normalize_practice_recording_type_slug($audio['recording_type'] ?? ''); break; }
             }
         }
-        $correct_presentation = ll_tools_lms_assignment_word_presentation($target, (string) $config['option_type'], false, !empty($config['use_titles']));
         $answer_options = [['key' => wp_generate_uuid4(), 'correct' => true, 'presentation' => $correct_presentation]];
         $identities = [hash('sha256', wp_json_encode($correct_presentation)) => true];
-        foreach ($ids as $other_id) {
+        $use_authored_texts = $text_choices && !empty($target['specific_wrong_answer_texts']);
+        if ($use_authored_texts) {
+            $wrong_texts = ll_tools_normalize_specific_wrong_answer_texts($target['specific_wrong_answer_texts'], $correct_presentation['text']);
+            foreach ($wrong_texts as $wrong_text) {
+                $presentation = ll_tools_lms_assignment_normalize_presentation(['text' => $wrong_text, 'image' => '', 'audio' => '']);
+                if (is_wp_error($presentation)) { continue; }
+                $answer_options[] = ['key' => wp_generate_uuid4(), 'correct' => false, 'presentation' => $presentation];
+                if (count($answer_options) === 4) { break; }
+            }
+        }
+        foreach ($use_authored_texts ? [] : $ids as $other_id) {
             $other = $by_id[$other_id];
             if (!ll_tools_lms_assignment_distractor_allowed($target, $other, $recording_type)) { continue; }
-            if (ll_tools_quiz_option_type_has_image((string) $config['option_type'])) {
+            if (ll_tools_quiz_option_type_has_image($option_type)) {
                 $same_image = !empty($target['image_attachment_id']) && (int) $target['image_attachment_id'] === (int) ($other['image_attachment_id'] ?? 0);
                 $hash_a = (string) ($target['option_image_hash'] ?? '');
                 $hash_b = (string) ($other['option_image_hash'] ?? '');
                 if ($same_image || ($hash_a !== '' && $hash_a === $hash_b)) { continue; }
             }
-            $presentation = ll_tools_lms_assignment_word_presentation($other, (string) $config['option_type'], false, !empty($config['use_titles']));
+            $presentation = ll_tools_lms_assignment_normalize_presentation(
+                ll_tools_lms_assignment_word_presentation($other, $option_type, false, $use_titles)
+            );
+            if (is_wp_error($presentation)) { continue; }
             $identity = hash('sha256', wp_json_encode($presentation));
-            if (isset($identities[$identity]) || is_wp_error(ll_tools_lms_assignment_normalize_presentation($presentation))) { continue; }
+            if (isset($identities[$identity])) { continue; }
             $identities[$identity] = true;
             $answer_options[] = ['key' => wp_generate_uuid4(), 'correct' => false, 'presentation' => $presentation];
             if (count($answer_options) === 4) { break; }
         }
-        if (count($answer_options) < 2) { return ll_tools_lms_assignment_experience_error('assignment_options_unavailable', __('A selected word has no distinct allowed distractor.', 'll-tools-text-domain')); }
+        if (count($answer_options) < 2) {
+            if ($automatic_subset) { continue; }
+            return ll_tools_lms_assignment_experience_error('assignment_options_unavailable', __('A selected word has no distinct allowed distractor.', 'll-tools-text-domain'));
+        }
         shuffle($answer_options);
         $items[] = ['key' => wp_generate_uuid4(), 'prompt' => $prompt, 'vocabulary' => ['word_id' => $id, 'category_id' => $category_id, 'wordset_id' => $wordset_id, 'recording_type' => $recording_type, 'prompt_type' => (string) $config['prompt_type'], 'option_type' => (string) $config['option_type'], 'available_recording_types' => $prompt['audio'] === '' ? [] : array_values((array) ($target['practice_recording_types'] ?? []))], 'options' => $answer_options];
+        if (count($items) === 15) { break; }
+    }
+    if (count($items) < 5) {
+        return ll_tools_lms_assignment_experience_error('assignment_options_unavailable', __('This lesson needs at least five usable questions with distinct answer choices.', 'll-tools-text-domain'));
     }
     shuffle($items);
     $input = array_intersect_key($options, array_flip(['title', 'points_maximum', 'attempt_limit', 'grade_policy', 'available_at', 'due_at']));

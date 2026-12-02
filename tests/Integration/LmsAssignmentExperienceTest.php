@@ -49,6 +49,78 @@ final class LmsAssignmentExperienceTest extends LL_Tools_TestCase
         $this->assertWPError(ll_tools_lms_assignment_normalize_manifest($bad_manifest));
     }
 
+    public function test_generic_category_authoring_still_requires_an_explicit_subset_for_large_categories(): void
+    {
+        $fixture = $this->fixture(16);
+        wp_set_current_user($fixture['teacher']);
+        $error = ll_tools_lms_assignment_create_from_category($fixture['class'], $fixture['category']);
+        $this->assertWPError($error);
+        $this->assertSame('assignment_word_scope', $error->get_error_code());
+
+        $selected = array_slice($fixture['words'], 1, 15);
+        $assignment = ll_tools_lms_assignment_create_from_category($fixture['class'], $fixture['category'], ['word_ids' => $selected]);
+        $this->assertIsArray($assignment);
+        $revision = ll_tools_lms_assignment_get_revision((int) $assignment['current_revision_id']);
+        $manifest = ll_tools_lms_assignment_revision_manifest($revision);
+        $this->assertEqualsCanonicalizing($selected, array_column(array_column($manifest['items'], 'vocabulary'), 'word_id'));
+    }
+
+    public function test_moodle_category_authoring_chooses_a_fixed_playable_subset(): void
+    {
+        $fixture = $this->fixture(16);
+        update_term_meta($fixture['category'], 'll_quiz_prompt_type', 'audio');
+        if (!term_exists('isolation', 'recording_type')) {
+            $this->assertIsArray(wp_insert_term('Isolation', 'recording_type', ['slug' => 'isolation']));
+        }
+        $recordedWords = array_slice($fixture['words'], 1);
+        foreach ($recordedWords as $wordId) {
+            $audioId = self::factory()->post->create([
+                'post_type' => 'word_audio', 'post_status' => 'publish',
+                'post_parent' => $wordId, 'post_title' => 'Isolation recording',
+            ]);
+            update_post_meta($audioId, 'audio_file_path', '/wp-content/uploads/assignment-' . $audioId . '.mp3');
+            wp_set_object_terms($audioId, ['isolation'], 'recording_type');
+        }
+        ll_tools_reset_word_practice_recording_types_request_cache();
+        wp_set_current_user($fixture['teacher']);
+        $assignment = ll_tools_lms_assignment_create_from_category($fixture['class'], $fixture['category'], [], $fixture['teacher'], true);
+        $this->assertIsArray($assignment);
+        $this->assertTrue(ll_tools_lms_assignment_publish((int) $assignment['id'], $fixture['teacher']));
+        $revision = ll_tools_lms_assignment_get_revision((int) $assignment['current_revision_id']);
+        $manifest = ll_tools_lms_assignment_revision_manifest($revision);
+        $this->assertCount(15, $manifest['items']);
+        $wordIds = array_column(array_column($manifest['items'], 'vocabulary'), 'word_id');
+        $this->assertCount(15, array_unique($wordIds));
+        $this->assertEqualsCanonicalizing($recordedWords, $wordIds);
+        foreach ($manifest['items'] as $item) {
+            $this->assertNotSame('', $item['prompt']['audio']);
+            $this->assertGreaterThanOrEqual(2, count($item['options']));
+            $this->assertSame(1, count(array_filter($item['options'], static fn($option) => $option['correct'])));
+        }
+    }
+
+    public function test_graded_text_question_uses_the_authored_wrong_answers(): void
+    {
+        $fixture = $this->fixture();
+        wp_set_current_user($fixture['teacher']);
+        update_term_meta($fixture['category'], 'll_quiz_prompt_type', 'text_translation');
+        update_term_meta($fixture['category'], 'll_quiz_option_type', 'text_title');
+        $word = $fixture['words'][0];
+        $correct = get_the_title($word);
+        $expectedWrong = ['Authored wrong answer A', 'Authored wrong answer B'];
+        update_post_meta($word, LL_TOOLS_SPECIFIC_WRONG_ANSWER_TEXTS_META_KEY, [$correct, ...$expectedWrong, $expectedWrong[0]]);
+
+        $assignment = ll_tools_lms_assignment_create_from_category($fixture['class'], $fixture['category'], [], $fixture['teacher'], true);
+        $this->assertIsArray($assignment);
+        $revision = ll_tools_lms_assignment_get_revision((int) $assignment['current_revision_id']);
+        $manifest = ll_tools_lms_assignment_revision_manifest($revision);
+        $itemsByWord = array_combine(array_column(array_column($manifest['items'], 'vocabulary'), 'word_id'), $manifest['items']);
+        $options = $itemsByWord[$word]['options'];
+        $wrong = array_filter($options, static fn($option) => !$option['correct']);
+        $this->assertEqualsCanonicalizing($expectedWrong, array_column(array_column($wrong, 'presentation'), 'text'));
+        $this->assertSame([$correct], array_column(array_column(array_filter($options, static fn($option) => $option['correct']), 'presentation'), 'text'));
+    }
+
     public function test_server_answers_project_exact_word_progress_once_and_best_grade_is_separate(): void
     {
         global $wpdb;
@@ -221,7 +293,7 @@ final class LmsAssignmentExperienceTest extends LL_Tools_TestCase
         }
     }
 
-    private function fixture(): array
+    private function fixture(int $wordCount = 5): array
     {
         $suffix = strtolower(wp_generate_password(8, false, false));
         $teacher = self::factory()->user->create(['role' => 'll_tools_teacher']);
@@ -236,7 +308,7 @@ final class LmsAssignmentExperienceTest extends LL_Tools_TestCase
         update_term_meta($category_id, 'll_quiz_prompt_type', 'text_title');
         update_term_meta($category_id, 'll_quiz_option_type', 'text_translation');
         $words = [];
-        for ($i = 1; $i <= 5; $i++) {
+        for ($i = 1; $i <= $wordCount; $i++) {
             $id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => 'Hebrew ' . $i . ' ' . $suffix]);
             wp_set_post_terms($id, [$wordset_id], 'wordset');
             wp_set_post_terms($id, [$category_id], 'word-category');

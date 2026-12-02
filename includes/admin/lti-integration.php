@@ -95,7 +95,7 @@ function ll_tools_lti_admin_resource_action(): void {
             'points_maximum' => ll_tools_lti_admin_post_text('points_maximum'),
             'attempt_limit' => (int) ($_POST['attempt_limit'] ?? 1),
             'grade_policy' => ll_tools_lti_admin_post_text('grade_policy'),
-        ], $actor);
+        ], $actor, ll_tools_lti_admin_post_text('allow_automatic_subset') === '1');
         if (is_wp_error($created)) { ll_tools_lti_admin_redirect($created, $class_id, '', $setup_ticket); }
         $published = ll_tools_lms_assignment_publish((int) $created['id'], $actor);
         if (is_wp_error($published)) { ll_tools_lti_admin_redirect($published, $class_id, '', $setup_ticket); }
@@ -183,6 +183,7 @@ function ll_tools_lti_render_admin_page(): void {
     <tr><th><label for="ll-lti-kind"><?php esc_html_e('Activity type', 'll-tools-text-domain'); ?></label></th><td><select id="ll-lti-kind" name="kind"><option value="practice"><?php esc_html_e('Practice — personal progress, no Moodle grade', 'll-tools-text-domain'); ?></option><option value="assignment" <?php disabled($setup_scope && empty($setup_scope['can_grade'])); ?>><?php esc_html_e('Graded assignment', 'll-tools-text-domain'); ?></option></select>
     <?php if ($setup_scope && empty($setup_scope['can_grade'])): ?><p class="description"><?php esc_html_e('To enable a graded assignment, allow grade sync and accept grades in Moodle, set a numeric grade for this activity, and open it again.', 'll-tools-text-domain'); ?></p><?php endif; ?></td></tr>
     <tr><th><label for="ll-lti-assignment"><?php esc_html_e('Existing assignment UUID', 'll-tools-text-domain'); ?></label></th><td><input id="ll-lti-assignment" name="assignment_uuid" value="<?php echo esc_attr($retained_uuid); ?>" class="regular-text" maxlength="36"><p class="description"><?php esc_html_e('Optional. Leave blank to create and publish a fixed assignment from this category.', 'll-tools-text-domain'); ?></p></td></tr>
+    <tr><th><?php esc_html_e('Graded questions', 'll-tools-text-domain'); ?></th><td><label><input type="checkbox" name="allow_automatic_subset" value="1"> <?php esc_html_e('Use up to 15 questions for larger lessons', 'll-tools-text-domain'); ?></label><p class="description"><?php esc_html_e('For a new graded assignment with more than 15 words, Wordboat selects a fixed set of questions shared by all students.', 'll-tools-text-domain'); ?></p></td></tr>
     <tr><th><label for="ll-lti-points"><?php esc_html_e('Maximum grade', 'll-tools-text-domain'); ?></label></th><td><input id="ll-lti-points" name="points_maximum" type="number" value="100" min="1" max="1000000"></td></tr>
     <tr><th><label for="ll-lti-attempts"><?php esc_html_e('Attempt limit', 'll-tools-text-domain'); ?></label></th><td><input id="ll-lti-attempts" name="attempt_limit" type="number" value="3" min="1" max="100"></td></tr>
     <tr><th><label for="ll-lti-policy"><?php esc_html_e('Grade policy', 'll-tools-text-domain'); ?></label></th><td><select id="ll-lti-policy" name="grade_policy"><option value="best"><?php esc_html_e('Best completed attempt', 'll-tools-text-domain'); ?></option><option value="latest"><?php esc_html_e('Latest completed attempt', 'll-tools-text-domain'); ?></option><option value="first"><?php esc_html_e('First completed attempt', 'll-tools-text-domain'); ?></option></select></td></tr>
