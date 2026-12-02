@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.268\n"
+"Project-Id-Version: Language Learner Tools 6.7.269\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-02T18:12:50+00:00\n"
+"POT-Creation-Date: 2026-12-02T18:19:09+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -6181,9 +6181,9 @@ msgstr ""
 #: includes/pages/quiz-pages.php:1131
 #: includes/pages/vocab-lesson-pages.php:2980
 #: includes/pages/vocab-lesson-pages.php:3185
-#: includes/shortcodes/flashcard-widget.php:2646
-#: includes/shortcodes/flashcard-widget.php:2705
-#: includes/shortcodes/flashcard-widget.php:2876
+#: includes/shortcodes/flashcard-widget.php:2653
+#: includes/shortcodes/flashcard-widget.php:2712
+#: includes/shortcodes/flashcard-widget.php:2883
 #: includes/shortcodes/word-grid-shortcode.php:10497
 #: includes/wordset-isolation.php:1653
 msgid "Invalid category."
@@ -15789,7 +15789,7 @@ msgid "Choose an available profile picture."
 msgstr ""
 
 #: includes/lib/flashcard-payload-materializer.php:357
-#: includes/shortcodes/flashcard-widget.php:2618
+#: includes/shortcodes/flashcard-widget.php:2625
 msgid "Invalid flashcard locale."
 msgstr ""
 
@@ -15818,7 +15818,7 @@ msgstr ""
 
 #: includes/lib/flashcard-payload-materializer.php:865
 #: includes/lib/flashcard-payload-materializer.php:896
-#: includes/shortcodes/flashcard-widget.php:2715
+#: includes/shortcodes/flashcard-widget.php:2722
 msgid "You do not have permission to view this flashcard content."
 msgstr ""
 
@@ -16373,7 +16373,7 @@ msgstr ""
 #: includes/shortcodes/dictionary-shortcode.php:208
 #: includes/shortcodes/dictionary-shortcode.php:217
 #: includes/shortcodes/dictionary-shortcode.php:3838
-#: includes/shortcodes/flashcard-widget.php:2817
+#: includes/shortcodes/flashcard-widget.php:2824
 #: includes/shortcodes/quiz-pages-shortcodes.php:1862
 #: includes/shortcodes/quiz-pages-shortcodes.php:1890
 #: includes/taxonomies/word-category-taxonomy.php:774
@@ -20545,7 +20545,7 @@ msgid "Lesson metadata is missing."
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:9037
-#: includes/shortcodes/flashcard-widget.php:2111
+#: includes/shortcodes/flashcard-widget.php:2118
 msgid "Lesson words are still being prepared. Please try again in a moment."
 msgstr ""
 
@@ -24403,7 +24403,7 @@ msgid "Queue by Category"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25215
-#: includes/shortcodes/flashcard-widget.php:1694
+#: includes/shortcodes/flashcard-widget.php:1701
 msgid "The category catalog is temporarily unavailable. Please try again."
 msgstr ""
 
@@ -28528,35 +28528,35 @@ msgstr ""
 msgid "Gender mode is not available for this selection."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:1926
-#: includes/shortcodes/flashcard-widget.php:2124
+#: includes/shortcodes/flashcard-widget.php:1933
+#: includes/shortcodes/flashcard-widget.php:2131
 msgid "Too many flashcard category requests. Please try again shortly."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2528
+#: includes/shortcodes/flashcard-widget.php:2535
 msgid "Preparing flashcard data. Please wait a moment."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2539
+#: includes/shortcodes/flashcard-widget.php:2546
 msgid "Flashcard data changed. Please restart the quiz."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2545
+#: includes/shortcodes/flashcard-widget.php:2552
 msgid "Invalid flashcard page cursor."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2554
-#: includes/shortcodes/flashcard-widget.php:2571
-#: includes/shortcodes/flashcard-widget.php:2674
+#: includes/shortcodes/flashcard-widget.php:2561
+#: includes/shortcodes/flashcard-widget.php:2578
+#: includes/shortcodes/flashcard-widget.php:2681
 #: includes/user-progress.php:885
 msgid "Flashcard data is temporarily unavailable."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2684
+#: includes/shortcodes/flashcard-widget.php:2691
 msgid "Invalid wordset."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:3080
+#: includes/shortcodes/flashcard-widget.php:3087
 msgid "This flashcard category must be loaded in pages. Please refresh the page."
 msgstr ""
 

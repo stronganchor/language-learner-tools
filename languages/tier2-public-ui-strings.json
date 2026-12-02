@@ -5536,9 +5536,9 @@
                 "includes/pages/quiz-pages.php:1131",
                 "includes/pages/vocab-lesson-pages.php:2980",
                 "includes/pages/vocab-lesson-pages.php:3185",
-                "includes/shortcodes/flashcard-widget.php:2646",
-                "includes/shortcodes/flashcard-widget.php:2705",
-                "includes/shortcodes/flashcard-widget.php:2876",
+                "includes/shortcodes/flashcard-widget.php:2653",
+                "includes/shortcodes/flashcard-widget.php:2712",
+                "includes/shortcodes/flashcard-widget.php:2883",
                 "includes/shortcodes/word-grid-shortcode.php:10497",
                 "includes/wordset-isolation.php:1653"
             ],
@@ -5546,9 +5546,9 @@
                 "includes/pages/quiz-pages.php:1131",
                 "includes/pages/vocab-lesson-pages.php:2980",
                 "includes/pages/vocab-lesson-pages.php:3185",
-                "includes/shortcodes/flashcard-widget.php:2646",
-                "includes/shortcodes/flashcard-widget.php:2705",
-                "includes/shortcodes/flashcard-widget.php:2876"
+                "includes/shortcodes/flashcard-widget.php:2653",
+                "includes/shortcodes/flashcard-widget.php:2712",
+                "includes/shortcodes/flashcard-widget.php:2883"
             ]
         },
         {
@@ -11743,10 +11743,10 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:25215",
-                "includes/shortcodes/flashcard-widget.php:1694"
+                "includes/shortcodes/flashcard-widget.php:1701"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:1694"
+                "includes/shortcodes/flashcard-widget.php:1701"
             ]
         },
         {
@@ -11755,12 +11755,12 @@
             "msgid": "Too many flashcard category requests. Please try again shortly.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/flashcard-widget.php:1926",
-                "includes/shortcodes/flashcard-widget.php:2124"
+                "includes/shortcodes/flashcard-widget.php:1933",
+                "includes/shortcodes/flashcard-widget.php:2131"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:1926",
-                "includes/shortcodes/flashcard-widget.php:2124"
+                "includes/shortcodes/flashcard-widget.php:1933",
+                "includes/shortcodes/flashcard-widget.php:2131"
             ]
         },
         {
@@ -11770,10 +11770,10 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/vocab-lesson-pages.php:9037",
-                "includes/shortcodes/flashcard-widget.php:2111"
+                "includes/shortcodes/flashcard-widget.php:2118"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2111"
+                "includes/shortcodes/flashcard-widget.php:2118"
             ]
         },
         {
@@ -11782,10 +11782,10 @@
             "msgid": "Preparing flashcard data. Please wait a moment.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/flashcard-widget.php:2528"
+                "includes/shortcodes/flashcard-widget.php:2535"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2528"
+                "includes/shortcodes/flashcard-widget.php:2535"
             ]
         },
         {
@@ -11794,10 +11794,10 @@
             "msgid": "Flashcard data changed. Please restart the quiz.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/flashcard-widget.php:2539"
+                "includes/shortcodes/flashcard-widget.php:2546"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2539"
+                "includes/shortcodes/flashcard-widget.php:2546"
             ]
         },
         {
@@ -11806,10 +11806,10 @@
             "msgid": "Invalid flashcard page cursor.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/flashcard-widget.php:2545"
+                "includes/shortcodes/flashcard-widget.php:2552"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2545"
+                "includes/shortcodes/flashcard-widget.php:2552"
             ]
         },
         {
@@ -11818,15 +11818,15 @@
             "msgid": "Flashcard data is temporarily unavailable.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/flashcard-widget.php:2554",
-                "includes/shortcodes/flashcard-widget.php:2571",
-                "includes/shortcodes/flashcard-widget.php:2674",
+                "includes/shortcodes/flashcard-widget.php:2561",
+                "includes/shortcodes/flashcard-widget.php:2578",
+                "includes/shortcodes/flashcard-widget.php:2681",
                 "includes/user-progress.php:885"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2554",
-                "includes/shortcodes/flashcard-widget.php:2571",
-                "includes/shortcodes/flashcard-widget.php:2674"
+                "includes/shortcodes/flashcard-widget.php:2561",
+                "includes/shortcodes/flashcard-widget.php:2578",
+                "includes/shortcodes/flashcard-widget.php:2681"
             ]
         },
         {
@@ -11836,10 +11836,10 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/flashcard-payload-materializer.php:357",
-                "includes/shortcodes/flashcard-widget.php:2618"
+                "includes/shortcodes/flashcard-widget.php:2625"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2618"
+                "includes/shortcodes/flashcard-widget.php:2625"
             ]
         },
         {
@@ -11848,10 +11848,10 @@
             "msgid": "Invalid wordset.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/flashcard-widget.php:2684"
+                "includes/shortcodes/flashcard-widget.php:2691"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2684"
+                "includes/shortcodes/flashcard-widget.php:2691"
             ]
         },
         {
@@ -11862,10 +11862,10 @@
             "references": [
                 "includes/lib/flashcard-payload-materializer.php:865",
                 "includes/lib/flashcard-payload-materializer.php:896",
-                "includes/shortcodes/flashcard-widget.php:2715"
+                "includes/shortcodes/flashcard-widget.php:2722"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2715"
+                "includes/shortcodes/flashcard-widget.php:2722"
             ]
         },
         {
@@ -11905,7 +11905,7 @@
                 "includes/shortcodes/dictionary-shortcode.php:208",
                 "includes/shortcodes/dictionary-shortcode.php:217",
                 "includes/shortcodes/dictionary-shortcode.php:3838",
-                "includes/shortcodes/flashcard-widget.php:2817",
+                "includes/shortcodes/flashcard-widget.php:2824",
                 "includes/shortcodes/quiz-pages-shortcodes.php:1862",
                 "includes/shortcodes/quiz-pages-shortcodes.php:1890",
                 "includes/taxonomies/word-category-taxonomy.php:11808",
@@ -11928,7 +11928,7 @@
                 "includes/user-progress.php:1815"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:2817",
+                "includes/shortcodes/flashcard-widget.php:2824",
                 "includes/shortcodes/quiz-pages-shortcodes.php:1862",
                 "includes/shortcodes/quiz-pages-shortcodes.php:1890"
             ]
@@ -11939,10 +11939,10 @@
             "msgid": "This flashcard category must be loaded in pages. Please refresh the page.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/flashcard-widget.php:3080"
+                "includes/shortcodes/flashcard-widget.php:3087"
             ],
             "public_references": [
-                "includes/shortcodes/flashcard-widget.php:3080"
+                "includes/shortcodes/flashcard-widget.php:3087"
             ]
         },
         {

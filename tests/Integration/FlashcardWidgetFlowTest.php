@@ -105,6 +105,42 @@ final class FlashcardWidgetFlowTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_widget_localizes_answer_limits_for_child_age_ranges_and_the_site(): void
+    {
+        $parent_id = self::factory()->user->create(['role' => 'subscriber']);
+        $child_id = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent_id, $child_id));
+        $age_key = ll_tools_family_age_range_meta_key();
+        $original_user_id = get_current_user_id();
+
+        try {
+            update_option('ll_max_options_override', 9);
+            wp_set_current_user($child_id);
+            foreach (['0-4' => 4, '5-9' => 6, '10+' => 9] as $age_range => $expected) {
+                update_user_meta($child_id, $age_key, $age_range);
+                $localized = ll_flashcards_enqueue_and_localize(['wordset' => ''], [], false, [], '');
+                $this->assertSame($expected, (int) $localized['maxOptionsOverride'], $age_range);
+                $this->assertSame($age_range === '10+' ? null : $expected, $localized['profileOptionLimit']);
+            }
+
+            update_option('ll_max_options_override', 3);
+            foreach (['0-4', '5-9'] as $age_range) {
+                update_user_meta($child_id, $age_key, $age_range);
+                $localized = ll_flashcards_enqueue_and_localize(['wordset' => ''], [], false, [], '');
+                $this->assertSame(3, (int) $localized['maxOptionsOverride'], $age_range);
+                $this->assertSame(3, $localized['profileOptionLimit']);
+            }
+
+            update_option('ll_max_options_override', 9);
+            wp_set_current_user($parent_id);
+            $localized = ll_flashcards_enqueue_and_localize(['wordset' => ''], [], false, [], '');
+            $this->assertSame(9, (int) $localized['maxOptionsOverride']);
+            $this->assertNull($localized['profileOptionLimit']);
+        } finally {
+            wp_set_current_user($original_user_id);
+        }
+    }
+
     public function test_progress_storage_scope_is_stable_user_specific_and_localized(): void
     {
         $first_user_id = self::factory()->user->create(['role' => 'subscriber']);

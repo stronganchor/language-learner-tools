@@ -1125,6 +1125,12 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
             : [];
     }
     $pre_reader = ll_tools_is_young_child_profile();
+    $profile_option_limit = $pre_reader ? 4 : (ll_tools_is_middle_child_profile() ? 6 : null);
+    $max_options_override = get_option('ll_max_options_override', 9);
+    if ($profile_option_limit !== null) {
+        $profile_option_limit = min($profile_option_limit, ll_tools_site_tools_normalize_max_options_override($max_options_override));
+        $max_options_override = $profile_option_limit;
+    }
     if (!$allow_advanced_quizzes) {
         $allowed = ll_tools_get_study_launch_mode_order();
         $available_modes = $available_modes === null ? $allowed : array_values(array_intersect($available_modes, $allowed));
@@ -1197,7 +1203,8 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'imageSize'             => get_option('ll_flashcard_image_size', 'small'),
         'quizFont'              => (string) get_option('ll_quiz_font', ''),
         'quiz_font'             => (string) get_option('ll_quiz_font', ''),
-        'maxOptionsOverride'    => get_option('ll_max_options_override', 9),
+        'maxOptionsOverride'    => $max_options_override,
+        'profileOptionLimit'    => $profile_option_limit,
         'wordset'               => $wordset,
         'wordsetFallback'       => $wordset_fallback,
         'wordsetIds'            => $wordset_ids,

@@ -22,6 +22,9 @@ const optionsSource = fs.readFileSync(
 const selectionSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/selection.js'), 'utf8'
 );
+const learningSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/modes/learning.js'), 'utf8'
+);
 const baseCssSource = fs.readFileSync(
   path.resolve(__dirname, '../../../css/flashcard/base.css'),
   'utf8'
@@ -144,7 +147,7 @@ async function renderQuizFrame(page, options = {}) {
       imageSize: bootstrap.imageSize,
       preReader: bootstrap.preReader,
       isEmbed: bootstrap.isEmbed,
-      maxOptionsOverride: 9,
+      maxOptionsOverride: bootstrap.maxOptionsOverride ?? 9,
       categories: [],
       answerOptionTextStyle: {
         fontSizePx: 42,
@@ -162,7 +165,7 @@ async function renderQuizFrame(page, options = {}) {
         }
       }
     };
-  }, { imageSize, isEmbed, optionType, preReader: !!options.preReader });
+  }, { imageSize, isEmbed, optionType, preReader: !!options.preReader, maxOptionsOverride: options.maxOptionsOverride });
 
   await addFrameScript(frame, optionsSource);
   await addFrameScript(frame, utilSource);
@@ -182,7 +185,12 @@ async function renderQuizFrame(page, options = {}) {
       window.wordsByCategory[category] = words;
       window.optionWordsByCategory[category] = words;
       Object.assign(window.LLFlashcards.State, {currentCategoryName:category,currentCategory:words,categoryNames:[category]});
-      window.FlashcardOptions.categoryOptionsCount[category] = bootstrap.count;
+      if (bootstrap.useAdaptiveCount) {
+        window.FlashcardOptions.initializeOptionsCount(2);
+        window.FlashcardOptions.calculateNumberOfOptions([], false, category, { ...words[0], progress_status: 'mastered' });
+      } else {
+        window.FlashcardOptions.categoryOptionsCount[category] = bootstrap.count;
+      }
       window.receivedAnswers = [];
       window.LLFlashcards.Main = {
         onCorrectAnswer: word => window.receivedAnswers.push(['correct', word.id]),
@@ -214,6 +222,7 @@ async function renderQuizFrame(page, options = {}) {
     useCaptions,
     practiceRound: !!options.practiceRound,
     fillPractice: !!options.fillPractice,
+    useAdaptiveCount: !!options.useAdaptiveCount,
     captions,
     count,
     images: Array.from({length:count}, (_, index) => options.duplicateFirst && index === 1
@@ -268,6 +277,40 @@ async function renderQuizFrame(page, options = {}) {
     };
   });
 }
+
+for (const [age, maxOptions] of [['ages 0–4', 4], ['ages 5–9', 6], ['a lower site limit', 3]]) {
+  test(`the localized choice cap for ${age} applies on a wide screen`, async ({page}) => {
+    const rendered = await renderQuizFrame(page, {
+      width: 1440, height: 900, imageSize: 'small', count: 9,
+      topLevel: true, isEmbed: false, practiceRound: true, fillPractice: true, useAdaptiveCount: true,
+      preReader: age === 'ages 0–4', maxOptionsOverride: String(maxOptions)
+    });
+    expect(await page.evaluate(() => window.FlashcardOptions.categoryOptionsCount.Nesneler)).toBe(maxOptions);
+    expect(rendered.cards.length).toBeLessThanOrEqual(maxOptions);
+
+    await addFrameScript(page, learningSource);
+    const learnedChoiceCount = await page.evaluate(() => {
+      const { State, Modes } = window.LLFlashcards;
+      const words = window.wordsByCategory[State.currentCategoryName];
+      State.introducedWordIDs = words.map(word => word.id);
+      for (let round = 0; round < 13; round++) {
+        Modes.Learning.recordAnswerResult(words[round % words.length].id, true);
+      }
+      return Modes.Learning.getChoiceCount();
+    });
+    expect(learnedChoiceCount).toBe(maxOptions);
+  });
+}
+
+test('layout can fit fewer choices than the localized cap on a short screen', async ({page}) => {
+  const rendered = await renderQuizFrame(page, {
+    width: 320, height: 300, imageSize: 'large', count: 9,
+    topLevel: true, isEmbed: false, practiceRound: true, fillPractice: true, useAdaptiveCount: true,
+    maxOptionsOverride: '6'
+  });
+  expect(rendered.cards.length).toBeGreaterThanOrEqual(2);
+  expect(rendered.cards.length).toBeLessThan(6);
+});
 
 test('pre-reader choices keep pictures and avoid indistinguishable answers', async ({ page }) => {
   await renderQuizFrame(page, {topLevel: true, fillPractice: true, count: 4, useCaptions: true, preReader: true, duplicateFirst: true,

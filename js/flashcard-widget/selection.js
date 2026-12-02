@@ -2520,7 +2520,10 @@
         }
 
         const desiredCount = Math.max(MINIMUM_QUIZ_OPTIONS, parseInt(targetCount, 10) || MINIMUM_QUIZ_OPTIONS);
-        const canAddOption = () => phoneImageChoices ? chosen.length < 6 : root.FlashcardOptions.canAddMoreCards();
+        // Authored wrong answers can exceed the adaptive count, so enforce the profile cap here too.
+        const profileOptionLimit = Number(root.llToolsFlashcardsData?.profileOptionLimit) || Infinity;
+        const canAddOption = () => chosen.length < profileOptionLimit
+            && (phoneImageChoices ? chosen.length < 6 : root.FlashcardOptions.canAddMoreCards());
         const addCandidate = function (candidate, rules) {
             if (!candidate || typeof candidate !== 'object') return false;
             const candidateId = String(candidate.id || '');

@@ -2587,6 +2587,32 @@ test('specific wrong-answer list respects card-cap and shows as many as fit', as
   expect(pickedIds.includes(454)).toBe(false);
 });
 
+test('authored distractors respect the active child profile cap with room for more cards', async ({ page }) => {
+  const category = 'Authored answers';
+  const words = Array.from({length: 9}, (_, index) => ({
+    id: 1 + index, title: `Word ${index}`, image: `https://img.test/word-${index}.jpg`
+  }));
+  const target = {...words[0], specific_wrong_answer_ids: words.slice(1).map(word => word.id)};
+  await mountSelectionHarness(page, {
+    categories: [{name: category, prompt_type: 'audio', option_type: 'image'}],
+    targetCategoryName: category,
+    desiredCount: 2,
+    wordsByCategory: {[category]: [target, ...words.slice(1)]}
+  });
+
+  const counts = await page.evaluate(({target, category}) => {
+    const grid = document.querySelector('#ll-tools-flashcard');
+    return [4, 6, 3, null].map(limit => {
+      grid.replaceChildren();
+      window.llToolsFlashcardsData.profileOptionLimit = limit === null ? null : String(limit);
+      window.LLFlashcards.Selection.fillQuizOptions({...target, __categoryName: category});
+      return grid.querySelectorAll('.flashcard-container').length;
+    });
+  }, {target, category});
+
+  expect(counts).toEqual([4, 6, 3, 9]);
+});
+
 test('reserved wrong-answer words are not used as distractors for other targets', async ({ page }) => {
   const category = 'Owner scope category';
   const targetWord = { id: 501, title: 'Target', label: 'Target', image: 'https://img.test/tgt.jpg', audio: 'https://audio.test/tgt.mp3' };
