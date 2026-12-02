@@ -772,6 +772,47 @@ test('a question never gives away its answer and a match celebrates', async ({ p
   await expect(frame(page).locator('.ll-busy-celebration i')).toHaveCount(36);
 });
 
+test('tap and voice highlights fade in and out and replace the previous glow', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await load(page);
+  await launch(page);
+
+  const bread = page.getByRole('button', { name: 'Bread', exact: true });
+  const glow = frame(page).locator('.ll-busy-glow');
+  async function verifyFade() {
+    const opacities = await glow.evaluate(layer => {
+      const animation = layer.getAnimations()[0];
+      animation.pause();
+      const duration = animation.effect.getComputedTiming().activeDuration;
+      return [0, .04, .5, .8, 1].map(fraction => {
+        animation.currentTime = duration * fraction;
+        return Number(getComputedStyle(layer).opacity);
+      });
+    });
+    expect(opacities[0]).toBe(0);
+    expect(opacities[1]).toBeGreaterThan(0);
+    expect(opacities[1]).toBeLessThan(opacities[2]);
+    expect(opacities[2]).toBe(1);
+    expect(opacities[3]).toBeGreaterThan(0);
+    expect(opacities[3]).toBeLessThan(opacities[2]);
+    expect(opacities[4]).toBe(0);
+  }
+
+  await bread.press('Enter');
+  await expect(bread).toHaveAttribute('data-feedback', 'tap');
+  const firstGlow = await glow.elementHandle();
+  await verifyFade();
+
+  await page.evaluate(() => window.__busyFeedback(3, 'match'));
+  await expect(bread).toHaveAttribute('data-feedback', 'match');
+  await expect(glow).toHaveCount(1);
+  expect(await firstGlow.evaluate(layer => layer.isConnected)).toBe(false);
+  await verifyFade();
+
+  await expect(glow).toHaveCount(0);
+  await expect(bread).not.toHaveAttribute('data-feedback');
+});
+
 test('object outlines exclude open space and distinguish multiple instances of the same word', async ({ page }) => {
   await page.setViewportSize({ width: 1119, height: 630 });
   await load(page, { config: detailedSceneConfig });
@@ -879,14 +920,21 @@ test('zooms toward the exit, then fades in once, and blocks clicks on the depart
   expect(events).not.toContainEqual(['tap', 3]);
 });
 
-test('reduced motion keeps the match highlight, and visibility restores the idle activity', async ({ page }) => {
+test('reduced motion keeps steady highlights, and visibility restores the idle activity', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await load(page);
   await launch(page);
   const bread = page.getByRole('button', { name: 'Bread' });
   await expect(bread).toBeVisible();
+  await bread.press('Enter');
+  const tapGlow = frame(page).locator('.ll-busy-glow--tap');
+  await expect(tapGlow).toHaveCSS('opacity', '1');
+  expect(await tapGlow.evaluate(layer => layer.getAnimations().length)).toBe(0);
   await page.evaluate(() => window.__busyFeedback(3, 'match'));
   await expect(bread).toHaveAttribute('data-feedback', 'match');
+  const matchGlow = frame(page).locator('.ll-busy-glow--match');
+  await expect(matchGlow).toHaveCSS('opacity', '1');
+  expect(await matchGlow.evaluate(layer => layer.getAnimations().length)).toBe(0);
   await expect(frame(page).locator('.ll-busy-celebration')).toHaveCount(0);
 
   await page.evaluate(() => {

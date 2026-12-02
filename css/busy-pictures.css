@@ -215,14 +215,12 @@
     pointer-events: none;
     fill: #fff;
     stroke: none;
-}
-.ll-busy-glow--match {
-    animation: ll-busy-contour-glow .9s ease-out;
+    animation: ll-busy-contour-glow var(--ll-busy-glow-duration) ease-in-out both;
 }
 
 @keyframes ll-busy-contour-glow {
-    0%, 62% { opacity: .66; }
-    30%, 100% { opacity: 1; }
+    0%, 100% { opacity: 0; }
+    9%, 62% { opacity: 1; }
 }
 
 .ll-busy-picture-status {
@@ -439,7 +437,7 @@
         display: none;
     }
 
-    .ll-busy-spinner, .ll-busy-glow--match {
+    .ll-busy-spinner, .ll-busy-glow {
         animation: none;
     }
 

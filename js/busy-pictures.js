@@ -213,13 +213,15 @@
         if (!regions.length) return;
         highlightedRegions = regions;
         const contours = regions[0].path.ownerSVGElement;
-        // Both fades use CSS pixels even when the picture is cropped or rotated.
+        const match = state === 'match';
+        const glowDuration = match ? 2000 : 1000;
+        // The filter uses CSS pixels even when the picture is cropped or rotated.
         glowLayer = svgElement('svg', {class: 'll-busy-glow ll-busy-glow--' + state, 'aria-hidden': 'true', focusable: 'false'});
+        glowLayer.style.setProperty('--ll-busy-glow-duration', glowDuration + 'ms');
         const filter = svgElement('filter', {
             id: glowFilterId, filterUnits: 'userSpaceOnUse', x: '0', y: '0', width: '100%', height: '100%',
             'color-interpolation-filters': 'sRGB',
         });
-        const match = state === 'match';
         // Blurred alpha measures how much of the nearby area is inside the outline.
         // Tint broad edges lightly while preserving sparse details and solid interiors.
         const edgeFade = svgElement('feComponentTransfer', {});
@@ -246,9 +248,9 @@
             region.path.dataset.feedback = state;
             region.glowPath = contourPath(region, 'll-busy-glow-shape');
             drawing.append(region.glowPath);
-            if (state === 'match') confetti(region, particleCount);
+            if (match) confetti(region, particleCount);
         }
-        activeTargetTimer = window.setTimeout(clearHighlight, state === 'tap' ? 1000 : 2000);
+        activeTargetTimer = window.setTimeout(clearHighlight, glowDuration);
     }
 
     function showMicState(info = {}) {
