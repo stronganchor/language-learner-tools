@@ -38,6 +38,7 @@ $tmpl_gender_mode_visible = !empty($tmpl_ll_config['genderEnabled']) && count($t
     'include_loading_status' => true,
     'show_category_display' => !$embed && !$pre_reader,
     'pre_reader' => $pre_reader,
+    'allow_advanced_quizzes' => $tmpl_ll_config['allowAdvancedQuizzes'] ?? true,
     'category_label_text' => isset($category_label_text) ? (string) $category_label_text : '',
     'mode_ui' => $mode_ui,
     'gender_mode_visible' => $tmpl_gender_mode_visible,

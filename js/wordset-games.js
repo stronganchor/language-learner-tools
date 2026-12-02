@@ -6952,12 +6952,12 @@
         ctx.$overlayTitle.text(title).prop('hidden', isLoadingMode);
         ctx.$overlaySummary.text(summaryText).prop('hidden', summaryText === '');
         if (ctx.$overlayPrimary && ctx.$overlayPrimary.length) {
-            if (ctx.directPictureGame) ctx.$overlayPrimary.attr('aria-label', primaryLabel);
+            if (ctx.pictorialDirectGame) ctx.$overlayPrimary.attr('aria-label', primaryLabel);
             else ctx.$overlayPrimary.text(primaryLabel);
             ctx.$overlayPrimary.prop('hidden', primaryLabel === '');
         }
         if (ctx.$overlaySecondary && ctx.$overlaySecondary.length) {
-            if (!ctx.directPictureGame) ctx.$overlaySecondary.text(secondaryLabel);
+            if (!ctx.pictorialDirectGame) ctx.$overlaySecondary.text(secondaryLabel);
             ctx.$overlaySecondary.prop('hidden', secondaryLabel === '');
         }
         if (ctx.$overlayCard && ctx.$overlayCard.length) {
@@ -12922,6 +12922,7 @@
         );
         const runtimeMode = String(cfg.runtimeMode || gamesCfg.runtimeMode || '').trim().toLowerCase();
         const offlineMode = runtimeMode === 'offline';
+        const directPictureGame = $gamesRoot.is('[data-ll-young-game-run]');
         const staticCatalog = resolveStaticCatalog(gamesCfg, offlineMode);
         ensureCatalogCardsExist($gamesRoot, gamesCfg, {
             icons: gamesCfg.icons,
@@ -13072,7 +13073,8 @@
             rootEl: rootEl,
             $page: $page,
             $gamesRoot: $gamesRoot,
-            directPictureGame: $gamesRoot.is('[data-ll-young-game-run]'),
+            directPictureGame: directPictureGame,
+            pictorialDirectGame: directPictureGame && $gamesRoot.attr('data-ll-young-game-run') !== 'text',
             $runModal: $gamesRoot.find('[data-ll-wordset-game-run-modal]').first(),
             $runModalDialog: $gamesRoot.find('[data-ll-wordset-game-run-dialog]').first(),
             $catalogBackLink: $page.find('[data-ll-wordset-games-back]').first(),

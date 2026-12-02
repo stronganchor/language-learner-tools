@@ -3,6 +3,18 @@ if (!defined('WPINC')) { die; }
 
 const LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION = 'll_tools_child_profile_hidden_content';
 
+function ll_tools_child_profile_allows_stars(?int $user_id = null): bool {
+    return !ll_tools_is_restricted_child_profile($user_id);
+}
+
+function ll_tools_child_profile_allows_due_review(?int $user_id = null): bool {
+    return !ll_tools_is_restricted_child_profile($user_id);
+}
+
+function ll_tools_child_profile_allows_advanced_quizzes(?int $user_id = null): bool {
+    return !ll_tools_is_restricted_child_profile($user_id);
+}
+
 /** Curated site-local IDs are independent of category names and interface language. */
 function ll_tools_child_profile_hidden_content_ids(string $type, ?int $user_id = null): array {
     if (ll_tools_child_profile_age_range($user_id) === '') {

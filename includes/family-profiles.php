@@ -2,6 +2,7 @@
 if (!defined('WPINC')) { die; }
 
 const LL_TOOLS_FAMILY_MAX_CHILD_PROFILES = 12;
+const LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE = '10+';
 
 function ll_tools_family_parent_meta_key(): string {
     return '_ll_tools_family_parent_' . get_current_blog_id();
@@ -19,17 +20,36 @@ function ll_tools_family_age_range_meta_key(): string {
     return '_ll_tools_family_age_range_' . get_current_blog_id();
 }
 
+/** Earlier versions used 5+ for the standard learning view. */
+function ll_tools_family_normalize_age_range(mixed $range): string {
+    return match ($range) {
+        '0-4', '5-9', '10+' => $range,
+        '5+' => LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE,
+        default => '',
+    };
+}
+
 /** The age setting belongs to the linked child, including when the child signs in directly. */
 function ll_tools_child_profile_age_range(?int $user_id = null): string {
     $user_id ??= get_current_user_id();
     if ($user_id < 1 || !ll_tools_family_parent_ids($user_id)) {
         return '';
     }
-    return get_user_meta($user_id, ll_tools_family_age_range_meta_key(), true) === '0-4' ? '0-4' : '5+';
+    return ll_tools_family_normalize_age_range(get_user_meta($user_id, ll_tools_family_age_range_meta_key(), true))
+        ?: LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE;
 }
 
 function ll_tools_is_young_child_profile(?int $user_id = null): bool {
     return ll_tools_child_profile_age_range($user_id) === '0-4';
+}
+
+function ll_tools_is_middle_child_profile(?int $user_id = null): bool {
+    return ll_tools_child_profile_age_range($user_id) === '5-9';
+}
+
+/** Ages below 10 have a smaller set of study modes and progress tools. */
+function ll_tools_is_restricted_child_profile(?int $user_id = null): bool {
+    return in_array(ll_tools_child_profile_age_range($user_id), ['0-4', '5-9'], true);
 }
 
 function ll_tools_family_invalid_age_range(): WP_Error {
@@ -41,7 +61,8 @@ function ll_tools_family_set_child_age_range(int $parent_id, int $child_id, stri
     if (!ll_tools_family_is_linked($parent_id, $child_id)) {
         return new WP_Error('ll_family_age_not_allowed', __('Only a linked parent can change this age range.', 'll-tools-text-domain'), 403);
     }
-    if (!in_array($age_range, ['0-4', '5+'], true)) {
+    $age_range = ll_tools_family_normalize_age_range($age_range);
+    if ($age_range === '') {
         return ll_tools_family_invalid_age_range();
     }
     $key = ll_tools_family_age_range_meta_key();
@@ -149,14 +170,15 @@ function ll_tools_family_list_child_profiles(int $parent_id): array {
 }
 
 /** Create a learner who can sign in through a linked parent without an email address. */
-function ll_tools_family_create_child(array $parent_ids, string $name, string $login = '', string $age_range = '5+') {
+function ll_tools_family_create_child(array $parent_ids, string $name, string $login = '', string $age_range = LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE) {
     $parent_ids = array_values(array_unique(array_map('intval', $parent_ids)));
     sort($parent_ids, SORT_NUMERIC);
     $name = trim(sanitize_text_field($name));
     if ($name === '' || strlen($name) > 160) {
         return new WP_Error('ll_family_child_name', __('Enter a name for the child profile.', 'll-tools-text-domain'), ['status' => 400]);
     }
-    if (!in_array($age_range, ['0-4', '5+'], true)) {
+    $age_range = ll_tools_family_normalize_age_range($age_range);
+    if ($age_range === '') {
         return ll_tools_family_invalid_age_range();
     }
     if (!$parent_ids || array_filter($parent_ids, static fn(int $id): bool => !ll_tools_family_can_manage_profiles($id))) {
@@ -243,7 +265,7 @@ function ll_tools_family_create_child_ajax(): void {
         ], 403);
     }
     $name = isset($_POST['display_name']) && is_string($_POST['display_name']) ? wp_unslash($_POST['display_name']) : '';
-    $age_range = array_key_exists('age_range', $_POST) ? $_POST['age_range'] : '5+';
+    $age_range = array_key_exists('age_range', $_POST) ? $_POST['age_range'] : LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE;
     $child = ll_tools_family_create_child([$parent_id], $name, '', is_string($age_range) ? wp_unslash($age_range) : '');
     if (is_wp_error($child)) {
         $details = $child->get_error_data();

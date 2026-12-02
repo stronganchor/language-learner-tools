@@ -4,6 +4,10 @@
         isPreReader() {
             return !!(root.llToolsFlashcardsData && root.llToolsFlashcardsData.preReader);
         },
+        allowsStars() {
+            const data = root.llToolsFlashcardsData || {};
+            return data.allowStars !== false && !data.preReader;
+        },
         getMessage(key, fallback) {
             const messages = (root.llToolsFlashcardsMessages && typeof root.llToolsFlashcardsMessages === 'object')
                 ? root.llToolsFlashcardsMessages

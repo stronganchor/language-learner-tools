@@ -4,12 +4,13 @@ const path = require('path');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 const starSaveSource = fs.readFileSync(path.resolve(__dirname, '../../../js/star-save.js'), 'utf8');
+const utilSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/util.js'), 'utf8');
 const mainSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/main.js'),
   'utf8'
 );
 
-async function mountPracticeStarFixture(page) {
+async function mountPracticeStarFixture(page, allowStars = true) {
   await page.goto('about:blank');
   await page.setContent(`
     <div id="ll-tools-flashcard-quiz-popup">
@@ -29,13 +30,15 @@ async function mountPracticeStarFixture(page) {
 
   await page.addScriptTag({ content: jquerySource });
 
-  await page.evaluate(() => {
+  await page.evaluate((allowStars) => {
     const noop = function () {};
 
     window.llToolsFlashcardsData = {
       ajaxurl: '/fake-admin-ajax.php',
       userStudyNonce: 'test-nonce',
       isUserLoggedIn: true,
+      allowStars,
+      preReader: false,
       categoriesPreselected: false,
       userStudyState: {
         wordset_id: 77,
@@ -89,11 +92,6 @@ async function mountPracticeStarFixture(page) {
         isSelfCheckMode: false,
         clearActiveTimeouts: noop,
         reset: noop
-      },
-      Util: {
-        randomInt: function (min) {
-          return Number(min) || 0;
-        }
       },
       Dom: {
         updateSimpleProgress: noop,
@@ -166,9 +164,11 @@ async function mountPracticeStarFixture(page) {
       });
       return deferred.promise();
     };
-  });
+  }, allowStars);
 
   await page.addScriptTag({ content: starSaveSource });
+  await page.addScriptTag({ content: utilSource });
+  await page.evaluate(() => { window.LLFlashcards.Util.randomInt = min => Number(min) || 0; });
   await page.addScriptTag({ content: mainSource });
 }
 
@@ -180,6 +180,18 @@ async function displayStar(page, wordId, listening = false) {
   }, { id: wordId, listening });
   return page.locator('.ll-quiz-star-btn');
 }
+
+test('the 5–9 quiz policy suppresses stars and ignores their cached preferences', async ({ page }) => {
+  await mountPracticeStarFixture(page, false);
+  await expect(await displayStar(page, 101)).toHaveCount(0);
+  await expect(await displayStar(page, 102, true)).toHaveCount(0);
+  const state = await page.evaluate(() => ({
+    preReader: window.LLFlashcards.Util.isPreReader(),
+    requestCount: window.__starRequests.length,
+    savedStars: window.__savedStarIds
+  }));
+  expect(state).toEqual({ preReader: false, requestCount: 0, savedStars: [101, 102, 404] });
+});
 
 test('rapid practice unstars send only the tapped words and preserve stars from another tab', async ({ page }) => {
   await mountPracticeStarFixture(page);

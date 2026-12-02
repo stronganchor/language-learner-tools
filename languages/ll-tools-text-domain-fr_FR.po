@@ -6547,3 +6547,15 @@ msgstr "30 derniers jours"
 #: includes/family-points-ui.php:76
 msgid "Points are temporarily unavailable."
 msgstr "Les points sont temporairement indisponibles."
+
+#: includes/family-profiles-ui.php:92
+msgid "Ages 5–9"
+msgstr "5–9 ans"
+
+#: includes/family-profiles-ui.php:93
+msgid "Ages 10+"
+msgstr "10 ans et plus"
+
+#: includes/pages/wordset-games.php:354
+msgid "All games"
+msgstr "Tous les jeux"

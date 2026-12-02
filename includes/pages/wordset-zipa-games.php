@@ -40,7 +40,7 @@ function ll_tools_zipa_games_is_hosted_preview(int $wordset_id): bool {
         && ll_tools_zipa_can_use_hosted($wordset_id, ll_tools_zipa_get_settings($wordset_id));
 }
 
-function ll_tools_zipa_enqueue_games(int $wordset_id): bool {
+function ll_tools_zipa_enqueue_games(int $wordset_id, bool $busy_pictures_only = false): bool {
     if (!wp_script_is('ll-wordset-pages-js', 'enqueued')) {
         return false;
     }
@@ -56,18 +56,18 @@ function ll_tools_zipa_enqueue_games(int $wordset_id): bool {
         nocache_headers();
     }
     $handle = 'll-zipa-games';
-    $busy_pictures_only = ll_tools_is_young_child_profile();
+    $busy_pictures_only = $busy_pictures_only || ll_tools_is_young_child_profile();
     ll_enqueue_asset_by_timestamp('/js/zipa/zipa-games.js', $handle, $busy_pictures_only ? [] : ['ll-wordset-games-js'], true);
     if (!wp_script_is($handle, 'enqueued')) {
         return false;
     }
     $scripts = wp_scripts();
     $scripts->registered['ll-wordset-pages-js']->deps[] = $handle;
-    return ll_tools_zipa_localize_browser_script($handle, $wordset_id, $hosted) && !$busy_pictures_only;
+    return ll_tools_zipa_localize_browser_script($handle, $wordset_id, $hosted, false, $busy_pictures_only) && !$busy_pictures_only;
 }
 
 function ll_tools_zipa_enqueue_self_check(int $wordset_id): void {
-    if (ll_tools_is_young_child_profile() || !ll_tools_zipa_can_play($wordset_id, ll_tools_zipa_get_settings($wordset_id))) {
+    if (!ll_tools_child_profile_allows_advanced_quizzes() || !ll_tools_zipa_can_play($wordset_id, ll_tools_zipa_get_settings($wordset_id))) {
         return;
     }
     $handle = 'll-zipa-self-check';
@@ -78,7 +78,7 @@ function ll_tools_zipa_enqueue_self_check(int $wordset_id): void {
     ll_tools_zipa_localize_browser_script($handle, $wordset_id, false, true);
 }
 
-function ll_tools_zipa_localize_browser_script(string $handle, int $wordset_id, bool $hosted, bool $self_check = false): bool {
+function ll_tools_zipa_localize_browser_script(string $handle, int $wordset_id, bool $hosted, bool $self_check = false, bool $busy_pictures_only = false): bool {
     $variable = $self_check ? 'llToolsZipaSelfCheck' : 'llToolsZipaGames';
     return wp_add_inline_script($handle, 'window.' . $variable . ' = ' . wp_json_encode([
         'assetBase' => LL_TOOLS_BASE_URL . 'js/zipa/',
@@ -88,7 +88,7 @@ function ll_tools_zipa_localize_browser_script(string $handle, int $wordset_id, 
         'nonce' => $hosted ? wp_create_nonce('ll_user_study') : '',
         'hosted' => $hosted,
         'selfCheck' => $self_check,
-        'busyPicturesOnly' => ll_tools_is_young_child_profile(),
+        'busyPicturesOnly' => $busy_pictures_only,
         'browserModelManifestUrl' => $self_check ? ll_tools_zipa_get_settings($wordset_id)['browserModelManifestUrl'] : '',
         'text' => [
             'loadingCards' => __('Loading the game cards…', 'll-tools-text-domain'),
@@ -111,7 +111,7 @@ function ll_tools_zipa_localize_browser_script(string $handle, int $wordset_id, 
 }
 
 function ll_tools_zipa_self_check_reference(int $wordset_id, int $word_id, array $settings): ?array {
-    if ($word_id <= 0 || ll_tools_is_young_child_profile() || !ll_tools_zipa_can_play($wordset_id, $settings)) {
+    if ($word_id <= 0 || !ll_tools_child_profile_allows_advanced_quizzes() || !ll_tools_zipa_can_play($wordset_id, $settings)) {
         return null;
     }
     $post = get_post($word_id);

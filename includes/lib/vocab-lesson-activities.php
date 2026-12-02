@@ -69,7 +69,8 @@ function ll_tools_get_vocab_lesson_available_modes(int $lesson_id): array {
     $category = get_term($category_id, 'word-category');
     if (!$category instanceof WP_Term || is_wp_error($category) || $wordset_id <= 0) { return []; }
     $config = ll_tools_vocab_lesson_get_effective_quiz_config($wordset_id, $category);
-    return array_values(array_filter($settings['enabled_modes'], static function (string $mode) use ($wordset_id, $category_id, $category, $config): bool {
+    $modes = array_intersect($settings['enabled_modes'], ll_tools_get_study_launch_mode_order(true));
+    return array_values(array_filter($modes, static function (string $mode) use ($wordset_id, $category_id, $category, $config): bool {
         if ($mode === 'listening') {
             return function_exists('ll_tools_category_has_playable_audio') && ll_tools_category_has_playable_audio($category_id, [$wordset_id]);
         }

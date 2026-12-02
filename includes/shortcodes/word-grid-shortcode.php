@@ -5962,7 +5962,7 @@ function ll_tools_word_grid_shortcode($atts, $content = null, $tag = '', ?bool &
         'cancel'      => __('Cancel', 'll-tools-text-domain'),
     ];
     $recording_type_choices = $defer_edit_panels ? [] : ll_tools_word_grid_get_recording_type_choices();
-    $show_stars = is_user_logged_in();
+    $show_stars = is_user_logged_in() && ll_tools_child_profile_allows_stars();
     $starred_ids = array_values(array_filter(array_map('intval', (array) ($user_study_state['starred_word_ids'] ?? []))));
     $show_lesson_recording_edit_triggers = $can_edit_words && ll_tools_word_grid_is_lesson_context($context);
     $can_manage_internal_notes = !empty($context['can_manage_internal_notes'])

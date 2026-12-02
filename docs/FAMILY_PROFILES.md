@@ -16,9 +16,10 @@ display name. The site assigns the learner a random account password and an
 animal avatar. Each parent can add up to twelve profiles. Submitting the same
 name again selects the existing entry in the menu.
 
-Select **Ages 0–4** or **Ages 5+** when adding a child. A linked parent can
-update the choice under **Child age ranges**. Existing child profiles start
-with **Ages 5+** until a parent changes the setting.
+Select **Ages 0–4**, **Ages 5–9**, or **Ages 10+** when adding a child. A linked
+parent can update the choice under **Child age ranges**. Newly created profiles
+default to **Ages 10+**, as do older records with the former **Ages 5+** value
+or no saved age range.
 
 - **Ages 0–4** shows pictures and icons for lessons, daily goals, and progress.
   Bubble Pop and Busy Pictures launch from their picture buttons above the
@@ -26,8 +27,14 @@ with **Ages 5+** until a parent changes the setting.
   exercises playable with pictures or sound. Progress shows new, in-progress,
   and learned words. Later lessons appear after their prerequisites are learned,
   with optional site-curated early lessons.
-- **Ages 5+** uses the standard learning layout, including lesson pages and
-  detailed progress. Both child ranges use the site's child content choices.
+- **Ages 5–9** shows text, lesson pages, and progress. Busy Pictures and Bubble
+  Pop launch from picture buttons, with a link to the full games page below.
+  Study uses Learn, Practice, and Listen.
+- **Ages 10+** uses the standard learning layout, including lesson pages and
+  detailed progress.
+
+Stars, Due for Review, Self Check, and Gender are available from **Ages 10+**.
+All three age ranges use the site's child content choices.
 
 Children can open **Change picture** in their profile menu and select an
 available animal. The initial stays on the avatar. Pictures in use by siblings
@@ -76,7 +83,8 @@ early does not waive prerequisites for other lessons.
 `ll_tools_family_create_child($parent_ids, $name, $login, $age_range)` is available to
 trusted operators to create and link a learner for several parents at once.
 Use `ll_tools_family_set_child_age_range($parent_id, $child_id, $age_range)`
-to change an existing child. Both functions accept `0-4` and `5+`.
+to change an existing child. Both functions accept `0-4`, `5-9`, and `10+`.
+They also accept the legacy `5+` value and save it as `10+`.
 To remove a relationship, remove the specific parent's ID from the child's
 user meta using `ll_tools_family_parent_meta_key()` and clear that child's user
 cache. Removing a link immediately invalidates its return authorization.

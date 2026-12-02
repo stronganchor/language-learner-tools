@@ -107,7 +107,7 @@ if (!function_exists('ll_tools_get_user_study_starred_word_ids')) {
      */
     function ll_tools_get_user_study_starred_word_ids($user_id = 0): array {
         $uid = (int) ($user_id ?: get_current_user_id());
-        if ($uid <= 0 || ll_tools_is_young_child_profile($uid)) {
+        if ($uid <= 0 || !ll_tools_child_profile_allows_stars($uid)) {
             return [];
         }
 
@@ -178,7 +178,7 @@ function ll_tools_save_user_study_state(array $state, $user_id = 0): array {
         }
     }
     // A settings-only save from an older tab must leave independently edited stars alone.
-    $save_stars = isset($state['starred_word_ids']) && !ll_tools_is_young_child_profile((int) $uid);
+    $save_stars = isset($state['starred_word_ids']) && ll_tools_child_profile_allows_stars((int) $uid);
     $starred_ids = $save_stars
         ? ll_tools_user_study_sanitize_state_id_array($state['starred_word_ids'], 'starred_word_ids')
         : ll_tools_get_user_study_starred_word_ids($uid);
@@ -1520,7 +1520,7 @@ function ll_tools_user_study_save_request(
 
             $category_ids = ll_tools_user_study_filter_quizzable_category_ids($category_ids, $wordset_id);
             // Legacy clients explicitly send a replacement. Verify it before reporting success.
-            if ($starred_ids !== null && !ll_tools_is_young_child_profile($user_id) && !ll_tools_user_study_store_stars(
+            if ($starred_ids !== null && ll_tools_child_profile_allows_stars($user_id) && !ll_tools_user_study_store_stars(
                 $user_id,
                 ll_tools_user_study_sanitize_state_id_array($starred_ids, 'starred_word_ids')
             )) {

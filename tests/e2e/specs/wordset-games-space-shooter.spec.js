@@ -1997,22 +1997,27 @@ async function mountGamesPage(page, {
     }
   );
   if (directPictureGame) {
-    await page.evaluate(() => {
+    await page.evaluate(withText => {
       const page = document.querySelector('[data-ll-wordset-page]');
       page.dataset.llWordsetView = 'main';
       window.llWordsetPageData.view = 'main';
-      window.llWordsetPageData.youngChildHome = true;
+      window.llWordsetPageData.youngChildHome = !withText;
       window.llWordsetPageData.games.directPictureGame = true;
-      page.querySelector('[data-ll-wordset-games-root]').dataset.llYoungGameRun = '';
+      page.querySelector('[data-ll-wordset-games-root]').dataset.llYoungGameRun = withText ? 'text' : '';
       page.querySelector('.ll-wordset-subpage-head').remove();
       page.querySelector('[data-ll-wordset-games-catalog]').remove();
       page.querySelector('[data-ll-wordset-game-length-picker]').remove();
       page.insertAdjacentHTML('afterbegin', '<button type="button" data-ll-young-bubble-pop aria-label="Bubble Pop"><svg aria-hidden="true"></svg></button>');
-      page.querySelector('[data-ll-wordset-game-replay]').innerHTML = '<svg class="ll-wordset-young-game__resume" aria-hidden="true"></svg><svg class="ll-wordset-young-game__replay" aria-hidden="true"></svg>';
       const close = page.querySelector('[data-ll-wordset-game-return]');
       close.setAttribute('aria-label', 'Close');
-      close.innerHTML = '<svg aria-hidden="true"></svg>';
-    });
+      if (withText) {
+        close.textContent = 'Close';
+        page.querySelector('[data-ll-young-bubble-pop]').insertAdjacentHTML('afterend', '<a href="games/" class="ll-wordset-link-chip--games">All games</a>');
+      } else {
+        page.querySelector('[data-ll-wordset-game-replay]').innerHTML = '<svg class="ll-wordset-young-game__resume" aria-hidden="true"></svg><svg class="ll-wordset-young-game__replay" aria-hidden="true"></svg>';
+        close.innerHTML = '<svg aria-hidden="true"></svg>';
+      }
+    }, directPictureGame === 'text');
   }
   await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/wordset-pages.css') });
   await page.addStyleTag({ content: wordsetGamesStyles });
@@ -6090,6 +6095,31 @@ test('young child opens and closes Bubble Pop on the wordset without fetching a 
   await expect(modal).toBeHidden();
   await expect(launcher).toBeFocused();
   await expect(launcher).toBeVisible();
+});
+
+test('middle child opens Bubble Pop with text then follows the full catalog link', async ({ page }) => {
+  const home = 'https://wordset-games.test/course/';
+  await page.route(home, route => route.fulfill({ body: '<html></html>', contentType: 'text/html' }));
+  await page.route(home + 'games/', route => route.fulfill({ body: '<h1>Games</h1>', contentType: 'text/html' }));
+  await page.goto(home);
+  await mountGamesPage(page, { isLoggedIn: true, directPictureGame: 'text' });
+
+  await page.getByRole('button', { name: 'Bubble Pop' }).click();
+  const modal = page.getByRole('dialog', { name: 'Wordset game' });
+  await expect(modal.locator('[data-ll-wordset-game-coins]')).toBeVisible();
+  await waitForActivePrompt(page, 'bubble-pop');
+  await modal.getByRole('button', { name: 'Pause run' }).click();
+  const overlay = modal.locator('[data-ll-wordset-game-overlay]');
+  await expect(overlay.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  await expect(overlay.getByRole('button', { name: 'Resume' })).toHaveText('Resume');
+  await overlay.getByRole('button', { name: 'Close' }).click();
+  await expect(modal).toBeHidden();
+
+  const gameRequests = await page.evaluate(() => window.__gameAjaxCalls.map(({ action }) => action).filter(action => action.startsWith('ll_wordset_games_')));
+  expect(gameRequests).toEqual(['ll_wordset_games_launch']);
+  await page.getByRole('link', { name: 'All games' }).click();
+  await expect(page).toHaveURL(home + 'games/');
+  await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible();
 });
 
 test('bubble pop floats options upward and resolves clicks through the canvas', async ({ page }) => {

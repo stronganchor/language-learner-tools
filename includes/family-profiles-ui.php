@@ -89,7 +89,8 @@ function ll_tools_family_render_age_select(string $range, ?int $child_id = null)
     ?>
     <select name="age_range"<?php if ($child_id !== null) : ?> data-family-age-child="<?php echo esc_attr((string) $child_id); ?>"<?php endif; ?>>
         <option value="0-4" <?php selected($range, '0-4'); ?>><?php esc_html_e('Ages 0–4', 'll-tools-text-domain'); ?></option>
-        <option value="5+" <?php selected($range, '5+'); ?>><?php esc_html_e('Ages 5+', 'll-tools-text-domain'); ?></option>
+        <option value="5-9" <?php selected($range, '5-9'); ?>><?php esc_html_e('Ages 5–9', 'll-tools-text-domain'); ?></option>
+        <option value="10+" <?php selected($range, '10+'); ?>><?php esc_html_e('Ages 10+', 'll-tools-text-domain'); ?></option>
     </select>
     <?php
 }
@@ -97,7 +98,7 @@ function ll_tools_family_render_age_select(string $range, ?int $child_id = null)
 function ll_tools_family_render_child_age(array $child): void {
     ?>
     <label><span data-family-age-name><?php echo esc_html($child['name']); ?></span>
-        <?php ll_tools_family_render_age_select($child['ageRange'] ?? '5+', (int) $child['id']); ?>
+        <?php ll_tools_family_render_age_select($child['ageRange'] ?? LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE, (int) $child['id']); ?>
     </label>
     <?php
 }
@@ -190,7 +191,7 @@ function ll_tools_family_render_profile_actions(array $context): void {
                         <input name="display_name" type="text" autocomplete="off" required>
                     </label>
                     <label><?php esc_html_e('Age range', 'll-tools-text-domain'); ?>
-                        <?php ll_tools_family_render_age_select('5+'); ?>
+                        <?php ll_tools_family_render_age_select(LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE); ?>
                     </label>
                     <button type="submit"><?php esc_html_e('Add profile', 'll-tools-text-domain'); ?></button>
                 </form>

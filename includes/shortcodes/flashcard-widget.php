@@ -1032,10 +1032,11 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     $wordset_ids = array_map('intval', (array) $wordset_ids);
     $wordset_ids = array_values(array_filter(array_unique($wordset_ids), function ($id) { return $id > 0; }));
     $gender_wordset_id = (count($wordset_ids) === 1) ? (int) $wordset_ids[0] : 0;
-    if ($gender_wordset_id && function_exists('ll_tools_zipa_enqueue_self_check')) {
+    $allow_advanced_quizzes = ll_tools_child_profile_allows_advanced_quizzes();
+    if ($allow_advanced_quizzes && $gender_wordset_id && function_exists('ll_tools_zipa_enqueue_self_check')) {
         ll_tools_zipa_enqueue_self_check($gender_wordset_id);
     }
-    $gender_enabled = ($gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
+    $gender_enabled = ($allow_advanced_quizzes && $gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
         ? ll_tools_wordset_has_grammatical_gender($gender_wordset_id)
         : false;
     $gender_options = ($gender_enabled && function_exists('ll_tools_wordset_get_gender_options'))
@@ -1124,7 +1125,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
             : [];
     }
     $pre_reader = ll_tools_is_young_child_profile();
-    if ($pre_reader) {
+    if (!$allow_advanced_quizzes) {
         $allowed = ll_tools_get_study_launch_mode_order();
         $available_modes = $available_modes === null ? $allowed : array_values(array_intersect($available_modes, $allowed));
     }
@@ -1174,6 +1175,8 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'lessonId'              => $lesson_id,
         'isEmbed'               => $is_embed,
         'preReader'             => $pre_reader,
+        'allowStars'            => ll_tools_child_profile_allows_stars(),
+        'allowAdvancedQuizzes'  => $allow_advanced_quizzes,
         'debug'                 => (bool) apply_filters('ll_tools_flashcards_debug', false),
         'plugin_dir'            => LL_TOOLS_BASE_URL,
         'ajaxurl'               => admin_url('admin-ajax.php'),
@@ -1520,7 +1523,7 @@ function ll_process_categories(
     $complete = true;
     $processed = [];
     $gender_wordset_id = (count((array) $wordset_ids) === 1) ? (int) $wordset_ids[0] : 0;
-    $gender_enabled = ($gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
+    $gender_enabled = (ll_tools_child_profile_allows_advanced_quizzes() && $gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
         ? ll_tools_wordset_has_grammatical_gender($gender_wordset_id)
         : false;
     $gender_options = ($gender_enabled && function_exists('ll_tools_wordset_get_gender_options'))

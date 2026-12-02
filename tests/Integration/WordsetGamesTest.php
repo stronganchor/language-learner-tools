@@ -985,6 +985,42 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertArrayHasKey('speaking-stack', ll_tools_zipa_catalog_metadata());
     }
 
+    public function test_middle_child_home_offers_picture_shortcuts_and_the_full_games_page(): void
+    {
+        $fixture = $this->createGamesFixture(6);
+        $child = $fixture['user_id'];
+        $wordset_id = $fixture['wordset_id'];
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, '5-9'));
+        wp_set_current_user($child);
+        ll_tools_zipa_save_settings($wordset_id, ['enabled' => true, 'audience' => 'everyone']);
+        update_term_meta($wordset_id, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($fixture['eligible_word_ids'])]);
+
+        $wordset = get_term($wordset_id, 'wordset');
+        set_query_var('ll_wordset_page', $wordset->slug);
+        set_query_var('ll_wordset_view', '');
+        $home = ll_tools_render_wordset_page_content($wordset_id);
+        $this->assertMatchesRegularExpression('/data-ll-young-child-games.*?<button[^>]+data-ll-busy-pictures-open.*?<button[^>]+data-ll-young-bubble-pop.*?<a[^>]+ll-wordset-young-games__all.*?<span>All games<\/span>/s', $home);
+        $this->assertStringContainsString(esc_url(ll_tools_get_wordset_page_view_url($wordset, 'games')), $home);
+        $this->assertStringContainsString('data-ll-young-game-run="text"', $home);
+        $this->assertStringContainsString('data-ll-wordset-game-return aria-label="Close">Close</button>', $home);
+        $this->assertStringContainsString('data-ll-wordset-games-transition-template', $home);
+        $this->assertTrue(wp_style_is('ll-wordset-games-css', 'enqueued'));
+        $zipa = wp_scripts()->get_inline_script_data('ll-zipa-games', 'before');
+        $this->assertStringContainsString('"busyPicturesOnly":true', $zipa);
+        $this->assertTrue(ll_tools_wordset_games_build_launch_entry('bubble-pop', $wordset_id, $child)['launchable']);
+
+        $this->completeLlToolsSimulatedRequest();
+        set_query_var('ll_wordset_view', 'games');
+        $games = ll_tools_render_wordset_page_content($wordset_id);
+        $this->assertStringNotContainsString('data-ll-young-game-run', $games);
+        $this->assertStringContainsString('data-ll-wordset-games-catalog', $games);
+        $this->assertStringContainsString('data-game-slug="space-shooter"', $games);
+        $zipa = wp_scripts()->get_inline_script_data('ll-zipa-games', 'before');
+        $this->assertStringContainsString('"busyPicturesOnly":false', $zipa);
+    }
+
     public function test_child_selection_plans_exclude_restricted_words_and_the_youngest_profiles_cannot_open_advanced_modes(): void
     {
         $fixture = $this->createGamesFixture(10);

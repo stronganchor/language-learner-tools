@@ -77,6 +77,7 @@ function ll_tools_wordset_level_page_catalog(int $wordset_id, array $categories,
 /** One digit per level records only how many filter buttons were visible. A dash is an unseen level. */
 function ll_tools_wordset_level_badge_layout(int $user_id, int $wordset_id): array {
     $scope = get_current_blog_id() . ':' . $user_id . ':' . $wordset_id;
+    if (ll_tools_is_middle_child_profile($user_id)) { $scope .= ':5-9'; }
     $cookie = 'll_level_badges_' . substr(wp_hash($scope), 0, 16);
     $slots = $_COOKIE[$cookie] ?? '';
     if (!is_string($slots) || strlen($slots) > 3800 || !preg_match('/\A[0-3-]*\z/', $slots)) {
@@ -172,6 +173,9 @@ function ll_tools_wordset_level_read_error(): WP_Error {
 }
 
 function ll_tools_wordset_level_save_interval(int $user_id, int $wordset_id, int $level, int $days) {
+    if (!ll_tools_child_profile_allows_due_review($user_id)) {
+        return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
+    }
     if ($user_id <= 0 || $wordset_id <= 0 || $level < 1 || $days < 1 || $days > 365) {
         return new WP_Error('ll_level_interval_invalid', __('Choose a review interval from 1 to 365 days.', 'll-tools-text-domain'), ['status' => 400]);
     }
@@ -237,7 +241,7 @@ function ll_tools_wordset_level_visible_study_scope(array $scope, int $user_id, 
 
 /** Dashboard and Progress must agree on the complete course before applying table filters. */
 function ll_tools_wordset_level_analytics_due_lookup(int $wordset_id, int $user_id, ?array $categories = null) {
-    if (ll_tools_is_young_child_profile($user_id)) { return []; }
+    if (!ll_tools_child_profile_allows_due_review($user_id)) { return []; }
     if (!$wordset_id || $user_id !== get_current_user_id() || !$user_id) { return null; }
     if (!ll_tools_user_can_view_wordset($wordset_id, $user_id, $complete)) {
         return $complete ? [] : ll_tools_wordset_level_read_error();
@@ -346,12 +350,20 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
     }
     $level = filter_var($request['level'] ?? 0, FILTER_VALIDATE_INT);
     $mode = $request['launch_mode'] ?? '';
+    $allow_due_review = ll_tools_child_profile_allows_due_review($user_id);
+    if (($operation === 'interval' && !$allow_due_review) || ($operation === 'launch' && (
+        ($mode === 'due' && !$allow_due_review)
+        || ($mode === 'starred' && !ll_tools_child_profile_allows_stars($user_id))
+        || ($mode === 'suggest_gender' && !ll_tools_child_profile_allows_advanced_quizzes($user_id))
+    ))) {
+        return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
+    }
     $global_review = $operation === 'launch' && in_array($mode, ['due', 'review'], true) && $level === 0;
     if ($operation !== 'summary' && !$global_review && (!$level || empty($scope[$level]))) {
         return new WP_Error('ll_level_unknown', __('This level is unavailable.', 'll-tools-text-domain'), ['status' => 400]);
     }
     if ($operation === 'quiz') {
-        if (!in_array($mode, ll_tools_get_study_launch_mode_order(true), true)) {
+        if (!in_array($mode, ll_tools_get_study_launch_mode_order(true, $user_id), true)) {
             return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
         }
         return ll_tools_wordset_level_quiz($wordset_id, $user_id, $scope[$level], $mode, !empty($request['fast_start']))
@@ -360,7 +372,8 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
     if ($operation === 'interval') {
         return ll_tools_wordset_level_save_interval($user_id, $wordset_id, $level, (int) filter_var($request['days'] ?? 0, FILTER_VALIDATE_INT));
     }
-    $days = ll_tools_wordset_level_intervals($user_id, $wordset_id, array_keys($scope));
+    $days = $allow_due_review ? ll_tools_wordset_level_intervals($user_id, $wordset_id, array_keys($scope))
+        : array_fill_keys(array_keys($scope), 30);
     if (is_wp_error($days)) {
         return $days;
     }
@@ -405,7 +418,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
     }
     if ($global_review) {
         $reason = $request['goal_reason'] ?? '';
-        if ($reason !== '' && ($mode !== 'review' || !in_array($reason, ll_tools_wordset_level_daily_reasons($young_child), true))) {
+        if ($reason !== '' && ($mode !== 'review' || !in_array($reason, ll_tools_wordset_level_daily_reasons($young_child, ll_tools_is_middle_child_profile($user_id)), true))) {
             return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
         }
         if ($reason !== '' && isset($request['goal_day']) && $request['goal_day'] !== ll_tools_wordset_level_day_start($now)->format('Y-m-d')) {

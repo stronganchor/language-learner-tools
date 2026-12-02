@@ -6485,3 +6485,15 @@ msgstr "최근 30일"
 #: includes/family-points-ui.php:76
 msgid "Points are temporarily unavailable."
 msgstr "현재 포인트를 확인할 수 없습니다."
+
+#: includes/family-profiles-ui.php:92
+msgid "Ages 5–9"
+msgstr "5–9세"
+
+#: includes/family-profiles-ui.php:93
+msgid "Ages 10+"
+msgstr "10세 이상"
+
+#: includes/pages/wordset-games.php:354
+msgid "All games"
+msgstr "모든 게임"

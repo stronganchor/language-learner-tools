@@ -1,9 +1,15 @@
 .ll-wordset-young-games {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: clamp(.55rem, 2vw, 1rem);
     max-width: 53rem;
     margin: .8rem 0 1.3rem;
+}
+
+.ll-wordset-young-games__cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: inherit;
 }
 
 .ll-wordset-young-game { min-width: 0; }
@@ -71,12 +77,18 @@
 
 .ll-wordset-young-game__play svg { width: 63%; height: 63%; }
 
-.ll-wordset-games-page[data-ll-young-game-run] { margin: 0; padding: 0; }
-[data-ll-young-game-run] .ll-wordset-game-stage__stats { display: none; }
-[data-ll-young-game-run] .ll-wordset-game-stage__hud { justify-content: flex-end; }
-[data-ll-young-game-run] .ll-wordset-game-stage:has([data-ll-wordset-game-overlay]:not([hidden])) .ll-wordset-game-stage__hud { visibility: hidden; }
+.ll-wordset-young-games .ll-wordset-young-games__all {
+    justify-self: start;
+    min-height: 44px;
+}
 
-[data-ll-young-game-run] :is([data-ll-wordset-game-overlay-title], [data-ll-wordset-game-overlay-summary], [data-ll-wordset-game-loading-text]) {
+.ll-wordset-games-page[data-ll-young-game-run] { margin: 0; padding: 0; }
+[data-ll-young-game-run=""] .ll-wordset-game-stage__stats { display: none; }
+[data-ll-young-game-run=""] .ll-wordset-game-stage__hud { justify-content: flex-end; }
+[data-ll-young-game-run=""] .ll-wordset-game-stage:has([data-ll-wordset-game-overlay]:not([hidden])) .ll-wordset-game-stage__hud,
+[data-ll-young-game-run="text"] .ll-wordset-game-stage:has([data-ll-wordset-game-overlay]:not([hidden])) .ll-wordset-game-stage__hud-actions { visibility: hidden; }
+
+[data-ll-young-game-run=""] :is([data-ll-wordset-game-overlay-title], [data-ll-wordset-game-overlay-summary], [data-ll-wordset-game-loading-text]) {
     position: absolute !important;
     width: 1px !important;
     height: 1px !important;
@@ -86,7 +98,7 @@
     white-space: nowrap;
 }
 
-[data-ll-young-game-run] .ll-wordset-game-stage__overlay-button:not([hidden]) {
+[data-ll-young-game-run=""] .ll-wordset-game-stage__overlay-button:not([hidden]) {
     display: inline-grid;
     place-items: center;
     min-width: 3.25rem;

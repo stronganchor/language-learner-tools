@@ -304,9 +304,16 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $this->browserSession($secondParent);
         ob_start();
         ll_tools_family_render_profile_actions(ll_tools_family_profile_menu_context(get_userdata($secondParent)));
-        $this->assertStringContainsString('data-family-age-child="' . $child . '"', ob_get_clean());
-        $this->assertSame(['childId' => $child, 'ageRange' => '5+'], $this->request($action, ['age_range' => '5+'] + $data));
+        $form = ob_get_clean();
+        $this->assertStringContainsString('data-family-age-child="' . $child . '"', $form);
+        $this->assertStringContainsString('value="5-9"', $form);
+        $this->assertStringContainsString('value="10+"', $form);
+        $this->assertStringNotContainsString('value="5+"', $form);
+        $this->assertSame(['childId' => $child, 'ageRange' => '5-9'], $this->request($action, ['age_range' => '5-9'] + $data));
+        $this->assertTrue(ll_tools_is_middle_child_profile($child));
+        $this->assertSame(['childId' => $child, 'ageRange' => '10+'], $this->request($action, ['age_range' => '10+'] + $data));
         $this->assertFalse(ll_tools_is_young_child_profile($child));
+        $this->assertFalse(ll_tools_is_middle_child_profile($child));
     }
 
     private function family(): array

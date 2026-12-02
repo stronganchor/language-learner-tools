@@ -756,6 +756,16 @@ async function mountProgressPage(page, viewport = { width: 344, height: 844 }, c
   await expect.poll(async () => page.evaluate(() => window.__llProgressAnalyticsSettled)).toBeGreaterThan(0);
 }
 
+test('ages 5–9 keep word text and Hard on mobile Progress without star or due controls', async ({ page }) => {
+  await mountProgressPage(page, {width:390, height:844}, {allowStars:false, allowDueReview:false, allowAdvancedQuizzes:false});
+  const row = page.locator('[data-ll-wordset-progress-words-body] tr[data-word-id="101"]');
+  await expect(row.getByText('Text Only')).toBeVisible();
+  await expect(row.locator('[data-ll-wordset-progress-word-star]')).toHaveCount(0);
+  await expect(row.locator('[data-ll-wordset-progress-star-placeholder]')).toBeHidden();
+  await expect(page.locator('[data-ll-wordset-progress-kpi-filter="hard"]')).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-progress-kpi-filter="starred"], [data-ll-wordset-progress-kpi-filter="older"]')).toHaveCount(0);
+});
+
 test('progress word search matches words when only diacritics differ', async ({ page }) => {
   const analytics = buildProgressAnalytics();
   analytics.words = analytics.words.map((row, index) => ({

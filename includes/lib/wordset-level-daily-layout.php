@@ -9,7 +9,7 @@ function ll_tools_wordset_level_daily_layout(string $badge_cookie, string $day, 
     if (count($parts) !== 3 || $parts[0] !== $day || !preg_match('/\A[0-9]\z/', $parts[1])) { return null; }
     $pending = (int) $parts[1];
     $entries = explode(',', $parts[2]);
-    $reasons = ll_tools_wordset_level_daily_reasons();
+    $reasons = ll_tools_wordset_level_daily_reasons(ll_tools_is_young_child_profile(), ll_tools_is_middle_child_profile());
     if (count($entries) + $pending > count($reasons)) { return null; }
     $completed = [];
     foreach ($entries as $entry) {

@@ -18,7 +18,7 @@ function ll_tools_user_study_store_stars(int $user_id, array $ids): bool {
  * @return array|WP_Error
  */
 function ll_tools_user_study_set_stars_request(int $user_id, array $add_ids, array $remove_ids) {
-    if (ll_tools_is_young_child_profile($user_id)) {
+    if (!ll_tools_child_profile_allows_stars($user_id)) {
         return new WP_Error('star_unavailable', __('You do not have permission.', 'll-tools-text-domain'), ['status' => 403]);
     }
     if ((!$add_ids && !$remove_ids) || array_intersect($add_ids, $remove_ids)) {

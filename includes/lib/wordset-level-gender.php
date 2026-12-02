@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) { exit; }
 
 /** Resolve playable direct nouns once for the visible levels, using the manual Gender quiz's eligibility checks. */
 function ll_tools_wordset_level_gender_candidates(int $wordset_id, int $uid, array $levels, array $members, array $progress) {
-    if (!$wordset_id || !$uid) { return []; }
+    if (!$wordset_id || !$uid || !ll_tools_child_profile_allows_advanced_quizzes($uid)) { return []; }
     $by_category = [];
     foreach ($levels as $categories) {
         foreach ($categories as $cid => $category) {

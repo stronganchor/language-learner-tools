@@ -1943,7 +1943,23 @@ function ll_tools_get_user_study_goals($user_id = 0): array {
         );
     }
 
-    return $normalized;
+    return ll_tools_user_study_goals_for_profile($normalized, $uid);
+}
+
+/** Hide age-restricted preferences while leaving a learner's stored goals intact. */
+function ll_tools_user_study_goals_for_profile(array $goals, int $user_id): array {
+    if (!ll_tools_child_profile_allows_advanced_quizzes($user_id)) {
+        $goals['enabled_modes'] = array_values(array_intersect($goals['enabled_modes'], ll_tools_get_study_launch_mode_order(true, $user_id))) ?: ['practice'];
+    }
+    if ($goals['priority_focus'] === 'starred' && !ll_tools_child_profile_allows_stars($user_id)) {
+        $goals['priority_focus'] = '';
+        $goals['prefer_starred_words'] = false;
+    }
+    if ($goals['priority_focus'] === 'hard' && ll_tools_is_young_child_profile($user_id)) {
+        $goals['priority_focus'] = '';
+        $goals['prefer_hard_words'] = false;
+    }
+    return $goals;
 }
 
 function ll_tools_save_user_study_goals(array $goals, $user_id = 0): array {
@@ -1953,7 +1969,7 @@ function ll_tools_save_user_study_goals(array $goals, $user_id = 0): array {
     }
     $normalized = ll_tools_sanitize_user_study_goals($goals);
     update_user_meta($uid, LL_TOOLS_USER_GOALS_META, $normalized);
-    return $normalized;
+    return ll_tools_user_study_goals_for_profile($normalized, $uid);
 }
 
 function ll_tools_repair_user_category_progress_store_for_isolation(array $raw_progress): array {
@@ -6115,7 +6131,7 @@ function ll_tools_build_user_study_analytics_summary_only_payload(
     $progress_rows = ll_tools_get_user_word_progress_summary_rows($uid, $all_word_ids, $complete);
     if ($curriculum_due !== null && !$complete) { return []; }
     $young_child = ll_tools_is_young_child_profile($uid);
-    if ($young_child) {
+    if (!ll_tools_child_profile_allows_due_review($uid)) {
         $curriculum_due = [];
     } elseif ($curriculum_due === null) {
         $curriculum_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids);
@@ -6940,6 +6956,7 @@ function ll_tools_build_user_study_analytics_payload(
     $complete = true;
     $uid = (int) ($user_id ?: get_current_user_id());
     $young_child = ll_tools_is_young_child_profile($uid);
+    $allow_due_review = ll_tools_child_profile_allows_due_review($uid);
     $scope_wordset_id = max(0, (int) $wordset_id);
     $gender_enabled = false;
     $summary_only = false;
@@ -6970,7 +6987,7 @@ function ll_tools_build_user_study_analytics_payload(
     }
     $selection_ids_only = $selection_ids_only && $include_word_ids && !$include_words;
     $card_metrics_only = $summary_only && empty($include_word_ids) && !empty($options['card_metrics_only']);
-    if (!$selection_ids_only && !$card_metrics_only && !$young_child
+    if (!$selection_ids_only && !$card_metrics_only && ll_tools_child_profile_allows_advanced_quizzes($uid)
         && $scope_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender')) {
         $gender_enabled = ll_tools_wordset_has_grammatical_gender($scope_wordset_id);
     }
@@ -7210,11 +7227,14 @@ function ll_tools_build_user_study_analytics_payload(
         $progress_rows = ll_tools_get_user_word_progress_rows($uid, $all_word_ids, $progress_rows_complete);
         if (isset($options['curriculum_due']) && !$progress_rows_complete) { $complete = false; return []; }
     }
-    $flat_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids, $context_complete);
-    if (isset($options['curriculum_due']) && !$context_complete) { $complete = false; return []; }
     // The last-studied column keeps its calendar windows. The review action
     // follows the learner's course intervals and exact practice eligibility.
-    $due_lookup = $options['curriculum_due'] ?? $flat_due;
+    $due_lookup = [];
+    if ($allow_due_review) {
+        $flat_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids, $context_complete);
+        if (isset($options['curriculum_due']) && !$context_complete) { $complete = false; return []; }
+        $due_lookup = $options['curriculum_due'] ?? $flat_due;
+    }
     foreach ($progress_rows as $wid => &$row) {
         $row['review_due'] = isset($due_lookup[$wid]);
     }
@@ -7562,7 +7582,7 @@ function ll_tools_build_user_study_analytics_payload(
             : null;
         $last_seen_at = isset($progress['last_seen_at']) ? (string) $progress['last_seen_at'] : '';
         $last_mode = isset($progress['last_mode']) ? ll_tools_normalize_progress_mode((string) $progress['last_mode']) : '';
-        $due_at = isset($progress['due_at']) ? (string) $progress['due_at'] : '';
+        $due_at = $allow_due_review ? (string) ($progress['due_at'] ?? '') : '';
         $word_mode_coverage = [];
         foreach ($progress_modes as $mode_key) {
             $mode_column = ll_tools_progress_mode_column($mode_key);
@@ -7737,7 +7757,7 @@ function ll_tools_build_user_study_analytics_payload(
                 'last_mode' => $last_mode,
                 'last_seen_at' => $last_seen_at,
                 'last_reviewed_at' => ll_tools_context_review_last_studied_at($progress),
-                'review_in_context' => !empty($progress['review_in_context']),
+                'review_in_context' => $allow_due_review && !empty($progress['review_in_context']),
                 'review_due' => $progress['review_due'] ?? ll_tools_context_review_word_due($progress),
                 'due_at' => $due_at,
                 'is_starred' => !empty($starred_lookup[$wid]),
@@ -13311,8 +13331,9 @@ function ll_tools_build_user_study_selection_launch_plan(
         $mode = 'practice';
     }
     $young_child = ll_tools_is_young_child_profile($user_id);
-    if ($young_child && (!in_array($mode, ll_tools_get_study_launch_mode_order(true, $user_id), true)
-        || in_array($criteria, ['starred', 'hard'], true))) {
+    if ((!ll_tools_child_profile_allows_advanced_quizzes($user_id) && !in_array($mode, ll_tools_get_study_launch_mode_order(true, $user_id), true))
+        || ($criteria === 'starred' && !ll_tools_child_profile_allows_stars($user_id))
+        || ($criteria === 'hard' && $young_child)) {
         return new WP_Error('invalid_scope', __('Invalid request.', 'll-tools-text-domain'));
     }
     $candidate_word_ids = array_values(array_unique(array_filter(array_map('intval', $candidate_word_ids), static function (int $word_id): bool {

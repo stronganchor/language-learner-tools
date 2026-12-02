@@ -267,9 +267,12 @@ final class FamilyProfileRelationshipsTest extends LL_Tools_TestCase
         $parent = self::factory()->user->create(['role' => 'subscriber']);
         $legacy = self::factory()->user->create(['role' => 'subscriber']);
         $this->assertTrue(ll_tools_family_link_child($parent, $legacy));
-        $this->assertSame('5+', ll_tools_child_profile_age_range($legacy));
-        $this->assertFalse(ll_tools_is_young_child_profile($legacy));
+        $this->assertSame('10+', ll_tools_child_profile_age_range($legacy));
         $key = ll_tools_family_age_range_meta_key();
+        update_user_meta($legacy, $key, '5+');
+        $this->assertSame('10+', ll_tools_child_profile_age_range($legacy));
+        $this->assertFalse(ll_tools_is_restricted_child_profile($legacy));
+        $this->assertSame('5+', get_user_meta($legacy, $key, true));
         update_user_meta($parent, $key, '0-4');
         $this->assertSame('', ll_tools_child_profile_age_range($parent));
         $this->assertSame('', ll_tools_child_profile_age_range(0));
@@ -281,14 +284,21 @@ final class FamilyProfileRelationshipsTest extends LL_Tools_TestCase
         $this->assertSame('0-4', $created['ageRange']);
         wp_set_current_user($id);
         $this->assertTrue(ll_tools_is_young_child_profile());
+        $this->assertTrue(ll_tools_is_restricted_child_profile());
         $this->assertSame('0-4', ll_tools_child_profile_age_range());
         $this->assertSame('0-4', ll_tools_family_create_child([$parent], 'Young learner')['ageRange']);
-        $this->assertNotWPError(ll_tools_family_set_child_age_range($parent, $id, '5+'));
-        $this->assertSame('5+', ll_tools_family_create_child([$parent], 'Young learner', '', '0-4')['ageRange']);
+        $this->assertSame(['childId' => $id, 'ageRange' => '5-9'], ll_tools_family_set_child_age_range($parent, $id, '5-9'));
+        $this->assertSame('5-9', ll_tools_family_create_child([$parent], 'Young learner', '', '0-4')['ageRange']);
+        $this->assertTrue(ll_tools_is_middle_child_profile());
+        $this->assertTrue(ll_tools_is_restricted_child_profile());
         $this->assertFalse(ll_tools_is_young_child_profile());
+        $this->assertNotWPError(ll_tools_family_set_child_age_range($parent, $id, '5+'));
+        $this->assertSame('10+', get_user_meta($id, $key, true));
+        $this->assertSame('10+', ll_tools_family_create_child([$parent], 'Young learner', '', '0-4')['ageRange']);
+        $this->assertFalse(ll_tools_is_restricted_child_profile());
         delete_user_meta($id, ll_tools_family_parent_meta_key(), $parent);
         $this->assertSame('', ll_tools_child_profile_age_range());
-        $this->assertSame('5+', ll_tools_family_create_child([$parent], 'Default range')['ageRange']);
+        $this->assertSame('10+', ll_tools_family_create_child([$parent], 'Default range')['ageRange']);
     }
 
     private function attachment(string $file, int $owner): int

@@ -750,7 +750,7 @@
     }
 
     function setStarModeOverride(mode) {
-        const normalized = mode ? normalizeStarMode(mode) : null;
+        const normalized = mode && Util.allowsStars?.() !== false ? normalizeStarMode(mode) : null;
         State.starModeOverride = normalized;
         if (root.llToolsFlashcardsData) {
             root.llToolsFlashcardsData.starModeOverride = normalized;
@@ -759,6 +759,7 @@
     }
 
     function getSessionStarModeOverride() {
+        if (Util.allowsStars?.() === false) return null;
         const data = root.llToolsFlashcardsData || {};
         const raw = (typeof data.sessionStarModeOverride !== 'undefined')
             ? data.sessionStarModeOverride
@@ -1552,7 +1553,7 @@
         root.llToolsStudyPrefs = root.llToolsStudyPrefs || {};
         const prefs = root.llToolsStudyPrefs;
 
-        if (Util.isPreReader?.()) {
+        if (Util.allowsStars?.() === false) {
             prefs.starredWordIds = prefs.starred_word_ids = [];
             prefs.starMode = prefs.star_mode = 'normal';
         }
@@ -2488,7 +2489,7 @@
         }
 
         function applyStarChange(word, desiredState) {
-            if (!canUseStudyPrefsRuntime()) return;
+            if (Util.allowsStars?.() === false || !canUseStudyPrefsRuntime()) return;
             const wordId = word && word.id ? parseInt(word.id, 10) : 0;
             if (!wordId) return;
             currentWord = word;
@@ -2534,7 +2535,7 @@
 
         function updateForWord(word, options) {
             currentWord = word || null;
-            if (Util.isPreReader?.() || !canUseStudyPrefsRuntime()) {
+            if (Util.allowsStars?.() === false || !canUseStudyPrefsRuntime()) {
                 hide();
                 return;
             }

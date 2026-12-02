@@ -67,6 +67,9 @@
     const ajaxUrl = String(cfg.ajaxUrl || '');
     const nonce = String(cfg.nonce || '');
     const isLoggedIn = !!cfg.isLoggedIn;
+    const allowStars = cfg.allowStars !== false && !cfg.youngChildHome;
+    const allowDueReview = cfg.allowDueReview !== false && !cfg.youngChildHome;
+    const allowAdvancedQuizzes = cfg.allowAdvancedQuizzes !== false && !cfg.youngChildHome;
     const wordsetId = parseInt(cfg.wordsetId, 10) || 0;
     const wordsetSlug = String(cfg.wordsetSlug || '');
     const initialMainCategorySort = String(cfg.initialMainCategorySort || '');
@@ -1956,6 +1959,7 @@
 
     function normalizePriorityFocus(value) {
         const key = String(value || '').trim().toLowerCase();
+        if (key === 'starred' && !allowStars) { return ''; }
         if (key === 'new' || key === 'studied' || key === 'learned' || key === 'starred' || key === 'hard') {
             return key;
         }
@@ -2795,6 +2799,7 @@
     }
 
     function hasGenderProgressTableData() {
+        if (!allowAdvancedQuizzes) { return false; }
         const genderProgress = (analytics.gender_progress && typeof analytics.gender_progress === 'object')
             ? analytics.gender_progress
             : {};
@@ -3650,6 +3655,7 @@
 
     function normalizeSummaryFilter(value) {
         const key = String(value || '').trim().toLowerCase();
+        if ((key === 'starred' && !allowStars) || (key === 'older' && !allowDueReview)) { return ''; }
         if (['mastered', 'studied', 'new', 'starred', 'hard', 'older'].indexOf(key) !== -1) {
             return key;
         }
@@ -3666,6 +3672,7 @@
         const categoryIds = uniqueIntList(analyticsWordCategoryFilterIds || []);
         const columnFilters = {};
         ['star', 'part_of_speech', 'status', 'last', 'difficulty', 'seen', 'wrong'].forEach(function (key) {
+            if (key === 'star' && !allowStars) { return; }
             const values = normalizeFilterSelectionList(analyticsWordColumnFilters[key] || []);
             if (values.length) {
                 columnFilters[key] = values;
@@ -5763,6 +5770,7 @@
         ];
 
         items.forEach(function (item) {
+            if ((item.key === 'starred' && !allowStars) || (item.key === 'older' && !allowDueReview)) { return; }
             const isActive = normalizeSummaryFilter(analyticsSummaryFilter) === item.key;
             const $card = $('<button>', {
                 type: 'button',
@@ -7268,22 +7276,26 @@
             : {};
         const rowId = parseInt(row && row.id, 10) || 0;
         const isSelected = !!selectedLookup[rowId];
-        const isStarred = isWordStarred(rowId);
-        const starLabel = isStarred ? (i18n.analyticsUnstarWord || '') : (i18n.analyticsStarWord || '');
         const $tr = $('<tr>', {
             'data-word-id': rowId,
             class: isSelected ? 'is-selected' : ''
         });
 
         const $starCell = $('<td>');
-        $('<button>', {
-            type: 'button',
-            class: 'll-wordset-progress-star ll-tools-star-button' + (isStarred ? ' active' : ''),
-            'data-ll-wordset-progress-word-star': rowId,
-            'aria-pressed': isStarred ? 'true' : 'false',
-            'aria-label': starLabel,
-            title: starLabel
-        }).appendTo($starCell);
+        if (allowStars) {
+            const isStarred = isWordStarred(rowId);
+            const starLabel = isStarred ? (i18n.analyticsUnstarWord || '') : (i18n.analyticsStarWord || '');
+            $('<button>', {
+                type: 'button',
+                class: 'll-wordset-progress-star ll-tools-star-button' + (isStarred ? ' active' : ''),
+                'data-ll-wordset-progress-word-star': rowId,
+                'aria-pressed': isStarred ? 'true' : 'false',
+                'aria-label': starLabel,
+                title: starLabel
+            }).appendTo($starCell);
+        } else {
+            $starCell.attr('data-ll-wordset-progress-star-placeholder', '').prop('hidden', true);
+        }
         $starCell.appendTo($tr);
 
         const primaryWord = String(row.title || '').trim();
@@ -9697,6 +9709,7 @@
 
     function getDefaultWordsetCategoryCardModes() {
         const modes = ['learning', 'practice'];
+        if (!allowAdvancedQuizzes) { return modes; }
         if (!!genderCfg.enabled) {
             modes.push('gender');
         }
@@ -9719,10 +9732,10 @@
         if (cat.listening_supported === true) {
             cardModes.push('listening');
         }
-        if (!cfg.youngChildHome && !!genderCfg.enabled && !!cat.gender_supported) {
+        if (allowAdvancedQuizzes && !!genderCfg.enabled && !!cat.gender_supported) {
             cardModes.push('gender');
         }
-        if (!cfg.youngChildHome && cat.self_check_supported !== false) {
+        if (allowAdvancedQuizzes && cat.self_check_supported !== false) {
             cardModes.push('self-check');
         }
         return cardModes;
@@ -10024,7 +10037,7 @@
         }
         const imagePreview = cat.has_images || (cat.preview_deferred && cat.preview_requires_images);
         html += '  <div class="ll-wordset-card__preview ' + (imagePreview ? 'has-images' : 'has-text') + '"' + previewStyle + '>';
-        if (!cfg.youngChildHome && isPublic && starredCount > 0) {
+        if (allowStars && isPublic && starredCount > 0) {
             html += '    <span class="ll-wordset-card__starred-pill ll-wordset-progress-pill ll-wordset-progress-pill--starred" aria-label="' + escapeHtml(starredAria) + '">'
                 + buildProgressIconMarkup('starred', 'll-wordset-progress-pill__icon ll-wordset-card__starred-icon')
                 + '<span class="ll-wordset-progress-pill__value ll-wordset-card__starred-value">' + starredCount + '</span>'
@@ -14834,7 +14847,7 @@
         const showPriorityOnly = isLoggedIn
             && selectionPriorityFocus !== ''
             && getSelectionPriorityMetricCount(metrics, selectionPriorityFocus) >= filteredMinimumWords;
-        const showStarredOnly = isLoggedIn && metrics.starred >= filteredMinimumWords;
+        const showStarredOnly = allowStars && isLoggedIn && metrics.starred >= filteredMinimumWords;
         const minimumHardWordsForSelectionFilter = Math.max(5, getSelectionMinimumWordCount());
         const showHardOnly = isLoggedIn && metrics.hard >= minimumHardWordsForSelectionFilter;
 
@@ -19252,6 +19265,7 @@
         $('<h3>', {id: headingId, class: 'll-level-detail-title', text: i18n.quizModesTitle}).appendTo($section);
         const $buttons = $('<div>', {class: 'll-level-quiz-modes'}).appendTo($section);
         ['learning', 'practice', 'listening', 'gender', 'self-check'].forEach(function (mode) {
+            if (!allowAdvancedQuizzes && (mode === 'gender' || mode === 'self-check')) { return; }
             const supported = Array.isArray(modes) && modes.includes(mode);
             const label = modeLabel(mode);
             const name = formatTemplate(i18n.modeCategoryAria, [label, levelLabel]);

@@ -606,12 +606,14 @@ if (have_posts()) {
                         <span class="ll-vocab-lesson-back__label"><?php echo esc_html($wordset_name !== '' ? $wordset_name : __('Word set', 'll-tools-text-domain')); ?></span>
                     </a>
                 <?php endif; ?>
-                <?php if (is_user_logged_in()) : ?>
+                <?php if (is_user_logged_in() && (ll_tools_child_profile_allows_stars() || $can_transcribe)) : ?>
                     <div class="ll-vocab-lesson-star-controls">
-                        <button type="button" class="ll-vocab-lesson-star-toggle ll-study-btn tiny ghost ll-group-star" data-ll-word-grid-star-toggle aria-pressed="false">
-                            <span class="ll-vocab-lesson-star-icon" aria-hidden="true">&#9734;</span>
-                            <span class="ll-vocab-lesson-star-label"><?php echo esc_html__('Star all', 'll-tools-text-domain'); ?></span>
-                        </button>
+                        <?php if (ll_tools_child_profile_allows_stars()) : ?>
+                            <button type="button" class="ll-vocab-lesson-star-toggle ll-study-btn tiny ghost ll-group-star" data-ll-word-grid-star-toggle aria-pressed="false">
+                                <span class="ll-vocab-lesson-star-icon" aria-hidden="true">&#9734;</span>
+                                <span class="ll-vocab-lesson-star-label"><?php echo esc_html__('Star all', 'll-tools-text-domain'); ?></span>
+                            </button>
+                        <?php endif; ?>
                         <?php if ($can_transcribe) : ?>
                             <div class="ll-vocab-lesson-transcribe" data-ll-transcribe-wrapper>
                                 <button

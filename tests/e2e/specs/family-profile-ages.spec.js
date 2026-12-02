@@ -3,7 +3,7 @@ const path = require('node:path');
 
 test('parents can set ages on creation and change them in either profile menu', async ({ page }) => {
   const origin = 'https://family.test';
-  const options = '<option value="0-4">0–4</option><option value="5+" selected>5+</option>';
+  const options = '<option value="0-4">0–4</option><option value="5-9">5–9</option><option value="10+" selected>10+</option>';
   const menu = `<section data-family-menu data-endpoint="/ajax" data-nonce="nonce" data-added="Added" data-age-saved="Saved">
     <div data-family-children hidden></div>
     <template data-family-child-template><button data-family-child><span class="ll-family-avatar"><span data-family-avatar-symbol></span></span><span class="ll-family__child-name"></span></button></template>
@@ -38,12 +38,15 @@ test('parents can set ages on creation and change them in either profile menu', 
   await expect(firstAge).toHaveValue('0-4');
   await expect(secondAge).toHaveValue('0-4');
   await menus.last().getByText('Age settings').click();
-  await secondAge.selectOption('5+');
+  await secondAge.selectOption('5-9');
   await expect(menus.last().getByRole('status')).toHaveText('Try again');
   await expect(secondAge).toHaveValue('0-4');
-  await secondAge.selectOption('5+');
+  await secondAge.selectOption('5-9');
   await expect(menus.last().getByRole('status')).toHaveText('Saved');
-  expect(requests[2]).toMatchObject({action: 'll_tools_family_set_child_age_range', child_id: '7', age_range: '5+', _ajax_nonce: 'nonce'});
-  await expect(firstAge).toHaveValue('5+');
-  await expect(secondAge).toHaveValue('5+');
+  expect(requests[2]).toMatchObject({action: 'll_tools_family_set_child_age_range', child_id: '7', age_range: '5-9', _ajax_nonce: 'nonce'});
+  await expect(firstAge).toHaveValue('5-9');
+  await expect(secondAge).toHaveValue('5-9');
+  await secondAge.selectOption('10+');
+  await expect(firstAge).toHaveValue('10+');
+  await expect(secondAge).toHaveValue('10+');
 });

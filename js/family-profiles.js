@@ -106,7 +106,7 @@
             label.querySelector('[data-family-age-name]').textContent = child.name;
             const select = label.querySelector('select');
             select.dataset.familyAgeChild = String(child.id);
-            setSavedAge(select, child.ageRange || '5+');
+            setSavedAge(select, child.ageRange || select.value);
             settings.querySelector('[data-family-age-list]').append(label);
             settings.hidden = false;
         }

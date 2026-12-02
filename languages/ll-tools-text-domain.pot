@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.263\n"
+"Project-Id-Version: Language Learner Tools 6.7.264\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-02T15:23:21+00:00\n"
+"POT-Creation-Date: 2026-12-02T16:53:30+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -238,7 +238,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:13012
 #: includes/pages/wordset-pages.php:13117
 #: includes/pages/wordset-pages.php:14254
-#: includes/pages/wordset-pages.php:28854
+#: includes/pages/wordset-pages.php:28880
 #: includes/teacher-classes.php:26
 msgid "Classes"
 msgstr ""
@@ -309,8 +309,8 @@ msgstr ""
 #: includes/admin/user-progress-report.php:942
 #: includes/lib/wordset-level-labels.php:39
 #: includes/pages/wordset-editor.php:4658
-#: includes/pages/wordset-pages.php:27900
-#: includes/pages/wordset-pages.php:28168
+#: includes/pages/wordset-pages.php:27919
+#: includes/pages/wordset-pages.php:28187
 #: includes/post-types/words-post-type.php:21
 #: includes/post-types/words-post-type.php:26
 #: includes/wordset-isolation.php:5501
@@ -485,7 +485,7 @@ msgid "Repair legacy image links and recreate missing word image posts."
 msgstr ""
 
 #: includes/admin/admin-dashboard-menu.php:643
-#: includes/pages/wordset-pages.php:26088
+#: includes/pages/wordset-pages.php:26086
 #: includes/post-types/content-lesson-post-type.php:65
 #: includes/post-types/content-lesson-post-type.php:74
 #: includes/post-types/content-lesson-post-type.php:78
@@ -721,9 +721,9 @@ msgstr ""
 #: includes/admin/image-aspect-normalizer-admin.php:89
 #: includes/admin/image-aspect-normalizer-admin.php:141
 #: includes/admin/ipa-keyboard-admin.php:466
-#: includes/flashcard-shell.php:78
+#: includes/flashcard-shell.php:79
 #: includes/pages/wordset-pages.php:24542
-#: includes/pages/wordset-pages.php:27970
+#: includes/pages/wordset-pages.php:27989
 #: includes/post-types/content-lesson-post-type.php:1822
 #: includes/shortcodes/flashcard-widget.php:837
 #: templates/audio-image-matcher-template.php:72
@@ -772,11 +772,11 @@ msgstr ""
 #: includes/pages/wordset-pages.php:13695
 #: includes/pages/wordset-pages.php:25201
 #: includes/pages/wordset-pages.php:25264
-#: includes/pages/wordset-pages.php:27862
-#: includes/pages/wordset-pages.php:27979
-#: includes/pages/wordset-pages.php:28103
-#: includes/pages/wordset-pages.php:28525
-#: includes/pages/wordset-pages.php:29135
+#: includes/pages/wordset-pages.php:27881
+#: includes/pages/wordset-pages.php:27998
+#: includes/pages/wordset-pages.php:28122
+#: includes/pages/wordset-pages.php:28551
+#: includes/pages/wordset-pages.php:29162
 #: includes/shortcodes/audio-recording-shortcode.php:1660
 #: includes/shortcodes/audio-recording-shortcode.php:1899
 #: includes/shortcodes/dictionary-shortcode.php:345
@@ -909,8 +909,8 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:395
 #: includes/content-lesson-cloze.php:305
 #: includes/pages/content-lesson-pages.php:1308
-#: includes/pages/wordset-pages.php:27860
-#: includes/pages/wordset-pages.php:27973
+#: includes/pages/wordset-pages.php:27879
+#: includes/pages/wordset-pages.php:27992
 #: includes/shortcodes/audio-recording-shortcode.php:1676
 #: includes/shortcodes/content-lesson-index-shortcode.php:388
 #: includes/shortcodes/dictionary-shortcode.php:342
@@ -983,7 +983,7 @@ msgstr ""
 #: includes/shortcodes/language-switcher-shortcode.php:1086
 #: includes/shortcodes/word-grid-shortcode.php:5962
 #: templates/offline-app-shell-template.php:691
-#: templates/vocab-lesson-template.php:688
+#: templates/vocab-lesson-template.php:690
 msgid "Cancel"
 msgstr ""
 
@@ -1000,9 +1000,9 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:2275
 #: includes/pages/wordset-editor.php:4879
 #: includes/pages/wordset-editor.php:4918
-#: includes/pages/wordset-pages.php:27882
-#: includes/pages/wordset-pages.php:28322
-#: includes/pages/wordset-pages.php:28324
+#: includes/pages/wordset-pages.php:27901
+#: includes/pages/wordset-pages.php:28344
+#: includes/pages/wordset-pages.php:28346
 #: includes/post-types/word-audio-post-type.php:114
 #: includes/post-types/words-post-type.php:22
 #: includes/privacy.php:902
@@ -1205,7 +1205,7 @@ msgstr ""
 #: includes/admin/teacher-classes-page.php:843
 #: includes/admin/teacher-classes-page.php:878
 #: includes/pages/wordset-pages.php:13172
-#: includes/pages/wordset-pages.php:27822
+#: includes/pages/wordset-pages.php:27841
 #: includes/shortcodes/site-tools-shortcode.php:1520
 msgid "Delete"
 msgstr ""
@@ -1301,7 +1301,7 @@ msgstr ""
 #: includes/admin/teacher-classes-page.php:502
 #: includes/admin/word-option-rules-admin.php:1975
 #: includes/admin/word-option-rules-admin.php:2582
-#: includes/flashcard-shell.php:156
+#: includes/flashcard-shell.php:162
 #: includes/lib/interlinear.php:1779
 #: includes/lib/interlinear.php:1783
 #: includes/pages/content-lesson-pages.php:1095
@@ -1314,8 +1314,8 @@ msgstr ""
 #: includes/pages/wordset-pages.php:17996
 #: includes/pages/wordset-pages.php:24542
 #: includes/pages/wordset-pages.php:24816
-#: includes/pages/wordset-pages.php:30152
-#: includes/pages/wordset-pages.php:30277
+#: includes/pages/wordset-pages.php:30183
+#: includes/pages/wordset-pages.php:30308
 #: includes/pages/wordset-transcription-review.php:309
 #: includes/shortcodes/audio-credit-grid-shortcode.php:408
 #: includes/shortcodes/content-lesson-index-shortcode.php:722
@@ -1508,7 +1508,7 @@ msgid "Audio upload validation is unavailable"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:1707
-#: includes/pages/wordset-games.php:6200
+#: includes/pages/wordset-games.php:6217
 #: includes/pages/wordset-zipa-games.php:476
 #: includes/shortcodes/audio-recording-shortcode.php:464
 #: includes/shortcodes/audio-recording-shortcode.php:5990
@@ -1708,10 +1708,10 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:1888
 #: includes/pages/wordset-editor.php:4706
 #: includes/pages/wordset-pages.php:18303
-#: includes/pages/wordset-pages.php:27883
-#: includes/pages/wordset-pages.php:28212
-#: includes/pages/wordset-pages.php:28328
-#: includes/pages/wordset-pages.php:28336
+#: includes/pages/wordset-pages.php:27902
+#: includes/pages/wordset-pages.php:28231
+#: includes/pages/wordset-pages.php:28350
+#: includes/pages/wordset-pages.php:28358
 #: includes/post-types/prompt-card-post-type.php:1352
 #: includes/privacy.php:904
 #: includes/privacy.php:993
@@ -1721,7 +1721,7 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1109
 #: includes/shortcodes/image-copyright-grid-shortcode.php:222
 #: includes/taxonomies/wordset-taxonomy.php:3011
-#: templates/vocab-lesson-template.php:1104
+#: templates/vocab-lesson-template.php:1106
 msgid "Category"
 msgstr ""
 
@@ -1734,10 +1734,10 @@ msgstr ""
 #: includes/pages/wordset-editor.php:4723
 #: includes/pages/wordset-editor.php:4731
 #: includes/pages/wordset-pages.php:13643
-#: includes/pages/wordset-pages.php:27895
-#: includes/pages/wordset-pages.php:27902
-#: includes/pages/wordset-pages.php:28292
-#: includes/pages/wordset-pages.php:29950
+#: includes/pages/wordset-pages.php:27914
+#: includes/pages/wordset-pages.php:27921
+#: includes/pages/wordset-pages.php:28311
+#: includes/pages/wordset-pages.php:29981
 msgid "All"
 msgstr ""
 
@@ -1819,9 +1819,9 @@ msgstr ""
 #: includes/admin/user-progress-report.php:982
 #: includes/lms/assignments.php:2119
 #: includes/pages/wordset-editor.php:4711
-#: includes/pages/wordset-pages.php:27915
-#: includes/pages/wordset-pages.php:28366
-#: includes/pages/wordset-pages.php:28374
+#: includes/pages/wordset-pages.php:27934
+#: includes/pages/wordset-pages.php:28388
+#: includes/pages/wordset-pages.php:28396
 #: includes/privacy.php:910
 #: includes/privacy.php:999
 msgid "Status"
@@ -1861,10 +1861,10 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:558
 #: includes/admin/word-option-rules-admin.php:1946
 #: includes/pages/wordset-pages.php:17795
-#: includes/pages/wordset-pages.php:27858
+#: includes/pages/wordset-pages.php:27877
 #: includes/post-types/prompt-card-post-type.php:1171
 #: includes/shortcodes/image-copyright-grid-shortcode.php:239
-#: templates/vocab-lesson-template.php:678
+#: templates/vocab-lesson-template.php:680
 msgid "Clear"
 msgstr ""
 
@@ -1936,14 +1936,14 @@ msgstr ""
 #: includes/offline-app-sync.php:2065
 #: includes/offline-app-sync.php:2306
 #: includes/offline-app-sync.php:2480
-#: includes/pages/wordset-games.php:5522
-#: includes/pages/wordset-games.php:6118
-#: includes/pages/wordset-games.php:6121
+#: includes/pages/wordset-games.php:5539
+#: includes/pages/wordset-games.php:6135
 #: includes/pages/wordset-games.php:6138
-#: includes/pages/wordset-games.php:6141
-#: includes/pages/wordset-games.php:6392
-#: includes/pages/wordset-games.php:6400
+#: includes/pages/wordset-games.php:6155
+#: includes/pages/wordset-games.php:6158
 #: includes/pages/wordset-games.php:6409
+#: includes/pages/wordset-games.php:6417
+#: includes/pages/wordset-games.php:6426
 #: includes/pages/wordset-zipa-games.php:434
 #: includes/pages/wordset-zipa-games.php:455
 #: includes/user-study.php:1393
@@ -2355,16 +2355,16 @@ msgstr ""
 
 #: includes/admin/category-video-export.php:111
 #: includes/admin/ipa-keyboard-admin.php:587
-#: includes/pages/wordset-pages.php:28540
-#: includes/pages/wordset-pages.php:29181
+#: includes/pages/wordset-pages.php:28566
+#: includes/pages/wordset-pages.php:29210
 #: includes/shortcodes/flashcard-widget.php:847
 #: templates/offline-app-shell-template.php:832
 msgid "Clear selection"
 msgstr ""
 
 #: includes/admin/category-video-export.php:116
-#: includes/pages/wordset-pages.php:27940
-#: includes/pages/wordset-pages.php:28517
+#: includes/pages/wordset-pages.php:27959
+#: includes/pages/wordset-pages.php:28543
 msgid "Load more words"
 msgstr ""
 
@@ -3081,7 +3081,7 @@ msgstr ""
 #: includes/admin/uploads/upload-scope.php:71
 #: includes/pages/wordset-pages.php:14554
 #: includes/pages/wordset-pages.php:15084
-#: includes/pages/wordset-pages.php:26300
+#: includes/pages/wordset-pages.php:26303
 #: includes/post-types/dictionary-entry-post-type.php:1961
 #: includes/post-types/words-post-type.php:2006
 #: includes/taxonomies/wordset-taxonomy.php:1475
@@ -4352,7 +4352,7 @@ msgstr ""
 #: includes/admin/export-import.php:14439
 #: includes/lib/wordset-language-settings.php:1261
 #: includes/pages/wordset-pages.php:18092
-#: includes/pages/wordset-pages.php:27148
+#: includes/pages/wordset-pages.php:27161
 #: includes/pages/wordset-transcription-review.php:289
 #: includes/shortcodes/word-grid-shortcode.php:4126
 msgid "Recording text"
@@ -4960,7 +4960,7 @@ msgstr ""
 #: includes/shortcodes/word-grid-shortcode.php:5901
 #: includes/shortcodes/word-grid-shortcode.php:8313
 #: includes/shortcodes/word-grid-shortcode.php:8963
-#: templates/vocab-lesson-template.php:1824
+#: templates/vocab-lesson-template.php:1826
 msgid "Play %s recording"
 msgstr ""
 
@@ -5149,11 +5149,11 @@ msgstr ""
 #: includes/lib/wordset-level-labels.php:34
 #: includes/pages/wordset-pages.php:7261
 #: includes/pages/wordset-pages.php:13788
-#: includes/pages/wordset-pages.php:26730
-#: includes/pages/wordset-pages.php:27890
-#: includes/pages/wordset-pages.php:27904
-#: includes/pages/wordset-pages.php:27905
-#: includes/pages/wordset-pages.php:27908
+#: includes/pages/wordset-pages.php:26736
+#: includes/pages/wordset-pages.php:27909
+#: includes/pages/wordset-pages.php:27923
+#: includes/pages/wordset-pages.php:27924
+#: includes/pages/wordset-pages.php:27927
 msgid "New"
 msgstr ""
 
@@ -6009,7 +6009,7 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1079
 #: includes/shortcodes/word-grid-shortcode.php:5929
 #: templates/vocab-lesson-print-template.php:127
-#: templates/vocab-lesson-template.php:1444
+#: templates/vocab-lesson-template.php:1446
 msgid "Text"
 msgstr ""
 
@@ -6181,9 +6181,9 @@ msgstr ""
 #: includes/pages/quiz-pages.php:1131
 #: includes/pages/vocab-lesson-pages.php:2980
 #: includes/pages/vocab-lesson-pages.php:3185
-#: includes/shortcodes/flashcard-widget.php:2642
-#: includes/shortcodes/flashcard-widget.php:2701
-#: includes/shortcodes/flashcard-widget.php:2872
+#: includes/shortcodes/flashcard-widget.php:2645
+#: includes/shortcodes/flashcard-widget.php:2704
+#: includes/shortcodes/flashcard-widget.php:2875
 #: includes/shortcodes/word-grid-shortcode.php:10497
 #: includes/wordset-isolation.php:1653
 msgid "Invalid category."
@@ -6468,15 +6468,15 @@ msgstr ""
 
 #: includes/admin/google-classroom-integration.php:267
 #: includes/admin/teacher-classes-page.php:927
-#: includes/pages/wordset-pages.php:27405
-#: includes/pages/wordset-pages.php:27416
+#: includes/pages/wordset-pages.php:27418
+#: includes/pages/wordset-pages.php:27429
 #: includes/shortcodes/content-lesson-index-shortcode.php:627
 msgid "Ready"
 msgstr ""
 
 #: includes/admin/google-classroom-integration.php:267
-#: includes/pages/wordset-pages.php:27359
-#: includes/pages/wordset-pages.php:27360
+#: includes/pages/wordset-pages.php:27372
+#: includes/pages/wordset-pages.php:27373
 msgid "Not ready"
 msgstr ""
 
@@ -7286,22 +7286,22 @@ msgstr ""
 #: includes/lib/user-study-stars.php:44
 #: includes/offline-app-sync.php:1420
 #: includes/pages/wordset-busy-pictures.php:674
-#: includes/pages/wordset-pages.php:27871
+#: includes/pages/wordset-pages.php:27890
 #: includes/shortcodes/flashcard-widget.php:835
 #: includes/shortcodes/quiz-pages-shortcodes.php:1871
-#: includes/user-progress.php:11651
-#: includes/user-progress.php:11807
-#: includes/user-progress.php:11857
-#: includes/user-progress.php:13335
-#: includes/user-progress.php:13368
-#: includes/user-progress.php:13394
-#: includes/user-progress.php:13433
-#: includes/user-progress.php:13489
-#: includes/user-progress.php:13565
-#: includes/user-progress.php:13629
-#: includes/user-progress.php:13654
-#: includes/user-progress.php:13795
-#: includes/user-progress.php:13977
+#: includes/user-progress.php:11671
+#: includes/user-progress.php:11827
+#: includes/user-progress.php:11877
+#: includes/user-progress.php:13356
+#: includes/user-progress.php:13389
+#: includes/user-progress.php:13415
+#: includes/user-progress.php:13454
+#: includes/user-progress.php:13510
+#: includes/user-progress.php:13586
+#: includes/user-progress.php:13650
+#: includes/user-progress.php:13675
+#: includes/user-progress.php:13816
+#: includes/user-progress.php:13998
 #: includes/user-study.php:1502
 #: includes/user-study.php:1527
 msgid "Something went wrong. Please try again."
@@ -7426,7 +7426,7 @@ msgstr ""
 #: includes/post-types/words-post-type.php:2065
 #: includes/shortcodes/editor-hub-shortcode.php:653
 #: includes/shortcodes/word-grid-shortcode.php:7888
-#: templates/vocab-lesson-template.php:1335
+#: templates/vocab-lesson-template.php:1337
 msgid "Recording"
 msgstr ""
 
@@ -7461,7 +7461,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:436
 #: includes/pages/vocab-lesson-pages.php:9199
 #: includes/pages/wordset-editor.php:5162
-#: templates/vocab-lesson-template.php:737
+#: templates/vocab-lesson-template.php:739
 msgid "Undo"
 msgstr ""
 
@@ -7592,18 +7592,18 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:471
 #: includes/admin/offline-app-export.php:773
 #: includes/admin/user-progress-report.php:934
-#: includes/flashcard-shell.php:69
-#: includes/flashcard-shell.php:168
+#: includes/flashcard-shell.php:70
+#: includes/flashcard-shell.php:175
 #: includes/pages/wordset-editor.php:4883
 #: includes/pages/wordset-editor.php:4942
 #: includes/pages/wordset-pages.php:14557
 #: includes/pages/wordset-pages.php:17702
 #: includes/pages/wordset-pages.php:25603
 #: includes/pages/wordset-pages.php:25890
-#: includes/pages/wordset-pages.php:27817
-#: includes/pages/wordset-pages.php:27833
-#: includes/pages/wordset-pages.php:27899
-#: includes/pages/wordset-pages.php:28167
+#: includes/pages/wordset-pages.php:27836
+#: includes/pages/wordset-pages.php:27852
+#: includes/pages/wordset-pages.php:27918
+#: includes/pages/wordset-pages.php:28186
 #: includes/post-types/word-audio-post-type.php:115
 #: includes/post-types/word-image-post-type.php:1220
 #: includes/post-types/words-post-type.php:2004
@@ -7876,7 +7876,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:538
 #: includes/pages/wordset-pages.php:7355
 #: includes/pages/wordset-pages.php:7364
-#: includes/pages/wordset-pages.php:27847
+#: includes/pages/wordset-pages.php:27866
 msgid "Hide %s"
 msgstr ""
 
@@ -8054,10 +8054,10 @@ msgid "%1$d words ready to convert"
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:586
-#: includes/flashcard-shell.php:72
-#: includes/pages/wordset-pages.php:27844
-#: includes/pages/wordset-pages.php:27932
-#: includes/pages/wordset-pages.php:29152
+#: includes/flashcard-shell.php:73
+#: includes/pages/wordset-pages.php:27863
+#: includes/pages/wordset-pages.php:27951
+#: includes/pages/wordset-pages.php:29179
 #: includes/shortcodes/flashcard-widget.php:848
 #: templates/offline-app-shell-template.php:809
 msgid "Select all"
@@ -8231,8 +8231,8 @@ msgstr ""
 #: includes/lib/wordset-language-settings.php:1331
 #: includes/lib/wordset-language-settings.php:1336
 #: includes/pages/wordset-editor.php:1262
-#: includes/pages/wordset-games.php:5271
-#: includes/pages/wordset-pages.php:27155
+#: includes/pages/wordset-games.php:5288
+#: includes/pages/wordset-pages.php:27168
 #: includes/pages/wordset-transcription-review.php:280
 #: includes/shortcodes/editor-hub-shortcode.php:644
 #: includes/shortcodes/editor-hub-shortcode.php:645
@@ -8838,7 +8838,7 @@ msgstr ""
 #: includes/lib/wordset-language-settings.php:1238
 #: includes/pages/wordset-pages.php:18077
 #: includes/pages/wordset-pages.php:18195
-#: includes/pages/wordset-pages.php:27145
+#: includes/pages/wordset-pages.php:27158
 msgid "Disabled"
 msgstr ""
 
@@ -9019,8 +9019,8 @@ msgid "Configured activities"
 msgstr ""
 
 #: includes/admin/lti-integration.php:192
-#: includes/pages/wordset-pages.php:27886
-#: includes/pages/wordset-pages.php:28224
+#: includes/pages/wordset-pages.php:27905
+#: includes/pages/wordset-pages.php:28243
 msgid "Activity"
 msgstr ""
 
@@ -9041,11 +9041,11 @@ msgid "Configured from Moodle"
 msgstr ""
 
 #: includes/admin/lti-integration.php:193
-#: includes/flashcard-shell.php:52
+#: includes/flashcard-shell.php:53
 #: includes/lib/wordset-level-labels.php:20
 #: includes/pages/wordset-pages.php:6804
-#: includes/pages/wordset-pages.php:26366
-#: includes/pages/wordset-pages.php:27963
+#: includes/pages/wordset-pages.php:26369
+#: includes/pages/wordset-pages.php:27982
 #: includes/shortcodes/flashcard-widget.php:786
 #: includes/shortcodes/flashcard-widget.php:791
 #: includes/shortcodes/flashcard-widget.php:851
@@ -9267,14 +9267,14 @@ msgstr ""
 #: includes/admin/missing-audio-admin-page.php:601
 #: includes/admin/word-images-fixer.php:159
 #: includes/admin/word-option-rules-admin.php:2628
-#: includes/pages/wordset-pages.php:27831
-#: includes/pages/wordset-pages.php:28050
-#: includes/pages/wordset-pages.php:30057
+#: includes/pages/wordset-pages.php:27850
+#: includes/pages/wordset-pages.php:28069
+#: includes/pages/wordset-pages.php:30088
 #: includes/shortcodes/audio-recording-shortcode.php:1268
 #: includes/shortcodes/editor-hub-shortcode.php:1007
 #: includes/shortcodes/flashcard-widget.php:772
 #: includes/shortcodes/site-tools-shortcode.php:1177
-#: templates/vocab-lesson-template.php:735
+#: templates/vocab-lesson-template.php:737
 msgid "Continue"
 msgstr ""
 
@@ -9944,7 +9944,7 @@ msgstr ""
 #: includes/login-window.php:2540
 #: includes/login-window.php:2542
 #: includes/login-window.php:2938
-#: includes/pages/wordset-pages.php:30028
+#: includes/pages/wordset-pages.php:30059
 #: templates/offline-app-shell-template.php:692
 msgid "Sign in"
 msgstr ""
@@ -10533,7 +10533,7 @@ msgid "Prompt card"
 msgstr ""
 
 #: includes/admin/prompt-audio-import-admin.php:143
-#: templates/vocab-lesson-template.php:1283
+#: templates/vocab-lesson-template.php:1285
 msgid "Prompt"
 msgstr ""
 
@@ -11886,9 +11886,9 @@ msgstr ""
 #: includes/admin/teacher-classes-page.php:924
 #: includes/lib/wordset-level-progress.php:333
 #: includes/pages/wordset-pages.php:25811
-#: includes/pages/wordset-pages.php:25988
-#: includes/pages/wordset-pages.php:27857
-#: includes/pages/wordset-pages.php:27923
+#: includes/pages/wordset-pages.php:25990
+#: includes/pages/wordset-pages.php:27876
+#: includes/pages/wordset-pages.php:27942
 msgid "Hard words"
 msgstr ""
 
@@ -12044,8 +12044,8 @@ msgstr ""
 #: includes/pages/wordset-pages.php:13235
 #: includes/pages/wordset-pages.php:13372
 #: includes/pages/wordset-pages.php:13793
-#: includes/pages/wordset-pages.php:26742
-#: includes/pages/wordset-pages.php:27892
+#: includes/pages/wordset-pages.php:26748
+#: includes/pages/wordset-pages.php:27911
 #: includes/shortcodes/site-tools-shortcode.php:990
 msgid "Hard"
 msgstr ""
@@ -12318,7 +12318,7 @@ msgstr ""
 
 #: includes/admin/uploads/audio-upload-form.php:571
 #: includes/admin/uploads/image-upload-form.php:640
-#: includes/pages/wordset-pages.php:26054
+#: includes/pages/wordset-pages.php:26052
 #: includes/taxonomies/word-category-taxonomy.php:2925
 #: includes/taxonomies/word-category-taxonomy.php:4497
 #: includes/taxonomies/word-category-taxonomy.php:4612
@@ -12782,8 +12782,8 @@ msgid "Words Needing Attention"
 msgstr ""
 
 #: includes/admin/user-progress-report.php:983
-#: includes/pages/wordset-pages.php:28385
-#: includes/pages/wordset-pages.php:28397
+#: includes/pages/wordset-pages.php:28407
+#: includes/pages/wordset-pages.php:28419
 msgid "Difficulty"
 msgstr ""
 
@@ -12978,7 +12978,7 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:1941
 #: includes/admin/word-option-rules-admin.php:2381
 #: includes/admin/word-option-rules-admin.php:2397
-#: includes/pages/wordset-pages.php:28279
+#: includes/pages/wordset-pages.php:28298
 #: includes/shortcodes/word-grid-shortcode.php:5954
 #: includes/taxonomies/word-category-taxonomy.php:3659
 msgid "Search words"
@@ -14554,7 +14554,7 @@ msgstr ""
 
 #: includes/content-lesson-cloze.php:97
 #: includes/pages/wordset-pages.php:13664
-#: includes/pages/wordset-pages.php:30151
+#: includes/pages/wordset-pages.php:30182
 msgid "Check"
 msgstr ""
 
@@ -14598,7 +14598,7 @@ msgid "This lesson changed. Reload the page to try the latest version."
 msgstr ""
 
 #: includes/content-lesson-cloze.php:107
-#: includes/flashcard-shell.php:127
+#: includes/flashcard-shell.php:128
 #: includes/pages/vocab-lesson-pages.php:1974
 #: includes/pages/vocab-lesson-pages.php:2047
 #: includes/pages/wordset-pages.php:13690
@@ -14607,11 +14607,11 @@ msgstr ""
 
 #: includes/content-lesson-cloze.php:108
 #: includes/family-points-ui.php:80
-#: includes/family-profiles-ui.php:134
+#: includes/family-profiles-ui.php:135
 #: includes/pages/wordset-busy-pictures.php:666
 #: includes/pages/wordset-pages.php:13616
 #: includes/pages/wordset-pages.php:13692
-#: includes/pages/wordset-pages.php:30274
+#: includes/pages/wordset-pages.php:30305
 #: includes/pages/wordset-zipa-games.php:108
 #: includes/shortcodes/wordset-buttons-shortcode.php:2642
 #: includes/shortcodes/wordset-buttons-shortcode.php:2679
@@ -14737,9 +14737,9 @@ msgstr ""
 #: includes/content-lesson-progress.php:557
 #: includes/pages/content-lesson-pages.php:1310
 #: includes/shortcodes/content-lesson-index-shortcode.php:390
-#: includes/user-progress.php:3818
-#: includes/user-progress.php:3846
-#: includes/user-progress.php:4093
+#: includes/user-progress.php:3834
+#: includes/user-progress.php:3862
+#: includes/user-progress.php:4109
 msgid "Lesson progress could not be saved."
 msgstr ""
 
@@ -14802,142 +14802,146 @@ msgid "Ages 0–4"
 msgstr ""
 
 #: includes/family-profiles-ui.php:92
-msgid "Ages 5+"
+msgid "Ages 5–9"
 msgstr ""
 
-#: includes/family-profiles-ui.php:116
-#: includes/family-profiles-ui.php:119
+#: includes/family-profiles-ui.php:93
+msgid "Ages 10+"
+msgstr ""
+
+#: includes/family-profiles-ui.php:117
+#: includes/family-profiles-ui.php:120
 msgid "Change picture"
 msgstr ""
 
-#: includes/family-profiles-ui.php:150
+#: includes/family-profiles-ui.php:151
 msgid "Please try again."
 msgstr ""
 
-#: includes/family-profiles-ui.php:151
+#: includes/family-profiles-ui.php:152
 msgid "Child profile added."
 msgstr ""
 
-#: includes/family-profiles-ui.php:152
+#: includes/family-profiles-ui.php:153
 msgid "Picture saved."
 msgstr ""
 
-#: includes/family-profiles-ui.php:153
+#: includes/family-profiles-ui.php:154
 msgid "Age range saved."
 msgstr ""
 
-#: includes/family-profiles-ui.php:154
+#: includes/family-profiles-ui.php:155
 msgid "Parent PIN saved."
 msgstr ""
 
-#: includes/family-profiles-ui.php:155
+#: includes/family-profiles-ui.php:156
 msgid "Parent PIN removed."
 msgstr ""
 
-#: includes/family-profiles-ui.php:159
-#: includes/family-profiles-ui.php:207
+#: includes/family-profiles-ui.php:160
+#: includes/family-profiles-ui.php:208
 msgid "Switch profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:165
+#: includes/family-profiles-ui.php:166
 msgid "Child age ranges"
 msgstr ""
 
-#: includes/family-profiles-ui.php:173
-#: includes/family-profiles-ui.php:202
+#: includes/family-profiles-ui.php:174
+#: includes/family-profiles-ui.php:203
 msgid "Parent PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:175
+#: includes/family-profiles-ui.php:176
 msgid "Ask for a PIN when switching back to your profile."
 msgstr ""
 
-#: includes/family-profiles-ui.php:176
+#: includes/family-profiles-ui.php:177
 msgid "New 4-digit PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:180
+#: includes/family-profiles-ui.php:181
 msgid "Save PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:181
+#: includes/family-profiles-ui.php:182
 msgid "Remove PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:187
+#: includes/family-profiles-ui.php:188
 msgid "Add child profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:189
+#: includes/family-profiles-ui.php:190
 msgid "Child’s name"
 msgstr ""
 
-#: includes/family-profiles-ui.php:192
+#: includes/family-profiles-ui.php:193
 msgid "Age range"
 msgstr ""
 
-#: includes/family-profiles-ui.php:195
+#: includes/family-profiles-ui.php:196
 msgid "Add profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:200
-#: includes/family-profiles-ui.php:211
+#: includes/family-profiles-ui.php:201
+#: includes/family-profiles-ui.php:212
 msgid "Back to parent profile"
 msgstr ""
 
-#: includes/family-profiles.php:36
+#: includes/family-profiles.php:56
 msgid "Choose a valid age range."
 msgstr ""
 
-#: includes/family-profiles.php:42
+#: includes/family-profiles.php:62
 msgid "Only a linked parent can change this age range."
 msgstr ""
 
-#: includes/family-profiles.php:49
+#: includes/family-profiles.php:70
 msgid "The age range could not be saved. Try again."
 msgstr ""
 
-#: includes/family-profiles.php:104
+#: includes/family-profiles.php:125
 msgid "Choose a learner account for this child profile."
 msgstr ""
 
-#: includes/family-profiles.php:110
-#: includes/family-profiles.php:198
+#: includes/family-profiles.php:131
+#: includes/family-profiles.php:220
 msgid "You have reached the child profile limit."
 msgstr ""
 
-#: includes/family-profiles.php:113
+#: includes/family-profiles.php:134
 msgid "The child profile could not be linked."
 msgstr ""
 
-#: includes/family-profiles.php:157
+#: includes/family-profiles.php:178
 msgid "Enter a name for the child profile."
 msgstr ""
 
-#: includes/family-profiles.php:163
+#: includes/family-profiles.php:185
 msgid "You cannot add a child profile from this account."
 msgstr ""
 
-#: includes/family-profiles.php:166
+#: includes/family-profiles.php:188
 msgid "Choose a valid username for the child profile."
 msgstr ""
 
-#: includes/family-profiles.php:193
+#: includes/family-profiles.php:215
 msgid "That username is already in use."
 msgstr ""
 
-#: includes/family-profiles.php:221
+#: includes/family-profiles.php:243
 msgid "The child profile could not be created. Try again."
 msgstr ""
 
-#: includes/family-profiles.php:242
+#: includes/family-profiles.php:264
 msgid "This page has expired. Refresh it and try again."
 msgstr ""
 
 #: includes/flashcard-shell.php:49
 #: includes/pages/wordset-pages.php:6806
-#: includes/pages/wordset-pages.php:26368
-#: includes/pages/wordset-pages.php:27965
+#: includes/pages/wordset-pages.php:26371
+#: includes/pages/wordset-pages.php:27984
 #: includes/shortcodes/flashcard-widget.php:789
 #: includes/shortcodes/flashcard-widget.php:853
 #: includes/shortcodes/flashcard-widget.php:900
@@ -14948,11 +14952,11 @@ msgstr ""
 msgid "Listen"
 msgstr ""
 
-#: includes/flashcard-shell.php:53
+#: includes/flashcard-shell.php:54
 #: includes/lib/wordset-level-labels.php:19
 #: includes/pages/wordset-pages.php:6805
-#: includes/pages/wordset-pages.php:26367
-#: includes/pages/wordset-pages.php:27964
+#: includes/pages/wordset-pages.php:26370
+#: includes/pages/wordset-pages.php:27983
 #: includes/shortcodes/flashcard-widget.php:787
 #: includes/shortcodes/flashcard-widget.php:852
 #: includes/shortcodes/flashcard-widget.php:857
@@ -14962,10 +14966,10 @@ msgstr ""
 msgid "Learn"
 msgstr ""
 
-#: includes/flashcard-shell.php:54
+#: includes/flashcard-shell.php:55
 #: includes/pages/wordset-pages.php:6807
-#: includes/pages/wordset-pages.php:26369
-#: includes/pages/wordset-pages.php:27967
+#: includes/pages/wordset-pages.php:26372
+#: includes/pages/wordset-pages.php:27986
 #: includes/shortcodes/flashcard-widget.php:754
 #: includes/shortcodes/flashcard-widget.php:788
 #: includes/shortcodes/flashcard-widget.php:793
@@ -14976,15 +14980,15 @@ msgstr ""
 msgid "Self check"
 msgstr ""
 
-#: includes/flashcard-shell.php:56
+#: includes/flashcard-shell.php:57
 #: includes/lib/wordset-level-daily-layout.php:36
 #: includes/pages/wordset-editor.php:1025
 #: includes/pages/wordset-pages.php:6808
-#: includes/pages/wordset-pages.php:26370
-#: includes/pages/wordset-pages.php:27947
-#: includes/pages/wordset-pages.php:27957
+#: includes/pages/wordset-pages.php:26373
 #: includes/pages/wordset-pages.php:27966
-#: includes/pages/wordset-pages.php:28157
+#: includes/pages/wordset-pages.php:27976
+#: includes/pages/wordset-pages.php:27985
+#: includes/pages/wordset-pages.php:28176
 #: includes/shortcodes/editor-hub-shortcode.php:515
 #: includes/shortcodes/editor-hub-shortcode.php:1059
 #: includes/shortcodes/flashcard-widget.php:790
@@ -14994,88 +14998,89 @@ msgstr ""
 #: includes/shortcodes/word-grid-shortcode.php:6647
 #: templates/offline-app-shell-template.php:826
 #: templates/vocab-lesson-template.php:200
-#: templates/vocab-lesson-template.php:803
-#: templates/vocab-lesson-template.php:828
+#: templates/vocab-lesson-template.php:805
+#: templates/vocab-lesson-template.php:830
 msgid "Gender"
 msgstr ""
 
-#: includes/flashcard-shell.php:71
-#: includes/pages/wordset-pages.php:27845
-#: includes/pages/wordset-pages.php:27933
+#: includes/flashcard-shell.php:72
+#: includes/pages/wordset-pages.php:27864
+#: includes/pages/wordset-pages.php:27952
 #: includes/shortcodes/flashcard-widget.php:849
 msgid "Deselect all"
 msgstr ""
 
-#: includes/flashcard-shell.php:81
+#: includes/flashcard-shell.php:82
 #: includes/pages/wordset-pages.php:13689
 #: templates/flashcard-widget-template.php:30
 #: templates/flashcard-widget-template.php:31
 msgid "Start"
 msgstr ""
 
-#: includes/flashcard-shell.php:82
-#: includes/flashcard-shell.php:96
+#: includes/flashcard-shell.php:83
+#: includes/flashcard-shell.php:97
 #: includes/lib/word-copy.php:463
 #: includes/pages/quiz-pages.php:2068
 #: includes/pages/vocab-lesson-pages.php:4832
 #: includes/pages/wordset-busy-pictures.php:658
 #: includes/pages/wordset-pages.php:13691
-#: includes/pages/wordset-pages.php:30116
-#: includes/pages/wordset-pages.php:30333
+#: includes/pages/wordset-pages.php:30147
+#: includes/pages/wordset-pages.php:30364
+#: includes/pages/wordset-pages.php:30369
 #: includes/shortcodes/audio-recording-shortcode.php:1918
 #: includes/shortcodes/audio-recording-shortcode.php:1943
 msgid "Close"
 msgstr ""
 
-#: includes/flashcard-shell.php:95
+#: includes/flashcard-shell.php:96
 #: includes/pages/quiz-pages.php:2067
-#: templates/vocab-lesson-template.php:1281
+#: templates/vocab-lesson-template.php:1283
 msgid "Quiz"
 msgstr ""
 
-#: includes/flashcard-shell.php:106
+#: includes/flashcard-shell.php:107
 #: includes/shortcodes/audio-recording-shortcode.php:1716
 msgid "Play"
 msgstr ""
 
-#: includes/flashcard-shell.php:113
+#: includes/flashcard-shell.php:114
 #: includes/pages/quiz-pages.php:1119
 #: includes/pages/quiz-pages.php:2071
 #: includes/shortcodes/quiz-pages-shortcodes.php:2397
 #: includes/shortcodes/quiz-pages-shortcodes.php:2401
 #: templates/quiz-page-template.php:21
-#: templates/vocab-lesson-template.php:1605
+#: templates/vocab-lesson-template.php:1607
 msgid "Loading quiz..."
 msgstr ""
 
-#: includes/flashcard-shell.php:124
+#: includes/flashcard-shell.php:125
 msgid "Quiz Results"
 msgstr ""
 
-#: includes/flashcard-shell.php:159
-#: includes/pages/wordset-pages.php:27832
+#: includes/flashcard-shell.php:165
+#: includes/pages/wordset-pages.php:27851
 #: includes/shortcodes/flashcard-widget.php:804
 msgid "Next Set"
 msgstr ""
 
-#: includes/flashcard-shell.php:165
-#: includes/pages/wordset-pages.php:27830
+#: includes/flashcard-shell.php:172
+#: includes/pages/wordset-pages.php:27849
 #: includes/shortcodes/flashcard-widget.php:811
 msgid "Repeat"
 msgstr ""
 
-#: includes/flashcard-shell.php:171
+#: includes/flashcard-shell.php:178
 #: includes/lib/wordset-language-settings.php:133
-#: includes/pages/wordset-pages.php:27834
-#: includes/pages/wordset-pages.php:28958
+#: includes/pages/wordset-pages.php:27853
+#: includes/pages/wordset-pages.php:28985
 #: includes/shortcodes/flashcard-widget.php:859
 #: templates/offline-app-shell-template.php:727
 msgid "Recommended"
 msgstr ""
 
-#: includes/flashcard-shell.php:174
+#: includes/flashcard-shell.php:181
 #: includes/pages/wordset-pages.php:13649
-#: includes/pages/wordset-pages.php:30337
+#: includes/pages/wordset-pages.php:30368
 msgid "Replay"
 msgstr ""
 
@@ -15784,7 +15789,7 @@ msgid "Choose an available profile picture."
 msgstr ""
 
 #: includes/lib/flashcard-payload-materializer.php:357
-#: includes/shortcodes/flashcard-widget.php:2614
+#: includes/shortcodes/flashcard-widget.php:2617
 msgid "Invalid flashcard locale."
 msgstr ""
 
@@ -15813,7 +15818,7 @@ msgstr ""
 
 #: includes/lib/flashcard-payload-materializer.php:865
 #: includes/lib/flashcard-payload-materializer.php:896
-#: includes/shortcodes/flashcard-widget.php:2711
+#: includes/shortcodes/flashcard-widget.php:2714
 msgid "You do not have permission to view this flashcard content."
 msgstr ""
 
@@ -16195,9 +16200,9 @@ msgstr ""
 #: templates/vocab-lesson-print-template.php:119
 #: templates/vocab-lesson-print-template.php:139
 #: templates/vocab-lesson-print-template.php:153
-#: templates/vocab-lesson-template.php:1421
-#: templates/vocab-lesson-template.php:1430
-#: templates/vocab-lesson-template.php:1459
+#: templates/vocab-lesson-template.php:1423
+#: templates/vocab-lesson-template.php:1432
+#: templates/vocab-lesson-template.php:1461
 msgid "Print"
 msgstr ""
 
@@ -16368,7 +16373,7 @@ msgstr ""
 #: includes/shortcodes/dictionary-shortcode.php:208
 #: includes/shortcodes/dictionary-shortcode.php:217
 #: includes/shortcodes/dictionary-shortcode.php:3838
-#: includes/shortcodes/flashcard-widget.php:2813
+#: includes/shortcodes/flashcard-widget.php:2816
 #: includes/shortcodes/quiz-pages-shortcodes.php:1862
 #: includes/shortcodes/quiz-pages-shortcodes.php:1890
 #: includes/taxonomies/word-category-taxonomy.php:774
@@ -16382,13 +16387,13 @@ msgstr ""
 #: includes/taxonomies/word-category-taxonomy.php:11824
 #: includes/taxonomies/word-category-taxonomy.php:11834
 #: includes/user-progress.php:1815
-#: includes/user-progress.php:13305
-#: includes/user-progress.php:13316
-#: includes/user-progress.php:13822
-#: includes/user-progress.php:13832
-#: includes/user-progress.php:13854
-#: includes/user-progress.php:13863
-#: includes/user-progress.php:13866
+#: includes/user-progress.php:13325
+#: includes/user-progress.php:13337
+#: includes/user-progress.php:13843
+#: includes/user-progress.php:13853
+#: includes/user-progress.php:13875
+#: includes/user-progress.php:13884
+#: includes/user-progress.php:13887
 msgid "Invalid request."
 msgstr ""
 
@@ -16508,11 +16513,11 @@ msgstr ""
 #: includes/pages/wordset-editor.php:4134
 #: includes/pages/wordset-editor.php:4717
 #: includes/pages/wordset-pages.php:15098
-#: includes/pages/wordset-pages.php:27209
+#: includes/pages/wordset-pages.php:27222
 #: includes/taxonomies/word-category-taxonomy.php:2571
 #: includes/taxonomies/word-category-taxonomy.php:2612
 #: includes/taxonomies/wordset-taxonomy.php:3896
-#: templates/vocab-lesson-template.php:1142
+#: templates/vocab-lesson-template.php:1144
 msgid "Private"
 msgstr ""
 
@@ -16565,7 +16570,7 @@ msgid "Newer"
 msgstr ""
 
 #: includes/lib/recording-history.php:283
-#: includes/pages/wordset-pages.php:27928
+#: includes/pages/wordset-pages.php:27947
 msgid "Older"
 msgstr ""
 
@@ -17228,12 +17233,12 @@ msgstr ""
 msgid "Unable to save changes."
 msgstr ""
 
-#: includes/lib/vocab-lesson-activities.php:106
-#: includes/lib/vocab-lesson-activities.php:110
+#: includes/lib/vocab-lesson-activities.php:107
+#: includes/lib/vocab-lesson-activities.php:111
 msgid "Choose valid lesson activities."
 msgstr ""
 
-#: includes/lib/vocab-lesson-activities.php:115
+#: includes/lib/vocab-lesson-activities.php:116
 msgid "Choose at least one activity and enable the activity that opens on this lesson."
 msgstr ""
 
@@ -17617,17 +17622,17 @@ msgstr ""
 
 #: includes/lib/wordset-language-settings.php:893
 #: includes/lib/wordset-language-settings.php:935
-#: includes/pages/wordset-games.php:5273
+#: includes/pages/wordset-games.php:5290
 msgid "Cached reference STT"
 msgstr ""
 
 #: includes/lib/wordset-language-settings.php:899
 #: includes/lib/wordset-language-settings.php:929
-#: includes/pages/wordset-games.php:2714
-#: includes/pages/wordset-games.php:2717
-#: includes/pages/wordset-games.php:4095
-#: includes/pages/wordset-games.php:4100
-#: includes/pages/wordset-games.php:5274
+#: includes/pages/wordset-games.php:2731
+#: includes/pages/wordset-games.php:2734
+#: includes/pages/wordset-games.php:4112
+#: includes/pages/wordset-games.php:4117
+#: includes/pages/wordset-games.php:5291
 #: includes/pages/wordset-pages.php:18026
 msgid "Written text"
 msgstr ""
@@ -17859,7 +17864,7 @@ msgstr ""
 #. translators: %d: curriculum level number
 #. translators: %d: lesson level number
 #: includes/lib/wordset-level-labels.php:9
-#: includes/lib/wordset-level-page.php:469
+#: includes/lib/wordset-level-page.php:482
 #: includes/shortcodes/content-lesson-index-shortcode.php:584
 msgid "Level %d"
 msgstr ""
@@ -17930,8 +17935,8 @@ msgid "%1$d / %2$d learned"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:30
-#: includes/pages/wordset-pages.php:26748
-#: includes/pages/wordset-pages.php:27893
+#: includes/pages/wordset-pages.php:26754
+#: includes/pages/wordset-pages.php:27912
 msgid "Due for review"
 msgstr ""
 
@@ -17942,26 +17947,26 @@ msgstr ""
 #: includes/lib/wordset-level-labels.php:32
 #: includes/pages/wordset-pages.php:7259
 #: includes/pages/wordset-pages.php:13778
-#: includes/pages/wordset-pages.php:26718
-#: includes/pages/wordset-pages.php:27888
-#: includes/pages/wordset-pages.php:27906
+#: includes/pages/wordset-pages.php:26724
+#: includes/pages/wordset-pages.php:27907
+#: includes/pages/wordset-pages.php:27925
 msgid "Learned"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:33
 #: includes/pages/wordset-pages.php:7260
 #: includes/pages/wordset-pages.php:13783
-#: includes/pages/wordset-pages.php:26724
-#: includes/pages/wordset-pages.php:27889
-#: includes/pages/wordset-pages.php:27907
+#: includes/pages/wordset-pages.php:26730
+#: includes/pages/wordset-pages.php:27908
+#: includes/pages/wordset-pages.php:27926
 msgid "In progress"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:36
-#: includes/pages/wordset-pages.php:26736
-#: includes/pages/wordset-pages.php:27891
-#: includes/pages/wordset-pages.php:27914
-#: includes/pages/wordset-pages.php:28313
+#: includes/pages/wordset-pages.php:26742
+#: includes/pages/wordset-pages.php:27910
+#: includes/pages/wordset-pages.php:27933
+#: includes/pages/wordset-pages.php:28334
 msgid "Starred"
 msgstr ""
 
@@ -18008,7 +18013,7 @@ msgid "Saving…"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:47
-#: includes/pages/wordset-pages.php:27861
+#: includes/pages/wordset-pages.php:27880
 #: includes/pages/wordset-transcription-review.php:284
 #: includes/shortcodes/audio-recording-shortcode.php:1677
 msgid "Saved"
@@ -18031,9 +18036,9 @@ msgid "Today's goal"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:54
-#: includes/lib/wordset-level-page.php:95
-#: includes/lib/wordset-level-page.php:97
+#: includes/lib/wordset-level-page.php:96
 #: includes/lib/wordset-level-page.php:98
+#: includes/lib/wordset-level-page.php:99
 msgid "Today's goals"
 msgstr ""
 
@@ -18074,68 +18079,70 @@ msgid_plural "%d learned words"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/lib/wordset-level-page.php:95
+#: includes/lib/wordset-level-page.php:96
 msgid "Course levels"
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:171
+#: includes/lib/wordset-level-page.php:172
 msgid "Could not load level progress. Please try again."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:176
-msgid "Choose a review interval from 1 to 365 days."
-msgstr ""
-
-#: includes/lib/wordset-level-page.php:191
-msgid "Could not save this review interval. Please try again."
-msgstr ""
-
-#: includes/lib/wordset-level-page.php:269
-msgid "Please sign in to view your progress."
-msgstr ""
-
-#: includes/lib/wordset-level-page.php:275
-#: includes/lib/wordset-level-page.php:278
-#: includes/lib/wordset-level-page.php:283
-#: includes/lib/wordset-level-page.php:308
-#: includes/lib/wordset-level-page.php:331
-msgid "Reload this page to update your levels."
-msgstr ""
-
-#: includes/lib/wordset-level-page.php:321
-#: includes/lib/wordset-level-page.php:355
-#: includes/lib/wordset-level-page.php:409
-#: includes/lib/wordset-level-page.php:426
-#: includes/lib/wordset-level-page.php:431
+#: includes/lib/wordset-level-page.php:177
+#: includes/lib/wordset-level-page.php:325
+#: includes/lib/wordset-level-page.php:359
+#: includes/lib/wordset-level-page.php:367
+#: includes/lib/wordset-level-page.php:422
+#: includes/lib/wordset-level-page.php:439
+#: includes/lib/wordset-level-page.php:444
 msgid "Unknown level action."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:351
+#: includes/lib/wordset-level-page.php:180
+msgid "Choose a review interval from 1 to 365 days."
+msgstr ""
+
+#: includes/lib/wordset-level-page.php:195
+msgid "Could not save this review interval. Please try again."
+msgstr ""
+
+#: includes/lib/wordset-level-page.php:273
+msgid "Please sign in to view your progress."
+msgstr ""
+
+#: includes/lib/wordset-level-page.php:279
+#: includes/lib/wordset-level-page.php:282
+#: includes/lib/wordset-level-page.php:287
+#: includes/lib/wordset-level-page.php:312
+#: includes/lib/wordset-level-page.php:335
+msgid "Reload this page to update your levels."
+msgstr ""
+
+#: includes/lib/wordset-level-page.php:363
 msgid "This level is unavailable."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:358
-#: includes/pages/wordset-pages.php:27864
-#: includes/user-progress.php:12506
-#: includes/user-progress.php:12931
-#: includes/user-progress.php:13352
-#: includes/user-progress.php:13381
-#: includes/user-progress.php:13410
-#: includes/user-progress.php:13641
-#: includes/user-progress.php:13743
+#: includes/lib/wordset-level-page.php:370
+#: includes/pages/wordset-pages.php:27883
+#: includes/user-progress.php:12526
+#: includes/user-progress.php:12951
+#: includes/user-progress.php:13373
+#: includes/user-progress.php:13402
+#: includes/user-progress.php:13431
+#: includes/user-progress.php:13662
+#: includes/user-progress.php:13764
 msgid "No quiz words are available for this selection."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:404
+#: includes/lib/wordset-level-page.php:417
 #: includes/pages/wordset-busy-pictures.php:665
-#: includes/pages/wordset-games.php:6426
-#: includes/pages/wordset-games.php:6625
+#: includes/pages/wordset-games.php:6443
+#: includes/pages/wordset-games.php:6642
 msgid "Game is unavailable right now."
 msgstr ""
 
-#: includes/lib/wordset-level-page.php:412
-#: includes/lib/wordset-level-page.php:418
-#: includes/lib/wordset-level-page.php:436
+#: includes/lib/wordset-level-page.php:425
+#: includes/lib/wordset-level-page.php:431
+#: includes/lib/wordset-level-page.php:449
 msgid "There is nothing to practice in this selection right now."
 msgstr ""
 
@@ -18388,7 +18395,7 @@ msgstr ""
 #: includes/lms/assignment-experience.php:502
 #: includes/pages/vocab-lesson-pages.php:2018
 #: includes/pages/vocab-lesson-pages.php:2039
-#: includes/pages/wordset-pages.php:27910
+#: includes/pages/wordset-pages.php:27929
 #: includes/shortcodes/flashcard-widget.php:775
 #: includes/shortcodes/flashcard-widget.php:780
 #: includes/shortcodes/ranked-word-list-shortcode.php:377
@@ -19388,9 +19395,9 @@ msgstr ""
 #: includes/login-window.php:2623
 #: includes/login-window.php:2741
 #: includes/login-window.php:2931
-#: includes/pages/wordset-pages.php:28061
-#: includes/pages/wordset-pages.php:28087
-#: includes/pages/wordset-pages.php:30061
+#: includes/pages/wordset-pages.php:28080
+#: includes/pages/wordset-pages.php:28106
+#: includes/pages/wordset-pages.php:30092
 msgid "Create account"
 msgstr ""
 
@@ -19430,7 +19437,7 @@ msgstr ""
 #: includes/login-window.php:2861
 #: includes/login-window.php:2871
 #: includes/pages/wordset-pages.php:23916
-#: includes/pages/wordset-pages.php:27821
+#: includes/pages/wordset-pages.php:27840
 msgid "Hide"
 msgstr ""
 
@@ -19858,13 +19865,13 @@ msgid "Texts"
 msgstr ""
 
 #: includes/pages/content-lesson-pages.php:820
-#: includes/pages/wordset-pages.php:28992
+#: includes/pages/wordset-pages.php:29019
 msgid "Main Lessons"
 msgstr ""
 
 #: includes/pages/content-lesson-pages.php:823
 #: includes/pages/wordset-pages.php:5552
-#: includes/pages/wordset-pages.php:27969
+#: includes/pages/wordset-pages.php:27988
 #: includes/shortcodes/content-lesson-index-shortcode.php:615
 msgid "Open lesson"
 msgstr ""
@@ -20257,17 +20264,17 @@ msgstr ""
 #: includes/pages/vocab-lesson-pages.php:1975
 #: includes/pages/vocab-lesson-pages.php:2048
 #: includes/pages/wordset-pages.php:13803
-#: includes/pages/wordset-pages.php:27920
-#: includes/pages/wordset-pages.php:28437
-#: includes/pages/wordset-pages.php:28448
-#: includes/pages/wordset-pages.php:28449
+#: includes/pages/wordset-pages.php:27939
+#: includes/pages/wordset-pages.php:28459
+#: includes/pages/wordset-pages.php:28470
+#: includes/pages/wordset-pages.php:28471
 msgid "Wrong"
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:2983
 #: includes/pages/vocab-lesson-pages.php:3188
-#: includes/pages/wordset-games.php:6129
-#: includes/pages/wordset-games.php:6388
+#: includes/pages/wordset-games.php:6146
+#: includes/pages/wordset-games.php:6405
 msgid "Invalid word set."
 msgstr ""
 
@@ -20539,7 +20546,7 @@ msgid "Lesson metadata is missing."
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:9037
-#: includes/shortcodes/flashcard-widget.php:2107
+#: includes/shortcodes/flashcard-widget.php:2110
 msgid "Lesson words are still being prepared. Please try again in a moment."
 msgstr ""
 
@@ -20696,7 +20703,7 @@ msgstr[1] ""
 
 #: includes/pages/wordset-busy-pictures.php:759
 #: includes/pages/wordset-pages.php:13625
-#: includes/pages/wordset-pages.php:30021
+#: includes/pages/wordset-pages.php:30052
 msgctxt "launch game action"
 msgid "Play"
 msgstr ""
@@ -20837,8 +20844,8 @@ msgstr ""
 
 #: includes/pages/wordset-editor.php:996
 #: includes/pages/wordset-pages.php:13825
-#: includes/pages/wordset-pages.php:27885
-#: includes/pages/wordset-pages.php:28347
+#: includes/pages/wordset-pages.php:27904
+#: includes/pages/wordset-pages.php:28369
 msgid "POS"
 msgstr ""
 
@@ -20847,8 +20854,8 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1060
 #: includes/shortcodes/word-grid-shortcode.php:6680
 #: includes/taxonomies/wordset-taxonomy.php:4086
-#: templates/vocab-lesson-template.php:858
-#: templates/vocab-lesson-template.php:883
+#: templates/vocab-lesson-template.php:860
+#: templates/vocab-lesson-template.php:885
 msgid "Plurality"
 msgstr ""
 
@@ -21057,7 +21064,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:17707
 #: includes/pages/wordset-pages.php:24938
 #: includes/pages/wordset-pages.php:25121
-#: includes/pages/wordset-pages.php:27300
+#: includes/pages/wordset-pages.php:27313
 msgid "%d category"
 msgid_plural "%d categories"
 msgstr[0] ""
@@ -21122,8 +21129,8 @@ msgstr ""
 
 #: includes/pages/wordset-editor.php:4446
 #: includes/taxonomies/word-category-taxonomy.php:1609
-#: templates/vocab-lesson-template.php:1097
-#: templates/vocab-lesson-template.php:1123
+#: templates/vocab-lesson-template.php:1099
+#: templates/vocab-lesson-template.php:1125
 msgid "Category settings"
 msgstr ""
 
@@ -21168,7 +21175,7 @@ msgid "1 selected"
 msgstr ""
 
 #: includes/pages/wordset-editor.php:4642
-#: includes/pages/wordset-pages.php:27836
+#: includes/pages/wordset-pages.php:27855
 #: includes/shortcodes/dictionary-shortcode.php:3615
 #: includes/shortcodes/dictionary-shortcode.php:3629
 msgid "%d selected"
@@ -21181,7 +21188,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/pages/wordset-editor.php:4645
-#: templates/vocab-lesson-template.php:1165
+#: templates/vocab-lesson-template.php:1167
 msgid "Split Category"
 msgstr ""
 
@@ -21368,7 +21375,7 @@ msgstr ""
 
 #: includes/pages/wordset-editor.php:4916
 #: includes/pages/wordset-pages.php:7327
-#: includes/pages/wordset-pages.php:27846
+#: includes/pages/wordset-pages.php:27865
 msgid "Select %s"
 msgstr ""
 
@@ -21449,7 +21456,7 @@ msgstr ""
 #: includes/pages/wordset-games.php:14
 #: includes/pages/wordset-games.php:17
 #: includes/pages/wordset-pages.php:13615
-#: includes/pages/wordset-pages.php:30321
+#: includes/pages/wordset-pages.php:30352
 msgid "Preparing game..."
 msgstr ""
 
@@ -21486,7 +21493,7 @@ msgstr ""
 
 #: includes/pages/wordset-games.php:270
 #: includes/pages/wordset-pages.php:13659
-#: includes/pages/wordset-pages.php:30136
+#: includes/pages/wordset-pages.php:30167
 msgid "Put the cards in the correct order."
 msgstr ""
 
@@ -21501,186 +21508,190 @@ msgstr ""
 msgid "Say the picture before the stack reaches the top."
 msgstr ""
 
-#: includes/pages/wordset-games.php:385
+#: includes/pages/wordset-games.php:354
+msgid "All games"
+msgstr ""
+
+#: includes/pages/wordset-games.php:402
 #: includes/pages/wordset-pages.php:13630
-#: includes/pages/wordset-pages.php:29909
+#: includes/pages/wordset-pages.php:29940
 msgid "Open speaking settings"
 msgstr ""
 
-#: includes/pages/wordset-games.php:395
+#: includes/pages/wordset-games.php:412
 msgid "Word Stack is hidden because speech scoring is turned off for this word set."
 msgstr ""
 
 #. translators: %s: speaking configuration compatibility problem
-#: includes/pages/wordset-games.php:402
+#: includes/pages/wordset-games.php:419
 msgid "Word Stack is hidden because the current speech scoring configuration is incompatible: %s"
 msgstr ""
 
-#: includes/pages/wordset-games.php:405
+#: includes/pages/wordset-games.php:422
 msgid "Word Stack is hidden because the current speech scoring configuration is incompatible."
 msgstr ""
 
-#: includes/pages/wordset-games.php:408
+#: includes/pages/wordset-games.php:425
 msgid "Word Stack is hidden because the current speech scoring configuration is incomplete for this word set."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5331
-#: includes/pages/wordset-games.php:5424
+#: includes/pages/wordset-games.php:5348
+#: includes/pages/wordset-games.php:5441
 msgid "This word does not have a saved isolation recording for speaking practice."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5335
-#: includes/pages/wordset-games.php:6211
+#: includes/pages/wordset-games.php:5352
+#: includes/pages/wordset-games.php:6228
 msgid "AssemblyAI integration is not available."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5340
-#: includes/pages/wordset-games.php:5434
+#: includes/pages/wordset-games.php:5357
+#: includes/pages/wordset-games.php:5451
 msgid "The saved isolation recording could not be found on disk."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5386
-#: includes/pages/wordset-games.php:5485
-#: includes/pages/wordset-games.php:5588
-#: includes/pages/wordset-games.php:5612
+#: includes/pages/wordset-games.php:5403
+#: includes/pages/wordset-games.php:5502
+#: includes/pages/wordset-games.php:5605
+#: includes/pages/wordset-games.php:5629
 msgid "The saved isolation recording could not be transcribed."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5429
+#: includes/pages/wordset-games.php:5446
 msgid "Hosted STT API is not configured for reference transcript scoring."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5509
+#: includes/pages/wordset-games.php:5526
 msgid "Invalid word or word set."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5514
-#: includes/pages/wordset-games.php:6134
-#: includes/pages/wordset-games.php:6406
+#: includes/pages/wordset-games.php:5531
+#: includes/pages/wordset-games.php:6151
+#: includes/pages/wordset-games.php:6423
 #: includes/pages/wordset-pages.php:14106
 #: templates/wordset-page-template.php:14
 #: templates/wordset-page-template.php:35
 msgid "Word set not found."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5519
+#: includes/pages/wordset-games.php:5536
 msgid "Word not found."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5525
+#: includes/pages/wordset-games.php:5542
 msgid "Word does not belong to the selected word set."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5528
+#: includes/pages/wordset-games.php:5545
 msgid "Transcript is empty."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5540
+#: includes/pages/wordset-games.php:5557
 msgid "Invalid speaking target."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5565
+#: includes/pages/wordset-games.php:5582
 msgid "Target text is missing for this word."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5621
+#: includes/pages/wordset-games.php:5638
 msgid "Cached reference STT is only available with server-side speaking providers."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5628
+#: includes/pages/wordset-games.php:5645
 msgid "Transcript could not be normalized."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5659
+#: includes/pages/wordset-games.php:5676
 msgid "No active words were provided."
 msgstr ""
 
 #. translators: %d: maximum candidate word count
-#: includes/pages/wordset-games.php:5668
-#: includes/pages/wordset-games.php:6356
+#: includes/pages/wordset-games.php:5685
+#: includes/pages/wordset-games.php:6373
 msgid "Too many active words were provided. Maximum is %d."
 msgstr ""
 
-#: includes/pages/wordset-games.php:5709
+#: includes/pages/wordset-games.php:5726
 msgid "No playable words were available for matching."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6001
+#: includes/pages/wordset-games.php:6018
 msgid "The daily speaking limit for this connection has been reached. Please try again tomorrow."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6004
+#: includes/pages/wordset-games.php:6021
 msgid "The weekly speaking limit for this connection has been reached. Please try again in a few days."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6006
+#: includes/pages/wordset-games.php:6023
 msgid "Too many speaking attempts from this connection. Please wait a few minutes and try again."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6010
+#: includes/pages/wordset-games.php:6027
 msgid "The daily speaking limit for this account has been reached. Please try again tomorrow."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6013
+#: includes/pages/wordset-games.php:6030
 msgid "The weekly speaking limit for this account has been reached. Please try again in a few days."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6016
+#: includes/pages/wordset-games.php:6033
 msgid "Too many speaking attempts in a short time. Please wait a few minutes and try again."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6114
-#: includes/pages/wordset-games.php:6397
-#: includes/user-progress.php:11563
-#: includes/user-progress.php:11625
-#: includes/user-progress.php:11670
-#: includes/user-progress.php:11826
-#: includes/user-progress.php:11895
-#: includes/user-progress.php:13813
-#: includes/user-progress.php:13900
+#: includes/pages/wordset-games.php:6131
+#: includes/pages/wordset-games.php:6414
+#: includes/user-progress.php:11583
+#: includes/user-progress.php:11645
+#: includes/user-progress.php:11690
+#: includes/user-progress.php:11846
+#: includes/user-progress.php:11915
+#: includes/user-progress.php:13834
+#: includes/user-progress.php:13921
 #: includes/user-study.php:1390
 #: includes/user-study.php:1428
 #: includes/user-study.php:1546
 msgid "Login required."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6148
+#: includes/pages/wordset-games.php:6165
 msgid "Speaking practice is not enabled for this word set."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6170
+#: includes/pages/wordset-games.php:6187
 msgid "This speaking set is not configured for server-side transcription."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6192
+#: includes/pages/wordset-games.php:6209
 #: includes/pages/wordset-zipa-games.php:472
 #: includes/shortcodes/audio-recording-shortcode.php:5982
 msgid "Missing audio file."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6303
+#: includes/pages/wordset-games.php:6320
 msgid "Missing word or transcript."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6342
+#: includes/pages/wordset-games.php:6359
 msgid "Missing active words or transcript."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6537
+#: includes/pages/wordset-games.php:6554
 #: includes/pages/wordset-zipa-games.php:388
 msgid "Speaking Practice"
 msgstr ""
 
-#: includes/pages/wordset-games.php:6538
+#: includes/pages/wordset-games.php:6555
 #: includes/pages/wordset-zipa-games.php:389
 msgid "Say the word aloud. Compare what you said to the target text."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6616
+#: includes/pages/wordset-games.php:6633
 msgid "Invalid game."
 msgstr ""
 
-#: includes/pages/wordset-games.php:6620
+#: includes/pages/wordset-games.php:6637
 msgid "Speaking practice is now part of Self Check."
 msgstr ""
 
@@ -21848,7 +21859,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:3315
 #: includes/pages/wordset-pages.php:5465
 #: includes/pages/wordset-pages.php:7294
-#: includes/pages/wordset-pages.php:27819
+#: includes/pages/wordset-pages.php:27838
 msgid "Not public yet."
 msgstr ""
 
@@ -21905,7 +21916,7 @@ msgid "Open %s"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:5570
-#: includes/pages/wordset-pages.php:27968
+#: includes/pages/wordset-pages.php:27987
 msgid "Main lesson"
 msgstr ""
 
@@ -21918,50 +21929,50 @@ msgstr ""
 #: includes/pages/wordset-pages.php:6000
 #: includes/pages/wordset-pages.php:6007
 #: includes/pages/wordset-pages.php:6010
-#: includes/pages/wordset-pages.php:27972
-#: includes/pages/wordset-pages.php:29419
-#: includes/pages/wordset-pages.php:29433
-#: includes/pages/wordset-pages.php:29440
-#: includes/pages/wordset-pages.php:29447
-#: includes/pages/wordset-pages.php:29483
+#: includes/pages/wordset-pages.php:27991
+#: includes/pages/wordset-pages.php:29448
+#: includes/pages/wordset-pages.php:29462
+#: includes/pages/wordset-pages.php:29469
+#: includes/pages/wordset-pages.php:29476
+#: includes/pages/wordset-pages.php:29512
 msgid "Could not load more cards right now."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:7278
-#: includes/pages/wordset-pages.php:27820
+#: includes/pages/wordset-pages.php:27839
 #: includes/taxonomies/word-category-taxonomy.php:132
 msgid "Reference"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:7298
-#: includes/pages/wordset-pages.php:27818
+#: includes/pages/wordset-pages.php:27837
 msgid "Not public"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:7359
-#: includes/pages/wordset-pages.php:27828
+#: includes/pages/wordset-pages.php:27847
 msgid "Category management for %s"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:7373
 #: includes/pages/wordset-pages.php:17834
-#: includes/pages/wordset-pages.php:27827
+#: includes/pages/wordset-pages.php:27846
 msgid "Retry Deletion"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:7373
 #: includes/pages/wordset-pages.php:17833
-#: includes/pages/wordset-pages.php:27826
+#: includes/pages/wordset-pages.php:27845
 msgid "Continue Deletion"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:7374
-#: includes/pages/wordset-pages.php:27848
+#: includes/pages/wordset-pages.php:27867
 msgid "Delete %s"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:7379
-#: includes/pages/wordset-pages.php:27823
+#: includes/pages/wordset-pages.php:27842
 msgid "Delete this category and any linked vocab lesson? This cannot be undone."
 msgstr ""
 
@@ -21972,12 +21983,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/pages/wordset-pages.php:7492
-#: includes/pages/wordset-pages.php:27851
+#: includes/pages/wordset-pages.php:27870
 msgid "Quiz modes for %s"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:7504
-#: includes/pages/wordset-pages.php:27852
+#: includes/pages/wordset-pages.php:27871
 #: includes/shortcodes/flashcard-widget.php:868
 msgid "%1$s: %2$s"
 msgstr ""
@@ -22548,10 +22559,10 @@ msgid "No queue categories were requested."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13004
-#: includes/pages/wordset-pages.php:28067
-#: includes/pages/wordset-pages.php:28612
-#: includes/pages/wordset-pages.php:28652
-#: includes/pages/wordset-pages.php:29924
+#: includes/pages/wordset-pages.php:28086
+#: includes/pages/wordset-pages.php:28638
+#: includes/pages/wordset-pages.php:28678
+#: includes/pages/wordset-pages.php:29955
 #: templates/content-lesson-template.php:128
 #: templates/content-lesson-template.php:137
 #: templates/vocab-lesson-template.php:600
@@ -22567,7 +22578,7 @@ msgid "Use your teacher account to open classes, invite learners, and review cla
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13021
-#: includes/pages/wordset-pages.php:28850
+#: includes/pages/wordset-pages.php:28876
 msgid "Open classes"
 msgstr ""
 
@@ -22637,21 +22648,21 @@ msgid "30d"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13378
-#: includes/pages/wordset-pages.php:27917
-#: includes/pages/wordset-pages.php:27944
-#: includes/pages/wordset-pages.php:28230
-#: includes/pages/wordset-pages.php:28463
-#: includes/pages/wordset-pages.php:28471
+#: includes/pages/wordset-pages.php:27936
+#: includes/pages/wordset-pages.php:27963
+#: includes/pages/wordset-pages.php:28249
+#: includes/pages/wordset-pages.php:28485
+#: includes/pages/wordset-pages.php:28493
 msgid "Last"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13614
-#: includes/pages/wordset-pages.php:30006
+#: includes/pages/wordset-pages.php:30037
 msgid "Checking game availability..."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13617
-#: includes/pages/wordset-pages.php:30007
+#: includes/pages/wordset-pages.php:30038
 msgid "Sign in to play with your in-progress words."
 msgstr ""
 
@@ -22684,7 +22695,7 @@ msgid "Each Line-Up sequence needs at least %d cards."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13627
-#: includes/pages/wordset-pages.php:30014
+#: includes/pages/wordset-pages.php:30045
 msgid "Eligible words"
 msgstr ""
 
@@ -22697,19 +22708,19 @@ msgid "Speaking games are hidden because this word set speaking setup is not ava
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13631
-#: includes/pages/wordset-pages.php:29932
+#: includes/pages/wordset-pages.php:29963
 #: templates/offline-app-shell-template.php:714
-#: templates/vocab-lesson-template.php:1316
+#: templates/vocab-lesson-template.php:1318
 msgid "Games"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13632
-#: includes/pages/wordset-pages.php:30089
+#: includes/pages/wordset-pages.php:30120
 msgid "Replay prompt"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13633
-#: includes/pages/wordset-pages.php:30112
+#: includes/pages/wordset-pages.php:30143
 msgid "Pause run"
 msgstr ""
 
@@ -22722,39 +22733,39 @@ msgid "Paused after %d rounds without input."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13637
-#: includes/pages/wordset-pages.php:30074
+#: includes/pages/wordset-pages.php:30105
 msgid "Coins"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13638
-#: includes/pages/wordset-pages.php:30079
+#: includes/pages/wordset-pages.php:30110
 msgid "Lives"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13639
-#: includes/pages/wordset-pages.php:30289
+#: includes/pages/wordset-pages.php:30320
 msgid "Move left"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13640
-#: includes/pages/wordset-pages.php:30307
+#: includes/pages/wordset-pages.php:30338
 msgid "Move right"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13641
-#: includes/pages/wordset-pages.php:30297
+#: includes/pages/wordset-pages.php:30328
 msgid "Fire"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13642
-#: includes/pages/wordset-pages.php:29941
-#: includes/pages/wordset-pages.php:29942
-#: includes/pages/wordset-pages.php:29943
+#: includes/pages/wordset-pages.php:29972
+#: includes/pages/wordset-pages.php:29973
+#: includes/pages/wordset-pages.php:29974
 msgid "Words per game"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13644
-#: includes/pages/wordset-pages.php:29953
+#: includes/pages/wordset-pages.php:29984
 msgid "All available words"
 msgstr ""
 
@@ -22779,12 +22790,12 @@ msgid "New game"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13651
-#: includes/pages/wordset-pages.php:30338
+#: includes/pages/wordset-pages.php:30369
 msgid "Back to games"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13652
-#: includes/pages/wordset-pages.php:30129
+#: includes/pages/wordset-pages.php:30160
 msgid "Wordset game board"
 msgstr ""
 
@@ -22813,12 +22824,12 @@ msgid "Word Stack game board"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13660
-#: includes/pages/wordset-pages.php:30133
+#: includes/pages/wordset-pages.php:30164
 msgid "Sequence %1$d of %2$d"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13663
-#: includes/pages/wordset-pages.php:30149
+#: includes/pages/wordset-pages.php:30180
 msgid "Shuffle"
 msgstr ""
 
@@ -22852,7 +22863,7 @@ msgid "Word %1$d of %2$d"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13673
-#: includes/pages/wordset-pages.php:30142
+#: includes/pages/wordset-pages.php:30173
 msgid "Clue"
 msgstr ""
 
@@ -22865,7 +22876,7 @@ msgid "Solved."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13676
-#: includes/pages/wordset-pages.php:30150
+#: includes/pages/wordset-pages.php:30181
 #: includes/shortcodes/audio-recording-shortcode.php:2127
 #: includes/shortcodes/editor-hub-shortcode.php:1073
 #: includes/shortcodes/editor-hub-shortcode.php:1146
@@ -22902,7 +22913,7 @@ msgid "Say the word for this prompt."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13685
-#: includes/pages/wordset-pages.php:30206
+#: includes/pages/wordset-pages.php:30237
 msgid "Get ready..."
 msgstr ""
 
@@ -22922,7 +22933,7 @@ msgid "Matching your audio..."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13693
-#: includes/pages/wordset-pages.php:30229
+#: includes/pages/wordset-pages.php:30260
 msgid "You said"
 msgstr ""
 
@@ -22956,12 +22967,12 @@ msgid "Right: %1$d · Close: %2$d · Wrong: %3$d"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13703
-#: includes/pages/wordset-pages.php:30168
+#: includes/pages/wordset-pages.php:30199
 msgid "%1$d left"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13704
-#: includes/pages/wordset-pages.php:30166
+#: includes/pages/wordset-pages.php:30197
 msgid "Mic ready"
 msgstr ""
 
@@ -22982,7 +22993,7 @@ msgid "No match yet."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13711
-#: includes/pages/wordset-pages.php:30181
+#: includes/pages/wordset-pages.php:30212
 msgid "Heard"
 msgstr ""
 
@@ -23019,10 +23030,10 @@ msgid "Cleared: %1$d of %2$d"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13798
-#: includes/pages/wordset-pages.php:27919
-#: includes/pages/wordset-pages.php:28411
-#: includes/pages/wordset-pages.php:28422
-#: includes/pages/wordset-pages.php:28423
+#: includes/pages/wordset-pages.php:27938
+#: includes/pages/wordset-pages.php:28433
+#: includes/pages/wordset-pages.php:28444
+#: includes/pages/wordset-pages.php:28445
 msgid "Seen"
 msgstr ""
 
@@ -23035,22 +23046,22 @@ msgid "Key"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13863
-#: includes/pages/wordset-pages.php:27841
+#: includes/pages/wordset-pages.php:27860
 msgid "New words only"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13866
-#: includes/pages/wordset-pages.php:27842
+#: includes/pages/wordset-pages.php:27861
 msgid "In progress only"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13869
-#: includes/pages/wordset-pages.php:27843
+#: includes/pages/wordset-pages.php:27862
 msgid "Learned only"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13871
-#: includes/pages/wordset-pages.php:29146
+#: includes/pages/wordset-pages.php:29173
 msgid "Priority words only"
 msgstr ""
 
@@ -23064,7 +23075,7 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:14126
 #: includes/pages/wordset-pages.php:14572
-#: includes/pages/wordset-pages.php:26286
+#: includes/pages/wordset-pages.php:26289
 #: includes/shortcodes/site-tools-shortcode.php:951
 msgid "Recorder"
 msgstr ""
@@ -23186,18 +23197,18 @@ msgid "Transcription Settings"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14638
-#: includes/pages/wordset-pages.php:28768
+#: includes/pages/wordset-pages.php:28794
 msgid "Image Upload"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14641
-#: includes/pages/wordset-pages.php:28770
+#: includes/pages/wordset-pages.php:28796
 msgid "Audio Upload"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14644
-#: includes/pages/wordset-pages.php:26294
-#: includes/pages/wordset-pages.php:28649
+#: includes/pages/wordset-pages.php:26297
+#: includes/pages/wordset-pages.php:28675
 msgid "Word Set Tools"
 msgstr ""
 
@@ -23408,7 +23419,7 @@ msgstr ""
 #: includes/taxonomies/word-category-taxonomy.php:2568
 #: includes/taxonomies/word-category-taxonomy.php:2607
 #: includes/taxonomies/wordset-taxonomy.php:3893
-#: templates/vocab-lesson-template.php:1139
+#: templates/vocab-lesson-template.php:1141
 msgid "Visibility"
 msgstr ""
 
@@ -23417,11 +23428,11 @@ msgid "Word set visibility"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15097
-#: includes/pages/wordset-pages.php:27209
+#: includes/pages/wordset-pages.php:27222
 #: includes/taxonomies/word-category-taxonomy.php:2570
 #: includes/taxonomies/word-category-taxonomy.php:2611
 #: includes/taxonomies/wordset-taxonomy.php:3895
-#: templates/vocab-lesson-template.php:1141
+#: templates/vocab-lesson-template.php:1143
 msgid "Public"
 msgstr ""
 
@@ -23482,15 +23493,15 @@ msgid "Send Manager Invite"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15382
-#: includes/pages/wordset-pages.php:27248
+#: includes/pages/wordset-pages.php:27261
 #: includes/taxonomies/wordset-taxonomy.php:2946
 msgid "Manual order"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15383
-#: includes/pages/wordset-pages.php:27250
+#: includes/pages/wordset-pages.php:27263
 #: includes/taxonomies/wordset-taxonomy.php:3013
-#: templates/vocab-lesson-template.php:1208
+#: templates/vocab-lesson-template.php:1210
 msgid "Prerequisites"
 msgstr ""
 
@@ -23499,14 +23510,14 @@ msgid "Alphabetical"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15407
-#: includes/pages/wordset-pages.php:27260
+#: includes/pages/wordset-pages.php:27273
 msgid "%d grammar feature"
 msgid_plural "%d grammar features"
 msgstr[0] ""
 msgstr[1] ""
 
 #: includes/pages/wordset-pages.php:15414
-#: includes/pages/wordset-pages.php:27274
+#: includes/pages/wordset-pages.php:27287
 msgid "Original audio kept"
 msgstr ""
 
@@ -23540,7 +23551,7 @@ msgid "Use a 16:9 landscape image. It appears on the word set page and in [ll_wo
 msgstr ""
 
 #: includes/pages/wordset-pages.php:15476
-#: includes/pages/wordset-pages.php:27268
+#: includes/pages/wordset-pages.php:27281
 msgid "Intro blurb"
 msgstr ""
 
@@ -23854,8 +23865,8 @@ msgid "Rename categories, update translated names, or delete categories."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:17783
-#: includes/pages/wordset-pages.php:28194
-#: includes/pages/wordset-pages.php:28200
+#: includes/pages/wordset-pages.php:28213
+#: includes/pages/wordset-pages.php:28219
 #: includes/shortcodes/word-grid-shortcode.php:5912
 msgid "Search categories"
 msgstr ""
@@ -23865,7 +23876,7 @@ msgid "Showing %1$d-%2$d of %3$d categories."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:17813
-#: includes/pages/wordset-pages.php:29129
+#: includes/pages/wordset-pages.php:29156
 #: includes/shortcodes/flashcard-widget.php:865
 msgid "No categories match this search."
 msgstr ""
@@ -23879,7 +23890,7 @@ msgid "Delete this category? Words in it will become uncategorized and any linke
 msgstr ""
 
 #: includes/pages/wordset-pages.php:17834
-#: templates/vocab-lesson-template.php:1189
+#: templates/vocab-lesson-template.php:1191
 msgid "Delete Category"
 msgstr ""
 
@@ -24213,7 +24224,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/pages/wordset-pages.php:24203
-#: includes/pages/wordset-pages.php:27977
+#: includes/pages/wordset-pages.php:27996
 msgid "Loading recording category"
 msgstr ""
 
@@ -24376,7 +24387,7 @@ msgid "Queue by Category"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25198
-#: includes/shortcodes/flashcard-widget.php:1690
+#: includes/shortcodes/flashcard-widget.php:1693
 msgid "The category catalog is temporarily unavailable. Please try again."
 msgstr ""
 
@@ -24385,12 +24396,12 @@ msgid "No words currently need recordings for this recorder."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25256
-#: includes/pages/wordset-pages.php:27976
+#: includes/pages/wordset-pages.php:27995
 msgid "Loading queue categories..."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25257
-#: includes/pages/wordset-pages.php:27978
+#: includes/pages/wordset-pages.php:27997
 msgid "All queue categories are loaded."
 msgstr ""
 
@@ -24581,26 +24592,26 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:25807
 #: includes/pages/wordset-pages.php:25972
-#: includes/pages/wordset-pages.php:27853
+#: includes/pages/wordset-pages.php:27872
 msgid "New words"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25808
 #: includes/pages/wordset-pages.php:25976
-#: includes/pages/wordset-pages.php:27854
+#: includes/pages/wordset-pages.php:27873
 msgid "In progress words"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25809
 #: includes/pages/wordset-pages.php:25980
-#: includes/pages/wordset-pages.php:27855
+#: includes/pages/wordset-pages.php:27874
 msgid "Learned words"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25810
-#: includes/pages/wordset-pages.php:25984
-#: includes/pages/wordset-pages.php:27829
-#: includes/pages/wordset-pages.php:27856
+#: includes/pages/wordset-pages.php:25985
+#: includes/pages/wordset-pages.php:27848
+#: includes/pages/wordset-pages.php:27875
 msgid "Starred words"
 msgstr ""
 
@@ -24609,12 +24620,12 @@ msgid "Upcoming activities"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25927
-#: includes/pages/wordset-pages.php:27875
+#: includes/pages/wordset-pages.php:27894
 msgid "Remove activity"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25934
-#: includes/pages/wordset-pages.php:27874
+#: includes/pages/wordset-pages.php:27893
 msgid "No upcoming activities yet."
 msgstr ""
 
@@ -24630,811 +24641,811 @@ msgstr ""
 msgid "Study priority focus"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:25995
-#: includes/pages/wordset-pages.php:25996
+#: includes/pages/wordset-pages.php:25997
+#: includes/pages/wordset-pages.php:25998
 msgid "Transition speed"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:25997
+#: includes/pages/wordset-pages.php:25999
 msgid "Standard"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:25998
+#: includes/pages/wordset-pages.php:26000
 msgid "Faster"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26003
+#: includes/pages/wordset-pages.php:26005
 msgid "Learning goals"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26004
+#: includes/pages/wordset-pages.php:26006
 #: includes/privacy.php:796
 msgid "Enabled modes"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26027
+#: includes/pages/wordset-pages.php:26025
 msgid "Quiz display"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26037
+#: includes/pages/wordset-pages.php:26035
 msgid "Sign language"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26046
+#: includes/pages/wordset-pages.php:26044
 msgid "Use sign language quiz defaults and disable audio requirements for this word set."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26049
+#: includes/pages/wordset-pages.php:26047
 msgid "Categories default to image prompts with image answer options. Category quiz settings can still use image prompts with text answers."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26063
+#: includes/pages/wordset-pages.php:26061
 #: includes/taxonomies/wordset-taxonomy.php:3937
 msgid "Automatically play the audio for text + audio answer options during quizzes."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26066
+#: includes/pages/wordset-pages.php:26064
 #: includes/taxonomies/wordset-taxonomy.php:3939
 msgid "When this is off, learners can play text + audio answer options manually. Audio-only answer options still auto-play."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26071
+#: includes/pages/wordset-pages.php:26069
 msgid "Lesson and word-grid text"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26080
+#: includes/pages/wordset-pages.php:26078
 msgid "Hide word text on lesson pages and word grids when the category quiz uses only images or audio."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26083
+#: includes/pages/wordset-pages.php:26081
 #: includes/taxonomies/wordset-taxonomy.php:3908
 msgid "Categories can override this in their quiz settings."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26097
+#: includes/pages/wordset-pages.php:26095
 msgid "Show content lessons on the word set home page."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26100
+#: includes/pages/wordset-pages.php:26098
 msgid "Turn this off when the home page should focus on vocabulary categories. Content lessons remain available from lesson indexes and direct links."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26106
+#: includes/pages/wordset-pages.php:26104
 msgid "Save Study Settings"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26976
+#: includes/pages/wordset-pages.php:26989
 msgid "This will permanently delete your progress for all categories in this word set. This cannot be undone. Continue?"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26977
+#: includes/pages/wordset-pages.php:26990
 msgid "This will permanently delete your progress for %s. This cannot be undone. Continue?"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:26978
+#: includes/pages/wordset-pages.php:26991
 msgid "Reset progress for %s"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27165
+#: includes/pages/wordset-pages.php:27178
 msgid "%d mode enabled"
 msgid_plural "%d modes enabled"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages/wordset-pages.php:27172
+#: includes/pages/wordset-pages.php:27185
 msgid "%d activity queued"
 msgid_plural "%d activities queued"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages/wordset-pages.php:27189
+#: includes/pages/wordset-pages.php:27202
 msgid "Add target language"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27194
+#: includes/pages/wordset-pages.php:27207
 msgid "Category translations"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27223
+#: includes/pages/wordset-pages.php:27236
 msgid "%d hidden"
 msgid_plural "%d hidden"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages/wordset-pages.php:27265
+#: includes/pages/wordset-pages.php:27278
 msgid "Profile image"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27271
+#: includes/pages/wordset-pages.php:27284
 msgid "Large images"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27282
+#: includes/pages/wordset-pages.php:27295
 msgid "Defaults"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27306
+#: includes/pages/wordset-pages.php:27319
 msgid "%d image"
 msgid_plural "%d images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages/wordset-pages.php:27318
+#: includes/pages/wordset-pages.php:27331
 msgid "No template content yet"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27377
+#: includes/pages/wordset-pages.php:27390
 msgid "Zip unavailable"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27381
+#: includes/pages/wordset-pages.php:27394
 msgid "%d category ready"
 msgid_plural "%d categories ready"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages/wordset-pages.php:27384
+#: includes/pages/wordset-pages.php:27397
 msgid "No exportable categories"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27387
+#: includes/pages/wordset-pages.php:27400
 msgid "Admin permission required"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27406
-#: includes/pages/wordset-pages.php:27417
+#: includes/pages/wordset-pages.php:27419
+#: includes/pages/wordset-pages.php:27430
 msgid "Upload permission required"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27424
+#: includes/pages/wordset-pages.php:27437
 msgid "Enable lesson pages"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27432
+#: includes/pages/wordset-pages.php:27445
 msgid "Generate lesson pages"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27813
-#: includes/pages/wordset-pages.php:27814
-#: includes/pages/wordset-pages.php:28964
+#: includes/pages/wordset-pages.php:27832
+#: includes/pages/wordset-pages.php:27833
+#: includes/pages/wordset-pages.php:28991
 #: includes/shortcodes/flashcard-widget.php:860
 #: templates/offline-app-shell-template.php:733
 msgid "Loading next recommendation..."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27815
+#: includes/pages/wordset-pages.php:27834
 #: includes/shortcodes/flashcard-widget.php:862
 msgid "Recommended: %1$s in %2$s (%3$d words)."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27816
+#: includes/pages/wordset-pages.php:27835
 #: includes/shortcodes/flashcard-widget.php:863
 msgid "Recommended: %1$s in %2$s."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27824
+#: includes/pages/wordset-pages.php:27843
 msgid "Preparing preview"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27825
+#: includes/pages/wordset-pages.php:27844
 msgid "Preparing lesson preview..."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27835
-#: includes/pages/wordset-pages.php:29150
+#: includes/pages/wordset-pages.php:27854
+#: includes/pages/wordset-pages.php:29177
 #: includes/shortcodes/flashcard-widget.php:845
 #: templates/offline-app-shell-template.php:814
 msgid "Select categories to study together"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27837
+#: includes/pages/wordset-pages.php:27856
 msgid "%1$d selected · %2$d words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27838
-#: includes/pages/wordset-pages.php:27876
+#: includes/pages/wordset-pages.php:27857
+#: includes/pages/wordset-pages.php:27895
 #: includes/shortcodes/flashcard-widget.php:807
 #: includes/shortcodes/flashcard-widget.php:850
 #: includes/shortcodes/flashcard-widget.php:864
 msgid "%d words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27839
-#: includes/pages/wordset-pages.php:27921
-#: includes/pages/wordset-pages.php:29159
-#: includes/pages/wordset-pages.php:29162
+#: includes/pages/wordset-pages.php:27858
+#: includes/pages/wordset-pages.php:27940
+#: includes/pages/wordset-pages.php:29187
+#: includes/pages/wordset-pages.php:29190
 msgid "Starred only"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27840
-#: includes/pages/wordset-pages.php:29164
-#: includes/pages/wordset-pages.php:29167
+#: includes/pages/wordset-pages.php:27859
+#: includes/pages/wordset-pages.php:29193
+#: includes/pages/wordset-pages.php:29196
 msgid "Hard words only"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27849
+#: includes/pages/wordset-pages.php:27868
 msgid "Starred words in %s"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27850
-#: includes/pages/wordset-pages.php:28944
-#: templates/vocab-lesson-template.php:1538
+#: includes/pages/wordset-pages.php:27869
+#: includes/pages/wordset-pages.php:28971
+#: templates/vocab-lesson-template.php:1540
 msgid "Quiz modes"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27859
-#: includes/pages/wordset-pages.php:27975
+#: includes/pages/wordset-pages.php:27878
+#: includes/pages/wordset-pages.php:27994
 #: includes/shortcodes/flashcard-widget.php:785
 msgid "Unable to save right now."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27863
-#: includes/user-progress.php:13330
+#: includes/pages/wordset-pages.php:27882
+#: includes/user-progress.php:13351
 msgid "Select at least one category."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27865
+#: includes/pages/wordset-pages.php:27884
 msgid "No starred words are available for this selection."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27866
+#: includes/pages/wordset-pages.php:27885
 msgid "No hard words are available for this selection."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27867
+#: includes/pages/wordset-pages.php:27886
 msgid "No new words are available for this selection."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27868
+#: includes/pages/wordset-pages.php:27887
 msgid "No in progress words are available for this selection."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27869
+#: includes/pages/wordset-pages.php:27888
 msgid "No learned words are available for this selection."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27870
+#: includes/pages/wordset-pages.php:27889
 msgid "No starred hard words are available for this selection."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27872
-#: includes/pages/wordset-pages.php:28630
+#: includes/pages/wordset-pages.php:27891
+#: includes/pages/wordset-pages.php:28656
 msgid "No hidden categories in this word set."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27873
-#: includes/pages/wordset-pages.php:28620
-#: includes/pages/wordset-pages.php:28839
+#: includes/pages/wordset-pages.php:27892
+#: includes/pages/wordset-pages.php:28646
+#: includes/pages/wordset-pages.php:28865
 msgid "Hidden Categories"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27877
-#: includes/pages/wordset-pages.php:28075
-#: includes/pages/wordset-pages.php:28166
-#: includes/pages/wordset-pages.php:28218
-#: includes/pages/wordset-pages.php:28890
-#: includes/pages/wordset-pages.php:30192
+#: includes/pages/wordset-pages.php:27896
+#: includes/pages/wordset-pages.php:28094
+#: includes/pages/wordset-pages.php:28185
+#: includes/pages/wordset-pages.php:28237
+#: includes/pages/wordset-pages.php:28916
+#: includes/pages/wordset-pages.php:30223
 #: includes/shortcodes/editor-hub-shortcode.php:1102
 msgid "Progress"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27878
-#: includes/pages/wordset-pages.php:28102
+#: includes/pages/wordset-pages.php:27897
+#: includes/pages/wordset-pages.php:28121
 msgid "Loading progress..."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27879
+#: includes/pages/wordset-pages.php:27898
 msgid "Progress is unavailable right now."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27880
+#: includes/pages/wordset-pages.php:27899
 msgid "Selected categories (%d)"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27881
+#: includes/pages/wordset-pages.php:27900
 msgid "All categories (%d)"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27884
-#: includes/pages/wordset-pages.php:28355
+#: includes/pages/wordset-pages.php:27903
+#: includes/pages/wordset-pages.php:28377
 #: includes/post-types/dictionary-entry-post-type.php:1487
 #: includes/shortcodes/editor-hub-shortcode.php:514
 #: includes/shortcodes/editor-hub-shortcode.php:1058
 #: includes/shortcodes/word-grid-shortcode.php:6627
-#: templates/vocab-lesson-template.php:782
+#: templates/vocab-lesson-template.php:784
 msgid "Part of speech"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27887
-#: includes/pages/wordset-pages.php:28218
+#: includes/pages/wordset-pages.php:27906
+#: includes/pages/wordset-pages.php:28237
 msgid "Word Progress"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27894
-#: includes/pages/wordset-pages.php:28291
+#: includes/pages/wordset-pages.php:27913
+#: includes/pages/wordset-pages.php:28310
 msgid "Select"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27896
+#: includes/pages/wordset-pages.php:27915
 msgid "Filtered"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27897
-#: includes/pages/wordset-pages.php:28108
+#: includes/pages/wordset-pages.php:27916
+#: includes/pages/wordset-pages.php:28127
 msgid "Last 14 days"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27898
+#: includes/pages/wordset-pages.php:27917
 msgid "No activity yet."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27901
+#: includes/pages/wordset-pages.php:27920
 msgid "No data yet."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27903
+#: includes/pages/wordset-pages.php:27922
 msgid "Hardest"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27909
+#: includes/pages/wordset-pages.php:27928
 msgid "Play audio for %s"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27911
+#: includes/pages/wordset-pages.php:27930
 #: includes/shortcodes/flashcard-widget.php:784
 #: includes/shortcodes/word-grid-shortcode.php:4100
 #: includes/shortcodes/word-grid-shortcode.php:6391
 msgid "Star word"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27912
+#: includes/pages/wordset-pages.php:27931
 #: includes/shortcodes/word-grid-shortcode.php:4101
 #: includes/shortcodes/word-grid-shortcode.php:6390
 msgid "Unstar word"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27913
+#: includes/pages/wordset-pages.php:27932
 msgid "Any"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27916
-#: includes/pages/wordset-pages.php:28349
-#: includes/pages/wordset-pages.php:28361
+#: includes/pages/wordset-pages.php:27935
+#: includes/pages/wordset-pages.php:28371
+#: includes/pages/wordset-pages.php:28383
 msgid "Filter by part of speech"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27918
-#: includes/pages/wordset-pages.php:28396
+#: includes/pages/wordset-pages.php:27937
+#: includes/pages/wordset-pages.php:28418
 msgid "Difficulty Score"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27922
+#: includes/pages/wordset-pages.php:27941
 msgid "Unstarred only"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27924
-#: includes/pages/wordset-pages.php:28298
+#: includes/pages/wordset-pages.php:27943
+#: includes/pages/wordset-pages.php:28317
 msgid "Clear filters"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27925
+#: includes/pages/wordset-pages.php:27944
 msgid "Last 24h"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27926
+#: includes/pages/wordset-pages.php:27945
 msgid "Last 7d"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27927
+#: includes/pages/wordset-pages.php:27946
 msgid "Last 30d"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27929
-#: includes/pages/wordset-pages.php:27945
+#: includes/pages/wordset-pages.php:27948
+#: includes/pages/wordset-pages.php:27964
 msgid "Never"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27930
+#: includes/pages/wordset-pages.php:27949
 msgid "Sort ascending"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27931
+#: includes/pages/wordset-pages.php:27950
 msgid "Sort descending"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27934
+#: includes/pages/wordset-pages.php:27953
 msgid "Select all: %1$s"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27935
+#: includes/pages/wordset-pages.php:27954
 msgid "Deselect all: %1$s"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27936
+#: includes/pages/wordset-pages.php:27955
 msgid "Filtered words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27937
-#: includes/pages/wordset-pages.php:28521
+#: includes/pages/wordset-pages.php:27956
+#: includes/pages/wordset-pages.php:28547
 msgid "%d selected words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27938
+#: includes/pages/wordset-pages.php:27957
 msgid "Showing %1$d of %2$d words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27939
+#: includes/pages/wordset-pages.php:27958
 msgid "Showing %1$d of %2$d matching words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27941
+#: includes/pages/wordset-pages.php:27960
 msgid "Loading words..."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27942
+#: includes/pages/wordset-pages.php:27961
 msgid "Load more matching words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27943
+#: includes/pages/wordset-pages.php:27962
 msgid "Loading matching words..."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27946
+#: includes/pages/wordset-pages.php:27965
 msgid "%1$d rounds, %2$d words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27948
-#: includes/pages/wordset-pages.php:28158
+#: includes/pages/wordset-pages.php:27967
+#: includes/pages/wordset-pages.php:28177
 msgid "Only words with marked gender are counted."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27949
+#: includes/pages/wordset-pages.php:27968
 msgid "%d tracked words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27950
+#: includes/pages/wordset-pages.php:27969
 msgid "Tracked"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27951
+#: includes/pages/wordset-pages.php:27970
 msgid "Not started"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27952
+#: includes/pages/wordset-pages.php:27971
 #: includes/shortcodes/flashcard-widget.php:808
 #: includes/shortcodes/flashcard-widget.php:814
 msgid "Level 1"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27953
+#: includes/pages/wordset-pages.php:27972
 #: includes/shortcodes/flashcard-widget.php:809
 #: includes/shortcodes/flashcard-widget.php:812
 #: includes/shortcodes/flashcard-widget.php:815
 msgid "Level 2"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27954
+#: includes/pages/wordset-pages.php:27973
 #: includes/shortcodes/flashcard-widget.php:810
 #: includes/shortcodes/flashcard-widget.php:813
 msgid "Level 3"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27955
+#: includes/pages/wordset-pages.php:27974
 msgid "Last practiced"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27956
+#: includes/pages/wordset-pages.php:27975
 #: includes/privacy.php:926
 #: includes/shortcodes/flashcard-widget.php:805
 msgid "Gender progress"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27958
+#: includes/pages/wordset-pages.php:27977
 #: includes/taxonomies/wordset-taxonomy.php:3012
-#: templates/vocab-lesson-template.php:1218
+#: templates/vocab-lesson-template.php:1220
 msgid "Level"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27959
+#: includes/pages/wordset-pages.php:27978
 msgid "Show gender progress in the tables"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27960
+#: includes/pages/wordset-pages.php:27979
 msgid "Show general progress in the tables"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27961
+#: includes/pages/wordset-pages.php:27980
 msgid "Filter gender"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27962
+#: includes/pages/wordset-pages.php:27981
 msgid "Filter level"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27971
+#: includes/pages/wordset-pages.php:27990
 msgid "Loading more cards..."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27974
+#: includes/pages/wordset-pages.php:27993
 msgid "Saved!"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:27980
+#: includes/pages/wordset-pages.php:27999
 msgid "Could not load more queue categories right now."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28046
+#: includes/pages/wordset-pages.php:28065
 msgid "Sign in or create an account"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28048
+#: includes/pages/wordset-pages.php:28067
 msgid "Use the invited email address to manage this word set."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28049
+#: includes/pages/wordset-pages.php:28068
 msgid "Use an account to save your progress and keep learning from this page."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28054
-#: includes/pages/wordset-pages.php:28060
+#: includes/pages/wordset-pages.php:28073
+#: includes/pages/wordset-pages.php:28079
 msgid "Create manager account"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28055
-#: includes/pages/wordset-pages.php:28086
-#: includes/pages/wordset-pages.php:30060
+#: includes/pages/wordset-pages.php:28074
+#: includes/pages/wordset-pages.php:28105
+#: includes/pages/wordset-pages.php:30091
 msgid "Create learner account"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28057
+#: includes/pages/wordset-pages.php:28076
 msgid "This invite can create or connect a Word Set Manager account for this word set."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28081
+#: includes/pages/wordset-pages.php:28100
 msgid "Sign in to view progress"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28082
+#: includes/pages/wordset-pages.php:28101
 msgid "Use your account to view wordset progress and keep your learning history."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28083
-#: includes/pages/wordset-pages.php:28891
+#: includes/pages/wordset-pages.php:28102
+#: includes/pages/wordset-pages.php:28917
 msgid "Open progress"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28188
+#: includes/pages/wordset-pages.php:28207
 msgid "Reset all categories"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28285
-#: includes/pages/wordset-pages.php:29041
-#: includes/pages/wordset-pages.php:29047
+#: includes/pages/wordset-pages.php:28304
+#: includes/pages/wordset-pages.php:29068
+#: includes/pages/wordset-pages.php:29074
 #: templates/offline-app-shell-template.php:744
 #: templates/offline-app-shell-template.php:750
 msgid "Search words or translations"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28290
+#: includes/pages/wordset-pages.php:28309
 msgid "Select words"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28308
-#: includes/pages/wordset-pages.php:28317
+#: includes/pages/wordset-pages.php:28329
+#: includes/pages/wordset-pages.php:28338
 msgid "Filter star status"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28330
-#: includes/pages/wordset-pages.php:28342
+#: includes/pages/wordset-pages.php:28352
+#: includes/pages/wordset-pages.php:28364
 msgid "Filter category"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28368
-#: includes/pages/wordset-pages.php:28380
+#: includes/pages/wordset-pages.php:28390
+#: includes/pages/wordset-pages.php:28402
 msgid "Filter status"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28390
-#: includes/pages/wordset-pages.php:28406
+#: includes/pages/wordset-pages.php:28412
+#: includes/pages/wordset-pages.php:28428
 msgid "Filter difficulty score"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28416
-#: includes/pages/wordset-pages.php:28432
+#: includes/pages/wordset-pages.php:28438
+#: includes/pages/wordset-pages.php:28454
 msgid "Filter seen count"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28442
-#: includes/pages/wordset-pages.php:28458
+#: includes/pages/wordset-pages.php:28464
+#: includes/pages/wordset-pages.php:28480
 msgid "Filter wrong count"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28465
-#: includes/pages/wordset-pages.php:28477
+#: includes/pages/wordset-pages.php:28487
+#: includes/pages/wordset-pages.php:28499
 msgid "Filter last seen"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28624
+#: includes/pages/wordset-pages.php:28650
 msgid "Sign in to manage hidden categories."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28637
+#: includes/pages/wordset-pages.php:28663
 msgid "Unhide %s"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28651
+#: includes/pages/wordset-pages.php:28677
 msgid "Back to word set tools"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28702
+#: includes/pages/wordset-pages.php:28728
 msgid "Sign in to open word set tools."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28768
+#: includes/pages/wordset-pages.php:28794
 msgid "Upload images and optionally auto-create draft words in this word set when the category supports image-to-text quizzes."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28770
+#: includes/pages/wordset-pages.php:28796
 msgid "Bulk upload audio files and create or match draft words in this word set."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28775
+#: includes/pages/wordset-pages.php:28801
 msgid "No settings tools are available for this word set right now."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28792
+#: includes/pages/wordset-pages.php:28818
 msgid "Open games"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28799
+#: includes/pages/wordset-pages.php:28825
 msgid "Menu"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28861
+#: includes/pages/wordset-pages.php:28887
 msgid "Update Language Learner Tools to version %s"
 msgstr ""
 
 #. translators: %s: available plugin version
-#: includes/pages/wordset-pages.php:28864
+#: includes/pages/wordset-pages.php:28890
 #: language-learner-tools.php:905
 msgid "Update to %s"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28869
+#: includes/pages/wordset-pages.php:28895
 msgid "Word set tools"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28969
+#: includes/pages/wordset-pages.php:28996
 msgid "Remove recommendation"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:28980
+#: includes/pages/wordset-pages.php:29007
 msgid "Main lessons"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29007
+#: includes/pages/wordset-pages.php:29034
 msgid "Lesson pages are not enabled for this word set yet."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29029
-#: includes/pages/wordset-pages.php:29031
+#: includes/pages/wordset-pages.php:29056
+#: includes/pages/wordset-pages.php:29058
 msgid "No lesson categories yet."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29058
+#: includes/pages/wordset-pages.php:29085
 #: includes/taxonomies/word-category-taxonomy.php:3661
-#: templates/vocab-lesson-template.php:1245
+#: templates/vocab-lesson-template.php:1247
 msgid "Clear search"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29074
-#: includes/pages/wordset-pages.php:29075
+#: includes/pages/wordset-pages.php:29101
+#: includes/pages/wordset-pages.php:29102
 #: includes/shortcodes/word-grid-shortcode.php:5913
 #: templates/offline-app-shell-template.php:762
 #: templates/offline-app-shell-template.php:763
 msgid "Sort categories"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29085
+#: includes/pages/wordset-pages.php:29112
 #: templates/offline-app-shell-template.php:778
 msgid "Default"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29089
+#: includes/pages/wordset-pages.php:29116
 #: includes/shortcodes/word-grid-shortcode.php:5915
 #: templates/offline-app-shell-template.php:782
 msgid "A-Z"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29093
+#: includes/pages/wordset-pages.php:29120
 #: templates/offline-app-shell-template.php:786
 msgid "Z-A"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29097
+#: includes/pages/wordset-pages.php:29124
 #: templates/offline-app-shell-template.php:790
 msgid "More learned"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29101
+#: includes/pages/wordset-pages.php:29128
 #: templates/offline-app-shell-template.php:794
 msgid "Less learned"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29105
+#: includes/pages/wordset-pages.php:29132
 #: templates/offline-app-shell-template.php:798
 msgid "Recently studied"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29109
+#: includes/pages/wordset-pages.php:29136
 #: templates/offline-app-shell-template.php:802
 msgid "Not recently studied"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29133
-#: includes/pages/wordset-pages.php:29242
-#: includes/pages/wordset-pages.php:29249
-#: includes/pages/wordset-pages.php:29256
-#: includes/pages/wordset-pages.php:29277
+#: includes/pages/wordset-pages.php:29160
+#: includes/pages/wordset-pages.php:29271
+#: includes/pages/wordset-pages.php:29278
+#: includes/pages/wordset-pages.php:29285
+#: includes/pages/wordset-pages.php:29306
 msgid "Could not search this word set right now."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29306
+#: includes/pages/wordset-pages.php:29335
 #: includes/shortcodes/dictionary-shortcode.php:3476
 msgid "Search results are still being prepared. Please try again in a moment."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29317
+#: includes/pages/wordset-pages.php:29346
 msgid "Too many search requests. Please wait a few minutes and try again."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29380
+#: includes/pages/wordset-pages.php:29409
 msgid "Search is still preparing. Please try again."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29492
-#: includes/pages/wordset-pages.php:29558
+#: includes/pages/wordset-pages.php:29521
+#: includes/pages/wordset-pages.php:29587
 msgid "Card previews are still being prepared. Please try again in a moment."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:29540
+#: includes/pages/wordset-pages.php:29569
 msgid "Too many card loading requests. Please wait a few minutes and try again."
 msgstr ""
 
 #. translators: %s: number of words per game
-#: includes/pages/wordset-pages.php:29956
+#: includes/pages/wordset-pages.php:29987
 msgid "%s words per game"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:30055
+#: includes/pages/wordset-pages.php:30086
 msgid "Sign in to play games"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:30056
+#: includes/pages/wordset-pages.php:30087
 msgid "Games use your in-progress words and save results to your practice history."
 msgstr ""
 
-#: includes/pages/wordset-pages.php:30069
+#: includes/pages/wordset-pages.php:30100
 msgid "Wordset game"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:30184
+#: includes/pages/wordset-pages.php:30215
 msgid "Expected"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:30213
+#: includes/pages/wordset-pages.php:30244
 msgid "Start recording"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:30234
+#: includes/pages/wordset-pages.php:30265
 msgid "Play your recording"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:30247
+#: includes/pages/wordset-pages.php:30278
 msgid "Correct audio"
 msgstr ""
 
-#: includes/pages/wordset-pages.php:30252
+#: includes/pages/wordset-pages.php:30283
 msgid "Play correct audio"
 msgstr ""
 
@@ -25461,7 +25472,7 @@ msgid "Finish saving or reload the changed recordings before leaving this page."
 msgstr ""
 
 #: includes/pages/wordset-transcription-review.php:291
-#: templates/vocab-lesson-template.php:1404
+#: templates/vocab-lesson-template.php:1406
 msgid "Reload"
 msgstr ""
 
@@ -25866,8 +25877,8 @@ msgstr ""
 
 #: includes/post-types/dictionary-entry-post-type.php:1962
 #: includes/taxonomies/part-of-speech-taxonomy.php:9
-#: templates/vocab-lesson-template.php:759
-#: templates/vocab-lesson-template.php:784
+#: templates/vocab-lesson-template.php:761
+#: templates/vocab-lesson-template.php:786
 msgid "Part of Speech"
 msgstr ""
 
@@ -28154,9 +28165,9 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1061
 #: includes/shortcodes/word-grid-shortcode.php:6707
 #: includes/taxonomies/wordset-taxonomy.php:4103
-#: templates/vocab-lesson-template.php:908
-#: templates/vocab-lesson-template.php:931
+#: templates/vocab-lesson-template.php:910
 #: templates/vocab-lesson-template.php:933
+#: templates/vocab-lesson-template.php:935
 msgid "Verb tense"
 msgstr ""
 
@@ -28164,9 +28175,9 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1062
 #: includes/shortcodes/word-grid-shortcode.php:6734
 #: includes/taxonomies/wordset-taxonomy.php:4120
-#: templates/vocab-lesson-template.php:958
-#: templates/vocab-lesson-template.php:981
+#: templates/vocab-lesson-template.php:960
 #: templates/vocab-lesson-template.php:983
+#: templates/vocab-lesson-template.php:985
 msgid "Verb mood"
 msgstr ""
 
@@ -28511,35 +28522,35 @@ msgstr ""
 msgid "Gender mode is not available for this selection."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:1922
-#: includes/shortcodes/flashcard-widget.php:2120
+#: includes/shortcodes/flashcard-widget.php:1925
+#: includes/shortcodes/flashcard-widget.php:2123
 msgid "Too many flashcard category requests. Please try again shortly."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2524
+#: includes/shortcodes/flashcard-widget.php:2527
 msgid "Preparing flashcard data. Please wait a moment."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2535
+#: includes/shortcodes/flashcard-widget.php:2538
 msgid "Flashcard data changed. Please restart the quiz."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2541
+#: includes/shortcodes/flashcard-widget.php:2544
 msgid "Invalid flashcard page cursor."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2550
-#: includes/shortcodes/flashcard-widget.php:2567
-#: includes/shortcodes/flashcard-widget.php:2670
+#: includes/shortcodes/flashcard-widget.php:2553
+#: includes/shortcodes/flashcard-widget.php:2570
+#: includes/shortcodes/flashcard-widget.php:2673
 #: includes/user-progress.php:885
 msgid "Flashcard data is temporarily unavailable."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2680
+#: includes/shortcodes/flashcard-widget.php:2683
 msgid "Invalid wordset."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:3076
+#: includes/shortcodes/flashcard-widget.php:3079
 msgid "This flashcard category must be loaded in pages. Please refresh the page."
 msgstr ""
 
@@ -29152,7 +29163,7 @@ msgstr ""
 #. translators: %d: number of recording types
 #. translators: %d is the number of enabled recording types for the category.
 #: includes/shortcodes/site-tools-shortcode.php:1459
-#: templates/vocab-lesson-template.php:1074
+#: templates/vocab-lesson-template.php:1076
 msgid "%d recording type"
 msgid_plural "%d recording types"
 msgstr[0] ""
@@ -29404,8 +29415,8 @@ msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:2283
 #: includes/shortcodes/word-grid-shortcode.php:2284
-#: templates/vocab-lesson-template.php:1523
-#: templates/vocab-lesson-template.php:1524
+#: templates/vocab-lesson-template.php:1525
+#: templates/vocab-lesson-template.php:1526
 msgid "Cancel editing"
 msgstr ""
 
@@ -29442,7 +29453,7 @@ msgid "Not public: quiz does not use pictures."
 msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:4102
-#: templates/vocab-lesson-template.php:613
+#: templates/vocab-lesson-template.php:614
 msgid "Star all"
 msgstr ""
 
@@ -29600,7 +29611,7 @@ msgid "Bulk change interrupted. Continue or undo it."
 msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:4159
-#: templates/vocab-lesson-template.php:736
+#: templates/vocab-lesson-template.php:738
 msgid "Undo last bulk change"
 msgstr ""
 
@@ -29818,7 +29829,7 @@ msgid "Edit %s recording"
 msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:5908
-#: templates/vocab-lesson-template.php:1897
+#: templates/vocab-lesson-template.php:1899
 msgid "Add word"
 msgstr ""
 
@@ -30333,7 +30344,7 @@ msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:804
 #: includes/taxonomies/word-category-taxonomy.php:2616
-#: templates/vocab-lesson-template.php:1147
+#: templates/vocab-lesson-template.php:1149
 msgid "This category inherits private visibility from its source category."
 msgstr ""
 
@@ -30458,7 +30469,7 @@ msgid "%1$s -> %2$s"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:3281
-#: templates/vocab-lesson-template.php:1357
+#: templates/vocab-lesson-template.php:1359
 msgid "Line-Up"
 msgstr ""
 
@@ -30576,19 +30587,19 @@ msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4505
 #: includes/taxonomies/word-category-taxonomy.php:4624
-#: templates/vocab-lesson-template.php:1307
+#: templates/vocab-lesson-template.php:1309
 msgid "Use word set default"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4506
 #: includes/taxonomies/word-category-taxonomy.php:4625
-#: templates/vocab-lesson-template.php:1308
+#: templates/vocab-lesson-template.php:1310
 msgid "Always show text"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4507
 #: includes/taxonomies/word-category-taxonomy.php:4626
-#: templates/vocab-lesson-template.php:1309
+#: templates/vocab-lesson-template.php:1311
 msgid "Always hide text"
 msgstr ""
 
@@ -30628,22 +30639,22 @@ msgid "Save the category first, then add words. Line-Up can only be configured a
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4766
-#: templates/vocab-lesson-template.php:1360
+#: templates/vocab-lesson-template.php:1362
 msgid "Direction"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4768
-#: templates/vocab-lesson-template.php:1362
+#: templates/vocab-lesson-template.php:1364
 msgid "Auto"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4769
-#: templates/vocab-lesson-template.php:1363
+#: templates/vocab-lesson-template.php:1365
 msgid "Left to right"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4770
-#: templates/vocab-lesson-template.php:1364
+#: templates/vocab-lesson-template.php:1366
 msgid "Right to left"
 msgstr ""
 
@@ -30928,7 +30939,7 @@ msgid "Move %s up"
 msgstr ""
 
 #: includes/taxonomies/wordset-taxonomy.php:2995
-#: templates/vocab-lesson-template.php:1380
+#: templates/vocab-lesson-template.php:1382
 msgid "Up"
 msgstr ""
 
@@ -30937,7 +30948,7 @@ msgid "Move %s down"
 msgstr ""
 
 #: includes/taxonomies/wordset-taxonomy.php:2996
-#: templates/vocab-lesson-template.php:1381
+#: templates/vocab-lesson-template.php:1383
 msgid "Down"
 msgstr ""
 
@@ -31855,7 +31866,7 @@ msgstr[1] ""
 msgid "Notes"
 msgstr ""
 
-#: templates/flashcard-widget-template.php:44
+#: templates/flashcard-widget-template.php:45
 msgid "Replay Listening"
 msgstr ""
 
@@ -31896,7 +31907,7 @@ msgid "No printable images were found for this lesson yet."
 msgstr ""
 
 #: templates/vocab-lesson-print-template.php:131
-#: templates/vocab-lesson-template.php:1448
+#: templates/vocab-lesson-template.php:1450
 msgid "Translations"
 msgstr ""
 
@@ -31905,18 +31916,18 @@ msgid "Delete this category? Words in it will become uncategorized and the linke
 msgstr ""
 
 #: templates/vocab-lesson-template.php:414
-#: templates/vocab-lesson-template.php:1607
+#: templates/vocab-lesson-template.php:1609
 msgid "Lesson activity"
 msgstr ""
 
 #: templates/vocab-lesson-template.php:415
-#: templates/vocab-lesson-template.php:1609
+#: templates/vocab-lesson-template.php:1611
 msgid "This activity is currently unavailable."
 msgstr ""
 
 #: templates/vocab-lesson-template.php:444
-#: templates/vocab-lesson-template.php:1641
-#: templates/vocab-lesson-template.php:1648
+#: templates/vocab-lesson-template.php:1643
+#: templates/vocab-lesson-template.php:1650
 msgid "Loading lesson words..."
 msgstr ""
 
@@ -31928,214 +31939,214 @@ msgstr ""
 msgid "Saving changes..."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:624
-#: templates/vocab-lesson-template.php:644
+#: templates/vocab-lesson-template.php:626
+#: templates/vocab-lesson-template.php:646
 msgid "Transcription actions"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:632
+#: templates/vocab-lesson-template.php:634
 msgid "STT"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:646
+#: templates/vocab-lesson-template.php:648
 msgid "Auto-transcribe missing recordings for this lesson"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:654
+#: templates/vocab-lesson-template.php:656
 msgid "Auto transcription"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:656
+#: templates/vocab-lesson-template.php:658
 msgid "Replace transcription for this lesson"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:665
+#: templates/vocab-lesson-template.php:667
 msgid "Replace"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:667
+#: templates/vocab-lesson-template.php:669
 msgid "Clear transcription for this lesson"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:680
+#: templates/vocab-lesson-template.php:682
 msgid "Cancel transcription"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:734
+#: templates/vocab-lesson-template.php:736
 msgid "Continue interrupted bulk change"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:741
-#: templates/vocab-lesson-template.php:748
-#: templates/vocab-lesson-template.php:752
+#: templates/vocab-lesson-template.php:743
+#: templates/vocab-lesson-template.php:750
+#: templates/vocab-lesson-template.php:754
 msgid "Bulk edit"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:753
+#: templates/vocab-lesson-template.php:755
 msgid "Close bulk edit"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:783
+#: templates/vocab-lesson-template.php:785
 msgid "Select part of speech"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:826
+#: templates/vocab-lesson-template.php:828
 msgid "Noun gender"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:827
+#: templates/vocab-lesson-template.php:829
 msgid "Select gender"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:881
+#: templates/vocab-lesson-template.php:883
 msgid "Noun plurality"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:882
+#: templates/vocab-lesson-template.php:884
 msgid "Select plurality"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:932
+#: templates/vocab-lesson-template.php:934
 msgid "Select verb tense"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:982
+#: templates/vocab-lesson-template.php:984
 msgid "Select verb mood"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1007
+#: templates/vocab-lesson-template.php:1009
 msgid "Interrupted bulk change"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1051
+#: templates/vocab-lesson-template.php:1053
 msgid "Text always visible"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1054
+#: templates/vocab-lesson-template.php:1056
 msgid "Text hidden by default"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1057
+#: templates/vocab-lesson-template.php:1059
 msgid "Text uses word set default"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1071
+#: templates/vocab-lesson-template.php:1073
 msgid "Recording off"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1124
+#: templates/vocab-lesson-template.php:1126
 msgid "Close category settings"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1145
+#: templates/vocab-lesson-template.php:1147
 msgid "Private categories are visible only to administrators and assigned users."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1154
+#: templates/vocab-lesson-template.php:1156
 msgid "Tools"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1210
+#: templates/vocab-lesson-template.php:1212
 msgid "Prerequisite level"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1227
+#: templates/vocab-lesson-template.php:1229
 msgid "Search prerequisite categories"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1243
+#: templates/vocab-lesson-template.php:1245
 msgid "Find categories"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1253
+#: templates/vocab-lesson-template.php:1255
 msgid "A prerequisite loop exists in this word set. Remove the loop to restore prerequisite ordering."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1259
+#: templates/vocab-lesson-template.php:1261
 msgid "Lesson activities"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1269
+#: templates/vocab-lesson-template.php:1271
 msgid "Activities without suitable content are hidden automatically. Listen requires playable audio."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1271
+#: templates/vocab-lesson-template.php:1273
 msgid "Open on the lesson page"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1273
+#: templates/vocab-lesson-template.php:1275
 msgid "Vocabulary overview"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1294
+#: templates/vocab-lesson-template.php:1296
 msgid "Answers"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1305
+#: templates/vocab-lesson-template.php:1307
 msgid "Lesson text"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1336
+#: templates/vocab-lesson-template.php:1338
 msgid "Choose which recording types this category expects. Leave everything unchecked to disable recording for the category."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1387
+#: templates/vocab-lesson-template.php:1389
 msgid "Move words up or down to set the Line-Up teaching order for this category."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1389
+#: templates/vocab-lesson-template.php:1391
 msgid "Add words to this category before configuring the Line-Up sequence."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1403
+#: templates/vocab-lesson-template.php:1405
 msgid "Category settings are temporarily unavailable."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1438
-#: templates/vocab-lesson-template.php:1441
+#: templates/vocab-lesson-template.php:1440
+#: templates/vocab-lesson-template.php:1443
 msgid "Print options"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1483
-#: templates/vocab-lesson-template.php:1484
+#: templates/vocab-lesson-template.php:1485
+#: templates/vocab-lesson-template.php:1486
 msgid "Edit category title"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1506
+#: templates/vocab-lesson-template.php:1508
 msgid "Category title"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1513
-#: templates/vocab-lesson-template.php:1514
+#: templates/vocab-lesson-template.php:1515
+#: templates/vocab-lesson-template.php:1516
 msgid "Save title"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1594
+#: templates/vocab-lesson-template.php:1596
 msgid "From Main Lessons"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1595
+#: templates/vocab-lesson-template.php:1597
 msgid "Return to the main audio/video lesson that introduced this vocabulary."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1597
+#: templates/vocab-lesson-template.php:1599
 msgid "Open main lesson"
 msgstr ""
 
 #. translators: %s: number of additional lesson words being loaded.
-#: templates/vocab-lesson-template.php:1714
+#: templates/vocab-lesson-template.php:1716
 msgid "%s more lesson word is loading"
 msgid_plural "%s more lesson words are loading"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/vocab-lesson-template.php:1892
-#: templates/vocab-lesson-template.php:1893
+#: templates/vocab-lesson-template.php:1894
+#: templates/vocab-lesson-template.php:1895
 msgid "Add word to this lesson"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1916
-#: templates/vocab-lesson-template.php:1917
-#: templates/vocab-lesson-template.php:1929
+#: templates/vocab-lesson-template.php:1918
+#: templates/vocab-lesson-template.php:1919
+#: templates/vocab-lesson-template.php:1931
 msgid "Delete empty category"
 msgstr ""

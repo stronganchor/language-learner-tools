@@ -48,6 +48,7 @@ function ll_tools_render_flashcard_overlay_shell(array $args = []): void {
     $category_label_text = isset($args['category_label_text']) ? (string) $args['category_label_text'] : '';
     $listening_results_fallback = $args['listening_results_fallback'] ?? __('Listen', 'll-tools-text-domain');
     $pre_reader = !empty($args['pre_reader']);
+    $allow_advanced_quizzes = $args['allow_advanced_quizzes'] ?? true;
 
     $practice_results_label = $practice_mode_ui['resultsButtonText'] ?? __('Practice', 'll-tools-text-domain');
     $learning_results_label = $learning_mode_ui['resultsButtonText'] ?? __('Learn', 'll-tools-text-domain');
@@ -128,7 +129,9 @@ function ll_tools_render_flashcard_overlay_shell(array $args = []): void {
             <span id="correct-count">0</span> / <span id="total-questions">0</span>
           </p>
           <p id="quiz-results-categories" style="margin-top:10px;display:none;"></p>
-          <div id="ll-gender-results-progress" style="display:none; margin-top: 14px;"></div>
+          <?php if ($allow_advanced_quizzes) : ?>
+            <div id="ll-gender-results-progress" style="display:none; margin-top: 14px;"></div>
+          <?php endif; ?>
           <div id="quiz-mode-buttons" style="display:none; margin-top: 20px;">
             <button id="restart-practice-mode" class="quiz-button quiz-mode-button" type="button">
               <?php echo ll_tools_flashcard_shell_mode_icon_html($practice_mode_ui, $fallback_icons['practice'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -138,19 +141,22 @@ function ll_tools_render_flashcard_overlay_shell(array $args = []): void {
               <?php echo ll_tools_flashcard_shell_mode_icon_html($learning_mode_ui, $fallback_icons['learning'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
               <span class="ll-learning-results-label"><?php echo esc_html($learning_results_label); ?></span>
             </button>
-            <button id="restart-self-check-mode" class="quiz-button quiz-mode-button" type="button">
-              <?php echo ll_tools_flashcard_shell_mode_icon_html($self_check_mode_ui, $fallback_icons['self-check'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-              <?php echo esc_html($self_check_results_label); ?>
-            </button>
-            <button id="restart-gender-mode" class="quiz-button quiz-mode-button" type="button" style="display:none;">
-              <?php echo ll_tools_flashcard_shell_mode_icon_html($gender_mode_ui, $fallback_icons['gender'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-              <span class="ll-gender-results-label"><?php echo esc_html($gender_results_label); ?></span>
-            </button>
+            <?php if ($allow_advanced_quizzes) : ?>
+              <button id="restart-self-check-mode" class="quiz-button quiz-mode-button" type="button">
+                <?php echo ll_tools_flashcard_shell_mode_icon_html($self_check_mode_ui, $fallback_icons['self-check'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <?php echo esc_html($self_check_results_label); ?>
+              </button>
+              <button id="restart-gender-mode" class="quiz-button quiz-mode-button" type="button" style="display:none;">
+                <?php echo ll_tools_flashcard_shell_mode_icon_html($gender_mode_ui, $fallback_icons['gender'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <span class="ll-gender-results-label"><?php echo esc_html($gender_results_label); ?></span>
+              </button>
+            <?php endif; ?>
             <button id="restart-listening-mode" class="quiz-button quiz-mode-button" type="button" style="display:none;">
               <?php echo ll_tools_flashcard_shell_mode_icon_html($listening_mode_ui, $fallback_icons['listening'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
               <span class="ll-quiz-mode-label"><?php echo esc_html($listening_results_label); ?></span>
             </button>
           </div>
+          <?php if ($allow_advanced_quizzes) : ?>
           <div id="ll-gender-results-actions" style="display:none; margin-top: 12px;">
             <button id="ll-gender-next-activity" class="quiz-button quiz-mode-button" type="button" style="display:none;">
               <?php echo esc_html__('Next', 'll-tools-text-domain'); ?>
@@ -159,6 +165,7 @@ function ll_tools_render_flashcard_overlay_shell(array $args = []): void {
               <?php echo esc_html__('Next Set', 'll-tools-text-domain'); ?>
             </button>
           </div>
+          <?php endif; ?>
           <div id="ll-study-results-actions" style="display:none; margin-top: 12px;">
             <p id="ll-study-results-suggestion" style="display:none; margin: 0 0 8px 0;"></p>
             <button id="ll-study-results-same-chunk" class="quiz-button quiz-mode-button" type="button" style="display:none;">

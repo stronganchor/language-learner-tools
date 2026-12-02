@@ -290,18 +290,21 @@ function ll_tools_wordset_games_default_catalog(bool $include_native_speaking = 
 }
 
 /** The game opens within the original tap and stays on the wordset page. */
-function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubble): void {
-    if (!ll_tools_is_young_child_profile() || !ll_tools_user_can_view_wordset($wordset_id)) {
+function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubble, string $all_games_url = ''): void {
+    $young_child = ll_tools_is_young_child_profile();
+    $middle_child = ll_tools_is_middle_child_profile();
+    if ((!$young_child && !$middle_child) || !ll_tools_user_can_view_wordset($wordset_id)) {
         return;
     }
+    $show_all_games = $middle_child && $all_games_url !== '';
     $busy = ll_tools_busy_pictures_frontend_catalog($wordset_id);
-    if (!$bubble && !$busy) {
+    if (!$bubble && !$busy && !$show_all_games) {
         return;
     }
     $busy_preview = '';
     if ($busy) {
-        ll_tools_zipa_enqueue_games($wordset_id);
-        $busy['preReader'] = true;
+        ll_tools_zipa_enqueue_games($wordset_id, true);
+        $busy['preReader'] = $young_child;
         ll_tools_busy_pictures_enqueue($busy);
         foreach (ll_tools_busy_pictures_scene_definitions($wordset_id) as $scene) {
             $image_id = (int) ($scene['image_id'] ?? 0);
@@ -316,7 +319,7 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
             }
         }
     }
-    $games = [
+    $games = array_filter([
         'busy-pictures' => $busy ? [
             'title' => $busy['text']['title'],
             'preview' => $busy_preview,
@@ -325,26 +328,40 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
             'title' => ll_tools_wordset_games_base_catalog()['bubble-pop']['title'],
             'preview' => '<img src="' . esc_url(LL_TOOLS_BASE_URL . 'media/bubble-pop-preview.webp') . '" width="640" height="400" decoding="async" alt="">',
         ] : null,
-    ];
+    ]);
     ?>
     <div class="ll-wordset-young-games" data-ll-young-child-games>
-        <?php foreach (array_filter($games) as $slug => $game) : ?>
-            <div class="ll-wordset-young-game"<?php if ($slug === 'busy-pictures') : ?> data-ll-busy-pictures-card<?php endif; ?>>
-                <button class="ll-wordset-young-game__button" type="button" aria-haspopup="dialog" aria-label="<?php echo esc_attr($game['title']); ?>" <?php if ($slug === 'busy-pictures') : ?>data-ll-busy-pictures-open<?php else : ?>data-ll-young-bubble-pop<?php endif; ?>>
-                    <span class="ll-wordset-young-game__image" aria-hidden="true">
-                        <?php echo $game['preview'] ?: ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                    </span>
-                    <span class="ll-wordset-young-game__play" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M8.2 5.6a1.1 1.1 0 0 1 1.7-.9l10 6.4a1.1 1.1 0 0 1 0 1.8l-10 6.4a1.1 1.1 0 0 1-1.7-.9z"/></svg>
-                    </span>
-                </button>
-                <?php if ($slug === 'busy-pictures') : ?><span class="screen-reader-text" role="status" data-ll-busy-pictures-status hidden></span><?php endif; ?>
+        <?php if ($games) : ?>
+            <div class="ll-wordset-young-games__cards">
+                <?php foreach ($games as $slug => $game) : ?>
+                    <div class="ll-wordset-young-game"<?php if ($slug === 'busy-pictures') : ?> data-ll-busy-pictures-card<?php endif; ?>>
+                        <button class="ll-wordset-young-game__button" type="button" aria-haspopup="dialog" aria-label="<?php echo esc_attr($game['title']); ?>" <?php if ($slug === 'busy-pictures') : ?>data-ll-busy-pictures-open<?php else : ?>data-ll-young-bubble-pop<?php endif; ?>>
+                            <span class="ll-wordset-young-game__image" aria-hidden="true">
+                                <?php echo $game['preview'] ?: ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                            </span>
+                            <span class="ll-wordset-young-game__play" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M8.2 5.6a1.1 1.1 0 0 1 1.7-.9l10 6.4a1.1 1.1 0 0 1 0 1.8l-10 6.4a1.1 1.1 0 0 1-1.7-.9z"/></svg>
+                            </span>
+                        </button>
+                        <?php if ($slug === 'busy-pictures') : ?><span class="screen-reader-text" role="status" data-ll-busy-pictures-status hidden></span><?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
             </div>
-        <?php endforeach; ?>
+        <?php endif; ?>
+        <?php if ($show_all_games) : ?>
+            <a class="ll-wordset-link-chip ll-wordset-link-chip--games ll-wordset-young-games__all" href="<?php echo esc_url($all_games_url); ?>">
+                <span class="ll-wordset-link-chip__icon" aria-hidden="true"><?php echo ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+                <span><?php esc_html_e('All games', 'll-tools-text-domain'); ?></span>
+            </a>
+        <?php endif; ?>
     </div>
     <?php
     if ($bubble) {
-        echo ll_tools_render_wordset_games_shell(['wordset_term' => ll_tools_resolve_wordset_term($wordset_id), 'young_direct' => true]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        echo ll_tools_render_wordset_games_shell([
+            'wordset_term' => ll_tools_resolve_wordset_term($wordset_id),
+            'young_direct' => true,
+            'direct_with_text' => $middle_child,
+        ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     }
 }
 

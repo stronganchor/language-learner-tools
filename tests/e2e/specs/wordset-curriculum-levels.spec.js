@@ -121,6 +121,11 @@ async function mount(page, options = {}) {
     config.youngChildHome = true;
     config.curriculumLevels.lessonsOnly = true;
   }
+  if (options.middle) {
+    const policy = {allowStars:false, allowDueReview:false, allowAdvancedQuizzes:false};
+    Object.assign(config, policy);
+    Object.assign(config.curriculumLevels, policy);
+  }
   const shell = options.flat ? '' : '<section data-ll-wordset-levels><div class="ll-level-grid">' +
     config.curriculumLevels.levels.map(group => '<article class="ll-level-card"><h2 class="ll-level-title">Level ' + group.level + '</h2></article>').join('') + '</div></section>';
   const selectionBar = options.selectionBar
@@ -1473,6 +1478,25 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
   await expect(other.locator('.ll-level-activity')).toHaveCount(0);
   await expect(other.getByRole('button',{name:'Browse lessons · Level 2',exact:true})).toBeVisible();
+});
+
+test('ages 5–9 retain Hard Words, lesson text, and standard quizzes without advanced activities', async ({page}) => {
+  const stats = {total:10, mastered:2, working:4, new:4, hard:1, starred:2, due:2, days:30,
+    modes:['learning','practice','listening','gender','self-check']};
+  await mount(page, {signed:true, middle:true, summary:{due:2, levels:{1:stats},
+    review:dailyReview(goal('due',2), goal('starred',2), goal('gender',2), goal('hard',1), goal('working',4))}});
+
+  const level = page.locator('[data-ll-level-card="1"]');
+  await expect(level.getByRole('heading', {name:'Level 1'})).toBeVisible();
+  await expect(dailyTile(page, 'hard')).toBeVisible();
+  await expect(dailyTile(page, 'working')).toBeVisible();
+  await expect(dailyBoard(page).locator('[data-ll-daily-goal="due"], [data-ll-daily-goal="starred"], [data-ll-daily-goal="gender"]')).toHaveCount(0);
+  await expect(level.locator('[data-ll-level-filter="hard"]')).toBeVisible();
+  await expect(level.locator('[data-ll-level-filter="due"], [data-ll-level-filter="starred"]')).toHaveCount(0);
+  await level.getByLabel('Level details · Level 1', {exact:true}).click();
+  const modes = level.getByRole('region', {name:'Quiz modes'}).getByRole('button');
+  await expect(modes).toHaveText(['Learn', 'Practice', 'Listen']);
+  await expect(level.locator('.ll-level-interval')).toHaveCount(0);
 });
 
 test('complete and unfinished curricula expose actions without singling out a level or activity',async({page})=>{

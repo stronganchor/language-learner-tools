@@ -79,11 +79,14 @@
         const cardRenderKeys = new WeakMap();
         let renderAfterMotion = false;
         const openFilters = new Map();
+        const allowStars = config.allowStars !== false;
+        const allowDueReview = config.allowDueReview !== false;
+        const allowAdvancedQuizzes = config.allowAdvancedQuizzes !== false;
         const levelFilters = [
             {mode:'due',status:'older',name:t.dueLabel,help:t.dueHelp},
             {mode:'hard',status:'hard',name:t.hard,help:t.hardHelp},
             {mode:'starred',status:'starred',name:t.starred,help:t.starredHelp}
-        ];
+        ].filter(filter => (filter.mode !== 'due' || allowDueReview) && (filter.mode !== 'starred' || allowStars));
         const dailyActivities = new Map([
             ['due',['older',t.reviewAll]],['learn',['new',t.learn,'learning']],['working',['studied',t.working]],
             ['hard',['hard',t.hard]],['starred',['starred',t.starred]],['gender',['gender',options.modeLabel('gender'),'gender']],
@@ -93,6 +96,12 @@
             ['mastered',['mastered',t.practiceLearned]], ['working',['studied',t.practiceWorking]],
             ['hard',['hard',t.hard]], ['starred',['starred',t.starred]], ['unseen',['new',t.unseen]], ['mixed',['studied','']]
         ]);
+        if (!allowDueReview) { dailyActivities.delete('due'); }
+        if (!allowStars) {
+            dailyActivities.delete('starred');
+            practiceFocus.delete('starred');
+        }
+        if (!allowAdvancedQuizzes) { dailyActivities.delete('gender'); }
         const saves = new Map();
         let state = readState(history.state);
         let focusSearchAfterBack = false;
@@ -989,7 +998,7 @@
                 });
                 addStat(list,t.lastStudy,studyDate(stats.last_studied_at));
             }
-            if (stats && options.signedIn) {
+            if (stats && options.signedIn && allowDueReview) {
                 const pending = saves.get(level);
                 const wrap = element('div','ll-level-interval');
                 const fieldLabel = element('label','ll-level-interval-label',t.interval);

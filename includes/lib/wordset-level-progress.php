@@ -399,7 +399,7 @@ function ll_tools_wordset_level_course_reviews(int $wordset_id, int $user_id, ar
     $rows = array_intersect_key($progress, $owners);
     $scope = count($levels) === 1 ? 'level_' . array_key_first($levels) : 'course';
     $complete = true;
-    $due = ll_tools_is_young_child_profile($user_id) ? []
+    $due = !ll_tools_child_profile_allows_due_review($user_id) ? []
         : ll_tools_context_review_daily_flags($user_id, $wordset_id, $scope, $rows, 30, $now, $word_days, array_keys($owners), $complete);
     if (!$complete) { return ll_tools_wordset_level_progress_error(); }
     $candidates = [];
@@ -530,7 +530,8 @@ function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $
 function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $levels, array $members, array $history, array $progress, array $review_days_by_level, int $now, array $placement = [], array $starred = [], bool $include_overall = true, bool $allow_board_creation = true, bool $launch_practice = false) {
     $result = [];
     $young_child = ll_tools_is_young_child_profile($user_id);
-    if ($young_child) { $starred = []; }
+    $allow_due_review = ll_tools_child_profile_allows_due_review($user_id);
+    if (!ll_tools_child_profile_allows_stars($user_id)) { $starred = []; }
     $study = ['studied' => [], 'outcomes' => [], 'gender_outcomes' => [], 'gender_categories' => []];
     if ($user_id > 0 && $wordset_id > 0) {
         $study = ll_tools_wordset_level_daily_study($user_id, $wordset_id, ll_tools_wordset_level_day_start($now));
@@ -569,7 +570,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         $rows = array_intersect_key($progress, $available);
         $reviewable = array_intersect_key($rows, $practice_category);
         $complete = true;
-        $due_ids = $young_child ? []
+        $due_ids = !$allow_due_review ? []
             : ll_tools_context_review_daily_flags($user_id, $wordset_id, 'level_' . $level, $reviewable, $days, $now, [], array_keys($practice_category), $complete);
         if (!$complete) { return ll_tools_wordset_level_progress_error(); }
         $studied = 0;
@@ -703,6 +704,7 @@ function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, ar
 }
 
 function ll_tools_wordset_level_launch(int $wordset_id, int $user_id, array $categories, int $review_days, string $action, ?int $now = null, int $level = 0, array $excluded = []) {
+    if ($action === 'suggest_gender' && !ll_tools_child_profile_allows_advanced_quizzes($user_id)) { return null; }
     if (in_array($action, ['due', 'hard', 'starred'], true)) {
         return ll_tools_wordset_level_filtered_practice($wordset_id, $user_id, $level, $categories, $review_days, $action, $now ?? time(), $excluded);
     }
@@ -730,7 +732,8 @@ function ll_tools_wordset_level_launch(int $wordset_id, int $user_id, array $cat
 /** Re-evaluate the live filter in this level and take the next bite-sized set. */
 function ll_tools_wordset_level_filtered_practice(int $wordset_id, int $user_id, int $level, array $categories, int $review_days, string $action, int $now, array $excluded) {
     global $wpdb;
-    if ($user_id <= 0) { return null; }
+    if ($user_id <= 0 || ($action === 'due' && !ll_tools_child_profile_allows_due_review($user_id))
+        || ($action === 'starred' && !ll_tools_child_profile_allows_stars($user_id))) { return null; }
     // Only practice-eligible members and their compact progress rows are needed.
     $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, [$level => $categories], true);
     if (is_wp_error($data)) { return $data; }

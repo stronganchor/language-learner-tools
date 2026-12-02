@@ -8295,6 +8295,9 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-progress-table td.ll-wordset-progress-col--part-of-speech,
+/* Keep the responsive table's column positions when the star column is unavailable. */
+.ll-wordset-progress-table--words [data-ll-wordset-progress-star-placeholder][hidden] { display: none; }
+
 .ll-wordset-progress-table--words th[data-ll-wordset-progress-sort-th="part_of_speech"] {
     text-align: center;
 }

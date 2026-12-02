@@ -7261,7 +7261,7 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
         'new' => number_format_i18n((int) ($card_progress['new'] ?? $card_word_total)) . ' ' . __('New', 'll-tools-text-domain'),
     ];
     $progress_description = implode(', ', $progress_labels);
-    $card_starred_count = $quiz_only ? 0 : max(0, (int) ($category_starred_lookup[$cat_id] ?? 0));
+    $card_starred_count = ll_tools_child_profile_allows_stars() ? max(0, (int) ($category_starred_lookup[$cat_id] ?? 0)) : 0;
 
     $cat_name = isset($cat['name']) ? (string) $cat['name'] : '';
     $cat_url = $quiz_only ? '' : (string) ($cat['url'] ?? '');
@@ -25979,10 +25979,12 @@ function ll_tools_wordset_page_render_settings_study_tool(array $args): string {
                         <?php echo ll_tools_wordset_page_render_priority_focus_icon('learned', 'll-wordset-priority-option__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         <span class="ll-wordset-priority-option__label"><?php echo esc_html__('Learned words', 'll-tools-text-domain'); ?></span>
                     </button>
+                    <?php if (ll_tools_child_profile_allows_stars()) : ?>
                     <button type="button" class="ll-study-btn ll-vocab-lesson-mode-button ll-tools-settings-option ll-wordset-priority-option ll-wordset-priority-option--starred" data-ll-wordset-priority-focus="starred">
                         <?php echo ll_tools_wordset_page_render_priority_focus_icon('starred', 'll-wordset-priority-option__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         <span class="ll-wordset-priority-option__label"><?php echo esc_html__('Starred words', 'll-tools-text-domain'); ?></span>
                     </button>
+                    <?php endif; ?>
                     <button type="button" class="ll-study-btn ll-vocab-lesson-mode-button ll-tools-settings-option ll-wordset-priority-option ll-wordset-priority-option--hard" data-ll-wordset-priority-focus="hard">
                         <?php echo ll_tools_wordset_page_render_priority_focus_icon('hard', 'll-wordset-priority-option__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         <span class="ll-wordset-priority-option__label"><?php echo esc_html__('Hard words', 'll-tools-text-domain'); ?></span>
@@ -26003,11 +26005,7 @@ function ll_tools_wordset_page_render_settings_study_tool(array $args): string {
             <h2 class="ll-wordset-settings-card__title"><?php echo esc_html__('Learning goals', 'll-tools-text-domain'); ?></h2>
             <div class="ll-wordset-settings-card__options" role="group" aria-label="<?php echo esc_attr__('Enabled modes', 'll-tools-text-domain'); ?>">
                 <?php
-                $goal_modes = ['learning', 'practice', 'listening'];
-                if ($gender_mode_available) {
-                    $goal_modes[] = 'gender';
-                }
-                $goal_modes[] = 'self-check';
+                $goal_modes = ll_tools_get_study_launch_mode_order($gender_mode_available);
                 foreach ($goal_modes as $mode) :
                 ?>
                     <button
@@ -26144,6 +26142,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $view = ll_tools_get_wordset_page_view();
     $is_main_view = ($view === '' || $view === 'main');
     $young_home = $is_main_view && ll_tools_is_young_child_profile();
+    $middle_home = $is_main_view && ll_tools_is_middle_child_profile();
+    $child_game_shortcuts = $young_home || $middle_home;
+    $allow_stars = ll_tools_child_profile_allows_stars();
+    $allow_due_review = ll_tools_child_profile_allows_due_review();
+    $allow_advanced_quizzes = ll_tools_child_profile_allows_advanced_quizzes();
     $normalized_view = $is_main_view ? 'main' : $view;
     $classes = ll_tools_wordset_page_sanitize_class_list(array_merge(
         ['ll-wordset-page'],
@@ -26461,7 +26464,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             }
         }
     }
-    if (function_exists('ll_tools_wordset_has_grammatical_gender')) {
+    if ($allow_advanced_quizzes && function_exists('ll_tools_wordset_has_grammatical_gender')) {
         $gender_enabled = ll_tools_wordset_has_grammatical_gender($wordset_id);
     }
     if ($gender_enabled && function_exists('ll_tools_wordset_get_gender_options')) {
@@ -26562,6 +26565,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             $enhanced = ll_tools_wordset_page_ensure_inactive_category_actions($enhanced);
         }
 
+        if (!$allow_advanced_quizzes) {
+            $enhanced['gender_supported'] = $enhanced['self_check_supported'] = false;
+        }
         $enhanced_categories[] = $enhanced;
         if ($enhanced['hidden']) {
             $hidden_categories[] = $enhanced;
@@ -26749,6 +26755,13 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'icon' => ll_tools_wordset_page_render_progress_icon('older', 'll-wordset-progress-kpi-icon'),
         ],
     ];
+    $progress_summary_cards = array_values(array_filter($progress_summary_cards, static function (array $card) use ($allow_stars, $allow_due_review): bool {
+        return match ($card['key']) {
+            'starred' => $allow_stars,
+            'older' => $allow_due_review,
+            default => true,
+        };
+    }));
     $category_progress_lookup = [];
     $category_metrics_lookup = [];
     $analytics_category_rows = (isset($analytics['categories']) && is_array($analytics['categories'])) ? $analytics['categories'] : [];
@@ -27527,6 +27540,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $curriculum_levels = $can_show_levels ? ($level_catalog['public'] ?? []) : [];
     if ($curriculum_levels) {
         if ($young_home) { $curriculum_levels['lessonsOnly'] = true; }
+        $curriculum_levels['allowStars'] = $allow_stars;
+        $curriculum_levels['allowDueReview'] = $allow_due_review;
+        $curriculum_levels['allowAdvancedQuizzes'] = $allow_advanced_quizzes;
         $level_token = !empty($category_search_payload['level_scope']) ? $category_search_token : '';
         $curriculum_levels['nonce'] = $level_token !== '' ? wp_create_nonce('ll_tools_wordset_levels') : '';
         $curriculum_levels['token'] = $level_token;
@@ -27675,7 +27691,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     ll_tools_busy_pictures_enqueue($busy_pictures);
     $games_catalog = [];
     $show_games_preview = $show_games_link && $show_title && !$young_home;
-    $young_bubble_game = $young_home && $is_study_user && ll_tools_wordset_games_has_enabled_categories($wordset_id);
+    $young_bubble_game = $child_game_shortcuts && $is_study_user && ll_tools_wordset_games_has_enabled_categories($wordset_id);
     $has_games_runtime = $view === 'games' || $young_bubble_game;
     if ($young_bubble_game) {
         // The quiz widget already supplies these shared dependencies on the child home.
@@ -27798,6 +27814,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'categorySearch' => $localized_category_search,
         'curriculumLevels' => $curriculum_levels,
         'youngChildHome' => $young_home,
+        'allowStars' => $allow_stars,
+        'allowDueReview' => $allow_due_review,
+        'allowAdvancedQuizzes' => $allow_advanced_quizzes,
         'recorderQueueSummaries' => $localized_recorder_queue_summaries,
         'learningMinChunkSize' => 8,
         'progressWordPageSize' => (int) apply_filters('ll_tools_wordset_progress_word_page_size', 80, $wordset_id),
@@ -28303,7 +28322,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                             <table class="ll-wordset-progress-table ll-wordset-progress-table--words">
                                 <thead>
                                     <tr>
-                                        <th scope="col">
+                                        <?php // The responsive table shares column positions with the standard layout. ?>
+                                        <th scope="col"<?php if (!$allow_stars) : ?> data-ll-wordset-progress-star-placeholder hidden<?php endif; ?>>
+                                            <?php if ($allow_stars) : ?>
                                             <div class="ll-wordset-progress-th-controls">
                                                 <button type="button" class="ll-wordset-progress-filter-trigger" data-ll-wordset-progress-filter-trigger="star" aria-haspopup="true" aria-expanded="false" aria-label="<?php echo esc_attr__('Filter star status', 'll-tools-text-domain'); ?>">
                                                     <span class="ll-wordset-progress-filter-trigger__icon" aria-hidden="true">
@@ -28318,6 +28339,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                                     <div class="ll-wordset-progress-filter-options" data-ll-wordset-progress-column-filter-options="star"></div>
                                                 </fieldset>
                                             </div>
+                                            <?php endif; ?>
                                         </th>
                                         <th scope="col" data-ll-wordset-progress-sort-th="word" data-mobile-label="<?php echo esc_attr__('Word', 'll-tools-text-domain'); ?>" aria-sort="none">
                                             <button type="button" class="ll-wordset-progress-sort" data-ll-wordset-progress-sort="word">
@@ -28484,7 +28506,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                 <tbody data-ll-wordset-progress-words-body aria-busy="true">
                                     <?php for ($progress_loading_row = 0; $progress_loading_row < 5; $progress_loading_row++) : ?>
                                         <tr class="ll-wordset-progress-skeleton-row ll-wordset-progress-skeleton-row--word" data-ll-wordset-progress-loading-row data-ll-wordset-progress-loading-kind="words" aria-hidden="true">
-                                            <td><span class="ll-wordset-progress-skeleton ll-wordset-progress-skeleton--star" aria-hidden="true"></span></td>
+                                            <?php if ($allow_stars) : ?>
+                                                <td><span class="ll-wordset-progress-skeleton ll-wordset-progress-skeleton--star" aria-hidden="true"></span></td>
+                                            <?php else : ?>
+                                                <td data-ll-wordset-progress-star-placeholder hidden></td>
+                                            <?php endif; ?>
                                             <td>
                                                 <span class="ll-wordset-progress-skeleton-word">
                                                     <span class="ll-wordset-progress-skeleton ll-wordset-progress-skeleton--word-thumb" aria-hidden="true"></span>
@@ -28785,7 +28811,7 @@ JS
                         <?php endif; ?>
                     <?php else : ?>
                     <div class="ll-wordset-menu-row">
-                        <?php if ($show_games_link) : ?>
+                        <?php if ($show_games_link && !$middle_home) : ?>
                             <a
                                 class="ll-wordset-link-chip ll-wordset-link-chip--games ll-wordset-menu__games"
                                 href="<?php echo esc_url($games_url); ?>"
@@ -28885,7 +28911,7 @@ JS
                     </div>
                     <?php endif; ?>
                     <<?php echo $young_home ? 'div' : 'a'; ?>
-                        class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?><?php echo $curriculum_levels && !$young_home ? ' ll-wordset-progress-mini--with-due' : ''; ?>"
+                        class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?><?php echo $curriculum_levels && $allow_due_review ? ' ll-wordset-progress-mini--with-due' : ''; ?>"
                         data-ll-wordset-progress-mini-root
                         <?php if ($young_home) : ?>role="group" aria-label="<?php esc_attr_e('Progress', 'll-tools-text-domain'); ?>"
                         <?php else : ?>href="<?php echo esc_url($progress_url); ?>" aria-label="<?php esc_attr_e('Open progress', 'll-tools-text-domain'); ?>"<?php endif; ?>
@@ -28937,9 +28963,10 @@ JS
                 </div>
             <?php endif; ?>
 
-            <?php if ($young_home) : ?>
-                <?php ll_tools_render_young_child_game_shortcuts($wordset_id, $young_bubble_game); ?>
-            <?php else : ?>
+            <?php if ($child_game_shortcuts) : ?>
+                <?php ll_tools_render_young_child_game_shortcuts($wordset_id, $young_bubble_game, $middle_home && $show_games_link ? $games_url : ''); ?>
+            <?php endif; ?>
+            <?php if (!$young_home) : ?>
             <section class="ll-wordset-top-actions">
                 <div class="ll-wordset-mode-buttons" role="group" aria-label="<?php echo esc_attr__('Quiz modes', 'll-tools-text-domain'); ?>">
                     <?php
@@ -29156,11 +29183,13 @@ JS
                     <span class="ll-wordset-selection-bar__priority-icon" data-ll-wordset-selection-priority-icon aria-hidden="true"><?php echo ll_tools_wordset_page_render_priority_focus_icon($selection_priority_focus, 'll-wordset-selection-bar__priority-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
                     <span class="ll-wordset-selection-bar__priority-text" data-ll-wordset-selection-priority-label><?php echo esc_html($selection_priority_label); ?></span>
                 </label>
+                <?php if ($allow_stars) : ?>
                 <label class="ll-wordset-selection-bar__starred-toggle" aria-label="<?php echo esc_attr__('Starred only', 'll-tools-text-domain'); ?>" hidden>
                     <input type="checkbox" data-ll-wordset-selection-starred-only />
                     <span class="ll-wordset-selection-bar__starred-icon" data-ll-wordset-selection-starred-icon aria-hidden="true">☆</span>
                     <span class="ll-wordset-selection-bar__starred-text" data-ll-wordset-selection-starred-label><?php echo esc_html__('Starred only', 'll-tools-text-domain'); ?></span>
                 </label>
+                <?php endif; ?>
                 <label class="ll-wordset-selection-bar__hard-toggle" aria-label="<?php echo esc_attr__('Hard words only', 'll-tools-text-domain'); ?>" hidden>
                     <input type="checkbox" data-ll-wordset-selection-hard-only />
                     <span class="ll-wordset-selection-bar__hard-icon" data-ll-wordset-selection-hard-icon aria-hidden="true"><?php echo ll_tools_wordset_page_render_hard_words_icon(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
@@ -29860,10 +29889,11 @@ add_action('wp_footer', 'll_tools_wordset_page_ensure_elementor_frontend_config'
 
 function ll_tools_wordset_page_enqueue_styles(): void {
     ll_enqueue_asset_by_timestamp('/css/wordset-pages.css', 'll-wordset-pages-css');
-    if (ll_tools_get_wordset_page_view() === '') {
+    $view = ll_tools_get_wordset_page_view();
+    if ($view === '') {
         ll_enqueue_asset_by_timestamp('/css/wordset-levels.css', 'll-wordset-levels-css', ['ll-wordset-pages-css']);
     }
-    if (ll_tools_get_wordset_page_view() === 'games' || ll_tools_is_young_child_profile()) {
+    if ($view === 'games' || ll_tools_is_young_child_profile() || ($view === '' && ll_tools_is_middle_child_profile())) {
         ll_enqueue_asset_by_timestamp('/css/wordset-games.css', 'll-wordset-games-css', ['ll-wordset-pages-css']);
     }
 }
@@ -29888,6 +29918,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
         ? $args['speaking_hidden_notice']
         : [];
     $young_direct = !empty($args['young_direct']);
+    $direct_with_text = $young_direct && !empty($args['direct_with_text']);
     $is_study_user = !empty($args['is_study_user']);
     $back_url = isset($args['back_url']) ? (string) $args['back_url'] : '';
     $as_modal = !empty($args['as_modal']);
@@ -29933,7 +29964,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
         </header>
         <?php endif; ?>
 
-        <section class="ll-wordset-games-page"<?php if (!$preview_only) : ?> data-ll-wordset-games-root<?php endif; ?><?php if ($young_direct) : ?> data-ll-young-game-run<?php endif; ?>>
+        <section class="ll-wordset-games-page"<?php if (!$preview_only) : ?> data-ll-wordset-games-root<?php endif; ?><?php if ($young_direct) : ?> data-ll-young-game-run="<?php echo $direct_with_text ? 'text' : ''; ?>"<?php endif; ?>>
             <?php if (!$young_direct) : ?>
             <section
                 class="ll-wordset-games-length"
@@ -30325,7 +30356,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                     <h2 class="ll-wordset-game-stage__overlay-title" data-ll-wordset-game-overlay-title></h2>
                                     <p class="ll-wordset-game-stage__overlay-summary" data-ll-wordset-game-overlay-summary></p>
                                     <div class="ll-wordset-game-stage__overlay-actions">
-                                        <?php if ($young_direct) : ?>
+                                        <?php if ($young_direct && !$direct_with_text) : ?>
                                         <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay>
                                             <svg class="ll-wordset-young-game__resume" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7Z"/></svg>
                                             <svg class="ll-wordset-young-game__replay" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M3 11a9 9 0 1 1 2 7m-2-7V5m0 6h6"/></svg>
@@ -30335,7 +30366,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                         </button>
                                         <?php else : ?>
                                         <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay><?php echo esc_html__('Replay', 'll-tools-text-domain'); ?></button>
-                                        <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return><?php echo esc_html__('Back to games', 'll-tools-text-domain'); ?></button>
+                                        <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return<?php if ($direct_with_text) : ?> aria-label="<?php esc_attr_e('Close', 'll-tools-text-domain'); ?>"<?php endif; ?>><?php echo $direct_with_text ? esc_html__('Close', 'll-tools-text-domain') : esc_html__('Back to games', 'll-tools-text-domain'); ?></button>
                                         <?php endif; ?>
                                     </div>
                                 </div>

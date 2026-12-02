@@ -262,7 +262,7 @@ function ll_tools_reorder_posts_by_word_id_order(array $posts, array $ordered_wo
  */
 function ll_tools_get_study_launch_mode_order(bool $include_gender = false, ?int $user_id = null): array {
     $modes = ['learning', 'practice', 'listening'];
-    if (ll_tools_is_young_child_profile($user_id)) {
+    if (!ll_tools_child_profile_allows_advanced_quizzes($user_id)) {
         return $modes;
     }
 
