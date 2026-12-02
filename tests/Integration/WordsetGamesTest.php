@@ -112,6 +112,54 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([], ll_tools_busy_pictures_config($wordsetId));
     }
 
+    public function test_busy_pictures_rabbit_effect_requires_two_valid_ear_outlines(): void
+    {
+        wp_set_current_user(0);
+        $fixture = $this->createSpeakingGamesFixture(6);
+        $wordset = $fixture['wordset_id'];
+        $scene = $this->busyPicturesScene($fixture['eligible_word_ids']);
+        $rabbit = $fixture['eligible_word_ids'][0];
+        $action = $this->createWordWithGameMedia(
+            'Rabbit Listens', 'Rabbit listens', $fixture['category_id'], $wordset,
+            false, ['introduction' => 'The rabbit listens']
+        );
+        $left = [[0.13, 0.23], [0.10, 0.18], [0.14, 0.20]];
+        $right = [[0.15, 0.22], [0.17, 0.17], [0.18, 0.19]];
+        $scene['tap_effect'] = [
+            'type' => 'rabbit-ears', 'word_id' => $rabbit, 'action_word_id' => $action,
+            'ear_outlines' => [array_merge($left, [$left[0]]), $right], 'neck_outline' => $left,
+        ];
+        update_term_meta($wordset, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$scene]);
+        $effect = ll_tools_busy_pictures_config($wordset)['scenes'][0]['tapEffect'];
+        $this->assertStringEndsWith('/rabbit-listens-introduction.mp3', $effect['actionUrl']);
+        unset($effect['actionUrl']);
+        $expected = ['type' => 'rabbit-ears', 'wordId' => $rabbit, 'earOutlines' => [$left, $right]];
+        $this->assertSame($expected, $effect);
+
+        $otherWordset = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        wp_set_post_terms($action, [$otherWordset], 'wordset');
+        $this->assertSame($expected, ll_tools_busy_pictures_config($wordset)['scenes'][0]['tapEffect']);
+
+        $invalidPairs = [
+            'missing outlines' => null,
+            'one ear' => [$left],
+            'extra ear' => [$left, $right, $right],
+            'object instead of list' => ['left' => $left, 'right' => $right],
+            'second ear outside image' => [$left, [[0, 0], [1.1, 0], [0, 1]]],
+            'first ear without area' => [[[0, 0], [0.5, 0.5], [1, 1]], $right],
+        ];
+        foreach ($invalidPairs as $reason => $invalid) {
+            $raw = array_replace($scene['tap_effect'], ['ear_outlines' => $invalid]);
+            $this->assertSame([], ll_tools_busy_pictures_tap_effect($raw, $wordset, [$rabbit => true]), $reason);
+        }
+
+        unset($scene['tap_effect']['ear_outlines']);
+        update_term_meta($wordset, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$scene]);
+        $publicScene = ll_tools_busy_pictures_config($wordset)['scenes'][0];
+        $this->assertArrayNotHasKey('tapEffect', $publicScene);
+        $this->assertStringEndsWith('-isolation.mp3', $publicScene['targets'][0]['audioUrl']);
+    }
+
     public function test_busy_pictures_card_defers_words_and_recordings_and_launch_rechecks_authority(): void
     {
         $fixture = $this->createSpeakingGamesFixture(6);

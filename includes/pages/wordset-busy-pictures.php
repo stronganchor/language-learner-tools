@@ -446,7 +446,7 @@ function ll_tools_busy_pictures_accepted_answer_regions($raw, int $word_id, arra
 
 function ll_tools_busy_pictures_tap_effect($raw, int $wordset_id, array $targets): array {
     $type = is_array($raw) ? ($raw['type'] ?? null) : null;
-    if (!in_array($type, ['rooster-crow', 'fish-bubbles'], true)) {
+    if (!in_array($type, ['rooster-crow', 'fish-bubbles', 'rabbit-ears'], true)) {
         return [];
     }
     $word_id = filter_var($raw['word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -460,6 +460,16 @@ function ll_tools_busy_pictures_tap_effect($raw, int $wordset_id, array $targets
         if ($neck_outline) {
             $effect['neckOutline'] = $neck_outline;
         }
+    } elseif ($type === 'rabbit-ears') {
+        $ears = $raw['ear_outlines'] ?? null;
+        if (!is_array($ears) || count($ears) !== 2 || array_keys($ears) !== [0, 1]) {
+            return [];
+        }
+        $outlines = array_map('ll_tools_busy_pictures_ring', $ears);
+        if (!$outlines[0] || !$outlines[1]) {
+            return [];
+        }
+        $effect['earOutlines'] = $outlines;
     }
     $action_id = filter_var($raw['action_word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($action_id && ll_tools_busy_pictures_word_posts($wordset_id, [$action_id])) {

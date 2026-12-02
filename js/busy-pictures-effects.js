@@ -2,8 +2,12 @@
     'use strict';
 
     const crowDuration = 2850;
-    const lifts = [[0, 0], [.04, 0], [.09, .6], [.14, .18], [.19, .75], [.23, .34],
+    const crowLifts = [[0, 0], [.04, 0], [.09, .6], [.14, .18], [.19, .75], [.23, .34],
         [.32, 1], [.55, .8], [.74, 1], [.93, 0], [1, 0]];
+    const rabbitLifts = [
+        [[0, 0], [.08, 0], [.23, 1], [.42, .12], [.58, .72], [.8, 0], [1, 0]],
+        [[0, 0], [.18, 0], [.35, .87], [.51, .16], [.64, 1], [.89, 0], [1, 0]],
+    ];
 
     function verticalCrossings(rings, x) {
         const crossings = [];
@@ -20,37 +24,55 @@
         return crossings;
     }
 
+    function imageRing(picture, ring) {
+        return ring.map(([x, y]) => [x * picture.naturalWidth, y * picture.naturalHeight]);
+    }
+
+    function liftedColumns(rings, {left, right, anchor, maxLift, stretchLimit, taperWidth = 0}) {
+        const columns = [];
+        for (let col = Math.ceil(left); col < Math.floor(right); col++) {
+            const [top, bottom] = verticalCrossings(rings, col + .5);
+            const length = Math.min(anchor, bottom) - top;
+            if (!(length > 1)) continue;
+            const taper = taperWidth ? Math.min(1, (col - left) / taperWidth) : 1;
+            columns.push({col, top, length, lift: Math.min(maxLift, length * stretchLimit) * taper});
+        }
+        return columns;
+    }
+
     function neckColumns(picture, region, neckOutline) {
         const {naturalWidth: width, naturalHeight: height} = picture;
         const [x, y, w, h] = region.box;
         const outlines = neckOutline ? [neckOutline] : [region.outline, ...region.holes];
-        const rings = outlines.map(ring => ring.map(([u, v]) => [u * width, v * height]));
+        const rings = outlines.map(ring => imageRing(picture, ring));
         // Only a dedicated neck outline is precise enough for a full head lift.
         const left = neckOutline ? Math.min(...rings[0].map(([u]) => u)) : (x + w * .48) * width / 100;
         const right = neckOutline ? Math.max(...rings[0].map(([u]) => u)) : (x + w) * width / 100;
         const anchor = neckOutline ? Math.max(...rings[0].map(([, v]) => v)) : (y + h * .59) * height / 100;
         const maxLift = h * height / 100 * (neckOutline ? .16 : .045);
         const stretchLimit = neckOutline ? .45 : .19;
-        const columns = [];
-        for (let col = Math.ceil(left); col < Math.floor(right); col++) {
-            const [top, bottom] = verticalCrossings(rings, col + .5);
-            const length = Math.min(anchor, bottom) - top;
-            if (!(length > 1)) continue;
-            const taper = Math.min(1, (col - left) / ((right - left) * .22));
-            columns.push({col, top, length, lift: Math.min(maxLift, length * stretchLimit) * taper});
-        }
-        return columns;
+        return liftedColumns(rings, {left, right, anchor, maxLift, stretchLimit, taperWidth: (right - left) * .22});
     }
 
-    function animateNeck(canvas, picture, region, neckOutline, effect) {
-        const columns = neckColumns(picture, region, neckOutline);
-        const context = canvas.getContext('2d');
-        if (!context || !columns.length) return;
+    function liftAt(poses, progress) {
+        const next = poses.findIndex(([until]) => until > progress);
+        const [beforeTime, beforeLift] = poses[next - 1];
+        const [afterTime, afterLift] = poses[next];
+        const fraction = (progress - beforeTime) / (afterTime - beforeTime);
+        const ease = (1 - Math.cos(Math.PI * fraction)) / 2;
+        return beforeLift + (afterLift - beforeLift) * ease;
+    }
 
-        const left = columns[0].col;
-        const top = Math.max(0, Math.floor(Math.min(...columns.map(column => column.top - column.lift))));
-        canvas.width = columns[columns.length - 1].col - left + 1;
-        canvas.height = Math.ceil(Math.max(...columns.map(column => column.top + column.length))) - top;
+    function animateLift(canvas, picture, effect, duration, parts) {
+        const bounds = parts.flatMap(({columns, sideways}) => columns.map(({col, top, length, lift}) =>
+            sideways ? [top - lift, col, top + length, col + 1] : [col, top - lift, col + 1, top + length]));
+        const context = canvas.getContext('2d');
+        if (!context || !bounds.length) return false;
+
+        const left = Math.max(0, Math.floor(Math.min(...bounds.map(box => box[0]))));
+        const top = Math.max(0, Math.floor(Math.min(...bounds.map(box => box[1]))));
+        canvas.width = Math.ceil(Math.max(...bounds.map(box => box[2]))) - left;
+        canvas.height = Math.ceil(Math.max(...bounds.map(box => box[3]))) - top;
         Object.assign(canvas.style, {
             left: left / picture.naturalWidth * 100 + '%',
             top: top / picture.naturalHeight * 100 + '%',
@@ -61,31 +83,35 @@
         const start = performance.now();
         function render(now) {
             if (!effect.isConnected) return;
-            const progress = Math.max(0, (now - start) / crowDuration);
+            const progress = Math.max(0, (now - start) / duration);
             if (progress >= 1) {
                 effect.remove();
                 return;
             }
-            const next = lifts.findIndex(([until]) => until > progress);
-            const [beforeTime, beforeLift] = lifts[next - 1];
-            const [afterTime, afterLift] = lifts[next];
-            const fraction = (progress - beforeTime) / (afterTime - beforeTime);
-            const ease = (1 - Math.cos(Math.PI * fraction)) / 2;
-            const strength = beforeLift + (afterLift - beforeLift) * ease;
             context.clearRect(0, 0, canvas.width, canvas.height);
-            // Extend the filled neck upward from its original base. Each slice
+            // Extend each part away from its original base. Each slice
             // covers its original pixels, leaving the painted scene beneath it still.
-            for (const column of columns) {
-                const rise = column.lift * strength;
-                context.drawImage(picture, column.col, column.top, 1, column.length,
-                    column.col - left, column.top - top - rise, 1, column.length + rise);
+            for (const part of parts) {
+                const strength = liftAt(part.poses, progress);
+                if (!strength) continue;
+                for (const {col, top: start, length, lift} of part.columns) {
+                    const extension = lift * strength;
+                    if (part.sideways) {
+                        context.drawImage(picture, start, col, length, 1,
+                            start - left - extension, col - top, length + extension, 1);
+                    } else {
+                        context.drawImage(picture, col, start, 1, length,
+                            col - left, start - top - extension, 1, length + extension);
+                    }
+                }
             }
             requestAnimationFrame(render);
         }
         requestAnimationFrame(render);
+        return true;
     }
 
-    function crow(plane, region, neckOutline) {
+    function crow(plane, region, {neckOutline}) {
         const picture = plane.querySelector('.ll-busy-image');
         const [x, y, width, height] = region.box;
         const effect = document.createElement('div');
@@ -102,7 +128,37 @@
         });
         call.addEventListener('animationend', () => effect.remove(), {once: true});
         plane.append(effect);
-        if (picture?.naturalWidth) animateNeck(effect.firstElementChild, picture, region, neckOutline, effect);
+        if (picture?.naturalWidth) {
+            const columns = neckColumns(picture, region, neckOutline);
+            animateLift(effect.firstElementChild, picture, effect, crowDuration, [{columns, poses: crowLifts}]);
+        }
+        return effect;
+    }
+
+    function rabbitEars(plane, _region, {earOutlines}) {
+        const picture = plane.querySelector('.ll-busy-image');
+        if (!picture?.naturalWidth || earOutlines?.length !== 2) return;
+        const parts = earOutlines.map((outline, index) => {
+            const sideways = index === 0;
+            // The slanted ear flicks left to keep the space above it clear.
+            const pixels = imageRing(picture, outline);
+            const ring = sideways ? pixels.map(([x, y]) => [y, x]) : pixels;
+            const left = Math.min(...ring.map(([x]) => x));
+            const right = Math.max(...ring.map(([x]) => x));
+            const anchor = Math.max(...ring.map(([, y]) => y));
+            const top = Math.min(...ring.map(([, y]) => y));
+            const maxLift = (anchor - top) * (sideways ? .32 : .46);
+            const columns = liftedColumns([ring], {left, right, anchor, maxLift, stretchLimit: .7});
+            return {columns, poses: rabbitLifts[index], sideways};
+        });
+        const effect = document.createElement('div');
+        effect.className = 'll-busy-rabbit';
+        effect.setAttribute('aria-hidden', 'true');
+        const ears = document.createElement('canvas');
+        ears.className = 'll-busy-rabbit-ears';
+        effect.append(ears);
+        if (!animateLift(ears, picture, effect, 1400, parts)) return;
+        plane.append(effect);
         return effect;
     }
 
@@ -127,5 +183,5 @@
         return effect;
     }
 
-    window.LLToolsBusyPicturesEffects = {crow, fishBubbles};
+    window.LLToolsBusyPicturesEffects = {'rooster-crow': crow, 'fish-bubbles': fishBubbles, 'rabbit-ears': rabbitEars};
 })();

@@ -589,6 +589,87 @@ test('the first fish tap makes bubbles during the noun and the next tap uses the
   await expect(page.locator('.ll-busy-glow--tap')).toHaveCount(1);
 });
 
+async function openRabbitScene(page, {reduced = false, loadEffects = true} = {}) {
+  await page.setViewportSize({width: 720, height: 360});
+  await page.emulateMedia({reducedMotion: reduced ? 'reduce' : 'no-preference'});
+  await mount(page, {sceneUI: true});
+  await page.evaluate(() => {
+    HTMLElement.prototype.requestFullscreen = undefined;
+    const ears = [
+      [[291, 164], [254, 128], [252, 122], [258, 120], [300, 159]],
+      [[305, 164], [307, 104], [314, 104], [318, 112], [316, 164]],
+    ];
+    const art = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360">'
+      + '<rect width="600" height="360" fill="#476940"/><ellipse cx="298" cy="184" rx="44" ry="36" fill="#ceb48d"/>'
+      + '<polygon points="' + ears[0].join(' ') + '" fill="#cd286f"/><polygon points="' + ears[1].join(' ') + '" fill="#276cde"/></svg>';
+    window.llToolsBusyPictures = {
+      scenes: [{id: 'woodland', title: 'Woodland', width: 600, height: 360, imageUrl: 'data:image/svg+xml,' + encodeURIComponent(art),
+        targets: [{id: 3040, label: 'Rabbit', title: 'Rabbit', box: [42, 28, 16, 34], audioUrl: 'rabbit-noun', introductionUrl: 'rabbit-intro'}],
+        tapEffect: {type: 'rabbit-ears', wordId: 3040, earOutlines: ears.map(ear => ear.map(([x, y]) => [x / 600, y / 360]))}}],
+      text: {title: 'Busy Pictures', close: 'Close', listen: 'Explore'},
+    };
+    window.clipDelays.add('rabbit-noun');
+  });
+  if (loadEffects) await page.addScriptTag({path: path.join(root, 'js/busy-pictures-effects.js')});
+  await openSceneUI(page);
+  return page.getByRole('button', {name: 'Rabbit', exact: true});
+}
+
+test('the first Woodland rabbit tap extends its slanted ear left and its upright ear up while the noun plays', async ({page}) => {
+  const rabbit = await openRabbitScene(page);
+  await expect(rabbit).toBeVisible();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+  await rabbit.click({force: true});
+  const ears = page.locator('.ll-busy-rabbit canvas');
+  await expect(ears).toBeVisible();
+  await expect(page.locator('.ll-busy-glow--tap')).toHaveCount(0);
+  expect(await page.evaluate(() => window.played)).toEqual(['rabbit-noun']);
+
+  const earTips = () => ears.evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const originX = parseFloat(canvas.style.left) * 600 / 100;
+    const originY = parseFloat(canvas.style.top) * 360 / 100;
+    let left = Infinity, right = Infinity;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 180) continue;
+      const pixel = i / 4;
+      if (pixels[i] > 150 && pixels[i + 1] < 75) left = Math.min(left, originX + pixel % canvas.width);
+      if (pixels[i + 2] > 160 && pixels[i] < 80) right = Math.min(right, originY + Math.floor(pixel / canvas.width));
+    }
+    return [left, right];
+  });
+  await page.clock.runFor(325);
+  const [leftFirst, rightFirst] = await earTips();
+  await page.clock.runFor(225);
+  const [leftLater, rightLater] = await earTips();
+  expect(leftFirst).toBeLessThan(252 - 5); // The slanted tip rests at source column 252.
+  expect(rightLater).toBeLessThan(104 - 8); // The upright tip rests at row 104.
+  expect(leftLater - leftFirst).toBeGreaterThan(3);
+  expect(rightFirst - rightLater).toBeGreaterThan(5);
+
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await page.clock.runFor(1500);
+  await expect(ears).toHaveCount(0);
+  await rabbit.click({force: true});
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['rabbit-noun', 'rabbit-intro']);
+  await expect(ears).toHaveCount(0);
+  await expect(page.locator('.ll-busy-glow--tap')).toHaveCount(1);
+  await page.getByRole('button', {name: 'Close', exact: true}).click({force: true});
+  await page.getByRole('button', {name: 'Open pictures'}).click({force: true});
+  await rabbit.click({force: true});
+  await expect(ears).toBeVisible();
+});
+
+for (const fallback of ['reduced motion', 'unavailable animation']) {
+  test(`the first rabbit tap keeps its noun and normal highlight with ${fallback}`, async ({page}) => {
+    const rabbit = await openRabbitScene(page, {reduced: fallback === 'reduced motion', loadEffects: fallback !== 'unavailable animation'});
+    await rabbit.click();
+    await expect.poll(() => page.evaluate(() => window.played)).toEqual(['rabbit-noun']);
+    await expect(page.locator('.ll-busy-rabbit')).toHaveCount(0);
+    await expect(page.locator('.ll-busy-glow--tap')).toHaveCount(1);
+  });
+}
+
 async function openShelfScene(page, {holdQuestion = false} = {}) {
   await mount(page, {sceneUI: true, signedIn: true});
   await page.evaluate(holdQuestion => {

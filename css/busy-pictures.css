@@ -94,12 +94,13 @@
     object-fit: contain;
 }
 
-.ll-busy-rooster, .ll-busy-rooster-neck, .ll-busy-rooster-call {
+.ll-busy-rooster, .ll-busy-rooster-neck, .ll-busy-rooster-call,
+.ll-busy-rabbit, .ll-busy-rabbit-ears {
     position: absolute;
     pointer-events: none;
 }
 
-.ll-busy-rooster {
+.ll-busy-rooster, .ll-busy-rabbit {
     inset: 0;
 }
 

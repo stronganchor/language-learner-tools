@@ -23,8 +23,9 @@ or window. The idle questions choose from objects that can be tapped.
 
 An authored first-tap animation can accompany a word and take the place of its
 usual glow while it plays. The Farmyard rooster crows before its word. The
-River fish makes a ripple and blows bubbles while its word plays. The effect
-runs once per scene visit during free exploration. A question or a spoken
+River fish makes a ripple and blows bubbles while its word plays. The Woodland
+rabbit flicks its ears while its word plays. Each effect runs once per scene
+visit during free exploration. A question or a spoken
 match leaves the effect available for later. With reduced motion enabled,
 the same recordings play while the picture stays still.
 
@@ -131,9 +132,14 @@ fields:
   scene's rooster target and `neck_outline` to a tight
   comb, beak, and neck contour in the same coordinates as a target outline.
   Keep the neck base inside the bird's upper body and leave space for the
-  comb to lift. An optional `action_word_id` references a public word in the
-  same wordset. Its introduction recording
-  plays after the rooster's name. The bundled crow is excerpted from
+  comb to lift. For `rabbit-ears`, set `word_id` to the rabbit and provide
+  `ear_outlines` as a list of two point rings. Put the slanted ear on the
+  left side of the picture first and the upright ear second. The first moves
+  outward and the second lifts. Trace each ear from its base around the tip
+  and back using the same coordinates as a target outline. An invalid or
+  missing ear outline leaves ordinary taps and recordings available. An
+  optional `action_word_id` references a public word in the same wordset whose
+  introduction plays after the target's name. The bundled crow is excerpted from
   [Benchill's public-domain rooster recording](https://commons.wikimedia.org/wiki/File:Rooster_crowing_small.ogv).
 
 This example gives one word two independently clickable copies.

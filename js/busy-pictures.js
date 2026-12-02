@@ -132,11 +132,10 @@
 
         tapEffectUsed = true;
         const region = targetRegions.get(target.id).find(item => sameInstance(selectedRegion, item));
-        const animations = window.LLToolsBusyPicturesEffects;
-        const animate = effect.type === 'rooster-crow' ? animations?.crow : animations?.fishBubbles;
+        const animate = window.LLToolsBusyPicturesEffects?.[effect.type];
         if (!reducedMotion.matches && region && animate) {
             return {...effect, onStart() {
-                tapEffect = animate(plane, region, effect.neckOutline);
+                tapEffect = animate(plane, region, effect);
                 if (tapEffect) clearHighlight();
             }};
         }
