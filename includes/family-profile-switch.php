@@ -6,6 +6,7 @@ const LL_TOOLS_FAMILY_SWITCH_CONTEXT = 'll_tools_family_switch_context_v1';
 const LL_TOOLS_FAMILY_SWITCH_PIN_OPTION = 'll_tools_family_switch_pin_v1';
 const LL_TOOLS_FAMILY_SWITCH_PIN_ATTEMPTS = 5;
 const LL_TOOLS_FAMILY_SWITCH_PIN_WINDOW = 15 * MINUTE_IN_SECONDS;
+const LL_TOOLS_FAMILY_SWITCH_RECEIPT_TTL = 5 * MINUTE_IN_SECONDS;
 
 function ll_tools_family_switch_unavailable(): WP_Error {
     return new WP_Error('switch_unavailable', __('This profile switch is no longer available.', 'll-tools-text-domain'), 403);
@@ -112,7 +113,6 @@ function ll_tools_family_switch_return_context(int $child_id, string $child_toke
     return $expires > time() ? [
         'parent_id' => $parent->ID,
         'parent_token' => $parent_token,
-        'credential_digest' => hash('sha256', $parent->user_pass),
     ] : [];
 }
 
@@ -250,35 +250,118 @@ function ll_tools_family_switch_return(int $child_id, string $child_token, strin
         }
 
         return ll_tools_family_switch_with_lock($child_id, static function () use ($parent_id, $child_id, $child_token, $attempt) {
-            // Recheck the original grant after the slow PIN verification.
+            // Validate again after the PIN check and leave the child signed in until delivery is confirmed.
             wp_cache_delete($parent_id, 'user_meta');
             wp_cache_delete($parent_id, 'users');
             $context = ll_tools_family_switch_return_context($child_id, $child_token);
             if (($context['parent_id'] ?? 0) !== $parent_id) {
                 return ll_tools_family_switch_unavailable();
             }
-            $child_tokens = WP_Session_Tokens::get_instance($child_id);
-            $child_tokens->destroy($child_token);
-            if ($child_tokens->verify($child_token)) {
-                return ll_tools_family_switch_busy();
-            }
-
-            // Reuse the exact original session. A recently revoked token never creates a replacement.
-            wp_cache_delete($parent_id, 'user_meta');
-            wp_cache_delete($parent_id, 'users');
-            $parent = get_userdata($parent_id);
-            $parent_token = $context['parent_token'];
-            if (!$parent || !hash_equals($context['credential_digest'], hash('sha256', $parent->user_pass))
-                || !WP_Session_Tokens::get_instance($parent_id)->verify($parent_token)
-                || !ll_tools_family_is_linked($parent_id, $child_id)) {
-                return ll_tools_family_switch_unavailable();
-            }
             if ($attempt) {
                 ll_tools_public_ajax_refund_counter($attempt);
             }
-            return ['user_id' => $parent_id, 'token' => $parent_token];
+            return ['user_id' => $parent_id, 'token' => $context['parent_token']];
         }, true);
     });
+}
+
+function ll_tools_family_switch_receipt_key(int $parent_id, string $parent_token): string {
+    return hash_hmac('sha256', implode("\0", ['ll-tools-family-return-v1', get_current_blog_id(), $parent_id, $parent_token]),
+        wp_salt('secure_auth'), true);
+}
+
+function ll_tools_family_switch_return_receipt(int $parent_id, string $parent_token, int $child_id, string $child_token): string {
+    if ($parent_id <= 0 || $parent_token === '' || $child_id <= 0 || $child_token === '') {
+        return '';
+    }
+    $payload = wp_json_encode(['child' => $child_id, 'token' => $child_token, 'expires' => time() + LL_TOOLS_FAMILY_SWITCH_RECEIPT_TTL]);
+    return is_string($payload) ? ll_tools_family_switch_seal($payload, ll_tools_family_switch_receipt_key($parent_id, $parent_token)) : '';
+}
+
+/** The receipt only retires a child session once the exact original parent session is back in the browser. */
+function ll_tools_family_switch_finish_return(string $receipt, int $parent_id, string $parent_token): array|WP_Error {
+    if ($parent_id <= 0 || $parent_token === '' || !WP_Session_Tokens::get_instance($parent_id)->verify($parent_token)) {
+        return ll_tools_family_switch_unavailable();
+    }
+    $payload = json_decode(ll_tools_family_switch_open($receipt, ll_tools_family_switch_receipt_key($parent_id, $parent_token)), true);
+    if (!is_array($payload) || !is_int($payload['child'] ?? null) || $payload['child'] <= 0
+        || !is_string($payload['token'] ?? null) || (int) ($payload['expires'] ?? 0) <= time()) {
+        return ll_tools_family_switch_unavailable();
+    }
+    $child_id = $payload['child'];
+    $child_token = $payload['token'];
+    return ll_tools_family_switch_with_lock($child_id, static function () use ($child_id, $child_token, $parent_id, $parent_token) {
+        $child_tokens = WP_Session_Tokens::get_instance($child_id);
+        if (!$child_tokens->verify($child_token)) {
+            return []; // A second request may confirm the same return.
+        }
+        wp_cache_delete($parent_id, 'user_meta');
+        $context = ll_tools_family_switch_return_context($child_id, $child_token);
+        if (($context['parent_id'] ?? 0) !== $parent_id || !hash_equals($parent_token, $context['parent_token'])) {
+            return ll_tools_family_switch_unavailable();
+        }
+        $child_tokens->destroy($child_token);
+        return $child_tokens->verify($child_token) ? ll_tools_family_switch_busy() : [];
+    }, true);
+}
+
+function ll_tools_family_switch_receipt_cookie(): string {
+    return 'll_tools_family_return_' . COOKIEHASH . '_' . get_current_blog_id();
+}
+
+function ll_tools_family_switch_set_receipt_cookie(string $value, int $expires): void {
+    setcookie(ll_tools_family_switch_receipt_cookie(), $value, [
+        'expires' => $expires,
+        'path' => COOKIEPATH ?: '/',
+        'domain' => (string) COOKIE_DOMAIN,
+        'secure' => is_ssl(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function ll_tools_family_switch_confirm_browser_return(): void {
+    $receipt = $_COOKIE[ll_tools_family_switch_receipt_cookie()] ?? '';
+    if (!is_string($receipt) || $receipt === '' || headers_sent()) {
+        return;
+    }
+    $parent_id = get_current_user_id();
+    $parent_token = ll_tools_family_switch_browser_token($parent_id);
+    if (!is_wp_error(ll_tools_family_switch_finish_return($receipt, $parent_id, $parent_token))) {
+        ll_tools_family_switch_set_receipt_cookie('', time() - DAY_IN_SECONDS);
+    }
+}
+add_action('init', 'll_tools_family_switch_confirm_browser_return');
+
+/** Re-issue WordPress cookies for the original token without extending its validity. */
+function ll_tools_family_switch_issue_auth_cookie(int $user_id, string $token, bool $returning): bool {
+    $session = WP_Session_Tokens::get_instance($user_id)->get($token);
+    $expiry = (int) ($session['expiration'] ?? 0);
+    if ($expiry <= time() || headers_sent()) {
+        return false;
+    }
+    $normal_duration = (int) apply_filters('auth_cookie_expiration', 2 * DAY_IN_SECONDS, $user_id, false);
+    $remember = $returning && !empty($session['login']) && $expiry - (int) $session['login'] > $normal_duration;
+    $remaining = static fn($duration, $id): int => (int) $id === $user_id
+        ? min((int) $duration, max(0, $expiry - time())) : (int) $duration;
+    $allowed = false;
+    $observe = static function ($send) use (&$allowed) {
+        $allowed = (bool) $send;
+        return $send;
+    };
+    // On child entry, clear other auth-cookie scopes so the browser uses the child everywhere.
+    if (!$returning) {
+        wp_clear_auth_cookie();
+    }
+    add_filter('auth_cookie_expiration', $remaining, PHP_INT_MAX, 2);
+    add_filter('send_auth_cookies', $observe, PHP_INT_MAX);
+    try {
+        wp_set_auth_cookie($user_id, $remember, '', $token);
+    } finally {
+        remove_filter('auth_cookie_expiration', $remaining, PHP_INT_MAX);
+        remove_filter('send_auth_cookies', $observe, PHP_INT_MAX);
+    }
+    return $allowed;
 }
 
 function ll_tools_family_switch_redirect_url(string $requested): string {
@@ -351,8 +434,20 @@ function ll_tools_family_switch_ajax(): void {
         wp_send_json_error($error, (int) (is_array($details) ? ($details['status'] ?? 400) : $details));
     }
     if (isset($result['token'])) {
-        wp_clear_auth_cookie();
-        wp_set_auth_cookie($result['user_id'], false, '', $result['token']);
+        $returning = $action === 'll_tools_family_switch_to_parent';
+        $receipt = '';
+        if ($returning) {
+            $child_id = get_current_user_id();
+            $receipt = ll_tools_family_switch_return_receipt($result['user_id'], $result['token'], $child_id,
+                ll_tools_family_switch_browser_token($child_id));
+        }
+        if (($returning && $receipt === '') || !ll_tools_family_switch_issue_auth_cookie($result['user_id'], $result['token'], $returning)) {
+            $error = ll_tools_family_switch_busy();
+            wp_send_json_error(['code' => $error->get_error_code(), 'message' => $error->get_error_message()], 503);
+        }
+        if ($returning) {
+            ll_tools_family_switch_set_receipt_cookie($receipt, time() + LL_TOOLS_FAMILY_SWITCH_RECEIPT_TTL);
+        }
         wp_send_json_success(['redirectUrl' => $redirect]);
     }
     wp_send_json_success($result);

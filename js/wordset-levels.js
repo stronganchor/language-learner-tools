@@ -231,6 +231,10 @@
         }
         function reloadExpiredPage() {
             if (!credentialsExpired || recoveryUsed || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')) return;
+            if (document.documentElement.hasAttribute('data-ll-family-switching')) {
+                document.addEventListener('lltools:family-switch-failed',reloadExpiredPage,{once:true});
+                return;
+            }
             recoveryUsed = true;
             const url = new URL(location.href);
             url.searchParams.set(options.recoveryParam, '1');

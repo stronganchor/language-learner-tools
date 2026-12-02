@@ -3062,6 +3062,44 @@ test('an expired level nonce automatically reloads the document and restores per
   expect(probe.summaryCount()).toBe(2);
 });
 
+for (const succeeds of [true, false]) {
+  test(`level recovery waits for a pending profile return that ${succeeds ? 'succeeds' : 'fails'}`, async ({page}) => {
+    const probe = await mountWithFailingSummary(page,[expiredLevelScope],{young:true});
+    let finishSwitch;
+    const pendingSwitch = new Promise(resolve => { finishSwitch = resolve; });
+    let switchAction;
+    await page.route(base + '/profile-switch', async route => {
+      switchAction = new URLSearchParams(route.request().postData()).get('action');
+      await pendingSwitch;
+      return route.fulfill(succeeds ? {json:{success:true,data:{redirectUrl:base+'/parent/'}}}
+        : {status:503,json:{success:false,data:{message:'Try again.'}}});
+    });
+    await page.route(base + '/parent/', route => route.fulfill({contentType:'text/html',body:'<h1>Parent profile</h1>'}));
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML('afterbegin', '<div data-family-menu data-endpoint="/profile-switch" data-nonce="nonce">'
+        + '<button data-family-return>Back to parent profile</button><p data-family-status></p></div>');
+      window.jQuery(document).one('ajaxComplete', () => { window.summarySettled = true; });
+    });
+    await page.addScriptTag({path:path.join(root,'js/family-profiles.js')});
+    try {
+      await page.getByRole('button',{name:'Back to parent profile'}).click();
+      await expect.poll(() => switchAction).toBe('ll_tools_family_switch_to_parent');
+      probe.release();
+      await expect.poll(() => page.evaluate(() => window.summarySettled)).toBe(true);
+      expect(probe.documents).toEqual([base+'/']);
+    } finally {
+      finishSwitch();
+    }
+    if (succeeds) {
+      await expect(page.getByRole('heading',{name:'Parent profile'})).toBeVisible();
+      expect(probe.documents).toEqual([base+'/',base+'/parent/']);
+    } else {
+      await expect.poll(() => probe.documents).toEqual(recoveredLevelDocuments);
+      await expect.poll(probe.summaryCount).toBe(2);
+    }
+  });
+}
+
 for (const recovery of ['Retry','reconnect']) {
   test('an expired level scope remains browsable and recovers after '+recovery,async({page})=>{
     const probe = await mountWithFailingSummary(page,[expiredLevelScope,expiredLevelScope]);

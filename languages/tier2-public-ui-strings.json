@@ -569,10 +569,10 @@
             "msgid": "This profile switch is no longer available.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profile-switch.php:11"
+                "includes/family-profile-switch.php:12"
             ],
             "public_references": [
-                "includes/family-profile-switch.php:11"
+                "includes/family-profile-switch.php:12"
             ]
         },
         {
@@ -581,10 +581,10 @@
             "msgid": "Could not switch profiles. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profile-switch.php:15"
+                "includes/family-profile-switch.php:16"
             ],
             "public_references": [
-                "includes/family-profile-switch.php:15"
+                "includes/family-profile-switch.php:16"
             ]
         },
         {
@@ -595,12 +595,12 @@
             "references": [
                 "includes/family-profile-switch.php:186",
                 "includes/family-profile-switch.php:217",
-                "includes/family-profile-switch.php:327"
+                "includes/family-profile-switch.php:410"
             ],
             "public_references": [
                 "includes/family-profile-switch.php:186",
                 "includes/family-profile-switch.php:217",
-                "includes/family-profile-switch.php:327"
+                "includes/family-profile-switch.php:410"
             ]
         },
         {
@@ -645,11 +645,11 @@
             "msgid": "Only POST requests are supported.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profile-switch.php:308",
+                "includes/family-profile-switch.php:391",
                 "includes/lib/family-points.php:92"
             ],
             "public_references": [
-                "includes/family-profile-switch.php:308"
+                "includes/family-profile-switch.php:391"
             ]
         },
         {
@@ -658,11 +658,11 @@
             "msgid": "Your session expired. Refresh and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profile-switch.php:314",
+                "includes/family-profile-switch.php:397",
                 "includes/lib/family-points.php:96"
             ],
             "public_references": [
-                "includes/family-profile-switch.php:314"
+                "includes/family-profile-switch.php:397"
             ]
         },
         {

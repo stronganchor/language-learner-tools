@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.267\n"
+"Project-Id-Version: Language Learner Tools 6.7.268\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-02T18:02:29+00:00\n"
+"POT-Creation-Date: 2026-12-02T18:12:50+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -14761,17 +14761,17 @@ msgstr ""
 msgid "Points are temporarily unavailable."
 msgstr ""
 
-#: includes/family-profile-switch.php:11
+#: includes/family-profile-switch.php:12
 msgid "This profile switch is no longer available."
 msgstr ""
 
-#: includes/family-profile-switch.php:15
+#: includes/family-profile-switch.php:16
 msgid "Could not switch profiles. Please try again."
 msgstr ""
 
 #: includes/family-profile-switch.php:186
 #: includes/family-profile-switch.php:217
-#: includes/family-profile-switch.php:327
+#: includes/family-profile-switch.php:410
 msgid "Enter a four-digit PIN."
 msgstr ""
 
@@ -14787,12 +14787,12 @@ msgstr ""
 msgid "That PIN is incorrect."
 msgstr ""
 
-#: includes/family-profile-switch.php:308
+#: includes/family-profile-switch.php:391
 #: includes/lib/family-points.php:92
 msgid "Only POST requests are supported."
 msgstr ""
 
-#: includes/family-profile-switch.php:314
+#: includes/family-profile-switch.php:397
 #: includes/lib/family-points.php:96
 msgid "Your session expired. Refresh and try again."
 msgstr ""

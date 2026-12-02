@@ -152,6 +152,7 @@
         if (pending) { return; }
         const changingAvatar = action === avatarAction;
         const changingAge = action === ageAction;
+        const switchingProfile = action === 'll_tools_family_switch_to_child' || action === 'll_tools_family_switch_to_parent';
         const inlineEdit = changingAvatar || changingAge;
         const hadPickerFocus = inlineEdit && form.contains(document.activeElement);
         const status = menu.querySelector('[data-family-status]');
@@ -165,11 +166,12 @@
         status.textContent = '';
         status.classList.remove('is-error');
         setBusy(true);
+        if (switchingProfile) { document.documentElement.dataset.llFamilySwitching = ''; }
         let navigating = false;
         let focusTarget;
         let retryable = true;
         try {
-            if (action === 'll_tools_family_switch_to_child' || action === 'll_tools_family_switch_to_parent') {
+            if (switchingProfile) {
                 await saveCurrentProfileProgress();
             }
             const response = await fetch(menu.dataset.endpoint, {
@@ -251,7 +253,13 @@
             const pin = form && form.querySelector('input[name="pin"]');
             if (pin) { pin.select(); }
         } finally {
-            if (!navigating) { setBusy(false); }
+            if (!navigating) {
+                setBusy(false);
+                if (switchingProfile) {
+                    delete document.documentElement.dataset.llFamilySwitching;
+                    document.dispatchEvent(new Event('lltools:family-switch-failed'));
+                }
+            }
             const restoreFocus = !inlineEdit || (hadPickerFocus && !form.closest('details:not([open])') && focusTarget?.getClientRects().length &&
                 (document.activeElement === document.body || form.contains(document.activeElement)));
             if (focusTarget && restoreFocus) { focusTarget.focus(); }
