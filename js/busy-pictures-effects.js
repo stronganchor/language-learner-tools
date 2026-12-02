@@ -23,19 +23,21 @@
     function neckColumns(picture, region, neckOutline) {
         const {naturalWidth: width, naturalHeight: height} = picture;
         const [x, y, w, h] = region.box;
-        const left = (x + w * .48) * width / 100;
-        const right = (x + w) * width / 100;
-        const anchor = (y + h * .59) * height / 100;
-        const maxLift = h * height / 100 * .045;
         const outlines = neckOutline ? [neckOutline] : [region.outline, ...region.holes];
         const rings = outlines.map(ring => ring.map(([u, v]) => [u * width, v * height]));
+        // Only a dedicated neck outline is precise enough for a full head lift.
+        const left = neckOutline ? Math.min(...rings[0].map(([u]) => u)) : (x + w * .48) * width / 100;
+        const right = neckOutline ? Math.max(...rings[0].map(([u]) => u)) : (x + w) * width / 100;
+        const anchor = neckOutline ? Math.max(...rings[0].map(([, v]) => v)) : (y + h * .59) * height / 100;
+        const maxLift = h * height / 100 * (neckOutline ? .16 : .045);
+        const stretchLimit = neckOutline ? .45 : .19;
         const columns = [];
         for (let col = Math.ceil(left); col < Math.floor(right); col++) {
             const [top, bottom] = verticalCrossings(rings, col + .5);
             const length = Math.min(anchor, bottom) - top;
             if (!(length > 1)) continue;
             const taper = Math.min(1, (col - left) / ((right - left) * .22));
-            columns.push({col, top, length, lift: Math.min(maxLift, length * .19) * taper});
+            columns.push({col, top, length, lift: Math.min(maxLift, length * stretchLimit) * taper});
         }
         return columns;
     }
