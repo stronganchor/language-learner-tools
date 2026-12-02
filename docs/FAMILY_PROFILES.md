@@ -21,16 +21,16 @@ parent can update the choice under **Child age ranges**. Newly created profiles
 default to **Ages 10+**, as do older records with the former **Ages 5+** value
 or no saved age range.
 
-- **Ages 0–4** shows pictures and icons for lessons, daily goals, and progress.
+- **Ages 0–4** shows pictures and icons for lessons and games.
   Bubble Pop and Busy Pictures launch from their picture buttons above the
   lesson cards. Lesson cards launch quizzes directly. Learn and Practice require
-  exercises playable with pictures or sound. Progress shows new, in-progress,
-  and learned words. Lesson cards earn their first star after any study and
-  reach five when all words are learned. Later lessons appear after their
-  prerequisites are learned, with optional site-curated early lessons.
-- **Ages 5–9** shows text, lesson pages, and progress. Busy Pictures and Bubble
-  Pop launch from picture buttons, with a link to the full games page below.
-  Study uses Learn, Practice, and Listen.
+  exercises playable with pictures or sound. Lesson cards earn their first star
+  after any study and reach five when all words are learned. Later lessons
+  appear after their prerequisites are learned, with optional site-curated early
+  lessons.
+- **Ages 5–9** shows text, lesson pages, daily goals, and progress. Busy Pictures
+  and Bubble Pop launch from picture buttons, with a link to the full games
+  page below. Study uses Learn, Practice, and Listen.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
 

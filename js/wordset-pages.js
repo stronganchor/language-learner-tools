@@ -13155,13 +13155,6 @@
             ? normalizeSummaryCounts(opts.previousCounts || {})
             : normalizeSummaryCounts(summaryCounts || {});
         const nextCounts = normalizeSummaryCounts(summaryCounts || {});
-        if (cfg.youngChildHome) {
-            const total = nextCounts.mastered + nextCounts.studied + nextCounts.new;
-            $progressMiniChip.find('[data-ll-young-progress]').each(function () {
-                const share = total ? nextCounts[this.dataset.llYoungProgress] / total : 0;
-                this.style.setProperty('--ll-young-progress-share', share);
-            });
-        }
         animateMiniCountTransition(previousCounts, nextCounts, {
             animate: !!opts.animate,
             celebratePerfect: !!opts.celebratePerfect,

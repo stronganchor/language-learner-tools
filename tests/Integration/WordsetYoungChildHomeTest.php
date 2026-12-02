@@ -127,13 +127,11 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
 
         $html = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringContainsString('data-ll-young-lessons', $html);
-        $this->assertStringContainsString('data-ll-daily-goals', $html);
+        $this->assertStringContainsString('data-ll-lesson-progress-stars', $html);
+        $this->assertStringNotContainsString('data-ll-daily-goals', $html);
+        $this->assertStringNotContainsString('data-ll-wordset-progress-mini-root', $html);
         $this->assertStringNotContainsString('data-ll-level-card=', $html);
         $this->assertStringNotContainsString('class="ll-wordset-menu__toggle"', $html);
-        foreach (['starred', 'hard', 'due'] as $status) {
-            $this->assertStringNotContainsString('data-ll-progress-mini-' . $status, $html);
-        }
-        $this->assertMatchesRegularExpression('/<div\s+class="ll-wordset-progress-mini[^"]*"\s+data-ll-wordset-progress-mini-root\s+role="group"/', $html);
         $this->assertDoesNotMatchRegularExpression('/<a[^>]*class="ll-wordset-card__(heading|lesson-link)/', $html);
         $this->assertDoesNotMatchRegularExpression('/data-ll-wordset-category-mode\s+data-mode="(?:gender|self-check)"/', $html);
         $this->assertStringNotContainsString('data-ll-wordset-category-mode data-mode="practice"', $html, 'This fixture has text-only choices.');
@@ -155,10 +153,11 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
             'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $child)];
         $this->assertSame('ll_level_action_invalid',
             ll_tools_wordset_level_request_in_scope($child, $wordset, $payload,
-                ['operation' => 'launch', 'launch_mode' => 'review', 'goal_reason' => 'gender'])->get_error_code());
+                ['operation' => 'launch', 'launch_mode' => 'review', 'goal_reason' => 'learn'])->get_error_code());
         $summary = ll_tools_wordset_level_request_in_scope($child, $wordset, $payload, ['operation' => 'summary'], true);
         $this->assertIsArray($summary);
-        $this->assertArrayHasKey('review', $summary);
+        $this->assertArrayHasKey('levels', $summary);
+        $this->assertArrayNotHasKey('review', $summary);
         set_query_var('ll_wordset_page', get_term($wordset, 'wordset')->slug);
         set_query_var('ll_wordset_view', 'games');
         $this->assertSame(ll_tools_wordset_page_get_pretty_view_url(get_term($wordset, 'wordset')), ll_tools_child_profile_blocked_page_destination());
@@ -171,6 +170,7 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         update_user_meta($child, ll_tools_family_age_range_meta_key(), '5+');
         $older = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringNotContainsString('data-ll-young-lessons', $older);
+        $this->assertStringContainsString('data-ll-daily-goals', $older);
         $this->assertStringContainsString('data-ll-level-card=', $older);
         $this->assertMatchesRegularExpression('/<a\s+class="ll-wordset-progress-mini/', $older);
     }

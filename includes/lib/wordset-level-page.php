@@ -93,10 +93,11 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
         echo ll_tools_render_level_game_loading_dialog(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     }
     ?>
-    <section data-ll-wordset-levels aria-label="<?php echo esc_attr(!empty($catalog['lessonsOnly']) ? __("Today's goals", 'll-tools-text-domain') : __('Course levels', 'll-tools-text-domain')); ?>">
+    <section data-ll-wordset-levels<?php if (!empty($catalog['lessonsOnly'])) : ?> hidden<?php else : ?> aria-label="<?php esc_attr_e('Course levels', 'll-tools-text-domain'); ?>"<?php endif; ?>>
+        <?php if (empty($catalog['lessonsOnly'])) : ?>
         <?php if ($signed_in) : $daily_layout = $catalog['dailyGoalLayout'] ?? []; ?>
             <section class="ll-level-daily-board" data-ll-daily-goals data-day="<?php echo esc_attr($catalog['dailyGoalDay'] ?? ''); ?>" aria-label="<?php esc_attr_e("Today's goals", 'll-tools-text-domain'); ?>"<?php if ($daily_layout['pending'] ?? 3) { echo ' aria-busy="true"'; } ?>>
-                <h2 class="ll-level-daily-heading"><svg class="ll-level-glyph ll-level-glyph--target" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span<?php if (!empty($catalog['lessonsOnly'])) echo ' class="screen-reader-text"'; ?>><?php esc_html_e("Today's goals", 'll-tools-text-domain'); ?></span></h2>
+                <h2 class="ll-level-daily-heading"><svg class="ll-level-glyph ll-level-glyph--target" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span><?php esc_html_e("Today's goals", 'll-tools-text-domain'); ?></span></h2>
                 <div class="ll-level-daily-track" data-ll-daily-track>
                     <?php for ($slot = 0; $slot < ($daily_layout['pending'] ?? 3); $slot++) : ?>
                         <span class="ll-level-button ll-level-review-placeholder ll-level-placeholder ll-level-sheen" aria-hidden="true"></span>
@@ -107,7 +108,6 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
                 </div>
             </section>
         <?php endif; ?>
-        <?php if (empty($catalog['lessonsOnly'])) : ?>
         <div class="ll-level-grid">
             <?php foreach ($catalog['levels'] as $group) :
                 $has_activity = !empty($group['nextId']) || !empty($group['practiceId']);
@@ -287,6 +287,9 @@ function ll_tools_wordset_level_request(int $user_id, array $request) {
         return new WP_Error('ll_level_scope_expired', __('Reload this page to update your levels.', 'll-tools-text-domain'), ['status' => 410]);
     }
     try {
+        if (ll_tools_is_young_child_profile($user_id)) {
+            return ll_tools_wordset_level_request_in_scope($user_id, $wordset_id, $payload, $request);
+        }
         $operation = $request['operation'] ?? '';
         $daily_launch = $operation === 'launch' && ($request['launch_mode'] ?? '') === 'review';
         $needs_board = $operation === 'summary' && $user_id && !ll_tools_wordset_level_daily_has_board($user_id, $wordset_id, time());
@@ -314,14 +317,10 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             'preserve_progress' => $user_id > 0 && $current_access !== '',
         ]);
     }
-    $complete = true;
-    $scope = $user_id ? ll_tools_wordset_level_visible_study_scope($payload['level_scope'], $user_id, $complete) : $payload['level_scope'];
-    if (!$complete) { return ll_tools_wordset_level_read_error(); }
     $operation = $request['operation'] ?? '';
-    $young_child = ll_tools_is_young_child_profile($user_id);
-    if ($young_child) {
-        $global_goal = $operation === 'launch' && ($request['launch_mode'] ?? '') === 'review';
-        if ($operation !== 'summary' && !$global_goal) {
+    $complete = true;
+    if (ll_tools_is_young_child_profile($user_id)) {
+        if ($operation !== 'summary') {
             return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
         }
         // The child may have just mastered a prerequisite or lost access to a previously unlocked branch.
@@ -334,17 +333,11 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         if (array_diff($ids, $previous) || array_diff($previous, $ids)) {
             return new WP_Error('ll_level_scope_changed', __('Reload this page to update your levels.', 'll-tools-text-domain'), ['status' => 403]);
         }
-        $by_id = array_column($available, null, 'id');
-        foreach ($scope as &$rows) {
-            foreach ($rows as &$row) {
-                $config = $by_id[$row['id']] ?? [];
-                $row['learning_supported'] = !empty($row['learning_supported']) && ll_tools_young_child_picture_quiz_config($config, 'learning');
-                $row['practice_supported'] = !empty($row['practice_supported']) && ll_tools_young_child_picture_quiz_config($config);
-            }
-            unset($row);
-        }
-        unset($rows);
+        // Lesson cards fetch their star metrics separately. Only check whether prerequisites changed here.
+        return ['levels' => []];
     }
+    $scope = $user_id ? ll_tools_wordset_level_visible_study_scope($payload['level_scope'], $user_id, $complete) : $payload['level_scope'];
+    if (!$complete) { return ll_tools_wordset_level_read_error(); }
     if ($operation === 'completion_seen') {
         return ll_tools_wordset_level_observe_completions($user_id, $wordset_id, $scope, $request['levels'] ?? []);
     }
@@ -418,7 +411,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
     }
     if ($global_review) {
         $reason = $request['goal_reason'] ?? '';
-        if ($reason !== '' && ($mode !== 'review' || !in_array($reason, ll_tools_wordset_level_daily_reasons($young_child, ll_tools_is_middle_child_profile($user_id)), true))) {
+        if ($reason !== '' && ($mode !== 'review' || !in_array($reason, ll_tools_wordset_level_daily_reasons(false, ll_tools_is_middle_child_profile($user_id)), true))) {
             return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
         }
         if ($reason !== '' && isset($request['goal_day']) && $request['goal_day'] !== ll_tools_wordset_level_day_start($now)->format('Y-m-d')) {

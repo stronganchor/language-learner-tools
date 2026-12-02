@@ -108,7 +108,10 @@ async function mount(page, options = {}) {
   };
   function existing(item, preview='') {
     const actions=options.previewActions ? '<div class="ll-wordset-card__quiz-actions"><button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-cat-id="'+item.id+'" data-mode="listening" aria-label="Listen: '+item.name+'">Listen</button></div>' : '';
-    const progress=options.previewActions ? '<details class="ll-wordset-card__progress"><summary class="ll-wordset-card__progress-toggle">Progress</summary></details>' : '';
+    const progress = options.young
+      ? '<div class="ll-wordset-card__progress ll-wordset-card__progress-stars" data-ll-lesson-progress-stars role="meter" aria-label="Progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">'
+        + '<span class="ll-wordset-card__progress-star" aria-hidden="true"></span>'.repeat(5) + '</div>'
+      : options.previewActions ? '<details class="ll-wordset-card__progress"><summary class="ll-wordset-card__progress-toggle">Progress</summary></details>' : '';
     const media=preview ? '<a class="ll-wordset-card__lesson-link" aria-label="'+item.name+'" href="'+item.url+'"><div class="ll-wordset-card__preview has-images">'+preview+'</div></a>' : '';
     return '<article class="ll-wordset-card" data-cat-id="'+item.id+'"><div class="ll-wordset-card__top"><label class="ll-wordset-card__select"><input type="checkbox" data-ll-wordset-select value="'+item.id+'"></label><a class="ll-wordset-card__heading" href="'+item.url+'"><h2 class="ll-wordset-card__title">'+item.name+'</h2></a></div>'+media+progress+actions+'</article>';
   }
@@ -286,7 +289,7 @@ async function mount(page, options = {}) {
   return reqs;
 }
 
-test('young home keeps lesson cards visible beside daily goals after the dashboard loads', async ({page}) => {
+test('young home keeps lesson stars and quiz buttons without daily goals or wordset progress', async ({page}) => {
   await page.setViewportSize({width:320, height:700});
   const requests = await mount(page, {young:true,signed:true,initialCards:2,previewActions:true,
     summary:{levels:{}, review:dailyReview(goal('learn', 2))}});
@@ -297,11 +300,16 @@ test('young home keeps lesson cards visible beside daily goals after the dashboa
   await expect(lessonButton).toHaveCSS('width', '56px');
   await expect(lessonButton).toHaveCSS('height', '56px');
   await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(248, 240, 223)');
-  await expect(page.locator('[data-ll-daily-goal]').first()).toBeVisible();
+  const stars = grid.getByRole('meter', {name:'Progress'}).first();
+  await expect(stars).toBeVisible();
+  await expect(stars.locator('.ll-wordset-card__progress-star')).toHaveCount(5);
   await expect(page.locator('[data-ll-level-card], .ll-level-card')).toHaveCount(0);
   await page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
   await expect.poll(() => requests.filter(r => r.operation === 'summary').length).toBeGreaterThan(1);
+  await expect(dailyBoard(page)).toHaveCount(0);
+  await expect(page.locator('[data-ll-wordset-progress-mini-root]')).toHaveCount(0);
   await expect(grid).toBeVisible();
+  await expect(stars).toBeVisible();
 });
 
 test('slow quiz scripts paint curriculum rows before initialization and leave flat catalogs visible', async ({page}) => {
@@ -1491,11 +1499,12 @@ test('ages 5–9 retain Hard Words, lesson text, and standard quizzes without ad
   await page.setViewportSize({width:320, height:700});
   const stats = {total:10, mastered:2, working:4, new:4, hard:1, starred:2, due:2, days:30,
     modes:['learning','practice','listening','gender','self-check']};
-  await mount(page, {signed:true, middle:true, summary:{due:2, levels:{1:stats},
+  await mount(page, {signed:true, middle:true, progressMini:true, summary:{due:2, levels:{1:stats},
     review:dailyReview(goal('due',2), goal('starred',2), goal('gender',2), goal('hard',1), goal('working',4))}});
 
   const level = page.locator('[data-ll-level-card="1"]');
   await expect(level.getByRole('heading', {name:'Level 1'})).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-progress-mini-root]')).toBeVisible();
   await expect(dailyTile(page, 'hard')).toBeVisible();
   await expect(dailyTile(page, 'working')).toBeVisible();
   await expect(dailyBoard(page).locator('[data-ll-daily-goal="due"], [data-ll-daily-goal="starred"], [data-ll-daily-goal="gender"]')).toHaveCount(0);

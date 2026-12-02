@@ -27574,12 +27574,12 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                     'icon' => ll_tools_wordset_games_render_game_icon($slug, 'll-level-mode-icon')];
             }
         }
-        if ($is_study_user && $level_token !== '') {
+        if ($is_study_user && $level_token !== '' && !$young_home) {
             $curriculum_levels['badgeLayout'] = ll_tools_wordset_level_badge_layout($category_search_user_id, $wordset_id);
             $layout_now = time();
             $curriculum_levels['dailyGoalDay'] = wp_date('Y-m-d', $layout_now);
             $daily_layout = ll_tools_wordset_level_daily_layout($curriculum_levels['badgeLayout']['cookie'], $curriculum_levels['dailyGoalDay'], $layout_now);
-            if ($daily_layout && !$young_home) { $curriculum_levels['dailyGoalLayout'] = $daily_layout; }
+            if ($daily_layout) { $curriculum_levels['dailyGoalLayout'] = $daily_layout; }
             $history = ll_tools_wordset_level_completion_history($category_search_user_id);
             if (is_array($history) && is_array($history[$wordset_id] ?? [])) {
                 $curriculum_levels['completionHistory'] = array_intersect_key($history[$wordset_id] ?? [], $category_search_payload['level_scope']);
@@ -28931,38 +28931,33 @@ JS
                             </div>
                         </details>
                     </div>
-                    <?php endif; ?>
-                    <<?php echo $young_home ? 'div' : 'a'; ?>
+                    <a
                         class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?><?php echo $curriculum_levels && $allow_due_review ? ' ll-wordset-progress-mini--with-due' : ''; ?>"
                         data-ll-wordset-progress-mini-root
-                        <?php if ($young_home) : ?>role="group" aria-label="<?php esc_attr_e('Progress', 'll-tools-text-domain'); ?>"
-                        <?php else : ?>href="<?php echo esc_url($progress_url); ?>" aria-label="<?php esc_attr_e('Open progress', 'll-tools-text-domain'); ?>"<?php endif; ?>
+                        href="<?php echo esc_url($progress_url); ?>" aria-label="<?php esc_attr_e('Open progress', 'll-tools-text-domain'); ?>"
                         <?php if ($summary_counts_deferred) : ?>aria-busy="true"<?php endif; ?>>
                         <?php foreach ($progress_summary_cards as $stat) : ?>
                             <?php
                             $stat_key = $stat['key'];
                             $is_due = ($stat_key === 'older');
-                            if (($is_due && !$curriculum_levels) || ($young_home && !in_array($stat_key, ['mastered', 'studied', 'new'], true))) {
+                            if ($is_due && !$curriculum_levels) {
                                 continue;
                             }
                             ?>
                             <span
                                 class="ll-wordset-progress-pill ll-wordset-progress-pill--<?php echo esc_attr($stat_key); ?><?php echo $is_due ? ' is-loading' : ''; ?>"
-                                <?php if ($young_home) : ?>data-ll-young-progress="<?php echo esc_attr($stat_key); ?>"<?php else : ?>title="<?php echo esc_attr($stat['label']); ?>"<?php endif; ?>
+                                title="<?php echo esc_attr($stat['label']); ?>"
                                 <?php if ($is_due) : ?>aria-hidden="true"<?php endif; ?>>
                                 <?php echo ll_tools_wordset_page_render_progress_icon($stat_key); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                 <?php if ($is_due) : ?>
                                     <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due></span>
                                 <?php else : ?>
-                                    <span class="ll-wordset-progress-pill__value<?php echo $young_home ? ' screen-reader-text' : ''; ?>" data-ll-progress-mini-<?php echo esc_attr($stat_key); ?>><?php echo (int) $summary_counts[$stat['count_key']]; ?></span>
-                                    <?php if ($young_home) : ?>
-                                        <span class="screen-reader-text"><?php echo esc_html($stat['label']); ?></span>
-                                        <span class="ll-wordset-young-progress-gauge" aria-hidden="true"></span>
-                                    <?php endif; ?>
+                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-<?php echo esc_attr($stat_key); ?>><?php echo (int) $summary_counts[$stat['count_key']]; ?></span>
                                 <?php endif; ?>
                             </span>
                         <?php endforeach; ?>
-                    </<?php echo $young_home ? 'div' : 'a'; ?>>
+                    </a>
+                    <?php endif; ?>
                 </header>
             <?php endif; ?>
 

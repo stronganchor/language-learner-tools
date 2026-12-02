@@ -334,7 +334,7 @@
         function refresh() {
             if (!options.signedIn || credentialsExpired) return;
             if (document.hidden) { refreshOnReturn = true; return; }
-            markDailyGoalPending();
+            if (!config.lessonsOnly) markDailyGoalPending();
             if (request) { dirty = true; return; }
             window.clearTimeout(refreshTimer);
             refreshTimer = 0;
@@ -373,12 +373,14 @@
                     mostReadyLessons = -1;
                     summary = data;
                     lastCompleteSummary = data;
-                    initialDailyLayout = null;
-                    rememberDailyLayout(data.review,Number(data.next_reset_in));
-                    window.clearTimeout(dayResetTimer);
-                    const resetIn = Number(data.next_reset_in) * 1000;
-                    dayResetAt = resetIn > 0 ? Date.now() + resetIn : 0;
-                    if (dayResetAt) dayResetTimer = window.setTimeout(refresh,resetIn);
+                    if (!config.lessonsOnly) {
+                        initialDailyLayout = null;
+                        rememberDailyLayout(data.review,Number(data.next_reset_in));
+                        window.clearTimeout(dayResetTimer);
+                        const resetIn = Number(data.next_reset_in) * 1000;
+                        dayResetAt = resetIn > 0 ? Date.now() + resetIn : 0;
+                        if (dayResetAt) dayResetTimer = window.setTimeout(refresh,resetIn);
+                    }
                 }
             }).fail(xhr => {
                 const detail = xhr.responseJSON && xhr.responseJSON.data;
@@ -402,7 +404,7 @@
         }
         function refreshSoon() {
             if (!options.signedIn || credentialsExpired) return;
-            markDailyGoalPending();
+            if (!config.lessonsOnly) markDailyGoalPending();
             if (request) { dirty = true; return; }
             scheduleRefresh(250);
         }
@@ -541,7 +543,6 @@
             result.done(finish).fail(() => finish());
         }
         function dailyReview(review, day) {
-            if (config.lessonsOnly && !['learn','working','least_recent'].includes(review?.reason)) return null;
             const reason = review?.reason === 'least_recent' && review.focus === 'mastered'
                 ? ['mastered',t.practiceLearned,'practice'] : dailyActivities.get(review?.reason);
             const goal = typeof day === 'string';
@@ -580,11 +581,6 @@
                 const hit = icon('target-arrow');
                 hit.dataset.llGoalHit = '';
                 control.prepend(hit);
-            } else if (config.lessonsOnly) {
-                const gauge = element('span','ll-level-young-goal-gauge');
-                gauge.setAttribute('aria-hidden','true');
-                gauge.style.setProperty('--ll-young-goal-share',goal ? Math.min(1,done / target) : 0);
-                control.append(gauge);
             } else {
                 const size = element('span','ll-level-round-size');
                 if (goal) {
@@ -605,7 +601,7 @@
             board.dataset.llDailyGoals = '';
             board.setAttribute('aria-label',t.dailyGoals);
             const heading = element('h2','ll-level-daily-heading');
-            heading.append(icon('target'),element('span',config.lessonsOnly ? 'screen-reader-text' : '',t.dailyGoals));
+            heading.append(icon('target'),element('span','',t.dailyGoals));
             const track = element('div','ll-level-daily-track');
             track.dataset.llDailyTrack = '';
             if (!review && loading) {
@@ -1239,13 +1235,17 @@
                     }
                     fragment.append(status);
                 }
-                const toolbar = element('div','ll-level-toolbar');
-                const expired = dailyDayExpired();
-                const daily = unavailable || expired ? null : (summary?.review ?? lastCompleteSummary?.review);
-                const loadingDaily = options.signedIn && (!summary || summary.preparing || expired) && !unavailable;
-                const review = dailyBoard(daily,loadingDaily);
-                if (review) toolbar.append(review);
-                if (toolbar.childElementCount) fragment.append(toolbar);
+                if (!config.lessonsOnly) {
+                    const expired = dailyDayExpired();
+                    const daily = unavailable || expired ? null : (summary?.review ?? lastCompleteSummary?.review);
+                    const loadingDaily = options.signedIn && (!summary || summary.preparing || expired) && !unavailable;
+                    const review = dailyBoard(daily,loadingDaily);
+                    if (review) {
+                        const toolbar = element('div','ll-level-toolbar');
+                        toolbar.append(review);
+                        fragment.append(toolbar);
+                    }
+                }
                 const grid = currentGrid || element('div','ll-level-grid');
                 grid.dataset.llInteractive = '';
                 const previousCards = new Map(Array.from(grid.children,node => [Number(node.dataset.llLevelCard),node]));
@@ -1302,7 +1302,7 @@
                 section.replaceChildren(fragment);
             }
             syncLevelSelection();
-            section.hidden = false;
+            section.hidden = !!config.lessonsOnly && !unavailable;
             completionObserver?.disconnect();
             syncCompletions();
             const track = section.querySelector('[data-ll-daily-track]');

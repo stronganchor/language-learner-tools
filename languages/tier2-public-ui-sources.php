@@ -486,7 +486,7 @@ return [
                 [
                     'name' => 'learner-progress-link',
                     'symbol' => 'll_tools_render_wordset_page_content',
-                    'start' => "esc_attr_e('Progress'",
+                    'start' => 'data-ll-wordset-progress-mini-root',
                     'end' => "esc_attr_e('Open progress'",
                 ],
                 [
