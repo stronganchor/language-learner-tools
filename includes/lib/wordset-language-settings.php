@@ -1099,7 +1099,7 @@ function ll_tools_user_can_access_wordset_speaking_games($wordset, int $user_id 
         : (int) $wordset;
     $uid = $user_id > 0 ? (int) $user_id : (int) get_current_user_id();
 
-    if ($wordset_id <= 0 || $uid <= 0) {
+    if ($wordset_id <= 0 || $uid <= 0 || ll_tools_is_young_child_profile($uid)) {
         return false;
     }
 

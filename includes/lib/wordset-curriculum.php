@@ -124,3 +124,72 @@ function ll_tools_wordset_curriculum_assignment_map(int $wordset_id) {
     }
     return $assignments;
 }
+
+/**
+ * Expose roots first, then each reachable lesson whose own prerequisites are mastered.
+ * Keep inaccessible prerequisites in the graph so a hidden branch cannot become a root.
+ * An unavailable membership projection can be retried without unlocking that branch.
+ */
+function ll_tools_wordset_young_child_lessons(int $wordset_id, int $user_id, array $categories, ?bool &$preparing = null): array {
+    global $wpdb;
+    $preparing = false;
+    $wpdb->last_error = '';
+    $goals = ll_tools_get_user_study_goals($user_id);
+    if ($wpdb->last_error !== '' || is_wp_error(ll_tools_user_progress_get_source_error())) {
+        $preparing = true;
+        return [];
+    }
+    $hidden = array_fill_keys(array_merge($goals['ignored_category_ids'] ?? [], ll_tools_child_profile_hidden_category_ids($user_id)), true);
+    $remaining = [];
+    foreach ($categories as $row) {
+        $id = (int) ($row['id'] ?? 0);
+        if ($id && !isset($hidden[$id]) && !empty($row['is_public']) && empty($row['hidden']) && empty($row['is_virtual_category'])) {
+            $row['url'] = $row['card_reference_url'] = '';
+            $row['gender_supported'] = $row['self_check_supported'] = false;
+            $remaining[$id] = $row;
+        }
+    }
+    $mode = ll_tools_wordset_get_category_ordering_mode($wordset_id);
+    $raw = $mode === 'prerequisite' ? get_term_meta($wordset_id, 'll_wordset_category_prerequisites', true) : [];
+    if ($wpdb->last_error !== '') {
+        $preparing = true;
+        return [];
+    }
+    $graph = ll_tools_wordset_isolation_remap_prerequisite_map_for_wordset($raw, $wordset_id, false, $complete);
+    if (!$complete) {
+        $preparing = true;
+        return [];
+    }
+    $needed = [];
+    foreach (array_intersect_key($graph, $remaining) as $parents) {
+        $needed += array_fill_keys($parents, true);
+    }
+    $unlocked = $mastered = [];
+    while ($remaining) {
+        $ready = [];
+        foreach ($remaining as $id => $row) {
+            if (!array_diff_key(array_fill_keys($graph[$id] ?? [], true), $mastered)) {
+                $unlocked[] = $row;
+                unset($remaining[$id]);
+                if (isset($needed[$id])) {
+                    $ready[$id] = [$row];
+                }
+            }
+        }
+        if (!$ready || !$remaining) { break; }
+        // A separate group per lesson lets the existing bounded projection report ready lessons independently.
+        $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $ready, reported_levels: []);
+        if (is_wp_error($data)) {
+            $preparing = true;
+            break;
+        }
+        $preparing = $preparing || !empty($data['preparing']);
+        $learned = array_filter($data['progress'], 'll_tools_user_progress_word_is_mastered');
+        foreach ($data['members'] as $id => $words) {
+            if ($words && !array_diff_key($words, $learned)) {
+                $mastered[$id] = true;
+            }
+        }
+    }
+    return $unlocked;
+}

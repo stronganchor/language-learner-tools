@@ -277,6 +277,38 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $this->assertSame($parentToken, wp_parse_auth_cookie($cookie, 'logged_in')['token']);
     }
 
+    public function test_age_settings_are_available_only_to_either_linked_parent_with_a_current_session(): void
+    {
+        [$parent, $child] = $this->family();
+        [$other, $outsider] = $this->family();
+        $secondParent = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($secondParent, $child));
+        $action = 'll_tools_family_set_child_age_range';
+        $data = ['child_id' => $child, 'age_range' => '0-4'];
+        $this->assertNotFalse(has_action('wp_ajax_' . $action));
+        $this->browserSession($parent);
+        $this->assertError('invalid_session', ll_tools_family_switch_request($action, $data, 'POST'));
+        $this->assertError('invalid_method', ll_tools_family_switch_request($action, $data, 'GET'));
+        $this->assertError('ll_family_age_not_allowed', $this->request($action, ['child_id' => $outsider] + $data));
+        $this->assertError('ll_family_invalid_age_range', $this->request($action, ['age_range' => ['5+']] + $data));
+        $this->assertSame(['childId' => $child, 'ageRange' => '0-4'], $this->request($action, $data));
+        $this->assertSame(['childId' => $child, 'ageRange' => '0-4'], $this->request($action, $data));
+        $this->browserSession($other);
+        $this->assertError('ll_family_age_not_allowed', $this->request($action, $data + ['parent_id' => $parent]));
+        $this->browserSession($child);
+        $this->assertError('ll_family_age_not_allowed', $this->request($action, ['age_range' => '5+', 'parent_id' => $parent] + $data));
+        $this->assertTrue(ll_tools_is_young_child_profile());
+        ob_start();
+        ll_tools_family_render_profile_actions(ll_tools_family_profile_menu_context(get_userdata($child)));
+        $this->assertStringNotContainsString('name="age_range"', ob_get_clean());
+        $this->browserSession($secondParent);
+        ob_start();
+        ll_tools_family_render_profile_actions(ll_tools_family_profile_menu_context(get_userdata($secondParent)));
+        $this->assertStringContainsString('data-family-age-child="' . $child . '"', ob_get_clean());
+        $this->assertSame(['childId' => $child, 'ageRange' => '5+'], $this->request($action, ['age_range' => '5+'] + $data));
+        $this->assertFalse(ll_tools_is_young_child_profile($child));
+    }
+
     private function family(): array
     {
         $parent = self::factory()->user->create(['role' => 'administrator']);

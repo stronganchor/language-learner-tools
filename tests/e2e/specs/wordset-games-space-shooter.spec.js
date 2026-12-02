@@ -7089,6 +7089,29 @@ for (const slug of zipaTestSlugs.filter(game => game !== 'speaking-practice')) {
   });
 }
 
+test('the Bubble Pop home shortcut starts its signed wordset game before catalog counts arrive', async ({page}) => {
+  const origin = 'https://young-games.test';
+  await page.route(origin + '/games/', route => route.fulfill({contentType: 'text/html', body: '<main></main>'}));
+  await page.goto(origin + '/games/#ll_game=bubble-pop');
+  await mountGamesPage(page, {isLoggedIn: true, bootstrapRequestHangs: true});
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.run?.slug)).toBe('bubble-pop');
+  expect(await page.evaluate(() => window.__gameAjaxCalls.filter(call => call.action === 'll_wordset_games_launch')))
+    .toEqual([{action: 'll_wordset_games_launch', game_slug: 'bubble-pop'}]);
+  await expect(page).toHaveURL(origin + '/games/');
+});
+
+test('the young child home registers Busy Pictures voice matching without the standalone games engine', async ({page}) => {
+  const origin = 'https://young-games.test';
+  await page.route(origin + '/', route => route.fulfill({contentType: 'text/html', body: '<main></main>'}));
+  await page.goto(origin);
+  await page.evaluate(() => {
+    window.llToolsZipaGames = {assetBase: '/zipa/', text: {}, busyPicturesOnly: true};
+  });
+  await page.addScriptTag({content: zipaGamesSource});
+  expect(await page.evaluate(() => typeof window.LLToolsBusyPicturesSpeech?.match)).toBe('function');
+  expect(await page.evaluate(() => window.LLToolsBusyPicturesSpeech.availability())).toEqual({state: 'unavailable'});
+});
+
 test('an old Speaking Practice handoff opens the wordset so the learner can use Self Check', async ({page}) => {
   const origin = 'https://level-speaking.test';
   await page.route(origin + '/games/', route => route.fulfill({contentType: 'text/html', body: '<main></main>'}));

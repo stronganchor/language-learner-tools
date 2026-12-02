@@ -28965,3 +28965,65 @@ msgstr "Dein Bild konnte nicht gespeichert werden. Versuch es noch einmal."
 #: includes/lib/family-profile-avatars.php:193
 msgid "Choose an available profile picture."
 msgstr "Wähle ein freies Profilbild."
+
+#: includes/family-profiles-ui.php:75
+msgid "Ages 0–4"
+msgstr "0–4 Jahre"
+
+#: includes/family-profiles-ui.php:76
+msgid "Ages 5+"
+msgstr "Ab 5 Jahren"
+
+#: includes/family-profiles-ui.php:173
+msgid "Age range"
+msgstr "Altersgruppe"
+
+#: includes/family-profiles-ui.php:146
+msgid "Child age ranges"
+msgstr "Altersgruppen der Kinder"
+
+#: includes/family-profiles-ui.php:134
+msgid "Age range saved."
+msgstr "Altersgruppe gespeichert."
+
+#: includes/family-profiles.php:36
+msgid "Choose a valid age range."
+msgstr "Wähle eine gültige Altersgruppe."
+
+#: includes/family-profiles.php:42
+msgid "Only a linked parent can change this age range."
+msgstr "Nur ein verknüpfter Elternteil kann diese Altersgruppe ändern."
+
+#: includes/family-profiles.php:49
+msgid "The age range could not be saved. Try again."
+msgstr "Die Altersgruppe konnte nicht gespeichert werden. Versuche es erneut."
+
+#: includes/admin/lti-integration.php:186
+msgid "Graded questions"
+msgstr "Bewertete Fragen"
+
+#: includes/admin/lti-integration.php:186
+msgid "Use up to 15 questions for larger lessons"
+msgstr "In längeren Lektionen bis zu 15 Fragen verwenden"
+
+#: includes/admin/lti-integration.php:186
+msgid ""
+"For a new graded assignment with more than 15 words, Wordboat selects a "
+"fixed set of questions shared by all students."
+msgstr ""
+"Bei einer neuen bewerteten Aufgabe mit mehr als 15 Wörtern wählt Wordboat "
+"für alle Lernenden dieselben Fragen aus."
+
+#: includes/lms/assignment-experience.php:276
+msgid "Wordboat could not find five usable words for this graded assignment."
+msgstr ""
+"Wordboat konnte keine fünf geeigneten Wörter für diese bewertete Aufgabe "
+"finden."
+
+#: includes/lms/assignment-experience.php:345
+msgid ""
+"This lesson needs at least five usable questions with distinct answer "
+"choices."
+msgstr ""
+"Für diese Lektion sind mindestens fünf geeignete Fragen mit "
+"unterschiedlichen Antwortmöglichkeiten nötig."

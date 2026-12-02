@@ -117,6 +117,10 @@ async function mount(page, options = {}) {
     config.lazyCards={enabled:true,nonce:'lazy',token:'cards',wordsetId:77,total:16,loaded:1};
   }
   if (options.flat) delete config.curriculumLevels;
+  if (options.young) {
+    config.youngChildHome = true;
+    config.curriculumLevels.lessonsOnly = true;
+  }
   const shell = options.flat ? '' : '<section data-ll-wordset-levels><div class="ll-level-grid">' +
     config.curriculumLevels.levels.map(group => '<article class="ll-level-card"><h2 class="ll-level-title">Level ' + group.level + '</h2></article>').join('') + '</div></section>';
   const selectionBar = options.selectionBar
@@ -271,10 +275,22 @@ async function mount(page, options = {}) {
   });
   await page.goto(base+'/', {waitUntil: options.scriptGate ? 'commit' : 'load'});
   if (!options.scriptGate && !options.noScripts && !options.flat) {
-    await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view','home');
+    await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view',options.young ? 'lessons' : 'home');
   }
   return reqs;
 }
+
+test('young home keeps lesson cards visible beside daily goals after the dashboard loads', async ({page}) => {
+  const requests = await mount(page, {young:true,signed:true,initialCards:2,previewActions:true});
+  const grid = page.locator('[data-ll-wordset-main-grid]');
+  await expect(grid).toBeVisible();
+  await expect(grid.locator('[data-ll-wordset-category-mode]').first()).toBeVisible();
+  await expect(page.locator('[data-ll-daily-goal]').first()).toBeVisible();
+  await expect(page.locator('[data-ll-level-card], .ll-level-card')).toHaveCount(0);
+  await page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
+  await expect.poll(() => requests.filter(r => r.operation === 'summary').length).toBeGreaterThan(1);
+  await expect(grid).toBeVisible();
+});
 
 test('slow quiz scripts paint curriculum rows before initialization and leave flat catalogs visible', async ({page}) => {
   for (const flat of [false, true]) {

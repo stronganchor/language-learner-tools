@@ -485,6 +485,15 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
         foreach ($members as $items) { $all_ids += $items; }
     }
     $complete = true;
+    if (ll_tools_child_profile_age_range($user_id) !== '') {
+        $allowed = ll_tools_child_profile_filter_word_ids(array_keys($all_ids), $user_id, $complete);
+        if (!$complete) { return ll_tools_wordset_level_progress_error(); }
+        $all_ids = array_intersect_key($all_ids, array_fill_keys($allowed, true));
+        foreach ($members as &$items) {
+            $items = array_intersect_key($items, $all_ids);
+        }
+        unset($items);
+    }
     $progress = $quiz_mode === ''
         ? ll_tools_get_user_word_progress_summary_rows($user_id, array_keys($all_ids), $complete)
         : ll_tools_get_user_word_recency_planning_rows($user_id, array_keys($all_ids), $complete);

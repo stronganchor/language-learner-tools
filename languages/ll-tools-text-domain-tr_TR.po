@@ -28954,3 +28954,64 @@ msgstr "Resmin kaydedilemedi. Tekrar dene."
 #: includes/lib/family-profile-avatars.php:193
 msgid "Choose an available profile picture."
 msgstr "Kullanılmayan bir profil resmi seç."
+
+#: includes/family-profiles-ui.php:75
+msgid "Ages 0–4"
+msgstr "0–4 yaş"
+
+#: includes/family-profiles-ui.php:76
+msgid "Ages 5+"
+msgstr "5 yaş ve üzeri"
+
+#: includes/family-profiles-ui.php:173
+msgid "Age range"
+msgstr "Yaş aralığı"
+
+#: includes/family-profiles-ui.php:146
+msgid "Child age ranges"
+msgstr "Çocukların yaş aralıkları"
+
+#: includes/family-profiles-ui.php:134
+msgid "Age range saved."
+msgstr "Yaş aralığı kaydedildi."
+
+#: includes/family-profiles.php:36
+msgid "Choose a valid age range."
+msgstr "Geçerli bir yaş aralığı seç."
+
+#: includes/family-profiles.php:42
+msgid "Only a linked parent can change this age range."
+msgstr ""
+"Bu yaş aralığını yalnızca profille bağlantılı bir ebeveyn değiştirebilir."
+
+#: includes/family-profiles.php:49
+msgid "The age range could not be saved. Try again."
+msgstr "Yaş aralığı kaydedilemedi. Yeniden dene."
+
+#: includes/admin/lti-integration.php:186
+msgid "Graded questions"
+msgstr "Notlandırılan sorular"
+
+#: includes/admin/lti-integration.php:186
+msgid "Use up to 15 questions for larger lessons"
+msgstr "Daha uzun derslerde en fazla 15 soru kullan"
+
+#: includes/admin/lti-integration.php:186
+msgid ""
+"For a new graded assignment with more than 15 words, Wordboat selects a "
+"fixed set of questions shared by all students."
+msgstr ""
+"15’ten fazla kelime içeren yeni notlu ödevlerde Wordboat tüm öğrenciler için"
+" aynı soru grubunu seçer."
+
+#: includes/lms/assignment-experience.php:276
+msgid "Wordboat could not find five usable words for this graded assignment."
+msgstr "Wordboat bu notlu ödev için kullanılabilecek beş kelime bulamadı."
+
+#: includes/lms/assignment-experience.php:345
+msgid ""
+"This lesson needs at least five usable questions with distinct answer "
+"choices."
+msgstr ""
+"Bu ders için cevap seçenekleri birbirinden farklı en az beş kullanılabilir "
+"soru gerekiyor."

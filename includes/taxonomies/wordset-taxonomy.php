@@ -991,6 +991,8 @@ function ll_tools_filter_viewable_vocab_posts(array $posts, int $user_id = 0, ?b
     global $wpdb;
     $complete = true;
     $user_id = $user_id > 0 ? $user_id : (int) get_current_user_id();
+    $hidden_children_words = array_fill_keys(ll_tools_child_profile_hidden_content_ids('words', $user_id), true);
+    $hidden_children_categories = ll_tools_child_profile_hidden_category_ids($user_id);
     $visible = [];
     foreach (array_chunk($posts, 200) as $batch) {
         $memberships = [];
@@ -1050,6 +1052,9 @@ function ll_tools_filter_viewable_vocab_posts(array $posts, int $user_id = 0, ?b
             }
             $wordsets = $memberships[(int) $post->ID]['wordset'];
             $categories = $memberships[(int) $post->ID]['word-category'];
+            if (isset($hidden_children_words[(int) $post->ID]) || array_intersect($categories, $hidden_children_categories)) {
+                continue;
+            }
             $can_view_wordset = empty($wordsets)
                 || !empty(array_intersect_key(array_fill_keys($wordsets, true), $viewable_wordsets));
             $can_view_category = empty($categories)
@@ -1197,7 +1202,7 @@ function ll_tools_get_vocab_access_tax_query(int $user_id = 0): array {
     ];
 }
 
-function ll_tools_apply_vocab_access_constraints_to_rest_query(array $args, WP_REST_Request $request): array {
+function ll_tools_apply_vocab_access_constraints_to_query(array $args): array {
     if (!ll_tools_should_enforce_vocab_frontend_access()) {
         return $args;
     }
@@ -1210,9 +1215,24 @@ function ll_tools_apply_vocab_access_constraints_to_rest_query(array $args, WP_R
         $combined_tax_query[] = $existing_tax_query;
     }
     $combined_tax_query[] = ll_tools_get_vocab_access_tax_query((int) get_current_user_id());
+    $hidden_categories = ll_tools_child_profile_hidden_category_ids();
+    if ($hidden_categories) {
+        $combined_tax_query[] = ['taxonomy' => 'word-category', 'terms' => $hidden_categories, 'operator' => 'NOT IN'];
+    }
+    $hidden_words = ll_tools_child_profile_hidden_content_ids('words');
+    if ($hidden_words) {
+        $args['post__not_in'] = array_values(array_unique(array_merge((array) ($args['post__not_in'] ?? []), $hidden_words)));
+        if (!empty($args['post__in'])) {
+            $args['post__in'] = array_values(array_diff($args['post__in'], $hidden_words)) ?: [0];
+        }
+    }
 
     $args['tax_query'] = $combined_tax_query;
     return $args;
+}
+
+function ll_tools_apply_vocab_access_constraints_to_rest_query(array $args, WP_REST_Request $request): array {
+    return ll_tools_apply_vocab_access_constraints_to_query($args);
 }
 add_filter('rest_words_query', 'll_tools_apply_vocab_access_constraints_to_rest_query', 10, 2);
 add_filter('rest_word_images_query', 'll_tools_apply_vocab_access_constraints_to_rest_query', 10, 2);

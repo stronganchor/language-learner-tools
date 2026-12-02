@@ -15,6 +15,42 @@ function ll_tools_family_parent_ids(int $user_id): array {
     )));
 }
 
+function ll_tools_family_age_range_meta_key(): string {
+    return '_ll_tools_family_age_range_' . get_current_blog_id();
+}
+
+/** The age setting belongs to the linked child, including when the child signs in directly. */
+function ll_tools_child_profile_age_range(?int $user_id = null): string {
+    $user_id ??= get_current_user_id();
+    if ($user_id < 1 || !ll_tools_family_parent_ids($user_id)) {
+        return '';
+    }
+    return get_user_meta($user_id, ll_tools_family_age_range_meta_key(), true) === '0-4' ? '0-4' : '5+';
+}
+
+function ll_tools_is_young_child_profile(?int $user_id = null): bool {
+    return ll_tools_child_profile_age_range($user_id) === '0-4';
+}
+
+function ll_tools_family_invalid_age_range(): WP_Error {
+    return new WP_Error('ll_family_invalid_age_range', __('Choose a valid age range.', 'll-tools-text-domain'), 400);
+}
+
+/** The caller supplies the authenticated parent or an explicitly authorized parent for site maintenance. */
+function ll_tools_family_set_child_age_range(int $parent_id, int $child_id, string $age_range): array|WP_Error {
+    if (!ll_tools_family_is_linked($parent_id, $child_id)) {
+        return new WP_Error('ll_family_age_not_allowed', __('Only a linked parent can change this age range.', 'll-tools-text-domain'), 403);
+    }
+    if (!in_array($age_range, ['0-4', '5+'], true)) {
+        return ll_tools_family_invalid_age_range();
+    }
+    $key = ll_tools_family_age_range_meta_key();
+    if (!update_user_meta($child_id, $key, $age_range) && get_user_meta($child_id, $key, true) !== $age_range) {
+        return new WP_Error('ll_family_age_save_failed', __('The age range could not be saved. Try again.', 'll-tools-text-domain'), 500);
+    }
+    return ['childId' => $child_id, 'ageRange' => $age_range];
+}
+
 function ll_tools_family_is_site_user(WP_User $user): bool {
     return $user->exists() && !($user->spam ?? false) && !($user->deleted ?? false)
         && (!is_multisite() || is_user_member_of_blog($user->ID));
@@ -87,6 +123,7 @@ function ll_tools_family_child_profile(WP_User $user): array {
         'id' => (int) $user->ID,
         'name' => $name,
         'initial' => ll_tools_family_profile_initial($name),
+        'ageRange' => ll_tools_child_profile_age_range((int) $user->ID),
         'avatarUrl' => $avatar['url'],
         'avatarSymbol' => $avatar['symbol'],
         'avatarCrop' => $avatar['crop'] ?? [],
@@ -112,12 +149,15 @@ function ll_tools_family_list_child_profiles(int $parent_id): array {
 }
 
 /** Create a learner who can sign in through a linked parent without an email address. */
-function ll_tools_family_create_child(array $parent_ids, string $name, string $login = '') {
+function ll_tools_family_create_child(array $parent_ids, string $name, string $login = '', string $age_range = '5+') {
     $parent_ids = array_values(array_unique(array_map('intval', $parent_ids)));
     sort($parent_ids, SORT_NUMERIC);
     $name = trim(sanitize_text_field($name));
     if ($name === '' || strlen($name) > 160) {
         return new WP_Error('ll_family_child_name', __('Enter a name for the child profile.', 'll-tools-text-domain'), ['status' => 400]);
+    }
+    if (!in_array($age_range, ['0-4', '5+'], true)) {
+        return ll_tools_family_invalid_age_range();
     }
     if (!$parent_ids || array_filter($parent_ids, static fn(int $id): bool => !ll_tools_family_can_manage_profiles($id))) {
         return new WP_Error('ll_family_no_parent', __('You cannot add a child profile from this account.', 'll-tools-text-domain'), ['status' => 403]);
@@ -164,18 +204,18 @@ function ll_tools_family_create_child(array $parent_ids, string $name, string $l
             'display_name' => $name,
             'nickname' => $name,
             'role' => 'll_tools_learner',
+            'meta_input' => [ll_tools_family_age_range_meta_key() => $age_range],
         ]);
         if (is_wp_error($child_id)) {
             return $child_id;
         }
-        $result = true;
+        // Persist the chosen range before the account becomes switchable from any parent.
+        $ready = get_user_meta($child_id, ll_tools_family_age_range_meta_key(), true) === $age_range;
         foreach ($parent_ids as $id) {
-            $result = ll_tools_family_link_child($id, $child_id);
-            if (is_wp_error($result)) {
-                break;
-            }
+            if (!$ready) break;
+            $ready = !is_wp_error(ll_tools_family_link_child($id, $child_id));
         }
-        if (is_wp_error($result) || !ll_tools_family_assign_avatar($child_id)) {
+        if (!$ready || !ll_tools_family_assign_avatar($child_id)) {
             require_once ABSPATH . 'wp-admin/includes/user.php';
             wp_delete_user($child_id);
             return new WP_Error('ll_family_child_create_failed', __('The child profile could not be created. Try again.', 'll-tools-text-domain'));
@@ -203,13 +243,14 @@ function ll_tools_family_create_child_ajax(): void {
         ], 403);
     }
     $name = isset($_POST['display_name']) && is_string($_POST['display_name']) ? wp_unslash($_POST['display_name']) : '';
-    $child = ll_tools_family_create_child([$parent_id], $name);
+    $age_range = array_key_exists('age_range', $_POST) ? $_POST['age_range'] : '5+';
+    $child = ll_tools_family_create_child([$parent_id], $name, '', is_string($age_range) ? wp_unslash($age_range) : '');
     if (is_wp_error($child)) {
         $details = $child->get_error_data();
         wp_send_json_error([
             'code' => $child->get_error_code(),
             'message' => $child->get_error_message(),
-        ], (int) (is_array($details) ? ($details['status'] ?? 400) : 400));
+        ], (int) (is_array($details) ? ($details['status'] ?? 400) : ($details ?: 400)));
     }
     wp_send_json_success(['child' => $child]);
 }

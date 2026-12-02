@@ -320,6 +320,10 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
     } elseif (!is_array($board['items'])) {
         return ll_tools_wordset_level_progress_error();
     }
+    // A learner can switch age ranges after today's goals were created.
+    if (isset($board['items']['gender']) && ll_tools_is_young_child_profile($uid)) {
+        unset($board['items']['gender']);
+    }
     $result = ll_tools_wordset_level_daily_result($wordset_id, $day, $board, $eligible, $gender, $starred,
         $events['outcomes'], $events['gender_outcomes'], $events['studied'], $reason, $learning, $learn_credit);
     if (is_wp_error($result)) { return $result; }

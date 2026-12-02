@@ -1639,6 +1639,10 @@ function ll_tools_dictionary_get_public_word_ids_for_entry(int $entry_id, int $l
         $limit = -1;
     }
 
+    if (ll_tools_child_profile_age_range() !== '') {
+        return ll_tools_dictionary_child_linked_words($entry_id, $limit)['ids'];
+    }
+
     if ($limit < 0 && function_exists('ll_tools_get_dictionary_entry_word_ids')) {
         if (function_exists('ll_tools_dictionary_browser_prepare_source_read')) {
             ll_tools_dictionary_browser_prepare_source_read();

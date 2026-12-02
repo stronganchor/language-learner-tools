@@ -5,7 +5,7 @@
         ? window.llToolsZipaSelfCheck
         : (window.llToolsZipaGames || window.llToolsZipaSelfCheck);
     const games = window.LLWordsetGames;
-    if (!settings || (!settings.selfCheck && typeof games?.init !== 'function')) return;
+    if (!settings || (!settings.selfCheck && !settings.busyPicturesOnly && typeof games?.init !== 'function')) return;
 
     const site = new URL(window.location.href);
     const base = new URL(settings.assetBase, site);
@@ -716,6 +716,7 @@
     }
 
     if (!settings.hosted) window.LLToolsBusyPicturesSpeech = createBusyPicturesSpeech();
+    if (settings.busyPicturesOnly) return;
 
     const initGames = games.init;
     games.init = function initBrowserSpeaking(root, cfg) {

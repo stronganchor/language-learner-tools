@@ -92,7 +92,7 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
         echo ll_tools_render_level_game_loading_dialog(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     }
     ?>
-    <section data-ll-wordset-levels aria-label="<?php esc_attr_e('Course levels', 'll-tools-text-domain'); ?>">
+    <section data-ll-wordset-levels aria-label="<?php echo esc_attr(!empty($catalog['lessonsOnly']) ? __("Today's goals", 'll-tools-text-domain') : __('Course levels', 'll-tools-text-domain')); ?>">
         <?php if ($signed_in) : $daily_layout = $catalog['dailyGoalLayout'] ?? []; ?>
             <section class="ll-level-daily-board" data-ll-daily-goals data-day="<?php echo esc_attr($catalog['dailyGoalDay'] ?? ''); ?>" aria-label="<?php esc_attr_e("Today's goals", 'll-tools-text-domain'); ?>"<?php if ($daily_layout['pending'] ?? 3) { echo ' aria-busy="true"'; } ?>>
                 <h2 class="ll-level-daily-heading"><svg class="ll-level-glyph ll-level-glyph--target" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span><?php esc_html_e("Today's goals", 'll-tools-text-domain'); ?></span></h2>
@@ -106,6 +106,7 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
                 </div>
             </section>
         <?php endif; ?>
+        <?php if (empty($catalog['lessonsOnly'])) : ?>
         <div class="ll-level-grid">
             <?php foreach ($catalog['levels'] as $group) :
                 $has_activity = !empty($group['nextId']) || !empty($group['practiceId']);
@@ -144,6 +145,7 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
                 </article>
             <?php endforeach; ?>
         </div>
+        <?php endif; ?>
     </section>
     <?php
     return (string) ob_get_clean();
@@ -311,6 +313,22 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
     $scope = $user_id ? ll_tools_wordset_level_visible_study_scope($payload['level_scope'], $user_id, $complete) : $payload['level_scope'];
     if (!$complete) { return ll_tools_wordset_level_read_error(); }
     $operation = $request['operation'] ?? '';
+    if (ll_tools_is_young_child_profile($user_id)) {
+        $global_goal = $operation === 'launch' && ($request['launch_mode'] ?? '') === 'review';
+        if (($operation !== 'summary' && !$global_goal) || ($request['goal_reason'] ?? '') === 'gender') {
+            return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
+        }
+        // The child may have just mastered a prerequisite or lost access to a previously unlocked branch.
+        $categories = ll_tools_get_wordset_page_categories($wordset_id, 2, ['defer_previews' => true], $complete);
+        if (!$complete) { return ll_tools_wordset_level_read_error(); }
+        $available = ll_tools_wordset_young_child_lessons($wordset_id, $user_id, $categories, $preparing);
+        if ($preparing) { return ll_tools_wordset_level_preparing(); }
+        $ids = wp_list_pluck($available, 'id');
+        $previous = $payload['category_ids'] ?? [];
+        if (array_diff($ids, $previous) || array_diff($previous, $ids)) {
+            return new WP_Error('ll_level_scope_changed', __('Reload this page to update your levels.', 'll-tools-text-domain'), ['status' => 403]);
+        }
+    }
     if ($operation === 'completion_seen') {
         return ll_tools_wordset_level_observe_completions($user_id, $wordset_id, $scope, $request['levels'] ?? []);
     }

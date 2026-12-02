@@ -624,7 +624,7 @@ function ll_tools_get_content_lessons_for_wordset(
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
-    if ($wordset_id <= 0) {
+    if ($wordset_id <= 0 || ll_tools_is_young_child_profile()) {
         return [];
     }
 
@@ -646,6 +646,7 @@ function ll_tools_get_content_lessons_for_wordset(
     $posts = get_posts([
         'post_type' => 'll_content_lesson',
         'post_status' => 'publish',
+        'post__not_in' => ll_tools_child_profile_hidden_content_ids('lessons'),
         'posts_per_page' => $limit + 1,
         'orderby' => 'menu_order title',
         'order' => 'ASC',
@@ -686,7 +687,7 @@ function ll_tools_get_content_lessons_for_wordset(
 function ll_tools_get_content_lessons_for_vocab_lesson(int $wordset_id, int $category_id): array {
     $wordset_id = max(0, $wordset_id);
     $category_id = max(0, $category_id);
-    if ($wordset_id <= 0 || $category_id <= 0) {
+    if ($wordset_id <= 0 || $category_id <= 0 || ll_tools_is_young_child_profile()) {
         return [];
     }
 
@@ -699,6 +700,7 @@ function ll_tools_get_content_lessons_for_vocab_lesson(int $wordset_id, int $cat
     $posts = get_posts([
         'post_type' => 'll_content_lesson',
         'post_status' => 'publish',
+        'post__not_in' => ll_tools_child_profile_hidden_content_ids('lessons'),
         'posts_per_page' => $limit,
         'orderby' => 'menu_order title',
         'order' => 'ASC',
@@ -965,6 +967,7 @@ function ll_tools_get_corpus_text_grid_query_result(array $args = []): array {
     $query_args = [
         'post_type' => 'll_content_lesson',
         'post_status' => 'publish',
+        'post__not_in' => ll_tools_child_profile_hidden_content_ids('lessons'),
         'posts_per_page' => $limit,
         'orderby' => $orderby,
         'order' => (isset($args['order']) && strtoupper((string) $args['order']) === 'DESC') ? 'DESC' : 'ASC',
@@ -973,7 +976,7 @@ function ll_tools_get_corpus_text_grid_query_result(array $args = []): array {
         'meta_query' => $meta_query,
     ];
     if (!empty($ids)) {
-        $query_args['post__in'] = $ids;
+        $query_args['post__in'] = array_values(array_diff($ids, $query_args['post__not_in'])) ?: [0];
         $query_args['orderby'] = 'post__in';
     } elseif (!empty($slugs)) {
         $query_args['post_name__in'] = $slugs;
@@ -1235,7 +1238,8 @@ function ll_tools_content_lesson_enforce_frontend_access(): void {
         return;
     }
 
-    if (function_exists('ll_tools_content_lesson_is_corpus_text') && ll_tools_content_lesson_is_corpus_text($lesson_id)) {
+    $hidden_for_child = in_array($lesson_id, ll_tools_child_profile_hidden_content_ids('lessons'), true);
+    if (!$hidden_for_child && function_exists('ll_tools_content_lesson_is_corpus_text') && ll_tools_content_lesson_is_corpus_text($lesson_id)) {
         return;
     }
 
@@ -1243,7 +1247,7 @@ function ll_tools_content_lesson_enforce_frontend_access(): void {
         ? ll_tools_get_content_lesson_wordset_id($lesson_id)
         : 0;
 
-    if ($wordset_id > 0 && (!function_exists('ll_tools_user_can_view_wordset') || ll_tools_user_can_view_wordset($wordset_id))) {
+    if (!$hidden_for_child && $wordset_id > 0 && (!function_exists('ll_tools_user_can_view_wordset') || ll_tools_user_can_view_wordset($wordset_id))) {
         return;
     }
 

@@ -68,6 +68,24 @@ function ll_tools_family_render_child_button(array $child): void {
     <?php
 }
 
+/** Age controls share the same labels and default for newly created and existing children. */
+function ll_tools_family_render_age_select(string $range, ?int $child_id = null): void {
+    ?>
+    <select name="age_range"<?php if ($child_id !== null) : ?> data-family-age-child="<?php echo esc_attr((string) $child_id); ?>"<?php endif; ?>>
+        <option value="0-4" <?php selected($range, '0-4'); ?>><?php esc_html_e('Ages 0–4', 'll-tools-text-domain'); ?></option>
+        <option value="5+" <?php selected($range, '5+'); ?>><?php esc_html_e('Ages 5+', 'll-tools-text-domain'); ?></option>
+    </select>
+    <?php
+}
+
+function ll_tools_family_render_child_age(array $child): void {
+    ?>
+    <label><span data-family-age-name><?php echo esc_html($child['name']); ?></span>
+        <?php ll_tools_family_render_age_select($child['ageRange'] ?? '5+', (int) $child['id']); ?>
+    </label>
+    <?php
+}
+
 function ll_tools_family_render_return_icon(): void {
     ?>
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="15" cy="7" r="3.25"/><path d="M9 20v-1a6 6 0 0 1 12 0v1M7 7l-4 4 4 4m-4-4h7"/></svg>
@@ -113,6 +131,7 @@ function ll_tools_family_render_profile_actions(array $context): void {
         data-error="<?php esc_attr_e('Please try again.', 'll-tools-text-domain'); ?>"
         data-added="<?php esc_attr_e('Child profile added.', 'll-tools-text-domain'); ?>"
         data-avatar-saved="<?php esc_attr_e('Picture saved.', 'll-tools-text-domain'); ?>"
+        data-age-saved="<?php esc_attr_e('Age range saved.', 'll-tools-text-domain'); ?>"
         data-saved="<?php esc_attr_e('Parent PIN saved.', 'll-tools-text-domain'); ?>"
         data-removed="<?php esc_attr_e('Parent PIN removed.', 'll-tools-text-domain'); ?>">
         <?php echo ll_tools_login_window_locale_fields_markup(); // Already escaped by the locale helper. ?>
@@ -122,6 +141,14 @@ function ll_tools_family_render_profile_actions(array $context): void {
                 <?php foreach ($context['children'] as $child) ll_tools_family_render_child_button($child); ?>
             </div>
             <template data-family-child-template><?php ll_tools_family_render_child_button(['id' => '', 'name' => '', 'initial' => '', 'avatarUrl' => '', 'avatarSymbol' => '']); ?></template>
+            <details class="ll-family__action" data-family-age-settings <?php if (!$context['children']) echo 'hidden'; ?>>
+                <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+                    <?php esc_html_e('Child age ranges', 'll-tools-text-domain'); ?></summary>
+                <div class="ll-family__age-settings" data-family-age-list>
+                    <?php foreach ($context['children'] as $child) ll_tools_family_render_child_age($child); ?>
+                </div>
+                <template data-family-age-template><?php ll_tools_family_render_child_age(['id' => 0, 'name' => '']); ?></template>
+            </details>
             <details class="ll-family__action">
                 <summary><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
                     <?php esc_html_e('Parent PIN', 'll-tools-text-domain'); ?></summary>
@@ -142,6 +169,9 @@ function ll_tools_family_render_profile_actions(array $context): void {
                 <form method="post" data-family-form="create">
                     <label><?php esc_html_e('Child’s name', 'll-tools-text-domain'); ?>
                         <input name="display_name" type="text" autocomplete="off" required>
+                    </label>
+                    <label><?php esc_html_e('Age range', 'll-tools-text-domain'); ?>
+                        <?php ll_tools_family_render_age_select('5+'); ?>
                     </label>
                     <button type="submit"><?php esc_html_e('Add profile', 'll-tools-text-domain'); ?></button>
                 </form>

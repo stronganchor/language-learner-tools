@@ -3,6 +3,7 @@
 
     let pending = false;
     const avatarAction = 'll_tools_family_change_avatar';
+    const ageAction = 'll_tools_family_set_child_age_range';
     const avatarForms = '[data-family-form="avatar"]';
 
     function menus() {
@@ -76,6 +77,11 @@
         retry.hidden = !value;
     }
 
+    function setSavedAge(select, value) {
+        for (const option of select.options) { option.defaultSelected = option.value === value; }
+        select.value = value;
+    }
+
     function addChild(menu, child) {
         const list = menu.querySelector('[data-family-children]');
         const template = menu.querySelector('[data-family-child-template]');
@@ -93,6 +99,16 @@
         updatePicture(avatar.querySelector('[data-family-avatar-symbol]'), { url: child.avatarUrl, symbol: child.avatarSymbol, crop: child.avatarCrop }, 40);
         list.appendChild(row);
         list.hidden = false;
+        const settings = menu.querySelector('[data-family-age-settings]');
+        if (settings) {
+            const label = settings.querySelector('template').content.firstElementChild.cloneNode(true);
+            label.querySelector('[data-family-age-name]').textContent = child.name;
+            const select = label.querySelector('select');
+            select.dataset.familyAgeChild = String(child.id);
+            setSavedAge(select, child.ageRange || '5+');
+            settings.querySelector('[data-family-age-list]').append(label);
+            settings.hidden = false;
+        }
         return row;
     }
 
@@ -101,7 +117,7 @@
         menus().forEach(function (menu) {
             menu.setAttribute('aria-busy', String(busy));
             if (busy) {
-                menu.querySelectorAll('button:enabled, [data-family-form="avatar"] fieldset:enabled').forEach(function (control) {
+                menu.querySelectorAll('button:enabled, select:enabled, [data-family-form="avatar"] fieldset:enabled').forEach(function (control) {
                     control.disabled = true;
                     control.dataset.familyBusy = '';
                 });
@@ -134,7 +150,9 @@
     async function submitAction(menu, action, fields, form) {
         if (pending) { return; }
         const changingAvatar = action === avatarAction;
-        const hadPickerFocus = changingAvatar && form.contains(document.activeElement);
+        const changingAge = action === ageAction;
+        const inlineEdit = changingAvatar || changingAge;
+        const hadPickerFocus = inlineEdit && form.contains(document.activeElement);
         const status = menu.querySelector('[data-family-status]');
         const params = new URLSearchParams(fields);
         params.set('action', action);
@@ -175,6 +193,14 @@
             if (changingAvatar) {
                 status.textContent = menu.dataset.avatarSaved;
                 focusTarget = form.querySelector('input:checked');
+            } else if (changingAge) {
+                menus().forEach(function (other) {
+                    other.querySelectorAll('[data-family-age-child]').forEach(function (select) {
+                        if (select.dataset.familyAgeChild === String(data.childId)) { setSavedAge(select, data.ageRange); }
+                    });
+                });
+                status.textContent = menu.dataset.ageSaved;
+                focusTarget = form;
             } else if (action === 'll_tools_family_create_child') {
                 menus().forEach(function (other) {
                     const row = addChild(other, data.child);
@@ -198,7 +224,7 @@
                 }
                 navigating = true;
             }
-            if (form && !changingAvatar) {
+            if (form && !inlineEdit) {
                 form.reset();
                 const disclosure = form.closest('details');
                 disclosure.open = false;
@@ -217,11 +243,15 @@
                     radios.find(input => input.checked && !input.disabled) || radios.find(input => !input.disabled) ||
                     form.closest('details').querySelector('summary');
             }
+            if (changingAge) {
+                form.value = Array.from(form.options).find(option => option.defaultSelected).value;
+                focusTarget = form;
+            }
             const pin = form && form.querySelector('input[name="pin"]');
             if (pin) { pin.select(); }
         } finally {
             if (!navigating) { setBusy(false); }
-            const restoreFocus = !changingAvatar || (hadPickerFocus && !form.closest('details:not([open])') && focusTarget?.getClientRects().length &&
+            const restoreFocus = !inlineEdit || (hadPickerFocus && !form.closest('details:not([open])') && focusTarget?.getClientRects().length &&
                 (document.activeElement === document.body || form.contains(document.activeElement)));
             if (focusTarget && restoreFocus) { focusTarget.focus(); }
         }
@@ -229,6 +259,10 @@
 
     document.addEventListener('change', function (event) {
         const input = event.target;
+        if (input.matches('select[data-family-age-child]')) {
+            submitAction(input.closest('[data-family-menu]'), ageAction, { child_id: input.dataset.familyAgeChild, age_range: input.value }, input);
+            return;
+        }
         if (!input.matches('input[name="avatar"]:checked') || !input.form?.matches(avatarForms)) { return; }
         submitAction(input.closest('[data-family-menu]'), avatarAction, { avatar: input.value }, input.form);
     });

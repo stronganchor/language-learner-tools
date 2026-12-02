@@ -236,8 +236,8 @@ function ll_tools_wordset_games_guest_can_play(string $slug): bool {
     return in_array($slug, ['space-shooter', 'bubble-pop', 'unscramble', 'line-up'], true);
 }
 
-function ll_tools_wordset_games_base_catalog(): array {
-    return [
+function ll_tools_wordset_games_base_catalog(?int $user_id = null): array {
+    $cards = [
         'space-shooter' => [
             'slug' => 'space-shooter',
             'title' => __('Space Shooter', 'll-tools-text-domain'),
@@ -249,11 +249,16 @@ function ll_tools_wordset_games_base_catalog(): array {
             'description' => __('Hear the word. Pop the matching bubble.', 'll-tools-text-domain'),
         ],
     ];
+    return ll_tools_is_young_child_profile($user_id) ? ['bubble-pop' => $cards['bubble-pop']] : $cards;
 }
 
 /** Initial card labels only. The bootstrap checks which games and words this learner can play. */
-function ll_tools_wordset_games_shell_catalog(bool $include_native_speaking = true): array {
-    $cards = ll_tools_wordset_games_base_catalog() + [
+function ll_tools_wordset_games_shell_catalog(bool $include_native_speaking = true, ?int $user_id = null): array {
+    $cards = ll_tools_wordset_games_base_catalog($user_id);
+    if (!isset($cards['space-shooter'])) {
+        return $cards;
+    }
+    $cards += [
         'unscramble' => [
             'slug' => 'unscramble',
             'title' => __('Unscramble', 'll-tools-text-domain'),
@@ -282,6 +287,38 @@ function ll_tools_wordset_games_default_catalog(bool $include_native_speaking = 
     }
 
     return ll_tools_wordset_games_base_catalog();
+}
+
+/** The picture scene opens within the original tap so mobile browsers can grant fullscreen. */
+function ll_tools_render_young_child_game_shortcuts(int $wordset_id, string $games_url): void {
+    if (!ll_tools_is_young_child_profile() || !ll_tools_user_can_view_wordset($wordset_id)) {
+        return;
+    }
+    $busy = ll_tools_busy_pictures_frontend_catalog($wordset_id);
+    $bubble = ll_tools_wordset_games_has_enabled_categories($wordset_id);
+    if (!$bubble && !$busy) {
+        return;
+    }
+    if ($busy) {
+        ll_tools_zipa_enqueue_games($wordset_id);
+        ll_tools_busy_pictures_enqueue($busy);
+    }
+    ?>
+    <div class="ll-wordset-mode-buttons" data-ll-young-child-games>
+        <?php if ($busy) : ?>
+            <button class="ll-wordset-link-chip ll-wordset-link-chip--games" type="button" data-ll-busy-pictures-open aria-haspopup="dialog">
+                <?php echo ll_tools_wordset_games_render_game_icon('busy-pictures', 'll-wordset-game-card__icon-svg'); ?>
+                <?php echo esc_html($busy['text']['title']); ?>
+            </button>
+        <?php endif; ?>
+        <?php if ($bubble) : ?>
+            <a class="ll-wordset-link-chip ll-wordset-link-chip--games" href="<?php echo esc_url($games_url . '#ll_game=bubble-pop'); ?>">
+                <?php echo ll_tools_wordset_games_render_bubble_icon('ll-wordset-game-card__icon-svg'); ?>
+                <?php echo esc_html(ll_tools_wordset_games_base_catalog()['bubble-pop']['title']); ?>
+            </a>
+        <?php endif; ?>
+    </div>
+    <?php
 }
 
 function ll_tools_wordset_games_current_user_can_manage_settings(int $wordset_id, int $user_id = 0): bool {
@@ -637,7 +674,8 @@ function ll_tools_wordset_games_has_enabled_categories(int $wordset_id, int $use
     }
 
     $categories_payload = ll_tools_wordset_games_categories_for_wordset($wordset_id);
-    $game_slugs = array_values(array_filter(array_map('sanitize_key', ll_tools_get_category_game_slugs())));
+    $game_slugs = ll_tools_is_young_child_profile($uid) ? ['bubble-pop']
+        : array_values(array_filter(array_map('sanitize_key', ll_tools_get_category_game_slugs())));
 
     foreach ($categories_payload as $row) {
         $category_id = is_array($row) ? (int) ($row['id'] ?? 0) : 0;
@@ -843,7 +881,7 @@ function ll_tools_wordset_games_collect_visible_words(int $wordset_id, int $user
             'option_type' => 'image',
         ]);
 
-        $words = ll_get_words_by_category($term, 'image', $wordset_ids, $merged_config);
+        $words = ll_tools_child_profile_filter_quiz_rows(ll_get_words_by_category($term, 'image', $wordset_ids, $merged_config), $uid);
         foreach ((array) $words as $word) {
             if (!is_array($word)) {
                 continue;
@@ -938,7 +976,7 @@ function ll_tools_wordset_games_collect_visible_speaking_words(int $wordset_id, 
             'option_type' => 'text_title',
         ]);
 
-        $words = ll_get_words_by_category($term, 'text_title', $wordset_ids, $merged_config);
+        $words = ll_tools_child_profile_filter_quiz_rows(ll_get_words_by_category($term, 'text_title', $wordset_ids, $merged_config), $uid);
         foreach ((array) $words as $word) {
             if (!is_array($word)) {
                 continue;
@@ -1681,6 +1719,7 @@ function ll_tools_wordset_games_scoped_candidate_rows(
     $word_ids = array_values(array_unique(array_filter(array_map('intval', $word_ids), static function (int $word_id): bool {
         return $word_id > 0;
     })));
+    $word_ids = ll_tools_child_profile_filter_word_ids($word_ids, $user_id);
     $visible_category_ids = array_values(array_filter(array_map('intval', $visible_category_ids), static function (int $category_id): bool {
         return $category_id > 0;
     }));
@@ -1849,7 +1888,7 @@ function ll_tools_wordset_games_build_lineup_sequence(
         '__candidate_word_ids' => $ordered_word_ids,
     ];
     $words_complete = true;
-    $words = ll_get_words_by_category($category_term, 'text_title', [$wordset_id], $config, $words_complete);
+    $words = ll_tools_child_profile_filter_quiz_rows(ll_get_words_by_category($category_term, 'text_title', [$wordset_id], $config, $words_complete));
     if (!$words_complete) {
         $complete = false;
         $source_operation = 'sequence_word_hydration';
@@ -2225,7 +2264,7 @@ function ll_tools_wordset_games_collect_visible_words_for_candidate_pool(
             '__candidate_word_ids' => array_values($candidate_ids_by_category[$category_id]),
         ]);
 
-        $words = ll_get_words_by_category($term, 'image', [$wordset_id], $merged_config);
+        $words = ll_tools_child_profile_filter_quiz_rows(ll_get_words_by_category($term, 'image', [$wordset_id], $merged_config), $uid);
         foreach ((array) $words as $word) {
             if (!is_array($word)) {
                 continue;
@@ -2400,7 +2439,7 @@ function ll_tools_wordset_games_collect_visible_speaking_words_for_candidate_poo
             '__eligibility_projection' => $eligibility_only,
         ]);
 
-        $words = ll_get_words_by_category($term, 'text_title', [$wordset_id], $merged_config);
+        $words = ll_tools_child_profile_filter_quiz_rows(ll_get_words_by_category($term, 'text_title', [$wordset_id], $merged_config), $uid);
         foreach ((array) $words as $word) {
             if (!is_array($word)) {
                 continue;
@@ -3365,7 +3404,7 @@ function ll_tools_wordset_games_filter_visible_candidate_word_ids(array $word_id
         }
     }
 
-    return array_values(array_map('intval', array_keys($visible_lookup)));
+    return ll_tools_child_profile_filter_word_ids(array_map('intval', array_keys($visible_lookup)));
 }
 
 function ll_tools_wordset_games_query_speaking_mastered_word_id_batch(
@@ -4145,6 +4184,21 @@ function ll_tools_wordset_games_defer_catalog_entry_payload(array $entry, bool $
     return $entry;
 }
 
+function ll_tools_wordset_games_bubble_catalog_entry(array $card, array $pool, bool $include_payload): array {
+    $minimum = (int) ($pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
+    $available = (int) ($pool['available_word_count'] ?? 0);
+    return ll_tools_wordset_games_defer_catalog_entry_payload($card + [
+        'minimum_word_count' => $minimum,
+        'available_word_count' => $available,
+        'launch_word_cap' => (int) ($pool['launch_word_cap'] ?? ll_tools_wordset_games_bubble_pop_launch_word_cap()),
+        'launch_word_count' => (int) ($pool['launch_word_count'] ?? 0),
+        'launchable' => !empty($pool['launchable']),
+        'reason_code' => $available >= $minimum ? '' : 'not_enough_words',
+        'category_ids' => $pool['category_ids'] ?? [],
+        'words' => $pool['words'] ?? [],
+    ], $include_payload);
+}
+
 function ll_tools_wordset_games_build_catalog(
     int $wordset_id,
     int $user_id = 0,
@@ -4152,8 +4206,17 @@ function ll_tools_wordset_games_build_catalog(
     ?array $offline_category_ids = null,
     bool $include_native_speaking = true
 ): array {
-    $cards = ll_tools_wordset_games_shell_catalog($include_native_speaking);
+    $cards = ll_tools_wordset_games_shell_catalog($include_native_speaking, $user_id ?: get_current_user_id());
     $catalog = [];
+    if (!isset($cards['space-shooter'])) {
+        $bubble_pop = $include_payload
+            ? ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'bubble-pop', $offline_category_ids)
+            : ll_tools_wordset_games_finalize_deferred_count_pool(
+                ll_tools_wordset_games_build_practice_deferred_count_pool($wordset_id, $user_id, 'bubble-pop'),
+                'bubble-pop', ll_tools_wordset_games_bubble_pop_launch_word_cap()
+            );
+        return ['bubble-pop' => ll_tools_wordset_games_bubble_catalog_entry($cards['bubble-pop'], $bubble_pop, $include_payload)];
+    }
     if ($include_payload) {
         $space_shooter = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'space-shooter', $offline_category_ids);
         $bubble_pop = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'bubble-pop', $offline_category_ids);
@@ -4190,18 +4253,7 @@ function ll_tools_wordset_games_build_catalog(
         'words' => isset($space_shooter['words']) && is_array($space_shooter['words']) ? $space_shooter['words'] : [],
     ], $include_payload);
 
-    $bubble_minimum = (int) ($bubble_pop['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
-    $bubble_available = (int) ($bubble_pop['available_word_count'] ?? 0);
-    $catalog['bubble-pop'] = ll_tools_wordset_games_defer_catalog_entry_payload($cards['bubble-pop'] + [
-        'minimum_word_count' => $bubble_minimum,
-        'available_word_count' => $bubble_available,
-        'launch_word_cap' => (int) ($bubble_pop['launch_word_cap'] ?? ll_tools_wordset_games_bubble_pop_launch_word_cap()),
-        'launch_word_count' => (int) ($bubble_pop['launch_word_count'] ?? 0),
-        'launchable' => !empty($bubble_pop['launchable']),
-        'reason_code' => $bubble_available >= $bubble_minimum ? '' : 'not_enough_words',
-        'category_ids' => isset($bubble_pop['category_ids']) && is_array($bubble_pop['category_ids']) ? $bubble_pop['category_ids'] : [],
-        'words' => isset($bubble_pop['words']) && is_array($bubble_pop['words']) ? $bubble_pop['words'] : [],
-    ], $include_payload);
+    $catalog['bubble-pop'] = ll_tools_wordset_games_bubble_catalog_entry($cards['bubble-pop'], $bubble_pop, $include_payload);
 
     $unscramble_pool = $include_payload
         ? ll_tools_wordset_games_build_unscramble_pool($wordset_id, $user_id, $offline_category_ids)
@@ -6353,8 +6405,11 @@ function ll_tools_wordset_games_send_lineup_source_incomplete_error(): void {
 
 function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id, int $user_id = 0): ?array {
     $slug = sanitize_key($slug);
-    $cards = ll_tools_wordset_games_shell_catalog($slug === 'speaking-stack');
     $uid = (int) ($user_id ?: get_current_user_id());
+    if (ll_tools_is_young_child_profile($uid) && $slug !== 'bubble-pop') {
+        return null;
+    }
+    $cards = ll_tools_wordset_games_shell_catalog($slug === 'speaking-stack', $uid);
 
     if ($slug === 'space-shooter' || $slug === 'bubble-pop') {
         $launch_pool = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $uid, $slug);

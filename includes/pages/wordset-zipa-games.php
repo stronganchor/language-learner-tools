@@ -29,6 +29,7 @@ function ll_tools_zipa_hosted_service(int $wordset_id): array {
 
 function ll_tools_zipa_can_use_hosted(int $wordset_id, array $settings): bool {
     return !empty($settings['enabled']) && !empty($settings['hostedEnabled'])
+        && !ll_tools_is_young_child_profile()
         && ll_tools_zipa_current_user_can_study() && ll_tools_user_can_view_wordset($wordset_id)
         && ll_tools_user_can_manage_wordset_content($wordset_id)
         && !empty(ll_tools_zipa_hosted_service($wordset_id)['endpoint']);
@@ -55,17 +56,18 @@ function ll_tools_zipa_enqueue_games(int $wordset_id): bool {
         nocache_headers();
     }
     $handle = 'll-zipa-games';
-    ll_enqueue_asset_by_timestamp('/js/zipa/zipa-games.js', $handle, ['ll-wordset-games-js'], true);
+    $busy_pictures_only = ll_tools_is_young_child_profile();
+    ll_enqueue_asset_by_timestamp('/js/zipa/zipa-games.js', $handle, $busy_pictures_only ? [] : ['ll-wordset-games-js'], true);
     if (!wp_script_is($handle, 'enqueued')) {
         return false;
     }
     $scripts = wp_scripts();
     $scripts->registered['ll-wordset-pages-js']->deps[] = $handle;
-    return ll_tools_zipa_localize_browser_script($handle, $wordset_id, $hosted);
+    return ll_tools_zipa_localize_browser_script($handle, $wordset_id, $hosted) && !$busy_pictures_only;
 }
 
 function ll_tools_zipa_enqueue_self_check(int $wordset_id): void {
-    if (!ll_tools_zipa_can_play($wordset_id, ll_tools_zipa_get_settings($wordset_id))) {
+    if (ll_tools_is_young_child_profile() || !ll_tools_zipa_can_play($wordset_id, ll_tools_zipa_get_settings($wordset_id))) {
         return;
     }
     $handle = 'll-zipa-self-check';
@@ -86,6 +88,7 @@ function ll_tools_zipa_localize_browser_script(string $handle, int $wordset_id, 
         'nonce' => $hosted ? wp_create_nonce('ll_user_study') : '',
         'hosted' => $hosted,
         'selfCheck' => $self_check,
+        'busyPicturesOnly' => ll_tools_is_young_child_profile(),
         'browserModelManifestUrl' => $self_check ? ll_tools_zipa_get_settings($wordset_id)['browserModelManifestUrl'] : '',
         'text' => [
             'loadingCards' => __('Loading the game cards…', 'll-tools-text-domain'),
@@ -108,7 +111,7 @@ function ll_tools_zipa_localize_browser_script(string $handle, int $wordset_id, 
 }
 
 function ll_tools_zipa_self_check_reference(int $wordset_id, int $word_id, array $settings): ?array {
-    if ($word_id <= 0 || !ll_tools_zipa_can_play($wordset_id, $settings)) {
+    if ($word_id <= 0 || ll_tools_is_young_child_profile() || !ll_tools_zipa_can_play($wordset_id, $settings)) {
         return null;
     }
     $post = get_post($word_id);
@@ -366,6 +369,9 @@ function ll_tools_zipa_hydrate_cards(int $wordset_id, array $settings, string $c
 
 /** Labels shared by the initial page and the deferred catalog. */
 function ll_tools_zipa_catalog_metadata(bool $hosted_preview = false): array {
+    if (ll_tools_is_young_child_profile()) {
+        return [];
+    }
     $catalog = [
         'speaking-stack' => [
             'slug' => 'speaking-stack',
@@ -386,6 +392,9 @@ function ll_tools_zipa_catalog_metadata(bool $hosted_preview = false): array {
 }
 
 function ll_tools_zipa_build_catalog(int $wordset_id, array $settings, bool $hosted): array {
+    if (ll_tools_is_young_child_profile()) {
+        return [];
+    }
     $games = [];
     $curated_pools = !empty($settings['cardIds']) ? ll_tools_zipa_collect_cards($wordset_id, $settings, '') : null;
     foreach (ll_tools_zipa_catalog_metadata($hosted) as $slug => $metadata) {
@@ -421,7 +430,7 @@ function ll_tools_zipa_catalog_ajax(): void {
     $id = (int) ($_GET['wordset_id'] ?? 0);
     $hosted = ($_GET['hosted'] ?? '') === '1';
     $settings = ll_tools_zipa_get_settings($id);
-    if ($hosted ? !ll_tools_zipa_can_use_hosted($id, $settings) : !ll_tools_zipa_can_play($id, $settings)) {
+    if (ll_tools_is_young_child_profile() || ($hosted ? !ll_tools_zipa_can_use_hosted($id, $settings) : !ll_tools_zipa_can_play($id, $settings))) {
         wp_send_json_error(['message' => __('You do not have permission.', 'll-tools-text-domain')], 403);
     }
     if ($hosted) {

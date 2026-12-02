@@ -314,12 +314,12 @@ function ll_tools_family_switch_request(string $action, array $data, string $met
         return new WP_Error('invalid_session', __('Your session expired. Refresh and try again.', 'll-tools-text-domain'), 403);
     }
     $pin = $data['pin'] ?? null;
-    $child_id = $data['child_id'] ?? null;
+    $raw_id = $data['child_id'] ?? null;
+    $child_id = is_string($raw_id) || is_int($raw_id) ? (int) filter_var($raw_id, FILTER_VALIDATE_INT) : 0;
     return match ($action) {
-        'll_tools_family_switch_to_child' => ll_tools_family_switch_begin(
-            $user_id,
-            $token,
-            is_string($child_id) || is_int($child_id) ? (int) filter_var($child_id, FILTER_VALIDATE_INT) : 0
+        'll_tools_family_switch_to_child' => ll_tools_family_switch_begin($user_id, $token, $child_id),
+        'll_tools_family_set_child_age_range' => ll_tools_family_set_child_age_range(
+            $user_id, $child_id, is_string($data['age_range'] ?? null) ? $data['age_range'] : ''
         ),
         'll_tools_family_switch_to_parent' => ll_tools_family_switch_return($user_id, $token, is_string($pin) ? $pin : ''),
         'll_tools_family_set_switch_pin' => is_string($pin)
@@ -362,3 +362,4 @@ add_action('wp_ajax_ll_tools_family_switch_to_child', 'll_tools_family_switch_aj
 add_action('wp_ajax_ll_tools_family_switch_to_parent', 'll_tools_family_switch_ajax');
 add_action('wp_ajax_ll_tools_family_set_switch_pin', 'll_tools_family_switch_ajax');
 add_action('wp_ajax_ll_tools_family_change_avatar', 'll_tools_family_switch_ajax');
+add_action('wp_ajax_ll_tools_family_set_child_age_range', 'll_tools_family_switch_ajax');

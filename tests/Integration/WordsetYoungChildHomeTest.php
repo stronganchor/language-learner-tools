@@ -1,0 +1,93 @@
+<?php
+declare(strict_types=1);
+
+final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
+{
+    public function test_young_lesson_cards_require_each_accessible_ancestor_and_all_its_eligible_words(): void
+    {
+        global $wpdb;
+        ll_tools_install_user_progress_schema();
+        $parent = self::factory()->user->create();
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        add_user_meta($child, ll_tools_family_parent_meta_key(), $parent);
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '0-4');
+        wp_set_current_user($child);
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $categories = $words = $rows = [];
+        foreach (['First', 'Second', 'Bridge', 'Final', 'Hidden', 'Behind hidden'] as $title) {
+            $category = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => $title]);
+            ll_tools_set_category_wordset_owner($category, $wordset);
+            update_term_meta($category, 'll_quiz_prompt_type', 'text_title');
+            update_term_meta($category, 'll_quiz_option_type', 'text_translation');
+            $lesson = self::factory()->post->create(['post_type' => 'll_vocab_lesson', 'post_status' => 'publish', 'post_title' => $title]);
+            update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, $wordset);
+            update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, $category);
+            $categories[] = $category;
+            $rows[] = ['id' => $category, 'is_public' => true, 'learning_supported' => true];
+            for ($i = 0; $i < 5; ++$i) {
+                $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => $title . $i]);
+                wp_set_post_terms($word, [$wordset], 'wordset');
+                wp_set_post_terms($word, [$category], 'word-category');
+                update_post_meta($word, 'word_translation', 'Meaning ' . $title . $i);
+                $words[$category][] = $word;
+            }
+        }
+        [$first, $second, $bridge, $final, $hidden, $behindHidden] = $categories;
+        update_term_meta($wordset, 'll_wordset_category_ordering_mode', 'prerequisite');
+        update_term_meta($wordset, 'll_wordset_category_prerequisites', [
+            $bridge => [$first, $second], $final => [$bridge], $behindHidden => [$hidden],
+        ]);
+        update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['categories' => [$hidden], 'words' => [$words[$first][4]]]);
+        $this->completeLlToolsSimulatedRequest();
+        $available = static fn() => wp_list_pluck(ll_tools_wordset_young_child_lessons($wordset, $child, $rows), 'id');
+        $this->assertSame([$first, $second], $available());
+        $table = ll_tools_user_progress_table_names()['words'];
+        $learn = function (int $category, int $word) use ($wpdb, $table, $child, $wordset): void {
+            $now = current_time('mysql', true);
+            $this->assertNotFalse($wpdb->insert($table, [
+                'user_id' => $child, 'wordset_id' => $wordset, 'category_id' => $category, 'word_id' => $word,
+                'correct_clean' => 8, 'total_coverage' => 10, 'mastery_unlocked' => 1, 'stage' => 6,
+                'first_seen_at' => $now, 'last_seen_at' => $now, 'updated_at' => $now,
+            ]));
+        };
+        foreach ([$first, $second, $bridge, $hidden] as $category) {
+            foreach ($words[$category] as $i => $word) {
+                // The missing first-lesson word is age-filtered. The missing second-lesson word is eligible.
+                if (($category === $first || $category === $second) && $i === 4) { continue; }
+                $learn($category, $word);
+            }
+        }
+        $this->assertSame([$first, $second], $available());
+        $html = ll_tools_render_wordset_page_content($wordset);
+        $this->assertStringContainsString('data-ll-young-lessons', $html);
+        $this->assertStringContainsString('data-ll-daily-goals', $html);
+        $this->assertStringNotContainsString('data-ll-level-card=', $html);
+        $this->assertMatchesRegularExpression('/<div\s+class="ll-wordset-progress-mini[^"]*"\s+data-ll-wordset-progress-mini-root\s+role="group"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<a[^>]*class="ll-wordset-card__(heading|lesson-link)/', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-ll-wordset-category-mode\s+data-mode="(?:gender|self-check)"/', $html);
+        $this->assertStringContainsString('data-ll-wordset-category-mode data-mode="practice"', $html);
+        $this->assertStringNotContainsString('data-cat-id="' . $bridge . '"', $html);
+        $pageRows = ll_tools_get_wordset_page_categories($wordset, 2, ['defer_previews' => true]);
+        $allowedRows = ll_tools_wordset_young_child_lessons($wordset, $child, $pageRows);
+        $catalog = ll_tools_wordset_level_page_catalog($wordset, $allowedRows, []);
+        $payload = ['wordset_id' => $wordset, 'user_id' => $child, 'category_ids' => wp_list_pluck($allowedRows, 'id'),
+            'level_scope' => $catalog['scope'], 'level_policy' => ll_tools_wordset_level_policy_signature($wordset),
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $child)];
+        $this->assertSame('ll_level_action_invalid',
+            ll_tools_wordset_level_request_in_scope($child, $wordset, $payload,
+                ['operation' => 'launch', 'launch_mode' => 'review', 'goal_reason' => 'gender'])->get_error_code());
+        $summary = ll_tools_wordset_level_request_in_scope($child, $wordset, $payload, ['operation' => 'summary'], true);
+        $this->assertIsArray($summary);
+        $this->assertArrayHasKey('review', $summary);
+        $learn($second, $words[$second][4]);
+        $this->assertSame([$first, $second, $bridge, $final], $available());
+        $stale = ll_tools_wordset_level_request_in_scope($child, $wordset, $payload, ['operation' => 'summary']);
+        $this->assertWPError($stale);
+        $this->assertSame('ll_level_scope_changed', $stale->get_error_code());
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '5+');
+        $older = ll_tools_render_wordset_page_content($wordset);
+        $this->assertStringNotContainsString('data-ll-young-lessons', $older);
+        $this->assertStringContainsString('data-ll-level-card=', $older);
+        $this->assertMatchesRegularExpression('/<a\s+class="ll-wordset-progress-mini/', $older);
+    }
+}

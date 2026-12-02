@@ -16,6 +16,17 @@ display name. The site assigns the learner a random account password and an
 animal avatar. Each parent can add up to twelve profiles. Submitting the same
 name again selects the existing entry in the menu.
 
+Select **Ages 0–4** or **Ages 5+** when adding a child. A linked parent can
+update the choice under **Child age ranges**. Existing child profiles start
+with **Ages 5+** until a parent changes the setting.
+
+- **Ages 0–4** shows lesson cards with direct Learn, Practice, and Listen
+  buttons. Later lessons appear after the words in their prerequisite lessons
+  are learned. The page keeps daily goals and progress counts. Bubble Pop and
+  Busy Pictures are the available games.
+- **Ages 5+** uses the standard learning layout, including lesson pages and
+  detailed progress. Both child ranges use the site's child content choices.
+
 Children can open **Change picture** in their profile menu and select an
 available animal. The initial stays on the avatar. Pictures in use by siblings
 are unavailable, including siblings who share either parent. The server checks
@@ -41,11 +52,21 @@ to square crop coordinates `[left, top, size]` expressed as fractions of the
 square thumbnail. Use a size from 0.35 to 1 and keep the crop inside the
 thumbnail. This frames the photo in the profile circle and picture picker.
 
-`ll_tools_family_create_child($parent_ids, $name, $login)` is available to
+`ll_tools_family_create_child($parent_ids, $name, $login, $age_range)` is available to
 trusted operators to create and link a learner for several parents at once.
+Use `ll_tools_family_set_child_age_range($parent_id, $child_id, $age_range)`
+to change an existing child. Both functions accept `0-4` and `5+`.
 To remove a relationship, remove the specific parent's ID from the child's
 user meta using `ll_tools_family_parent_meta_key()` and clear that child's user
 cache. Removing a link immediately invalidates its return authorization.
+
+The site-local `ll_tools_child_profile_hidden_content` option accepts lists
+named `categories`, `words`, and `lessons` containing IDs of categories,
+individual vocabulary posts, and content lesson posts. Use a category for a
+whole topic and individual words when the rest of a lesson is suitable.
+A word in an excluded category stays out of child activities even when it
+also belongs to an available category. The option can be updated without
+changing a term's ordinary public or private visibility.
 
 ## Session boundaries
 

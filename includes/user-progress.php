@@ -6965,7 +6965,8 @@ function ll_tools_build_user_study_analytics_payload(
     }
     $selection_ids_only = $selection_ids_only && $include_word_ids && !$include_words;
     $card_metrics_only = $summary_only && empty($include_word_ids) && !empty($options['card_metrics_only']);
-    if (!$selection_ids_only && !$card_metrics_only && $scope_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender')) {
+    if (!$selection_ids_only && !$card_metrics_only && !ll_tools_is_young_child_profile($uid)
+        && $scope_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender')) {
         $gender_enabled = ll_tools_wordset_has_grammatical_gender($scope_wordset_id);
     }
     $include_filter_counts = $include_words;
@@ -7089,6 +7090,7 @@ function ll_tools_build_user_study_analytics_payload(
     $scope_category_ids = $word_ids_only_explicit_scope
         ? $word_ids_only_requested_category_ids
         : ll_tools_user_progress_category_ids_in_scope($categories_payload, (array) $category_ids, $goals, $include_ignored);
+    $scope_category_ids = array_values(array_diff($scope_category_ids, ll_tools_child_profile_hidden_category_ids($uid)));
     $requested_scope_included = $word_ids_only_explicit_scope
         ? !empty($scope_category_ids)
         : !empty(array_intersect($requested_scope_category_ids, $scope_category_ids));
@@ -7138,6 +7140,14 @@ function ll_tools_build_user_study_analytics_payload(
     $all_word_ids = array_values(array_filter(array_map('intval', array_keys($word_lookup)), function ($id) {
         return $id > 0;
     }));
+    if (ll_tools_child_profile_age_range($uid) !== '') {
+        $all_word_ids = ll_tools_child_profile_filter_word_ids($all_word_ids, $uid, $complete);
+        if (!$complete) { return []; }
+        foreach ($category_word_ids as &$word_ids) {
+            $word_ids = array_values(array_intersect($word_ids, $all_word_ids));
+        }
+        unset($word_ids);
+    }
     sort($all_word_ids, SORT_NUMERIC);
     $word_category_ids_lookup = [];
     foreach ($category_word_ids as $cid => $word_ids) {
@@ -13295,6 +13305,10 @@ function ll_tools_build_user_study_selection_launch_plan(
     if ($mode === '') {
         $mode = 'practice';
     }
+    $young_child = ll_tools_is_young_child_profile($user_id);
+    if ($young_child && !in_array($mode, ll_tools_get_study_launch_mode_order(true, $user_id), true)) {
+        return new WP_Error('invalid_scope', __('Invalid request.', 'll-tools-text-domain'));
+    }
     $candidate_word_ids = array_values(array_unique(array_filter(array_map('intval', $candidate_word_ids), static function (int $word_id): bool {
         return $word_id > 0;
     })));
@@ -13308,6 +13322,13 @@ function ll_tools_build_user_study_selection_launch_plan(
     })));
     if (empty($requested_category_ids)) {
         return new WP_Error('empty_scope', __('Select at least one category.', 'll-tools-text-domain'));
+    }
+    if ($young_child) {
+        $unlocked = ll_tools_child_profile_unlocked_quiz_category_ids($wordset_id, $user_id, $complete);
+        if (!$complete) {
+            return new WP_Error('selection_query_failed', __('Something went wrong. Please try again.', 'll-tools-text-domain'));
+        }
+        $requested_category_ids = array_intersect($requested_category_ids, $unlocked);
     }
 
     $goals = ll_tools_get_user_study_goals($user_id);
@@ -13400,6 +13421,18 @@ function ll_tools_build_user_study_selection_launch_plan(
         }
     }
     $all_word_ids = array_values($all_word_ids);
+    if (ll_tools_child_profile_age_range($user_id) !== '') {
+        $all_word_ids = ll_tools_child_profile_filter_word_ids($all_word_ids, $user_id, $visible_complete);
+        if (!$visible_complete) {
+            return new WP_Error('selection_query_failed', __('Something went wrong. Please try again.', 'll-tools-text-domain'));
+        }
+        $visible = array_fill_keys($all_word_ids, true);
+        foreach ($word_ids_by_category as &$member_ids) {
+            // The Learn planner can also draw filler from this map.
+            $member_ids = array_values(array_filter($member_ids, static fn($id): bool => isset($visible[$id])));
+        }
+        unset($member_ids);
+    }
     if (empty($all_word_ids)) {
         $empty_plan = [
             'category_ids' => [],
@@ -13881,7 +13914,7 @@ function ll_tools_user_study_analytics_ajax() {
         $parsed_summary_only = filter_var(is_array($summary_only_raw) ? reset($summary_only_raw) : $summary_only_raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         $summary_only = ($parsed_summary_only === null) ? !empty($_POST['summary_only']) : (bool) $parsed_summary_only;
     }
-    if ($summary_only) {
+    if ($summary_only || ll_tools_is_young_child_profile()) {
         $include_words = false;
     }
     $include_word_ids = false;

@@ -6504,3 +6504,36 @@ msgstr "Não foi possível salvar sua imagem. Tente de novo."
 #: includes/lib/family-profile-avatars.php:193
 msgid "Choose an available profile picture."
 msgstr "Escolha uma imagem de perfil disponível."
+
+#: includes/family-profiles-ui.php:75
+msgid "Ages 0–4"
+msgstr "De 0 a 4 anos"
+
+#: includes/family-profiles-ui.php:76
+msgid "Ages 5+"
+msgstr "A partir de 5 anos"
+
+#: includes/family-profiles-ui.php:173
+msgid "Age range"
+msgstr "Faixa etária"
+
+#: includes/family-profiles-ui.php:146
+msgid "Child age ranges"
+msgstr "Faixas etárias das crianças"
+
+#: includes/family-profiles-ui.php:134
+msgid "Age range saved."
+msgstr "Faixa etária salva."
+
+#: includes/family-profiles.php:36
+msgid "Choose a valid age range."
+msgstr "Escolha uma faixa etária válida."
+
+#: includes/family-profiles.php:42
+msgid "Only a linked parent can change this age range."
+msgstr ""
+"Somente um responsável vinculado a este perfil pode alterar a faixa etária."
+
+#: includes/family-profiles.php:49
+msgid "The age range could not be saved. Try again."
+msgstr "Não foi possível salvar a faixa etária. Tente novamente."

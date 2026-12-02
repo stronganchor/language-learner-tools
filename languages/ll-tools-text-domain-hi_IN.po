@@ -6476,3 +6476,35 @@ msgstr "तस्वीर सहेजी नहीं जा सकी। फ�
 #: includes/lib/family-profile-avatars.php:193
 msgid "Choose an available profile picture."
 msgstr "प्रोफ़ाइल के लिए कोई उपलब्ध तस्वीर चुनें।"
+
+#: includes/family-profiles-ui.php:75
+msgid "Ages 0–4"
+msgstr "0–4 वर्ष"
+
+#: includes/family-profiles-ui.php:76
+msgid "Ages 5+"
+msgstr "5 वर्ष और उससे अधिक"
+
+#: includes/family-profiles-ui.php:173
+msgid "Age range"
+msgstr "आयु वर्ग"
+
+#: includes/family-profiles-ui.php:146
+msgid "Child age ranges"
+msgstr "बच्चों के आयु वर्ग"
+
+#: includes/family-profiles-ui.php:134
+msgid "Age range saved."
+msgstr "आयु वर्ग सहेज दिया गया।"
+
+#: includes/family-profiles.php:36
+msgid "Choose a valid age range."
+msgstr "मान्य आयु वर्ग चुनें।"
+
+#: includes/family-profiles.php:42
+msgid "Only a linked parent can change this age range."
+msgstr "केवल इस प्रोफ़ाइल से जुड़े माता-पिता ही यह आयु वर्ग बदल सकते हैं।"
+
+#: includes/family-profiles.php:49
+msgid "The age range could not be saved. Try again."
+msgstr "आयु वर्ग सहेजा नहीं जा सका। फिर से कोशिश करें।"

@@ -6440,3 +6440,35 @@ msgstr "사진을 저장하지 못했어요. 다시 시도해 주세요."
 #: includes/lib/family-profile-avatars.php:193
 msgid "Choose an available profile picture."
 msgstr "사용할 수 있는 프로필 사진을 골라 주세요."
+
+#: includes/family-profiles-ui.php:75
+msgid "Ages 0–4"
+msgstr "0~4세"
+
+#: includes/family-profiles-ui.php:76
+msgid "Ages 5+"
+msgstr "5세 이상"
+
+#: includes/family-profiles-ui.php:173
+msgid "Age range"
+msgstr "연령대"
+
+#: includes/family-profiles-ui.php:146
+msgid "Child age ranges"
+msgstr "자녀의 연령대"
+
+#: includes/family-profiles-ui.php:134
+msgid "Age range saved."
+msgstr "연령대를 저장했습니다."
+
+#: includes/family-profiles.php:36
+msgid "Choose a valid age range."
+msgstr "올바른 연령대를 선택하세요."
+
+#: includes/family-profiles.php:42
+msgid "Only a linked parent can change this age range."
+msgstr "이 프로필에 연결된 부모만 연령대를 변경할 수 있습니다."
+
+#: includes/family-profiles.php:49
+msgid "The age range could not be saved. Try again."
+msgstr "연령대를 저장하지 못했습니다. 다시 시도해 주세요."

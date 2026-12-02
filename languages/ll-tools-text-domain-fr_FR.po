@@ -6502,3 +6502,35 @@ msgstr "Votre image n’a pas pu être enregistrée. Réessayez."
 #: includes/lib/family-profile-avatars.php:193
 msgid "Choose an available profile picture."
 msgstr "Choisissez une image de profil disponible."
+
+#: includes/family-profiles-ui.php:75
+msgid "Ages 0–4"
+msgstr "De 0 à 4 ans"
+
+#: includes/family-profiles-ui.php:76
+msgid "Ages 5+"
+msgstr "À partir de 5 ans"
+
+#: includes/family-profiles-ui.php:173
+msgid "Age range"
+msgstr "Tranche d’âge"
+
+#: includes/family-profiles-ui.php:146
+msgid "Child age ranges"
+msgstr "Tranches d’âge des enfants"
+
+#: includes/family-profiles-ui.php:134
+msgid "Age range saved."
+msgstr "Tranche d’âge enregistrée."
+
+#: includes/family-profiles.php:36
+msgid "Choose a valid age range."
+msgstr "Choisis une tranche d’âge valide."
+
+#: includes/family-profiles.php:42
+msgid "Only a linked parent can change this age range."
+msgstr "Seul un parent lié à ce profil peut modifier cette tranche d’âge."
+
+#: includes/family-profiles.php:49
+msgid "The age range could not be saved. Try again."
+msgstr "Impossible d’enregistrer la tranche d’âge. Réessaie."

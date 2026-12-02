@@ -842,6 +842,9 @@ function ll_tools_user_can_view_category($category, int $user_id = 0, ?bool &$co
         return false;
     }
 
+    if (in_array($term_id, ll_tools_child_profile_hidden_category_ids($user_id ?: null), true)) {
+        return false;
+    }
     $visibility_complete = true;
     $is_private = ll_tools_is_category_private($term_id, $visibility_complete);
     if (!$visibility_complete) {
@@ -7414,7 +7417,7 @@ function ll_tools_get_word_effective_image_presence_map(array $word_ids, ?bool &
     return $map;
 }
 
-function ll_tools_get_object_term_ids_map(array $object_ids, string $taxonomy, ?bool &$complete = null): array {
+function ll_tools_get_object_term_ids_map(array $object_ids, string $taxonomy, ?bool &$complete = null, bool $raw = false): array {
     $complete = true;
     $object_ids = array_values(array_filter(array_map('intval', $object_ids), static function (int $id): bool {
         return $id > 0;
@@ -7432,6 +7435,7 @@ function ll_tools_get_object_term_ids_map(array $object_ids, string $taxonomy, ?
         $terms = wp_get_object_terms($chunk, $taxonomy, [
             'fields' => 'all_with_object_id',
             'orderby' => 'none',
+            'suppress_filter' => $raw,
         ]);
         if (is_wp_error($terms) || $wpdb->last_error !== '') {
             $complete = false;

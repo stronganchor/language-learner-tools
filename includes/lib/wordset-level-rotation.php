@@ -21,7 +21,7 @@ function ll_tools_wordset_level_rotation(int $ws, int $uid, int $level, array $c
     $history = get_user_meta($uid, ll_tools_wordset_level_rotation_meta_key(), true);
     if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
     $previous = $history[$ws][$level] ?? [];
-    $slots = array_merge(ll_tools_wordset_level_game_slugs(), ['practice']);
+    $slots = array_merge(ll_tools_wordset_level_game_slugs($uid), ['practice']);
     // The next activity after the old Speaking Practice turn was Word Stack.
     $last_slot = $previous['slot'] ?? '';
     $last = array_search($last_slot === 'speaking-practice' ? 'line-up' : $last_slot, $slots, true);

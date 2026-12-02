@@ -735,7 +735,7 @@ function ll_tools_busy_pictures_enqueue(array $config): void {
         $deps[] = 'll-zipa-games';
     }
     ll_enqueue_asset_by_timestamp('/js/busy-pictures.js', 'll-busy-pictures-js', $deps, true);
-    ll_enqueue_asset_by_timestamp('/css/busy-pictures.css', 'll-busy-pictures-css', ['ll-wordset-games-css']);
+    ll_enqueue_asset_by_timestamp('/css/busy-pictures.css', 'll-busy-pictures-css', ['ll-wordset-pages-css']);
     wp_add_inline_script('ll-busy-pictures-js', 'window.llToolsBusyPictures = ' . wp_json_encode(
         $config,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT

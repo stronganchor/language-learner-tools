@@ -262,6 +262,35 @@ final class FamilyProfileRelationshipsTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_age_range_applies_only_to_linked_children_and_create_retries_preserve_parent_edits(): void
+    {
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $legacy = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $legacy));
+        $this->assertSame('5+', ll_tools_child_profile_age_range($legacy));
+        $this->assertFalse(ll_tools_is_young_child_profile($legacy));
+        $key = ll_tools_family_age_range_meta_key();
+        update_user_meta($parent, $key, '0-4');
+        $this->assertSame('', ll_tools_child_profile_age_range($parent));
+        $this->assertSame('', ll_tools_child_profile_age_range(0));
+
+        $this->assertWPError(ll_tools_family_create_child([$parent], 'Young learner', '', 'adult'));
+        $created = ll_tools_family_create_child([$parent], 'Young learner', '', '0-4');
+        $this->assertNotWPError($created);
+        $id = $created['id'];
+        $this->assertSame('0-4', $created['ageRange']);
+        wp_set_current_user($id);
+        $this->assertTrue(ll_tools_is_young_child_profile());
+        $this->assertSame('0-4', ll_tools_child_profile_age_range());
+        $this->assertSame('0-4', ll_tools_family_create_child([$parent], 'Young learner')['ageRange']);
+        $this->assertNotWPError(ll_tools_family_set_child_age_range($parent, $id, '5+'));
+        $this->assertSame('5+', ll_tools_family_create_child([$parent], 'Young learner', '', '0-4')['ageRange']);
+        $this->assertFalse(ll_tools_is_young_child_profile());
+        delete_user_meta($id, ll_tools_family_parent_meta_key(), $parent);
+        $this->assertSame('', ll_tools_child_profile_age_range());
+        $this->assertSame('5+', ll_tools_family_create_child([$parent], 'Default range')['ageRange']);
+    }
+
     private function attachment(string $file, int $owner): int
     {
         return (int) self::factory()->attachment->create_object($file, $owner, [

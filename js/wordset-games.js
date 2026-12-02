@@ -4531,13 +4531,15 @@
         closeSpeakingAudioContext(launch.audioContext);
     }
 
-    function launchGame(ctx, slug) {
+    function launchGame(ctx, slug, fromCatalogShortcut = false) {
         if (ctx.returningToWordset) return Promise.resolve(null);
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
         const scope = ctx.levelGame;
         if (scope && scope.slug !== normalizedSlug) return Promise.resolve(null);
         const fallbackEntry = scope ? (scope.entry || { slug: normalizedSlug, launchable: true }) : getPreparedCatalogEntry(ctx, normalizedSlug);
-        if (!fallbackEntry || !fallbackEntry.launchable || (
+        // A home shortcut can request the signed launch while the catalog totals are still loading.
+        const pendingShortcut = fromCatalogShortcut && ctx.catalogCards[normalizedSlug] && canPlayCatalogCard(ctx, normalizedSlug);
+        if ((!pendingShortcut && !fallbackEntry?.launchable) || (
             !scope && isBrowserSpeakingGame(ctx, normalizedSlug)
             && (!ctx.browserSpeakingBridge || !ctx.browserSpeakingBridge.isSpeakingReady())
         )) {
@@ -13288,6 +13290,10 @@
             launchGame(ctx, slug);
         } else if (ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode || ctx.staticCatalog) {
             bootstrapCatalog(ctx);
+            if (handoff.get('ll_game') === 'bubble-pop' && ctx.catalogCards['bubble-pop']) {
+                root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
+                launchGame(ctx, 'bubble-pop', true);
+            }
         } else {
             renderAllCatalogCards(ctx, null, false);
         }

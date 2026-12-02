@@ -2065,6 +2065,46 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         );
     }
 
+    public function test_child_result_cards_and_detail_previews_only_count_and_show_visible_linked_words(): void
+    {
+        $parent = self::factory()->user->create(['role' => 'administrator']);
+        ll_tools_register_or_refresh_learner_role();
+        $child = self::factory()->user->create(['role' => 'll_tools_learner']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $entry_id = self::factory()->post->create([
+            'post_type' => 'll_dictionary_entry', 'post_status' => 'publish', 'post_title' => 'Independent headword',
+        ]);
+        $words = [];
+        foreach (['A curated word', 'B hidden category', 'C draft', 'D visible word'] as $index => $title) {
+            $words[] = $id = self::factory()->post->create([
+                'post_type' => 'words', 'post_status' => $index === 2 ? 'draft' : 'publish', 'post_title' => $title,
+            ]);
+            update_post_meta($id, LL_TOOLS_WORD_DICTIONARY_ENTRY_META_KEY, (string) $entry_id);
+        }
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        wp_set_object_terms($words[1], [$category], 'word-category');
+        update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['words' => [$words[0]], 'categories' => [$category]]);
+
+        wp_set_current_user(0);
+        $guest = ll_tools_dictionary_get_entry_data($entry_id, 3, 1);
+        $this->assertStringContainsString('A curated word', ll_tools_dictionary_render_result_card($guest));
+        wp_set_current_user($child);
+        $child_entry = ll_tools_dictionary_get_entry_data($entry_id, 3, 1);
+        $this->assertSame(1, $child_entry['linked_word_count']);
+        $html = ll_tools_dictionary_render_result_card($child_entry);
+        $this->assertStringContainsString('Independent headword', $html);
+        $this->assertStringContainsString('D visible word', $html);
+        $this->assertStringNotContainsString('A curated word', $html);
+        $this->assertSame([$words[3]], ll_tools_dictionary_get_public_word_ids_for_entry($entry_id, 1));
+
+        update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['words' => [$words[3]], 'categories' => [$category]]);
+        $this->assertStringContainsString('A curated word', ll_tools_dictionary_render_result_card(
+            ll_tools_dictionary_get_entry_data($entry_id, 3, 1)
+        ));
+        wp_set_current_user(0);
+        $this->assertSame($guest, ll_tools_dictionary_get_entry_data($entry_id, 3, 1));
+    }
+
     public function test_dictionary_entry_detail_caps_linked_words_before_rendering_word_grid(): void
     {
         $entry_id = self::factory()->post->create([

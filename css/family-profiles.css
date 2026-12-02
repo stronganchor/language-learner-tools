@@ -164,10 +164,10 @@
     stroke-linejoin: round;
 }
 .ll-family :is(.ll-family__child, .ll-family__return, summary):hover { background: var(--ll-wp-bg-accent, #eef6f1); }
-.ll-family :is(button, summary, input):focus-visible { outline: 2px solid var(--ll-wp-accent, #1f6b5c); outline-offset: -2px; }
+.ll-family :is(button, summary, input, select):focus-visible { outline: 2px solid var(--ll-wp-accent, #1f6b5c); outline-offset: -2px; }
 .ll-family[aria-busy="true"] button { opacity: .65; cursor: wait; }
 
-.ll-family form {
+.ll-family form, .ll-family__age-settings {
     display: grid;
     gap: .6rem;
     margin: 0 .25rem .5rem;
@@ -177,7 +177,8 @@
 }
 .ll-family form p, .ll-family [data-family-status] { margin: 0; font: inherit; }
 .ll-family label { display: grid; gap: .2rem; color: inherit; font: 600 .85rem/1.35 system-ui, sans-serif; }
-.ll-family input:is([type="text"], [type="password"]) {
+.ll-family__age-settings label { grid-template-columns: minmax(0, 1fr) auto; align-items: center; overflow-wrap: anywhere; }
+.ll-family input:is([type="text"], [type="password"]), .ll-family select[name="age_range"] {
     box-sizing: border-box;
     width: 100%;
     min-height: 42px;

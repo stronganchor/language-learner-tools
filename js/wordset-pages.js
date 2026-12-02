@@ -9717,10 +9717,10 @@
         if (cat.listening_supported === true) {
             cardModes.push('listening');
         }
-        if (!!genderCfg.enabled && !!cat.gender_supported) {
+        if (!cfg.youngChildHome && !!genderCfg.enabled && !!cat.gender_supported) {
             cardModes.push('gender');
         }
-        if (cat.self_check_supported !== false) {
+        if (!cfg.youngChildHome && cat.self_check_supported !== false) {
             cardModes.push('self-check');
         }
         return cardModes;
@@ -9965,7 +9965,9 @@
         }
         html += '>';
         html += '<div class="ll-wordset-card__top">';
-        if (isPublic) {
+        if (cfg.youngChildHome && isPublic) {
+            html += '<div class="ll-wordset-card__heading"><h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2></div>';
+        } else if (isPublic) {
             html += '  <label class="ll-wordset-card__select" aria-label="' + escapeHtml(selectAria) + '">';
             html += '    <input type="checkbox" value="' + categoryId + '" data-ll-wordset-select />';
             html += '    <span class="ll-wordset-card__select-box" aria-hidden="true"></span>';
@@ -9989,7 +9991,7 @@
                 html += '  </div>';
             }
         }
-        if (isPublic && isLoggedIn) {
+        if (isPublic && isLoggedIn && !cfg.youngChildHome) {
             html += '  <button type="button" class="ll-wordset-card__hide" data-ll-wordset-hide data-cat-id="' + categoryId + '" aria-label="' + escapeHtml(hideAria) + '">'
                 + buildWordsetHideIconMarkup()
                 + '  </button>';
@@ -9999,7 +10001,9 @@
             html += '  <span class="ll-wordset-card__hide-spacer" aria-hidden="true"></span>';
         }
         html += '</div>';
-        if (isPublic) {
+        if (cfg.youngChildHome && isPublic) {
+            html += '<div class="ll-wordset-card__lesson-link">';
+        } else if (isPublic) {
             html += '<a class="ll-wordset-card__lesson-link" href="' + escapeHtml(catUrl) + '" aria-label="' + escapeHtml(catName) + '">';
         } else if (canLinkInactive) {
             html += '<a class="ll-wordset-card__lesson-link ll-wordset-card__lesson-link--inactive ll-wordset-card__lesson-link--inactive-link' + (inactiveLinkUsesPreview ? ' ll-wordset-card__lesson-link--inactive-preview' : '') + '" href="' + escapeHtml(inactiveLinkHref) + '" aria-label="' + escapeHtml(catName) + '"'
@@ -10020,8 +10024,8 @@
         }
         html += buildWordsetCategoryPreviewMarkup(cat);
         html += '  </div>';
-        html += (isPublic || canLinkInactive) ? '</a>' : '</div>';
-        if (isPublic && !isVirtualCategory && cardReferenceUrl) {
+        html += (!cfg.youngChildHome && (isPublic || canLinkInactive)) ? '</a>' : '</div>';
+        if (!cfg.youngChildHome && isPublic && !isVirtualCategory && cardReferenceUrl) {
             html += '<a class="ll-wordset-card__reference-link" href="' + escapeHtml(cardReferenceUrl) + '">'
                 + '<span class="ll-wordset-card__reference-label">' + escapeHtml(cardReferenceLabel) + '</span>'
                 + '<span class="ll-wordset-card__reference-icon" aria-hidden="true"></span>'
@@ -16456,6 +16460,11 @@
         if (!currentPlan) {
             return false;
         }
+        if (cfg.youngChildHome) {
+            // Returning to the lesson grid rechecks which prerequisites the learner just completed.
+            updateWordsetResultsActionButtons(currentPlan, null, null);
+            return true;
+        }
 
         if (curriculum && Number.isInteger(currentPlan.details.curriculum_level)) {
             ++resultsFollowupRefreshToken;
@@ -19459,7 +19468,7 @@
         schedulePendingCategoryProgressVisibilityCheck();
         clearCategorySelection({ refreshRecommendation: false });
         syncGlobalPrefs();
-        mainCategorySort = readMainCategorySortPreference();
+        mainCategorySort = cfg.youngChildHome ? 'default' : readMainCategorySortPreference();
         if (!isLoggedIn && mainCategorySortRequiresMetrics(mainCategorySort)) {
             mainCategorySort = 'default';
         }

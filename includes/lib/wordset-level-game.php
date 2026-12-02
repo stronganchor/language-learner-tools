@@ -2,15 +2,15 @@
 if (!defined('ABSPATH')) { exit; }
 
 /** These native games can validate their complete target set before opening the player. */
-function ll_tools_wordset_level_game_slugs(): array {
-    return ['bubble-pop', 'space-shooter', 'unscramble', 'line-up', 'speaking-stack'];
+function ll_tools_wordset_level_game_slugs(?int $user_id = null): array {
+    return ll_tools_is_young_child_profile($user_id) ? ['bubble-pop'] : ['bubble-pop', 'space-shooter', 'unscramble', 'line-up', 'speaking-stack'];
 }
 
 /** Legacy single-game recommendation. The level cards use the learner's saved rotation instead. */
 function ll_tools_wordset_level_game_suggestion(int $wordset_id, int $uid, int $level, int $now, array $categories,
     array $members, array $studied, int &$cold_batches) {
     if ($wordset_id <= 0 || $uid <= 0) { return null; }
-    $slugs = ll_tools_wordset_level_game_slugs();
+    $slugs = ll_tools_wordset_level_game_slugs($uid);
     // Keep a reload stable, and vary the game on successive study days.
     $offset = ((int) wp_date('z', $now) + $level) % count($slugs);
     $slugs = array_merge(array_slice($slugs, $offset), array_slice($slugs, 0, $offset));
@@ -88,7 +88,7 @@ function ll_tools_wordset_level_game_groups(int $ws, int $uid, string $slug, arr
 /** Return null only once this specific game is known to have too few eligible words. */
 function ll_tools_wordset_level_game_for_slug(int $wordset_id, int $uid, string $slug, array $categories, array $members,
     array $studied, int &$cold_batches, ?array $progress = null) {
-    if ($wordset_id <= 0 || $uid <= 0 || !in_array($slug, ll_tools_wordset_level_game_slugs(), true)) { return null; }
+    if ($wordset_id <= 0 || $uid <= 0 || !in_array($slug, ll_tools_wordset_level_game_slugs($uid), true)) { return null; }
     if ($slug === 'unscramble' && ll_tools_wordset_hide_lesson_text_for_non_text_quiz($wordset_id)) { return null; }
     $speaking = null;
     if ($slug === 'speaking-stack') {
@@ -182,7 +182,7 @@ function ll_tools_wordset_level_game_for_slug(int $wordset_id, int $uid, string 
 /** Hydrate only this freshly revalidated recommendation. Never substitute the wordset-wide game pool. */
 function ll_tools_wordset_level_game_entry(int $wordset_id, int $uid, array $activity): ?array {
     $slug = $activity['game_slug'];
-    if ($uid <= 0 || !in_array($slug, ll_tools_wordset_level_game_slugs(), true)
+    if ($uid <= 0 || !in_array($slug, ll_tools_wordset_level_game_slugs($uid), true)
         || !ll_tools_user_can_view_wordset($wordset_id, $uid)) { return null; }
     $categories = [];
     foreach ($activity['category_ids'] as $cid) {

@@ -6500,3 +6500,37 @@ msgstr "Не удалось сохранить картинку. Попробу�
 #: includes/lib/family-profile-avatars.php:193
 msgid "Choose an available profile picture."
 msgstr "Выберите свободную картинку для профиля."
+
+#: includes/family-profiles-ui.php:75
+msgid "Ages 0–4"
+msgstr "От 0 до 4 лет"
+
+#: includes/family-profiles-ui.php:76
+msgid "Ages 5+"
+msgstr "От 5 лет"
+
+#: includes/family-profiles-ui.php:173
+msgid "Age range"
+msgstr "Возрастная группа"
+
+#: includes/family-profiles-ui.php:146
+msgid "Child age ranges"
+msgstr "Возрастные группы детей"
+
+#: includes/family-profiles-ui.php:134
+msgid "Age range saved."
+msgstr "Возрастная группа сохранена."
+
+#: includes/family-profiles.php:36
+msgid "Choose a valid age range."
+msgstr "Выберите допустимую возрастную группу."
+
+#: includes/family-profiles.php:42
+msgid "Only a linked parent can change this age range."
+msgstr ""
+"Изменить возрастную группу может только родитель, привязанный к этому "
+"профилю."
+
+#: includes/family-profiles.php:49
+msgid "The age range could not be saved. Try again."
+msgstr "Не удалось сохранить возрастную группу. Попробуйте ещё раз."

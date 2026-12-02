@@ -980,6 +980,10 @@ function ll_tools_user_study_category_available_count_lookup(array $categories):
 function ll_tools_user_study_limited_candidate_word_ids_by_category(array $category_ids, $wordset_id, int $limit_per_category, array $available_counts_by_category = []): array {
     $limit_per_category = max(1, $limit_per_category);
     $category_ids = ll_tools_user_study_filter_quizzable_category_ids($category_ids, (int) $wordset_id);
+    if (ll_tools_is_young_child_profile()) {
+        $category_ids = array_intersect($category_ids, ll_tools_child_profile_unlocked_quiz_category_ids((int) $wordset_id, get_current_user_id()));
+    }
+    $child_profile = ll_tools_child_profile_age_range() !== '';
     $wordset_terms = $wordset_id ? [(int) $wordset_id] : [];
     if (!empty($wordset_terms) && function_exists('ll_tools_filter_viewable_wordset_ids')) {
         $wordset_terms = ll_tools_filter_viewable_wordset_ids($wordset_terms, (int) get_current_user_id());
@@ -1014,8 +1018,8 @@ function ll_tools_user_study_limited_candidate_word_ids_by_category(array $categ
             $tax_query['relation'] = 'AND';
         }
 
-        $has_available_count = array_key_exists($category_id, $available_counts_by_category);
-        $query = new WP_Query([
+        $has_available_count = !$child_profile && array_key_exists($category_id, $available_counts_by_category);
+        $query_args = [
             'post_type' => 'words',
             'post_status' => 'publish',
             'posts_per_page' => $limit_per_category,
@@ -1028,7 +1032,8 @@ function ll_tools_user_study_limited_candidate_word_ids_by_category(array $categ
             'update_post_meta_cache' => false,
             'update_post_term_cache' => false,
             'tax_query' => $tax_query,
-        ]);
+        ];
+        $query = new WP_Query($child_profile ? ll_tools_apply_vocab_access_constraints_to_query($query_args) : $query_args);
 
         $candidate_word_ids = array_values(array_unique(array_filter(array_map('intval', (array) $query->posts), static function (int $word_id): bool {
             return $word_id > 0;
@@ -1063,6 +1068,9 @@ function ll_tools_user_study_limited_candidate_word_ids_by_category(array $categ
  */
 function ll_tools_user_study_words(array $category_ids, $wordset_id, array $candidate_word_ids = []): array {
     $category_ids = ll_tools_user_study_filter_quizzable_category_ids($category_ids, (int) $wordset_id);
+    if (ll_tools_is_young_child_profile()) {
+        $category_ids = array_intersect($category_ids, ll_tools_child_profile_unlocked_quiz_category_ids((int) $wordset_id, get_current_user_id()));
+    }
     if (empty($category_ids)) {
         return [];
     }
@@ -1107,7 +1115,7 @@ function ll_tools_user_study_words(array $category_ids, $wordset_id, array $cand
         if (!empty($candidate_word_ids)) {
             $merged_config['__candidate_word_ids'] = $candidate_word_ids;
         }
-        $words_raw = ll_get_words_by_category($term, $option_type, $wordset_ids, $merged_config);
+        $words_raw = ll_tools_child_profile_filter_quiz_rows(ll_get_words_by_category($term, $option_type, $wordset_ids, $merged_config), $uid);
         $word_ids = array_values(array_filter(array_map(function ($w) {
             return (int) ($w['id'] ?? 0);
         }, (array) $words_raw), function ($id) {

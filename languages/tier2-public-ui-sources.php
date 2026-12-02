@@ -485,8 +485,8 @@ return [
                 [
                     'name' => 'learner-progress-link',
                     'symbol' => 'll_tools_render_wordset_page_content',
-                    'start' => "esc_attr__('Open progress'",
-                    'end' => "esc_attr__('Open progress'",
+                    'start' => "esc_attr_e('Progress'",
+                    'end' => "esc_attr_e('Open progress'",
                 ],
                 [
                     'name' => 'learner-modes-recommendations-lessons',
@@ -503,7 +503,7 @@ return [
                 [
                     'name' => 'public-games-shell',
                     'symbol' => 'll_tools_render_wordset_games_shell',
-                    'start' => 'data-ll-wordset-games-back href',
+                    'start' => 'data-ll-wordset-games-back <?php',
                     'end' => "esc_html__('Back to games'",
                 ],
             ],

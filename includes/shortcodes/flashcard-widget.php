@@ -14,6 +14,7 @@ if (!defined('WPINC')) { die; }
 
 /** Apply the same personal progress and public media fields to AJAX and inline quiz rows. */
 function ll_tools_flashcards_prepare_client_rows(array $rows, array $wordset_ids, WP_Term $term, array $config): array {
+    $rows = ll_tools_child_profile_filter_quiz_rows($rows);
     if (is_user_logged_in() && function_exists('ll_tools_attach_user_practice_progress_to_words')) {
         $rows = ll_tools_attach_user_practice_progress_to_words($rows, get_current_user_id(), [
             'wordset_id' => count($wordset_ids) === 1 ? (int) $wordset_ids[0] : 0,
@@ -1121,9 +1122,13 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         $available_modes = $valid_lesson && function_exists('ll_tools_get_vocab_lesson_available_modes')
             ? ll_tools_get_vocab_lesson_available_modes($lesson_id)
             : [];
-        if ($available_modes && !in_array($quiz_mode, $available_modes, true)) {
-            $quiz_mode = reset($available_modes);
-        }
+    }
+    if (ll_tools_is_young_child_profile()) {
+        $allowed = ll_tools_get_study_launch_mode_order();
+        $available_modes = $available_modes === null ? $allowed : array_values(array_intersect($available_modes, $allowed));
+    }
+    if ($available_modes && !in_array($quiz_mode, $available_modes, true)) {
+        $quiz_mode = reset($available_modes);
     }
 
     $is_embed = isset($atts['embed']) && strtolower((string) $atts['embed']) === 'true';
@@ -2696,8 +2701,8 @@ function ll_tools_flashcards_resolve_payload_page_scope(array $request) {
         );
     }
     if (
-        function_exists('ll_tools_user_can_view_category')
-        && !ll_tools_user_can_view_category($term)
+        (function_exists('ll_tools_user_can_view_category') && !ll_tools_user_can_view_category($term))
+        || !ll_tools_child_profile_can_load_quiz_category((int) $term->term_id, $wordset_ids)
     ) {
         return new WP_Error(
             'flashcard_payload_forbidden',
@@ -2846,6 +2851,15 @@ function ll_get_words_by_category_ajax() {
     $candidate_word_ids = isset($_POST['candidate_word_ids'])
         ? ll_tools_flashcards_public_ajax_candidate_word_ids($_POST['candidate_word_ids'], $candidate_word_limit)
         : [];
+    if ($candidate_word_ids && ll_tools_child_profile_age_range() !== '') {
+        $candidate_word_ids = ll_tools_child_profile_filter_word_ids($candidate_word_ids, null, $candidate_scope_complete);
+        if (!$candidate_scope_complete) {
+            ll_tools_flashcards_send_source_incomplete_error();
+        }
+        if (!$candidate_word_ids) {
+            wp_send_json_success([]);
+        }
+    }
     $include_option_pool = !empty($candidate_word_ids)
         && isset($_POST['include_option_pool'])
         && ll_tools_flashcards_public_ajax_bool_value($_POST['include_option_pool']);
@@ -2896,7 +2910,7 @@ function ll_get_words_by_category_ajax() {
         if (!$visibility_complete) {
             ll_tools_flashcards_send_source_incomplete_error();
         }
-        if (!$can_view_category) {
+        if (!$can_view_category || !ll_tools_child_profile_can_load_quiz_category((int) $term->term_id, $wordset_ids)) {
             wp_send_json_success([]);
         }
     }
@@ -3082,6 +3096,9 @@ function ll_get_words_by_category_ajax() {
             }
         }
 
+        if (ll_tools_child_profile_age_range() !== '') {
+            $words = ll_tools_child_profile_filter_quiz_rows((array) $words);
+        }
         if (
             $include_option_pool
             && !empty($candidate_word_ids)

@@ -87,6 +87,9 @@ function ll_tools_wordset_level_listening_starter(int $wordset_id, int $user_id,
 
 /** Plan the selected level and optionally include its first playable rows. */
 function ll_tools_wordset_level_quiz(int $wordset_id, int $user_id, array $categories, string $mode, bool $fast_start = false) {
+    if (!in_array($mode, ll_tools_get_study_launch_mode_order(true, $user_id), true)) {
+        return null;
+    }
     $categories = array_filter($categories, static function (array $category) use ($mode): bool {
         return ($category['is_public'] ?? true) && ll_tools_wordset_level_category_supports_quiz($category, $mode);
     });

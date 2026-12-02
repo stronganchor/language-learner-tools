@@ -260,8 +260,11 @@ function ll_tools_reorder_posts_by_word_id_order(array $posts, array $ordered_wo
  *
  * @return string[]
  */
-function ll_tools_get_study_launch_mode_order(bool $include_gender = false): array {
+function ll_tools_get_study_launch_mode_order(bool $include_gender = false, ?int $user_id = null): array {
     $modes = ['learning', 'practice', 'listening'];
+    if (ll_tools_is_young_child_profile($user_id)) {
+        return $modes;
+    }
 
     if ($include_gender) {
         $modes[] = 'gender';
@@ -8867,6 +8870,9 @@ function ll_tools_vocab_lesson_grid_paged_response(
 add_action('wp_ajax_ll_tools_get_vocab_lesson_grid', 'll_tools_get_vocab_lesson_grid_handler');
 add_action('wp_ajax_nopriv_ll_tools_get_vocab_lesson_grid', 'll_tools_get_vocab_lesson_grid_handler');
 function ll_tools_get_vocab_lesson_grid_handler() {
+    if (ll_tools_is_young_child_profile()) {
+        wp_send_json_error(['message' => __('Lesson not found.', 'll-tools-text-domain')], 404);
+    }
     $lesson_id = isset($_POST['lesson_id'])
         ? (int) wp_unslash((string) $_POST['lesson_id'])
         : 0;

@@ -164,6 +164,7 @@
 
         function home() { return {wordset, view: 'home', level: null, query: '', limit: batch, parent: false}; }
         function readState(raw) {
+            if (config.lessonsOnly) return home();
             const saved = raw && raw[historyKey];
             if (!saved || saved.wordset !== wordset || !['home','level','search'].includes(saved.view)) return home();
             if (saved.view === 'level' && (!saved.level || (groups.size && !groups.has(saved.level)))) return home();
@@ -202,7 +203,7 @@
             autoPageAt = null;
             if (pageObserver) pageObserver.unobserve(more);
             const previousView = root.dataset.llLevelView;
-            root.dataset.llLevelView = state.view;
+            root.dataset.llLevelView = config.lessonsOnly ? 'lessons' : state.view;
             if (previousView !== state.view && (previousView === 'home' || state.view === 'home')) selection?.clear();
             if (input) input.value = state.view === 'search' ? state.query : '';
             render();
@@ -1233,7 +1234,7 @@
                 grid.dataset.llInteractive = '';
                 const previousCards = new Map(Array.from(grid.children,node => [Number(node.dataset.llLevelCard),node]));
                 const badgeChanges = new Map();
-                groups.forEach(group => {
+                if (!config.lessonsOnly) groups.forEach(group => {
                     const id = Number(group.level);
                     const previous = previousCards.get(id);
                     const stats = summary?.levels[id] ?? lastCompleteSummary?.levels[id];
@@ -1256,7 +1257,7 @@
                     else grid.append(levelCard);
                 });
                 rememberBadgeCounts(badgeChanges);
-                if (!currentGrid) fragment.append(grid);
+                if (!config.lessonsOnly && !currentGrid) fragment.append(grid);
             } else {
                 const nav = element('div','ll-level-nav');
                 const prev = button(t.back,'ll-level-back','back',() => back());
@@ -1384,6 +1385,7 @@
             return (type === 'content' ? contentLevels : categoryLevels).get(Number(id)) === state.level;
         }
         function badges(container) {
+            if (config.lessonsOnly) return;
             container.querySelectorAll('.ll-wordset-card[data-cat-id],.ll-wordset-card[data-lesson-id]').forEach(node => {
                 const level = node.hasAttribute('data-cat-id') ? categoryLevels.get(Number(node.dataset.catId)) : contentLevels.get(Number(node.dataset.lessonId));
                 const existing = node.querySelector('[data-ll-level-badge]');
@@ -1423,7 +1425,7 @@
                 selectedLevels.clear();
                 syncLevelSelection();
             },
-            isScoped: () => state.view !== 'search',
+            isScoped: () => !config.lessonsOnly && state.view !== 'search',
             containsCategory: (level,id) => categoryLevels.get(Number(id)) === level,
             filterScopeLabel: (level, mode) => [levelFilters.find(filter => filter.mode === mode)?.name,label(level)].filter(Boolean).join(' · '),
             resultAction(level, currentIds) {
@@ -1449,7 +1451,7 @@
                 };
             },
             contentIds: () => state.view === 'level' ? Array.from(groups.get(state.level).contentIds) : [],
-            allows: (type,id) => state.view === 'search' || (state.view === 'level' && inGroup(type,id)),
+            allows: (type,id) => config.lessonsOnly || state.view === 'search' || (state.view === 'level' && inGroup(type,id)),
             pageLimit: () => state.limit,
             updateMore,
             input(value) {

@@ -947,6 +947,74 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('ll-wordset-game-card__launch--login', $gamesHtml);
     }
 
+    public function test_young_child_home_and_games_catalog_offer_only_the_two_picture_games(): void
+    {
+        $fixture = $this->createGamesFixture(6);
+        $child = $fixture['user_id'];
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $ws = $fixture['wordset_id'];
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, '0-4'));
+        wp_set_current_user($child);
+        ll_tools_zipa_save_settings($ws, ['enabled' => true, 'audience' => 'everyone']);
+        update_term_meta($ws, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($fixture['eligible_word_ids'])]);
+        $term = get_term($ws, 'wordset');
+        set_query_var('ll_wordset_page', $term->slug);
+        set_query_var('ll_wordset_view', 'games');
+        $page = ll_tools_render_wordset_page_content($ws);
+        preg_match_all('/<article[^>]*data-game-slug="([^"]+)"/', $page, $cards);
+        $this->assertSame(['bubble-pop'], $cards[1]);
+        $this->assertStringContainsString('data-ll-busy-pictures-open', $page);
+        $this->assertStringNotContainsString('data-ll-wordset-zipa-catalog-card', $page);
+        $this->assertTrue(wp_script_is('ll-zipa-games', 'enqueued'), 'Busy Pictures still supports voice identification.');
+        $this->assertSame(['bubble-pop'], array_keys(ll_tools_wordset_games_build_catalog($ws, $child, false)));
+        $this->assertTrue(ll_tools_wordset_games_build_launch_entry('bubble-pop', $ws, $child)['launchable']);
+        foreach (['space-shooter', 'unscramble', 'line-up', 'speaking-stack', 'speaking-practice'] as $slug) {
+            $this->assertNull(ll_tools_wordset_games_build_launch_entry($slug, $ws, $child), $slug);
+        }
+        $this->assertSame(['bubble-pop'], ll_tools_wordset_level_game_slugs($child));
+        $this->assertSame([], ll_tools_zipa_build_catalog($ws, ll_tools_zipa_get_settings($ws), false));
+
+        set_query_var('ll_wordset_view', '');
+        $home = ll_tools_render_wordset_page_content($ws);
+        $this->assertMatchesRegularExpression('/data-ll-young-child-games>.*?data-ll-busy-pictures-open.*?#ll_game=bubble-pop/s', $home);
+        $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, '5+'));
+        $this->assertArrayHasKey('space-shooter', ll_tools_wordset_games_shell_catalog());
+        $this->assertArrayHasKey('speaking-stack', ll_tools_zipa_catalog_metadata());
+    }
+
+    public function test_child_selection_plans_exclude_restricted_words_and_the_youngest_profiles_cannot_open_advanced_modes(): void
+    {
+        $fixture = $this->createGamesFixture(10);
+        $child = $fixture['user_id'];
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, '0-4'));
+        wp_set_current_user($child);
+        $ws = $fixture['wordset_id'];
+        $category = ll_tools_get_effective_category_id_for_wordset($fixture['category_id'], $ws, true);
+        $categories = [$category ?: $fixture['category_id']];
+        $candidates = $fixture['eligible_word_ids'];
+        $hidden = $candidates[0];
+        update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['words' => [$hidden]]);
+        foreach (['self-check', 'gender'] as $mode) {
+            $this->assertWPError(ll_tools_build_user_study_selection_launch_plan($child, $ws, $categories, '', $mode));
+            $this->assertNull(ll_tools_wordset_level_quiz($ws, $child, [], $mode));
+            $widget = ll_flashcards_enqueue_and_localize(['wordset' => '', 'quiz_mode' => $mode], [], false, [], '');
+            $this->assertSame(['learning', 'practice', 'listening'], $widget['availableModes']);
+            $this->assertContains($widget['quiz_mode'], $widget['availableModes']);
+        }
+        foreach (['0-4', '5+'] as $age) {
+            $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, $age));
+            $plan = ll_tools_build_user_study_selection_launch_plan($child, $ws, $categories, '', 'practice', $candidates);
+            $this->assertNotWPError($plan);
+            $this->assertEqualsCanonicalizing(array_slice($candidates, 1), $plan['word_ids']);
+            $hiddenOnly = ll_tools_build_user_study_selection_launch_plan($child, $ws, $categories, '', 'practice', [$hidden]);
+            $this->assertSame([], $hiddenOnly['word_ids']);
+        }
+        $this->assertContains('gender', ll_tools_get_study_launch_mode_order(true, $child));
+    }
+
     public function test_initial_games_page_renders_pending_zipa_cards_only_for_its_audience(): void
     {
         $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);

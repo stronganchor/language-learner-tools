@@ -3142,6 +3142,14 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 6px;
 }
 
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__top {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__hide-spacer {
+    display: none;
+}
+
 .ll-wordset-card__select {
     display: inline-flex;
     align-items: center;
