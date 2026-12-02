@@ -509,7 +509,7 @@
     .ll-level-badges { gap: .25rem; }
     .ll-level-filter-toggle .ll-level-badge { gap: .23rem; padding-inline: .35rem; }
 }
-@container ll-level-catalog (max-width: 28rem) {
+@container ll-level-catalog (min-width: 23rem) and (max-width: 28rem) {
     /* Keep all three badges together when their counts would determine whether the group wraps. */
     .ll-level-badges:has(> :nth-child(3)) { flex-basis: 100%; }
 }
