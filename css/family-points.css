@@ -50,7 +50,8 @@
     height: 1.4rem;
     object-fit: contain;
 }
-.ll-family-points__sr {
+.ll-family-points__sr,
+.ll-account-menu--pictorial .ll-family-points__trigger [data-family-points-total] {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -123,29 +124,7 @@
 .ll-family-points__name { justify-self: start; overflow-wrap: anywhere; font-weight: 600; }
 .ll-family-points__score { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ll-family-points__score .ll-family-points__coin { width: 1.05rem; height: 1.05rem; }
-.ll-family-points__meter { display: none; }
-.ll-account-menu--pictorial .ll-family-points :is([data-family-points-total], .ll-family-points__heading,
-    .ll-family-points__rank, .ll-family-points__name, [data-family-points-score], [role="status"]) {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-}
 .ll-account-menu--pictorial .ll-family-points__trigger { padding: .25rem .45rem; }
-.ll-account-menu--pictorial .ll-family-points .ll-family-points__list { grid-template-columns: minmax(0, 1fr); }
-.ll-account-menu--pictorial .ll-family-points .ll-family-points__row { grid-template-columns: minmax(0, 1fr) auto; }
-.ll-account-menu--pictorial .ll-family-points__meter {
-    display: block;
-    flex: 1 1 auto;
-    min-inline-size: 0;
-    block-size: .9rem;
-    accent-color: #916723;
-}
-.ll-account-menu--pictorial .ll-family-points__meter::-webkit-meter-optimum-value { background: #c9962e; }
-.ll-account-menu--pictorial .ll-family-points__meter::-moz-meter-bar { background: #c9962e; }
 .ll-family-points__status {
     display: flex;
     justify-content: space-between;

@@ -54,7 +54,6 @@
         const list = widget.querySelector('[data-family-points-list]');
         const template = widget.querySelector('[data-family-points-row-template]');
         const previous = new Map(Array.from(list.children, row => [row.dataset.familyPointsMember, row]));
-        const topScore = Math.max(1, members[0]?.points || 0);
         members.forEach(function (member, index) {
             const id = String(member.id);
             const row = previous.get(id) || template.content.firstElementChild.cloneNode(true);
@@ -65,11 +64,6 @@
             row.querySelector('[data-family-points-rank]').textContent = number.format(member.rank);
             row.querySelector('[data-family-points-name]').textContent = member.name;
             row.querySelector('[data-family-points-score]').textContent = number.format(member.points);
-            const meter = row.querySelector('meter');
-            if (meter) {
-                meter.max = topScore;
-                meter.value = member.points;
-            }
             updateAvatar(row.querySelector('[data-family-points-badge]'), member);
             const position = list.children[index] || null;
             if (position !== row) { list.insertBefore(row, position); }

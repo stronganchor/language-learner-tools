@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.266\n"
+"Project-Id-Version: Language Learner Tools 6.7.267\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-02T17:55:09+00:00\n"
+"POT-Creation-Date: 2026-12-02T18:02:29+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -14606,7 +14606,7 @@ msgid "Correct"
 msgstr ""
 
 #: includes/content-lesson-cloze.php:108
-#: includes/family-points-ui.php:80
+#: includes/family-points-ui.php:79
 #: includes/family-profiles-ui.php:135
 #: includes/pages/wordset-busy-pictures.php:666
 #: includes/pages/wordset-pages.php:13633
@@ -14747,17 +14747,17 @@ msgstr ""
 msgid "The progress request could not be verified."
 msgstr ""
 
-#: includes/family-points-ui.php:62
-#: includes/family-points-ui.php:64
-#: includes/family-points-ui.php:69
+#: includes/family-points-ui.php:61
+#: includes/family-points-ui.php:63
+#: includes/family-points-ui.php:68
 msgid "Family points"
 msgstr ""
 
-#: includes/family-points-ui.php:70
+#: includes/family-points-ui.php:69
 msgid "Last 30 days"
 msgstr ""
 
-#: includes/family-points-ui.php:77
+#: includes/family-points-ui.php:76
 msgid "Points are temporarily unavailable."
 msgstr ""
 

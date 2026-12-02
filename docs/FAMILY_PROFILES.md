@@ -27,7 +27,7 @@ or no saved age range.
   exercises playable with pictures or sound. Lesson cards earn their first star
   after any study and reach five when all words are learned. Later lessons
   appear after their prerequisites are learned, with optional site-curated early
-  lessons.
+  lessons. The profile menu and family leaderboard display names and labels.
 - **Ages 5–9** shows text, lesson pages, daily goals, and progress. Busy Pictures
   and Bubble Pop launch from picture buttons, with a link to the full games
   page below. Study uses Learn, Practice, and Listen.

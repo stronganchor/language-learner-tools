@@ -9,7 +9,7 @@ function ll_tools_family_render_coin(): void {
 }
 
 /** A single template is used on first render and when a family member joins. */
-function ll_tools_family_render_points_row(array $member, int $viewer_id, int $top_score = 1): void {
+function ll_tools_family_render_points_row(array $member, int $viewer_id): void {
     $id = (int) ($member['id'] ?? 0);
     $url = (string) ($member['avatarUrl'] ?? '');
     $fallback = (string) ($member['avatarSymbol'] ?: $member['initial']);
@@ -20,7 +20,6 @@ function ll_tools_family_render_points_row(array $member, int $viewer_id, int $t
         <span class="ll-family-points__score">
             <?php ll_tools_family_render_coin(); ?>
             <span data-family-points-score><?php echo esc_html(number_format_i18n($points)); ?></span>
-            <meter class="ll-family-points__meter" min="0" max="<?php echo max(1, $top_score); ?>" value="<?php echo $points; ?>" aria-hidden="true"></meter>
         </span>
         <span class="ll-family-avatar ll-family-points__avatar" data-family-points-badge="<?php echo esc_attr((string) $id); ?>" aria-hidden="true">
             <span class="ll-family-photo-frame">
@@ -70,7 +69,7 @@ function ll_tools_family_render_points(int $viewer_id): void {
                 <span><?php esc_html_e('Last 30 days', 'll-tools-text-domain'); ?></span>
             </div>
             <ol class="ll-family-points__list" data-family-points-list role="list">
-                <?php foreach ($rows as $row) { ll_tools_family_render_points_row($row, $viewer_id, (int) $rows[0]['points']); } ?>
+                <?php foreach ($rows as $row) { ll_tools_family_render_points_row($row, $viewer_id); } ?>
             </ol>
             <template data-family-points-row-template><?php ll_tools_family_render_points_row(['initial' => '', 'avatarSymbol' => ''], $viewer_id); ?></template>
             <div class="ll-family-points__status" data-family-points-status <?php if (!$failed) echo 'hidden'; ?>>

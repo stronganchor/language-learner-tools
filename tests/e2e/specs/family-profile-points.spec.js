@@ -111,3 +111,73 @@ test('opening standings preserves the last scores on failure and retry recognize
   await expect(board.locator('[data-family-points-list] [data-family-points-crown]:visible')).toHaveCount(2);
   expect(calls).toBe(2);
 });
+
+test('youngest family menus show readable text inside compact profile and points controls', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 700});
+  await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1">
+    <header style="display: flex; justify-content: end">
+      <nav class="ll-account-menu ll-account-menu--family ll-account-menu--pictorial">
+        <details class="ll-account-menu__details">
+          <summary class="ll-account-menu__trigger" aria-label="User menu · Signed in · Mina">
+            <span class="ll-family-avatar" aria-hidden="true">M</span><strong class="ll-family-trigger-name" aria-hidden="true">Mina</strong>
+          </summary>
+          <div class="ll-account-menu__panel">
+            <div class="ll-wordset-utility-bar__identity"><span class="ll-wordset-utility-bar__identity-name">Mina</span></div>
+            <div class="ll-family" data-family-menu>
+              <button type="button" class="ll-family__return" data-family-return><span class="ll-family__control-label">Back to parent profile</span></button>
+              <details class="ll-family__action ll-family-avatar-picker">
+                <summary><span class="ll-family__control-label">Change picture</span></summary>
+              </details>
+              <p data-family-status role="status">Picture saved.</p>
+            </div>
+          </div>
+        </details>
+        <details class="ll-family-points" data-family-points>
+          <summary class="ll-family-points__trigger"><span class="ll-family-points__coin" aria-hidden="true">●</span>
+            <span class="ll-family-points__sr">Family points</span><span data-family-points-total>12</span>
+          </summary>
+          <div class="ll-family-points__panel" data-family-points-panel>
+            <div class="ll-family-points__heading"><strong>Family points</strong><span>Last 30 days</span></div>
+            <ol class="ll-family-points__list">
+              <li class="ll-family-points__row" data-family-points-member="7">
+                <span class="ll-family-points__rank" data-family-points-rank>1</span>
+                <span class="ll-family-points__score">
+                  <span class="ll-family-points__coin" aria-hidden="true">●</span><span data-family-points-score>12</span>
+                </span>
+                <span class="ll-family-avatar ll-family-points__avatar" aria-hidden="true">M</span>
+                <span class="ll-family-points__name" data-family-points-name>Mina</span>
+              </li>
+            </ol>
+          </div>
+        </details>
+      </nav>
+    </header>`);
+  for (const file of ['frontend-utility-menu.css', 'family-profiles.css', 'family-points.css']) {
+    await page.addStyleTag({path: path.resolve(__dirname, '../../../css', file)});
+  }
+
+  const profile = page.locator('.ll-account-menu__details');
+  await expect(profile.locator('.ll-family-trigger-name')).toBeHidden();
+  await profile.locator('summary').first().click();
+  for (const text of ['Mina', 'Back to parent profile', 'Change picture', 'Picture saved.']) {
+    const label = profile.locator('.ll-account-menu__panel').getByText(text, {exact: true});
+    await expect(label).toBeVisible();
+    await expect(label).toHaveCSS('clip-path', 'none');
+  }
+  await profile.locator('summary').first().click();
+
+  const board = page.locator('[data-family-points]');
+  await expect(board.locator('[data-family-points-total]')).toHaveCSS('clip-path', 'inset(50%)');
+  await board.locator('summary').click();
+  const panel = board.locator('[data-family-points-panel]');
+  for (const text of ['Family points', 'Last 30 days', '1', '12', 'Mina']) {
+    const label = panel.getByText(text, {exact: true});
+    await expect(label).toBeVisible();
+    await expect(label).toHaveCSS('clip-path', 'none');
+  }
+  await expect(panel.locator('.ll-family-points__heading')).toHaveCSS('clip-path', 'none');
+  const row = panel.locator('[data-family-points-member]');
+  const columns = await row.locator(':scope > span').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+  expect(columns).toEqual(columns.slice().sort((a, b) => a - b));
+  expect(new Set(columns).size).toBe(4);
+});
