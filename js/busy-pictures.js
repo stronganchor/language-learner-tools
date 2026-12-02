@@ -13,6 +13,8 @@
     const touchScreen = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const MIN_VISIBLE_FRACTION = .5;
+    // Use image-sized SVG units so pixel-radius CSS blurs stay local to the highlighted shape.
+    const CONTOUR_DRAW_SCALE = 1000;
 
     function element(tag, className, content) {
         const node = document.createElement(tag);
@@ -79,12 +81,14 @@
     let renderGeneration = 0;
     let openedBy;
     let highlightedRegions = [];
+    let glowLayer;
     let selectedRegion;
     let activeTargetTimer;
     let plane;
     let artwork;
     let exit;
     let exitButton;
+    let exitRegions = [];
     let sceneBounds;
     let sceneChanging = false;
     let sceneAnimation;
@@ -92,6 +96,7 @@
     let tapEffect;
     const targetRegions = new Map();
     let visibleTargets = [];
+    let questionTargets = [];
     let history = {seen: [], last: ''};
     let fullscreenPending = false;
     let landscapeLock;
@@ -111,6 +116,7 @@
         progress: config.progress,
         micKey: config.rotationKey,
         getTargets: () => sceneReady ? visibleTargets : [],
+        getQuestionTargets: () => sceneReady ? questionTargets : [],
         onStatus(message) { status.textContent = message; },
         onTarget: highlightTarget,
         onExplore: exploreTapEffect,
@@ -161,8 +167,11 @@
 
     function clearHighlight() {
         window.clearTimeout(activeTargetTimer);
+        glowLayer?.remove();
+        glowLayer = undefined;
         for (const region of highlightedRegions) {
             region.path.removeAttribute('data-feedback');
+            region.glowPath = undefined;
             region.celebration?.remove();
             region.celebration = undefined;
         }
@@ -195,12 +204,23 @@
         if (!['tap', 'match'].includes(state)) return;
         clearHighlight();
         const visible = visibleRegions(id);
-        const regions = selectedRegion?.id === id ? visible.filter(region => sameInstance(selectedRegion, region)) : visible;
+        const regions = selectedRegion?.id === id
+            ? visible.filter(region => !region.voiceOnly && sameInstance(selectedRegion, region)) : visible;
         if (!regions.length) return;
         highlightedRegions = regions;
+        // Filter an HTML layer in screen pixels. Mobile WebKit can paint a hard SVG stroke
+        // when a blur is applied directly to a non-scaling hit path.
+        const contours = regions[0].path.ownerSVGElement;
+        glowLayer = element('div', 'll-busy-glow ll-busy-glow--' + state);
+        glowLayer.setAttribute('aria-hidden', 'true');
+        const drawing = svgElement('svg', {viewBox: contours.getAttribute('viewBox'), preserveAspectRatio: 'none', focusable: 'false'});
+        glowLayer.append(drawing);
+        contours.before(glowLayer);
         const particleCount = Math.min(36, Math.floor(144 / regions.length));
         for (const region of regions) {
             region.path.dataset.feedback = state;
+            region.glowPath = contourPath(region, 'll-busy-glow-shape');
+            drawing.append(region.glowPath);
             if (state === 'match') confetti(region, particleCount);
         }
         activeTargetTimer = window.setTimeout(clearHighlight, state === 'tap' ? 1000 : 2000);
@@ -292,7 +312,7 @@
     }
 
     function questionRegionAt(target, clickedRegion, event) {
-        const regions = visibleRegions(target.id);
+        const regions = visibleRegions(target.id).filter(region => !region.voiceOnly);
         if (!regions.length) return undefined;
         if (clickedRegion) {
             const authored = target.acceptedAnswerRegions?.find(([wordId, index]) =>
@@ -347,34 +367,50 @@
         }
     });
 
-    function createRegion(target, shape, index) {
+    function shapeGeometry(shape) {
         const outline = shape.outline || boxOutline(shape.box);
         const holes = shape.holes || [];
-        const rings = [outline, ...holes];
-        const path = svgElement('path', {
-            class: 'll-busy-target ll-busy-object',
-            d: rings.map(ring => 'M' + ring.map(point => point.join(' ')).join(' L') + ' Z').join(' '),
+        const outerArea = ringArea(outline);
+        return {outline, holes, outerArea, box: shape.box || outlineBounds(outline),
+            area: outerArea - holes.reduce((total, hole) => total + ringArea(hole), 0)};
+    }
+
+    function contourPath({outline, holes}, className) {
+        const pathRing = ring => 'M' + ring.map(point => point.map(value => value * CONTOUR_DRAW_SCALE).join(' ')).join(' L') + ' Z';
+        return svgElement('path', {
+            class: className,
+            d: [outline, ...holes].map(pathRing).join(' '),
             'fill-rule': 'evenodd',
             'vector-effect': 'non-scaling-stroke',
-            role: 'button',
-            tabindex: '0',
-            'aria-label': target.label,
         });
-        const outerArea = ringArea(outline);
-        const area = outerArea - holes.reduce((total, hole) => total + ringArea(hole), 0);
-        const region = {id: target.id, path, index, instance: shape.instance, outline, holes,
-            outerArea, box: shape.box || outlineBounds(outline), area};
-        path.addEventListener('click', event => tapTarget(target, region, event));
-        path.addEventListener('keydown', event => {
+    }
+
+    function contourButton(control, label, activate) {
+        control.setAttribute('role', 'button');
+        control.setAttribute('tabindex', '0');
+        control.setAttribute('aria-label', label);
+        control.addEventListener('click', activate);
+        control.addEventListener('keydown', event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
-            if (event.key === 'Enter' && !event.repeat) tapTarget(target, region);
+            if (event.key === 'Enter' && !event.repeat) activate(event);
         });
-        path.addEventListener('keyup', event => {
+        control.addEventListener('keyup', event => {
             if (event.key !== ' ') return;
             event.preventDefault();
-            tapTarget(target, region);
+            activate(event);
         });
+    }
+
+    function createRegion(target, shape, index) {
+        const geometry = shapeGeometry(shape);
+        const path = contourPath(geometry, 'll-busy-target ll-busy-object');
+        const region = {...geometry, id: target.id, path, index, instance: shape.instance, voiceOnly: shape.voiceOnly === true};
+        if (region.voiceOnly) {
+            path.setAttribute('aria-hidden', 'true');
+        } else {
+            contourButton(path, target.label, event => tapTarget(target, region, event));
+        }
         return region;
     }
 
@@ -398,16 +434,18 @@
         ];
     }
 
-    function cropOffset(viewLength, pictureLength, axis) {
-        const center = (viewLength - pictureLength) / 2;
+    function cropOffset(viewLength, pictureLength, axis, focus) {
+        const center = focus ? viewLength / 2 - (focus[axis] + focus[axis + 2] / 2) / 100 * pictureLength
+            : (viewLength - pictureLength) / 2;
+        const clampedCenter = Math.max(viewLength - pictureLength, Math.min(0, center));
         // Shift only as needed to retain the whole playable area if it fits.
-        // On tighter screens, keep the way out in view and center the rest.
+        // When it cannot fit, use the focus framing or keep a legacy scene's exit in view.
         const bounds = sceneBounds[axis + 2] / 100 * pictureLength <= viewLength
-            ? sceneBounds : exitButton && exit.box;
-        if (!bounds) return center;
+            ? sceneBounds : focus || (exitButton && exit.box);
+        if (!bounds) return clampedCenter;
         const start = bounds[axis] / 100 * pictureLength;
         const length = bounds[axis + 2] / 100 * pictureLength;
-        if (length > viewLength) return center;
+        if (length > viewLength) return clampedCenter;
         return Math.max(viewLength - pictureLength, -start, Math.min(center, 0, viewLength - start - length));
     }
 
@@ -433,44 +471,53 @@
         return clipped;
     }
 
-    function clippedRingArea(ring, axis, start, end) {
-        return ringArea(clipRing(clipRing(ring, axis, start, 1), axis, end, -1));
+    function clippedRingArea(ring, [left, top, right, bottom]) {
+        const horizontal = clipRing(clipRing(ring, 0, left, 1), 0, right, -1);
+        return ringArea(clipRing(clipRing(horizontal, 1, top, 1), 1, bottom, -1));
     }
 
-    function visibleBoxFraction(box, axis, start, end) {
-        const from = box[axis] / 100;
-        const length = box[axis + 2] / 100;
-        return Math.max(0, Math.min(end, from + length) - Math.max(start, from)) / length;
+    function visibleRegionArea(region, viewport) {
+        const [left, top, width, height] = region.box.map(value => value / 100);
+        const [viewLeft, viewTop, viewRight, viewBottom] = viewport;
+        if (left + width <= viewLeft || top + height <= viewTop || left >= viewRight || top >= viewBottom) return 0;
+        if (left >= viewLeft && top >= viewTop && left + width <= viewRight && top + height <= viewBottom) return region.area;
+        const visibleArea = clippedRingArea(region.outline, viewport) - region.holes.reduce(
+            (area, hole) => area + clippedRingArea(hole, viewport), 0);
+        return Math.max(0, Math.min(region.area, visibleArea));
     }
 
-    function regionIsVisible(region, axis, start, end) {
-        const boxFraction = visibleBoxFraction(region.box, axis, start, end);
-        if (boxFraction <= 0 || boxFraction >= 1 - 1e-9) return boxFraction > 0;
-        const visibleArea = clippedRingArea(region.outline, axis, start, end) - region.holes.reduce(
-            (area, hole) => area + clippedRingArea(hole, axis, start, end), 0);
-        return visibleArea >= region.area * MIN_VISIBLE_FRACTION - 1e-9;
-    }
-
-    function updateVisibleTargets(scene, axis, start, end) {
-        const previous = visibleTargets;
+    function updateVisibleTargets(scene, viewport) {
+        const previousQuestions = questionTargets;
+        questionTargets = [];
         visibleTargets = scene.targets.filter(target => {
             let hasVisibleRegion = false;
+            let canTap = false;
             const focusableInstances = new Set();
             for (const region of targetRegions.get(target.id)) {
-                const visible = regionIsVisible(region, axis, start, end);
+                const area = visibleRegionArea(region, viewport);
+                const visible = area > 0 && area >= region.area * (MIN_VISIBLE_FRACTION - 1e-9);
                 region.path.toggleAttribute('hidden', !visible);
+                region.glowPath?.toggleAttribute('hidden', !visible);
                 if (region.celebration) region.celebration.hidden = !visible;
-                const focusable = visible && !focusableInstances.has(region.instance);
-                region.path.setAttribute('tabindex', focusable ? '0' : '-1');
-                if (focusable && region.instance) focusableInstances.add(region.instance);
+                if (!region.voiceOnly) {
+                    const focusable = visible && !focusableInstances.has(region.instance);
+                    region.path.setAttribute('tabindex', focusable ? '0' : '-1');
+                    if (focusable && region.instance) focusableInstances.add(region.instance);
+                    canTap ||= visible;
+                }
                 hasVisibleRegion ||= visible;
             }
+            if (canTap) questionTargets.push(target);
             return hasVisibleRegion;
         });
-        if (exitButton) exitButton.hidden = visibleBoxFraction(exit.box, axis, start, end) < MIN_VISIBLE_FRACTION;
-        fallbackNext.hidden = scenes.length < 2 || exitButton?.hidden === false;
-        if (sceneReady && (previous.length !== visibleTargets.length
-            || previous.some((target, index) => target !== visibleTargets[index]))) {
+        if (exitButton) {
+            const area = exitRegions.reduce((total, region) => total + region.area, 0);
+            const visible = exitRegions.reduce((total, region) => total + visibleRegionArea(region, viewport), 0);
+            exitButton.toggleAttribute('hidden', visible <= 0 || visible < area * MIN_VISIBLE_FRACTION);
+        }
+        fallbackNext.hidden = scenes.length < 2 || Boolean(exitButton && !exitButton.hasAttribute('hidden'));
+        if (sceneReady && (previousQuestions.length !== questionTargets.length
+            || previousQuestions.some((target, index) => target !== questionTargets[index]))) {
             controller.targetsChanged?.();
         }
     }
@@ -480,21 +527,25 @@
         const scene = currentScene();
         const width = frame.clientWidth;
         const height = frame.clientHeight;
-        const scale = Math.max(width / scene.width, height / scene.height);
+        const cover = Math.max(width / scene.width, height / scene.height);
+        const focus = scene.focusBox;
+        // Use the side padding as needed for the screen. Zoom up to the point
+        // where the focus rectangle would start to lose an edge.
+        const scale = focus ? Math.max(cover, Math.min(
+            width / (scene.width * focus[2] / 100),
+            height / (scene.height * focus[3] / 100),
+            cover * 1.4
+        )) : cover;
         const pictureWidth = scene.width * scale;
         const pictureHeight = scene.height * scale;
-        const left = cropOffset(width, pictureWidth, 0);
-        const top = cropOffset(height, pictureHeight, 1);
+        const left = cropOffset(width, pictureWidth, 0, focus);
+        const top = cropOffset(height, pictureHeight, 1, focus);
         Object.assign(plane.style, {
             width: pictureWidth + 'px', height: pictureHeight + 'px',
             left: left + 'px', top: top + 'px',
         });
-        // Cover always fills one axis exactly. Clip only along the other axis.
-        if (pictureWidth - width > pictureHeight - height) {
-            updateVisibleTargets(scene, 0, -left / pictureWidth, (width - left) / pictureWidth);
-        } else {
-            updateVisibleTargets(scene, 1, -top / pictureHeight, (height - top) / pictureHeight);
-        }
+        updateVisibleTargets(scene, [-left / pictureWidth, -top / pictureHeight,
+            (width - left) / pictureWidth, (height - top) / pictureHeight]);
     }
 
     function setSceneChanging(changing) {
@@ -518,7 +569,7 @@
     function zoomTowardExit() {
         const width = frame.clientWidth;
         const height = frame.clientHeight;
-        const exitBox = exitButton && !exitButton.hidden ? exit.box : null;
+        const exitBox = exitButton && !exitButton.hasAttribute('hidden') ? exit.box : null;
         const [left, top, boxWidth, boxHeight] = exitBox || [];
         const x = exitBox ? plane.offsetLeft + plane.clientWidth * (left + boxWidth / 2) / 100 : width * .86;
         const y = exitBox ? plane.offsetTop + plane.clientHeight * (top + boxHeight / 2) / 100 : height * .75;
@@ -536,7 +587,7 @@
         if (sceneChanging || !sceneReady || !controller.canNavigate()) return;
         const linked = scenes.findIndex(scene => scene.id === exit?.nextId);
         const index = linked >= 0 && linked !== sceneIndex ? linked : (sceneIndex + 1) % scenes.length;
-        const keyboard = event.detail === 0 && !event.pointerType;
+        const keyboard = event instanceof KeyboardEvent || (event.detail === 0 && !event.pointerType);
         if (reducedMotion.matches || typeof artwork.animate !== 'function') {
             showScene(index);
         } else {
@@ -563,10 +614,12 @@
         sceneReady = false;
         targetRegions.clear();
         visibleTargets = [];
+        questionTargets = [];
         sceneIndex = index;
         const scene = currentScene();
         frame.dataset.sceneId = scene.id;
         exit = scene.exit;
+        exitRegions = exit ? (exit.regions?.length ? exit.regions : [{box: exit.box}]).map(shapeGeometry) : [];
         exitButton = undefined;
         fallbackNext.hidden = true;
 
@@ -585,7 +638,8 @@
         artwork.append(plane);
         frame.replaceChildren(artwork, loading);
 
-        const contours = svgElement('svg', {class: 'll-busy-contours', viewBox: '0 0 1 1', preserveAspectRatio: 'none'});
+        const contours = svgElement('svg', {class: 'll-busy-contours',
+            viewBox: `0 0 ${CONTOUR_DRAW_SCALE} ${CONTOUR_DRAW_SCALE}`, preserveAspectRatio: 'none'});
         const layers = [];
         for (const target of scene.targets) {
             const shapes = target.regions?.length ? target.regions : [{box: target.box}];
@@ -599,9 +653,16 @@
             contours.append(...regions.map(region => region.path));
         }
         if (exit && scenes.length > 1) {
-            exitButton = button(exit.label || text.next, 'll-busy-target ll-busy-exit', advanceScene);
-            setBox(exitButton, exit.box);
-            overlay.append(exitButton);
+            if (exit.regions?.length) {
+                exitButton = svgElement('g', {class: 'll-busy-target ll-busy-exit'});
+                contourButton(exitButton, exit.label || text.next, advanceScene);
+                exitButton.append(...exitRegions.map(region => contourPath(region, 'll-busy-exit-region')));
+                contours.prepend(exitButton);
+            } else {
+                exitButton = button(exit.label || text.next, 'll-busy-target ll-busy-exit', advanceScene);
+                setBox(exitButton, exit.box);
+                overlay.append(exitButton);
+            }
         }
         overlay.append(contours);
         sceneBounds = getSceneBounds();
@@ -810,6 +871,8 @@
         frame.replaceChildren();
         targetRegions.clear();
         visibleTargets = [];
+        questionTargets = [];
+        exitRegions = [];
         artwork = undefined;
         plane = undefined;
         exitButton = undefined;

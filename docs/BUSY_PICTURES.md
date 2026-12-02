@@ -9,11 +9,15 @@ disables Play. Closing the game during loading cancels the request.
 
 During exploration, taps alternate between the word
 and its introduction when both are available. Each pictured copy can be
-tapped and outlined separately. A voice match outlines every copy of the
-matched object in the scene. When a learner says an accepted alternate word,
+tapped and highlighted separately. A soft glow follows the object contours.
+A voice match highlights every visible copy of the matched object in the
+scene. When a learner says an accepted alternate word,
 the confirmation uses the recording for the word they said. Narration and answers play
 without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
+Doorway exit shapes cover the opening. Objects seen beyond doorways and
+windows can be configured for voice matches, while taps go to the doorway
+or window. The idle questions choose from objects that can be tapped.
 
 An authored first-tap effect can animate a scene object and play a sound before
 its word. A short action recording can follow the word. The effect runs once per
@@ -26,9 +30,10 @@ also requests a landscape lock once fullscreen starts. If either request
 fails, the game still fills the page and rotates its scene into landscape on
 a phone held in portrait. The browser or device may show its own fullscreen
 exit instructions. The art scales proportionally to fill the screen and crops
-at the edges. The crop shifts to keep all playable areas in view whenever they
-fit. On tighter screens it keeps the whole exit in view whenever it fits. If
-less than half of the exit is visible, a Next scene control appears.
+at the edges. A scene's optional focus box allows it to zoom in while the
+main objects still fit. The crop shifts to retain the playable areas where
+space allows. If less than half of the exit is visible, a Next scene
+control appears.
 
 At least half of a region's filled area must be visible for it to respond to
 taps, voice matches, or questions. A word with multiple copies stays available

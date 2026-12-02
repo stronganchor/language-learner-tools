@@ -1215,20 +1215,14 @@
         State.addTimeout && State.addTimeout(fallback);
     }
 
-    function hideLoadingThenPlayPromptAudio(promptType, isStaleRound) {
+    function playPromptAfterReveal(promptType, isStaleRound, loadingHidden) {
+        if (!promptTypeHasAudio(promptType)) return;
         const audioApi = root.FlashcardAudio;
-        const expectedAudio = (promptTypeHasAudio(promptType) && audioApi && typeof audioApi.getCurrentTargetAudio === 'function')
+        const expectedAudio = (audioApi && typeof audioApi.getCurrentTargetAudio === 'function')
             ? audioApi.getCurrentTargetAudio()
             : null;
-        const hidePromise = (Dom && typeof Dom.hideLoading === 'function')
-            ? Promise.resolve(Dom.hideLoading()).catch(function () { return; })
-            : Promise.resolve();
 
-        if (!promptTypeHasAudio(promptType)) {
-            return hidePromise;
-        }
-
-        return hidePromise.then(function () {
+        return loadingHidden.then(function () {
             if (typeof isStaleRound === 'function' && isStaleRound()) {
                 return;
             }
@@ -4775,7 +4769,7 @@
             const finalizeQuestionDisplay = function () {
                 if (isStaleRound() || recoverInterruptedMedia()) return;
                 loadingRoundMedia = null;
-                hideLoadingThenPlayPromptAudio(promptType, isStaleRound);
+                const loadingHidden = Promise.resolve(Dom.hideLoading?.()).catch(function () {});
                 State.transitionTo(STATES.SHOWING_QUESTION, 'Question displayed');
                 const handledAfterRender = modeModule && typeof modeModule.afterQuestionShown === 'function'
                     ? !!modeModule.afterQuestionShown({
@@ -4789,6 +4783,7 @@
                     })
                     : false;
                 if (!handledAfterRender) {
+                    playPromptAfterReveal(promptType, isStaleRound, loadingHidden);
                     scheduleAutoplayAfterOptionsReady();
                 }
             };

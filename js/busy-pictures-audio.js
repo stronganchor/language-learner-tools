@@ -8,7 +8,8 @@
     const MIC_TAIL_MS = 260;
     const SILENT_CLIP = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 
-    function create({text, yesUrl, noUrl, correctSoundUrl, micKey, progress, getTargets, onTarget, onExplore, onStatus, onMicState, onMicLevel}) {
+    function create({text, yesUrl, noUrl, correctSoundUrl, micKey, progress, getTargets, getQuestionTargets = getTargets,
+        onTarget, onExplore, onStatus, onMicState, onMicLevel}) {
         const audio = new Audio();
         audio.preload = 'none';
         const chime = correctSoundUrl ? new Audio() : null;
@@ -290,7 +291,7 @@
             clearTimeout(idleTimer);
             if (!isOpen || !sceneReady || document.hidden || playback || recognizing || pendingQuestion) return;
             idleTimer = setTimeout(() => {
-                const choices = getTargets().filter(target => target.questionUrl && target.introductionUrl);
+                const choices = getQuestionTargets().filter(target => target.questionUrl && target.introductionUrl);
                 if (!choices.length || document.hidden) return;
                 const fresh = choices.filter(target => target.id !== lastQuestion);
                 const pool = fresh.length ? fresh : choices;
@@ -313,7 +314,7 @@
         }
 
         function targetsChanged() {
-            if (pendingQuestion && !getTargets().some(target => target.id === pendingQuestion.target.id)) {
+            if (pendingQuestion && !getQuestionTargets().some(target => target.id === pendingQuestion.target.id)) {
                 pendingQuestion = undefined;
                 if (playback?.asking) interrupt();
             }

@@ -2172,6 +2172,54 @@ test('image retry rechecks mounted prompt audio before remounting it', async ({ 
   expect(result.remainingWordIds).toEqual([705]);
 });
 
+for (const level of [2, 3]) {
+  test(`gender level ${level} plays one prompt when the picture's loading transition finishes`, async ({ page }) => {
+    const url = 'https://gender.test/quiz';
+    await page.route(url, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await mountRenderedImageReadinessHarness(page, url);
+    await page.evaluate(level => {
+      const { State, Dom, Selection } = window.LLFlashcards;
+      const word = Object.assign(window.__targets[1], {
+        audio: 'noun.mp3', part_of_speech: ['noun'], grammatical_gender: 'masculine'
+      });
+      State.wordsByCategory = { Kitchen: [word] };
+      State.currentCategory = State.wordsByCategory.Kitchen;
+      Object.assign(window.llToolsFlashcardsData, {
+        genderOptions: ['masculine', 'feminine'],
+        genderSessionPlan: { level, word_ids: [word.id] }, genderSessionPlanArmed: true
+      });
+      Selection.getCategoryConfig = () => ({ prompt_type: 'image_audio', option_type: 'image' });
+      Dom.hideLoading = () => new Promise(resolve => { window.finishReveal = resolve; });
+      window.played = [];
+      const targetPlayer = { readyState: 4, paused: true, currentTime: 0 };
+      Object.assign(window.FlashcardAudio, {
+        selectBestAudio: (word, order) => order[0] === 'introduction' ? 'hint.mp3' : word.audio,
+        getCurrentTargetAudio: () => targetPlayer,
+        playAudio: () => { window.played.push('noun.mp3'); },
+        createIntroductionAudio: url => ({
+          playUntilEnd() {
+            window.played.push(url);
+            return new Promise(resolve => { window.finishClip = resolve; });
+          }
+        })
+      });
+    }, level);
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/flashcard-widget/modes/gender.js') });
+    await page.evaluate(() => {
+      window.LLFlashcards.Modes.Gender.initialize();
+      window.LLFlashcards.Main.runQuizRound();
+    });
+    await page.waitForFunction(() => typeof window.finishReveal === 'function');
+    await page.evaluate(() => window.finishReveal());
+    await expect.poll(() => page.evaluate(() => window.played)).toEqual(['noun.mp3']);
+    if (level === 2) {
+      await page.evaluate(() => window.finishClip());
+      await expect(page.locator('.ll-gender-level2-countdown .digit')).toHaveText('3');
+      await expect.poll(() => page.evaluate(() => window.played)).toEqual(['noun.mp3', 'hint.mp3']);
+    }
+  });
+}
+
 test('practice round trusts playable mounted prompt audio when the preload probe reports false', async ({ page }) => {
   await mountRenderedImageReadinessHarness(page);
 

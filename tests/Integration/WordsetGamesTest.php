@@ -337,13 +337,13 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_busy_pictures_keeps_up_to_twenty_four_targets(): void
+    public function test_busy_pictures_keeps_up_to_twenty_five_targets(): void
     {
         wp_set_current_user(0);
         $wordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
         $categoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
         $wordIds = [];
-        foreach (range(1, 25) as $index) {
+        foreach (range(1, 26) as $index) {
             $wordIds[] = $this->createWordWithGameMedia(
                 'Scene Word ' . $index, 'Word', $categoryId, $wordsetId, false, ['isolation' => 'Word']
             );
@@ -351,8 +351,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($wordIds)]);
 
         $targets = ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['targets'];
-        $this->assertSame(array_slice($wordIds, 0, 24), array_column($targets, 'id'));
-        $this->assertArrayNotHasKey('voiceAliases', $targets[23]);
+        $this->assertSame(array_slice($wordIds, 0, 25), array_column($targets, 'id'));
+        $this->assertArrayNotHasKey('voiceAliases', $targets[24]);
     }
 
     public function test_busy_pictures_uses_multiple_valid_regions_under_one_canonical_target(): void
@@ -371,9 +371,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         ];
         unset($scene['targets'][0]['box']);
         $scene['targets'][0]['regions'] = [
-            ['outline' => [...$outline, $outline[0]], 'holes' => $holes, 'instance' => 1],
-            ['box' => [60, 45, 20, 10], 'instance' => 1],
-            ['box' => [80, 45, 10, 10], 'instance' => 17],
+            ['outline' => [...$outline, $outline[0]], 'holes' => $holes, 'instance' => 1, 'voice_only' => true],
+            ['box' => [60, 45, 20, 10], 'instance' => 1, 'voice_only' => false],
+            ['box' => [80, 45, 10, 10], 'instance' => 17, 'voice_only' => 'false'],
             ['outline' => [[-0.1, 0.2], [0.3, 0.1], [0.4, 0.4]]],
         ];
         $scene['targets'][1]['regions'] = [
@@ -399,7 +399,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertSame(6, $result['learnedCount']);
             $this->assertSame([10.0, 15.0, 80.0, 40.0], $targets[0]['box']);
             $this->assertSame([
-                ['outline' => $outline, 'holes' => $holes, 'instance' => 1],
+                ['outline' => $outline, 'holes' => $holes, 'instance' => 1, 'voiceOnly' => true],
                 ['box' => [60.0, 45.0, 20.0, 10.0], 'instance' => 1],
                 ['box' => [80.0, 45.0, 10.0, 10.0]],
             ], $targets[0]['regions']);
@@ -563,14 +563,21 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $noWord = $this->createWordWithGameMedia('Answer No', 'No', $categoryId, $wordsetId, false, ['isolation' => 'No']);
         $externalNo = $this->createWordWithGameMedia('Other No', 'No', $categoryId, $otherWordsetId, false, ['isolation' => 'No']);
         $scene = $this->busyPicturesScene($words);
+        $door = [[0.4, 0.2], [0.52, 0.24], [0.52, 0.8], [0.4, 0.8]];
+        $doorHoles = [[[0.42, 0.67], [0.43, 0.67], [0.425, 0.69]]];
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [
-            $scene + ['exit' => [
+            $scene + ['focus_box' => [18, 4.5, 72, 85], 'exit' => [
                 'box' => [89, 2, 8, 25],
                 'titles' => ['en' => 'Go inside', 'tr' => 'İçeri gir'],
                 'nextId' => 'house',
             ]],
-            array_replace($scene, ['id' => 'house']) + ['exit' => ['box' => [1, 4, 18, 42], 'nextId' => 'retired']],
-            array_replace($scene, ['id' => 'yard']) + ['exit' => ['box' => [98, 4, 18, 42], 'nextId' => 'house']],
+            array_replace($scene, ['id' => 'house']) + ['focus_box' => [95, 5, 20, 30], 'exit' => [
+                'box' => [1, 4, 98, 90], 'nextId' => 'retired',
+                'regions' => [['outline' => $door, 'holes' => $doorHoles, 'voice_only' => true, 'instance' => 1]],
+            ]],
+            array_replace($scene, ['id' => 'yard']) + ['exit' => [
+                'box' => [98, 4, 18, 42], 'nextId' => 'house', 'regions' => [['outline' => [[0.1, 0.2]]]],
+            ]],
             array_replace($scene, ['id' => 'retired', 'targets' => array_slice($scene['targets'], 0, 5)]),
         ]);
 
@@ -595,8 +602,13 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/busy-pictures-correct.mp3');
         $scenes = $config['scenes'];
         $this->assertSame(['garden', 'house', 'yard'], array_column($scenes, 'id'));
+        $this->assertSame([18.0, 4.5, 72.0, 85.0], $scenes[0]['focusBox']);
+        $this->assertArrayNotHasKey('focusBox', $scenes[1]);
+        $this->assertArrayNotHasKey('focusBox', $scenes[2]);
         $this->assertSame(['box' => [89.0, 2.0, 8.0, 25.0], 'label' => 'İçeri gir', 'nextId' => 'house'], $scenes[0]['exit']);
         $this->assertArrayNotHasKey('nextId', $scenes[1]['exit']);
+        $this->assertSame([40.0, 20.0, 12.0, 60.0], $scenes[1]['exit']['box']);
+        $this->assertSame([['outline' => $door, 'holes' => $doorHoles]], $scenes[1]['exit']['regions']);
         $this->assertArrayNotHasKey('exit', $scenes[2]);
         $this->assertStringEndsWith('/dialog-word-0-introduction.mp3', $scenes[0]['targets'][0]['introductionUrl']);
         $this->assertStringEndsWith('/dialog-word-0-question.mp3', $scenes[0]['targets'][0]['questionUrl']);

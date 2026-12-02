@@ -6,7 +6,7 @@ const LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY = 'll_tools_busy_pictures_yes_wor
 const LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY = 'll_tools_busy_pictures_no_word_id';
 const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 12;
 const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
-const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 24;
+const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 25;
 const LL_TOOLS_BUSY_PICTURES_MAX_VOICE_ALIASES = 4;
 const LL_TOOLS_BUSY_PICTURES_MAX_ACCEPTED_ANSWER_REGIONS = 64;
 const LL_TOOLS_BUSY_PICTURES_MAX_REGIONS = 16;
@@ -176,7 +176,7 @@ function ll_tools_busy_pictures_outline_region(array $raw): array {
     return $region;
 }
 
-function ll_tools_busy_pictures_regions($raw): array {
+function ll_tools_busy_pictures_regions($raw, bool $is_target = true): array {
     if (!is_array($raw)) {
         return [];
     }
@@ -204,8 +204,11 @@ function ll_tools_busy_pictures_regions($raw): array {
             $region = ['box' => $box];
         }
         $instance = $definition['instance'] ?? null;
-        if (is_int($instance) && $instance > 0 && $instance <= LL_TOOLS_BUSY_PICTURES_MAX_REGIONS) {
+        if ($is_target && is_int($instance) && $instance > 0 && $instance <= LL_TOOLS_BUSY_PICTURES_MAX_REGIONS) {
             $region['instance'] = $instance;
+        }
+        if ($is_target && ($definition['voice_only'] ?? false) === true) {
+            $region['voiceOnly'] = true;
         }
         $regions[] = $region;
     }
@@ -241,7 +244,8 @@ function ll_tools_busy_pictures_exit($raw, string $page_locale = ''): array {
     if (!is_array($raw)) {
         return [];
     }
-    $box = ll_tools_busy_pictures_box($raw['box'] ?? null);
+    $regions = ll_tools_busy_pictures_regions($raw['regions'] ?? null, false);
+    $box = ll_tools_busy_pictures_regions_bounds($regions) ?: ll_tools_busy_pictures_box($raw['box'] ?? null);
     if (!$box) {
         return [];
     }
@@ -253,6 +257,9 @@ function ll_tools_busy_pictures_exit($raw, string $page_locale = ''): array {
     }
     // Deferred launches already have the page's translated fallback in the browser.
     $exit = ['box' => $box, 'label' => $label === '' && $page_locale === '' ? __('Next scene', 'll-tools-text-domain') : $label];
+    if ($regions) {
+        $exit['regions'] = $regions;
+    }
     $next_id = is_string($raw['nextId'] ?? null) ? sanitize_key($raw['nextId']) : '';
     if ($next_id !== '' && strlen($next_id) <= 40) {
         $exit['nextId'] = $next_id;
@@ -510,6 +517,10 @@ function ll_tools_busy_pictures_config(int $wordset_id, string $page_locale = ''
         }
         if (count($targets) >= LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
             $scenes[$id] = ['id' => $id, 'title' => $title, 'targets' => $targets] + $image;
+            $focus_box = ll_tools_busy_pictures_box($definition['focus_box'] ?? null);
+            if ($focus_box) {
+                $scenes[$id]['focusBox'] = $focus_box;
+            }
             if (isset($definition['tap_effect'])) {
                 $tap_effects[$id] = $definition['tap_effect'];
             }

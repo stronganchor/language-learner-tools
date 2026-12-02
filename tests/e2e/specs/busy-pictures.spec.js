@@ -291,6 +291,42 @@ async function screenshotCenter(page) {
   }, screenshot.toString('base64'));
 }
 
+test('a phone-sized scene visibly glows inside the target and fades into the surrounding artwork', async ({ page }) => {
+  await page.setViewportSize({width: 960, height: 432});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await load(page, {fullscreen: 'reject', scenePicture: paintedScene});
+  await launch(page);
+  const bread = page.getByRole('button', {name: 'Bread'});
+  const bounds = await bread.boundingBox();
+  const edge = Math.round(bounds.x);
+  const strip = {x: edge - 36, y: Math.round(bounds.y + bounds.height / 2), width: 74, height: 1};
+  async function sample() {
+    const png = await page.screenshot({clip: strip, scale: 'css'});
+    return page.evaluate(async base64 => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + base64;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return [-30, -8, -4, 0, 30].map(offset => ctx.getImageData(36 + offset, 0, 1, 1).data[2]);
+    }, png.toString('base64'));
+  }
+  const untouched = await sample();
+  for (const state of ['tap', 'match']) {
+    await page.evaluate(state => window.__busyFeedback(3, state), state);
+    const values = (await sample()).map((value, i) => value - untouched[i]);
+    const [far, halo, near, edge, inside] = values;
+    expect(far, state + ' blue-channel changes: ' + values.join(', ')).toBeLessThan(halo);
+    expect(halo).toBeGreaterThan(3);
+    expect(near).toBeGreaterThan(halo);
+    expect(edge).toBeGreaterThan(near);
+    expect(inside).toBeGreaterThan(8);
+    expect(inside).toBeLessThan(edge);
+  }
+});
+
 test('fullscreen rejection leaves a text-free, usable scene and restores focus', async ({ page }) => {
   await load(page, { fullscreen: 'reject', scenePicture: paintedScene });
   let releasePicture;
@@ -569,6 +605,45 @@ for (const display of [
   });
 }
 
+test('focus framing zooms when it fits and measures cropped area across both axes', async ({page}) => {
+  await page.setViewportSize({width: 1200, height: 800});
+  await load(page, {config: {scenes: [{
+    ...cropRoom,
+    exit: undefined,
+    focusBox: [15, 15, 70, 70],
+    targets: [
+      {id: 31, label: 'Corner', box: [5, 5, 22, 22]},
+      {id: 32, label: 'Middle', box: [43, 43, 14, 14]},
+      {id: 33, label: 'Far corner', box: [84, 84, 12, 12]},
+    ],
+  }, config.scenes[0]]}});
+  await launch(page);
+  await expect(page.getByRole('button', {name: 'Middle'})).toBeVisible();
+  const framed = await page.locator('.ll-busy-image').boundingBox();
+  expect(framed.width).toBeGreaterThan(1200 * 1.3);
+  expect(framed.x).toBeLessThan(0);
+  expect(framed.y).toBeLessThan(0);
+  expect(framed.width / framed.height).toBeCloseTo(1.5, 2);
+  await expect.poll(() => log(page)).toContainEqual(['scene', [32]]);
+  await expect(page.getByRole('button', {name: 'Corner', exact: true})).toHaveCount(0);
+});
+
+test('the visible part of an outlined doorway opens the next scene over a voice-only object', async ({page}) => {
+  await page.setViewportSize({width: 1200, height: 800});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const exit = {...cropRoom.exit, box: [43, 25, 23, 45], nextId: 'market', regions: [{
+    outline: [[.43, .25], [.66, .29], [.66, .70], [.43, .70]],
+  }]};
+  const tree = {id: 103, label: 'Tree outside', regions: [{box: [45, 37, 14, 22], voiceOnly: true}]};
+  await load(page, {config: {scenes: [{...cropRoom, exit, targets: [tree]}, config.scenes[2]]}});
+  await launch(page);
+  await expect(page.getByRole('button', {name: tree.label})).toHaveCount(0);
+  await expect.poll(() => log(page)).toContainEqual(['scene', [103]]);
+  const throughDoor = await scenePoint(page, .52, .45);
+  await page.mouse.click(throughDoor.x, throughDoor.y);
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
+});
+
 test('a clipped word needs one mostly visible contour to remain tappable and in the audio roster', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 720 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -636,7 +711,7 @@ test('a question never gives away its answer and a match celebrates', async ({ p
   await expect(frame(page).locator('.ll-busy-celebration')).toHaveCount(0);
   await page.evaluate(() => window.__busyFeedback(3, 'match'));
   await expect(bread).toHaveAttribute('data-feedback', 'match');
-  await expect(bread).toHaveCSS('stroke', 'rgb(254, 248, 219)');
+  await expect(frame(page).locator('.ll-busy-glow--match')).toHaveCSS('filter', /blur\(.*drop-shadow\(/);
   await expect(frame(page).locator('.ll-busy-celebration i')).toHaveCount(36);
 });
 
@@ -657,8 +732,7 @@ test('object outlines exclude open space and distinguish multiple instances of t
   const firstLoaf = await scenePoint(page, .29, .40);
   await page.mouse.click(firstLoaf.x, firstLoaf.y);
   await expect(loaves.first()).toHaveAttribute('data-feedback', 'tap');
-  await expect(loaves.first()).toHaveCSS('stroke-width', '4px');
-  await expect(loaves.first()).toHaveCSS('filter', /drop-shadow/);
+  await expect(frame(page).locator('.ll-busy-glow')).toHaveCSS('pointer-events', 'none');
   await expect(loaves.last()).not.toHaveAttribute('data-feedback');
 
   await page.evaluate(() => { window.__busyTapFeedback = 'match'; });
