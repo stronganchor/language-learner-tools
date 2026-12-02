@@ -165,6 +165,32 @@ final class FamilyProfileRelationshipsTest extends LL_Tools_TestCase
         $this->assertSame($candidateUrl, ll_tools_family_list_child_profiles($parent)[0]['avatarUrl']);
     }
 
+    public function test_avatar_and_picker_render_only_the_selected_photo_or_symbol(): void
+    {
+        $photo = home_url('/animal-pictures/owl.jpg');
+        foreach ([
+            [$photo, '', ''],
+            [$photo, '🦉', ''],
+            ['', '', ''],
+            ['', '🦉', '🦉'],
+        ] as [$url, $symbol, $expectedSymbol]) {
+            ob_start();
+            ll_tools_family_render_avatar(['id' => 21, 'initial' => 'A', 'url' => $url, 'symbol' => $symbol]);
+            ll_tools_family_render_avatar_picker(21, [[
+                'value' => 'test-choice', 'label' => 'Owl', 'url' => $url, 'symbol' => $symbol,
+                'selected' => true, 'available' => true,
+            ]]);
+            $html = (string) ob_get_clean();
+
+            $this->assertStringNotContainsString('🐾', $html);
+            $this->assertStringContainsString('<span data-family-avatar-symbol>' . $expectedSymbol . '</span>', $html);
+            $this->assertStringContainsString('<span data-family-choice-symbol>' . $expectedSymbol . '</span>', $html);
+            $this->assertStringContainsString('data-family-initial>A</span>', $html);
+            $this->assertSame($url !== '' ? 2 : 0, substr_count($html, '<img '));
+            $this->assertSame($url !== '' ? 2 : 0, substr_count($html, 'src="' . esc_url($photo) . '"'));
+        }
+    }
+
     private function attachment(string $file, int $owner): int
     {
         return (int) self::factory()->attachment->create_object($file, $owner, [

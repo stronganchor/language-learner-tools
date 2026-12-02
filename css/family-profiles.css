@@ -81,7 +81,7 @@
     line-height: 1;
 }
 
-.ll-family-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.ll-family-avatar > img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .ll-family-avatar [data-family-initial] { z-index: 1; }
 .ll-family-avatar [data-family-initial]:empty { display: none; }
 .ll-account-menu__trigger .ll-family-avatar { width: 30px; height: 30px; }
@@ -89,7 +89,7 @@
 .ll-wordset-utility-bar__identity .ll-family-avatar { width: 28px; height: 28px; }
 
 .ll-family { margin-block-start: .45rem; }
-.ll-family [hidden], .ll-family-avatar img[hidden] { display: none !important; }
+.ll-family [hidden], .ll-family-avatar > img[hidden] { display: none !important; }
 .ll-family .ll-family__heading {
     margin: .5rem .5rem .25rem;
     color: var(--ll-wp-muted, #655c51);
@@ -229,7 +229,7 @@
     background: var(--ll-wp-card, #fff);
     font: 1.45rem/1 system-ui, sans-serif;
 }
-.ll-family-avatar-choice__picture img {
+.ll-family-avatar-choice__picture > img {
     position: absolute;
     inset: 0;
     width: 100%;

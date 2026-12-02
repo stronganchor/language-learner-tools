@@ -10,8 +10,8 @@
     }
 
     function updatePicture(symbol, picture, size) {
-        symbol.textContent = picture.symbol || '🐾';
-        let image = symbol.parentElement.querySelector('img');
+        symbol.textContent = picture.url ? '' : (picture.symbol || '');
+        let image = symbol.parentElement.querySelector(':scope > img');
         if (!picture.url) {
             if (image) { image.remove(); }
             return;
@@ -268,7 +268,7 @@
     }, true);
 
     document.addEventListener('error', function (event) {
-        if (event.target.matches?.('.ll-family-avatar img, .ll-family-avatar-choice__picture img')) { event.target.hidden = true; }
+        if (event.target.matches?.('.ll-family-avatar > img, .ll-family-avatar-choice__picture > img')) { event.target.hidden = true; }
     }, true);
 
     window.addEventListener('pageshow', function (event) {

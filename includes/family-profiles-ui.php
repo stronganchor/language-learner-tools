@@ -42,7 +42,7 @@ function ll_tools_family_profile_menu_context(WP_User $user): array {
 function ll_tools_family_render_avatar(array $avatar): void {
     ?>
     <span class="ll-family-avatar" data-family-avatar="<?php echo esc_attr((string) $avatar['id']); ?>" aria-hidden="true">
-        <span data-family-avatar-symbol><?php echo esc_html(!empty($avatar['symbol']) ? $avatar['symbol'] : '🐾'); ?></span>
+        <span data-family-avatar-symbol><?php echo esc_html(empty($avatar['url']) ? ($avatar['symbol'] ?? '') : ''); ?></span>
         <?php if (!empty($avatar['url'])) : ?><img src="<?php echo esc_url($avatar['url']); ?>" width="40" height="40" alt=""><?php endif; ?>
         <span class="ll-account-menu__initial" data-family-initial><?php echo esc_html($avatar['initial']); ?></span>
     </span>
@@ -78,7 +78,7 @@ function ll_tools_family_render_avatar_picker(int $child_id, array $choices): vo
                     <label class="ll-family-avatar-choice" title="<?php echo esc_attr($choice['label']); ?>">
                         <input type="radio" name="avatar" value="<?php echo esc_attr($choice['value']); ?>" aria-label="<?php echo esc_attr($choice['label']); ?>" <?php checked($choice['selected']); ?> <?php disabled(!$choice['available']); ?>>
                         <span class="ll-family-avatar-choice__picture" aria-hidden="true">
-                            <span data-family-choice-symbol><?php echo esc_html($choice['symbol'] ?: '🐾'); ?></span>
+                            <span data-family-choice-symbol><?php echo esc_html($choice['url'] === '' ? $choice['symbol'] : ''); ?></span>
                             <?php if ($choice['url'] !== '') : ?><img src="<?php echo esc_url($choice['url']); ?>" width="44" height="44" alt="" loading="lazy" decoding="async"><?php endif; ?>
                         </span>
                     </label>
