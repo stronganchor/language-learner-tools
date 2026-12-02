@@ -42,6 +42,32 @@ function ll_tools_wordset_level_gender_pool(array $by_category, array $category_
     return $pool;
 }
 
+function ll_tools_wordset_level_gender_pools(array $by_category, array $levels): array {
+    return array_map(static fn($categories) => ll_tools_wordset_level_gender_pool($by_category, array_keys($categories)), $levels);
+}
+
+function ll_tools_wordset_level_compare_gender_priority(array $a, array $b): int {
+    return ($a['established'] <=> $b['established'])
+        ?: strcmp($a['date'], $b['date']) ?: ($a['id'] <=> $b['id']);
+}
+
+/** Keep the strongest review candidate's curriculum level and fit the goal into one quiz batch. */
+function ll_tools_wordset_level_daily_gender_activity(int $wordset_id, array $pools, int $max_words = 15): ?array {
+    $best = null;
+    $level = 0;
+    foreach ($pools as $candidate_level => $pool) {
+        foreach ($pool as $word) {
+            if ($best === null || ll_tools_wordset_level_compare_gender_priority($word, $best) < 0) {
+                $best = $word;
+                $level = (int) $candidate_level;
+            }
+        }
+    }
+    if ($best === null) { return null; }
+    $activity = ll_tools_wordset_level_gender_activity($wordset_id, $pools[$level], $max_words, true);
+    return $activity ? $activity + ['curriculum_level' => $level] : null;
+}
+
 function ll_tools_wordset_level_gender_bounded_plan(array $activity, int $stage, int $chunk_limit): array {
     $plan = ll_tools_wordset_level_bounded_plan($activity, $chunk_limit);
     foreach ($plan['chunks'] as &$chunk) {
@@ -52,18 +78,18 @@ function ll_tools_wordset_level_gender_bounded_plan(array $activity, int $stage,
 }
 
 /** Use one adaptive stage. Stage one teaches a single batch; higher stages support automatic continuation. */
-function ll_tools_wordset_level_gender_activity(int $wordset_id, array $pool, int $max_words = 50): ?array {
-    if (!$pool) { return null; }
-    uasort($pool, static fn($a, $b) => ($a['established'] <=> $b['established'])
-        ?: strcmp($a['date'], $b['date']) ?: ($a['id'] <=> $b['id']));
+function ll_tools_wordset_level_gender_activity(int $wordset_id, array $pool, int $max_words = 50, bool $single_batch = false): ?array {
+    if (!$pool || $max_words <= 0) { return null; }
+    uasort($pool, 'll_tools_wordset_level_compare_gender_priority');
     $stage = reset($pool)['gender_level'];
     $limits = ll_tools_user_study_selection_launch_limits($wordset_id);
     $chunk_limit = ll_tools_user_study_gender_launch_word_limits($wordset_id, $limits['max_words'])[$stage];
-    $limit = $stage === 1 ? min($chunk_limit, $max_words) : $max_words;
+    $single_batch = $single_batch || $stage === 1;
+    $limit = $single_batch ? min($chunk_limit, $max_words) : $max_words;
     $owners = $categories = [];
     foreach ($pool as $id => $word) {
         $cid = $word['category_id'];
-        if ($word['gender_level'] !== $stage || ($stage === 1 && !isset($categories[$cid]) && count($categories) >= 8)) { continue; }
+        if ($word['gender_level'] !== $stage || ($single_batch && !isset($categories[$cid]) && count($categories) >= 8)) { continue; }
         $owners[$id] = $cid;
         $categories[$cid] = true;
         if (count($owners) >= $limit) { break; }
