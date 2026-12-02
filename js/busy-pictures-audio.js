@@ -346,8 +346,12 @@
             const clips = [{...wordClip(target, intro), explore: true}];
             const effect = onExplore?.(target);
             if (effect) {
-                clips.unshift({url: effect.soundUrl, onStart: effect.onStart});
-                clips.push({url: effect.actionUrl});
+                if (effect.soundUrl) {
+                    clips.unshift({url: effect.soundUrl, onStart: effect.onStart});
+                } else {
+                    clips[0].onStart = effect.onStart;
+                }
+                if (effect.actionUrl) clips.push({url: effect.actionUrl});
             }
             playAndResume(clips, epoch);
         }

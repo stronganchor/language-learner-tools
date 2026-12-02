@@ -13,7 +13,7 @@
     const touchScreen = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const MIN_VISIBLE_FRACTION = .5;
-    // Use image-sized SVG units so pixel-radius CSS blurs stay local to the highlighted shape.
+    // Hit regions and highlight shapes share this normalized drawing space.
     const CONTOUR_DRAW_SCALE = 1000;
 
     function element(tag, className, content) {
@@ -82,6 +82,7 @@
     let openedBy;
     let highlightedRegions = [];
     let glowLayer;
+    const glowFilterId = 'll-busy-outer-glow-' + document.querySelectorAll('.ll-busy-dialog').length;
     let selectedRegion;
     let activeTargetTimer;
     let plane;
@@ -131,9 +132,12 @@
 
         tapEffectUsed = true;
         const region = targetRegions.get(target.id).find(item => sameInstance(selectedRegion, item));
-        if (!reducedMotion.matches && region && effect.type === 'rooster-crow') {
+        const animations = window.LLToolsBusyPicturesEffects;
+        const animate = effect.type === 'rooster-crow' ? animations?.crow : animations?.fishBubbles;
+        if (!reducedMotion.matches && region && animate) {
             return {...effect, onStart() {
-                tapEffect = window.LLToolsBusyPicturesEffects?.crow(plane, region, effect.neckOutline);
+                tapEffect = animate(plane, region, effect.neckOutline);
+                if (tapEffect) clearHighlight();
             }};
         }
         return effect;
@@ -208,13 +212,26 @@
             ? visible.filter(region => !region.voiceOnly && sameInstance(selectedRegion, region)) : visible;
         if (!regions.length) return;
         highlightedRegions = regions;
-        // Filter an HTML layer in screen pixels. Mobile WebKit can paint a hard SVG stroke
-        // when a blur is applied directly to a non-scaling hit path.
         const contours = regions[0].path.ownerSVGElement;
-        glowLayer = element('div', 'll-busy-glow ll-busy-glow--' + state);
-        glowLayer.setAttribute('aria-hidden', 'true');
+        // The outer SVG uses CSS pixels even when the picture is cropped or rotated.
+        // Subtract the original silhouette after blurring so thin objects retain their detail.
+        glowLayer = svgElement('svg', {class: 'll-busy-glow ll-busy-glow--' + state, 'aria-hidden': 'true', focusable: 'false'});
+        const filter = svgElement('filter', {
+            id: glowFilterId, filterUnits: 'userSpaceOnUse', x: '0', y: '0', width: '100%', height: '100%',
+            'color-interpolation-filters': 'sRGB',
+        });
+        const match = state === 'match';
+        filter.append(
+            svgElement('feMorphology', {in: 'SourceAlpha', operator: 'dilate', radius: match ? 4 : 2}),
+            svgElement('feGaussianBlur', {stdDeviation: match ? 8 : 5, result: 'halo'}),
+            svgElement('feFlood', {'flood-color': match ? '#ffdf83' : '#ffedb9'}),
+            svgElement('feComposite', {in2: 'halo', operator: 'in'}),
+            svgElement('feComposite', {in2: 'SourceAlpha', operator: 'out'})
+        );
+        const light = svgElement('g', {filter: 'url(#' + glowFilterId + ')'});
         const drawing = svgElement('svg', {viewBox: contours.getAttribute('viewBox'), preserveAspectRatio: 'none', focusable: 'false'});
-        glowLayer.append(drawing);
+        light.append(drawing);
+        glowLayer.append(filter, light);
         contours.before(glowLayer);
         const particleCount = Math.min(36, Math.floor(144 / regions.length));
         for (const region of regions) {
@@ -652,19 +669,20 @@
         for (const {regions} of layers.sort((left, right) => right.area - left.area)) {
             contours.append(...regions.map(region => region.path));
         }
+        overlay.append(contours);
+        // The visible opening owns taps even where an object's contour extends behind it.
         if (exit && scenes.length > 1) {
             if (exit.regions?.length) {
                 exitButton = svgElement('g', {class: 'll-busy-target ll-busy-exit'});
                 contourButton(exitButton, exit.label || text.next, advanceScene);
                 exitButton.append(...exitRegions.map(region => contourPath(region, 'll-busy-exit-region')));
-                contours.prepend(exitButton);
+                contours.append(exitButton);
             } else {
                 exitButton = button(exit.label || text.next, 'll-busy-target ll-busy-exit', advanceScene);
                 setBox(exitButton, exit.box);
                 overlay.append(exitButton);
             }
         }
-        overlay.append(contours);
         sceneBounds = getSceneBounds();
 
         const generation = ++renderGeneration;

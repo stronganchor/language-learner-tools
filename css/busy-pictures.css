@@ -126,6 +126,60 @@
     pointer-events: none;
 }
 
+.ll-busy-fish-bubbles {
+    position: absolute;
+    pointer-events: none;
+    overflow: visible;
+    fill: rgb(91 226 249 / 36%);
+    stroke: #d7fbff;
+    stroke-width: 2;
+}
+
+.ll-busy-fish-bubbles g {
+    --ll-busy-bubble-drift: 12px;
+    --ll-busy-bubble-delay: 0ms;
+    animation: ll-busy-fish-bubble 1.05s ease-out var(--ll-busy-bubble-delay) both;
+}
+
+.ll-busy-fish-bubbles g:nth-of-type(2) {
+    --ll-busy-bubble-drift: 26px;
+    --ll-busy-bubble-delay: 120ms;
+}
+
+.ll-busy-fish-bubbles g:nth-of-type(3) {
+    --ll-busy-bubble-drift: 40px;
+    --ll-busy-bubble-delay: 260ms;
+}
+
+.ll-busy-fish-bubbles g:nth-of-type(4) {
+    --ll-busy-bubble-drift: 20px;
+    --ll-busy-bubble-delay: 390ms;
+}
+
+.ll-busy-fish-bubbles g circle + circle {
+    fill: #effeff;
+    stroke: none;
+}
+
+.ll-busy-fish-ripple {
+    fill: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ll-busy-fish-ripple 850ms ease-out both;
+}
+
+@keyframes ll-busy-fish-bubble {
+    0% { opacity: 0; transform: translate(0, 3px); }
+    18% { opacity: 1; }
+    68% { opacity: .9; }
+    100% { opacity: 0; transform: translate(var(--ll-busy-bubble-drift), -67px); }
+}
+
+@keyframes ll-busy-fish-ripple {
+    from { opacity: .95; transform: scale(.25); }
+    to { opacity: 0; transform: scale(1.65); }
+}
+
 .ll-busy-contours {
     position: absolute;
     inset: 0;
@@ -155,34 +209,19 @@
 .ll-busy-glow {
     position: absolute;
     inset: 0;
-    pointer-events: none;
-    fill: rgb(255 246 202 / 16%);
-    stroke: rgb(255 247 219 / 67%);
-    stroke-width: 8px;
-    stroke-linejoin: round;
-    filter: blur(3.5px) drop-shadow(0 0 8px rgb(255 225 152 / 80%));
-}
-.ll-busy-glow svg {
-    display: block;
     width: 100%;
     height: 100%;
-    overflow: visible;
     pointer-events: none;
+    fill: #fff;
+    stroke: none;
 }
 .ll-busy-glow--match {
-    fill: rgb(255 243 175 / 28%);
-    stroke: rgb(255 249 222 / 84%);
-    stroke-width: 12px;
-    filter: blur(5px) drop-shadow(0 0 12px rgb(255 220 110 / 90%));
     animation: ll-busy-contour-glow .9s ease-out;
 }
 
 @keyframes ll-busy-contour-glow {
-    30% {
-        fill: rgb(255 248 207 / 37%);
-        stroke-width: 16px;
-        filter: blur(6px) drop-shadow(0 0 16px rgb(255 218 112 / 95%));
-    }
+    0%, 62% { opacity: .66; }
+    30%, 100% { opacity: 1; }
 }
 
 .ll-busy-picture-status {

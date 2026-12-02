@@ -6,7 +6,7 @@ const LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY = 'll_tools_busy_pictures_yes_wor
 const LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY = 'll_tools_busy_pictures_no_word_id';
 const LL_TOOLS_BUSY_PICTURES_MAX_SCENES = 12;
 const LL_TOOLS_BUSY_PICTURES_MIN_TARGETS = 6;
-const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 25;
+const LL_TOOLS_BUSY_PICTURES_MAX_TARGETS = 26;
 const LL_TOOLS_BUSY_PICTURES_MAX_VOICE_ALIASES = 4;
 const LL_TOOLS_BUSY_PICTURES_MAX_ACCEPTED_ANSWER_REGIONS = 64;
 const LL_TOOLS_BUSY_PICTURES_MAX_REGIONS = 16;
@@ -445,21 +445,21 @@ function ll_tools_busy_pictures_accepted_answer_regions($raw, int $word_id, arra
 }
 
 function ll_tools_busy_pictures_tap_effect($raw, int $wordset_id, array $targets): array {
-    if (!is_array($raw) || ($raw['type'] ?? null) !== 'rooster-crow') {
+    $type = is_array($raw) ? ($raw['type'] ?? null) : null;
+    if (!in_array($type, ['rooster-crow', 'fish-bubbles'], true)) {
         return [];
     }
     $word_id = filter_var($raw['word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if (!$word_id || !isset($targets[$word_id])) {
         return [];
     }
-    $effect = [
-        'type' => 'rooster-crow',
-        'wordId' => $word_id,
-        'soundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-rooster.mp3',
-    ];
-    $neck_outline = ll_tools_busy_pictures_ring($raw['neck_outline'] ?? null);
-    if ($neck_outline) {
-        $effect['neckOutline'] = $neck_outline;
+    $effect = ['type' => $type, 'wordId' => $word_id];
+    if ($type === 'rooster-crow') {
+        $effect['soundUrl'] = LL_TOOLS_BASE_URL . 'media/busy-pictures-rooster.mp3';
+        $neck_outline = ll_tools_busy_pictures_ring($raw['neck_outline'] ?? null);
+        if ($neck_outline) {
+            $effect['neckOutline'] = $neck_outline;
+        }
     }
     $action_id = filter_var($raw['action_word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($action_id && ll_tools_busy_pictures_word_posts($wordset_id, [$action_id])) {

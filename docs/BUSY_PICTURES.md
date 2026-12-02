@@ -9,21 +9,24 @@ disables Play. Closing the game during loading cancels the request.
 
 During exploration, taps alternate between the word
 and its introduction when both are available. Each pictured copy can be
-tapped and highlighted separately. A soft glow follows the object contours.
+tapped and highlighted separately. A soft glow spreads outside the object
+contours, keeping small details visible.
 A voice match highlights every visible copy of the matched object in the
 scene. When a learner says an accepted alternate word,
 the confirmation uses the recording for the word they said. Narration and answers play
 without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
-Doorway exit shapes cover the opening. Objects seen beyond doorways and
+Doorway exit shapes take priority over objects behind the opening.
+Objects seen beyond doorways and
 windows can be configured for voice matches, while taps go to the doorway
 or window. The idle questions choose from objects that can be tapped.
 
-An authored first-tap effect can animate a scene object and play a sound before
-its word. A short action recording can follow the word. The effect runs once per
-scene visit during free exploration. A question or a spoken match leaves the
-effect available for later. With reduced motion enabled, the same recordings
-play while the picture stays still.
+An authored first-tap animation can accompany a word and take the place of its
+usual glow while it plays. The Farmyard rooster crows before its word. The
+River fish makes a ripple and blows bubbles while its word plays. The effect
+runs once per scene visit during free exploration. A question or a spoken
+match leaves the effect available for later. With reduced motion enabled,
+the same recordings play while the picture stays still.
 
 Opening the game requests browser fullscreen. On a touch screen, the game
 also requests a landscape lock once fullscreen starts. If either request
@@ -122,8 +125,10 @@ fields:
   destination scene ID as `nextId`. Set an accessible name via `label` or
   localized `titles`. If a scene has no playable destination, its exit
   continues the scene rotation.
-- `tap_effect`: optional first-tap experiment. Set `type` to `rooster-crow`
-  and `word_id` to the scene's rooster target. Set `neck_outline` to a tight
+- `tap_effect`: optional first-tap animation. Set `type` to `fish-bubbles`
+  and `word_id` to a fish target facing right for a water ripple and rising
+  bubbles during its recording. For `rooster-crow`, set `word_id` to the
+  scene's rooster target and `neck_outline` to a tight
   comb, beak, and neck contour in the same coordinates as a target outline.
   Keep the neck base inside the bird's upper body and leave space for the
   comb to lift. An optional `action_word_id` references a public word in the

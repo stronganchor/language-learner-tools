@@ -416,6 +416,7 @@ test('the first rooster tap animates and plays the crow, noun and action once wi
   await rooster.click();
   await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound]);
   await expect(page.locator('.ll-busy-rooster')).toBeVisible();
+  await expect(page.locator('.ll-busy-glow--tap')).toHaveCount(0);
   await rooster.click();
   await page.getByRole('button', {name: 'Hen', exact: true}).click();
   expect(await page.evaluate(() => window.pausedClips)).not.toContain(crowSound);
@@ -503,6 +504,44 @@ test('the rooster can crow on a new visit with reduced motion and closing cancel
   expect(await page.evaluate(() => window.played)).toEqual([crowSound, 'rooster-noun', crowPhrase, crowSound]);
   expect(await page.evaluate(() => window.pausedClips)).toContain(crowSound);
   await expect(page.locator('.ll-busy-rooster')).toHaveCount(0);
+});
+
+test('the first fish tap makes bubbles during the noun and the next tap uses the standard highlight', async ({page}) => {
+  await page.setViewportSize({width: 960, height: 432});
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await mount(page, {sceneUI: true});
+  await page.evaluate(() => {
+    HTMLElement.prototype.requestFullscreen = undefined;
+    const art = '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500"><rect width="900" height="500" fill="#118bb4"/></svg>';
+    window.llToolsBusyPictures = {
+      scenes: [{
+        id: 'river', title: 'River', width: 900, height: 500,
+        imageUrl: 'data:image/svg+xml,' + encodeURIComponent(art),
+        targets: [{id: 2009, title: 'Fish', label: 'Fish', box: [35, 58, 12, 7],
+          audioUrl: 'fish-noun', introductionUrl: 'fish-intro'}],
+        tapEffect: {type: 'fish-bubbles', wordId: 2009},
+      }],
+      text: {title: 'Busy Pictures', close: 'Close', next: 'Next', listen: 'Explore', matched: 'You found %s!'},
+    };
+    window.clipDelays.add('fish-noun');
+  });
+  await page.addScriptTag({path: path.join(root, 'js/busy-pictures-effects.js')});
+  await openSceneUI(page);
+  const fish = page.getByRole('button', {name: 'Fish', exact: true});
+  await fish.click();
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['fish-noun']);
+  const bubbles = page.locator('.ll-busy-fish-bubbles');
+  await expect(bubbles.locator('g')).toHaveCount(4);
+  await expect(bubbles).toHaveCSS('pointer-events', 'none');
+  await expect(page.locator('.ll-busy-glow--tap')).toHaveCount(0);
+  await fish.click();
+  expect(await page.evaluate(() => window.played)).toEqual(['fish-noun']);
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await expect(bubbles).toHaveCount(0);
+  await fish.click();
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['fish-noun', 'fish-intro']);
+  await expect(bubbles).toHaveCount(0);
+  await expect(page.locator('.ll-busy-glow--tap')).toHaveCount(1);
 });
 
 async function openShelfScene(page, {holdQuestion = false} = {}) {

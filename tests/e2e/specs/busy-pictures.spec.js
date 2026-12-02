@@ -128,7 +128,7 @@ async function load(page, options = {}) {
           close() { log('close'); },
           sceneChanged() { log('scene', getTargets().map(target => target.id)); },
           cancel() { log('cancel'); },
-          canNavigate() { return true; },
+          canNavigate() { return !window.__busyNarrating; },
           activity() { log('activity'); },
           resume() { log('resume'); },
           selectTarget(target) {
@@ -291,16 +291,16 @@ async function screenshotCenter(page) {
   }, screenshot.toString('base64'));
 }
 
-test('a phone-sized scene visibly glows inside the target and fades into the surrounding artwork', async ({ page }) => {
+test('the warm glow fades outside broad and thin objects while their artwork stays readable on a phone', async ({ page }) => {
   await page.setViewportSize({width: 960, height: 432});
   await page.emulateMedia({reducedMotion: 'reduce'});
-  await load(page, {fullscreen: 'reject', scenePicture: paintedScene});
+  const thin = {id: 9, label: 'Fork handle', title: 'Fork handle', box: [68, 20, .6, 40]};
+  const kitchen = {...config.scenes[1], targets: [words[2], thin]};
+  await load(page, {fullscreen: 'reject', scenePicture: paintedScene, config: {scenes: [kitchen]}});
   await launch(page);
-  const bread = page.getByRole('button', {name: 'Bread'});
-  const bounds = await bread.boundingBox();
-  const edge = Math.round(bounds.x);
-  const strip = {x: edge - 36, y: Math.round(bounds.y + bounds.height / 2), width: 74, height: 1};
-  async function sample() {
+  async function sample(bounds) {
+    const strip = {x: Math.round(bounds.x) - 36, y: Math.round(bounds.y + bounds.height / 2),
+      width: 38 + Math.floor(bounds.width / 2), height: 1};
     const png = await page.screenshot({clip: strip, scale: 'css'});
     return page.evaluate(async base64 => {
       const image = new Image();
@@ -310,20 +310,23 @@ test('a phone-sized scene visibly glows inside the target and fades into the sur
       canvas.width = image.width;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(image, 0, 0);
-      return [-30, -8, -4, 0, 30].map(offset => ctx.getImageData(36 + offset, 0, 1, 1).data[2]);
+      return [6, 28, 32, 34, 38, image.width - 2].map(x => ctx.getImageData(x, 0, 1, 1).data[2]);
     }, png.toString('base64'));
   }
-  const untouched = await sample();
-  for (const state of ['tap', 'match']) {
-    await page.evaluate(state => window.__busyFeedback(3, state), state);
-    const values = (await sample()).map((value, i) => value - untouched[i]);
-    const [far, halo, near, edge, inside] = values;
-    expect(far, state + ' blue-channel changes: ' + values.join(', ')).toBeLessThan(halo);
-    expect(halo).toBeGreaterThan(3);
-    expect(near).toBeGreaterThan(halo);
-    expect(edge).toBeGreaterThan(near);
-    expect(inside).toBeGreaterThan(8);
-    expect(inside).toBeLessThan(edge);
+  for (const word of kitchen.targets) {
+    const bounds = await page.getByRole('button', {name: word.label}).boundingBox();
+    const untouched = await sample(bounds);
+    for (const state of ['tap', 'match']) {
+      await page.evaluate(([id, state]) => window.__busyFeedback(id, state), [word.id, state]);
+      const values = (await sample(bounds)).map((value, i) => value - untouched[i]);
+      const [far, halo, near, outerEdge, innerEdge, middle] = values;
+      expect(far, word.label + ' ' + state + ' blue-channel changes: ' + values.join(', ')).toBeLessThan(halo);
+      expect(halo).toBeGreaterThan(3);
+      expect(near).toBeGreaterThan(halo);
+      expect(outerEdge).toBeGreaterThan(near);
+      expect(innerEdge).toBeLessThanOrEqual(3);
+      expect(middle).toBeLessThanOrEqual(3);
+    }
   }
 });
 
@@ -644,6 +647,46 @@ test('the visible part of an outlined doorway opens the next scene over a voice-
   await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
 });
 
+test.describe('doorway taps over unmarked objects', () => {
+  test.use({ hasTouch: true });
+  for (const outlined of [false, true]) {
+    test(`a ${outlined ? 'polygonal' : 'box'} doorway takes the tap over a jar after narration ends`, async ({page}) => {
+      await page.setViewportSize({width: 1200, height: 800});
+      await page.emulateMedia({reducedMotion: 'reduce'});
+      const exit = {...cropRoom.exit, box: [45, 30, 20, 40], nextId: 'market'};
+      if (outlined) {
+        exit.regions = [{
+          outline: [[.45, .35], [.65, .3], [.65, .7], [.45, .7]],
+          holes: [[[.49, .5], [.53, .5], [.53, .55], [.49, .55]]],
+        }];
+      }
+      const targets = [
+        {id: 103, label: 'Jar', box: [41, 42, 18, 16]},
+        {id: 104, label: 'Window', box: [25, 35, 12, 23]},
+        {id: 105, label: 'Tree behind glass', regions: [{box: [27, 39, 8, 10], voiceOnly: true}]},
+      ];
+      await load(page, {config: {scenes: [{...cropRoom, exit, targets}, config.scenes[2]]}});
+      await launch(page);
+      await expect.poll(() => log(page)).toContainEqual(['scene', [103, 104, 105]]);
+      const clickAt = async (x, y) => {
+        const point = await scenePoint(page, x, y);
+        await page.mouse.click(point.x, point.y);
+      };
+      await clickAt(.31, .44); // The pane owns the tap on the tree behind it.
+      await clickAt(outlined ? .51 : .43, .52); // The jar is reachable in a real hole or outside the box.
+      await page.evaluate(() => { window.__busyNarrating = true; });
+      await clickAt(.55, .46);
+      await expect(frame(page)).toHaveAttribute('data-scene-id', 'room');
+      expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([['tap', 104], ['tap', 103]]);
+      await page.evaluate(() => { window.__busyNarrating = false; });
+      const point = await scenePoint(page, .55, .46);
+      await page.touchscreen.tap(point.x, point.y);
+      await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
+      expect((await log(page)).filter(([event]) => event === 'tap')).toHaveLength(2);
+    });
+  }
+});
+
 test('a clipped word needs one mostly visible contour to remain tappable and in the audio roster', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 720 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -711,7 +754,7 @@ test('a question never gives away its answer and a match celebrates', async ({ p
   await expect(frame(page).locator('.ll-busy-celebration')).toHaveCount(0);
   await page.evaluate(() => window.__busyFeedback(3, 'match'));
   await expect(bread).toHaveAttribute('data-feedback', 'match');
-  await expect(frame(page).locator('.ll-busy-glow--match')).toHaveCSS('filter', /blur\(.*drop-shadow\(/);
+  await expect(frame(page).locator('.ll-busy-glow--match')).toBeVisible();
   await expect(frame(page).locator('.ll-busy-celebration i')).toHaveCount(36);
 });
 
@@ -750,7 +793,7 @@ test('object outlines exclude open space and distinguish multiple instances of t
   expect((await log(page)).filter(([event]) => event === 'tap')).toHaveLength(2);
 
   await page.evaluate(() => { window.__busyTapFeedback = 'tap'; });
-  for (const [x, y, id] of [[.76, .735, 4], [.81, .82, 5], [.75, .575, 6]]) {
+  for (const [x, y, id] of [[.76, .735, 4], [.81, .82, 5], [.75, .61, 6]]) {
     const point = await scenePoint(page, x, y);
     await page.mouse.click(point.x, point.y);
     expect((await log(page)).filter(([event]) => event === 'tap').at(-1)).toEqual(['tap', id]);

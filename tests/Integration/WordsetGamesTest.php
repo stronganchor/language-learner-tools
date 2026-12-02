@@ -95,6 +95,14 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         wp_update_post(['ID' => $actionId, 'post_password' => 'locked']);
         $this->assertArrayNotHasKey('actionUrl', ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['tapEffect']);
 
+        $scene['tap_effect'] = ['type' => 'fish-bubbles', 'word_id' => $wordIds[0], 'neck_outline' => $neck];
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$scene]);
+        $this->assertSame(['type' => 'fish-bubbles', 'wordId' => $wordIds[0]],
+            ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['tapEffect']);
+        $scene['tap_effect']['word_id'] = $wordIds[6];
+        update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$scene]);
+        $this->assertArrayNotHasKey('tapEffect', ll_tools_busy_pictures_config($wordsetId)['scenes'][0]);
+
         $args = ['wordset_term' => get_term($wordsetId, 'wordset')];
         $this->assertStringNotContainsString('data-ll-busy-pictures-open', ll_tools_render_wordset_games_shell($args));
         $this->assertStringContainsString('data-ll-busy-pictures-open', ll_tools_render_wordset_games_shell($args + ['busy_pictures' => $config]));
@@ -337,13 +345,13 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_busy_pictures_keeps_up_to_twenty_five_targets(): void
+    public function test_busy_pictures_keeps_up_to_twenty_six_targets(): void
     {
         wp_set_current_user(0);
         $wordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
         $categoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
         $wordIds = [];
-        foreach (range(1, 26) as $index) {
+        foreach (range(1, 27) as $index) {
             $wordIds[] = $this->createWordWithGameMedia(
                 'Scene Word ' . $index, 'Word', $categoryId, $wordsetId, false, ['isolation' => 'Word']
             );
@@ -351,8 +359,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($wordIds)]);
 
         $targets = ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['targets'];
-        $this->assertSame(array_slice($wordIds, 0, 25), array_column($targets, 'id'));
-        $this->assertArrayNotHasKey('voiceAliases', $targets[24]);
+        $this->assertSame(array_slice($wordIds, 0, 26), array_column($targets, 'id'));
+        $this->assertArrayNotHasKey('voiceAliases', $targets[25]);
     }
 
     public function test_busy_pictures_uses_multiple_valid_regions_under_one_canonical_target(): void

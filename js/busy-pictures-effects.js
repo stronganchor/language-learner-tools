@@ -104,5 +104,26 @@
         return effect;
     }
 
-    window.LLToolsBusyPicturesEffects = {crow};
+    function fishBubbles(plane, region) {
+        const [x, y, width, height] = region.box;
+        const effect = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        effect.classList.add('ll-busy-fish-bubbles');
+        effect.setAttribute('aria-hidden', 'true');
+        effect.setAttribute('viewBox', '0 0 96 90');
+        effect.setAttribute('preserveAspectRatio', 'none');
+        effect.innerHTML = '<ellipse class="ll-busy-fish-ripple" cx="27" cy="76" rx="24" ry="7"/>'
+            + '<g><circle cx="25" cy="72" r="5"/><circle cx="23.5" cy="70.5" r="1"/></g>'
+            + '<g><circle cx="26" cy="72" r="8"/><circle cx="23.5" cy="69" r="1.5"/></g>'
+            + '<g><circle cx="26" cy="72" r="5"/><circle cx="24.5" cy="70.5" r="1"/></g>'
+            + '<g><circle cx="26" cy="72" r="10"/><circle cx="23" cy="68" r="2"/></g>';
+        Object.assign(effect.style, {
+            left: (x + width * .76) + '%', top: (y - height * .9) + '%',
+            width: width * .68 + '%', height: height * 1.6 + '%',
+        });
+        effect.lastElementChild.addEventListener('animationend', () => effect.remove(), {once: true});
+        plane.append(effect);
+        return effect;
+    }
+
+    window.LLToolsBusyPicturesEffects = {crow, fishBubbles};
 })();
