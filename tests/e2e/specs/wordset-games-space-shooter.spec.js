@@ -37,8 +37,9 @@ function buildGameCardMarkup(slug, title, description, pending = '') {
   const pendingAttributes = pending === 'zipa'
     ? ' data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"'
     : pending === 'native' ? ' data-ll-wordset-game-pending aria-busy="true"' : '';
+  const hidden = pending === 'native' && ['unscramble', 'line-up'].includes(slug) ? ' hidden' : '';
   return `
-    <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="${slug}"${pendingAttributes}>
+    <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="${slug}"${pendingAttributes}${hidden}>
       <div class="ll-wordset-game-card__icon" aria-hidden="true"></div>
       <div class="ll-wordset-game-card__body">
         <h2 class="ll-wordset-game-card__title">${title}</h2>
@@ -2024,7 +2025,7 @@ async function holdZipaResponse(page, matchesUrl) {
   return async (response) => (await receivedRoute).fulfill(response);
 }
 
-for (const responseState of ['success', 'failure']) {
+for (const responseState of ['success', 'configured Line Up', 'failure']) {
   test(`native Games cards settle after a delayed catalog ${responseState}`, async ({ page }) => {
     const origin = 'https://wordset-catalog.test';
     const config = buildGamesConfig(true);
@@ -2053,16 +2054,24 @@ for (const responseState of ['success', 'failure']) {
     expect(held.request().postData()).toContain('ll_wordset_games_bootstrap');
     for (const [slug, game] of Object.entries(catalog)) {
       const card = gameCard(page, slug);
-      await expect(card.getByRole('heading', { name: game.title, exact: true })).toBeVisible();
+      if (['line-up', 'unscramble'].includes(slug)) {
+        await expect(card).toBeHidden();
+      } else {
+        await expect(card.getByRole('heading', { name: game.title, exact: true })).toBeVisible();
+      }
       await expect(card).toHaveAttribute('aria-busy', 'true');
       await expect(gameLaunchButton(page, slug)).toBeDisabled();
     }
 
-    if (responseState === 'success') {
+    if (responseState !== 'failure') {
       const ready = {available_word_count: 7, minimum_word_count: 5, launchable: true, payload_deferred: true};
+      const optional = responseState === 'configured Line Up' ? {'line-up': {
+        ...ready, slug: 'line-up', available_sequence_count: 1, minimum_sequence_count: 1, launch_sequence_count: 1,
+      }} : {};
       await held.fulfill({json: {success: true, data: {games: {
         'space-shooter': {...ready, slug: 'space-shooter'}, 'bubble-pop': {...ready, slug: 'bubble-pop'},
         unscramble: {...ready, slug: 'unscramble', launchable: false, available_word_count: 2},
+        ...optional,
       }}}});
       await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
       await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
@@ -2078,7 +2087,12 @@ for (const responseState of ['success', 'failure']) {
     }
     await expect(pending).toHaveCount(0);
     await expect(page.locator('[data-ll-wordset-game-card][aria-busy="true"]')).toHaveCount(0);
-    await expect(gameCard(page, 'line-up')).toBeHidden();
+    if (responseState === 'configured Line Up') {
+      await expect(gameCard(page, 'line-up')).toBeVisible();
+      await expect(gameLaunchButton(page, 'line-up')).toBeEnabled();
+    } else {
+      await expect(gameCard(page, 'line-up')).toBeHidden();
+    }
   });
 }
 
@@ -7569,4 +7583,39 @@ test('space shooter recovers when the active target card disappears unexpectedly
   const recoveredRun = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
   expect(recoveredRun.promptId).not.toBe(disruptedPrompt.promptId);
   expect(recoveredRun.lives).toBe(disruptedPrompt.lives);
+});
+
+test('Games catalog placeholders visibly shimmer unless the learner requests reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent(`<section class="ll-wordset-games-page">
+    ${buildGameCardMarkup('space-shooter', 'Space Shooter', 'Shoot the picture.', 'native')}
+    ${buildGameCardMarkup('speaking-stack', 'Word Stack', 'Name the picture.', 'zipa')}
+  </section>`);
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/wordset-pages.css') });
+  await page.addStyleTag({ content: wordsetGamesStyles });
+  const placeholders = page.locator('[data-ll-wordset-game-status], [data-ll-wordset-game-count]:visible, [data-ll-wordset-game-launch]');
+  await expect(placeholders).toHaveCount(5);
+
+  async function paintedPhase(delay) {
+    // Freeze two phases rather than guessing when a continuously running sheen was painted.
+    const freeze = await page.addStyleTag({ content: `*, *::after {
+      animation-play-state: paused !important; animation-delay: -${delay}ms !important;
+    }` });
+    try {
+      const frames = [];
+      for (const placeholder of await placeholders.all()) frames.push(await placeholder.screenshot());
+      return frames;
+    } finally {
+      await freeze.evaluate(style => style.remove());
+    }
+  }
+
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    await page.emulateMedia({ reducedMotion });
+    const start = await paintedPhase(0);
+    const middle = await paintedPhase(575);
+    for (let i = 0; i < start.length; i++) {
+      expect(start[i].equals(middle[i]), `placeholder ${i}, ${reducedMotion}`).toBe(reducedMotion === 'reduce');
+    }
+  }
 });

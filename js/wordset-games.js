@@ -4041,7 +4041,8 @@
         }
         const speaking = normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG;
         const optional = speaking || (card.nativeShell && [UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(normalizedSlug));
-        const shouldHide = isLoading ? (speaking && !card.nativeShell) : (optional && (!entry || !!entry.hidden));
+        // Preserve the last confirmed visibility while refreshing the catalog.
+        const shouldHide = optional && (isLoading ? card.$card.prop('hidden') : (!entry || !!entry.hidden));
         card.$card.prop('hidden', shouldHide);
         card.$card.toggleClass('is-loading', !!isLoading);
         if (shouldHide) {

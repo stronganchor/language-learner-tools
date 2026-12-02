@@ -817,6 +817,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $pending = './/*[@data-game-slug="' . $slug . '" and @data-ll-wordset-game-pending and @aria-busy="true"]';
             $this->assertSame(1, $mainXpath->query($pending, $preview)->length, $slug);
             $this->assertSame(1, $gamesXpath->query($pending . '//button[@disabled]')->length, $slug);
+            $is_optional = in_array($slug, ['unscramble', 'line-up'], true);
+            $this->assertSame($is_optional, $mainXpath->evaluate('boolean(' . $pending . '/@hidden)', $preview), $slug);
+            $this->assertSame($is_optional, $gamesXpath->evaluate('boolean(' . $pending . '/@hidden)'), $slug);
             $previewTitle = trim($mainXpath->evaluate('string(' . $pending . '//h2)', $preview));
             $this->assertNotSame('', $previewTitle, $slug);
             $this->assertSame($previewTitle, trim($gamesXpath->evaluate('string(' . $pending . '//h2)')), $slug);

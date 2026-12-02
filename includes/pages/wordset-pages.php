@@ -29845,8 +29845,11 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     <?php
                     $zipa_pending = isset($zipa_catalog[$game_slug]);
                     $can_play = $is_study_user || (!is_user_logged_in() && ll_tools_wordset_games_guest_can_play((string) $game_slug));
-                    $initially_hidden = !$zipa_pending && in_array((string) $game_slug, ['speaking-practice', 'speaking-stack'], true);
                     $game_pending = $catalog_pending && $can_play && !$zipa_pending;
+                    $initially_hidden = !$zipa_pending && (
+                        in_array((string) $game_slug, ['speaking-practice', 'speaking-stack'], true)
+                        || ($game_pending && in_array((string) $game_slug, ['unscramble', 'line-up'], true))
+                    );
                     ?>
                     <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="<?php echo esc_attr((string) $game_slug); ?>"
                         <?php if ($zipa_pending) : ?>data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"<?php endif; ?>

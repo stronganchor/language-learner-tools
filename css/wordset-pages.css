@@ -12533,23 +12533,30 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-games-page .ll-wordset-game-card:is([data-ll-wordset-zipa-pending], [data-ll-wordset-game-pending]) :is(.ll-wordset-game-card__count, button.ll-wordset-game-card__launch, .ll-wordset-game-card__status) {
+    position: relative;
+    overflow: hidden;
     color: transparent !important;
     border-color: transparent !important;
-    background: linear-gradient(100deg, #e2e8f0 16%, #f8fafc 34%, #e2e8f0 52%) !important;
-    background-size: 220% 100% !important;
+    background: #e2e8f0 !important;
 }
 
 .ll-wordset-game-card:is([data-ll-wordset-zipa-pending], [data-ll-wordset-game-pending]) .ll-wordset-game-card__status {
     width: min(100%, 12rem);
     min-block-size: 1.4em;
     border-radius: 999px;
-    overflow: hidden;
     white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .ll-wordset-games-page .ll-wordset-game-card:is([data-ll-wordset-zipa-pending], [data-ll-wordset-game-pending]) :is(.ll-wordset-game-card__count, button.ll-wordset-game-card__launch, .ll-wordset-game-card__status) {
-        animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
+    /* Move a separate highlight so the theme-resistant background cannot pin the sheen in place. */
+    .ll-wordset-games-page .ll-wordset-game-card:is([data-ll-wordset-zipa-pending], [data-ll-wordset-game-pending]) :is(.ll-wordset-game-card__count, button.ll-wordset-game-card__launch, .ll-wordset-game-card__status)::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(100deg, transparent 12%, #fafcff 50%, transparent 88%);
+        transform: translateX(-100%);
+        animation: ll-wordset-count-shimmer 1.15s linear infinite;
     }
 }
 
