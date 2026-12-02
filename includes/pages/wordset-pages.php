@@ -14128,9 +14128,9 @@ function ll_tools_render_wordset_page_missing_content(array $extra_classes = [],
         '</div></' . $wrapper_tag . '>';
 }
 
-function ll_tools_enqueue_frontend_utility_assets(): void {
+function ll_tools_enqueue_frontend_utility_assets(bool $in_footer = true): void {
     ll_enqueue_asset_by_timestamp('/css/frontend-utility-menu.css', 'll-tools-frontend-utility-menu-css');
-    ll_enqueue_asset_by_timestamp('/js/frontend-utility-menu.js', 'll-tools-frontend-utility-menu-js', [], true);
+    ll_enqueue_asset_by_timestamp('/js/frontend-utility-menu.js', 'll-tools-frontend-utility-menu-js', [], $in_footer);
 }
 
 function ll_tools_get_frontend_staff_utility_links(WP_User $user): array {

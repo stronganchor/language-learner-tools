@@ -275,7 +275,8 @@ async function mount(page, options = {}) {
     if (options.badgeCookie && options.signed) {
       // WebKit can omit the Cookie header from intercepted navigation requests.
       const cookies=await page.context().cookies(url.href);
-      config.curriculumLevels.badgeLayout={cookie:options.badgeCookie,slots:cookies.find(item=>item.name===options.badgeCookie)?.value || ''};
+      config.curriculumLevels.badgeLayout={cookie:options.badgeCookie,slots:cookies.find(item=>item.name===options.badgeCookie)?.value || '',
+        rows:cookies.find(item=>item.name===options.badgeCookie + '_rows')?.value || ''};
       config.curriculumLevels.dailyGoalDay = options.receiptDay || day;
       config.curriculumLevels.dailyGoalLayout = dailyLayoutFromCookie(
         cookies.find(item => item.name === options.badgeCookie + '_daily'), config.curriculumLevels.dailyGoalDay, options.receiptResetIn);
@@ -862,6 +863,39 @@ test('a returning learner sees the last rendered badge count for each level thro
   } finally { releaseInitial(); releaseRest(); }
   await expect(chips(2,'[data-ll-level-filter]')).toHaveCount(1);
   await expect.poll(saved).toBe('213');
+});
+
+for (const width of [390,412]) test('a returning learner keeps the same row positions while two actions and completed levels reload at '+width+'px',async({page})=>{
+  await page.setViewportSize({width,height:950});
+  const row={total:10,mastered:2,studied:8,working:6,new:2,hard:1,starred:0,due:0,
+    next_category_id:1,practice_category_id:2,days:30};
+  const options={signed:true,badgeCookie:'ll_level_return_geometry',
+    groups:[...groups,{...groups[1],level:3,categoryIds:[16],nextId:16,practiceId:16}],
+    summary:{levels:{1:row,2:{...row,mastered:10,studied:10,working:0,new:0,starred:1,due:1,next_category_id:0,practice_category_id:15},
+      3:{...row,next_category_id:16,practice_category_id:0}},review:dailyReview(goal('learn',2))}};
+  const card=id=>page.locator('[data-ll-level-card="'+id+'"]');
+  const top=id=>card(id).evaluate(node=>node.getBoundingClientRect().top);
+  await mount(page,options);
+  await expect(card(2)).toHaveClass(/is-complete/);
+  await expect.poll(async ()=>(await page.context().cookies(base)).find(cookie=>cookie.name===options.badgeCookie + '_rows')?.value).toBe('432');
+  const positions=await Promise.all([1,2,3].map(top));
+
+  let resume;
+  options.holdSummary=new Promise(resolve=>{resume=resolve;});
+  try {
+    await page.reload();
+    await expect(card(1).locator('.ll-level-activities .ll-level-placeholder')).toHaveCount(2);
+    await expect(card(2).locator('.ll-level-complete.ll-level-sheen')).toBeVisible();
+    await expect(card(2).locator('.ll-wordset-card__progress')).toHaveCount(0);
+    await expect(card(2)).not.toHaveClass(/is-complete/);
+    for (const [index,position] of positions.entries()) {
+      expect(Math.abs(await top(index + 1) - position)).toBeLessThanOrEqual(1);
+    }
+  } finally { resume(); }
+  await expect(card(2)).toHaveClass(/is-complete/);
+  for (const [index,position] of positions.entries()) {
+    expect(Math.abs(await top(index + 1) - position)).toBeLessThanOrEqual(1);
+  }
 });
 
 test('empty previews, failed lookups and broken images leave no loading sheen or broken image',async({page})=>{

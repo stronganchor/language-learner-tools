@@ -83,9 +83,15 @@
         fitAccount();
     }
 
+    const initializedAccounts = new WeakSet();
     function initAccountMenus() {
-        document.querySelectorAll('.ll-account-menu--auto').forEach(initResponsiveAccount);
+        document.querySelectorAll('.ll-account-menu--auto').forEach(function (menu) {
+            if (initializedAccounts.has(menu)) return;
+            initializedAccounts.add(menu);
+            initResponsiveAccount(menu);
+        });
     }
+    window.LLToolsFrontendUtilityMenu = { initAccountMenus };
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initAccountMenus, { once: true });
     } else {

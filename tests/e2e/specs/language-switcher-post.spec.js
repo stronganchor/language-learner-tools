@@ -171,6 +171,46 @@ test('the default account shortcode stays compact with room for an inline layout
   await expect(trigger).toBeFocused();
 });
 
+test('the compact header fits during HTML parsing and later account shortcodes still initialize', async ({ page }) => {
+  await page.setViewportSize({width: 390, height: 720});
+  await page.setContent(`<!doctype html><html lang="en"><head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>${languageSwitcherCss}\n${accountMenuCss}</style>
+    <script>
+      window.headerObserverCount = 0;
+      const observe = ResizeObserver.prototype.observe;
+      ResizeObserver.prototype.observe = function (target, ...options) {
+        if (target.matches('.ll-tools-compact-site-header__inner')) window.headerObserverCount++;
+        return observe.call(this, target, ...options);
+      };
+    </script>
+    <script>${accountMenuSource}</script>
+    </head><body style="margin:0">
+    <header class="ll-tools-header-language-switcher ll-tools-compact-site-header">
+      <div class="ll-tools-compact-site-header__inner">
+        <a class="ll-tools-compact-site-header__brand" href="/">Zazaca Öğren</a>
+        <div class="ll-tools-compact-site-header__controls">
+          ${accountMenuMarkup({signedIn: false, expand: true})}
+        </div>
+      </div>
+    </header>
+    <script>
+      window.LLToolsFrontendUtilityMenu?.initAccountMenus();
+      window.earlyFit = {
+        readyState: document.readyState,
+        inline: document.querySelector('header .ll-account-menu').classList.contains('is-inline'),
+        observers: window.headerObserverCount
+      };
+    </script>
+    <main>${accountMenuMarkup({signedIn: false, expand: true})}</main>
+    </body></html>`);
+
+  expect(await page.evaluate(() => window.earlyFit)).toEqual({readyState: 'loading', inline: true, observers: 1});
+  await expect(page.locator('header .ll-account-menu')).toHaveClass(/is-inline/);
+  await expect(page.locator('main .ll-account-menu')).toHaveClass(/is-inline/);
+  expect(await page.evaluate(() => window.headerObserverCount)).toBe(1);
+});
+
 for (const signedIn of [false, true]) {
   test(`auto account actions switch between compact and inline for a ${signedIn ? 'signed-in learner' : 'guest'}`, async ({ page }) => {
     await mountCompactSiteHeader(page, { width: 1100, signedIn });

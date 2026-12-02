@@ -1186,6 +1186,10 @@ function ll_tools_compact_site_header_is_enabled(): bool {
         && ll_tools_should_render_header_language_switcher();
 }
 
+function ll_tools_compact_site_header_expand_account(): bool {
+    return (bool) get_option('ll_tools_compact_header_expand_account', false) && !ll_tools_is_young_child_profile();
+}
+
 function ll_tools_maybe_enqueue_header_language_switcher_assets(): void {
     if (!ll_tools_should_render_header_language_switcher()) {
         return;
@@ -1193,7 +1197,11 @@ function ll_tools_maybe_enqueue_header_language_switcher_assets(): void {
 
     ll_tools_enqueue_language_switcher_assets();
     if (ll_tools_compact_site_header_is_enabled() && function_exists('ll_tools_enqueue_frontend_utility_assets')) {
-        ll_tools_enqueue_frontend_utility_assets();
+        ll_tools_enqueue_frontend_utility_assets(!ll_tools_compact_site_header_expand_account());
+        if (is_user_logged_in()) {
+            ll_enqueue_asset_by_timestamp('/css/family-profiles.css', 'll-tools-family-profiles-css', ['ll-tools-frontend-utility-menu-css']);
+            ll_enqueue_asset_by_timestamp('/css/family-points.css', 'll-tools-family-points-css', ['ll-tools-family-profiles-css']);
+        }
     }
 }
 add_action('wp_enqueue_scripts', 'll_tools_maybe_enqueue_header_language_switcher_assets', 20);
@@ -1234,7 +1242,7 @@ function ll_tools_render_compact_site_header(string $language_switcher): string 
             </a>
             <div class="ll-tools-compact-site-header__controls">
                 <?php if (!$pictorial) echo $language_switcher; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                <?php echo do_shortcode(get_option('ll_tools_compact_header_expand_account', false) ? '[ll_account_menu expand="auto"]' : '[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <?php echo do_shortcode(ll_tools_compact_site_header_expand_account() ? '[ll_account_menu expand="auto"]' : '[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             </div>
         </div>
     </header>
@@ -1265,6 +1273,10 @@ function ll_tools_render_header_language_switcher(): void {
     $printed = true;
     if ($compact_header) {
         echo ll_tools_render_compact_site_header($markup); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        if (ll_tools_compact_site_header_expand_account()) {
+            // Fit before the browser paints the header, rather than waiting for its footer scripts.
+            wp_print_inline_script_tag('window.LLToolsFrontendUtilityMenu?.initAccountMenus();');
+        }
         return;
     }
 

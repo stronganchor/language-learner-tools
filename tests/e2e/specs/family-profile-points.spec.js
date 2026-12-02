@@ -113,6 +113,52 @@ test('a child sees points count up on return from the games page', async ({page}
   expect((await page.evaluate(() => window.coinSnapshots.flat())).every(total => total === 30)).toBe(true);
 });
 
+for (const [before, after] of [[99, 100], [999, 1000]]) {
+  test(`reloading keeps the header steady while points count from ${before} to ${after}`, async ({page}) => {
+    await page.setViewportSize({width: 320, height: 700});
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await page.clock.install();
+    let points = before;
+    const formatter = new Intl.NumberFormat('en-US');
+    await page.route(origin + '/family-points.css', route => route.fulfill({
+      path: path.resolve(scripts, '../css/family-points.css'), contentType: 'text/css'
+    }));
+    await page.route(origin + '/', route => route.fulfill({contentType: 'text/html', body: `<!doctype html><html lang="en-US">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <link rel="stylesheet" href="/family-points.css">
+      <header style="display:flex;justify-content:flex-end;align-items:center;gap:4px">
+        <button data-neighbor-profile>Profile</button>
+        <details class="ll-family-points" data-family-points data-family-points-animate="1" data-viewer="${viewer}">
+          <summary class="ll-family-points__trigger"><span aria-hidden="true" class="ll-family-points__coin">●</span>
+            <span class="ll-family-points__counter" data-family-points-reserve="${formatter.format(points)}">
+              <span data-family-points-total data-family-points-value="${points}">${formatter.format(points)}</span>
+            </span>
+          </summary>
+        </details>
+      </header><main data-ll-wordset-page data-ll-wordset-view="main"></main>`}));
+    const geometry = () => page.evaluate(() => ['[data-neighbor-profile]', '.ll-family-points__trigger'].map(selector => {
+      const {x, y, width, height} = document.querySelector(selector).getBoundingClientRect();
+      return {x, y, width, height};
+    }));
+    const runtime = path.join(scripts, 'family-points.js');
+    await page.goto(origin);
+    await page.addScriptTag({path: runtime});
+    await expect(page.locator('[data-family-points-total]')).toHaveText(formatter.format(before));
+
+    points = after;
+    await page.reload();
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+    const beforeScript = await geometry();
+    await page.addScriptTag({path: runtime});
+    await expect(page.locator('[data-family-points-total]')).toHaveText(formatter.format(before));
+    expect(await geometry()).toEqual(beforeScript);
+
+    await page.clock.runFor(800);
+    await expect(page.locator('[data-family-points-total]')).toHaveText(formatter.format(after));
+    expect(await geometry()).toEqual(beforeScript);
+  });
+}
+
 test('a child sees saved points count up only after an inline quiz closes', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'});
   await page.clock.install();

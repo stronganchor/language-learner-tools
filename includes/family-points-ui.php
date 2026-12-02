@@ -56,6 +56,7 @@ function ll_tools_family_render_points(int $viewer_id): void {
     ll_enqueue_asset_by_timestamp('/css/family-points.css', 'll-tools-family-points-css', ['ll-tools-family-profiles-css']);
     ll_enqueue_asset_by_timestamp('/js/family-points.js', 'll-tools-family-points-js', ['jquery'], true);
     $animate_points = in_array(ll_tools_child_profile_age_range($viewer_id), ['5-9', '10+'], true);
+    $points_text = $points === null ? '–' : number_format_i18n($points);
     ?>
     <details class="ll-family-points" data-family-points data-viewer="<?php echo esc_attr((string) $viewer_id); ?>"
         <?php if ($animate_points) : ?>data-family-points-animate="<?php echo (int) get_current_blog_id(); ?>"<?php endif; ?>
@@ -63,7 +64,9 @@ function ll_tools_family_render_points(int $viewer_id): void {
         <summary class="ll-family-points__trigger" title="<?php esc_attr_e('Family points', 'll-tools-text-domain'); ?>">
             <?php ll_tools_family_render_coin(); ?>
             <span class="ll-family-points__sr"><?php esc_html_e('Family points', 'll-tools-text-domain'); ?> </span>
-            <span data-family-points-total<?php if ($points !== null) : ?> data-family-points-value="<?php echo $points; ?>"<?php endif; ?>><?php echo $points === null ? '–' : esc_html(number_format_i18n($points)); ?></span>
+            <?php if ($animate_points) : ?><span class="ll-family-points__counter" data-family-points-reserve="<?php echo esc_attr($points_text); ?>"><?php endif; ?>
+            <span data-family-points-total<?php if ($points !== null) : ?> data-family-points-value="<?php echo $points; ?>"<?php endif; ?>><?php echo esc_html($points_text); ?></span>
+            <?php if ($animate_points) : ?></span><?php endif; ?>
         </summary>
         <div class="ll-family-points__panel" data-family-points-panel>
             <div class="ll-family-points__heading">

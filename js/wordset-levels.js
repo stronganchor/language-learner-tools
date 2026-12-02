@@ -62,6 +62,7 @@
         const selectedLevels = new Set();
         const badgeLayout = options.signedIn && config.badgeLayout;
         let badgeSlots = badgeLayout?.slots || '';
+        let rowSlots = badgeLayout?.rows || '';
         let initialDailyLayout = badgeLayout && config.dailyGoalDay && config.dailyGoalLayout?.day === config.dailyGoalDay
             ? config.dailyGoalLayout : null;
         const completionHistory = options.signedIn && config.completionHistory
@@ -1082,24 +1083,24 @@
                 syncCompletions();
             });
         }
-        function rememberBadgeCounts(changes) {
-            if (!changes.size) return;
-            const key = badgeLayout.cookie + '=';
-            let slots = badgeSlots;
+        function rememberLayoutSlots(changes,suffix,slots,pattern) {
+            if (!changes.size) return slots;
+            const key = badgeLayout.cookie + suffix + '=';
             try {
                 // Another tab may already have rendered levels that are still pending here.
                 const saved = document.cookie.split(/;\s*/).find(pair => pair.startsWith(key))?.slice(key.length);
-                if (saved && /^[0-3-]{1,3800}$/.test(saved)) slots = saved;
+                if (saved && pattern.test(saved)) slots = saved;
             } catch (_) { /* Storage can be unavailable in an embedded page. */ }
             const digits = slots.padEnd(Math.max(...changes.keys()),'-').split('');
-            for (const [level,count] of changes) digits[level - 1] = String(count);
-            badgeSlots = digits.join('');
-            if (badgeSlots === slots) return;
+            for (const [level,digit] of changes) digits[level - 1] = digit;
+            const updated = digits.join('');
+            if (updated === slots) return updated;
             try {
                 const path = location.pathname.replace(/;/g,'%3B').replace(/\/+$/,'') || '/';
-                document.cookie = key + badgeSlots + '; Path=' + path + '; Max-Age=31536000; SameSite=Lax'
+                document.cookie = key + updated + '; Path=' + path + '; Max-Age=31536000; SameSite=Lax'
                     + (location.protocol === 'https:' ? '; Secure' : '');
-            } catch (_) { /* The live counts still render when cookies are blocked. */ }
+            } catch (_) { /* The live layout still works when cookies are blocked. */ }
+            return updated;
         }
         function selectedLevelCategories() {
             if (state.view !== 'home') return null;
@@ -1120,7 +1121,7 @@
             syncLevelSelection();
             selection.update(selectedLevelCategories());
         }
-        function card(group, stats, loadingStats, previousCard, badgeChanges) {
+        function card(group, stats, loadingStats, previousCard, badgeChanges, rowChanges) {
             const id = Number(group.level);
             const shell = element('article','ll-level-card');
             shell.dataset.llLevelCard = String(id);
@@ -1158,6 +1159,9 @@
             }
             const badges = element('div','ll-level-badges');
             const complete = levelComplete(stats);
+            const rowSlot = loadingStats ? rowSlots[id - 1] : undefined;
+            const cachedGeometry = rowSlot !== undefined && rowSlot !== '-';
+            const completionSlot = cachedGeometry && Number(rowSlot) % 2 === 1;
             if (complete) {
                 shell.classList.add('is-complete');
                 const check = element('span','ll-level-complete');
@@ -1168,6 +1172,10 @@
                 check.append(icon('check'));
                 open.setAttribute('aria-describedby',check.id);
                 head.prepend(check);
+            } else if (completionSlot) {
+                const placeholder = element('span','ll-level-complete ll-level-sheen');
+                placeholder.setAttribute('aria-hidden','true');
+                head.prepend(placeholder);
             }
             if (stats) {
                 addLevelFilterButtons(id,stats,badges,overview);
@@ -1190,19 +1198,24 @@
                 overview.append(element('span','ll-level-progress-count',t.lessons + ' · ' + number(group.categoryIds.size + group.contentIds.size)));
             }
             const actions = element('div','ll-level-activities');
-            if (loadingStats && (group.nextId || group.practiceId)) {
-                actions.append(loadingPlaceholder('ll-level-activity'));
+            if (loadingStats) {
+                const count = cachedGeometry ? Math.floor(Number(rowSlot) / 2) : Number(!!(group.nextId || group.practiceId));
+                for (let i = 0; i < count; ++i) actions.append(loadingPlaceholder('ll-level-activity'));
             } else if (stats) {
                 if (stats.next_category_id) actions.append(action(group,'learn',Number(stats.next_category_id),stats,previousCard));
                 if (stats.practice_category_id) actions.append(action(group,'practice',Number(stats.practice_category_id),stats,previousCard));
             }
             // A studied level can legitimately have no suggested activity left today.
-            const allowCatalogFallback = !stats || (!Number(stats.studied) && !stats.has_study_today);
+            const allowCatalogFallback = !loadingStats && (!stats || (!Number(stats.studied) && !stats.has_study_today));
             if (allowCatalogFallback && !actions.childElementCount && (group.nextId || group.practiceId)) {
                 actions.append(action(group,group.nextId ? 'learn' : 'practice',Number(group.nextId || group.practiceId),null,previousCard));
             }
             if (actions.childElementCount) row.append(actions);
-            if (group.categoryIds.size && !complete) {
+            if (stats && badgeLayout && id <= 1024) {
+                const digit = String(actions.childElementCount * 2 + Number(complete));
+                if (rowSlots[id - 1] !== digit) rowChanges.set(id,digit);
+            }
+            if (group.categoryIds.size && !complete && !completionSlot) {
                 const progress = options.progressBar(stats,loadingStats);
                 progress.querySelector('summary').dataset.llFocusKey = 'progress-' + id;
                 shell.append(progress);
@@ -1256,6 +1269,7 @@
                 grid.dataset.llInteractive = '';
                 const previousCards = new Map(Array.from(grid.children,node => [Number(node.dataset.llLevelCard),node]));
                 const badgeChanges = new Map();
+                const rowChanges = new Map();
                 if (!config.lessonsOnly) groups.forEach(group => {
                     const id = Number(group.level);
                     const previous = previousCards.get(id);
@@ -1270,15 +1284,16 @@
                         return;
                     }
                     const openProgress = previous?.querySelector(':scope > .ll-wordset-card__progress[open]');
-                    const levelCard = card(group,stats,loading,previous,badgeChanges);
-                    if (openProgress && !levelCard.classList.contains('is-complete')) {
-                        levelCard.querySelector(':scope > .ll-wordset-card__progress').open = true;
+                    const levelCard = card(group,stats,loading,previous,badgeChanges,rowChanges);
+                    if (openProgress) {
+                        levelCard.querySelector(':scope > .ll-wordset-card__progress')?.setAttribute('open','');
                     }
                     cardRenderKeys.set(levelCard,renderKey);
                     if (previous) previous.replaceWith(levelCard);
                     else grid.append(levelCard);
                 });
-                rememberBadgeCounts(badgeChanges);
+                badgeSlots = rememberLayoutSlots(badgeChanges,'',badgeSlots,/^[0-3-]{1,3800}$/);
+                rowSlots = rememberLayoutSlots(rowChanges,'_rows',rowSlots,/^[0-5-]{1,1024}$/);
                 if (!config.lessonsOnly && !currentGrid) fragment.append(grid);
             } else {
                 const nav = element('div','ll-level-nav');

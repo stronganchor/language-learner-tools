@@ -74,7 +74,7 @@ function ll_tools_wordset_level_page_catalog(int $wordset_id, array $categories,
     ];
 }
 
-/** One digit per level records only how many filter buttons were visible. A dash is an unseen level. */
+/** Remember filter count and card geometry only. A dash is an unseen level. */
 function ll_tools_wordset_level_badge_layout(int $user_id, int $wordset_id): array {
     $scope = get_current_blog_id() . ':' . $user_id . ':' . $wordset_id;
     if (ll_tools_is_middle_child_profile($user_id)) { $scope .= ':5-9'; }
@@ -83,7 +83,12 @@ function ll_tools_wordset_level_badge_layout(int $user_id, int $wordset_id): arr
     if (!is_string($slots) || strlen($slots) > 3800 || !preg_match('/\A[0-3-]*\z/', $slots)) {
         $slots = '';
     }
-    return ['cookie' => $cookie, 'slots' => $slots];
+    // Each row digit is twice its action count plus one when completion takes the progress bar's place.
+    $rows = $_COOKIE[$cookie . '_rows'] ?? '';
+    if (!is_string($rows) || strlen($rows) > 1024 || !preg_match('/\A[0-5-]*\z/', $rows)) {
+        $rows = '';
+    }
+    return ['cookie' => $cookie, 'slots' => $slots, 'rows' => $rows];
 }
 
 /** Public catalog data and an optional learner layout hint paint the level shell without loading progress. */
@@ -114,11 +119,17 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
                 $has_categories = !empty($group['categoryIds']);
                 $slot = $catalog['badgeLayout']['slots'][(int) $group['level'] - 1] ?? '-';
                 $badge_count = $slot === '-' ? 1 : (int) $slot;
+                $row = $signed_in ? ($catalog['badgeLayout']['rows'][(int) $group['level'] - 1] ?? '-') : '-';
+                $action_count = $row === '-' ? (int) $has_activity : intdiv((int) $row, 2);
+                $completion_slot = $row !== '-' && (int) $row % 2 === 1;
                 ?>
                 <article class="ll-level-card" data-ll-level-card="<?php echo (int) $group['level']; ?>">
                     <div class="ll-level-row">
                         <div class="ll-level-overview">
                             <div class="ll-level-card-head">
+                                <?php if ($completion_slot) : ?>
+                                    <span class="ll-level-complete ll-level-sheen" aria-hidden="true"></span>
+                                <?php endif; ?>
                                 <h2 class="ll-level-title"><span class="ll-level-shell-title"><?php
                                     echo esc_html(sprintf($catalog['i18n']['level'], (int) $group['level']));
                                 ?></span></h2>
@@ -131,13 +142,15 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
                                 <?php endif; ?>
                             </div>
                         </div>
-                        <?php if ($has_activity) : ?>
+                        <?php if ($action_count) : ?>
                             <div class="ll-level-activities" aria-hidden="true">
-                                <span class="ll-level-button ll-level-activity ll-level-placeholder ll-level-sheen"></span>
+                                <?php for ($i = 0; $i < $action_count; ++$i) : ?>
+                                    <span class="ll-level-button ll-level-activity ll-level-placeholder ll-level-sheen"></span>
+                                <?php endfor; ?>
                             </div>
                         <?php endif; ?>
                     </div>
-                    <?php if ($has_categories) : ?>
+                    <?php if ($has_categories && !$completion_slot) : ?>
                         <div class="ll-wordset-card__progress" aria-hidden="true">
                             <span class="ll-wordset-card__progress-toggle"><span class="ll-wordset-card__progress-track is-loading"></span></span>
                         </div>

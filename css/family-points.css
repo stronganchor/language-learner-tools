@@ -50,6 +50,17 @@
     height: 1.4rem;
     object-fit: contain;
 }
+.ll-family-points__counter {
+    display: inline-grid;
+    justify-items: end;
+    white-space: nowrap;
+}
+.ll-family-points__counter::before,
+.ll-family-points__counter > [data-family-points-total] { grid-area: 1 / 1; }
+.ll-family-points__counter::before {
+    content: attr(data-family-points-reserve);
+    visibility: hidden;
+}
 @media (prefers-reduced-motion: no-preference) {
     .ll-family-points[data-family-points-counting] > summary > .ll-family-points__coin {
         animation: ll-family-points-coin-pop 720ms ease-out;

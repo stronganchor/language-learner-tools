@@ -3,6 +3,39 @@ declare(strict_types=1);
 
 final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCase
 {
+    public function test_level_shell_reserves_only_the_saved_action_and_completion_geometry(): void
+    {
+        $learner = self::factory()->user->create();
+        $layout = ll_tools_wordset_level_badge_layout($learner, 77);
+        $cookie = $layout['cookie'] . '_rows';
+        try {
+            $_COOKIE[$cookie] = '430';
+            $layout = ll_tools_wordset_level_badge_layout($learner, 77);
+            $this->assertSame('430', $layout['rows']);
+            $catalog = ['badgeLayout' => $layout, 'i18n' => ll_tools_wordset_level_labels(), 'levels' => []];
+            foreach ([1, 2, 3] as $level) {
+                $catalog['levels'][] = ['level' => $level, 'categoryIds' => [$level], 'nextId' => $level];
+            }
+            $html = ll_tools_wordset_level_render_initial_catalog($catalog, true);
+            preg_match_all('/<article[^>]+>(.*?)<\/article>/s', $html, $cards);
+            $this->assertCount(3, $cards[1]);
+            foreach ([2, 1, 0] as $index => $count) {
+                $this->assertSame($count, substr_count($cards[1][$index], 'll-level-activity ll-level-placeholder'));
+            }
+            $this->assertStringContainsString('ll-level-complete ll-level-sheen" aria-hidden="true"', $cards[1][1]);
+            $this->assertStringNotContainsString('ll-wordset-card__progress-track', $cards[1][1]);
+            $this->assertStringContainsString('ll-wordset-card__progress-track', $cards[1][0]);
+            $this->assertStringNotContainsString('is-complete', $html);
+            $this->assertSame('', ll_tools_wordset_level_badge_layout($learner, 78)['rows']);
+            $_COOKIE[$cookie] = str_repeat('4', 1025);
+            $this->assertSame('', ll_tools_wordset_level_badge_layout($learner, 77)['rows']);
+            $_COOKIE[$cookie] = '461';
+            $this->assertSame('', ll_tools_wordset_level_badge_layout($learner, 77)['rows']);
+        } finally {
+            unset($_COOKIE[$cookie]);
+        }
+    }
+
     public function test_initial_daily_layout_rejects_invalid_receipts_and_uses_site_midnight(): void
     {
         update_option('timezone_string', 'Europe/Istanbul');

@@ -78,6 +78,15 @@
 
     function updateAnimatedScore(value) {
         target = validScore(value);
+        if (target !== null) {
+            const text = number.format(target);
+            animatedWidgets.forEach(widget => {
+                const counter = widget.querySelector('[data-family-points-reserve]');
+                if (counter && text.length > counter.dataset.familyPointsReserve.length) {
+                    counter.dataset.familyPointsReserve = text;
+                }
+            });
+        }
         if (target === null || displayed === null || target <= displayed) {
             settleScore(target);
             return;

@@ -121,7 +121,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/content-lesson-cloze.php:108",
-                "includes/family-points-ui.php:81",
+                "includes/family-points-ui.php:84",
                 "includes/family-profiles-ui.php:135",
                 "includes/pages/wordset-busy-pictures.php:666",
                 "includes/pages/wordset-pages.php:13633",
@@ -134,7 +134,7 @@
             ],
             "public_references": [
                 "includes/content-lesson-cloze.php:108",
-                "includes/family-points-ui.php:81",
+                "includes/family-points-ui.php:84",
                 "includes/family-profiles-ui.php:135",
                 "includes/pages/wordset-busy-pictures.php:666",
                 "includes/pages/wordset-pages.php:13633",
@@ -529,14 +529,14 @@
             "msgid": "Family points",
             "msgid_plural": null,
             "references": [
-                "includes/family-points-ui.php:63",
-                "includes/family-points-ui.php:65",
-                "includes/family-points-ui.php:70"
+                "includes/family-points-ui.php:64",
+                "includes/family-points-ui.php:66",
+                "includes/family-points-ui.php:73"
             ],
             "public_references": [
-                "includes/family-points-ui.php:63",
-                "includes/family-points-ui.php:65",
-                "includes/family-points-ui.php:70"
+                "includes/family-points-ui.php:64",
+                "includes/family-points-ui.php:66",
+                "includes/family-points-ui.php:73"
             ]
         },
         {
@@ -545,10 +545,10 @@
             "msgid": "Last 30 days",
             "msgid_plural": null,
             "references": [
-                "includes/family-points-ui.php:71"
+                "includes/family-points-ui.php:74"
             ],
             "public_references": [
-                "includes/family-points-ui.php:71"
+                "includes/family-points-ui.php:74"
             ]
         },
         {
@@ -557,10 +557,10 @@
             "msgid": "Points are temporarily unavailable.",
             "msgid_plural": null,
             "references": [
-                "includes/family-points-ui.php:78"
+                "includes/family-points-ui.php:81"
             ],
             "public_references": [
-                "includes/family-points-ui.php:78"
+                "includes/family-points-ui.php:81"
             ]
         },
         {
@@ -3724,13 +3724,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:54",
-                "includes/lib/wordset-level-page.php:100",
-                "includes/lib/wordset-level-page.php:99"
+                "includes/lib/wordset-level-page.php:104",
+                "includes/lib/wordset-level-page.php:105"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:54",
-                "includes/lib/wordset-level-page.php:100",
-                "includes/lib/wordset-level-page.php:99"
+                "includes/lib/wordset-level-page.php:104",
+                "includes/lib/wordset-level-page.php:105"
             ]
         },
         {
@@ -3824,13 +3824,25 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:9",
-                "includes/lib/wordset-level-page.php:475",
+                "includes/lib/wordset-level-page.php:488",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:9",
-                "includes/lib/wordset-level-page.php:475",
+                "includes/lib/wordset-level-page.php:488",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
+            ]
+        },
+        {
+            "key": "ff5b64cbb11cc67853b711ee35969b2639eb216e",
+            "context": "",
+            "msgid": "Course levels",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-page.php:101"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-page.php:101"
             ]
         },
         {
@@ -3839,10 +3851,10 @@
             "msgid": "Could not load level progress. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:172"
+                "includes/lib/wordset-level-page.php:185"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:172"
+                "includes/lib/wordset-level-page.php:185"
             ]
         },
         {
@@ -3851,22 +3863,22 @@
             "msgid": "Unknown level action.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:177",
-                "includes/lib/wordset-level-page.php:324",
-                "includes/lib/wordset-level-page.php:352",
-                "includes/lib/wordset-level-page.php:360",
-                "includes/lib/wordset-level-page.php:415",
-                "includes/lib/wordset-level-page.php:432",
-                "includes/lib/wordset-level-page.php:437"
+                "includes/lib/wordset-level-page.php:190",
+                "includes/lib/wordset-level-page.php:337",
+                "includes/lib/wordset-level-page.php:365",
+                "includes/lib/wordset-level-page.php:373",
+                "includes/lib/wordset-level-page.php:428",
+                "includes/lib/wordset-level-page.php:445",
+                "includes/lib/wordset-level-page.php:450"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:177",
-                "includes/lib/wordset-level-page.php:324",
-                "includes/lib/wordset-level-page.php:352",
-                "includes/lib/wordset-level-page.php:360",
-                "includes/lib/wordset-level-page.php:415",
-                "includes/lib/wordset-level-page.php:432",
-                "includes/lib/wordset-level-page.php:437"
+                "includes/lib/wordset-level-page.php:190",
+                "includes/lib/wordset-level-page.php:337",
+                "includes/lib/wordset-level-page.php:365",
+                "includes/lib/wordset-level-page.php:373",
+                "includes/lib/wordset-level-page.php:428",
+                "includes/lib/wordset-level-page.php:445",
+                "includes/lib/wordset-level-page.php:450"
             ]
         },
         {
@@ -3875,10 +3887,10 @@
             "msgid": "Choose a review interval from 1 to 365 days.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:180"
+                "includes/lib/wordset-level-page.php:193"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:180"
+                "includes/lib/wordset-level-page.php:193"
             ]
         },
         {
@@ -3887,10 +3899,10 @@
             "msgid": "Could not save this review interval. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:195"
+                "includes/lib/wordset-level-page.php:208"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:195"
+                "includes/lib/wordset-level-page.php:208"
             ]
         },
         {
@@ -3899,10 +3911,10 @@
             "msgid": "Please sign in to view your progress.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:273"
+                "includes/lib/wordset-level-page.php:286"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:273"
+                "includes/lib/wordset-level-page.php:286"
             ]
         },
         {
@@ -3911,18 +3923,18 @@
             "msgid": "Reload this page to update your levels.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:279",
-                "includes/lib/wordset-level-page.php:282",
-                "includes/lib/wordset-level-page.php:287",
-                "includes/lib/wordset-level-page.php:315",
-                "includes/lib/wordset-level-page.php:334"
+                "includes/lib/wordset-level-page.php:292",
+                "includes/lib/wordset-level-page.php:295",
+                "includes/lib/wordset-level-page.php:300",
+                "includes/lib/wordset-level-page.php:328",
+                "includes/lib/wordset-level-page.php:347"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:279",
-                "includes/lib/wordset-level-page.php:282",
-                "includes/lib/wordset-level-page.php:287",
-                "includes/lib/wordset-level-page.php:315",
-                "includes/lib/wordset-level-page.php:334"
+                "includes/lib/wordset-level-page.php:292",
+                "includes/lib/wordset-level-page.php:295",
+                "includes/lib/wordset-level-page.php:300",
+                "includes/lib/wordset-level-page.php:328",
+                "includes/lib/wordset-level-page.php:347"
             ]
         },
         {
@@ -3931,10 +3943,10 @@
             "msgid": "This level is unavailable.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:356"
+                "includes/lib/wordset-level-page.php:369"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:356"
+                "includes/lib/wordset-level-page.php:369"
             ]
         },
         {
@@ -3943,7 +3955,7 @@
             "msgid": "No quiz words are available for this selection.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:363",
+                "includes/lib/wordset-level-page.php:376",
                 "includes/pages/wordset-pages.php:27901",
                 "includes/user-progress.php:12526",
                 "includes/user-progress.php:12951",
@@ -3954,7 +3966,7 @@
                 "includes/user-progress.php:13764"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:363",
+                "includes/lib/wordset-level-page.php:376",
                 "includes/pages/wordset-pages.php:27901"
             ]
         },
@@ -3964,13 +3976,13 @@
             "msgid": "Game is unavailable right now.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:410",
+                "includes/lib/wordset-level-page.php:423",
                 "includes/pages/wordset-busy-pictures.php:665",
                 "includes/pages/wordset-games.php:6443",
                 "includes/pages/wordset-games.php:6642"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:410",
+                "includes/lib/wordset-level-page.php:423",
                 "includes/pages/wordset-busy-pictures.php:665",
                 "includes/pages/wordset-games.php:6642"
             ]
@@ -3981,26 +3993,14 @@
             "msgid": "There is nothing to practice in this selection right now.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-page.php:418",
-                "includes/lib/wordset-level-page.php:424",
-                "includes/lib/wordset-level-page.php:442"
+                "includes/lib/wordset-level-page.php:431",
+                "includes/lib/wordset-level-page.php:437",
+                "includes/lib/wordset-level-page.php:455"
             ],
             "public_references": [
-                "includes/lib/wordset-level-page.php:418",
-                "includes/lib/wordset-level-page.php:424",
-                "includes/lib/wordset-level-page.php:442"
-            ]
-        },
-        {
-            "key": "ff5b64cbb11cc67853b711ee35969b2639eb216e",
-            "context": "",
-            "msgid": "Course levels",
-            "msgid_plural": null,
-            "references": [
-                "includes/lib/wordset-level-page.php:96"
-            ],
-            "public_references": [
-                "includes/lib/wordset-level-page.php:96"
+                "includes/lib/wordset-level-page.php:431",
+                "includes/lib/wordset-level-page.php:437",
+                "includes/lib/wordset-level-page.php:455"
             ]
         },
         {
@@ -12993,8 +12993,8 @@
                 "includes/shortcodes/language-switcher-shortcode.php:1050",
                 "includes/shortcodes/language-switcher-shortcode.php:1075",
                 "includes/shortcodes/language-switcher-shortcode.php:1081",
-                "includes/shortcodes/language-switcher-shortcode.php:1255",
-                "includes/shortcodes/language-switcher-shortcode.php:1271",
+                "includes/shortcodes/language-switcher-shortcode.php:1263",
+                "includes/shortcodes/language-switcher-shortcode.php:1283",
                 "includes/taxonomies/language-taxonomy.php:12",
                 "includes/taxonomies/wordset-taxonomy.php:1549"
             ],
@@ -13002,8 +13002,8 @@
                 "includes/shortcodes/language-switcher-shortcode.php:1050",
                 "includes/shortcodes/language-switcher-shortcode.php:1075",
                 "includes/shortcodes/language-switcher-shortcode.php:1081",
-                "includes/shortcodes/language-switcher-shortcode.php:1255",
-                "includes/shortcodes/language-switcher-shortcode.php:1271"
+                "includes/shortcodes/language-switcher-shortcode.php:1263",
+                "includes/shortcodes/language-switcher-shortcode.php:1283"
             ]
         },
         {
@@ -13013,11 +13013,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/language-switcher-shortcode.php:1054",
-                "includes/shortcodes/language-switcher-shortcode.php:1257"
+                "includes/shortcodes/language-switcher-shortcode.php:1265"
             ],
             "public_references": [
                 "includes/shortcodes/language-switcher-shortcode.php:1054",
-                "includes/shortcodes/language-switcher-shortcode.php:1257"
+                "includes/shortcodes/language-switcher-shortcode.php:1265"
             ]
         },
         {
