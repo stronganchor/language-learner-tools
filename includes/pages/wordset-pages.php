@@ -26094,11 +26094,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         && $requested_settings_study_access;
     $skip_full_category_catalog = $view === 'settings'
         && !$settings_tool_needs_full_category_catalog;
-    // The Games player loads its own scoped media. It never displays lesson thumbnails.
-    $defer_category_previews = $view === 'games' || ($is_main_view
-        && (bool) apply_filters('ll_tools_wordset_page_defer_main_category_previews', true, $wordset_id));
+    $defer_category_previews = $is_main_view
+        && (bool) apply_filters('ll_tools_wordset_page_defer_main_category_previews', true, $wordset_id);
     $page_categories_complete = true;
-    $categories = ($use_paged_category_manager || $skip_full_category_catalog)
+    $categories = ($view === 'games' || $use_paged_category_manager || $skip_full_category_catalog)
         ? []
         : ll_tools_get_wordset_page_categories($wordset_id, $preview_limit, [
             'defer_previews' => $defer_category_previews,
@@ -26113,7 +26112,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $show_games_link = $is_main_view && (
         !function_exists('ll_tools_wordset_games_has_enabled_categories')
         || ll_tools_wordset_games_has_enabled_categories($wordset_id)
-        || ll_tools_busy_pictures_scene_definitions($wordset_id)
+        || ll_tools_busy_pictures_has_authored_scenes($wordset_id)
     );
     $games_url = ll_tools_wordset_page_with_back_url(
         ll_tools_get_wordset_page_view_url($wordset_term, 'games'),
@@ -27581,16 +27580,18 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     ll_tools_wordset_page_enqueue_styles();
     ll_tools_wordset_page_enqueue_scripts();
     $zipa_catalog_pending = $view === 'games' && ll_tools_zipa_enqueue_games($wordset_id);
-    $busy_pictures = $view === 'games' ? ll_tools_busy_pictures_config($wordset_id) : [];
+    $busy_pictures = $view === 'games' ? ll_tools_busy_pictures_frontend_catalog($wordset_id) : [];
     ll_tools_busy_pictures_enqueue($busy_pictures);
-    $games_catalog = ($view === 'games' && function_exists('ll_tools_wordset_games_default_catalog'))
-        ? ll_tools_wordset_games_default_catalog(!$zipa_catalog_pending)
-        : [];
-    $speaking_hidden_notice = ($view === 'games' && !$zipa_catalog_pending && function_exists('ll_tools_wordset_games_get_speaking_hidden_notice'))
-        ? ll_tools_wordset_games_get_speaking_hidden_notice($wordset_id, get_current_user_id(), [
-            'settings_url' => $speaking_settings_url,
-        ])
-        : [];
+    $games_catalog = [];
+    $show_games_preview = $show_games_link && $show_title;
+    $preview_zipa = $show_games_preview && ll_tools_zipa_can_play($wordset_id, ll_tools_zipa_get_settings($wordset_id));
+    if ($view === 'games' || $show_games_preview) {
+        $include_native_speaking = $is_study_user && !$zipa_catalog_pending && !$preview_zipa
+            && ll_tools_user_can_access_wordset_speaking_games($wordset_term);
+        $games_catalog = $is_study_user || !is_user_logged_in()
+            ? ll_tools_wordset_games_shell_catalog($include_native_speaking)
+            : ll_tools_wordset_games_base_catalog();
+    }
     $games_frontend_config = ($view === 'games' && function_exists('ll_tools_get_wordset_games_frontend_config'))
         ? ll_tools_get_wordset_games_frontend_config($wordset_id)
         : [];
@@ -27615,7 +27616,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'catalog' => $games_catalog,
             'canManageSettings' => $can_manage_wordset_content,
             'speakingSettingsUrl' => $speaking_settings_url,
-            'speakingHiddenNotice' => $speaking_hidden_notice,
         ])
         : [];
     $localized_lazy_cards = $is_main_view ? $lazy_cards_config : [];
@@ -28498,9 +28498,9 @@ JS
                 'games_catalog' => $games_catalog,
                 'busy_pictures' => $busy_pictures,
                 'zipa_catalog_pending' => $zipa_catalog_pending,
-                'speaking_hidden_notice' => $speaking_hidden_notice,
                 'is_study_user' => $is_study_user,
                 'back_url' => $back_url,
+                'catalog_pending' => true,
             ]);
             ?>
         <?php elseif ($view === 'classes') : ?>
@@ -28686,7 +28686,6 @@ JS
                                     <?php echo function_exists('ll_tools_wordset_games_render_page_icon') ? ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                 </span>
                             </a>
-                            <span class="screen-reader-text" role="status" data-ll-wordset-games-navigation-status data-message="<?php echo esc_attr__('Loading...', 'll-tools-text-domain'); ?>"></span>
                         <?php endif; ?>
                         <details class="ll-wordset-menu">
                             <summary aria-label="<?php echo esc_attr($wordset_page_title . ' · ' . __('Menu', 'll-tools-text-domain')); ?>">
@@ -29070,6 +29069,27 @@ JS
                 ));
                 ?>
             </div>
+        <?php endif; ?>
+        <?php if ($show_games_preview) : ?>
+            <?php
+            $preview_busy_pictures = ll_tools_busy_pictures_has_authored_scenes($wordset_id)
+                ? ['text' => ll_tools_busy_pictures_text(), 'preview_only' => true]
+                : [];
+            ?>
+            <template data-ll-wordset-games-transition-template>
+                <div data-ll-wordset-games-transition>
+                    <?php echo ll_tools_render_wordset_games_shell([
+                        'wordset_term' => $wordset_term,
+                        'games_catalog' => $games_catalog,
+                        'busy_pictures' => $preview_busy_pictures,
+                        'zipa_catalog_pending' => $preview_zipa,
+                        'is_study_user' => $is_study_user,
+                        'back_url' => $subpage_return_url,
+                        'catalog_pending' => true,
+                        'preview_only' => true,
+                    ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                </div>
+            </template>
         <?php endif; ?>
     </<?php echo esc_html($wrapper_tag); ?>>
     <?php
@@ -29742,7 +29762,9 @@ function ll_tools_render_wordset_games_shell(array $args): string {
     $back_url = isset($args['back_url']) ? (string) $args['back_url'] : '';
     $as_modal = !empty($args['as_modal']);
     $is_open = !empty($args['is_open']);
-    $title_id = 'll-wordset-games-title-' . (int) $wordset_term->term_id . ($as_modal ? '-modal' : '-page');
+    $preview_only = !empty($args['preview_only']);
+    $catalog_pending = !empty($args['catalog_pending']);
+    $title_id = 'll-wordset-games-title-' . (int) $wordset_term->term_id . ($preview_only ? '-transition' : ($as_modal ? '-modal' : '-page'));
     $show_speaking_notice = !empty($speaking_hidden_notice['show']) && trim((string) ($speaking_hidden_notice['message'] ?? '')) !== '';
     $speaking_notice_message = trim((string) ($speaking_hidden_notice['message'] ?? ''));
     $speaking_notice_url = trim((string) ($speaking_hidden_notice['settings_url'] ?? ''));
@@ -29768,7 +29790,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
             <section class="ll-wordset-games-modal__dialog" data-ll-wordset-games-modal-dialog role="dialog" aria-modal="true" aria-labelledby="<?php echo esc_attr($title_id); ?>">
     <?php endif; ?>
         <header class="ll-wordset-subpage-head">
-            <a class="ll-wordset-back ll-vocab-lesson-back" data-ll-wordset-games-back href="<?php echo esc_url($back_url); ?>" aria-label="<?php echo esc_attr(sprintf(__('Back to %s', 'll-tools-text-domain'), $wordset_page_title)); ?>">
+            <a class="ll-wordset-back ll-vocab-lesson-back" data-ll-wordset-games-back <?php if ($preview_only) : ?>data-ll-wordset-games-home<?php endif; ?> href="<?php echo esc_url($back_url); ?>" aria-label="<?php echo esc_attr(sprintf(__('Back to %s', 'll-tools-text-domain'), $wordset_page_title)); ?>">
                 <span class="ll-wordset-back__icon ll-vocab-lesson-back__icon" aria-hidden="true">
                     <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
                         <path d="M9.8 3.2L5 8l4.8 4.8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -29776,10 +29798,10 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 </span>
                 <span class="ll-wordset-back__label" data-ll-wordset-games-back-label><?php echo esc_html($wordset_page_title); ?></span>
             </a>
-            <h1 class="ll-wordset-title" id="<?php echo esc_attr($title_id); ?>" data-ll-wordset-games-page-title><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></h1>
+            <h1 class="ll-wordset-title" id="<?php echo esc_attr($title_id); ?>" data-ll-wordset-games-page-title<?php if ($preview_only) : ?> tabindex="-1"<?php endif; ?>><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></h1>
         </header>
 
-        <section class="ll-wordset-games-page" data-ll-wordset-games-root>
+        <section class="ll-wordset-games-page"<?php if (!$preview_only) : ?> data-ll-wordset-games-root<?php endif; ?>>
             <section
                 class="ll-wordset-games-length"
                 data-ll-wordset-game-length-picker
@@ -29807,6 +29829,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                             class="ll-wordset-games-length__option"
                             data-ll-wordset-game-length-option
                             data-word-count="<?php echo esc_attr($option_value); ?>"
+                            <?php if ($preview_only) : ?>disabled<?php endif; ?>
                             aria-pressed="<?php echo $is_selected ? 'true' : 'false'; ?>">
                             <span class="screen-reader-text"><?php echo esc_html($option_aria_label); ?></span>
                             <span aria-hidden="true"><?php echo esc_html($option_label); ?></span>
@@ -29823,8 +29846,12 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     $zipa_pending = isset($zipa_catalog[$game_slug]);
                     $can_play = $is_study_user || (!is_user_logged_in() && ll_tools_wordset_games_guest_can_play((string) $game_slug));
                     $initially_hidden = !$zipa_pending && in_array((string) $game_slug, ['speaking-practice', 'speaking-stack'], true);
+                    $game_pending = $catalog_pending && $can_play && !$zipa_pending;
                     ?>
-                    <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="<?php echo esc_attr((string) $game_slug); ?>"<?php if ($zipa_pending) : ?> data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"<?php elseif ($initially_hidden) : ?> hidden<?php endif; ?>>
+                    <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="<?php echo esc_attr((string) $game_slug); ?>"
+                        <?php if ($zipa_pending) : ?>data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"<?php endif; ?>
+                        <?php if ($game_pending) : ?>data-ll-wordset-game-pending aria-busy="true"<?php endif; ?>
+                        <?php if ($initially_hidden) : ?>hidden<?php endif; ?>>
                         <div class="ll-wordset-game-card__icon" aria-hidden="true">
                             <?php
                             echo function_exists('ll_tools_wordset_games_render_game_icon')
@@ -29849,7 +29876,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         </div>
                         <div class="ll-wordset-game-card__actions">
                             <span class="ll-wordset-game-card__count" data-ll-wordset-game-count aria-label="<?php echo esc_attr__('Eligible words', 'll-tools-text-domain'); ?>">&#8212;</span>
-                            <?php if ($can_play || $zipa_pending) : ?>
+                            <?php if ($can_play || $zipa_pending || $preview_only) : ?>
                                 <button
                                     type="button"
                                     class="ll-wordset-game-card__launch"
@@ -29869,6 +29896,10 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     </article>
                 <?php endforeach; ?>
             </div>
+            <?php if ($preview_only) : ?>
+                </section>
+                <?php return (string) ob_get_clean(); ?>
+            <?php endif; ?>
 
             <div class="ll-wordset-games-notice" data-ll-wordset-games-speaking-notice<?php if (!$show_speaking_notice) : ?> hidden<?php endif; ?>>
                 <p class="ll-wordset-games-notice__text" data-ll-wordset-games-speaking-notice-text><?php echo esc_html($speaking_notice_message); ?></p>

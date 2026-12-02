@@ -116,19 +116,7 @@ function ll_tools_guest_activity_nonce(): string {
 }
 
 function ll_tools_guest_activity_request_is_same_origin(): bool {
-    // The custom header keeps ordinary cross-origin forms from submitting a ping.
-    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest') {
-        return false;
-    }
-
-    // This browser-controlled header includes origin port checks. WordPress's
-    // default allowed-origin calculation drops non-default ports.
-    if (isset($_SERVER['HTTP_SEC_FETCH_SITE'])) {
-        return $_SERVER['HTTP_SEC_FETCH_SITE'] === 'same-origin';
-    }
-
-    $origin = get_http_origin();
-    return !$origin || is_allowed_http_origin($origin);
+    return ll_tools_is_same_origin_ajax_post();
 }
 
 function ll_tools_record_guest_activity_ajax(): void {

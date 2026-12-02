@@ -251,6 +251,30 @@ function ll_tools_wordset_games_base_catalog(): array {
     ];
 }
 
+/** Initial card labels only. The bootstrap checks which games and words this learner can play. */
+function ll_tools_wordset_games_shell_catalog(bool $include_native_speaking = true): array {
+    $cards = ll_tools_wordset_games_base_catalog() + [
+        'unscramble' => [
+            'slug' => 'unscramble',
+            'title' => __('Unscramble', 'll-tools-text-domain'),
+            'description' => __('See the clue. Put the letters back in order.', 'll-tools-text-domain'),
+        ],
+        'line-up' => [
+            'slug' => 'line-up',
+            'title' => __('Line Up', 'll-tools-text-domain'),
+            'description' => __('Put the cards in the correct order.', 'll-tools-text-domain'),
+        ],
+    ];
+    if ($include_native_speaking) {
+        $cards['speaking-stack'] = [
+            'slug' => 'speaking-stack',
+            'title' => __('Word Stack', 'll-tools-text-domain'),
+            'description' => __('Say the picture before the stack reaches the top.', 'll-tools-text-domain'),
+        ];
+    }
+    return $cards;
+}
+
 function ll_tools_wordset_games_default_catalog(bool $include_native_speaking = true): array {
     $wordset_term = function_exists('ll_tools_get_wordset_page_term') ? ll_tools_get_wordset_page_term() : null;
     if ($wordset_term instanceof WP_Term && !is_wp_error($wordset_term)) {
@@ -4128,7 +4152,8 @@ function ll_tools_wordset_games_build_catalog(
     ?array $offline_category_ids = null,
     bool $include_native_speaking = true
 ): array {
-    $catalog = ll_tools_wordset_games_base_catalog();
+    $cards = ll_tools_wordset_games_shell_catalog($include_native_speaking);
+    $catalog = [];
     if ($include_payload) {
         $space_shooter = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'space-shooter', $offline_category_ids);
         $bubble_pop = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'bubble-pop', $offline_category_ids);
@@ -4154,7 +4179,7 @@ function ll_tools_wordset_games_build_catalog(
     $minimum = (int) ($space_shooter['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
     $available = (int) ($space_shooter['available_word_count'] ?? 0);
 
-    $catalog['space-shooter'] = ll_tools_wordset_games_defer_catalog_entry_payload(array_merge($catalog['space-shooter'], [
+    $catalog['space-shooter'] = ll_tools_wordset_games_defer_catalog_entry_payload($cards['space-shooter'] + [
         'minimum_word_count' => $minimum,
         'available_word_count' => $available,
         'launch_word_cap' => (int) ($space_shooter['launch_word_cap'] ?? ll_tools_wordset_games_space_shooter_launch_word_cap()),
@@ -4163,11 +4188,11 @@ function ll_tools_wordset_games_build_catalog(
         'reason_code' => $available >= $minimum ? '' : 'not_enough_words',
         'category_ids' => isset($space_shooter['category_ids']) && is_array($space_shooter['category_ids']) ? $space_shooter['category_ids'] : [],
         'words' => isset($space_shooter['words']) && is_array($space_shooter['words']) ? $space_shooter['words'] : [],
-    ]), $include_payload);
+    ], $include_payload);
 
     $bubble_minimum = (int) ($bubble_pop['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
     $bubble_available = (int) ($bubble_pop['available_word_count'] ?? 0);
-    $catalog['bubble-pop'] = ll_tools_wordset_games_defer_catalog_entry_payload(array_merge($catalog['bubble-pop'], [
+    $catalog['bubble-pop'] = ll_tools_wordset_games_defer_catalog_entry_payload($cards['bubble-pop'] + [
         'minimum_word_count' => $bubble_minimum,
         'available_word_count' => $bubble_available,
         'launch_word_cap' => (int) ($bubble_pop['launch_word_cap'] ?? ll_tools_wordset_games_bubble_pop_launch_word_cap()),
@@ -4176,7 +4201,7 @@ function ll_tools_wordset_games_build_catalog(
         'reason_code' => $bubble_available >= $bubble_minimum ? '' : 'not_enough_words',
         'category_ids' => isset($bubble_pop['category_ids']) && is_array($bubble_pop['category_ids']) ? $bubble_pop['category_ids'] : [],
         'words' => isset($bubble_pop['words']) && is_array($bubble_pop['words']) ? $bubble_pop['words'] : [],
-    ]), $include_payload);
+    ], $include_payload);
 
     $unscramble_pool = $include_payload
         ? ll_tools_wordset_games_build_unscramble_pool($wordset_id, $user_id, $offline_category_ids)
@@ -4184,10 +4209,7 @@ function ll_tools_wordset_games_build_catalog(
     $unscramble_minimum = (int) ($unscramble_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
     $unscramble_available = (int) ($unscramble_pool['available_word_count'] ?? 0);
     if ($unscramble_available > 0) {
-        $catalog['unscramble'] = ll_tools_wordset_games_defer_catalog_entry_payload([
-            'slug' => 'unscramble',
-            'title' => __('Unscramble', 'll-tools-text-domain'),
-            'description' => __('See the clue. Put the letters back in order.', 'll-tools-text-domain'),
+        $catalog['unscramble'] = ll_tools_wordset_games_defer_catalog_entry_payload($cards['unscramble'] + [
             'minimum_word_count' => $unscramble_minimum,
             'available_word_count' => $unscramble_available,
             'minimum_tile_count' => ll_tools_wordset_games_unscramble_min_tile_count(),
@@ -4210,10 +4232,7 @@ function ll_tools_wordset_games_build_catalog(
     $lineup_source_complete = !array_key_exists('source_complete', $lineup_pool)
         || !empty($lineup_pool['source_complete']);
     if (!$lineup_source_complete || $lineup_enabled_category_count > 0 || $lineup_available_sequence_count > 0) {
-        $catalog['line-up'] = ll_tools_wordset_games_defer_catalog_entry_payload([
-            'slug' => 'line-up',
-            'title' => __('Line Up', 'll-tools-text-domain'),
-            'description' => __('Put the cards in the correct order.', 'll-tools-text-domain'),
+        $catalog['line-up'] = ll_tools_wordset_games_defer_catalog_entry_payload($cards['line-up'] + [
             'minimum_word_count' => 1,
             'minimum_sequence_count' => 1,
             'minimum_sequence_length' => (int) ($lineup_pool['minimum_sequence_length'] ?? ll_tools_wordset_games_lineup_min_sequence_length()),
@@ -4261,10 +4280,7 @@ function ll_tools_wordset_games_build_catalog(
         : min($speaking_stack_available, $speaking_stack_launch_cap);
     $speaking_stack_enabled = !empty($speaking_stack_pool['enabled']) && !empty($speaking_stack_pool['service_enabled']);
     if ($speaking_stack_enabled) {
-        $catalog['speaking-stack'] = ll_tools_wordset_games_defer_catalog_entry_payload([
-            'slug' => 'speaking-stack',
-            'title' => __('Word Stack', 'll-tools-text-domain'),
-            'description' => __('Say the picture before the stack reaches the top.', 'll-tools-text-domain'),
+        $catalog['speaking-stack'] = ll_tools_wordset_games_defer_catalog_entry_payload($cards['speaking-stack'] + [
             'minimum_word_count' => $speaking_stack_minimum,
             'available_word_count' => $speaking_stack_available,
             'launch_word_cap' => $speaking_stack_launch_cap,
@@ -6337,23 +6353,18 @@ function ll_tools_wordset_games_send_lineup_source_incomplete_error(): void {
 
 function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id, int $user_id = 0): ?array {
     $slug = sanitize_key($slug);
-    $catalog = ll_tools_wordset_games_base_catalog();
+    $cards = ll_tools_wordset_games_shell_catalog($slug === 'speaking-stack');
     $uid = (int) ($user_id ?: get_current_user_id());
 
     if ($slug === 'space-shooter' || $slug === 'bubble-pop') {
         $launch_pool = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $uid, $slug);
         $minimum = (int) ($launch_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
-        $base_entry = isset($catalog[$slug]) && is_array($catalog[$slug]) ? $catalog[$slug] : [
-            'slug' => $slug,
-            'title' => '',
-            'description' => '',
-        ];
         $available_count = (int) ($launch_pool['available_word_count'] ?? 0);
         $launch_word_cap = $slug === 'space-shooter'
             ? ll_tools_wordset_games_space_shooter_launch_word_cap()
             : ll_tools_wordset_games_bubble_pop_launch_word_cap();
 
-        return array_merge($base_entry, [
+        return $cards[$slug] + [
             'minimum_word_count' => $minimum,
             'available_word_count' => $available_count,
             'launch_word_cap' => (int) ($launch_pool['launch_word_cap'] ?? max($minimum, $launch_word_cap)),
@@ -6362,7 +6373,7 @@ function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id
             'reason_code' => $available_count >= $minimum ? '' : 'not_enough_words',
             'category_ids' => isset($launch_pool['category_ids']) && is_array($launch_pool['category_ids']) ? $launch_pool['category_ids'] : [],
             'words' => isset($launch_pool['words']) && is_array($launch_pool['words']) ? $launch_pool['words'] : [],
-        ]);
+        ];
     }
 
     if ($slug === 'unscramble') {
@@ -6372,10 +6383,7 @@ function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id
             return null;
         }
 
-        return [
-            'slug' => 'unscramble',
-            'title' => __('Unscramble', 'll-tools-text-domain'),
-            'description' => __('See the clue. Put the letters back in order.', 'll-tools-text-domain'),
+        return $cards[$slug] + [
             'minimum_word_count' => (int) ($unscramble_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count()),
             'available_word_count' => $available_count,
             'minimum_tile_count' => ll_tools_wordset_games_unscramble_min_tile_count(),
@@ -6402,10 +6410,7 @@ function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id
             return null;
         }
 
-        return [
-            'slug' => 'line-up',
-            'title' => __('Line Up', 'll-tools-text-domain'),
-            'description' => __('Put the cards in the correct order.', 'll-tools-text-domain'),
+        return $cards[$slug] + [
             'minimum_word_count' => 1,
             'minimum_sequence_count' => 1,
             'minimum_sequence_length' => (int) ($lineup_pool['minimum_sequence_length'] ?? ll_tools_wordset_games_lineup_min_sequence_length()),
@@ -6481,10 +6486,7 @@ function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id
         $launch_word_cap = (int) ($speaking_stack_pool['launch_word_cap'] ?? ll_tools_wordset_games_speaking_stack_launch_word_cap());
         $launch_words = $available_words;
 
-        return [
-            'slug' => 'speaking-stack',
-            'title' => __('Word Stack', 'll-tools-text-domain'),
-            'description' => __('Say the picture before the stack reaches the top.', 'll-tools-text-domain'),
+        return $cards[$slug] + [
             'minimum_word_count' => $minimum,
             'available_word_count' => $available_count,
             'launch_word_cap' => $launch_word_cap,

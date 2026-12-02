@@ -615,13 +615,13 @@
     }
 
     function createBusyPicturesSpeech() {
-        let dependencies;
+        const rosterDependencies = new WeakMap();
 
         function getDependencies() {
             const speech = window.llToolsBusyPictures?.speech;
-            if (!speech || !isSupported()) return Promise.resolve(null);
-            if (dependencies) return dependencies;
-            dependencies = (async () => {
+            if (!speech || typeof speech !== 'object' || !isSupported()) return Promise.resolve(null);
+            if (rosterDependencies.has(speech)) return rosterDependencies.get(speech);
+            const dependencies = (async () => {
                 const manifestUrl = speech.modelManifestUrl ? new URL(speech.modelManifestUrl, site) : null;
                 if (manifestUrl && manifestUrl.origin !== site.origin) return null;
                 const controller = new AbortController();
@@ -649,9 +649,10 @@
                     window.clearTimeout(timer);
                 }
             })().catch(() => {
-                dependencies = null;
+                rosterDependencies.delete(speech);
                 return null;
             });
+            rosterDependencies.set(speech, dependencies);
             return dependencies;
         }
 

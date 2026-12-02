@@ -8,26 +8,59 @@
     const $root = $('[data-ll-wordset-page]');
     if (!$root.length) { return; }
 
-    const gamesLinkSelector = 'a.ll-wordset-link-chip--games[href]';
-    const gamesNavigationStatusSelector = '[data-ll-wordset-games-navigation-status]';
-    $root.on('click', gamesLinkSelector, function (event) {
-        if (event.isDefaultPrevented() || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
-            || (this.target && this.target.toLowerCase() !== '_self') || this.hasAttribute('download')
-            || this.origin !== window.location.origin
+    const gamesTransitions = new WeakMap();
+
+    function isPlainGamesNavigation(event, link) {
+        return !event.isDefaultPrevented() && !(event.button > 0)
+            && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+            && (!link.target || link.target.toLowerCase() === '_self')
+            && !link.hasAttribute('download') && link.origin === window.location.origin;
+    }
+
+    function clearGamesTransition(root) {
+        const transition = gamesTransitions.get(root);
+        if (!transition) { return; }
+        gamesTransitions.delete(root);
+        root.removeAttribute('data-ll-wordset-games-navigating');
+        transition.preview.remove();
+        window.scrollTo({ left: transition.x, top: transition.y, behavior: 'instant' });
+        transition.link.focus({ preventScroll: true });
+    }
+
+    $root.on('click', 'a.ll-wordset-link-chip--games[href]', function (event) {
+        if (!isPlainGamesNavigation(event, this)
             || this.href.split('#')[0] === window.location.href.split('#')[0]) {
             return;
         }
 
-        // Show feedback while the link's normal navigation loads the Games page.
-        this.setAttribute('aria-busy', 'true');
-        const status = this.nextElementSibling;
-        if (status?.matches(gamesNavigationStatusSelector)) {
-            status.textContent = status.dataset.message;
-        }
+        const root = this.closest('[data-ll-wordset-page]');
+        const template = root?.querySelector('template[data-ll-wordset-games-transition-template]');
+        const preview = template?.content.firstElementChild?.cloneNode(true);
+        if (!preview || gamesTransitions.has(root)) { return; }
+
+        // Paint the destination shell while the browser loads the actual Games document.
+        gamesTransitions.set(root, { preview, link: this, x: window.scrollX, y: window.scrollY });
+        root.append(preview);
+        root.setAttribute('data-ll-wordset-games-navigating', '');
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        preview.querySelector('[data-ll-wordset-games-page-title]')?.focus({ preventScroll: true });
+        event.preventDefault();
+        window.location.assign(this.href);
     });
-    window.addEventListener('pageshow', () => {
-        $root.find(gamesLinkSelector).removeAttr('aria-busy');
-        $root.find(gamesNavigationStatusSelector).empty();
+
+    $root.on('click', '[data-ll-wordset-games-home]', function (event) {
+        const root = this.closest('[data-ll-wordset-page]');
+        if (!isPlainGamesNavigation(event, this) || !gamesTransitions.has(root)) { return; }
+        event.preventDefault();
+        clearGamesTransition(root);
+        // Replace the unfinished navigation, including in browsers where stop() leaves it pending.
+        window.location.replace(this.href);
+    });
+
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            $root.each(function () { clearGamesTransition(this); });
+        }
     });
 
     const view = String(cfg.view || 'main');

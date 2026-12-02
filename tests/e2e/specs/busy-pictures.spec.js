@@ -27,7 +27,7 @@ const config = {
     downloadWithoutSize: 'Enable speaking',
     recognizing: 'Listening for a match…', microphoneUnavailable: 'Microphone unavailable', micDenied: 'Microphone access was denied.',
     modelUnavailable: 'Speech recognition is unavailable. Tap to hear words.', audioFailed: 'Tap to hear the word again.',
-    loading: 'Loading…', imageFailed: 'This picture could not load.', tryAgain: 'Try again',
+    loading: 'Loading…', imageFailed: 'This picture could not load.', tryAgain: 'Try again', unavailable: 'Game is unavailable right now.',
   },
 };
 
@@ -60,7 +60,7 @@ async function load(page, options = {}) {
     } else {
       await route.fulfill({
         contentType: 'text/html',
-        body: '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main class="ll-wordset-games-page"><button data-ll-busy-pictures-open>Play Busy Pictures</button></main></body></html>',
+        body: '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main class="ll-wordset-games-page"><article data-ll-busy-pictures-card><p data-ll-busy-pictures-status hidden></p><button data-ll-busy-pictures-open>Play Busy Pictures</button></article></main></body></html>',
       });
     }
   });
@@ -119,6 +119,7 @@ async function load(page, options = {}) {
         window.__busyMicState = state => { micState = state; showMic(); };
         window.__busyMicLevel = onMicLevel;
         return {
+          primePlayback() { log('prime', navigator.userActivation.isActive); },
           open() {
             log('open');
             log('micKey', micKey);
@@ -158,6 +159,112 @@ const frame = page => page.locator('.ll-busy-frame');
 const close = page => page.getByRole('button', { name: 'Close', exact: true }).click();
 const log = page => page.evaluate(() => window.__busyLog.audio);
 const presentationLog = page => page.evaluate(() => window.__busyLog.presentation);
+
+test('loads scenes on Play, preserves activation, retries errors and reuses the successful roster', async ({ page }) => {
+  const request = {url: origin + '/scenes', wordsetId: 77, locale: 'tr_TR', nonce: 'test'};
+  await load(page, {config: {scenes: [], request}, fullscreen: 'grant'});
+  let requests = 0;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route(request.url, async route => {
+    requests++;
+    const fields = new URLSearchParams(route.request().postData());
+    expect(Object.fromEntries(fields)).toEqual({action: 'll_busy_pictures_load', wordset_id: '77', nonce: 'test', scope: config.rotationKey, locale: 'tr_TR'});
+    if (requests === 1) {
+      await pending;
+      await route.fulfill({status: 503});
+    } else {
+      await route.fulfill({json: {success: true, data: {...config, sceneCountLabel: '2 scenes'}}});
+    }
+  });
+  expect(requests).toBe(0);
+  try {
+    await launch(page);
+    await expect(page.getByRole('dialog').locator('.ll-busy-spinner:visible')).toHaveCount(1);
+    expect(await log(page)).toContainEqual(['prime', true]);
+    expect((await presentationLog(page))[0]).toEqual(['request', true, 'hide']);
+  } finally {
+    release();
+  }
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await expect(page.getByRole('button', {name: 'Bread'})).toBeVisible();
+  await close(page);
+  await expect(page.locator('[data-ll-busy-pictures-status]')).toHaveText('2 scenes');
+  await launch(page);
+  await expect(page.getByRole('button', {name: 'Cat'})).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test('an authored game that lost its playable words reports its state without reloading the card', async ({page}) => {
+  const request = {url: origin + '/scenes', wordsetId: 77, locale: 'en', nonce: 'test'};
+  await load(page, {config: {scenes: [], request}});
+  await page.route(request.url, route => route.fulfill({status:404, json:{success:false, data:{code:'game_unavailable'}}}));
+  await launch(page);
+  await expect(frame(page)).toContainText(config.text.unavailable);
+  await close(page);
+  await expect(page.locator('[data-ll-busy-pictures-open]')).toBeDisabled();
+  await expect(page.locator('[data-ll-busy-pictures-status]')).toHaveText(config.text.unavailable);
+});
+
+test('closing a pending launch aborts it and a fresh launch can still select a scene', async ({ page }) => {
+  const request = {url: origin + '/scenes', wordsetId: 77, locale: 'en', nonce: 'test'};
+  await load(page, {config: {scenes: [], request}});
+  let requests = 0;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route(request.url, async route => {
+    if (++requests === 1) await pending;
+    await route.fulfill({json: {success: true, data: config}});
+  });
+  try {
+    await launch(page);
+    await expect.poll(() => requests).toBe(1);
+    await close(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await launch(page);
+    await expect(page.getByRole('button', {name: 'Bread'})).toBeVisible();
+  } finally {
+    release();
+  }
+  expect(requests).toBe(2);
+  expect((await log(page)).filter(([event]) => event === 'open')).toHaveLength(1);
+});
+
+test('renews an expired launch once and refreshes the roster when the same page stays open overnight', async ({ page }) => {
+  const request = {url: origin + '/scenes', wordsetId: 77, locale: 'en', nonce: 'expired'};
+  await load(page, {config: {scenes: [], request}});
+  await page.clock.setFixedTime(new Date('2026-10-14T12:00:00Z'));
+  const nonces = [];
+  await page.route(request.url, async route => {
+    const nonce = new URLSearchParams(route.request().postData()).get('nonce');
+    nonces.push(nonce);
+    if (nonce === 'expired') {
+      await route.fulfill({status: 403, json: {success: false, data: {code: 'invalid_nonce', nonce: 'fresh'}}});
+    } else {
+      const recordings = nonces.length === 2 ? {yesUrl: '/old-yes.mp3', noUrl: '/old-no.mp3'} : {};
+      await route.fulfill({json: {success: true, data: {...config, ...recordings}}});
+    }
+  });
+  await launch(page);
+  await expect(page.getByRole('button', {name: 'Bread'})).toBeVisible();
+  expect(await page.evaluate(() => window.llToolsBusyPictures.yesUrl)).toBe('/old-yes.mp3');
+  await close(page);
+  await page.clock.setFixedTime(new Date('2026-10-15T12:00:00Z'));
+  await launch(page);
+  await expect(page.getByRole('button', {name: 'Cat'})).toBeVisible();
+  expect(nonces).toEqual(['expired', 'fresh', 'fresh']);
+  expect(await page.evaluate(() => [window.llToolsBusyPictures.yesUrl, window.llToolsBusyPictures.noUrl])).toEqual(
+    [undefined, undefined]);
+});
+
+test('refreshes the catalog after a profile switch instead of opening stale scenes', async ({ page }) => {
+  const request = {url: origin + '/scenes', wordsetId: 77, locale: 'en', nonce: 'test'};
+  await load(page, {config: {scenes: [], request}});
+  await page.route(request.url, route => route.fulfill({status:409, json:{success:false, data:{code:'profile_changed'}}}));
+  await Promise.all([page.waitForEvent('domcontentloaded'), launch(page)]);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Play Busy Pictures'})).toBeVisible();
+});
 
 function scenePoint(page, x, y) {
   return page.locator('.ll-busy-contours').evaluate((svg, [x, y]) => {
@@ -485,9 +592,10 @@ test('a clipped word needs one mostly visible contour to remain tappable and in 
 });
 
 test('a cropped exit can still lead to its authored destination through Next scene', async ({ page }) => {
-  await page.setViewportSize({ width: 350, height: 900 });
+  // A short landscape viewport crops this tall exit on both touch and desktop layouts.
+  await page.setViewportSize({ width: 1200, height: 300 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const room = { ...cropRoom, exit: { ...cropRoom.exit, box: [4, 40, 92, 20], nextId: 'market' } };
+  const room = { ...cropRoom, exit: { ...cropRoom.exit, box: [40, 4, 20, 92], nextId: 'market' } };
   await load(page, { config: { scenes: [room, config.scenes[0], config.scenes[2]] } });
   await launch(page);
   const next = page.getByRole('button', { name: 'Next scene', exact: true });

@@ -13,7 +13,7 @@ test('scene speech requires consent for a new model and matches only targets in 
   }
   await page.route(origin + '/zipa/runtime/zipa-model-assets.mjs?*', route => route.fulfill({
     contentType: 'text/javascript',
-    body: 'export const hasSavedModel = async () => !!globalThis.savedModel; export const getModelManifest = () => ({model:{sha256:"model",size:2000000}});'
+    body: 'export const hasSavedModel = async () => !!globalThis.savedModel; export const getModelManifest = manifest => manifest?.assets || ({model:{sha256:"model",size:2000000}});'
   }));
   await page.route(origin + '/zipa/runtime/zipa-audio.mjs?*', route => route.fulfill({
     contentType: 'text/javascript',
@@ -99,4 +99,12 @@ test('scene speech requires consent for a new model and matches only targets in 
     canonical: { id: 89, grade: 'right' }, unrelated: { id: 77, grade: 'right' }, cancelled: null,
   });
   expect(await page.evaluate(() => window.LLToolsBusyPicturesSpeech.availability())).toEqual({ state: 'ready' });
+  await page.route(origin + '/replacement.json', route => route.fulfill({
+    json: {assets: {model: {sha256: 'replacement', size: 3000000}}},
+  }));
+  expect(await page.evaluate(() => {
+    window.savedModel = false;
+    window.llToolsBusyPictures.speech = {modelManifestUrl: '/replacement.json', matcher: {}};
+    return window.LLToolsBusyPicturesSpeech.availability();
+  })).toEqual({state: 'download', downloadBytes: 3000000});
 });

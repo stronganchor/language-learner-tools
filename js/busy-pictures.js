@@ -1,12 +1,15 @@
 (() => {
     'use strict';
 
-    const config = window.llToolsBusyPictures;
+    let config = window.llToolsBusyPictures;
     const launchers = [...document.querySelectorAll('[data-ll-busy-pictures-open]')];
     const createAudio = window.LLToolsBusyPicturesAudio?.create;
-    if (!config?.scenes?.length || !launchers.length || !createAudio || typeof HTMLDialogElement === 'undefined') return;
+    if ((!config?.scenes?.length && !config?.request) || !launchers.length || !createAudio || typeof HTMLDialogElement === 'undefined') return;
 
-    const {scenes, text} = config;
+    let scenes = config.scenes;
+    let launchRequest;
+    let loadedDate;
+    const {text} = config;
     const touchScreen = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const MIN_VISIBLE_FRACTION = .5;
@@ -577,10 +580,7 @@
         picture.decoding = 'async';
         const overlay = element('div', 'll-busy-hotspots');
         overlay.hidden = true;
-        const loading = element('div', 'll-busy-picture-status');
-        const spinner = element('span', 'll-busy-spinner');
-        spinner.setAttribute('aria-hidden', 'true');
-        loading.append(spinner);
+        const loading = loadingIndicator();
         plane.append(picture, overlay);
         artwork.append(plane);
         frame.replaceChildren(artwork, loading);
@@ -627,14 +627,96 @@
         picture.addEventListener('error', () => {
             if (generation !== renderGeneration) return;
             setSceneChanging(false);
-            status.textContent = text.imageFailed;
-            const retry = button(text.tryAgain, 'll-busy-control', () => showScene(sceneIndex));
-            addIcon(retry, '<path d="M3 10a9 9 0 1 1 2 7m-2-7V4m0 6h6"/>');
-            loading.replaceChildren(retry);
+            showLoadError(loading, text.imageFailed, () => showScene(sceneIndex));
         });
         status.textContent = text.loading;
         picture.src = scene.imageUrl;
         layoutScene();
+    }
+
+    function loadingIndicator() {
+        const loading = element('div', 'll-busy-picture-status');
+        const spinner = element('span', 'll-busy-spinner');
+        spinner.setAttribute('aria-hidden', 'true');
+        loading.append(spinner);
+        return loading;
+    }
+
+    function showLoadError(loading, message, retryLoad) {
+        status.textContent = message;
+        const retry = button(text.tryAgain, 'll-busy-control', retryLoad);
+        addIcon(retry, '<path d="M3 10a9 9 0 1 1 2 7m-2-7V4m0 6h6"/>');
+        loading.replaceChildren(retry);
+    }
+
+    async function fetchScenes(signal) {
+        const {url, wordsetId, locale} = config.request;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const response = await fetch(url, {
+                method: 'POST', credentials: 'same-origin', signal,
+                headers: {'X-Requested-With': 'XMLHttpRequest'},
+                body: new URLSearchParams({action: 'll_busy_pictures_load', wordset_id: wordsetId,
+                    nonce: config.request.nonce, scope: config.rotationKey, locale}),
+            });
+            const payload = await response.json();
+            if (response.ok && payload.success && payload.data?.scenes?.length) return payload.data;
+            if (signal.aborted) throw new Error();
+            if (response.status === 404 && payload.data?.code === 'game_unavailable') return null;
+            if (response.status === 409 && payload.data?.code === 'profile_changed') window.location.reload();
+            if (response.status !== 403 || payload.data?.code !== 'invalid_nonce' || !payload.data.nonce) break;
+            config.request.nonce = payload.data.nonce;
+        }
+        throw new Error();
+    }
+
+    function updateCardStatus(label) {
+        for (const launcher of launchers) {
+            const status = launcher.closest('[data-ll-busy-pictures-card]')?.querySelector('[data-ll-busy-pictures-status]');
+            if (status) {
+                status.textContent = label;
+                status.hidden = false;
+            }
+        }
+    }
+
+    async function startGame() {
+        const today = new Date().toDateString();
+        if (config.request && today !== loadedDate) scenes = undefined;
+        if (!scenes?.length) {
+            // Prime the existing audio elements in the user gesture, before fullscreen or a network wait consumes it.
+            controller.primePlayback();
+            const request = new AbortController();
+            launchRequest = request;
+            const timeout = setTimeout(() => request.abort(), 30000);
+            const loading = loadingIndicator();
+            frame.replaceChildren(loading);
+            status.textContent = text.loading;
+            try {
+                const loaded = await fetchScenes(request.signal);
+                if (launchRequest !== request) return;
+                if (!loaded) {
+                    status.textContent = text.unavailable;
+                    loading.replaceChildren(element('span', '', text.unavailable));
+                    updateCardStatus(text.unavailable);
+                    for (const launcher of launchers) launcher.disabled = true;
+                    return;
+                }
+                // Keep the page's launch credentials and labels. A refreshed roster can withdraw recordings.
+                config = {...loaded, request: config.request, text};
+                window.llToolsBusyPictures = config;
+                scenes = config.scenes;
+                loadedDate = today;
+                if (loaded.sceneCountLabel) updateCardStatus(loaded.sceneCountLabel);
+            } catch (_) {
+                if (launchRequest === request) showLoadError(loading, text.audioFailed, startGame);
+                return;
+            } finally {
+                clearTimeout(timeout);
+                if (launchRequest === request) launchRequest = undefined;
+            }
+        }
+        showScene(pickScene());
+        controller.open(config);
     }
 
     async function lockLandscape() {
@@ -712,6 +794,8 @@
     }
 
     function closeGame() {
+        launchRequest?.abort();
+        launchRequest = undefined;
         clearWakeLock();
         renderGeneration += 1;
         sceneReady = false;
@@ -751,6 +835,7 @@
         if (!sceneChanging && event.target instanceof Element && !event.target.closest('.ll-busy-control')) controller.activity();
     });
     document.addEventListener('visibilitychange', () => {
+        if (document.hidden) loadedDate = undefined;
         if (!dialog.open) return;
         if (document.hidden) {
             clearWakeLock();
@@ -763,6 +848,7 @@
         }
     });
     window.addEventListener('pagehide', () => {
+        loadedDate = undefined;
         if (dialog.open) closeGame();
     });
     if (typeof ResizeObserver === 'function') new ResizeObserver(layoutScene).observe(frame);
@@ -773,8 +859,7 @@
             if (dialog.open) return;
             openedBy = launcher;
             dialog.showModal();
-            showScene(pickScene());
-            controller.open();
+            startGame();
             enterGameFullscreen();
             keepScreenAwake();
         });

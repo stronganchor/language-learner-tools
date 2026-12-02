@@ -922,6 +922,22 @@ test('speech answers pending questions and muting persists across game launches'
   expect(await page.evaluate(() => window.captureRequests)).toBe(1);
 });
 
+test('reopening waits for the current model offer before allowing microphone capture', async ({page}) => {
+  await mount(page, {muted: true});
+  await expect.poll(() => page.evaluate(() => window.micStates.at(-1))).toBe('off');
+  const result = await page.evaluate(() => {
+    window.player.close();
+    window.LLToolsBusyPicturesSpeech.availability = () => new Promise(resolve => { window.resolveOffer = resolve; });
+    window.player.open();
+    window.player.sceneChanged();
+    const state = window.micStates.at(-1);
+    window.player.toggleMic();
+    window.resolveOffer({state: 'unavailable'});
+    return [state, window.captureRequests];
+  });
+  expect(result).toEqual(['unavailable', 0]);
+});
+
 test('a new model requires a direct toggle, and hiding the page releases capture', async ({page}) => {
   await mount(page, {permissionGranted: true, modelSaved: false});
   await expect.poll(() => page.evaluate(() => window.micStates.at(-1))).toBe('download');

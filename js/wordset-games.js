@@ -372,6 +372,7 @@
         return {
             slug: slug,
             $card: $card,
+            nativeShell: $card.is('[data-ll-wordset-game-pending]'),
             title: String($card.find('.ll-wordset-game-card__title').first().text() || ''),
             $status: $card.find('[data-ll-wordset-game-status]').first(),
             $count: $card.find('[data-ll-wordset-game-count]').first(),
@@ -4031,19 +4032,24 @@
         if (!card) {
             return;
         }
-        const shouldHide = (
-            normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG
-            || normalizedSlug === SPEAKING_STACK_GAME_SLUG
-        ) && (isLoading || !entry || entry.hidden);
-        if (shouldHide) {
-            card.$card.attr('hidden', 'hidden');
-        } else {
-            card.$card.removeAttr('hidden');
+        if (card.nativeShell) {
+            if (isLoading) {
+                card.$card.attr('data-ll-wordset-game-pending', '').attr('aria-busy', 'true');
+            } else {
+                card.$card.removeAttr('data-ll-wordset-game-pending aria-busy');
+            }
         }
+        const speaking = normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG;
+        const optional = speaking || (card.nativeShell && [UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(normalizedSlug));
+        const shouldHide = isLoading ? (speaking && !card.nativeShell) : (optional && (!entry || !!entry.hidden));
+        card.$card.prop('hidden', shouldHide);
+        card.$card.toggleClass('is-loading', !!isLoading);
         if (shouldHide) {
+            card.$launchButton.prop('disabled', true);
+            card.$card.removeClass('is-launchable');
             return;
         }
-        const buttonLabel = (entry && entry.launchable)
+        const buttonLabel = (isLoading || (entry && entry.launchable))
             ? String(gameText(ctx, 'gamesPlay'))
             : String(gameText(ctx, 'gamesLocked'));
 
@@ -4062,7 +4068,6 @@
             && !card.$card.is('[data-ll-wordset-zipa-pending]');
         card.$launchButton.prop('disabled', !launchable);
         card.$card.toggleClass('is-launchable', launchable);
-        card.$card.toggleClass('is-loading', !!isLoading);
     }
 
     function normalizeSpeakingNotice(data) {
@@ -8994,51 +8999,43 @@
     }
 
     function bootstrapCatalog(ctx) {
+        const generation = ++ctx.catalogGeneration;
+        const isCurrent = () => api.__ctx === ctx && ctx.catalogGeneration === generation;
+        function failed() {
+            if (isCurrent()) renderAllCatalogCards(ctx, null, false);
+        }
+        function populate(games) {
+            if (!isCurrent()) return;
+            const cards = Object.values(ctx.catalogCards).filter(card => !isBrowserSpeakingGame(ctx, card.slug));
+            Promise.all(cards.map(async function (card) {
+                // Missing optional entries are unavailable. Only the server chooses eligible games.
+                let entry = null;
+                if (games[card.slug]) {
+                    try {
+                        const prepared = buildPreparedEntry(ctx, card.slug, games[card.slug]);
+                        entry = await resolveCatalogEntryAvailability(ctx, card.slug, prepared);
+                    } catch (_) { /* This card can fail without blocking the other games. */ }
+                }
+                if (!isCurrent()) return;
+                if (entry) ctx.catalogEntries[card.slug] = entry;
+                if (card.slug === ctx.defaultCatalogSlug) ctx.catalogEntry = entry;
+                renderCatalogCard(ctx, card.slug, entry, false);
+            })).then(function () {
+                if (isCurrent()) renderSpeakingNotice(ctx, ctx.catalogEntries, false);
+            });
+        }
         if (ctx.offlineMode && typeof ctx.offlineBridge?.getCatalog === 'function') {
             ctx.staticCatalog = ctx.offlineBridge.getCatalog();
         }
+        setCatalogEntries(ctx, {});
         renderAllCatalogCards(ctx, null, true);
-        const nativeSlugs = Object.keys(ctx.catalogCards || {}).filter(function (slug) {
-            return !isBrowserSpeakingGame(ctx, slug);
-        });
         if (ctx.staticCatalog && typeof ctx.staticCatalog === 'object') {
-            const entryPromises = nativeSlugs.map(function (slug) {
-                if (
-                    !ctx.staticCatalog[slug]
-                    && [SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].indexOf(normalizeGameSlug(slug)) !== -1
-                ) {
-                    return Promise.resolve({
-                        slug: slug,
-                        entry: null
-                    });
-                }
-                const prepared = buildPreparedEntry(ctx, slug, ctx.staticCatalog[slug] || {});
-                return resolveCatalogEntryAvailability(ctx, slug, prepared).then(function (resolvedEntry) {
-                    return {
-                        slug: slug,
-                        entry: resolvedEntry
-                    };
-                });
-            });
-
-            Promise.all(entryPromises).then(function (results) {
-                const nextEntries = {};
-                results.forEach(function (item) {
-                    if (!item || !item.entry) {
-                        return;
-                    }
-                    nextEntries[item.slug] = item.entry;
-                });
-                setCatalogEntries(ctx, nextEntries);
-                renderAllCatalogCards(ctx, ctx.catalogEntries, false);
-            }).catch(function () {
-                renderAllCatalogCards(ctx, null, false);
-            });
+            populate(ctx.staticCatalog);
             return;
         }
 
         if (!(ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode) || !ctx.ajaxUrl || !ctx.wordsetId || !ctx.bootstrapAction) {
-            renderAllCatalogCards(ctx, null, false);
+            failed();
             return;
         }
 
@@ -9052,52 +9049,20 @@
             wordset_id: ctx.wordsetId,
             ...(ctx.browserSpeakingOnly ? { browser_speaking_only: '1' } : {})
         }, ctx.catalogRequestTimeoutMs).done(function (response) {
+            if (!isCurrent()) return;
             const payload = response && response.success && response.data && typeof response.data === 'object'
                 ? response.data
                 : null;
             if (!payload || !payload.games || typeof payload.games !== 'object') {
-                renderAllCatalogCards(ctx, null, false);
+                failed();
                 return;
             }
             if (payload.speaking_hidden_notice && typeof payload.speaking_hidden_notice === 'object') {
                 ctx.speakingHiddenNotice = normalizeSpeakingNotice(payload.speaking_hidden_notice);
             }
 
-            const entryPromises = nativeSlugs.map(function (slug) {
-                if (
-                    !payload.games[slug]
-                    && [SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].indexOf(normalizeGameSlug(slug)) !== -1
-                ) {
-                    return Promise.resolve({
-                        slug: slug,
-                        entry: null
-                    });
-                }
-                const prepared = buildPreparedEntry(ctx, slug, payload.games[slug] || {});
-                return resolveCatalogEntryAvailability(ctx, slug, prepared).then(function (resolvedEntry) {
-                    return {
-                        slug: slug,
-                        entry: resolvedEntry
-                    };
-                });
-            });
-
-            Promise.all(entryPromises).then(function (results) {
-                const nextEntries = {};
-                results.forEach(function (item) {
-                    if (!item || !item.entry) {
-                        return;
-                    }
-                    nextEntries[item.slug] = item.entry;
-                });
-                setCatalogEntries(ctx, nextEntries);
-                renderAllCatalogCards(ctx, ctx.catalogEntries, false);
-            }).catch(function () {
-                renderAllCatalogCards(ctx, null, false);
-            });
-        }).fail(function () {
-            renderAllCatalogCards(ctx, null, false);
-        });
+            populate(payload.games);
+        }).fail(failed);
     }
 
     function speakingState(ctx) {
@@ -13230,6 +13195,7 @@
             promptPlaybackRequestId: 0,
             promptReplayTimer: 0,
             bootstrapRequest: null,
+            catalogGeneration: 0,
             launchEntryCache: {},
             pendingLaunch: null,
             returningToWordset: false,

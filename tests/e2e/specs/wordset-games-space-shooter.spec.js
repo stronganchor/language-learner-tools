@@ -33,10 +33,10 @@ const zipaTestGames = {
 };
 const zipaTestSlugs = Object.keys(zipaTestGames);
 
-function buildGameCardMarkup(slug, title, description, zipaPending = false) {
-  const pendingAttributes = zipaPending
+function buildGameCardMarkup(slug, title, description, pending = '') {
+  const pendingAttributes = pending === 'zipa'
     ? ' data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"'
-    : '';
+    : pending === 'native' ? ' data-ll-wordset-game-pending aria-busy="true"' : '';
   return `
     <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="${slug}"${pendingAttributes}>
       <div class="ll-wordset-game-card__icon" aria-hidden="true"></div>
@@ -53,7 +53,7 @@ function buildGameCardMarkup(slug, title, description, zipaPending = false) {
   `;
 }
 
-function buildGamesMarkup(zipaPending = false) {
+function buildGamesMarkup(zipaPending = false, provisionalCatalog = null) {
   const speakingPlayIcon = `<span class="ll-audio-play-icon" aria-hidden="true">
     <svg viewBox="7 6 11 12" focusable="false" aria-hidden="true"><path d="M9 7v10l9-5Z" fill="currentColor"/></svg>
   </span>`;
@@ -89,11 +89,13 @@ function buildGamesMarkup(zipaPending = false) {
         </section>
 
         <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
-          ${buildGameCardMarkup('space-shooter', 'Space Shooter', 'Hear the word. Blast the matching picture.')}
-          ${buildGameCardMarkup('bubble-pop', 'Bubble Pop', 'Hear the word. Pop the matching bubble.')}
+          ${provisionalCatalog
+            ? Object.entries(provisionalCatalog).map(([slug, game]) => buildGameCardMarkup(slug, game.title, game.description || '', 'native')).join('')
+            : buildGameCardMarkup('space-shooter', 'Space Shooter', 'Hear the word. Blast the matching picture.')
+              + buildGameCardMarkup('bubble-pop', 'Bubble Pop', 'Hear the word. Pop the matching bubble.')}
           ${zipaPending ? zipaTestSlugs.map((slug) => {
             const { title, description } = zipaTestGames[slug];
-            return buildGameCardMarkup(slug, title, description, true);
+            return buildGameCardMarkup(slug, title, description, 'zipa');
           }).join('') : ''}
         </div>
 
@@ -2022,6 +2024,64 @@ async function holdZipaResponse(page, matchesUrl) {
   return async (response) => (await receivedRoute).fulfill(response);
 }
 
+for (const responseState of ['success', 'failure']) {
+  test(`native Games cards settle after a delayed catalog ${responseState}`, async ({ page }) => {
+    const origin = 'https://wordset-catalog.test';
+    const config = buildGamesConfig(true);
+    const catalog = config.games.catalog;
+    catalog.unscramble = {title: 'Unscramble'};
+    catalog['line-up'] = {title: 'Line-Up'};
+    const doc = origin + '/wordset/games/';
+    const endpoint = origin + config.ajaxUrl;
+    await page.route(doc, route => route.fulfill({
+      contentType: 'text/html', body: buildGamesMarkup(false, catalog)
+    }));
+    let receiveRequest;
+    const request = new Promise(resolve => { receiveRequest = resolve; });
+    await page.route(endpoint, receiveRequest);
+    await page.goto(doc);
+    const pending = page.locator('[data-ll-wordset-game-pending]');
+    await expect(pending).toHaveCount(4);
+    await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/wordset-pages.css') });
+    await page.addStyleTag({ content: wordsetGamesStyles });
+    await page.addScriptTag({ content: jquerySource });
+    await page.addScriptTag({ content: wordsetGamesSource });
+    await page.evaluate(cfg => {
+      window.LLWordsetGames.init(document.querySelector('[data-ll-wordset-page]'), cfg);
+    }, config);
+    const held = await request;
+    expect(held.request().postData()).toContain('ll_wordset_games_bootstrap');
+    for (const [slug, game] of Object.entries(catalog)) {
+      const card = gameCard(page, slug);
+      await expect(card.getByRole('heading', { name: game.title, exact: true })).toBeVisible();
+      await expect(card).toHaveAttribute('aria-busy', 'true');
+      await expect(gameLaunchButton(page, slug)).toBeDisabled();
+    }
+
+    if (responseState === 'success') {
+      const ready = {available_word_count: 7, minimum_word_count: 5, launchable: true, payload_deferred: true};
+      await held.fulfill({json: {success: true, data: {games: {
+        'space-shooter': {...ready, slug: 'space-shooter'}, 'bubble-pop': {...ready, slug: 'bubble-pop'},
+        unscramble: {...ready, slug: 'unscramble', launchable: false, available_word_count: 2},
+      }}}});
+      await expect(gameLaunchButton(page, 'space-shooter')).toBeEnabled();
+      await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
+      await expect(gameCard(page, 'unscramble')).toBeVisible();
+      await expect(gameLaunchButton(page, 'unscramble')).toBeDisabled();
+    } else {
+      await held.fulfill({status: 503, json: {success: false}});
+      for (const slug of ['space-shooter', 'bubble-pop']) {
+        await expect(gameStatus(page, slug)).toHaveText(config.i18n.gamesLoadError);
+        await expect(gameLaunchButton(page, slug)).toBeDisabled();
+      }
+      await expect(gameCard(page, 'unscramble')).toBeHidden();
+    }
+    await expect(pending).toHaveCount(0);
+    await expect(page.locator('[data-ll-wordset-game-card][aria-busy="true"]')).toHaveCount(0);
+    await expect(gameCard(page, 'line-up')).toBeHidden();
+  });
+}
+
 async function mountPendingZipaCatalog(page, isLoggedIn, levelEntry = null) {
   const url = `${zipaTestOrigin}/games/`;
   await page.addInitScript(()=>{
@@ -2036,6 +2096,7 @@ async function mountPendingZipaCatalog(page, isLoggedIn, levelEntry = null) {
     contentType: 'text/html',
     body: `<meta charset="utf-8"><style>
       .screen-reader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      ${fs.readFileSync(path.resolve(__dirname, '../../../css/wordset-pages.css'), 'utf8')}
       ${wordsetGamesStyles}
     </style>${buildGamesMarkup(true)}`
   }));

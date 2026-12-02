@@ -1,7 +1,13 @@
 # Busy Pictures
 
-Busy Pictures appears in a wordset's Games catalog when it has at least one
-usable authored scene. During exploration, taps alternate between the word
+The Games page shows the Busy Pictures card when the wordset has an authored
+scene with an image and at least six target entries. Pressing Play immediately
+opens the game and loads its playable scenes, recordings, speech references,
+and learner progress. The card shows the verified scene count after a successful
+launch. If every scene has become unavailable, the game explains this and
+disables Play. Closing the game during loading cancels the request.
+
+During exploration, taps alternate between the word
 and its introduction when both are available. Each pictured copy can be
 tapped and outlined separately. A voice match outlines every copy of the
 matched object in the scene. When a learner says an accepted alternate word,
@@ -132,7 +138,7 @@ This example gives one word two independently clickable copies.
 }
 ```
 
-The catalog reads up to twelve authored scenes in manifest order. Each scene
+On launch the game checks up to twelve authored scenes in manifest order. Each scene
 needs six to twenty-four distinct public words from the wordset. A target needs a
 public isolation recording. Attached public recordings of type `introduction`
 and `question` supply the additional audio. Where ZIPA is enabled for the
@@ -145,5 +151,5 @@ and `ll_tools_busy_pictures_no_word_id` term metadata to the IDs of the words
 for “yes” and “no”. Their public isolation recordings supply the replies.
 Use the full image as the coordinate reference. Keep key objects near the
 middle, leave room to crop around the edges, and check the exit and touch
-areas on wide desktops and landscape phones. Confirm the scene count and
-media links by opening Games in a signed-out browser after publishing.
+areas on wide desktops and landscape phones. After publishing, press Play in a
+signed-out browser to confirm the scene count and that the media loads.

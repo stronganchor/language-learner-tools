@@ -17,7 +17,7 @@
         const heardRecordingTypes = new Map();
         const voiceScores = new Map();
         const studiedThisPage = new Set();
-        const tracker = progress?.signedIn ? window.LLFlashcards?.ProgressTracker : null;
+        let tracker = progress?.signedIn ? window.LLFlashcards?.ProgressTracker : null;
         const storageKey = micKey ? 'll-tools:busy-pictures-mic:' + micKey : '';
         let allowAutoMic = true;
         try {
@@ -450,8 +450,8 @@
                     operation.progress = progress;
                     showMic();
                 }, {download});
-                micOffer = {state: 'ready'};
                 if (mic !== operation) return;
+                micOffer = {state: 'ready'};
                 operation.ready = true;
                 syncMic();
             } catch (_) {
@@ -498,8 +498,14 @@
         }
 
         return {
-            open() {
+            primePlayback: unlockPlayback,
+            open(loaded) {
+                if (loaded) {
+                    ({yesUrl, noUrl, progress} = loaded);
+                    tracker = progress?.signedIn ? window.LLFlashcards?.ProgressTracker : null;
+                }
                 isOpen = true;
+                micOffer = undefined;
                 heardRecordingTypes.clear();
                 voiceScores.clear();
                 tracker?.setContext?.({

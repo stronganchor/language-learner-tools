@@ -23,6 +23,40 @@ function ll_tools_busy_pictures_scene_definitions(int $wordset_id): array {
     return is_array($stored) ? array_slice($stored, 0, LL_TOOLS_BUSY_PICTURES_MAX_SCENES) : [];
 }
 
+/** The card needs only an authored scene. Word, recording and learner visibility are checked on Play. */
+function ll_tools_busy_pictures_has_authored_scenes(int $wordset_id): bool {
+    if ($wordset_id <= 0 || !ll_tools_user_can_view_wordset($wordset_id)) {
+        return false;
+    }
+    foreach (ll_tools_busy_pictures_scene_definitions($wordset_id) as $scene) {
+        if (!empty($scene['image_id']) && !empty($scene['id']) && !empty($scene['titles'])
+            && is_array($scene['targets'] ?? null) && count($scene['targets']) >= LL_TOOLS_BUSY_PICTURES_MIN_TARGETS) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function ll_tools_busy_pictures_rotation_key(int $wordset_id): string {
+    return wp_hash('busy-pictures:' . get_current_blog_id() . ':' . $wordset_id . ':' . get_current_user_id());
+}
+
+function ll_tools_busy_pictures_frontend_catalog(int $wordset_id): array {
+    if (!ll_tools_busy_pictures_has_authored_scenes($wordset_id)) {
+        return [];
+    }
+    return [
+        'rotationKey' => ll_tools_busy_pictures_rotation_key($wordset_id),
+        'request' => [
+            'url' => admin_url('admin-ajax.php'), 'wordsetId' => $wordset_id,
+            'locale' => ll_tools_current_entity_translation_locale(),
+            'nonce' => wp_create_nonce('ll_busy_pictures_' . $wordset_id),
+        ],
+        'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-correct.mp3',
+        'text' => ll_tools_busy_pictures_text(),
+    ];
+}
+
 function ll_tools_busy_pictures_image(int $image_id): array {
     $image = get_post($image_id);
     if (!$image instanceof WP_Post || $image->post_type !== 'attachment'
@@ -45,8 +79,9 @@ function ll_tools_busy_pictures_image(int $image_id): array {
     return ['imageUrl' => $url, 'width' => (int) $source[1], 'height' => (int) $source[2]];
 }
 
-function ll_tools_busy_pictures_scene_title(array $titles): string {
-    foreach (array_unique(array_merge(ll_tools_entity_translation_locale_candidates(), ['en'])) as $locale) {
+function ll_tools_busy_pictures_scene_title(array $titles, string $page_locale = ''): string {
+    $locales = $page_locale === '' ? ll_tools_entity_translation_locale_candidates() : [$page_locale, explode('_', $page_locale)[0]];
+    foreach (array_unique(array_merge($locales, ['en'])) as $locale) {
         $title = $titles[$locale] ?? null;
         if (is_string($title) && trim($title) !== '') {
             return wp_html_excerpt(sanitize_text_field($title), 120);
@@ -202,7 +237,7 @@ function ll_tools_busy_pictures_regions_bounds(array $regions): array {
     return [round($left, 6), round($top, 6), round($right - $left, 6), round($bottom - $top, 6)];
 }
 
-function ll_tools_busy_pictures_exit($raw): array {
+function ll_tools_busy_pictures_exit($raw, string $page_locale = ''): array {
     if (!is_array($raw)) {
         return [];
     }
@@ -211,12 +246,13 @@ function ll_tools_busy_pictures_exit($raw): array {
         return [];
     }
     $label = is_array($raw['titles'] ?? null)
-        ? ll_tools_busy_pictures_scene_title($raw['titles'])
+        ? ll_tools_busy_pictures_scene_title($raw['titles'], $page_locale)
         : '';
     if ($label === '' && is_string($raw['label'] ?? null)) {
         $label = wp_html_excerpt(sanitize_text_field($raw['label']), 120);
     }
-    $exit = ['box' => $box, 'label' => $label !== '' ? $label : __('Next scene', 'll-tools-text-domain')];
+    // Deferred launches already have the page's translated fallback in the browser.
+    $exit = ['box' => $box, 'label' => $label === '' && $page_locale === '' ? __('Next scene', 'll-tools-text-domain') : $label];
     $next_id = is_string($raw['nextId'] ?? null) ? sanitize_key($raw['nextId']) : '';
     if ($next_id !== '' && strlen($next_id) <= 40) {
         $exit['nextId'] = $next_id;
@@ -428,7 +464,7 @@ function ll_tools_busy_pictures_tap_effect($raw, int $wordset_id, array $targets
     return $effect;
 }
 
-function ll_tools_busy_pictures_config(int $wordset_id): array {
+function ll_tools_busy_pictures_config(int $wordset_id, string $page_locale = ''): array {
     if ($wordset_id <= 0 || !ll_tools_user_can_view_wordset($wordset_id)) {
         return [];
     }
@@ -442,7 +478,7 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
             continue;
         }
         $id = sanitize_key($definition['id']);
-        $title = ll_tools_busy_pictures_scene_title($definition['titles']);
+        $title = ll_tools_busy_pictures_scene_title($definition['titles'], $page_locale);
         $image_id = filter_var($definition['image_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($id === '' || strlen($id) > 40 || isset($scenes[$id]) || $title === '' || !$image_id) {
             continue;
@@ -477,7 +513,7 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
             if (isset($definition['tap_effect'])) {
                 $tap_effects[$id] = $definition['tap_effect'];
             }
-            $exit = ll_tools_busy_pictures_exit($definition['exit'] ?? null);
+            $exit = ll_tools_busy_pictures_exit($definition['exit'] ?? null, $page_locale);
             if ($exit) {
                 $scenes[$id]['exit'] = $exit;
             }
@@ -562,7 +598,7 @@ function ll_tools_busy_pictures_config(int $wordset_id): array {
     }
     $config = [
         'scenes' => array_values($scenes),
-        'rotationKey' => wp_hash('busy-pictures:' . get_current_blog_id() . ':' . $wordset_id . ':' . $learner_id),
+        'rotationKey' => ll_tools_busy_pictures_rotation_key($wordset_id),
         'speech' => $zipa === null ? null : [
             'modelManifestUrl' => $zipa['browserModelManifestUrl'],
             'matcher' => $zipa['matcher'],
@@ -605,6 +641,7 @@ function ll_tools_busy_pictures_text(): array {
         'matched' => __('You found %s!', 'll-tools-text-domain'),
         'loading' => __('Loading…', 'll-tools-text-domain'),
         'imageFailed' => __('This picture could not load.', 'll-tools-text-domain'),
+        'unavailable' => __('Game is unavailable right now.', 'll-tools-text-domain'),
         'tryAgain' => __('Try again', 'll-tools-text-domain'),
         'enableMic' => __('Enable microphone', 'll-tools-text-domain'),
         'muteMic' => __('Mute microphone', 'll-tools-text-domain'),
@@ -616,6 +653,46 @@ function ll_tools_busy_pictures_text(): array {
         'audioFailed' => __('Something went wrong. Please try again.', 'll-tools-text-domain'),
     ];
 }
+
+function ll_tools_busy_pictures_scene_count_label(int $count): string {
+    /* translators: %s: number of available scenes. */
+    return sprintf(_n('%s scene', '%s scenes', $count, 'll-tools-text-domain'), number_format_i18n($count));
+}
+
+function ll_tools_busy_pictures_load_ajax(): void {
+    $id = filter_var($_POST['wordset_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$id || !ll_tools_user_can_view_wordset($id)) {
+        wp_send_json_error(['code' => 'game_unavailable'], 404);
+    }
+    $scope = $_POST['scope'] ?? '';
+    if (!is_string($scope) || !hash_equals(ll_tools_busy_pictures_rotation_key($id), $scope)) {
+        wp_send_json_error(['code' => 'profile_changed'], 409);
+    }
+    $action = 'll_busy_pictures_' . $id;
+    if (!check_ajax_referer($action, 'nonce', false)) {
+        $renewal = ll_tools_is_same_origin_ajax_post() ? ['code' => 'invalid_nonce', 'nonce' => wp_create_nonce($action)] : [];
+        wp_send_json_error($renewal, 403);
+    }
+    $locale = isset($_POST['locale']) && is_string($_POST['locale'])
+        ? ll_tools_normalize_entity_translation_locale(wp_unslash($_POST['locale'])) : '';
+    $switched = $locale !== '' && switch_to_locale($locale);
+    try {
+        $config = ll_tools_busy_pictures_config($id, $locale);
+        if ($config) {
+            $config['sceneCountLabel'] = ll_tools_busy_pictures_scene_count_label(count($config['scenes']));
+        }
+    } finally {
+        if ($switched) {
+            restore_previous_locale();
+        }
+    }
+    if (!$config) {
+        wp_send_json_error(['code' => 'game_unavailable'], 404);
+    }
+    wp_send_json_success($config);
+}
+add_action('wp_ajax_ll_busy_pictures_load', 'll_tools_busy_pictures_load_ajax');
+add_action('wp_ajax_nopriv_ll_busy_pictures_load', 'll_tools_busy_pictures_load_ajax');
 
 function ll_tools_busy_pictures_enqueue(array $config): void {
     if (!$config) {
@@ -645,6 +722,7 @@ function ll_tools_busy_pictures_enqueue(array $config): void {
 }
 
 function ll_tools_busy_pictures_render_card(array $config): void {
+    $count_label = !empty($config['scenes']) ? ll_tools_busy_pictures_scene_count_label(count($config['scenes'])) : '';
     ?>
     <article class="ll-wordset-game-card is-launchable" data-ll-busy-pictures-card>
         <div class="ll-wordset-game-card__icon" aria-hidden="true">
@@ -653,16 +731,10 @@ function ll_tools_busy_pictures_render_card(array $config): void {
         <div class="ll-wordset-game-card__body">
             <h2 class="ll-wordset-game-card__title"><?php echo esc_html($config['text']['title']); ?></h2>
             <p class="ll-wordset-game-card__description"><?php echo esc_html($config['text']['description']); ?></p>
-            <p class="ll-wordset-game-card__status">
-                <?php
-                $count = count($config['scenes']);
-                /* translators: %s: number of available scenes. */
-                echo esc_html(sprintf(_n('%s scene', '%s scenes', $count, 'll-tools-text-domain'), number_format_i18n($count)));
-                ?>
-            </p>
+            <p class="ll-wordset-game-card__status" data-ll-busy-pictures-status<?php if ($count_label === '') echo ' hidden'; ?>><?php echo esc_html($count_label); ?></p>
         </div>
         <div class="ll-wordset-game-card__actions">
-            <button type="button" class="ll-wordset-game-card__launch" data-ll-busy-pictures-open aria-haspopup="dialog">
+            <button type="button" class="ll-wordset-game-card__launch" data-ll-busy-pictures-open aria-haspopup="dialog"<?php disabled(!empty($config['preview_only'])); ?>>
                 <?php echo esc_html_x('Play', 'launch game action', 'll-tools-text-domain'); ?>
             </button>
         </div>
