@@ -188,7 +188,7 @@
 .ll-family .ll-family-avatar-picker form { padding: .4rem; }
 .ll-family-avatar-picker__choices {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: .25rem;
     min-width: 0;
     padding: 0;
