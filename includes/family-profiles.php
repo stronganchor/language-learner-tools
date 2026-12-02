@@ -89,6 +89,7 @@ function ll_tools_family_child_profile(WP_User $user): array {
         'initial' => ll_tools_family_profile_initial($name),
         'avatarUrl' => $avatar['url'],
         'avatarSymbol' => $avatar['symbol'],
+        'avatarCrop' => $avatar['crop'] ?? [],
     ];
 }
 

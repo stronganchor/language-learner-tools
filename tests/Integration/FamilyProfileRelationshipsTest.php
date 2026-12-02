@@ -165,6 +165,77 @@ final class FamilyProfileRelationshipsTest extends LL_Tools_TestCase
         $this->assertSame($candidateUrl, ll_tools_family_list_child_profiles($parent)[0]['avatarUrl']);
     }
 
+    public function test_photo_crop_reaches_the_picker_saved_avatar_and_parent_row_without_changing_the_image_url(): void
+    {
+        $owner = self::factory()->post->create(['post_status' => 'publish']);
+        $photo = $this->attachment('owl.jpg', $owner);
+        $url = wp_get_attachment_image_url($photo, 'thumbnail');
+        update_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION, [$photo]);
+        update_option(LL_TOOLS_FAMILY_AVATAR_CROPS_OPTION, [$photo => ['0.20', '0.10', '0.40']]);
+        $crop = [0.20, 0.10, 0.40];
+        [$parent, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+
+        $choices = ll_tools_family_avatar_choices($child);
+        $this->assertSame($crop, $choices[0]['crop']);
+        $this->assertSame($url, $choices[0]['url']);
+        wp_set_current_user($child);
+        $cookies = $_COOKIE;
+        try {
+            $expires = time() + HOUR_IN_SECONDS;
+            $token = WP_Session_Tokens::get_instance($child)->create($expires);
+            $_COOKIE[LOGGED_IN_COOKIE] = wp_generate_auth_cookie($child, $expires, 'logged_in', $token);
+            $saved = ll_tools_family_switch_request('ll_tools_family_change_avatar', [
+                '_ajax_nonce' => wp_create_nonce('ll_tools_family_switch'), 'avatar' => $choices[0]['value'],
+            ], 'POST');
+        } finally {
+            $_COOKIE = $cookies;
+        }
+        $this->assertNotWPError($saved);
+        $this->assertSame(['url' => $url, 'symbol' => '', 'crop' => $crop], $saved['avatar']);
+        $this->assertSame($crop, $saved['choices'][0]['crop']);
+        $this->assertTrue($saved['choices'][0]['selected']);
+        $this->assertSame($saved['avatar'], ll_tools_family_get_avatar($child));
+        $row = ll_tools_family_list_child_profiles($parent)[0];
+        $this->assertSame($crop, $row['avatarCrop']);
+        $this->assertSame($url, $row['avatarUrl']);
+
+        ob_start();
+        ll_tools_family_render_child_button($row);
+        ll_tools_family_render_avatar_picker($child, $choices);
+        $html = (string) ob_get_clean();
+        $images = new WP_HTML_Tag_Processor($html);
+        foreach (['parent row', 'picker'] as $location) {
+            $this->assertTrue($images->next_tag('img'), $location);
+            $this->assertSame($url, $images->get_attribute('src'), $location);
+            $style = (string) $images->get_attribute('style');
+            foreach (array_combine(['left', 'top', 'size'], $crop) as $name => $expected) {
+                $this->assertSame(1, preg_match('/--ll-family-photo-' . $name . ':\s*([.\d]+)/', $style, $matches), $location);
+                $this->assertSame($expected, (float) $matches[1], $location);
+            }
+        }
+        $this->assertSame($url, wp_get_attachment_image_url($photo, 'thumbnail'));
+    }
+
+    public function test_missing_or_malformed_avatar_crop_leaves_the_photo_uncropped(): void
+    {
+        $owner = self::factory()->post->create(['post_status' => 'publish']);
+        $photo = $this->attachment('rabbit.jpg', $owner);
+        $url = wp_get_attachment_image_url($photo, 'thumbnail');
+        delete_option(LL_TOOLS_FAMILY_AVATAR_CROPS_OPTION);
+        $expected = ['url' => $url, 'symbol' => ''];
+        $this->assertSame($expected, ll_tools_family_avatar_photo($photo));
+        foreach (['broken', [$photo => ['0', 'invalid', '.5']], [$photo => ['left' => 0, 'top' => 0, 'size' => .5]],
+            [$photo => [0, .1]], [$photo => [-.1, 0, .5]], [$photo => [0, 0, .34]],
+            [$photo => [.6, 0, .5]], [$photo => [0, .6, .5]]] as $setting) {
+            update_option(LL_TOOLS_FAMILY_AVATAR_CROPS_OPTION, $setting);
+            $this->assertSame($expected, ll_tools_family_avatar_photo($photo));
+        }
+        wp_update_post(['ID' => $owner, 'post_password' => 'locked']);
+        update_option(LL_TOOLS_FAMILY_AVATAR_CROPS_OPTION, [$photo => [0, 0, .5]]);
+        $this->assertSame(['url' => '', 'symbol' => ''], ll_tools_family_avatar_photo($photo));
+    }
+
     public function test_avatar_and_picker_render_only_the_selected_photo_or_symbol(): void
     {
         $photo = home_url('/animal-pictures/owl.jpg');

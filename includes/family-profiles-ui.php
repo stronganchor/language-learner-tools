@@ -39,11 +39,20 @@ function ll_tools_family_profile_menu_context(WP_User $user): array {
     ];
 }
 
+function ll_tools_family_avatar_crop_style(array $picture): string {
+    return empty($picture['crop']) ? '' : sprintf(
+        '--ll-family-photo-left:%.6F;--ll-family-photo-top:%.6F;--ll-family-photo-size:%.6F',
+        ...$picture['crop']
+    );
+}
+
 function ll_tools_family_render_avatar(array $avatar): void {
     ?>
     <span class="ll-family-avatar" data-family-avatar="<?php echo esc_attr((string) $avatar['id']); ?>" aria-hidden="true">
-        <span data-family-avatar-symbol><?php echo esc_html(empty($avatar['url']) ? ($avatar['symbol'] ?? '') : ''); ?></span>
-        <?php if (!empty($avatar['url'])) : ?><img src="<?php echo esc_url($avatar['url']); ?>" width="40" height="40" alt=""><?php endif; ?>
+        <span class="ll-family-photo-frame">
+            <span data-family-avatar-symbol><?php echo esc_html(empty($avatar['url']) ? ($avatar['symbol'] ?? '') : ''); ?></span>
+            <?php if (!empty($avatar['url'])) : ?><img src="<?php echo esc_url($avatar['url']); ?>" style="<?php echo esc_attr(ll_tools_family_avatar_crop_style($avatar)); ?>" width="40" height="40" alt=""><?php endif; ?>
+        </span>
         <span class="ll-account-menu__initial" data-family-initial><?php echo esc_html($avatar['initial']); ?></span>
     </span>
     <?php
@@ -52,7 +61,7 @@ function ll_tools_family_render_avatar(array $avatar): void {
 function ll_tools_family_render_child_button(array $child): void {
     ?>
     <button type="button" class="ll-family__child" data-family-child="<?php echo esc_attr((string) $child['id']); ?>">
-        <?php ll_tools_family_render_avatar(['id' => $child['id'], 'initial' => $child['initial'], 'url' => $child['avatarUrl'], 'symbol' => $child['avatarSymbol']]); ?>
+        <?php ll_tools_family_render_avatar(['id' => $child['id'], 'initial' => $child['initial'], 'url' => $child['avatarUrl'], 'symbol' => $child['avatarSymbol'], 'crop' => $child['avatarCrop'] ?? []]); ?>
         <span class="ll-family__child-name"><?php echo esc_html($child['name']); ?></span>
         <span class="ll-family__next" aria-hidden="true"></span>
     </button>
@@ -78,8 +87,10 @@ function ll_tools_family_render_avatar_picker(int $child_id, array $choices): vo
                     <label class="ll-family-avatar-choice" title="<?php echo esc_attr($choice['label']); ?>">
                         <input type="radio" name="avatar" value="<?php echo esc_attr($choice['value']); ?>" aria-label="<?php echo esc_attr($choice['label']); ?>" <?php checked($choice['selected']); ?> <?php disabled(!$choice['available']); ?>>
                         <span class="ll-family-avatar-choice__picture" aria-hidden="true">
-                            <span data-family-choice-symbol><?php echo esc_html($choice['url'] === '' ? $choice['symbol'] : ''); ?></span>
-                            <?php if ($choice['url'] !== '') : ?><img src="<?php echo esc_url($choice['url']); ?>" width="44" height="44" alt="" loading="lazy" decoding="async"><?php endif; ?>
+                            <span class="ll-family-photo-frame">
+                                <span data-family-choice-symbol><?php echo esc_html($choice['url'] === '' ? $choice['symbol'] : ''); ?></span>
+                                <?php if ($choice['url'] !== '') : ?><img src="<?php echo esc_url($choice['url']); ?>" style="<?php echo esc_attr(ll_tools_family_avatar_crop_style($choice)); ?>" width="44" height="44" alt="" loading="lazy" decoding="async"><?php endif; ?>
+                            </span>
                         </span>
                     </label>
                 <?php endforeach; ?>

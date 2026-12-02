@@ -2,6 +2,7 @@
 if (!defined('WPINC')) { die; }
 
 const LL_TOOLS_FAMILY_AVATAR_POOL_OPTION = 'll_tools_family_avatar_pool';
+const LL_TOOLS_FAMILY_AVATAR_CROPS_OPTION = 'll_tools_family_avatar_crops';
 const LL_TOOLS_FAMILY_ANIMAL_SYMBOLS = ['🐱', '🐶', '🐦', '🐴', '🐐', '🐑', '🐔', '🐮', '🐇', '🐿️', '🦊', '🦉'];
 
 function ll_tools_family_avatar_meta_key(): string {
@@ -21,15 +22,35 @@ function ll_tools_family_avatar_image_url(int $attachment_id): string {
     return (string) wp_get_attachment_image_url($attachment_id, 'thumbnail');
 }
 
-/** @return array{url:string,symbol:string} */
+/** Build the avatar-only photo presentation from a public attachment. */
+function ll_tools_family_avatar_photo(int $attachment_id): array {
+    $url = ll_tools_family_avatar_image_url($attachment_id);
+    $picture = ['url' => $url, 'symbol' => ''];
+    $crops = get_option(LL_TOOLS_FAMILY_AVATAR_CROPS_OPTION, []);
+    $crop = is_array($crops) ? ($crops[$attachment_id] ?? null) : null;
+    if ($url === '' || !is_array($crop) || array_keys($crop) !== [0, 1, 2]
+        || count(array_filter($crop, 'is_numeric')) !== 3) {
+        return $picture;
+    }
+    [$left, $top, $size] = array_map('floatval', $crop);
+    if (is_finite($left) && is_finite($top) && is_finite($size) && $size >= .35 && $size <= 1
+        && $left >= 0 && $top >= 0 && $left + $size <= 1 && $top + $size <= 1) {
+        $picture['crop'] = [$left, $top, $size];
+    }
+    return $picture;
+}
+
+/** @return array{url:string,symbol:string,crop?:array} */
 function ll_tools_family_get_avatar(int $user_id): array {
     $avatar = (string) get_user_meta($user_id, ll_tools_family_avatar_meta_key(), true);
     if ($avatar === '' || !ll_tools_family_parent_ids($user_id)) {
         return ['url' => '', 'symbol' => ''];
     }
-    $url = ctype_digit($avatar) ? ll_tools_family_avatar_image_url((int) $avatar) : '';
+    if (ctype_digit($avatar)) {
+        return ll_tools_family_avatar_photo((int) $avatar);
+    }
     $symbol = in_array($avatar, LL_TOOLS_FAMILY_ANIMAL_SYMBOLS, true) ? $avatar : '';
-    return ['url' => $url, 'symbol' => $symbol];
+    return ['url' => '', 'symbol' => $symbol];
 }
 
 /** @return int[] */
@@ -52,18 +73,16 @@ function ll_tools_family_avatar_pool(): array {
     }
     $choices = [];
     foreach (array_keys($ids) as $id) {
-        $url = ll_tools_family_avatar_image_url($id);
-        if ($url === '') {
+        $picture = ll_tools_family_avatar_photo($id);
+        if ($picture['url'] === '') {
             continue;
         }
         $label = trim(wp_strip_all_tags((string) get_post_meta($id, '_wp_attachment_image_alt', true)));
         if ($label === '') {
             $label = trim(wp_strip_all_tags(get_the_title($id)));
         }
-        $choices[] = [
+        $choices[] = $picture + [
             'value' => (string) $id,
-            'url' => $url,
-            'symbol' => '',
             'label' => $label !== '' ? $label : sprintf(
                 /* translators: %d: picture number in the avatar picker. */
                 __('Animal picture %d', 'll-tools-text-domain'), count($choices) + 1
@@ -185,7 +204,7 @@ function ll_tools_family_change_avatar(int $child_id, string $value): array|WP_E
             $option['selected'] = $option['value'] === $value;
         }
         unset($option);
-        return ['avatar' => ['url' => $choice['url'], 'symbol' => $choice['symbol']], 'choices' => $choices];
+        return ['avatar' => array_intersect_key($choice, ['url' => true, 'symbol' => true, 'crop' => true]), 'choices' => $choices];
     });
 }
 

@@ -24,6 +24,9 @@
             if (size === 44) { image.loading = 'lazy'; }
             symbol.after(image);
         }
+        image.style.setProperty('--ll-family-photo-left', picture.crop?.[0] ?? '');
+        image.style.setProperty('--ll-family-photo-top', picture.crop?.[1] ?? '');
+        image.style.setProperty('--ll-family-photo-size', picture.crop?.[2] ?? '');
         if (image.getAttribute('src') !== picture.url) {
             image.hidden = false;
             image.src = picture.url;
@@ -87,7 +90,7 @@
         avatar.dataset.familyAvatar = String(child.id);
         const initial = avatar.querySelector('[data-family-initial]');
         if (initial) { initial.textContent = child.initial || ''; }
-        updatePicture(avatar.firstElementChild, { url: child.avatarUrl, symbol: child.avatarSymbol }, 40);
+        updatePicture(avatar.querySelector('[data-family-avatar-symbol]'), { url: child.avatarUrl, symbol: child.avatarSymbol, crop: child.avatarCrop }, 40);
         list.appendChild(row);
         list.hidden = false;
         return row;
@@ -268,7 +271,7 @@
     }, true);
 
     document.addEventListener('error', function (event) {
-        if (event.target.matches?.('.ll-family-avatar > img, .ll-family-avatar-choice__picture > img')) { event.target.hidden = true; }
+        if (event.target.matches?.('.ll-family-photo-frame > img')) { event.target.hidden = true; }
     }, true);
 
     window.addEventListener('pageshow', function (event) {

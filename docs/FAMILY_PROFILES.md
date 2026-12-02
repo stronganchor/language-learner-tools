@@ -36,6 +36,11 @@ an avatar once after linking an existing child. Newly created profiles receive
 one automatically. The selector prefers an animal the child's siblings do not
 already use. Sites without photo choices use built-in animal symbols.
 
+The optional `ll_tools_family_avatar_crops` site option maps attachment IDs
+to square crop coordinates `[left, top, size]` expressed as fractions of the
+square thumbnail. Use a size from 0.35 to 1 and keep the crop inside the
+thumbnail. This frames the photo in the profile circle and picture picker.
+
 `ll_tools_family_create_child($parent_ids, $name, $login)` is available to
 trusted operators to create and link a learner for several parents at once.
 To remove a relationship, remove the specific parent's ID from the child's

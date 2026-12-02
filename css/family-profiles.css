@@ -81,7 +81,28 @@
     line-height: 1;
 }
 
-.ll-family-avatar > img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.ll-family-photo-frame {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: inherit;
+}
+
+.ll-family-photo-frame > img {
+    --ll-family-photo-left: 0;
+    --ll-family-photo-top: 0;
+    --ll-family-photo-size: 1;
+    position: absolute;
+    left: calc(-100% * var(--ll-family-photo-left) / var(--ll-family-photo-size));
+    top: calc(-100% * var(--ll-family-photo-top) / var(--ll-family-photo-size));
+    width: calc(100% / var(--ll-family-photo-size));
+    height: calc(100% / var(--ll-family-photo-size));
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+}
 .ll-family-avatar [data-family-initial] { z-index: 1; }
 .ll-family-avatar [data-family-initial]:empty { display: none; }
 .ll-account-menu__trigger .ll-family-avatar { width: 30px; height: 30px; }
@@ -89,7 +110,7 @@
 .ll-wordset-utility-bar__identity .ll-family-avatar { width: 28px; height: 28px; }
 
 .ll-family { margin-block-start: .45rem; }
-.ll-family [hidden], .ll-family-avatar > img[hidden] { display: none !important; }
+.ll-family [hidden], .ll-family-photo-frame > img[hidden] { display: none !important; }
 .ll-family .ll-family__heading {
     margin: .5rem .5rem .25rem;
     color: var(--ll-wp-muted, #655c51);
@@ -228,14 +249,6 @@
     color: var(--ll-wp-text, #2e2a24);
     background: var(--ll-wp-card, #fff);
     font: 1.45rem/1 system-ui, sans-serif;
-}
-.ll-family-avatar-choice__picture > img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    object-fit: cover;
 }
 .ll-family-avatar-choice input:checked + .ll-family-avatar-choice__picture { border-color: var(--ll-wp-accent, #1f6b5c); }
 .ll-family-avatar-choice input:checked + .ll-family-avatar-choice__picture::after {
