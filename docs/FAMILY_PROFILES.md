@@ -55,6 +55,8 @@ study round earns one point and stays in the score for 30 days. Repeated rounds
 count, and all of your wordsets on the site contribute to the same score.
 Open the coin to see the family ranking. The highest positive score earns a
 crown on the profile badge. Profiles tied for first share the crown.
+For children ages 5 and up, the coin badge counts up after they return to the
+wordset with newly earned points.
 
 The ranking is private to the signed-in family. Parents see their linked
 children and the other parents of those children. Children see their linked

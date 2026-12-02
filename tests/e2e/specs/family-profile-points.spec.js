@@ -22,12 +22,16 @@ function listRow(row) {
     <span data-family-points-name>${row.name}</span><span data-family-points-score>${row.points}</span></li>`;
 }
 
-function header() {
-  return `<nav>${starting.map(badge).join('')}
-    <details class="ll-family-points" data-family-points data-viewer="${viewer}" data-endpoint="/points" data-nonce="family-nonce">
-      <summary>Family points <span data-family-points-total>11</span></summary>
+function header({points = 11, animatedProfile = false} = {}) {
+  const members = points > 12
+    ? [member(viewer, 'Ada', points, 1), member(7, 'Mina', 12, 2)]
+    : [starting[0], member(viewer, 'Ada', points, 2)];
+  const animationScope = animatedProfile ? ' data-family-points-animate="1"' : '';
+  return `<nav>${members.map(badge).join('')}
+    <details class="ll-family-points" data-family-points data-viewer="${viewer}" data-endpoint="/points" data-nonce="family-nonce"${animationScope}>
+      <summary>Family points <span data-family-points-total data-family-points-value="${points}">${points}</span></summary>
       <div data-family-points-panel>
-        <ol data-family-points-list>${starting.map(listRow).join('')}</ol>
+        <ol data-family-points-list>${members.map(listRow).join('')}</ol>
         <template data-family-points-row-template>${listRow(member(0, '', 0, 0))}</template>
         <div data-family-points-status hidden><span role="status">Points are temporarily unavailable.</span>
           <button type="button" data-family-points-retry>Try again</button></div>
@@ -40,6 +44,113 @@ async function openPage(page) {
   await page.addScriptTag({path: require.resolve('jquery')});
   await page.addScriptTag({path: path.join(scripts, 'family-points.js')});
 }
+
+async function openChildWordset(page, currentPoints) {
+  await page.addInitScript(() => {
+    window.coinSnapshots = [];
+    const recordTotals = () => {
+      const totals = Array.from(document.querySelectorAll('[data-family-points-total]'), label => Number(label.textContent));
+      if (totals.length) window.coinSnapshots.push(totals);
+    };
+    const observer = new MutationObserver(recordTotals);
+    observer.observe(document, {childList: true, subtree: true, characterData: true});
+  });
+  await page.route(origin + '/jquery.js', route => route.fulfill({
+    path: require.resolve('jquery'), contentType: 'application/javascript'
+  }));
+  await page.route(origin + '/family-points.js', route => route.fulfill({
+    path: path.join(scripts, 'family-points.js'), contentType: 'application/javascript'
+  }));
+  const render = main => route => {
+    const widget = header({points: currentPoints(), animatedProfile: true});
+    const wordset = main ? '<main class="ll-wordset-page--main" data-ll-wordset-page data-ll-wordset-view="main"></main>'
+      : '<main class="ll-wordset-page--games" data-ll-wordset-page data-ll-wordset-view="games"></main>';
+    return route.fulfill({contentType: 'text/html', body: widget + widget + wordset +
+      '<script src="/jquery.js"></script><script src="/family-points.js"></script>'});
+  };
+  await page.route(origin + '/', render(true));
+  await page.route(origin + '/games/', render(false));
+  await page.goto(origin);
+}
+
+async function expectCoinCountUp(page, previous, current) {
+  await expect(page.locator('[data-family-points-total]')).toHaveText([String(current), String(current)]);
+  await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
+  const snapshots = await page.evaluate(() => window.coinSnapshots);
+  for (const index of [0, 1]) {
+    expect(snapshots.some(totals => totals[index] === previous)).toBe(true);
+    expect(snapshots.some(totals => totals[index] > previous && totals[index] < current)).toBe(true);
+  }
+}
+
+test('a child sees points count up on return from the games page', async ({page}) => {
+  let points = 11;
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await openChildWordset(page, () => points);
+  await expect(page.locator('[data-family-points-total]')).toHaveText(['11', '11']);
+  await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
+
+  await page.goto(origin + '/games/');
+  points = 37;
+  await page.route(origin + '/points', route => route.fulfill({
+    json: {success: true, data: {rows: [member(viewer, 'Ada', points, 1), member(7, 'Mina', 12, 2)]}}
+  }));
+  await page.evaluate(() => window.jQuery(document).trigger('lltools:progress-updated'));
+  await expect(page.locator('[data-family-points-total]')).toHaveText(['37', '37']);
+  await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
+  await page.goto(origin);
+  await expectCoinCountUp(page, 11, 37);
+
+  await page.reload();
+  await expect(page.locator('[data-family-points-total]')).toHaveText(['37', '37']);
+  await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
+  expect((await page.evaluate(() => window.coinSnapshots.flat())).every(total => total === 37)).toBe(true);
+
+  points = 30;
+  await page.reload();
+  await expect(page.locator('[data-family-points-total]')).toHaveText(['30', '30']);
+  await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
+  expect((await page.evaluate(() => window.coinSnapshots.flat())).every(total => total === 30)).toBe(true);
+});
+
+test('a child sees saved points count up only after an inline quiz closes', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.clock.install();
+  await openChildWordset(page, () => 11);
+  let requestedPoints = false;
+  const updated = [member(viewer, 'Ada', 37, 1), member(7, 'Mina', 12, 2)];
+  await page.route(origin + '/points', route => {
+    requestedPoints = true;
+    return route.fulfill({json: {success: true, data: {rows: updated}}});
+  });
+  await page.evaluate(() => {
+    document.body.classList.add('ll-tools-flashcard-open');
+    window.jQuery(document).trigger('lltools:progress-updated');
+  });
+  await page.clock.fastForward(8100);
+  await expect.poll(() => requestedPoints).toBe(true);
+  await expect(page.locator('[data-family-points-member="42"] [data-family-points-score]')).toHaveText(['37', '37']);
+  await expect(page.locator('[data-family-points-total]')).toHaveText(['11', '11']);
+  await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    document.body.classList.remove('ll-tools-flashcard-open');
+    window.jQuery(document).trigger('lltools:flashcard-closed');
+  });
+  await expectCoinCountUp(page, 11, 37);
+});
+
+test('a child who prefers reduced motion gets the current points immediately on return', async ({page}) => {
+  let points = 11;
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await openChildWordset(page, () => points);
+  await page.goto(origin + '/games/');
+  points = 37;
+  await page.goto(origin);
+  await expect(page.locator('[data-family-points-total]')).toHaveText(['37', '37']);
+  await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
+  expect((await page.evaluate(() => window.coinSnapshots.flat())).every(total => total === 37)).toBe(true);
+});
 
 test('acknowledged game progress refreshes both signed-in totals and moves the crown with the standings', async ({page}) => {
   const pointRequests = [];

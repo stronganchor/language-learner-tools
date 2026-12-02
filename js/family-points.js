@@ -8,6 +8,83 @@
     let refreshAfterRequest = false;
     let progressTimer = 0;
     let lastRead = 0;
+    const mainWordset = document.querySelector('[data-ll-wordset-page][data-ll-wordset-view="main"]');
+    const animatedWidgets = mainWordset ? Array.from(document.querySelectorAll(selector + '[data-family-points-animate]')) : [];
+    const scoreBadge = animatedWidgets[0];
+    const storageKey = scoreBadge ? 'll-tools:family-points:' + scoreBadge.dataset.familyPointsAnimate + ':' + scoreBadge.dataset.viewer : '';
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let quizOpen = false;
+    let displayed = null;
+    let target = null;
+    let countFrame = 0;
+
+    function validScore(value) {
+        if (value === null || value === undefined || value === '') return null;
+        const score = Number(value);
+        return Number.isSafeInteger(score) && score >= 0 ? score : null;
+    }
+
+    function showScore(score) {
+        displayed = score;
+        animatedWidgets.forEach(widget => {
+            widget.querySelector('[data-family-points-total]').textContent = number.format(score);
+        });
+    }
+
+    function settleScore(score) {
+        if (countFrame) window.cancelAnimationFrame(countFrame);
+        countFrame = 0;
+        animatedWidgets.forEach(widget => widget.removeAttribute('data-family-points-counting'));
+        if (score === null) return;
+        showScore(score);
+        try { window.sessionStorage.setItem(storageKey, String(score)); }
+        catch (_) { /* The count still updates on this page. */ }
+    }
+
+    function activityCoversBadge() {
+        return quizOpen || document.hidden || document.fullscreenElement || document.querySelector('.ll-busy-dialog[open]')
+            || document.body.matches('.ll-tools-flashcard-open, .ll-wordset-game-run-modal-open');
+    }
+
+    function badgeIsVisible() {
+        return animatedWidgets.some(widget => {
+            const rect = widget.querySelector('summary').getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+        });
+    }
+
+    function animateEarnedPoints() {
+        if (countFrame || target === null || displayed === null || target <= displayed || activityCoversBadge()) return;
+        if (motion?.matches) { settleScore(target); return; }
+        if (!badgeIsVisible()) return;
+
+        const from = displayed;
+        const start = window.performance.now();
+        animatedWidgets.forEach(widget => widget.setAttribute('data-family-points-counting', ''));
+        function tick(now) {
+            if (activityCoversBadge() || !badgeIsVisible()) {
+                settleScore(null);
+                return;
+            }
+            const progress = Math.min(1, Math.max(0, (now - start) / 720));
+            if (progress >= 1 || motion?.matches) { settleScore(target); return; }
+            const eased = 1 - (1 - progress) ** 3;
+            const next = from + Math.round((target - from) * eased);
+            if (next > displayed) showScore(next);
+            countFrame = window.requestAnimationFrame(tick);
+        }
+        countFrame = window.requestAnimationFrame(tick);
+    }
+
+    function updateAnimatedScore(value) {
+        target = validScore(value);
+        if (target === null || displayed === null || target <= displayed) {
+            settleScore(target);
+            return;
+        }
+        showScore(displayed);
+        animateEarnedPoints();
+    }
 
     function fitPanel(details) {
         if (!details.open) { return; }
@@ -50,7 +127,9 @@
         const viewer = members.find(member => String(member.id) === widget.dataset.viewer);
         widget.hidden = !viewer;
         if (!viewer) { widget.open = false; }
-        widget.querySelector('[data-family-points-total]').textContent = viewer ? number.format(viewer.points) : '–';
+        if (!viewer || !animatedWidgets.includes(widget)) {
+            widget.querySelector('[data-family-points-total]').textContent = viewer ? number.format(viewer.points) : '–';
+        }
         const list = widget.querySelector('[data-family-points-list]');
         const template = widget.querySelector('[data-family-points-row-template]');
         const previous = new Map(Array.from(list.children, row => [row.dataset.familyPointsMember, row]));
@@ -75,6 +154,10 @@
 
     function updateStandings(members) {
         document.querySelectorAll(selector).forEach(widget => updateWidget(widget, members));
+        if (scoreBadge) {
+            const viewer = members.find(member => String(member.id) === scoreBadge.dataset.viewer);
+            updateAnimatedScore(viewer?.points);
+        }
         const leaders = new Set(members.filter(member => member.leader).map(member => String(member.id)));
         document.querySelectorAll('[data-family-points-badge]').forEach(function (badge) {
             const crown = badge.querySelector('[data-family-points-crown]');
@@ -118,6 +201,44 @@
             progressTimer = 0;
             refresh();
         }, delay);
+    }
+
+    function resumeAfterQuiz() {
+        quizOpen = false;
+        animateEarnedPoints();
+        if (progressTimer) {
+            clearTimeout(progressTimer);
+            progressTimer = 0;
+            refresh();
+        }
+    }
+
+    if (scoreBadge) {
+        // Only the main wordset writes the baseline. The Games page may already show the new score.
+        try { displayed = validScore(window.sessionStorage.getItem(storageKey)); }
+        catch (_) { /* A blocked store disables the cross-page count-up. */ }
+        updateAnimatedScore(scoreBadge.querySelector('[data-family-points-total]').dataset.familyPointsValue);
+
+        if (window.IntersectionObserver) {
+            const observer = new IntersectionObserver(animateEarnedPoints);
+            animatedWidgets.forEach(widget => observer.observe(widget.querySelector('summary')));
+        } else {
+            window.addEventListener('scroll', animateEarnedPoints, {passive: true});
+        }
+        new MutationObserver(animateEarnedPoints).observe(document.body, {attributes: true, attributeFilter: ['class']});
+        document.addEventListener('close', animateEarnedPoints, true);
+        document.addEventListener('fullscreenchange', animateEarnedPoints);
+        document.addEventListener('visibilitychange', animateEarnedPoints);
+        window.addEventListener('pagehide', () => {
+            if (countFrame) settleScore(displayed);
+        });
+        if (window.jQuery) {
+            window.jQuery(document).on('lltools:flashcard-opened', () => { quizOpen = true; });
+            window.jQuery(document).on('lltools:flashcard-closed', resumeAfterQuiz);
+        } else {
+            document.addEventListener('lltools:flashcard-opened', () => { quizOpen = true; });
+            document.addEventListener('lltools:flashcard-closed', resumeAfterQuiz);
+        }
     }
 
     document.addEventListener('toggle', function (event) {
