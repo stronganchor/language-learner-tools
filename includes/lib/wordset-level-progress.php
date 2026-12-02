@@ -646,7 +646,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
     $global = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $levels, $members, $progress, $review_days_by_level, $now, $starred);
     if (is_wp_error($global)) { return $global; }
     $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $now,
-        ll_tools_wordset_level_gender_pools($gender_by_category, $levels), $study, '', $allow_board_creation,
+        ll_tools_wordset_level_gender_pool($gender_by_category, array_keys($gender_by_category)), $study, '', $allow_board_creation,
         compact('levels', 'members', 'placement'));
     return is_wp_error($overall) ? $overall : ['levels' => $result, 'overall' => $overall];
 }
@@ -685,7 +685,7 @@ function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, ar
     $learning_scope = ['levels' => $data['levels'], 'members' => $data['members'], 'launch' => $reason === '' || $reason === 'learn',
         'placement' => array_fill_keys((array) ($goals['placement_known_category_ids'] ?? []), true)];
     return ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $reviews, $data['progress'], $starred,
-        $now, ll_tools_wordset_level_gender_pools($gender, $data['levels']), null, $reason, true, $learning_scope);
+        $now, ll_tools_wordset_level_gender_pool($gender, array_keys($gender)), null, $reason, true, $learning_scope);
 }
 
 function ll_tools_wordset_level_launch(int $wordset_id, int $user_id, array $categories, int $review_days, string $action, ?int $now = null, int $level = 0, array $excluded = []) {

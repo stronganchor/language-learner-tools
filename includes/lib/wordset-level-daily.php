@@ -90,7 +90,7 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
     array $legacy = [], array $learning_words = [], int $learned_today = 0): array {
     $cohorts = array_fill_keys(ll_tools_wordset_level_daily_reasons(), []);
     $cohorts['learn'] = $learning_words;
-    $gender_activity = ll_tools_wordset_level_daily_gender_activity($ws, $gender);
+    $gender_activity = ll_tools_wordset_level_gender_activity($ws, $gender, single_batch: true);
     if ($gender_activity) {
         $cohorts['gender'] = array_fill_keys($gender_activity['session_word_ids'], true);
     }
@@ -129,7 +129,9 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
             $target = min(count($pool), $reason === 'due' ? $due_budget : 50);
         }
         $item = ['target' => $target, 'ids' => array_keys($pool)];
-        if ($reason === 'gender' && !$old && $gender_activity) { $item['level'] = $gender_activity['curriculum_level']; }
+        if ($reason === 'gender' && !$old && $gender_activity) {
+            $item['stage'] = $gender_activity['bounded']['chunks'][0]['details']['gender_level'];
+        }
         if ($reason === 'least_recent' && (!$old || ($old['focus'] ?? '') === 'mastered')) { $item['focus'] = 'mastered'; }
         if ($old) { $item['legacy_batch_size'] = count(array_unique($old['word_ids'])); }
         if ($old && !empty($old['after_id'])) { $item['after_id'] = (int) $old['after_id']; }
@@ -178,19 +180,22 @@ function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board
         $credited = $reason === 'learn' ? min($item['target'], count($credit)) : count($answered);
         $done = max($credited, (int) ($item['carried_done'] ?? 0));
         // Keep frozen membership when an answer removes Due, Working or Hard status. Honor explicit exclusions.
-        $visible = ['gender' => $gender[$item['level'] ?? 0] ?? [], 'learn' => $learning['words'] ?? []][$reason] ?? $eligible;
+        $visible = ['gender' => $gender, 'learn' => $learning['words'] ?? []][$reason] ?? $eligible;
         $target = $item['target'];
         $gender_activity = null;
         if ($is_gender && $done < $target) {
-            $remaining = array_diff_key($ids, $answered);
-            $pools = isset($item['level']) ? [$item['level'] => $visible] : $gender;
-            $pools = array_map(static fn($pool) => array_intersect_key($pool, $remaining), $pools);
-            $gender_activity = ll_tools_wordset_level_daily_gender_activity($ws, $pools, $target - $done);
+            // Upgrade boards that temporarily restricted Gender to one curriculum level.
+            $remaining = isset($item['level']) ? array_diff_key($gender, $credit)
+                : array_intersect_key($gender, array_diff_key($ids, $answered));
+            if (isset($item['stage'])) {
+                $remaining = array_filter($remaining, static fn($word) => $word['gender_level'] === $item['stage']);
+            }
+            $gender_activity = ll_tools_wordset_level_gender_activity($ws, $remaining, $target - $done, true);
             $batch_ids = array_fill_keys($gender_activity['session_word_ids'] ?? [], true);
-            // Older boards combined levels. Eligibility and Gender stages can also change after a goal is saved.
-            // Keep answers already earned and retire any remainder that cannot fit today's single batch.
-            if ($batch_ids && (!isset($item['level']) || count($batch_ids) < $target - $done)) {
-                $item['level'] = $gender_activity['curriculum_level'];
+            // Keep earned answers and retire any remainder that cannot fit today's single-stage batch.
+            if ($batch_ids && (!isset($item['stage']) || count($batch_ids) < $target - $done)) {
+                unset($item['level']);
+                $item['stage'] = $gender_activity['bounded']['chunks'][0]['details']['gender_level'];
                 $ids = $answered + $batch_ids;
                 $item['ids'] = array_keys($ids);
                 $item['target'] = $target = $done + count($batch_ids);

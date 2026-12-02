@@ -32,45 +32,45 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $this->assertSame(range(1, 10), ll_tools_wordset_level_gender_activity(0, $pool)['session_word_ids']);
     }
 
-    public function test_daily_gender_goal_freezes_one_curriculum_level_and_one_stage_batch_until_finished(): void {
+    public function test_daily_gender_goal_freezes_one_difficulty_batch_while_drawing_from_multiple_lessons(): void {
         $uid = self::factory()->user->create();
         $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
         $now = time();
-        $levels = [1 => [], 2 => []];
-        foreach (range(300, 320) as $id) { $levels[1][$id] = $this->gender_word($id, 10, 2); }
-        foreach (range(100, 125) as $id) { $levels[2][$id] = $this->gender_word($id, 20, 2); }
-        $levels[1][101] = $this->gender_word(101, 10, 2); // Shared noun with a different owner on each level.
-        $levels[2][100]['date'] = '2025-12-30 12:00:00';
-        $levels[2][102] = $this->gender_word(102, 21, 3);
-        $levels[1][99] = $this->gender_word(99, 10, 3, true);
-        $levels[1][99]['date'] = '2025-01-01 12:00:00'; // Already established, despite the older date.
+        $pool = [];
+        foreach (range(100, 125) as $id) { $pool[$id] = $this->gender_word($id, $id % 2 ? 10 : 20, 2); }
+        $pool[100]['date'] = '2025-12-30 12:00:00';
+        $pool[102]['gender_level'] = 3;
+        $pool[99] = $this->gender_word(99, 10, 3, true);
+        $pool[99]['date'] = '2025-01-01 12:00:00'; // Already established, despite the older date.
         $answered = [];
-        $plan = static function () use ($uid, $ws, $now, &$levels, &$answered) {
-            return ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], $now, $levels,
+        $plan = static function () use ($uid, $ws, $now, &$pool, &$answered) {
+            return ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], $now, $pool,
                 ['outcomes' => [], 'studied' => $answered, 'gender_outcomes' => $answered], 'gender');
         };
 
         $ids = [100, 101, ...range(103, 115)];
         $initial = $plan();
         $this->assertSame($ids, $initial['activity']['session_word_ids']);
-        $this->assertSame([20], $initial['activity']['category_ids']);
+        $this->assertEqualsCanonicalizing([10, 20], $initial['activity']['category_ids']);
         $this->assertCount(1, $initial['activity']['bounded']['chunks']);
         $this->assertSame($ids, $initial['activity']['bounded']['chunks'][0]['word_ids']);
         $this->assertSame(2, $initial['activity']['bounded']['chunks'][0]['details']['gender_level']);
         $item = get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['items']['gender'];
-        $this->assertSame(2, $item['level']);
+        $this->assertSame(2, $item['stage']);
+        $this->assertArrayNotHasKey('level', $item);
         $this->assertEqualsCanonicalizing($ids, $item['ids']);
 
-        $answered = [100 => 1, 103 => 2, 300 => 3];
-        $levels[1][300]['date'] = '2024-01-01 12:00:00';
+        $answered = [100 => 1, 103 => 2, 102 => 3];
+        $pool[102]['date'] = '2024-01-01 12:00:00';
         $resumed = $plan();
         $this->assertSame([['reason' => 'gender', 'mode' => 'gender', 'target' => 15, 'done' => 2, 'count' => 13]],
             $resumed['goals']);
         $this->assertSame([101, ...range(104, 115)], $resumed['activity']['session_word_ids']);
-        $this->assertSame([20], $resumed['activity']['category_ids']);
+        $this->assertEqualsCanonicalizing([10, 20], $resumed['activity']['category_ids']);
 
-        unset($levels[2][101]); // It is still visible elsewhere, but can no longer be launched in this level.
-        $levels[2][110]['gender_level'] = 1; // A miss in another activity changed this word's current stage.
+        unset($pool[101]); // Its lesson is no longer visible.
+        $pool[110]['gender_level'] = 1; // A miss elsewhere changed its difficulty.
+        $pool[110]['date'] = '2023-01-01 12:00:00'; // It would outrank all remaining words if the difficulty were reselected.
         $remaining = [...range(104, 109), ...range(111, 115)];
         $trimmed = $plan();
         $this->assertSame([['reason' => 'gender', 'mode' => 'gender', 'target' => 13, 'done' => 2, 'count' => 11]],
@@ -78,8 +78,8 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $this->assertSame($remaining, $trimmed['activity']['session_word_ids']);
         $this->assertSame([$remaining], array_column($trimmed['activity']['bounded']['chunks'], 'word_ids'));
 
-        $levels[2][101] = $this->gender_word(101, 20, 2);
-        $levels[2][110]['gender_level'] = 2;
+        $pool[101] = $this->gender_word(101, 10, 2);
+        $pool[110]['gender_level'] = 2;
         $this->assertSame($remaining, $plan()['activity']['session_word_ids']);
         $answered += array_fill_keys($remaining, 4);
         $finished = $plan();
@@ -89,13 +89,13 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
 
     public function test_daily_gender_goal_honors_category_and_intro_limits_even_with_more_lessons_available(): void {
         $uid = self::factory()->user->create();
-        foreach ([1 => 10, 2 => 8, 3 => 8] as $stage => $target) {
+        foreach ([[1, 1, 10], [1, 18, 8], [2, 2, 15], [2, 18, 8], [3, 2, 15], [3, 18, 8]] as [$stage, $categories, $target]) {
             $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
             $words = [];
             foreach (range(1, 18) as $id) {
-                $words[$id] = $this->gender_word($id, $stage === 1 ? 10 : $id, $stage);
+                $words[$id] = $this->gender_word($id, 1 + ($id - 1) % $categories, $stage);
             }
-            $goal = ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], time(), [4 => $words],
+            $goal = ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], time(), $words,
                 ['outcomes' => [], 'studied' => [], 'gender_outcomes' => []], 'gender');
             $this->assertSame($target, $goal['count']);
             $this->assertSame(range(1, $target), $goal['activity']['session_word_ids']);
@@ -104,7 +104,7 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_an_open_cross_level_board_keeps_earned_credit_and_finishes_after_one_remaining_gender_batch(): void {
+    public function test_a_legacy_mixed_difficulty_board_keeps_earned_credit_and_finishes_after_one_remaining_gender_batch(): void {
         $uid = self::factory()->user->create();
         $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
         $now = time();
@@ -114,17 +114,16 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         update_user_meta($uid, $key, ['day' => $day, 'goals' => [$ws => ['items' => [
             'gender' => ['target' => 50, 'ids' => $ids],
         ]]]]);
-        $levels = [];
+        $pool = [];
         foreach ($ids as $id) {
-            $level = $id <= 25 ? 1 : 2;
-            $levels[$level][$id] = $this->gender_word($id, $level * 10, 2);
+            $pool[$id] = $this->gender_word($id, $id % 2 ? 10 : 20, $id <= 25 ? 1 : 2);
         }
-        $levels[2][27]['date'] = '2024-01-01 12:00:00';
-        $levels[1][61] = $this->gender_word(61, 10, 1);
-        $levels[1][61]['date'] = '2023-01-01 12:00:00'; // Eligible now, but never part of the old board.
+        $pool[27]['date'] = '2024-01-01 12:00:00';
+        $pool[61] = $this->gender_word(61, 10, 1);
+        $pool[61]['date'] = '2023-01-01 12:00:00'; // Eligible now, but never part of the old board.
         $answered = [1 => 1, 26 => 2];
-        $resume = static function () use ($uid, $ws, $now, $levels, &$answered) {
-            return ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], $now, $levels,
+        $resume = static function () use ($uid, $ws, $now, $pool, &$answered) {
+            return ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], $now, $pool,
                 ['outcomes' => [], 'studied' => $answered, 'gender_outcomes' => $answered], 'gender');
         };
         $migrated = $resume();
@@ -133,12 +132,48 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $this->assertSame(range(27, 41), $migrated['activity']['session_word_ids']);
         $this->assertCount(1, $migrated['activity']['bounded']['chunks']);
         $item = get_user_meta($uid, $key, true)['goals'][$ws]['items']['gender'];
-        $this->assertSame(2, $item['level']);
+        $this->assertSame(2, $item['stage']);
+        $this->assertArrayNotHasKey('level', $item);
         $this->assertEqualsCanonicalizing([1, 26, ...range(27, 41)], $item['ids']);
 
         $answered += array_fill_keys([2, ...range(27, 41)], 3);
         $finished = $resume();
         $this->assertSame(['reason' => 'gender', 'count' => 17], $finished['completed']);
+        $this->assertNull($finished['activity']);
+    }
+
+    public function test_a_curriculum_restricted_saved_goal_reopens_the_course_pool_without_growing_the_goal(): void {
+        $uid = self::factory()->user->create();
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $now = time();
+        $key = ll_tools_wordset_level_daily_meta_key();
+        $day = ll_tools_wordset_level_day_start($now)->format('Y-m-d');
+        update_user_meta($uid, $key, ['day' => $day, 'goals' => [$ws => ['items' => [
+            'gender' => ['target' => 6, 'ids' => range(101, 106), 'level' => 3],
+        ]]]]);
+        $pool = [];
+        foreach (range(101, 106) as $id) { $pool[$id] = $this->gender_word($id, 30, 1); }
+        foreach (range(1, 19) as $id) {
+            $pool[$id] = $this->gender_word($id, $id % 2 ? 10 : 20, 3);
+        }
+        $answered = [101 => 1, 102 => 2, 1 => 3]; // Word 1 was studied outside the old goal.
+        $plan = static function () use ($uid, $ws, $now, $pool, &$answered) {
+            return ll_tools_wordset_level_daily_plan($uid, $ws, [], [], [], $now, $pool,
+                ['outcomes' => [], 'studied' => $answered, 'gender_outcomes' => $answered], 'gender');
+        };
+        $result = $plan();
+        $this->assertSame([['reason' => 'gender', 'mode' => 'gender', 'target' => 6, 'done' => 2, 'count' => 4]],
+            $result['goals']);
+        $this->assertSame([[2, 3, 4, 5]], array_column($result['activity']['bounded']['chunks'], 'word_ids'));
+        $this->assertEqualsCanonicalizing([10, 20], $result['activity']['category_ids']);
+        $this->assertSame(3, $result['activity']['bounded']['chunks'][0]['details']['gender_level']);
+        $item = get_user_meta($uid, $key, true)['goals'][$ws]['items']['gender'];
+        $this->assertArrayNotHasKey('level', $item);
+        $this->assertSame(3, $item['stage']);
+        $this->assertEqualsCanonicalizing([101, 102, 2, 3, 4, 5], $item['ids']);
+        $answered += array_fill_keys(range(2, 5), 4);
+        $finished = $plan();
+        $this->assertSame(['reason' => 'gender', 'count' => 6], $finished['completed']);
         $this->assertNull($finished['activity']);
     }
 
@@ -148,7 +183,7 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $user = self::factory()->user->create();
         $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
         $days = [1 => 30];
-        $gender = [1 => [1 => $this->gender_word(1, 9, 2), 2 => $this->gender_word(2, 9, 2)]];
+        $gender = [1 => $this->gender_word(1, 9, 2), 2 => $this->gender_word(2, 9, 2)];
         $day = ll_tools_wordset_level_day_start($now);
         $key = ll_tools_wordset_level_daily_meta_key();
         $saved = ['day' => $day->format('Y-m-d'), 'goals' => [$wordset => [
@@ -249,9 +284,10 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $this->assertIsArray($launch);
         $this->assertSame('gender', $launch['mode']);
         $this->assertSame('gender', $launch['reason']);
-        $this->assertSame(['one', 'two'], array_keys(array_intersect($words, $launch['session_word_ids'])));
-        $this->assertSame([['reason' => 'gender', 'mode' => 'gender', 'target' => 2, 'done' => 0, 'count' => 2]], $summary['review']['goals']);
-        $this->assertSame([$categories['visible']], $launch['category_ids']);
+        $this->assertSame(['one', 'two', 'another level'], array_keys(array_intersect($words, $launch['session_word_ids'])));
+        $this->assertSame([['reason' => 'gender', 'mode' => 'gender', 'target' => 3, 'done' => 0, 'count' => 3]], $summary['review']['goals']);
+        $this->assertEqualsCanonicalizing([$categories['visible'], $categories['another level']], $launch['category_ids']);
+        $this->assertCount(1, $launch['bounded']['chunks']);
         $this->assertSame(['gender_level' => 2, 'gender_auto_continue' => true], $launch['bounded']['chunks'][0]['details']);
         update_term_meta($ws, 'll_wordset_has_gender', 0);
         $this->assertNull(ll_tools_wordset_level_overall_review($ws, $user, $scope, [1 => 30], time(), true)['activity']);

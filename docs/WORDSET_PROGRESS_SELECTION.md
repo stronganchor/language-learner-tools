@@ -35,11 +35,11 @@ It stays available at portrait phone widths even when the Last column is hidden.
   text sets play back to back in one session, with a single progress bar
   and results after the last set. A later launch resumes with the remaining
   words.
-- The overview's daily **Gender** goal picks one curriculum level and one
-  Gender stage. The oldest eligible words needing reinforcement take priority.
-  The goal fits in a single quiz of up to 10 words for the introductory stage or
-  15 for a review stage. A later launch stays in the chosen curriculum level
-  and uses its remaining words.
+- The overview's daily **Gender** goal picks one of the three Gender stages
+  and includes eligible words from across the course. The oldest eligible words
+  needing reinforcement take priority. The goal fits in a single quiz of up to
+  10 words for the introductory stage or 15 for a review stage. A later launch
+  uses the remaining words at the same Gender stage.
 - The **Last** column, its date filters, and their totals use the later of
   direct study and a correct review through a linked card. The date comes
   from that learner's recorded outcome, including outcomes before a link
