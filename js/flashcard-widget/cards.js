@@ -596,7 +596,7 @@
     }
 
     function createImageCard(word, optionType) {
-        const hasCaptionMode = String(optionType || '').trim().toLowerCase() === 'image_text_translation';
+        const hasCaptionMode = !Util.isPreReader?.() && String(optionType || '').trim().toLowerCase() === 'image_text_translation';
         const captionText = hasCaptionMode ? getImageCardCaptionText(word, optionType) : '';
         const imageUrl = (Util && typeof Util.getAnswerImageUrl === 'function')
             ? Util.getAnswerImageUrl(word)
@@ -816,7 +816,7 @@
             : (mode === 'audio'
                 ? createAudioCard(word, false, promptType)
                 : (mode === 'text_audio'
-                    ? createAudioCard(word, true, promptType)
+                    ? createAudioCard(word, !Util.isPreReader?.(), promptType)
                     : (isTextMode ? createTextCard(word, mode, promptType) : createTextCard(word, mode, promptType))));
         if (ordered) {
             $('#ll-tools-flashcard').append($card);
@@ -898,6 +898,16 @@
             .on('click.llCardSelect', function (e) {
                 handleSelection.call(this, e, 'click');
             });
+        if (Util.isPreReader?.() && $card.hasClass('ll-answer-option-image-card')) {
+            const wordId = $card.attr('data-word-id');
+            const word = (root.LLFlashcards.State.currentCategory || []).find(item => String(item.id) === wordId);
+            $card.attr({ role: 'button', tabindex: '0', 'aria-label': word?.label || $card.attr('data-word') });
+            $card.on('keydown.llCardSelect', function (event) {
+                if (event.key !== ' ' && event.key !== 'Enter') return;
+                event.preventDefault();
+                handleSelection.call(this, event, 'keyboard');
+            });
+        }
     }
 
     function installOptionGuards() {

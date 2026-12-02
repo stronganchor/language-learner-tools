@@ -684,6 +684,7 @@
 
     function showResults() {
         $('#quiz-results .ll-results-guest-account').remove();
+        $('#quiz-results').removeClass('ll-pre-reader-results--empty');
         const msgs = root.llToolsFlashcardsMessages || {};
         const State = root.LLFlashcards.State;
         $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
@@ -693,6 +694,7 @@
         }
         const learningAllowed = isLearningSupportedForResults();
         const genderAllowed = isGenderSupportedForResults();
+        const practiceAllowed = root.LLFlashcards.Selection?.isPracticeSupportedForCategories?.(State.categoryNames) ?? true;
         let categoriesForDisplay = getCategoryNamesForDisplay();
         const previewLimitRaw = Number(root.llToolsFlashcardsData && root.llToolsFlashcardsData.resultsCategoryPreviewLimit);
         const previewLimit = Number.isFinite(previewLimitRaw) && previewLimitRaw > 0
@@ -787,7 +789,8 @@
             $('#quiz-results').show();
             $('#restart-quiz').hide();
             $('#quiz-mode-buttons').show();
-            $('#restart-practice-mode, #restart-learning-mode, #restart-self-check-mode').show();
+            $('#restart-learning-mode, #restart-self-check-mode').show();
+            $('#restart-practice-mode').toggle(practiceAllowed);
             if (genderAllowed) {
                 $('#restart-gender-mode').show();
             } else {
@@ -928,6 +931,7 @@
             const starredIds = Array.isArray(prefs.starredWordIds) ? prefs.starredWordIds : [];
 
             $('#quiz-results-title').text(msgs.somethingWentWrong || 'Something went wrong');
+            if (Util.isPreReader?.()) $('#quiz-results').addClass('ll-pre-reader-results--empty');
             const fallbackMsg = (starMode === 'only')
                 ? (
                     starredIds.length
@@ -946,7 +950,7 @@
             // Keep the mode buttons available so the user can retry without being stuck.
             $('#restart-quiz').show();
             $('#quiz-mode-buttons').show();
-            $('#restart-practice-mode').show();
+            $('#restart-practice-mode').toggle(practiceAllowed);
             if (learningAllowed) {
                 $('#restart-learning-mode').show();
             } else {
@@ -984,7 +988,7 @@
         $('#correct-count').parent().show();
         $('#restart-quiz').hide();
         $('#quiz-mode-buttons').show();
-        $('#restart-practice-mode').show();
+        $('#restart-practice-mode').toggle(practiceAllowed);
         if (learningAllowed) {
             $('#restart-learning-mode').show();
         } else {
@@ -997,7 +1001,8 @@
             $('#restart-gender-mode').hide();
         }
         $('#restart-listening-mode').hide();
-        removeCompletionCheckmark();
+        if (Util.isPreReader?.()) insertCompletionCheckmark();
+        else removeCompletionCheckmark();
         renderCategories(true);
 
         const ratio = total > 0 ? (State.quizResults.correctOnFirstTry / total) : 0;

@@ -1,6 +1,9 @@
 (function (root) {
     'use strict';
     const Util = {
+        isPreReader() {
+            return !!(root.llToolsFlashcardsData && root.llToolsFlashcardsData.preReader);
+        },
         getMessage(key, fallback) {
             const messages = (root.llToolsFlashcardsMessages && typeof root.llToolsFlashcardsMessages === 'object')
                 ? root.llToolsFlashcardsMessages

@@ -7,9 +7,9 @@ function ll_tools_wordset_level_category_supports_quiz(array $category, string $
 }
 
 /** Catalogs use category configuration; learner summaries can also omit lessons without trackable targets. */
-function ll_tools_wordset_level_quiz_modes(array $categories, ?array $members = null): array {
+function ll_tools_wordset_level_quiz_modes(array $categories, ?array $members = null, ?int $user_id = null): array {
     $modes = [];
-    foreach (ll_tools_get_study_launch_mode_order(true) as $mode) {
+    foreach (ll_tools_get_study_launch_mode_order(true, $user_id) as $mode) {
         foreach ($categories as $cid => $category) {
             if ($members !== null && empty($members[$category['id'] ?? $cid])) { continue; }
             if (ll_tools_wordset_level_category_supports_quiz($category, $mode)) {

@@ -1,6 +1,8 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+const LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META = 'll_tools_young_child_early_lessons';
+
 function ll_tools_wordset_curriculum_purge_public_pages($meta_id, int $wordset_id, string $meta_key): void {
     if ($wordset_id > 0 && in_array($meta_key, [
         'll_wordset_category_prerequisites', 'll_wordset_category_ordering_mode',
@@ -126,7 +128,7 @@ function ll_tools_wordset_curriculum_assignment_map(int $wordset_id) {
 }
 
 /**
- * Expose roots first, then each reachable lesson whose own prerequisites are mastered.
+ * Expose roots and curated early lessons first, then reachable lessons as prerequisites are mastered.
  * Keep inaccessible prerequisites in the graph so a hidden branch cannot become a root.
  * An unavailable membership projection can be retried without unlocking that branch.
  */
@@ -164,12 +166,24 @@ function ll_tools_wordset_young_child_lessons(int $wordset_id, int $user_id, arr
     foreach (array_intersect_key($graph, $remaining) as $parents) {
         $needed += array_fill_keys($parents, true);
     }
-    $unlocked = $mastered = [];
+    $unlocked = array_diff_key($remaining, $graph);
+    $early_lessons = $graph ? get_term_meta($wordset_id, LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META, true) : [];
+    if ($wpdb->last_error !== '') {
+        $preparing = true;
+        return [];
+    }
+    foreach (ll_tools_wordset_normalize_category_id_list((array) $early_lessons) as $id) {
+        if (isset($remaining[$id])) {
+            // Offer this card without advancing any other lesson's prerequisite chain.
+            $unlocked[$id] = $remaining[$id];
+        }
+    }
+    $mastered = [];
     while ($remaining) {
         $ready = [];
         foreach ($remaining as $id => $row) {
             if (!array_diff_key(array_fill_keys($graph[$id] ?? [], true), $mastered)) {
-                $unlocked[] = $row;
+                $unlocked[$id] = $row;
                 unset($remaining[$id]);
                 if (isset($needed[$id])) {
                     $ready[$id] = [$row];
@@ -191,5 +205,5 @@ function ll_tools_wordset_young_child_lessons(int $wordset_id, int $user_id, arr
             }
         }
     }
-    return $unlocked;
+    return array_values($unlocked);
 }

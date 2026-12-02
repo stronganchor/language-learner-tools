@@ -691,6 +691,37 @@
         flex-basis: calc((100% - .5rem) / 1.8);
     }
 }
+
+.ll-wordset-page[data-ll-young-lessons] .ll-level-daily-track > :is(.ll-level-review-all, .ll-level-review-placeholder) {
+    flex: 0 0 clamp(3.65rem, 21vw, 5rem);
+    min-inline-size: 0;
+    min-block-size: 3.8rem;
+    padding: .4rem;
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-level-daily-track .ll-level-review-all {
+    grid-template: auto auto / minmax(0, 1fr);
+    place-items: center;
+    place-content: center;
+    gap: .3rem;
+}
+
+.ll-level-young-goal-gauge {
+    inline-size: 78%;
+    block-size: .26rem;
+    border-radius: 1rem;
+    overflow: hidden;
+    background: #ffffffc7;
+}
+
+.ll-level-young-goal-gauge::after {
+    content: '';
+    display: block;
+    inline-size: calc(100% * var(--ll-young-goal-share));
+    block-size: 100%;
+    background: var(--ll-level-ink);
+    border-radius: inherit;
+}
 .ll-daily-confetti {
     position: fixed;
     inset: 0;

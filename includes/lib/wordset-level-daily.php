@@ -66,15 +66,18 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
     return $study;
 }
 
-function ll_tools_wordset_level_daily_reasons(): array {
-    return ['due', 'learn', 'working', 'hard', 'starred', 'gender', 'least_recent'];
+function ll_tools_wordset_level_daily_reasons(bool $young_child = false): array {
+    return $young_child ? ['learn', 'working', 'least_recent']
+        : ['due', 'learn', 'working', 'hard', 'starred', 'gender', 'least_recent'];
 }
 
 /** Only complete overviews may freeze a roster, once per learner, course, site and local day. */
 function ll_tools_wordset_level_daily_has_board(int $uid, int $wordset_id, int $now): bool {
     $saved = get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true);
+    $board = $saved['goals'][$wordset_id] ?? [];
     return ($saved['day'] ?? '') === ll_tools_wordset_level_day_start($now)->format('Y-m-d')
-        && isset($saved['goals'][$wordset_id]['items']);
+        && isset($board['items'])
+        && ll_tools_is_young_child_profile($uid) === !empty($board['young_child']);
 }
 
 function ll_tools_wordset_level_due_budget(array $eligible, array $progress): int {
@@ -87,10 +90,10 @@ function ll_tools_wordset_level_due_budget(array $eligible, array $progress): in
 
 /** Freeze compact word IDs, including the wider pool that can earn credit beyond the launch quota. */
 function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, array $progress, array $starred, array $gender,
-    array $legacy = [], array $learning_words = [], int $learned_today = 0): array {
-    $cohorts = array_fill_keys(ll_tools_wordset_level_daily_reasons(), []);
+    array $legacy = [], array $learning_words = [], int $learned_today = 0, bool $young_child = false): array {
+    $cohorts = array_fill_keys(ll_tools_wordset_level_daily_reasons($young_child), []);
     $cohorts['learn'] = $learning_words;
-    $gender_activity = ll_tools_wordset_level_gender_activity($ws, $gender, single_batch: true);
+    $gender_activity = $young_child ? null : ll_tools_wordset_level_gender_activity($ws, $gender, single_batch: true);
     if ($gender_activity) {
         $cohorts['gender'] = array_fill_keys($gender_activity['session_word_ids'], true);
     }
@@ -98,16 +101,16 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
         $row = $progress[$id] ?? [];
         if (ll_tools_user_progress_word_is_studied($row)) {
             $cohort = ll_tools_user_progress_word_is_mastered($row) ? 'least_recent'
-                : (ll_tools_user_progress_word_is_hard($row) ? 'hard' : 'working');
+                : (!$young_child && ll_tools_user_progress_word_is_hard($row) ? 'hard' : 'working');
             $cohorts[$cohort][$id] = $word;
         }
-        if ($word['due']) { $cohorts['due'][$id] = $word; }
-        if (isset($starred[$id])) { $cohorts['starred'][$id] = $word; }
+        if (!$young_child && $word['due']) { $cohorts['due'][$id] = $word; }
+        if (!$young_child && isset($starred[$id])) { $cohorts['starred'][$id] = $word; }
     }
-    $due_budget = ll_tools_wordset_level_due_budget($eligible, $progress);
+    $due_budget = empty($cohorts['due']) ? 0 : ll_tools_wordset_level_due_budget($eligible, $progress);
     $items = [];
     foreach ($cohorts as $reason => $pool) {
-        if ($reason === 'least_recent' && $cohorts['due']) { continue; }
+        if ($reason === 'least_recent' && !empty($cohorts['due'])) { continue; }
         $old = ($legacy['reason'] ?? '') === $reason ? $legacy : [];
         $receipt = (($legacy['completed']['reason'] ?? '') === $reason) ? $legacy['completed'] : [];
         if (!in_array($reason, ['learn', 'gender', 'least_recent'], true)) { ll_tools_wordset_level_sort_candidates($pool); }
@@ -143,7 +146,7 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
         }
         if ($item['target'] > 0) { $items[$reason] = $item; }
     }
-    return ['items' => $items];
+    return ['items' => $items] + ($young_child ? ['young_child' => true] : []);
 }
 
 /** Use the current level intervals on each launch, including when resuming an older saved board. */
@@ -162,7 +165,7 @@ function ll_tools_wordset_level_rank_learned(array &$unanswered, array $visible)
 /** Project the saved goals against actual distinct answers and reauthorize every proposed launch word. */
 function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board, array $eligible, array $gender, array $starred,
     array $outcomes, array $gender_outcomes, array $studied, string $requested = '', array $learning = [], array $learn_credit = []) {
-    $due = array_filter($eligible, static fn($word) => $word['due']);
+    $due = empty($board['young_child']) ? array_filter($eligible, static fn($word) => $word['due']) : [];
     ll_tools_wordset_level_sort_candidates($due);
     $result = ['day' => $day, 'goals' => [], 'due' => count($due), 'due_word_ids' => array_keys($due),
         'reason' => '', 'count' => 0, 'activity' => null];
@@ -280,11 +283,16 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
     $courses = ($saved['day'] ?? '') === $day ? ($saved['goals'] ?? []) : [];
     if (!is_array($courses)) { return ll_tools_wordset_level_progress_error(); }
     $previous = $courses[$wordset_id] ?? [];
+    $young_child = ll_tools_is_young_child_profile($uid);
     $board = $previous;
+    if (isset($board['items']) && !is_array($board['items'])) { return ll_tools_wordset_level_progress_error(); }
+    // Restage today's goals once after a change of age range or the first load of the simplified view.
+    $changed_policy = $young_child !== !empty($board['young_child']);
+    if ($changed_policy) { $board = []; }
     $is_new = !isset($board['items']);
     // Existing boards keep their original finish line until the next local day.
     $learn_item = $board['items']['learn'] ?? [];
-    $new_roster = $is_new && !$previous;
+    $new_roster = $is_new && !$board;
     $learn_credit = ($new_roster || $learn_item)
         ? ll_tools_wordset_level_daily_learning_credit($uid, $wordset_id, $midnight, $events, $learning_scope)
         : [];
@@ -315,19 +323,13 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
             return ll_tools_wordset_level_progress_error();
         }
         $board = ll_tools_wordset_level_build_daily_board($wordset_id, $eligible, $progress, $starred, $gender,
-            $board, $learning['words'], count($learn_credit));
+            $board, $learning['words'], count($learn_credit), $young_child);
         if ($board['items'] && !$allow_board_creation) { return ll_tools_wordset_level_preparing(); }
-    } elseif (!is_array($board['items'])) {
-        return ll_tools_wordset_level_progress_error();
-    }
-    // A learner can switch age ranges after today's goals were created.
-    if (isset($board['items']['gender']) && ll_tools_is_young_child_profile($uid)) {
-        unset($board['items']['gender']);
     }
     $result = ll_tools_wordset_level_daily_result($wordset_id, $day, $board, $eligible, $gender, $starred,
         $events['outcomes'], $events['gender_outcomes'], $events['studied'], $reason, $learning, $learn_credit);
     if (is_wp_error($result)) { return $result; }
-    if ($board !== $previous && (!$is_new || $board['items'])) {
+    if ($board !== $previous && (!$is_new || $board['items'] || ($changed_policy && $previous))) {
         if (!$allow_board_creation) { return new WP_Error('ll_level_daily_board_recheck'); }
         $courses[$wordset_id] = $board;
         if (!ll_tools_user_progress_update_meta_verified($uid, $key, ['day' => $day, 'goals' => $courses])) {

@@ -947,7 +947,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('ll-wordset-game-card__launch--login', $gamesHtml);
     }
 
-    public function test_young_child_home_and_games_catalog_offer_only_the_two_picture_games(): void
+    public function test_young_child_home_has_direct_picture_games_without_catalog_ui(): void
     {
         $fixture = $this->createGamesFixture(6);
         $child = $fixture['user_id'];
@@ -960,12 +960,17 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         update_term_meta($ws, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($fixture['eligible_word_ids'])]);
         $term = get_term($ws, 'wordset');
         set_query_var('ll_wordset_page', $term->slug);
-        set_query_var('ll_wordset_view', 'games');
-        $page = ll_tools_render_wordset_page_content($ws);
-        preg_match_all('/<article[^>]*data-game-slug="([^"]+)"/', $page, $cards);
-        $this->assertSame(['bubble-pop'], $cards[1]);
-        $this->assertStringContainsString('data-ll-busy-pictures-open', $page);
-        $this->assertStringNotContainsString('data-ll-wordset-zipa-catalog-card', $page);
+        set_query_var('ll_wordset_view', '');
+        $home = ll_tools_render_wordset_page_content($ws);
+        $this->assertStringContainsString('data-ll-young-child-games', $home);
+        $this->assertMatchesRegularExpression('/<button[^>]+aria-label="Busy Pictures"[^>]+data-ll-busy-pictures-open/s', $home);
+        $this->assertMatchesRegularExpression('/<button[^>]+aria-label="Bubble Pop"[^>]+data-ll-young-bubble-pop/s', $home);
+        $this->assertStringContainsString('bubble-pop-preview.webp', $home);
+        $this->assertStringContainsString('data-ll-young-game-run', $home);
+        $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $home);
+        $this->assertStringNotContainsString('data-ll-wordset-game-length-picker', $home);
+        $this->assertStringNotContainsString('#ll_game=bubble-pop', $home);
+        $this->assertTrue(wp_script_is('ll-wordset-games-js', 'enqueued'));
         $this->assertTrue(wp_script_is('ll-zipa-games', 'enqueued'), 'Busy Pictures still supports voice identification.');
         $this->assertSame(['bubble-pop'], array_keys(ll_tools_wordset_games_build_catalog($ws, $child, false)));
         $this->assertTrue(ll_tools_wordset_games_build_launch_entry('bubble-pop', $ws, $child)['launchable']);
@@ -975,9 +980,6 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame(['bubble-pop'], ll_tools_wordset_level_game_slugs($child));
         $this->assertSame([], ll_tools_zipa_build_catalog($ws, ll_tools_zipa_get_settings($ws), false));
 
-        set_query_var('ll_wordset_view', '');
-        $home = ll_tools_render_wordset_page_content($ws);
-        $this->assertMatchesRegularExpression('/data-ll-young-child-games>.*?data-ll-busy-pictures-open.*?#ll_game=bubble-pop/s', $home);
         $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, '5+'));
         $this->assertArrayHasKey('space-shooter', ll_tools_wordset_games_shell_catalog());
         $this->assertArrayHasKey('speaking-stack', ll_tools_zipa_catalog_metadata());

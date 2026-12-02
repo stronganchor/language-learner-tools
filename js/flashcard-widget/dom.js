@@ -154,7 +154,8 @@
 
         $overlay = $('<div>', {
             id: 'll-tools-autoplay-overlay',
-            class: 'll-tools-autoplay-overlay ll-tools-sound-gate-overlay',
+            class: 'll-tools-autoplay-overlay ll-tools-sound-gate-overlay'
+                + (Util?.isPreReader?.() ? ' ll-tools-sound-gate-overlay--pre-reader' : ''),
             role: 'presentation'
         });
 

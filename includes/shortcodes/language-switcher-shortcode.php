@@ -1216,19 +1216,24 @@ function ll_tools_get_header_language_switcher_primary_locales(): array {
 function ll_tools_render_compact_site_header(string $language_switcher): string {
     $title_tag = is_front_page() && get_option('show_on_front') === 'page' ? 'h1' : 'span';
     $site_icon_url = get_site_icon_url(96);
+    $pictorial = ll_tools_is_young_child_profile();
+    $wordset = $pictorial ? ll_tools_get_wordset_page_term() : null;
+    $home = $wordset instanceof WP_Term ? ll_tools_get_wordset_page_view_url($wordset) : home_url('/');
 
     ob_start();
     ?>
     <header class="ll-tools-header-language-switcher ll-tools-compact-site-header">
         <div class="ll-tools-compact-site-header__inner">
-            <a class="ll-tools-compact-site-header__brand" href="<?php echo esc_url(home_url('/')); ?>">
+            <a class="ll-tools-compact-site-header__brand" href="<?php echo esc_url($home); ?>">
                 <?php if ($site_icon_url !== '') : ?>
                     <img class="ll-tools-compact-site-header__logo" src="<?php echo esc_url($site_icon_url); ?>" width="44" height="44" alt="">
+                <?php elseif ($pictorial) : ?>
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" stroke-linejoin="round"/></svg>
                 <?php endif; ?>
-                <<?php echo esc_html($title_tag); ?> class="ll-tools-compact-site-header__title"><?php echo esc_html(get_bloginfo('name')); ?></<?php echo esc_html($title_tag); ?>>
+                <<?php echo esc_html($title_tag); ?> class="<?php echo $pictorial ? 'screen-reader-text' : 'll-tools-compact-site-header__title'; ?>"><?php echo esc_html(get_bloginfo('name')); ?></<?php echo esc_html($title_tag); ?>>
             </a>
             <div class="ll-tools-compact-site-header__controls">
-                <?php echo $language_switcher; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <?php if (!$pictorial) echo $language_switcher; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 <?php echo do_shortcode(get_option('ll_tools_compact_header_expand_account', false) ? '[ll_account_menu expand="auto"]' : '[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             </div>
         </div>

@@ -1488,6 +1488,20 @@
     function renderTextIntoPlaceholder($ph, labelText) {
         const $jq = getJQuery();
         if (!$jq || !$ph || !$ph.length) return null;
+        if (Util.isPreReader?.()) {
+            const count = /^\d{1,2}$/.test(labelText) ? Number(labelText) : 0;
+            if (count > 0 && count <= 20) {
+                const $dots = $jq('<div>', { class: 'll-listening-picture-symbol ll-listening-picture-symbol--count', role: 'img', 'aria-label': labelText });
+                $dots.css('--ll-listening-dot-columns', Math.min(count, 5));
+                for (let i = 0; i < count; i += 1) {
+                    $dots.append($jq('<span>', {'aria-hidden': 'true'}));
+                }
+                return $dots.prependTo($ph);
+            }
+            return $jq('<div>', { class: 'll-listening-picture-symbol', 'aria-hidden': 'true' })
+                .append('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 14v-3a9 9 0 1 1 18 0v3M3 14v4a2 2 0 0 0 2 2h2v-8H5a2 2 0 0 0-2 2Zm18 0v4a2 2 0 0 1-2 2h-2v-8h2a2 2 0 0 1 2 2Z"/></svg>')
+                .prependTo($ph);
+        }
         const $label = $jq('<div>', { text: labelText || '', class: 'quiz-text', dir: 'auto' });
         if (Cards && typeof Cards.applyAnswerOptionTextStyle === 'function') {
             Cards.applyAnswerOptionTextStyle($label, labelText || '');
@@ -1744,7 +1758,7 @@
         const hasImage = !!(target && target.image);
         const promptIsImage = (Util.promptTypeHasImage ? Util.promptTypeHasImage(promptType) : (promptType === 'image')) && hasImage;
         const optionHasAudio = (optionType === 'audio' || optionType === 'text_audio' || (Util.promptTypeHasAudio ? Util.promptTypeHasAudio(promptType) : (promptType === 'audio')));
-        const showAnswerText = (/^text/.test(String(optionType || '')));
+        const showAnswerText = !Util.isPreReader?.() && /^text/.test(String(optionType || ''));
         const shouldUseVisualizerText = (!optionHasAudio && promptIsImage && showAnswerText);
         const answerLabel = (Util && typeof Util.getEffectiveOptionLabel === 'function')
             ? Util.getEffectiveOptionLabel(target, optionType, promptType, {
@@ -1849,7 +1863,7 @@
             }
             // Pre-render content inside placeholder for zero-layout-shift reveal
             try {
-                if ($jq && $ph && target && !$ph.find('.quiz-image, .quiz-text').length) {
+                if ($jq && $ph && target && !$ph.find('.quiz-image, .quiz-text, .ll-listening-picture-symbol').length) {
                     if (hasImage) {
                         const $img = $jq('<img>', { src: target.image, alt: '', 'aria-hidden': 'true', class: 'quiz-image' });
                         $img.on('load', function () {
@@ -2178,7 +2192,14 @@
                     }
                     const countdownState = { current: 3, done: false };
                     const render = function () {
-                        $cd.empty().append($jq('<span>', { class: 'digit', text: String(countdownState.current) }));
+                        $cd.empty();
+                        if (Util.isPreReader?.()) {
+                            for (let i = 0; i < countdownState.current; i += 1) {
+                                $cd.append($jq('<span>', { class: 'll-listening-countdown-dot', 'aria-hidden': 'true' }));
+                            }
+                        } else {
+                            $cd.append($jq('<span>', { class: 'digit', text: String(countdownState.current) }));
+                        }
                     };
                     const finish = function () {
                         if (countdownState.done) return;

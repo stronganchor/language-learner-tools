@@ -58,14 +58,36 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
             }
         }
         $this->assertSame([$first, $second], $available());
+
+        update_term_meta($wordset, LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META, [$bridge, $hidden]);
+        $this->assertSame([$first, $second, $bridge], $available());
+        $this->assertTrue(ll_tools_child_profile_can_load_quiz_category($bridge, [$wordset]));
+        $this->assertFalse(ll_tools_child_profile_can_load_quiz_category($hidden, [$wordset]));
+        $this->assertFalse(ll_tools_child_profile_can_load_quiz_category($final, [$wordset]));
+        delete_term_meta($wordset, LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META);
+        $this->assertSame([$first, $second], $available());
+
         $html = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringContainsString('data-ll-young-lessons', $html);
         $this->assertStringContainsString('data-ll-daily-goals', $html);
         $this->assertStringNotContainsString('data-ll-level-card=', $html);
+        $this->assertStringNotContainsString('class="ll-wordset-menu__toggle"', $html);
+        foreach (['starred', 'hard', 'due'] as $status) {
+            $this->assertStringNotContainsString('data-ll-progress-mini-' . $status, $html);
+        }
         $this->assertMatchesRegularExpression('/<div\s+class="ll-wordset-progress-mini[^"]*"\s+data-ll-wordset-progress-mini-root\s+role="group"/', $html);
         $this->assertDoesNotMatchRegularExpression('/<a[^>]*class="ll-wordset-card__(heading|lesson-link)/', $html);
         $this->assertDoesNotMatchRegularExpression('/data-ll-wordset-category-mode\s+data-mode="(?:gender|self-check)"/', $html);
-        $this->assertStringContainsString('data-ll-wordset-category-mode data-mode="practice"', $html);
+        $this->assertStringNotContainsString('data-ll-wordset-category-mode data-mode="practice"', $html, 'This fixture has text-only choices.');
+        $pictureCard = ll_tools_wordset_page_render_category_card([
+            'id' => $first, 'name' => 'First', 'count' => 5, 'prompt_type' => 'audio', 'option_type' => 'image',
+            'has_images' => true, 'learning_supported' => true, 'listening_supported' => true,
+            'preview' => [['type' => 'image', 'url' => 'https://example.org/family.jpg']],
+        ], ['category_starred_lookup' => [$first => 4]]);
+        $this->assertStringContainsString('class="screen-reader-text">First</h2>', $pictureCard);
+        $this->assertStringContainsString('src="https://example.org/family.jpg"', $pictureCard);
+        $this->assertStringContainsString('data-ll-wordset-category-mode data-mode="practice"', $pictureCard);
+        $this->assertStringNotContainsString('ll-wordset-card__starred-pill', $pictureCard);
         $this->assertStringNotContainsString('data-cat-id="' . $bridge . '"', $html);
         $pageRows = ll_tools_get_wordset_page_categories($wordset, 2, ['defer_previews' => true]);
         $allowedRows = ll_tools_wordset_young_child_lessons($wordset, $child, $pageRows);
@@ -79,6 +101,10 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         $summary = ll_tools_wordset_level_request_in_scope($child, $wordset, $payload, ['operation' => 'summary'], true);
         $this->assertIsArray($summary);
         $this->assertArrayHasKey('review', $summary);
+        set_query_var('ll_wordset_page', get_term($wordset, 'wordset')->slug);
+        set_query_var('ll_wordset_view', 'games');
+        $this->assertSame(ll_tools_wordset_page_get_pretty_view_url(get_term($wordset, 'wordset')), ll_tools_child_profile_blocked_page_destination());
+        set_query_var('ll_wordset_view', '');
         $learn($second, $words[$second][4]);
         $this->assertSame([$first, $second, $bridge, $final], $available());
         $stale = ll_tools_wordset_level_request_in_scope($child, $wordset, $payload, ['operation' => 'summary']);

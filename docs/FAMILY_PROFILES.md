@@ -20,10 +20,12 @@ Select **Ages 0–4** or **Ages 5+** when adding a child. A linked parent can
 update the choice under **Child age ranges**. Existing child profiles start
 with **Ages 5+** until a parent changes the setting.
 
-- **Ages 0–4** shows lesson cards with direct Learn, Practice, and Listen
-  buttons. Later lessons appear after the words in their prerequisite lessons
-  are learned. The page keeps daily goals and progress counts. Bubble Pop and
-  Busy Pictures are the available games.
+- **Ages 0–4** shows pictures and icons for lessons, daily goals, and progress.
+  Bubble Pop and Busy Pictures launch from their picture buttons above the
+  lesson cards. Lesson cards launch quizzes directly. Learn and Practice require
+  exercises playable with pictures or sound. Progress shows new, in-progress,
+  and learned words. Later lessons appear after their prerequisites are learned,
+  with optional site-curated early lessons.
 - **Ages 5+** uses the standard learning layout, including lesson pages and
   detailed progress. Both child ranges use the site's child content choices.
 
@@ -64,6 +66,12 @@ The optional `ll_tools_family_avatar_crops` site option maps attachment IDs
 to square crop coordinates `[left, top, size]` expressed as fractions of the
 square thumbnail. Use a size from 0.35 to 1 and keep the crop inside the
 thumbnail. This frames the photo in the profile circle and picture picker.
+
+Set the `ll_tools_young_child_early_lessons` term meta on a wordset to an
+ordered list of category IDs that the youngest profiles can open early.
+These lessons follow the starting lessons and precede later unlocked lessons.
+An early lesson must still be public and available to the child. Learning it
+early does not waive prerequisites for other lessons.
 
 `ll_tools_family_create_child($parent_ids, $name, $login, $age_range)` is available to
 trusted operators to create and link a learner for several parents at once.

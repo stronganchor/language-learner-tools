@@ -1552,6 +1552,11 @@
         root.llToolsStudyPrefs = root.llToolsStudyPrefs || {};
         const prefs = root.llToolsStudyPrefs;
 
+        if (Util.isPreReader?.()) {
+            prefs.starredWordIds = prefs.starred_word_ids = [];
+            prefs.starMode = prefs.star_mode = 'normal';
+        }
+
         if (!Array.isArray(prefs.starredWordIds)) {
             prefs.starredWordIds = [];
         }
@@ -2529,7 +2534,7 @@
 
         function updateForWord(word, options) {
             currentWord = word || null;
-            if (!canUseStudyPrefsRuntime()) {
+            if (Util.isPreReader?.() || !canUseStudyPrefsRuntime()) {
                 hide();
                 return;
             }
@@ -2648,7 +2653,7 @@
             if (candidate === 'self-check') return isSelfCheckSupportedForCategories(categoryNames);
             if (candidate === 'gender') return !!preserveGenderPlan || isGenderSupportedForSelection(categoryNames);
             if (candidate === 'listening') return isListeningSupportedForCategories(categoryNames);
-            return candidate === 'practice';
+            return candidate === 'practice' && (Selection?.isPracticeSupportedForCategories?.(categoryNames) ?? true);
         };
         if (supported(requested)) return requested;
         return ['practice', 'learning', 'self-check', 'gender', 'listening'].find(supported) || '';

@@ -9713,7 +9713,9 @@
         if (cat.learning_supported !== false) {
             cardModes.push('learning');
         }
-        cardModes.push('practice');
+        if (cat.practice_supported !== false) {
+            cardModes.push('practice');
+        }
         if (cat.listening_supported === true) {
             cardModes.push('listening');
         }
@@ -9777,6 +9779,11 @@
                 continue;
             }
 
+            if (cfg.youngChildHome) {
+                html += '<span class="ll-wordset-preview-item ll-wordset-preview-item--audio" aria-hidden="true">'
+                    + getModeIconMarkup('listening', 'mode-icon') + '</span>';
+                continue;
+            }
             html += '<span class="ll-wordset-preview-item ll-wordset-preview-item--text">'
                 + '<span class="ll-wordset-preview-text" dir="auto">' + escapeHtml(String(preview.label || '')) + '</span>'
                 + '</span>';
@@ -9900,10 +9907,11 @@
         });
         const legend = ['mastered', 'studied', 'new'].map(function (status, index) {
             return '<span class="ll-wordset-card__progress-key"><i aria-hidden="true" class="ll-wordset-progress-pill--' + status
-                + '"></i><span>' + escapeHtml(labels[index]) + '</span></span>';
+                + '"></i><span' + (cfg.youngChildHome ? ' class="screen-reader-text"' : '') + '>' + escapeHtml(labels[index]) + '</span>'
+                + (cfg.youngChildHome ? buildProgressIconMarkup(status, 'll-wordset-progress-pill__icon') : '') + '</span>';
         });
         return '<details class="ll-wordset-card__progress"' + (isLoading ? ' inert' : '') + '>'
-            + '<summary class="ll-wordset-card__progress-toggle" title="' + description + '" aria-label="' + description + '">'
+            + '<summary class="ll-wordset-card__progress-toggle"' + (cfg.youngChildHome ? '' : ' title="' + description + '"') + ' aria-label="' + description + '">'
             + '<span class="ll-wordset-card__progress-track' + (isLoading ? ' is-loading' : '') + '" aria-hidden="true">'
             + segments.join('') + '</span></summary><div class="ll-wordset-card__progress-legend">' + legend.join(' ') + '</div></details>';
     }
@@ -9966,7 +9974,7 @@
         html += '>';
         html += '<div class="ll-wordset-card__top">';
         if (cfg.youngChildHome && isPublic) {
-            html += '<div class="ll-wordset-card__heading"><h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2></div>';
+            html += '<h2 class="screen-reader-text">' + escapeHtml(catName) + '</h2>';
         } else if (isPublic) {
             html += '  <label class="ll-wordset-card__select" aria-label="' + escapeHtml(selectAria) + '">';
             html += '    <input type="checkbox" value="' + categoryId + '" data-ll-wordset-select />';
@@ -10016,7 +10024,7 @@
         }
         const imagePreview = cat.has_images || (cat.preview_deferred && cat.preview_requires_images);
         html += '  <div class="ll-wordset-card__preview ' + (imagePreview ? 'has-images' : 'has-text') + '"' + previewStyle + '>';
-        if (isPublic && starredCount > 0) {
+        if (!cfg.youngChildHome && isPublic && starredCount > 0) {
             html += '    <span class="ll-wordset-card__starred-pill ll-wordset-progress-pill ll-wordset-progress-pill--starred" aria-label="' + escapeHtml(starredAria) + '">'
                 + buildProgressIconMarkup('starred', 'll-wordset-progress-pill__icon ll-wordset-card__starred-icon')
                 + '<span class="ll-wordset-progress-pill__value ll-wordset-card__starred-value">' + starredCount + '</span>'
@@ -13112,6 +13120,13 @@
             ? normalizeSummaryCounts(opts.previousCounts || {})
             : normalizeSummaryCounts(summaryCounts || {});
         const nextCounts = normalizeSummaryCounts(summaryCounts || {});
+        if (cfg.youngChildHome) {
+            const total = nextCounts.mastered + nextCounts.studied + nextCounts.new;
+            $progressMiniChip.find('[data-ll-young-progress]').each(function () {
+                const share = total ? nextCounts[this.dataset.llYoungProgress] / total : 0;
+                this.style.setProperty('--ll-young-progress-share', share);
+            });
+        }
         animateMiniCountTransition(previousCounts, nextCounts, {
             animate: !!opts.animate,
             celebratePerfect: !!opts.celebratePerfect,
@@ -13426,8 +13441,9 @@
         if (!$toggle.length || !counts) { return; }
         const labels = wordsetCardProgressLabels(counts);
         const description = labels.join(', ');
-        if ($toggle.attr('title') === description) { return; }
-        $toggle.attr({'aria-label': description, title: description});
+        if ($toggle.attr('aria-label') === description) { return; }
+        $toggle.attr('aria-label', description);
+        if (!cfg.youngChildHome) { $toggle.attr('title', description); }
         $toggle.next().find('.ll-wordset-card__progress-key > span').each(function (index) {
             this.textContent = labels[index];
         });
@@ -21406,7 +21422,7 @@
         bindSettingsPageInteractions();
     }
 
-    if (view === 'games' && window.LLWordsetGames && typeof window.LLWordsetGames.init === 'function') {
+    if ((view === 'games' || cfg.games?.directPictureGame) && window.LLWordsetGames && typeof window.LLWordsetGames.init === 'function') {
         window.LLWordsetGames.init($root[0], cfg);
     }
 

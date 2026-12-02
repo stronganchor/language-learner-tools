@@ -6114,7 +6114,10 @@ function ll_tools_build_user_study_analytics_summary_only_payload(
 ): array {
     $progress_rows = ll_tools_get_user_word_progress_summary_rows($uid, $all_word_ids, $complete);
     if ($curriculum_due !== null && !$complete) { return []; }
-    if ($curriculum_due === null) {
+    $young_child = ll_tools_is_young_child_profile($uid);
+    if ($young_child) {
+        $curriculum_due = [];
+    } elseif ($curriculum_due === null) {
         $curriculum_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids);
     }
     $category_progress = ll_tools_get_user_category_progress($uid);
@@ -6139,7 +6142,7 @@ function ll_tools_build_user_study_analytics_summary_only_payload(
         if ($status === 'mastered') {
             $summary_mastered++;
         }
-        if (ll_tools_user_progress_word_is_hard($progress)) {
+        if (!$young_child && ll_tools_user_progress_word_is_hard($progress)) {
             $summary_hard++;
         }
         if (isset($curriculum_due[$wid])) {
@@ -6936,6 +6939,7 @@ function ll_tools_build_user_study_analytics_payload(
 ): array {
     $complete = true;
     $uid = (int) ($user_id ?: get_current_user_id());
+    $young_child = ll_tools_is_young_child_profile($uid);
     $scope_wordset_id = max(0, (int) $wordset_id);
     $gender_enabled = false;
     $summary_only = false;
@@ -6948,7 +6952,7 @@ function ll_tools_build_user_study_analytics_payload(
         $parsed_include_words = filter_var($options['include_words'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         $include_words = ($parsed_include_words === null) ? !empty($options['include_words']) : (bool) $parsed_include_words;
     }
-    if ($summary_only) {
+    if ($summary_only || $young_child) {
         $include_words = false;
     }
     $include_word_ids = false;
@@ -6956,6 +6960,7 @@ function ll_tools_build_user_study_analytics_payload(
         $parsed_include_word_ids = filter_var($options['include_word_ids'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         $include_word_ids = ($parsed_include_word_ids === null) ? !empty($options['include_word_ids']) : (bool) $parsed_include_word_ids;
     }
+    if ($young_child) { $include_word_ids = false; }
     $selection_ids_only = false;
     if (array_key_exists('selection_ids_only', $options)) {
         $parsed_selection_ids_only = filter_var($options['selection_ids_only'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
@@ -6965,7 +6970,7 @@ function ll_tools_build_user_study_analytics_payload(
     }
     $selection_ids_only = $selection_ids_only && $include_word_ids && !$include_words;
     $card_metrics_only = $summary_only && empty($include_word_ids) && !empty($options['card_metrics_only']);
-    if (!$selection_ids_only && !$card_metrics_only && !ll_tools_is_young_child_profile($uid)
+    if (!$selection_ids_only && !$card_metrics_only && !$young_child
         && $scope_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender')) {
         $gender_enabled = ll_tools_wordset_has_grammatical_gender($scope_wordset_id);
     }
@@ -13306,7 +13311,8 @@ function ll_tools_build_user_study_selection_launch_plan(
         $mode = 'practice';
     }
     $young_child = ll_tools_is_young_child_profile($user_id);
-    if ($young_child && !in_array($mode, ll_tools_get_study_launch_mode_order(true, $user_id), true)) {
+    if ($young_child && (!in_array($mode, ll_tools_get_study_launch_mode_order(true, $user_id), true)
+        || in_array($criteria, ['starred', 'hard'], true))) {
         return new WP_Error('invalid_scope', __('Invalid request.', 'll-tools-text-domain'));
     }
     $candidate_word_ids = array_values(array_unique(array_filter(array_map('intval', $candidate_word_ids), static function (int $word_id): bool {
@@ -13324,7 +13330,7 @@ function ll_tools_build_user_study_selection_launch_plan(
         return new WP_Error('empty_scope', __('Select at least one category.', 'll-tools-text-domain'));
     }
     if ($young_child) {
-        $unlocked = ll_tools_child_profile_unlocked_quiz_category_ids($wordset_id, $user_id, $complete);
+        $unlocked = ll_tools_child_profile_unlocked_quiz_category_ids($wordset_id, $user_id, $complete, $mode);
         if (!$complete) {
             return new WP_Error('selection_query_failed', __('Something went wrong. Please try again.', 'll-tools-text-domain'));
         }

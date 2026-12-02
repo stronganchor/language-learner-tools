@@ -13,10 +13,11 @@ function ll_tools_family_render_coin(): void {
 }
 
 /** A single template is used on first render and when a family member joins. */
-function ll_tools_family_render_points_row(array $member, int $viewer_id): void {
+function ll_tools_family_render_points_row(array $member, int $viewer_id, int $top_score = 1): void {
     $id = (int) ($member['id'] ?? 0);
     $url = (string) ($member['avatarUrl'] ?? '');
     $fallback = (string) ($member['avatarSymbol'] ?: $member['initial']);
+    $points = (int) ($member['points'] ?? 0);
     ?>
     <li class="ll-family-points__row" data-family-points-member="<?php echo esc_attr((string) $id); ?>"<?php if ($id && $id === $viewer_id) : ?> aria-current="true"<?php endif; ?>>
         <span class="ll-family-points__rank" data-family-points-rank><?php echo esc_html(number_format_i18n((int) ($member['rank'] ?? 0))); ?></span>
@@ -30,7 +31,8 @@ function ll_tools_family_render_points_row(array $member, int $viewer_id): void 
             <?php ll_tools_family_render_points_crown(!empty($member['leader'])); ?>
         </span>
         <span class="ll-family-points__name" data-family-points-name><?php echo esc_html((string) ($member['name'] ?? '')); ?></span>
-        <span class="ll-family-points__score"><?php ll_tools_family_render_coin(); ?><span data-family-points-score><?php echo esc_html(number_format_i18n((int) ($member['points'] ?? 0))); ?></span></span>
+        <span class="ll-family-points__score"><?php ll_tools_family_render_coin(); ?><span data-family-points-score><?php echo esc_html(number_format_i18n($points)); ?></span></span>
+        <meter class="ll-family-points__meter" min="0" max="<?php echo max(1, $top_score); ?>" value="<?php echo $points; ?>" aria-hidden="true"></meter>
     </li>
     <?php
 }
@@ -69,12 +71,15 @@ function ll_tools_family_render_points(int $viewer_id): void {
                 <span><?php esc_html_e('Last 30 days', 'll-tools-text-domain'); ?></span>
             </div>
             <ol class="ll-family-points__list" data-family-points-list role="list">
-                <?php foreach ($rows as $row) { ll_tools_family_render_points_row($row, $viewer_id); } ?>
+                <?php foreach ($rows as $row) { ll_tools_family_render_points_row($row, $viewer_id, (int) $rows[0]['points']); } ?>
             </ol>
             <template data-family-points-row-template><?php ll_tools_family_render_points_row(['initial' => '', 'avatarSymbol' => ''], $viewer_id); ?></template>
             <div class="ll-family-points__status" data-family-points-status <?php if (!$failed) echo 'hidden'; ?>>
                 <span role="status"><?php esc_html_e('Points are temporarily unavailable.', 'll-tools-text-domain'); ?></span>
-                <button type="button" data-family-points-retry><?php esc_html_e('Try again', 'll-tools-text-domain'); ?></button>
+                <button type="button" data-family-points-retry>
+                    <svg class="ll-family__pictorial-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4v5h-5M20 9a8 8 0 1 0 .2 6"/></svg>
+                    <span class="ll-family__control-label"><?php esc_html_e('Try again', 'll-tools-text-domain'); ?></span>
+                </button>
             </div>
         </div>
     </details>

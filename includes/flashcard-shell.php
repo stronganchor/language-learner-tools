@@ -47,6 +47,7 @@ function ll_tools_render_flashcard_overlay_shell(array $args = []): void {
         : true;
     $category_label_text = isset($args['category_label_text']) ? (string) $args['category_label_text'] : '';
     $listening_results_fallback = $args['listening_results_fallback'] ?? __('Listen', 'll-tools-text-domain');
+    $pre_reader = !empty($args['pre_reader']);
 
     $practice_results_label = $practice_mode_ui['resultsButtonText'] ?? __('Practice', 'll-tools-text-domain');
     $learning_results_label = $learning_mode_ui['resultsButtonText'] ?? __('Learn', 'll-tools-text-domain');
@@ -54,7 +55,7 @@ function ll_tools_render_flashcard_overlay_shell(array $args = []): void {
     $listening_results_label = $listening_mode_ui['resultsButtonText'] ?? $listening_results_fallback;
     $gender_results_label = $gender_mode_ui['resultsButtonText'] ?? __('Gender', 'll-tools-text-domain');
     ?>
-    <div id="ll-tools-flashcard-popup" style="display:none;">
+    <div id="ll-tools-flashcard-popup"<?php if ($pre_reader) : ?> class="ll-flashcard-pre-reader"<?php endif; ?> style="display:none;">
       <?php if ($include_category_selection) : ?>
         <div
           id="ll-tools-category-selection-popup"
@@ -131,7 +132,7 @@ function ll_tools_render_flashcard_overlay_shell(array $args = []): void {
           <div id="quiz-mode-buttons" style="display:none; margin-top: 20px;">
             <button id="restart-practice-mode" class="quiz-button quiz-mode-button" type="button">
               <?php echo ll_tools_flashcard_shell_mode_icon_html($practice_mode_ui, $fallback_icons['practice'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-              <?php echo esc_html($practice_results_label); ?>
+              <span class="ll-quiz-mode-label"><?php echo esc_html($practice_results_label); ?></span>
             </button>
             <button id="restart-learning-mode" class="quiz-button quiz-mode-button" type="button">
               <?php echo ll_tools_flashcard_shell_mode_icon_html($learning_mode_ui, $fallback_icons['learning'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -147,7 +148,7 @@ function ll_tools_render_flashcard_overlay_shell(array $args = []): void {
             </button>
             <button id="restart-listening-mode" class="quiz-button quiz-mode-button" type="button" style="display:none;">
               <?php echo ll_tools_flashcard_shell_mode_icon_html($listening_mode_ui, $fallback_icons['listening'], 'button-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-              <?php echo esc_html($listening_results_label); ?>
+              <span class="ll-quiz-mode-label"><?php echo esc_html($listening_results_label); ?></span>
             </button>
           </div>
           <div id="ll-gender-results-actions" style="display:none; margin-top: 12px;">

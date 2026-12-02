@@ -142,6 +142,7 @@ async function renderQuizFrame(page, options = {}) {
   await frame.evaluate((bootstrap) => {
     window.llToolsFlashcardsData = {
       imageSize: bootstrap.imageSize,
+      preReader: bootstrap.preReader,
       isEmbed: bootstrap.isEmbed,
       maxOptionsOverride: 9,
       categories: [],
@@ -161,7 +162,7 @@ async function renderQuizFrame(page, options = {}) {
         }
       }
     };
-  }, { imageSize, isEmbed, optionType });
+  }, { imageSize, isEmbed, optionType, preReader: !!options.preReader });
 
   await addFrameScript(frame, optionsSource);
   await addFrameScript(frame, utilSource);
@@ -215,7 +216,8 @@ async function renderQuizFrame(page, options = {}) {
     fillPractice: !!options.fillPractice,
     captions,
     count,
-    images: Array.from({length:count}, (_, index) => fixtureImage(index % 2 ? imageB : imageA, String(index + 1)))
+    images: Array.from({length:count}, (_, index) => options.duplicateFirst && index === 1
+      ? fixtureImage(imageA, '1') : fixtureImage(index % 2 ? imageB : imageA, String(index + 1)))
   });
 
   await frame.waitForTimeout(80);
@@ -266,6 +268,18 @@ async function renderQuizFrame(page, options = {}) {
     };
   });
 }
+
+test('pre-reader choices keep pictures and avoid indistinguishable answers', async ({ page }) => {
+  await renderQuizFrame(page, {topLevel: true, fillPractice: true, count: 4, useCaptions: true, preReader: true, duplicateFirst: true,
+    captions: ['First answer', 'Second answer', 'Third answer', 'Fourth answer']});
+  await expect(page.locator('.ll-answer-option-image-caption')).toHaveCount(0);
+  await expect(page.locator('#ll-tools-flashcard .ll-answer-option-image-card')).toHaveCount(3);
+  await expect(page.locator('[data-word-id="102"]')).toHaveCount(0);
+  const first = page.getByRole('button', {name: 'Option 1'});
+  await first.focus();
+  await first.press('Enter');
+  expect(await page.evaluate(() => window.receivedAnswers)).toEqual([['correct', 101]]);
+});
 
 test('image + translation answer options keep image-sized tiles with adaptive captions', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

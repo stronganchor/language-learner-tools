@@ -1123,7 +1123,8 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
             ? ll_tools_get_vocab_lesson_available_modes($lesson_id)
             : [];
     }
-    if (ll_tools_is_young_child_profile()) {
+    $pre_reader = ll_tools_is_young_child_profile();
+    if ($pre_reader) {
         $allowed = ll_tools_get_study_launch_mode_order();
         $available_modes = $available_modes === null ? $allowed : array_values(array_intersect($available_modes, $allowed));
     }
@@ -1172,6 +1173,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'availableModes'        => $available_modes,
         'lessonId'              => $lesson_id,
         'isEmbed'               => $is_embed,
+        'preReader'             => $pre_reader,
         'debug'                 => (bool) apply_filters('ll_tools_flashcards_debug', false),
         'plugin_dir'            => LL_TOOLS_BASE_URL,
         'ajaxurl'               => admin_url('admin-ajax.php'),

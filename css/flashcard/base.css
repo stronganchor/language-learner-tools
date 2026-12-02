@@ -2907,6 +2907,63 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     }
 }
 
+/* Keep the spoken and pictured activity in focus for children who do not yet read. */
+.ll-flashcard-pre-reader #quiz-results #quiz-results-title,
+.ll-flashcard-pre-reader #quiz-results #quiz-results-message,
+.ll-flashcard-pre-reader #quiz-results .ll-quiz-results-score,
+.ll-flashcard-pre-reader #quiz-results .ll-quiz-mode-label,
+.ll-flashcard-pre-reader #quiz-results .ll-learning-results-label,
+.ll-flashcard-pre-reader #quiz-results .ll-vocab-lesson-mode-label,
+.ll-flashcard-pre-reader #ll-study-results-suggestion {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.ll-flashcard-pre-reader #quiz-results-categories,
+.ll-flashcard-pre-reader #restart-self-check-mode,
+.ll-flashcard-pre-reader #restart-gender-mode,
+.ll-flashcard-pre-reader #ll-quiz-star-row,
+.ll-tools-sound-gate-overlay--pre-reader .ll-tools-sound-gate-button-label,
+.ll-tools-sound-gate-overlay--pre-reader .ll-tools-sound-gate-message {
+    display: none !important;
+}
+
+.ll-flashcard-pre-reader #quiz-results :is(.quiz-mode-button, .ll-vocab-lesson-mode-button) {
+    min-width: 56px;
+    min-height: 56px;
+    justify-content: center;
+}
+
+.ll-flashcard-pre-reader #quiz-results #restart-quiz,
+.ll-flashcard-pre-reader #quiz-results #ll-study-results-actions .quiz-mode-button {
+    min-width: 56px !important;
+    font-size: 0 !important;
+}
+
+.ll-flashcard-pre-reader #quiz-results #restart-quiz::after,
+.ll-flashcard-pre-reader #quiz-results #ll-study-results-actions .quiz-mode-button::after {
+    display: inline-block;
+    content: '↻';
+    font: 650 1.8rem/1 system-ui, sans-serif;
+}
+
+.ll-flashcard-pre-reader #quiz-results #ll-study-results-different-chunk.quiz-mode-button::after { content: '▦'; }
+.ll-flashcard-pre-reader #quiz-results #ll-study-results-next-chunk.quiz-mode-button::after { content: '→'; }
+
+.ll-flashcard-pre-reader #quiz-results:is(.ll-tools-error-state, .ll-pre-reader-results--empty)::before {
+    display: block;
+    width: max-content;
+    margin-inline: auto;
+    content: '⚠';
+    color: #9a6400;
+    font: 650 2.5rem/1 system-ui, sans-serif;
+}
+
 @media (prefers-reduced-motion: reduce) {
     #ll-tools-flashcard-popup,
     #ll-tools-flashcard-popup *,

@@ -68,6 +68,8 @@ final class ChildProfileContentTest extends LL_Tools_TestCase {
             $this->assertSame(ll_tools_wordset_page_get_pretty_view_url($wordset), ll_tools_child_profile_blocked_page_destination());
 
             set_query_var('ll_wordset_view', 'games');
+            $this->assertSame(ll_tools_wordset_page_get_pretty_view_url($wordset), ll_tools_child_profile_blocked_page_destination());
+            $this->assertFalse(is_wp_error(ll_tools_family_set_child_age_range($parent, $child, '5+')));
             $this->assertSame('', ll_tools_child_profile_blocked_page_destination());
         } finally {
             set_query_var('ll_wordset_page', null);

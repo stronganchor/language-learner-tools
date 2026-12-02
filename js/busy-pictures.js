@@ -7,6 +7,7 @@
     if ((!config?.scenes?.length && !config?.request) || !launchers.length || !createAudio || typeof HTMLDialogElement === 'undefined') return;
 
     let scenes = config.scenes;
+    const preReader = config.preReader === true;
     let launchRequest;
     let loadedDate;
     const {text} = config;
@@ -782,7 +783,9 @@
                 if (launchRequest !== request) return;
                 if (!loaded) {
                     status.textContent = text.unavailable;
-                    loading.replaceChildren(element('span', '', text.unavailable));
+                    const message = element('span', '', preReader ? '' : text.unavailable);
+                    if (preReader) addIcon(message, '<path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v1"/>');
+                    loading.replaceChildren(message);
                     updateCardStatus(text.unavailable);
                     for (const launcher of launchers) launcher.disabled = true;
                     return;

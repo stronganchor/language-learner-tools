@@ -1120,6 +1120,7 @@ async function mountGamesPage(page, {
   bootstrapRequestHangs = false,
   launchRequestHangs = false,
   beforeLevelGameRuntime,
+  directPictureGame = false,
   documentLanguage,
   wordsetBack,
   offlineShell = false
@@ -1995,6 +1996,24 @@ async function mountGamesPage(page, {
       launchHangs: launchRequestHangs
     }
   );
+  if (directPictureGame) {
+    await page.evaluate(() => {
+      const page = document.querySelector('[data-ll-wordset-page]');
+      page.dataset.llWordsetView = 'main';
+      window.llWordsetPageData.view = 'main';
+      window.llWordsetPageData.youngChildHome = true;
+      window.llWordsetPageData.games.directPictureGame = true;
+      page.querySelector('[data-ll-wordset-games-root]').dataset.llYoungGameRun = '';
+      page.querySelector('.ll-wordset-subpage-head').remove();
+      page.querySelector('[data-ll-wordset-games-catalog]').remove();
+      page.querySelector('[data-ll-wordset-game-length-picker]').remove();
+      page.insertAdjacentHTML('afterbegin', '<button type="button" data-ll-young-bubble-pop aria-label="Bubble Pop"><svg aria-hidden="true"></svg></button>');
+      page.querySelector('[data-ll-wordset-game-replay]').innerHTML = '<svg class="ll-wordset-young-game__resume" aria-hidden="true"></svg><svg class="ll-wordset-young-game__replay" aria-hidden="true"></svg>';
+      const close = page.querySelector('[data-ll-wordset-game-return]');
+      close.setAttribute('aria-label', 'Close');
+      close.innerHTML = '<svg aria-hidden="true"></svg>';
+    });
+  }
   await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/wordset-pages.css') });
   await page.addStyleTag({ content: wordsetGamesStyles });
   if (beforeLevelGameRuntime) {
@@ -6042,6 +6061,35 @@ test('bubble pop gives compact and wide boards the same post-audio answer time',
     expect(elapsedMs).toBeGreaterThan(5100);
     expect(elapsedMs).toBeLessThan(7000);
   }
+});
+
+test('young child opens and closes Bubble Pop on the wordset without fetching a catalog', async ({ page }) => {
+  await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true });
+  const launcher = page.getByRole('button', { name: 'Bubble Pop' });
+  const modal = page.getByRole('dialog', { name: 'Wordset game' });
+  const gameRequests = () => page.evaluate(() => window.__gameAjaxCalls.map(({ action }) => action).filter(action => action.startsWith('ll_wordset_games_')));
+  await expect(launcher).toBeVisible();
+  expect(await gameRequests()).toEqual([]);
+
+  await launcher.click();
+  await expect(modal).toBeVisible();
+  await waitForActivePrompt(page, 'bubble-pop');
+  expect(await gameRequests()).toEqual(['ll_wordset_games_launch']);
+
+  await page.locator('[data-ll-wordset-game-pause-toggle]').click();
+  const resume = modal.getByRole('button', { name: 'Resume', exact: true });
+  await expect(resume).toBeVisible();
+  await expect(resume).toHaveText('');
+  await expect(resume.locator('svg.ll-wordset-young-game__resume')).toBeVisible();
+  await resume.click();
+  await expect(resume).toBeHidden();
+
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.slug)).toBe('bubble-pop');
+  await page.locator('[data-ll-wordset-game-pause-toggle]').click();
+  await modal.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(modal).toBeHidden();
+  await expect(launcher).toBeFocused();
+  await expect(launcher).toBeVisible();
 });
 
 test('bubble pop floats options upward and resolves clicks through the canvas', async ({ page }) => {

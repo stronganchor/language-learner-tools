@@ -532,6 +532,7 @@
             result.done(finish).fail(() => finish());
         }
         function dailyReview(review, day) {
+            if (config.lessonsOnly && !['learn','working','least_recent'].includes(review?.reason)) return null;
             const reason = review?.reason === 'least_recent' && review.focus === 'mastered'
                 ? ['mastered',t.practiceLearned,'practice'] : dailyActivities.get(review?.reason);
             const goal = typeof day === 'string';
@@ -570,6 +571,11 @@
                 const hit = icon('target-arrow');
                 hit.dataset.llGoalHit = '';
                 control.prepend(hit);
+            } else if (config.lessonsOnly) {
+                const gauge = element('span','ll-level-young-goal-gauge');
+                gauge.setAttribute('aria-hidden','true');
+                gauge.style.setProperty('--ll-young-goal-share',goal ? Math.min(1,done / target) : 0);
+                control.append(gauge);
             } else {
                 const size = element('span','ll-level-round-size');
                 if (goal) {
@@ -590,7 +596,7 @@
             board.dataset.llDailyGoals = '';
             board.setAttribute('aria-label',t.dailyGoals);
             const heading = element('h2','ll-level-daily-heading');
-            heading.append(icon('target'),element('span','',t.dailyGoals));
+            heading.append(icon('target'),element('span',config.lessonsOnly ? 'screen-reader-text' : '',t.dailyGoals));
             const track = element('div','ll-level-daily-track');
             track.dataset.llDailyTrack = '';
             if (!review && loading) {
@@ -1216,10 +1222,11 @@
                 if (options.signedIn && (!summary || summary.preparing || fetchError)) {
                     const status = element('div',unavailable ? 'll-level-state' : 'screen-reader-text ll-level-loading-status');
                     status.setAttribute('role','status');
-                    status.append(element('span','',unavailable ? t.error : t.loading));
+                    status.append(element('span',config.lessonsOnly ? 'screen-reader-text' : '',unavailable ? t.error : t.loading));
                     if (unavailable) {
                         const retry = button(t.retry,'ll-level-retry','repeat',retryProgress);
-                        retry.append(element('span','',t.retry)); status.append(retry);
+                        if (!config.lessonsOnly) retry.append(element('span','',t.retry));
+                        status.append(retry);
                     }
                     fragment.append(status);
                 }
@@ -1280,7 +1287,7 @@
                     currentGrid.before(fragment);
                 }
             } else {
-                const status = element('div','ll-level-notice',notice);
+                const status = element('div',config.lessonsOnly ? 'll-level-notice screen-reader-text' : 'll-level-notice',notice);
                 status.dataset.llLevelNotice = ''; status.setAttribute('role','status');
                 fragment.append(status);
                 section.replaceChildren(fragment);

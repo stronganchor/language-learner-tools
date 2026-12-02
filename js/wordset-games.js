@@ -4538,7 +4538,8 @@
         if (scope && scope.slug !== normalizedSlug) return Promise.resolve(null);
         const fallbackEntry = scope ? (scope.entry || { slug: normalizedSlug, launchable: true }) : getPreparedCatalogEntry(ctx, normalizedSlug);
         // A home shortcut can request the signed launch while the catalog totals are still loading.
-        const pendingShortcut = fromCatalogShortcut && ctx.catalogCards[normalizedSlug] && canPlayCatalogCard(ctx, normalizedSlug);
+        const pendingShortcut = fromCatalogShortcut && canPlayCatalogCard(ctx, normalizedSlug)
+            && (ctx.catalogCards[normalizedSlug] || (ctx.directPictureGame && normalizedSlug === BUBBLE_POP_GAME_SLUG));
         if ((!pendingShortcut && !fallbackEntry?.launchable) || (
             !scope && isBrowserSpeakingGame(ctx, normalizedSlug)
             && (!ctx.browserSpeakingBridge || !ctx.browserSpeakingBridge.isSpeakingReady())
@@ -4566,6 +4567,7 @@
                 else handoff.removeAttribute('open');
             }
         }
+        if (ctx.directPictureGame) ctx.$overlaySecondary.trigger('focus');
         activateGameInteractionGuard();
 
         const sync = flushGameStudy(ctx, launch);
@@ -5515,6 +5517,7 @@
 
     function resetGamesSurface(ctx, options) {
         const opts = (options && typeof options === 'object') ? options : {};
+        const restoreFocus = ctx.directPictureGame && isRunModalVisible(ctx);
         if (!opts.keepModalOpen) {
             clearPendingLaunch(ctx);
         }
@@ -5525,6 +5528,9 @@
         ctx.$stage.removeAttr('data-ll-wordset-game-preparing').prop('hidden', true);
         if (!opts.keepModalOpen) {
             setRunModalOpen(ctx, false);
+            if (restoreFocus) {
+                ctx.$page.find('[data-ll-young-bubble-pop]').get(0)?.focus({preventScroll: true});
+            }
             deactivateGameInteractionGuard({
                 historyAlreadyHandled: !!opts.historyAlreadyHandled
             });
@@ -6934,19 +6940,25 @@
             : String(gameText(ctx, 'gamesReplayRun'));
         const secondaryLabel = Object.prototype.hasOwnProperty.call(opts, 'secondaryLabel')
             ? String(opts.secondaryLabel || '')
-            : (wordsetExitLink(ctx, opts.mode)?.getAttribute('aria-label') || String(gameText(ctx, 'gamesBackToCatalog')));
+            : (ctx.directPictureGame ? ctx.$overlaySecondary.attr('aria-label')
+                : (wordsetExitLink(ctx, opts.mode)?.getAttribute('aria-label') || String(gameText(ctx, 'gamesBackToCatalog'))));
         const isLoadingMode = String(opts.mode || '') === 'loading';
 
         ctx.overlayMode = String(opts.mode || '');
-        const badgeIcon = isLoadingMode ? '' : getCatalogCardIconMarkup(getCurrentGameSlug(ctx), ctx.catalogIcons);
+        const badgeIcon = isLoadingMode ? '' : ctx.directPictureGame && opts.mode === 'launch-error'
+            ? '<svg viewBox="0 0 24 24" class="ll-wordset-game-card__icon-svg" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3 2 21h20L12 3Zm0 6v5m0 3v1"/></svg>'
+            : getCatalogCardIconMarkup(getCurrentGameSlug(ctx), ctx.catalogIcons);
         ctx.$overlay.find('[data-ll-wordset-game-overlay-icon]').html(badgeIcon).prop('hidden', !badgeIcon);
         ctx.$overlayTitle.text(title).prop('hidden', isLoadingMode);
         ctx.$overlaySummary.text(summaryText).prop('hidden', summaryText === '');
         if (ctx.$overlayPrimary && ctx.$overlayPrimary.length) {
-            ctx.$overlayPrimary.text(primaryLabel).prop('hidden', primaryLabel === '');
+            if (ctx.directPictureGame) ctx.$overlayPrimary.attr('aria-label', primaryLabel);
+            else ctx.$overlayPrimary.text(primaryLabel);
+            ctx.$overlayPrimary.prop('hidden', primaryLabel === '');
         }
         if (ctx.$overlaySecondary && ctx.$overlaySecondary.length) {
-            ctx.$overlaySecondary.text(secondaryLabel).prop('hidden', secondaryLabel === '');
+            if (!ctx.directPictureGame) ctx.$overlaySecondary.text(secondaryLabel);
+            ctx.$overlaySecondary.prop('hidden', secondaryLabel === '');
         }
         if (ctx.$overlayCard && ctx.$overlayCard.length) {
             ctx.$overlayCard.prop('hidden', isLoadingMode && secondaryLabel === '');
@@ -6964,6 +6976,7 @@
     }
 
     function hideOverlay(ctx) {
+        const moveFocus = ctx.directPictureGame && ctx.$overlay.get(0)?.contains(root.document.activeElement);
         ctx.$overlay.children('[data-ll-wordset-game-confetti]').remove();
         ctx.overlayMode = '';
         if (ctx.$overlayCard && ctx.$overlayCard.length) {
@@ -6982,6 +6995,7 @@
             .attr('data-ll-wordset-game-overlay-mode', '')
             .removeAttr('aria-busy')
             .prop('hidden', true);
+        if (moveFocus) ctx.$stage.find('.ll-wordset-game-stage__hud [data-ll-wordset-game-run-dismiss]').trigger('focus');
     }
 
     function applyInitialPromptWhenReady(ctx, run, onReady) {
@@ -12530,6 +12544,11 @@
 
     function bindDom(ctx) {
         ctx.$page.off(MODULE_NS);
+        if (ctx.directPictureGame) {
+            ctx.$page.on('click' + MODULE_NS, '[data-ll-young-bubble-pop]', function () {
+                launchGame(ctx, BUBBLE_POP_GAME_SLUG, true);
+            });
+        }
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-launch]', function (event) {
             event.preventDefault();
             const slug = normalizeGameSlug($(this).closest('[data-ll-wordset-game-card]').attr('data-game-slug') || '');
@@ -12571,11 +12590,11 @@
             }
             const replaySlug = normalizeGameSlug(ctx.activeGameSlug || getDefaultCatalogSlug(ctx));
             const entry = getPreparedCatalogEntry(ctx, replaySlug);
-            if ((!ctx.levelGame || ctx.levelGame.slug !== replaySlug) && (!entry || !entry.launchable)) {
+            if (!ctx.directPictureGame && (!ctx.levelGame || ctx.levelGame.slug !== replaySlug) && (!entry || !entry.launchable)) {
                 return;
             }
             stopRun(ctx, { flush: true });
-            launchGame(ctx, replaySlug);
+            launchGame(ctx, replaySlug, ctx.directPictureGame);
         });
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-replay-audio]', function (event) {
@@ -13053,6 +13072,7 @@
             rootEl: rootEl,
             $page: $page,
             $gamesRoot: $gamesRoot,
+            directPictureGame: $gamesRoot.is('[data-ll-young-game-run]'),
             $runModal: $gamesRoot.find('[data-ll-wordset-game-run-modal]').first(),
             $runModalDialog: $gamesRoot.find('[data-ll-wordset-game-run-dialog]').first(),
             $catalogBackLink: $page.find('[data-ll-wordset-games-back]').first(),
@@ -13273,9 +13293,17 @@
         setGameGuardPageClass(false);
         syncCanvasSize(ctx);
         updateStageGameUi(ctx, '');
-        renderAllCatalogCards(ctx, null, !!(ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode));
 
         const handoff = new URLSearchParams(root.location.hash.slice(1));
+        if (ctx.directPictureGame) {
+            if (handoff.get('ll_game') === BUBBLE_POP_GAME_SLUG) {
+                root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
+                launchGame(ctx, BUBBLE_POP_GAME_SLUG, true);
+            }
+            return ctx;
+        }
+        renderAllCatalogCards(ctx, null, !!(ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode));
+
         const slug = handoff.get('ll_level_game');
         if (slug === SPEAKING_PRACTICE_GAME_SLUG) {
             const back = wordsetExitLink(ctx, 'game-over');

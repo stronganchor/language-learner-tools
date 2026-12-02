@@ -398,7 +398,9 @@ function ll_tools_wordset_level_course_reviews(int $wordset_id, int $user_id, ar
     }
     $rows = array_intersect_key($progress, $owners);
     $scope = count($levels) === 1 ? 'level_' . array_key_first($levels) : 'course';
-    $due = ll_tools_context_review_daily_flags($user_id, $wordset_id, $scope, $rows, 30, $now, $word_days, array_keys($owners), $complete);
+    $complete = true;
+    $due = ll_tools_is_young_child_profile($user_id) ? []
+        : ll_tools_context_review_daily_flags($user_id, $wordset_id, $scope, $rows, 30, $now, $word_days, array_keys($owners), $complete);
     if (!$complete) { return ll_tools_wordset_level_progress_error(); }
     $candidates = [];
     foreach ($owners as $wid => $cid) {
@@ -527,6 +529,8 @@ function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $
 
 function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $levels, array $members, array $history, array $progress, array $review_days_by_level, int $now, array $placement = [], array $starred = [], bool $include_overall = true, bool $allow_board_creation = true, bool $launch_practice = false) {
     $result = [];
+    $young_child = ll_tools_is_young_child_profile($user_id);
+    if ($young_child) { $starred = []; }
     $study = ['studied' => [], 'outcomes' => [], 'gender_outcomes' => [], 'gender_categories' => []];
     if ($user_id > 0 && $wordset_id > 0) {
         $study = ll_tools_wordset_level_daily_study($user_id, $wordset_id, ll_tools_wordset_level_day_start($now));
@@ -565,7 +569,8 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         $rows = array_intersect_key($progress, $available);
         $reviewable = array_intersect_key($rows, $practice_category);
         $complete = true;
-        $due_ids = ll_tools_context_review_daily_flags($user_id, $wordset_id, 'level_' . $level, $reviewable, $days, $now, [], array_keys($practice_category), $complete);
+        $due_ids = $young_child ? []
+            : ll_tools_context_review_daily_flags($user_id, $wordset_id, 'level_' . $level, $reviewable, $days, $now, [], array_keys($practice_category), $complete);
         if (!$complete) { return ll_tools_wordset_level_progress_error(); }
         $studied = 0;
         $mastered = 0;
@@ -577,7 +582,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             $row = $rows[$wid] ?? [];
             $is_studied = ll_tools_user_progress_word_is_studied($row);
             $is_mastered = $is_studied && ll_tools_user_progress_word_is_mastered($row);
-            $is_hard = $is_studied && !$is_mastered && ll_tools_user_progress_word_is_hard($row);
+            $is_hard = !$young_child && $is_studied && !$is_mastered && ll_tools_user_progress_word_is_hard($row);
             if ($is_hard && ll_tools_user_progress_row_has_mastery_unlock($row)) { ++$previously_learned_hard; }
             if ($is_studied) { ++$studied; }
             if ($is_mastered) { ++$mastered; }
@@ -611,7 +616,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         $has_study_today = (bool) array_intersect_key($available, $study['studied']);
         $practice_activity = null;
         $fresh = array_diff_key($eligible, $study['studied']);
-        $finished_basics = $user_id > 0 && $studied > 0 && !$next && !array_intersect_key($due, $fresh)
+        $finished_basics = !$young_child && $user_id > 0 && $studied > 0 && !$next && !array_intersect_key($due, $fresh)
             && ($total === $mastered + $previously_learned_hard
                 || !array_filter($fresh, static fn($word) => $word['status'] !== 'mastered'));
         if ($finished_basics) {
@@ -633,16 +638,16 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
                     $eligible, $rows, $study['studied'], $cold_game_batches, $launch_practice);
                 if (is_wp_error($practice_activity)) { return $practice_activity; }
             }
-        } else {
+        } elseif (!$young_child) {
             $practice_activity = ll_tools_wordset_level_focused_practice($eligible, $members, $mastered, $total, $study['studied']);
         }
-        if (!$finished_basics && !$practice_activity && !$next && $has_study_today) {
+        if (!$young_child && !$finished_basics && !$practice_activity && !$next && $has_study_today) {
             // Practice-only lessons can still offer unseen words after today's familiar targets.
             $practice_activity = ll_tools_wordset_level_exact_practice(array_slice(array_diff_key($eligible, $study['studied']), 0, 12, true), true);
         }
         $due_activity = ll_tools_wordset_level_exact_practice(array_slice($due, 0, ll_tools_wordset_level_filter_batch_size(count($due)), true));
         $result[$level] = ['total' => count($available), 'studied' => $studied, 'mastered' => $mastered,
-            'modes' => ll_tools_wordset_level_quiz_modes($categories, $members),
+            'modes' => ll_tools_wordset_level_quiz_modes($categories, $members, $user_id),
             'working' => $studied - $mastered, 'new' => count($available) - $studied, 'due' => count($due),
             'hard' => $hard, 'starred' => $starred_count,
             'last_studied_at' => $last, 'next_category_id' => $next, 'learn_word_ids' => $learn_word_ids,

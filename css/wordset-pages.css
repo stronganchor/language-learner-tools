@@ -3142,13 +3142,67 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 6px;
 }
 
-.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__top {
-    grid-template-columns: minmax(0, 1fr);
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__top { display: contents; }
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__hide-spacer { display: none; }
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-hero--young {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-block-end: .5rem;
 }
 
-.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__hide-spacer {
-    display: none;
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-progress-mini {
+    width: auto;
+    gap: .35rem;
+    padding: .3rem;
+    cursor: default;
 }
+
+.ll-wordset-page [data-ll-young-progress] {
+    display: grid;
+    justify-items: center;
+    gap: .3rem;
+    min-inline-size: 2.55rem;
+    padding: .35rem .55rem;
+}
+
+.ll-wordset-page .ll-wordset-young-progress-gauge {
+    display: block;
+    inline-size: 100%;
+    block-size: .22rem;
+    background: #ffffffb5;
+    border-radius: 1rem;
+    overflow: hidden;
+}
+
+.ll-wordset-young-progress-gauge::after {
+    content: '';
+    display: block;
+    inline-size: calc(100% * var(--ll-young-progress-share, 0));
+    block-size: 100%;
+    background: currentColor;
+    border-radius: inherit;
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__preview.has-text {
+    min-block-size: 0;
+}
+
+.ll-wordset-preview-item--audio {
+    display: grid;
+    place-items: center;
+    min-block-size: 3.25rem;
+    border-radius: .65rem;
+    background: var(--ll-wp-bg-accent);
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__progress-legend {
+    justify-content: space-around;
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__progress-key > i { display: none; }
+.ll-tools-young-profile:has(.ll-wordset-page[data-ll-young-lessons]) :is(.site-footer, footer.wp-block-template-part) { display: none; }
 
 .ll-wordset-card__select {
     display: inline-flex;

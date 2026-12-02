@@ -118,9 +118,9 @@
         return Object.assign({}, base, found || {});
     }
 
-    function applyLearningCategoryConfig(rawConfig) {
+    function applyLearningCategoryConfig(rawConfig, learning = State && parseBooleanFlag(State.isLearningMode)) {
         const cfg = Object.assign({}, rawConfig || {});
-        if (!State || !parseBooleanFlag(State.isLearningMode)) {
+        if (!learning) {
             return cfg;
         }
 
@@ -146,6 +146,18 @@
 
     function getCategoryConfig(name) {
         return applyLearningCategoryConfig(getRawCategoryConfig(name));
+    }
+
+    function isPreReaderQuizSupported(cfg) {
+        return (promptTypeHasAudio(cfg.prompt_type) || promptTypeHasImage(cfg.prompt_type))
+            && (optionTypeHasImage(cfg.option_type) || ['audio', 'text_audio'].includes(cfg.option_type));
+    }
+
+    function isPracticeSupportedForCategories(categoryNames) {
+        if (!isModeAllowed('practice')) return false;
+        if (!Util.isPreReader?.()) return true;
+        const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
+        return !Array.isArray(names) || names.every(name => isPreReaderQuizSupported(getRawCategoryConfig(name)));
     }
 
     function stripGenderVariation(value) {
@@ -1592,6 +1604,7 @@
     }
 
     function wordsConflictForOptions(leftWord, rightWord, context) {
+        if (Util.isPreReader?.() && sameAnswerImage(leftWord, rightWord)) return true;
         if (OptionConflicts && typeof OptionConflicts.wordsConflictForOptions === 'function') {
             return OptionConflicts.wordsConflictForOptions(leftWord, rightWord, context);
         }
@@ -1636,6 +1649,11 @@
         return !!leftImage && leftImage === rightImage;
     }
 
+    function sameAnswerImage(left, right) {
+        const image = Util.getAnswerImageUrl?.(left) || left?.image;
+        return !!image && image === (Util.getAnswerImageUrl?.(right) || right?.image);
+    }
+
     function isModeAllowed(mode) {
         const allowed = (root.llToolsFlashcardsData || {}).availableModes;
         return !Array.isArray(allowed) || allowed.indexOf(mode) !== -1;
@@ -1671,8 +1689,10 @@
             const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
             if (!Array.isArray(names) || !names.length) return true;
             return names.every(function (name) {
-                const cfg = getCategoryConfig(name);
-                return cfg.learning_supported !== false;
+                if (!Util.isPreReader?.()) return getCategoryConfig(name).learning_supported !== false;
+                const raw = getRawCategoryConfig(name);
+                const cfg = applyLearningCategoryConfig(raw, true);
+                return raw.learning_supported !== false && cfg.learning_supported !== false && isPreReaderQuizSupported(cfg);
             });
         } catch (_) {
             return true;
@@ -1733,7 +1753,7 @@
         const isTextPrompt = isTextPromptType(promptType);
         const requirements = getGenderAssetRequirements(categoryName || State.currentCategoryName);
         const showImage = promptTypeHasImage(promptType) || (isGender && optionTypeHasImage(optionType));
-        const showText = isTextPrompt || (isGender && isTextOption);
+        const showText = !Util.isPreReader?.() && (isTextPrompt || (isGender && isTextOption));
         const hideAudioControls = (Util && typeof Util.isTextToTextQuizPresentation === 'function')
             ? !!Util.isTextToTextQuizPresentation(promptType, optionType)
             : (promptTypeHasText(promptType) && !promptTypeHasImage(promptType) && isPlainTextOptionType(optionType));
@@ -2526,6 +2546,10 @@
             });
             if (isDup) return false;
 
+            if (imageOptions && Util.isPreReader?.() && chosen.some(word => sameAnswerImage(word, candidate))) {
+                return false;
+            }
+
             if (activePromptAudio && OptionConflicts.promptAudioBlocksOption(activePromptAudio, candidate, imageOptions)) {
                 return false;
             }
@@ -2828,7 +2852,7 @@
     window.LLFlashcards = window.LLFlashcards || {};
     root.LLFlashcards = root.LLFlashcards || {};
     root.LLFlashcards.Selection = {
-        getCategoryConfig, getCategoryDisplayMode, getCurrentDisplayMode, getCategoryPromptType, getTargetCategoryName, categoryRequiresAudio, isModeAllowed, isListeningSupportedForCategories, isLearningSupportedForCategories, isSelfCheckSupportedForCategories, isGenderSupportedForCategories,
+        getCategoryConfig, getCategoryDisplayMode, getCurrentDisplayMode, getCategoryPromptType, getTargetCategoryName, categoryRequiresAudio, isModeAllowed, isListeningSupportedForCategories, isPracticeSupportedForCategories, isLearningSupportedForCategories, isSelfCheckSupportedForCategories, isGenderSupportedForCategories,
         selectTargetWordAndCategory, fillQuizOptions, wordsConflictForOptions,
         getGenderOptions, normalizeGenderValue, getGenderVisualForOption, buildGenderSymbolMarkup, applyGenderStyleVariables,
         selectLearningModeWord, initializeLearningMode, renderPrompt,

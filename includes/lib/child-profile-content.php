@@ -81,13 +81,30 @@ function ll_tools_child_profile_content_signature(?int $user_id = null): string 
     ));
 }
 
+/** Learn and Practice must be playable with sound or pictures alone. */
+function ll_tools_young_child_picture_quiz_config(array $config, string $mode = 'practice'): bool {
+    $prompt = $config['prompt_type'] ?? 'audio';
+    $option = $config['option_type'] ?? $config['mode'] ?? 'image';
+    if ($mode === 'learning') {
+        $sign = !empty($config['sign_language_mode']);
+        $prompt = ($config['learning_prompt_type'] ?? '') ?: ($sign ? 'image' : $prompt);
+        $option = ($config['learning_option_type'] ?? '') ?: ($sign ? 'image' : $option);
+    }
+    return in_array($prompt, ['audio', 'audio_text_translation', 'audio_text_title', 'image_audio', 'image', 'image_text_translation', 'image_text_title'], true)
+        && in_array($option, ['image', 'image_text_translation', 'audio', 'text_audio'], true);
+}
+
 /** Use the same unlocked lessons for rendered cards and their direct quiz requests. */
-function ll_tools_child_profile_unlocked_quiz_category_ids(int $wordset_id, int $user_id, ?bool &$complete = null): array {
+function ll_tools_child_profile_unlocked_quiz_category_ids(int $wordset_id, int $user_id, ?bool &$complete = null, string $mode = ''): array {
     $categories = ll_tools_get_wordset_page_categories($wordset_id, 2, ['defer_previews' => true], $complete);
     if (!$complete) {
         return [];
     }
-    return array_map('intval', array_column(ll_tools_wordset_young_child_lessons($wordset_id, $user_id, $categories), 'id'));
+    $available = ll_tools_wordset_young_child_lessons($wordset_id, $user_id, $categories);
+    if (in_array($mode, ['practice', 'learning'], true)) {
+        $available = array_filter($available, static fn(array $category): bool => ll_tools_young_child_picture_quiz_config($category, $mode));
+    }
+    return array_map('intval', array_column($available, 'id'));
 }
 
 function ll_tools_child_profile_can_load_quiz_category(int $category_id, array $wordset_ids): bool {
@@ -104,7 +121,7 @@ function ll_tools_child_profile_can_load_quiz_category(int $category_id, array $
     return $wordset_ids !== [];
 }
 
-/** The younger profile enters quizzes from the wordset, without lesson and analytics pages. */
+/** The younger profile enters lessons and games directly from the wordset. */
 function ll_tools_child_profile_blocked_page_destination(): string {
     if (!ll_tools_is_young_child_profile()) {
         return '';
@@ -113,7 +130,7 @@ function ll_tools_child_profile_blocked_page_destination(): string {
         $wordset = get_term((int) get_post_meta(get_queried_object_id(), LL_TOOLS_VOCAB_LESSON_WORDSET_META, true), 'wordset');
     } elseif (is_singular('ll_content_lesson')) {
         $wordset = get_term(ll_tools_get_content_lesson_wordset_id(get_queried_object_id()), 'wordset');
-    } elseif (in_array(ll_tools_get_requested_wordset_page_view_raw(), ['progress', 'level'], true)) {
+    } elseif (in_array(ll_tools_get_requested_wordset_page_view_raw(), ['progress', 'level', 'games', 'settings', 'hidden-categories', 'classes'], true)) {
         $wordset = ll_tools_get_wordset_page_term();
         if (!$wordset instanceof WP_Term) {
             return '';
@@ -134,6 +151,11 @@ function ll_tools_child_profile_redirect_unavailable_page(): void {
     }
 }
 add_action('template_redirect', 'll_tools_child_profile_redirect_unavailable_page', -1);
+
+add_filter('body_class', static function (array $classes): array {
+    if (ll_tools_is_young_child_profile()) { $classes[] = 'll-tools-young-profile'; }
+    return $classes;
+});
 
 /** Keep the normal site search aligned with the learner's visible vocabulary. */
 function ll_tools_child_profile_filter_search(WP_Query $query): void {
