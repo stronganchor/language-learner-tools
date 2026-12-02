@@ -1,14 +1,10 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
-/** Use the same shapes for the signed-in total and the scores alongside family names. */
+/** Share one collectible coin across the profile button and standings. */
 function ll_tools_family_render_coin(): void {
     ?>
-    <svg class="ll-family-points__coin" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <circle cx="12" cy="12" r="10" fill="#f8d571" stroke="#916723" stroke-width="1.45"/>
-        <circle cx="12" cy="12" r="7.7" fill="none" stroke="#fff0b8" stroke-width="1.4"/>
-        <path d="m12 6.7 1.55 3.25 3.56.49-2.58 2.52.63 3.55L12 14.83l-3.16 1.68.63-3.55-2.58-2.52 3.56-.49z" fill="#986319"/>
-    </svg>
+    <img class="ll-family-points__coin" src="<?php echo esc_url(LL_TOOLS_BASE_URL . 'media/family-points-coin.svg'); ?>" width="24" height="24" alt="" aria-hidden="true" decoding="async">
     <?php
 }
 
@@ -21,6 +17,11 @@ function ll_tools_family_render_points_row(array $member, int $viewer_id, int $t
     ?>
     <li class="ll-family-points__row" data-family-points-member="<?php echo esc_attr((string) $id); ?>"<?php if ($id && $id === $viewer_id) : ?> aria-current="true"<?php endif; ?>>
         <span class="ll-family-points__rank" data-family-points-rank><?php echo esc_html(number_format_i18n((int) ($member['rank'] ?? 0))); ?></span>
+        <span class="ll-family-points__score">
+            <?php ll_tools_family_render_coin(); ?>
+            <span data-family-points-score><?php echo esc_html(number_format_i18n($points)); ?></span>
+            <meter class="ll-family-points__meter" min="0" max="<?php echo max(1, $top_score); ?>" value="<?php echo $points; ?>" aria-hidden="true"></meter>
+        </span>
         <span class="ll-family-avatar ll-family-points__avatar" data-family-points-badge="<?php echo esc_attr((string) $id); ?>" aria-hidden="true">
             <span class="ll-family-photo-frame">
                 <span data-family-points-avatar-fallback><?php echo esc_html($url === '' ? $fallback : $member['initial']); ?></span>
@@ -30,9 +31,7 @@ function ll_tools_family_render_points_row(array $member, int $viewer_id, int $t
             </span>
             <?php ll_tools_family_render_points_crown(!empty($member['leader'])); ?>
         </span>
-        <span class="ll-family-points__name" data-family-points-name><?php echo esc_html((string) ($member['name'] ?? '')); ?></span>
-        <span class="ll-family-points__score"><?php ll_tools_family_render_coin(); ?><span data-family-points-score><?php echo esc_html(number_format_i18n($points)); ?></span></span>
-        <meter class="ll-family-points__meter" min="0" max="<?php echo max(1, $top_score); ?>" value="<?php echo $points; ?>" aria-hidden="true"></meter>
+        <span class="ll-family-points__name" data-family-points-name dir="auto"><?php echo esc_html((string) ($member['name'] ?? '')); ?></span>
     </li>
     <?php
 }

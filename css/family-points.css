@@ -48,6 +48,7 @@
     flex: none;
     width: 1.4rem;
     height: 1.4rem;
+    object-fit: contain;
 }
 .ll-family-points__sr {
     position: absolute;
@@ -98,7 +99,7 @@
 }
 .ll-family-points .ll-family-points__row {
     display: grid;
-    grid-template-columns: minmax(1.15rem, max-content) auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(1.15rem, max-content) max-content auto minmax(0, 1fr);
     align-items: center;
     column-gap: .5rem;
     margin: 0;
@@ -106,15 +107,25 @@
     border-radius: .65rem;
     list-style: none;
 }
+@supports (grid-template-columns: subgrid) {
+    .ll-family-points .ll-family-points__list {
+        grid-template-columns: minmax(1.15rem, max-content) max-content auto minmax(0, 1fr);
+        column-gap: .5rem;
+    }
+    .ll-family-points .ll-family-points__row {
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
+    }
+}
 .ll-family-points__row[aria-current="true"] { background: var(--ll-wp-bg-accent, #eef6f1); }
 .ll-family-points__rank { text-align: center; font-size: .8rem; }
 .ll-family-points .ll-family-points__avatar { width: 2rem; height: 2rem; font: 650 1rem/1 system-ui, sans-serif; }
-.ll-family-points__name { overflow-wrap: anywhere; font-weight: 600; }
-.ll-family-points__score { font-weight: 700; font-variant-numeric: tabular-nums; }
-.ll-family-points__score .ll-family-points__coin { width: .95rem; height: .95rem; }
+.ll-family-points__name { justify-self: start; overflow-wrap: anywhere; font-weight: 600; }
+.ll-family-points__score { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ll-family-points__score .ll-family-points__coin { width: 1.05rem; height: 1.05rem; }
 .ll-family-points__meter { display: none; }
 .ll-account-menu--pictorial .ll-family-points :is([data-family-points-total], .ll-family-points__heading,
-    .ll-family-points__rank, .ll-family-points__name, .ll-family-points__score, [role="status"]) {
+    .ll-family-points__rank, .ll-family-points__name, [data-family-points-score], [role="status"]) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -124,10 +135,12 @@
     white-space: nowrap;
 }
 .ll-account-menu--pictorial .ll-family-points__trigger { padding: .25rem .45rem; }
-.ll-account-menu--pictorial .ll-family-points__row { grid-template-columns: auto minmax(0, 1fr); }
+.ll-account-menu--pictorial .ll-family-points .ll-family-points__list { grid-template-columns: minmax(0, 1fr); }
+.ll-account-menu--pictorial .ll-family-points .ll-family-points__row { grid-template-columns: minmax(0, 1fr) auto; }
 .ll-account-menu--pictorial .ll-family-points__meter {
     display: block;
-    inline-size: 100%;
+    flex: 1 1 auto;
+    min-inline-size: 0;
     block-size: .9rem;
     accent-color: #916723;
 }

@@ -3,6 +3,30 @@ declare(strict_types=1);
 
 final class FamilyPointsTest extends LL_Tools_TestCase
 {
+    public function test_standings_read_rank_and_coin_total_before_the_profile(): void
+    {
+        ob_start();
+        ll_tools_family_render_points_row([
+            'id' => 7, 'name' => 'Ada', 'initial' => 'A', 'avatarSymbol' => '',
+            'avatarUrl' => 'https://example.org/avatar.webp', 'rank' => 1, 'points' => 125, 'leader' => true,
+        ], 7, 125);
+        $html = (string) ob_get_clean();
+
+        $dom = new DOMDocument();
+        $this->assertTrue(@$dom->loadHTML('<ul>' . $html . '</ul>'));
+        $xpath = new DOMXPath($dom);
+        $fields = $xpath->query('//li[@data-family-points-member]/*');
+        $this->assertSame(4, $fields->length);
+        $this->assertTrue($fields->item(0)->hasAttribute('data-family-points-rank'));
+        $score = $xpath->query('./*', $fields->item(1));
+        $this->assertStringContainsString('ll-family-points__coin', $score->item(0)->getAttribute('class'));
+        $this->assertTrue($score->item(1)->hasAttribute('data-family-points-score'));
+        $this->assertSame('125', $score->item(1)->textContent);
+        $this->assertSame('meter', $score->item(2)->nodeName);
+        $this->assertTrue($fields->item(2)->hasAttribute('data-family-points-badge'));
+        $this->assertTrue($fields->item(3)->hasAttribute('data-family-points-name'));
+    }
+
     public function test_members_follow_only_the_viewers_direct_family_relationships(): void
     {
         [$mother, $father, $thirdParent, $shared, $maternal, $paternal, $otherChild] =

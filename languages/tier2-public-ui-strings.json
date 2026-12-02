@@ -121,7 +121,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/content-lesson-cloze.php:108",
-                "includes/family-points-ui.php:81",
+                "includes/family-points-ui.php:80",
                 "includes/family-profiles-ui.php:134",
                 "includes/pages/wordset-busy-pictures.php:666",
                 "includes/pages/wordset-pages.php:13616",
@@ -134,7 +134,7 @@
             ],
             "public_references": [
                 "includes/content-lesson-cloze.php:108",
-                "includes/family-points-ui.php:81",
+                "includes/family-points-ui.php:80",
                 "includes/family-profiles-ui.php:134",
                 "includes/pages/wordset-busy-pictures.php:666",
                 "includes/pages/wordset-pages.php:13616",
@@ -529,14 +529,14 @@
             "msgid": "Family points",
             "msgid_plural": null,
             "references": [
-                "includes/family-points-ui.php:63",
-                "includes/family-points-ui.php:65",
-                "includes/family-points-ui.php:70"
+                "includes/family-points-ui.php:62",
+                "includes/family-points-ui.php:64",
+                "includes/family-points-ui.php:69"
             ],
             "public_references": [
-                "includes/family-points-ui.php:63",
-                "includes/family-points-ui.php:65",
-                "includes/family-points-ui.php:70"
+                "includes/family-points-ui.php:62",
+                "includes/family-points-ui.php:64",
+                "includes/family-points-ui.php:69"
             ]
         },
         {
@@ -545,10 +545,10 @@
             "msgid": "Last 30 days",
             "msgid_plural": null,
             "references": [
-                "includes/family-points-ui.php:71"
+                "includes/family-points-ui.php:70"
             ],
             "public_references": [
-                "includes/family-points-ui.php:71"
+                "includes/family-points-ui.php:70"
             ]
         },
         {
@@ -557,10 +557,10 @@
             "msgid": "Points are temporarily unavailable.",
             "msgid_plural": null,
             "references": [
-                "includes/family-points-ui.php:78"
+                "includes/family-points-ui.php:77"
             ],
             "public_references": [
-                "includes/family-points-ui.php:78"
+                "includes/family-points-ui.php:77"
             ]
         },
         {
