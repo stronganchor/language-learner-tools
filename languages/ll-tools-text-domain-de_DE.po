@@ -28884,3 +28884,84 @@ msgid "Your session expired. Refresh and try again."
 msgstr ""
 "Deine Sitzung ist abgelaufen. Lade die Seite neu und versuche es noch "
 "einmal."
+
+#: includes/family-profiles-ui.php:73 includes/family-profiles-ui.php:76
+msgid "Change picture"
+msgstr "Bild ändern"
+
+#: includes/family-profiles-ui.php:104
+msgid "Picture saved."
+msgstr "Bild gespeichert."
+
+#. translators: %d: picture number in the avatar picker.
+#: includes/lib/family-profile-avatars.php:69
+msgid "Animal picture %d"
+msgstr "Tierbild %d"
+
+#: includes/lib/family-profile-avatars.php:78
+msgid "Cat"
+msgstr "Katze"
+
+#: includes/lib/family-profile-avatars.php:79
+msgid "Dog"
+msgstr "Hund"
+
+#: includes/lib/family-profile-avatars.php:80
+msgid "Bird"
+msgstr "Vogel"
+
+#: includes/lib/family-profile-avatars.php:81
+msgid "Horse"
+msgstr "Pferd"
+
+#: includes/lib/family-profile-avatars.php:82
+msgid "Goat"
+msgstr "Ziege"
+
+#: includes/lib/family-profile-avatars.php:83
+msgid "Sheep"
+msgstr "Schaf"
+
+#: includes/lib/family-profile-avatars.php:84
+msgid "Hen"
+msgstr "Henne"
+
+#: includes/lib/family-profile-avatars.php:85
+msgid "Cow"
+msgstr "Kuh"
+
+#: includes/lib/family-profile-avatars.php:86
+msgid "Rabbit"
+msgstr "Kaninchen"
+
+#: includes/lib/family-profile-avatars.php:87
+msgid "Squirrel"
+msgstr "Eichhörnchen"
+
+#: includes/lib/family-profile-avatars.php:88
+msgid "Fox"
+msgstr "Fuchs"
+
+#: includes/lib/family-profile-avatars.php:89
+msgid "Owl"
+msgstr "Eule"
+
+#: includes/lib/family-profile-avatars.php:125
+msgid "Only linked child profiles can choose a picture."
+msgstr "Nur verknüpfte Kinderprofile können ein Bild auswählen."
+
+#: includes/lib/family-profile-avatars.php:133 includes/lib/family-profile-avatars.php:141
+msgid "Please try changing your picture again."
+msgstr "Versuch noch einmal, dein Bild zu ändern."
+
+#: includes/lib/family-profile-avatars.php:179
+msgid "A sibling already uses this picture."
+msgstr "Eines deiner Geschwister nutzt dieses Bild schon."
+
+#: includes/lib/family-profile-avatars.php:182
+msgid "Your picture could not be saved. Try again."
+msgstr "Dein Bild konnte nicht gespeichert werden. Versuch es noch einmal."
+
+#: includes/lib/family-profile-avatars.php:193
+msgid "Choose an available profile picture."
+msgstr "Wähle ein freies Profilbild."

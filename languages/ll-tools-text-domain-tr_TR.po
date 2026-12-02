@@ -28873,3 +28873,84 @@ msgstr "Daha fazla çocuk profili ekleyemezsin."
 #: includes/family-profile-switch.php:305
 msgid "Your session expired. Refresh and try again."
 msgstr "Oturumunun süresi doldu. Sayfayı yenileyip tekrar dene."
+
+#: includes/family-profiles-ui.php:73 includes/family-profiles-ui.php:76
+msgid "Change picture"
+msgstr "Resmini değiştir"
+
+#: includes/family-profiles-ui.php:104
+msgid "Picture saved."
+msgstr "Resmin kaydedildi."
+
+#. translators: %d: picture number in the avatar picker.
+#: includes/lib/family-profile-avatars.php:69
+msgid "Animal picture %d"
+msgstr "Hayvan resmi %d"
+
+#: includes/lib/family-profile-avatars.php:78
+msgid "Cat"
+msgstr "Kedi"
+
+#: includes/lib/family-profile-avatars.php:79
+msgid "Dog"
+msgstr "Köpek"
+
+#: includes/lib/family-profile-avatars.php:80
+msgid "Bird"
+msgstr "Kuş"
+
+#: includes/lib/family-profile-avatars.php:81
+msgid "Horse"
+msgstr "At"
+
+#: includes/lib/family-profile-avatars.php:82
+msgid "Goat"
+msgstr "Keçi"
+
+#: includes/lib/family-profile-avatars.php:83
+msgid "Sheep"
+msgstr "Koyun"
+
+#: includes/lib/family-profile-avatars.php:84
+msgid "Hen"
+msgstr "Tavuk"
+
+#: includes/lib/family-profile-avatars.php:85
+msgid "Cow"
+msgstr "İnek"
+
+#: includes/lib/family-profile-avatars.php:86
+msgid "Rabbit"
+msgstr "Tavşan"
+
+#: includes/lib/family-profile-avatars.php:87
+msgid "Squirrel"
+msgstr "Sincap"
+
+#: includes/lib/family-profile-avatars.php:88
+msgid "Fox"
+msgstr "Tilki"
+
+#: includes/lib/family-profile-avatars.php:89
+msgid "Owl"
+msgstr "Baykuş"
+
+#: includes/lib/family-profile-avatars.php:125
+msgid "Only linked child profiles can choose a picture."
+msgstr "Sadece bir ebeveyne bağlı çocuk profilleri resim seçebilir."
+
+#: includes/lib/family-profile-avatars.php:133 includes/lib/family-profile-avatars.php:141
+msgid "Please try changing your picture again."
+msgstr "Resmini değiştirmeyi tekrar dene."
+
+#: includes/lib/family-profile-avatars.php:179
+msgid "A sibling already uses this picture."
+msgstr "Bu resmi kardeşin kullanıyor."
+
+#: includes/lib/family-profile-avatars.php:182
+msgid "Your picture could not be saved. Try again."
+msgstr "Resmin kaydedilemedi. Tekrar dene."
+
+#: includes/lib/family-profile-avatars.php:193
+msgid "Choose an available profile picture."
+msgstr "Kullanılmayan bir profil resmi seç."

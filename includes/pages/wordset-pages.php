@@ -14317,6 +14317,7 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
             <?php
             $signed_in = $user instanceof WP_User;
             $status = $signed_in ? __('Signed in', 'll-tools-text-domain') . ' · ' . $user_display : __('Guest', 'll-tools-text-domain');
+            $initial = $signed_in ? ll_tools_family_profile_initial($user_login !== '' ? $user_login : $user_display) : '';
             ?>
             <summary class="ll-account-menu__trigger" aria-label="<?php echo esc_attr(__('User menu', 'll-tools-text-domain') . ' · ' . $status); ?>">
                 <?php if (!empty($family['avatar'])) : ?>
@@ -14326,9 +14327,8 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                     <circle cx="12" cy="8" r="3.5"/>
                     <path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
                 </svg>
-
-                <?php if ($signed_in && preg_match('/^\X/u', $user_login !== '' ? $user_login : $user_display, $initial)) : ?>
-                <span class="ll-account-menu__initial" aria-hidden="true"><?php echo esc_html($initial[0]); ?></span>
+                <?php if ($initial !== '') : ?>
+                <span class="ll-account-menu__initial" aria-hidden="true"><?php echo esc_html($initial); ?></span>
                 <?php endif; ?>
                 <?php endif; ?>
                 <?php if ($family) : ?>

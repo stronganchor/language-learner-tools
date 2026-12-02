@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 970,
+    "entry_count": 990,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -121,6 +121,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/content-lesson-cloze.php:108",
+                "includes/family-profiles-ui.php:87",
                 "includes/pages/wordset-busy-pictures.php:568",
                 "includes/pages/wordset-pages.php:13572",
                 "includes/pages/wordset-pages.php:13648",
@@ -132,6 +133,7 @@
             ],
             "public_references": [
                 "includes/content-lesson-cloze.php:108",
+                "includes/family-profiles-ui.php:87",
                 "includes/pages/wordset-busy-pictures.php:568",
                 "includes/pages/wordset-pages.php:13572",
                 "includes/pages/wordset-pages.php:13648",
@@ -620,57 +622,15 @@
             ]
         },
         {
-            "key": "61ded74f01553b7d3d00c294807a9b316cc12a62",
-            "context": "",
-            "msgid": "Parent PIN",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:100",
-                "includes/family-profiles-ui.php:74"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:100",
-                "includes/family-profiles-ui.php:74"
-            ]
-        },
-        {
-            "key": "5683afddfd35cbb83760dc15f1aeb9c08637c6a7",
-            "context": "",
-            "msgid": "Switch profile",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:103",
-                "includes/family-profiles-ui.php:68"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:103",
-                "includes/family-profiles-ui.php:68"
-            ]
-        },
-        {
-            "key": "6fe44d891a65196e3c570d7f5a2ef9a071db9de2",
-            "context": "",
-            "msgid": "Back to parent profile",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:106",
-                "includes/family-profiles-ui.php:98"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:106",
-                "includes/family-profiles-ui.php:98"
-            ]
-        },
-        {
             "key": "6d0614e42369e7a311c968b9a4a76a200647f48b",
             "context": "",
             "msgid": "Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:61"
+                "includes/family-profiles-ui.php:102"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:61"
+                "includes/family-profiles-ui.php:102"
             ]
         },
         {
@@ -679,10 +639,22 @@
             "msgid": "Child profile added.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:62"
+                "includes/family-profiles-ui.php:103"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:62"
+                "includes/family-profiles-ui.php:103"
+            ]
+        },
+        {
+            "key": "418d02859c7c415aa497db11d588b1f9a65b0eec",
+            "context": "",
+            "msgid": "Picture saved.",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles-ui.php:104"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:104"
             ]
         },
         {
@@ -691,10 +663,10 @@
             "msgid": "Parent PIN saved.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:63"
+                "includes/family-profiles-ui.php:105"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:63"
+                "includes/family-profiles-ui.php:105"
             ]
         },
         {
@@ -703,10 +675,38 @@
             "msgid": "Parent PIN removed.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:64"
+                "includes/family-profiles-ui.php:106"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:64"
+                "includes/family-profiles-ui.php:106"
+            ]
+        },
+        {
+            "key": "5683afddfd35cbb83760dc15f1aeb9c08637c6a7",
+            "context": "",
+            "msgid": "Switch profile",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles-ui.php:110",
+                "includes/family-profiles-ui.php:145"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:110",
+                "includes/family-profiles-ui.php:145"
+            ]
+        },
+        {
+            "key": "61ded74f01553b7d3d00c294807a9b316cc12a62",
+            "context": "",
+            "msgid": "Parent PIN",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles-ui.php:116",
+                "includes/family-profiles-ui.php:142"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:116",
+                "includes/family-profiles-ui.php:142"
             ]
         },
         {
@@ -715,10 +715,10 @@
             "msgid": "Ask for a PIN when switching back to your profile.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:76"
+                "includes/family-profiles-ui.php:118"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:76"
+                "includes/family-profiles-ui.php:118"
             ]
         },
         {
@@ -727,10 +727,10 @@
             "msgid": "New 4-digit PIN",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:77"
+                "includes/family-profiles-ui.php:119"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:77"
+                "includes/family-profiles-ui.php:119"
             ]
         },
         {
@@ -739,10 +739,10 @@
             "msgid": "Save PIN",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:81"
+                "includes/family-profiles-ui.php:123"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:81"
+                "includes/family-profiles-ui.php:123"
             ]
         },
         {
@@ -751,10 +751,10 @@
             "msgid": "Remove PIN",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:82"
+                "includes/family-profiles-ui.php:124"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:82"
+                "includes/family-profiles-ui.php:124"
             ]
         },
         {
@@ -763,10 +763,10 @@
             "msgid": "Add child profile",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:88"
+                "includes/family-profiles-ui.php:130"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:88"
+                "includes/family-profiles-ui.php:130"
             ]
         },
         {
@@ -775,10 +775,10 @@
             "msgid": "Child\u2019s name",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:90"
+                "includes/family-profiles-ui.php:132"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:90"
+                "includes/family-profiles-ui.php:132"
             ]
         },
         {
@@ -787,10 +787,38 @@
             "msgid": "Add profile",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:93"
+                "includes/family-profiles-ui.php:135"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:93"
+                "includes/family-profiles-ui.php:135"
+            ]
+        },
+        {
+            "key": "6fe44d891a65196e3c570d7f5a2ef9a071db9de2",
+            "context": "",
+            "msgid": "Back to parent profile",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles-ui.php:140",
+                "includes/family-profiles-ui.php:148"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:140",
+                "includes/family-profiles-ui.php:148"
+            ]
+        },
+        {
+            "key": "49013f49a31c733ddf12c8a1c3b02f3a3848d593",
+            "context": "",
+            "msgid": "Change picture",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles-ui.php:73",
+                "includes/family-profiles-ui.php:76"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:73",
+                "includes/family-profiles-ui.php:76"
             ]
         },
         {
@@ -799,10 +827,10 @@
             "msgid": "Enter a name for the child profile.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:117"
+                "includes/family-profiles.php:119"
             ],
             "public_references": [
-                "includes/family-profiles.php:117"
+                "includes/family-profiles.php:119"
             ]
         },
         {
@@ -811,10 +839,10 @@
             "msgid": "You cannot add a child profile from this account.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:120"
+                "includes/family-profiles.php:122"
             ],
             "public_references": [
-                "includes/family-profiles.php:120"
+                "includes/family-profiles.php:122"
             ]
         },
         {
@@ -823,10 +851,10 @@
             "msgid": "Choose a valid username for the child profile.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:123"
+                "includes/family-profiles.php:125"
             ],
             "public_references": [
-                "includes/family-profiles.php:123"
+                "includes/family-profiles.php:125"
             ]
         },
         {
@@ -835,10 +863,10 @@
             "msgid": "That username is already in use.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:150"
+                "includes/family-profiles.php:152"
             ],
             "public_references": [
-                "includes/family-profiles.php:150"
+                "includes/family-profiles.php:152"
             ]
         },
         {
@@ -847,11 +875,11 @@
             "msgid": "You have reached the child profile limit.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:155",
+                "includes/family-profiles.php:157",
                 "includes/family-profiles.php:74"
             ],
             "public_references": [
-                "includes/family-profiles.php:155",
+                "includes/family-profiles.php:157",
                 "includes/family-profiles.php:74"
             ]
         },
@@ -861,10 +889,10 @@
             "msgid": "The child profile could not be created. Try again.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:178"
+                "includes/family-profiles.php:180"
             ],
             "public_references": [
-                "includes/family-profiles.php:178"
+                "includes/family-profiles.php:180"
             ]
         },
         {
@@ -873,10 +901,10 @@
             "msgid": "This page has expired. Refresh it and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:199"
+                "includes/family-profiles.php:201"
             ],
             "public_references": [
-                "includes/family-profiles.php:199"
+                "includes/family-profiles.php:201"
             ]
         },
         {
@@ -1164,6 +1192,224 @@
             ],
             "public_references": [
                 "includes/lib/dictionary-browser.php:4533"
+            ]
+        },
+        {
+            "key": "fff9e94b08360ae98002833446fd54e19426b308",
+            "context": "",
+            "msgid": "Only linked child profiles can choose a picture.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:125"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:125"
+            ]
+        },
+        {
+            "key": "2e13ea675787784a3fb0356416c58cd2353ef08a",
+            "context": "",
+            "msgid": "Please try changing your picture again.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:133",
+                "includes/lib/family-profile-avatars.php:141"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:133",
+                "includes/lib/family-profile-avatars.php:141"
+            ]
+        },
+        {
+            "key": "49a5a56f1727c72ce7107cd35530e99f239d3508",
+            "context": "",
+            "msgid": "A sibling already uses this picture.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:179"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:179"
+            ]
+        },
+        {
+            "key": "473fd0f66f44715dee5b998a13c7e09d40882f12",
+            "context": "",
+            "msgid": "Your picture could not be saved. Try again.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:182"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:182"
+            ]
+        },
+        {
+            "key": "e3921d7c507f3cf25d6e50f8c0d43472ee030f74",
+            "context": "",
+            "msgid": "Choose an available profile picture.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:193"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:193"
+            ]
+        },
+        {
+            "key": "7dd5181cf9ff5ba9d0e35bd46fbf2e95d38de3a3",
+            "context": "",
+            "msgid": "Animal picture %d",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:69"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:69"
+            ]
+        },
+        {
+            "key": "ae3aaccf7e7bc312198efd9dc4879c44e6e8ba9e",
+            "context": "",
+            "msgid": "Cat",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:78"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:78"
+            ]
+        },
+        {
+            "key": "9a5c672752784266fdfdc5899d54e9ad59465093",
+            "context": "",
+            "msgid": "Dog",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:79"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:79"
+            ]
+        },
+        {
+            "key": "1b4a00ea510a5a2df14310b5094165697913a648",
+            "context": "",
+            "msgid": "Bird",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:80"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:80"
+            ]
+        },
+        {
+            "key": "fe7c698d8f964eff69fa73d70c404b250b354ecd",
+            "context": "",
+            "msgid": "Horse",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:81"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:81"
+            ]
+        },
+        {
+            "key": "d339c77a129c10bac2c275cae13197476337f46f",
+            "context": "",
+            "msgid": "Goat",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:82"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:82"
+            ]
+        },
+        {
+            "key": "31bc27c218e593e05c5fe8d4260dcaa7ae63beb3",
+            "context": "",
+            "msgid": "Sheep",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:83"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:83"
+            ]
+        },
+        {
+            "key": "75f97c88c270381023ffd053bef5071aa5e9cff8",
+            "context": "",
+            "msgid": "Hen",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:84"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:84"
+            ]
+        },
+        {
+            "key": "a4a2894eb72af36f4d5d910caafd77f5a8d46d01",
+            "context": "",
+            "msgid": "Cow",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:85"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:85"
+            ]
+        },
+        {
+            "key": "59d4b13bfdbbecdb6a666c15e915d01d2da8726b",
+            "context": "",
+            "msgid": "Rabbit",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:86"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:86"
+            ]
+        },
+        {
+            "key": "d43e5169ac5895c72994f5f8f74ee3a33b4dec0e",
+            "context": "",
+            "msgid": "Squirrel",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:87"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:87"
+            ]
+        },
+        {
+            "key": "1486f0d941c57de15fe20974939b091aae055271",
+            "context": "",
+            "msgid": "Fox",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:88"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:88"
+            ]
+        },
+        {
+            "key": "969d29d6eb699564c456dede26805291f1a3e5ba",
+            "context": "",
+            "msgid": "Owl",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:89"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:89"
             ]
         },
         {
@@ -7651,11 +7897,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:14311",
-                "includes/pages/wordset-pages.php:14321"
+                "includes/pages/wordset-pages.php:14322"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:14311",
-                "includes/pages/wordset-pages.php:14321"
+                "includes/pages/wordset-pages.php:14322"
             ]
         },
         {

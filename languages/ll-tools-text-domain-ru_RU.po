@@ -6399,3 +6399,104 @@ msgstr "Достигнуто максимальное число детских 
 #: includes/family-profile-switch.php:305
 msgid "Your session expired. Refresh and try again."
 msgstr "Срок действия сеанса истёк. Обнови страницу и попробуй ещё раз."
+
+#. ll-tools-public-key: 49013f49a31c733ddf12c8a1c3b02f3a3848d593
+#: includes/family-profiles-ui.php:73 includes/family-profiles-ui.php:76
+msgid "Change picture"
+msgstr "Сменить картинку"
+
+#. ll-tools-public-key: 418d02859c7c415aa497db11d588b1f9a65b0eec
+#: includes/family-profiles-ui.php:104
+msgid "Picture saved."
+msgstr "Картинка сохранена."
+
+#. ll-tools-public-key: 7dd5181cf9ff5ba9d0e35bd46fbf2e95d38de3a3
+#. translators: %d: picture number in the avatar picker.
+#: includes/lib/family-profile-avatars.php:69
+msgid "Animal picture %d"
+msgstr "Картинка с животным %d"
+
+#. ll-tools-public-key: ae3aaccf7e7bc312198efd9dc4879c44e6e8ba9e
+#: includes/lib/family-profile-avatars.php:78
+msgid "Cat"
+msgstr "Кошка"
+
+#. ll-tools-public-key: 9a5c672752784266fdfdc5899d54e9ad59465093
+#: includes/lib/family-profile-avatars.php:79
+msgid "Dog"
+msgstr "Собака"
+
+#. ll-tools-public-key: 1b4a00ea510a5a2df14310b5094165697913a648
+#: includes/lib/family-profile-avatars.php:80
+msgid "Bird"
+msgstr "Птица"
+
+#. ll-tools-public-key: fe7c698d8f964eff69fa73d70c404b250b354ecd
+#: includes/lib/family-profile-avatars.php:81
+msgid "Horse"
+msgstr "Лошадь"
+
+#. ll-tools-public-key: d339c77a129c10bac2c275cae13197476337f46f
+#: includes/lib/family-profile-avatars.php:82
+msgid "Goat"
+msgstr "Коза"
+
+#. ll-tools-public-key: 31bc27c218e593e05c5fe8d4260dcaa7ae63beb3
+#: includes/lib/family-profile-avatars.php:83
+msgid "Sheep"
+msgstr "Овца"
+
+#. ll-tools-public-key: 75f97c88c270381023ffd053bef5071aa5e9cff8
+#: includes/lib/family-profile-avatars.php:84
+msgid "Hen"
+msgstr "Курица"
+
+#. ll-tools-public-key: a4a2894eb72af36f4d5d910caafd77f5a8d46d01
+#: includes/lib/family-profile-avatars.php:85
+msgid "Cow"
+msgstr "Корова"
+
+#. ll-tools-public-key: 59d4b13bfdbbecdb6a666c15e915d01d2da8726b
+#: includes/lib/family-profile-avatars.php:86
+msgid "Rabbit"
+msgstr "Кролик"
+
+#. ll-tools-public-key: d43e5169ac5895c72994f5f8f74ee3a33b4dec0e
+#: includes/lib/family-profile-avatars.php:87
+msgid "Squirrel"
+msgstr "Белка"
+
+#. ll-tools-public-key: 1486f0d941c57de15fe20974939b091aae055271
+#: includes/lib/family-profile-avatars.php:88
+msgid "Fox"
+msgstr "Лиса"
+
+#. ll-tools-public-key: 969d29d6eb699564c456dede26805291f1a3e5ba
+#: includes/lib/family-profile-avatars.php:89
+msgid "Owl"
+msgstr "Сова"
+
+#. ll-tools-public-key: fff9e94b08360ae98002833446fd54e19426b308
+#: includes/lib/family-profile-avatars.php:125
+msgid "Only linked child profiles can choose a picture."
+msgstr "Выбрать картинку можно только в детском профиле, связанном с родительским."
+
+#. ll-tools-public-key: 2e13ea675787784a3fb0356416c58cd2353ef08a
+#: includes/lib/family-profile-avatars.php:133 includes/lib/family-profile-avatars.php:141
+msgid "Please try changing your picture again."
+msgstr "Попробуйте ещё раз сменить картинку."
+
+#. ll-tools-public-key: 49a5a56f1727c72ce7107cd35530e99f239d3508
+#: includes/lib/family-profile-avatars.php:179
+msgid "A sibling already uses this picture."
+msgstr "Эту картинку уже использует ваш брат или сестра."
+
+#. ll-tools-public-key: 473fd0f66f44715dee5b998a13c7e09d40882f12
+#: includes/lib/family-profile-avatars.php:182
+msgid "Your picture could not be saved. Try again."
+msgstr "Не удалось сохранить картинку. Попробуйте ещё раз."
+
+#. ll-tools-public-key: e3921d7c507f3cf25d6e50f8c0d43472ee030f74
+#: includes/lib/family-profile-avatars.php:193
+msgid "Choose an available profile picture."
+msgstr "Выберите свободную картинку для профиля."

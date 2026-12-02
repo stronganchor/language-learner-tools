@@ -6339,3 +6339,104 @@ msgstr "자녀 프로필을 더 이상 추가할 수 없어요."
 #: includes/family-profile-switch.php:305
 msgid "Your session expired. Refresh and try again."
 msgstr "세션이 만료됐어요. 새로고침한 후 다시 시도해 주세요."
+
+#. ll-tools-public-key: 49013f49a31c733ddf12c8a1c3b02f3a3848d593
+#: includes/family-profiles-ui.php:73 includes/family-profiles-ui.php:76
+msgid "Change picture"
+msgstr "사진 바꾸기"
+
+#. ll-tools-public-key: 418d02859c7c415aa497db11d588b1f9a65b0eec
+#: includes/family-profiles-ui.php:104
+msgid "Picture saved."
+msgstr "사진을 저장했어요."
+
+#. ll-tools-public-key: 7dd5181cf9ff5ba9d0e35bd46fbf2e95d38de3a3
+#. translators: %d: picture number in the avatar picker.
+#: includes/lib/family-profile-avatars.php:69
+msgid "Animal picture %d"
+msgstr "동물 사진 %d"
+
+#. ll-tools-public-key: ae3aaccf7e7bc312198efd9dc4879c44e6e8ba9e
+#: includes/lib/family-profile-avatars.php:78
+msgid "Cat"
+msgstr "고양이"
+
+#. ll-tools-public-key: 9a5c672752784266fdfdc5899d54e9ad59465093
+#: includes/lib/family-profile-avatars.php:79
+msgid "Dog"
+msgstr "강아지"
+
+#. ll-tools-public-key: 1b4a00ea510a5a2df14310b5094165697913a648
+#: includes/lib/family-profile-avatars.php:80
+msgid "Bird"
+msgstr "새"
+
+#. ll-tools-public-key: fe7c698d8f964eff69fa73d70c404b250b354ecd
+#: includes/lib/family-profile-avatars.php:81
+msgid "Horse"
+msgstr "말"
+
+#. ll-tools-public-key: d339c77a129c10bac2c275cae13197476337f46f
+#: includes/lib/family-profile-avatars.php:82
+msgid "Goat"
+msgstr "염소"
+
+#. ll-tools-public-key: 31bc27c218e593e05c5fe8d4260dcaa7ae63beb3
+#: includes/lib/family-profile-avatars.php:83
+msgid "Sheep"
+msgstr "양"
+
+#. ll-tools-public-key: 75f97c88c270381023ffd053bef5071aa5e9cff8
+#: includes/lib/family-profile-avatars.php:84
+msgid "Hen"
+msgstr "암탉"
+
+#. ll-tools-public-key: a4a2894eb72af36f4d5d910caafd77f5a8d46d01
+#: includes/lib/family-profile-avatars.php:85
+msgid "Cow"
+msgstr "소"
+
+#. ll-tools-public-key: 59d4b13bfdbbecdb6a666c15e915d01d2da8726b
+#: includes/lib/family-profile-avatars.php:86
+msgid "Rabbit"
+msgstr "토끼"
+
+#. ll-tools-public-key: d43e5169ac5895c72994f5f8f74ee3a33b4dec0e
+#: includes/lib/family-profile-avatars.php:87
+msgid "Squirrel"
+msgstr "다람쥐"
+
+#. ll-tools-public-key: 1486f0d941c57de15fe20974939b091aae055271
+#: includes/lib/family-profile-avatars.php:88
+msgid "Fox"
+msgstr "여우"
+
+#. ll-tools-public-key: 969d29d6eb699564c456dede26805291f1a3e5ba
+#: includes/lib/family-profile-avatars.php:89
+msgid "Owl"
+msgstr "부엉이"
+
+#. ll-tools-public-key: fff9e94b08360ae98002833446fd54e19426b308
+#: includes/lib/family-profile-avatars.php:125
+msgid "Only linked child profiles can choose a picture."
+msgstr "부모 프로필에 연결된 자녀 프로필에서만 사진을 고를 수 있어요."
+
+#. ll-tools-public-key: 2e13ea675787784a3fb0356416c58cd2353ef08a
+#: includes/lib/family-profile-avatars.php:133 includes/lib/family-profile-avatars.php:141
+msgid "Please try changing your picture again."
+msgstr "사진을 다시 바꿔 보세요."
+
+#. ll-tools-public-key: 49a5a56f1727c72ce7107cd35530e99f239d3508
+#: includes/lib/family-profile-avatars.php:179
+msgid "A sibling already uses this picture."
+msgstr "형제자매가 이미 이 사진을 쓰고 있어요."
+
+#. ll-tools-public-key: 473fd0f66f44715dee5b998a13c7e09d40882f12
+#: includes/lib/family-profile-avatars.php:182
+msgid "Your picture could not be saved. Try again."
+msgstr "사진을 저장하지 못했어요. 다시 시도해 주세요."
+
+#. ll-tools-public-key: e3921d7c507f3cf25d6e50f8c0d43472ee030f74
+#: includes/lib/family-profile-avatars.php:193
+msgid "Choose an available profile picture."
+msgstr "사용할 수 있는 프로필 사진을 골라 주세요."

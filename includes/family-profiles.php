@@ -82,9 +82,11 @@ function ll_tools_family_link_child(int $parent_id, int $child_id) {
 
 function ll_tools_family_child_profile(WP_User $user): array {
     $avatar = ll_tools_family_get_avatar((int) $user->ID);
+    $name = (string) ($user->display_name ?: $user->user_login);
     return [
         'id' => (int) $user->ID,
-        'name' => (string) ($user->display_name ?: $user->user_login),
+        'name' => $name,
+        'initial' => ll_tools_family_profile_initial($name),
         'avatarUrl' => $avatar['url'],
         'avatarSymbol' => $avatar['symbol'],
     ];

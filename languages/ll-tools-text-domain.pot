@@ -14591,6 +14591,7 @@ msgid "Correct"
 msgstr ""
 
 #: includes/content-lesson-cloze.php:108
+#: includes/family-profiles-ui.php:87
 #: includes/pages/wordset-busy-pictures.php:568
 #: includes/pages/wordset-pages.php:13572
 #: includes/pages/wordset-pages.php:13648
@@ -14764,62 +14765,71 @@ msgstr ""
 msgid "Your session expired. Refresh and try again."
 msgstr ""
 
-#: includes/family-profiles-ui.php:61
+#: includes/family-profiles-ui.php:73
+#: includes/family-profiles-ui.php:76
+msgid "Change picture"
+msgstr ""
+
+#: includes/family-profiles-ui.php:102
 msgid "Please try again."
 msgstr ""
 
-#: includes/family-profiles-ui.php:62
+#: includes/family-profiles-ui.php:103
 msgid "Child profile added."
 msgstr ""
 
-#: includes/family-profiles-ui.php:63
+#: includes/family-profiles-ui.php:104
+msgid "Picture saved."
+msgstr ""
+
+#: includes/family-profiles-ui.php:105
 msgid "Parent PIN saved."
 msgstr ""
 
-#: includes/family-profiles-ui.php:64
+#: includes/family-profiles-ui.php:106
 msgid "Parent PIN removed."
 msgstr ""
 
-#: includes/family-profiles-ui.php:68
-#: includes/family-profiles-ui.php:103
+#: includes/family-profiles-ui.php:110
+#: includes/family-profiles-ui.php:145
 msgid "Switch profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:74
-#: includes/family-profiles-ui.php:100
+#: includes/family-profiles-ui.php:116
+#: includes/family-profiles-ui.php:142
 msgid "Parent PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:76
+#: includes/family-profiles-ui.php:118
 msgid "Ask for a PIN when switching back to your profile."
 msgstr ""
 
-#: includes/family-profiles-ui.php:77
+#: includes/family-profiles-ui.php:119
 msgid "New 4-digit PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:81
+#: includes/family-profiles-ui.php:123
 msgid "Save PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:82
+#: includes/family-profiles-ui.php:124
 msgid "Remove PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:88
+#: includes/family-profiles-ui.php:130
 msgid "Add child profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:90
+#: includes/family-profiles-ui.php:132
 msgid "Child’s name"
 msgstr ""
 
-#: includes/family-profiles-ui.php:93
+#: includes/family-profiles-ui.php:135
 msgid "Add profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:98
-#: includes/family-profiles-ui.php:106
+#: includes/family-profiles-ui.php:140
+#: includes/family-profiles-ui.php:148
 msgid "Back to parent profile"
 msgstr ""
 
@@ -14828,7 +14838,7 @@ msgid "Choose a learner account for this child profile."
 msgstr ""
 
 #: includes/family-profiles.php:74
-#: includes/family-profiles.php:155
+#: includes/family-profiles.php:157
 msgid "You have reached the child profile limit."
 msgstr ""
 
@@ -14836,27 +14846,27 @@ msgstr ""
 msgid "The child profile could not be linked."
 msgstr ""
 
-#: includes/family-profiles.php:117
+#: includes/family-profiles.php:119
 msgid "Enter a name for the child profile."
 msgstr ""
 
-#: includes/family-profiles.php:120
+#: includes/family-profiles.php:122
 msgid "You cannot add a child profile from this account."
 msgstr ""
 
-#: includes/family-profiles.php:123
+#: includes/family-profiles.php:125
 msgid "Choose a valid username for the child profile."
 msgstr ""
 
-#: includes/family-profiles.php:150
+#: includes/family-profiles.php:152
 msgid "That username is already in use."
 msgstr ""
 
-#: includes/family-profiles.php:178
+#: includes/family-profiles.php:180
 msgid "The child profile could not be created. Try again."
 msgstr ""
 
-#: includes/family-profiles.php:199
+#: includes/family-profiles.php:201
 msgid "This page has expired. Refresh it and try again."
 msgstr ""
 
@@ -15625,6 +15635,80 @@ msgstr ""
 #: includes/lib/dictionary-static-cache.php:1230
 #: includes/lib/public-static-cache.php:528
 msgid "Too many requests. Please wait a moment and try again."
+msgstr ""
+
+#. translators: %d: picture number in the avatar picker.
+#: includes/lib/family-profile-avatars.php:69
+msgid "Animal picture %d"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:78
+msgid "Cat"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:79
+msgid "Dog"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:80
+msgid "Bird"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:81
+msgid "Horse"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:82
+msgid "Goat"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:83
+msgid "Sheep"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:84
+msgid "Hen"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:85
+msgid "Cow"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:86
+msgid "Rabbit"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:87
+msgid "Squirrel"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:88
+msgid "Fox"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:89
+msgid "Owl"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:125
+msgid "Only linked child profiles can choose a picture."
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:133
+#: includes/lib/family-profile-avatars.php:141
+msgid "Please try changing your picture again."
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:179
+msgid "A sibling already uses this picture."
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:182
+msgid "Your picture could not be saved. Try again."
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:193
+msgid "Choose an available profile picture."
 msgstr ""
 
 #: includes/lib/flashcard-payload-materializer.php:357
@@ -22911,7 +22995,7 @@ msgid "Manage %s"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:14311
-#: includes/pages/wordset-pages.php:14321
+#: includes/pages/wordset-pages.php:14322
 msgid "User menu"
 msgstr ""
 

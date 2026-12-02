@@ -78,6 +78,93 @@ final class FamilyProfileRelationshipsTest extends LL_Tools_TestCase
         $this->assertSame('', $result['avatarSymbol']);
     }
 
+    public function test_avatar_picker_reserves_siblings_animals_across_both_parents_and_allows_reuse_by_other_families(): void
+    {
+        delete_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION);
+        [$firstParent, $secondParent, $otherParent, $child, $firstSibling, $secondSibling, $otherChild] =
+            self::factory()->user->create_many(7, ['role' => 'subscriber']);
+        foreach ([[$firstParent, $child], [$secondParent, $child], [$firstParent, $firstSibling],
+            [$secondParent, $secondSibling], [$otherParent, $otherChild]] as [$parentId, $childId]) {
+            $this->assertTrue(ll_tools_family_link_child($parentId, $childId));
+        }
+
+        [$initial, $firstTaken, $secondTaken, $otherAnimal] = LL_TOOLS_FAMILY_ANIMAL_SYMBOLS;
+        $avatarKey = ll_tools_family_avatar_meta_key();
+        foreach ([$child => $initial, $firstSibling => $firstTaken, $secondSibling => $secondTaken,
+            $otherChild => $otherAnimal] as $id => $symbol) {
+            update_user_meta($id, $avatarKey, $symbol);
+        }
+
+        $choices = array_column(ll_tools_family_avatar_choices($child), null, 'symbol');
+        $this->assertTrue($choices[$initial]['selected']);
+        $this->assertTrue($choices[$initial]['available']);
+        foreach ([$firstTaken, $secondTaken] as $taken) {
+            $this->assertFalse($choices[$taken]['selected']);
+            $this->assertFalse($choices[$taken]['available']);
+            $denied = ll_tools_family_change_avatar($child, $choices[$taken]['value']);
+            $this->assertWPError($denied);
+            $this->assertSame('ll_family_avatar_taken', $denied->get_error_code());
+            $fresh = array_column($denied->get_error_data()['choices'], null, 'symbol');
+            $this->assertFalse($fresh[$taken]['available']);
+            $this->assertTrue($fresh[$otherAnimal]['available']);
+            $this->assertSame($initial, get_user_meta($child, $avatarKey, true));
+        }
+        $this->assertTrue($choices[$otherAnimal]['available']);
+        $picked = ll_tools_family_change_avatar($child, $choices[$otherAnimal]['value']);
+        $this->assertNotWPError($picked);
+        $this->assertSame(['url' => '', 'symbol' => $otherAnimal], $picked['avatar']);
+        $this->assertSame($picked['avatar'], ll_tools_family_get_avatar($otherChild));
+        $updated = array_column($picked['choices'], null, 'symbol');
+        $this->assertTrue($updated[$otherAnimal]['selected']);
+        $this->assertFalse($updated[$initial]['selected']);
+
+        // Older profiles can already share an animal. Opening the picker must preserve both profiles.
+        update_user_meta($firstSibling, $avatarKey, $otherAnimal);
+        $duplicates = array_column(ll_tools_family_avatar_choices($child), null, 'symbol');
+        $this->assertTrue($duplicates[$otherAnimal]['selected']);
+        $this->assertFalse($duplicates[$otherAnimal]['available']);
+        $this->assertSame($otherAnimal, get_user_meta($child, $avatarKey, true));
+        $this->assertSame($otherAnimal, get_user_meta($firstSibling, $avatarKey, true));
+    }
+
+    public function test_avatar_picker_checks_the_public_image_pool_again_when_saving(): void
+    {
+        $public = self::factory()->post->create(['post_status' => 'publish']);
+        $restricted = self::factory()->post->create(['post_status' => 'private']);
+        $current = $this->attachment('cat.jpg', $public);
+        $candidate = $this->attachment('owl.jpg', $public);
+        $private = $this->attachment('rabbit.jpg', $restricted);
+        $outsidePool = $this->attachment('other.jpg', $public);
+        update_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION, [$current, $candidate, $private]);
+        [$parent, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        update_user_meta($child, ll_tools_family_avatar_meta_key(), (string) $current);
+
+        $choices = array_column(ll_tools_family_avatar_choices($child), null, 'url');
+        $currentUrl = ll_tools_family_avatar_image_url($current);
+        $candidateUrl = ll_tools_family_avatar_image_url($candidate);
+        $this->assertTrue($choices[$currentUrl]['selected']);
+        $this->assertTrue($choices[$candidateUrl]['available']);
+        $this->assertNotSame('', $choices[$candidateUrl]['label']);
+        $this->assertStringNotContainsString('rabbit.jpg', wp_json_encode($choices));
+        $this->assertArrayNotHasKey(ll_tools_family_avatar_image_url($outsidePool), $choices);
+
+        // A valid choice can become restricted after the child opens the menu.
+        wp_update_post(['ID' => $candidate, 'post_password' => 'locked']);
+        foreach ([$choices[$candidateUrl]['value'], (string) $outsidePool, 'https://example.org/avatar.svg'] as $choice) {
+            $denied = ll_tools_family_change_avatar($child, $choice);
+            $this->assertWPError($denied);
+            $this->assertSame('ll_family_avatar_invalid', $denied->get_error_code());
+            $this->assertSame($currentUrl, ll_tools_family_get_avatar($child)['url']);
+        }
+
+        wp_update_post(['ID' => $candidate, 'post_password' => '']);
+        $picked = ll_tools_family_change_avatar($child, $choices[$candidateUrl]['value']);
+        $this->assertNotWPError($picked);
+        $this->assertSame(['url' => $candidateUrl, 'symbol' => ''], $picked['avatar']);
+        $this->assertSame($candidateUrl, ll_tools_family_list_child_profiles($parent)[0]['avatarUrl']);
+    }
+
     private function attachment(string $file, int $owner): int
     {
         return (int) self::factory()->attachment->create_object($file, $owner, [

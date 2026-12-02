@@ -144,6 +144,40 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $this->assertError('switch_unavailable', $this->request('ll_tools_family_switch_to_parent'));
     }
 
+    public function test_avatar_request_only_changes_the_authenticated_child_and_requires_a_current_nonce(): void
+    {
+        [$parent, $child] = $this->family();
+        $sibling = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $sibling));
+        delete_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION);
+        [$original, $other, $available] = LL_TOOLS_FAMILY_ANIMAL_SYMBOLS;
+        $key = ll_tools_family_avatar_meta_key();
+        update_user_meta($child, $key, $original);
+        update_user_meta($sibling, $key, $other);
+        $action = 'll_tools_family_change_avatar';
+        $this->assertNotFalse(has_action('wp_ajax_' . $action));
+        $this->browserSession($parent);
+        $parentNonce = wp_create_nonce('ll_tools_family_switch');
+        $choice = array_column(ll_tools_family_avatar_choices($child), 'value', 'symbol')[$available];
+        $data = ['avatar' => $choice, 'child_id' => $sibling, 'user_id' => $sibling];
+        $this->assertError('ll_family_avatar_not_allowed', $this->request($action, $data));
+
+        $this->browserSession($child);
+        $this->assertError('invalid_session', ll_tools_family_switch_request($action, $data, 'POST'));
+        $this->assertError('invalid_session', $this->request($action, $data + ['_ajax_nonce' => $parentNonce]));
+        $this->assertError('invalid_method', ll_tools_family_switch_request($action, $data, 'GET'));
+        $this->assertError('ll_family_avatar_invalid', $this->request($action, ['avatar' => [$choice]]));
+        $this->assertSame($original, get_user_meta($child, $key, true));
+        $this->assertSame($other, get_user_meta($sibling, $key, true));
+
+        $picked = $this->request($action, $data);
+        $this->assertIsArray($picked);
+        $this->assertSame(['url' => '', 'symbol' => $available], $picked['avatar']);
+        $this->assertSame($available, get_user_meta($child, $key, true));
+        $this->assertSame($other, get_user_meta($sibling, $key, true));
+        $this->assertSame('', get_user_meta($parent, $key, true));
+    }
+
     public function test_pin_changes_apply_to_active_handoffs_and_guesses_share_the_parent_limit(): void
     {
         [$parent, $child] = $this->family();

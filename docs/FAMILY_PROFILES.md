@@ -16,6 +16,11 @@ display name. The site assigns the learner a random account password and an
 animal avatar. Each parent can add up to twelve profiles. Submitting the same
 name again selects the existing entry in the menu.
 
+Children can open **Change picture** in their profile menu and select an
+available animal. The initial stays on the avatar. Pictures in use by siblings
+are unavailable, including siblings who share either parent. The server checks
+availability again when saving.
+
 ## Site setup
 
 To link existing learners or give both parents access to the same child, a

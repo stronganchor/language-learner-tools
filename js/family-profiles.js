@@ -2,9 +2,75 @@
     'use strict';
 
     let pending = false;
+    const avatarAction = 'll_tools_family_change_avatar';
+    const avatarForms = '[data-family-form="avatar"]';
 
     function menus() {
         return document.querySelectorAll('[data-family-menu]');
+    }
+
+    function updatePicture(symbol, picture, size) {
+        symbol.textContent = picture.symbol || '🐾';
+        let image = symbol.parentElement.querySelector('img');
+        if (!picture.url) {
+            if (image) { image.remove(); }
+            return;
+        }
+        if (!image) {
+            image = document.createElement('img');
+            image.alt = '';
+            image.width = image.height = size;
+            image.decoding = 'async';
+            if (size === 44) { image.loading = 'lazy'; }
+            symbol.after(image);
+        }
+        if (image.getAttribute('src') !== picture.url) {
+            image.hidden = false;
+            image.src = picture.url;
+        }
+    }
+
+    function syncAvatarChoices(form, choices) {
+        const fieldset = form.querySelector('fieldset');
+        const template = fieldset.querySelector('label');
+        const existing = new Map(Array.from(fieldset.querySelectorAll('input'), input => [input.value, input.closest('label')]));
+        choices.forEach(function (choice, index) {
+            const row = existing.get(choice.value) || template.cloneNode(true);
+            existing.delete(choice.value);
+            const input = row.querySelector('input');
+            input.value = choice.value;
+            input.defaultChecked = input.checked = choice.selected;
+            input.disabled = !choice.available;
+            input.setAttribute('aria-label', choice.label);
+            row.title = choice.label;
+            updatePicture(row.querySelector('[data-family-choice-symbol]'), choice, 44);
+            const position = fieldset.children[index] || null;
+            if (position !== row) { fieldset.insertBefore(row, position); }
+        });
+        existing.forEach(row => row.remove());
+        setAvatarRetry(form, '');
+    }
+
+    function applyAvatarResponse(form, data) {
+        const userId = form.dataset.familyAvatarUser;
+        if (Array.isArray(data.choices)) {
+            document.querySelectorAll(avatarForms).forEach(function (other) {
+                if (other.dataset.familyAvatarUser === userId) { syncAvatarChoices(other, data.choices); }
+            });
+        }
+        if (data.avatar) {
+            document.querySelectorAll('[data-family-avatar]').forEach(function (node) {
+                if (node.dataset.familyAvatar === userId) {
+                    updatePicture(node.querySelector('[data-family-avatar-symbol]'), data.avatar, 40);
+                }
+            });
+        }
+    }
+
+    function setAvatarRetry(form, value) {
+        const retry = form.querySelector('[data-family-avatar-retry]');
+        retry.value = value;
+        retry.hidden = !value;
     }
 
     function addChild(menu, child) {
@@ -18,14 +84,10 @@
         row.dataset.familyChild = String(child.id);
         row.querySelector('.ll-family__child-name').textContent = child.name;
         const avatar = row.querySelector('.ll-family-avatar');
-        if (child.avatarSymbol) { avatar.firstElementChild.textContent = child.avatarSymbol; }
-        if (child.avatarUrl) {
-            const image = document.createElement('img');
-            image.alt = '';
-            image.width = image.height = 40;
-            image.src = child.avatarUrl;
-            avatar.appendChild(image);
-        }
+        avatar.dataset.familyAvatar = String(child.id);
+        const initial = avatar.querySelector('[data-family-initial]');
+        if (initial) { initial.textContent = child.initial || ''; }
+        updatePicture(avatar.firstElementChild, { url: child.avatarUrl, symbol: child.avatarSymbol }, 40);
         list.appendChild(row);
         list.hidden = false;
         return row;
@@ -35,7 +97,17 @@
         pending = busy;
         menus().forEach(function (menu) {
             menu.setAttribute('aria-busy', String(busy));
-            menu.querySelectorAll('button').forEach(function (button) { button.disabled = busy; });
+            if (busy) {
+                menu.querySelectorAll('button:enabled, [data-family-form="avatar"] fieldset:enabled').forEach(function (control) {
+                    control.disabled = true;
+                    control.dataset.familyBusy = '';
+                });
+            } else {
+                menu.querySelectorAll('[data-family-busy]').forEach(function (control) {
+                    control.disabled = false;
+                    delete control.dataset.familyBusy;
+                });
+            }
         });
     }
 
@@ -58,11 +130,13 @@
 
     async function submitAction(menu, action, fields, form) {
         if (pending) { return; }
+        const changingAvatar = action === avatarAction;
+        const hadPickerFocus = changingAvatar && form.contains(document.activeElement);
         const status = menu.querySelector('[data-family-status]');
         const params = new URLSearchParams(fields);
         params.set('action', action);
         params.set('_ajax_nonce', menu.dataset.nonce);
-        params.set('redirect_to', window.location.href);
+        if (!changingAvatar) { params.set('redirect_to', window.location.href); }
         menu.querySelectorAll(':scope > input[type="hidden"]').forEach(function (input) {
             params.set(input.name, input.value);
         });
@@ -71,6 +145,7 @@
         setBusy(true);
         let navigating = false;
         let focusTarget;
+        let retryable = true;
         try {
             if (action === 'll_tools_family_switch_to_child' || action === 'll_tools_family_switch_to_parent') {
                 await saveCurrentProfileProgress();
@@ -78,8 +153,10 @@
             const response = await fetch(menu.dataset.endpoint, {
                 method: 'POST', credentials: 'same-origin', body: params
             });
+            retryable = ![400, 401, 403, 404].includes(response.status);
             let result;
             try { result = await response.json(); } catch (_) { /* Use the localized fallback below. */ }
+            if (changingAvatar && result?.data) { applyAvatarResponse(form, result.data); }
             if (!response.ok || !result || !result.success) {
                 if (result && result.data && result.data.code === 'pin_required') {
                     // A parent can enable a PIN on another device while this child's menu is open.
@@ -92,7 +169,10 @@
                 throw new Error(result && result.data && result.data.message || menu.dataset.error);
             }
             const data = result.data;
-            if (action === 'll_tools_family_create_child') {
+            if (changingAvatar) {
+                status.textContent = menu.dataset.avatarSaved;
+                focusTarget = form.querySelector('input:checked');
+            } else if (action === 'll_tools_family_create_child') {
                 menus().forEach(function (other) {
                     const row = addChild(other, data.child);
                     if (menu === other) { focusTarget = row; }
@@ -115,7 +195,7 @@
                 }
                 navigating = true;
             }
-            if (form) {
+            if (form && !changingAvatar) {
                 form.reset();
                 const disclosure = form.closest('details');
                 disclosure.open = false;
@@ -124,19 +204,42 @@
         } catch (error) {
             status.classList.add('is-error');
             status.textContent = error instanceof TypeError ? menu.dataset.error : (error.message || menu.dataset.error);
+            if (changingAvatar) {
+                // Keep the saved choice checked. A temporary failure may be retried with the original choice.
+                const radios = Array.from(form.querySelectorAll('input[name="avatar"]'));
+                radios.forEach(input => { input.checked = input.defaultChecked; });
+                const canRetry = retryable && radios.some(input => input.value === fields.avatar && !input.disabled && !input.checked);
+                setAvatarRetry(form, canRetry ? fields.avatar : '');
+                focusTarget = canRetry ? form.querySelector('[data-family-avatar-retry]') :
+                    radios.find(input => input.checked && !input.disabled) || radios.find(input => !input.disabled) ||
+                    form.closest('details').querySelector('summary');
+            }
             const pin = form && form.querySelector('input[name="pin"]');
             if (pin) { pin.select(); }
         } finally {
             if (!navigating) { setBusy(false); }
-            if (focusTarget) { focusTarget.focus(); }
+            const restoreFocus = !changingAvatar || (hadPickerFocus && !form.closest('details:not([open])') && focusTarget?.getClientRects().length &&
+                (document.activeElement === document.body || form.contains(document.activeElement)));
+            if (focusTarget && restoreFocus) { focusTarget.focus(); }
         }
     }
+
+    document.addEventListener('change', function (event) {
+        const input = event.target;
+        if (!input.matches('input[name="avatar"]:checked') || !input.form?.matches(avatarForms)) { return; }
+        submitAction(input.closest('[data-family-menu]'), avatarAction, { avatar: input.value }, input.form);
+    });
 
     document.addEventListener('submit', function (event) {
         const form = event.target.closest('[data-family-form]');
         if (!form) { return; }
         event.preventDefault();
         const menu = form.closest('[data-family-menu]');
+        if (form.matches(avatarForms)) {
+            const retry = form.querySelector('[data-family-avatar-retry]');
+            if (retry.value) { submitAction(menu, avatarAction, { avatar: retry.value }, form); }
+            return;
+        }
         const actions = {
             create: 'll_tools_family_create_child',
             pin: 'll_tools_family_set_switch_pin',
@@ -165,7 +268,7 @@
     }, true);
 
     document.addEventListener('error', function (event) {
-        if (event.target.matches && event.target.matches('.ll-family-avatar img')) { event.target.hidden = true; }
+        if (event.target.matches?.('.ll-family-avatar img, .ll-family-avatar-choice__picture img')) { event.target.hidden = true; }
     }, true);
 
     window.addEventListener('pageshow', function (event) {

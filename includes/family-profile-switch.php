@@ -325,6 +325,9 @@ function ll_tools_family_switch_request(string $action, array $data, string $met
         'll_tools_family_set_switch_pin' => is_string($pin)
             ? ll_tools_family_switch_set_pin($user_id, $token, $pin)
             : new WP_Error('invalid_pin', __('Enter a four-digit PIN.', 'll-tools-text-domain'), 400),
+        'll_tools_family_change_avatar' => is_string($data['avatar'] ?? null)
+            ? ll_tools_family_change_avatar($user_id, $data['avatar'])
+            : ll_tools_family_avatar_invalid(),
         default => ll_tools_family_switch_unavailable(),
     };
 }
@@ -337,10 +340,15 @@ function ll_tools_family_switch_ajax(): void {
     $action = substr(current_action(), strlen('wp_ajax_'));
     $result = ll_tools_family_switch_request($action, $data, $_SERVER['REQUEST_METHOD'] ?? '');
     if (is_wp_error($result)) {
-        wp_send_json_error([
+        $details = $result->get_error_data();
+        $error = [
             'code' => $result->get_error_code(),
             'message' => $result->get_error_message(),
-        ], (int) $result->get_error_data());
+        ];
+        if (is_array($details)) {
+            $error += array_intersect_key($details, ['choices' => true, 'avatar' => true]);
+        }
+        wp_send_json_error($error, (int) (is_array($details) ? ($details['status'] ?? 400) : $details));
     }
     if (isset($result['token'])) {
         wp_clear_auth_cookie();
@@ -353,3 +361,4 @@ function ll_tools_family_switch_ajax(): void {
 add_action('wp_ajax_ll_tools_family_switch_to_child', 'll_tools_family_switch_ajax');
 add_action('wp_ajax_ll_tools_family_switch_to_parent', 'll_tools_family_switch_ajax');
 add_action('wp_ajax_ll_tools_family_set_switch_pin', 'll_tools_family_switch_ajax');
+add_action('wp_ajax_ll_tools_family_change_avatar', 'll_tools_family_switch_ajax');
