@@ -14049,6 +14049,10 @@ function ll_tools_wordset_page_enqueue_scripts(): void {
     if ($view === '') {
         ll_enqueue_asset_by_timestamp('/js/wordset-levels.js', 'll-wordset-levels-js', ['jquery'], true);
         $deps[] = 'll-wordset-levels-js';
+        if (ll_tools_is_young_child_profile()) {
+            ll_enqueue_asset_by_timestamp('/js/wordset-lesson-stars.js', 'll-wordset-lesson-stars-js', [], true);
+            $deps[] = 'll-wordset-lesson-stars-js';
+        }
     }
     if ($view === 'games') {
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/option-conflicts.js', 'll-tools-option-conflicts', [], true);
@@ -26595,11 +26599,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }
     if ($young_home) {
         $visible_categories = ll_tools_wordset_young_child_lessons($wordset_id, get_current_user_id(), $visible_categories, $young_lessons_preparing);
-        foreach ($visible_categories as &$category) {
-            $category['learning_supported'] = !empty($category['learning_supported']) && ll_tools_young_child_picture_quiz_config($category, 'learning');
-            $category['practice_supported'] = ll_tools_young_child_picture_quiz_config($category);
-        }
-        unset($category);
         $enhanced_categories = $visible_categories;
         $hidden_categories = [];
         $show_content_lessons = false;

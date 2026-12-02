@@ -459,9 +459,9 @@ function ll_tools_enqueue_confetti_asset() {
 
     wp_enqueue_script(
         'll-confetti',
-        'https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js',
+        'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js',
         [],
-        '1.5.1',
+        '1.9.4',
         true
     );
 }

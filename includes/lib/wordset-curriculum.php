@@ -148,6 +148,8 @@ function ll_tools_wordset_young_child_lessons(int $wordset_id, int $user_id, arr
         if ($id && !isset($hidden[$id]) && !empty($row['is_public']) && empty($row['hidden']) && empty($row['is_virtual_category'])) {
             $row['url'] = $row['card_reference_url'] = '';
             $row['gender_supported'] = $row['self_check_supported'] = false;
+            $row['learning_supported'] = !empty($row['learning_supported']) && ll_tools_young_child_picture_quiz_config($row, 'learning');
+            $row['practice_supported'] = ll_tools_young_child_picture_quiz_config($row);
             $remaining[$id] = $row;
         }
     }
@@ -205,5 +207,6 @@ function ll_tools_wordset_young_child_lessons(int $wordset_id, int $user_id, arr
             }
         }
     }
-    return array_values($unlocked);
+    // Preserve mastered text prerequisites, but only offer lessons the child can play without reading.
+    return array_values(array_filter($unlocked, static fn(array $row): bool => $row['learning_supported'] || $row['practice_supported']));
 }

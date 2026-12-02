@@ -158,6 +158,7 @@ function buildWordsetMarkup(options = {}) {
     : 'll-wordset-card__progress-track is-loading';
 
   return `
+    ${options.youngChildHome ? '<meta name="viewport" content="width=device-width, initial-scale=1">' : ''}
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77">
       <a
         class="ll-wordset-progress-mini${summaryCountsDeferred ? ' is-loading' : ''}"
@@ -188,8 +189,9 @@ function buildWordsetMarkup(options = {}) {
         </span>
       </a>
 
+      ${options.youngChildHome ? `<div aria-hidden="true" style="height: ${cardMarginTop}px;"></div>` : ''}
       <div class="ll-wordset-grid">
-        <article class="ll-wordset-card" data-cat-id="11" style="margin-top: ${cardMarginTop}px;">
+        <article class="ll-wordset-card" data-cat-id="11" style="margin-top: ${options.youngChildHome ? 0 : cardMarginTop}px;">
           <label>
             <input type="checkbox" data-ll-wordset-select value="11" />
             Cat A
@@ -569,6 +571,34 @@ async function mountWordsetPage(page, options = {}) {
       return deferred.promise();
     };
   }, config);
+
+  if (options.recordLessonStarEffects) {
+    await page.evaluate(() => {
+      const effects = { bursts: [], notes: [], scrolls: [] };
+      window.__lessonStarEffects = effects;
+      window.confetti = options => effects.bursts.push(options);
+      const scrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (options) {
+        if (this.closest('.ll-wordset-card')) { effects.scrolls.push(options.behavior); }
+        return scrollIntoView.call(this, options);
+      };
+
+      const audioParameter = () => ({setValueAtTime() {}, exponentialRampToValueAtTime() {}});
+      window.AudioContext = class {
+        constructor() {
+          this.state = 'suspended';
+          this.currentTime = 0;
+          this.destination = {};
+        }
+        async resume() { this.state = 'running'; }
+        createGain() { return {gain: audioParameter(), connect() {}}; }
+        createOscillator() {
+          return {frequency: audioParameter(), connect() {}, start() { effects.notes.push('note'); }, stop() {}};
+        }
+      };
+    });
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/wordset-lesson-stars.js') });
+  }
 
   await page.addScriptTag({ content: wordsetScriptSource });
 }
@@ -4208,7 +4238,8 @@ test('young lesson stars update after listening and reach five only at full mast
   const stars = meter.locator('.ll-wordset-card__progress-star');
   await expect(meter).toHaveAttribute('aria-busy', 'true');
   await expect(stars).toHaveCount(5);
-  await expect(stars.first()).toHaveCSS('mask-image', /data:image\/svg/);
+  const outline = await stars.first().evaluate(star => getComputedStyle(star, '::before').maskImage);
+  expect(outline).toContain('data:image/svg');
   expect((await stars.first().boundingBox()).width).toBeGreaterThan(20);
 
   const listening = buildAnalytics();
@@ -4232,6 +4263,110 @@ test('young lesson stars update after listening and reach five only at full mast
     await expect(meter).toHaveAttribute('aria-valuetext', `${expectedStars} of 5 stars`);
     await expect(meter.locator('.ll-wordset-card__progress-star.is-earned')).toHaveCount(expectedStars);
   }
+  const { mask, background } = await stars.first().evaluate(star => ({
+    mask: getComputedStyle(star, '::before').maskImage,
+    background: getComputedStyle(star, '::after').backgroundColor
+  }));
+  expect(mask).toBe(outline);
+  expect(background).toBe('rgb(255, 207, 36)');
+});
+
+for (const reduced of [false, true]) {
+  test(`an offscreen earned lesson star scrolls and chimes ${reduced ? 'without motion' : 'with a star burst'}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    await mountWordsetPage(page, {
+      cardMarginTop: 1800,
+      config: { youngChildHome: true },
+      recordLessonStarEffects: true
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/language-learner-tools.css') });
+    await page.addStyleTag({ path: wordsetCssPath });
+
+    const meter = page.getByRole('meter', { name: 'Progress' });
+    const recordedEffects = () => page.evaluate(() => window.__lessonStarEffects);
+    const requestCount = () => page.evaluate(() => window.__llAnalyticsRequests.length);
+    const resolve = (index, analytics) => page.evaluate(({ index, analytics }) => {
+      window.__resolveAnalyticsRequest(index, analytics);
+    }, { index, analytics });
+    await expect.poll(requestCount).toBe(1);
+    await resolve(0, buildAnalytics({ masteredWords: 4, studiedWords: 8, newWords: 12 }));
+    await expect(meter).toHaveAttribute('aria-valuenow', '1');
+    await expect(meter).not.toBeInViewport();
+    expect(await recordedEffects()).toEqual({ bursts: [], notes: [], scrolls: [] });
+
+    // A real gesture lets the chime play after the quiz's asynchronous save.
+    await page.mouse.click(4, 4);
+    await page.evaluate(() => {
+      window.jQuery(document).trigger('lltools:flashcard-opened', [{ mode: 'practice', categories: ['Cat A'] }]);
+      window.jQuery(document).trigger('lltools:progress-updated');
+    });
+    expect(await requestCount()).toBe(1);
+    expect(await recordedEffects()).toEqual({ bursts: [], notes: [], scrolls: [] });
+
+    await page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
+    await expect.poll(requestCount).toBe(2);
+    const earned = buildAnalytics({ masteredWords: 8, studiedWords: 12, newWords: 8 });
+    await resolve(1, earned);
+    await expect(meter).toHaveAttribute('aria-valuenow', '2');
+    await expect(meter).toBeInViewport();
+    if (!reduced) {
+      await expect(meter.locator('.ll-wordset-card__progress-star').nth(1)).toHaveClass(/is-star-celebrating/);
+    }
+    await expect.poll(async () => (await recordedEffects()).notes.length).toBe(3);
+    const effects = await recordedEffects();
+    expect(effects.scrolls).toHaveLength(1);
+    if (reduced) {
+      expect(effects.scrolls[0]).not.toBe('smooth');
+      expect(effects.bursts).toHaveLength(0);
+      await expect(meter.locator('.is-star-celebrating')).toHaveCount(0);
+    } else {
+      expect(effects.scrolls).toEqual(['smooth']);
+      expect(effects.bursts).toEqual([expect.objectContaining({ shapes: ['star'] })]);
+    }
+
+    await page.evaluate(() => window.jQuery(document).trigger('lltools:progress-updated'));
+    await expect.poll(requestCount).toBe(3);
+    await resolve(2, earned);
+    expect(await recordedEffects()).toEqual(effects);
+  });
+}
+
+test('a star earned during Busy Pictures waits for the game to close before celebrating', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await mountWordsetPage(page, {
+    cardMarginTop: 40,
+    config: { youngChildHome: true },
+    recordLessonStarEffects: true
+  });
+  await page.addStyleTag({ path: wordsetCssPath });
+  const meter = page.locator('[data-ll-lesson-progress-stars]');
+  await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(1);
+  await page.evaluate(payload => window.__resolveAnalyticsRequest(0, payload), buildAnalytics());
+  await expect(meter).toHaveAttribute('aria-valuenow', '0');
+
+  await page.mouse.click(4, 4);
+  await page.evaluate(() => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'll-busy-dialog';
+    document.body.append(dialog);
+    dialog.showModal();
+    window.jQuery(document).trigger('lltools:progress-updated');
+  });
+  await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(2);
+  await page.evaluate(payload => window.__resolveAnalyticsRequest(1, payload), buildAnalytics({ studiedWords: 1, newWords: 19 }));
+  await expect(meter).toHaveAttribute('aria-valuenow', '1');
+  expect(await page.evaluate(() => window.__lessonStarEffects)).toEqual({ bursts: [], notes: [], scrolls: [] });
+  expect(await page.evaluate(() => {
+    const idle = window.LLToolsLessonStars.whenIdle();
+    idle?.then(() => { window.__lessonStarEffectFinished = true; });
+    return Boolean(idle);
+  })).toBe(true);
+
+  await page.evaluate(() => document.querySelector('.ll-busy-dialog').close());
+  await expect.poll(() => page.evaluate(() => window.__lessonStarEffects.bursts.length)).toBe(1);
+  expect(await page.evaluate(() => window.__lessonStarEffects.notes.length)).toBe(3);
+  await expect.poll(() => page.evaluate(() => window.__lessonStarEffectFinished)).toBe(true);
 });
 
 test('offscreen loading progress bars keep the loading mask until real category progress is applied', async ({ page }) => {

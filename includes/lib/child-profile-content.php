@@ -114,7 +114,7 @@ function ll_tools_child_profile_unlocked_quiz_category_ids(int $wordset_id, int 
     }
     $available = ll_tools_wordset_young_child_lessons($wordset_id, $user_id, $categories);
     if (in_array($mode, ['practice', 'learning'], true)) {
-        $available = array_filter($available, static fn(array $category): bool => ll_tools_young_child_picture_quiz_config($category, $mode));
+        $available = array_filter($available, static fn(array $category): bool => $category[$mode . '_supported']);
     }
     return array_map('intval', array_column($available, 'id'));
 }

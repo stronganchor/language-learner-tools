@@ -3800,45 +3800,74 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-card__progress-stars {
     display: flex;
     justify-content: center;
+    align-items: center;
     gap: .25rem;
 }
 
 .ll-wordset-card__progress-star {
     flex: 0 1 1.65rem;
+    min-inline-size: 0;
     aspect-ratio: 1;
+    position: relative;
+}
+
+.ll-wordset-card__progress-star::before,
+.ll-wordset-card__progress-star.is-earned::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+}
+
+.ll-wordset-card__progress-star::before {
+    z-index: 1;
     background: #887b6a;
     -webkit-mask: var(--ll-tools-star-mask-outline) center / contain no-repeat;
     mask: var(--ll-tools-star-mask-outline) center / contain no-repeat;
 }
 
-.ll-wordset-card__progress-star.is-earned {
-    background: #ad6b08;
-    -webkit-mask-image: var(--ll-tools-star-mask-filled);
-    mask-image: var(--ll-tools-star-mask-filled);
+.ll-wordset-card__progress-star.is-earned::before {
+    background: #b77600;
 }
 
-.ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star {
-    background: #cdd5df;
-    -webkit-mask-image: var(--ll-tools-star-mask-outline);
-    mask-image: var(--ll-tools-star-mask-outline);
+.ll-wordset-card__progress-star.is-earned::after {
+    background: #ffcf24;
+    -webkit-mask: var(--ll-tools-star-mask-filled) center / contain no-repeat;
+    mask: var(--ll-tools-star-mask-filled) center / contain no-repeat;
 }
+
+.ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star::before {
+    background: #cdd5df;
+}
+
+.ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star::after { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-    .ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star {
+    .ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star::before {
         background: linear-gradient(100deg, #cdd5df 16%, #f6f9fc 34%, #cdd5df 52%);
         background-size: 220% 100%;
         animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
     }
+
+    .ll-wordset-card__progress-star.is-star-celebrating {
+        z-index: 1;
+        animation: ll-wordset-lesson-star-pop 720ms ease-out;
+    }
+}
+
+@keyframes ll-wordset-lesson-star-pop {
+    0%, 100% { transform: scale(1); }
+    30% { transform: scale(1.48) rotate(-9deg); }
+    62% { transform: scale(.94) rotate(5deg); }
 }
 
 @media (forced-colors: active) {
-    .ll-wordset-card__progress-star,
-    .ll-wordset-card__progress-star.is-earned {
+    .ll-wordset-card__progress-star::before,
+    .ll-wordset-card__progress-star.is-earned::after {
         forced-color-adjust: none;
         background: CanvasText;
     }
 
-    .ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star {
+    .ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star::before {
         background: GrayText;
         animation: none;
     }

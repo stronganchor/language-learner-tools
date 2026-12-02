@@ -235,6 +235,8 @@
                 document.addEventListener('lltools:family-switch-failed',reloadExpiredPage,{once:true});
                 return;
             }
+            const lessonStars = config.lessonsOnly && window.LLToolsLessonStars?.whenIdle();
+            if (lessonStars) { lessonStars.then(reloadExpiredPage); return; }
             recoveryUsed = true;
             const url = new URL(location.href);
             url.searchParams.set(options.recoveryParam, '1');

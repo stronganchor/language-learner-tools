@@ -13806,6 +13806,7 @@
         const deferVisible = !!opts.deferVisible;
         const syncAllImmediately = !!opts.syncAllImmediately;
         const animateCards = opts.animateCards !== false;
+        const starsToCelebrate = [];
         const rows = Array.isArray(analyticsData.categories) ? analyticsData.categories : [];
         if (!rows.length) { return false; }
 
@@ -13844,6 +13845,15 @@
             }
             hasCategoryProgressChanges = true;
 
+            if (currentValues.stars !== undefined) {
+                setWordsetCardProgressPercents($card, nextValues);
+                delete pendingCategoryProgressUpdates[categoryId];
+                if (opts.celebrateStars && nextValues.stars > currentValues.stars) {
+                    starsToCelebrate.push([getWordsetCardProgressSegments($card).stars.get(0), currentValues.stars, nextValues.stars]);
+                }
+                return;
+            }
+
             if (syncAllImmediately) {
                 setWordsetCardProgressPercents($card, nextValues, { animate: animateCards });
                 setWordsetCardProgressResolvedState($card, true);
@@ -13868,6 +13878,7 @@
             }
         });
 
+        starsToCelebrate.forEach(award => window.LLToolsLessonStars?.celebrate(...award));
         schedulePendingCategoryProgressVisibilityCheck();
         return hasCategoryProgressChanges;
     }
@@ -14086,6 +14097,7 @@
 
         const stableCountsBefore = normalizeSummaryCounts(summaryCounts || {});
         const renderedCountsBefore = getRenderedMiniCountValues();
+        const finishStarUpdate = opts.celebrateStars && cfg.youngChildHome ? window.LLToolsLessonStars?.beginUpdate() : null;
 
         $.post(ajaxUrl, {
             action: 'll_user_study_analytics',
@@ -14115,7 +14127,8 @@
             const hasCategoryProgressChanges = queueCategoryProgressUpdatesFromAnalytics(analytics, {
                 deferVisible: deferVisibleCategoryProgress,
                 syncAllImmediately: syncAllCategoryProgressImmediately,
-                animateCards: animate
+                animateCards: animate,
+                celebrateStars: !!finishStarUpdate
             });
             clearInitialWordsetCardProgressLoading();
             const summary = analytics.summary;
@@ -14169,7 +14182,7 @@
                 stickyMiniSession = null;
             }
             complete({ hasCountChanges: false, failed: true });
-        });
+        }).always(() => finishStarUpdate?.());
     }
 
     function getRecommendedPreviewItems(next, limit) {
@@ -19929,7 +19942,8 @@
                 refreshSummaryCounts({
                     animate: true,
                     deferVisibleCategoryProgress: true,
-                    stickyMiniWhenOffscreen: true
+                    stickyMiniWhenOffscreen: true,
+                    celebrateStars: true
                 });
             }
             flushDeferredProgressAnalyticsRefresh();
@@ -19948,7 +19962,8 @@
             }
             refreshSummaryCounts({
                 animate: true,
-                deferVisibleCategoryProgress: true
+                deferVisibleCategoryProgress: true,
+                celebrateStars: true
             });
         });
     }

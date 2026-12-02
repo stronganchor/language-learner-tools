@@ -23,11 +23,13 @@ or no saved age range.
 
 - **Ages 0–4** shows pictures and icons for lessons and games.
   Bubble Pop and Busy Pictures launch from their picture buttons above the
-  lesson cards. Lesson cards launch quizzes directly. Learn and Practice require
-  exercises playable with pictures or sound. Lesson cards earn their first star
-  after any study and reach five when all words are learned. Later lessons
-  appear after their prerequisites are learned, with optional site-curated early
-  lessons. The profile menu and family leaderboard display names and labels.
+  lesson cards. Lesson cards launch quizzes directly. The page offers lessons
+  with Learn or Practice exercises playable with pictures or sound. Lesson cards
+  earn their first star after any study and reach five when all words are learned.
+  Newly earned stars get a star burst and a short chime on the wordset page.
+  Later lessons appear after their prerequisites are learned, with optional
+  site-curated early lessons. The profile menu and family leaderboard display
+  names and labels.
 - **Ages 5–9** shows text, lesson pages, daily goals, and progress. Busy Pictures
   and Bubble Pop launch from picture buttons, with a link to the full games
   page below. Study uses Learn, Practice, and Listen.

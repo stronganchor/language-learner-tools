@@ -72,28 +72,42 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         wp_set_current_user($child);
         $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
         $categories = $words = $rows = [];
-        foreach (['First', 'Second', 'Bridge', 'Final', 'Hidden', 'Behind hidden'] as $title) {
+        $photos = [];
+        for ($i = 0; $i < 5; ++$i) {
+            $photos[] = self::factory()->attachment->create_upload_object(DIR_TESTDATA . '/images/test-image-1-100x100.jpg');
+        }
+        foreach (['First', 'Second', 'Bridge', 'Final', 'Hidden', 'Behind hidden', 'Numbers', 'Behind numbers'] as $title) {
             $category = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => $title]);
             ll_tools_set_category_wordset_owner($category, $wordset);
-            update_term_meta($category, 'll_quiz_prompt_type', 'text_title');
-            update_term_meta($category, 'll_quiz_option_type', 'text_translation');
+            $text_based = $title === 'Numbers';
+            $prompt_type = $text_based ? 'audio' : 'image';
+            $option_type = $text_based ? 'text_translation' : 'image';
+            update_term_meta($category, 'll_quiz_prompt_type', $prompt_type);
+            update_term_meta($category, 'll_quiz_option_type', $option_type);
             $lesson = self::factory()->post->create(['post_type' => 'll_vocab_lesson', 'post_status' => 'publish', 'post_title' => $title]);
             update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, $wordset);
             update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, $category);
             $categories[] = $category;
-            $rows[] = ['id' => $category, 'is_public' => true, 'learning_supported' => true];
+            $rows[] = ['id' => $category, 'is_public' => true, 'learning_supported' => true,
+                'prompt_type' => $prompt_type, 'option_type' => $option_type];
             for ($i = 0; $i < 5; ++$i) {
                 $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => $title . $i]);
                 wp_set_post_terms($word, [$wordset], 'wordset');
                 wp_set_post_terms($word, [$category], 'word-category');
                 update_post_meta($word, 'word_translation', 'Meaning ' . $title . $i);
+                if ($text_based) {
+                    $recording = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+                    update_post_meta($recording, 'audio_file_path', '/wp-content/uploads/number-' . $i . '.mp3');
+                } else {
+                    update_post_meta($word, '_thumbnail_id', $photos[$i]);
+                }
                 $words[$category][] = $word;
             }
         }
-        [$first, $second, $bridge, $final, $hidden, $behindHidden] = $categories;
+        [$first, $second, $bridge, $final, $hidden, $behindHidden, $numbers, $behindNumbers] = $categories;
         update_term_meta($wordset, 'll_wordset_category_ordering_mode', 'prerequisite');
         update_term_meta($wordset, 'll_wordset_category_prerequisites', [
-            $bridge => [$first, $second], $final => [$bridge], $behindHidden => [$hidden],
+            $bridge => [$first, $second], $final => [$bridge], $behindHidden => [$hidden], $behindNumbers => [$numbers],
         ]);
         update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['categories' => [$hidden], 'words' => [$words[$first][4]]]);
         $this->completeLlToolsSimulatedRequest();
@@ -117,11 +131,13 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         }
         $this->assertSame([$first, $second], $available());
 
-        update_term_meta($wordset, LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META, [$bridge, $hidden]);
+        update_term_meta($wordset, LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META, [$bridge, $hidden, $numbers]);
         $this->assertSame([$first, $second, $bridge], $available());
         $this->assertTrue(ll_tools_child_profile_can_load_quiz_category($bridge, [$wordset]));
         $this->assertFalse(ll_tools_child_profile_can_load_quiz_category($hidden, [$wordset]));
         $this->assertFalse(ll_tools_child_profile_can_load_quiz_category($final, [$wordset]));
+        $this->assertFalse(ll_tools_child_profile_can_load_quiz_category($numbers, [$wordset]));
+        $this->assertFalse(ll_tools_child_profile_can_load_quiz_category($behindNumbers, [$wordset]));
         delete_term_meta($wordset, LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META);
         $this->assertSame([$first, $second], $available());
 
@@ -134,7 +150,8 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('class="ll-wordset-menu__toggle"', $html);
         $this->assertDoesNotMatchRegularExpression('/<a[^>]*class="ll-wordset-card__(heading|lesson-link)/', $html);
         $this->assertDoesNotMatchRegularExpression('/data-ll-wordset-category-mode\s+data-mode="(?:gender|self-check)"/', $html);
-        $this->assertStringNotContainsString('data-ll-wordset-category-mode data-mode="practice"', $html, 'This fixture has text-only choices.');
+        $this->assertStringContainsString('data-ll-wordset-category-mode data-mode="practice"', $html);
+        $this->assertStringNotContainsString('data-cat-id="' . $numbers . '"', $html);
         $pictureCard = ll_tools_wordset_page_render_category_card([
             'id' => $first, 'name' => 'First', 'count' => 5, 'prompt_type' => 'audio', 'option_type' => 'image',
             'has_images' => true, 'learning_supported' => true, 'listening_supported' => true,
@@ -146,6 +163,7 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('ll-wordset-card__starred-pill', $pictureCard);
         $this->assertStringNotContainsString('data-cat-id="' . $bridge . '"', $html);
         $pageRows = ll_tools_get_wordset_page_categories($wordset, 2, ['defer_previews' => true]);
+        $this->assertTrue(array_column($pageRows, null, 'id')[$numbers]['listening_supported']);
         $allowedRows = ll_tools_wordset_young_child_lessons($wordset, $child, $pageRows);
         $catalog = ll_tools_wordset_level_page_catalog($wordset, $allowedRows, []);
         $payload = ['wordset_id' => $wordset, 'user_id' => $child, 'category_ids' => wp_list_pluck($allowedRows, 'id'),
@@ -167,6 +185,15 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         $stale = ll_tools_wordset_level_request_in_scope($child, $wordset, $payload, ['operation' => 'summary']);
         $this->assertWPError($stale);
         $this->assertSame('ll_level_scope_changed', $stale->get_error_code());
+        foreach ($words[$numbers] as $word) {
+            $learn($numbers, $word);
+        }
+        $this->assertSame([$first, $second, $bridge, $behindNumbers, $final], $available());
+        $this->assertTrue(ll_tools_child_profile_can_load_quiz_category($behindNumbers, [$wordset]));
+        $this->assertFalse(ll_tools_child_profile_can_load_quiz_category($numbers, [$wordset]));
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '5-9');
+        $this->assertTrue(ll_tools_child_profile_can_load_quiz_category($numbers, [$wordset]));
+        $this->assertContains($numbers, wp_list_pluck(ll_tools_get_wordset_page_categories($wordset), 'id'));
         update_user_meta($child, ll_tools_family_age_range_meta_key(), '5+');
         $older = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringNotContainsString('data-ll-young-lessons', $older);
