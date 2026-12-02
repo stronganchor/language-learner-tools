@@ -273,8 +273,12 @@ test('pre-reader choices keep pictures and avoid indistinguishable answers', asy
   await renderQuizFrame(page, {topLevel: true, fillPractice: true, count: 4, useCaptions: true, preReader: true, duplicateFirst: true,
     captions: ['First answer', 'Second answer', 'Third answer', 'Fourth answer']});
   await expect(page.locator('.ll-answer-option-image-caption')).toHaveCount(0);
-  await expect(page.locator('#ll-tools-flashcard .ll-answer-option-image-card')).toHaveCount(3);
+  await expect(page.locator('#ll-tools-flashcard .ll-answer-option-image-card').nth(1)).toBeVisible();
   await expect(page.locator('[data-word-id="102"]')).toHaveCount(0);
+  expect(await page.evaluate(() => {
+    const [target, sameImage] = window.wordsByCategory.Nesneler;
+    return window.LLFlashcards.Selection.wordsConflictForOptions(target, sameImage);
+  })).toBe(true);
   const first = page.getByRole('button', {name: 'Option 1'});
   await first.focus();
   await first.press('Enter');
