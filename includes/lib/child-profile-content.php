@@ -165,6 +165,7 @@ function ll_tools_child_profile_redirect_unavailable_page(): void {
 add_action('template_redirect', 'll_tools_child_profile_redirect_unavailable_page', -1);
 
 add_filter('body_class', static function (array $classes): array {
+    if (ll_tools_is_restricted_child_profile()) { $classes[] = 'll-tools-child-learning'; }
     if (ll_tools_is_young_child_profile()) { $classes[] = 'll-tools-young-profile'; }
     return $classes;
 });

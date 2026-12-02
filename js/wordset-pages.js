@@ -1455,9 +1455,7 @@
             + '  <div class="ll-wordset-card__preview ll-wordset-card__preview--lazy-placeholder ' + previewClass + '"' + previewStyle + ' aria-hidden="true">'
             + buildWordsetCategoryPreviewLoadingSlotsMarkup(cat, getWordsetCategoryPreviewSlotCount(cat))
             + '  </div>'
-            + '  <div class="ll-wordset-card__progress" aria-hidden="true">'
-            + '    <span class="ll-wordset-card__progress-track ll-wordset-card__progress-track--lazy-skeleton"></span>'
-            + '  </div>'
+            + buildWordsetCardProgressPlaceholderMarkup()
             + '  <div class="ll-wordset-card__quiz-actions" aria-hidden="true">'
             + buildWordsetCategoryLoadingQuizActionsMarkup(cat)
             + '  </div>'
@@ -9632,7 +9630,8 @@
                 word_count: parseInt(category && category.count, 10) || 0,
                 mastered_words: parseInt(category && category.mastered_words, 10) || 0,
                 studied_words: parseInt(category && category.studied_words, 10) || 0,
-                new_words: category.new_words
+                new_words: category.new_words,
+                last_seen_at: category.last_seen_at
             });
         });
         return lookup;
@@ -9920,13 +9919,36 @@
         });
         const legend = ['mastered', 'studied', 'new'].map(function (status, index) {
             return '<span class="ll-wordset-card__progress-key"><i aria-hidden="true" class="ll-wordset-progress-pill--' + status
-                + '"></i><span' + (cfg.youngChildHome ? ' class="screen-reader-text"' : '') + '>' + escapeHtml(labels[index]) + '</span>'
-                + (cfg.youngChildHome ? buildProgressIconMarkup(status, 'll-wordset-progress-pill__icon') : '') + '</span>';
+                + '"></i><span>' + escapeHtml(labels[index]) + '</span></span>';
         });
         return '<details class="ll-wordset-card__progress"' + (isLoading ? ' inert' : '') + '>'
-            + '<summary class="ll-wordset-card__progress-toggle"' + (cfg.youngChildHome ? '' : ' title="' + description + '"') + ' aria-label="' + description + '">'
+            + '<summary class="ll-wordset-card__progress-toggle" title="' + description + '" aria-label="' + description + '">'
             + '<span class="ll-wordset-card__progress-track' + (isLoading ? ' is-loading' : '') + '" aria-hidden="true">'
             + segments.join('') + '</span></summary><div class="ll-wordset-card__progress-legend">' + legend.join(' ') + '</div></details>';
+    }
+
+    const lessonStarGoal = 5;
+
+    function wordsetCardStarsValueText(stars) {
+        return formatTemplate(i18n.lessonProgressStars || '%1$d of %2$d stars', [stars, lessonStarGoal]);
+    }
+
+    function buildWordsetCardStarsMarkup(values, isLoading) {
+        const stars = values.stars || 0;
+        const icons = Array.from({length: lessonStarGoal}, function (_, index) {
+            return '<span class="ll-wordset-card__progress-star' + (index < stars ? ' is-earned' : '') + '" aria-hidden="true"></span>';
+        });
+        return '<div class="ll-wordset-card__progress ll-wordset-card__progress-stars' + (isLoading ? ' is-loading' : '') + '"'
+            + ' data-ll-lesson-progress-stars role="meter" aria-label="' + escapeHtml(i18n.lessonProgressLabel || 'Progress') + '"'
+            + ' aria-valuemin="0" aria-valuemax="' + lessonStarGoal + '" aria-valuenow="' + stars + '"'
+            + ' aria-valuetext="' + escapeHtml(wordsetCardStarsValueText(stars)) + '"' + (isLoading ? ' aria-busy="true"' : '') + '>'
+            + icons.join('') + '</div>';
+    }
+
+    function buildWordsetCardProgressPlaceholderMarkup() {
+        return cfg.youngChildHome ? buildWordsetCardStarsMarkup({}, true)
+            : '<div class="ll-wordset-card__progress" aria-hidden="true">'
+                + '<span class="ll-wordset-card__progress-track ll-wordset-card__progress-track--lazy-skeleton"></span></div>';
     }
 
     function buildWordsetCategoryCardMarkup(category, options) {
@@ -10063,7 +10085,9 @@
             html += '</article>';
             return html;
         }
-        html += buildWordsetCardProgressMarkup(progressValues, summaryMetricsLoading || cardProgressInitialLoading);
+        const progressLoading = summaryMetricsLoading || cardProgressInitialLoading;
+        html += cfg.youngChildHome ? buildWordsetCardStarsMarkup(progressValues, progressLoading)
+            : buildWordsetCardProgressMarkup(progressValues, progressLoading);
         html += '<div class="ll-wordset-card__quiz-actions" role="group" aria-label="' + escapeHtml(quizModesAria) + '">';
         cardModes.forEach(function (mode) {
             const ariaLabel = formatTemplate(i18n.modeCategoryAria || '', [modeLabel(mode), catName]);
@@ -11125,9 +11149,7 @@
             + '    <span class="ll-wordset-preview-item ll-wordset-preview-item--lazy-skeleton"></span>'
             + '    <span class="ll-wordset-preview-item ll-wordset-preview-item--lazy-skeleton"></span>'
             + '  </div>'
-            + '  <div class="ll-wordset-card__progress" aria-hidden="true">'
-            + '    <span class="ll-wordset-card__progress-track ll-wordset-card__progress-track--lazy-skeleton"></span>'
-            + '  </div>'
+            + buildWordsetCardProgressPlaceholderMarkup()
             + '  <div class="ll-wordset-card__quiz-actions" aria-hidden="true">'
             + buildWordsetCategoryLoadingQuizActionsMarkup(null)
             + '  </div>'
@@ -13324,6 +13346,7 @@
         const $track = $source.find('.ll-wordset-card__progress-track').first();
         return {
             track: $track,
+            stars: $source.find('[data-ll-lesson-progress-stars]').first(),
             mastered: $track.find('.ll-wordset-card__progress-segment--mastered').first(),
             studied: $track.find('.ll-wordset-card__progress-segment--studied').first(),
             new: $track.find('.ll-wordset-card__progress-segment--new').first()
@@ -13334,17 +13357,19 @@
         const loading = !!isLoading;
         $root.find('.ll-wordset-card .ll-wordset-card__progress-track').toggleClass('is-loading', loading)
             .closest('details.ll-wordset-card__progress').prop('inert', loading);
+        $root.find('[data-ll-lesson-progress-stars]').toggleClass('is-loading', loading)
+            .attr('aria-busy', loading ? 'true' : null);
     }
 
     function isWordsetCardProgressPendingResolution($card) {
         const segments = getWordsetCardProgressSegments($card);
-        return !!(segments.track && segments.track.length && segments.track.hasClass('is-loading'));
+        return segments.track.hasClass('is-loading') || segments.stars.hasClass('is-loading');
     }
 
     function setWordsetCardProgressResolvedState($card, isResolved) {
         const segments = getWordsetCardProgressSegments($card);
-        if (!segments.track.length) { return; }
         segments.track.toggleClass('is-loading', !isResolved).closest('details.ll-wordset-card__progress').prop('inert', !isResolved);
+        segments.stars.toggleClass('is-loading', !isResolved).attr('aria-busy', isResolved ? null : 'true');
     }
 
     function shouldAllowNativeLinkActivation(e) {
@@ -13417,6 +13442,9 @@
 
     function readWordsetCardProgressPercents($card) {
         const segments = getWordsetCardProgressSegments($card);
+        if (segments.stars.length) {
+            return {stars: Number(segments.stars.attr('aria-valuenow'))};
+        }
         return {
             mastered: parseCardProgressSegmentPercent(segments.mastered),
             studied: parseCardProgressSegmentPercent(segments.studied),
@@ -13440,11 +13468,13 @@
         const masteredPct = roundProgressPercent((masteredWords * 100) / totalWords);
         const studiedPct = roundProgressPercent(Math.min(100 - masteredPct, (studiedWords * 100) / totalWords));
         const newPct = roundProgressPercent(Math.max(0, 100 - masteredPct - studiedPct));
+        const hasStudied = studiedTotal > 0 || !!source.last_seen_at;
 
         return {
             mastered: masteredPct,
             studied: studiedPct,
             new: newPct,
+            stars: hasStudied ? Math.max(1, Math.floor(lessonStarGoal * masteredWords / totalWords)) : 0,
             counts: {mastered: masteredWords, studied: studiedWords, new: newWords}
         };
     }
@@ -13455,8 +13485,7 @@
         const labels = wordsetCardProgressLabels(counts);
         const description = labels.join(', ');
         if ($toggle.attr('aria-label') === description) { return; }
-        $toggle.attr('aria-label', description);
-        if (!cfg.youngChildHome) { $toggle.attr('title', description); }
+        $toggle.attr({'aria-label': description, title: description});
         $toggle.next().find('.ll-wordset-card__progress-key > span').each(function (index) {
             this.textContent = labels[index];
         });
@@ -13465,6 +13494,7 @@
     function hasWordsetCardProgressDelta(current, next) {
         const left = (current && typeof current === 'object') ? current : {};
         const right = (next && typeof next === 'object') ? next : {};
+        if (left.stars !== undefined) { return left.stars !== right.stars; }
         const tolerance = 0.09;
         return ['mastered', 'studied', 'new'].some(function (key) {
             const from = roundProgressPercent(left[key]);
@@ -13475,9 +13505,17 @@
 
     function setWordsetCardProgressPercents($card, values, options) {
         const segments = getWordsetCardProgressSegments($card);
+        const next = (values && typeof values === 'object') ? values : {};
+        if (segments.stars.length) {
+            const stars = next.stars || 0;
+            segments.stars.attr({'aria-valuenow': stars, 'aria-valuetext': wordsetCardStarsValueText(stars)})
+                .children('.ll-wordset-card__progress-star').each(function (index) {
+                    this.classList.toggle('is-earned', index < stars);
+                });
+            return;
+        }
         if (!segments.track.length) { return; }
 
-        const next = (values && typeof values === 'object') ? values : {};
         const opts = (options && typeof options === 'object') ? options : {};
         const shouldAnimate = !!opts.animate && !prefersReducedMotion();
         const trackEl = segments.track.get(0);

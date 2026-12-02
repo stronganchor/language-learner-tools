@@ -7034,6 +7034,7 @@ function ll_tools_wordset_page_build_lazy_cards_fallback_payload(int $wordset_id
             'mastered' => $mastered_words,
             'studied' => $studied_words,
             'new' => $new_words,
+            'last_seen_at' => (string) ($analytics_category_row['last_seen_at'] ?? ''),
         ];
         $category_metrics_lookup[$cid] = [
             'mastered_words' => $mastered_words,
@@ -7466,8 +7467,27 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                 <?php echo ll_tools_wordset_page_render_inactive_category_hidden_action_form($cat, 'preview'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php endif; ?>
         <?php else : ?>
+            <?php if ($quiz_only) :
+                $star_goal = 5;
+                $learned = max(0, (int) ($card_progress['mastered'] ?? 0));
+                $working = max(0, (int) ($card_progress['studied'] ?? 0));
+                $total = max($card_progress_total, $learned + $working + max(0, (int) ($card_progress['new'] ?? 0)));
+                $has_studied = $learned || $working || !empty($card_progress['last_seen_at']);
+                $stars = $has_studied ? max(1, intdiv($star_goal * $learned, $total)) : 0;
+                /* translators: %1$d is the number of earned stars, %2$d is the total available. */
+                $star_value = sprintf(__('%1$d of %2$d stars', 'll-tools-text-domain'), $stars, $star_goal);
+                ?>
+                <div class="ll-wordset-card__progress ll-wordset-card__progress-stars<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?>"
+                    data-ll-lesson-progress-stars role="meter" aria-label="<?php esc_attr_e('Progress', 'll-tools-text-domain'); ?>"
+                    aria-valuemin="0" aria-valuemax="<?php echo $star_goal; ?>" aria-valuenow="<?php echo $stars; ?>"
+                    aria-valuetext="<?php echo esc_attr($star_value); ?>"<?php if ($summary_counts_deferred) echo ' aria-busy="true"'; ?>>
+                    <?php for ($i = 0; $i < $star_goal; ++$i) : ?>
+                        <span class="ll-wordset-card__progress-star<?php echo $i < $stars ? ' is-earned' : ''; ?>" aria-hidden="true"></span>
+                    <?php endfor; ?>
+                </div>
+            <?php else : ?>
             <details class="ll-wordset-card__progress"<?php echo $summary_counts_deferred ? ' inert' : ''; ?>>
-                <summary class="ll-wordset-card__progress-toggle"<?php if (!$quiz_only) : ?> title="<?php echo esc_attr($progress_description); ?>"<?php endif; ?> aria-label="<?php echo esc_attr($progress_description); ?>">
+                <summary class="ll-wordset-card__progress-toggle" title="<?php echo esc_attr($progress_description); ?>" aria-label="<?php echo esc_attr($progress_description); ?>">
                     <span class="ll-wordset-card__progress-track<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?>" aria-hidden="true">
                         <?php foreach ($progress_widths as $status => $width) : ?>
                             <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--<?php echo esc_attr($status); ?>" style="width: <?php echo esc_attr(number_format($width, 2, '.', '')); ?>%;">
@@ -7479,16 +7499,13 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                 <div class="ll-wordset-card__progress-legend">
                     <?php foreach ($progress_labels as $status => $label) : ?>
                         <span class="ll-wordset-card__progress-key">
-                            <?php if ($quiz_only) : ?>
-                                <?php echo ll_tools_wordset_page_render_progress_icon($status); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                            <?php else : ?>
-                                <i aria-hidden="true" class="ll-wordset-progress-pill--<?php echo esc_attr($status); ?>"></i>
-                            <?php endif; ?>
-                            <span<?php if ($quiz_only) echo ' class="screen-reader-text"'; ?>><?php echo esc_html($label); ?></span>
+                            <i aria-hidden="true" class="ll-wordset-progress-pill--<?php echo esc_attr($status); ?>"></i>
+                            <span><?php echo esc_html($label); ?></span>
                         </span>
                     <?php endforeach; ?>
                 </div>
             </details>
+            <?php endif; ?>
             <div class="ll-wordset-card__quiz-actions" role="group" aria-label="<?php echo esc_attr(sprintf(__('Quiz modes for %s', 'll-tools-text-domain'), $cat_name)); ?>">
                 <?php
                 $card_modes = ll_tools_get_study_launch_mode_order($gender_enabled && !empty($cat['gender_supported']));
@@ -26153,6 +26170,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         (array) ($args['extra_classes'] ?? [])
     ));
     $classes[] = $is_main_view ? 'll-wordset-page--main' : ('ll-wordset-page--' . sanitize_html_class($view));
+    if ($child_game_shortcuts) { $classes[] = 'll-wordset-page--child'; }
     if (empty($classes)) {
         $classes = ['ll-wordset-page'];
     }
@@ -26786,6 +26804,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'mastered' => $mastered_words,
             'studied' => $studied_words,
             'new' => $new_words,
+            'last_seen_at' => (string) ($analytics_category_row['last_seen_at'] ?? ''),
         ];
         $category_metrics_lookup[$cid] = [
             'mastered_words' => $mastered_words,
@@ -27904,6 +27923,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'analyticsPartOfSpeechShort' => __('POS', 'll-tools-text-domain'),
             'analyticsActivity' => __('Activity', 'll-tools-text-domain'),
             'analyticsWordProgress' => __('Word Progress', 'll-tools-text-domain'),
+            'lessonProgressLabel' => __('Progress', 'll-tools-text-domain'),
+            /* translators: %1$d is the number of earned stars, %2$d is the total available. */
+            'lessonProgressStars' => __('%1$d of %2$d stars', 'll-tools-text-domain'),
             'analyticsMastered' => __('Learned', 'll-tools-text-domain'),
             'analyticsStudied' => __('In progress', 'll-tools-text-domain'),
             'analyticsNew' => __('New', 'll-tools-text-domain'),

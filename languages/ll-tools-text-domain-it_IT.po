@@ -6567,3 +6567,8 @@ msgstr "Dai 10 anni"
 #: includes/pages/wordset-games.php:354
 msgid "All games"
 msgstr "Tutti i giochi"
+
+#: includes/pages/wordset-pages.php:7478
+#: includes/pages/wordset-pages.php:27928
+msgid "%1$d of %2$d stars"
+msgstr "%1$d stelle su %2$d"

@@ -29052,3 +29052,8 @@ msgstr "Ab 10 Jahren"
 #: includes/pages/wordset-games.php:354
 msgid "All games"
 msgstr "Alle Spiele"
+
+#: includes/pages/wordset-pages.php:7478
+#: includes/pages/wordset-pages.php:27928
+msgid "%1$d of %2$d stars"
+msgstr "%1$d von %2$d Sternen"

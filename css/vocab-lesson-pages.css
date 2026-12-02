@@ -2293,6 +2293,12 @@ body.ll-vocab-lesson-category-settings-open {
     outline-offset: 2px;
 }
 
+.ll-tools-child-learning .ll-vocab-lesson-modes .ll-vocab-lesson-mode-button {
+    min-block-size: 56px;
+    padding: 10px 16px !important;
+    font-size: 1rem !important;
+}
+
 .ll-vocab-lesson-mode-icon {
     width: 28px;
     height: 28px;

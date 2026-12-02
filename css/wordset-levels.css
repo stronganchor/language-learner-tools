@@ -466,6 +466,11 @@
 :is(.ll-level-quiz-modes, .ll-level-filter-start) .ll-level-mode-icon,
 :is(.ll-level-quiz-modes, .ll-level-filter-start) .ll-level-mode-icon svg { width: 1.35rem; height: 1.35rem; font-size: 1.35rem; }
 .ll-level-quiz-modes .ll-level-button { white-space: normal; overflow-wrap: anywhere; }
+.ll-wordset-page--child .ll-level-quiz-modes .ll-level-button {
+    min-block-size: 56px;
+    padding: .55rem .85rem;
+    font-size: 1rem;
+}
 .ll-wordset-page .ll-level-quiz-modes .ll-level-button:disabled {
     background: var(--ll-wp-bg);
     border-color: var(--ll-wp-border);

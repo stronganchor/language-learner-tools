@@ -1175,6 +1175,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'lessonId'              => $lesson_id,
         'isEmbed'               => $is_embed,
         'preReader'             => $pre_reader,
+        'childListening'        => ll_tools_is_restricted_child_profile(),
         'allowStars'            => ll_tools_child_profile_allows_stars(),
         'allowAdvancedQuizzes'  => $allow_advanced_quizzes,
         'debug'                 => (bool) apply_filters('ll_tools_flashcards_debug', false),

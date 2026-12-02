@@ -6497,3 +6497,8 @@ msgstr "10세 이상"
 #: includes/pages/wordset-games.php:354
 msgid "All games"
 msgstr "모든 게임"
+
+#: includes/pages/wordset-pages.php:7478
+#: includes/pages/wordset-pages.php:27928
+msgid "%1$d of %2$d stars"
+msgstr "별 %2$d개 중 %1$d개"

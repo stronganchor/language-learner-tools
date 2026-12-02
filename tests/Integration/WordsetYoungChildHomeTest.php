@@ -3,6 +3,64 @@ declare(strict_types=1);
 
 final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
 {
+    public function test_young_lesson_progress_stars_credit_listening_and_require_full_mastery_for_five(): void
+    {
+        ll_tools_install_user_progress_schema();
+        $parent = self::factory()->user->create();
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        add_user_meta($child, ll_tools_family_parent_meta_key(), $parent);
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '0-4');
+        wp_set_current_user($child);
+
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Photo vocabulary']);
+        ll_tools_set_category_wordset_owner($category, $wordset);
+        update_term_meta($category, 'll_quiz_prompt_type', 'text_title');
+        update_term_meta($category, 'll_quiz_option_type', 'text_translation');
+        $lesson = self::factory()->post->create(['post_type' => 'll_vocab_lesson', 'post_status' => 'publish']);
+        update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, $wordset);
+        update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, $category);
+        for ($i = 0; $i < 10; ++$i) {
+            $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => 'Word ' . $i]);
+            wp_set_post_terms($word, [$wordset], 'wordset');
+            wp_set_post_terms($word, [$category], 'word-category');
+            update_post_meta($word, 'word_translation', 'Meaning ' . $i);
+        }
+        $this->completeLlToolsSimulatedRequest();
+
+        $card = ['id' => $category, 'name' => 'Photo vocabulary', 'count' => 10, 'has_images' => true];
+        $render = static function (array $progress = []) use ($category, $card): string {
+            return ll_tools_wordset_page_render_category_card($card, [
+                'category_progress_lookup' => [$category => array_merge(['total' => 10], $progress)],
+            ]);
+        };
+        $assert_stars = function (int $stars, string $html): void {
+            $this->assertStringContainsString('data-ll-lesson-progress-stars role="meter"', $html);
+            $this->assertStringContainsString('aria-valuemin="0" aria-valuemax="5" aria-valuenow="' . $stars . '"', $html);
+            $this->assertStringContainsString('aria-valuetext="' . $stars . ' of 5 stars"', $html);
+            $this->assertSame(5, substr_count($html, 'class="ll-wordset-card__progress-star'));
+            $this->assertSame($stars, substr_count($html, 'll-wordset-card__progress-star is-earned'));
+            $this->assertStringNotContainsString('ll-wordset-card__progress-toggle', $html);
+        };
+
+        $assert_stars(0, $render());
+        $this->assertTrue(ll_tools_record_category_exposure($child, $category, 'listening', $wordset));
+        $analytics = ll_tools_build_user_study_analytics_payload($child, $wordset, [$category], 14, false, ['summary_only' => true]);
+        $this->assertSame($category, $analytics['categories'][0]['id']);
+        $this->assertSame(0, $analytics['categories'][0]['studied_words']);
+        $this->assertNotEmpty($analytics['categories'][0]['last_seen_at']);
+        $assert_stars(1, $render(['last_seen_at' => $analytics['categories'][0]['last_seen_at']]));
+        $assert_stars(1, $render(['studied' => 1, 'new' => 9]));
+        $assert_stars(2, $render(['mastered' => 5, 'new' => 5]));
+        $assert_stars(4, $render(['mastered' => 9, 'studied' => 1]));
+        $assert_stars(5, $render(['mastered' => 10]));
+
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '5-9');
+        $older_card = $render(['mastered' => 5, 'new' => 5]);
+        $this->assertStringContainsString('class="ll-wordset-card__progress-track', $older_card);
+        $this->assertStringNotContainsString('data-ll-lesson-progress-stars', $older_card);
+    }
+
     public function test_young_lesson_cards_require_each_accessible_ancestor_and_all_its_eligible_words(): void
     {
         global $wpdb;

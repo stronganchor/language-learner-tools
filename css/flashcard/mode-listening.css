@@ -28,6 +28,27 @@
     z-index: 2;
 }
 
+.listening-stack--child .flashcard-container.listening-placeholder {
+    cursor: pointer;
+}
+
+.flashcard-container.listening-placeholder .listening-overlay--fading {
+    animation: ll-listening-child-reveal 650ms ease-out both;
+    pointer-events: none;
+}
+
+@keyframes ll-listening-child-reveal {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flashcard-container.listening-placeholder .listening-overlay--fading {
+        animation: none;
+        opacity: 0;
+    }
+}
+
 .ll-listening-picture-symbol {
     display: grid;
     place-items: center;
@@ -45,19 +66,12 @@
     gap: clamp(3px, 1.1vh, 8px);
 }
 
-.ll-listening-picture-symbol--count span,
-.ll-listening-countdown-dot {
+.ll-listening-picture-symbol--count span {
     display: block;
     width: 100%;
     aspect-ratio: 1;
     border-radius: 50%;
     background: currentColor;
-}
-
-.ll-listening-countdown-dot {
-    width: min(2.5rem, calc(var(--ll-listen-wave-height, 64px) * 0.4));
-    margin-inline: .15em;
-    animation: ll-listening-countdown-pop .6s ease-out forwards;
 }
 
 /* Countdown shown within the visualizer space */

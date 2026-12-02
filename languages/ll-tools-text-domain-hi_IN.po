@@ -6533,3 +6533,8 @@ msgstr "उम्र 10 वर्ष या अधिक"
 #: includes/pages/wordset-games.php:354
 msgid "All games"
 msgstr "सभी खेल"
+
+#: includes/pages/wordset-pages.php:7478
+#: includes/pages/wordset-pages.php:27928
+msgid "%1$d of %2$d stars"
+msgstr "%2$d में से %1$d सितारे"

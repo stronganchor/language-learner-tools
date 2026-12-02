@@ -2,8 +2,9 @@ const { test, expect } = require('@playwright/test');
 const path = require('path');
 const root = path.resolve(__dirname, '../../..');
 
-async function launchListen(frame, {ratio = 1, caption = '', preReader = false} = {}) {
+async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false} = {}) {
   await frame.setContent(`
+    <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
     <div id="ll-tools-flashcard-container"><div id="ll-tools-flashcard-popup" class="${preReader ? 'll-flashcard-pre-reader' : ''}">
       <div id="ll-tools-flashcard-quiz-popup">
         <div id="ll-tools-flashcard-header">
@@ -21,12 +22,12 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false} 
     await frame.addStyleTag({ path: path.join(root, 'css/flashcard', stylesheet + '.css') });
   }
   await frame.addScriptTag({ path: require.resolve('jquery') });
-  await frame.evaluate(({ ratio, caption, preReader }) => {
+  await frame.evaluate(({ ratio, caption, preReader, childListening }) => {
     const category = 'People and their families';
     const image = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(200 * ratio) + '" height="200"><rect width="100%" height="100%" fill="gold"/></svg>';
     const prompt = caption && !preReader ? 'image' : 'audio';
     window.llToolsFlashcardsData = {
-      wordset: 'test', wordsetIds: [7], runtimeMode: 'offline', preReader,
+      wordset: 'test', wordsetIds: [7], runtimeMode: 'offline', preReader, childListening: preReader || childListening,
       categories: [{id: 12, name: category, slug: 'family', listening_supported: true, prompt_type: prompt, option_type: caption ? 'text_translation' : 'image'}],
       offlineCategoryData: { [category]: [{
         id: 11, title: 'Word', label: caption || 'Family', translation: caption || 'Family',
@@ -42,15 +43,31 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false} 
       starWord: 'Star word'
     };
     window.llToolsStudyPrefs = {starMode: 'normal', starredWordIds: []};
+    window.__listenConfetti = [];
+    window.confetti = options => window.__listenConfetti.push(options);
     window.jQuery.fx.off = true;
-  }, { ratio, caption, preReader });
+  }, { ratio, caption, preReader, childListening });
   for (const module of ['audio', 'loader', 'options', 'util', 'state', 'dom', 'effects', 'cards',
     'selection', 'results', 'audio-visualizer', 'modes/listening', 'main']) {
     await frame.addScriptTag({ path: path.join(root, 'js/flashcard-widget', module + '.js') });
   }
-  await frame.evaluate(() => {
+  await frame.evaluate(manualAudio => {
+    if (manualAudio) {
+      // Control media events independently of the browser's installed audio codecs.
+      const audio = document.createElement('audio');
+      window.__listenClips = [];
+      window.FlashcardAudio.setTargetWordAudio = async (word, { audioUrl }) => window.__listenClips.push(audioUrl);
+      window.FlashcardAudio.getCurrentTargetAudio = () => audio;
+      window.FlashcardAudio.playAudio = async (_, options) => {
+        if (manualAudio === 'blocked' && window.__listenClips.length === 1 && !options?.immediate) {
+          window.LLFlashcards.Dom.requestSoundGate(audio);
+          throw new DOMException('User interaction required', 'NotAllowedError');
+        }
+        audio.dispatchEvent(new Event('playing'));
+      };
+    }
     window.initFlashcardWidget(['People and their families'], 'listening');
-  });
+  }, manualAudio);
   await expect(frame.locator(preReader ? '.ll-listening-picture-symbol' : '.listening-stack .quiz-image')).toBeVisible();
 }
 
@@ -96,17 +113,78 @@ test('Listen reserves room for the waveform and playback controls through phone 
   }
 });
 
-test('pre-reader Listen shows spoken quantities and a visual countdown', async ({ page }) => {
+test('pre-reader Listen reveals spoken quantities without a countdown', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 });
   await launchListen(page.mainFrame(), { caption: '8', preReader: true });
   await expect(page.locator('.ll-listening-picture-symbol--count span')).toHaveCount(8);
-  await expect(page.locator('.ll-listening-countdown-dot').first()).toBeVisible({ timeout: 12000 });
-  await expect(page.locator('.listening-countdown .digit, .listening-placeholder .quiz-text, .ll-quiz-star-btn')).toHaveCount(0);
+  await expect(page.locator('.listening-overlay--fading')).toHaveCount(1);
+  await expect(page.locator('.ll-tools-listening-countdown, .listening-placeholder .quiz-text, .ll-quiz-star-btn')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Next' })).toBeVisible();
   await expect.poll(async () => (await measurePlayer(page)).fits).toBe(true);
 });
 
-test('the animated countdown fits without creating a Listen scrollbar', async ({ page }) => {
+test('Listen for ages 5–9 plays the first recording before fading in the picture', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await launchListen(page.mainFrame(), { childListening: '1', manualAudio: true });
+
+  const overlay = page.locator('.listening-overlay--fading');
+  const clips = () => page.evaluate(() => window.__listenClips);
+  await expect.poll(clips).toEqual(['https://audio.test/test.mp3']);
+  await expect(overlay).toHaveCount(0);
+  await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+  await expect(overlay).toHaveCSS('animation-name', 'll-listening-child-reveal', { timeout: 2400 });
+  await expect.poll(clips).toHaveLength(2);
+  await expect(page.locator('.ll-tools-listening-countdown')).toHaveCount(0);
+});
+
+test('child Listen waits for the sound gate to replay the first recording', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await launchListen(page.mainFrame(), { childListening: true, manualAudio: 'blocked' });
+  const enableSound = page.locator('#ll-tools-autoplay-overlay .ll-tools-autoplay-button');
+  const overlay = page.locator('.listening-overlay--fading');
+  await expect(enableSound).toBeVisible();
+  await expect(overlay).toHaveCount(0);
+  expect(await page.evaluate(() => window.__listenClips)).toHaveLength(1);
+  await enableSound.click({ timeout: 3000 });
+  await expect(enableSound).toBeHidden();
+  await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+  await expect(overlay).toHaveCount(1);
+});
+
+test('a child Listen tap celebrates once, while playback controls and rapid taps do not repeat it', async ({ page, hasTouch }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await launchListen(page.mainFrame(), { childListening: true });
+  await page.locator('#ll-listen-toggle').click();
+  await expect(page.locator('#ll-listen-toggle')).toHaveAttribute('data-state', 'paused');
+  const confetti = () => page.evaluate(() => window.__listenConfetti);
+  expect(await confetti()).toHaveLength(0);
+
+  const picture = page.locator('.listening-placeholder');
+  if (hasTouch) {
+    await picture.tap();
+  } else {
+    await picture.click();
+  }
+  expect(await confetti()).toEqual([expect.objectContaining({ particleCount: 24 })]);
+  await picture.evaluate(el => {
+    for (let i = 0; i < 8; i += 1) el.click();
+  });
+  expect(await confetti()).toHaveLength(1);
+  await expect(page.locator('#ll-listen-toggle')).toHaveAttribute('data-state', 'paused');
+});
+
+test('child Listen skips motion for a picture without audio when reduced motion is enabled', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await launchListen(page.mainFrame(), { caption: 'Family', childListening: true });
+  const overlay = page.locator('.listening-overlay--fading');
+  await expect(overlay).toHaveCSS('opacity', '0', { timeout: 1500 });
+  await expect(overlay).toHaveCSS('animation-name', 'none');
+  await page.locator('.listening-placeholder').click();
+  expect(await page.evaluate(() => window.__listenConfetti)).toHaveLength(0);
+  await expect(page.locator('.listening-visualizer-text')).toHaveText('Family');
+});
+
+test('the animated countdown fits without creating a Listen scrollbar', async ({ page, isMobile }) => {
   await page.setViewportSize({ width: 390, height: 744 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await launchListen(page.mainFrame());
@@ -137,9 +215,13 @@ test('the animated countdown fits without creating a Listen scrollbar', async ({
   await page.setViewportSize({ width: 390, height: 190 });
   const stack = page.locator('#ll-tools-flashcard');
   await expect.poll(async () => (await measurePlayer(page)).scrollOverflows[1]).toBeGreaterThan(0);
-  const stackBounds = await stack.boundingBox();
-  await page.mouse.move(stackBounds.x + stackBounds.width / 2, stackBounds.y + stackBounds.height / 2);
-  await page.mouse.wheel(0, 40);
+  if (isMobile) {
+    await stack.evaluate(el => el.scrollBy(0, 40));
+  } else {
+    const stackBounds = await stack.boundingBox();
+    await page.mouse.move(stackBounds.x + stackBounds.width / 2, stackBounds.y + stackBounds.height / 2);
+    await page.mouse.wheel(0, 40);
+  }
   await expect.poll(() => stack.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   await expect(page.locator('#ll-listen-forward')).toBeInViewport();
 });

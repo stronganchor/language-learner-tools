@@ -29040,3 +29040,8 @@ msgstr "10+ yaş"
 #: includes/pages/wordset-games.php:354
 msgid "All games"
 msgstr "Tüm oyunlar"
+
+#: includes/pages/wordset-pages.php:7478
+#: includes/pages/wordset-pages.php:27928
+msgid "%1$d of %2$d stars"
+msgstr "%2$d yıldızdan %1$d"

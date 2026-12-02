@@ -25,15 +25,19 @@ or no saved age range.
   Bubble Pop and Busy Pictures launch from their picture buttons above the
   lesson cards. Lesson cards launch quizzes directly. Learn and Practice require
   exercises playable with pictures or sound. Progress shows new, in-progress,
-  and learned words. Later lessons appear after their prerequisites are learned,
-  with optional site-curated early lessons.
+  and learned words. Lesson cards earn their first star after any study and
+  reach five when all words are learned. Later lessons appear after their
+  prerequisites are learned, with optional site-curated early lessons.
 - **Ages 5–9** shows text, lesson pages, and progress. Busy Pictures and Bubble
   Pop launch from picture buttons, with a link to the full games page below.
   Study uses Learn, Practice, and Listen.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
 
-Stars, Due for Review, Self Check, and Gender are available from **Ages 10+**.
+Both younger views use larger lesson buttons. In Listen, the picture fades in
+after the first recording and tapping the activity gives visual feedback.
+
+Word starring, Due for Review, Self Check, and Gender are available from **Ages 10+**.
 All three age ranges use the site's child content choices.
 
 Children can open **Change picture** in their profile menu and select an

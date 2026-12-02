@@ -194,13 +194,17 @@ function buildWordsetMarkup(options = {}) {
             <input type="checkbox" data-ll-wordset-select value="11" />
             Cat A
           </label>
-          <div class="ll-wordset-card__progress" aria-hidden="true">
+          ${options.youngChildHome ? `
+            <div class="ll-wordset-card__progress ll-wordset-card__progress-stars is-loading" data-ll-lesson-progress-stars
+                role="meter" aria-label="Progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-busy="true">
+              ${'<span class="ll-wordset-card__progress-star" aria-hidden="true"></span>'.repeat(5)}
+            </div>` : `<div class="ll-wordset-card__progress" aria-hidden="true">
             <span class="${trackClass}">
               <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--mastered" style="width: ${progressWidths.mastered};"></span>
               <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--studied" style="width: ${progressWidths.studied};"></span>
               <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--new" style="width: ${progressWidths.new};"></span>
             </span>
-          </div>
+          </div>`}
         </article>
       </div>
 
@@ -500,6 +504,7 @@ async function mountWordsetPage(page, options = {}) {
     cardMarginTop: options.cardMarginTop,
     trackLoading: options.trackLoading,
     progressWidths: options.progressWidths,
+    youngChildHome: config.youngChildHome,
     summaryCounts: config.summaryCounts,
     summaryCountsDeferred: config.summaryCountsDeferred
   });
@@ -4191,6 +4196,42 @@ test('progress unstar updates the visible row without reloading analytics', asyn
   await expect.poll(async () => {
     return page.evaluate(() => Array.isArray(window.__llAnalyticsRequests) ? window.__llAnalyticsRequests.length : 0);
   }).toBe(1);
+});
+
+test('young lesson stars update after listening and reach five only at full mastery', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mountWordsetPage(page, { cardMarginTop: 320, config: { youngChildHome: true } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/language-learner-tools.css') });
+  await page.addStyleTag({ path: wordsetCssPath });
+  const meter = page.getByRole('meter', { name: 'Progress' });
+  const stars = meter.locator('.ll-wordset-card__progress-star');
+  await expect(meter).toHaveAttribute('aria-busy', 'true');
+  await expect(stars).toHaveCount(5);
+  await expect(stars.first()).toHaveCSS('mask-image', /data:image\/svg/);
+  expect((await stars.first().boundingBox()).width).toBeGreaterThan(20);
+
+  const listening = buildAnalytics();
+  listening.categories[0].last_mode = 'listening';
+  listening.categories[0].last_seen_at = '2026-03-10 00:00:00';
+  const results = [
+    listening,
+    buildAnalytics({ masteredWords: 19, studiedWords: 20, newWords: 0 }),
+    buildAnalytics({ masteredWords: 20, studiedWords: 20, newWords: 0 })
+  ];
+  for (const [index, expectedStars] of [1, 4, 5].entries()) {
+    if (index > 0) {
+      await page.evaluate(() => window.jQuery(document).trigger('lltools:progress-updated'));
+    }
+    await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(index + 1);
+    await page.evaluate(({ index, analytics }) => window.__resolveAnalyticsRequest(index, analytics), {
+      index, analytics: results[index]
+    });
+    await expect(meter).not.toHaveAttribute('aria-busy', 'true');
+    await expect(meter).toHaveAttribute('aria-valuenow', String(expectedStars));
+    await expect(meter).toHaveAttribute('aria-valuetext', `${expectedStars} of 5 stars`);
+    await expect(meter.locator('.ll-wordset-card__progress-star.is-earned')).toHaveCount(expectedStars);
+  }
 });
 
 test('offscreen loading progress bars keep the loading mask until real category progress is applied', async ({ page }) => {

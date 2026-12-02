@@ -12,6 +12,24 @@
     const FlashcardAudio = root.FlashcardAudio;
     const FlashcardLoader = root.FlashcardLoader;
     const STATES = State.STATES || {};
+    let lastListeningConfettiAt = -Infinity;
+
+    function bindListeningCelebration(surface, isCurrentRound) {
+        surface.addEventListener('click', function (event) {
+            if (!isCurrentRound() || event.target?.closest?.('button, a, input, select, textarea, [role="button"]')) return;
+            const now = root.performance.now();
+            if (now - lastListeningConfettiAt < 350) return;
+            lastListeningConfettiAt = now;
+
+            namespace.Effects?.startConfetti?.({
+                particleCount: 24,
+                angle: 90,
+                spread: 85,
+                duration: 0,
+                origin: {x: event.clientX / root.innerWidth, y: event.clientY / root.innerHeight},
+            });
+        });
+    }
 
     function getProgressTracker() {
         return root.LLFlashcards && root.LLFlashcards.ProgressTracker
@@ -1558,6 +1576,7 @@
         const roundToken = ListeningPlayback.startNewRound();
         const isStartupRound = !!State.isFirstRound;
         const rapidMode = isRapidListeningMode();
+        const childListening = parseBooleanFlag(root.llToolsFlashcardsData?.childListening, Util.isPreReader?.());
         const setRoundResume = function (fn) { ListeningPlayback.setResume(fn, roundToken); };
         const restartRound = function (reason) {
             State.forceTransitionTo(STATES.QUIZ_READY, reason || 'Listening retry');
@@ -1712,10 +1731,11 @@
 
         const categoryName = State.currentCategoryName || '';
         const wordsetId = resolveWordsetIdForProgress();
+        const isCurrentRound = () => !State.abortAllOperations && State.isListeningMode
+            && State.listeningCurrentTarget === target && roundToken === ListeningPlayback.getToken();
         let trackedTarget = false;
         function trackPresentedTarget() {
-            if (trackedTarget || State.abortAllOperations || !State.isListeningMode || State.listeningCurrentTarget !== target
-                || roundToken !== ListeningPlayback.getToken()) return;
+            if (trackedTarget || !isCurrentRound()) return;
             trackedTarget = true;
             getProgressTracker()?.trackCategoryStudy?.({
                 mode: 'listening',
@@ -1770,12 +1790,16 @@
         let $stack = null;
         if ($jq) {
             $stack = $jq('<div>', { class: 'listening-stack' });
+            if (childListening) {
+                $stack.addClass('listening-stack--child');
+                bindListeningCelebration($stack[0], isCurrentRound);
+            }
         }
         const $ph = insertPlaceholder(
             $stack || ($container || ($jq && $jq('#ll-tools-flashcard'))),
             { textBased: !hasImage, aspectRatio: placeholderAspect }
         );
-        if ($ph && (promptIsImage || rapidMode)) {
+        if ($ph && ((promptIsImage && !childListening) || rapidMode)) {
             try { $ph.find('.listening-overlay').remove(); } catch (_) { /* no-op */ }
         }
         if (placeholderAspect) {
@@ -2011,7 +2035,10 @@
                             try { a.addEventListener('error', onError, { once: true }); } catch (_) { /* no-op */ }
 
                             if (audioApi && typeof audioApi.playAudio === 'function') {
-                                Promise.resolve(audioApi.playAudio(a)).catch(function () { finish(); });
+                                Promise.resolve(audioApi.playAudio(a)).catch(function () {
+                                    // Keep this recording in place while the browser waits for a tap to enable sound.
+                                    if (!childListening || rapidMode || !Dom.isSoundGateActive?.()) finish();
+                                });
                                 return;
                             }
 
@@ -2035,7 +2062,19 @@
                 if (!$jq) return;
                 const $overlay = $ph ? $ph.find('.listening-overlay') : $jq('#ll-tools-flashcard .listening-overlay');
                 if ($overlay.length) {
-                    $overlay.fadeOut(200, function () { $jq(this).remove(); });
+                    if (childListening) {
+                        const picture = $ph?.find('.quiz-image')[0];
+                        const fadeIn = () => {
+                            if (isCurrentRound()) $overlay.addClass('listening-overlay--fading');
+                        };
+                        if (picture && !picture.complete) {
+                            $jq(picture).one('load error', fadeIn);
+                        } else {
+                            fadeIn();
+                        }
+                    } else {
+                        $overlay.fadeOut(200, function () { $jq(this).remove(); });
+                    }
                 }
                 try { $ph && $ph.addClass('listening-final'); } catch (_) {}
                 if (!optionHasAudio && ((showAnswerText && String(answerLabel || '').trim()) || $ph?.find('.quiz-image')[0]?.naturalWidth > 0)) {
@@ -2192,14 +2231,7 @@
                     }
                     const countdownState = { current: 3, done: false };
                     const render = function () {
-                        $cd.empty();
-                        if (Util.isPreReader?.()) {
-                            for (let i = 0; i < countdownState.current; i += 1) {
-                                $cd.append($jq('<span>', { class: 'll-listening-countdown-dot', 'aria-hidden': 'true' }));
-                            }
-                        } else {
-                            $cd.append($jq('<span>', { class: 'digit', text: String(countdownState.current) }));
-                        }
+                        $cd.empty().append($jq('<span>', { class: 'digit', text: String(countdownState.current) }));
                     };
                     const finish = function () {
                         if (countdownState.done) return;
@@ -2252,7 +2284,7 @@
                     });
                     return;
                 }
-                setAndPlayUntilEnd(sequence[idx]).then(function () {
+                setAndPlayUntilEnd(sequence[idx], {asPrompt: !isPromptCardImageAudioFlow || rapidMode}).then(function () {
                     const isTwoClipImageAudio = (sequence.length === 2 && isImageAudioFlow);
                     const delay = rapidMode
                         ? 0
@@ -2273,12 +2305,14 @@
                 }).catch(function () { playSequenceFrom(idx + 1); });
             };
 
-            const afterCountdown = function () {
+            const revealAndContinue = function (nextIndex = 0) {
                 if (State.listeningPaused) {
-                    setRoundResume(function () { afterCountdown(); });
+                    setRoundResume(function () { revealAndContinue(nextIndex); });
                     return;
                 }
-                if (showAnswerText && $jq) {
+                if (childListening && optionHasAudio) {
+                    maybeShowAnswerText();
+                } else if (showAnswerText && $jq) {
                     if (shouldUseVisualizerText) {
                         showVisualizerAnswerText();
                     } else {
@@ -2291,7 +2325,7 @@
                     $jq('#ll-tools-listening-visualizer').hide();
                 }
                 if (optionHasAudio && sequence.length) {
-                    playSequenceFrom(0);
+                    playSequenceFrom(nextIndex);
                 } else {
                     releaseRoundLoading();
                     const finishNoAudio = function () {
@@ -2341,6 +2375,22 @@
                     Dom.setRepeatButton && Dom.setRepeatButton('play');
                     scheduleAdvance(getRapidListeningGapMs());
                 });
+            } else if (childListening) {
+                const promptClip = isPromptCardImageAudioFlow && audioUrl;
+                const cue = promptClip || (optionHasAudio ? sequence[0] : '');
+                const nextIndex = cue && !promptClip ? 1 : 0;
+                const startCue = function () {
+                    if (!isCurrentRound()) return;
+                    if (State.listeningPaused) {
+                        setRoundResume(startCue);
+                        return;
+                    }
+                    const cueFinished = cue ? setAndPlayUntilEnd(cue) : Promise.resolve();
+                    cueFinished.then(function () {
+                        if (isCurrentRound()) revealAndContinue(nextIndex);
+                    });
+                };
+                releaseRoundLoading().then(startCue);
             } else if (isPromptCardImageAudioFlow) {
                 const $viz = $jq ? $jq('#ll-tools-listening-visualizer') : null;
                 if ($viz && $viz.length) {
@@ -2395,7 +2445,7 @@
                     setRoundResume(null);
                     Promise.resolve(releaseRoundLoading()).catch(function () { return; }).then(function () {
                         return startCountdown();
-                    }).then(afterCountdown);
+                    }).then(revealAndContinue);
                 };
                 const delayBeforeCountdown = scheduleTimeout(utils, launchCountdown, 700);
                 State.addTimeout && State.addTimeout(delayBeforeCountdown);

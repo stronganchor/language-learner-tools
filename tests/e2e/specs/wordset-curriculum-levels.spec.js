@@ -145,8 +145,9 @@ async function mount(page, options = {}) {
   const progressHeader = progressMini && '<header class="ll-wordset-hero"><div class="ll-wordset-hero__identity"><h1 class="ll-wordset-title">Wordset</h1></div>' +
     '<div class="ll-wordset-hero__tools">' + progressMini + '</div></header>';
   const generalActions = '<div class="ll-wordset-top-actions"><button type="button" data-ll-wordset-start-mode data-mode="practice">Wordset practice</button></div>';
+  const childClass = options.young || options.middle ? ' ll-wordset-page--child' : '';
   const body = () => (options.rtl ? '<html dir="rtl">' : '') + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
-    '<main class="ll-wordset-page" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + generalActions + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>' +
+    '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + generalActions + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>' +
     shell + (options.games ? levelGameDialog() : '') + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
     '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
@@ -286,10 +287,16 @@ async function mount(page, options = {}) {
 }
 
 test('young home keeps lesson cards visible beside daily goals after the dashboard loads', async ({page}) => {
-  const requests = await mount(page, {young:true,signed:true,initialCards:2,previewActions:true});
+  await page.setViewportSize({width:320, height:700});
+  const requests = await mount(page, {young:true,signed:true,initialCards:2,previewActions:true,
+    summary:{levels:{}, review:dailyReview(goal('learn', 2))}});
   const grid = page.locator('[data-ll-wordset-main-grid]');
   await expect(grid).toBeVisible();
-  await expect(grid.locator('[data-ll-wordset-category-mode]').first()).toBeVisible();
+  const lessonButton = grid.locator('[data-ll-wordset-category-mode]').first();
+  await expect(lessonButton).toBeVisible();
+  await expect(lessonButton).toHaveCSS('width', '56px');
+  await expect(lessonButton).toHaveCSS('height', '56px');
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(248, 240, 223)');
   await expect(page.locator('[data-ll-daily-goal]').first()).toBeVisible();
   await expect(page.locator('[data-ll-level-card], .ll-level-card')).toHaveCount(0);
   await page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
@@ -1481,6 +1488,7 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
 });
 
 test('ages 5–9 retain Hard Words, lesson text, and standard quizzes without advanced activities', async ({page}) => {
+  await page.setViewportSize({width:320, height:700});
   const stats = {total:10, mastered:2, working:4, new:4, hard:1, starred:2, due:2, days:30,
     modes:['learning','practice','listening','gender','self-check']};
   await mount(page, {signed:true, middle:true, summary:{due:2, levels:{1:stats},
@@ -1496,6 +1504,8 @@ test('ages 5–9 retain Hard Words, lesson text, and standard quizzes without ad
   await level.getByLabel('Level details · Level 1', {exact:true}).click();
   const modes = level.getByRole('region', {name:'Quiz modes'}).getByRole('button');
   await expect(modes).toHaveText(['Learn', 'Practice', 'Listen']);
+  await expect(modes.first()).toHaveCSS('min-block-size', '56px');
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(248, 240, 223)');
   await expect(level.locator('.ll-level-interval')).toHaveCount(0);
 });
 
