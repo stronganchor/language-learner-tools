@@ -94,26 +94,13 @@
     object-fit: contain;
 }
 
-.ll-busy-rooster, .ll-busy-rooster-patch, .ll-busy-rooster-call, .ll-busy-rooster-patch img {
+.ll-busy-rooster, .ll-busy-rooster-neck, .ll-busy-rooster-call {
     position: absolute;
     pointer-events: none;
 }
 
 .ll-busy-rooster {
     inset: 0;
-}
-
-.ll-busy-rooster-patch {
-    overflow: hidden;
-    mask-image: radial-gradient(ellipse farthest-corner, #000 53%, transparent 71%);
-}
-
-.ll-busy-world .ll-busy-rooster-patch img {
-    display: block;
-    max-width: none;
-    max-height: none;
-    object-fit: fill;
-    animation: ll-busy-rooster-stretch 2.85s ease-in-out both;
 }
 
 .ll-busy-rooster-call {
@@ -125,16 +112,6 @@
     filter: drop-shadow(0 1px 2px #8b5129);
     transform-origin: left bottom;
     animation: ll-busy-rooster-call 2.85s ease-out both;
-}
-
-@keyframes ll-busy-rooster-stretch {
-    0%, 100% { transform: none; }
-    3% { transform: scale(1.025, .96); }
-    9%, 19% { transform: scale(.99, 1.09); }
-    13%, 22% { transform: scale(1.015, 1.02); }
-    29%, 74% { transform: scale(.975, 1.19); }
-    51% { transform: scale(.985, 1.15); }
-    92% { transform: scale(1.015, .98); }
 }
 
 @keyframes ll-busy-rooster-call {

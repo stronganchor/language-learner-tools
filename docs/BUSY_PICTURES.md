@@ -112,8 +112,11 @@ fields:
   localized `titles`. If a scene has no playable destination, its exit
   continues the scene rotation.
 - `tap_effect`: optional first-tap experiment. Set `type` to `rooster-crow`
-  and `word_id` to the scene's rooster target. An optional `action_word_id`
-  references a public word in the same wordset. Its introduction recording
+  and `word_id` to the scene's rooster target. Set `neck_outline` to a tight
+  comb, beak, and neck contour in the same coordinates as a target outline.
+  Keep the neck base inside the bird's upper body and leave space for the
+  comb to lift. An optional `action_word_id` references a public word in the
+  same wordset. Its introduction recording
   plays after the rooster's name. The bundled crow is excerpted from
   [Benchill's public-domain rooster recording](https://commons.wikimedia.org/wiki/File:Rooster_crowing_small.ogv).
 

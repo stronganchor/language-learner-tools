@@ -8,7 +8,7 @@ const playerUrl = 'https://busy-pictures-audio.test/';
 async function mount(page, {permissionGranted = false, modelSaved = true, muted = false, sceneUI = false, signedIn = false} = {}) {
   await page.route(playerUrl, route => route.fulfill({
     contentType: 'text/html',
-    body: '<!doctype html><html lang="en"><button data-ll-busy-pictures-open>Open pictures</button></html>',
+    body: '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><button data-ll-busy-pictures-open>Open pictures</button></html>',
   }));
   await page.goto(playerUrl);
   await page.clock.install();
@@ -377,11 +377,21 @@ async function openRoosterScene(page, {reduced = false, microphone = false} = {}
   await mount(page, {sceneUI: true, signedIn: true, permissionGranted: microphone});
   await page.evaluate(({soundUrl, actionUrl}) => {
     HTMLElement.prototype.requestFullscreen = undefined;
-    const scene = {imageUrl: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>'),
-      width: 600, height: 400};
+    // A hoof sits in the gap between the bird's tail and neck. Stripes make any displacement visible.
+    const bird = [[264,156],[306,168],[318,124],[330,118],[345,120],[360,136],[335,148],
+      [336,188],[315,200],[311,220],[303,220],[301,200],[283,192],[264,174]];
+    const crest = [[328,119],[330,106],[335,113],[340,107],[344,120]];
+    const art = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">'
+      + '<defs><pattern id="grass" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="#71a458"/><path d="M0 2h6" stroke="#40602e"/></pattern>'
+      + '<pattern id="feathers" patternUnits="userSpaceOnUse" width="8" height="8"><rect width="8" height="8" fill="#c84f20"/><path d="M0 4h8" stroke="#ffb044" stroke-width="3"/></pattern></defs>'
+      + '<rect width="600" height="400" fill="url(#grass)"/><path d="M282 120h10v23l5 3v8h-20v-6l5-5z" fill="#544d46"/>'
+      + '<path d="M277 150h20m-15-8h10" stroke="#e9ddcb" stroke-width="2"/>'
+      + '<polygon points="' + bird.join(' ') + '" fill="url(#feathers)"/><polygon points="' + crest.join(' ') + '" fill="#be2121"/></svg>';
+    const scene = {imageUrl: 'data:image/svg+xml,' + encodeURIComponent(art), width: 600, height: 400};
+    const outline = points => points.map(([x, y]) => [x / scene.width, y / scene.height]);
     const hen = {id: 2499, label: 'Hen', title: 'Hen', box: [20,35,12,22], audioUrl: 'hen', introductionUrl: 'intro-hen', questionUrl: 'question-hen'};
     const rooster = {id: 2664, label: 'Rooster', title: 'Rooster', regions: [
-      {instance: 1, box: [44,30,16,26]}, {instance: 1, box: [46,27,4,3]},
+      {instance: 1, outline: outline(bird)}, {instance: 1, outline: outline(crest)},
     ], audioUrl: 'rooster-noun', introductionUrl: 'intro-rooster', categoryId: 11, isNew: true};
     window.llToolsBusyPictures = {
       scenes: [
@@ -406,8 +416,6 @@ test('the first rooster tap animates and plays the crow, noun and action once wi
   await rooster.click();
   await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound]);
   await expect(page.locator('.ll-busy-rooster')).toBeVisible();
-  await expect.poll(() => page.locator('.ll-busy-rooster img').evaluate(picture =>
-    picture.complete && picture.naturalWidth > 0 && picture.getAnimations().some(animation => animation.playState === 'running'))).toBe(true);
   await rooster.click();
   await page.getByRole('button', {name: 'Hen', exact: true}).click();
   expect(await page.evaluate(() => window.pausedClips)).not.toContain(crowSound);
@@ -417,6 +425,33 @@ test('the first rooster tap animates and plays the crow, noun and action once wi
   await rooster.click();
   await expect.poll(() => page.evaluate(() => window.played)).toEqual([crowSound, 'rooster-noun', crowPhrase, 'intro-rooster']);
   expect(await progressEvents(page)).toMatchObject([{type: 'exposure', mode: 'listening', wordId: 2664}]);
+});
+
+test('the crow moves the head while the nearby donkey hoof, ground and rooster feet stay still', async ({page}) => {
+  const rooster = await openRoosterScene(page);
+  await expect(rooster).toBeVisible();
+  const bounds = await page.locator('.ll-busy-image').boundingBox();
+  const sample = ([x, y, width, height]) => page.screenshot({scale: 'css', clip: {
+    x: Math.round(bounds.x + bounds.width * x / 600), y: Math.round(bounds.y + bounds.height * y / 400),
+    width: Math.round(bounds.width * width / 600), height: Math.round(bounds.height * height / 400),
+  }});
+  const samples = {head: [325,126,10,13], hoof: [280,141,15,13], ground: [285,196,10,10], feet: [299,205,17,12]};
+  const before = {};
+  for (const [name, box] of Object.entries(samples)) before[name] = await sample(box);
+  await rooster.click();
+  await expect(page.locator('.ll-busy-rooster')).toBeVisible();
+  // Advance past the tap outline, to the middle of the crow. Pin CSS effects there as well.
+  await page.clock.runFor(1250);
+  await page.locator('.ll-busy-rooster').evaluate(effect => {
+    for (const animation of effect.getAnimations({subtree: true})) {
+      animation.pause();
+      animation.currentTime = 1250;
+    }
+  });
+  for (const [name, box] of Object.entries(samples)) {
+    const changed = !before[name].equals(await sample(box));
+    expect.soft(changed, name).toBe(name === 'head');
+  }
 });
 
 test('a failed crow recording leaves the rooster noun and action playable', async ({page}) => {

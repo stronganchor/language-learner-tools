@@ -121,10 +121,10 @@
         if (tapEffectUsed || effect?.wordId !== target.id || !selectedRegion) return;
 
         tapEffectUsed = true;
-        const box = targetRegions.get(target.id).find(region => sameInstance(selectedRegion, region))?.box;
-        if (!reducedMotion.matches && box && effect.type === 'rooster-crow') {
+        const region = targetRegions.get(target.id).find(item => sameInstance(selectedRegion, item));
+        if (!reducedMotion.matches && region && effect.type === 'rooster-crow') {
             return {...effect, onStart() {
-                tapEffect = window.LLToolsBusyPicturesEffects?.crow(plane, scene, box);
+                tapEffect = window.LLToolsBusyPicturesEffects?.crow(plane, region, effect.neckOutline);
             }};
         }
         return effect;

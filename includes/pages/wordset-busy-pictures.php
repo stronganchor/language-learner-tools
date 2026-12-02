@@ -414,6 +414,10 @@ function ll_tools_busy_pictures_tap_effect($raw, int $wordset_id, array $targets
         'wordId' => $word_id,
         'soundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-rooster.mp3',
     ];
+    $neck_outline = ll_tools_busy_pictures_ring($raw['neck_outline'] ?? null);
+    if ($neck_outline) {
+        $effect['neckOutline'] = $neck_outline;
+    }
     $action_id = filter_var($raw['action_word_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($action_id && ll_tools_busy_pictures_word_posts($wordset_id, [$action_id])) {
         $url = ll_tools_busy_pictures_public_audio($action_id, 'introduction');

@@ -60,6 +60,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             ['isolation' => 'Acts', 'introduction' => 'The word acts']
         );
         $scene['tap_effect'] = ['type' => 'rooster-crow', 'word_id' => $wordIds[0], 'action_word_id' => $actionId];
+        $neck = [[0.05, 0.07], [0.09, 0.08], [0.06, 0.11]];
+        $scene['tap_effect']['neck_outline'] = $neck;
         $scene['targets'][7]['box'] = [95, 10, 9, 20];
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [
             $scene,
@@ -84,6 +86,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $effect = $config['scenes'][0]['tapEffect'];
         $this->assertSame('rooster-crow', $effect['type']);
         $this->assertSame($wordIds[0], $effect['wordId']);
+        $this->assertSame($neck, $effect['neckOutline']);
         $this->assertStringEndsWith('/busy-pictures-rooster.mp3', $effect['soundUrl']);
         $this->assertStringEndsWith('-introduction.mp3', $effect['actionUrl']);
         $this->assertArrayNotHasKey('recording_ipa', $config['scenes'][0]['targets'][0]);
