@@ -14328,6 +14328,21 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     $family = ($show_identity && $user instanceof WP_User)
         ? ll_tools_family_profile_menu_context($user)
         : [];
+    $show_family_points = !empty($family['children']) || !empty($family['avatar']);
+    $profile_leads_family = false;
+    if ($show_family_points) {
+        $standings = ll_tools_family_points_initial_standings((int) $user->ID);
+        if (is_array($standings)) {
+            $leaders = array_fill_keys(array_column(array_filter($standings, static fn(array $row): bool => $row['leader']), 'id'), true);
+            $profile_leads_family = isset($leaders[(int) $user->ID]);
+            if (!empty($family['avatar'])) {
+                $family['avatar']['leader'] = $profile_leads_family;
+            }
+            foreach ($family['children'] as $index => $child) {
+                $family['children'][$index]['leader'] = isset($leaders[(int) $child['id']]);
+            }
+        }
+    }
     if ($account_only && $family) {
         $menu_class .= ' ll-account-menu--family';
     }
@@ -14349,10 +14364,12 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                 <?php if (!empty($family['avatar'])) : ?>
                 <?php ll_tools_family_render_avatar($family['avatar']); ?>
                 <?php else : ?>
+                <?php if ($show_family_points) : ?><span class="ll-family-points-badge-icon" data-family-points-badge="<?php echo (int) $user->ID; ?>" aria-hidden="true"><?php endif; ?>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
                     <circle cx="12" cy="8" r="3.5"/>
                     <path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
                 </svg>
+                <?php if ($show_family_points) : ?><?php ll_tools_family_render_points_crown($profile_leads_family); ?></span><?php endif; ?>
                 <?php if ($initial !== '') : ?>
                 <span class="ll-account-menu__initial" aria-hidden="true"><?php echo esc_html($initial); ?></span>
                 <?php endif; ?>
@@ -14370,10 +14387,12 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                     <?php if (!empty($family['avatar'])) : ?>
                     <?php ll_tools_family_render_avatar($family['avatar']); ?>
                     <?php else : ?>
+                    <?php if ($show_family_points) : ?><span class="ll-family-points-badge-icon" data-family-points-badge="<?php echo (int) $user->ID; ?>"><?php endif; ?>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" focusable="false" aria-hidden="true">
                         <circle cx="12" cy="8" r="4"/>
                         <path d="M4 20c0-3.5 3.5-6 8-6s8 2.5 8 6v1H4v-1z"/>
                     </svg>
+                    <?php if ($show_family_points) : ?><?php ll_tools_family_render_points_crown($profile_leads_family); ?></span><?php endif; ?>
                     <?php endif; ?>
                 </span>
                 <span class="screen-reader-text"><?php echo esc_html__('Signed in', 'll-tools-text-domain'); ?></span>
@@ -14397,7 +14416,11 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
 
         <?php if ($family) : ?>
             <?php ll_tools_family_render_profile_actions($family); ?>
-            <?php if (!$account_only) : ?></div></details></div><?php endif; ?>
+            <?php if (!$account_only) : ?>
+                </div></details>
+                <?php if ($show_family_points) ll_tools_family_render_points((int) $user->ID); ?>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
         <?php if ((!$account_only && $user instanceof WP_User) || !($user instanceof WP_User)) : ?>
         <div class="ll-wordset-utility-bar__links">
@@ -14436,6 +14459,7 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         <?php if ($account_only) : ?>
             </div>
         </details>
+        <?php if ($show_family_points) ll_tools_family_render_points((int) $user->ID); ?>
         <?php endif; ?>
     </nav>
     <?php

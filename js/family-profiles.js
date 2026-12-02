@@ -94,6 +94,7 @@
         row.querySelector('.ll-family__child-name').textContent = child.name;
         const avatar = row.querySelector('.ll-family-avatar');
         avatar.dataset.familyAvatar = String(child.id);
+        avatar.dataset.familyPointsBadge = String(child.id);
         const initial = avatar.querySelector('[data-family-initial]');
         if (initial) { initial.textContent = child.initial || ''; }
         updatePicture(avatar.querySelector('[data-family-avatar-symbol]'), { url: child.avatarUrl, symbol: child.avatarSymbol, crop: child.avatarCrop }, 40);

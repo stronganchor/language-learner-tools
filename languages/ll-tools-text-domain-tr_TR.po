@@ -29015,3 +29015,16 @@ msgid ""
 msgstr ""
 "Bu ders için cevap seçenekleri birbirinden farklı en az beş kullanılabilir "
 "soru gerekiyor."
+
+#: includes/family-points-ui.php:61 includes/family-points-ui.php:63
+#: includes/family-points-ui.php:68
+msgid "Family points"
+msgstr "Aile puanları"
+
+#: includes/family-points-ui.php:69
+msgid "Last 30 days"
+msgstr "Son 30 gün"
+
+#: includes/family-points-ui.php:76
+msgid "Points are temporarily unavailable."
+msgstr "Puanlar şu anda gösterilemiyor."

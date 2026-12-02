@@ -6537,3 +6537,16 @@ msgstr ""
 #: includes/family-profiles.php:49
 msgid "The age range could not be saved. Try again."
 msgstr "Não foi possível salvar a faixa etária. Tente novamente."
+
+#: includes/family-points-ui.php:61 includes/family-points-ui.php:63
+#: includes/family-points-ui.php:68
+msgid "Family points"
+msgstr "Pontos da família"
+
+#: includes/family-points-ui.php:69
+msgid "Last 30 days"
+msgstr "Últimos 30 dias"
+
+#: includes/family-points-ui.php:76
+msgid "Points are temporarily unavailable."
+msgstr "Os pontos estão temporariamente indisponíveis."

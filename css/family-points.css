@@ -1,0 +1,136 @@
+.ll-family-points {
+    position: relative;
+    display: inline-block;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font: 500 .875rem/1.35 system-ui, sans-serif;
+    color: var(--ll-wp-text, #2e2a24);
+    text-align: start;
+}
+.ll-family-points[hidden], .ll-family-points [hidden] { display: none !important; }
+.ll-family-points[open] { z-index: 35; }
+.ll-family-points > .ll-family-points__trigger {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    min-height: 2.5rem;
+    padding: .25rem .65rem .25rem .45rem;
+    margin: 0;
+    border: 1px solid #dfc582;
+    border-radius: 999px;
+    background: #fff8df;
+    color: #614211;
+    font: 700 .95rem/1 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-transform: none;
+    list-style: none;
+    user-select: none;
+    cursor: pointer;
+}
+.ll-family-points__trigger::-webkit-details-marker { display: none; }
+.ll-family-points > .ll-family-points__trigger::marker { content: ''; }
+.ll-family-points > .ll-family-points__trigger::before,
+.ll-family-points > .ll-family-points__trigger::after { content: none; }
+.ll-family-points[open] > .ll-family-points__trigger { background: #ffedb3; }
+@media (hover: hover) {
+    .ll-family-points > .ll-family-points__trigger:hover { background: #ffedb3; }
+}
+.ll-family-points__trigger:focus-visible, .ll-family-points__status button:focus-visible {
+    outline: 2px solid var(--ll-wp-accent, #1f6b5c);
+    outline-offset: 2px;
+}
+.ll-family-points .ll-family-points__coin {
+    display: block;
+    flex: none;
+    width: 1.4rem;
+    height: 1.4rem;
+}
+.ll-family-points__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.ll-family-points .ll-family-points__panel {
+    position: absolute;
+    inset-block-start: calc(100% + .4rem);
+    inset-inline-end: 0;
+    box-sizing: border-box;
+    width: min(19rem, calc(100vw - 1rem));
+    max-height: min(65vh, 26rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .65rem;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 1rem;
+    background: var(--ll-wp-card, white);
+    color: var(--ll-wp-text, #2e2a24);
+    box-shadow: 0 .4rem 1.5rem rgb(46 42 36 / 13%);
+    line-height: 1.35;
+    text-align: start;
+}
+.ll-family-points__heading, .ll-family-points__score {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+}
+.ll-family-points__heading {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin: .1rem .3rem .55rem;
+}
+.ll-family-points__heading strong { font-size: .98rem; }
+.ll-family-points__heading > span, .ll-family-points__rank { color: var(--ll-wp-muted, #6b6256); }
+.ll-family-points__heading > span { font-size: .78rem; }
+.ll-family-points .ll-family-points__list {
+    display: grid;
+    gap: .15rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.ll-family-points .ll-family-points__row {
+    display: grid;
+    grid-template-columns: minmax(1.15rem, max-content) auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: .5rem;
+    margin: 0;
+    padding: .35rem .4rem;
+    border-radius: .65rem;
+    list-style: none;
+}
+.ll-family-points__row[aria-current="true"] { background: var(--ll-wp-bg-accent, #eef6f1); }
+.ll-family-points__rank { text-align: center; font-size: .8rem; }
+.ll-family-points .ll-family-points__avatar { width: 2rem; height: 2rem; font: 650 1rem/1 system-ui, sans-serif; }
+.ll-family-points__name { overflow-wrap: anywhere; font-weight: 600; }
+.ll-family-points__score { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ll-family-points__score .ll-family-points__coin { width: .95rem; height: .95rem; }
+.ll-family-points__status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .4rem;
+    margin-block-start: .45rem;
+    color: var(--ll-wp-muted, #6b6256);
+    font-size: .8rem;
+}
+.ll-family-points__status button {
+    flex: none;
+    margin: 0;
+    padding: .4rem .55rem;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .5rem;
+    background: white;
+    color: var(--ll-wp-accent, #1f6b5c);
+    font: inherit;
+    font-weight: 600;
+    text-transform: none;
+    cursor: pointer;
+}

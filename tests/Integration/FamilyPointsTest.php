@@ -1,0 +1,135 @@
+<?php
+declare(strict_types=1);
+
+final class FamilyPointsTest extends LL_Tools_TestCase
+{
+    public function test_members_follow_only_the_viewers_direct_family_relationships(): void
+    {
+        [$mother, $father, $thirdParent, $shared, $maternal, $paternal, $otherChild] =
+            self::factory()->user->create_many(7, ['role' => 'subscriber']);
+        foreach ([[$mother, $shared], [$father, $shared], [$mother, $maternal], [$father, $paternal],
+            [$thirdParent, $paternal], [$thirdParent, $otherChild]] as [$parent, $child]) {
+            $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        }
+
+        $this->assertEqualsCanonicalizing([$mother, $father, $shared, $maternal, $paternal],
+            array_keys(ll_tools_family_points_members($shared)));
+        $this->assertEqualsCanonicalizing([$mother, $father, $shared, $maternal],
+            array_keys(ll_tools_family_points_members($mother)));
+        $this->assertEqualsCanonicalizing([$mother, $father, $thirdParent, $shared, $paternal],
+            array_keys(ll_tools_family_points_members($father)));
+        $this->assertEqualsCanonicalizing([$mother, $maternal, $shared], array_keys(ll_tools_family_points_members($maternal)));
+
+        get_userdata($maternal)->add_cap('edit_posts');
+        $this->assertSame([], ll_tools_family_points_members($maternal));
+        $this->assertArrayNotHasKey($maternal, ll_tools_family_points_members($mother));
+        wp_set_current_user($mother);
+        $this->assertSame([], ll_tools_family_points_standings(0));
+        $this->assertSame([], ll_tools_family_points_standings(self::factory()->user->create()));
+    }
+
+    public function test_rank_counts_distinct_journal_events_across_wordsets_inside_one_rolling_window(): void
+    {
+        global $wpdb;
+        ll_tools_install_user_progress_schema();
+        $parent = self::factory()->user->create(['role' => 'subscriber', 'display_name' => 'Zoe']);
+        $child = self::factory()->user->create(['role' => 'subscriber', 'display_name' => 'Amy']);
+        $other = self::factory()->user->create(['role' => 'subscriber', 'display_name' => 'Casey']);
+        $stranger = self::factory()->user->create();
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertTrue(ll_tools_family_link_child($parent, $other));
+        update_user_meta($child, ll_tools_family_avatar_meta_key(), LL_TOOLS_FAMILY_ANIMAL_SYMBOLS[0]);
+        $now = strtotime('2026-12-02 12:34:56 UTC');
+        $cutoff = $now - 30 * DAY_IN_SECONDS;
+        $this->assertSame([false, false, false], array_column(ll_tools_family_points_standings($parent, $now), 'leader'));
+        $table = ll_tools_user_progress_table_names()['events'];
+        foreach ([
+            [$parent, 14, $cutoff, 'word_exposure'], [$parent, 15, $now, 'word_exposure'],
+            [$child, 14, $now - 3, 'word_exposure'], [$child, 14, $now - 2, 'word_exposure'],
+            [$child, 14, $now - 2, 'word_outcome'], [$child, 14, $now - 1, 'mode_session_complete'],
+            [$other, 15, $cutoff - 1, 'word_exposure'], [$other, 15, $now + 1, 'word_exposure'],
+            [$other, 15, $now, 'category_study'], [$stranger, 14, $now, 'word_exposure'],
+        ] as [$uid, $wordset, $at, $type]) {
+            $this->assertNotFalse($wpdb->insert($table, ['user_id' => $uid, 'word_id' => 5, 'wordset_id' => $wordset,
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => $type, 'created_at' => gmdate('Y-m-d H:i:s', $at)]));
+        }
+
+        $queries = [];
+        $capture = static function ($query) use (&$queries, $table) {
+            if (str_contains($query, $table)) { $queries[] = $query; }
+            return $query;
+        };
+        add_filter('query', $capture);
+        try {
+            $rows = ll_tools_family_points_standings($parent, $now);
+        } finally {
+            remove_filter('query', $capture);
+        }
+        $this->assertCount(1, $queries);
+        $this->assertStringContainsString('GROUP BY user_id', $queries[0]);
+        $this->assertSame([$child, $parent, $other], array_column($rows, 'id'));
+        $this->assertSame([2, 2, 0], array_column($rows, 'points'));
+        $this->assertSame([1, 1, 3], array_column($rows, 'rank'));
+        $this->assertSame([true, true, false], array_column($rows, 'leader'));
+        $this->assertSame(LL_TOOLS_FAMILY_ANIMAL_SYMBOLS[0], $rows[0]['avatarSymbol']);
+        $this->assertSame('A', $rows[0]['initial']);
+        $this->assertSame(['id', 'name', 'initial', 'avatarUrl', 'avatarSymbol', 'avatarCrop', 'points', 'rank', 'leader'],
+            array_keys($rows[0]));
+        $this->assertSame([2, 1, 1], array_column(ll_tools_family_points_standings($parent, $now + 1), 'points'));
+
+        $unavailable = static fn($sql) => str_contains($sql, "FROM $table") ? str_replace('COUNT(*)', 'missing_points_column', $sql) : $sql;
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $unavailable);
+        try {
+            $error = ll_tools_family_points_standings($parent, $now);
+            $this->assertWPError($error);
+            $this->assertSame('ll_family_points_unavailable', $error->get_error_code());
+        } finally {
+            remove_filter('query', $unavailable);
+            $wpdb->suppress_errors($previous);
+        }
+    }
+
+    public function test_ajax_requires_the_viewers_own_nonce_and_ignores_requested_family_ids(): void
+    {
+        [$parent, $child, $outsider] = self::factory()->user->create_many(3, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertFalse(has_action('wp_ajax_nopriv_ll_tools_family_points'));
+        wp_set_current_user($child);
+        $childNonce = wp_create_nonce('ll_tools_family_switch');
+        $this->assertFalse($this->request('GET', ['nonce' => $childNonce])['success']);
+        $this->assertFalse($this->request('POST', ['nonce' => []])['success']);
+        $response = $this->request('POST', ['nonce' => $childNonce, 'user_id' => $outsider]);
+        $this->assertTrue($response['success']);
+        $this->assertEqualsCanonicalizing([$parent, $child], array_column($response['data']['rows'], 'id'));
+        wp_set_current_user($outsider);
+        $this->assertFalse($this->request('POST', ['nonce' => $childNonce])['success']);
+        $response = $this->request('POST', ['nonce' => wp_create_nonce('ll_tools_family_switch'), 'user_id' => $parent]);
+        $this->assertSame(['success' => true, 'data' => ['rows' => []]], $response);
+    }
+
+    private function request(string $method, array $fields): array
+    {
+        $previousPost = $_POST;
+        $previousMethod = $_SERVER['REQUEST_METHOD'] ?? null;
+        $_POST = $fields;
+        $_SERVER['REQUEST_METHOD'] = $method;
+        $die = static fn() => static fn() => throw new RuntimeException('family_points_json_sent');
+        add_filter('wp_doing_ajax', '__return_true');
+        add_filter('wp_die_ajax_handler', $die);
+        ob_start();
+        try {
+            do_action('wp_ajax_ll_tools_family_points');
+            $this->fail('The points endpoint did not return JSON.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('family_points_json_sent', $exception->getMessage());
+            return json_decode(ob_get_contents(), true, flags: JSON_THROW_ON_ERROR);
+        } finally {
+            ob_end_clean();
+            remove_filter('wp_die_ajax_handler', $die);
+            remove_filter('wp_doing_ajax', '__return_true');
+            $_POST = $previousPost;
+            if ($previousMethod === null) { unset($_SERVER['REQUEST_METHOD']); } else { $_SERVER['REQUEST_METHOD'] = $previousMethod; }
+        }
+    }
+}

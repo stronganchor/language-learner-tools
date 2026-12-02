@@ -23,7 +23,7 @@
     min-width: 36px;
     min-height: 36px;
 }
-.ll-account-menu--family.is-wide { gap: .25rem; }
+.ll-account-menu--family { gap: .25rem; }
 .ll-account-menu--family.is-wide > .ll-wordset-utility-bar__identity-logout {
     box-sizing: border-box;
     border: 1px solid var(--ll-wp-border, #e6ded1);
@@ -105,6 +105,35 @@
 }
 .ll-family-avatar [data-family-initial] { z-index: 1; }
 .ll-family-avatar [data-family-initial]:empty { display: none; }
+
+.ll-family-points-badge-icon { position: relative; display: inline-flex; flex: none; }
+.ll-family-points-crown {
+    position: absolute;
+    inset-block-start: -5px;
+    inset-inline-end: -5px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--ll-wp-card, #fff);
+    border-radius: 50%;
+    background: var(--ll-wp-pill-gold, #ffe6a0);
+    color: var(--ll-wp-pill-gold-text, #885200);
+    pointer-events: none;
+}
+.ll-family-points-crown[hidden] { display: none !important; }
+.ll-family-points-crown svg,
+.ll-wordset-utility-bar__identity-icon .ll-family-points-crown svg {
+    width: 13px;
+    height: 13px;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
 .ll-account-menu__trigger .ll-family-avatar { width: 30px; height: 30px; }
 .ll-account-menu--family .ll-wordset-utility-bar__identity-icon:has(.ll-family-avatar),
 .ll-wordset-utility-bar__identity .ll-family-avatar { width: 28px; height: 28px; }

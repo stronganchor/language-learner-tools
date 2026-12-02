@@ -162,6 +162,7 @@ return [
         ['path' => 'includes/family-profiles.php'],
         ['path' => 'includes/family-profile-switch.php'],
         ['path' => 'includes/family-profiles-ui.php'],
+        ['path' => 'includes/family-points-ui.php'],
         ['path' => 'includes/lib/family-profile-avatars.php'],
         [
             'path' => 'includes/login-window.php',

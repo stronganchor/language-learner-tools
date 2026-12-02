@@ -21,6 +21,7 @@
         const header = menu.closest('.ll-tools-compact-site-header__inner');
         const container = header || menu.parentElement;
         const brand = header && header.querySelector('.ll-tools-compact-site-header__brand');
+        const points = menu.querySelector('[data-family-points]');
         let frame = 0;
 
         function fitAccount() {
@@ -36,13 +37,14 @@
             if (logout && logout.parentElement !== menu) { menu.appendChild(logout); }
             const box = (familyMenu ? summary : panel).getBoundingClientRect();
             const logoutBox = logout ? logout.getBoundingClientRect() : box;
+            const pointsBox = points && !points.hidden ? points.getBoundingClientRect() : box;
             const bounds = container.getBoundingClientRect();
             const style = window.getComputedStyle(container);
             const left = bounds.left + container.clientLeft + parseFloat(style.paddingLeft);
             const right = bounds.left + container.clientLeft + container.clientWidth - parseFloat(style.paddingRight);
             const brandBox = brand && brand.getBoundingClientRect();
-            const rowLeft = Math.min(box.left, logoutBox.left);
-            const rowRight = Math.max(box.right, logoutBox.right);
+            const rowLeft = Math.min(box.left, logoutBox.left, pointsBox.left);
+            const rowRight = Math.max(box.right, logoutBox.right, pointsBox.right);
             const fits = rowLeft >= left - 0.5 && rowRight <= right + 0.5 &&
                 rowRight - rowLeft <= menu.clientWidth + 0.5 &&
                 (!brandBox || (box.top < brandBox.bottom && box.bottom > brandBox.top));
@@ -72,6 +74,7 @@
             const observer = new ResizeObserver(scheduleFit);
             observer.observe(container);
             if (brand) { observer.observe(brand); }
+            if (points) { observer.observe(points); }
             const language = header && header.querySelector('.ll-lang-switcher');
             if (language) { observer.observe(language); }
         }

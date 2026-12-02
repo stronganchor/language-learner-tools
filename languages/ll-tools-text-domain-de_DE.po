@@ -29027,3 +29027,16 @@ msgid ""
 msgstr ""
 "Für diese Lektion sind mindestens fünf geeignete Fragen mit "
 "unterschiedlichen Antwortmöglichkeiten nötig."
+
+#: includes/family-points-ui.php:61 includes/family-points-ui.php:63
+#: includes/family-points-ui.php:68
+msgid "Family points"
+msgstr "Familienpunkte"
+
+#: includes/family-points-ui.php:69
+msgid "Last 30 days"
+msgstr "Letzte 30 Tage"
+
+#: includes/family-points-ui.php:76
+msgid "Points are temporarily unavailable."
+msgstr "Die Punkte sind vorübergehend nicht verfügbar."

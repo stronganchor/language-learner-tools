@@ -46,14 +46,30 @@ function ll_tools_family_avatar_crop_style(array $picture): string {
     );
 }
 
+/** Both placements of the profile menu share one initial standings read. */
+function ll_tools_family_points_initial_standings(int $viewer_id): array|WP_Error {
+    static $standings = [];
+    $key = get_current_blog_id() . ':' . $viewer_id;
+    return $standings[$key] ??= ll_tools_family_points_standings($viewer_id);
+}
+
+function ll_tools_family_render_points_crown(bool $visible = false): void {
+    ?>
+    <span class="ll-family-points-crown" data-family-points-crown aria-hidden="true"<?php if (!$visible) echo ' hidden'; ?>>
+        <svg viewBox="0 0 24 24" width="13" height="13" focusable="false"><path d="m3 7 5 4 4-6 4 6 5-4-2 11H5L3 7Z"/><path d="M6 21h12"/></svg>
+    </span>
+    <?php
+}
+
 function ll_tools_family_render_avatar(array $avatar): void {
     ?>
-    <span class="ll-family-avatar" data-family-avatar="<?php echo esc_attr((string) $avatar['id']); ?>" aria-hidden="true">
+    <span class="ll-family-avatar" data-family-avatar="<?php echo esc_attr((string) $avatar['id']); ?>" data-family-points-badge="<?php echo esc_attr((string) $avatar['id']); ?>" aria-hidden="true">
         <span class="ll-family-photo-frame">
             <span data-family-avatar-symbol><?php echo esc_html(empty($avatar['url']) ? ($avatar['symbol'] ?? '') : ''); ?></span>
             <?php if (!empty($avatar['url'])) : ?><img src="<?php echo esc_url($avatar['url']); ?>" style="<?php echo esc_attr(ll_tools_family_avatar_crop_style($avatar)); ?>" width="40" height="40" alt=""><?php endif; ?>
         </span>
         <span class="ll-account-menu__initial" data-family-initial><?php echo esc_html($avatar['initial']); ?></span>
+        <?php ll_tools_family_render_points_crown(!empty($avatar['leader'])); ?>
     </span>
     <?php
 }
@@ -61,7 +77,7 @@ function ll_tools_family_render_avatar(array $avatar): void {
 function ll_tools_family_render_child_button(array $child): void {
     ?>
     <button type="button" class="ll-family__child" data-family-child="<?php echo esc_attr((string) $child['id']); ?>">
-        <?php ll_tools_family_render_avatar(['id' => $child['id'], 'initial' => $child['initial'], 'url' => $child['avatarUrl'], 'symbol' => $child['avatarSymbol'], 'crop' => $child['avatarCrop'] ?? []]); ?>
+        <?php ll_tools_family_render_avatar(['id' => $child['id'], 'initial' => $child['initial'], 'url' => $child['avatarUrl'], 'symbol' => $child['avatarSymbol'], 'crop' => $child['avatarCrop'] ?? [], 'leader' => !empty($child['leader'])]); ?>
         <span class="ll-family__child-name"><?php echo esc_html($child['name']); ?></span>
         <span class="ll-family__next" aria-hidden="true"></span>
     </button>

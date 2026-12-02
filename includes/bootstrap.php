@@ -34,6 +34,8 @@ require_once __DIR__ . '/family-profiles.php';
 require_once __DIR__ . '/lib/child-profile-content.php';
 require_once __DIR__ . '/family-profile-switch.php';
 require_once __DIR__ . '/family-profiles-ui.php';
+require_once __DIR__ . '/lib/family-points.php';
+require_once __DIR__ . '/family-points-ui.php';
 require_once __DIR__ . '/lib/media-proxy.php';
 require_once __DIR__ . '/lib/image-aspect.php';
 require_once __DIR__ . '/lib/image-animation.php';

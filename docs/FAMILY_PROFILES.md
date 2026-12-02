@@ -32,6 +32,19 @@ available animal. The initial stays on the avatar. Pictures in use by siblings
 are unavailable, including siblings who share either parent. The server checks
 availability again when saving.
 
+## Family points
+
+The coin next to the profile button shows your family points. Each recorded
+study round earns one point and stays in the score for 30 days. Repeated rounds
+count, and all of your wordsets on the site contribute to the same score.
+Open the coin to see the family ranking. The highest positive score earns a
+crown on the profile badge. Profiles tied for first share the crown.
+
+The ranking is private to the signed-in family. Parents see their linked
+children and the other parents of those children. Children see their linked
+parents and the children who share either parent. The standings are calculated
+from the existing study records.
+
 ## Site setup
 
 To link existing learners or give both parents access to the same child, a
