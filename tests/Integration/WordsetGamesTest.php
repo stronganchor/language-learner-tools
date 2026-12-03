@@ -910,6 +910,14 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertFileExists(LL_TOOLS_BASE_PATH . $path);
             $this->assertSame(LL_TOOLS_BASE_URL . $path, $config['previewImages'][$slug]);
         }
+        foreach (ll_tools_wordset_games_motion_preview_assets() as $slug => $path) {
+            $this->assertFileExists(LL_TOOLS_BASE_PATH . $path);
+            $this->assertSame(LL_TOOLS_BASE_URL . $path, $config['previewAnimations'][$slug]);
+            $this->assertStringContainsString(
+                'media="(prefers-reduced-motion: no-preference)" data-ll-game-preview-motion="' . esc_url(LL_TOOLS_BASE_URL . $path) . '"',
+                ll_tools_wordset_games_render_catalog_preview($slug)
+            );
+        }
         $this->assertEqualsCanonicalizing(ll_tools_get_category_game_slugs(), array_keys($icons));
         $this->assertCount(count($icons), array_unique($icons));
         $this->assertSame($icons, ll_tools_offline_app_rewrite_games_frontend_config(['icons' => $icons])['icons']);

@@ -172,11 +172,27 @@ function ll_tools_wordset_games_preview_assets(): array {
     ];
 }
 
+/** Language-neutral clips play once and hold the outcome. */
+function ll_tools_wordset_games_motion_preview_assets(): array {
+    return [
+        'space-shooter' => 'media/game-preview-space-shooter-motion.webp',
+        'bubble-pop' => 'media/game-preview-bubble-pop-motion.webp',
+        'line-up' => 'media/game-preview-line-up-motion.webp',
+        'busy-pictures' => 'media/game-preview-busy-pictures-motion.webp',
+        'speaking-stack' => 'media/game-preview-speaking-stack-motion.webp',
+    ];
+}
+
 function ll_tools_wordset_games_render_catalog_preview(string $slug): string {
     $asset = ll_tools_wordset_games_preview_assets()[$slug] ?? '';
     $preview = $asset !== ''
         ? '<img src="' . esc_url(LL_TOOLS_BASE_URL . $asset) . '" width="640" height="400" alt="" loading="lazy" decoding="async">'
         : ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg');
+    $motion = ll_tools_wordset_games_motion_preview_assets()[$slug] ?? '';
+    if ($motion !== '') {
+        $preview = '<picture><source type="image/webp" media="(prefers-reduced-motion: no-preference)" data-ll-game-preview-motion="'
+            . esc_url(LL_TOOLS_BASE_URL . $motion) . '">' . $preview . '</picture>';
+    }
     return '<div class="ll-wordset-game-card__preview">' . $preview . '</div>';
 }
 

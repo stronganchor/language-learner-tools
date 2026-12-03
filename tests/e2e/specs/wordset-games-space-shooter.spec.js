@@ -5662,6 +5662,37 @@ test('games catalog shows large screenshots and preserves consistent Play button
   expect(await keyboardAction.evaluate(button => parseFloat(getComputedStyle(button).outlineWidth))).toBeGreaterThanOrEqual(2);
 });
 
+test('game previews start when visible and honor reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 440 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const base = 'https://example.test/game-previews/';
+  const still = base + 'game-preview-line-up-action.webp';
+  const animation = base + 'game-preview-line-up-motion.webp';
+  let clipRequests = 0;
+  await page.route(base + '*.webp', route => {
+    const url = route.request().url();
+    if (url === animation) clipRequests += 1;
+    return route.fulfill({ contentType: 'image/webp', path: path.resolve(__dirname, '../../../media', url.slice(base.length)) });
+  });
+  await mountGamesPage(page, { isLoggedIn: true, configOverrides: { games: {
+    previewImages: { 'line-up': still },
+    previewAnimations: { 'line-up': animation },
+    catalog: { 'line-up': { title: 'Line Up' } }
+  } } });
+  const card = gameCard(page, 'line-up');
+  await expect(card).toBeVisible();
+  const source = card.locator('picture source');
+  const preview = card.locator('picture img');
+  await expect(source).not.toHaveAttribute('srcset');
+  await preview.scrollIntoViewIfNeeded();
+  await expect(source).toHaveAttribute('srcset', animation);
+  await expect.poll(() => preview.evaluate(image => image.currentSrc)).toBe(still);
+  expect(clipRequests).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(() => preview.evaluate(image => image.currentSrc)).toBe(animation);
+  expect(clipRequests).toBe(1);
+});
+
 test('a phone swipe over Play scrolls the catalog and keeps its shared launch color', async ({ browser, browserName }) => {
   test.skip(browserName !== 'chromium', 'Native touchscreen drag uses the Chromium input protocol.');
   const context = await browser.newContext({ viewport: { width: 360, height: 450 }, isMobile: true, hasTouch: true });

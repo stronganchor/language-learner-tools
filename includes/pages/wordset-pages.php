@@ -13493,6 +13493,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
     return [
         'icons' => $icons,
         'previewImages' => array_map(static fn($asset): string => LL_TOOLS_BASE_URL . $asset, ll_tools_wordset_games_preview_assets()),
+        'previewAnimations' => array_map(static fn($asset): string => LL_TOOLS_BASE_URL . $asset, ll_tools_wordset_games_motion_preview_assets()),
         'preReader' => ll_tools_is_young_child_profile(),
         'allowIpa' => ll_tools_child_profile_allows_ipa(),
         'bootstrapAction' => 'll_wordset_games_bootstrap',

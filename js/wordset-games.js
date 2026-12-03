@@ -351,9 +351,14 @@
         const buttonText = escapeHtml(String(options.buttonText || ''));
         const countLabel = escapeHtml(String(options.countLabel || ''));
         const previewUrl = options.previewImages?.[normalizedSlug];
-        const preview = typeof previewUrl === 'string' && previewUrl !== ''
+        let preview = typeof previewUrl === 'string' && previewUrl !== ''
             ? '<img src="' + escapeHtml(previewUrl) + '" width="640" height="400" alt="" loading="lazy" decoding="async">'
             : getCatalogCardIconMarkup(normalizedSlug, options.icons);
+        const animationUrl = options.previewAnimations?.[normalizedSlug];
+        if (animationUrl && previewUrl) {
+            preview = '<picture><source type="image/webp" media="(prefers-reduced-motion: no-preference)"'
+                + ' data-ll-game-preview-motion="' + escapeHtml(animationUrl) + '">' + preview + '</picture>';
+        }
 
         return '' +
             '<article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="' + escapeHtml(normalizedSlug) + '"' + hiddenAttr + '>' +
@@ -408,6 +413,29 @@
             $catalog.append(buildCatalogCardMarkup(normalizedSlug, catalog[slug], options));
             existing[normalizedSlug] = true;
         });
+    }
+
+    function observeCatalogMotion(ctx) {
+        const sourceSelector = 'source[data-ll-game-preview-motion]:not([srcset])';
+        const sources = ctx.$catalog.get(0)?.querySelectorAll(sourceSelector);
+        if (!sources?.length) return;
+
+        const activate = source => { source.srcset = source.dataset.llGamePreviewMotion; };
+        // A one-shot clip should begin when the learner reaches it, even if its still image loaded earlier.
+        if (typeof root.IntersectionObserver !== 'function') {
+            sources.forEach(activate);
+            return;
+        }
+        const visibility = 0.35;
+        ctx.previewObserver ||= new root.IntersectionObserver((entries, observer) => {
+            for (const entry of entries) {
+                if (entry.intersectionRatio < visibility) continue;
+                const source = entry.target.querySelector(sourceSelector);
+                if (source) activate(source);
+                observer.unobserve(entry.target);
+            }
+        }, { threshold: visibility });
+        sources.forEach(source => ctx.previewObserver.observe(source.parentElement));
     }
 
     function catalogEntryHasStaticData(entry) {
@@ -12904,6 +12932,7 @@
         ensureCatalogCardsExist($gamesRoot, gamesCfg, {
             icons: gamesCfg.icons,
             previewImages: gamesCfg.previewImages,
+            previewAnimations: gamesCfg.previewAnimations,
             statusText: (cfg.isLoggedIn || cfg.publicGamesNonce || offlineMode)
                 ? String((gameTextFromConfig(cfg, 'gamesLoading')))
                 : String((gameTextFromConfig(cfg, 'gamesLoginRequired'))),
@@ -13175,6 +13204,7 @@
             canManageSettings: !!gamesCfg.canManageSettings,
             catalogIcons: gamesCfg.icons,
             catalogPreviewImages: gamesCfg.previewImages,
+            catalogPreviewAnimations: gamesCfg.previewAnimations,
             speakingSettingsUrl: String(gamesCfg.speakingSettingsUrl || (((cfg.links || {}).settings) || '') || ''),
             speakingHiddenNotice: normalizeSpeakingNotice(gamesCfg.speakingHiddenNotice || null),
             runtimeMode: runtimeMode,
@@ -13256,6 +13286,7 @@
         }
 
         if (api.__ctx) {
+            api.__ctx.previewObserver?.disconnect();
             resetGamesSurface(api.__ctx);
             unbindLifecycle(api.__ctx);
         }
@@ -13266,6 +13297,7 @@
         }
 
         api.__ctx = ctx;
+        observeCatalogMotion(ctx);
         updateProgressGlobals(ctx);
         bindAudioElementButtonUi(ctx.speakingAttemptAudio, ctx.$speakingPlayAttempt);
         bindAudioElementButtonUi(ctx.speakingCorrectAudio, ctx.$speakingPlayCorrect);
@@ -13364,6 +13396,7 @@
                 const $card = $(buildCatalogCardMarkup(slug, entry, {
                     icons: ctx.catalogIcons,
                     previewImages: ctx.catalogPreviewImages,
+                    previewAnimations: ctx.catalogPreviewAnimations,
                     countLabel: gameText(ctx, 'gamesEligibleWords')
                 })).appendTo(ctx.$catalog);
                 card = ctx.catalogCards[slug] = readCatalogCard($card, slug);
@@ -13385,6 +13418,7 @@
             card.$card.find('.ll-wordset-game-card__description').first().text(String(entry.description || ''));
             renderCatalogCard(ctx, slug, entry, false);
         });
+        observeCatalogMotion(ctx);
         renderSpeakingNotice(ctx, ctx.catalogEntries, false);
         return true;
     };

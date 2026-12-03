@@ -515,6 +515,7 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertNotFalse($zip->locateName('www/plugin/media/bubble-pop.mp3'));
                 $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-space-shooter-action.webp'));
                 $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-bubble-pop-action.webp'));
+                $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-bubble-pop-motion.webp'));
 
                 $entry_names = [];
                 for ($index = 0; $index < $zip->numFiles; $index++) {
@@ -556,6 +557,7 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertStringContainsString('"./plugin/media/bubble-pop.mp3"', $offline_data);
                 $this->assertStringContainsString('"./plugin/media/game-preview-space-shooter-action.webp"', $offline_data);
                 $this->assertStringContainsString('"./plugin/media/game-preview-bubble-pop-action.webp"', $offline_data);
+                $this->assertStringContainsString('"./plugin/media/game-preview-bubble-pop-motion.webp"', $offline_data);
                 $this->assertStringNotContainsString('"speaking-practice":{"slug":"speaking-practice"', $offline_data);
                 $this->assertStringNotContainsString('"speaking-stack":{"slug":"speaking-stack"', $offline_data);
                 $this->assertStringNotContainsString('"embedded_model"', $offline_data);
