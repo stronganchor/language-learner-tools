@@ -9,14 +9,14 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-30T04:18:12+00:00\n"
+"POT-Creation-Date: 2026-12-03T04:32:54+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
 
 #. Plugin Name of the plugin
 #: language-learner-tools.php
-#: includes/privacy.php:2755
+#: includes/privacy.php:2763
 msgid "Language Learner Tools"
 msgstr ""
 
@@ -193,9 +193,10 @@ msgstr ""
 
 #: includes/admin/admin-dashboard-menu.php:177
 #: includes/admin/admin-dashboard-menu.php:533
-#: includes/admin/user-progress-report.php:30
-#: includes/admin/user-progress-report.php:31
-#: includes/admin/user-progress-report.php:803
+#: includes/admin/user-progress-report.php:12
+#: includes/admin/user-progress-report.php:13
+#: includes/admin/user-progress-report.php:785
+#: includes/shortcodes/site-tools-shortcode.php:1001
 msgid "Learner Progress"
 msgstr ""
 
@@ -255,7 +256,7 @@ msgstr ""
 #: includes/admin/missing-audio-admin-page.php:234
 #: includes/admin/split-word-admin.php:289
 #: includes/admin/teacher-classes-page.php:142
-#: includes/admin/user-progress-report.php:738
+#: includes/admin/user-progress-report.php:720
 msgid "You do not have permission to access this page."
 msgstr ""
 
@@ -306,7 +307,7 @@ msgstr ""
 #: includes/admin/audio-processor-admin.php:2885
 #: includes/admin/bulk-translation-admin.php:147
 #: includes/admin/image-aspect-normalizer-admin.php:111
-#: includes/admin/user-progress-report.php:1119
+#: includes/admin/user-progress-report.php:1101
 #: includes/pages/wordset-editor.php:4657
 #: includes/pages/wordset-pages.php:27236
 #: includes/pages/wordset-pages.php:27484
@@ -370,7 +371,7 @@ msgstr ""
 #: includes/admin/admin-dashboard-menu.php:405
 #: includes/admin/admin-dashboard-menu.php:857
 #: includes/pages/wordset-pages.php:14155
-#: language-learner-tools.php:1208
+#: language-learner-tools.php:1212
 msgid "Settings"
 msgstr ""
 
@@ -990,7 +991,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:469
 #: includes/admin/missing-audio-admin-page.php:939
 #: includes/admin/orphan-media-admin.php:924
-#: includes/admin/user-progress-report.php:1157
+#: includes/admin/user-progress-report.php:1139
 #: includes/admin/word-option-rules-admin.php:2275
 #: includes/pages/wordset-editor.php:4878
 #: includes/pages/wordset-editor.php:4917
@@ -1020,7 +1021,7 @@ msgstr ""
 #: includes/admin/audio-processor-admin.php:1321
 #: includes/admin/export-import.php:13870
 #: includes/admin/export-import.php:13905
-#: includes/admin/user-progress-report.php:1158
+#: includes/admin/user-progress-report.php:1140
 #: includes/lib/interlinear.php:2007
 #: includes/pages/wordset-editor.php:929
 #: includes/pages/wordset-editor.php:4879
@@ -1202,7 +1203,7 @@ msgstr ""
 #: includes/admin/teacher-classes-page.php:878
 #: includes/pages/wordset-pages.php:12877
 #: includes/pages/wordset-pages.php:27156
-#: includes/shortcodes/site-tools-shortcode.php:1289
+#: includes/shortcodes/site-tools-shortcode.php:1419
 msgid "Delete"
 msgstr ""
 
@@ -1709,7 +1710,7 @@ msgstr ""
 #: includes/admin/bulk-translation-admin.php:151
 #: includes/admin/category-video-export.php:102
 #: includes/admin/image-webp-optimizer-admin.php:1752
-#: includes/admin/user-progress-report.php:1118
+#: includes/admin/user-progress-report.php:1100
 #: includes/admin/word-option-rules-admin.php:1888
 #: includes/pages/wordset-editor.php:4705
 #: includes/pages/wordset-pages.php:17865
@@ -1793,7 +1794,7 @@ msgstr ""
 
 #: includes/admin/bulk-translation-admin.php:182
 #: includes/admin/orphan-media-admin.php:1914
-#: includes/admin/user-progress-report.php:901
+#: includes/admin/user-progress-report.php:883
 #: includes/pages/wordset-editor.php:4739
 #: includes/shortcodes/image-copyright-grid-shortcode.php:237
 msgid "Filter"
@@ -1818,7 +1819,7 @@ msgstr ""
 #: includes/admin/bulk-translation-admin.php:204
 #: includes/admin/ipa-keyboard-admin.php:592
 #: includes/admin/split-word-admin.php:383
-#: includes/admin/user-progress-report.php:1159
+#: includes/admin/user-progress-report.php:1141
 #: includes/lms/assignments.php:1969
 #: includes/pages/wordset-editor.php:4710
 #: includes/pages/wordset-pages.php:27251
@@ -5143,7 +5144,7 @@ msgid "Current"
 msgstr ""
 
 #: includes/admin/export-import.php:4929
-#: includes/admin/user-progress-report.php:1092
+#: includes/admin/user-progress-report.php:1074
 #: includes/pages/wordset-pages.php:13482
 #: includes/pages/wordset-pages.php:26140
 #: includes/pages/wordset-pages.php:27226
@@ -6154,9 +6155,9 @@ msgstr ""
 #: includes/pages/quiz-pages.php:1168
 #: includes/pages/vocab-lesson-pages.php:2984
 #: includes/pages/vocab-lesson-pages.php:3218
-#: includes/shortcodes/flashcard-widget.php:2523
-#: includes/shortcodes/flashcard-widget.php:2582
-#: includes/shortcodes/flashcard-widget.php:2757
+#: includes/shortcodes/flashcard-widget.php:2524
+#: includes/shortcodes/flashcard-widget.php:2583
+#: includes/shortcodes/flashcard-widget.php:2758
 #: includes/shortcodes/word-grid-shortcode.php:10224
 #: includes/wordset-isolation.php:1632
 msgid "Invalid category."
@@ -6470,7 +6471,7 @@ msgstr ""
 #: includes/admin/missing-audio-admin-page.php:941
 #: includes/admin/orphan-media-admin.php:1955
 #: includes/admin/recording-types-admin.php:140
-#: includes/admin/user-progress-report.php:921
+#: includes/admin/user-progress-report.php:903
 msgid "Actions"
 msgstr ""
 
@@ -6944,18 +6945,18 @@ msgstr ""
 #: includes/admin/teacher-classes-page.php:647
 #: includes/admin/teacher-classes-page.php:927
 #: includes/admin/teacher-classes-page.php:1085
-#: includes/admin/user-progress-report.php:427
-#: includes/admin/user-progress-report.php:794
-#: includes/admin/user-progress-report.php:798
-#: includes/admin/user-progress-report.php:927
-#: includes/admin/user-progress-report.php:1072
-#: includes/admin/user-progress-report.php:1113
-#: includes/admin/user-progress-report.php:1152
+#: includes/admin/user-progress-report.php:409
+#: includes/admin/user-progress-report.php:776
+#: includes/admin/user-progress-report.php:780
+#: includes/admin/user-progress-report.php:909
+#: includes/admin/user-progress-report.php:1054
+#: includes/admin/user-progress-report.php:1095
+#: includes/admin/user-progress-report.php:1134
 #: includes/pages/wordset-pages.php:12618
 #: includes/teacher-classes.php:1522
 #: includes/teacher-classes.php:1647
 #: includes/teacher-classes.php:1672
-#: includes/user-progress-report-data.php:732
+#: includes/user-progress-report-data.php:750
 msgid "Unavailable"
 msgstr ""
 
@@ -7540,7 +7541,7 @@ msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:472
 #: includes/admin/offline-app-export.php:759
-#: includes/admin/user-progress-report.php:1111
+#: includes/admin/user-progress-report.php:1093
 #: includes/flashcard-shell.php:107
 #: includes/flashcard-shell.php:224
 #: includes/pages/wordset-editor.php:4882
@@ -8901,7 +8902,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:29108
 #: includes/shortcodes/audio-recording-shortcode.php:1252
 #: includes/shortcodes/editor-hub-shortcode.php:1007
-#: includes/shortcodes/site-tools-shortcode.php:950
+#: includes/shortcodes/site-tools-shortcode.php:1076
 #: templates/vocab-lesson-template.php:767
 msgid "Continue"
 msgstr ""
@@ -10321,7 +10322,7 @@ msgstr ""
 
 #: includes/admin/recording-types-admin.php:112
 #: includes/admin/recording-types-admin.php:137
-#: includes/shortcodes/site-tools-shortcode.php:1249
+#: includes/shortcodes/site-tools-shortcode.php:1379
 msgid "Name"
 msgstr ""
 
@@ -10331,7 +10332,7 @@ msgstr ""
 
 #: includes/admin/recording-types-admin.php:119
 #: includes/admin/recording-types-admin.php:138
-#: includes/shortcodes/site-tools-shortcode.php:1254
+#: includes/shortcodes/site-tools-shortcode.php:1384
 msgid "Slug"
 msgstr ""
 
@@ -10340,7 +10341,7 @@ msgid "Optional. Will be auto-generated from name if left blank."
 msgstr ""
 
 #: includes/admin/recording-types-admin.php:127
-#: includes/shortcodes/site-tools-shortcode.php:1259
+#: includes/shortcodes/site-tools-shortcode.php:1389
 msgid "Add Recording Type"
 msgstr ""
 
@@ -10371,7 +10372,7 @@ msgid "Are you sure you want to delete this recording type? This cannot be undon
 msgstr ""
 
 #: includes/admin/recording-types-admin.php:175
-#: includes/shortcodes/site-tools-shortcode.php:1302
+#: includes/shortcodes/site-tools-shortcode.php:1432
 msgid "Uncategorized Defaults"
 msgstr ""
 
@@ -10409,7 +10410,7 @@ msgstr ""
 
 #: includes/admin/settings.php:293
 #: includes/admin/settings.php:320
-#: includes/shortcodes/site-tools-shortcode.php:413
+#: includes/shortcodes/site-tools-shortcode.php:439
 msgid "You do not have permission to run maintenance actions."
 msgstr ""
 
@@ -10484,17 +10485,17 @@ msgid "Flashcard Image Size:"
 msgstr ""
 
 #: includes/admin/settings.php:424
-#: includes/shortcodes/site-tools-shortcode.php:1101
+#: includes/shortcodes/site-tools-shortcode.php:1231
 msgid "Small (150×150)"
 msgstr ""
 
 #: includes/admin/settings.php:425
-#: includes/shortcodes/site-tools-shortcode.php:1102
+#: includes/shortcodes/site-tools-shortcode.php:1232
 msgid "Medium (200×200)"
 msgstr ""
 
 #: includes/admin/settings.php:426
-#: includes/shortcodes/site-tools-shortcode.php:1103
+#: includes/shortcodes/site-tools-shortcode.php:1233
 msgid "Large (250×250)"
 msgstr ""
 
@@ -10567,7 +10568,7 @@ msgid "Use Main for packaged production releases. Switch to Dev only to pull the
 msgstr ""
 
 #: includes/admin/settings.php:520
-#: includes/shortcodes/site-tools-shortcode.php:1477
+#: includes/shortcodes/site-tools-shortcode.php:1615
 msgid "Flush quiz caches"
 msgstr ""
 
@@ -10592,17 +10593,17 @@ msgid "Object cache flushed:"
 msgstr ""
 
 #: includes/admin/settings.php:535
-#: includes/shortcodes/site-tools-shortcode.php:333
+#: includes/shortcodes/site-tools-shortcode.php:359
 msgid "yes"
 msgstr ""
 
 #: includes/admin/settings.php:535
-#: includes/shortcodes/site-tools-shortcode.php:333
+#: includes/shortcodes/site-tools-shortcode.php:359
 msgid "no"
 msgstr ""
 
 #: includes/admin/settings.php:541
-#: includes/shortcodes/site-tools-shortcode.php:1489
+#: includes/shortcodes/site-tools-shortcode.php:1627
 msgid "Purge legacy word audio meta"
 msgstr ""
 
@@ -11658,14 +11659,14 @@ msgid "Latest practice shows the number of distinct words answered correctly on 
 msgstr ""
 
 #: includes/admin/teacher-classes-page.php:1029
-#: includes/admin/user-progress-report.php:908
+#: includes/admin/user-progress-report.php:890
 #: includes/pages/wordset-pages.php:13046
 #: includes/user-roles/learner-role.php:13
 msgid "Learner"
 msgstr ""
 
 #: includes/admin/teacher-classes-page.php:1030
-#: includes/admin/user-progress-report.php:909
+#: includes/admin/user-progress-report.php:891
 #: includes/login-window.php:2806
 #: includes/pages/wordset-pages.php:13052
 msgid "Email"
@@ -11682,31 +11683,31 @@ msgid "30d attempts"
 msgstr ""
 
 #: includes/admin/teacher-classes-page.php:1033
-#: includes/admin/user-progress-report.php:913
+#: includes/admin/user-progress-report.php:895
 msgid "30d Rounds"
 msgstr ""
 
 #: includes/admin/teacher-classes-page.php:1034
-#: includes/admin/user-progress-report.php:917
-#: includes/admin/user-progress-report.php:1086
-#: includes/admin/user-progress-report.php:1120
+#: includes/admin/user-progress-report.php:899
+#: includes/admin/user-progress-report.php:1068
+#: includes/admin/user-progress-report.php:1102
 #: includes/pages/wordset-pages.php:12932
 #: includes/pages/wordset-pages.php:13065
 msgid "Studied"
 msgstr ""
 
 #: includes/admin/teacher-classes-page.php:1035
-#: includes/admin/user-progress-report.php:918
-#: includes/admin/user-progress-report.php:1088
-#: includes/admin/user-progress-report.php:1121
+#: includes/admin/user-progress-report.php:900
+#: includes/admin/user-progress-report.php:1070
+#: includes/admin/user-progress-report.php:1103
 #: includes/pages/wordset-pages.php:12936
 #: includes/pages/wordset-pages.php:13071
 msgid "Mastered"
 msgstr ""
 
 #: includes/admin/teacher-classes-page.php:1036
-#: includes/admin/user-progress-report.php:919
-#: includes/admin/user-progress-report.php:1094
+#: includes/admin/user-progress-report.php:901
+#: includes/admin/user-progress-report.php:1076
 #: includes/pages/wordset-pages.php:12940
 #: includes/pages/wordset-pages.php:13077
 #: includes/pages/wordset-pages.php:13487
@@ -11716,7 +11717,7 @@ msgid "Hard"
 msgstr ""
 
 #: includes/admin/teacher-classes-page.php:1037
-#: includes/admin/user-progress-report.php:920
+#: includes/admin/user-progress-report.php:902
 msgid "Last Activity (UTC)"
 msgstr ""
 
@@ -12218,242 +12219,242 @@ msgstr ""
 msgid "Choose where this upload should land before selecting a category."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:289
+#: includes/admin/user-progress-report.php:271
 msgid "Learner account deleted."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:293
+#: includes/admin/user-progress-report.php:275
 msgid "The delete request could not be verified. Please try again."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:297
-#: includes/admin/user-progress-report.php:595
+#: includes/admin/user-progress-report.php:279
+#: includes/admin/user-progress-report.php:577
 msgid "That learner account could not be found."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:301
+#: includes/admin/user-progress-report.php:283
 msgid "You do not have permission to delete learner accounts from this screen."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:304
-#: includes/admin/user-progress-report.php:603
+#: includes/admin/user-progress-report.php:286
+#: includes/admin/user-progress-report.php:585
 msgid "You cannot delete the account you are currently using from this screen."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:307
+#: includes/admin/user-progress-report.php:289
 msgid "Direct delete is limited to learner accounts. Use the main Users screen for staff or tool accounts."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:310
+#: includes/admin/user-progress-report.php:292
 msgid "Direct delete is disabled for accounts that own WordPress content. Use the main Users screen so content can be reassigned first."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:314
+#: includes/admin/user-progress-report.php:296
 msgid "WordPress could not delete that learner account."
 msgstr ""
 
 #. translators: %s: comma separated keyword list
-#: includes/admin/user-progress-report.php:455
+#: includes/admin/user-progress-report.php:437
 msgid "Spam-style keyword match: %s"
 msgstr ""
 
 #. translators: %s: email domain
-#: includes/admin/user-progress-report.php:464
+#: includes/admin/user-progress-report.php:446
 msgid "Disposable email domain: %s"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:471
+#: includes/admin/user-progress-report.php:453
 msgid "Username looks auto-generated."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:483
+#: includes/admin/user-progress-report.php:465
 msgid "Very high 30-day quiz activity volume."
 msgstr ""
 
 #. translators: 1: rounds count, 2: outcomes count
-#: includes/admin/user-progress-report.php:488
+#: includes/admin/user-progress-report.php:470
 msgid "Unusually heavy recent quiz activity (%1$d rounds / %2$d outcomes)."
 msgstr ""
 
 #. translators: %d: call count
-#: includes/admin/user-progress-report.php:498
+#: includes/admin/user-progress-report.php:480
 msgid "High speech-to-text volume in 7 days: %d calls."
 msgstr ""
 
 #. translators: %d: call count
-#: includes/admin/user-progress-report.php:505
+#: includes/admin/user-progress-report.php:487
 msgid "High speech-to-text volume in 30 days: %d calls."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:512
+#: includes/admin/user-progress-report.php:494
 msgid "Speech-to-text usage is far higher than quiz outcomes."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:517
+#: includes/admin/user-progress-report.php:499
 msgid "Recent activity was recorded without completed study sessions."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:522
+#: includes/admin/user-progress-report.php:504
 msgid "Recent activity exists without tracked word progress rows."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:530
+#: includes/admin/user-progress-report.php:512
 msgid "New account with unusually heavy activity."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:535
-#: includes/admin/user-progress-report.php:971
-#: includes/admin/user-progress-report.php:1069
+#: includes/admin/user-progress-report.php:517
+#: includes/admin/user-progress-report.php:953
+#: includes/admin/user-progress-report.php:1051
 msgid "No flag"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:539
+#: includes/admin/user-progress-report.php:521
 msgid "High Risk"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:542
+#: includes/admin/user-progress-report.php:524
 #: includes/post-types/dictionary-entry-post-type.php:1967
 msgid "Review"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:545
+#: includes/admin/user-progress-report.php:527
 msgid "Watch"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:611
+#: includes/admin/user-progress-report.php:593
 msgid "You do not have permission to delete this learner account."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:619
+#: includes/admin/user-progress-report.php:601
 msgid "Use the main Users screen for staff or tool accounts."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:627
+#: includes/admin/user-progress-report.php:609
 msgid "Use the main Users screen for accounts that own WordPress content."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:800
+#: includes/admin/user-progress-report.php:782
 msgid "Delete this learner account permanently? This also removes its LL Tools progress data."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:804
+#: includes/admin/user-progress-report.php:786
 msgid "This report is limited to administrators because it contains identifiable learner usage and progress data."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:886
+#: includes/admin/user-progress-report.php:868
 msgid "Search learners"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:892
+#: includes/admin/user-progress-report.php:874
 msgid "Search by username, display name, or email"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:894
+#: includes/admin/user-progress-report.php:876
 #: includes/shortcodes/image-copyright-grid-shortcode.php:213
 msgid "All word sets"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:910
+#: includes/admin/user-progress-report.php:892
 msgid "Roles"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:911
+#: includes/admin/user-progress-report.php:893
 msgid "Current Word Set"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:912
-#: includes/admin/user-progress-report.php:1064
+#: includes/admin/user-progress-report.php:894
+#: includes/admin/user-progress-report.php:1046
 msgid "Bot Risk"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:914
+#: includes/admin/user-progress-report.php:896
 msgid "30d Outcomes"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:915
+#: includes/admin/user-progress-report.php:897
 msgid "STT Calls"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:916
+#: includes/admin/user-progress-report.php:898
 msgid "30d STT"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:931
+#: includes/admin/user-progress-report.php:913
 msgid "No learner progress data matched the current filters."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:987
+#: includes/admin/user-progress-report.php:969
 #: includes/pages/quiz-pages.php:298
-#: includes/shortcodes/site-tools-shortcode.php:1549
+#: includes/shortcodes/site-tools-shortcode.php:1687
 msgid "View"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1003
+#: includes/admin/user-progress-report.php:985
 msgid "Delete User"
 msgstr ""
 
 #. translators: %s: learner display name
-#: includes/admin/user-progress-report.php:1044
+#: includes/admin/user-progress-report.php:1026
 msgid "Progress details for %s"
 msgstr ""
 
 #. translators: %s: word set name
-#: includes/admin/user-progress-report.php:1054
+#: includes/admin/user-progress-report.php:1036
 msgid "Showing analytics for word set: %s"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1058
+#: includes/admin/user-progress-report.php:1040
 msgid "Choose or assign a word set to view detailed progress analytics for this learner."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1076
+#: includes/admin/user-progress-report.php:1058
 msgid "No current bot-risk signals were detected from this account profile and recent study activity."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1084
+#: includes/admin/user-progress-report.php:1066
 msgid "Total words in scope"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1096
+#: includes/admin/user-progress-report.php:1078
 msgid "30d rounds window"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1100
+#: includes/admin/user-progress-report.php:1082
 msgid "STT calls"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1102
+#: includes/admin/user-progress-report.php:1084
 msgid "7d STT calls"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1104
+#: includes/admin/user-progress-report.php:1086
 msgid "Last STT call (UTC)"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1122
-#: includes/admin/user-progress-report.php:1162
+#: includes/admin/user-progress-report.php:1104
+#: includes/admin/user-progress-report.php:1144
 msgid "Last Seen (UTC)"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1131
+#: includes/admin/user-progress-report.php:1113
 msgid "No category analytics are available for this learner in the selected scope."
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1150
+#: includes/admin/user-progress-report.php:1132
 msgid "Words Needing Attention"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1160
+#: includes/admin/user-progress-report.php:1142
 #: includes/pages/wordset-pages.php:27701
 #: includes/pages/wordset-pages.php:27713
 msgid "Difficulty"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1161
+#: includes/admin/user-progress-report.php:1143
 msgid "Incorrect"
 msgstr ""
 
-#: includes/admin/user-progress-report.php:1177
+#: includes/admin/user-progress-report.php:1159
 msgid "No non-mastered or difficult words were found in this scope."
 msgstr ""
 
@@ -14280,7 +14281,7 @@ msgstr ""
 #: includes/lib/ai-crawler-support.php:1095
 #: includes/pages/dictionary-page.php:11
 #: includes/shortcodes/dictionary-shortcode.php:4600
-#: includes/shortcodes/site-tools-shortcode.php:925
+#: includes/shortcodes/site-tools-shortcode.php:962
 msgid "Dictionary"
 msgstr ""
 
@@ -14777,7 +14778,7 @@ msgstr ""
 
 #: includes/lib/dictionary-browser.php:7220
 #: includes/post-types/dictionary-entry-post-type.php:1964
-#: includes/shortcodes/site-tools-shortcode.php:264
+#: includes/shortcodes/site-tools-shortcode.php:290
 msgid "Page"
 msgstr ""
 
@@ -14868,7 +14869,7 @@ msgstr ""
 
 #: includes/lib/flashcard-payload-materializer.php:793
 #: includes/lib/flashcard-payload-materializer.php:824
-#: includes/shortcodes/flashcard-widget.php:2592
+#: includes/shortcodes/flashcard-widget.php:2593
 msgid "You do not have permission to view this flashcard content."
 msgstr ""
 
@@ -15467,7 +15468,7 @@ msgstr ""
 #: includes/lib/recording-history.php:160
 #: includes/pages/wordset-editor.php:4124
 #: includes/pages/wordset-editor.php:4713
-#: includes/shortcodes/site-tools-shortcode.php:1528
+#: includes/shortcodes/site-tools-shortcode.php:1666
 #: includes/shortcodes/word-grid-shortcode.php:6302
 msgid "Published"
 msgstr ""
@@ -17565,7 +17566,7 @@ msgid "An external grade delivery is currently in progress. Retry erasure after 
 msgstr ""
 
 #: includes/login-window.php:147
-#: includes/shortcodes/site-tools-shortcode.php:425
+#: includes/shortcodes/site-tools-shortcode.php:451
 msgid "Please enter a valid notification email address."
 msgstr ""
 
@@ -18283,7 +18284,7 @@ msgid "Create a new dictionary page?"
 msgstr ""
 
 #: includes/pages/editor-hub-page.php:16
-#: includes/shortcodes/site-tools-shortcode.php:903
+#: includes/shortcodes/site-tools-shortcode.php:940
 msgid "Editor Hub"
 msgstr ""
 
@@ -18505,8 +18506,8 @@ msgstr ""
 
 #: includes/pages/site-tools-page.php:16
 #: includes/pages/wordset-pages.php:13929
-#: includes/shortcodes/site-tools-shortcode.php:892
-#: includes/shortcodes/site-tools-shortcode.php:1040
+#: includes/shortcodes/site-tools-shortcode.php:921
+#: includes/shortcodes/site-tools-shortcode.php:1170
 msgid "Site Tools"
 msgstr ""
 
@@ -18687,7 +18688,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:9937
 #: includes/pages/wordset-pages.php:11437
 #: includes/pages/wordset-pages.php:11546
-#: includes/shortcodes/site-tools-shortcode.php:419
+#: includes/shortcodes/site-tools-shortcode.php:445
 #: includes/taxonomies/word-category-taxonomy.php:4110
 #: includes/taxonomies/word-category-taxonomy.php:4123
 msgid "Your session expired. Please try again."
@@ -18922,7 +18923,7 @@ msgid "Lesson metadata is missing."
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:8881
-#: includes/shortcodes/flashcard-widget.php:1991
+#: includes/shortcodes/flashcard-widget.php:1992
 msgid "Lesson words are still being prepared. Please try again in a moment."
 msgstr ""
 
@@ -21444,7 +21445,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:13907
 #: includes/pages/wordset-pages.php:14134
 #: includes/pages/wordset-pages.php:25730
-#: includes/shortcodes/site-tools-shortcode.php:914
+#: includes/shortcodes/site-tools-shortcode.php:951
 msgid "Recorder"
 msgstr ""
 
@@ -22734,8 +22735,8 @@ msgid "Queue by Category"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:24641
-#: includes/shortcodes/flashcard-widget.php:1528
-#: includes/shortcodes/flashcard-widget.php:1574
+#: includes/shortcodes/flashcard-widget.php:1529
+#: includes/shortcodes/flashcard-widget.php:1575
 msgid "The category catalog is temporarily unavailable. Please try again."
 msgstr ""
 
@@ -25284,6 +25285,11 @@ msgstr ""
 msgid "When you use LL Tools while signed in, this site stores your study progress, learning preferences, selected word set/categories, starred words, progress summaries for studied words, formative practice results, and detailed activity history such as quiz exposures and outcomes. If you use the offline sync feature, the site also stores limited offline-session device/profile identifiers needed to keep that sync working. When your teacher uses official LL Tools assignments, the site stores the frozen assignment revision, your attempts and responses, the server-calculated score, and the selected grade. If an LMS connector is configured and explicitly mapped, the site also stores hashed external identity/resource mappings and a delivery audit needed to send or correct that selected grade. A teacher who connects Google Classroom authorizes this site to retain an encrypted refresh credential and limited account details for that connection; access tokens are short lived and are not stored. This information is used to save your progress, personalize next-study recommendations, restore your study state across sessions, sync offline study activity back to your account, let site administrators and assigned teachers review learner work, and deliver an authorized official assignment grade to the configured learning system. Detailed activity log entries are kept for %d days. Summary progress and official assignment data remain until your account is deleted, the connection is removed, or the site erases your LL Tools personal data according to its education-record retention policy. Local privacy erasure does not silently alter or delete a grade already held by an external LMS. You can request an export or erasure of local data through the site’s privacy request tools."
 msgstr ""
 
+#. translators: %d: retention days
+#: includes/privacy.php:2757
+msgid "When you take an LL Tools quiz or use Listening mode while signed out, the site uses your network address to estimate how many addresses were active. LL Tools stores a keyed hash of that address and the UTC date, and its daily cleanup removes activity outside the latest %d days. A browser session marker limits repeated submissions. The report shows site administrators aggregate counts and stores no raw addresses or quiz answers."
+msgstr ""
+
 #: includes/shortcodes/audio-credit-grid-shortcode.php:374
 msgid "Credit"
 msgstr ""
@@ -26495,7 +26501,7 @@ msgid "Type to select or create dictionary entry"
 msgstr ""
 
 #: includes/shortcodes/editor-hub-shortcode.php:1064
-#: includes/shortcodes/site-tools-shortcode.php:1528
+#: includes/shortcodes/site-tools-shortcode.php:1666
 msgid "Missing"
 msgstr ""
 
@@ -26769,39 +26775,39 @@ msgstr ""
 msgid "Female and male symbols icon"
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:1806
-#: includes/shortcodes/flashcard-widget.php:2004
+#: includes/shortcodes/flashcard-widget.php:1807
+#: includes/shortcodes/flashcard-widget.php:2005
 msgid "Too many flashcard category requests. Please try again shortly."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2408
+#: includes/shortcodes/flashcard-widget.php:2409
 msgid "Preparing flashcard data. Please wait a moment."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2419
+#: includes/shortcodes/flashcard-widget.php:2420
 msgid "Flashcard data changed. Please restart the quiz."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2425
+#: includes/shortcodes/flashcard-widget.php:2426
 msgid "Invalid flashcard page cursor."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2434
-#: includes/shortcodes/flashcard-widget.php:2451
-#: includes/shortcodes/flashcard-widget.php:2551
+#: includes/shortcodes/flashcard-widget.php:2435
+#: includes/shortcodes/flashcard-widget.php:2452
+#: includes/shortcodes/flashcard-widget.php:2552
 #: includes/user-progress.php:861
 msgid "Flashcard data is temporarily unavailable."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2495
+#: includes/shortcodes/flashcard-widget.php:2496
 msgid "Invalid flashcard locale."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2561
+#: includes/shortcodes/flashcard-widget.php:2562
 msgid "Invalid wordset."
 msgstr ""
 
-#: includes/shortcodes/flashcard-widget.php:2962
+#: includes/shortcodes/flashcard-widget.php:2963
 msgid "This flashcard category must be loaded in pages. Please refresh the page."
 msgstr ""
 
@@ -26990,566 +26996,636 @@ msgstr ""
 msgid "The rank could not be verified after saving."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:161
+#: includes/shortcodes/site-tools-shortcode.php:187
 msgid "Create"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:162
+#: includes/shortcodes/site-tools-shortcode.php:188
 msgid "Recreate"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:283
+#: includes/shortcodes/site-tools-shortcode.php:309
 msgid "Site settings saved."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:285
+#: includes/shortcodes/site-tools-shortcode.php:311
 msgid "Study defaults saved."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:287
+#: includes/shortcodes/site-tools-shortcode.php:313
 msgid "Learner account defaults saved."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:289
+#: includes/shortcodes/site-tools-shortcode.php:315
 msgid "Recording defaults saved."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:291
+#: includes/shortcodes/site-tools-shortcode.php:317
 msgid "Privacy retention settings saved."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:293
+#: includes/shortcodes/site-tools-shortcode.php:319
 msgid "Plugin update settings saved."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:295
+#: includes/shortcodes/site-tools-shortcode.php:321
 msgid "API provider keys saved."
 msgstr ""
 
 #. translators: %s: managed page label
-#: includes/shortcodes/site-tools-shortcode.php:309
+#: includes/shortcodes/site-tools-shortcode.php:335
 msgid "%s page is ready."
 msgstr ""
 
 #. translators: 1: deleted transient rows, 2: bumped categories, 3: yes/no object cache state
-#: includes/shortcodes/site-tools-shortcode.php:330
+#: includes/shortcodes/site-tools-shortcode.php:356
 msgid "Flushed quiz caches. Deleted %1$d transient rows, bumped %2$d categories, object cache flushed: %3$s."
 msgstr ""
 
 #. translators: 1: deleted rows, 2: total rows found
-#: includes/shortcodes/site-tools-shortcode.php:350
+#: includes/shortcodes/site-tools-shortcode.php:376
 msgid "Purged %1$d legacy audio meta rows out of %2$d found."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:360
+#: includes/shortcodes/site-tools-shortcode.php:386
 msgid "Recording type added."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:367
+#: includes/shortcodes/site-tools-shortcode.php:393
 msgid "Recording type deleted."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:374
+#: includes/shortcodes/site-tools-shortcode.php:400
 msgid "Uncategorized recording defaults saved."
 msgstr ""
 
 #. translators: 1: deleted language terms, 2: current language terms
-#: includes/shortcodes/site-tools-shortcode.php:390
+#: includes/shortcodes/site-tools-shortcode.php:416
 msgid "Refreshed language list. Removed %1$d old language terms and loaded %2$d current terms."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:401
+#: includes/shortcodes/site-tools-shortcode.php:427
 msgid "You do not have permission to change site tools settings."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:407
+#: includes/shortcodes/site-tools-shortcode.php:433
 msgid "You do not have permission to manage API provider keys."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:431
+#: includes/shortcodes/site-tools-shortcode.php:457
 msgid "That site tools section is not available."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:437
+#: includes/shortcodes/site-tools-shortcode.php:463
 msgid "That managed page is not available."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:443
+#: includes/shortcodes/site-tools-shortcode.php:469
 msgid "Unable to create or reuse that managed page right now."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:449
+#: includes/shortcodes/site-tools-shortcode.php:475
 msgid "That maintenance action is not available."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:455
+#: includes/shortcodes/site-tools-shortcode.php:481
 msgid "That recording type action is not available."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:461
+#: includes/shortcodes/site-tools-shortcode.php:487
 msgid "Enter a recording type name."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:467
+#: includes/shortcodes/site-tools-shortcode.php:493
 msgid "Unable to save that recording type right now."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:473
+#: includes/shortcodes/site-tools-shortcode.php:499
 msgid "You do not have permission to manage plugin updates."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:479
+#: includes/shortcodes/site-tools-shortcode.php:505
 msgid "Unable to complete that site tools request right now."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:894
+#: includes/shortcodes/site-tools-shortcode.php:923
 msgid "This page for global settings and maintenance."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:905
+#: includes/shortcodes/site-tools-shortcode.php:930
+#: includes/shortcodes/site-tools-shortcode.php:990
+msgid "Activity Report"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:932
+msgid "Review signed-in learner progress and guest activity."
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:942
 msgid "Complete missing word metadata in the custom editor workflow."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:916
+#: includes/shortcodes/site-tools-shortcode.php:953
 msgid "Open the custom recording interface."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:927
+#: includes/shortcodes/site-tools-shortcode.php:964
 msgid "Browse the public dictionary page without opening wp-admin."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:948
-msgid "Sign in to access Site Tools"
+#: includes/shortcodes/site-tools-shortcode.php:975
+msgid "You do not have permission to view activity reports."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:949
-msgid "Use an administrator account to manage sitewide LL Tools settings without opening the WordPress dashboard."
+#: includes/shortcodes/site-tools-shortcode.php:992
+msgid "Back to Site Tools"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:957
-msgid "You do not have permission to access Site Tools."
+#: includes/shortcodes/site-tools-shortcode.php:998
+msgid "Signed-in Learners"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:999
+msgid "View rounds, study outcomes, and recent activity for each account."
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1006
+msgid "Guest Activity"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1007
+msgid "Guest quiz and listening activity grouped by IP address. These counts reflect network addresses, which visitors may share."
 msgstr ""
 
 #: includes/shortcodes/site-tools-shortcode.php:1010
+msgid "Guest activity is temporarily unavailable."
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1012
+msgid "Guest activity reporting is turned off. You can turn it on in Privacy & Retention."
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1014
+msgid "Guest activity date range"
+msgstr ""
+
+#. translators: %d: number of days
+#: includes/shortcodes/site-tools-shortcode.php:1022
+msgid "Last %d days"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1031
+msgid "Distinct IP addresses"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1034
+msgid "No guest activity recorded for this period."
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1039
+msgid "Date (UTC)"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1040
+msgid "Active IP addresses"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1074
+msgid "Sign in to access Site Tools"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1075
+msgid "Use an administrator account to manage sitewide LL Tools settings without opening the WordPress dashboard."
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1083
+msgid "You do not have permission to access Site Tools."
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1140
 msgid "Status unknown"
 msgstr ""
 
 #. translators: %s: plugin version
-#: includes/shortcodes/site-tools-shortcode.php:1014
+#: includes/shortcodes/site-tools-shortcode.php:1144
 msgid "Update %s available"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1018
+#: includes/shortcodes/site-tools-shortcode.php:1148
 msgid "No update detected"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1039
+#: includes/shortcodes/site-tools-shortcode.php:1169
 msgid "Custom Admin UI"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1041
+#: includes/shortcodes/site-tools-shortcode.php:1171
 msgid "This page starts moving sitewide LL Tools settings and maintenance out of the WordPress dashboard into the plugin’s own front-end workspace."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1050
+#: includes/shortcodes/site-tools-shortcode.php:1180
 msgid "Workspace Pages"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1051
+#: includes/shortcodes/site-tools-shortcode.php:1181
 msgid "Open the existing custom LL Tools pages directly from here."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1055
+#: includes/shortcodes/site-tools-shortcode.php:1185
 msgid "No custom LL Tools pages are available yet."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1070
+#: includes/shortcodes/site-tools-shortcode.php:1200
 msgid "Study Defaults"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1071
+#: includes/shortcodes/site-tools-shortcode.php:1201
 msgid "These are global defaults currently only available in the dashboard settings screen."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1074
+#: includes/shortcodes/site-tools-shortcode.php:1204
 msgid "Browser language auto-detect on"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1074
+#: includes/shortcodes/site-tools-shortcode.php:1204
 msgid "Browser language auto-detect off"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1075
+#: includes/shortcodes/site-tools-shortcode.php:1205
 msgid "Max %d options"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1076
+#: includes/shortcodes/site-tools-shortcode.php:1206
 msgid "Switcher shows %d first"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1076
+#: includes/shortcodes/site-tools-shortcode.php:1206
 msgid "Switcher shows all"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1089
+#: includes/shortcodes/site-tools-shortcode.php:1219
 msgid "Auto-detect browser language on first visit"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1094
+#: includes/shortcodes/site-tools-shortcode.php:1224
 msgid "Max answer options"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1099
+#: includes/shortcodes/site-tools-shortcode.php:1229
 msgid "Flashcard image size"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1108
+#: includes/shortcodes/site-tools-shortcode.php:1238
 msgid "Language switcher buttons"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1118
+#: includes/shortcodes/site-tools-shortcode.php:1248
 msgid "Language switcher order"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1128
+#: includes/shortcodes/site-tools-shortcode.php:1258
 msgid "Save Study Defaults"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1131
+#: includes/shortcodes/site-tools-shortcode.php:1261
 msgid "Administrator access is required to change sitewide study defaults."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1137
+#: includes/shortcodes/site-tools-shortcode.php:1267
 msgid "Learner Accounts"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1138
+#: includes/shortcodes/site-tools-shortcode.php:1268
 msgid "Registration defaults and admin alerts can now be managed outside the dashboard."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1141
+#: includes/shortcodes/site-tools-shortcode.php:1271
 msgid "Registration open"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1141
+#: includes/shortcodes/site-tools-shortcode.php:1271
 msgid "Registration closed"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1142
+#: includes/shortcodes/site-tools-shortcode.php:1272
 msgid "Passwords visible by default"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1142
+#: includes/shortcodes/site-tools-shortcode.php:1272
 msgid "Passwords hidden by default"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1143
+#: includes/shortcodes/site-tools-shortcode.php:1273
 msgid "Admin alerts on"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1143
+#: includes/shortcodes/site-tools-shortcode.php:1273
 msgid "Admin alerts off"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1155
+#: includes/shortcodes/site-tools-shortcode.php:1285
 msgid "Allow learners to create their own accounts"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1160
+#: includes/shortcodes/site-tools-shortcode.php:1290
 msgid "Show generated passwords by default on sign-up forms"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1165
+#: includes/shortcodes/site-tools-shortcode.php:1295
 msgid "Email an admin when a new learner registers"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1168
+#: includes/shortcodes/site-tools-shortcode.php:1298
 msgid "Save Account Defaults"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1171
+#: includes/shortcodes/site-tools-shortcode.php:1301
 msgid "Administrator access is required to change learner account defaults."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1177
+#: includes/shortcodes/site-tools-shortcode.php:1307
 msgid "Recording Defaults"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1178
+#: includes/shortcodes/site-tools-shortcode.php:1308
 msgid "Move recorder-facing defaults and summary email timing into the custom interface."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1181
+#: includes/shortcodes/site-tools-shortcode.php:1311
 msgid "Word titles hidden"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1181
+#: includes/shortcodes/site-tools-shortcode.php:1311
 msgid "Word titles shown"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1182
+#: includes/shortcodes/site-tools-shortcode.php:1312
 msgid "First email after %d min"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1183
+#: includes/shortcodes/site-tools-shortcode.php:1313
 msgid "Using site admin email"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1195
+#: includes/shortcodes/site-tools-shortcode.php:1325
 msgid "Hide word titles by default when no wordset recorder-text setting applies"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1200
+#: includes/shortcodes/site-tools-shortcode.php:1330
 msgid "Admin notification email"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1205
+#: includes/shortcodes/site-tools-shortcode.php:1335
 msgid "First recording summary delay (minutes)"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1210
+#: includes/shortcodes/site-tools-shortcode.php:1340
 msgid "Save Recording Defaults"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1213
+#: includes/shortcodes/site-tools-shortcode.php:1343
 msgid "Administrator access is required to change recording defaults."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1219
+#: includes/shortcodes/site-tools-shortcode.php:1349
 #: includes/taxonomies/recording-type-taxonomy.php:10
 #: includes/taxonomies/recording-type-taxonomy.php:18
 msgid "Recording Types"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1220
+#: includes/shortcodes/site-tools-shortcode.php:1350
 msgid "Manage recording type labels and the fallback prompts used when a word has no category without opening wp-admin."
 msgstr ""
 
 #. translators: %d: number of recording types
 #. translators: %d is the number of enabled recording types for the category.
-#: includes/shortcodes/site-tools-shortcode.php:1228
+#: includes/shortcodes/site-tools-shortcode.php:1358
 #: templates/vocab-lesson-template.php:1106
 msgid "%d recording type"
 msgid_plural "%d recording types"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1235
+#: includes/shortcodes/site-tools-shortcode.php:1365
 msgid "Default fallback"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1262
+#: includes/shortcodes/site-tools-shortcode.php:1392
 msgid "Existing recording types"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1264
+#: includes/shortcodes/site-tools-shortcode.php:1394
 msgid "No recording types have been created yet."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1303
+#: includes/shortcodes/site-tools-shortcode.php:1433
 msgid "Choose recording types to prompt for when a word has no category. Leave all unchecked to return to the plugin fallback."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1306
+#: includes/shortcodes/site-tools-shortcode.php:1436
 msgid "Create a recording type before selecting fallback prompts."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1317
+#: includes/shortcodes/site-tools-shortcode.php:1447
 msgid "Save Uncategorized Defaults"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1321
+#: includes/shortcodes/site-tools-shortcode.php:1451
 msgid "Administrator access is required to manage recording types."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1327
+#: includes/shortcodes/site-tools-shortcode.php:1457
 msgid "Privacy & Retention"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1328
-msgid "Move the learner progress retention control out of the dashboard settings table and into the front-end admin workspace."
+#: includes/shortcodes/site-tools-shortcode.php:1458
+msgid "Manage learner event retention and guest activity reporting."
 msgstr ""
 
 #. translators: %d: number of days
-#: includes/shortcodes/site-tools-shortcode.php:1336
+#: includes/shortcodes/site-tools-shortcode.php:1466
 msgid "Keep event details for %d days"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1352
+#: includes/shortcodes/site-tools-shortcode.php:1482
 msgid "Detailed activity retention (days)"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1356
+#: includes/shortcodes/site-tools-shortcode.php:1486
 msgid "Detailed learner activity rows older than this are deleted automatically. Summary progress remains attached to the learner account until that account is removed or erased."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1358
+#: includes/shortcodes/site-tools-shortcode.php:1492
+msgid "Collect guest activity statistics for up to 30 days"
+msgstr ""
+
+#: includes/shortcodes/site-tools-shortcode.php:1496
 msgid "Save Retention Settings"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1361
+#: includes/shortcodes/site-tools-shortcode.php:1499
 msgid "Administrator access is required to change privacy retention settings."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1367
+#: includes/shortcodes/site-tools-shortcode.php:1505
 msgid "Plugin Updates"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1368
+#: includes/shortcodes/site-tools-shortcode.php:1506
 msgid "Bring update-channel selection and manual update checks into the custom UI while still handing installation off to core WordPress update flow."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1371
+#: includes/shortcodes/site-tools-shortcode.php:1509
 msgid "Dev channel"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1371
+#: includes/shortcodes/site-tools-shortcode.php:1509
 msgid "Stable channel"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1383
+#: includes/shortcodes/site-tools-shortcode.php:1521
 msgid "Update channel"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1385
+#: includes/shortcodes/site-tools-shortcode.php:1523
 msgid "Stable release packages"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1386
+#: includes/shortcodes/site-tools-shortcode.php:1524
 msgid "Dev branch builds"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1391
+#: includes/shortcodes/site-tools-shortcode.php:1529
 msgid "Save Update Channel"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1393
+#: includes/shortcodes/site-tools-shortcode.php:1531
 msgid "Check for Updates"
 msgstr ""
 
 #. translators: %s: plugin version
-#: includes/shortcodes/site-tools-shortcode.php:1401
+#: includes/shortcodes/site-tools-shortcode.php:1539
 msgid "Install %s"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1410
+#: includes/shortcodes/site-tools-shortcode.php:1548
 msgid "Stable uses packaged GitHub releases only. Dev follows the configured branch for testing changes before release."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1413
+#: includes/shortcodes/site-tools-shortcode.php:1551
 msgid "The current account cannot manage LL Tools plugin updates."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1419
+#: includes/shortcodes/site-tools-shortcode.php:1557
 msgid "API Providers"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1420
+#: includes/shortcodes/site-tools-shortcode.php:1558
 msgid "Move the dashboard-only DeepL and AssemblyAI key screens into the custom admin workspace."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1423
+#: includes/shortcodes/site-tools-shortcode.php:1561
 msgid "DeepL configured"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1423
+#: includes/shortcodes/site-tools-shortcode.php:1561
 msgid "DeepL missing"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1424
+#: includes/shortcodes/site-tools-shortcode.php:1562
 msgid "AssemblyAI configured"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1424
+#: includes/shortcodes/site-tools-shortcode.php:1562
 msgid "AssemblyAI missing"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1435
+#: includes/shortcodes/site-tools-shortcode.php:1573
 msgid "New DeepL API key"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1436
-#: includes/shortcodes/site-tools-shortcode.php:1447
+#: includes/shortcodes/site-tools-shortcode.php:1574
+#: includes/shortcodes/site-tools-shortcode.php:1585
 msgid "Leave blank to keep current key"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1436
-#: includes/shortcodes/site-tools-shortcode.php:1447
+#: includes/shortcodes/site-tools-shortcode.php:1574
+#: includes/shortcodes/site-tools-shortcode.php:1585
 msgid "Paste API key"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1441
+#: includes/shortcodes/site-tools-shortcode.php:1579
 msgid "Clear saved DeepL key"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1446
+#: includes/shortcodes/site-tools-shortcode.php:1584
 msgid "New AssemblyAI API key"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1452
+#: includes/shortcodes/site-tools-shortcode.php:1590
 msgid "Clear saved AssemblyAI key"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1456
+#: includes/shortcodes/site-tools-shortcode.php:1594
 msgid "Save API Keys"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1459
+#: includes/shortcodes/site-tools-shortcode.php:1597
 msgid "The current account cannot manage API provider keys."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1465
+#: includes/shortcodes/site-tools-shortcode.php:1603
 msgid "Maintenance"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1466
+#: includes/shortcodes/site-tools-shortcode.php:1604
 msgid "These dashboard-only maintenance actions now have a first custom UI home too."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1478
+#: includes/shortcodes/site-tools-shortcode.php:1616
 msgid "Clear cached quiz payloads and bump word-category cache versions."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1480
-#: includes/shortcodes/site-tools-shortcode.php:1492
-#: includes/shortcodes/site-tools-shortcode.php:1504
+#: includes/shortcodes/site-tools-shortcode.php:1618
+#: includes/shortcodes/site-tools-shortcode.php:1630
+#: includes/shortcodes/site-tools-shortcode.php:1642
 msgid "Run"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1490
+#: includes/shortcodes/site-tools-shortcode.php:1628
 msgid "Remove old word_audio_file meta from words posts now that audio lives in child recordings."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1501
+#: includes/shortcodes/site-tools-shortcode.php:1639
 msgid "Refresh language list"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1502
+#: includes/shortcodes/site-tools-shortcode.php:1640
 msgid "Rebuild the bundled language taxonomy list used by wordset and language settings."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1508
+#: includes/shortcodes/site-tools-shortcode.php:1646
 msgid "Administrator access is required to run maintenance actions."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1514
+#: includes/shortcodes/site-tools-shortcode.php:1652
 msgid "Managed Pages"
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1515
+#: includes/shortcodes/site-tools-shortcode.php:1653
 msgid "Create or recreate the plugin-owned front-end pages that still relied on dashboard settings-row actions."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1519
+#: includes/shortcodes/site-tools-shortcode.php:1657
 msgid "No managed LL Tools pages are configured yet."
 msgstr ""
 
 #. translators: %s: page title
-#: includes/shortcodes/site-tools-shortcode.php:1537
+#: includes/shortcodes/site-tools-shortcode.php:1675
 msgid "Using \"%s\"."
 msgstr ""
 
-#: includes/shortcodes/site-tools-shortcode.php:1551
+#: includes/shortcodes/site-tools-shortcode.php:1689
 msgid "Edit in WordPress"
 msgstr ""
 
