@@ -2,7 +2,8 @@ const { test, expect } = require('@playwright/test');
 const path = require('path');
 const root = path.resolve(__dirname, '../../..');
 
-async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false} = {}) {
+async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false,
+  completionEffects = false} = {}) {
   await frame.setContent(`
     <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
     <div id="ll-tools-flashcard-container"><div id="ll-tools-flashcard-popup" class="${preReader ? 'll-flashcard-pre-reader' : ''}">
@@ -15,14 +16,15 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
           <button id="ll-tools-close-flashcard">Close</button>
         </div>
         <div id="ll-tools-flashcard-content"><div id="ll-tools-flashcard"></div></div>
+        <div id="quiz-results" style="display:none"><h2 id="quiz-results-title"></h2></div>
       </div>
     </div></div>
   `);
-  for (const stylesheet of ['base', 'mode-listening']) {
+  for (const stylesheet of ['base', 'mode-listening', 'mode-learning']) {
     await frame.addStyleTag({ path: path.join(root, 'css/flashcard', stylesheet + '.css') });
   }
   await frame.addScriptTag({ path: require.resolve('jquery') });
-  await frame.evaluate(({ ratio, caption, preReader, childListening }) => {
+  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects }) => {
     const category = 'People and their families';
     const image = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(200 * ratio) + '" height="200"><rect width="100%" height="100%" fill="gold"/></svg>';
     const prompt = caption && !preReader ? 'image' : 'audio';
@@ -45,8 +47,16 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
     window.llToolsStudyPrefs = {starMode: 'normal', starredWordIds: []};
     window.__listenConfetti = [];
     window.confetti = options => window.__listenConfetti.push(options);
+    if (completionEffects) {
+      window.completionSounds = [];
+      window.LLToolsChildFeedback = {
+        ageRange: '5-9',
+        motionAllowed: () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        play: sound => window.completionSounds.push(sound)
+      };
+    }
     window.jQuery.fx.off = true;
-  }, { ratio, caption, preReader, childListening });
+  }, { ratio, caption, preReader, childListening, completionEffects });
   for (const module of ['audio', 'loader', 'options', 'util', 'state', 'dom', 'effects', 'cards',
     'selection', 'results', 'audio-visualizer', 'modes/listening', 'main']) {
     await frame.addScriptTag({ path: path.join(root, 'js/flashcard-widget', module + '.js') });
@@ -213,6 +223,31 @@ test('Listen gives no activity point for an errored clip, a skipped word, or lat
   await page.locator('#ll-tools-close-flashcard').click();
   await closed.evaluate(el => el.dispatchEvent(new Event('ended')));
   expect(await page.evaluate(() => window.listenActivities)).toEqual([]);
+});
+
+test('child Listen celebrates once the last word finishes, and an early skip is silent', async ({ page }) => {
+  await launchListen(page.mainFrame(), {childListening: true, manualAudio: true, completionEffects: true});
+  const sounds = () => page.evaluate(() => window.completionSounds);
+  const mark = page.locator('#quiz-results .ll-learning-checkmark');
+  await page.getByRole('button', {name: 'Next'}).click();
+  await expect(mark).toBeVisible();
+  await expect(mark).not.toHaveClass(/--celebrate/);
+  expect(await sounds()).toEqual([]);
+
+  await page.locator('#ll-tools-close-flashcard').click();
+  await expect(page.locator('#ll-tools-flashcard-popup')).toBeHidden();
+  await page.evaluate(() => {
+    window.__listenClips = [];
+    window.jQuery('#ll-tools-flashcard-popup, #ll-tools-flashcard-quiz-popup').show();
+    return window.initFlashcardWidget(['People and their families'], 'listening');
+  });
+  for (const index of [1, 2, 3]) {
+    await expect.poll(() => page.evaluate(() => window.__listenClips.length)).toBe(index);
+    expect(await sounds()).toEqual([]);
+    await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+  }
+  await expect(mark).toHaveClass(/--celebrate/);
+  await expect.poll(sounds).toEqual(['quizComplete']);
 });
 
 test('a child Listen tap celebrates once, while playback controls and rapid taps do not repeat it', async ({ page, hasTouch }) => {

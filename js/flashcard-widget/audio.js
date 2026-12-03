@@ -373,6 +373,7 @@
                         return Promise.reject(new Error('Quiz audio is muted'));
                     }
 
+                    if (!audio.muted && audio.volume > 0) window.LLToolsChildFeedback?.stop?.();
                     return Promise.resolve(audio.play()).catch(function (e) {
                         // Browser-specific interruption when a late pause hits just after play()
                         if (e && e.name === 'AbortError') {

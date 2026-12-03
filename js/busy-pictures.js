@@ -96,6 +96,7 @@
     let sceneBounds;
     let sceneChanging = false;
     let sceneAnimation;
+    let sceneTurnTimer;
     let tapEffectUsed = false;
     let tapEffect;
     const targetRegions = new Map();
@@ -687,19 +688,32 @@
         const linked = scenes.findIndex(scene => scene.id === exit?.nextId);
         const index = linked >= 0 && linked !== sceneIndex ? linked : (sceneIndex + 1) % scenes.length;
         const keyboard = event instanceof KeyboardEvent || (event.detail === 0 && !event.pointerType);
-        if (reducedMotion.matches || typeof artwork.animate !== 'function') {
-            showScene(index);
-        } else {
-            controller.cancel();
-            clearHighlight();
-            sceneReady = false;
-            setSceneChanging(true);
-            const incoming = new Image();
-            incoming.src = scenes[index].imageUrl;
-            if (!await zoomTowardExit()) return;
-            showScene(index, true);
+        const fadeIn = !reducedMotion.matches && typeof artwork.animate === 'function';
+        const childFeedback = window.LLToolsChildFeedback;
+        const finish = () => {
+            showScene(index, fadeIn);
+            if (keyboard) close.focus();
+        };
+        if (!fadeIn && !childFeedback) {
+            finish();
+            return;
         }
-        if (keyboard) close.focus();
+
+        controller.cancel();
+        clearHighlight();
+        sceneReady = false;
+        setSceneChanging(true);
+        const incoming = new Image();
+        incoming.src = scenes[index].imageUrl;
+        const cueDuration = childFeedback?.play('pageTurn') || 0;
+        if (fadeIn) {
+            if (await zoomTowardExit()) finish();
+        } else if (cueDuration) {
+            // Leave the microphone paused until the cue finishes even without the zoom transition.
+            sceneTurnTimer = window.setTimeout(finish, cueDuration + 60);
+        } else {
+            finish();
+        }
     }
 
     function showScene(index, fadeIn = false) {
@@ -959,6 +973,7 @@
     function closeGame() {
         launchRequest?.abort();
         launchRequest = undefined;
+        window.clearTimeout(sceneTurnTimer);
         clearWakeLock();
         renderGeneration += 1;
         sceneReady = false;

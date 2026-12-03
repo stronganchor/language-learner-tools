@@ -52,6 +52,18 @@ function ll_tools_is_restricted_child_profile(?int $user_id = null): bool {
     return in_array(ll_tools_child_profile_age_range($user_id), ['0-4', '5-9'], true);
 }
 
+function ll_tools_enqueue_child_feedback(): void {
+    $age_range = ll_tools_child_profile_age_range();
+    if ($age_range === '') {
+        return;
+    }
+
+    $handle = 'll-tools-child-feedback';
+    ll_enqueue_asset_by_timestamp('/js/child-feedback.js', $handle, [], true);
+    wp_add_inline_script($handle, 'window.llToolsChildFeedbackAge = ' . wp_json_encode($age_range) . ';', 'before');
+}
+add_action('wp_enqueue_scripts', 'll_tools_enqueue_child_feedback', 5);
+
 function ll_tools_family_invalid_age_range(): WP_Error {
     return new WP_Error('ll_family_invalid_age_range', __('Choose a valid age range.', 'll-tools-text-domain'), 400);
 }

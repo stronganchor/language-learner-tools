@@ -3851,6 +3851,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     .ll-wordset-card__progress-star.is-star-celebrating {
         z-index: 1;
         animation: ll-wordset-lesson-star-pop 720ms ease-out;
+        animation-delay: var(--ll-lesson-star-delay, 0ms);
     }
 }
 

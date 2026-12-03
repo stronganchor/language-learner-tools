@@ -17,6 +17,7 @@
     let displayed = null;
     let target = null;
     let countFrame = 0;
+    let lastChimedScore = null;
 
     function validScore(value) {
         if (value === null || value === undefined || value === '') return null;
@@ -55,8 +56,13 @@
 
     function animateEarnedPoints() {
         if (countFrame || target === null || displayed === null || target <= displayed || activityCoversBadge()) return;
+        const visible = badgeIsVisible();
+        if (visible && lastChimedScore !== target) {
+            window.LLToolsChildFeedback?.play('coin');
+            lastChimedScore = target;
+        }
         if (motion?.matches) { settleScore(target); return; }
-        if (!badgeIsVisible()) return;
+        if (!visible) return;
 
         const from = displayed;
         const start = window.performance.now();
@@ -88,6 +94,7 @@
             });
         }
         if (target === null || displayed === null || target <= displayed) {
+            lastChimedScore = null;
             settleScore(target);
             return;
         }

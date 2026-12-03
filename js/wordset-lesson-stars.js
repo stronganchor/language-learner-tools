@@ -1,7 +1,6 @@
 (function (root) {
     'use strict';
 
-    let audioContext;
     const pending = new Map();
     const doc = root.document;
     let active = false;
@@ -9,38 +8,6 @@
     let idle;
     let resolveIdle;
     let observer;
-
-    // The quiz save finishes asynchronously, so unlock sound during the learner's click.
-    root.document.addEventListener('click', function (event) {
-        if (!event.isTrusted) return;
-        const AudioContext = root.AudioContext || root.webkitAudioContext;
-        if (!AudioContext) return;
-        try {
-            audioContext ??= new AudioContext();
-            if (audioContext.state === 'suspended' || audioContext.state === 'interrupted') {
-                audioContext.resume().catch(function () {});
-            }
-        } catch (_) { /* The stars still animate without audio. */ }
-    }, true);
-
-    function playChime() {
-        if (audioContext?.state !== 'running') return;
-        const start = audioContext.currentTime;
-        [659.25, 783.99, 1046.5].forEach(function (pitch, index) {
-            const at = start + index * .105;
-            const note = audioContext.createOscillator();
-            const envelope = audioContext.createGain();
-            note.type = 'sine';
-            note.frequency.setValueAtTime(pitch, at);
-            envelope.gain.setValueAtTime(.001, at);
-            envelope.gain.exponentialRampToValueAtTime(.19, at + .025);
-            envelope.gain.exponentialRampToValueAtTime(.001, at + .35);
-            note.connect(envelope);
-            envelope.connect(audioContext.destination);
-            note.start(at);
-            note.stop(at + .35);
-        });
-    }
 
     function visible(rect) {
         return rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= root.innerHeight;
@@ -119,18 +86,26 @@
 
         const stars = Array.from(meter.children).slice(previous, earned).filter(star => star.classList.contains('is-earned'));
         if (!stars.length) { done(); return; }
+        const mastered = earned === meter.children.length;
         const burst = function () {
-            try { playChime(); } catch (_) { /* Playback is optional. */ }
-            if (reduced) { root.setTimeout(done, 570); return; }
+            const cueMs = root.LLToolsChildFeedback?.play(mastered ? 'lessonMastered' : 'lessonStar') ?? 0;
+            if (reduced) { root.setTimeout(done, Math.max(570, cueMs)); return; }
 
             const star = stars[Math.floor(stars.length / 2)];
-            const rect = star.getBoundingClientRect();
-            stars.forEach(item => item.classList.add('is-star-celebrating'));
-            root.setTimeout(() => stars.forEach(item => item.classList.remove('is-star-celebrating')), 740);
+            const rect = (mastered ? meter : star).getBoundingClientRect();
+            const animated = mastered ? Array.from(meter.children) : stars;
+            animated.forEach((item, index) => {
+                if (mastered) item.style.setProperty('--ll-lesson-star-delay', (index * 75) + 'ms');
+                item.classList.add('is-star-celebrating');
+            });
+            root.setTimeout(() => animated.forEach(item => {
+                item.classList.remove('is-star-celebrating');
+                if (mastered) item.style.removeProperty('--ll-lesson-star-delay');
+            }), mastered ? 1030 : 740);
             try {
                 root.confetti?.({
                     shapes: ['star'], colors: ['#ffcf24', '#eba721', '#fff188', '#ffde54'],
-                    particleCount: 32, spread: 110, startVelocity: 28, scalar: 1.25, ticks: 76,
+                    particleCount: mastered ? 48 : 32, spread: 110, startVelocity: 28, scalar: 1.25, ticks: 76,
                     origin: {x: (rect.left + rect.width / 2) / root.innerWidth, y: (rect.top + rect.height / 2) / root.innerHeight},
                     zIndex: 1001, disableForReducedMotion: true
                 });

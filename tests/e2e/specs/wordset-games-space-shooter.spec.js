@@ -6122,6 +6122,34 @@ test('middle child opens Bubble Pop with text then follows the full catalog link
   await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible();
 });
 
+for (const profile of ['child', 'child with reduced motion', 'adult']) {
+  test(`Bubble Pop win feedback for ${profile}`, async ({ page }) => {
+    const isChild = profile !== 'adult';
+    const reducedMotion = profile === 'child with reduced motion';
+    await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
+    await mountGamesPage(page, { isLoggedIn: true, directPictureGame: isChild });
+    await page.evaluate(isChild => {
+      if (isChild) {
+        window.LLToolsChildFeedback = { play(cue) { window.__audioEventLog.push(cue); } };
+      }
+    }, isChild);
+    const launcher = isChild ? page.getByRole('button', { name: 'Bubble Pop' }) : gameLaunchButton(page, 'bubble-pop');
+    await launcher.click();
+    await waitForActivePrompt(page, 'bubble-pop');
+    await page.evaluate(() => {
+      window.LLWordsetGames.__ctx.run.totalRounds = 1;
+      window.__audioEventLog = [];
+    });
+    await resolveCorrectRounds(page, 'bubble-pop', 1);
+    const overlay = page.locator('[data-ll-wordset-game-overlay]');
+    await expect(overlay).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'game-over');
+    const cues = await page.evaluate(() => window.__audioEventLog
+      .filter(name => name === 'victory' || name === 'bubble-pop-feedback-ended'));
+    expect(cues).toEqual(isChild ? ['bubble-pop-feedback-ended', 'victory'] : ['bubble-pop-feedback-ended']);
+    await expect(overlay.locator('[data-ll-wordset-game-confetti]')).toHaveCount(isChild && !reducedMotion ? 1 : 0);
+  });
+}
+
 test('bubble pop floats options upward and resolves clicks through the canvas', async ({ page }) => {
   await mountGamesPage(page, { isLoggedIn: true });
 

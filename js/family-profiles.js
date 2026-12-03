@@ -151,6 +151,8 @@
     async function submitAction(menu, action, fields, form) {
         if (pending) { return; }
         const changingAvatar = action === avatarAction;
+        const previousAvatar = changingAvatar && Array.from(form.querySelectorAll('input[name="avatar"]'))
+            .find(input => input.defaultChecked)?.value;
         const changingAge = action === ageAction;
         const switchingProfile = action === 'll_tools_family_switch_to_child' || action === 'll_tools_family_switch_to_parent';
         const inlineEdit = changingAvatar || changingAge;
@@ -213,6 +215,17 @@
             if (changingAvatar) {
                 status.textContent = menu.dataset.avatarSaved;
                 focusTarget = form.querySelector('input:checked');
+                if (focusTarget?.value === fields.avatar && focusTarget.value !== previousAvatar) {
+                    const feedback = window.LLToolsChildFeedback;
+                    feedback?.play('avatar');
+                    if (feedback?.motionAllowed()) {
+                        focusTarget.nextElementSibling?.animate([
+                            { transform: 'scale(.92)', boxShadow: '0 0 0 0 rgb(31 107 92 / 45%)' },
+                            { transform: 'scale(1.09)', offset: .42 },
+                            { transform: 'scale(1)', boxShadow: '0 0 0 8px rgb(31 107 92 / 0%)' },
+                        ], { duration: 430, easing: 'ease-out' });
+                    }
+                }
             } else if (changingAge) {
                 menus().forEach(function (other) {
                     other.querySelectorAll('[data-family-age-child]').forEach(function (select) {

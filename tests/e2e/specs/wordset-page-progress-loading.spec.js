@@ -576,6 +576,7 @@ async function mountWordsetPage(page, options = {}) {
     await page.evaluate(() => {
       const effects = { bursts: [], notes: [], scrolls: [] };
       window.__lessonStarEffects = effects;
+      window.llToolsChildFeedbackAge = '0-4';
       window.confetti = options => effects.bursts.push(options);
       const scrollIntoView = Element.prototype.scrollIntoView;
       Element.prototype.scrollIntoView = function (options) {
@@ -583,7 +584,7 @@ async function mountWordsetPage(page, options = {}) {
         return scrollIntoView.call(this, options);
       };
 
-      const audioParameter = () => ({setValueAtTime() {}, exponentialRampToValueAtTime() {}});
+      const audioParameter = () => ({setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}});
       window.AudioContext = class {
         constructor() {
           this.state = 'suspended';
@@ -597,6 +598,7 @@ async function mountWordsetPage(page, options = {}) {
         }
       };
     });
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/child-feedback.js') });
     await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/wordset-lesson-stars.js') });
   }
 
@@ -4331,6 +4333,35 @@ for (const reduced of [false, true]) {
     expect(await recordedEffects()).toEqual(effects);
   });
 }
+
+test('the fifth lesson star celebrates the whole row with its own chime', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await mountWordsetPage(page, {
+    cardMarginTop: 320,
+    config: { youngChildHome: true },
+    recordLessonStarEffects: true
+  });
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/language-learner-tools.css') });
+  await page.addStyleTag({ path: wordsetCssPath });
+  const meter = page.getByRole('meter', { name: 'Progress' });
+  const analyticsCount = () => page.evaluate(() => window.__llAnalyticsRequests.length);
+  const resolve = (index, masteredWords) => page.evaluate(({ index, analytics }) => {
+    window.__resolveAnalyticsRequest(index, analytics);
+  }, { index, analytics: buildAnalytics({ masteredWords, studiedWords: 20, newWords: 0 }) });
+  await expect.poll(analyticsCount).toBe(1);
+  await resolve(0, 19);
+  await expect(meter).toHaveAttribute('aria-valuenow', '4');
+  await page.mouse.click(4, 4);
+  await page.evaluate(() => window.jQuery(document).trigger('lltools:progress-updated'));
+  await expect.poll(analyticsCount).toBe(2);
+  await resolve(1, 20);
+  await expect(meter).toHaveAttribute('aria-valuenow', '5');
+  await expect(meter.locator('.is-star-celebrating')).toHaveCount(5);
+  const { notes, bursts } = await page.evaluate(() => window.__lessonStarEffects);
+  expect(notes).toHaveLength(4);
+  expect(bursts.filter(burst => burst.shapes?.includes('star')))
+    .toEqual([expect.objectContaining({ particleCount: 48 })]);
+});
 
 test('a star earned during Busy Pictures waits for the game to close before celebrating', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });

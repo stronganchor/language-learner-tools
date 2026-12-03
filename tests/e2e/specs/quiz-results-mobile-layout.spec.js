@@ -7,6 +7,53 @@ const flashcardCssSource = fs.readFileSync(
   'utf8'
 );
 
+test('child quiz results celebrate once after quiz audio stops and honor reduced motion', async ({ page }) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.setContent('<div id="quiz-results"><h2 id="quiz-results-title"></h2></div>');
+  await page.addScriptTag({path: require.resolve('jquery')});
+  await page.addScriptTag({path: path.resolve(__dirname, '../../../js/flashcard-widget/state.js')});
+  await page.addStyleTag({path: path.resolve(__dirname, '../../../css/flashcard/mode-learning.css')});
+  await page.evaluate(() => {
+    window.sounds = [];
+    window.confettiBursts = 0;
+    window.LLFlashcards.Dom = {hideLoading() {}};
+    window.LLFlashcards.Effects = {startConfetti() { window.confettiBursts++; }};
+    window.LLFlashcards.Util = {};
+    window.LLFlashcards.State.widgetActive = true;
+    window.LLFlashcards.State.forceTransitionTo(window.LLFlashcards.State.STATES.SHOWING_RESULTS);
+    window.LLToolsChildFeedback = {
+      ageRange: '5-9',
+      motionAllowed: () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      play: sound => window.sounds.push(sound)
+    };
+    window.FlashcardAudio = {pauseAllAudio: () => Promise.resolve(), startNewSession: () => Promise.resolve()};
+  });
+  await page.addScriptTag({path: path.resolve(__dirname, '../../../js/flashcard-widget/results.js')});
+  await page.evaluate(() => {
+    const {Results, State} = window.LLFlashcards;
+    State.isLearningMode = true;
+    State.wordCorrectCounts = {7: State.MIN_CORRECT_COUNT};
+    window.FlashcardAudio.pauseAllAudio = () => new Promise(resolve => { window.stopAudio = resolve; });
+    Results.showResults();
+  });
+  await expect(page.locator('.ll-learning-checkmark--child')).toBeVisible();
+  await expect(page.locator('.ll-learning-checkmark')).toHaveCSS('animation-name', 'none');
+  expect(await page.evaluate(() => window.sounds)).toEqual([]);
+  await page.evaluate(() => window.stopAudio());
+  await expect.poll(() => page.evaluate(() => window.sounds)).toEqual(['quizComplete']);
+  await page.evaluate(() => {
+    const {Results, State} = window.LLFlashcards;
+    window.FlashcardAudio.pauseAllAudio = () => Promise.resolve();
+    Results.showResults();
+    State.modeSessionCompleteTracked = false;
+    State.isLearningMode = false;
+    State.quizResults = {correctOnFirstTry: 0, incorrect: [7], wordAttempts: {}};
+    Results.showResults();
+  });
+  await expect.poll(() => page.evaluate(() => window.sounds)).toEqual(['quizComplete', 'quizComplete']);
+  expect(await page.evaluate(() => window.confettiBursts)).toBe(0);
+});
+
 test('quiz glyphs retain their mode colors and stay decorative on lesson, wordset, level and result buttons', async ({ page }) => {
   const palette = {
     learning: ['#000000', '#8a5600', '#e7b952'],

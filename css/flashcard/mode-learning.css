@@ -194,6 +194,49 @@
     animation: ll-stroke-check 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.6s forwards;
 }
 
+#quiz-results .ll-learning-checkmark--child {
+    overflow: visible;
+}
+
+.ll-learning-checkmark--child .ll-checkmark-circle {
+    fill: #e2f5e8;
+}
+
+.ll-learning-checkmark--child :is(.ll-checkmark-circle, .ll-checkmark-check) {
+    animation: none;
+    stroke: #218453;
+    stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-learning-checkmark--celebrate {
+        animation: ll-quiz-completion-bounce .62s ease-out both;
+    }
+
+    .ll-learning-checkmark--celebrate .ll-quiz-results-sparkles {
+        display: inline;
+        fill: none;
+        stroke: #da9a2a;
+        stroke-width: 2.25;
+        stroke-linecap: round;
+        transform-origin: center;
+        animation: ll-quiz-completion-sparkles .7s .05s ease-out both;
+    }
+}
+
+@keyframes ll-quiz-completion-bounce {
+    0% { transform: scale(.72); }
+    45% { transform: scale(1.12); }
+    70% { transform: scale(.98); }
+    100% { transform: scale(1); }
+}
+
+@keyframes ll-quiz-completion-sparkles {
+    0% { opacity: 0; transform: scale(.65); }
+    30% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.08); }
+}
+
 @keyframes ll-stroke-circle {
     100% {
         stroke-dashoffset: 0;

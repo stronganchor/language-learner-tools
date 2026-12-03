@@ -65,11 +65,19 @@
     .ll-family-points[data-family-points-counting] > summary > .ll-family-points__coin {
         animation: ll-family-points-coin-pop 720ms ease-out;
     }
+    .ll-family-points[data-family-points-counting] > .ll-family-points__trigger {
+        animation: ll-family-points-coin-glow 720ms ease-out;
+    }
 }
 @keyframes ll-family-points-coin-pop {
     0%, 100% { transform: translateY(0) scale(1); }
     34% { transform: translateY(-4px) scale(1.24) rotate(-10deg); }
     67% { transform: translateY(0) scale(1.06) rotate(5deg); }
+}
+@keyframes ll-family-points-coin-glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgb(224 162 34 / 0%); }
+    35% { box-shadow: 0 0 0 4px rgb(224 162 34 / 35%); }
+    75% { box-shadow: 0 0 0 8px rgb(224 162 34 / 0%); }
 }
 .ll-family-points__sr,
 .ll-account-menu--pictorial .ll-family-points__trigger [data-family-points-total] {

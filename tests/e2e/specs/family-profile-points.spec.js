@@ -48,6 +48,8 @@ async function openPage(page) {
 async function openChildWordset(page, currentPoints) {
   await page.addInitScript(() => {
     window.coinSnapshots = [];
+    window.childSoundCues = [];
+    window.LLToolsChildFeedback = {play: cue => window.childSoundCues.push(cue)};
     const recordTotals = () => {
       const totals = Array.from(document.querySelectorAll('[data-family-points-total]'), label => Number(label.textContent));
       if (totals.length) window.coinSnapshots.push(totals);
@@ -100,11 +102,13 @@ test('a child sees points count up on return from the games page', async ({page}
   await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
   await page.goto(origin);
   await expectCoinCountUp(page, 11, 37);
+  expect(await page.evaluate(() => window.childSoundCues)).toEqual(['coin']);
 
   await page.reload();
   await expect(page.locator('[data-family-points-total]')).toHaveText(['37', '37']);
   await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
   expect((await page.evaluate(() => window.coinSnapshots.flat())).every(total => total === 37)).toBe(true);
+  expect(await page.evaluate(() => window.childSoundCues)).toEqual([]);
 
   points = 30;
   await page.reload();
@@ -178,12 +182,14 @@ test('a child sees saved points count up only after an inline quiz closes', asyn
   await expect(page.locator('[data-family-points-member="42"] [data-family-points-score]')).toHaveText(['37', '37']);
   await expect(page.locator('[data-family-points-total]')).toHaveText(['11', '11']);
   await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.childSoundCues)).toEqual([]);
 
   await page.evaluate(() => {
     document.body.classList.remove('ll-tools-flashcard-open');
     window.jQuery(document).trigger('lltools:flashcard-closed');
   });
   await expectCoinCountUp(page, 11, 37);
+  expect(await page.evaluate(() => window.childSoundCues)).toEqual(['coin']);
 });
 
 test('a child who prefers reduced motion gets the current points immediately on return', async ({page}) => {

@@ -4,9 +4,10 @@
     const DEFAULT_RESULTS_CATEGORY_PREVIEW_LIMIT = 3;
 
     const CHECKMARK_SVG = `
-        <svg class="ll-learning-checkmark" width="80" height="80" viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
+        <svg class="ll-learning-checkmark" width="80" height="80" viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
             <circle class="ll-checkmark-circle" cx="26" cy="26" r="25" fill="none"/>
             <path class="ll-checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+            <path class="ll-quiz-results-sparkles" d="M-7 8v8m-4-4h8M59 8v8m-4-4h8M-3 34v6m-3-3h6M55 34v6m-3-3h6" display="none"/>
         </svg>
     `;
 
@@ -22,6 +23,25 @@
 
     function removeCompletionCheckmark() {
         $('.ll-learning-checkmark').remove();
+    }
+
+    function celebrateChildCompletion(feedback, silence, firstShowing) {
+        if (!feedback || !State.widgetActive) return false;
+        const younger = ['0-4', '5-9'].includes(feedback.ageRange);
+        if (younger) {
+            if (!$('#quiz-results .ll-learning-checkmark').length) insertCompletionCheckmark();
+            $('#quiz-results .ll-learning-checkmark')
+                .addClass('ll-learning-checkmark--child')
+                .toggleClass('ll-learning-checkmark--celebrate', firstShowing && feedback.motionAllowed());
+        }
+        if (!firstShowing) return younger;
+        const audioSession = root.FlashcardAudio?.getCurrentSessionId?.();
+        silence.then(() => {
+            if (State.widgetActive && State.is(State.STATES.SHOWING_RESULTS)
+                && root.FlashcardAudio?.getCurrentSessionId?.() === audioSession
+                && $('#quiz-results').is(':visible')) feedback.play('quizComplete');
+        });
+        return younger;
     }
 
     function escapeHtml(value) {
@@ -687,6 +707,8 @@
         $('#quiz-results').removeClass('ll-pre-reader-results--empty');
         const msgs = root.llToolsFlashcardsMessages || {};
         const State = root.LLFlashcards.State;
+        const firstShowing = !State.modeSessionCompleteTracked;
+        const childFeedback = root.LLToolsChildFeedback;
         $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
         if (State && !State.modeSessionCompleteTracked && shouldTrackModeSessionCompletionForProgress()) {
             trackModeSessionCompletionForProgress(getCurrentResultsMode());
@@ -742,22 +764,22 @@
         $('#ll-study-results-same-chunk, #ll-study-results-different-chunk, #ll-study-results-next-chunk').hide();
         hideGenderResultsProgressSummary();
 
+        let quizSilenced = Promise.resolve();
         if (root.FlashcardAudio) {
             try {
                 const pausePromise = typeof root.FlashcardAudio.pauseAllAudio === 'function'
                     ? root.FlashcardAudio.pauseAllAudio()
                     : null;
-                if (pausePromise && typeof pausePromise.catch === 'function') {
-                    pausePromise.catch(err => console.warn('Audio pause failed during results display:', err));
-                }
+                quizSilenced = Promise.resolve(pausePromise).catch(err => console.warn('Audio pause failed during results display:', err));
             } catch (err) {
                 console.warn('Error pausing audio during results display:', err);
             }
 
             if (typeof root.FlashcardAudio.startNewSession === 'function') {
-                root.FlashcardAudio.startNewSession().catch(err => {
+                const newSession = root.FlashcardAudio.startNewSession().catch(err => {
                     console.warn('Audio cleanup session failed during results display:', err);
                 });
+                quizSilenced = Promise.all([quizSilenced, newSession]);
             }
         }
 
@@ -809,14 +831,15 @@
             if (!hasNextSet && totalWords > 0 && completedWords === totalWords) showGuestLessonAccount();
 
             if (completedWords === totalWords) {
-                Effects.startConfetti();
+                const childCelebration = totalWords > 0 && celebrateChildCompletion(childFeedback, quizSilenced, firstShowing);
+                if (!childCelebration) Effects.startConfetti();
             }
             renderVocabLessonResultsActions('learning', genderAllowed, categoriesForDisplay);
             emitResultsShown({ total: totalWords, correct: completedWords });
             return;
         }
 
-        // Listening mode: simple results (no confetti)
+        // Listening rewards follow a fully played round.
         if (State.isListeningMode) {
             const msgs2 = root.llToolsFlashcardsMessages || {};
             $('#quiz-results-title').text(msgs2.listeningComplete || 'Listening Complete');
@@ -839,6 +862,9 @@
             $('#ll-tools-learning-progress').hide();
             renderCategories(true);
             renderVocabLessonResultsActions('listening', genderAllowed, categoriesForDisplay);
+            if (root.LLFlashcards.Modes?.Listening?.hasPlayedFullRound?.()) {
+                celebrateChildCompletion(childFeedback, quizSilenced, firstShowing);
+            }
             emitResultsShown({ total: 0, correct: 0 });
             return;
         }
@@ -1015,7 +1041,9 @@
             $msg.text(msgs.keepPracticingMessage || "You're on the right track...").css({ fontSize: '14px', marginTop: '10px', color: '#555' }).show();
         }
 
-        if (ratio >= 0.7) Effects.startConfetti();
+        const childCelebration = getCurrentResultsMode() === 'practice'
+            && celebrateChildCompletion(childFeedback, quizSilenced, firstShowing);
+        if (!childCelebration && ratio >= 0.7) Effects.startConfetti();
         renderVocabLessonResultsActions(getCurrentResultsMode(), genderAllowed, categoriesForDisplay);
         if (total > 0) showGuestLessonAccount();
         emitResultsShown({ total: total, correct: State.quizResults.correctOnFirstTry });

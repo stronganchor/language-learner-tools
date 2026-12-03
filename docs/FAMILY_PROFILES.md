@@ -28,6 +28,7 @@ or no saved age range.
   with Learn or Practice exercises playable with pictures or sound. Lesson cards
   earn their first star after any study and reach five when all words are learned.
   Newly earned stars get a star burst and a short chime on the wordset page.
+  The fifth star gets a different chime and a wave across all five stars.
   Later lessons appear after their prerequisites are learned, with optional
   site-curated early lessons. The profile menu and family leaderboard display
   names and labels.
@@ -47,7 +48,12 @@ All three age ranges use the site's child content choices.
 Children can open **Change picture** in their profile menu and select an
 available animal. The initial stays on the avatar. Pictures in use by siblings
 are unavailable, including siblings who share either parent. The server checks
-availability again when saving.
+availability again when saving. A successful change plays a short sound and
+highlights the new picture.
+
+Child profiles get short sound effects for activity completions and game
+milestones. Sound is available after interacting with the page. The animations
+respect the device's reduced-motion setting.
 
 ## Family points
 
@@ -60,8 +66,8 @@ earns one point for that activity. Playing more rounds or looping the playlist
 in the same activity keeps that total at one.
 Open the coin to see the family ranking. The highest positive score earns a
 crown on the profile badge. Profiles tied for first share the crown.
-For children ages 5 and up, the coin badge counts up after they return to the
-wordset with newly earned points.
+For children ages 5 and up, the coin badge counts up and pulses after they
+return to the wordset with newly earned points.
 
 The ranking is private to the signed-in family. Parents see their linked
 children and the other parents of those children. Children see their linked

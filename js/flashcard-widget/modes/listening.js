@@ -14,6 +14,7 @@
     const STATES = State.STATES || {};
     let lastListeningConfettiAt = -Infinity;
     let listeningActivityCredited = false;
+    let listeningPlayedFullRound = false;
 
     function bindListeningCelebration(surface, isCurrentRound) {
         surface.addEventListener('click', function (event) {
@@ -1109,6 +1110,7 @@
 
     function initialize() {
         listeningActivityCredited = false;
+        listeningPlayedFullRound = false;
         cancelPendingCategoryLoads();
         categoryLoadController = typeof AbortController === 'function' ? new AbortController() : null;
         State.isLearningMode = false;
@@ -1994,9 +1996,12 @@
             let requestedClips = 0;
             let completedClips = 0;
             function creditPlayedRound() {
-                if (listeningActivityCredited || !completedClips || completedClips !== requestedClips
+                if (!completedClips || completedClips !== requestedClips
                     || !isCurrentRound() || State.is?.(STATES.SHOWING_RESULTS)) return;
-                listeningActivityCredited = !!getProgressTracker()?.trackListeningActivity?.({categoryName, wordsetId});
+                listeningPlayedFullRound = true;
+                if (!listeningActivityCredited) {
+                    listeningActivityCredited = !!getProgressTracker()?.trackListeningActivity?.({categoryName, wordsetId});
+                }
             }
 
             const setAndPlayUntilEnd = function (url, playbackOptions) {
@@ -2532,6 +2537,7 @@
         cancelPendingCategoryLoads,
         getCategoryLoadSignal: () => categoryLoadController?.signal,
         onStarChange,
+        hasPlayedFullRound: () => listeningPlayedFullRound,
         getTotalCount: function () { return (State.wordsLinear || []).length; },
         getProgressDisplayState: function () { return getProgressDisplayState(FlashcardLoader); }
     };

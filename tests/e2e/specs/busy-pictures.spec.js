@@ -997,6 +997,28 @@ test('zooms toward the exit, then fades in once, and blocks clicks on the depart
   expect(events).not.toContainEqual(['tap', 3]);
 });
 
+test('a child doorway chimes once after narration and before the new scene starts listening', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await load(page);
+  await page.evaluate(() => {
+    window.LLToolsChildFeedback = { play(cue) { window.__busyLog.audio.push(['cue', cue]); return 180; } };
+  });
+  await launch(page);
+  await expect(page.getByRole('button', { name: 'Go through the door' })).toBeVisible();
+  await page.evaluate(() => {
+    const exit = document.querySelector('.ll-busy-exit');
+    window.__busyNarrating = true;
+    exit.click();
+    window.__busyNarrating = false;
+    exit.click();
+    exit.click();
+  });
+  await expect(page.getByRole('button', { name: 'Take the lane' })).toBeVisible();
+  const sounds = (await log(page)).filter(([kind]) => ['scene', 'cue'].includes(kind));
+  expect(sounds).toEqual([['scene', [3]], ['cue', 'pageTurn'], ['scene', [1, 2]]]);
+  expect(await page.evaluate(() => window.__busyLog.animations)).toHaveLength(0);
+});
+
 test('reduced motion keeps steady highlights, and visibility restores the idle activity', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await load(page);

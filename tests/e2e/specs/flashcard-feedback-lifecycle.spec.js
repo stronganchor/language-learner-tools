@@ -111,6 +111,22 @@ async function mountFeedbackHarness(page, url = 'about:blank') {
   await page.evaluate(() => window.FlashcardAudio.initializeAudio());
 }
 
+test('quiz word and answer audio take priority over child celebration sounds', async ({ page }) => {
+  await mountFeedbackHarness(page);
+  const result = await page.evaluate(async () => {
+    const target = await window.feedbackFixture.target('next-round');
+    const correct = window.feedbackFixture.elements[0];
+    const events = [];
+    window.LLToolsChildFeedback = {stop() { events.push('stop'); }};
+    target.addEventListener('play', () => events.push('word'));
+    correct.addEventListener('play', () => events.push('answer'));
+    await window.FlashcardAudio.playAudio(target);
+    await window.FlashcardAudio.playFeedback(true, target);
+    return events;
+  });
+  expect(result).toEqual(['stop', 'word', 'stop', 'answer']);
+});
+
 test('a rejected wrong-answer sound still replays the captured prompt from the beginning', async ({ page }) => {
   await mountFeedbackHarness(page);
   const result = await page.evaluate(async () => {

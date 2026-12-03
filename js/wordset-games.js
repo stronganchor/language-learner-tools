@@ -6543,7 +6543,7 @@
         }
     }
 
-    function celebrateSpeakingStackWin(ctx) {
+    function celebrateGameWin(ctx) {
         if (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             return;
         }
@@ -6619,7 +6619,7 @@
             }
         );
         if (isWin) {
-            celebrateSpeakingStackWin(ctx);
+            celebrateGameWin(ctx);
         }
     }
 
@@ -7137,7 +7137,7 @@
 
     function endRun(ctx, reason) {
         const run = ctx.run;
-        if (!run) {
+        if (!run || run.ended) {
             return;
         }
         const isWin = String(reason || '') === 'win';
@@ -7190,6 +7190,10 @@
                     : (gameText(ctx, 'gamesReplayRun')))
             }
         );
+        if (isWin && isBubblePopRun(ctx, run) && root.LLToolsChildFeedback) {
+            root.LLToolsChildFeedback.play('victory');
+            celebrateGameWin(ctx);
+        }
     }
 
     function stopRun(ctx, options) {
