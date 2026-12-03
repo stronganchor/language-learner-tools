@@ -212,6 +212,11 @@ running the WordPress or browser tests.
 
 ## December 2026 dependency security maintenance
 
+Capacitor CLI's template extraction uses `tar` 8.1.1 through a scoped npm
+override because Capacitor 8 still requests `tar` 7. The override covers the
+December 2026 archive extraction advisories. When updating it, verify a fresh
+`cap add android` and `cap sync android`.
+
 The lockfile pins patched `glob` 14.0.7 (GHSA-qxr8-q827-836c) and
 `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m). These are Capacitor CLI build-time
 dependencies, through `rimraf` and `@ionic/utils-subprocess`; they are not
