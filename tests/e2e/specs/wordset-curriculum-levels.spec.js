@@ -2558,6 +2558,17 @@ for (const reducedMotion of ['no-preference','reduce']) {
   });
 }
 
+test('guests see zero due for review without a personal progress request', async ({page}) => {
+  const requests = await mount(page, {progressMini: true});
+  const due = page.locator('[data-ll-progress-mini-due]');
+  await expect(due).toHaveText('0');
+  await expect(due.locator('..')).not.toHaveClass(/is-loading/);
+  await page.getByRole('button', {name: 'Browse lessons · Level 1'}).click();
+  await expect(page.locator('[data-ll-level-view="level"]')).toBeVisible();
+  await expect(due).toHaveText('0');
+  expect(requests.filter(request => request.operation === 'summary')).toHaveLength(0);
+});
+
 test('ready levels show exact progress before other lessons finish preparing',async({page})=>{
   await instrumentQuiz(page);
   let finish;

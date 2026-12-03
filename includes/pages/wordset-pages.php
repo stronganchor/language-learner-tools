@@ -28939,17 +28939,18 @@ JS
                             <?php
                             $stat_key = $stat['key'];
                             $is_due = ($stat_key === 'older');
+                            $due_pending = $is_due && $is_study_user;
                             if ($is_due && !$curriculum_levels) {
                                 continue;
                             }
                             ?>
                             <span
-                                class="ll-wordset-progress-pill ll-wordset-progress-pill--<?php echo esc_attr($stat_key); ?><?php echo $is_due ? ' is-loading' : ''; ?>"
+                                class="ll-wordset-progress-pill ll-wordset-progress-pill--<?php echo esc_attr($stat_key); ?><?php echo $due_pending ? ' is-loading' : ''; ?>"
                                 title="<?php echo esc_attr($stat['label']); ?>"
-                                <?php if ($is_due) : ?>aria-hidden="true"<?php endif; ?>>
+                                <?php if ($due_pending) : ?>aria-hidden="true"<?php endif; ?>>
                                 <?php echo ll_tools_wordset_page_render_progress_icon($stat_key); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                 <?php if ($is_due) : ?>
-                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due></span>
+                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due><?php echo $due_pending ? '' : '0'; ?></span>
                                 <?php else : ?>
                                     <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-<?php echo esc_attr($stat_key); ?>><?php echo (int) $summary_counts[$stat['count_key']]; ?></span>
                                 <?php endif; ?>

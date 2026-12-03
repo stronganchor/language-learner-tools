@@ -1225,7 +1225,7 @@
         }
         function render() {
             const unavailable = progressUnavailable();
-            options.updateDue?.(lastCompleteSummary?.due,unavailable);
+            options.updateDue?.(options.signedIn ? lastCompleteSummary?.due : 0, unavailable);
             if (state.view === 'home' && section.querySelector('.ll-level-detail-body.is-animating,.ll-level-card.is-celebrating')) {
                 renderAfterMotion = true;
                 return;

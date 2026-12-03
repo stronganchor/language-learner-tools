@@ -265,6 +265,35 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
     }
 
     #[DataProvider('parentBrowserCookieDurations')]
+    public function test_child_handoff_preserves_browser_persistence_and_caps_the_child_session(bool $remember): void
+    {
+        [$parent, $child] = $this->family();
+        $duration = (int) apply_filters('auth_cookie_expiration', ($remember ? 14 : 2) * DAY_IN_SECONDS, $parent, $remember);
+        $this->expires = time() + $duration;
+        $parentToken = $this->browserSession($parent);
+        $issued = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertIsArray($issued);
+        $session = WP_Session_Tokens::get_instance($child)->get($issued['token']);
+        $this->assertSame($remember, ll_tools_family_switch_session_remembered($child, $session));
+        $this->assertLessThanOrEqual(min($this->expires, time() + 2 * DAY_IN_SECONDS), $session['expiration']);
+        $this->assertGreaterThan(time(), $session['expiration']);
+
+        $blocked = $this->blockedSwitch('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->assertSame(0, $blocked['clears']);
+        if ($blocked['cookie']) {
+            $cookie = $blocked['cookie'];
+            $this->assertSame($remember ? $cookie['expiration'] + 12 * HOUR_IN_SECONDS : 0, $cookie['expire']);
+        }
+        $this->assertCount(1, WP_Session_Tokens::get_instance($child)->get_all());
+        $this->assertSame($parentToken, ll_tools_family_switch_browser_token($parent));
+        if (!headers_sent()) {
+            $clears = did_action('clear_auth_cookie');
+            $this->assertTrue(ll_tools_family_switch_issue_auth_cookie($child, $issued['token'], false));
+            $this->assertSame($clears + 1, did_action('clear_auth_cookie'));
+        }
+    }
+
+    #[DataProvider('parentBrowserCookieDurations')]
     public function test_blocked_parent_cookie_leaves_the_child_session_available_for_retry(bool $remember): void
     {
         [$parent, $child] = $this->family();
@@ -280,9 +309,27 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $switch = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
         $this->assertIsArray($switch);
         $this->browserSession($child, $switch['token']);
+        $blocked = $this->blockedSwitch('ll_tools_family_switch_to_parent');
+        $this->assertSame(0, $blocked['clears']);
+        $this->assertStringNotContainsString($parentToken, $blocked['response']);
+        if ($blocked['cookie']) {
+            $cookie = $blocked['cookie'];
+            $this->assertSame($parent, wp_validate_auth_cookie($cookie['value'], 'logged_in'));
+            $this->assertSame($parentToken, wp_parse_auth_cookie($cookie['value'], 'logged_in')['token']);
+            // Core and the expiration filter can read the clock on either side of a second boundary.
+            $this->assertLessThanOrEqual($this->expires, $cookie['expiration']);
+            $this->assertGreaterThanOrEqual($this->expires - 1, $cookie['expiration']);
+            $this->assertSame($remember ? $cookie['expiration'] + 12 * HOUR_IN_SECONDS : 0, $cookie['expire']);
+        }
+        $this->assertSame($original, $parentSessions->get($parentToken));
+        $this->assertSame($child, wp_validate_auth_cookie($_COOKIE[LOGGED_IN_COOKIE], 'logged_in'));
+        $this->assertSame(['user_id' => $parent, 'token' => $parentToken], $this->request('ll_tools_family_switch_to_parent'));
+    }
+
+    private function blockedSwitch(string $action, array $data = []): array
+    {
         $previousPost = $_POST;
-        $public = home_url('/learn/');
-        $_POST = ['_ajax_nonce' => wp_create_nonce('ll_tools_family_switch'), 'redirect_to' => $public];
+        $_POST = $data + ['_ajax_nonce' => wp_create_nonce('ll_tools_family_switch'), 'redirect_to' => home_url('/learn/')];
         $cookie = [];
         $capture = static function (string $current, int $expire, int $expiration) use (&$cookie): void {
             $cookie = ['value' => $current, 'expire' => $expire, 'expiration' => $expiration];
@@ -298,8 +345,9 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         add_filter('wp_die_ajax_handler', $interceptDie);
         ob_start();
         $headersAlreadySent = headers_sent();
+        $initialClears = did_action('clear_auth_cookie');
         try {
-            do_action('wp_ajax_ll_tools_family_switch_to_parent');
+            do_action('wp_ajax_' . $action);
             $this->fail('Expected the JSON response to end the AJAX request.');
         } catch (RuntimeException $error) {
             $this->assertSame('family-ajax-complete', $error->getMessage());
@@ -314,21 +362,9 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $decoded = json_decode($response, true);
         $this->assertFalse($decoded['success']);
         $this->assertSame('switch_busy', $decoded['data']['code']);
-        $this->assertStringNotContainsString($parentToken, $response);
         // WP’s CLI test bootstrap can write to stdout before this test has a chance to start buffering.
-        if ($headersAlreadySent) {
-            $this->assertSame([], $cookie);
-        } else {
-            $this->assertSame($parent, wp_validate_auth_cookie($cookie['value'], 'logged_in'));
-            $this->assertSame($parentToken, wp_parse_auth_cookie($cookie['value'], 'logged_in')['token']);
-            // Core and the expiration filter can read the clock on either side of a second boundary.
-            $this->assertLessThanOrEqual($this->expires, $cookie['expiration']);
-            $this->assertGreaterThanOrEqual($this->expires - 1, $cookie['expiration']);
-            $this->assertSame($remember ? $cookie['expiration'] + 12 * HOUR_IN_SECONDS : 0, $cookie['expire']);
-        }
-        $this->assertSame($original, $parentSessions->get($parentToken));
-        $this->assertSame($child, wp_validate_auth_cookie($_COOKIE[LOGGED_IN_COOKIE], 'logged_in'));
-        $this->assertSame(['user_id' => $parent, 'token' => $parentToken], $this->request('ll_tools_family_switch_to_parent'));
+        $this->assertSame(!$headersAlreadySent, !empty($cookie));
+        return ['response' => $response, 'cookie' => $cookie, 'clears' => did_action('clear_auth_cookie') - $initialClears];
     }
 
     public function test_age_settings_are_available_only_to_either_linked_parent_with_a_current_session(): void

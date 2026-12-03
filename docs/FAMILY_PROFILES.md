@@ -109,7 +109,10 @@ changing a term's ordinary public or private visibility.
 ## Session boundaries
 
 The AJAX actions require a current native WordPress browser cookie and nonce
-on a POST. The child receives a separate learner session. A server-side
+on a POST. The child receives a separate learner session that inherits the
+parent's “Keep me signed in” choice. A remembered child session survives a
+browser restart and expires within two days or when the original parent
+session expires, whichever comes first. A server-side
 encrypted record ties that exact child session to the original parent session
 and its expiry. Returning resumes the original parent session through a native
 cookie and preserves its expiry. The next request authenticated as that parent

@@ -169,6 +169,10 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
                 $this->assertSame(6, $data['lazyCards']['initialCount']);
                 $this->assertTrue($data['lazyCards']['enabled']);
                 $this->assertSame($user_id !== 0, (bool) $data['isLoggedIn']);
+                $due = new WP_HTML_Tag_Processor($html);
+                $this->assertTrue($due->next_tag(['class_name' => 'll-wordset-progress-pill--older']));
+                $this->assertSame($user_id !== 0, $due->has_class('is-loading'));
+                $this->assertStringContainsString('data-ll-progress-mini-due>' . ($user_id ? '' : '0') . '</span>', $html);
                 // Guests receive a public scope for launching level quizzes. Progress stays learner-only.
                 $this->assertNotSame('', $curriculum['token']);
                 $this->assertNotFalse(wp_verify_nonce($curriculum['nonce'], 'll_tools_wordset_levels'));

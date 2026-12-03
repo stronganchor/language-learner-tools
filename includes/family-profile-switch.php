@@ -132,6 +132,15 @@ function ll_tools_family_switch_state(): array {
     ];
 }
 
+/** Switched sessions inherit the browser choice even though their own lifetime is capped. */
+function ll_tools_family_switch_session_remembered(int $user_id, array $session): bool {
+    if (isset($session[LL_TOOLS_FAMILY_SWITCH_CONTEXT])) {
+        return !empty($session[LL_TOOLS_FAMILY_SWITCH_CONTEXT]['remember']);
+    }
+    $normal_duration = (int) apply_filters('auth_cookie_expiration', 2 * DAY_IN_SECONDS, $user_id, false);
+    return !empty($session['login']) && (int) $session['expiration'] - (int) $session['login'] > $normal_duration;
+}
+
 function ll_tools_family_switch_begin(int $parent_id, string $parent_token, int $child_id): array|WP_Error {
     if ($parent_token === '' || !ll_tools_family_is_linked($parent_id, $child_id)) {
         return ll_tools_family_switch_unavailable();
@@ -159,6 +168,7 @@ function ll_tools_family_switch_begin(int $parent_id, string $parent_token, int 
             'site' => get_current_blog_id(),
             'parent' => $parent_id,
             'envelope' => $envelope,
+            'remember' => ll_tools_family_switch_session_remembered($parent_id, $session),
         ];
         $child_tokens->update($child_token, $child_session);
         wp_cache_delete($parent_id, 'user_meta');
@@ -340,19 +350,21 @@ function ll_tools_family_switch_issue_auth_cookie(int $user_id, string $token, b
     if ($expiry <= time() || headers_sent()) {
         return false;
     }
-    $normal_duration = (int) apply_filters('auth_cookie_expiration', 2 * DAY_IN_SECONDS, $user_id, false);
-    $remember = $returning && !empty($session['login']) && $expiry - (int) $session['login'] > $normal_duration;
+    $remember = ll_tools_family_switch_session_remembered($user_id, $session);
     $remaining = static fn($duration, $id): int => (int) $id === $user_id
         ? min((int) $duration, max(0, $expiry - time())) : (int) $duration;
     $allowed = false;
-    $observe = static function ($send) use (&$allowed) {
+    $clear_other_scopes = !$returning;
+    $observe = static function ($send) use (&$allowed, &$clear_other_scopes) {
+        if ($send && $clear_other_scopes) {
+            // Clear other parent cookie scopes only when WordPress is about to send the child cookies.
+            // The core clear operation also filters send_auth_cookies, so consume this flag first.
+            $clear_other_scopes = false;
+            wp_clear_auth_cookie();
+        }
         $allowed = (bool) $send;
         return $send;
     };
-    // On child entry, clear other auth-cookie scopes so the browser uses the child everywhere.
-    if (!$returning) {
-        wp_clear_auth_cookie();
-    }
     add_filter('auth_cookie_expiration', $remaining, PHP_INT_MAX, 2);
     add_filter('send_auth_cookies', $observe, PHP_INT_MAX);
     try {
@@ -442,6 +454,12 @@ function ll_tools_family_switch_ajax(): void {
                 ll_tools_family_switch_browser_token($child_id));
         }
         if (($returning && $receipt === '') || !ll_tools_family_switch_issue_auth_cookie($result['user_id'], $result['token'], $returning)) {
+            if (!$returning) {
+                ll_tools_family_switch_with_lock($result['user_id'], static function () use ($result) {
+                    WP_Session_Tokens::get_instance($result['user_id'])->destroy($result['token']);
+                    return [];
+                }, true);
+            }
             $error = ll_tools_family_switch_busy();
             wp_send_json_error(['code' => $error->get_error_code(), 'message' => $error->get_error_message()], 503);
         }
