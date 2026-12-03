@@ -659,12 +659,13 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
                 $now, [], array_fill_keys($stars, true))['overall'];
         };
         $working = $plan($rows, [3, 7]);
-        $this->assertSame(['working', 1, 0], [$working['reason'], $working['count'], $working['due']]);
-        $this->assertSame([1], $working['activity']['session_word_ids']);
+        $this->assertSame(['working', 2, 0], [$working['reason'], $working['count'], $working['due']]);
+        $this->assertSame([1, 2], $working['activity']['session_word_ids']);
         $rows[1] = $mastered;
-        $hard = $plan($rows, [3, 7]);
-        $this->assertSame('hard', $hard['reason']);
-        $this->assertSame([2], $hard['activity']['session_word_ids']);
+        $only_hard = $plan($rows, [3, 7]);
+        $this->assertSame(['working' => 1, 'hard' => 1, 'starred' => 1, 'least_recent' => 3],
+            array_column($only_hard['goals'], 'target', 'reason'));
+        $this->assertSame([2], $only_hard['activity']['session_word_ids']);
         $rows[2] = $mastered;
         $stars = $plan($rows, [3, 7]);
         $this->assertSame('starred', $stars['reason']);

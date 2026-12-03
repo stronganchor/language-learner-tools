@@ -39,9 +39,48 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $this->assertSame('ll_level_goal_changed', $launch('starred', $day)->get_error_code());
         $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
         $goals = array_column($summary['review']['goals'], null, 'reason');
-        $this->assertSame(0, $goals['learn']['done']);
+        $this->assertArrayNotHasKey('learn', $goals, 'Practice used the only new word, so the empty Learn goal retires.');
         $this->assertSame(1, $goals['starred']['done']);
         $this->assertSame(0, $goals['starred']['count']);
+    }
+
+    public function test_signed_working_launch_keeps_all_six_words_across_lessons_and_transport_chunks(): void {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $ids = range(870001, 870006);
+        $lessons = [];
+        foreach (array_chunk($ids, 3) as $group) {
+            $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+            ll_tools_set_category_wordset_owner($category, $ws);
+            $lessons[$category] = $group;
+            foreach ($group as $id) {
+                $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['words'], [
+                    'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $category, 'word_id' => $id,
+                    'total_coverage' => 1, 'incorrect' => $id > $ids[1] ? 7 : 0, 'last_seen_at' => current_time('mysql', true),
+                ]));
+            }
+        }
+        $this->completeLlToolsSimulatedRequest();
+        $level_scope = [];
+        foreach ($lessons as $cid => $group) {
+            set_transient(ll_tools_wordset_level_member_key($ws, $cid), array_fill_keys($group, LL_TOOLS_LEVEL_MEMBER_DIRECT), HOUR_IN_SECONDS);
+            $level_scope[] = ['id' => $cid, 'practice_supported' => true];
+        }
+        $token = ll_tools_wordset_page_store_category_search_payload([
+            'user_id' => $uid, 'wordset_id' => $ws, 'level_scope' => [1 => $level_scope],
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($ws, $uid),
+            'level_policy' => ll_tools_wordset_level_policy_signature($ws),
+        ]);
+        $base = ['token' => $token, 'wordset_id' => $ws];
+        $summary = ll_tools_wordset_level_request($uid, $base + ['operation' => 'summary']);
+        $this->assertSame(6, $summary['levels'][1]['working']);
+        $this->assertSame(6, array_column($summary['review']['goals'], 'target', 'reason')['working']);
+        $launch = ll_tools_wordset_level_request($uid, $base + ['operation' => 'launch', 'launch_mode' => 'review',
+            'level' => 0, 'goal_reason' => 'working', 'goal_day' => $summary['review']['day'], 'fast_start' => 1]);
+        $this->assertSame(2, $launch['bounded']['chunk_count']);
+        $this->assertEqualsCanonicalizing($ids, array_merge(...array_column($launch['bounded']['chunks'], 'word_ids')));
     }
 
     private function targets(array $ids, array $due = []): array {
@@ -102,13 +141,57 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $finished = $plan();
         $this->assertNull($finished['activity']);
         $this->assertSame([0, 0, 0, 0], array_column($finished['goals'], 'count'));
-        $this->assertSame(['due' => 172, 'working' => 78, 'hard' => 1, 'starred' => 65],
+        $this->assertSame(['due' => 172, 'working' => 79, 'hard' => 1, 'starred' => 65],
             array_column($finished['goals'], 'done', 'reason'));
         $this->assertSame($snapshot, get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true));
         foreach ($eligible as &$word) { $word['due'] = false; }
         unset($word);
         $this->assertArrayNotHasKey('least_recent', array_column($plan()['goals'], 'target', 'reason'),
             'Clearing the entire backlog does not add a new goal to a board frozen this morning.');
+    }
+
+    public function test_small_open_working_goal_includes_all_six_words_and_resumes_after_overlapping_practice(): void {
+        $uid = self::factory()->user->create();
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $now = time();
+        $eligible = $this->targets(range(1, 70));
+        $studied = ['total_coverage' => 1];
+        $hard = $studied + ['incorrect' => 7];
+        $rows = array_fill_keys([1, 2], $studied) + array_fill_keys([3, 4, 5, 6], $hard);
+        $events = $this->study([]);
+        $goal = static function (bool $locked = true) use ($uid, $ws, $now, $eligible, &$rows, &$events) {
+            return ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $rows, [], $now, [], $events, 'working', $locked);
+        };
+        $first = $goal();
+        $this->assertSame(['working' => 6, 'hard' => 4], array_column($first['goals'], 'target', 'reason'));
+        $this->assertSame(range(1, 6), $first['activity']['session_word_ids']);
+
+        // An existing board from the former split, or a board opened before four more words were introduced.
+        $key = ll_tools_wordset_level_daily_meta_key();
+        $saved = get_user_meta($uid, $key, true);
+        $saved['goals'][$ws]['items']['working'] = ['target' => 2, 'ids' => [1, 2]];
+        update_user_meta($uid, $key, $saved);
+        $events = $this->study([1 => 51, 4 => 52]);
+        $rows[1]['mastery_unlocked'] = true;
+        $this->assertSame('ll_level_daily_board_recheck', $goal(false)->get_error_code());
+        $expanded = $goal();
+        $this->assertSame(['working' => 6, 'hard' => 4], array_column($expanded['goals'], 'target', 'reason'));
+        $this->assertSame(['working' => 2, 'hard' => 1], array_column($expanded['goals'], 'done', 'reason'));
+        $this->assertSame([2, 3, 5, 6], $expanded['activity']['session_word_ids']);
+        $this->assertSame($expanded, $goal(false));
+
+        $rows += array_fill_keys(range(7, 65), $studied);
+        $capped = $goal();
+        $this->assertSame(50, $capped['goals'][0]['target']);
+        $this->assertCount(48, $capped['activity']['session_word_ids']);
+        $events = $this->study(array_fill_keys(range(1, 55), 100));
+        $this->assertNull($goal(false)['activity']);
+
+        update_user_meta($uid, $key, $saved);
+        $events = $this->study([1 => 101, 2 => 102]);
+        $finished = $goal(false);
+        $this->assertSame([2, 2, 0], [$finished['goals'][0]['target'], $finished['goals'][0]['done'], $finished['count']]);
+        $this->assertNull($finished['activity'], 'A completed small goal never reopens.');
     }
 
     public function test_learned_goal_selects_up_to_100_mastered_words_by_their_next_personal_deadline_and_resumes(): void {

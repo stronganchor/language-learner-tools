@@ -20,7 +20,7 @@ final class WordsetPreReaderProgressTest extends LL_Tools_TestCase {
         ];
         $starred = [17 => true];
         $adult = ll_tools_wordset_level_build_daily_board($course, $eligible, $progress, $starred, [], [], $new);
-        $this->assertSame(['due', 'learn', 'hard', 'starred'], array_keys($adult['items']));
+        $this->assertSame(['due', 'learn', 'working', 'hard', 'starred'], array_keys($adult['items']));
         update_user_meta($child, ll_tools_wordset_level_daily_meta_key(), ['day' => $day, 'goals' => [$course => $adult]]);
         $this->assertTrue(ll_tools_wordset_level_daily_has_board($child, $course, $now));
 
@@ -72,7 +72,7 @@ final class WordsetPreReaderProgressTest extends LL_Tools_TestCase {
         ];
         $starred = [17 => true];
         $previous = ll_tools_wordset_level_build_daily_board($course, $eligible, $progress, $starred, []);
-        $this->assertSame(['due', 'hard', 'starred'], array_keys($previous['items']));
+        $this->assertSame(['due', 'working', 'hard', 'starred'], array_keys($previous['items']));
         update_user_meta($child, ll_tools_wordset_level_daily_meta_key(), ['day' => $day, 'goals' => [$course => $previous]]);
         $this->assertTrue(ll_tools_wordset_level_daily_has_board($child, $course, $now));
 
@@ -82,7 +82,7 @@ final class WordsetPreReaderProgressTest extends LL_Tools_TestCase {
             events: ['studied' => [], 'outcomes' => [], 'gender_outcomes' => []]);
         $this->assertNotWPError($result);
         $this->assertSame(0, $result['due']);
-        $this->assertSame(['hard', 'least_recent'], wp_list_pluck($result['goals'], 'reason'));
+        $this->assertSame(['working', 'hard', 'least_recent'], wp_list_pluck($result['goals'], 'reason'));
         $this->assertSame([17], $result['activity']['session_word_ids']);
         $this->assertTrue(ll_tools_wordset_level_daily_has_board($child, $course, $now));
     }
