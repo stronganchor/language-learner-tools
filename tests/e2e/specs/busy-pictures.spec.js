@@ -129,6 +129,10 @@ async function load(page, options = {}) {
           sceneChanged() { log('scene', getTargets().map(target => target.id)); },
           cancel() { log('cancel'); },
           canNavigate() { return !window.__busyNarrating; },
+          playTransition() {
+            log('cue', 'transition');
+            return window.__busyTransitionPending;
+          },
           activity() { log('activity'); },
           resume() { log('resume'); },
           selectTarget(target) {
@@ -1045,31 +1049,84 @@ test('zooms toward the exit, then fades in once, and blocks clicks on the depart
   expect(motion[0].at(-1).opacity).toBe(0);
   expect(motion[1].map(frame => frame.opacity)).toEqual([0, 1]);
   const events = await log(page);
-  expect(events.filter(([kind]) => kind === 'scene')).toEqual([['scene', [3]], ['scene', [1, 2]]]);
+  expect(events.filter(([kind]) => ['scene', 'cue'].includes(kind))).toEqual([
+    ['scene', [3]], ['cue', 'transition'], ['scene', [1, 2]],
+  ]);
   expect(events).not.toContainEqual(['tap', 3]);
 });
 
-test('a child doorway chimes once after narration and before the new scene starts listening', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await load(page);
-  await page.evaluate(() => {
-    window.LLToolsChildFeedback = { play(cue) { window.__busyLog.audio.push(['cue', cue]); return 180; } };
-  });
-  await launch(page);
-  await expect(page.getByRole('button', { name: 'Go through the door' })).toBeVisible();
-  await page.evaluate(() => {
-    const exit = document.querySelector('.ll-busy-exit');
-    window.__busyNarrating = true;
-    exit.click();
-    window.__busyNarrating = false;
-    exit.click();
-    exit.click();
-  });
-  await expect(page.getByRole('button', { name: 'Take the lane' })).toBeVisible();
-  const sounds = (await log(page)).filter(([kind]) => ['scene', 'cue'].includes(kind));
-  expect(sounds).toEqual([['scene', [3]], ['cue', 'pageTurn'], ['scene', [1, 2]]]);
-  expect(await page.evaluate(() => window.__busyLog.animations)).toHaveLength(0);
+test.describe('doorway focus indicators', () => {
+  test.use({ hasTouch: true, viewport: { width: 1200, height: 800 } });
+
+  for (const outlined of [false, true]) {
+    test(`a ${outlined ? 'touch on an outlined' : 'click on a rectangular'} doorway only shows the keyboard outline when navigating by keyboard`, async ({ page }) => {
+      const exit = { ...config.scenes[1].exit };
+      if (outlined) {
+        exit.regions = [{ outline: [[.63, .17], [.87, .17], [.87, .59], [.63, .59]] }];
+      }
+      await load(page, { config: { scenes: [config.scenes[0], { ...config.scenes[1], exit }] } });
+      await launch(page);
+      const door = page.getByRole('button', { name: exit.label });
+      await expect(door).toBeVisible();
+      const bread = page.getByRole('button', { name: 'Bread' });
+      const ring = outlined ? door.locator('.ll-busy-exit-region') : door;
+      const style = outlined ? 'stroke' : 'outline-style';
+      const keyboardValue = outlined ? 'rgb(255, 255, 255)' : 'solid';
+      await bread.press('Tab');
+      await expect(door).toBeFocused();
+      await expect(ring).toHaveCSS(style, keyboardValue);
+
+      // A tap during narration leaves enough time to detect any stuck focus or vocabulary glow.
+      await page.evaluate(() => { window.__busyNarrating = true; });
+      const point = await scenePoint(page, .75, .38);
+      if (outlined) await page.touchscreen.tap(point.x, point.y);
+      else await page.mouse.click(point.x, point.y);
+      await expect(frame(page)).toHaveAttribute('data-scene-id', 'kitchen');
+      await expect(ring).toHaveCSS(style, 'none');
+      if (!outlined) await expect(ring).toHaveCSS('box-shadow', 'none');
+      await expect(frame(page).locator('.ll-busy-glow')).toHaveCount(0);
+
+      await bread.press('Tab');
+      await expect(door).toBeFocused();
+      await expect(ring).toHaveCSS(style, keyboardValue);
+      await page.evaluate(() => { window.__busyNarrating = false; });
+      await door.press('Enter');
+      await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
+    });
+  }
 });
+
+for (const child of [false, true]) {
+  test(`a ${child ? 'child' : 'standard'} profile hears one exit cue and advances immediately with reduced motion`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await load(page);
+    await page.evaluate(child => {
+      if (child) {
+        window.LLToolsChildFeedback = { play(cue) { window.__busyLog.audio.push(['cue', cue]); return 180; } };
+      }
+      // The scene change cannot depend on playback completing or on a motion timer.
+      window.__busyTransitionPending = new Promise(() => {});
+    }, child);
+    await launch(page);
+    await expect(page.getByRole('button', { name: 'Go through the door' })).toBeVisible();
+    const scenes = await page.evaluate(() => {
+      const exit = document.querySelector('.ll-busy-exit');
+      const frame = document.querySelector('.ll-busy-frame');
+      window.__busyNarrating = true;
+      exit.click();
+      const whileNarrating = frame.dataset.sceneId;
+      window.__busyNarrating = false;
+      exit.click();
+      exit.click();
+      return [whileNarrating, frame.dataset.sceneId];
+    });
+    expect(scenes).toEqual(['kitchen', 'yard']);
+    await expect(page.getByRole('button', { name: 'Take the lane' })).toBeVisible();
+    const sounds = (await log(page)).filter(([kind]) => ['scene', 'cue'].includes(kind));
+    expect(sounds).toEqual([['scene', [3]], ['cue', 'transition'], ['scene', [1, 2]]]);
+    expect(await page.evaluate(() => window.__busyLog.animations)).toHaveLength(0);
+  });
+}
 
 test('reduced motion keeps steady highlights, and visibility restores the idle activity', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

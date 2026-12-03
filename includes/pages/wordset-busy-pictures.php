@@ -53,6 +53,7 @@ function ll_tools_busy_pictures_frontend_catalog(int $wordset_id): array {
             'nonce' => wp_create_nonce('ll_busy_pictures_' . $wordset_id),
         ],
         'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-correct.mp3',
+        'transitionSoundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-transition.mp3',
         'text' => ll_tools_busy_pictures_text(),
     ];
 }
@@ -631,6 +632,7 @@ function ll_tools_busy_pictures_config(int $wordset_id, string $page_locale = ''
         ] : null,
         'text' => ll_tools_busy_pictures_text(),
         'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-correct.mp3',
+        'transitionSoundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-transition.mp3',
     ];
     $answer_recordings = [
         'yesUrl' => LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY,

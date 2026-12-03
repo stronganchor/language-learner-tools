@@ -261,19 +261,23 @@
     -webkit-tap-highlight-color: transparent;
 }
 
+.ll-busy-dialog .ll-busy-exit {
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
 .ll-busy-dialog button.ll-busy-exit {
     position: absolute;
     min-width: 0 !important;
     min-height: 0 !important;
     overflow: visible;
-    outline: 0;
     border-radius: 12%;
     background: transparent !important;
     pointer-events: auto;
     touch-action: none;
 }
 
-.ll-busy-dialog button.ll-busy-exit:focus-visible {
+.ll-busy-dialog:not([data-pointer-input]) .ll-busy-frame:not([data-transitioning]) button.ll-busy-exit:focus-visible {
     z-index: 2;
     outline: 3px solid white;
     outline-offset: -3px;
@@ -292,7 +296,7 @@
     touch-action: none;
 }
 
-.ll-busy-exit:focus-visible .ll-busy-exit-region {
+.ll-busy-dialog:not([data-pointer-input]) .ll-busy-frame:not([data-transitioning]) .ll-busy-exit:focus-visible .ll-busy-exit-region {
     stroke: white;
     stroke-width: 3px;
     filter: drop-shadow(0 0 2px #163a29);

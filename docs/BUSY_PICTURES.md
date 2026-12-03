@@ -19,6 +19,9 @@ without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
 Tapping any visible part of a doorway or gateway opening advances to the next
 scene, including when another object overlaps it or much of the opening is cropped.
+The opening stays unlit on touch or mouse clicks. Keyboard focus remains
+visible until the transition starts. A short two-note cue plays as the scene
+changes. New vocabulary audio takes priority over the cue.
 Objects seen beyond doorways and
 windows can be configured for voice matches, while taps go to the doorway
 or window. The idle questions choose from objects that can be tapped.

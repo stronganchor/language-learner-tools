@@ -4,16 +4,19 @@
     const IDLE_MS = 5200;
     const PLAYBACK_LIMIT_MS = 16000;
     const CHIME_LIMIT_MS = 2500;
+    const TRANSITION_LIMIT_MS = 900;
     const MATCH_LIMIT_MS = 18000;
     const MIC_TAIL_MS = 260;
     const SILENT_CLIP = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 
-    function create({text, yesUrl, noUrl, correctSoundUrl, micKey, progress, getTargets, getQuestionTargets = getTargets,
+    function create({text, yesUrl, noUrl, correctSoundUrl, transitionSoundUrl, micKey, progress, getTargets, getQuestionTargets = getTargets,
         onTarget, onExplore, onStatus, onMicState, onMicLevel}) {
         const audio = new Audio();
         audio.preload = 'none';
         const chime = correctSoundUrl ? new Audio() : null;
         if (chime) chime.preload = 'auto';
+        const transitionSound = transitionSoundUrl ? new Audio() : null;
+        if (transitionSound) transitionSound.preload = 'auto';
         const tapIntroductions = new Set();
         const heardRecordingTypes = new Map();
         const voiceScores = new Map();
@@ -35,6 +38,7 @@
         let playback;
         let voiceClip;
         let chimeClip;
+        let transitionClip;
         let playbackPrimed = false;
         let chimePrimed = false;
         let permission;
@@ -138,7 +142,7 @@
 
         function syncMic() {
             const listening = !!(isOpen && sceneReady && !document.hidden && mic?.ready
-                && !playback && !quietForPlayback && !recognizing);
+                && !playback && !transitionClip && !quietForPlayback && !recognizing);
             if (mic?.capture && listening !== mic.listening) {
                 mic.listening = listening;
                 mic.capture.setListening(listening);
@@ -209,7 +213,7 @@
                 else player.currentTime = 0;
                 player.play().then(() => {
                     if (player === audio) playbackPrimed = true;
-                    else chimePrimed = true;
+                    else if (player === chime) chimePrimed = true;
                     onStart?.();
                 }).catch(failed);
             });
@@ -217,6 +221,7 @@
         }
 
         async function playClip({url, target, recordingType, explore, onStart}) {
+            stopTransition();
             clearTimeout(micTailTimer);
             quietForPlayback = true;
             syncMic();
@@ -241,10 +246,31 @@
 
         async function playCorrectSound() {
             if (!chime) return;
+            stopTransition();
             const clip = startClip(chime, correctSoundUrl, CHIME_LIMIT_MS);
             chimeClip = clip;
             await clip.completion;
             if (chimeClip === clip) chimeClip = undefined;
+        }
+
+        function stopTransition() {
+            if (!transitionClip) return;
+            transitionClip.finish(false);
+            transitionClip = undefined;
+            transitionSound.pause();
+        }
+
+        function playTransition() {
+            if (!transitionSound || !isOpen || document.hidden || playback) return;
+            stopTransition();
+            const clip = startClip(transitionSound, transitionSoundUrl, TRANSITION_LIMIT_MS);
+            transitionClip = clip;
+            syncMic();
+            clip.completion.then(() => {
+                if (transitionClip !== clip) return;
+                transitionClip = undefined;
+                syncMic();
+            });
         }
 
         function isCurrent(ticket) {
@@ -517,6 +543,7 @@
                     mode: 'practice', wordsetId: progress.wordsetId, categoryIds: progress.categoryIds,
                 });
                 unlockPlayback();
+                if (transitionSound && !transitionSound.src) transitionSound.src = transitionSoundUrl;
                 checkMic(++session);
             },
             sceneChanged() {
@@ -531,6 +558,7 @@
             targetsChanged,
             selectTarget,
             toggleMic,
+            playTransition,
             canNavigate() {
                 return !playback;
             },
@@ -543,7 +571,10 @@
                 pendingQuestion = undefined;
                 sceneReady = false;
                 interrupt();
-                if (document.hidden) stopMic();
+                if (document.hidden) {
+                    stopTransition();
+                    stopMic();
+                }
             },
             resume() {
                 sceneReady = true;
@@ -559,6 +590,7 @@
                 permission?.removeEventListener('change', autoMic);
                 permission = undefined;
                 interrupt();
+                stopTransition();
                 stopMic();
                 tracker?.flush?.({immediate: true});
                 clearTimeout(micTailTimer);

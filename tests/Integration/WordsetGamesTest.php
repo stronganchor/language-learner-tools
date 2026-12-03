@@ -179,7 +179,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             remove_action('pre_get_posts', $capture);
         }
         $this->assertSame([], array_values(array_intersect(['words', 'word_audio', 'attachment'], $reads)));
-        $this->assertSame(['rotationKey', 'request', 'correctSoundUrl', 'text'], array_keys($catalog));
+        $this->assertSame(['rotationKey', 'request', 'correctSoundUrl', 'transitionSoundUrl', 'text'], array_keys($catalog));
         $this->assertLessThan(4096, strlen(wp_json_encode($catalog)));
         ob_start();
         ll_tools_busy_pictures_render_card(['text' => $catalog['text'], 'preview_only' => true]);
@@ -656,6 +656,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringEndsWith('/answer-no-isolation.mp3', $config['noUrl']);
         $this->assertSame(LL_TOOLS_BASE_URL . 'media/busy-pictures-correct.mp3', $config['correctSoundUrl']);
         $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/busy-pictures-correct.mp3');
+        $this->assertSame(LL_TOOLS_BASE_URL . 'media/busy-pictures-transition.mp3', $config['transitionSoundUrl']);
+        $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/busy-pictures-transition.mp3');
         $scenes = $config['scenes'];
         $this->assertSame(['garden', 'house', 'yard'], array_column($scenes, 'id'));
         $this->assertSame([18.0, 4.5, 72.0, 85.0], $scenes[0]['focusBox']);

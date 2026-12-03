@@ -140,6 +140,7 @@ async function mount(page, {permissionGranted = false, modelSaved = true, muted 
       yesUrl: 'yes',
       noUrl: 'no',
       correctSoundUrl: 'effect-correct',
+      transitionSoundUrl: 'effect-transition',
       micKey: 'test',
       progress: window.progressConfig,
       getTargets: () => window.sceneTargets,
@@ -174,6 +175,50 @@ async function speakMatch(page, id, grade, aliasId) {
   await expect.poll(() => page.evaluate(() => window.targetsFound.length)).toBe(count + 1);
   await page.clock.runFor(300);
 }
+
+test('the exit cue waits for narration and keeps the microphone quiet across the scene change', async ({page}) => {
+  await mount(page, {permissionGranted: true});
+  await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
+  await page.evaluate(() => {
+    window.clipDelays.add('isolation-chair');
+    window.clipDelays.add('effect-transition');
+    window.player.selectTarget(window.chair);
+  });
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['isolation-chair']);
+  await page.evaluate(() => window.player.playTransition());
+  expect(await page.evaluate(() => window.played)).toEqual(['isolation-chair']);
+
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await expect.poll(() => page.evaluate(() => window.player.canNavigate())).toBe(true);
+  await page.evaluate(() => {
+    window.player.playTransition();
+    window.player.cancel();
+    window.player.sceneChanged();
+  });
+  await expect.poll(() => page.evaluate(() => [window.playerAudio.src, window.playerAudio.paused, window.micListening]))
+    .toEqual(['effect-transition', false, false]);
+  await page.evaluate(() => window.playerAudio.dispatchEvent(new Event('ended')));
+  await expect.poll(() => page.evaluate(() => window.micListening)).toBe(true);
+});
+
+test('the exit cue yields immediately to a vocabulary recording and stops if the game closes', async ({page}) => {
+  await mount(page);
+  const audiblePauses = () => page.evaluate(() => window.pausedClips.filter(clip => !clip.startsWith('data:')));
+  await page.evaluate(() => {
+    window.clipDelays.add('effect-transition');
+    window.player.playTransition();
+    window.player.selectTarget(window.desk);
+  });
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual(['effect-transition', 'isolation-desk']);
+  expect(await audiblePauses()).toEqual(['effect-transition']);
+  await expect.poll(() => page.evaluate(() => window.player.canNavigate())).toBe(true);
+
+  await page.evaluate(() => {
+    window.player.playTransition();
+    window.player.close();
+  });
+  expect(await audiblePauses()).toEqual(['effect-transition', 'effect-transition']);
+});
 
 test('taps alternate clips until an idle question waits for an unprompted answer', async ({page}) => {
   await mount(page);

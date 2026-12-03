@@ -96,7 +96,6 @@
     let sceneBounds;
     let sceneChanging = false;
     let sceneAnimation;
-    let sceneTurnTimer;
     let tapEffectUsed = false;
     let tapEffect;
     const targetRegions = new Map();
@@ -118,6 +117,7 @@
         yesUrl: config.yesUrl,
         noUrl: config.noUrl,
         correctSoundUrl: config.correctSoundUrl,
+        transitionSoundUrl: config.transitionSoundUrl,
         progress: config.progress,
         micKey: config.rotationKey,
         getTargets: () => sceneReady ? visibleTargets : [],
@@ -703,12 +703,12 @@
         const index = linked >= 0 && linked !== sceneIndex ? linked : (sceneIndex + 1) % scenes.length;
         const keyboard = event instanceof KeyboardEvent || (event.detail === 0 && !event.pointerType);
         const fadeIn = !reducedMotion.matches && typeof artwork.animate === 'function';
-        const childFeedback = window.LLToolsChildFeedback;
         const finish = () => {
             showScene(index, fadeIn);
             if (keyboard) close.focus();
         };
-        if (!fadeIn && !childFeedback) {
+        if (!fadeIn) {
+            controller.playTransition();
             finish();
             return;
         }
@@ -719,15 +719,8 @@
         setSceneChanging(true);
         const incoming = new Image();
         incoming.src = scenes[index].imageUrl;
-        const cueDuration = childFeedback?.play('pageTurn') || 0;
-        if (fadeIn) {
-            if (await zoomTowardExit()) finish();
-        } else if (cueDuration) {
-            // Leave the microphone paused until the cue finishes even without the zoom transition.
-            sceneTurnTimer = window.setTimeout(finish, cueDuration + 60);
-        } else {
-            finish();
-        }
+        controller.playTransition();
+        if (await zoomTowardExit()) finish();
     }
 
     function showScene(index, fadeIn = false) {
@@ -987,7 +980,6 @@
     function closeGame() {
         launchRequest?.abort();
         launchRequest = undefined;
-        window.clearTimeout(sceneTurnTimer);
         clearWakeLock();
         renderGeneration += 1;
         sceneReady = false;
@@ -1026,8 +1018,12 @@
         closeGame();
     });
     dialog.addEventListener('pointerdown', event => {
+        dialog.setAttribute('data-pointer-input', '');
         if (!sceneChanging && event.target instanceof Element && !event.target.closest('.ll-busy-control')) controller.activity();
     });
+    dialog.addEventListener('keydown', event => {
+        if (['Tab', 'Enter', ' '].includes(event.key)) dialog.removeAttribute('data-pointer-input');
+    }, true);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) loadedDate = undefined;
         if (!dialog.open) return;
