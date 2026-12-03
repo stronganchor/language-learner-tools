@@ -569,7 +569,7 @@
         if (!State) {
             return false;
         }
-        if (State.isListeningMode) {
+        if (State.isListeningMode || State.isSelfCheckMode) {
             return true;
         }
         const promptType = State.currentPromptType || '';
@@ -672,11 +672,9 @@
 
         if (enabled) {
             $('#ll-tools-flashcard, #ll-tools-flashcard-content').removeClass('audio-line-layout audio-line-mode');
-        }
-
-        if (enabled) {
-            $('#ll-tools-category-stack, #ll-tools-category-display').hide();
+            $('#ll-tools-category-stack').show();
             $('#ll-tools-repeat-flashcard').hide();
+            updateStackForRepeat(false);
         }
     }
 
@@ -727,13 +725,13 @@
                 $('#ll-tools-learning-progress').hide();
             }
             const selfCheckActive = !!(State && State.isSelfCheckMode);
+            $('#ll-tools-category-stack').show();
+            if (shouldHideCategoryDisplay()) {
+                $('#ll-tools-category-display').hide().text('');
+            } else {
+                $('#ll-tools-category-display').show();
+            }
             if (!selfCheckActive) {
-                $('#ll-tools-category-stack').show();
-                if (shouldHideCategoryDisplay()) {
-                    $('#ll-tools-category-display').hide().text('');
-                } else {
-                    $('#ll-tools-category-display').show();
-                }
                 Dom.setRepeatButton('play');
             }
             setSelfCheckLayout(selfCheckActive);

@@ -31,9 +31,15 @@ async function switchViaResults(page, mode) {
 
 test('quiz popup supports results mode actions without a floating switcher', async ({ page }) => {
   await page.addInitScript(() => {
+    window.__selfCheckMicRequests = 0;
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { async getUserMedia() { throw new DOMException('Denied', 'NotAllowedError'); } }
+      value: {
+        async getUserMedia() {
+          window.__selfCheckMicRequests += 1;
+          throw new DOMException('Denied', 'NotAllowedError');
+        }
+      }
     });
   });
   await page.goto(LEARN_PATH, { waitUntil: 'domcontentloaded' });
@@ -52,11 +58,15 @@ test('quiz popup supports results mode actions without a floating switcher', asy
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveClass(/ll-self-check-active/);
   await expect(page.locator('.ll-study-check-round')).toBeVisible();
   await expect(page.locator('.ll-study-check-btn--idk')).toBeVisible();
-  await expect(page.locator('.ll-study-check-btn--record')).toBeVisible();
+  const reveal = page.locator('[data-ll-check-choice="reveal"]');
+  await expect(reveal).toBeVisible();
+  expect(await page.evaluate(() => window.__selfCheckMicRequests)).toBe(1);
+  await expect(page.locator('[data-ll-check-choice="record"], [data-ll-check-choice="stop"]')).toHaveCount(0);
+  await expect(page.locator('#ll-tools-learning-progress [role="progressbar"]')).toBeVisible();
+  await expect(page.locator('#ll-tools-category-display')).toBeVisible();
   const selfCheckUi = await page.evaluate(() => {
     const card = document.querySelector('.ll-study-check-flip-card');
     const actions = document.querySelector('.ll-study-check-actions');
-    const micSvg = document.querySelector('.ll-study-check-btn--record svg');
     const skipSvg = document.querySelector('.ll-study-check-btn--idk svg');
     const popupRoot = document.querySelector('#ll-tools-flashcard-popup');
     const flashcard = document.querySelector('#ll-tools-flashcard');
@@ -64,9 +74,7 @@ test('quiz popup supports results mode actions without a floating switcher', asy
     const cardRect = card ? card.getBoundingClientRect() : null;
     const actionsRect = actions ? actions.getBoundingClientRect() : null;
     return {
-      micNamespace: micSvg ? micSvg.namespaceURI : '',
       skipNamespace: skipSvg ? skipSvg.namespaceURI : '',
-      iconSvgCount: document.querySelectorAll('.ll-study-check-btn .ll-study-check-icon svg').length,
       cardBottom: cardRect ? cardRect.bottom : 0,
       actionsTop: actionsRect ? actionsRect.top : 0,
       popupParentTag: popupRoot && popupRoot.parentElement ? popupRoot.parentElement.tagName.toLowerCase() : '',
@@ -74,9 +82,7 @@ test('quiz popup supports results mode actions without a floating switcher', asy
       contentHasAudioLineMode: !!(flashcardContent && flashcardContent.classList.contains('audio-line-mode'))
     };
   });
-  expect(selfCheckUi.micNamespace).toBe('http://www.w3.org/2000/svg');
   expect(selfCheckUi.skipNamespace).toBe('http://www.w3.org/2000/svg');
-  expect(selfCheckUi.iconSvgCount).toBeGreaterThanOrEqual(2);
   expect(selfCheckUi.actionsTop).toBeGreaterThanOrEqual(selfCheckUi.cardBottom - 1);
   expect(selfCheckUi.popupParentTag).toBe('body');
   expect(selfCheckUi.flashcardHasAudioLineLayout).toBe(false);
@@ -94,9 +100,9 @@ test('quiz popup supports results mode actions without a floating switcher', asy
   const promptImage = await promptCue.getAttribute('src');
   const promptText = promptImage ? '' : (await promptCue.textContent()).trim();
   expect(promptImage || promptText).toBeTruthy();
-  await page.locator('.ll-study-check-btn--record').click();
-  await page.locator('[data-ll-check-choice="reveal"]').click();
+  await reveal.click();
   await expect(page.locator('.ll-study-check-flip-card')).toHaveClass(/is-flipped/);
+  await expect(page.locator('[data-ll-self-check-comparison]')).toBeVisible();
   const answerCue = page.locator('.ll-study-check-face--back').locator(cueSelector).first();
   await expect(answerCue).toBeVisible();
   if (promptImage) {

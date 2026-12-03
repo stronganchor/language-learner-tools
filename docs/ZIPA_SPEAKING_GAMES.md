@@ -16,17 +16,19 @@ on that device in browser mode.
 
 ## Spoken Self Check
 
-Self Check asks the learner to recall each word aloud. It plays back the
-learner's attempt and the reference audio, then asks for one result. A learner
-can select **I don't know** to discard or skip the recording. If the browser
-cannot open the microphone, the learner can reveal the answer and score it.
+Self Check starts recording as soon as each picture appears. The microphone
+meter moves while the learner speaks. A close or exact match can open the
+comparison early. After four seconds the quiz opens the comparison and plays
+the native reference. **I don't know** skips or discards the recording. If
+microphone access fails, **Reveal answer** opens the comparison.
 
 When the authorized wordset's ZIPA model is already saved on the device, Self
-Check looks up an isolation reference and compares the current recording.
-For a match, **Continue** records Right. The learner can also choose Close or
-Wrong. Grouped answers and words without a usable model or reference use
-self-rating. The browser keeps the learner's recording only for comparison
-and releases it when they leave the card.
+Check looks up an isolation reference and compares the current recording. The
+two playback buttons show what ZIPA heard alongside the expected spelling.
+Highlighted letters show differences. The similarity meter is green at 100%,
+yellow from 70% through 99%, and red below 70%. The learner chooses Wrong,
+Close, or Right, including on rounds without a model score. The browser
+releases the learner's recording when they leave the card.
 
 ## Model and manager settings
 

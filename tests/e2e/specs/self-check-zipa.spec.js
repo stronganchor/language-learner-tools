@@ -54,5 +54,5 @@ test('spoken Self Check uses the saved model and scores the current word with it
   await page.evaluate(() => window.LLToolsSelfCheckSpeech.warmup());
   await expect.poll(() => page.evaluate(() => window.__savedModelOnly)).toBe(true);
   const result = await page.evaluate(() => window.LLToolsSelfCheckSpeech.score(new Blob(['voice']), { id: 42 }));
-  expect(result).toEqual({ grade: 'right', similarity: 100, heard: 'Mula' });
+  expect(result).toEqual({ grade: 'right', similarity: 100, heard: 'Mula', expected: 'Mula' });
 });

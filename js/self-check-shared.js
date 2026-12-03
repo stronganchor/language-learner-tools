@@ -547,6 +547,49 @@
         return appendRecordingButtons($container, promptWord, opts);
     }
 
+    function spellingDifferences(heard, expected) {
+        const segmenter = typeof Intl.Segmenter === 'function'
+            ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+        const split = text => segmenter
+            ? Array.from(segmenter.segment(text), ({ segment }) => segment)
+            : text.match(/\P{M}\p{M}*|\p{M}+/gu) || [];
+        const spoken = split(heard.normalize('NFC'));
+        const target = split(expected.normalize('NFC'));
+        const changes = (characters) => characters.map(character => ({ character, changed: true }));
+        const heardUnits = changes(spoken);
+        const expectedUnits = changes(target);
+        if (spoken.length > 256 || target.length > 256) return null;
+
+        // Align matching letters so an extra or missing letter does not mark the rest of the word.
+        const locale = /[İıŞşĞğ]/u.test(heard + expected) ? 'tr' : undefined;
+        const fold = character => character.toLocaleLowerCase(locale);
+        const left = spoken.map(fold);
+        const right = target.map(fold);
+        const aligned = Array.from({length: left.length + 1}, () => new Uint16Array(right.length + 1));
+        for (let i = left.length - 1; i >= 0; i -= 1) {
+            for (let j = right.length - 1; j >= 0; j -= 1) {
+                aligned[i][j] = left[i] === right[j]
+                    ? aligned[i + 1][j + 1] + 1
+                    : Math.max(aligned[i + 1][j], aligned[i][j + 1]);
+            }
+        }
+        let i = 0;
+        let j = 0;
+        while (i < left.length && j < right.length) {
+            if (left[i] === right[j]) {
+                heardUnits[i].changed = false;
+                expectedUnits[j].changed = false;
+                i += 1;
+                j += 1;
+            } else if (aligned[i + 1][j] >= aligned[i][j + 1]) {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        return { heard: heardUnits, expected: expectedUnits };
+    }
+
     root.LLToolsSelfCheckShared = Object.assign({}, root.LLToolsSelfCheckShared || {}, {
         getWordText: getWordText,
         isTextOptionType: isTextOptionType,
@@ -563,6 +606,7 @@
         getSelfCheckRecordingEntries: getSelfCheckRecordingEntries,
         getWordAudioUrl: getWordAudioUrl,
         buildAudioButton: buildAudioButton,
+        spellingDifferences: spellingDifferences,
         buildSelfCheckAnswerItem: buildSelfCheckAnswerItem,
         appendRecordingButtons: appendRecordingButtons,
         renderPromptDisplay: renderPromptDisplay,

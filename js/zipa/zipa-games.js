@@ -559,7 +559,12 @@
                 const cards = [reference.card];
                 const compare = createCardScorer(cards, matcher, createOrthographicDisplay(cards, matcher, reference.matcher));
                 const result = compare(transcript, [id], id);
-                return {grade: result.bucket, similarity: result.score, heard: result.display_transcript_text};
+                return {
+                    grade: result.bucket,
+                    similarity: result.score,
+                    heard: result.display_transcript_text,
+                    expected: result.display_target_text
+                };
             },
         };
         return;

@@ -7,6 +7,10 @@ const stateSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/state.js'),
   'utf8'
 );
+const domSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/dom.js'),
+  'utf8'
+);
 const optionConflictsSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/option-conflicts.js'),
   'utf8'
@@ -85,13 +89,37 @@ test('option conflicts compare bounded image hashes while preserving exact-image
   expect(result.farAllowed).toBe(false);
 });
 
+test('self-check compares whole accented letters and Turkish I capitalization', async ({ page }) => {
+  await page.goto('about:blank');
+  await page.addScriptTag({ content: jquerySource });
+  await page.addScriptTag({ content: selfCheckSharedSource });
+  const highlights = await page.evaluate(() => {
+    const compare = window.LLToolsSelfCheckShared.spellingDifferences;
+    const changed = units => units.filter(unit => unit.changed).map(unit => unit.character);
+    const accented = compare('ka\u0302t', 'kat');
+    return {
+      heard: changed(accented.heard),
+      expected: changed(accented.expected),
+      dotless: changed(compare('SITIL', 'sıtıl').heard),
+      dotted: changed(compare('Mİ', 'mi').heard)
+    };
+  });
+  expect(highlights).toEqual({ heard: ['â'], expected: ['a'], dotless: [], dotted: [] });
+});
+
 function buildHarnessMarkup() {
   return `
+    <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+    <body class="ll-tools-flashcard-open">
     <div id="ll-tools-flashcard-quiz-popup">
-      <div id="ll-tools-flashcard-header"></div>
-      <div id="ll-tools-category-stack"></div>
-      <div id="ll-tools-category-display"></div>
-      <button id="ll-tools-repeat-flashcard" type="button"></button>
+      <div id="ll-tools-flashcard-header">
+        <div id="ll-tools-learning-progress"></div>
+        <div id="ll-tools-category-stack" class="ll-tools-category-stack">
+          <span id="ll-tools-category-display"></span>
+          <button id="ll-tools-repeat-flashcard" type="button">Repeat</button>
+        </div>
+        <button id="ll-tools-close-flashcard" type="button">Close</button>
+      </div>
       <div id="ll-tools-flashcard-content">
         <div id="ll-tools-prompt"></div>
         <div id="ll-tools-flashcard"></div>
@@ -114,13 +142,22 @@ async function mountSelfCheckHarness(page, options = {}) {
   };
 
   await page.goto('about:blank');
+  await page.route('https://images.test/**', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="250"><rect width="100%" height="100%" fill="gold"/></svg>'
+  }));
   await page.setContent(buildHarnessMarkup());
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/flashcard/base.css') });
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/flashcard/mode-learning.css') });
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/self-check-shared.css') });
   await page.addScriptTag({ content: jquerySource });
   await page.addScriptTag({ content: stateSource });
+  await page.addScriptTag({ content: domSource });
 
   await page.evaluate((setup) => {
     window.__playedAudioUrls = [];
     window.__capture = { requests: 0, stoppedTracks: 0, scoreCalls: [] };
+    window.__mockSpeechLevel = 128;
     window.LLToolsSelfCheckSpeech = {
       async score(blob, word, categoryName) {
         window.__capture.scoreCalls.push({ size: blob.size, id: Number(word.id), categoryName });
@@ -141,6 +178,14 @@ async function mountSelfCheckHarness(page, options = {}) {
       }
     });
     if (setup.recording !== 'unsupported') {
+      window.AudioContext = class {
+        state = 'running';
+        createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+        createAnalyser() {
+          return { getByteTimeDomainData: values => { values.fill(window.__mockSpeechLevel); } };
+        }
+        async close() { this.state = 'closed'; }
+      };
       window.MediaRecorder = class {
         state = 'inactive';
         mimeType = 'audio/webm';
@@ -282,15 +327,6 @@ async function mountSelfCheckHarness(page, options = {}) {
     window.__resultsShown = false;
 
     window.LLFlashcards = window.LLFlashcards || {};
-    window.LLFlashcards.Dom = {
-      updateCategoryNameDisplay() {},
-      updateSimpleProgress(current, total) {
-        window.__selfCheckProgress = { current, total };
-      },
-      hideLoading() {},
-      disableRepeatButton() {},
-      bindRepeatButtonAudio() {}
-    };
     window.LLFlashcards.Results = {
       showResults() {
         window.__resultsShown = true;
@@ -371,18 +407,30 @@ async function mountSelfCheckHarness(page, options = {}) {
   });
 }
 
+async function expectQuizHeader(page, current, total) {
+  const header = page.locator('#ll-tools-flashcard-header');
+  const progress = header.getByRole('progressbar');
+  await expect(progress).toBeVisible();
+  await expect(progress).toHaveAttribute('aria-valuenow', String(current));
+  await expect(progress).toHaveAttribute('aria-valuemax', String(total));
+  await expect(header.locator('#ll-tools-category-display')).toBeVisible();
+  await expect(header.locator('#ll-tools-category-display')).toHaveText('Family');
+  await expect(header.locator('#ll-tools-repeat-flashcard')).toBeHidden();
+  await expect(page.locator('.ll-study-check-header')).toHaveCount(0);
+}
+
 test('self-check groups words that share one image into a single review card', async ({ page }) => {
   await mountSelfCheckHarness(page);
 
   await expect(page.locator('.ll-study-check-face--front .ll-study-check-answer-count')).toHaveText('2 answers');
-  await expect(page.locator('.ll-study-check-progress')).toHaveText('1 / 2');
-  await expect(page.locator('.ll-study-check-face--back .ll-study-check-answer-item')).toHaveCount(2);
-
-  const answerWords = await page.locator('.ll-study-check-face--back .ll-study-check-answer-word').allTextContents();
-  expect(answerWords).toEqual(['father', 'mother']);
+  await expectQuizHeader(page, 0, 2);
 
   await page.locator('[data-ll-check-choice="reveal"]').click();
   await expect(page.locator('.ll-study-check-flip-card')).toHaveClass(/is-flipped/);
+  const comparison = page.locator('[data-ll-self-check-comparison]');
+  await expect(comparison.locator('[data-ll-self-check-expected]')).toHaveText(['father', 'mother']);
+  await expect(comparison.locator('[data-recording-type="isolation"]')).toHaveCount(2);
+  await expect(page.locator('[data-recording-type="introduction"]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__playedAudioUrls.length)).toBe(2);
 
   const playedAudio = await page.evaluate(() => window.__playedAudioUrls.slice());
@@ -422,7 +470,7 @@ test('self-check continues bounded chunks without resetting scores or replaying 
     widgetActive: true
   });
 
-  await expect(page.locator('.ll-study-check-progress')).toHaveText('1 / 2');
+  await expectQuizHeader(page, 0, 2);
   await expect(page.locator('.ll-study-check-face--back .ll-study-check-image img')).toHaveAttribute('alt', 'mother');
   await page.locator('[data-ll-check-choice="reveal"]').click();
   await expect(page.locator('.ll-study-check-btn--right')).toBeEnabled();
@@ -530,10 +578,10 @@ test('self-check continues bounded chunks without resetting scores or replaying 
     window.LLFlashcards.Modes.SelfCheck.runRound(window.__selfCheckCtx);
   });
 
-  await expect(page.locator('.ll-study-check-progress')).toHaveText('2 / 2');
-  await expect(page.locator('.ll-study-check-face--back .ll-study-check-answer-item')).toHaveCount(0);
+  await expectQuizHeader(page, 1, 2);
   await expect(page.locator('.ll-study-check-face--back .ll-study-check-image img')).toHaveAttribute('alt', 'father');
   await page.locator('[data-ll-check-choice="reveal"]').click();
+  await expect(page.locator('[data-ll-self-check-expected]')).toHaveText('father');
   await expect(page.locator('.ll-study-check-btn--right')).toBeEnabled();
   await page.locator('.ll-study-check-btn--right').click();
 
@@ -561,27 +609,105 @@ test('self-check continues bounded chunks without resetting scores or replaying 
 });
 
 
-for (const speechFeedback of [null, { grade: 'right', similarity: 100, heard: 'mother' }, { grade: 'wrong', similarity: 30, heard: 'another word' }]) {
+async function finishSpokenAttempt(page, shouldRevealEarly) {
+  const meter = page.locator('[data-ll-self-check-mic="recording"]');
+  await expect(meter).toBeVisible();
+  const bars = meter.locator('.ll-study-check-recording-bar');
+  await expect(bars).toHaveCount(7);
+  await expect(page.locator('[data-ll-check-choice="record"], [data-ll-check-choice="stop"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: "I don't know it" })).toBeVisible();
+  expect(await page.evaluate(() => window.__capture.requests)).toBe(1);
+
+  await page.evaluate(() => { window.__mockSpeechLevel = 160; });
+  await page.clock.runFor(280);
+  await expect(meter).toBeVisible();
+  expect(await bars.first().evaluate(bar => Number(bar.style.getPropertyValue('--ll-self-check-mic-level'))))
+    .toBeGreaterThan(0.18);
+  await page.evaluate(() => { window.__mockSpeechLevel = 128; });
+  await page.clock.runFor(1200);
+  const card = page.locator('.ll-study-check-flip-card');
+  if (!shouldRevealEarly) {
+    await expect(card).not.toHaveClass(/is-flipped/);
+    expect(await page.evaluate(() => window.__playedAudioUrls)).toEqual([]);
+    await page.clock.runFor(2800);
+  }
+  await expect(card).toHaveClass(/is-flipped/);
+  await expect(meter).toBeHidden();
+}
+
+for (const speechFeedback of [
+  null,
+  { grade: 'right', similarity: 100, heard: 'mother' },
+  { grade: 'close', similarity: 82, heard: 'mothxer' },
+  { grade: 'wrong', similarity: 30, heard: 'moter' }
+]) {
   const description = speechFeedback?.grade || 'no model';
   test('self-check saves the learner’s rating with ' + description, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.clock.install();
     await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available', speechFeedback });
-    await page.locator('[data-ll-check-choice="record"]').click();
-    await page.locator('[data-ll-check-choice="stop"]').click();
+    await finishSpokenAttempt(page, speechFeedback?.grade === 'right' || speechFeedback?.grade === 'close');
 
-    await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([
-      expect.stringMatching(/^blob:/), 'https://audio.test/mother-isolation.mp3'
-    ]);
+    await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual(['https://audio.test/mother-isolation.mp3']);
+    const comparison = page.locator('[data-ll-self-check-comparison]');
+    const attempt = comparison.locator('[data-recording-type="attempt"]');
+    const native = comparison.locator('[data-recording-type="isolation"]');
+    await expect(attempt).toBeVisible();
+    await expect(native).toBeVisible();
+    await expect(comparison.locator('[data-recording-type="introduction"]')).toHaveCount(0);
+
+    const expected = comparison.locator('[data-ll-self-check-expected]');
+    const heard = comparison.locator('[data-ll-self-check-heard]');
+    await expect(expected).toHaveText('mother');
+    const attemptBounds = await attempt.boundingBox();
+    const nativeBounds = await native.boundingBox();
+    expect(attemptBounds.x + attemptBounds.width).toBeLessThanOrEqual(nativeBounds.x);
+    expect((await expected.boundingBox()).y).toBeGreaterThanOrEqual(nativeBounds.y + nativeBounds.height);
+
+    const actions = page.locator('.ll-study-check-actions > button');
+    await expect(actions).toHaveText(['I got it wrong', 'I got close', 'I got it right']);
+    const widths = await actions.evaluateAll(buttons => buttons.map(button => {
+      const { top, left, right } = button.getBoundingClientRect();
+      return { top, left, right };
+    }));
+    expect(Math.max(...widths.map(box => box.top)) - Math.min(...widths.map(box => box.top))).toBeLessThanOrEqual(1);
+    expect(widths[0].left).toBeGreaterThanOrEqual(0);
+    expect(widths[2].right).toBeLessThanOrEqual(320);
+
     const rating = speechFeedback?.grade === 'right' ? 'close' : 'right';
+    const score = page.locator('[data-ll-self-check-score]');
     if (speechFeedback) {
-      await expect(page.locator('.ll-study-check-speech-status')).toContainText(speechFeedback.similarity + '%');
+      await expect(heard).toHaveText(speechFeedback.heard);
+      expect((await heard.boundingBox()).y).toBeGreaterThanOrEqual(attemptBounds.y + attemptBounds.height);
+      await expect(score).toBeVisible();
+      await expect(score).toHaveAttribute('role', 'meter');
+      await expect(score).toHaveAttribute('aria-valuenow', String(speechFeedback.similarity));
+      await expect(score).toHaveAttribute('data-score-tone', speechFeedback.grade);
+      await expect(score).toContainText(speechFeedback.similarity + '%');
+      expect((await score.boundingBox()).y).toBeLessThan((await actions.first().boundingBox()).y);
+      const [red, green, blue] = await score.locator('.ll-study-check-score-fill').evaluate(fill =>
+        getComputedStyle(fill).backgroundColor.match(/\d+/g).map(Number)
+      );
+      if (speechFeedback.grade === 'right') {
+        expect(green).toBeGreaterThan(Math.max(red, blue));
+      } else if (speechFeedback.grade === 'close') {
+        expect(Math.min(red, green)).toBeGreaterThan(blue + 60);
+      } else {
+        expect(red).toBeGreaterThan(Math.max(green, blue));
+      }
+      await expect(heard.locator('mark')).toHaveText(speechFeedback.grade === 'close' ? ['x'] : []);
+      await expect(expected.locator('mark')).toHaveText(speechFeedback.grade === 'wrong' ? ['h'] : []);
     } else {
-      await expect(page.locator('.ll-study-check-speech-status')).toBeEmpty();
+      await expect(score).toBeHidden();
     }
-    if (speechFeedback?.grade === 'right') {
-      await expect(page.locator('[data-ll-check-choice="right"]')).toHaveClass(/--matched/);
-      await expect(page.locator('[data-ll-check-choice="right"]')).toHaveText('Continue');
-    }
-    await expect(page.locator('[data-ll-check-choice="play"]')).toBeVisible();
+    await attempt.click();
+    await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([
+      'https://audio.test/mother-isolation.mp3', expect.stringMatching(/^blob:/)
+    ]);
+    await native.click();
+    await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([
+      'https://audio.test/mother-isolation.mp3', expect.stringMatching(/^blob:/), 'https://audio.test/mother-isolation.mp3'
+    ]);
     expect(await page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts)).toEqual({});
     await page.locator('[data-ll-check-choice="' + rating + '"]').click();
     const outcome = await page.evaluate(() => ({
@@ -599,8 +725,7 @@ for (const speechFeedback of [null, { grade: 'right', similarity: 100, heard: 'm
 
 test('self-check discards microphone capture when the learner chooses I don’t know', async ({ page }) => {
   await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available' });
-  await page.locator('[data-ll-check-choice="record"]').click();
-  await expect(page.locator('[data-ll-check-choice="stop"]')).toBeVisible();
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toBeVisible();
   await page.locator('[data-ll-check-choice="idk"]').click();
   await expect.poll(() => page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts['201']))
     .toMatchObject({ seen: 1, clean: 0, hadWrong: true });
@@ -616,23 +741,36 @@ test('self-check discards microphone capture when the learner chooses I don’t 
 
 test('self-check releases a microphone granted after a round is closed', async ({ page }) => {
   await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'pending' });
-  await page.locator('[data-ll-check-choice="record"]').click();
   await expect(page.locator('.ll-study-check-speech-status')).toHaveText('Opening microphone…');
   await page.evaluate(() => {
     window.LLFlashcards.Modes.SelfCheck.stopActiveRound();
     window.__grantSelfCheckMicrophone();
   });
   await expect.poll(() => page.evaluate(() => window.__capture.stoppedTracks)).toBe(1);
-  await expect(page.locator('[data-ll-check-choice="stop"]')).toHaveCount(0);
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.__capture.scoreCalls)).toEqual([]);
 });
 
 test('self-check supports self-rating after microphone access is denied', async ({ page }) => {
   await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'denied' });
-  await page.locator('[data-ll-check-choice="record"]').click();
   await expect(page.locator('.ll-study-check-speech-status')).toHaveText('Microphone unavailable');
   await page.locator('[data-ll-check-choice="reveal"]').click();
   await page.locator('[data-ll-check-choice="right"]').click();
   expect(await page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts['201']))
     .toMatchObject({ seen: 1, clean: 1, hadWrong: false });
+});
+
+test('self-check plays the answer and offers self-rating when the microphone hears only silence', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available' });
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toBeVisible();
+  await page.clock.runFor(4500);
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toHaveCount(0);
+  await expect(page.locator('.ll-study-check-flip-card')).toHaveClass(/is-flipped/);
+  await expect(page.locator('.ll-study-check-speech-status')).toHaveText('No clear word detected.');
+  await expect(page.locator('.ll-study-check-actions > button')).toHaveCount(3);
+  await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual(['https://audio.test/mother-isolation.mp3']);
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 1, stoppedTracks: 1, scoreCalls: []
+  });
 });
