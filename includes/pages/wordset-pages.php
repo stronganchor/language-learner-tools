@@ -13492,7 +13492,9 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
     }
     return [
         'icons' => $icons,
+        'previewImages' => array_map(static fn($asset): string => LL_TOOLS_BASE_URL . $asset, ll_tools_wordset_games_preview_assets()),
         'preReader' => ll_tools_is_young_child_profile(),
+        'allowIpa' => ll_tools_child_profile_allows_ipa(),
         'bootstrapAction' => 'll_wordset_games_bootstrap',
         'launchAction' => 'll_wordset_games_launch',
         'transcribeAttemptAction' => 'll_wordset_speaking_game_transcribe_attempt',
@@ -30055,13 +30057,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         <?php if ($zipa_pending) : ?>data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"<?php endif; ?>
                         <?php if ($game_pending) : ?>data-ll-wordset-game-pending aria-busy="true"<?php endif; ?>
                         <?php if ($initially_hidden) : ?>hidden<?php endif; ?>>
-                        <div class="ll-wordset-game-card__icon" aria-hidden="true">
-                            <?php
-                            echo function_exists('ll_tools_wordset_games_render_game_icon')
-                                ? ll_tools_wordset_games_render_game_icon((string) $game_slug, 'll-wordset-game-card__icon-svg')
-                                : (function_exists('ll_tools_wordset_games_render_icon') ? ll_tools_wordset_games_render_icon('ll-wordset-game-card__icon-svg') : ''); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-                            ?>
-                        </div>
+                        <?php echo ll_tools_wordset_games_render_catalog_preview((string) $game_slug); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         <div class="ll-wordset-game-card__body">
                             <h2 class="ll-wordset-game-card__title"><?php echo esc_html((string) ($game_row['title'] ?? '')); ?></h2>
                             <p class="ll-wordset-game-card__description"><?php echo esc_html((string) ($game_row['description'] ?? '')); ?></p>

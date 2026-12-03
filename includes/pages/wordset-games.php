@@ -159,6 +159,26 @@ function ll_tools_wordset_games_render_page_icon(string $class = 'll-wordset-gam
         . '</svg>';
 }
 
+function ll_tools_wordset_games_preview_assets(): array {
+    return [
+        'space-shooter' => 'media/game-preview-space-shooter.webp',
+        'bubble-pop' => 'media/bubble-pop-preview.webp',
+        'line-up' => 'media/game-preview-line-up.webp',
+        'unscramble' => 'media/game-preview-unscramble.webp',
+        'busy-pictures' => 'media/game-preview-busy-pictures.webp',
+        'speaking-stack' => 'media/game-preview-speaking-stack.webp',
+        'speaking-practice' => 'media/game-preview-speaking-practice.webp',
+    ];
+}
+
+function ll_tools_wordset_games_render_catalog_preview(string $slug): string {
+    $asset = ll_tools_wordset_games_preview_assets()[$slug] ?? '';
+    $preview = $asset !== ''
+        ? '<img src="' . esc_url(LL_TOOLS_BASE_URL . $asset) . '" width="640" height="400" alt="" loading="lazy" decoding="async">'
+        : ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg');
+    return '<div class="ll-wordset-game-card__preview">' . $preview . '</div>';
+}
+
 function ll_tools_wordset_games_render_game_icon(string $slug, string $class = 'll-wordset-games-icon'): string {
     $glyph = match (sanitize_key($slug)) {
         'bubble-pop' =>

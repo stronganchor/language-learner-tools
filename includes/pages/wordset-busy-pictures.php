@@ -748,9 +748,7 @@ function ll_tools_busy_pictures_render_card(array $config): void {
     $count_label = !empty($config['scenes']) ? ll_tools_busy_pictures_scene_count_label(count($config['scenes'])) : '';
     ?>
     <article class="ll-wordset-game-card is-launchable" data-ll-busy-pictures-card>
-        <div class="ll-wordset-game-card__icon" aria-hidden="true">
-            <?php echo ll_tools_wordset_games_render_game_icon('busy-pictures', 'll-wordset-game-card__icon-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-        </div>
+        <?php echo ll_tools_wordset_games_render_catalog_preview('busy-pictures'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
         <div class="ll-wordset-game-card__body">
             <h2 class="ll-wordset-game-card__title"><?php echo esc_html($config['text']['title']); ?></h2>
             <p class="ll-wordset-game-card__description"><?php echo esc_html($config['text']['description']); ?></p>

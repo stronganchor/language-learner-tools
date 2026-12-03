@@ -899,10 +899,17 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertNotSame((string) $fixture['user_id'], $progressScope);
     }
 
-    public function test_catalog_level_buttons_and_offline_cards_use_the_same_five_decorative_game_icons(): void
+    public function test_catalog_uses_gameplay_previews_and_compact_controls_keep_decorative_icons(): void
     {
         $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset']);
-        $icons = ll_tools_get_wordset_games_frontend_config($wordsetId)['icons'];
+        $config = ll_tools_get_wordset_games_frontend_config($wordsetId);
+        $icons = $config['icons'];
+        $assets = ll_tools_wordset_games_preview_assets();
+        $this->assertCount(count($assets), array_unique($assets));
+        foreach ($assets as $slug => $path) {
+            $this->assertFileExists(LL_TOOLS_BASE_PATH . $path);
+            $this->assertSame(LL_TOOLS_BASE_URL . $path, $config['previewImages'][$slug]);
+        }
         $this->assertEqualsCanonicalizing(ll_tools_get_category_game_slugs(), array_keys($icons));
         $this->assertCount(count($icons), array_unique($icons));
         $this->assertSame($icons, ll_tools_offline_app_rewrite_games_frontend_config(['icons' => $icons])['icons']);
@@ -914,7 +921,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             'wordset_term' => get_term($wordsetId, 'wordset'), 'games_catalog' => $catalog, 'is_study_user' => true,
         ]);
         foreach ($icons as $slug => $icon) {
-            $this->assertStringContainsString($icon, $shell, $slug);
+            $this->assertStringContainsString('src="' . esc_url($config['previewImages'][$slug]) . '"', $shell, $slug);
+            $this->assertStringNotContainsString($icon, $shell, $slug);
             $this->assertStringContainsString(esc_html($catalog[$slug]['title']), $shell, $slug);
             $levelIcon = ll_tools_wordset_games_render_game_icon($slug, 'll-level-mode-icon');
             $this->assertSame($levelIcon, str_replace('ll-wordset-game-card__icon-svg', 'll-level-mode-icon', $icon));
@@ -925,6 +933,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertSame('false', $doc->documentElement->getAttribute('focusable'));
         }
         $this->assertSame($icons['space-shooter'], ll_tools_wordset_games_render_game_icon('unknown', 'll-wordset-game-card__icon-svg'));
+        ob_start();
+        ll_tools_busy_pictures_render_card(['text' => ['title' => 'Busy Pictures', 'description' => 'A scene to explore']]);
+        $busyCard = (string) ob_get_clean();
+        $this->assertStringContainsString('src="' . esc_url($config['previewImages']['busy-pictures']) . '"', $busyCard);
     }
 
     public function test_guest_picture_games_render_play_controls(): void

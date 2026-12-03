@@ -3956,6 +3956,9 @@ function ll_tools_word_grid_build_base_frontend_config(array $context): array {
             'wordset_chars_label' => __('Wordset symbols', 'll-tools-text-domain'),
         ];
     $transcription_mode = (string) ($transcription_config['mode'] ?? 'ipa');
+    if ($transcription_mode === 'ipa' && !ll_tools_child_profile_allows_ipa()) {
+        $transcription_mode = 'disabled';
+    }
     $secondary_text_enabled = function_exists('ll_tools_wordset_recording_transcription_mode_is_enabled')
         ? ll_tools_wordset_recording_transcription_mode_is_enabled($transcription_mode)
         : ($transcription_mode !== 'disabled');
@@ -5890,6 +5893,9 @@ function ll_tools_word_grid_shortcode($atts, $content = null, $tag = '', ?bool &
             'keyboard_aria_label' => __('IPA symbols', 'll-tools-text-domain'),
         ];
     $transcription_mode = (string) ($transcription_config['mode'] ?? 'ipa');
+    if ($transcription_mode === 'ipa' && !ll_tools_child_profile_allows_ipa()) {
+        $transcription_mode = 'disabled';
+    }
     $secondary_text_enabled = function_exists('ll_tools_wordset_recording_transcription_mode_is_enabled')
         ? ll_tools_wordset_recording_transcription_mode_is_enabled($transcription_mode)
         : ($transcription_mode !== 'disabled');

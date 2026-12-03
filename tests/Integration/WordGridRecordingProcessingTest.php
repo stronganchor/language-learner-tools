@@ -117,6 +117,37 @@ final class WordGridRecordingProcessingTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Check the first sound.', $staff_output);
     }
 
+    public function test_child_profiles_hide_ipa_captions_and_keep_transliteration(): void
+    {
+        $fixture = $this->createWordWithRecording('child-caption');
+        $ipa = 'sɛs';
+        update_post_meta($fixture['recording_id'], 'recording_ipa', $ipa);
+        $shortcode = '[word_grid category="child-caption-category" wordset="child-caption-wordset"]';
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        $age_key = ll_tools_family_age_range_meta_key();
+        add_user_meta($child, ll_tools_family_parent_meta_key(), $parent);
+
+        wp_set_current_user($parent);
+        $this->assertStringContainsString($ipa, do_shortcode($shortcode));
+
+        wp_set_current_user($child);
+        foreach (['0-4', '5-9', '10+'] as $age) {
+            update_user_meta($child, $age_key, $age);
+            $output = do_shortcode($shortcode);
+            $this->assertStringContainsString('data-ll-secondary-text-mode="disabled"', $output);
+            $this->assertStringContainsString($fixture['current_path'], $output);
+            $this->assertStringNotContainsString($ipa, $output);
+        }
+        $this->assertSame($ipa, get_post_meta($fixture['recording_id'], 'recording_ipa', true));
+
+        update_term_meta($fixture['wordset_id'], LL_TOOLS_WORDSET_RECORDING_TRANSCRIPTION_MODE_META_KEY, 'transliteration');
+        update_post_meta($fixture['recording_id'], 'recording_ipa', 'romaji sample');
+        $output = do_shortcode($shortcode);
+        $this->assertStringContainsString('data-ll-secondary-text-mode="transliteration"', $output);
+        $this->assertStringContainsString('romaji sample', $output);
+    }
+
     public function test_disabled_recording_transcription_mode_hides_ipa_control_and_preserves_stored_value(): void
     {
         $fixture = $this->createWordWithRecording('lesson-popup-disabled-transcription');

@@ -12449,7 +12449,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-games-catalog {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-    gap: 16px;
+    gap: clamp(14px, 2vw, 22px);
     margin-bottom: 24px;
 }
 
@@ -12483,14 +12483,34 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     min-width: 0;
     box-sizing: border-box;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 16px;
-    padding: 18px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 12px 16px;
+    padding: clamp(12px, 1.5vw, 18px);
     border: 1px solid var(--ll-games-line);
     border-radius: 18px;
     background: var(--ll-games-panel);
     box-shadow: var(--ll-games-shadow);
+}
+
+.ll-wordset-game-card__preview {
+    grid-column: 1 / -1;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 8 / 5;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--ll-game-tint);
+    color: var(--ll-game-ink);
+}
+
+.ll-wordset-game-card__preview > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 
 .ll-wordset-game-card__icon {
@@ -12546,6 +12566,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+    align-self: end;
     gap: 10px;
 }
 
@@ -12703,39 +12724,27 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
         width: 100%;
     }
 
-    .ll-wordset-game-card {
-        grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .ll-wordset-game-card__actions {
-        grid-column: 1 / -1;
-        width: 100%;
-        flex-direction: row;
-        justify-content: space-between;
-        align-items: center;
-    }
-
     .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) {
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        grid-template-areas: "icon title title" "icon description description" "status status play";
-        row-gap: 6px;
+        grid-template-rows: auto auto 1fr auto;
+        grid-template-areas: "preview preview" "title title" "description description" "status play";
+        align-items: center;
+        row-gap: 8px;
     }
 
     .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) :is(.ll-wordset-game-card__body, .ll-wordset-game-card__actions) {
         display: contents;
     }
 
-    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) > .ll-wordset-game-card__icon { grid-area: icon; }
+    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) > .ll-wordset-game-card__preview { grid-area: preview; }
     :is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__title { grid-area: title; align-self: end; margin-bottom: 0 !important; }
     .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__description { grid-area: description; align-self: start; }
     .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__status { grid-area: status; margin: 0; }
-    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__launch { grid-area: play; }
+    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__launch { grid-area: play; justify-self: end; }
 }
 
 @media (max-width: 640px) {
     .ll-wordset-game-card {
-        padding: 16px;
-        gap: 14px;
+        column-gap: 12px;
     }
 
     .ll-wordset-games-length {

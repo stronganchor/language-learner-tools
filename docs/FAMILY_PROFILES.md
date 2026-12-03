@@ -48,7 +48,8 @@ fades in after the first recording and tapping the activity gives visual feedbac
 Quiz rounds show at most four word choices for ages 0–4 and six for ages 5–9.
 
 Word starring, Due for Review, Self Check, and Gender are available from **Ages 10+**.
-All three age ranges use the site's child content choices.
+All three age ranges use the site's child content choices. Lesson captions and
+speech feedback for linked children use the word's normal spelling.
 
 Children can open **Change picture** in their profile menu and select an
 available animal. The initial stays on the avatar. Pictures in use by siblings

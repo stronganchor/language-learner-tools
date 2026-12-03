@@ -1013,6 +1013,22 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         $this->assertStringContainsString('prompt-card-logos.mp3', $html);
         $this->assertStringContainsString('prompt-card-doron.mp3', $html);
         $this->assertStringNotContainsString('No words found', $html);
+
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        add_user_meta($child, ll_tools_family_parent_meta_key(), $parent);
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '5-9');
+        wp_set_current_user($child);
+        try {
+            $child_html = ll_tools_render_vocab_lesson_prompt_cards_grid($wordset_id, get_term($prompt_category_id), $lesson_id);
+        } finally {
+            wp_set_current_user(0);
+        }
+        $this->assertStringContainsString('What is this?', $child_html);
+        $this->assertStringContainsString('prompt-card-logos.mp3', $child_html);
+        $this->assertStringNotContainsString('prompt ipa', $child_html);
+        $this->assertStringNotContainsString('logos ipa', $child_html);
+        $this->assertStringNotContainsString('doron ipa', $child_html);
     }
 
     public function test_sign_language_image_choice_prompt_cards_render_image_choice_lesson_grid(): void

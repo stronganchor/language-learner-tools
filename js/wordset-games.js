@@ -350,12 +350,14 @@
         const statusText = escapeHtml(String(options.statusText || ''));
         const buttonText = escapeHtml(String(options.buttonText || ''));
         const countLabel = escapeHtml(String(options.countLabel || ''));
+        const previewUrl = options.previewImages?.[normalizedSlug];
+        const preview = typeof previewUrl === 'string' && previewUrl !== ''
+            ? '<img src="' + escapeHtml(previewUrl) + '" width="640" height="400" alt="" loading="lazy" decoding="async">'
+            : getCatalogCardIconMarkup(normalizedSlug, options.icons);
 
         return '' +
             '<article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="' + escapeHtml(normalizedSlug) + '"' + hiddenAttr + '>' +
-                '<div class="ll-wordset-game-card__icon" aria-hidden="true">' +
-                    getCatalogCardIconMarkup(normalizedSlug, options.icons) +
-                '</div>' +
+                '<div class="ll-wordset-game-card__preview">' + preview + '</div>' +
                 '<div class="ll-wordset-game-card__body">' +
                     '<h2 class="ll-wordset-game-card__title">' + title + '</h2>' +
                     '<p class="ll-wordset-game-card__description">' + description + '</p>' +
@@ -7662,14 +7664,14 @@
         return run.lineupPromptState[wordId];
     }
 
-    function getLineupCardText(word) {
+    function getLineupCardText(word, allowIpa) {
         const candidates = [
             word && word.title,
             word && word.label,
             word && word.prompt_label,
             word && word.translation,
             word && word.recording_text,
-            word && word.recording_ipa
+            allowIpa && word && word.recording_ipa
         ];
 
         for (let index = 0; index < candidates.length; index += 1) {
@@ -7745,7 +7747,7 @@
                 const isIncorrect = !!(checkState && checkState.incorrectWordIds && checkState.incorrectWordIds[wordId]);
                 const canMoveEarlier = !run.sequenceLocked && index > 0;
                 const canMoveLater = !run.sequenceLocked && index < (words.length - 1);
-                const cardText = getLineupCardText(word);
+                const cardText = getLineupCardText(word, ctx.allowIpa);
                 const hasCardAudio = !!selectLineupCardAudioSource(word).url;
 
                 return '' +
@@ -9139,10 +9141,17 @@
         ctx.$speakingStackProgress.text(String(text || ''));
     }
 
-    function getSpeakingDisplayTranscript(result, transcript) {
-        return result && typeof result.display_transcript_text === 'string'
-            ? result.display_transcript_text
-            : String(transcript || '');
+    function usesIpaComparison(ctx, result) {
+        return result?.comparison_mode === 'recording_ipa'
+            || (result?.target_field || ctx.run?.targetField) === 'recording_ipa';
+    }
+
+    function getSpeakingDisplayTranscript(ctx, result, transcript) {
+        // Speech providers can send a separate orthographic display alongside their raw IPA.
+        if (typeof result?.display_transcript_text === 'string') {
+            return result.display_transcript_text;
+        }
+        return !ctx.allowIpa && usesIpaComparison(ctx, result) ? '' : String(transcript || '');
     }
 
     function setSpeakingStackHeard(ctx, text, comparisons = []) {
@@ -11307,11 +11316,11 @@
         const targetField = String(result?.target_field || displayTexts.target_field || ctx.run?.targetField || '');
         const title = String(displayTexts.title || targetWord?.title || '');
         const reportedTarget = String(result?.target_text || displayTexts.target_text || '');
-        const targetText = targetField === 'recording_ipa' || (displayTexts.ipa && reportedTarget === displayTexts.ipa)
-            ? title
-            : String(result?.display_target_text || reportedTarget || title);
+        const showOrthography = targetField === 'recording_ipa' || (displayTexts.ipa && reportedTarget === displayTexts.ipa)
+            || (!ctx.allowIpa && usesIpaComparison(ctx, result));
+        const targetText = showOrthography ? title : String(result?.display_target_text || reportedTarget || title);
         const correctAudioUrl = String(result && result.best_correct_audio_url || '');
-        const transcriptText = getSpeakingDisplayTranscript(result, transcript || result && result.normalized_transcript_text);
+        const transcriptText = getSpeakingDisplayTranscript(ctx, result, transcript || result && result.normalized_transcript_text);
         const bucketLabelMap = {
             right: String(gameText(ctx, 'gamesSpeakingResultRight')),
             close: String(gameText(ctx, 'gamesSpeakingResultClose')),
@@ -11671,7 +11680,7 @@
                 const target = String(card.word.title || '').trim();
                 const targetField = reply.target_field || run.targetField;
                 const fallback = !hasSpans && targetField !== 'recording_ipa' ? transcript : '';
-                const heard = getSpeakingDisplayTranscript(reply, fallback).trim();
+                const heard = getSpeakingDisplayTranscript(ctx, reply, fallback).trim();
                 if (heard && target && normalizeSpeakingStackSpelling(heard) !== normalizeSpeakingStackSpelling(target)) {
                     corrections.push({ heard, target });
                 }
@@ -11689,7 +11698,7 @@
             });
         }
 
-        setSpeakingStackHeard(ctx, getSpeakingDisplayTranscript(result, transcript), corrections);
+        setSpeakingStackHeard(ctx, getSpeakingDisplayTranscript(ctx, result, transcript), corrections);
         if (cleared) {
             refreshSpeakingStackAfterClear(ctx, run);
             const previousCharges = Math.floor(run.spokenCorrectCount / SPEAKING_STACK_RIGHTS_PER_BLAST);
@@ -12894,6 +12903,7 @@
         const staticCatalog = resolveStaticCatalog(gamesCfg, offlineMode);
         ensureCatalogCardsExist($gamesRoot, gamesCfg, {
             icons: gamesCfg.icons,
+            previewImages: gamesCfg.previewImages,
             statusText: (cfg.isLoggedIn || cfg.publicGamesNonce || offlineMode)
                 ? String((gameTextFromConfig(cfg, 'gamesLoading')))
                 : String((gameTextFromConfig(cfg, 'gamesLoginRequired'))),
@@ -13043,6 +13053,7 @@
             $gamesRoot: $gamesRoot,
             directPictureGame: directPictureGame,
             preReader: gamesCfg.preReader === true,
+            allowIpa: gamesCfg.allowIpa !== false,
             pictorialDirectGame: directPictureGame && $gamesRoot.attr('data-ll-young-game-run') !== 'text',
             $runModal: $gamesRoot.find('[data-ll-wordset-game-run-modal]').first(),
             $runModalDialog: $gamesRoot.find('[data-ll-wordset-game-run-dialog]').first(),
@@ -13163,6 +13174,7 @@
             selectedRoundOption: selectedRoundOption,
             canManageSettings: !!gamesCfg.canManageSettings,
             catalogIcons: gamesCfg.icons,
+            catalogPreviewImages: gamesCfg.previewImages,
             speakingSettingsUrl: String(gamesCfg.speakingSettingsUrl || (((cfg.links || {}).settings) || '') || ''),
             speakingHiddenNotice: normalizeSpeakingNotice(gamesCfg.speakingHiddenNotice || null),
             runtimeMode: runtimeMode,
@@ -13351,6 +13363,7 @@
             if (!card) {
                 const $card = $(buildCatalogCardMarkup(slug, entry, {
                     icons: ctx.catalogIcons,
+                    previewImages: ctx.catalogPreviewImages,
                     countLabel: gameText(ctx, 'gamesEligibleWords')
                 })).appendTo(ctx.$catalog);
                 card = ctx.catalogCards[slug] = readCatalogCard($card, slug);

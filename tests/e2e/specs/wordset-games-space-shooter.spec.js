@@ -40,7 +40,7 @@ function buildGameCardMarkup(slug, title, description, pending = '') {
   const hidden = pending === 'native' && ['unscramble', 'line-up'].includes(slug) ? ' hidden' : '';
   return `
     <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="${slug}"${pendingAttributes}${hidden}>
-      <div class="ll-wordset-game-card__icon" aria-hidden="true"></div>
+      <div class="ll-wordset-game-card__preview"></div>
       <div class="ll-wordset-game-card__body">
         <h2 class="ll-wordset-game-card__title">${title}</h2>
         <p class="ll-wordset-game-card__description">${description}</p>
@@ -3261,6 +3261,68 @@ test('speaking practice fits the phone and retries the same word before advancin
   await closeRunPopup(page);
 });
 
+test('child speaking feedback keeps the score and correct audio without showing raw IPA', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: {
+      games: {
+        allowIpa: false,
+        catalog: {
+          'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' }
+        },
+        speakingPractice: {
+          slug: 'speaking-practice',
+          provider: 'hosted_api',
+          targetField: 'title',
+          autoStartDelayMs: 60000,
+          maxRecordingMs: 1600,
+          silenceWindowMs: 420,
+          minSpeechMs: 120
+        }
+      }
+    }
+  });
+
+  await page.evaluate(() => {
+    const fetch = window.fetch;
+    window.fetch = (url, options = {}) => {
+      const action = options.body instanceof FormData ? options.body.get('action') : '';
+      const transcript = 'sɛs';
+      if (action === 'll_wordset_games_transcribe_speaking_attempt') {
+        return Promise.resolve({ ok: true, json: async () => ({ success: true, data: { transcript } }) });
+      }
+      if (action === 'll_wordset_games_score_speaking_attempt') {
+        return Promise.resolve({ ok: true, json: async () => ({
+          success: true,
+          data: {
+            comparison_mode: 'recording_ipa',
+            target_field: 'reference_stt',
+            target_text: 'sɛʃ',
+            normalized_transcript_text: transcript,
+            bucket: 'close',
+            score: 85,
+            best_correct_audio_url: 'https://example.test/audio/reference-speaking.mp3'
+          }
+        }) });
+      }
+      return fetch(url, options);
+    };
+  });
+
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  const record = page.locator('[data-ll-wordset-speaking-record]');
+  await expect(record).toHaveAttribute('data-speaking-state', 'idle');
+  const title = await page.evaluate(() => window.LLWordsetGames.__ctx.run.prompt.target.title);
+  await record.click();
+  await expect(page.locator('[data-ll-wordset-speaking-score]')).toHaveText('Similarity 85%');
+  await expect(page.locator('[data-ll-wordset-speaking-transcript]')).toBeEmpty();
+  await expect(page.locator('[data-ll-wordset-speaking-target]')).toHaveText(title);
+  await expect(page.locator('[data-ll-wordset-speaking-play-correct]')).toBeVisible();
+});
+
 test('speaking practice recovers to retry state when microphone permission is denied', async ({ page }) => {
   await openCatalogHistoryEntry(page);
   await mountGamesPage(page, {
@@ -5432,8 +5494,15 @@ test.describe('mobile Unscramble', () => {
   });
 });
 
-test('games catalog keeps cards compact and uses one background for every game icon and Play button', async ({ page }) => {
+test('games catalog shows large screenshots and preserves consistent Play buttons across screen sizes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
+  const games = ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', 'speaking-stack'];
+  const previewImages = Object.fromEntries(games.map(slug => [slug, 'https://example.test/game-previews/' + (slug === 'bubble-pop'
+    ? 'bubble-pop-preview.webp' : 'game-preview-' + slug + '.webp')]));
+  await page.route('https://example.test/game-previews/*.webp', route => route.fulfill({
+    path: path.resolve(__dirname, '../../../media', new URL(route.request().url()).pathname.split('/').at(-1)),
+    contentType: 'image/webp'
+  }));
   await mountGamesPage(page, {
     isLoggedIn: true,
     words: buildSpaceShooterWords().map(word => ({
@@ -5441,32 +5510,52 @@ test('games catalog keeps cards compact and uses one background for every game i
       speaking_target_text: word.title,
       speaking_best_correct_audio_url: word.audio_files[0].url
     })),
-    configOverrides: { games: { catalog: {
+    configOverrides: { games: { previewImages, catalog: {
       'speaking-stack': zipaTestGames['speaking-stack'],
       'line-up': { title: 'Line Up' },
       unscramble: { title: 'Unscramble' }
     } } }
   });
+  // These two cards start in the server shell. PHP verifies their generated markup.
+  await page.evaluate(sources => {
+    for (const [slug, url] of Object.entries(sources)) {
+      const slot = document.querySelector('[data-game-slug="' + slug + '"] .ll-wordset-game-card__preview');
+      if (slot?.childElementCount === 0) {
+        const image = new Image(640, 400);
+        image.src = url;
+        image.alt = '';
+        slot.append(image);
+      }
+    }
+  }, { 'space-shooter': previewImages['space-shooter'], 'bubble-pop': previewImages['bubble-pop'] });
 
-  const catalog = await page.locator('[data-ll-wordset-games-root]').boundingBox();
+  const catalog = await page.locator('[data-ll-wordset-games-catalog]').boundingBox();
   expect(catalog.width).toBeGreaterThan(900);
-  const referenceIcon = gameCard(page, 'space-shooter').locator('.ll-wordset-game-card__icon');
-  const fill = await referenceIcon.evaluate(icon => getComputedStyle(icon).backgroundColor);
+  const fill = await gameLaunchButton(page, 'space-shooter').evaluate(button => getComputedStyle(button).backgroundColor);
   expect(fill).not.toBe('rgba(0, 0, 0, 0)');
   await expect(gameCard(page, 'speaking-practice')).toHaveCount(0);
-  for (const game of ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', 'speaking-stack']) {
+  for (const game of games) {
     const card = gameCard(page, game);
-    const icon = card.locator('.ll-wordset-game-card__icon');
+    const preview = card.locator('.ll-wordset-game-card__preview img');
     const play = gameLaunchButton(page, game);
     await expect(play).toBeEnabled();
-    expect((await card.boundingBox()).width).toBeLessThan(catalog.width * 0.75);
-    await expect(card).toHaveCSS('background-image', 'none');
-    await expect(icon).toHaveCSS('background-image', 'none');
-    await expect(icon).toHaveCSS('background-color', fill);
-    await expect(play).toHaveCSS('background-image', 'none');
+    const cardWidth = (await card.boundingBox()).width;
+    expect(cardWidth).toBeLessThan(catalog.width * 0.75);
+    await preview.scrollIntoViewIfNeeded();
+    await expect(preview).toHaveAttribute('src', previewImages[game]);
+    await expect.poll(() => preview.evaluate(image => image.naturalWidth)).toBeGreaterThanOrEqual(640);
+    const imageBox = await preview.boundingBox();
+    expect(imageBox.width / cardWidth).toBeGreaterThan(0.89);
+    expect(imageBox.width / imageBox.height).toBeCloseTo(1.6, 2);
     await expect(play).toHaveCSS('background-color', fill);
-    await expect(card).not.toHaveCSS('background-color', fill);
   }
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  const first = await gameCard(page, 'space-shooter').boundingBox();
+  const second = await gameCard(page, 'bubble-pop').boundingBox();
+  expect(first.x).toEqual(second.x);
+  expect(second.y).toBeGreaterThan(first.y + first.height);
+  expect((await gameCard(page, 'space-shooter').locator('img').boundingBox()).width).toBeGreaterThan(250);
 
   await gameLaunchButton(page, 'space-shooter').focus();
   await page.keyboard.press('Tab');

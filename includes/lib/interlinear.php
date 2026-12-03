@@ -2121,8 +2121,12 @@ function ll_tools_text_document_line_rows(array $line): array {
 
     $deduped = [];
     $seen = [];
+    $allow_ipa = ll_tools_child_profile_allows_ipa();
     foreach ($rows as $row) {
         $label = (string) ($row['label'] ?? '');
+        if (!$allow_ipa && strcasecmp($label, 'IPA') === 0) {
+            continue;
+        }
         $value = (string) ($row['value'] ?? '');
         $key = $label . "\0" . $value;
         if ($label === '' || $value === '' || isset($seen[$key])) {

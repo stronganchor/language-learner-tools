@@ -152,6 +152,9 @@ function ll_tools_offline_app_rewrite_game_asset_url($value): string {
 }
 
 function ll_tools_offline_app_rewrite_games_frontend_config(array $config): array {
+    if (isset($config['previewImages'])) {
+        $config['previewImages'] = array_map('ll_tools_offline_app_rewrite_game_asset_url', $config['previewImages']);
+    }
     foreach (['spaceShooter', 'bubblePop', 'speakingPractice'] as $game_key) {
         if (empty($config[$game_key]) || !is_array($config[$game_key])) {
             continue;
@@ -2425,7 +2428,7 @@ function ll_tools_offline_app_export_register_static_assets(array &$job) {
         'media/space-shooter-wrong-hit.ogg',
         'media/bubble-pop.mp3',
     ];
-    foreach ($plugin_files as $relative_path) {
+    foreach (array_merge($plugin_files, array_values(ll_tools_wordset_games_preview_assets())) as $relative_path) {
         $registered = ll_tools_offline_app_export_register_asset($job, [
             'source_path' => LL_TOOLS_BASE_PATH . $relative_path,
             'relative_path' => 'plugin/' . $relative_path,
@@ -3856,7 +3859,7 @@ function ll_tools_offline_app_stage_web_bundle(string $www_dir, array $offline_p
         }
     }
 
-    foreach ($media_files as $relative_path) {
+    foreach (array_merge($media_files, array_values(ll_tools_wordset_games_preview_assets())) as $relative_path) {
         $copy = ll_tools_offline_app_copy_plugin_asset($relative_path, $www_dir);
         if (is_wp_error($copy)) {
             return $copy;

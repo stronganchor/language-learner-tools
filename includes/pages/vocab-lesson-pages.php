@@ -1761,6 +1761,9 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
             'uses_ipa_font' => true,
         ];
     $transcription_mode = (string) ($transcription_config['mode'] ?? 'ipa');
+    if ($transcription_mode === 'ipa' && !ll_tools_child_profile_allows_ipa()) {
+        $transcription_mode = 'disabled';
+    }
     $transcription_enabled = function_exists('ll_tools_wordset_recording_transcription_mode_is_enabled')
         ? ll_tools_wordset_recording_transcription_mode_is_enabled($transcription_mode)
         : ($transcription_mode !== 'disabled');
