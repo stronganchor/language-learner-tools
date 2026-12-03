@@ -1148,7 +1148,12 @@ function ll_locale_block_shortcode($atts, $content = ''): string {
     $atts = shortcode_atts([
         'lang' => '',
         'language' => '',
+        'hide_for_children' => '0',
     ], is_array($atts) ? $atts : [], 'll_locale_block');
+
+    if (filter_var($atts['hide_for_children'], FILTER_VALIDATE_BOOLEAN) && ll_tools_child_profile_age_range() !== '') {
+        return '';
+    }
 
     $raw_languages = trim((string) ($atts['lang'] !== '' ? $atts['lang'] : $atts['language']));
     if ($raw_languages === '') {

@@ -348,6 +348,7 @@ FREE | little boy
 - Renders enclosed content only when the current plugin locale language key matches.
 - **Attributes**:
   - `lang` / `language`: language keys or locale codes, separated by commas, spaces, or pipes.
+  - `hide_for_children="1"`: omit the enclosed content for signed-in child profiles at any age.
 
 ### `[ll_dictionary]` / `[dictionary_search]` / `[dictionary_browser]`
 - Front-end dictionary browser/search surface.

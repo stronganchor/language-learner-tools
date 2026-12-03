@@ -46,6 +46,31 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_locale_block_can_hide_content_from_all_child_profiles(): void
+    {
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $hidden = static fn(): string => ll_locale_block_shortcode([
+            'lang' => ll_tools_language_switcher_current_language_key(),
+            'hide_for_children' => '1',
+        ], 'Contact');
+
+        wp_set_current_user(0);
+        $this->assertSame('Contact', $hidden());
+        wp_set_current_user($parent);
+        $this->assertSame('Contact', $hidden());
+
+        foreach (['0-4', '5-9', '10+'] as $age) {
+            $this->assertNotWPError(ll_tools_family_set_child_age_range($parent, $child, $age));
+            wp_set_current_user($child);
+            $this->assertSame('', $hidden());
+            $this->assertSame('Contact', ll_locale_block_shortcode([
+                'lang' => ll_tools_language_switcher_current_language_key(),
+            ], 'Contact'));
+        }
+    }
+
     public function test_filter_locale_prefers_logged_in_user_locale_over_conflicting_cookie(): void
     {
         $user_id = self::factory()->user->create();
