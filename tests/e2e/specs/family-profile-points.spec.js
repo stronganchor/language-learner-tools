@@ -45,18 +45,18 @@ async function openPage(page) {
   await page.addScriptTag({path: path.join(scripts, 'family-points.js')});
 }
 
-async function openChildWordset(page, currentPoints) {
-  await page.addInitScript(() => {
+async function openAnimatedWordset(page, currentPoints, {child = true} = {}) {
+  await page.addInitScript(isChild => {
     window.coinSnapshots = [];
     window.childSoundCues = [];
-    window.LLToolsChildFeedback = {play: cue => window.childSoundCues.push(cue)};
+    if (isChild) window.LLToolsChildFeedback = {play: cue => window.childSoundCues.push(cue)};
     const recordTotals = () => {
       const totals = Array.from(document.querySelectorAll('[data-family-points-total]'), label => Number(label.textContent));
       if (totals.length) window.coinSnapshots.push(totals);
     };
     const observer = new MutationObserver(recordTotals);
     observer.observe(document, {childList: true, subtree: true, characterData: true});
-  });
+  }, child);
   await page.route(origin + '/jquery.js', route => route.fulfill({
     path: require.resolve('jquery'), contentType: 'application/javascript'
   }));
@@ -88,7 +88,7 @@ async function expectCoinCountUp(page, previous, current) {
 test('a child sees points count up on return from the games page', async ({page}) => {
   let points = 11;
   await page.emulateMedia({reducedMotion: 'no-preference'});
-  await openChildWordset(page, () => points);
+  await openAnimatedWordset(page, () => points);
   await expect(page.locator('[data-family-points-total]')).toHaveText(['11', '11']);
   await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
 
@@ -115,6 +115,17 @@ test('a child sees points count up on return from the games page', async ({page}
   await expect(page.locator('[data-family-points-total]')).toHaveText(['30', '30']);
   await expect(page.locator('[data-family-points-counting]')).toHaveCount(0);
   expect((await page.evaluate(() => window.coinSnapshots.flat())).every(total => total === 30)).toBe(true);
+});
+
+test('an adult family profile sees earned points count up', async ({page}) => {
+  let points = 11;
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await openAnimatedWordset(page, () => points, {child: false});
+  await page.goto(origin + '/games/');
+  points = 37;
+  await page.goto(origin);
+  await expectCoinCountUp(page, 11, 37);
+  expect(await page.evaluate(() => window.childSoundCues)).toEqual([]);
 });
 
 for (const [before, after] of [[99, 100], [999, 1000]]) {
@@ -166,7 +177,7 @@ for (const [before, after] of [[99, 100], [999, 1000]]) {
 test('a child sees saved points count up only after an inline quiz closes', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'});
   await page.clock.install();
-  await openChildWordset(page, () => 11);
+  await openAnimatedWordset(page, () => 11);
   let requestedPoints = false;
   const updated = [member(viewer, 'Ada', 37, 1), member(7, 'Mina', 12, 2)];
   await page.route(origin + '/points', route => {
@@ -195,7 +206,7 @@ test('a child sees saved points count up only after an inline quiz closes', asyn
 test('a child who prefers reduced motion gets the current points immediately on return', async ({page}) => {
   let points = 11;
   await page.emulateMedia({reducedMotion: 'reduce'});
-  await openChildWordset(page, () => points);
+  await openAnimatedWordset(page, () => points);
   await page.goto(origin + '/games/');
   points = 37;
   await page.goto(origin);

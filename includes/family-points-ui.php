@@ -55,7 +55,7 @@ function ll_tools_family_render_points(int $viewer_id): void {
     }
     ll_enqueue_asset_by_timestamp('/css/family-points.css', 'll-tools-family-points-css', ['ll-tools-family-profiles-css']);
     ll_enqueue_asset_by_timestamp('/js/family-points.js', 'll-tools-family-points-js', ['jquery'], true);
-    $animate_points = in_array(ll_tools_child_profile_age_range($viewer_id), ['5-9', '10+'], true);
+    $animate_points = !ll_tools_is_young_child_profile($viewer_id);
     $points_text = $points === null ? '–' : number_format_i18n($points);
     ?>
     <details class="ll-family-points" data-family-points data-viewer="<?php echo esc_attr((string) $viewer_id); ?>"

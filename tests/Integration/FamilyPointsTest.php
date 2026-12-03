@@ -52,6 +52,26 @@ final class FamilyPointsTest extends LL_Tools_TestCase
         $this->assertSame([], ll_tools_family_points_standings(self::factory()->user->create()));
     }
 
+    public function test_points_badge_enables_count_up_for_adults_and_children_aged_five_and_up(): void
+    {
+        [$parent, $child, $middle, $older] = self::factory()->user->create_many(4, ['role' => 'subscriber']);
+        foreach ([$child => '0-4', $middle => '5-9', $older => '10+'] as $learner => $age_range) {
+            $this->assertTrue(ll_tools_family_link_child($parent, $learner));
+            $this->assertNotWPError(ll_tools_family_set_child_age_range($parent, $learner, $age_range));
+        }
+
+        foreach ([$parent => true, $child => false, $middle => true, $older => true] as $viewer => $animated) {
+            wp_set_current_user($viewer);
+            ob_start();
+            ll_tools_family_render_points($viewer);
+            $markup = (string) ob_get_clean();
+
+            $this->assertStringContainsString('data-family-points-total', $markup);
+            $this->assertSame($animated, str_contains($markup, 'data-family-points-animate='));
+            $this->assertSame($animated, str_contains($markup, 'data-family-points-reserve='));
+        }
+    }
+
     public function test_rank_counts_distinct_journal_events_across_wordsets_inside_one_rolling_window(): void
     {
         global $wpdb;

@@ -66,8 +66,8 @@ earns one point for that activity. Playing more rounds or looping the playlist
 in the same activity keeps that total at one.
 Open the coin to see the family ranking. The highest positive score earns a
 crown on the profile badge. Profiles tied for first share the crown.
-For children ages 5 and up, the coin badge counts up and pulses after they
-return to the wordset with newly earned points.
+The coin badge counts up and pulses for adults and children ages 5 and up
+when they return to the wordset with newly earned points.
 
 The ranking is private to the signed-in family. Parents see their linked
 children and the other parents of those children. Children see their linked
