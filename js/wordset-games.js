@@ -1046,7 +1046,7 @@
 
     function runReachedGoal(run) {
         const totalRounds = getRunTotalRounds(run);
-        return totalRounds > 0 && toInt(run && run.promptsResolved) >= totalRounds;
+        return totalRounds > 0 && !run.endless && toInt(run.promptsResolved) >= totalRounds;
     }
 
     function getGameConfig(ctx, slugOrRun) {
@@ -2726,7 +2726,6 @@
             const renderY = card.y;
             const image = loadWordImage(ctx, card.word);
             const isCorrectPop = card.explosionStyle === 'bubble-correct';
-            const isWrongBurst = card.explosionStyle === 'bubble-wrong';
 
             context.save();
             context.translate(renderX, renderY);
@@ -2734,10 +2733,7 @@
             if (exploding) {
                 context.globalAlpha = clamp(1 - progress, 0, 1);
             }
-            if (isWrongBurst) {
-                context.rotate((Math.sin(progress * 24) * 0.08) + (progress * 0.24));
-                context.scale(1 + (progress * 0.52), 1 + (progress * 0.52));
-            } else if (isCorrectPop) {
+            if (isCorrectPop) {
                 context.scale(1 + (progress * 0.18), 1 + (progress * 0.18));
             } else if (!card.resolvedFalling) {
                 context.rotate(ambientMotion.tilt * 0.32);
@@ -2810,25 +2806,6 @@
                 context.lineWidth = 2;
                 context.beginPath();
                 context.arc(0, 0, radius * (0.42 + (progress * 0.62)), 0, Math.PI * 2);
-                context.stroke();
-            } else if (exploding && isWrongBurst) {
-                const rayCount = 12;
-                context.strokeStyle = 'rgba(255, 134, 105, 0.96)';
-                context.lineWidth = 3.4;
-                for (let index = 0; index < rayCount; index += 1) {
-                    const angle = (Math.PI * 2 * index) / rayCount;
-                    const innerRadius = radius * 0.42;
-                    const outerRadius = radius * (0.92 + (progress * 1.18) + ((index % 2) * 0.14));
-                    context.beginPath();
-                    context.moveTo(Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
-                    context.lineTo(Math.cos(angle) * outerRadius, Math.sin(angle) * outerRadius);
-                    context.stroke();
-                }
-
-                context.strokeStyle = 'rgba(255, 241, 236, 0.84)';
-                context.lineWidth = 2.2;
-                context.beginPath();
-                context.arc(0, 0, radius * (0.58 + (progress * 0.9)), 0, Math.PI * 2);
                 context.stroke();
             }
             context.restore();
@@ -2989,25 +2966,6 @@
                     context.arc(Math.cos(angle) * offset, Math.sin(angle) * offset, dotRadius, 0, Math.PI * 2);
                     context.fill();
                 }
-            } else if (explosion.style === 'bubble-ray-burst') {
-                const rayCount = Math.max(10, toInt(explosion.rayCount) || 14);
-                context.strokeStyle = String(explosion.primaryColor || 'rgba(255, 134, 105, 0.96)');
-                context.lineWidth = 2.8 + ((1 - progress) * 3.4);
-                for (let index = 0; index < rayCount; index += 1) {
-                    const angle = (Math.PI * 2 * index) / rayCount;
-                    const innerRadius = radius * 0.14;
-                    const outerRadius = radius * (1 + ((index % 2) * 0.18));
-                    context.beginPath();
-                    context.moveTo(Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
-                    context.lineTo(Math.cos(angle) * outerRadius, Math.sin(angle) * outerRadius);
-                    context.stroke();
-                }
-
-                context.strokeStyle = String(explosion.secondaryColor || 'rgba(255, 241, 236, 0.84)');
-                context.lineWidth = 2.2 + ((1 - progress) * 1.4);
-                context.beginPath();
-                context.arc(0, 0, radius * 0.72, 0, Math.PI * 2);
-                context.stroke();
             } else if (explosion.style === 'burst') {
                 const rayCount = Math.max(6, toInt(explosion.rayCount) || 10);
                 context.strokeStyle = String(explosion.primaryColor || 'rgba(248, 113, 113, 0.96)');
@@ -3034,7 +2992,7 @@
                 context.stroke();
             }
 
-            if (explosion.style !== 'bubble-pop' && explosion.style !== 'bubble-ray-burst') {
+            if (explosion.style !== 'bubble-pop') {
                 context.strokeStyle = String(explosion.primaryColor || explosion.color || 'rgba(255,255,255,0.9)');
                 context.lineWidth = 2 + ((1 - progress) * (explosion.style === 'burst' ? 3.4 : 4));
                 context.beginPath();
@@ -6017,7 +5975,7 @@
         }
 
         const inactiveRounds = finalizePromptActivity(run);
-        if (inactiveRounds < INACTIVITY_ROUND_PAUSE_LIMIT) {
+        if (run.endless || inactiveRounds < INACTIVITY_ROUND_PAUSE_LIMIT) {
             return false;
         }
 
@@ -6115,15 +6073,23 @@
         return true;
     }
 
+    function setBubbleReleaseOrigin(card) {
+        // Release can happen while bubbles are still entering the board.
+        card.bubbleBaseX = card.x;
+        card.bubbleBaseY = card.y;
+        card.entryRevealMs = 0;
+    }
+
     function releaseResolvedPromptCards(run, targetCard) {
         const targetPromptId = toInt(targetCard && targetCard.promptId);
         run.cards.forEach(function (entry) {
-            if (!entry || entry === targetCard || entry.exploding || toInt(entry.promptId) !== targetPromptId) {
+            if (!entry || entry === targetCard || entry.exploding || entry.resolvedFalling || toInt(entry.promptId) !== targetPromptId) {
                 return;
             }
             entry.resolvedFalling = true;
             entry.speed = Math.max(entry.speed * 3.3, run.cardSpeed * 3.6);
             if (normalizeGameSlug(run && run.slug) === BUBBLE_POP_GAME_SLUG) {
+                setBubbleReleaseOrigin(entry);
                 entry.releaseDriftX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(18, 44);
             }
         });
@@ -6138,7 +6104,7 @@
         const originX = Number(sourceX) || 0;
         const originY = Number(sourceY) || 0;
         run.cards.forEach(function (entry) {
-            if (!entry || entry.exploding || !entry.resolvedFalling || toInt(entry.promptId) !== targetPromptId) {
+            if (!entry || entry.exploding || !entry.resolvedFalling || Number.isFinite(entry.releaseDriftY) || toInt(entry.promptId) !== targetPromptId) {
                 return;
             }
 
@@ -6165,12 +6131,13 @@
         }
 
         run.cards.forEach(function (entry) {
-            if (!entry || entry.exploding || toInt(entry.promptId) !== promptId) {
+            if (!entry || entry.exploding || entry.resolvedFalling || toInt(entry.promptId) !== promptId) {
                 return;
             }
             entry.resolvedFalling = true;
             entry.speed = Math.max((Number(entry.speed) || 0) * 1.28, run.cardSpeed * 1.18);
             if (normalizeGameSlug(run && run.slug) === BUBBLE_POP_GAME_SLUG) {
+                setBubbleReleaseOrigin(entry);
                 entry.releaseDriftX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(14, 34);
             }
         });
@@ -6241,42 +6208,29 @@
         run.prompt.wrongCount += 1;
         run.prompt.wrongHitRecoveryUntil = now + getWrongHitRecoveryMs(ctx);
 
-        applyPromptLifePenalty(run, Math.max(1, toInt(gameConfig && gameConfig.wrongHitLifePenalty) || 1));
+        if (!run.endless) {
+            applyPromptLifePenalty(run, Math.max(1, toInt(gameConfig && gameConfig.wrongHitLifePenalty) || 1));
+        }
         run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.wrongHitCoinPenalty)));
         run.bullets.length = 0;
         run.lastFireAt = now;
         setControlState(ctx, 'fire', false);
         updateHud(ctx);
 
-        card.exploding = true;
-        card.explosionStyle = isBubbleGame ? 'bubble-wrong' : 'dramatic';
-        card.explosionDuration = isBubbleGame ? 520 : 420;
-        card.removeAt = now + card.explosionDuration;
         if (isBubbleGame) {
-            spawnExplosion(run, {
-                x: card.x,
-                y: card.y,
-                radius: Math.max(card.width, card.height) * 1.52,
-                primaryColor: 'rgba(255, 134, 105, 0.98)',
-                secondaryColor: 'rgba(255, 241, 236, 0.88)',
-                duration: 560,
-                style: 'bubble-ray-burst',
-                rayCount: 18,
-                spin: 0.16
-            });
-            spawnExplosion(run, {
-                x: card.x,
-                y: card.y,
-                radius: Math.max(card.width, card.height) * 1.9,
-                primaryColor: 'rgba(255, 173, 153, 0.62)',
-                secondaryColor: 'rgba(255, 255, 255, 0.54)',
-                duration: 420,
-                style: 'bubble-ray-burst',
-                rayCount: 10,
-                spin: -0.12
-            });
-            applyBubbleBlastImpulse(run, card.x, card.y, Math.max(card.width, card.height) * 0.92, card);
+            const exitSpeed = Math.max(760, (card.y + getBubbleRadius(card)) / 0.36);
+            setBubbleReleaseOrigin(card);
+            card.resolvedFalling = true;
+            card.releaseMaxSpeed = exitSpeed;
+            card.releaseDriftX = 0;
+            card.releaseDriftY = -exitSpeed;
+            card.bubbleImpulseVelocityX = 0;
+            card.bubbleImpulseVelocityY = 0;
         } else {
+            card.exploding = true;
+            card.explosionStyle = 'dramatic';
+            card.explosionDuration = 420;
+            card.removeAt = now + card.explosionDuration;
             spawnExplosion(run, {
                 x: card.x,
                 y: card.y,
@@ -6322,7 +6276,7 @@
             return;
         }
 
-        root.setTimeout(function () {
+        const replayPrompt = function () {
             if (!ctx.run || ctx.run !== run || run.paused || run.ended || !run.prompt || run.prompt.resolved) {
                 return;
             }
@@ -6331,9 +6285,14 @@
             }
             playPromptAudio(ctx, {
                 allowAutoReplay: true,
-                ignoreFeedbackQueue: true
+                ignoreFeedbackQueue: !isBubbleGame
             });
-        }, 72);
+        };
+        if (isBubbleGame) {
+            feedbackPlayback.then(replayPrompt);
+        } else {
+            root.setTimeout(replayPrompt, 72);
+        }
     }
 
     function handlePromptTimeout(ctx) {
@@ -6345,7 +6304,8 @@
         pausePromptAudio(ctx);
         const untouchedTimeout = !run.prompt.hadWrongBefore;
 
-        if (untouchedTimeout) {
+        // Endless play can continue while unattended. Save practice only for deliberate answers.
+        if (untouchedTimeout && !run.endless) {
             queueExposureOnce(ctx, run.prompt);
             queueOutcome(ctx, run.prompt, false, false, {
                 event_source: getRunEventSource(run),
@@ -6353,7 +6313,9 @@
             });
         }
 
-        run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.timeoutCoinPenalty) || 1));
+        if (!run.endless) {
+            run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.timeoutCoinPenalty) || 1));
+        }
         updateHud(ctx);
         markPromptResolved(run);
         if (isBubblePopRun(ctx, run)) {
@@ -6469,12 +6431,12 @@
         if (run.prompt && !run.prompt.resolved) {
             const card = findBubbleCardAtPoint(run, point);
             if (card) {
+                markRunActivity(ctx);
                 if (card.isTarget) {
                     handleCorrectHit(ctx, card);
                 } else {
                     handleWrongHit(ctx, card);
                 }
-                markRunActivity(ctx);
                 return true;
             }
         }
@@ -8944,7 +8906,8 @@
         setRunModalOpen(ctx, true);
         activateGameInteractionGuard();
 
-        const selectedTargets = selectRoundTargets(entry, getEntryRoundGoalCount(ctx, entry));
+        const endless = gameSlug === BUBBLE_POP_GAME_SLUG && ctx.preReader;
+        const selectedTargets = selectRoundTargets(entry, endless ? 0 : getEntryRoundGoalCount(ctx, entry));
 
         ctx.run = {
             slug: gameSlug,
@@ -8977,6 +8940,7 @@
             cardSpeed: 86,
             promptIdCounter: 0,
             totalRounds: selectedTargets.length,
+            endless,
             promptTimer: 0,
             promptTimerReadyAt: 0,
             promptTimerRemainingMs: 0,
@@ -13078,6 +13042,7 @@
             $page: $page,
             $gamesRoot: $gamesRoot,
             directPictureGame: directPictureGame,
+            preReader: gamesCfg.preReader === true,
             pictorialDirectGame: directPictureGame && $gamesRoot.attr('data-ll-young-game-run') !== 'text',
             $runModal: $gamesRoot.find('[data-ll-wordset-game-run-modal]').first(),
             $runModalDialog: $gamesRoot.find('[data-ll-wordset-game-run-dialog]').first(),
@@ -13557,8 +13522,9 @@
             if (type === 'wrong') {
                 markRunActivity(ctx);
                 for (let index = 0; index < run.cards.length; index += 1) {
-                    if (!run.cards[index].isTarget && !run.cards[index].exploding && isActivePromptCard(run, run.cards[index])) {
-                        handleWrongHit(ctx, run.cards[index]);
+                    const card = run.cards[index];
+                    if (!card.isTarget && !card.exploding && !card.resolvedFalling && isActivePromptCard(run, card)) {
+                        handleWrongHit(ctx, card);
                         return true;
                     }
                 }

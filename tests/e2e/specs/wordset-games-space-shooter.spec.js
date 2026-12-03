@@ -855,7 +855,7 @@ function buildGamesConfig(isLoggedIn, overrides = null) {
         correctHitVolume: 0.28,
         wrongHitVolume: 0.2,
         correctHitAudioSources: ['https://example.test/media/bubble-pop.mp3'],
-        wrongHitAudioSources: ['https://example.test/media/space-shooter-wrong-hit.mp3']
+        wrongHitAudioSources: ['https://example.test/media/wrong-answer.mp3']
       },
       speakingPractice: {
         slug: 'speaking-practice',
@@ -1315,6 +1315,9 @@ async function mountGamesPage(page, {
           if (src.includes('space-shooter-correct-hit')) {
             return 'correct-feedback';
           }
+          if (src.includes('wrong-answer.mp3')) {
+            return 'wrong-answer';
+          }
           if (src.includes('space-shooter-wrong-hit')) {
             return 'wrong-feedback';
           }
@@ -1342,7 +1345,7 @@ async function mountGamesPage(page, {
               return;
             }
             this.readyState = 4;
-            this.duration = (expectedSrc.includes('space-shooter-') || expectedSrc.includes('bubble-pop.mp3'))
+            this.duration = (expectedSrc.includes('space-shooter-') || expectedSrc.includes('bubble-pop.mp3') || expectedSrc.includes('wrong-answer.mp3'))
               ? 0.12
               : Number(window.__promptAudioDurationSeconds || 4.2);
             this.dispatchEvent(new Event('loadeddata'));
@@ -2003,6 +2006,7 @@ async function mountGamesPage(page, {
       window.llWordsetPageData.view = 'main';
       window.llWordsetPageData.youngChildHome = !withText;
       window.llWordsetPageData.games.directPictureGame = true;
+      window.llWordsetPageData.games.preReader = !withText;
       page.querySelector('[data-ll-wordset-games-root]').dataset.llYoungGameRun = withText ? 'text' : '';
       page.querySelector('.ll-wordset-subpage-head').remove();
       page.querySelector('[data-ll-wordset-games-catalog]').remove();
@@ -6122,12 +6126,12 @@ test('middle child opens Bubble Pop with text then follows the full catalog link
   await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible();
 });
 
-for (const profile of ['child', 'child with reduced motion', 'adult']) {
+for (const profile of ['ages 5–9', 'ages 5–9 with reduced motion', 'adult']) {
   test(`Bubble Pop win feedback for ${profile}`, async ({ page }) => {
     const isChild = profile !== 'adult';
-    const reducedMotion = profile === 'child with reduced motion';
+    const reducedMotion = profile.endsWith('reduced motion');
     await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
-    await mountGamesPage(page, { isLoggedIn: true, directPictureGame: isChild });
+    await mountGamesPage(page, { isLoggedIn: true, directPictureGame: isChild ? 'text' : false });
     await page.evaluate(isChild => {
       if (isChild) {
         window.LLToolsChildFeedback = { play(cue) { window.__audioEventLog.push(cue); } };
@@ -6149,6 +6153,102 @@ for (const profile of ['child', 'child with reduced motion', 'adult']) {
     await expect(overlay.locator('[data-ll-wordset-game-confetti]')).toHaveCount(isChild && !reducedMotion ? 1 : 0);
   });
 }
+
+test('Bubble Pop sends a wrong bubble up and off the board with the standard wrong-answer cue', async ({ page }) => {
+  await page.clock.install();
+  await mountGamesPage(page, { isLoggedIn: true, promptAudioDurationSeconds: 0.2 });
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(new Date(now + 150));
+
+  const hit = await page.evaluate(() => {
+    const api = window.LLWordsetGames;
+    const run = api.__ctx.run;
+    const card = run.cards.find(entry => entry.promptId === run.prompt.promptId && !entry.isTarget);
+    const initialY = card.y;
+    const effectCount = run.explosions.length;
+    window.__audioEventLog = [];
+    const resolved = api.__debug.resolvePrompt('wrong');
+    return {
+      resolved,
+      y: initialY,
+      wordId: card.word.id,
+      promptId: card.promptId,
+      exploding: !!card.exploding,
+      newEffects: run.explosions.length - effectCount,
+      lives: run.lives
+    };
+  });
+  expect(hit).toMatchObject({ resolved: true, exploding: false, newEffects: 0, lives: 2 });
+
+  const wrongCard = () => page.evaluate(({ wordId, promptId }) => {
+    const run = window.LLWordsetGames.__debug.getRunState();
+    return run.cardSnapshot.find(card => card.wordId === wordId && card.promptId === promptId) ?? null;
+  }, hit);
+  await page.clock.runFor(100);
+  const movingCard = await wrongCard();
+  expect(movingCard).not.toBeNull();
+  expect(movingCard.y).toBeLessThan(hit.y - 20);
+  await page.clock.runFor(450);
+  expect(await wrongCard()).toBeNull();
+  const heard = await page.evaluate(() => window.__audioEventLog.slice());
+  expect(heard).toContain('wrong-answer');
+  expect(heard).not.toContain('wrong-feedback');
+  expect(heard).not.toContain('bubble-pop-feedback');
+});
+
+test('Bubble Pop for ages 0–4 survives repeated misses and deals a new pass through its pictures', async ({ page }) => {
+  await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true, promptAudioDurationSeconds: 0.2 });
+  await page.getByRole('button', { name: 'Bubble Pop' }).click();
+  await waitForActivePrompt(page, 'bubble-pop');
+
+  const deck = await page.evaluate(() => window.LLWordsetGames.__ctx.run.playableTargets.map(word => word.id));
+  expect(deck.length).toBeGreaterThanOrEqual(4);
+  const waitForNextPrompt = previousPromptId => expect.poll(() => page.evaluate(previous => {
+    const run = window.LLWordsetGames.__ctx.run;
+    return !!run?.prompt && run.prompt.promptId > previous && !run.prompt.resolved && !run.paused;
+  }, previousPromptId)).toBe(true);
+  const firstPass = [];
+  for (let round = 0; round <= deck.length; round += 1) {
+    const prompt = await page.evaluate((miss) => {
+      const api = window.LLWordsetGames;
+      const run = api.__ctx.run;
+      const { promptId, targetWordId } = api.__debug.getRunState();
+      if (miss) {
+        api.__debug.resolvePrompt('wrong');
+        api.__debug.resolvePrompt('timeout');
+      } else {
+        api.__debug.resolvePrompt('correct');
+      }
+      return { promptId, targetWordId, lives: run.lives, ended: run.ended };
+    }, round < 4);
+    expect(prompt.lives).toBeGreaterThan(0);
+    expect(prompt.ended).toBe(false);
+    if (round < deck.length) firstPass.push(prompt.targetWordId);
+    await waitForNextPrompt(prompt.promptId);
+  }
+  expect(new Set(firstPass)).toEqual(new Set(deck));
+
+  const readTotals = () => page.evaluate(() => ({
+    coins: window.LLWordsetGames.__ctx.run.coins,
+    recordedAnswers: window.__queuedProgressEvents.length
+  }));
+  const playedTotals = await readTotals();
+  expect(playedTotals.coins).toBeGreaterThan(0);
+  expect(playedTotals.recordedAnswers).toBeGreaterThan(0);
+  for (let round = 0; round < 4; round += 1) {
+    const promptId = await page.evaluate(() => {
+      const debug = window.LLWordsetGames.__debug;
+      const { promptId } = debug.getRunState();
+      debug.resolvePrompt('timeout');
+      return promptId;
+    });
+    await waitForNextPrompt(promptId);
+  }
+  expect(await readTotals()).toEqual(playedTotals);
+  await expect(page.locator('[data-ll-wordset-game-overlay]')).toBeHidden();
+});
 
 test('bubble pop floats options upward and resolves clicks through the canvas', async ({ page }) => {
   await mountGamesPage(page, { isLoggedIn: true });

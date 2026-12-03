@@ -141,6 +141,10 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         delete_term_meta($wordset, LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META);
         $this->assertSame([$first, $second], $available());
 
+        $game_config = ll_tools_get_wordset_games_frontend_config($wordset);
+        $this->assertTrue($game_config['preReader']);
+        $this->assertSame([LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3'], $game_config['bubblePop']['wrongHitAudioSources']);
+        $this->assertSame(LL_TOOLS_BASE_URL . 'media/space-shooter-wrong-hit.mp3', $game_config['spaceShooter']['wrongHitAudioSources'][0]);
         $html = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringContainsString('data-ll-young-lessons', $html);
         $this->assertStringContainsString('data-ll-lesson-progress-stars', $html);
@@ -196,6 +200,7 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         update_user_meta($child, ll_tools_family_age_range_meta_key(), '5-9');
         $this->assertTrue(ll_tools_child_profile_can_load_quiz_category($numbers, [$wordset]));
         $this->assertContains($numbers, wp_list_pluck(ll_tools_get_wordset_page_categories($wordset), 'id'));
+        $this->assertFalse(ll_tools_get_wordset_games_frontend_config($wordset)['preReader']);
         $middle = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringContainsString('data-ll-middle-child', $middle);
         $this->assertStringContainsString('data-ll-level-card=', $middle);

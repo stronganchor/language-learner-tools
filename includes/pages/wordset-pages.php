@@ -13492,6 +13492,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
     }
     return [
         'icons' => $icons,
+        'preReader' => ll_tools_is_young_child_profile(),
         'bootstrapAction' => 'll_wordset_games_bootstrap',
         'launchAction' => 'll_wordset_games_launch',
         'transcribeAttemptAction' => 'll_wordset_speaking_game_transcribe_attempt',
@@ -13554,8 +13555,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
                 LL_TOOLS_BASE_URL . 'media/bubble-pop.mp3',
             ],
             'wrongHitAudioSources' => [
-                LL_TOOLS_BASE_URL . 'media/space-shooter-wrong-hit.mp3',
-                LL_TOOLS_BASE_URL . 'media/space-shooter-wrong-hit.ogg',
+                LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3',
             ],
         ],
         'lineUp' => [
