@@ -10007,6 +10007,10 @@
             html += ' data-ll-wordset-search-rendered="true"';
         }
         html += '>';
+        const hideTitle = !!cfg.middleChildProfile;
+        if (hideTitle) {
+            html += '<h2 class="screen-reader-text">' + escapeHtml(catName) + '</h2>';
+        }
         html += '<div class="ll-wordset-card__top">';
         if (cfg.youngChildHome && isPublic) {
             html += '<h2 class="screen-reader-text">' + escapeHtml(catName) + '</h2>';
@@ -10015,23 +10019,26 @@
             html += '    <input type="checkbox" value="' + categoryId + '" data-ll-wordset-select />';
             html += '    <span class="ll-wordset-card__select-box" aria-hidden="true"></span>';
             html += '  </label>';
-            html += '  <a class="ll-wordset-card__heading" href="' + escapeHtml(catUrl) + '" aria-label="' + escapeHtml(catName) + '">';
-            html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
-            html += '  </a>';
+            if (!hideTitle) {
+                html += '<a class="ll-wordset-card__heading" href="' + escapeHtml(catUrl) + '" aria-label="' + escapeHtml(catName) + '">'
+                    + '<h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2></a>';
+            }
         } else {
             html += '  <span class="ll-wordset-card__select ll-wordset-card__select--inactive" aria-hidden="true"><span class="ll-wordset-card__select-box"></span></span>';
-            if (canLinkInactive) {
-                html += '  <a class="ll-wordset-card__heading ll-wordset-card__heading--inactive-link' + (inactiveLinkUsesPreview ? ' ll-wordset-card__heading--inactive-preview' : '') + '" href="' + escapeHtml(inactiveLinkHref) + '" aria-label="' + escapeHtml(catName) + '"'
-                    + (inactiveLinkUsesPreview ? ' data-ll-wordset-inactive-preview-trigger' : '')
-                    + '>';
-                html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
-                html += '  </a>';
-            } else {
-                html += '  <div class="ll-wordset-card__heading' + (canPreviewInactive ? ' ll-wordset-card__heading--inactive-preview' : '') + '" aria-label="' + escapeHtml(catName) + '"'
-                    + (canPreviewInactive ? ' role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger' : '')
-                    + '>';
-                html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
-                html += '  </div>';
+            if (!hideTitle) {
+                if (canLinkInactive) {
+                    html += '  <a class="ll-wordset-card__heading ll-wordset-card__heading--inactive-link' + (inactiveLinkUsesPreview ? ' ll-wordset-card__heading--inactive-preview' : '') + '" href="' + escapeHtml(inactiveLinkHref) + '" aria-label="' + escapeHtml(catName) + '"'
+                        + (inactiveLinkUsesPreview ? ' data-ll-wordset-inactive-preview-trigger' : '')
+                        + '>';
+                    html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
+                    html += '  </a>';
+                } else {
+                    html += '  <div class="ll-wordset-card__heading' + (canPreviewInactive ? ' ll-wordset-card__heading--inactive-preview' : '') + '" aria-label="' + escapeHtml(catName) + '"'
+                        + (canPreviewInactive ? ' role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger' : '')
+                        + '>';
+                    html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
+                    html += '  </div>';
+                }
             }
         }
         if (isPublic && isLoggedIn && !cfg.youngChildHome) {

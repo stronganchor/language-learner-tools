@@ -3157,6 +3157,17 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__top { display: contents; }
 .ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__hide-spacer { display: none; }
 
+.ll-wordset-page[data-ll-middle-child] .ll-wordset-card__top > :is(.ll-wordset-card__hide, .ll-wordset-card__hide-spacer, .ll-wordset-card__inactive-actions, .ll-wordset-card__content-badge) {
+    grid-column: -2;
+    justify-self: end;
+}
+
+.ll-wordset-page[data-ll-middle-child] .ll-wordset-card--lazy-placeholder :is(.ll-wordset-card__heading, .ll-wordset-card__title-skeleton),
+.ll-wordset-page[data-ll-middle-child] .ll-wordset-card__content-top-spacer,
+.ll-wordset-page[data-ll-middle-child] .ll-level-lesson-previews .ll-wordset-card__top:not(:has(.ll-wordset-card__content-badge)) {
+    display: none;
+}
+
 .ll-wordset-page[data-ll-young-lessons] .ll-wordset-hero--young {
     display: flex;
     align-items: center;

@@ -5553,6 +5553,7 @@ function ll_tools_wordset_page_render_content_lesson_card(array $lesson): string
     $action_aria_label = $lesson_title !== ''
         ? sprintf(__('Open %s', 'll-tools-text-domain'), $lesson_title)
         : $action_label;
+    $hide_title = ll_tools_is_middle_child_profile();
 
     ob_start();
     ?>
@@ -5561,12 +5562,17 @@ function ll_tools_wordset_page_render_content_lesson_card(array $lesson): string
         role="listitem"
         data-ll-wordset-card-type="content"
         data-lesson-id="<?php echo esc_attr((string) $lesson_id); ?>">
+        <?php if ($hide_title) : ?>
+            <h2 class="screen-reader-text"><?php echo esc_html($lesson_title); ?></h2>
+        <?php endif; ?>
         <div class="ll-wordset-card__top">
             <span class="ll-wordset-card__content-top-spacer" aria-hidden="true"></span>
-            <a class="ll-wordset-card__heading" href="<?php echo esc_url($lesson_url); ?>" aria-label="<?php echo esc_attr($lesson_title); ?>">
-                <h2 class="ll-wordset-card__title"><?php echo esc_html($lesson_title); ?></h2>
-                <?php echo ll_tools_wordset_level_badge((int) ($lesson['curriculum_level'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-            </a>
+            <?php if (!$hide_title) : ?>
+                <a class="ll-wordset-card__heading" href="<?php echo esc_url($lesson_url); ?>" aria-label="<?php echo esc_attr($lesson_title); ?>">
+                    <h2 class="ll-wordset-card__title"><?php echo esc_html($lesson_title); ?></h2>
+                    <?php echo ll_tools_wordset_level_badge((int) ($lesson['curriculum_level'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                </a>
+            <?php endif; ?>
             <span class="ll-wordset-card__content-badge"><?php echo esc_html__('Main lesson', 'll-tools-text-domain'); ?></span>
         </div>
         <a class="ll-wordset-card__lesson-link" href="<?php echo esc_url($lesson_url); ?>" aria-label="<?php echo esc_attr($lesson_title); ?>">
@@ -7216,6 +7222,7 @@ function ll_tools_wordset_page_render_inactive_category_icon_action_form(array $
 
 function ll_tools_wordset_page_render_category_card(array $cat, array $context = []): string {
     $quiz_only = ll_tools_is_young_child_profile();
+    $hide_title = ll_tools_is_middle_child_profile();
     $cat_id = isset($cat['id']) ? (int) $cat['id'] : 0;
     if ($cat_id <= 0) {
         return '';
@@ -7320,9 +7327,10 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
     ob_start();
     ?>
     <article class="ll-wordset-card<?php echo $is_public ? '' : ' ll-wordset-card--inactive'; ?><?php echo $can_preview_inactive ? ' ll-wordset-card--inactive-previewable' : ''; ?><?php echo $deletion_active ? ' ll-wordset-card--deleting' : ''; ?><?php echo $is_virtual_category ? ' ll-wordset-card--virtual' : ''; ?>" role="listitem" data-cat-id="<?php echo esc_attr($cat_id); ?>" data-word-count="<?php echo esc_attr((int) ($cat['count'] ?? 0)); ?>" data-ll-wordset-public="<?php echo $is_public ? '1' : '0'; ?>"<?php echo $can_preview_inactive ? ' data-ll-wordset-inactive-preview-card="true"' : ''; ?><?php echo $deletion_active ? ' data-ll-wordset-deletion-status="' . esc_attr($deletion_status) . '"' : ''; ?><?php echo $is_virtual_category ? ' data-ll-wordset-virtual-category="' . esc_attr($virtual_category_type) . '"' : ''; ?>>
-        <?php if ($quiz_only) : ?>
+        <?php if ($quiz_only || $hide_title) : ?>
             <h2 class="screen-reader-text"><?php echo esc_html($cat_name); ?></h2>
-        <?php else : ?>
+        <?php endif; ?>
+        <?php if (!$quiz_only) : ?>
         <div class="ll-wordset-card__top">
             <?php if ($is_public) : ?>
                 <label class="ll-wordset-card__select" aria-label="<?php echo esc_attr(sprintf(__('Select %s', 'll-tools-text-domain'), $cat_name)); ?>">
@@ -7334,23 +7342,25 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                     <span class="ll-wordset-card__select-box"></span>
                 </span>
             <?php endif; ?>
-            <?php if ($is_public && $cat_url !== '') : ?>
-                <a class="ll-wordset-card__heading" href="<?php echo esc_url($cat_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>">
-                    <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
-                    <?php echo ll_tools_wordset_level_badge((int) ($cat['curriculum_level'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                </a>
-            <?php elseif ($can_link_inactive) : ?>
-                <a class="ll-wordset-card__heading ll-wordset-card__heading--inactive-link<?php echo $inactive_link_uses_preview ? ' ll-wordset-card__heading--inactive-preview' : ''; ?>" href="<?php echo esc_url($inactive_link_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>"<?php echo $inactive_link_uses_preview ? ' data-ll-wordset-inactive-preview-trigger' : ''; ?>>
-                    <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
-                </a>
-            <?php elseif ($can_preview_inactive) : ?>
-                <div class="ll-wordset-card__heading ll-wordset-card__heading--inactive-preview" aria-label="<?php echo esc_attr($cat_name); ?>" role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger>
-                    <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
-                </div>
-            <?php else : ?>
-                <div class="ll-wordset-card__heading" aria-label="<?php echo esc_attr($cat_name); ?>">
-                    <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
-                </div>
+            <?php if (!$hide_title) : ?>
+                <?php if ($is_public && $cat_url !== '') : ?>
+                    <a class="ll-wordset-card__heading" href="<?php echo esc_url($cat_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>">
+                        <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
+                        <?php echo ll_tools_wordset_level_badge((int) ($cat['curriculum_level'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                    </a>
+                <?php elseif ($can_link_inactive) : ?>
+                    <a class="ll-wordset-card__heading ll-wordset-card__heading--inactive-link<?php echo $inactive_link_uses_preview ? ' ll-wordset-card__heading--inactive-preview' : ''; ?>" href="<?php echo esc_url($inactive_link_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>"<?php echo $inactive_link_uses_preview ? ' data-ll-wordset-inactive-preview-trigger' : ''; ?>>
+                        <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
+                    </a>
+                <?php elseif ($can_preview_inactive) : ?>
+                    <div class="ll-wordset-card__heading ll-wordset-card__heading--inactive-preview" aria-label="<?php echo esc_attr($cat_name); ?>" role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger>
+                        <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
+                    </div>
+                <?php else : ?>
+                    <div class="ll-wordset-card__heading" aria-label="<?php echo esc_attr($cat_name); ?>">
+                        <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
             <?php if (!$quiz_only && $is_public && $is_study_user) : ?>
                 <button type="button" class="ll-wordset-card__hide" data-ll-wordset-hide data-cat-id="<?php echo esc_attr($cat_id); ?>" aria-label="<?php echo esc_attr(sprintf(__('Hide %s', 'll-tools-text-domain'), $cat_name)); ?>">
@@ -26163,7 +26173,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $view = ll_tools_get_wordset_page_view();
     $is_main_view = ($view === '' || $view === 'main');
     $young_home = $is_main_view && ll_tools_is_young_child_profile();
-    $middle_home = $is_main_view && ll_tools_is_middle_child_profile();
+    $middle_child_profile = ll_tools_is_middle_child_profile();
+    $middle_home = $is_main_view && $middle_child_profile;
     $child_game_shortcuts = $young_home || $middle_home;
     $allow_stars = ll_tools_child_profile_allows_stars();
     $allow_due_review = ll_tools_child_profile_allows_due_review();
@@ -27546,7 +27557,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             ? ll_tools_wordset_page_store_category_search_payload($category_search_payload, 0, $category_search_token_hint)
             : '';
     }
-    $localized_category_search = $is_main_view ? [
+    // The level catalog uses the same private scope token even on profiles without a search box.
+    $localized_category_search = $is_main_view && !$middle_child_profile ? [
         'enabled' => ($category_search_token !== ''),
         'nonce' => ($category_search_token !== '') ? wp_create_nonce('ll_tools_wordset_page_category_search') : '',
         'token' => $category_search_token,
@@ -27558,6 +27570,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $curriculum_levels = $can_show_levels ? ($level_catalog['public'] ?? []) : [];
     if ($curriculum_levels) {
         if ($young_home) { $curriculum_levels['lessonsOnly'] = true; }
+        $curriculum_levels['middleChildProfile'] = $middle_child_profile;
         $curriculum_levels['allowStars'] = $allow_stars;
         $curriculum_levels['allowDueReview'] = $allow_due_review;
         $curriculum_levels['allowAdvancedQuizzes'] = $allow_advanced_quizzes;
@@ -27832,6 +27845,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'categorySearch' => $localized_category_search,
         'curriculumLevels' => $curriculum_levels,
         'youngChildHome' => $young_home,
+        'middleChildProfile' => $middle_child_profile,
         'allowStars' => $allow_stars,
         'allowDueReview' => $allow_due_review,
         'allowAdvancedQuizzes' => $allow_advanced_quizzes,
@@ -28030,6 +28044,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     <<?php echo esc_html($wrapper_tag); ?>
         class="<?php echo esc_attr(implode(' ', $classes)); ?>"
         data-ll-wordset-page
+        <?php if ($middle_child_profile) : ?>data-ll-middle-child<?php endif; ?>
         <?php if ($young_home) : ?>data-ll-young-lessons<?php elseif ($curriculum_levels) : ?>data-ll-level-initial<?php endif; ?>
         data-ll-wordset-view="<?php echo esc_attr($view === '' ? 'main' : $view); ?>"
         data-ll-visible-category-count="<?php echo esc_attr($visible_category_count); ?>"
@@ -29081,6 +29096,7 @@ JS
                     <?php $sort_menu_id = 'll-wordset-main-sort-menu-' . $wordset_id; ?>
                     <div class="ll-wordset-grid-tools">
                         <div class="ll-wordset-grid-search-tools">
+                            <?php if (!$middle_child_profile) : ?>
                             <div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page">
                                 <label class="screen-reader-text" for="ll-wordset-page-search-input"><?php echo esc_html__('Search words or translations', 'll-tools-text-domain'); ?></label>
                                 <input
@@ -29107,6 +29123,7 @@ JS
                                 </button>
                                 <span class="ll-wordset-progress-search__loading" data-ll-wordset-page-search-loading hidden aria-hidden="true"></span>
                             </div>
+                            <?php endif; ?>
                             <div class="ll-wordset-main-sort" data-ll-wordset-main-sort-root>
                                 <button
                                     type="button"
@@ -29168,17 +29185,19 @@ JS
                     <?php echo ll_tools_wordset_page_render_mixed_cards($initial_mixed_lesson_cards, $mixed_lesson_render_context); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 </div>
                 <?php echo ll_tools_wordset_page_render_lazy_cards_controls($lazy_cards_config); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                <?php if ($visible_category_count > 1) : ?>
+                <?php if (!$middle_child_profile && $visible_category_count > 1) : ?>
                     <div class="ll-wordset-empty ll-wordset-empty--search" data-ll-wordset-page-search-empty hidden>
                         <?php echo esc_html__('No categories match this search.', 'll-tools-text-domain'); ?>
                     </div>
                 <?php endif; ?>
+                <?php if (!$middle_child_profile) : ?>
                 <div class="ll-wordset-empty ll-wordset-empty--search ll-wordset-search-error" data-ll-wordset-page-search-error role="status" hidden>
                     <span><?php echo esc_html__('Could not search this word set right now.', 'll-tools-text-domain'); ?></span>
                     <button type="button" class="ll-wordset-search-error__retry" data-ll-wordset-page-search-retry>
                         <?php echo esc_html__('Retry', 'll-tools-text-domain'); ?>
                     </button>
                 </div>
+                <?php endif; ?>
             <?php endif; ?>
 
             <?php

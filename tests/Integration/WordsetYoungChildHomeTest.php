@@ -152,11 +152,13 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         $this->assertDoesNotMatchRegularExpression('/data-ll-wordset-category-mode\s+data-mode="(?:gender|self-check)"/', $html);
         $this->assertStringContainsString('data-ll-wordset-category-mode data-mode="practice"', $html);
         $this->assertStringNotContainsString('data-cat-id="' . $numbers . '"', $html);
-        $pictureCard = ll_tools_wordset_page_render_category_card([
+        $picture_data = [
             'id' => $first, 'name' => 'First', 'count' => 5, 'prompt_type' => 'audio', 'option_type' => 'image',
+            'url' => 'https://example.org/first/',
             'has_images' => true, 'learning_supported' => true, 'listening_supported' => true,
             'preview' => [['type' => 'image', 'url' => 'https://example.org/family.jpg']],
-        ], ['category_starred_lookup' => [$first => 4]]);
+        ];
+        $pictureCard = ll_tools_wordset_page_render_category_card($picture_data, ['category_starred_lookup' => [$first => 4]]);
         $this->assertStringContainsString('class="screen-reader-text">First</h2>', $pictureCard);
         $this->assertStringContainsString('src="https://example.org/family.jpg"', $pictureCard);
         $this->assertStringContainsString('data-ll-wordset-category-mode data-mode="practice"', $pictureCard);
@@ -194,9 +196,19 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         update_user_meta($child, ll_tools_family_age_range_meta_key(), '5-9');
         $this->assertTrue(ll_tools_child_profile_can_load_quiz_category($numbers, [$wordset]));
         $this->assertContains($numbers, wp_list_pluck(ll_tools_get_wordset_page_categories($wordset), 'id'));
+        $middle = ll_tools_render_wordset_page_content($wordset);
+        $this->assertStringContainsString('data-ll-middle-child', $middle);
+        $this->assertStringContainsString('data-ll-level-card=', $middle);
+        $this->assertStringContainsString('data-ll-wordset-main-sort-root', $middle);
+        $this->assertStringNotContainsString('id="ll-wordset-page-search-input"', $middle);
+        $middle_card = ll_tools_wordset_page_render_category_card($picture_data);
+        $this->assertStringContainsString('class="screen-reader-text">First</h2>', $middle_card);
+        $this->assertMatchesRegularExpression('/<a[^>]+class="ll-wordset-card__lesson-link"[^>]+aria-label="First"/', $middle_card);
+
         update_user_meta($child, ll_tools_family_age_range_meta_key(), '5+');
         $older = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringNotContainsString('data-ll-young-lessons', $older);
+        $this->assertStringContainsString('id="ll-wordset-page-search-input"', $older);
         $this->assertStringContainsString('data-ll-daily-goals', $older);
         $this->assertStringContainsString('data-ll-level-card=', $older);
         $this->assertMatchesRegularExpression('/<a\s+class="ll-wordset-progress-mini/', $older);

@@ -80,6 +80,7 @@
         const cardRenderKeys = new WeakMap();
         let renderAfterMotion = false;
         const openFilters = new Map();
+        const middleChildProfile = config.middleChildProfile === true;
         const allowStars = config.allowStars !== false;
         const allowDueReview = config.allowDueReview !== false;
         const allowAdvancedQuizzes = config.allowAdvancedQuizzes !== false;
@@ -178,7 +179,7 @@
             const saved = raw && raw[historyKey];
             if (!saved || saved.wordset !== wordset || !['home','level','search'].includes(saved.view)) return home();
             if (saved.view === 'level' && (!saved.level || (groups.size && !groups.has(saved.level)))) return home();
-            if (saved.view === 'search' && !String(saved.query || '').trim()) return home();
+            if (saved.view === 'search' && (!input || !String(saved.query || '').trim())) return home();
             return Object.assign(home(), saved);
         }
         function writeState(method) {
@@ -876,16 +877,17 @@
                 controls.push({toggle,panel});
                 badges.append(toggle);
 
-                panel.append(element('strong','',title),element('p','',help));
+                if (!middleChildProfile) panel.append(element('strong','',title),element('p','',help));
                 const launch = button([t.practice,name,label(level)].join(' · '),'ll-level-filter-start',null,() => {
                     announce('');
                     options.launch(level,mode,due ? Number(stats.due_category_id) : 0,ajax,() => announce(t.launchError));
                 });
                 launch.dataset.llFocusKey = key + '-start';
                 launch.insertAdjacentHTML('beforeend',options.modeIcon('practice','ll-level-mode-icon'));
-                launch.append(element('span','',t.practice),icon('forward'));
+                if (!middleChildProfile) launch.append(element('span','',t.practice));
+                launch.append(icon('forward'));
                 const round = due && stats.due_activity?.session_word_ids?.length;
-                if (round && round < count) panel.append(element('small','',t.roundSize + ' · ' + round));
+                if (!middleChildProfile && round && round < count) panel.append(element('small','',t.roundSize + ' · ' + round));
                 panel.append(launch);
                 panelParent.append(panel);
             });
@@ -957,7 +959,7 @@
             const info = element('details','ll-level-details');
             info.open = panels.has(level);
             const heading = element('summary','ll-level-details-toggle');
-            heading.title = t.stats + ' · ' + label(level);
+            heading.title = (middleChildProfile ? t.levelLessons : t.stats) + ' · ' + label(level);
             heading.setAttribute('aria-label',heading.title);
             heading.dataset.llFocusKey = 'stats-' + level;
             heading.append(icon('chevron'));
@@ -984,6 +986,7 @@
             lessons.append(lessonsHeading,shelf);
             panel.append(lessons);
             bindDetailToggle(level,info,heading,body,() => options.showLessons(group,previews));
+            if (middleChildProfile) return info;
             const panelHeader = element('div','ll-level-detail-header');
             panelHeader.append(element('h3','ll-level-detail-title',t.stats));
             panel.append(panelHeader);

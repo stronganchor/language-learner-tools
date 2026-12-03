@@ -125,7 +125,7 @@ async function mount(page, options = {}) {
     config.curriculumLevels.lessonsOnly = true;
   }
   if (options.middle) {
-    const policy = {allowStars:false, allowDueReview:false, allowAdvancedQuizzes:false};
+    const policy = {middleChildProfile:true, allowStars:false, allowDueReview:false, allowAdvancedQuizzes:false};
     Object.assign(config, policy);
     Object.assign(config.curriculumLevels, policy);
   }
@@ -149,8 +149,10 @@ async function mount(page, options = {}) {
     '<div class="ll-wordset-hero__tools">' + progressMini + '</div></header>';
   const generalActions = '<div class="ll-wordset-top-actions"><button type="button" data-ll-wordset-start-mode data-mode="practice">Wordset practice</button></div>';
   const childClass = options.young || options.middle ? ' ll-wordset-page--child' : '';
+  const searchTools = options.middle ? '' :
+    '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>';
   const body = () => (options.rtl ? '<html dir="rtl">' : '') + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
-    '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + '>' + progressHeader + generalActions + '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>' +
+    '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + (options.middle ? ' data-ll-middle-child' : '') + '>' + progressHeader + generalActions + searchTools +
     shell + (options.games ? levelGameDialog() : '') + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
     '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
@@ -1529,27 +1531,47 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
   await expect(other.getByRole('button',{name:'Browse lessons · Level 2',exact:true})).toBeVisible();
 });
 
-test('ages 5–9 retain Hard Words, lesson text, and standard quizzes without advanced activities', async ({page}) => {
+test('ages 5–9 use picture-first lesson cards and icon-only Hard Words controls while keeping standard quizzes', async ({page}) => {
   await page.setViewportSize({width:320, height:700});
+  await page.addInitScript(() => {
+    history.replaceState({llWordsetCurriculum:{wordset:77, view:'search', query:'Lesson 1'}}, '');
+  });
   const stats = {total:10, mastered:2, working:4, new:4, hard:1, starred:2, due:2, days:30,
     modes:['learning','practice','listening','gender','self-check']};
-  await mount(page, {signed:true, middle:true, progressMini:true, summary:{due:2, levels:{1:stats},
+  await mount(page, {signed:true, middle:true, progressMini:true, initialCards:0, previews:{1:['/thumbnail.svg']},
+    summary:{due:2, levels:{1:stats},
     review:dailyReview(goal('due',2), goal('starred',2), goal('gender',2), goal('hard',1), goal('working',4))}});
 
   const level = page.locator('[data-ll-level-card="1"]');
   await expect(level.getByRole('heading', {name:'Level 1'})).toBeVisible();
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
   await expect(page.locator('[data-ll-wordset-progress-mini-root]')).toBeVisible();
   await expect(dailyTile(page, 'hard')).toBeVisible();
   await expect(dailyTile(page, 'working')).toBeVisible();
   await expect(dailyBoard(page).locator('[data-ll-daily-goal="due"], [data-ll-daily-goal="starred"], [data-ll-daily-goal="gender"]')).toHaveCount(0);
-  await expect(level.locator('[data-ll-level-filter="hard"]')).toBeVisible();
+  const hard = level.locator('[data-ll-level-filter="hard"]');
+  await expect(hard).toHaveText('1');
   await expect(level.locator('[data-ll-level-filter="due"], [data-ll-level-filter="starred"]')).toHaveCount(0);
-  await level.getByLabel('Level details · Level 1', {exact:true}).click();
+  await hard.click();
+  const hardPanel = level.locator('.ll-level-filter-panel');
+  await expect(hardPanel).toBeVisible();
+  await expect(hardPanel).toHaveText('');
+  await expect(hardPanel.getByRole('button', {name:/Practice · Hard · Level 1/})).toBeVisible();
+  await hard.click();
+  await level.getByLabel('Lessons in this level · Level 1', {exact:true}).click();
   const modes = level.getByRole('region', {name:'Quiz modes'}).getByRole('button');
   await expect(modes).toHaveText(['Learn', 'Practice', 'Listen']);
   await expect(modes.first()).toHaveCSS('min-block-size', '56px');
   await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(215, 237, 255)');
-  await expect(level.locator('.ll-level-interval')).toHaveCount(0);
+  await expect(level.locator('.ll-level-detail-header, .ll-level-facts, .ll-level-interval')).toHaveCount(0);
+  const preview = level.locator('[data-ll-level-preview-category="1"]');
+  await expect(preview.getByRole('heading', {name:'Lesson 1'})).toHaveClass('screen-reader-text');
+  const photo = preview.getByRole('link', {name:'Lesson 1'});
+  await expect(photo).toHaveAttribute('href', '/lesson/1');
+  await expect(photo.locator('img')).toBeVisible();
+  await level.getByRole('button', {name:'See all lessons · Level 1'}).click();
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view', 'level');
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
 });
 
 test('complete and unfinished curricula expose actions without singling out a level or activity',async({page})=>{

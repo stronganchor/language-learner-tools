@@ -449,6 +449,7 @@
 .ll-level-detail-panel { margin-top: .85rem; padding: .85rem .15rem .15rem; border-top: 1px solid var(--ll-wp-border); }
 .ll-level-quiz-section { margin: 0 0 .85rem; padding-block-end: .85rem; border-bottom: 1px solid var(--ll-wp-border); }
 .ll-level-lessons { margin-block-end: .85rem; padding-block-end: .85rem; border-bottom: 1px solid var(--ll-wp-border); }
+.ll-level-lessons:last-child { margin-block-end: 0; padding-block-end: 0; border-bottom: 0; }
 .ll-level-lesson-shelf { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; margin-block-start: .6rem; }
 .ll-level-lesson-previews {
     --ll-level-lesson-shelf-width: calc(2 * var(--ll-wp-lesson-card-width) + var(--ll-wp-lesson-grid-gap));

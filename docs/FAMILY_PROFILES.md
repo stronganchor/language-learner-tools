@@ -32,9 +32,11 @@ or no saved age range.
   Later lessons appear after their prerequisites are learned, with optional
   site-curated early lessons. The profile menu and family leaderboard display
   names and labels.
-- **Ages 5–9** shows text, lesson pages, daily goals, and progress. Busy Pictures
-  and Bubble Pop launch from picture buttons, with a link to the full games
-  page below. Study uses Learn, Practice, and Listen.
+- **Ages 5–9** shows lesson cards by picture, with accessible titles for screen
+  readers. Levels open to quiz buttons and lessons. The Hard panel uses the
+  Practice icon. This view keeps lesson pages, daily goals, and progress. Busy
+  Pictures and Bubble Pop launch from picture buttons, with a link to the full
+  games page below. Study uses Learn, Practice, and Listen.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
 
