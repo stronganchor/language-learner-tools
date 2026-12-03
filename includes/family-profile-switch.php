@@ -132,7 +132,7 @@ function ll_tools_family_switch_state(): array {
     ];
 }
 
-/** Switched sessions inherit the browser choice even though their own lifetime is capped. */
+/** Switched sessions carry the parent's original browser persistence choice. */
 function ll_tools_family_switch_session_remembered(int $user_id, array $session): bool {
     if (isset($session[LL_TOOLS_FAMILY_SWITCH_CONTEXT])) {
         return !empty($session[LL_TOOLS_FAMILY_SWITCH_CONTEXT]['remember']);
@@ -151,9 +151,13 @@ function ll_tools_family_switch_begin(int $parent_id, string $parent_token, int 
         $parent = get_userdata($parent_id);
         $parent_tokens = WP_Session_Tokens::get_instance($parent_id);
         $session = $parent_tokens->get($parent_token);
-        $expires = min((int) ($session['expiration'] ?? 0), time() + 2 * DAY_IN_SECONDS);
+        $expires = (int) ($session['expiration'] ?? 0);
         if (!$parent || $expires <= time() || !ll_tools_family_is_linked($parent_id, $child_id)) {
             return ll_tools_family_switch_unavailable();
+        }
+        $remember = ll_tools_family_switch_session_remembered($parent_id, $session);
+        if (!$remember) {
+            $expires = min($expires, time() + 2 * DAY_IN_SECONDS);
         }
 
         $child_tokens = WP_Session_Tokens::get_instance($child_id);
@@ -168,7 +172,7 @@ function ll_tools_family_switch_begin(int $parent_id, string $parent_token, int 
             'site' => get_current_blog_id(),
             'parent' => $parent_id,
             'envelope' => $envelope,
-            'remember' => ll_tools_family_switch_session_remembered($parent_id, $session),
+            'remember' => $remember,
         ];
         $child_tokens->update($child_token, $child_session);
         wp_cache_delete($parent_id, 'user_meta');
@@ -397,6 +401,24 @@ function ll_tools_family_switch_redirect_url(string $requested): string {
     return $target_scheme === $origin_scheme && $target_port === $origin_port
         && strcasecmp($parsed['host'], $origin['host'] ?? '') === 0 ? $target : $home;
 }
+
+function ll_tools_family_parent_signin_url(): string {
+    $return_to = ll_tools_login_window_strip_internal_query_args(ll_tools_get_current_request_url());
+    return add_query_arg('ll_family_parent_signin', '1', wp_login_url(ll_tools_family_switch_redirect_url($return_to)));
+}
+
+/** Let a linked parent enter their credentials on the site's normal login screen. */
+function ll_tools_family_show_parent_signin(): void {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || ($_GET['ll_family_parent_signin'] ?? '') !== '1'
+        || !is_user_logged_in() || !ll_tools_family_parent_ids(get_current_user_id())) {
+        return;
+    }
+    // Core can silently sign the child back in on GET if this site sends admin cookies to its
+    // login URL. Ignore them for this request only. Visiting or canceling leaves the browser
+    // cookies alone, and the subsequent POST goes through the site's normal authentication.
+    unset($_COOKIE[AUTH_COOKIE], $_COOKIE[SECURE_AUTH_COOKIE]);
+}
+add_action('login_form_login', 'll_tools_family_show_parent_signin');
 
 function ll_tools_family_switch_request(string $action, array $data, string $method): array|WP_Error {
     if ($method !== 'POST') {

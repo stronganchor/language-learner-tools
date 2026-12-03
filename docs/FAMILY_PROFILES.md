@@ -6,10 +6,11 @@ Their progress is recorded on their own WordPress user account. Use **Back to
 parent profile** in the child's menu to return to the parent who switched in.
 
 Each parent can set or remove their own four-digit **Parent PIN** in the profile
-menu. When set, the child session prompts for it on return. A child who signed
-in directly has their usual account and needs to sign out before a parent can
-sign in. The same applies if the original parent session expired or was signed
-out elsewhere.
+menu. When set, the child session prompts for it on return. If the child signed
+in directly, or the original parent session expired or was signed out elsewhere,
+the child's menu offers a parent sign-in. It opens the site's normal sign-in
+form and returns the parent to the page they were using. Canceling the form
+leaves the child signed in.
 
 **Add child profile** creates a learner for the signed-in parent. It needs a
 display name. The site assigns the learner a random account password and an
@@ -114,9 +115,11 @@ changing a term's ordinary public or private visibility.
 
 The AJAX actions require a current native WordPress browser cookie and nonce
 on a POST. The child receives a separate learner session that inherits the
-parent's “Keep me signed in” choice. A remembered child session survives a
-browser restart and expires within two days or when the original parent
-session expires, whichever comes first. A server-side
+parent's “Keep me signed in” choice. A newly switched, remembered child session
+survives a browser restart and expires when the original parent session
+expires. A session-only child sign-in ends when the browser closes and has
+a maximum lifetime of two days or the remaining parent session, whichever
+is shorter. A server-side
 encrypted record ties that exact child session to the original parent session
 and its expiry. Returning resumes the original parent session through a native
 cookie and preserves its expiry. The next request authenticated as that parent

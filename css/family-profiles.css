@@ -175,6 +175,7 @@
     list-style: none;
     font: 600 .9rem/1.35 system-ui, sans-serif;
     text-transform: none;
+    text-decoration: none;
     text-align: start;
     cursor: pointer;
 }
@@ -205,7 +206,7 @@
     stroke-linejoin: round;
 }
 .ll-family :is(.ll-family__child, .ll-family__return, summary):hover { background: var(--ll-wp-bg-accent, #eef6f1); }
-.ll-family :is(button, summary, input, select):focus-visible { outline: 2px solid var(--ll-wp-accent, #1f6b5c); outline-offset: -2px; }
+.ll-family :is(a, button, summary, input, select):focus-visible { outline: 2px solid var(--ll-wp-accent, #1f6b5c); outline-offset: -2px; }
 .ll-family[aria-busy="true"] button { opacity: .65; cursor: wait; }
 
 .ll-family form, .ll-family__age-settings {

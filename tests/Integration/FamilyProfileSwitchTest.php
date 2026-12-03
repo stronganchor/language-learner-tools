@@ -146,6 +146,78 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         );
     }
 
+    public function test_a_child_with_a_direct_login_has_a_visible_parent_signin_in_every_age_range(): void
+    {
+        [$parent, $child] = $this->family();
+        $returnTo = home_url('/?s=language');
+        $this->go_to($returnTo);
+        $this->browserSession($child);
+        foreach (['0-4', '5-9', '10+'] as $age) {
+            $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, $age));
+            $markup = $this->profileActions($child);
+            $this->assertTrue($markup->next_tag(['tag_name' => 'A', 'class_name' => 'll-family__return']), $age);
+            $this->assertNotNull($markup->get_attribute('data-family-parent-signin'));
+            $this->assertNull($markup->get_attribute('hidden'));
+            $signin = $markup->get_attribute('href');
+            $this->assertSame(wp_parse_url(wp_login_url(), PHP_URL_PATH), wp_parse_url($signin, PHP_URL_PATH));
+            wp_parse_str(wp_parse_url($signin, PHP_URL_QUERY), $args);
+            $this->assertSame('1', $args['ll_family_parent_signin']);
+            $this->assertSame($returnTo, $args['redirect_to']);
+            $this->assertArrayNotHasKey('reauth', $args);
+        }
+        $this->assertSame($child, wp_validate_auth_cookie($_COOKIE[LOGGED_IN_COOKIE], 'logged_in'));
+    }
+
+    public function test_menu_offers_credentials_when_a_previously_valid_parent_handoff_ends(): void
+    {
+        [$parent, $child] = $this->family();
+        $parentToken = $this->browserSession($parent);
+        $handoff = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+        $this->browserSession($child, $handoff['token']);
+        $markup = $this->profileActions($child);
+        $this->assertTrue($markup->next_tag(['tag_name' => 'BUTTON', 'class_name' => 'll-family__return']));
+        $this->assertNull($markup->get_attribute('hidden'));
+        $this->assertTrue($markup->next_tag('A'));
+        $this->assertNotNull($markup->get_attribute('data-family-parent-signin'));
+        $this->assertNotNull($markup->get_attribute('hidden'));
+
+        WP_Session_Tokens::get_instance($parent)->destroy($parentToken);
+        $markup = $this->profileActions($child);
+        $this->assertTrue($markup->next_tag(['tag_name' => 'A', 'class_name' => 'll-family__return']));
+        $this->assertNull($markup->get_attribute('hidden'));
+        $this->assertSame($child, wp_validate_auth_cookie($_COOKIE[LOGGED_IN_COOKIE], 'logged_in'));
+    }
+
+    public function test_parent_signin_displays_the_login_form_without_ending_the_child_session(): void
+    {
+        [, $child] = $this->family();
+        $childToken = $this->browserSession($child);
+        $cookies = [
+            AUTH_COOKIE => wp_generate_auth_cookie($child, $this->expires, 'auth', $childToken),
+            SECURE_AUTH_COOKIE => wp_generate_auth_cookie($child, $this->expires, 'secure_auth', $childToken),
+        ] + $_COOKIE;
+        $originalGet = $_GET;
+        try {
+            $_COOKIE = $cookies;
+            $_GET['ll_family_parent_signin'] = '1';
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            do_action('login_form_login');
+            $this->assertFalse(wp_validate_auth_cookie('', 'auth'));
+            $this->assertFalse(wp_validate_auth_cookie('', 'secure_auth'));
+            $this->assertSame($child, wp_validate_auth_cookie('', 'logged_in'));
+            $this->assertTrue(WP_Session_Tokens::get_instance($child)->verify($childToken));
+
+            // A fresh, ordinary login request with the browser's cookies still sees the child.
+            $_COOKIE = $cookies;
+            unset($_GET['ll_family_parent_signin']);
+            do_action('login_form_login');
+            $this->assertSame($child, wp_validate_auth_cookie('', 'auth'));
+            $this->assertSame($child, wp_validate_auth_cookie('', 'secure_auth'));
+        } finally {
+            $_GET = $originalGet;
+        }
+    }
+
     public function test_parent_password_child_role_and_relationship_changes_revoke_live_handoffs(): void
     {
         [$parent, $child] = $this->family();
@@ -265,7 +337,7 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
     }
 
     #[DataProvider('parentBrowserCookieDurations')]
-    public function test_child_handoff_preserves_browser_persistence_and_caps_the_child_session(bool $remember): void
+    public function test_child_handoff_preserves_the_parent_browser_choice_and_remaining_lifetime(bool $remember): void
     {
         [$parent, $child] = $this->family();
         $duration = (int) apply_filters('auth_cookie_expiration', ($remember ? 14 : 2) * DAY_IN_SECONDS, $parent, $remember);
@@ -275,7 +347,7 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $this->assertIsArray($issued);
         $session = WP_Session_Tokens::get_instance($child)->get($issued['token']);
         $this->assertSame($remember, ll_tools_family_switch_session_remembered($child, $session));
-        $this->assertLessThanOrEqual(min($this->expires, time() + 2 * DAY_IN_SECONDS), $session['expiration']);
+        $this->assertSame($this->expires, $session['expiration']);
         $this->assertGreaterThan(time(), $session['expiration']);
 
         $blocked = $this->blockedSwitch('ll_tools_family_switch_to_child', ['child_id' => $child]);
@@ -324,6 +396,27 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $this->assertSame($original, $parentSessions->get($parentToken));
         $this->assertSame($child, wp_validate_auth_cookie($_COOKIE[LOGGED_IN_COOKIE], 'logged_in'));
         $this->assertSame(['user_id' => $parent, 'token' => $parentToken], $this->request('ll_tools_family_switch_to_parent'));
+    }
+
+    public function test_a_custom_long_session_only_login_keeps_the_two_day_child_limit(): void
+    {
+        [$parent, $child] = $this->family();
+        $normalDuration = static fn($duration, $id, $remember) =>
+            $id === $parent && !$remember ? 7 * DAY_IN_SECONDS : $duration;
+        add_filter('auth_cookie_expiration', $normalDuration, 20, 3);
+        try {
+            $start = time();
+            $this->expires = $start + 7 * DAY_IN_SECONDS;
+            $this->browserSession($parent);
+            $issued = $this->request('ll_tools_family_switch_to_child', ['child_id' => $child]);
+            $this->assertIsArray($issued);
+            $session = WP_Session_Tokens::get_instance($child)->get($issued['token']);
+            $this->assertFalse(ll_tools_family_switch_session_remembered($child, $session));
+            $this->assertGreaterThanOrEqual($start + 2 * DAY_IN_SECONDS, $session['expiration']);
+            $this->assertLessThanOrEqual(time() + 2 * DAY_IN_SECONDS, $session['expiration']);
+        } finally {
+            remove_filter('auth_cookie_expiration', $normalDuration, 20);
+        }
     }
 
     private function blockedSwitch(string $action, array $data = []): array
@@ -413,6 +506,17 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $child = self::factory()->user->create(['role' => 'll_tools_learner']);
         $this->assertTrue(ll_tools_family_link_child($parent, $child));
         return [$parent, $child];
+    }
+
+    private function profileActions(int $userId): WP_HTML_Tag_Processor
+    {
+        ob_start();
+        try {
+            ll_tools_family_render_profile_actions(ll_tools_family_profile_menu_context(get_userdata($userId)));
+            return new WP_HTML_Tag_Processor(ob_get_contents());
+        } finally {
+            ob_end_clean();
+        }
     }
 
     private function browserSession(int $userId, string $token = ''): string

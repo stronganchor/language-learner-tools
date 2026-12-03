@@ -142,9 +142,6 @@ function ll_tools_family_render_avatar_picker(int $child_id, array $choices): vo
 function ll_tools_family_render_profile_actions(array $context): void {
     $switch = $context['switch'];
     $choices = $context['avatarChoices'] ?? [];
-    if (!$context['canManage'] && empty($switch['canReturn']) && !$choices) {
-        return;
-    }
     ?>
     <div class="ll-family" data-family-menu data-endpoint="<?php echo esc_url(admin_url('admin-ajax.php')); ?>"
         data-nonce="<?php echo esc_attr(wp_create_nonce('ll_tools_family_switch')); ?>"
@@ -210,6 +207,11 @@ function ll_tools_family_render_profile_actions(array $context): void {
                 </form>
             </details>
             <button type="button" class="ll-family__return" data-family-return <?php if (!empty($switch['requiresPin'])) echo 'hidden'; ?>><?php ll_tools_family_render_return_icon(); ?><span class="ll-family__control-label"><?php esc_html_e('Back to parent profile', 'll-tools-text-domain'); ?></span></button>
+        <?php endif; ?>
+        <?php if (!$context['canManage']) : ?>
+            <a class="ll-family__return" data-family-parent-signin data-ll-force-hard-nav="1" href="<?php echo esc_url(ll_tools_family_parent_signin_url()); ?>"<?php if (!empty($switch['canReturn'])) echo ' hidden'; ?>>
+                <?php ll_tools_family_render_return_icon(); ?><span class="ll-family__control-label"><?php esc_html_e('Back to parent profile', 'll-tools-text-domain'); ?></span>
+            </a>
         <?php endif; ?>
         <?php if ($choices) ll_tools_family_render_avatar_picker($context['avatar']['id'], $choices); ?>
         <p data-family-status role="status" aria-live="polite"></p>

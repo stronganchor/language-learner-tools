@@ -182,6 +182,13 @@
             try { result = await response.json(); } catch (_) { /* Use the localized fallback below. */ }
             if (changingAvatar && result?.data) { applyAvatarResponse(form, result.data); }
             if (!response.ok || !result || !result.success) {
+                const childSessionEnded = response.status === 400 && result === 0; // WordPress guest AJAX response.
+                if (action === 'll_tools_family_switch_to_parent' && (childSessionEnded || result?.data?.code === 'invalid_session')) {
+                    // A suspended tab may outlive its nonce or belong to a different signed-in profile now.
+                    navigating = true;
+                    window.location.reload();
+                    return;
+                }
                 if (result && result.data && result.data.code === 'pin_required') {
                     // A parent can enable a PIN on another device while this child's menu is open.
                     const disclosure = menu.querySelector('[data-family-return-with-pin]');
@@ -189,6 +196,16 @@
                     disclosure.hidden = false;
                     disclosure.open = true;
                     focusTarget = disclosure.querySelector('input[name="pin"]');
+                } else if (action === 'll_tools_family_switch_to_parent' && result?.data?.code === 'switch_unavailable') {
+                    // The parent's session can end while the child has this page open.
+                    menus().forEach(other => {
+                        const signIn = other.querySelector('[data-family-parent-signin]');
+                        if (!signIn) { return; }
+                        other.querySelector('[data-family-form="return"]')?.reset();
+                        other.querySelectorAll('[data-family-return], [data-family-return-with-pin]').forEach(control => { control.hidden = true; });
+                        signIn.hidden = false;
+                        if (other === menu) { focusTarget = signIn; }
+                    });
                 }
                 throw new Error(result && result.data && result.data.message || menu.dataset.error);
             }
