@@ -68,14 +68,16 @@ final class FamilyPointsTest extends LL_Tools_TestCase
         $this->assertSame([false, false, false], array_column(ll_tools_family_points_standings($parent, $now), 'leader'));
         $table = ll_tools_user_progress_table_names()['events'];
         foreach ([
-            [$parent, 14, $cutoff, 'word_exposure'], [$parent, 15, $now, 'word_exposure'],
-            [$child, 14, $now - 3, 'word_exposure'], [$child, 14, $now - 2, 'word_exposure'],
-            [$child, 14, $now - 2, 'word_outcome'], [$child, 14, $now - 1, 'mode_session_complete'],
-            [$other, 15, $cutoff - 1, 'word_exposure'], [$other, 15, $now + 1, 'word_exposure'],
-            [$other, 15, $now, 'category_study'], [$stranger, 14, $now, 'word_exposure'],
-        ] as [$uid, $wordset, $at, $type]) {
+            [$parent, 14, $cutoff, 'word_outcome', 'gender'], [$parent, 15, $now, 'word_exposure', 'listening'],
+            [$other, 14, $cutoff, 'word_exposure', 'gender'], [$parent, 14, $now, 'mode_session_complete', 'gender'],
+            [$child, 14, $now - 3, 'word_exposure', 'practice'], [$child, 14, $now - 2, 'word_exposure', 'practice'],
+            [$child, 14, $now - 2, 'word_outcome', 'practice'], [$child, 14, $now - 1, 'mode_session_complete', 'practice'],
+            [$other, 15, $cutoff - 1, 'word_outcome', 'gender'], [$other, 15, $now + 1, 'word_exposure', 'practice'],
+            [$other, 15, $now, 'category_study', 'listening'], [$other, 15, $now, 'mode_session_complete', 'listening'],
+            [$other, 15, $now, 'listening_activity', 'practice'], [$stranger, 14, $now, 'word_exposure', 'practice'],
+        ] as [$uid, $wordset, $at, $type, $mode]) {
             $this->assertNotFalse($wpdb->insert($table, ['user_id' => $uid, 'word_id' => 5, 'wordset_id' => $wordset,
-                'event_uuid' => wp_generate_uuid4(), 'event_type' => $type, 'created_at' => gmdate('Y-m-d H:i:s', $at)]));
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => $type, 'mode' => $mode, 'created_at' => gmdate('Y-m-d H:i:s', $at)]));
         }
 
         $queries = [];
@@ -112,6 +114,41 @@ final class FamilyPointsTest extends LL_Tools_TestCase
             remove_filter('query', $unavailable);
             $wpdb->suppress_errors($previous);
         }
+    }
+
+    public function test_listening_activity_counts_once_per_launch_and_leaves_study_coverage_alone(): void
+    {
+        global $wpdb;
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        [$parent, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $event = [
+            'event_uuid' => wp_generate_uuid4(),
+            'event_type' => 'listening_activity',
+            'mode' => 'listening',
+            'wordset_id' => self::factory()->term->create(['taxonomy' => 'wordset']),
+            'category_id' => self::factory()->term->create(['taxonomy' => 'word-category']),
+        ];
+        $invalid = ['event_uuid' => wp_generate_uuid4(), 'mode' => 'practice'] + $event;
+        $this->assertNull(ll_tools_sanitize_progress_event($invalid));
+        $this->assertSame([], ll_tools_sanitize_progress_event($event + ['payload' => ['units' => 50]])['payload']);
+        $failed = ll_tools_user_progress_core_engine_failure_stats([$event, $invalid], ['failure_code' => 'progress_schema_unavailable']);
+        $this->assertSame(1, $failed['invalid']);
+        $this->assertSame([$event['event_uuid']], $failed['failed_event_uuids']);
+
+        $first = ll_tools_process_progress_events_batch($child, [$event, $invalid]);
+        $this->assertSame(1, $first['processed']);
+        $this->assertSame(1, $first['invalid']);
+        $replayed = ll_tools_process_progress_events_batch($child, [$event]);
+        $this->assertSame(1, $replayed['duplicates']);
+        $this->assertSame([1, 0], array_column(ll_tools_family_points_standings($child), 'points'));
+
+        $event['event_uuid'] = wp_generate_uuid4();
+        $this->assertSame(1, ll_tools_process_progress_events_batch($child, [$event])['processed']);
+        $this->assertSame([2, 0], array_column(ll_tools_family_points_standings($child), 'points'));
+        $words = ll_tools_user_progress_table_names()['words'];
+        $this->assertSame(0, (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$words} WHERE user_id = %d", $child)));
+        $this->assertSame([], ll_tools_get_user_category_progress($child));
     }
 
     public function test_ajax_requires_the_viewers_own_nonce_and_ignores_requested_family_ids(): void

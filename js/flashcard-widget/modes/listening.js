@@ -13,6 +13,7 @@
     const FlashcardLoader = root.FlashcardLoader;
     const STATES = State.STATES || {};
     let lastListeningConfettiAt = -Infinity;
+    let listeningActivityCredited = false;
 
     function bindListeningCelebration(surface, isCurrentRound) {
         surface.addEventListener('click', function (event) {
@@ -1107,6 +1108,7 @@
     }
 
     function initialize() {
+        listeningActivityCredited = false;
         cancelPendingCategoryLoads();
         categoryLoadController = typeof AbortController === 'function' ? new AbortController() : null;
         State.isLearningMode = false;
@@ -1115,7 +1117,7 @@
         State.lastWordShownId = null;
         resetListeningHistory();
         resetListeningPrefetchPlanner();
-        try { ListeningPlayback.clear(); } catch (_) { }
+        ListeningPlayback.startNewRound();
         State.listeningLoop = false;
         State.listeningRapidMode = getInitialRapidListeningMode();
         storeRapidListeningMode(State.listeningRapidMode);
@@ -1137,7 +1139,7 @@
     }
 
     function recordAnswerResult() {
-        // No scoring in passive listening (for now)
+        // Listen has no quiz answers to grade.
         return {};
     }
 
@@ -1989,8 +1991,20 @@
                 return a;
             };
 
+            let requestedClips = 0;
+            let completedClips = 0;
+            function creditPlayedRound() {
+                if (listeningActivityCredited || !completedClips || completedClips !== requestedClips
+                    || !isCurrentRound() || State.is?.(STATES.SHOWING_RESULTS)) return;
+                listeningActivityCredited = !!getProgressTracker()?.trackListeningActivity?.({categoryName, wordsetId});
+            }
+
             const setAndPlayUntilEnd = function (url, playbackOptions) {
                 const playOpts = (playbackOptions && typeof playbackOptions === 'object') ? playbackOptions : {};
+                if (!isCurrentRound()) return Promise.resolve();
+                // A resume during this recording should play the paused media, not repeat the previous gap.
+                setRoundResume(null);
+                requestedClips++;
                 if (playOpts.asPrompt !== false) {
                     target.__runtimePromptAudio = String(url || '').trim();
                 }
@@ -2007,7 +2021,11 @@
                             }
 
                             // The learner can start this clip manually after autoplay is blocked.
-                            a.addEventListener('playing', trackPresentedTarget, { once: true });
+                            let started = false;
+                            a.addEventListener('playing', function () {
+                                started = true;
+                                trackPresentedTarget();
+                            }, { once: true });
 
                             let settled = false;
                             let onEnded = null;
@@ -2029,7 +2047,13 @@
                                 resolve();
                             };
 
-                            onEnded = finish;
+                            onEnded = function () {
+                                if (started) {
+                                    completedClips++;
+                                    if (playOpts.lastClip) creditPlayedRound();
+                                }
+                                finish();
+                            };
                             onError = finish;
                             try { a.addEventListener('ended', onEnded, { once: true }); } catch (_) { /* no-op */ }
                             try { a.addEventListener('error', onError, { once: true }); } catch (_) { /* no-op */ }
@@ -2083,6 +2107,8 @@
             };
 
             const scheduleAdvance = function (delayMs) {
+                // A prompt-only round also has to reach its answer reveal.
+                creditPlayedRound();
                 const advanceTimeoutId = scheduleTimeout(utils, function () {
                     if (State.listeningPaused) {
                         setRoundResume(function () { scheduleAdvance(delayMs); });
@@ -2284,7 +2310,10 @@
                     });
                     return;
                 }
-                setAndPlayUntilEnd(sequence[idx], {asPrompt: !isPromptCardImageAudioFlow || rapidMode}).then(function () {
+                setAndPlayUntilEnd(sequence[idx], {
+                    asPrompt: !isPromptCardImageAudioFlow || rapidMode,
+                    lastClip: idx === sequence.length - 1
+                }).then(function () {
                     const isTwoClipImageAudio = (sequence.length === 2 && isImageAudioFlow);
                     const delay = rapidMode
                         ? 0
@@ -2413,7 +2442,7 @@
                             return;
                         }
                         if (sequence.length) {
-                            setAndPlayUntilEnd(sequence[0], { asPrompt: false }).then(function () {
+                            setAndPlayUntilEnd(sequence[0], { asPrompt: false, lastClip: true }).then(function () {
                                 const finishPromptCardRound = function () {
                                     Dom.setRepeatButton && Dom.setRepeatButton('play');
                                     scheduleAdvance();

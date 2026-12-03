@@ -54,9 +54,18 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
   await frame.evaluate(manualAudio => {
     if (manualAudio) {
       // Control media events independently of the browser's installed audio codecs.
-      const audio = document.createElement('audio');
+      let audio;
       window.__listenClips = [];
-      window.FlashcardAudio.setTargetWordAudio = async (word, { audioUrl }) => window.__listenClips.push(audioUrl);
+      window.listenActivities = [];
+      window.LLFlashcards.ProgressTracker = {
+        trackListeningActivity(entry) { window.listenActivities.push(entry); return 'saved'; }
+      };
+      window.FlashcardAudio.setTargetWordAudio = async (word, { audioUrl } = {}) => {
+        if (!word) { audio = null; return; }
+        audio = document.createElement('audio');
+        audio.play = async () => audio.dispatchEvent(new Event('playing'));
+        window.__listenClips.push(audioUrl);
+      };
       window.FlashcardAudio.getCurrentTargetAudio = () => audio;
       window.FlashcardAudio.playAudio = async (_, options) => {
         if (manualAudio === 'blocked' && window.__listenClips.length === 1 && !options?.immediate) {
@@ -149,6 +158,61 @@ test('child Listen waits for the sound gate to replay the first recording', asyn
   await expect(enableSound).toBeHidden();
   await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
   await expect(overlay).toHaveCount(1);
+});
+
+test('Listen awards one activity point after a whole word, including when paused, looped or relaunched', async ({ page }) => {
+  await launchListen(page.mainFrame(), {childListening: true, manualAudio: true});
+  const clips = () => page.evaluate(() => window.__listenClips.length);
+  const points = () => page.evaluate(() => window.listenActivities);
+  const finishClip = async number => {
+    await expect.poll(clips).toBe(number);
+    await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+  };
+  const credit = {categoryName: 'People and their families', wordsetId: 7};
+  await page.getByRole('button', {name: 'Loop'}).click();
+  await finishClip(1);
+  await expect.poll(clips).toBe(2);
+  const pause = page.getByRole('button', {name: 'Pause or resume'});
+  await pause.click();
+  expect(await points()).toEqual([]);
+  await pause.click();
+  await finishClip(2);
+  expect(await points()).toEqual([]);
+  await finishClip(3);
+  expect(await points()).toEqual([credit]);
+  for (const index of [4, 5, 6]) await finishClip(index);
+  expect(await points()).toEqual([credit]);
+  await page.locator('#ll-tools-close-flashcard').click();
+  await expect(page.locator('#ll-tools-flashcard-popup')).toBeHidden();
+  await page.evaluate(() => {
+    window.jQuery('#ll-tools-flashcard-popup, #ll-tools-flashcard-quiz-popup').show();
+    return window.initFlashcardWidget(['People and their families'], 'listening');
+  });
+  for (const index of [7, 8, 9]) await finishClip(index);
+  expect(await points()).toEqual([credit, credit]);
+});
+
+test('Listen gives no activity point for an errored clip, a skipped word, or late media after closing', async ({ page }) => {
+  await launchListen(page.mainFrame(), {childListening: true, manualAudio: true});
+  const clips = () => page.evaluate(() => window.__listenClips.length);
+  const emit = type => page.evaluate(type => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event(type)), type);
+  await page.getByRole('button', {name: 'Loop'}).click();
+  await expect.poll(clips).toBe(1);
+  await emit('error');
+  await expect.poll(clips).toBe(2);
+  await emit('ended');
+  await expect.poll(clips).toBe(3);
+  await emit('ended');
+  await expect.poll(clips).toBe(4);
+  expect(await page.evaluate(() => window.listenActivities)).toEqual([]);
+  const skipped = await page.evaluateHandle(() => window.FlashcardAudio.getCurrentTargetAudio());
+  await page.getByRole('button', {name: 'Next'}).click();
+  await expect.poll(clips).toBe(5);
+  await skipped.evaluate(el => el.dispatchEvent(new Event('ended')));
+  const closed = await page.evaluateHandle(() => window.FlashcardAudio.getCurrentTargetAudio());
+  await page.locator('#ll-tools-close-flashcard').click();
+  await closed.evaluate(el => el.dispatchEvent(new Event('ended')));
+  expect(await page.evaluate(() => window.listenActivities)).toEqual([]);
 });
 
 test('a child Listen tap celebrates once, while playback controls and rapid taps do not repeat it', async ({ page, hasTouch }) => {

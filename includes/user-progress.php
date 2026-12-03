@@ -3161,11 +3161,18 @@ function ll_tools_build_progress_event_payload(string $event_type, string $mode,
     return $payload;
 }
 
+function ll_tools_user_progress_accepts_client_event(string $type, string $mode): bool {
+    if ($type === 'listening_activity') {
+        return $mode === 'listening';
+    }
+    return in_array($type, ['word_outcome', 'word_exposure', 'category_study', 'mode_session_complete'], true);
+}
+
 function ll_tools_sanitize_progress_event(array $raw): ?array {
     $type = isset($raw['event_type']) ? (string) $raw['event_type'] : (string) ($raw['type'] ?? '');
     $type = strtolower(trim($type));
-    $allowed_types = ['word_outcome', 'word_exposure', 'category_study', 'mode_session_complete'];
-    if (!in_array($type, $allowed_types, true)) {
+    $mode = ll_tools_normalize_progress_mode((string) ($raw['mode'] ?? 'practice'));
+    if (!ll_tools_user_progress_accepts_client_event($type, $mode)) {
         return null;
     }
 
@@ -3180,7 +3187,6 @@ function ll_tools_sanitize_progress_event(array $raw): ?array {
         return null;
     }
 
-    $mode = ll_tools_normalize_progress_mode((string) ($raw['mode'] ?? 'practice'));
     $word_id = isset($raw['word_id']) ? (int) $raw['word_id'] : 0;
     $category_id = isset($raw['category_id']) ? (int) $raw['category_id'] : 0;
     $wordset_id = isset($raw['wordset_id']) ? (int) $raw['wordset_id'] : 0;
@@ -3786,8 +3792,6 @@ function ll_tools_user_progress_core_engine_failure_stats(array $events, array $
     $failed_event_uuids = [];
     $failed = 0;
     $invalid = 0;
-    $allowed_types = ['word_outcome', 'word_exposure', 'category_study', 'mode_session_complete'];
-
     foreach ($events as $raw) {
         if (!is_array($raw)) {
             $invalid++;
@@ -3799,7 +3803,7 @@ function ll_tools_user_progress_core_engine_failure_stats(array $events, array $
             ? max(0, (int) $raw['payload']['prompt_card_id'])
             : 0;
         if (
-            !in_array($event_type, $allowed_types, true)
+            !ll_tools_user_progress_accepts_client_event($event_type, ll_tools_normalize_progress_mode((string) ($raw['mode'] ?? 'practice')))
             || (
                 in_array($event_type, ['word_outcome', 'word_exposure'], true)
                 && (int) ($raw['word_id'] ?? 0) <= 0

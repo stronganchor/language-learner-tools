@@ -502,13 +502,13 @@ test('fast quiz transitions wait for delayed feedback playback before advancing'
   expect(result.afterTransition).toBe('quiz_ready');
 });
 
-async function mountGenderFeedbackRound(page, wordCount = 1) {
+async function mountGenderFeedbackRound(page, wordCount = 1, level = 3) {
   const url = 'https://feedback.test/gender';
   await page.route(url, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await mountFeedbackHarness(page, url);
   await page.clock.install();
   await page.addScriptTag({ content: stateSource });
-  await page.evaluate((count) => {
+  await page.evaluate(({ count, level }) => {
     const quiz = window.LLFlashcards;
     const fixture = window.feedbackFixture;
     const words = Array.from({ length: count }, (_, index) => ({
@@ -518,7 +518,7 @@ async function mountGenderFeedbackRound(page, wordCount = 1) {
     }));
     Object.assign(window.llToolsFlashcardsData, {
       userStudyState: { wordset_id: 13 }, genderOptions: ['Eril', 'Dişil'],
-      genderSessionPlan: { level: 3, word_ids: words.map(word => word.id), launch_source: 'direct' },
+      genderSessionPlan: { level, word_ids: words.map(word => word.id), launch_source: 'direct' },
       genderSessionPlanArmed: true
     });
     Object.assign(quiz.State, {
@@ -530,7 +530,10 @@ async function mountGenderFeedbackRound(page, wordCount = 1) {
     });
     fixture.credits = [];
     fixture.resultsShown = 0;
-    quiz.ProgressTracker = { trackWordOutcome(outcome) { fixture.credits.push(outcome.wordId); } };
+    if (level === 1) {
+      window.FlashcardAudio.createIntroductionAudio = () => ({ playUntilEnd: () => Promise.resolve() });
+    }
+    quiz.ProgressTracker = { trackWordOutcome(outcome) { fixture.credits.push(outcome); } };
     quiz.Selection = { getCategoryConfig() { return { prompt_type: 'audio', option_type: 'image' }; } };
     quiz.Effects = { startConfetti() {} };
     quiz.Results = { showResults() { fixture.resultsShown++; } };
@@ -539,21 +542,53 @@ async function mountGenderFeedbackRound(page, wordCount = 1) {
     quiz.Modes = {};
     window.FlashcardLoader = { loadAudio() {} };
     window.FlashcardOptions = {};
-  }, wordCount);
+  }, { count: wordCount, level });
   await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/flashcard-widget/modes/gender.js') });
   await page.addScriptTag({ content: mainSource });
   await page.evaluate(() => {
     const { Main, Modes, State } = window.LLFlashcards;
     const fixture = window.feedbackFixture;
     Modes.Gender.initialize();
-    const target = Modes.Gender.selectTargetWord();
+    let target = Modes.Gender.selectTargetWord();
+    if (Array.isArray(target)) {
+      Modes.Gender.handlePostSelection(target, { startQuizRound() {
+        target = Modes.Gender.selectTargetWord();
+        State.forceTransitionTo(State.STATES.SHOWING_QUESTION, 'Intro finished');
+      } });
+    }
     const card = window.jQuery('<button class="flashcard-container">Eril</button>').appendTo('#ll-tools-flashcard');
     fixture.correct = fixture.elements.filter(audio => audio.src.includes('right-answer.mp3')).at(-1);
     fixture.correct.model.duration = 0.81;
-    fixture.answer = () => Main.onGenderAnswer(target, card, { isCorrect: true, selectedValue: 'Eril' });
+    fixture.answer = (selection = { isCorrect: true, selectedValue: 'Eril' }) => Main.onGenderAnswer(target, card, selection);
     fixture.snapshot = () => ({
       state: State.getState(), credited: fixture.credits.length,
       results: fixture.resultsShown, plays: fixture.correct.model.plays.length
+    });
+  });
+}
+
+for (const [level, choice, counter] of [
+  [1, {isCorrect: false, selectedValue: 'Dişil'}, 'level1_failures'],
+  [2, {isCorrect: true, selectedValue: 'Eril'}, 'level2_correct'],
+  [3, {isCorrect: false, isDontKnow: true}, 'level3_wrong']
+]) {
+  test(`Gender level ${level} records exactly one graded round for family points`, async ({page}) => {
+    await mountGenderFeedbackRound(page, 1, level);
+    await page.clock.runFor(6000);
+    expect(await page.evaluate(() => window.feedbackFixture.credits)).toEqual([]);
+    await page.evaluate(selection => {
+      const fixture = window.feedbackFixture;
+      fixture.answer(selection);
+      fixture.answer(selection);
+      const feedback = fixture.elements.find(audio => audio.model.plays.length && !audio.paused);
+      feedback?.model.finish();
+    }, choice);
+    await page.clock.runFor(5000);
+    const credits = await page.evaluate(() => window.feedbackFixture.credits);
+    expect(credits).toHaveLength(1);
+    expect(credits[0]).toMatchObject({
+      mode: 'gender', wordId: 100, isCorrect: choice.isCorrect,
+      payload: {gender: {[counter]: 1}, gender_dont_know: !!choice.isDontKnow}
     });
   });
 }

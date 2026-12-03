@@ -5,7 +5,7 @@ const path = require('path');
 const listeningScriptPath = path.resolve(__dirname, '../../../js/flashcard-widget/modes/listening.js');
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 
-async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = true) {
+async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = true, rapid = false) {
   await page.goto('about:blank');
   await page.route('https://audio.test/**', route => route.fulfill({
     path: path.resolve(__dirname, '../../../media/right-answer.mp3'),
@@ -19,15 +19,17 @@ async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = 
     </div></div>
   `);
   await page.addScriptTag({ content: jquerySource });
-  await page.evaluate(inlineStarter => {
+  await page.evaluate(({inlineStarter, rapid}) => {
     window.llToolsFlashcardsData = {
       wordset: 'test', wordsetIds: [7], wordsetFallback: false, ajaxurl: '/ajax',
+      listeningRapidMode: rapid,
       categories: [{ id: 1, name: 'Lesson', slug: 'lesson', prompt_type: 'audio', option_type: 'text_translation', listening_supported: true }],
       lastLaunchPlan: { mode: 'listening', details: { curriculum_listening_stream: true } }
     };
     window.llToolsFlashcardsMessages = {};
     window.heardClips = [];
     window.listeningStudy = [];
+    window.listenActivities = [];
     window.payloadRequests = [];
     window.abortedCursors = [];
     window.jQuery.fx.off = true;
@@ -63,7 +65,7 @@ async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = 
         request.reject();
       } });
     };
-  }, inlineStarter);
+  }, {inlineStarter, rapid});
   const widgetDir = path.dirname(path.dirname(listeningScriptPath));
   for (const module of ['audio', 'loader', 'options', 'util', 'state', 'dom', 'effects', 'cards',
     'selection', 'results', 'modes/listening', 'main']) {
@@ -72,7 +74,8 @@ async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = 
   await page.evaluate(reportPlayback => {
     // Hold playback open until the user presses Next, independent of media codecs and clocks.
     window.LLFlashcards.ProgressTracker = {
-      trackCategoryStudy(entry) { window.listeningStudy.push(entry); }
+      trackCategoryStudy(entry) { window.listeningStudy.push(entry); },
+      trackListeningActivity(entry) { window.listenActivities.push(entry); return 'saved'; }
     };
     let audio;
     window.FlashcardAudio.setTargetWordAudio = (_word, options) => {
@@ -92,6 +95,26 @@ async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = 
     };
     window.initFlashcardWidget(['Lesson'], 'listening');
   }, reportPlayback);
+}
+
+for (const rapid of [false, true]) {
+  test('adult '+(rapid ? 'rapid' : 'normal')+' Listen earns one point across streamed pages', async ({page}) => {
+    await mountStreamedLevel(page, true, true, rapid);
+    const clipsPerWord = rapid ? 1 : 3;
+    const credit = {categoryName: 'Lesson', wordsetId: 7};
+    for (let n = 1; n <= 2 * clipsPerWord; n++) {
+      await expect.poll(() => page.evaluate(() => window.heardClips.length)).toBe(n);
+      expect(await page.evaluate(() => window.listenActivities)).toEqual(n <= clipsPerWord ? [] : [credit]);
+      await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+      if (n === clipsPerWord) {
+        expect(await page.evaluate(() => window.listenActivities)).toEqual([credit]);
+        await page.waitForFunction(() => !!window.releaseListeningPage);
+        await page.evaluate(() => window.releaseListeningPage());
+      }
+    }
+    await expect(page.locator('#quiz-results')).toBeVisible();
+    expect(await page.evaluate(() => window.listenActivities)).toEqual([credit]);
+  });
 }
 
 for (const inlineStarter of [false, true]) {

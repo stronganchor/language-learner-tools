@@ -39,7 +39,7 @@ function ll_tools_family_points_members(int $viewer_id): array {
     return $members;
 }
 
-/** One point per recorded round, including repeat rounds, on this site in the last 30 × 24 hours. */
+/** Family coins earned across wordsets during the last 30 × 24 hours. */
 function ll_tools_family_points_standings(int $viewer_id, ?int $now = null): array|WP_Error {
     global $wpdb;
     $members = ll_tools_family_points_members($viewer_id);
@@ -52,7 +52,9 @@ function ll_tools_family_points_standings(int $viewer_id, ?int $now = null): arr
     $counts = $wpdb->get_results($wpdb->prepare(
         "SELECT user_id, COUNT(*) AS points FROM {$table}
          WHERE user_id IN ({$placeholders}) AND created_at >= %s AND created_at <= %s
-           AND event_type = 'word_exposure'
+           AND ((event_type = 'word_exposure' AND mode <> 'gender')
+             OR (mode = 'gender' AND event_type = 'word_outcome')
+             OR (mode = 'listening' AND event_type = 'listening_activity'))
          GROUP BY user_id",
         array_merge($ids, [gmdate('Y-m-d H:i:s', $now - 30 * DAY_IN_SECONDS), gmdate('Y-m-d H:i:s', $now)])
     ), OBJECT_K);

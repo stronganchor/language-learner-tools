@@ -1352,7 +1352,7 @@ test('authenticated progress journal automatically flushes exact restored UUIDs 
   const seeded = await page.evaluate((key) => {
     const tracker = window.LLFlashcards.ProgressTracker;
     const firstId = tracker.trackCategoryStudy({ categoryId: 41, units: 1 });
-    const secondId = tracker.trackCategoryStudy({ categoryId: 42, units: 1 });
+    const secondId = tracker.trackListeningActivity({ categoryName: 'Animals', wordsetId: 77 });
     return {
       firstId,
       secondId,
@@ -1366,6 +1366,9 @@ test('authenticated progress journal automatically flushes exact restored UUIDs 
     seeded.firstId,
     seeded.secondId
   ]);
+  expect(JSON.parse(seeded.raw).events[1]).toMatchObject({
+    event_type: 'listening_activity', mode: 'listening', wordset_id: 77, category_name: 'Animals'
+  });
   await page.evaluate((key) => {
     const snapshot = JSON.parse(window.sessionStorage.getItem(key));
     snapshot.events.splice(1, 0, snapshot.events[0]);

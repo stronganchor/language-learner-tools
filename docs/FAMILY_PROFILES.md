@@ -50,9 +50,13 @@ availability again when saving.
 
 ## Family points
 
-The coin next to the profile button shows your family points. Each recorded
-study round earns one point and stays in the score for 30 days. Repeated rounds
-count, and all of your wordsets on the site contribute to the same score.
+The coin next to the profile button shows your family points across all wordsets
+on the site over the last 30 days. Each recorded word round earns one point.
+In Gender, answering a round earns one point at any of the three difficulty
+levels, including an incorrect or “I don’t know” answer. A later round can
+earn another point for the same word. In Listen, the first fully played round
+earns one point for that activity. Playing more rounds or looping the playlist
+in the same activity keeps that total at one.
 Open the coin to see the family ranking. The highest positive score earns a
 crown on the profile badge. Profiles tied for first share the crown.
 For children ages 5 and up, the coin badge counts up after they return to the

@@ -17,6 +17,7 @@
         word_outcome: true,
         word_exposure: true,
         category_study: true,
+        listening_activity: true,
         mode_session_complete: true
     };
     const MASTERED_STAGE_THRESHOLD = 5;
@@ -1202,6 +1203,9 @@
         if (eventType === 'category_study' && !event.category_id && !event.category_name) {
             return null;
         }
+        if (eventType === 'listening_activity' && event.mode !== 'listening') {
+            return null;
+        }
         const store = getLocalStore();
         if (store) {
             event.device_id = store.device_id;
@@ -2009,6 +2013,17 @@
         return eventId;
     }
 
+    function trackListeningActivity({categoryName, wordsetId} = {}) {
+        const eventId = enqueue({
+            event_type: 'listening_activity',
+            mode: 'listening',
+            category_name: categoryName,
+            wordset_id: wordsetId
+        });
+        if (eventId) scheduleFlush(800, { activity: true });
+        return eventId;
+    }
+
     function trackModeSessionComplete(raw) {
         const entry = raw || {};
         const payload = (entry.payload && typeof entry.payload === 'object') ? cloneValue(entry.payload) : {};
@@ -2146,6 +2161,7 @@
         trackWordExposure: trackWordExposure,
         trackWordOutcome: trackWordOutcome,
         trackCategoryStudy: trackCategoryStudy,
+        trackListeningActivity: trackListeningActivity,
         trackModeSessionComplete: trackModeSessionComplete
     };
 })(window, window.jQuery);
