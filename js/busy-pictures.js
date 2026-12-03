@@ -367,6 +367,10 @@
         return insideOutline(point, region.outline) && !region.holes.some(hole => insideOutline(point, hole));
     }
 
+    function isExitPoint(point) {
+        return !!exitButton && exitRegions.some(region => insideRegion(point, region));
+    }
+
     function narrowAtEdge(region, edge, {point, width, height, radius}) {
         // Area divided by length catches small objects and thin diagonal shapes,
         // even at their ends. A broad object may still have a slender handle.
@@ -393,7 +397,8 @@
                 if (Math.max(left / 100 - point[0], point[0] - (left + w) / 100) * width > nearest
                     || Math.max(top / 100 - point[1], point[1] - (top + h) / 100) * height > nearest) continue;
                 const edge = nearestEdge(point, region.outline, width, height);
-                if (edge.distance > nearest || region.holes.some(hole => insideOutline(point, hole))) continue;
+                if (edge.distance > nearest || isExitPoint(edge.point)
+                    || region.holes.some(hole => insideOutline(point, hole))) continue;
                 if (exact && !insideRegion(edge.point, exact)) {
                     // A tabletop silhouette can have the objects on it precisely cut out.
                     const sitsOnSurface = exact.target.acceptedAnswerRegions?.some(([wordId, childIndex, surfaceIndex]) =>
@@ -436,9 +441,15 @@
     }
 
     function tapTarget(target, region, event) {
-        if (!sceneReady || region?.path.hasAttribute('hidden')) return;
+        if (!sceneReady) return;
         const fromPointer = event && (event.detail > 0 || event.pointerType);
         const pointer = fromPointer && pointerInPicture(event);
+        // Treat the opening as navigation before resolving object or nearby taps.
+        if (pointer && isExitPoint(pointer.point)) {
+            advanceScene(event);
+            return;
+        }
+        if (region?.path.hasAttribute('hidden')) return;
         const nearby = nearbyForeground(pointer, region);
         if (nearby) {
             target = nearby.target;
@@ -610,12 +621,15 @@
             if (canTap) questionTargets.push(target);
             return hasVisibleRegion;
         });
+        let useFallbackExit = !exitButton;
         if (exitButton) {
             const area = exitRegions.reduce((total, region) => total + region.area, 0);
             const visible = exitRegions.reduce((total, region) => total + visibleRegionArea(region, viewport), 0);
-            exitButton.toggleAttribute('hidden', visible <= 0 || visible < area * MIN_VISIBLE_FRACTION);
+            // A small visible part still owns its taps. Offer Next too if the opening is hard to spot.
+            exitButton.toggleAttribute('hidden', visible <= 0);
+            useFallbackExit = visible <= 0 || visible < area * MIN_VISIBLE_FRACTION;
         }
-        fallbackNext.hidden = scenes.length < 2 || Boolean(exitButton && !exitButton.hasAttribute('hidden'));
+        fallbackNext.hidden = scenes.length < 2 || !useFallbackExit;
         if (sceneReady && (previousQuestions.length !== questionTargets.length
             || previousQuestions.some((target, index) => target !== questionTargets[index]))) {
             controller.targetsChanged?.();

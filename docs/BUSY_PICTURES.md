@@ -17,7 +17,8 @@ scene. When a learner says an accepted alternate word,
 the confirmation uses the recording for the word they said. Narration and answers play
 without interruption from rapid taps. Scene exits wait for narration to
 finish, and learners can close the game at any time.
-Doorway exit shapes take priority over objects behind the opening.
+Tapping any visible part of a doorway or gateway opening advances to the next
+scene, including when another object overlaps it or much of the opening is cropped.
 Objects seen beyond doorways and
 windows can be configured for voice matches, while taps go to the doorway
 or window. The idle questions choose from objects that can be tapped.
@@ -40,7 +41,7 @@ activity and the exit together, with space around both. A wider screen
 reveals more scenery at the sides. When the screen shape forces a tighter
 crop, the camera keeps the exit in view first. Scenes without a focus box
 retain the playable areas where space allows. If less than half of the
-exit is visible, a Next scene control appears.
+exit is visible, a Next scene control also appears.
 
 At least half of a region's filled area must be visible for it to respond to
 taps, voice matches, or questions. A word with multiple copies stays available

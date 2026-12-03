@@ -733,6 +733,8 @@ test('the visible part of an outlined doorway opens the next scene over a voice-
   await launch(page);
   await expect(page.getByRole('button', {name: tree.label})).toHaveCount(0);
   await expect.poll(() => log(page)).toContainEqual(['scene', [103]]);
+  await page.evaluate(() => window.__busyFeedback(103, 'match'));
+  await expect(frame(page).locator('.ll-busy-object[aria-hidden="true"]')).toHaveAttribute('data-feedback', 'match');
   const throughDoor = await scenePoint(page, .52, .45);
   await page.mouse.click(throughDoor.x, throughDoor.y);
   await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
@@ -809,8 +811,58 @@ test('a cropped exit can still lead to its authored destination through Next sce
   await launch(page);
   const next = page.getByRole('button', { name: 'Next scene', exact: true });
   await expect(next).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Leave room' })).toHaveCount(0);
   await next.click();
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
+});
+
+for (const touch of [false, true]) {
+  test.describe(touch ? 'rotated touchscreen' : 'wide desktop', () => {
+    test.use({hasTouch: touch, viewport: touch ? {width: 300, height: 1200} : {width: 1200, height: 300}});
+
+    test('a partially cropped gateway still takes taps over a path', async ({page}) => {
+      await page.emulateMedia({reducedMotion: 'reduce'});
+      const exit = {...cropRoom.exit, box: [40, 4, 20, 92], nextId: 'market', regions: [{
+        outline: [[.41, .04], [.6, .04], [.59, .96], [.4, .96]],
+      }]};
+      const path = {id: 106, label: 'Path', box: [35, 44, 30, 13]};
+      await load(page, {config: {scenes: [{...cropRoom, exit, targets: [path]}, config.scenes[2]]}});
+      await launch(page);
+      await expect(page.getByRole('button', {name: 'Next scene', exact: true})).toBeVisible();
+      await expect.poll(() => log(page)).toContainEqual(['scene', [106]]);
+
+      const tap = async (x, y) => {
+        const point = await scenePoint(page, x, y);
+        if (touch) await page.touchscreen.tap(point.x, point.y);
+        else await page.mouse.click(point.x, point.y);
+      };
+      await tap(.37, .51);
+      expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([['tap', 106]]);
+      await tap(.50, .53);
+      expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([['tap', 106]]);
+      await expect(frame(page)).toHaveAttribute('data-scene-id', 'market', {timeout: 3000});
+    });
+  });
+}
+
+test('a thin object in a doorway cannot capture a tap on the path outside it', async ({page}) => {
+  await page.setViewportSize({width: 1200, height: 800});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const exit = {...cropRoom.exit, box: [45, 30, 20, 40], nextId: 'market'};
+  const targets = [
+    {id: 106, label: 'Path', box: [38, 40, 28, 25]},
+    {id: 107, label: 'Branch through the doorway', box: [45.1, 44, 1, 13]},
+  ];
+  await load(page, {config: {scenes: [{...cropRoom, exit, targets}, config.scenes[2]]}});
+  await launch(page);
+  await expect.poll(() => log(page)).toContainEqual(['scene', [106, 107]]);
+
+  const outside = await scenePoint(page, .445, .51);
+  await page.mouse.click(outside.x, outside.y);
+  expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([['tap', 106]]);
+
+  const inside = await scenePoint(page, .455, .51);
+  await page.mouse.click(inside.x, inside.y);
+  expect((await log(page)).filter(([event]) => event === 'tap')).toEqual([['tap', 106]]);
   await expect(frame(page)).toHaveAttribute('data-scene-id', 'market');
 });
 
