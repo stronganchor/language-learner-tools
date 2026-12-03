@@ -1124,7 +1124,10 @@ for (const touch of [false, true]) {
     test.use({hasTouch: touch, viewport: touch ? {width: 390, height: 844} : {width: 1200, height: 800}});
     test('resolves a close tap to the foreground silhouette and leaves direct hits and holes alone', async ({page}) => {
       const targets = [
-        {id: 31, label: 'Table', box: [10, 22, 80, 55]},
+        {id: 31, label: 'Table', acceptedAnswerRegions: [[32, 0, 0]], regions: [{
+          outline: [[.10,.22],[.90,.22],[.90,.77],[.10,.77]],
+          holes: [[[.306,.406],[.465,.406],[.465,.42],[.306,.42]]], // Cutout around the pencil.
+        }]},
         {id: 32, label: 'Pencil', box: [31, 41, 15, .4]},
         {id: 33, label: 'Brush', box: [31, 45, 15, .4]},
         {id: 34, label: 'Cup', box: [47, 40, 5, 7]},

@@ -390,7 +390,12 @@
                     || Math.max(top / 100 - point[1], point[1] - (top + h) / 100) * height > nearest) continue;
                 const edge = nearestEdge(point, region.outline, width, height);
                 if (edge.distance > nearest || region.holes.some(hole => insideOutline(point, hole))) continue;
-                if (exact && !insideRegion(edge.point, exact)) continue;
+                if (exact && !insideRegion(edge.point, exact)) {
+                    // A tabletop silhouette can have the objects on it precisely cut out.
+                    const sitsOnSurface = exact.target.acceptedAnswerRegions?.some(([wordId, childIndex, surfaceIndex]) =>
+                        wordId === region.id && childIndex === region.index && surfaceIndex === exact.index);
+                    if (!sitsOnSurface) continue;
+                }
                 if (!narrowAtEdge(region, edge, pointer)) continue;
                 best = region;
                 nearest = edge.distance;
