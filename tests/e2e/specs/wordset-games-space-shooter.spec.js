@@ -5586,11 +5586,11 @@ test.describe('mobile Unscramble', () => {
 test('games catalog shows large screenshots and preserves consistent Play buttons across screen sizes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
   const assets = {
-    'space-shooter': 'game-preview-space-shooter.webp',
-    'bubble-pop': 'bubble-pop-preview.webp',
-    'line-up': 'game-preview-line-up-visual.webp',
+    'space-shooter': 'game-preview-space-shooter-action.webp',
+    'bubble-pop': 'game-preview-bubble-pop-action.webp',
+    'line-up': 'game-preview-line-up-action.webp',
     unscramble: 'game-preview-unscramble-visual.webp',
-    'speaking-stack': 'game-preview-speaking-stack-visual.webp'
+    'speaking-stack': 'game-preview-speaking-stack-action.webp'
   };
   const games = Object.keys(assets);
   const previewImages = Object.fromEntries(Object.entries(assets).map(([slug, file]) => [
