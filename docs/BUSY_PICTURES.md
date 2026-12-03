@@ -34,11 +34,12 @@ also requests a landscape lock once fullscreen starts. If either request
 fails, the game still fills the page and rotates its scene into landscape on
 a phone held in portrait. The browser or device may show its own fullscreen
 exit instructions. The art scales proportionally to fill the screen and crops
-at the edges. On scenes with a focus box, the frame centers on the main
-activity. A wider screen reveals more scenery at the sides. Adding
-hotspots in the margins leaves that framing intact. Scenes without a
-focus box retain the playable areas where space allows. If less than half of the exit is visible, a Next scene
-control appears.
+at the edges. On scenes with a focus box, the camera frames the main
+activity and the exit together, with space around both. A wider screen
+reveals more scenery at the sides. When the screen shape forces a tighter
+crop, the camera keeps the exit in view first. Scenes without a focus box
+retain the playable areas where space allows. If less than half of the
+exit is visible, a Next scene control appears.
 
 At least half of a region's filled area must be visible for it to respond to
 taps, voice matches, or questions. A word with multiple copies stays available
@@ -101,9 +102,9 @@ fields:
 - `titles`: titles keyed by interface language, with `en` as the fallback
 - `image_id`: the ID of a publicly viewable image attachment
 - `focus_box`: an optional `[left, top, width, height]` in image percentages.
-  Frame the main subject, such as the fruit stall and its open doorway. Let
-  decorative objects fall outside the box. The artwork covers the screen at
-  its original proportions, with a maximum zoom of 2.5 times the cover scale.
+  Mark the main subject, such as the fruit stall. The camera also includes
+  the authored exit and adds four percentage points of margin where possible.
+  It keeps at least 45% of the image area visible when the screen shape allows.
 - `targets`: one entry per `word_id`. Use `regions` for each visible copy of
   the word. A region can have an `outline` of `[x, y]` points measured in
   fractions from the image's top-left corner (0 to 1), plus optional nested

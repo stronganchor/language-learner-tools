@@ -629,7 +629,7 @@ test('focus framing zooms when it fits and measures cropped area across both axe
     exit: undefined,
     focusBox: [15, 15, 70, 70],
     targets: [
-      {id: 31, label: 'Corner', box: [5, 5, 22, 22]},
+      {id: 31, label: 'Corner', box: [3, 3, 22, 22]},
       {id: 32, label: 'Middle', box: [43, 43, 14, 14]},
       {id: 33, label: 'Far corner', box: [84, 84, 12, 12]},
     ],
@@ -637,7 +637,7 @@ test('focus framing zooms when it fits and measures cropped area across both axe
   await launch(page);
   await expect(page.getByRole('button', {name: 'Middle'})).toBeVisible();
   const framed = await page.locator('.ll-busy-image').boundingBox();
-  expect(framed.width).toBeGreaterThan(1200 * 1.3);
+  expect(framed.width).toBeGreaterThan(1200);
   expect(framed.x).toBeLessThan(0);
   expect(framed.y).toBeLessThan(0);
   expect(framed.width / framed.height).toBeCloseTo(1.5, 2);
@@ -645,28 +645,76 @@ test('focus framing zooms when it fits and measures cropped area across both axe
   await expect(page.getByRole('button', {name: 'Corner', exact: true})).toHaveCount(0);
 });
 
-test('a market stall fills the main view and wider screens reveal the sides without moving its center', async ({page}) => {
-  const scene = {...cropRoom, width: 1800, height: 900, focusBox: [32, 33, 40, 42],
+test('a market stall keeps its fruit and doorway in view and gives the stall some surrounding space', async ({page}) => {
+  const scene = {...cropRoom, width: 1800, height: 900, focusBox: [31, 33, 41, 43],
+    exit: {...cropRoom.exit, box: [64.26, 46, 5.07, 20.41]},
     targets: [{id: 31, label: 'Fruit', box: [45, 49, 9, 9]}, {id: 32, label: 'Rock', box: [3, 80, 4, 4]}]};
   await page.setViewportSize({width: 1000, height: 560});
   await load(page, {config: {scenes: [scene, config.scenes[0]]}});
   await launch(page);
-  let previousWidth = 0;
+  let previousVisibleWidth = 0;
   for (const width of [1000, 1440, 1920]) {
     await page.setViewportSize({width, height: 560});
     await expect.poll(async () => {
       const plane = await page.locator('.ll-busy-plane').boundingBox();
-      return Math.abs(plane.x + plane.width * .52 - width / 2) < 1
-        && Math.abs(plane.y + plane.height * .54 - 280) < 1;
+      const visibleArea = width * 560 / (plane.width * plane.height);
+      return plane.x <= 1 && plane.x + plane.width >= width - 1 && visibleArea >= .449
+        && plane.x + plane.width * .27 >= -1 && plane.x + plane.width * .76 <= width + 1;
     }).toBe(true);
     const plane = await page.locator('.ll-busy-plane').boundingBox();
-    expect(plane.width).toBeGreaterThan(2200);
-    expect(width / plane.width).toBeGreaterThan(previousWidth);
-    previousWidth = width / plane.width;
-    expect(plane.x + .32 * plane.width).toBeGreaterThanOrEqual(-1);
-    expect(plane.x + .72 * plane.width).toBeLessThanOrEqual(width + 1);
-    await expect(page.getByRole('button', {name: 'Fruit'})).toBeInViewport({ratio: .99});
+    const visibleWidth = width / plane.width;
+    expect(visibleWidth).toBeGreaterThan(previousVisibleWidth);
+    previousVisibleWidth = visibleWidth;
+    const fruit = await scenePoint(page, .49, .53);
+    const tapsBefore = (await log(page)).length;
+    await page.mouse.click(fruit.x, fruit.y);
+    expect((await log(page)).slice(tapsBefore)).toContainEqual(['tap', 31]);
+    await expect(page.getByRole('button', {name: 'Leave room'})).toBeInViewport({ratio: .99});
   }
+});
+
+for (const [name, width, height] of [
+  ['landscape phone', 960, 432], ['rotated phone', 390, 844], ['tablet', 1024, 768],
+]) {
+  test.describe('orchard on a ' + name, () => {
+    test.use({hasTouch: true, viewport: {width, height}});
+    test('the fruit baskets and the exit gate are visible and tappable', async ({page}) => {
+      // Bingöl Merkez orchard geometry. The gate is to the right of the authored focus box.
+      const orchard = {...cropRoom, id: 'orchard', focusBox: [27, 43, 53, 29],
+        targets: [
+          {id: 4775, label: 'Cherries', box: [29.177, 57.297, 5.581, 8.711]},
+          {id: 4747, label: 'Grapes', box: [48.458, 57.042, 5.976, 9.979]},
+        ],
+        exit: {box: [81.89, 45.708, 6.878, 9.556], label: 'Go to the river', nextId: 'river'},
+      };
+      await page.emulateMedia({reducedMotion: 'reduce'});
+      await load(page, {config: {scenes: [orchard, {...config.scenes[0], id: 'river'}]}});
+      await launch(page);
+      await expect(frame(page)).toHaveAttribute('data-scene-id', 'orchard');
+      for (const [x, wordId] of [[.32, 4775], [.51, 4747]]) {
+        const point = await scenePoint(page, x, .62);
+        await page.touchscreen.tap(point.x, point.y);
+        expect((await log(page)).filter(([event]) => event === 'tap').at(-1)).toEqual(['tap', wordId]);
+      }
+      await expect(page.getByRole('button', {name: 'Go to the river'})).toBeInViewport({ratio: .99});
+      const gate = await scenePoint(page, .85, .50);
+      await page.touchscreen.tap(gate.x, gate.y);
+      await expect(frame(page)).toHaveAttribute('data-scene-id', 'river');
+    });
+  });
+}
+
+test('switching to a narrow window keeps an off-center exit tappable even when the full focus cannot fit', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const room = {...cropRoom, focusBox: [12, 24, 54, 53]};
+  await load(page, {config: {scenes: [room, config.scenes[0]]}});
+  await launch(page);
+  await page.setViewportSize({width: 680, height: 1000});
+  const exit = page.getByRole('button', {name: 'Leave room'});
+  await expect(exit).toBeInViewport({ratio: .99});
+  const tap = await scenePoint(page, .85, .51);
+  await page.mouse.click(tap.x, tap.y);
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'yard');
 });
 
 test('the visible part of an outlined doorway opens the next scene over a voice-only object', async ({page}) => {

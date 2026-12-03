@@ -14,7 +14,8 @@
     const touchScreen = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const MIN_VISIBLE_FRACTION = .5;
-    const MAX_FOCUS_ZOOM = 2.5;
+    const MIN_SCENE_AREA = .45;
+    const FOCUS_MARGIN_PERCENT = 4;
     // Hit regions and highlight shapes share this normalized drawing space.
     const CONTOUR_DRAW_SCALE = 1000;
 
@@ -512,32 +513,37 @@
         return first === second || (first?.instance && first.instance === second.instance);
     }
 
-    function getSceneBounds() {
-        const boxes = [...targetRegions.values()].flatMap(regions => regions.map(region => region.box));
+    function getSceneBounds(focus) {
+        const boxes = focus ? [focus]
+            : [...targetRegions.values()].flatMap(regions => regions.map(region => region.box));
         if (exitButton) boxes.push(exit.box);
-        const left = Math.min(...boxes.map(box => box[0]));
-        const top = Math.min(...boxes.map(box => box[1]));
-        return [
-            left, top,
-            Math.max(...boxes.map(box => box[0] + box[2])) - left,
-            Math.max(...boxes.map(box => box[1] + box[3])) - top,
-        ];
+        const margin = focus ? FOCUS_MARGIN_PERCENT : 0;
+        const left = Math.max(0, Math.min(...boxes.map(box => box[0])) - margin);
+        const top = Math.max(0, Math.min(...boxes.map(box => box[1])) - margin);
+        const right = Math.min(100, Math.max(...boxes.map(box => box[0] + box[2])) + margin);
+        const bottom = Math.min(100, Math.max(...boxes.map(box => box[1] + box[3])) + margin);
+        return [left, top, right - left, bottom - top];
     }
 
     function cropOffset(viewLength, pictureLength, axis, focus) {
-        const center = focus ? viewLength / 2 - (focus[axis] + focus[axis + 2] / 2) / 100 * pictureLength
-            : (viewLength - pictureLength) / 2;
-        const clampedCenter = Math.max(viewLength - pictureLength, Math.min(0, center));
-        // Scenery in the margins can have hotspots too. Keep an authored composition
-        // centered on the subject as different screens reveal more of its surroundings.
-        if (focus) return clampedCenter;
-        const bounds = sceneBounds[axis + 2] / 100 * pictureLength <= viewLength
-            ? sceneBounds : (exitButton && exit.box);
-        if (!bounds) return clampedCenter;
-        const start = bounds[axis] / 100 * pictureLength;
-        const length = bounds[axis + 2] / 100 * pictureLength;
-        if (length > viewLength) return clampedCenter;
-        return Math.max(viewLength - pictureLength, -start, Math.min(center, 0, viewLength - start - length));
+        const span = viewLength / pictureLength * 100;
+        const center = focus ? focus[axis] + focus[axis + 2] / 2 : 50;
+        let start = center - span / 2;
+        if (sceneBounds[axis + 2] <= span + 1e-7) {
+            start = Math.min(sceneBounds[axis], Math.max(start, sceneBounds[axis] + sceneBounds[axis + 2] - span));
+        } else if (exitButton) {
+            // Fullscreen can require a tighter crop on this axis. Keep the passage
+            // inside it, with as much of its surrounding frame as will fit.
+            const exitStart = exit.box[axis];
+            const spare = span - exit.box[axis + 2];
+            if (spare < 0) {
+                start = exitStart - spare / 2;
+            } else {
+                const margin = focus ? Math.min(FOCUS_MARGIN_PERCENT, spare / 2) : 0;
+                start = Math.min(exitStart - margin, Math.max(start, exitStart - spare + margin));
+            }
+        }
+        return -Math.max(0, Math.min(start, 100 - span)) / 100 * pictureLength;
     }
 
     function clipRing(ring, axis, edge, direction) {
@@ -620,12 +626,12 @@
         const height = frame.clientHeight;
         const cover = Math.max(width / scene.width, height / scene.height);
         const focus = scene.focusBox;
-        // Fit the subject on both axes, then reveal side or vertical scenery
-        // to fill the viewport. The cover floor prevents gutters on extreme displays.
+        // Keep some of the wider setting in view. An area limit lets a wider
+        // screen reveal more scenery at its sides while preserving fullscreen cover.
         const scale = focus ? Math.max(cover, Math.min(
-            width / (scene.width * focus[2] / 100),
-            height / (scene.height * focus[3] / 100),
-            cover * MAX_FOCUS_ZOOM
+            width / (scene.width * sceneBounds[2] / 100),
+            height / (scene.height * sceneBounds[3] / 100),
+            Math.sqrt(width * height / (scene.width * scene.height * MIN_SCENE_AREA))
         )) : cover;
         const pictureWidth = scene.width * scale;
         const pictureHeight = scene.height * scale;
@@ -757,7 +763,7 @@
                 overlay.append(exitButton);
             }
         }
-        sceneBounds = getSceneBounds();
+        sceneBounds = getSceneBounds(scene.focusBox);
 
         const generation = ++renderGeneration;
         picture.addEventListener('load', async () => {
