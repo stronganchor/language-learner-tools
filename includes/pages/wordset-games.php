@@ -159,14 +159,15 @@ function ll_tools_wordset_games_render_page_icon(string $class = 'll-wordset-gam
         . '</svg>';
 }
 
+/** Shared gameplay previews omit interface copy so the same images work in every locale. */
 function ll_tools_wordset_games_preview_assets(): array {
     return [
         'space-shooter' => 'media/game-preview-space-shooter.webp',
         'bubble-pop' => 'media/bubble-pop-preview.webp',
-        'line-up' => 'media/game-preview-line-up.webp',
-        'unscramble' => 'media/game-preview-unscramble.webp',
+        'line-up' => 'media/game-preview-line-up-visual.webp',
+        'unscramble' => 'media/game-preview-unscramble-visual.webp',
         'busy-pictures' => 'media/game-preview-busy-pictures.webp',
-        'speaking-stack' => 'media/game-preview-speaking-stack.webp',
+        'speaking-stack' => 'media/game-preview-speaking-stack-visual.webp',
         'speaking-practice' => 'media/game-preview-speaking-practice.webp',
     ];
 }

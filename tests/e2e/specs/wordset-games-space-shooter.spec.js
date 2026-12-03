@@ -5496,9 +5496,17 @@ test.describe('mobile Unscramble', () => {
 
 test('games catalog shows large screenshots and preserves consistent Play buttons across screen sizes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
-  const games = ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', 'speaking-stack'];
-  const previewImages = Object.fromEntries(games.map(slug => [slug, 'https://example.test/game-previews/' + (slug === 'bubble-pop'
-    ? 'bubble-pop-preview.webp' : 'game-preview-' + slug + '.webp')]));
+  const assets = {
+    'space-shooter': 'game-preview-space-shooter.webp',
+    'bubble-pop': 'bubble-pop-preview.webp',
+    'line-up': 'game-preview-line-up-visual.webp',
+    unscramble: 'game-preview-unscramble-visual.webp',
+    'speaking-stack': 'game-preview-speaking-stack-visual.webp'
+  };
+  const games = Object.keys(assets);
+  const previewImages = Object.fromEntries(Object.entries(assets).map(([slug, file]) => [
+    slug, 'https://example.test/game-previews/' + file
+  ]));
   await page.route('https://example.test/game-previews/*.webp', route => route.fulfill({
     path: path.resolve(__dirname, '../../../media', new URL(route.request().url()).pathname.split('/').at(-1)),
     contentType: 'image/webp'
