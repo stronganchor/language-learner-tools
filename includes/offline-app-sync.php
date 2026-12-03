@@ -855,7 +855,7 @@ if (!function_exists('ll_tools_offline_app_payload_size')) {
 }
 
 if (!function_exists('ll_tools_offline_app_sync_payload_exceeds_limit')) {
-    function ll_tools_offline_app_sync_payload_exceeds_limit(array $keys = ['events', 'word_ids', 'state', 'goals']): bool {
+    function ll_tools_offline_app_sync_payload_exceeds_limit(array $keys = ['events', 'word_ids', 'state', 'goals', 'preference_edits']): bool {
         $max_bytes = ll_tools_offline_app_sync_payload_max_bytes();
         if ($max_bytes <= 0) {
             return false;
@@ -2122,6 +2122,36 @@ if (!function_exists('ll_tools_offline_app_normalize_state_payload')) {
     }
 }
 
+/** Read the exported wordset without changing the website's current selection. Caller holds the learner lock. */
+function ll_tools_offline_app_scoped_state(int $user_id, int $wordset_id, &$edit_error) {
+    if ($wordset_id <= 0 || !in_array($wordset_id, ll_tools_filter_viewable_wordset_ids([$wordset_id], $user_id), true)) {
+        return new WP_Error('wordset_unavailable', __('You do not have permission.', 'll-tools-text-domain'), ['status' => 403]);
+    }
+    if (isset($_POST['preference_edits'])) {
+        $edits = ll_tools_offline_app_decode_json_payload($_POST['preference_edits']);
+        $adds = ll_tools_user_study_parse_request_id_collection($edits['add_star_ids'] ?? [], 'word_ids');
+        $removes = ll_tools_user_study_parse_request_id_collection($edits['remove_star_ids'] ?? [], 'word_ids');
+        if (!$edits || is_wp_error($adds) || is_wp_error($removes) || (isset($edits['fast_transitions']) && !is_bool($edits['fast_transitions']))) {
+            return new WP_Error('invalid_preference_edits', __('Invalid request.', 'll-tools-text-domain'), ['status' => 400]);
+        }
+        if ($adds || $removes) {
+            $result = ll_tools_user_study_apply_star_edits_locked($user_id, $adds, $removes);
+            if (is_wp_error($result)) $edit_error = $result;
+        }
+        if (!$edit_error && isset($edits['fast_transitions']) && !ll_tools_user_progress_update_meta_verified(
+            $user_id, LL_TOOLS_USER_FAST_TRANSITIONS_META, $edits['fast_transitions'] ? 1 : 0
+        )) {
+            $edit_error = new WP_Error('preference_save_failed', __('Unable to save changes.', 'll-tools-text-domain'), ['status' => 503]);
+        }
+    }
+    $state = ll_tools_get_user_study_state($user_id);
+    if ((int) $state['wordset_id'] !== $wordset_id) {
+        $state['wordset_id'] = $wordset_id;
+        $state['category_ids'] = [];
+    }
+    return $state;
+}
+
 if (!function_exists('ll_tools_offline_app_parse_state_request')) {
     function ll_tools_offline_app_parse_state_request(int $user_id): array {
         $state_raw = $_POST['state'] ?? null;
@@ -2458,14 +2488,21 @@ if (!function_exists('ll_tools_offline_app_sync_ajax')) {
                     }
 
                     if (!is_array($retryable_failure)) {
-                        $state = ll_tools_offline_app_parse_state_request($user_id);
-                        $stats = ll_tools_process_progress_events_batch_locked($user_id, $events);
-                        $response = ll_tools_offline_app_build_sync_response(
-                            $user_id,
-                            $state,
-                            $stats,
-                            $requested_word_ids
-                        );
+                        $scoped = isset($_POST['scope_wordset_id']);
+                        $edit_error = null;
+                        $state = $scoped
+                            ? ll_tools_offline_app_scoped_state($user_id, (int) $_POST['scope_wordset_id'], $edit_error)
+                            : ll_tools_offline_app_parse_state_request($user_id);
+                        if (is_wp_error($state)) {
+                            $response = $state;
+                        } else {
+                            $stats = ll_tools_process_progress_events_batch_locked($user_id, $events);
+                            $response = ll_tools_offline_app_build_sync_response($user_id, $state, $stats, $requested_word_ids);
+                            if ($scoped && isset($_POST['preference_edits'])) {
+                                $response['preference_edits_applied'] = !is_wp_error($edit_error);
+                                if (is_wp_error($edit_error)) $response['preference_error'] = $edit_error->get_error_message();
+                            }
+                        }
                     }
                 }
             }
@@ -2481,6 +2518,9 @@ if (!function_exists('ll_tools_offline_app_sync_ajax')) {
         }
         if (is_array($retryable_failure)) {
             ll_tools_user_progress_send_retryable_failure($retryable_failure);
+        }
+        if (is_wp_error($response)) {
+            wp_send_json_error(['code' => $response->get_error_code(), 'message' => $response->get_error_message()], $response->get_error_data()['status']);
         }
         if (!is_array($response)) {
             wp_send_json_error([

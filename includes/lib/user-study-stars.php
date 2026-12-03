@@ -18,33 +18,38 @@ function ll_tools_user_study_store_stars(int $user_id, array $ids): bool {
  * @return array|WP_Error
  */
 function ll_tools_user_study_set_stars_request(int $user_id, array $add_ids, array $remove_ids) {
+    return ll_tools_offline_app_run_user_data_write_locked($user_id, static function () use ($user_id, $add_ids, $remove_ids) {
+        return ll_tools_user_study_apply_star_edits_locked($user_id, $add_ids, $remove_ids);
+    });
+}
+
+/** Called only while holding this learner's shared progress/privacy lock. */
+function ll_tools_user_study_apply_star_edits_locked(int $user_id, array $add_ids, array $remove_ids) {
     if (!ll_tools_child_profile_allows_stars($user_id)) {
         return new WP_Error('star_unavailable', __('You do not have permission.', 'll-tools-text-domain'), ['status' => 403]);
     }
     if ((!$add_ids && !$remove_ids) || array_intersect($add_ids, $remove_ids)) {
         return new WP_Error('invalid_star_change', __('Invalid request.', 'll-tools-text-domain'), ['status' => 400]);
     }
-    return ll_tools_offline_app_run_user_data_write_locked($user_id, static function () use ($user_id, $add_ids, $remove_ids) {
-        global $wpdb;
-        $wpdb->last_error = '';
-        $stored = get_user_meta($user_id, LL_TOOLS_USER_STARRED_META, true);
-        if ($wpdb->last_error !== '' || ($stored !== '' && !is_array($stored))) {
-            return new WP_Error('star_state_unavailable', __('Something went wrong. Please try again.', 'll-tools-text-domain'), ['status' => 503]);
-        }
-        $current = array_filter(array_map('intval', (array) $stored), static fn ($id) => $id > 0);
-        $ids = array_fill_keys($current, true);
-        foreach ($remove_ids as $id) { unset($ids[$id]); }
-        foreach ($add_ids as $id) { $ids[$id] = true; }
-        $next = array_keys($ids);
-        // If the administrator lowers the limit, still allow removing existing stars.
-        if (count($next) > max(count($current), ll_tools_user_study_state_array_limit('starred_word_ids'))) {
-            return new WP_Error('star_limit_reached', __('Unable to save changes.', 'll-tools-text-domain'), ['status' => 422]);
-        }
-        if ($next !== $current && !ll_tools_user_study_store_stars($user_id, $next)) {
-            return new WP_Error('star_save_failed', __('Something went wrong. Please try again.', 'll-tools-text-domain'), ['status' => 503]);
-        }
-        return ['starred_word_ids' => $next];
-    });
+    global $wpdb;
+    $wpdb->last_error = '';
+    $stored = get_user_meta($user_id, LL_TOOLS_USER_STARRED_META, true);
+    if ($wpdb->last_error !== '' || ($stored !== '' && !is_array($stored))) {
+        return new WP_Error('star_state_unavailable', __('Something went wrong. Please try again.', 'll-tools-text-domain'), ['status' => 503]);
+    }
+    $current = array_filter(array_map('intval', (array) $stored), static fn ($id) => $id > 0);
+    $ids = array_fill_keys($current, true);
+    foreach ($remove_ids as $id) { unset($ids[$id]); }
+    foreach ($add_ids as $id) { $ids[$id] = true; }
+    $next = array_keys($ids);
+    // If the administrator lowers the limit, still allow removing existing stars.
+    if (count($next) > max(count($current), ll_tools_user_study_state_array_limit('starred_word_ids'))) {
+        return new WP_Error('star_limit_reached', __('Unable to save changes.', 'll-tools-text-domain'), ['status' => 422]);
+    }
+    if ($next !== $current && !ll_tools_user_study_store_stars($user_id, $next)) {
+        return new WP_Error('star_save_failed', __('Something went wrong. Please try again.', 'll-tools-text-domain'), ['status' => 503]);
+    }
+    return ['starred_word_ids' => $next];
 }
 
 function ll_tools_user_study_set_star_ajax(): void {

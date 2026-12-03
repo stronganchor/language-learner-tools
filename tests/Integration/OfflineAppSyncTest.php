@@ -218,6 +218,67 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_scoped_offline_reads_preserve_web_preferences_and_only_explicit_edits_change_them(): void
+    {
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        $web = $this->createOfflineSyncFixture();
+        $app = $this->createOfflineSyncFixture();
+        $web_star = $web['word_id'];
+        $app_star = $app['word_id'];
+        $another_web_star = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        $saved = ll_tools_save_user_study_state([
+            'wordset_id' => $web['wordset_id'],
+            'category_ids' => [$web['effective_category_id']],
+            'starred_word_ids' => [$web_star],
+            'fast_transitions' => true,
+        ], $user);
+        $this->assertSame([$web['effective_category_id']], $saved['category_ids']);
+        $this->assertSame([$web_star], $saved['starred_word_ids']);
+
+        $session = ll_tools_offline_app_create_session($user, ['device_id' => 'new-offline-device']);
+        $request = [
+            'auth_token' => $session['token'],
+            'scope_wordset_id' => $app['wordset_id'],
+            'word_ids' => wp_json_encode([$app_star]),
+        ];
+        $connected = $this->runOfflineSyncRequest($request);
+        $this->assertTrue($connected['success'], wp_json_encode($connected));
+        $this->assertSame($app['wordset_id'], $connected['data']['state']['wordset_id']);
+        $this->assertSame([$web_star], $connected['data']['state']['starred_word_ids']);
+        $this->assertTrue($connected['data']['state']['fast_transitions']);
+        $this->assertSame($saved, ll_tools_get_user_study_state($user));
+
+        // Another device stars a word after the app downloaded its first snapshot.
+        $this->assertIsArray(ll_tools_user_study_set_stars_request($user, [$another_web_star], []));
+        $edited = $this->runOfflineSyncRequest($request + [
+            'preference_edits' => wp_json_encode([
+                'add_star_ids' => [$app_star],
+                'remove_star_ids' => [$web_star],
+                'fast_transitions' => false,
+            ]),
+        ]);
+        $this->assertTrue($edited['success'], wp_json_encode($edited));
+        $this->assertTrue($edited['data']['preference_edits_applied']);
+        $this->assertEqualsCanonicalizing([$app_star, $another_web_star], $edited['data']['state']['starred_word_ids']);
+        $this->assertFalse($edited['data']['state']['fast_transitions']);
+        $after_edit = ll_tools_get_user_study_state($user);
+        $this->assertSame($saved['wordset_id'], $after_edit['wordset_id']);
+        $this->assertSame($saved['category_ids'], $after_edit['category_ids']);
+        $this->assertEqualsCanonicalizing([$app_star, $another_web_star], $after_edit['starred_word_ids']);
+        $this->assertFalse($after_edit['fast_transitions']);
+
+        // A subsequent progress-only refresh must read newer web settings.
+        $on_web = ll_tools_save_user_study_state(array_merge($after_edit, [
+            'fast_transitions' => true, 'starred_word_ids' => [$another_web_star],
+        ]), $user);
+        $refreshed = $this->runOfflineSyncRequest($request);
+        $this->assertTrue($refreshed['success'], wp_json_encode($refreshed));
+        $this->assertSame($app['wordset_id'], $refreshed['data']['state']['wordset_id']);
+        $this->assertSame([$another_web_star], $refreshed['data']['state']['starred_word_ids']);
+        $this->assertTrue($refreshed['data']['state']['fast_transitions']);
+        $this->assertSame($on_web, ll_tools_get_user_study_state($user));
+    }
+
     public function test_privacy_fence_blocks_sessions_membership_direct_events_and_whole_offline_sync(): void
     {
         global $wpdb;
