@@ -644,6 +644,19 @@ function ll_tools_lms_assignment_normalize_revision_input(array $input) {
         return $manifest;
     }
     $question_count = count($manifest['items']);
+    if (($manifest['schema'] ?? null) === 2 && $question_count > 15) {
+        $item_limit = ll_tools_lms_assignment_manifest_item_limit();
+        if ($question_count > $item_limit) {
+            return new WP_Error(
+                'assignment_manifest_item_count',
+                sprintf(
+                    /* translators: %d: maximum questions for a new assignment */
+                    __('New vocabulary assignments can contain up to %d questions.', 'll-tools-text-domain'),
+                    $item_limit
+                )
+            );
+        }
+    }
 
     $points_maximum = ll_tools_lms_assignment_normalize_points($input['points_maximum'] ?? $question_count);
     if (is_wp_error($points_maximum)) {

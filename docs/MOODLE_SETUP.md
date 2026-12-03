@@ -101,11 +101,16 @@ settings in [External tool settings](https://docs.moodle.org/501/en/External_too
    activity IDs in the verified launch. Save once. If the setup tab expires,
    open the Moodle activity again.
 3. For a graded assignment, select the attempt limit and the first, latest or
-   best completed score. Set the maximum to match the Moodle activity. Wordboat
-   snapshots the vocabulary questions at publication. The graded player
-   supports 5–15 usable words with the category's text, image or audio prompts
-   and choices. A Moodle quiz, Bibleling link or unpublished Aleph with Beth
-   draft needs a suitable Wordboat lesson before it can use this integration.
+   best completed score. Set the maximum to match the Moodle activity. Under
+   **Graded questions**, choose **Full lesson** for every usable vocabulary
+   word, or **Up to 15 questions** for the shorter option. Both require at
+   least five playable questions with the category's text, image or audio
+   format. Full lessons use the assignment's normal authoring limit
+   (100 published words by default) and the standard manifest size limit.
+   Wordboat saves a fixed question set at publication. To offer a different
+   question set for an already configured quiz, create a new Moodle activity.
+   A Moodle quiz, Bibleling link or unpublished Aleph with Beth draft needs a
+   suitable Wordboat lesson before it can use this integration.
 4. Choose Moodle's course completion rule. Graded lessons can use **Receive
    a grade**. Practice saves personal progress in Wordboat. Moodle's manual
    completion and require-view rules are available when that is the desired

@@ -99,6 +99,96 @@ final class LmsAssignmentExperienceTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_full_lesson_preserves_every_answer_across_resume_and_final_scoring(): void
+    {
+        $fixture = $this->fixture(18);
+        wp_set_current_user($fixture['teacher']);
+        $assignment = ll_tools_lms_assignment_create_from_category(
+            $fixture['class'], $fixture['category'], ['points_maximum' => 100], $fixture['teacher'], false, true
+        );
+        $this->assertIsArray($assignment);
+        $this->assertTrue(ll_tools_lms_assignment_publish((int) $assignment['id'], $fixture['teacher']));
+        $revision = ll_tools_lms_assignment_get_revision((int) $assignment['current_revision_id']);
+        $manifest = ll_tools_lms_assignment_revision_manifest($revision);
+        $this->assertEqualsCanonicalizing($fixture['words'], array_column(array_column($manifest['items'], 'vocabulary'), 'word_id'));
+
+        wp_set_current_user($fixture['learner']);
+        $started = ll_tools_lms_assignment_start_attempt((int) $assignment['id'], $fixture['learner']);
+        $this->assertIsArray($started);
+        $attemptUuid = $started['attempt']['attempt_uuid'];
+        $expectedAnswers = [];
+        foreach ($manifest['items'] as $index => $item) {
+            $option = $this->optionKey($item, $index < 16);
+            $answer = ll_tools_lms_assignment_submit_answer(
+                $attemptUuid, wp_generate_uuid4(), $item['key'], $option, $fixture['learner']
+            );
+            $this->assertIsArray($answer);
+            $expectedAnswers[] = ['item_key' => $item['key'], 'option_key' => $option];
+            if ($index === 15) {
+                $resumed = ll_tools_lms_assignment_player_state($assignment['assignment_uuid'], $fixture['learner']);
+                $this->assertSame($attemptUuid, $resumed['attempt']['attempt_uuid']);
+                $this->assertSame('started', $resumed['attempt']['status']);
+                $this->assertCount(18, $resumed['manifest']['items']);
+                $this->assertSame($expectedAnswers, $resumed['answers']);
+            }
+        }
+
+        $finalized = ll_tools_lms_assignment_finalize_attempt($attemptUuid, $fixture['learner']);
+        $this->assertIsArray($finalized);
+        $this->assertSame(16, $finalized['grade']['score_given']);
+        $this->assertSame(18, $finalized['grade']['score_maximum']);
+        $this->assertSame('88.8889', $finalized['grade']['points_given']);
+        $this->assertSame('100.0000', $finalized['grade']['points_maximum']);
+        $limit = static fn() => 15;
+        add_filter('ll_tools_lms_assignment_manifest_item_limit', $limit);
+        try {
+            $revisionInput = ll_tools_lms_assignment_normalize_revision_input(['manifest' => $manifest]);
+            $this->assertWPError($revisionInput);
+            $this->assertSame('assignment_manifest_item_count', $revisionInput->get_error_code());
+            $state = ll_tools_lms_assignment_player_state($assignment['assignment_uuid'], $fixture['learner']);
+        } finally {
+            remove_filter('ll_tools_lms_assignment_manifest_item_limit', $limit);
+        }
+        $this->assertSame($expectedAnswers, $state['answers']);
+        $this->assertSame('finalized', $state['attempt']['status']);
+    }
+
+    public function test_full_lesson_above_the_assignment_limit_creates_no_partial_draft(): void
+    {
+        global $wpdb;
+        $fixture = $this->fixture(18);
+        wp_set_current_user($fixture['teacher']);
+        $limit = static fn() => 17;
+        add_filter('ll_tools_lms_assignment_manifest_item_limit', $limit);
+        try {
+            $result = ll_tools_lms_assignment_create_from_category(
+                $fixture['class'], $fixture['category'], [], $fixture['teacher'], false, true
+            );
+            $this->assertWPError($result);
+            $this->assertSame('assignment_lesson_too_large', $result->get_error_code());
+            $tables = ll_tools_lms_assignment_table_names();
+            $this->assertSame(0, (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$tables['assignments']} WHERE class_id = %d",
+                $fixture['class']
+            )));
+        } finally {
+            remove_filter('ll_tools_lms_assignment_manifest_item_limit', $limit);
+        }
+    }
+
+    public function test_full_lesson_with_an_unusable_authored_choice_fails_instead_of_omitting_the_question(): void
+    {
+        $fixture = $this->fixture(18);
+        wp_set_current_user($fixture['teacher']);
+        $tooLongToPresent = str_repeat('x', 4097);
+        update_post_meta($fixture['words'][0], LL_TOOLS_SPECIFIC_WRONG_ANSWER_TEXTS_META_KEY, [$tooLongToPresent]);
+        $result = ll_tools_lms_assignment_create_from_category(
+            $fixture['class'], $fixture['category'], [], $fixture['teacher'], false, true
+        );
+        $this->assertWPError($result);
+        $this->assertSame('assignment_options_unavailable', $result->get_error_code());
+    }
+
     public function test_graded_text_question_uses_the_authored_wrong_answers(): void
     {
         $fixture = $this->fixture();
