@@ -34,15 +34,17 @@ or no saved age range.
   site-curated early lessons. The profile menu and family leaderboard display
   names and labels.
 - **Ages 5–9** shows lesson cards by picture, with accessible titles for screen
-  readers. Levels open to quiz buttons and lessons. The Hard panel uses the
-  Practice icon. This view keeps lesson pages, daily goals, and progress. Busy
-  Pictures and Bubble Pop launch from picture buttons, with a link to the full
-  games page below. Study uses Learn, Practice, and Listen.
+  readers. Suggested activities use pictures and the activity name. The red
+  Hard button starts practice for that level's hard words. Levels open to quiz
+  buttons and lessons. This view offers lesson pages, daily goals, and progress.
+  Busy Pictures and Bubble Pop launch from picture buttons, with a link to the
+  full games page below. Study uses Learn, Practice, and Listen.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
 
-Both younger views use larger lesson buttons. In Listen, the picture fades in
-after the first recording and tapping the activity gives visual feedback.
+The wordset and quizzes use pale blue for ages 0–9 and light tan for ages 10+
+and adults. Both younger views use larger lesson buttons. In Listen, the picture
+fades in after the first recording and tapping the activity gives visual feedback.
 Quiz rounds show at most four word choices for ages 0–4 and six for ages 5–9.
 
 Word starring, Due for Review, Self Check, and Gender are available from **Ages 10+**.

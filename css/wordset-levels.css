@@ -160,6 +160,15 @@
 .ll-level-badge { gap: .32rem; min-width: 2.95rem; min-height: 1.75rem; padding: .25rem .5rem; }
 .ll-level-badge-placeholder { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 1px; }
 .ll-level-badge-placeholder > .ll-level-badge { width: 4rem; }
+.ll-level-filter-launch .ll-level-badge,
+.ll-wordset-page[data-ll-middle-child] .ll-level-badge-placeholder > .ll-level-badge {
+    min-inline-size: 3.5rem;
+    min-block-size: 2.25rem;
+}
+.ll-wordset-page[data-ll-middle-child] .ll-level-badge-placeholder > .ll-level-badge { inline-size: 3.5rem; }
+.ll-level-filter-launch .ll-level-badge { font-size: .95rem; }
+.ll-level-filter-launch .ll-level-status-icon,
+.ll-level-filter-launch .ll-level-status-icon > svg { width: 1.2rem; height: 1.2rem; }
 .ll-level-filter-toggle .ll-level-badge { color: var(--ll-level-ink); background: var(--ll-level-tint); border-color: var(--ll-level-border); }
 .ll-wordset-page .ll-level-filter-toggle, .ll-wordset-page .ll-level-filter-toggle:hover {
     padding: 0;

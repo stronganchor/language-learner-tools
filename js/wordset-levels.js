@@ -791,7 +791,7 @@
             const gameOrGender = game || gender;
             const name = severalLessons && gameOrGender ? '' : severalLessons
                 ? (planned.label || [t.words,planned.word_count || planned.session_word_ids?.length].filter(Boolean).join(' · '))
-                : (item && (item.name || item.translation) || '');
+                : (middleChildProfile ? '' : (item?.name || item?.translation || ''));
             const verb = game ? game.label : gender ? options.modeLabel('gender') : plan === 'learn' ? t.learn : t.practice;
             const focus = practiceFocus.get(planned?.focus);
             const focusLabel = focus && (!severalLessons || planned.focus === 'starred' || (planned.focus === 'hard' && !planned.label)) ? (focus[1] || planned.label) : '';
@@ -854,6 +854,21 @@
                 const due = mode === 'due';
                 const title = due ? t.due.replace(/%d/g,number) : name + ' · ' + number;
                 const metric = ' ll-level-metric-' + status;
+                const start = () => {
+                    announce('');
+                    options.launch(level,mode,due ? Number(stats.due_category_id) : 0,ajax,() => announce(t.launchError));
+                };
+                const pill = element('span','ll-level-badge');
+                pill.insertAdjacentHTML('beforeend',options.progressIcon(status,'ll-level-status-icon'));
+                pill.append(element('span','',number));
+                if (middleChildProfile && mode === 'hard') {
+                    const launch = button([t.practice,name,number,label(level)].join(' · '),'ll-level-filter-toggle ll-level-filter-launch' + metric,null,start);
+                    launch.dataset.llLevelFilter = mode;
+                    launch.dataset.llFocusKey = key;
+                    launch.append(pill);
+                    badges.append(launch);
+                    return;
+                }
                 const panel = element('div','ll-level-filter-panel' + metric);
                 panel.id = 'll-level-' + wordset + '-' + key;
                 panel.hidden = openFilters.get(level) !== mode;
@@ -870,18 +885,13 @@
                 toggle.dataset.llFocusKey = key;
                 toggle.setAttribute('aria-controls',panel.id);
                 toggle.setAttribute('aria-expanded',String(!panel.hidden));
-                const pill = element('span','ll-level-badge');
-                pill.insertAdjacentHTML('beforeend',options.progressIcon(status,'ll-level-status-icon'));
-                pill.append(element('span','',number),icon('chevron'));
+                pill.append(icon('chevron'));
                 toggle.append(pill);
                 controls.push({toggle,panel});
                 badges.append(toggle);
 
                 if (!middleChildProfile) panel.append(element('strong','',title),element('p','',help));
-                const launch = button([t.practice,name,label(level)].join(' · '),'ll-level-filter-start',null,() => {
-                    announce('');
-                    options.launch(level,mode,due ? Number(stats.due_category_id) : 0,ajax,() => announce(t.launchError));
-                });
+                const launch = button([t.practice,name,label(level)].join(' · '),'ll-level-filter-start',null,start);
                 launch.dataset.llFocusKey = key + '-start';
                 launch.insertAdjacentHTML('beforeend',options.modeIcon('practice','ll-level-mode-icon'));
                 if (!middleChildProfile) launch.append(element('span','',t.practice));

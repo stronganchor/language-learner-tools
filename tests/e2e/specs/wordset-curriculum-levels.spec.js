@@ -1531,15 +1531,18 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
   await expect(other.getByRole('button',{name:'Browse lessons · Level 2',exact:true})).toBeVisible();
 });
 
-test('ages 5–9 use picture-first lesson cards and icon-only Hard Words controls while keeping standard quizzes', async ({page}) => {
+test('ages 5–9 launch Hard Words directly and browse lessons by picture', async ({page}) => {
+  await instrumentQuiz(page);
   await page.setViewportSize({width:320, height:700});
   await page.addInitScript(() => {
     history.replaceState({llWordsetCurriculum:{wordset:77, view:'search', query:'Lesson 1'}}, '');
   });
   const stats = {total:10, mastered:2, working:4, new:4, hard:1, starred:2, due:2, days:30,
+    next_category_id:1, practice_category_id:2,
     modes:['learning','practice','listening','gender','self-check']};
-  await mount(page, {signed:true, middle:true, progressMini:true, initialCards:0, previews:{1:['/thumbnail.svg']},
-    summary:{due:2, levels:{1:stats},
+  const plan = {category_ids:[2], session_word_ids:[2002], word_category_ids:{2002:2}};
+  const requests = await mount(page, {signed:true, middle:true, progressMini:true, initialCards:0, previews:{1:['/thumbnail.svg'], 2:['/thumbnail.svg']},
+    successful:true, plan, summary:{due:2, levels:{1:stats},
     review:dailyReview(goal('due',2), goal('starred',2), goal('gender',2), goal('hard',1), goal('working',4))}});
 
   const level = page.locator('[data-ll-level-card="1"]');
@@ -1549,15 +1552,27 @@ test('ages 5–9 use picture-first lesson cards and icon-only Hard Words control
   await expect(dailyTile(page, 'hard')).toBeVisible();
   await expect(dailyTile(page, 'working')).toBeVisible();
   await expect(dailyBoard(page).locator('[data-ll-daily-goal="due"], [data-ll-daily-goal="starred"], [data-ll-daily-goal="gender"]')).toHaveCount(0);
+  for (const [action, label] of [['learn', 'Learn'], ['practice', 'Practice']]) {
+    const activity = level.locator('[data-ll-level-action="' + action + '"]');
+    await expect(activity).toHaveAccessibleName(new RegExp(label));
+    await expect(activity).not.toHaveAccessibleName(/Lesson [12]/);
+    await expect(activity).not.toContainText(/Lesson [12]/);
+    await expect(activity.locator('.ll-level-thumbs img').first()).toBeVisible();
+  }
   const hard = level.locator('[data-ll-level-filter="hard"]');
   await expect(hard).toHaveText('1');
+  await expect(hard).toHaveAccessibleName('Practice · Hard · 1 · Level 1');
+  await expect(hard.locator('.ll-level-glyph--chevron')).toHaveCount(0);
+  await expect(hard).not.toHaveAttribute('aria-expanded');
+  await expect(hard).not.toHaveAttribute('aria-controls');
+  expect((await hard.locator('.ll-level-badge').boundingBox()).height).toBeGreaterThanOrEqual(36);
   await expect(level.locator('[data-ll-level-filter="due"], [data-ll-level-filter="starred"]')).toHaveCount(0);
   await hard.click();
-  const hardPanel = level.locator('.ll-level-filter-panel');
-  await expect(hardPanel).toBeVisible();
-  await expect(hardPanel).toHaveText('');
-  await expect(hardPanel.getByRole('button', {name:/Practice · Hard · Level 1/})).toBeVisible();
-  await hard.click();
+  await expect.poll(() => page.evaluate(() => window.launchedQuizzes.length)).toBe(1);
+  expect(requests.filter(req => req.operation === 'launch').map(req => [req.level, req.launch_mode])).toEqual([['1', 'hard']]);
+  expect(await page.evaluate(() => window.launchedQuizzes[0])).toMatchObject({mode:'practice', scope:1, ownership:{2:[2002]}});
+  await expect(level.locator('.ll-level-filter-panel')).toHaveCount(0);
+  await page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
   await level.getByLabel('Lessons in this level · Level 1', {exact:true}).click();
   const modes = level.getByRole('region', {name:'Quiz modes'}).getByRole('button');
   await expect(modes).toHaveText(['Learn', 'Practice', 'Listen']);

@@ -3,9 +3,17 @@ const path = require('path');
 const root = path.resolve(__dirname, '../../..');
 
 async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false,
-  completionEffects = false} = {}) {
+  completionEffects = false, wordsetPage = false} = {}) {
+  const child = preReader || childListening;
+  const bodyClasses = [
+    child && 'll-tools-child-learning',
+    preReader && 'll-tools-young-profile',
+    wordsetPage && 'll-tools-wordset-page-context ll-tools-wordset-view-main'
+  ].filter(Boolean).join(' ');
   await frame.setContent(`
     <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+    <body class="${bodyClasses}">
+    ${wordsetPage ? '<main data-ll-wordset-view="main" class="ll-wordset-page' + (child ? ' ll-wordset-page--child' : '') + '"></main>' : ''}
     <div id="ll-tools-flashcard-container"><div id="ll-tools-flashcard-popup" class="${preReader ? 'll-flashcard-pre-reader' : ''}">
       <div id="ll-tools-flashcard-quiz-popup">
         <div id="ll-tools-flashcard-header">
@@ -20,6 +28,10 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
       </div>
     </div></div>
   `);
+  await frame.addStyleTag({ path: path.join(root, 'css/language-learner-tools.css') });
+  if (wordsetPage) {
+    await frame.addStyleTag({ path: path.join(root, 'css/wordset-pages.css') });
+  }
   for (const stylesheet of ['base', 'mode-listening', 'mode-learning']) {
     await frame.addStyleTag({ path: path.join(root, 'css/flashcard', stylesheet + '.css') });
   }
@@ -115,6 +127,25 @@ test.beforeEach(async ({ page }) => {
     path: path.join(root, 'media/right-answer.mp3'), contentType: 'audio/mpeg',
     headers: { 'Access-Control-Allow-Origin': '*' }
   }));
+});
+
+for (const [profile, flags, color] of [
+  ['ages 0–4', { preReader: true }, 'rgb(215, 237, 255)'],
+  ['ages 5–9', { childListening: true }, 'rgb(215, 237, 255)'],
+  ['ages 10+ and adults', {}, 'rgb(248, 245, 238)']
+]) {
+  test('wordset and quiz share a background for ' + profile, async ({ page }) => {
+    await launchListen(page.mainFrame(), { wordsetPage: true, ...flags });
+    await expect(page.locator('body')).toHaveCSS('background-color', color);
+    await expect(page.locator('.ll-wordset-page')).toHaveCSS('background-color', color);
+    await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveCSS('background-color', color);
+  });
+}
+
+test('a standalone quiz applies its background only to the quiz', async ({ page }) => {
+  await launchListen(page.mainFrame(), { childListening: true });
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveCSS('background-color', 'rgb(215, 237, 255)');
 });
 
 test('Listen reserves room for the waveform and playback controls through phone rotation', async ({ page }) => {

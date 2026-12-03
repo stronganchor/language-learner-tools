@@ -361,7 +361,7 @@
 .ll-listening-loop-overlay {
     position: absolute;
     inset: 0;
-    background: #ffffff;
+    background: var(--ll-quiz-background, #f8f5ee);
     z-index: 9999;
     pointer-events: none;
 }

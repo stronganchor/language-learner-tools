@@ -1,5 +1,15 @@
 /* language-learner-tools.css */
 
+:root {
+    --ll-study-background: #f8f5ee;
+}
+
+.ll-tools-child-learning,
+.ll-wordset-page--child,
+.ll-flashcard-pre-reader {
+    --ll-study-background: #d7edff;
+}
+
 .screen-reader-text {
     position: absolute !important;
     width: 1px !important;

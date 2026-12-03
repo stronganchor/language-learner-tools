@@ -142,9 +142,14 @@
     background: transparent;
 }
 
+body.ll-tools-wordset-view-main,
+.ll-wordset-page[data-ll-wordset-view="main"]:not(.ll-wordset-page--shortcode) {
+    background-color: var(--ll-study-background, #f8f5ee);
+}
+
 body.ll-tools-child-learning.ll-tools-wordset-view-main,
 .ll-wordset-page.ll-wordset-page--child {
-    background-color: #d7edff;
+    background-color: var(--ll-study-background, #d7edff);
 }
 
 .ll-wordset-page.ll-wordset-page--child {
