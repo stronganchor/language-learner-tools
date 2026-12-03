@@ -645,6 +645,30 @@ test('focus framing zooms when it fits and measures cropped area across both axe
   await expect(page.getByRole('button', {name: 'Corner', exact: true})).toHaveCount(0);
 });
 
+test('a market stall fills the main view and wider screens reveal the sides without moving its center', async ({page}) => {
+  const scene = {...cropRoom, width: 1800, height: 900, focusBox: [32, 33, 40, 42],
+    targets: [{id: 31, label: 'Fruit', box: [45, 49, 9, 9]}, {id: 32, label: 'Rock', box: [3, 80, 4, 4]}]};
+  await page.setViewportSize({width: 1000, height: 560});
+  await load(page, {config: {scenes: [scene, config.scenes[0]]}});
+  await launch(page);
+  let previousWidth = 0;
+  for (const width of [1000, 1440, 1920]) {
+    await page.setViewportSize({width, height: 560});
+    await expect.poll(async () => {
+      const plane = await page.locator('.ll-busy-plane').boundingBox();
+      return Math.abs(plane.x + plane.width * .52 - width / 2) < 1
+        && Math.abs(plane.y + plane.height * .54 - 280) < 1;
+    }).toBe(true);
+    const plane = await page.locator('.ll-busy-plane').boundingBox();
+    expect(plane.width).toBeGreaterThan(2200);
+    expect(width / plane.width).toBeGreaterThan(previousWidth);
+    previousWidth = width / plane.width;
+    expect(plane.x + .32 * plane.width).toBeGreaterThanOrEqual(-1);
+    expect(plane.x + .72 * plane.width).toBeLessThanOrEqual(width + 1);
+    await expect(page.getByRole('button', {name: 'Fruit'})).toBeInViewport({ratio: .99});
+  }
+});
+
 test('the visible part of an outlined doorway opens the next scene over a voice-only object', async ({page}) => {
   await page.setViewportSize({width: 1200, height: 800});
   await page.emulateMedia({reducedMotion: 'reduce'});
@@ -1094,3 +1118,41 @@ test('phone portrait rotates the picture without native APIs and restores focus 
     await page.close();
   }
 });
+
+for (const touch of [false, true]) {
+  test.describe('thin objects on ' + (touch ? 'a rotated phone' : 'desktop'), () => {
+    test.use({hasTouch: touch, viewport: touch ? {width: 390, height: 844} : {width: 1200, height: 800}});
+    test('resolves a close tap to the foreground silhouette and leaves direct hits and holes alone', async ({page}) => {
+      const targets = [
+        {id: 31, label: 'Table', box: [10, 22, 80, 55]},
+        {id: 32, label: 'Pencil', box: [31, 41, 15, .4]},
+        {id: 33, label: 'Brush', box: [31, 45, 15, .4]},
+        {id: 34, label: 'Cup', box: [47, 40, 5, 7]},
+        {id: 35, label: 'Swing', regions: [{outline: [
+          [.59, .28], [.594, .28], [.594, .53], [.72, .53], [.72, .64], [.59, .64],
+        ]}]},
+        {id: 36, label: 'Thin frame', regions: [{
+          outline: [[.28,.57],[.39,.57],[.39,.67],[.28,.67]],
+          holes: [[[.284,.574],[.386,.574],[.386,.666],[.284,.666]]],
+        }]},
+      ];
+      await load(page, {config: {scenes: [{...config.scenes[1], exit: undefined, targets}]}});
+      await launch(page);
+      await expect.poll(() => log(page)).toContainEqual(['scene', targets.map(t => t.id)]);
+      const tap = async (x, y, dx = 0, dy = 0) => {
+        const point = await scenePoint(page, x, y);
+        if (touch) await page.touchscreen.tap(point.x - dy, point.y + dx);
+        else await page.mouse.click(point.x + dx, point.y + dy);
+        return (await log(page)).filter(([kind]) => kind === 'tap').at(-1);
+      };
+      // Offsets are measured in displayed CSS pixels along the image axes.
+      expect(await tap(.38, .41, 0, touch ? -16 : -8)).toEqual(['tap', 32]);
+      expect(await tap(.38, .45, 0, -5)).toEqual(['tap', 33]); // Closest of the two thin objects.
+      expect(await tap(.47, .425, 1)).toEqual(['tap', 34]); // Exact neighboring cup.
+      expect(await tap(.59, .40, touch ? -15 : -8)).toEqual(['tap', 35]); // Next to a swing rope.
+      expect(await tap(.284, .62, 3)).toEqual(['tap', 31]); // Inside the authored hole.
+      expect(await tap(.38, .41, 0, touch ? -35 : -25)).toEqual(['tap', 31]);
+      expect(await tap(.60, .72)).toEqual(['tap', 31]);
+    });
+  });
+}

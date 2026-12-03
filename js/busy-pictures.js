@@ -14,6 +14,7 @@
     const touchScreen = window.matchMedia('(pointer: coarse)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const MIN_VISIBLE_FRACTION = .5;
+    const MAX_FOCUS_ZOOM = 2.5;
     // Hit regions and highlight shapes share this normalized drawing space.
     const CONTOUR_DRAW_SCALE = 1000;
 
@@ -322,8 +323,9 @@
         return inside;
     }
 
-    function outlineDistanceSquared([x, y], outline, width, height) {
+    function nearestEdge([x, y], outline, width, height) {
         let shortest = Infinity;
+        let closest;
         let [previousX, previousY] = outline[outline.length - 1];
         for (const [nextX, nextY] of outline) {
             const dx = (nextX - previousX) * width;
@@ -332,13 +334,72 @@
             const offsetY = (y - previousY) * height;
             const projection = (offsetX * dx + offsetY * dy) / (dx * dx + dy * dy || 1);
             const along = Math.max(0, Math.min(1, projection));
-            shortest = Math.min(shortest, (offsetX - along * dx) ** 2 + (offsetY - along * dy) ** 2);
+            const distance = (offsetX - along * dx) ** 2 + (offsetY - along * dy) ** 2;
+            if (distance < shortest) {
+                shortest = distance;
+                closest = [previousX + along * (nextX - previousX), previousY + along * (nextY - previousY)];
+            }
             [previousX, previousY] = [nextX, nextY];
         }
-        return shortest;
+        return {point: closest, distance: Math.sqrt(shortest)};
     }
 
-    function questionRegionAt(target, clickedRegion, event) {
+    function pointerInPicture(event) {
+        // The portrait fallback rotates the picture by 90 degrees. Use CSS pixels
+        // from the displayed image so the same finger tolerance works at every crop.
+        const rect = plane.getBoundingClientRect();
+        const rotated = getComputedStyle(world).transform !== 'none';
+        const width = rotated ? rect.height : rect.width;
+        const height = rotated ? rect.width : rect.height;
+        const point = rotated
+            ? [(event.clientY - rect.top) / width, (rect.right - event.clientX) / height]
+            : [(event.clientX - rect.left) / width, (event.clientY - rect.top) / height];
+        if (!point.every(value => value >= 0 && value <= 1)) return undefined;
+        const touch = event.pointerType === 'touch' || touchScreen.matches;
+        return {point, width, height, radius: touch ? 22 : 12};
+    }
+
+    function insideRegion(point, region) {
+        return insideOutline(point, region.outline) && !region.holes.some(hole => insideOutline(point, hole));
+    }
+
+    function narrowAtEdge(region, edge, {point, width, height, radius}) {
+        // Area divided by length catches small objects and thin diagonal shapes,
+        // even at their ends. A broad object may still have a slender handle.
+        const length = Math.max(region.box[2] * width, region.box[3] * height) / 100;
+        if (region.area * width * height <= length * radius * 2) return true;
+        if (!edge.distance) return false;
+        const probe = pixels => edge.point.map((value, index) =>
+            value + (value - point[index]) * pixels / edge.distance);
+        return insideRegion(probe(1), region) && !insideRegion(probe(radius * 2), region);
+    }
+
+    function nearbyForeground(pointer, exact) {
+        if (!pointer) return undefined;
+        const {point, width, height, radius} = pointer;
+        let nearest = radius;
+        let best;
+        for (const regions of targetRegions.values()) {
+            for (const region of regions) {
+                if (region.voiceOnly || region.path.hasAttribute('hidden') || region.id === exact?.id) continue;
+                // Preserve a direct hit on a neighboring object. Only a much larger
+                // surface under this silhouette (such as the table) can give way.
+                if (exact && region.area * 4 >= exact.area) continue;
+                const [left, top, w, h] = region.box;
+                if (Math.max(left / 100 - point[0], point[0] - (left + w) / 100) * width > nearest
+                    || Math.max(top / 100 - point[1], point[1] - (top + h) / 100) * height > nearest) continue;
+                const edge = nearestEdge(point, region.outline, width, height);
+                if (edge.distance > nearest || region.holes.some(hole => insideOutline(point, hole))) continue;
+                if (exact && !insideRegion(edge.point, exact)) continue;
+                if (!narrowAtEdge(region, edge, pointer)) continue;
+                best = region;
+                nearest = edge.distance;
+            }
+        }
+        return best;
+    }
+
+    function questionRegionAt(target, clickedRegion, pointer) {
         const regions = visibleRegions(target.id).filter(region => !region.voiceOnly);
         if (!regions.length) return undefined;
         if (clickedRegion) {
@@ -350,22 +411,13 @@
                 clickedRegion.outline.every(point => insideOutline(point, region.outline)));
         }
 
-        // The portrait phone fallback rotates the picture by 90 degrees.
-        // Use the displayed bounds so proximity is measured in CSS pixels on both layouts.
-        const rect = regions[0].path.ownerSVGElement.getBoundingClientRect();
-        const rotated = getComputedStyle(world).transform !== 'none';
-        const width = rotated ? rect.height : rect.width;
-        const height = rotated ? rect.width : rect.height;
-        const point = rotated
-            ? [(event.clientY - rect.top) / width, (rect.right - event.clientX) / height]
-            : [(event.clientX - rect.left) / width, (event.clientY - rect.top) / height];
-        if (!point.every(value => value >= 0 && value <= 1)) return undefined;
-        // WebKit can report a touch-generated click as a mouse click.
-        const touch = event.pointerType === 'touch' || touchScreen.matches;
-        let bestDistance = (touch ? 22 : 12) ** 2;
+        if (!pointer) return undefined;
+        const {point, width, height, radius} = pointer;
+        let bestDistance = radius;
         let best;
         for (const region of regions) {
-            const distance = outlineDistanceSquared(point, region.outline, width, height);
+            if (region.holes.some(hole => insideOutline(point, hole))) continue;
+            const {distance} = nearestEdge(point, region.outline, width, height);
             if (distance <= bestDistance) {
                 bestDistance = distance;
                 best = region;
@@ -376,11 +428,17 @@
 
     function tapTarget(target, region, event) {
         if (!sceneReady || region?.path.hasAttribute('hidden')) return;
-        selectedRegion = region;
         const fromPointer = event && (event.detail > 0 || event.pointerType);
+        const pointer = fromPointer && pointerInPicture(event);
+        const nearby = nearbyForeground(pointer, region);
+        if (nearby) {
+            target = nearby.target;
+            region = nearby;
+        }
+        selectedRegion = region;
         try {
             controller.selectTarget(target, fromPointer ? expected => {
-                selectedRegion = questionRegionAt(expected, region, event);
+                selectedRegion = questionRegionAt(expected, region, pointer);
                 return !!selectedRegion;
             } : undefined);
         } finally {
@@ -432,7 +490,7 @@
     function createRegion(target, shape, index) {
         const geometry = shapeGeometry(shape);
         const path = contourPath(geometry, 'll-busy-target ll-busy-object');
-        const region = {...geometry, id: target.id, path, index, instance: shape.instance, voiceOnly: shape.voiceOnly === true};
+        const region = {...geometry, id: target.id, target, path, index, instance: shape.instance, voiceOnly: shape.voiceOnly === true};
         if (region.voiceOnly) {
             path.setAttribute('aria-hidden', 'true');
         } else {
@@ -465,10 +523,11 @@
         const center = focus ? viewLength / 2 - (focus[axis] + focus[axis + 2] / 2) / 100 * pictureLength
             : (viewLength - pictureLength) / 2;
         const clampedCenter = Math.max(viewLength - pictureLength, Math.min(0, center));
-        // Shift only as needed to retain the whole playable area if it fits.
-        // When it cannot fit, use the focus framing or keep a legacy scene's exit in view.
+        // Scenery in the margins can have hotspots too. Keep an authored composition
+        // centered on the subject as different screens reveal more of its surroundings.
+        if (focus) return clampedCenter;
         const bounds = sceneBounds[axis + 2] / 100 * pictureLength <= viewLength
-            ? sceneBounds : focus || (exitButton && exit.box);
+            ? sceneBounds : (exitButton && exit.box);
         if (!bounds) return clampedCenter;
         const start = bounds[axis] / 100 * pictureLength;
         const length = bounds[axis + 2] / 100 * pictureLength;
@@ -556,12 +615,12 @@
         const height = frame.clientHeight;
         const cover = Math.max(width / scene.width, height / scene.height);
         const focus = scene.focusBox;
-        // Use the side padding as needed for the screen. Zoom up to the point
-        // where the focus rectangle would start to lose an edge.
+        // Fit the subject on both axes, then reveal side or vertical scenery
+        // to fill the viewport. The cover floor prevents gutters on extreme displays.
         const scale = focus ? Math.max(cover, Math.min(
             width / (scene.width * focus[2] / 100),
             height / (scene.height * focus[3] / 100),
-            cover * 1.4
+            cover * MAX_FOCUS_ZOOM
         )) : cover;
         const pictureWidth = scene.width * scale;
         const pictureHeight = scene.height * scale;

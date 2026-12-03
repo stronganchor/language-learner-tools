@@ -393,13 +393,13 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_busy_pictures_keeps_up_to_twenty_six_targets(): void
+    public function test_busy_pictures_keeps_up_to_forty_targets(): void
     {
         wp_set_current_user(0);
         $wordsetId = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
         $categoryId = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
         $wordIds = [];
-        foreach (range(1, 27) as $index) {
+        foreach (range(1, 41) as $index) {
             $wordIds[] = $this->createWordWithGameMedia(
                 'Scene Word ' . $index, 'Word', $categoryId, $wordsetId, false, ['isolation' => 'Word']
             );
@@ -407,8 +407,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$this->busyPicturesScene($wordIds)]);
 
         $targets = ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['targets'];
-        $this->assertSame(array_slice($wordIds, 0, 26), array_column($targets, 'id'));
-        $this->assertArrayNotHasKey('voiceAliases', $targets[25]);
+        $this->assertSame(array_slice($wordIds, 0, 40), array_column($targets, 'id'));
+        $this->assertArrayNotHasKey('voiceAliases', $targets[39]);
     }
 
     public function test_busy_pictures_uses_multiple_valid_regions_under_one_canonical_target(): void
@@ -429,7 +429,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $scene['targets'][0]['regions'] = [
             ['outline' => [...$outline, $outline[0]], 'holes' => $holes, 'instance' => 1, 'voice_only' => true],
             ['box' => [60, 45, 20, 10], 'instance' => 1, 'voice_only' => false],
-            ['box' => [80, 45, 10, 10], 'instance' => 17, 'voice_only' => 'false'],
+            ['box' => [80, 45, 10, 10], 'instance' => 33, 'voice_only' => 'false'],
             ['outline' => [[-0.1, 0.2], [0.3, 0.1], [0.4, 0.4]]],
         ];
         $scene['targets'][1]['regions'] = [
@@ -437,13 +437,13 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             ['outline' => [[0.2, 0.3], [0.4, 0.3], [0.5, 0.3]]],
             ['box' => [97, 20, 5, 10]],
         ];
-        $scene['targets'][2]['regions'] = array_fill(0, 17, ['box' => [20, 25, 10, 10]]);
+        $scene['targets'][2]['regions'] = array_fill(0, 33, ['box' => [20, 25, 10, 10]]);
         $scene['targets'][3]['regions'] = [['outline' => array_fill(0, 129, [0.3, 0.4])]];
         $circle = array_map(static function (int $index): array {
             $angle = $index * 2 * M_PI / 128;
             return [0.5 + 0.1 * cos($angle), 0.5 + 0.1 * sin($angle)];
         }, range(0, 127));
-        $scene['targets'][4]['regions'] = array_fill(0, 4, ['outline' => $circle]);
+        $scene['targets'][4]['regions'] = array_fill(0, 7, ['outline' => $circle]);
         update_term_meta($wordsetId, LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY, [$scene]);
 
         wp_set_current_user($fixture['user_id']);
@@ -462,9 +462,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertSame([13.5, 4.75, 8.5, 18.0], $targets[1]['box']);
             $this->assertArrayNotHasKey('regions', $targets[1]);
             $this->assertSame([24.5, 4.75, 8.5, 18.0], $targets[2]['box']);
-            $this->assertCount(16, $targets[2]['regions']);
+            $this->assertCount(32, $targets[2]['regions']);
             $this->assertArrayNotHasKey('regions', $targets[3]);
-            $this->assertCount(3, $targets[4]['regions']);
+            $this->assertCount(6, $targets[4]['regions']);
             $this->assertSame([$targets[0]['categoryId']], $config['progress']['categoryIds']);
         } finally {
             wp_set_current_user(0);
@@ -6245,7 +6245,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         wp_update_attachment_metadata($imageId, ['width' => 1536, 'height' => 1024, 'file' => '2026/03/busy-pictures.jpg']);
         $targets = [];
         foreach ($wordIds as $index => $wordId) {
-            $targets[] = ['word_id' => $wordId, 'box' => [2.5 + 11 * ($index % 9), 4.75 + 21 * intdiv($index, 9), 8.5, 18]];
+            $targets[] = ['word_id' => $wordId, 'box' => [2.5 + 11 * ($index % 9), 4.75 + 18 * intdiv($index, 9), 8.5, 18]];
         }
         return ['id' => 'garden', 'titles' => ['en' => 'Garden', 'tr' => 'Bahçe'], 'image_id' => $imageId, 'targets' => $targets];
     }

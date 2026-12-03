@@ -34,9 +34,10 @@ also requests a landscape lock once fullscreen starts. If either request
 fails, the game still fills the page and rotates its scene into landscape on
 a phone held in portrait. The browser or device may show its own fullscreen
 exit instructions. The art scales proportionally to fill the screen and crops
-at the edges. A scene's optional focus box allows it to zoom in while the
-main objects still fit. The crop shifts to retain the playable areas where
-space allows. If less than half of the exit is visible, a Next scene
+at the edges. On scenes with a focus box, the frame centers on the main
+activity. A wider screen reveals more scenery at the sides. Adding
+hotspots in the margins leaves that framing intact. Scenes without a
+focus box retain the playable areas where space allows. If less than half of the exit is visible, a Next scene
 control appears.
 
 At least half of a region's filled area must be visible for it to respond to
@@ -56,6 +57,9 @@ During a question, a pointer tap just outside the answer's outline or on a
 smaller object nested inside it can count as correct. For example, a book on
 the bookshelf can earn credit for the bookshelf and highlight that shelf.
 During exploration, the same tap plays the book's recording.
+Near a narrow object such as a pencil or swing rope, a tap can reach the
+object from a small distance measured on the screen. A tap farther away
+still plays the table or other background object underneath.
 The success chime uses `media/busy-pictures-correct.mp3`, leveled to remain
 audible when it plays over a question.
 
@@ -96,6 +100,10 @@ fields:
 - `id`: a unique stable slug
 - `titles`: titles keyed by interface language, with `en` as the fallback
 - `image_id`: the ID of a publicly viewable image attachment
+- `focus_box`: an optional `[left, top, width, height]` in image percentages.
+  Frame the main subject, such as the fruit stall and its open doorway. Let
+  decorative objects fall outside the box. The artwork covers the screen at
+  its original proportions, with a maximum zoom of 2.5 times the cover scale.
 - `targets`: one entry per `word_id`. Use `regions` for each visible copy of
   the word. A region can have an `outline` of `[x, y]` points measured in
   fractions from the image's top-left corner (0 to 1), plus optional nested
@@ -104,10 +112,10 @@ fields:
   A rectangular region uses `box`
   with percentages `[left, top, width, height]`. An existing top-level
   `box` serves as the fallback when there are no valid regions. Give each
-  word up to 16 regions, with at most 128 points per ring, eight holes per
-  region, and 384 points overall.
+  word up to 32 regions, with at most 128 points per ring, eight holes per
+  region, and 768 points overall.
   When furniture hides part of an object, trace each visible section and give
-  the sections the same `instance` number from 1 to 16. A tap on one section
+  the sections the same `instance` number from 1 to 32. A tap on one section
   then highlights the visible portions of that object together. Use a
   different number for a separate object, or omit it for a single outline.
   Optionally provide `voice_alias_word_ids` with up to four distinct IDs of
@@ -155,7 +163,7 @@ This example gives one word two independently clickable copies.
 ```
 
 On launch the game checks up to twelve authored scenes in manifest order. Each scene
-needs six to twenty-four distinct public words from the wordset. A target needs a
+needs six to forty distinct public words from the wordset. A target needs a
 public isolation recording. Attached public recordings of type `introduction`
 and `question` supply the additional audio. Where ZIPA is enabled for the
 learner, authored targets can also use a public isolation recording with IPA
