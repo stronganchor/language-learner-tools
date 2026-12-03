@@ -9,8 +9,9 @@ disables Play. Closing the game during loading cancels the request.
 
 During exploration, taps alternate between the word
 and its introduction when both are available. Each pictured copy can be
-tapped and highlighted separately. A soft glow spreads outside the object
-contours, keeping small details visible.
+tapped and highlighted separately. The glow spreads farther outside each
+object than inside it. Broad shapes pick up a soft inner rim. Narrow stems,
+handles, and other small details keep their original color at the center.
 A voice match highlights every visible copy of the matched object in the
 scene. When a learner says an accepted alternate word,
 the confirmation uses the recording for the word they said. Narration and answers play

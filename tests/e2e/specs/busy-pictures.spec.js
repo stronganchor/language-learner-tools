@@ -312,9 +312,10 @@ test('the warm glow fades inward on broad edges and stays outside thin objects o
       canvas.width = image.width;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(image, 0, 0);
-      // The left contour is at x=36. Clamp the interior samples to the center of a thin handle.
       const center = image.width - 2;
-      return [6, 28, 32, 34, 38, Math.min(43, center), center].map(x => ctx.getImageData(x, 0, 1, 1).data[2]);
+      // Sample each side of the contour at x=36 without crossing a thin object's far edge.
+      return [-30, -12, -7, -4, -2, -1, 0, 1, 2, 7, 11, center - 36]
+        .map(offset => ctx.getImageData(Math.min(36 + offset, center), 0, 1, 1).data[2]);
     }, png.toString('base64'));
   }
   for (const word of kitchen.targets) {
@@ -327,17 +328,21 @@ test('the warm glow fades inward on broad edges and stays outside thin objects o
     for (const state of ['tap', 'match']) {
       await page.evaluate(([id, state]) => window.__busyFeedback(id, state), [word.id, state]);
       const values = (await sample(bounds)).map((value, i) => value - untouched[i]);
-      const [far, halo, near, outerEdge, innerEdge, innerFade, middle] = values;
-      expect(far, word.label + ' ' + state + ' blue-channel changes: ' + values.join(', ')).toBeLessThan(halo);
-      expect(halo).toBeGreaterThan(3);
+      const [far, distant, halo, near, rim, beforeEdge, edge, afterEdge, innerEdge, innerFade, inside, middle] = values;
+      expect(far, word.label + ' ' + state + ' blue-channel changes: ' + values.join(', ')).toBeLessThan(distant);
+      expect(halo).toBeGreaterThan(distant);
       expect(near).toBeGreaterThan(halo);
-      expect(outerEdge).toBeGreaterThan(near);
       if (word !== broad) {
         expect(innerEdge).toBeLessThanOrEqual(3);
       } else {
-        expect(innerEdge).toBeLessThan(outerEdge * .65);
+        expect(rim).toBeGreaterThan(near);
+        // Catch a halo that stops abruptly at the polygon, leaving a visible outline.
+        expect(Math.max(Math.abs(beforeEdge - edge), Math.abs(edge - afterEdge))).toBeLessThan(rim * .3);
+        expect(innerEdge).toBeGreaterThan(rim * .45);
+        expect(innerEdge).toBeLessThan(rim);
         expect(innerEdge).toBeGreaterThan(innerFade);
-        expect(innerFade).toBeGreaterThan(3);
+        expect(innerFade).toBeGreaterThan(inside);
+        expect(distant).toBeGreaterThan(inside);
       }
       expect(middle).toBeLessThanOrEqual(3);
     }

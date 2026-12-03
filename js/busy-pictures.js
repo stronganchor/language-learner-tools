@@ -224,19 +224,21 @@
             id: glowFilterId, filterUnits: 'userSpaceOnUse', x: '0', y: '0', width: '100%', height: '100%',
             'color-interpolation-filters': 'sRGB',
         });
-        // Blurred alpha measures how much of the nearby area is inside the outline.
-        // Tint broad edges lightly while preserving sparse details and solid interiors.
+        // Local coverage distinguishes a broad edge from a narrow stem even within one plant.
+        // Blend the two sides through a soft silhouette so polygon corners leave no hard seam.
         const edgeFade = svgElement('feComponentTransfer', {});
         edgeFade.append(svgElement('feFuncA', {type: 'table',
-            tableValues: '0 0 0 0 0 0 0 0 0 0 .24 .27 .24 .20 .16 .12 .08 .05 .025 .01 0'}));
+            tableValues: '0 0 0 0 0 .01 .04 .12 .27 .42 .50 .48 .42 .35 .28 .21 .15 .10 .055 .02 0'}));
         filter.append(
-            svgElement('feMorphology', {in: 'SourceAlpha', operator: 'dilate', radius: match ? 4 : 2}),
-            svgElement('feGaussianBlur', {stdDeviation: match ? 8 : 5}),
-            svgElement('feComposite', {in2: 'SourceAlpha', operator: 'out', result: 'outer'}),
-            svgElement('feGaussianBlur', {in: 'SourceAlpha', stdDeviation: match ? 9 : 8}),
+            svgElement('feGaussianBlur', {in: 'SourceAlpha', stdDeviation: 2}),
+            svgElement('feComposite', {in2: 'SourceAlpha', operator: 'over', result: 'silhouette'}),
+            svgElement('feMorphology', {in: 'SourceAlpha', operator: 'dilate', radius: match ? 5 : 3}),
+            svgElement('feGaussianBlur', {stdDeviation: match ? 10 : 7}),
+            svgElement('feComposite', {in2: 'silhouette', operator: 'out', result: 'outer'}),
+            svgElement('feGaussianBlur', {in: 'SourceAlpha', stdDeviation: match ? 10 : 8}),
             edgeFade,
-            svgElement('feComposite', {in2: 'SourceAlpha', operator: 'in'}),
-            svgElement('feComposite', {in2: 'outer', operator: 'over', result: 'glowMask'}),
+            svgElement('feComposite', {in2: 'silhouette', operator: 'in'}),
+            svgElement('feComposite', {in2: 'outer', operator: 'arithmetic', k2: 1, k3: 1, result: 'glowMask'}),
             svgElement('feFlood', {'flood-color': match ? '#ffdf83' : '#ffedb9'}),
             svgElement('feComposite', {in2: 'glowMask', operator: 'in'})
         );
