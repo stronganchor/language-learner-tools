@@ -2670,6 +2670,95 @@ test('ZIPA speaking cards stay in their original slots while the catalog and mod
   expect(modelRequests).toEqual([]);
 });
 
+for (const savedModel of [true, false]) {
+  const phase = savedModel ? 'preparing a saved model' : 'downloading a new model';
+  test('the ZIPA game button keeps its loading sheen while ' + phase, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+      window.Worker = class extends EventTarget {
+        postMessage(message) {
+          if (message.type !== 'init') return;
+          window.__zipaModelUsesSavedFiles = message.savedOnly;
+          window.__emitZipaWorkerMessage = data => this.dispatchEvent(new MessageEvent('message', { data }));
+        }
+        terminate() {}
+      };
+    });
+    const releaseDeck = await holdZipaResponse(page, zipaTestOrigin + '/zipa-catalog?*');
+    await mountPendingZipaCatalog(page, true);
+    const card = gameCard(page, 'speaking-stack');
+    const play = gameLaunchButton(page, 'speaking-stack');
+    const download = card.getByRole('button', { name: /Download the .* speech model/ });
+    const state = page.locator('[data-ll-zipa-device-status]');
+    await page.evaluate(async () => {
+      const { getModelManifest } = await import('/zipa/runtime/zipa-model-assets.mjs?v=fixture');
+      const cached = new Map(Object.values(getModelManifest()).map(asset => [
+        asset.sha256,
+        { ok: true, headers: new Headers({
+          'X-LL-ZIPA-SHA256': asset.sha256,
+          'Content-Length': String(asset.size)
+        }) }
+      ]));
+      const probe = new Promise(resolve => { window.__finishZipaCacheProbe = resolve; });
+      Object.defineProperty(window, 'caches', {
+        configurable: true,
+        value: {
+          has: () => probe,
+          match: async () => undefined,
+          open: async () => ({ match: async url => cached.get(url.split('/').at(-1)) })
+        }
+      });
+      window.__originalWordStackPlay = document.querySelector('[data-game-slug="speaking-stack"] [data-ll-wordset-game-launch]');
+    });
+    const animationName = button => button.evaluate(node => getComputedStyle(node, '::after').animationName);
+    const expectSheen = async button => {
+      await expect(card).toHaveAttribute('aria-busy', 'true');
+      await expect(button).toBeVisible();
+      await expect(button).toBeDisabled();
+      expect(await animationName(button)).toBe('ll-wordset-count-shimmer');
+      await expect(card.locator('progress')).toHaveCount(0);
+    };
+
+    await expect(state).toHaveAttribute('data-state', 'loading-cards');
+    await expectSheen(play);
+    await releaseDeck(zipaFixtureCatalog(['speaking-stack']));
+    await expect(state).toHaveAttribute('data-state', 'checking-model');
+    await expectSheen(play);
+    let pendingBounds = await play.boundingBox();
+
+    await page.evaluate(saved => window.__finishZipaCacheProbe(saved), savedModel);
+    if (!savedModel) {
+      await expect(download).toBeEnabled();
+      expect(await animationName(download)).toBe('none');
+      await download.scrollIntoViewIfNeeded();
+      await download.evaluate(button => { window.__originalWordStackDownload = button; });
+      pendingBounds = await download.boundingBox();
+      await download.click();
+    }
+    const pendingButton = savedModel ? play : download;
+    await expect(state).toHaveAttribute('data-state', savedModel ? 'preparing-model' : 'loading-model');
+    await expect.poll(() => page.evaluate(() => window.__zipaModelUsesSavedFiles)).toBe(savedModel);
+    await expectSheen(pendingButton);
+    expect(await pendingButton.boundingBox()).toEqual(pendingBounds);
+    if (savedModel) {
+      expect(await play.evaluate(button => button === window.__originalWordStackPlay)).toBe(true);
+    } else {
+      await page.evaluate(() => window.__emitZipaWorkerMessage({ type: 'progress', phase: 'model', loaded: 2000000, total: 80000000 }));
+      await expectSheen(download);
+      expect(await download.evaluate(button => button === window.__originalWordStackDownload)).toBe(true);
+      expect(await download.boundingBox()).toEqual(pendingBounds);
+    }
+    await page.evaluate(() => window.__emitZipaWorkerMessage({ type: 'ready' }));
+    await expect(state).toHaveAttribute('data-state', 'ready');
+    await expect(play).toBeVisible();
+    await expect(play).toBeEnabled();
+    await expect(card).not.toHaveAttribute('aria-busy');
+    expect(await play.evaluate(button => button === window.__originalWordStackPlay)).toBe(true);
+    expect(await animationName(play)).toBe('none');
+  });
+}
+
 for (const slug of zipaTestSlugs.filter(game => game !== 'speaking-practice')) {
   test('the scoped '+slug+' uses its level ZIPA deck and waits for model consent', async ({page}) => {
     const globalCatalog=[];

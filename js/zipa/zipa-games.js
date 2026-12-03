@@ -121,7 +121,8 @@
         });
 
         return (state, label, onRetry) => {
-            const pending = state === 'loading-cards' || state === 'checking-model';
+            const pending = state === 'loading-cards' || state === 'checking-model'
+                || state === 'preparing-model' || state === 'loading-model';
             const unavailable = state === 'deck-error' || state === 'unsupported';
             for (const {card, status, play, retry} of actions) {
                 const busy = pending && !card.hidden;
@@ -453,8 +454,9 @@
 
         return (state, label, loaded, total, onRetry) => {
             const loading = state === 'loading-model';
-            const checking = state === 'checking-model';
             const preparing = state === 'preparing-model';
+            // Keep the same catalog button during saved-model startup.
+            const keepPlay = state === 'checking-model' || (preparing && !levelLaunchButton);
             retry = onRetry;
             if ((loading || retry) && !activeDownload) activeDownload = actions[0]?.download;
             for (const {play, area, download, icon, caption, progress, originalDisplay, originalPriority} of actions) {
@@ -467,7 +469,7 @@
                     if (hadFocus) play.focus({preventScroll: true});
                     continue;
                 }
-                if (checking) {
+                if (keepPlay) {
                     area.remove();
                     progress.remove();
                     play.style.setProperty('display', originalDisplay, originalPriority);
@@ -493,7 +495,7 @@
                 } else {
                     download.removeAttribute('aria-busy');
                 }
-                if (preparing || isDownloadingThisCard) {
+                if (levelLaunchButton && (preparing || isDownloadingThisCard)) {
                     progress.setAttribute('aria-label', label);
                     if (Number.isFinite(total) && total > 0) {
                         progress.max = total;
