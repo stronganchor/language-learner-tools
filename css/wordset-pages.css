@@ -12470,9 +12470,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-games-catalog {
+    --ll-games-catalog-gap: clamp(14px, 2vw, 22px);
+    --ll-game-card-min-width: max(15.5rem, calc((100% - 3 * var(--ll-games-catalog-gap)) / 4));
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-    gap: clamp(14px, 2vw, 22px);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ll-game-card-min-width)), 1fr));
+    gap: var(--ll-games-catalog-gap);
     margin-bottom: 24px;
 }
 
@@ -12510,7 +12512,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     grid-template-rows: auto 1fr;
     align-items: start;
     gap: 12px 16px;
-    padding: clamp(12px, 1.5vw, 18px);
+    padding: 12px;
     border: 1px solid var(--ll-games-line);
     border-radius: 18px;
     background: var(--ll-games-panel);
@@ -12606,7 +12608,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 /* The ready message already gives the eligible word or sequence count. */
-.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__count {
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-pending]) .ll-wordset-game-card__count {
     display: none;
 }
 
@@ -12747,26 +12749,30 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     .ll-wordset-games-length__options {
         width: 100%;
     }
-
-    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) {
-        grid-template-rows: auto auto 1fr auto;
-        grid-template-areas: "preview preview" "title title" "description description" "status play";
-        align-items: center;
-        row-gap: 8px;
-    }
-
-    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) :is(.ll-wordset-game-card__body, .ll-wordset-game-card__actions) {
-        display: contents;
-    }
-
-    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) > .ll-wordset-game-card__preview { grid-area: preview; }
-    :is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__title { grid-area: title; align-self: end; margin-bottom: 0 !important; }
-    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__description { grid-area: description; align-self: start; }
-    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__status { grid-area: status; margin: 0; }
-    .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending]) .ll-wordset-game-card__launch { grid-area: play; justify-self: end; }
 }
 
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-pending]) {
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas: "preview preview" "title title" "description description" "status play";
+    align-items: center;
+    row-gap: 8px;
+}
+
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-pending]) :is(.ll-wordset-game-card__body, .ll-wordset-game-card__actions) {
+    display: contents;
+}
+
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-pending]) > .ll-wordset-game-card__preview { grid-area: preview; }
+:is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-pending]) .ll-wordset-game-card__title { grid-area: title; align-self: end; margin-bottom: 0 !important; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-pending]) .ll-wordset-game-card__description { grid-area: description; align-self: start; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-pending]) .ll-wordset-game-card__status { grid-area: status; margin: 0; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-pending]) .ll-wordset-game-card__launch { grid-area: play; justify-self: end; }
+
 @media (max-width: 640px) {
+    .ll-wordset-games-catalog {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .ll-wordset-game-card {
         column-gap: 12px;
     }

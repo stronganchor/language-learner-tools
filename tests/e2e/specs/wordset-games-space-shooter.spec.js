@@ -2055,6 +2055,7 @@ async function holdZipaResponse(page, matchesUrl) {
 
 for (const responseState of ['success', 'configured Line Up', 'failure']) {
   test(`native Games cards settle after a delayed catalog ${responseState}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     const origin = 'https://wordset-catalog.test';
     const config = buildGamesConfig(true);
     const catalog = config.games.catalog;
@@ -2080,6 +2081,8 @@ for (const responseState of ['success', 'configured Line Up', 'failure']) {
     }, config);
     const held = await request;
     expect(held.request().postData()).toContain('ll_wordset_games_bootstrap');
+    const preview = gameCard(page, 'space-shooter').locator('.ll-wordset-game-card__preview');
+    const loadingPreviewWidth = (await preview.boundingBox()).width;
     for (const [slug, game] of Object.entries(catalog)) {
       const card = gameCard(page, slug);
       if (['line-up', 'unscramble'].includes(slug)) {
@@ -2115,6 +2118,7 @@ for (const responseState of ['success', 'configured Line Up', 'failure']) {
     }
     await expect(pending).toHaveCount(0);
     await expect(page.locator('[data-ll-wordset-game-card][aria-busy="true"]')).toHaveCount(0);
+    expect((await preview.boundingBox()).width).toBeCloseTo(loadingPreviewWidth, 1);
     if (responseState === 'configured Line Up') {
       await expect(gameCard(page, 'line-up')).toBeVisible();
       await expect(gameLaunchButton(page, 'line-up')).toBeEnabled();
@@ -5583,7 +5587,7 @@ test.describe('mobile Unscramble', () => {
   });
 });
 
-test('games catalog shows large screenshots and preserves consistent Play buttons across screen sizes', async ({ page }) => {
+test('games catalog fits game previews and Play buttons across screen sizes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
   const assets = {
     'space-shooter': 'game-preview-space-shooter-opening.webp',
@@ -5626,8 +5630,7 @@ test('games catalog shows large screenshots and preserves consistent Play button
     }
   }, { 'space-shooter': previewImages['space-shooter'], 'bubble-pop': previewImages['bubble-pop'] });
 
-  const catalog = await page.locator('[data-ll-wordset-games-catalog]').boundingBox();
-  expect(catalog.width).toBeGreaterThan(900);
+  const catalog = page.locator('[data-ll-wordset-games-catalog]');
   const fill = await gameLaunchButton(page, 'space-shooter').evaluate(button => getComputedStyle(button).backgroundColor);
   expect(fill).not.toBe('rgba(0, 0, 0, 0)');
   await expect(gameCard(page, 'speaking-practice')).toHaveCount(0);
@@ -5637,7 +5640,6 @@ test('games catalog shows large screenshots and preserves consistent Play button
     const play = gameLaunchButton(page, game);
     await expect(play).toBeEnabled();
     const cardWidth = (await card.boundingBox()).width;
-    expect(cardWidth).toBeLessThan(catalog.width * 0.75);
     await preview.scrollIntoViewIfNeeded();
     await expect(preview).toHaveAttribute('src', previewImages[game]);
     await expect.poll(() => preview.evaluate(image => image.naturalWidth)).toBeGreaterThanOrEqual(640);
@@ -5647,11 +5649,24 @@ test('games catalog shows large screenshots and preserves consistent Play button
     await expect(play).toHaveCSS('background-color', fill);
   }
 
-  await page.setViewportSize({ width: 360, height: 740 });
-  const first = await gameCard(page, 'space-shooter').boundingBox();
-  const second = await gameCard(page, 'bubble-pop').boundingBox();
-  expect(first.x).toEqual(second.x);
-  expect(second.y).toBeGreaterThan(first.y + first.height);
+  for (const [width, columns] of [[1920, 4], [1440, 4], [900, 3], [720, 2], [640, 1], [360, 1]]) {
+    await page.setViewportSize({ width, height: 740 });
+    const cards = catalog.locator('.ll-wordset-game-card:visible');
+    await expect(cards).toHaveCount(games.length);
+    const sizes = await cards.evaluateAll(elements => elements.map(card => {
+      const { left, right, top, bottom } = card.getBoundingClientRect();
+      const play = card.querySelector('.ll-wordset-game-card__launch').getBoundingClientRect();
+      return { left, right, top, bottom, play: { left: play.left, right: play.right, height: play.height } };
+    }));
+    const firstRow = sizes.filter(card => Math.abs(card.top - sizes[0].top) < 1);
+    expect(firstRow, `first-row cards at ${width}px`).toHaveLength(columns);
+    expect(sizes[columns].top).toBeGreaterThanOrEqual(sizes[0].bottom);
+    for (const card of sizes) {
+      expect(card.play.left).toBeGreaterThanOrEqual(card.left);
+      expect(card.play.right).toBeLessThanOrEqual(card.right);
+      expect(card.play.height).toBeGreaterThanOrEqual(44);
+    }
+  }
   expect((await gameCard(page, 'space-shooter').locator('img').boundingBox()).width).toBeGreaterThan(250);
 
   await gameLaunchButton(page, 'space-shooter').focus();
@@ -8185,13 +8200,15 @@ test('space shooter recovers when the active target card disappears unexpectedly
 test('Games catalog placeholders visibly shimmer unless the learner requests reduced motion', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.setContent(`<section class="ll-wordset-games-page">
-    ${buildGameCardMarkup('space-shooter', 'Space Shooter', 'Shoot the picture.', 'native')}
-    ${buildGameCardMarkup('speaking-stack', 'Word Stack', 'Name the picture.', 'zipa')}
+    <div class="ll-wordset-games-catalog">
+      ${buildGameCardMarkup('space-shooter', 'Space Shooter', 'Shoot the picture.', 'native')}
+      ${buildGameCardMarkup('speaking-stack', 'Word Stack', 'Name the picture.', 'zipa')}
+    </div>
   </section>`);
   await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/wordset-pages.css') });
   await page.addStyleTag({ content: wordsetGamesStyles });
   const placeholders = page.locator('[data-ll-wordset-game-status], [data-ll-wordset-game-count]:visible, [data-ll-wordset-game-launch]');
-  await expect(placeholders).toHaveCount(5);
+  await expect(placeholders).toHaveCount(4);
 
   async function paintedPhase(delay) {
     // Freeze two phases rather than guessing when a continuously running sheen was painted.
@@ -8215,4 +8232,10 @@ test('Games catalog placeholders visibly shimmer unless the learner requests red
       expect(start[i].equals(middle[i]), `placeholder ${i}, ${reducedMotion}`).toBe(reducedMotion === 'reduce');
     }
   }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const wordStack = gameCard(page, 'speaking-stack');
+  const title = await wordStack.getByRole('heading', { name: 'Word Stack' }).boundingBox();
+  const preview = await wordStack.locator('.ll-wordset-game-card__preview').boundingBox();
+  expect(title.width).toBeCloseTo(preview.width, 1);
 });
