@@ -1935,6 +1935,7 @@
             const isImageAudioFlow = hasImage && (optionType === 'audio' || optionType === 'text_audio');
             const isPromptCardImageAudioFlow = isPromptCard(target) && isImageAudioFlow && !!promptIsImage;
             const isAudioPromptFlow = (!promptIsImage && (Util.promptTypeHasAudio ? Util.promptTypeHasAudio(promptType) : (promptType === 'audio')));
+            const recordingGap = isAudioPromptFlow ? REPEAT_GAP_MS : INTRO_GAP_MS;
             if (rapidMode) {
                 const rapidClip = isPromptCard(target)
                     ? (promptCardAnswerAudioUrl || isoUrl || questionUrl || introUrl || (target && target.__runtimePromptAudio) || null)
@@ -2301,7 +2302,19 @@
                 });
             };
 
-            const playSequenceFrom = function (idx) {
+            function scheduleSequenceFrom(idx, delay) {
+                if (!isCurrentRound()) return;
+                const goNext = function () {
+                    if (!State.listeningPaused) playSequenceFrom(idx);
+                };
+                setRoundResume(goNext);
+                if (!State.listeningPaused) {
+                    State.addTimeout(scheduleTimeout(utils, goNext, delay));
+                }
+            }
+
+            function playSequenceFrom(idx) {
+                if (!isCurrentRound()) return;
                 if (!sequence.length || idx >= sequence.length) {
                     const finishSequence = function () {
                         Dom.setRepeatButton && Dom.setRepeatButton('play');
@@ -2324,24 +2337,14 @@
                         ? 0
                         : isTwoClipImageAudio
                         ? INTRO_GAP_MS
-                        : (isAudioPromptFlow && idx === 1) ? REPEAT_GAP_MS
-                            : (idx === 1) ? INTRO_GAP_MS : 150; // default small gap
-                    const goNext = function () {
-                        if (State.listeningPaused) {
-                            setRoundResume(function () { playSequenceFrom(idx + 1); });
-                            return;
-                        }
-                        playSequenceFrom(idx + 1);
-                    };
-                    const t = scheduleTimeout(utils, goNext, delay);
-                    State.addTimeout(t);
-                    setRoundResume(function () { playSequenceFrom(idx + 1); });
+                        : idx === 1 ? recordingGap : 150; // default small gap
+                    scheduleSequenceFrom(idx + 1, delay);
                 }).catch(function () { playSequenceFrom(idx + 1); });
-            };
+            }
 
-            const revealAndContinue = function (nextIndex = 0) {
+            const revealAndContinue = function (nextIndex = 0, playedCue = false) {
                 if (State.listeningPaused) {
-                    setRoundResume(function () { revealAndContinue(nextIndex); });
+                    setRoundResume(function () { revealAndContinue(nextIndex, playedCue); });
                     return;
                 }
                 if (childListening && optionHasAudio) {
@@ -2359,7 +2362,11 @@
                     $jq('#ll-tools-listening-visualizer').hide();
                 }
                 if (optionHasAudio && sequence.length) {
-                    playSequenceFrom(nextIndex);
+                    if (playedCue && nextIndex < sequence.length) {
+                        scheduleSequenceFrom(nextIndex, recordingGap);
+                    } else {
+                        playSequenceFrom(nextIndex);
+                    }
                 } else {
                     releaseRoundLoading();
                     const finishNoAudio = function () {
@@ -2421,7 +2428,7 @@
                     }
                     const cueFinished = cue ? setAndPlayUntilEnd(cue) : Promise.resolve();
                     cueFinished.then(function () {
-                        if (isCurrentRound()) revealAndContinue(nextIndex);
+                        if (isCurrentRound()) revealAndContinue(nextIndex, !!cue);
                     });
                 };
                 releaseRoundLoading().then(startCue);

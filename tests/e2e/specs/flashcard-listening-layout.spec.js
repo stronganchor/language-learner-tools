@@ -3,7 +3,7 @@ const path = require('path');
 const root = path.resolve(__dirname, '../../..');
 
 async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false,
-  completionEffects = false, wordsetPage = false, modeSwitches = false} = {}) {
+  completionEffects = false, wordsetPage = false, modeSwitches = false, audioFiles} = {}) {
   const child = preReader || childListening;
   const bodyClasses = [
     child && 'll-tools-child-learning',
@@ -39,7 +39,7 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
     await frame.addStyleTag({ path: path.join(root, 'css/flashcard', stylesheet + '.css') });
   }
   await frame.addScriptTag({ path: require.resolve('jquery') });
-  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects, modeSwitches }) => {
+  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects, modeSwitches, audioFiles }) => {
     const category = 'People and their families';
     const image = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(200 * ratio) + '" height="200"><rect width="100%" height="100%" fill="gold"/></svg>';
     const prompt = caption && !preReader ? 'image' : 'audio';
@@ -48,7 +48,8 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
       categories: [{id: 12, name: category, slug: 'family', listening_supported: true, prompt_type: prompt, option_type: caption ? 'text_translation' : 'image'}],
       offlineCategoryData: { [category]: [{
         id: 11, title: 'Word', label: caption || 'Family', translation: caption || 'Family',
-        wordset_ids: [7], image: preReader ? '' : 'data:image/svg+xml,' + encodeURIComponent(image), audio: 'https://audio.test/test.mp3'
+        wordset_ids: [7], image: preReader ? '' : 'data:image/svg+xml,' + encodeURIComponent(image),
+        audio: 'https://audio.test/test.mp3', audio_files: audioFiles
       }] }
     };
     if (modeSwitches) {
@@ -78,7 +79,7 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
       };
     }
     window.jQuery.fx.off = true;
-  }, { ratio, caption, preReader, childListening, completionEffects, modeSwitches });
+  }, { ratio, caption, preReader, childListening, completionEffects, modeSwitches, audioFiles });
   for (const module of ['audio', 'loader', 'options', 'util', 'state', 'dom', 'effects', 'cards',
     'selection', 'results', 'audio-visualizer', 'modes/listening',
     ...(modeSwitches ? ['modes/learning', 'modes/practice'] : []), 'main']) {
@@ -199,18 +200,84 @@ test('pre-reader Listen reveals spoken quantities without a countdown', async ({
   await expect.poll(async () => (await measurePlayer(page)).fits).toBe(true);
 });
 
-test('Listen for ages 5–9 plays the first recording before fading in the picture', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await launchListen(page.mainFrame(), { childListening: '1', manualAudio: true });
+for (const [profile, flags] of [
+  ['ages 0–4', { preReader: true }],
+  ['ages 5–9', { childListening: '1' }],
+  ['ages 10+ and adults', {}]
+]) {
+  test('Listen spaces successive recordings for ' + profile, async ({ page }) => {
+    const child = flags.preReader || flags.childListening;
+    const recordings = ['https://audio.test/test.mp3', 'https://audio.test/introduction.mp3'];
+    const audioFiles = [
+      { url: recordings[0], recording_type: 'isolation' },
+      { url: recordings[1], recording_type: 'introduction' }
+    ];
+    await page.clock.install();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await launchListen(page.mainFrame(), { manualAudio: true, audioFiles, ...flags });
 
-  const overlay = page.locator('.listening-overlay--fading');
-  const clips = () => page.evaluate(() => window.__listenClips);
-  await expect.poll(clips).toEqual(['https://audio.test/test.mp3']);
-  await expect(overlay).toHaveCount(0);
-  await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
-  await expect(overlay).toHaveCSS('animation-name', 'll-listening-child-reveal', { timeout: 2400 });
-  await expect.poll(clips).toHaveLength(2);
-  await expect(page.locator('.ll-tools-listening-countdown')).toHaveCount(0);
+    const overlay = page.locator('.listening-overlay--fading');
+    const countdown = page.locator('.ll-tools-listening-countdown');
+    const clips = () => page.evaluate(() => window.__listenClips);
+    const endClip = () => page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+    await expect.poll(clips).toEqual(recordings.slice(0, 1));
+    await expect(overlay).toHaveCount(0);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+    await endClip();
+
+    if (child) {
+      await expect(overlay).toHaveCSS('animation-name', 'll-listening-child-reveal');
+      await expect(countdown).toHaveCount(0);
+      await page.clock.runFor(699);
+      expect(await clips()).toEqual(recordings.slice(0, 1));
+      await page.clock.runFor(1);
+    } else {
+      await expect(countdown).toBeVisible();
+      await page.clock.runFor(2900);
+      await expect(countdown).toHaveCount(0);
+    }
+    expect(await clips()).toEqual(recordings);
+
+    await endClip();
+    await page.clock.runFor(699);
+    expect(await clips()).toEqual(recordings);
+    await page.clock.runFor(1);
+    expect(await clips()).toEqual([...recordings, recordings[0]]);
+  });
+}
+
+test('pausing or closing child Listen cancels the recording gap timer', async ({ page }) => {
+  await page.clock.install();
+  await launchListen(page.mainFrame(), { childListening: true, manualAudio: true });
+
+  const pause = page.getByRole('button', { name: 'Pause or resume' });
+  const clipCount = () => page.evaluate(() => window.__listenClips.length);
+  const endClip = () => page.evaluate(() => {
+    const clip = window.FlashcardAudio.getCurrentTargetAudio();
+    Object.defineProperty(clip, 'ended', { value: true });
+    clip.dispatchEvent(new Event('ended'));
+  });
+  await expect.poll(clipCount).toBe(1);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+  await endClip();
+  await page.clock.runFor(300);
+  expect(await clipCount()).toBe(1);
+
+  await pause.evaluate(button => button.click());
+  await expect(pause).toHaveAttribute('data-state', 'paused');
+  await page.clock.runFor(1000);
+  expect(await clipCount()).toBe(1);
+
+  await pause.evaluate(button => button.click());
+  await expect(pause).toHaveAttribute('data-state', 'playing');
+  await page.clock.runFor(1000);
+  expect(await clipCount()).toBe(2);
+
+  await endClip();
+  await page.locator('#ll-tools-close-flashcard').evaluate(button => button.click());
+  await expect(page.locator('#ll-tools-flashcard-popup')).toBeHidden();
+  await page.clock.runFor(1000);
+  expect(await clipCount()).toBe(2);
 });
 
 test('child Listen waits for the sound gate to replay the first recording', async ({ page }) => {
