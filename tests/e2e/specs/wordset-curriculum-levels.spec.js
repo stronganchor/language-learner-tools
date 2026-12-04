@@ -19,6 +19,7 @@ const base = 'https://wordset-levels.test';
 const searchIcon = fs.readFileSync(path.join(root, 'includes/pages/wordset-pages.php'), 'utf8')
   .match(/<svg class="ll-wordset-progress-search__icon".*?<\/svg>/s)[0];
 const practiceIcon = fs.readFileSync(path.join(root, 'media/practice-symbol.svg'), 'utf8');
+const listeningIcon = fs.readFileSync(path.join(root, 'media/listening-symbol.svg'), 'utf8');
 const day = '2026-11-30';
 
 function goal(reason,target,done=0,focus) {
@@ -108,10 +109,12 @@ async function mount(page, options = {}) {
   };
   function existing(item, preview='') {
     const modes = Array.isArray(options.previewActions) ? options.previewActions : ['listening'];
-    const actions = options.previewActions ? '<div class="ll-wordset-card__quiz-actions">' + modes.map(mode =>
-      '<button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-cat-id="' + item.id +
-      '" data-mode="' + mode + '" aria-label="' + quizModes[mode] + ': ' + item.name + '">' + quizModes[mode] + '</button>'
-    ).join('') + '</div>' : '';
+    const actions = options.previewActions ? '<div class="ll-wordset-card__quiz-actions">' + modes.map(mode => {
+      const icon = options.modeUi?.[mode]?.svg;
+      const content = icon ? '<span class="ll-wordset-card__quiz-icon" aria-hidden="true">' + icon + '</span>' : quizModes[mode];
+      return '<button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-cat-id="' + item.id +
+        '" data-mode="' + mode + '" aria-label="' + quizModes[mode] + ': ' + item.name + '">' + content + '</button>';
+    }).join('') + '</div>' : '';
     const progress = options.young
       ? '<div class="ll-wordset-card__progress ll-wordset-card__progress-stars" data-ll-lesson-progress-stars role="meter" aria-label="Progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">'
         + '<span class="ll-wordset-card__progress-star" aria-hidden="true"></span>'.repeat(5) + '</div>'
@@ -299,7 +302,7 @@ async function mount(page, options = {}) {
 test('young home keeps lesson stars and quiz buttons without daily goals or wordset progress', async ({page}) => {
   await page.setViewportSize({width:320, height:700});
   const requests = await mount(page, {young:true,signed:true,initialCards:2,previewActions:['learning','practice','listening'],
-    summary:{levels:{}, review:dailyReview(goal('learn', 2))}});
+    modeUi:{listening:{svg:listeningIcon}}, summary:{levels:{}, review:dailyReview(goal('learn', 2))}});
   const grid = page.locator('[data-ll-wordset-main-grid]');
   await expect(grid).toBeVisible();
   const lessonButton = grid.locator('[data-ll-wordset-category-mode]').first();
@@ -312,6 +315,10 @@ test('young home keeps lesson stars and quiz buttons without daily goals or word
     await expect(button).toBeVisible();
     await expect(button).toHaveCSS('background-color', await paletteColor(button, tint));
   }
+  const headphones = grid.locator('[data-ll-wordset-category-mode][data-mode="listening"]').first().locator('svg path');
+  await expect(headphones.nth(0)).toHaveCSS('fill', 'rgb(104, 54, 154)');
+  await expect(headphones.nth(1)).toHaveCSS('fill', 'rgb(104, 54, 154)');
+  await expect(headphones.nth(2)).toHaveCSS('fill', 'rgb(179, 145, 209)');
   const stars = grid.getByRole('meter', {name:'Progress'}).first();
   await expect(stars).toBeVisible();
   await expect(stars.locator('.ll-wordset-card__progress-star')).toHaveCount(5);

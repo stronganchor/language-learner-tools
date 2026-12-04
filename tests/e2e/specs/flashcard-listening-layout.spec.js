@@ -1,6 +1,8 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '../../..');
+const listeningIcon = fs.readFileSync(path.join(root, 'media/listening-symbol.svg'), 'utf8');
 
 async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false,
   completionEffects = false, wordsetPage = false, modeSwitches = false, audioFiles} = {}) {
@@ -27,7 +29,10 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
         <div id="ll-tools-loading-animation" class="ll-tools-loading-animation" aria-hidden="true"></div>
         <div id="ll-tools-flashcard-content"><div id="ll-tools-flashcard"></div></div>
         <div id="quiz-results" style="display:none"><h2 id="quiz-results-title"></h2>
-          ${modeSwitches ? ['learning', 'practice', 'listening'].map(mode => '<button id="restart-' + mode + '-mode"></button>').join('') : ''}
+          ${modeSwitches ? ['learning', 'practice'].map(mode => '<button id="restart-' + mode + '-mode"></button>').join('') : ''}
+          <button id="restart-listening-mode" class="quiz-button quiz-mode-button">
+            <span class="button-icon" aria-hidden="true">${listeningIcon}</span>Listen
+          </button>
         </div>
       </div>
     </div></div>
@@ -169,6 +174,32 @@ for (const [profile, flags, pageColor, listenColor] of [
     }
   });
 }
+
+test('Listen results match the headphone colors to the pre-reader button and preserve gold for adults', async ({ page }) => {
+  for (const [preReader, ink, pad] of [
+    [true, 'rgb(104, 54, 154)', 'rgb(179, 145, 209)'],
+    [false, 'rgb(138, 86, 0)', 'rgb(231, 185, 82)']
+  ]) {
+    await launchListen(page.mainFrame(), { preReader, manualAudio: true });
+    await page.getByRole('button', {name: 'Next'}).click();
+    const button = page.locator('#restart-listening-mode');
+    await expect(button).toBeVisible();
+    const paths = button.locator('svg path');
+    await expect(paths.nth(0)).toHaveCSS('fill', ink);
+    await expect(paths.nth(1)).toHaveCSS('fill', ink);
+    await expect(paths.nth(2)).toHaveCSS('fill', pad);
+
+    await page.emulateMedia({ forcedColors: 'active' });
+    if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
+      const systemColor = await button.locator('svg').evaluate(svg => getComputedStyle(svg).color);
+      await expect(paths.nth(0)).toHaveCSS('fill', systemColor);
+      await expect(paths.nth(1)).toHaveCSS('fill', systemColor);
+      await expect(paths.nth(2)).toHaveCSS('fill', systemColor);
+    }
+    await page.emulateMedia({ forcedColors: 'none' });
+    await page.reload();
+  }
+});
 
 test('colored quizzes keep progress and both loading rings distinct from their backgrounds', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

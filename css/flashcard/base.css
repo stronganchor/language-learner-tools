@@ -2342,6 +2342,8 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     --ll-study-button-tint: var(--ll-study-listen-tint, #eee3fa);
     --ll-study-button-border: rgba(104, 54, 154, 0.24);
     --ll-study-button-ink: #68369a;
+    --ll-listen-icon-ink: var(--ll-study-button-ink);
+    --ll-listen-icon-pad: #b391d1;
 }
 
 #quiz-results .quiz-mode-button,

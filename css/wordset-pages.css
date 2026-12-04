@@ -10169,6 +10169,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     --ll-study-button-tint: var(--ll-study-listen-tint, var(--ll-wp-pill-purple));
     --ll-study-button-border: var(--ll-wp-pill-purple-border);
     --ll-study-button-ink: var(--ll-wp-pill-purple-text);
+    --ll-listen-icon-ink: var(--ll-study-button-ink);
+    --ll-listen-icon-pad: #b391d1;
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn .ll-wordset-card__quiz-icon {
