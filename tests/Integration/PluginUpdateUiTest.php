@@ -64,6 +64,15 @@ final class LL_Tools_Test_Fake_Vcs_Api
 
 final class PluginUpdateUiTest extends LL_Tools_TestCase
 {
+    public function test_bundled_update_readme_parser_accepts_release_note_markdown(): void
+    {
+        require_once LL_TOOLS_BASE_PATH . 'vendor/plugin-update-checker/vendor/PucReadmeParser.php';
+
+        $notes = (new PucReadmeParser())->filter_text('The release includes **bug fixes**.', true);
+        $this->assertStringContainsString('<strong>bug fixes</strong>', $notes);
+        $this->assertTrue(version_compare(Parsedown::version, '1.8.0', '>='));
+    }
+
     /** @var mixed */
     private $originalUpdateChecker;
 
