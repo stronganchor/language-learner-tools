@@ -833,16 +833,21 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertNotFalse($wpdb->insert($table, ['user_id' => $uid, 'wordset_id' => $wordset, 'category_id' => 1,
             'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure', 'mode' => 'listening',
             'word_id' => $seen_id, 'created_at' => gmdate('Y-m-d H:i:s', $now)]));
-        $members = [1 => [$seen_id => true], 2 => [$seen_id => true, $fresh_id => true], 3 => []];
-        $levels = [1 => [1 => []], 2 => [1 => [], 2 => []], 3 => [2 => ['learning_supported' => false]], 4 => [3 => []]];
+        $members = [1 => [$seen_id => true], 2 => [$seen_id => true, $fresh_id => true], 3 => [],
+            4 => [$fresh_id => true, 802103 => true], 5 => [802104 => true]];
+        $levels = [1 => [1 => []], 2 => [1 => [], 2 => []], 3 => [2 => ['learning_supported' => false]],
+            4 => [3 => []], 5 => [4 => [], 5 => []]];
         $result = ll_tools_wordset_level_summarize($wordset, $uid, $levels, $members, [], [], [], $now, [], [], false)['levels'];
         $this->assertSame([0, 0, 1], [$result[1]['next_category_id'], $result[1]['studied'], $result[1]['new']]);
         $this->assertTrue($result[1]['has_study_today']);
         $this->assertNull($result[1]['practice_activity']);
         $this->assertSame(2, $result[2]['next_category_id']);
         $this->assertSame([$fresh_id], $result[2]['learn_word_ids']);
+        $this->assertSame(1, $result[2]['learn_word_count']);
         $this->assertSame([$fresh_id], $result[3]['practice_activity']['session_word_ids']);
         $this->assertSame(3, $result[4]['next_category_id'], 'An unvisited exercise-only lesson remains available.');
+        $this->assertSame(0, $result[4]['learn_word_count']);
+        $this->assertSame(2, $result[5]['learn_word_count'], 'An untouched lesson counts its own words.');
 
         $unseen = range($fresh_id, $fresh_id + 10);
         $practice_only = ll_tools_wordset_level_summarize($wordset, $uid, [1 => [2 => ['learning_supported' => false]]],

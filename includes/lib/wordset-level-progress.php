@@ -652,6 +652,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             'working' => $studied - $mastered, 'new' => count($available) - $studied, 'due' => count($due),
             'hard' => $hard, 'starred' => $starred_count,
             'last_studied_at' => $last, 'next_category_id' => $next, 'learn_word_ids' => $learn_word_ids,
+            'learn_word_count' => count($learn_word_ids ?: ($members[$next] ?? [])),
             'has_study_today' => $has_study_today,
             'practice_category_id' => $practice_activity['category_ids'][0] ?? 0,
             'due_category_id' => $due_activity['category_ids'][0] ?? 0,

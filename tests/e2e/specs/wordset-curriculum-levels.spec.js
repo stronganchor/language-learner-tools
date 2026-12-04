@@ -1559,7 +1559,8 @@ test('ages 5–9 launch Hard Words directly and browse lessons by picture', asyn
     history.replaceState({llWordsetCurriculum:{wordset:77, view:'search', query:'Lesson 1'}}, '');
   });
   const stats = {total:10, mastered:2, working:4, new:4, hard:1, starred:2, due:2, days:30,
-    next_category_id:1, practice_category_id:2,
+    next_category_id:1, learn_word_count:3, practice_category_id:2,
+    practice_activity:{category_ids:[2,3], word_count:4, focus:'working', label:'2 words in progress'},
     modes:['learning','practice','listening','gender','self-check']};
   const plan = {category_ids:[2], session_word_ids:[2002], word_category_ids:{2002:2}};
   const requests = await mount(page, {signed:true, middle:true, progressMini:true, initialCards:0, previews:{1:['/thumbnail.svg'], 2:['/thumbnail.svg']},
@@ -1573,11 +1574,15 @@ test('ages 5–9 launch Hard Words directly and browse lessons by picture', asyn
   await expect(dailyTile(page, 'hard')).toBeVisible();
   await expect(dailyTile(page, 'working')).toBeVisible();
   await expect(dailyBoard(page).locator('[data-ll-daily-goal="due"], [data-ll-daily-goal="starred"], [data-ll-daily-goal="gender"]')).toHaveCount(0);
-  for (const [action, label] of [['learn', 'Learn'], ['practice', 'Practice']]) {
+  for (const [action, label, count] of [['learn', 'Learn', '3'], ['practice', 'Practice', '4']]) {
     const activity = level.locator('[data-ll-level-action="' + action + '"]');
-    await expect(activity).toHaveAccessibleName(new RegExp(label));
+    await expect(activity).toHaveAccessibleName(new RegExp(label + '.*\\b' + count + '\\b'));
     await expect(activity).not.toHaveAccessibleName(/Lesson [12]/);
     await expect(activity).not.toContainText(/Lesson [12]/);
+    await expect(activity.locator('.ll-level-mode-caption')).toHaveText(label);
+    await expect(activity.locator('.ll-level-action-name')).toHaveText(count);
+    await expect(activity.locator('.ll-level-action-focus')).toHaveCount(0);
+    await expect(activity).not.toContainText(/words in progress/i);
     await expect(activity.locator('.ll-level-thumbs img').first()).toBeVisible();
   }
   const hard = level.locator('[data-ll-level-filter="hard"]');

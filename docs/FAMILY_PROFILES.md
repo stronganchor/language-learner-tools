@@ -34,8 +34,9 @@ or no saved age range.
   site-curated early lessons. The site footer is hidden. The profile menu and
   family leaderboard display names and labels.
 - **Ages 5–9** shows lesson cards by picture, with accessible titles for screen
-  readers. Suggested activities use pictures and the activity name. The red
-  Hard button starts practice for that level's hard words. Levels open to quiz
+  readers. Suggested Learn and Practice activities show pictures, the mode name,
+  and the word count. The red Hard button starts practice for that level's hard
+  words. Levels open to quiz
   buttons and lessons. This view offers lesson pages, daily goals, and progress.
   Busy Pictures and Bubble Pop launch from picture buttons, with a link to the
   full games page below. Study uses Learn, Practice, and Listen.

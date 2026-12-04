@@ -863,7 +863,11 @@
             const focus = practiceFocus.get(planned?.focus);
             const focusLabel = focus && (!severalLessons || planned.focus === 'starred' || (planned.focus === 'hard' && !planned.label)) ? (focus[1] || planned.label) : '';
             const fullAction = focusLabel && (planned.focus === 'mastered' || planned.focus === 'working');
-            const text = [fullAction ? '' : verb,focusLabel,name].filter(Boolean).join(' · ');
+            const countOnly = middleChildProfile && !gameOrGender;
+            const count = fallback ? item?.count : plan === 'learn' ? stats.learn_word_count : planned?.word_count;
+            const wordCount = countOnly && count > 0 ? Number(count).toLocaleString(document.documentElement.lang || undefined) : '';
+            const description = countOnly ? [verb,wordCount && t.words + ' · ' + wordCount] : [fullAction ? '' : verb,focusLabel,name];
+            const text = description.filter(Boolean).join(' · ');
             const btn = button(text,'ll-level-activity',null,() => {
                 announce('');
                 if (game) {
@@ -879,7 +883,7 @@
             btn.dataset.llFocusKey = 'activity-' + group.level + '-' + plan;
             const mode = element('span','ll-level-activity-mode');
             mode.insertAdjacentHTML('beforeend',game ? game.icon : options.modeIcon(gender ? 'gender' : plan === 'learn' ? 'learning' : 'practice','ll-level-mode-icon'));
-            if (!fullAction && !gameOrGender) mode.append(element('span','ll-level-mode-caption',verb));
+            if ((!fullAction || countOnly) && !gameOrGender) mode.append(element('span','ll-level-mode-caption',verb));
             btn.append(mode);
             const previewIds = severalLessons ? [categoryId,...planned.category_ids] : [categoryId];
             if (Array.isArray(previewIds) && previewIds.length) {
@@ -902,7 +906,9 @@
                     updateButtonThumbnails(btn);
                 }
             }
-            if (focusLabel || gameOrGender) {
+            if (countOnly) {
+                if (wordCount) btn.append(element('span','ll-level-action-name',wordCount));
+            } else if (focusLabel || gameOrGender) {
                 const copy = element('span','ll-level-action-copy');
                 copy.append(element('span','ll-level-action-focus',gameOrGender ? verb : focusLabel));
                 if (name) copy.append(element('span','ll-level-action-name',name));
