@@ -5696,3 +5696,13 @@ msgstr "Pelajaran ditampilkan kembali."
 #: templates/vocab-lesson-template.php:211
 msgid "Unable to update this lesson right now. Please try again."
 msgstr "Pelajaran ini tidak dapat diperbarui saat ini. Silakan coba lagi."
+
+#. ll-tools-public-key: 385ce876fae1a183602bd147210a25995135990c
+#: includes/admin/offline-app-export.php:2875 includes/offline-app-sync.php:2298 includes/offline-app-sync.php:2303
+msgid "Invalid login."
+msgstr "Detail login tidak valid."
+
+#. ll-tools-public-key: 26ebd64f35db17c14255f995397b9e99e0cccd35
+#: includes/admin/offline-app-export.php:2876 includes/offline-app-sync.php:345
+msgid "Too many login attempts. Please try again in a few minutes."
+msgstr "Terlalu banyak percobaan masuk. Coba lagi dalam beberapa menit."

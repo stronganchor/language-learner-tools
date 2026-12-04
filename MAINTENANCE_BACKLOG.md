@@ -1,6 +1,6 @@
 # Maintenance Backlog
 
-Updated November 21, 2026 during the authorized audit follow-up.
+Updated December 4, 2026 during the authorized audit follow-up.
 The original September 18 evidence and line numbers below refer to
 `ed4405812767784e1d4e3eb688fc9ebbf632a41b` (6.7.39); current status notes identify
 the implemented follow-up without erasing that history. This maintenance pass
@@ -8,6 +8,28 @@ does not deploy the changes or authorize provider/live-site testing.
 
 This file is for worthwhile work that should be planned deliberately instead of
 being folded into a small opportunistic fix.
+
+## December 4 audit follow-up
+
+- Cache placement and CDN denial for current and retired generated HTML still
+  need host verification. Guest collection keeps its existing default. The site
+  owner decides activation policy and retention after deactivation. The report
+  warns when admission is capped, and its 7/30-day distinct rollup still needs
+  measured MySQL/MariaDB cost before changing freshness or presentation.
+- Free-text dictionary HTML now uses a cold admission budget and stops writing
+  arbitrary search HTML files. Keep historical file cleanup and cold browse
+  and entry latency on the host performance worklist.
+- Hidden Categories skips an empty learner scope and limits card hydration to
+  the learner's hidden IDs. Cold shared eligibility and populated preview
+  latency still need measurements at realistic scope sizes.
+- Reading back offline snapshots with more than 5,000 word IDs and paging the
+  staff translation catalog need a compatible protocol design. Cold recorder and
+  legacy wordset attribution, Category Video speaker SQL, and device decoder
+  memory need matched measurements. Keep native device acceptance separate
+  from browser or Windows debug build results.
+- The older release branch remains a separate integration concern. Verify the
+  isolated getID3 analyzer, bundled updater parser and Android builder lockfile
+  on the intended release ref before publishing.
 
 ## November 21 audit follow-up
 
@@ -619,6 +641,11 @@ deferred at the current handful-of-classes scale.
   validation passed 34 tests and 263 assertions, including failed nested
   reads, checkpoint races and deletion/revocation cleanup. The new hook joins
   scoped single-site/network deactivation cleanup; stored snapshots remain.
+  The optimizer's compact queue index skips card links, thumbnails and
+  dimensions during the scan. The visible page still hydrates those fields.
+  An exact cold index still scans the candidate set. A resumable index needs
+  viewer- and filter-scoped generations, a visible preparing state, and tests
+  for sorting, totals and Optimize All across invalidation and resumed steps.
 - Further public-route profiling removed repeated cold aspect hydration and
   negative route-conflict lookups. Saved/forced aspect ratios bypass full
   statistics; unconfigured statistics preserve getters/filters while priming

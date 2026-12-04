@@ -5676,3 +5676,13 @@ msgstr "수업을 다시 표시했습니다."
 #: templates/vocab-lesson-template.php:211
 msgid "Unable to update this lesson right now. Please try again."
 msgstr "지금은 이 수업을 업데이트할 수 없습니다. 다시 시도해 주세요."
+
+#. ll-tools-public-key: 385ce876fae1a183602bd147210a25995135990c
+#: includes/admin/offline-app-export.php:2875 includes/offline-app-sync.php:2298 includes/offline-app-sync.php:2303
+msgid "Invalid login."
+msgstr "로그인 정보가 올바르지 않습니다."
+
+#. ll-tools-public-key: 26ebd64f35db17c14255f995397b9e99e0cccd35
+#: includes/admin/offline-app-export.php:2876 includes/offline-app-sync.php:345
+msgid "Too many login attempts. Please try again in a few minutes."
+msgstr "로그인 시도 횟수가 너무 많습니다. 몇 분 후에 다시 시도하세요."

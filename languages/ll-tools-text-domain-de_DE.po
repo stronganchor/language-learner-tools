@@ -31205,6 +31205,10 @@ msgid "Distinct IP addresses"
 msgstr "Eindeutige IP-Adressen"
 
 #: includes/shortcodes/site-tools-shortcode.php:1034
+msgid "Guest activity counts may be incomplete on days that reached the daily limit."
+msgstr "Die Zahlen zur Gastaktivität können an Tagen unvollständig sein, an denen das Tageslimit erreicht wurde."
+
+#: includes/shortcodes/site-tools-shortcode.php:1034
 msgid "No guest activity recorded for this period."
 msgstr "Für diesen Zeitraum wurde keine Gastaktivität erfasst."
 

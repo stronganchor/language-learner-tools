@@ -3289,7 +3289,7 @@ msgstr "Gizlenmiş kelimeler"
 #: includes/pages/wordset-pages.php:27180
 #, php-format
 msgid "Hide %s"
-msgstr "%s'yi gizle"
+msgstr "Gizle: %s"
 
 #: includes/shortcodes/flashcard-widget.php:657
 msgid "Hide answer"
@@ -8621,7 +8621,7 @@ msgstr "Göster"
 #: includes/pages/wordset-pages.php:27181
 #, php-format
 msgid "Unhide %s"
-msgstr "Göster %s"
+msgstr "Yeniden göster: %s"
 
 #: includes/shortcodes/audio-recording-shortcode.php:1690
 msgid "Unhide failed:"
@@ -31057,7 +31057,7 @@ msgstr "Ders gizlendi."
 #. ll-tools-public-key: a18a73d15d2b54c11c6143a23d7dc7c4ea338e07
 #: templates/vocab-lesson-template.php:209
 msgid "Lesson unhidden."
-msgstr "Ders yeniden gösteriliyor."
+msgstr "Ders yeniden görünür."
 
 #. ll-tools-public-key: 2dcd4ed57f243dd5261549bd40017203e10f63b9
 #: templates/vocab-lesson-template.php:211
@@ -31122,6 +31122,10 @@ msgstr "Son %d gün"
 #: includes/shortcodes/site-tools-shortcode.php:1031
 msgid "Distinct IP addresses"
 msgstr "Farklı IP adresleri"
+
+#: includes/shortcodes/site-tools-shortcode.php:1034
+msgid "Guest activity counts may be incomplete on days that reached the daily limit."
+msgstr "Günlük sınıra ulaşılan günlerde misafir etkinliği sayıları eksik olabilir."
 
 #: includes/shortcodes/site-tools-shortcode.php:1034
 msgid "No guest activity recorded for this period."

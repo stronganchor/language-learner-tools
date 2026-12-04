@@ -87,7 +87,12 @@ disconnect, capture replacement and Pause fence late scoring. Native work may
 finish after the browser stops waiting. Offline sync exports share one message
 catalog and display distinct warnings for queue capacity, lost history and local
 storage failure. The 2,500-event bound includes pending and in-flight events.
-Browser fixtures cover stalled headers and bodies, retry, queue capacity and
+When the offline journal cannot be read or decoded, preserve its stored bytes
+and pause sync. Buffer activity within that cap. After a successful reread,
+deduplicate by event UUID, retain the stored device and profile identity, and
+replay buffered progress into the recovered state. Offline sign-in maps known
+authentication failures to the bundle's message catalog. Browser fixtures cover
+stalled headers and bodies, retry, journal recovery, queue capacity and
 replacement-session isolation.
 
 Scoped grid and audio shortcodes carry visibility-read completeness separately
@@ -204,7 +209,8 @@ this document owns the detailed contracts and ordered bootstrap include index.
   - Uses shared shortcode-page admin helpers for notices, settings-row actions, and AJAX recreation.
   - Provides a front-end home for selected sitewide settings, managed shortcode pages, plugin-update controls, privacy retention, and maintenance actions that previously lived only in wp-admin.
   - The Activity Report view at `ll_site_tools_view=activity` requires `view_ll_tools`, `manage_options`, and the existing Learner Progress capability. It links to the existing signed-in report and reads aggregate guest IP counts from `includes/guest-activity.php`. Activity Report responses use private, no-store headers.
-  - Guest activity starts with valid quiz rounds or listening activity in the online progress tracker. The guest endpoint stores one site-keyed address hash per UTC date using the web server's peer address. Reads cover at most 30 UTC dates, and scheduled cleanup removes older rows in bounded batches even when collection is disabled.
+  - Guest activity uses the web server's `REMOTE_ADDR` (configure trusted proxies at the host). A confirmed address-day skips the shared admission budget. A new address-day requires a zero-wait database lock and one atomic daily reservation. The plugin's public file cache refreshes the guest nonce against the current collection setting at delivery. Existing history ages out after collection is disabled. Retention needs working WP-Cron and pauses when the plugin is inactive. Cleanup runs in bounded batches with bounded retries after database failures.
+  - Guest activity starts with valid quiz rounds or listening activity in the online progress tracker. One deadline covers the request, response parsing, and one stale-nonce refresh. The successful-day marker is separate from cooldowns. The guest endpoint stores one site-keyed address hash per UTC date. Reports cover at most 30 UTC dates.
 - `includes/lib/ai-crawler-support.php`
   - Serves generated `/llms.txt`, `/ll-tools/*.md`, and `/ll-tools/index.jsonld` exports for anonymous public AI-crawler discovery.
   - Exports must stay bounded and filter through explicit anonymous wordset/category visibility checks; canonical HTML pages remain the source of record.
