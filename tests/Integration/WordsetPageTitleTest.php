@@ -206,7 +206,7 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         $this->assertStringContainsString('ll_tools_auth=login', $closed_registration);
     }
 
-    public function test_account_shortcode_badge_uses_the_first_username_grapheme(): void
+    public function test_account_shortcode_badge_uppercases_the_first_username_grapheme_in_the_site_language(): void
     {
         $user_id = self::factory()->user->create([
             'role' => 'subscriber',
@@ -215,23 +215,30 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
         ]);
         wp_set_current_user($user_id);
 
-        foreach (['', ' expand="auto"'] as $attributes) {
-            $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu' . $attributes . ']'));
-            $this->assertSame(1, $menu->query('//summary/svg[@fill="none" and @aria-hidden="true"]')->length);
-            $this->assertSame('i', $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial" and @aria-hidden="true"])'));
-            $this->assertSame(1, $menu->query('//details//span[normalize-space(.)="Test Learner"]')->length);
-            $this->assertSame(1, $menu->query('//a[contains(@href,"action=logout")]')->length);
-        }
-
-        // Exercise a decomposed username without WordPress's ASCII signup sanitizer.
         $user = wp_get_current_user();
         $old_login = $user->user_login;
+        $cookies = $_COOKIE;
         try {
-            $user->user_login = "e\u{0301}mile";
-            $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu expand="auto"]'));
-            $this->assertSame("e\u{0301}", $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial"])'));
+            foreach (['en_US' => 'I', 'tr_TR' => 'İ'] as $locale => $expected) {
+                $this->assertTrue(ll_tools_persist_locale_preference($locale, $user_id));
+                foreach (['', ' expand="auto"'] as $attributes) {
+                    $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu' . $attributes . ']'));
+                    $this->assertSame(1, $menu->query('//summary/svg[@fill="none" and @aria-hidden="true"]')->length);
+                    $this->assertSame($expected, $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial" and @aria-hidden="true"])'));
+                    $this->assertSame(1, $menu->query('//details//span[normalize-space(.)="Test Learner"]')->length);
+                    $this->assertSame(1, $menu->query('//a[contains(@href,"action=logout")]')->length);
+                }
+            }
+
+            // Exercise non-ASCII usernames without WordPress's ASCII signup sanitizer.
+            foreach (['ışık' => 'I', "e\u{0301}mile" => "E\u{0301}"] as $login => $expected) {
+                $user->user_login = $login;
+                $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu expand="auto"]'));
+                $this->assertSame($expected, $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial"])'));
+            }
         } finally {
             $user->user_login = $old_login;
+            $_COOKIE = $cookies;
         }
     }
 

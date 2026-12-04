@@ -78,6 +78,43 @@ final class FamilyProfileRelationshipsTest extends LL_Tools_TestCase
         $this->assertSame('', $result['avatarSymbol']);
     }
 
+    public function test_child_photo_initials_and_standings_use_the_viewers_site_language(): void
+    {
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber', 'display_name' => 'ipek']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $owner = self::factory()->post->create(['post_status' => 'publish']);
+        $photo = $this->attachment('owl.jpg', $owner);
+        update_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION, [$photo]);
+        update_user_meta($child, ll_tools_family_avatar_meta_key(), (string) $photo);
+        update_user_meta($child, LL_TOOLS_PUBLIC_LOCALE_META, 'de_DE');
+        ll_tools_install_user_progress_schema();
+        wp_set_current_user($parent);
+
+        $cookies = $_COOKIE;
+        try {
+            foreach (['en_US' => 'I', 'tr_TR' => 'İ'] as $locale => $expected) {
+                $this->assertTrue(ll_tools_persist_locale_preference($locale, $parent));
+                $row = ll_tools_family_list_child_profiles($parent)[0];
+                $this->assertSame('ipek', $row['name']);
+                $this->assertSame($expected, $row['initial']);
+                $this->assertStringEndsWith('/owl.jpg', $row['avatarUrl']);
+
+                ob_start();
+                ll_tools_family_render_child_button($row);
+                $html = (string) ob_get_clean();
+                $this->assertStringContainsString('data-family-initial>' . $expected . '</span>', $html);
+
+                $standings = ll_tools_family_points_standings($parent);
+                $this->assertNotWPError($standings);
+                $rows = array_column($standings, 'initial', 'id');
+                $this->assertSame($expected, $rows[$child]);
+            }
+        } finally {
+            $_COOKIE = $cookies;
+        }
+    }
+
     public function test_avatar_picker_reserves_siblings_animals_across_both_parents_and_allows_reuse_by_other_families(): void
     {
         delete_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION);

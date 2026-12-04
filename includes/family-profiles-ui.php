@@ -14,7 +14,15 @@ function ll_tools_family_private_account_headers(): void {
 add_action('send_headers', 'll_tools_family_private_account_headers');
 
 function ll_tools_family_profile_initial(string $name): string {
-    return preg_match('/^\X/u', trim($name), $match) ? $match[0] : '';
+    if (!preg_match('/^\X/u', trim($name), $match)) {
+        return '';
+    }
+
+    // Admin Ajax uses a separate WordPress locale from the page that requested the profile.
+    $locale = wp_doing_ajax()
+        ? (ll_tools_login_window_get_frontend_request_locale() ?: ll_tools_get_site_default_locale_preference())
+        : get_locale();
+    return ll_tools_uppercase_first_char_for_language($match[0], ll_tools_is_turkish_locale($locale) ? 'tr' : '');
 }
 
 /** State for the signed-in identity in the shared account menu, scoped to this visitor's session. */

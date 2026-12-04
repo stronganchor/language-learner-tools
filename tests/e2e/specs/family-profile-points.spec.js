@@ -31,6 +31,8 @@ function header({points = 11, animatedProfile = false} = {}) {
     <details class="ll-family-points" data-family-points data-viewer="${viewer}" data-endpoint="/points" data-nonce="family-nonce"${animationScope}>
       <summary>Family points <span data-family-points-total data-family-points-value="${points}">${points}</span></summary>
       <div data-family-points-panel>
+        <input type="hidden" name="ll_locale" value="tr_TR">
+        <input type="hidden" name="ll_locale_nonce" value="page-locale-nonce">
         <ol data-family-points-list>${members.map(listRow).join('')}</ol>
         <template data-family-points-row-template>${listRow(member(0, '', 0, 0))}</template>
         <div data-family-points-status hidden><span role="status">Points are temporarily unavailable.</span>
@@ -258,7 +260,9 @@ test('acknowledged game progress refreshes both signed-in totals and moves the c
 
   await expect(page.locator('[data-family-points-total]')).toHaveText(['13', '13']);
   expect(pointRequests).toHaveLength(1);
-  expect(pointRequests[0]).toMatchObject({action: 'll_tools_family_points', nonce: 'family-nonce'});
+  expect(pointRequests[0]).toEqual({
+    action: 'll_tools_family_points', nonce: 'family-nonce', ll_locale: 'tr_TR', ll_locale_nonce: 'page-locale-nonce'
+  });
   for (const nav of await page.locator('nav').all()) {
     await expect(nav.locator('[data-family-points-list] [data-family-points-name]')).toHaveText(['Ada', 'Mina']);
     await expect(nav.locator('[data-family-points-member="42"]')).toHaveAttribute('aria-current', 'true');

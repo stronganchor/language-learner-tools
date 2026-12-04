@@ -69,6 +69,7 @@ function ll_tools_family_render_points(int $viewer_id): void {
             <?php if ($animate_points) : ?></span><?php endif; ?>
         </summary>
         <div class="ll-family-points__panel" data-family-points-panel>
+            <?php echo ll_tools_login_window_locale_fields_markup(); // Already escaped by the locale helper. ?>
             <div class="ll-family-points__heading">
                 <strong><?php esc_html_e('Family points', 'll-tools-text-domain'); ?></strong>
                 <span><?php esc_html_e('Last 30 days', 'll-tools-text-domain'); ?></span>

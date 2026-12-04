@@ -189,6 +189,25 @@ final class FamilyPointsTest extends LL_Tools_TestCase
         $this->assertSame(['success' => true, 'data' => ['rows' => []]], $response);
     }
 
+    public function test_ajax_uses_the_public_page_language_for_avatar_initials(): void
+    {
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber', 'display_name' => 'ipek']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        update_user_meta($parent, 'locale', 'en_US');
+        update_user_meta($parent, LL_TOOLS_PUBLIC_LOCALE_META, 'en_US');
+        ll_tools_install_user_progress_schema();
+        wp_set_current_user($parent);
+
+        $fields = ['nonce' => wp_create_nonce('ll_tools_family_switch'), 'll_locale' => 'tr_TR'];
+        foreach (['invalid' => 'I', wp_create_nonce(ll_tools_get_locale_switch_nonce_action()) => 'İ'] as $locale_nonce => $expected) {
+            $response = $this->request('POST', $fields + ['ll_locale_nonce' => $locale_nonce]);
+            $this->assertTrue($response['success']);
+            $initials = array_column($response['data']['rows'], 'initial', 'id');
+            $this->assertSame($expected, $initials[$child]);
+        }
+    }
+
     private function request(string $method, array $fields): array
     {
         $previousPost = $_POST;

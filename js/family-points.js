@@ -188,11 +188,15 @@
         pending = true;
         lastRead = Date.now();
         try {
+            const body = new URLSearchParams({ action: 'll_tools_family_points', nonce: widget.dataset.nonce });
+            widget.querySelectorAll('input[name="ll_locale"], input[name="ll_locale_nonce"]').forEach(field => {
+                body.set(field.name, field.value);
+            });
             const response = await fetch(widget.dataset.endpoint, {
                 method: 'POST',
                 credentials: 'same-origin',
                 cache: 'no-store',
-                body: new URLSearchParams({ action: 'll_tools_family_points', nonce: widget.dataset.nonce })
+                body
             });
             if (response.status === 401 || response.status === 403) { updateStandings([]); return; }
             const payload = await response.json();
