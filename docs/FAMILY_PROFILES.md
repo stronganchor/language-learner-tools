@@ -42,6 +42,10 @@ or no saved age range.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
 
+The game buttons on the two youngest home pages use the Games catalog
+animations, with still previews for reduced motion. On phones the buttons
+stack one per row.
+
 The wordset background is warm yellow for ages 0–4, pale blue for ages 5–9,
 and light tan for ages 10+ and adults. Both younger views use larger lesson
 buttons. Learn uses the same gray as New words. For ages 0–4, Practice uses

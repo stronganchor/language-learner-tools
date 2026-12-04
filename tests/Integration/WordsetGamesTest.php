@@ -996,7 +996,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('data-ll-young-child-games', $home);
         $this->assertMatchesRegularExpression('/<button[^>]+aria-label="Busy Pictures"[^>]+data-ll-busy-pictures-open/s', $home);
         $this->assertMatchesRegularExpression('/<button[^>]+aria-label="Bubble Pop"[^>]+data-ll-young-bubble-pop/s', $home);
-        $this->assertStringContainsString('bubble-pop-preview.webp', $home);
+        $this->assertChildHomeUsesCatalogGamePreviews($home);
         $this->assertStringContainsString('data-ll-young-game-run', $home);
         $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $home);
         $this->assertStringNotContainsString('data-ll-wordset-game-length-picker', $home);
@@ -1033,6 +1033,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         set_query_var('ll_wordset_view', '');
         $home = ll_tools_render_wordset_page_content($wordset_id);
         $this->assertMatchesRegularExpression('/data-ll-young-child-games.*?<button[^>]+data-ll-busy-pictures-open.*?<button[^>]+data-ll-young-bubble-pop.*?<a[^>]+ll-wordset-young-games__all.*?<span>All games<\/span>/s', $home);
+        $this->assertChildHomeUsesCatalogGamePreviews($home);
         $this->assertStringContainsString(esc_url(ll_tools_get_wordset_page_view_url($wordset, 'games')), $home);
         $this->assertStringContainsString('data-ll-young-game-run="text"', $home);
         $this->assertStringContainsString('data-ll-wordset-game-return aria-label="Close">Close</button>', $home);
@@ -1050,6 +1051,21 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('data-game-slug="space-shooter"', $games);
         $zipa = wp_scripts()->get_inline_script_data('ll-zipa-games', 'before');
         $this->assertStringContainsString('"busyPicturesOnly":false', $zipa);
+    }
+
+    private function assertChildHomeUsesCatalogGamePreviews(string $home): void
+    {
+        $stills = ll_tools_wordset_games_preview_assets();
+        $clips = ll_tools_wordset_games_motion_preview_assets();
+        foreach (['busy-pictures' => 'data-ll-busy-pictures-open', 'bubble-pop' => 'data-ll-young-bubble-pop'] as $slug => $opener) {
+            $this->assertSame(1, preg_match('/<button\b[^>]*\b' . $opener . '\b[^>]*>(.*?)<\/button>/s', $home, $matches), $slug);
+            $preview = $matches[1];
+            $this->assertStringContainsString('<picture>', $preview, $slug);
+            $this->assertStringContainsString('media="(prefers-reduced-motion: no-preference)"', $preview, $slug);
+            $this->assertStringContainsString('srcset="' . esc_url(LL_TOOLS_BASE_URL . $clips[$slug]) . '"', $preview, $slug);
+            $this->assertStringContainsString('src="' . esc_url(LL_TOOLS_BASE_URL . $stills[$slug]) . '"', $preview, $slug);
+            $this->assertStringContainsString('loading="lazy"', $preview, $slug);
+        }
     }
 
     public function test_child_selection_plans_exclude_restricted_words_and_the_youngest_profiles_cannot_open_advanced_modes(): void

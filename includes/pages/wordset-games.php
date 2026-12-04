@@ -184,17 +184,23 @@ function ll_tools_wordset_games_motion_preview_assets(): array {
     ];
 }
 
-function ll_tools_wordset_games_render_catalog_preview(string $slug): string {
+function ll_tools_wordset_games_render_preview_media(string $slug, bool $defer_motion): string {
     $asset = ll_tools_wordset_games_preview_assets()[$slug] ?? '';
     $preview = $asset !== ''
         ? '<img src="' . esc_url(LL_TOOLS_BASE_URL . $asset) . '" width="640" height="400" alt="" loading="lazy" decoding="async">'
         : ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg');
     $motion = ll_tools_wordset_games_motion_preview_assets()[$slug] ?? '';
     if ($motion !== '') {
-        $preview = '<picture><source type="image/webp" media="(prefers-reduced-motion: no-preference)" data-ll-game-preview-motion="'
+        $source_attr = $defer_motion ? 'data-ll-game-preview-motion' : 'srcset';
+        $preview = '<picture><source type="image/webp" media="(prefers-reduced-motion: no-preference)" ' . $source_attr . '="'
             . esc_url(LL_TOOLS_BASE_URL . $motion) . '">' . $preview . '</picture>';
     }
-    return '<div class="ll-wordset-game-card__preview">' . $preview . '</div>';
+    return $preview;
+}
+
+function ll_tools_wordset_games_render_catalog_preview(string $slug): string {
+    return '<div class="ll-wordset-game-card__preview">'
+        . ll_tools_wordset_games_render_preview_media($slug, defer_motion: true) . '</div>';
 }
 
 function ll_tools_wordset_games_render_game_icon(string $slug, string $class = 'll-wordset-games-icon'): string {
@@ -339,43 +345,25 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
     if (!$bubble && !$busy && !$show_all_games) {
         return;
     }
-    $busy_preview = '';
+    $games = [];
     if ($busy) {
         ll_tools_zipa_enqueue_games($wordset_id, true);
         $busy['preReader'] = $young_child;
         ll_tools_busy_pictures_enqueue($busy);
-        foreach (ll_tools_busy_pictures_scene_definitions($wordset_id) as $scene) {
-            $image_id = (int) ($scene['image_id'] ?? 0);
-            if ($image_id <= 0 || !ll_tools_busy_pictures_image($image_id)) {
-                continue;
-            }
-            $busy_preview = wp_get_attachment_image($image_id, 'medium_large', false, [
-                'alt' => '', 'loading' => 'eager', 'decoding' => 'async',
-            ]);
-            if ($busy_preview !== '') {
-                break;
-            }
-        }
+        $games['busy-pictures'] = $busy['text']['title'];
     }
-    $games = array_filter([
-        'busy-pictures' => $busy ? [
-            'title' => $busy['text']['title'],
-            'preview' => $busy_preview,
-        ] : null,
-        'bubble-pop' => $bubble ? [
-            'title' => ll_tools_wordset_games_base_catalog()['bubble-pop']['title'],
-            'preview' => '<img src="' . esc_url(LL_TOOLS_BASE_URL . 'media/bubble-pop-preview.webp') . '" width="640" height="400" decoding="async" alt="">',
-        ] : null,
-    ]);
+    if ($bubble) {
+        $games['bubble-pop'] = ll_tools_wordset_games_base_catalog()['bubble-pop']['title'];
+    }
     ?>
     <div class="ll-wordset-young-games" data-ll-young-child-games>
         <?php if ($games) : ?>
             <div class="ll-wordset-young-games__cards">
-                <?php foreach ($games as $slug => $game) : ?>
+                <?php foreach ($games as $slug => $title) : ?>
                     <div class="ll-wordset-young-game"<?php if ($slug === 'busy-pictures') : ?> data-ll-busy-pictures-card<?php endif; ?>>
-                        <button class="ll-wordset-young-game__button" type="button" aria-haspopup="dialog" aria-label="<?php echo esc_attr($game['title']); ?>" <?php if ($slug === 'busy-pictures') : ?>data-ll-busy-pictures-open<?php else : ?>data-ll-young-bubble-pop<?php endif; ?>>
+                        <button class="ll-wordset-young-game__button" type="button" aria-haspopup="dialog" aria-label="<?php echo esc_attr($title); ?>" <?php if ($slug === 'busy-pictures') : ?>data-ll-busy-pictures-open<?php else : ?>data-ll-young-bubble-pop<?php endif; ?>>
                             <span class="ll-wordset-young-game__image" aria-hidden="true">
-                                <?php echo $game['preview'] ?: ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                <?php echo ll_tools_wordset_games_render_preview_media($slug, defer_motion: false); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                             </span>
                             <span class="ll-wordset-young-game__play" aria-hidden="true">
                                 <svg viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M8.2 5.6a1.1 1.1 0 0 1 1.7-.9l10 6.4a1.1 1.1 0 0 1 0 1.8l-10 6.4a1.1 1.1 0 0 1-1.7-.9z"/></svg>

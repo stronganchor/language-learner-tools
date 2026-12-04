@@ -6351,6 +6351,84 @@ test('bubble pop gives compact and wide boards the same post-audio answer time',
   }
 });
 
+test('child home previews stack on phones, grow on desktop, and honor reduced motion', async ({ browser, page }) => {
+  const origin = 'https://child-game-previews.test';
+  const shortcuts = [
+    ['Busy Pictures', 'busy-pictures-cow', 'data-ll-busy-pictures-open'],
+    ['Bubble Pop', 'bubble-pop', 'data-ll-young-bubble-pop']
+  ];
+  const filename = (stem, variant) => 'game-preview-' + stem + '-' + variant + '.webp';
+  const url = (stem, variant) => origin + '/media/' + filename(stem, variant);
+  const cards = shortcuts.map(([label, stem, opener]) => `
+    <div class="ll-wordset-young-game">
+      <button class="ll-wordset-young-game__button" type="button" aria-label="${label}" ${opener}>
+        <span class="ll-wordset-young-game__image" aria-hidden="true">
+          <picture>
+            <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="${url(stem, 'loop')}">
+            <img src="${url(stem, 'opening')}" width="640" height="400" loading="lazy" alt="">
+          </picture>
+        </span>
+      </button>
+    </div>`).join('');
+  const mountPreview = async target => {
+    await target.route(origin + '/', route => route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <main style="width:min(calc(100% - 32px),1060px);margin-inline:auto">
+          <div class="ll-wordset-young-games" data-ll-young-child-games>
+            <div class="ll-wordset-young-games__cards">${cards}</div>
+          </div>
+        </main>`
+    }));
+    await target.route(origin + '/media/*.webp', route => route.fulfill({
+      contentType: 'image/webp',
+      path: path.resolve(__dirname, '../../../media', new URL(route.request().url()).pathname.split('/').at(-1))
+    }));
+    await target.goto(origin);
+    await target.addStyleTag({ content: wordsetGamesStyles });
+  };
+  const cardBoxes = target => Promise.all(shortcuts.map(([label]) => target.getByRole('button', { name: label }).boundingBox()));
+  const expectSingleColumn = async target => {
+    const [first, second] = await cardBoxes(target);
+    expect(first.width).toBeGreaterThan(315);
+    expect(second.width).toBeCloseTo(first.width, 1);
+    expect(second.x).toBeCloseTo(first.x, 1);
+    expect(second.y).toBeGreaterThan(first.y + first.height);
+  };
+
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce'
+  });
+  try {
+    const mobile = await phone.newPage();
+    await mountPreview(mobile);
+    await expectSingleColumn(mobile);
+    for (const [label, stem] of shortcuts) {
+      const preview = mobile.getByRole('button', { name: label }).locator('img');
+      await preview.scrollIntoViewIfNeeded();
+      await expect.poll(() => preview.evaluate(img => img.currentSrc)).toBe(url(stem, 'opening'));
+    }
+    await mobile.emulateMedia({ reducedMotion: 'no-preference' });
+    for (const [label, stem] of shortcuts) {
+      const preview = mobile.getByRole('button', { name: label }).locator('img');
+      await preview.scrollIntoViewIfNeeded();
+      await expect.poll(() => preview.evaluate(img => img.currentSrc)).toBe(url(stem, 'loop'));
+    }
+    await mobile.setViewportSize({ width: 844, height: 390 });
+    await expectSingleColumn(mobile);
+  } finally {
+    await phone.close();
+  }
+
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await mountPreview(page);
+  const [first, second] = await cardBoxes(page);
+  expect(first.width).toBeGreaterThan(440);
+  expect(second.width).toBeCloseTo(first.width, 1);
+  expect(second.y).toBeCloseTo(first.y, 1);
+  expect(second.x).toBeGreaterThan(first.x + first.width);
+});
+
 test('young child opens and closes Bubble Pop on the wordset without fetching a catalog', async ({ page }) => {
   await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true });
   const launcher = page.getByRole('button', { name: 'Bubble Pop' });
