@@ -46,6 +46,11 @@ The game buttons on the two youngest home pages use the Games catalog
 animations, with still previews for reduced motion. On phones the buttons
 stack one per row.
 
+For ages 0–4, the site suppresses pinch zoom, long-press menus on images and
+links, and browser navigation gestures that dismiss a quiz or game. Use the
+activity's Close button to return to the wordset. Device navigation and
+incoming calls are controlled by the operating system.
+
 The wordset background is warm yellow for ages 0–4, pale blue for ages 5–9,
 and light tan for ages 10+ and adults. Both younger views use larger lesson
 buttons. Learn uses the same gray as New words. For ages 0–4, Practice uses

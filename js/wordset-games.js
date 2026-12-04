@@ -12289,6 +12289,11 @@
                 return;
             }
 
+            if (ctx.preReader) {
+                pushGameHistoryState();
+                return;
+            }
+
             showCatalog(ctx, { historyAlreadyHandled: true });
         };
         ctx.onPageHide = function () {
@@ -12313,7 +12318,7 @@
 
                 event.preventDefault();
                 event.stopPropagation();
-                showCatalog(ctx);
+                if (!ctx.preReader) showCatalog(ctx);
                 return;
             }
 

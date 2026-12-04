@@ -7,7 +7,7 @@ const viewportGuardSource = fs.readFileSync(
   'utf8'
 );
 
-test('shared viewport guard preserves scalable viewport metadata and never cancels pinch gestures', async ({ page }) => {
+test('shared viewport guard preserves scalable viewport metadata for other learners', async ({ page }) => {
   await page.addInitScript(() => {
     let scale = 1;
     const listeners = {};
@@ -115,4 +115,46 @@ test('shared viewport guard preserves scalable viewport metadata and never cance
   expect(results.pinchBlockedAtScaleOne).toBe(false);
   expect(results.pinchOutToRecoverBlocked).toBe(false);
   expect(results.pinchFurtherInBlocked).toBe(false);
+});
+
+test('the youngest profile blocks pinch and media gestures while allowing one-finger scrolling', async ({ page }) => {
+  await page.setContent(`
+    <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+    <body class="ll-tools-child-learning ll-tools-young-profile">
+      <main><p>Lessons</p><a href="#lesson"><img alt="Lesson picture"></a><input aria-label="Code"></main>
+    </body>
+  `);
+  await page.addScriptTag({ content: viewportGuardSource });
+
+  const events = await page.locator('main').evaluate(target => {
+    function dispatchTouch(type, points) {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'touches', {
+        value: points.map(([clientX, clientY]) => ({ clientX, clientY }))
+      });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
+    const singleTouch = dispatchTouch('touchstart', [[150, 200]]);
+    const scroll = dispatchTouch('touchmove', [[150, 110]]);
+    dispatchTouch('touchstart', [[150, 200], [260, 200]]);
+    const pinch = dispatchTouch('touchmove', [[130, 200], [280, 200]]);
+    const gesture = new Event('gesturestart', { bubbles: true, cancelable: true });
+    target.dispatchEvent(gesture);
+    const canceled = (selector, type) => !target.querySelector(selector).dispatchEvent(
+      new Event(type, { bubbles: true, cancelable: true })
+    );
+
+    return {
+      singleTouch, scroll, pinch, gesture: gesture.defaultPrevented,
+      linkMenu: canceled('a', 'contextmenu'),
+      imageDrag: canceled('img', 'dragstart'),
+      inputMenu: canceled('input', 'contextmenu')
+    };
+  });
+  expect(events).toEqual({
+    singleTouch: false, scroll: false, pinch: true, gesture: true,
+    linkMenu: true, imageDrag: true, inputMenu: false
+  });
 });

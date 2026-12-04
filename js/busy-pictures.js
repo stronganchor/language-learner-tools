@@ -47,6 +47,7 @@
 
     const shell = element('div', 'll-busy-shell');
     const dialog = element('dialog', 'll-busy-dialog');
+    if (preReader) dialog.setAttribute('closedby', 'none');
     dialog.setAttribute('aria-label', text.title);
     const world = element('div', 'll-busy-world');
     const frame = element('div', 'll-busy-frame');
@@ -1015,7 +1016,7 @@
     });
     dialog.addEventListener('cancel', event => {
         event.preventDefault();
-        closeGame();
+        if (!preReader || !event.cancelable) closeGame();
     });
     dialog.addEventListener('pointerdown', event => {
         dialog.setAttribute('data-pointer-input', '');

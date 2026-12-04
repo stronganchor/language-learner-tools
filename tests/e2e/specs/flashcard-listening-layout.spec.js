@@ -280,6 +280,28 @@ test('pausing or closing child Listen cancels the recording gap timer', async ({
   expect(await clipCount()).toBe(2);
 });
 
+test('browser Back leaves pre-reader Listen open while its Close button still works', async ({ page }) => {
+  await launchListen(page.mainFrame(), { preReader: true, manualAudio: true });
+  const popup = page.locator('#ll-tools-flashcard-quiz-popup');
+  const guardEntry = () => page.evaluate(() => window.history.state?.llFlashcardPopupGuard);
+  const firstEntry = await guardEntry();
+  expect(firstEntry).toBeGreaterThan(0);
+
+  const prompts = [];
+  page.on('dialog', async dialog => {
+    prompts.push(dialog.message());
+    await dialog.accept();
+  });
+  await page.evaluate(() => window.history.back());
+  await expect.poll(guardEntry).toBeGreaterThan(firstEntry);
+  await expect(popup).toBeVisible();
+  expect(prompts).toEqual([]);
+
+  await popup.locator('#ll-tools-close-flashcard').click();
+  await expect(popup).toBeHidden();
+  await expect.poll(guardEntry).toBeUndefined();
+});
+
 test('child Listen waits for the sound gate to replay the first recording', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await launchListen(page.mainFrame(), { childListening: true, manualAudio: 'blocked' });

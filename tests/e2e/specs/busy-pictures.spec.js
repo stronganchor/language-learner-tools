@@ -380,6 +380,21 @@ test('fullscreen rejection leaves a text-free, usable scene and restores focus',
   expect((await presentationLog(page)).map(([event]) => event)).toEqual(['request']);
 });
 
+test('the youngest Busy Pictures player keeps playing after a browser dismiss gesture', async ({ page }) => {
+  await load(page, { config: { preReader: true } });
+  await launch(page);
+  const dialog = page.getByRole('dialog', { name: 'Busy Pictures' });
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'kitchen');
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(frame(page)).toHaveAttribute('data-scene-id', 'kitchen');
+
+  await close(page);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Play Busy Pictures' })).toBeFocused();
+});
+
 test('native Chromium fullscreen paints the foreground artwork', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Exercises the native fullscreen compositor in Chromium.');
   await load(page, { fullscreen: 'real', scenePicture: paintedScene });

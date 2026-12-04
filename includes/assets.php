@@ -396,11 +396,12 @@ function ll_tools_maybe_prevent_generic_page_cache(): void {
 add_action('template_redirect', 'll_tools_maybe_prevent_generic_page_cache', 0);
 
 function ll_tools_maybe_enqueue_public_assets() {
-    if (!ll_tools_request_needs_public_assets()) {
-        return;
+    if (ll_tools_request_needs_public_assets()) {
+        ll_tools_enqueue_public_assets();
+    } elseif (ll_tools_is_young_child_profile()) {
+        // Ordinary pages can still be visited while the youngest profile is active.
+        ll_enqueue_asset_by_timestamp('/js/public-viewport-guard.js', 'll-tools-public-viewport-guard');
     }
-
-    ll_tools_enqueue_public_assets();
 }
 add_action('wp_enqueue_scripts', 'll_tools_maybe_enqueue_public_assets', 100);
 

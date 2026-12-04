@@ -387,9 +387,9 @@ async function closeRunPopup(page) {
   await expectGameExit(page, () => page.keyboard.press('Escape'));
 }
 
-async function openCatalogHistoryEntry(page) {
+async function openCatalogHistoryEntry(page, path = '/wordsets/test-wordset/games/') {
   // WebKit cannot restore an initial about:blank document from a pushed game history entry.
-  const url='https://catalog-games.example.test/wordsets/test-wordset/games/';
+  const url = 'https://catalog-games.example.test' + path;
   await page.route(url,route=>route.fulfill({contentType:'text/html',body:'<body></body>'}),{times:1});
   await page.goto(url);
 }
@@ -6029,6 +6029,7 @@ test('the named return after an offline game switches to the study view in the s
 
 test('game popup blocks pinch-style zoom and closes directly on Backspace or browser Back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await openCatalogHistoryEntry(page);
   await mountGamesPage(page, { isLoggedIn: true });
   const catalogUrl = page.url();
 
@@ -6430,7 +6431,9 @@ test('child home previews stack on phones, grow on desktop, and honor reduced mo
 });
 
 test('young child opens and closes Bubble Pop on the wordset without fetching a catalog', async ({ page }) => {
+  await openCatalogHistoryEntry(page, '/wordsets/test-wordset/');
   await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true });
+  await page.evaluate(() => document.body.classList.add('ll-tools-young-profile'));
   const launcher = page.getByRole('button', { name: 'Bubble Pop' });
   const modal = page.getByRole('dialog', { name: 'Wordset game' });
   const gameRequests = () => page.evaluate(() => window.__gameAjaxCalls.map(({ action }) => action).filter(action => action.startsWith('ll_wordset_games_')));
@@ -6441,6 +6444,13 @@ test('young child opens and closes Bubble Pop on the wordset without fetching a 
   await expect(modal).toBeVisible();
   await waitForActivePrompt(page, 'bubble-pop');
   expect(await gameRequests()).toEqual(['ll_wordset_games_launch']);
+
+  const guardEntry = () => page.evaluate(() => window.history.state?.llWordsetGameGuard);
+  const firstEntry = await guardEntry();
+  expect(firstEntry).toBeGreaterThan(0);
+  await page.evaluate(() => window.history.back());
+  await expect.poll(guardEntry).toBeGreaterThan(firstEntry);
+  await expect(modal).toBeVisible();
 
   await page.locator('[data-ll-wordset-game-pause-toggle]').click();
   const resume = modal.getByRole('button', { name: 'Resume', exact: true });
@@ -6454,6 +6464,7 @@ test('young child opens and closes Bubble Pop on the wordset without fetching a 
   await page.locator('[data-ll-wordset-game-pause-toggle]').click();
   await modal.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(modal).toBeHidden();
+  await expect.poll(guardEntry).toBeUndefined();
   await expect(launcher).toBeFocused();
   await expect(launcher).toBeVisible();
 });

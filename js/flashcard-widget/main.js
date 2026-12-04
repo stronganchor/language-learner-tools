@@ -526,6 +526,11 @@
             return;
         }
 
+        if (Util.isPreReader?.()) {
+            pushFlashcardHistoryState();
+            return;
+        }
+
         confirmAndCloseFlashcardFromGuard({
             historyAlreadyHandled: true,
             rearmHistory: true
@@ -543,7 +548,7 @@
 
         e.preventDefault();
         e.stopPropagation();
-        confirmAndCloseFlashcardFromGuard();
+        if (!Util.isPreReader?.()) confirmAndCloseFlashcardFromGuard();
     }
 
     function onFlashcardGuardContextMenu(e) {

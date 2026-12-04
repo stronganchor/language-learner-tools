@@ -84,11 +84,11 @@ final class ChildProfileContentTest extends LL_Tools_TestCase {
         $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
         $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
 
-        $this->assertNotFalse(has_action('wp_head', 'll_tools_child_profile_hide_site_footer'));
+        $this->assertNotFalse(has_action('wp_head', 'll_tools_child_profile_render_young_styles'));
         $footer_css = static function (): string {
             ob_start();
             try {
-                ll_tools_child_profile_hide_site_footer();
+                ll_tools_child_profile_render_young_styles();
                 return (string) ob_get_contents();
             } finally {
                 ob_end_clean();
@@ -99,9 +99,14 @@ final class ChildProfileContentTest extends LL_Tools_TestCase {
         $this->assertFalse(is_wp_error(ll_tools_family_set_child_age_range($parent, $child, '0-4')));
         $this->go_to(get_permalink($page));
         $this->assertTrue(is_page($page));
+        $this->assertFalse(ll_tools_request_needs_public_assets());
+        ll_tools_maybe_enqueue_public_assets();
+        $this->assertTrue(wp_script_is('ll-tools-public-viewport-guard', 'enqueued'));
         $ordinary_page_css = $footer_css();
-        $this->assertStringContainsString('id="ll-tools-young-profile-footer-css"', $ordinary_page_css);
+        $this->assertStringContainsString('id="ll-tools-young-profile-ui-css"', $ordinary_page_css);
         $this->assertStringContainsString('#colophon', $ordinary_page_css);
+        $this->assertStringContainsString('overscroll-behavior: none', $ordinary_page_css);
+        $this->assertStringContainsString('touch-action: pan-x pan-y', $ordinary_page_css);
         $this->assertContains('ll-tools-young-profile', get_body_class());
 
         set_query_var('ll_wordset_page', $wordset->slug);

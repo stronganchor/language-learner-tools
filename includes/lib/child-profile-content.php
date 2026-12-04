@@ -174,20 +174,28 @@ add_filter('body_class', static function (array $classes): array {
     return $classes;
 });
 
-/** Hide the theme footer on ordinary pages as well as LL Tools pages. */
-function ll_tools_child_profile_hide_site_footer(): void {
+/** Apply the youngest profile's presentation on ordinary pages as well as LL Tools pages. */
+function ll_tools_child_profile_render_young_styles(): void {
     if (!ll_tools_is_young_child_profile()) {
         return;
     }
     ?>
-    <style id="ll-tools-young-profile-footer-css">
+    <style id="ll-tools-young-profile-ui-css">
+        html:has(> body.ll-tools-young-profile),
+        body.ll-tools-young-profile {
+            overscroll-behavior: none;
+            touch-action: pan-x pan-y;
+        }
+        body.ll-tools-young-profile :is(a[href], img, canvas) {
+            -webkit-touch-callout: none;
+        }
         body.ll-tools-young-profile :is(#colophon, .site-footer, .elementor-location-footer, [role="contentinfo"], footer.wp-block-template-part) {
             display: none !important;
         }
     </style>
     <?php
 }
-add_action('wp_head', 'll_tools_child_profile_hide_site_footer');
+add_action('wp_head', 'll_tools_child_profile_render_young_styles');
 
 /** Keep the normal site search aligned with the learner's visible vocabulary. */
 function ll_tools_child_profile_filter_search(WP_Query $query): void {
