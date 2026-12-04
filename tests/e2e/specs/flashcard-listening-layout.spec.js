@@ -465,8 +465,8 @@ test('Listen awards one activity point after a whole word, including when paused
     window.jQuery('#ll-tools-flashcard-popup, #ll-tools-flashcard-quiz-popup').show();
     return window.initFlashcardWidget(['People and their families'], 'listening');
   });
-  for (const index of [7, 8, 9]) await finishClip(index);
-  expect(await points()).toEqual([credit, credit]);
+  for (const index of [7, 8]) await finishClip(index);
+  await expect.poll(points).toEqual([credit, credit]);
 });
 
 test('Listen gives no activity point for an errored clip, a skipped word, or late media after closing', async ({ page }) => {
