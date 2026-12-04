@@ -18149,31 +18149,27 @@ msgstr ""
 msgid "Words in progress"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:66
-msgid "Mixed"
-msgstr ""
-
 #: includes/lib/wordset-level-labels.php:65
-#: includes/lib/wordset-level-labels.php:78
+#: includes/lib/wordset-level-labels.php:77
 msgid "New and in progress"
 msgstr ""
 
 #. translators: %d: number of new words in this practice round.
-#: includes/lib/wordset-level-labels.php:82
+#: includes/lib/wordset-level-labels.php:81
 msgid "%d new word"
 msgid_plural "%d new words"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of words still in progress in this practice round.
-#: includes/lib/wordset-level-labels.php:86
+#: includes/lib/wordset-level-labels.php:85
 msgid "%d word in progress"
 msgid_plural "%d words in progress"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already learned words in this practice round.
-#: includes/lib/wordset-level-labels.php:90
+#: includes/lib/wordset-level-labels.php:89
 msgid "%d learned word"
 msgid_plural "%d learned words"
 msgstr[0] ""
@@ -24357,7 +24353,7 @@ msgstr ""
 msgid "Not in the current queue right now."
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:101
+#: includes/lib/wordset-level-labels.php:100
 #: includes/pages/wordset-pages.php:24165
 #: includes/pages/wordset-pages.php:24593
 msgid "%d word"
@@ -24986,7 +24982,7 @@ msgstr ""
 msgid "%1$d selected · %2$d words"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:68
+#: includes/lib/wordset-level-labels.php:67
 #: includes/pages/wordset-pages.php:27875
 #: includes/pages/wordset-pages.php:27913
 #: includes/shortcodes/flashcard-widget.php:807

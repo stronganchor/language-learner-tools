@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1027,
+    "entry_count": 1026,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -3407,12 +3407,12 @@
             "msgid": "%d word",
             "msgid_plural": "%d words",
             "references": [
-                "includes/lib/wordset-level-labels.php:101",
+                "includes/lib/wordset-level-labels.php:100",
                 "includes/pages/wordset-pages.php:24165",
                 "includes/pages/wordset-pages.php:24593"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:101"
+                "includes/lib/wordset-level-labels.php:100"
             ]
         },
         {
@@ -4203,23 +4203,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:65",
-                "includes/lib/wordset-level-labels.php:78"
+                "includes/lib/wordset-level-labels.php:77"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:65",
-                "includes/lib/wordset-level-labels.php:78"
-            ]
-        },
-        {
-            "key": "7463058ef39c249f4aae6cec6e9f7d4116899728",
-            "context": "",
-            "msgid": "Mixed",
-            "msgid_plural": null,
-            "references": [
-                "includes/lib/wordset-level-labels.php:66"
-            ],
-            "public_references": [
-                "includes/lib/wordset-level-labels.php:66"
+                "includes/lib/wordset-level-labels.php:77"
             ]
         },
         {
@@ -4228,7 +4216,7 @@
             "msgid": "%d words",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-labels.php:68",
+                "includes/lib/wordset-level-labels.php:67",
                 "includes/pages/wordset-pages.php:27875",
                 "includes/pages/wordset-pages.php:27913",
                 "includes/shortcodes/flashcard-widget.php:807",
@@ -4236,7 +4224,7 @@
                 "includes/shortcodes/flashcard-widget.php:864"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:68",
+                "includes/lib/wordset-level-labels.php:67",
                 "includes/pages/wordset-pages.php:27875",
                 "includes/pages/wordset-pages.php:27913",
                 "includes/shortcodes/flashcard-widget.php:807",
@@ -4250,10 +4238,10 @@
             "msgid": "%d new word",
             "msgid_plural": "%d new words",
             "references": [
-                "includes/lib/wordset-level-labels.php:82"
+                "includes/lib/wordset-level-labels.php:81"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:82"
+                "includes/lib/wordset-level-labels.php:81"
             ]
         },
         {
@@ -4262,10 +4250,10 @@
             "msgid": "%d word in progress",
             "msgid_plural": "%d words in progress",
             "references": [
-                "includes/lib/wordset-level-labels.php:86"
+                "includes/lib/wordset-level-labels.php:85"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:86"
+                "includes/lib/wordset-level-labels.php:85"
             ]
         },
         {
@@ -4290,10 +4278,10 @@
             "msgid": "%d learned word",
             "msgid_plural": "%d learned words",
             "references": [
-                "includes/lib/wordset-level-labels.php:90"
+                "includes/lib/wordset-level-labels.php:89"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:90"
+                "includes/lib/wordset-level-labels.php:89"
             ]
         },
         {

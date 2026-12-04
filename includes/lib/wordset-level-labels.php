@@ -63,7 +63,6 @@ function ll_tools_wordset_level_labels(): array {
         'focusHard' => __('Hard words', 'll-tools-text-domain'),
         'focusStarred' => __('Starred words', 'll-tools-text-domain'),
         'focusMixed' => __('New and in progress', 'll-tools-text-domain'),
-        'mixedCategories' => __('Mixed', 'll-tools-text-domain'),
         /* translators: %d: number of words in the activity. */
         'wordCount' => __('%d words', 'll-tools-text-domain'),
     ];
