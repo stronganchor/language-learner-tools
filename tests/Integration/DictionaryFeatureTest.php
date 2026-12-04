@@ -792,6 +792,64 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_cold_dictionary_search_capacity_is_shared_across_peers_without_creating_html(): void
+    {
+        $old_server = $_SERVER;
+        $old_get = $_GET;
+        $site_limit = static fn(): int => 1;
+        $die = static fn() => static function ($message, $title, $args): void {
+            throw new RuntimeException('response-' . (int) $args['response']);
+        };
+        $page_id = self::factory()->post->create([
+            'post_type' => 'page', 'post_status' => 'publish', 'post_content' => '[ll_dictionary]',
+        ]);
+        $url = (string) get_permalink($page_id);
+        $first_peer = '203.0.113.207';
+        $second_peer = '203.0.113.208';
+        add_filter('ll_tools_dictionary_html_search_site_limit', $site_limit);
+        add_filter('wp_die_handler', $die, PHP_INT_MAX);
+        ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-search-site');
+        ll_tools_dictionary_live_search_reset_rate_limit($first_peer);
+        ll_tools_dictionary_live_search_reset_rate_limit($second_peer);
+        try {
+            wp_set_current_user(0);
+            $this->go_to($url);
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $_SERVER['REMOTE_ADDR'] = $first_peer;
+            $_GET = ['ll_dictionary_q' => 'cold search one'];
+            $_SERVER['REQUEST_URI'] = wp_make_link_relative(ll_tools_dictionary_static_cache_canonical_url(
+                ll_tools_dictionary_static_cache_request_identity(), $_GET
+            ));
+            ll_tools_serve_dictionary_static_cache();
+            $this->assertEmpty($GLOBALS['ll_tools_dictionary_static_cache_request']);
+
+            $_SERVER['REMOTE_ADDR'] = $second_peer;
+            $_GET['ll_dictionary_q'] = 'cold search two';
+            $_SERVER['REQUEST_URI'] = wp_make_link_relative(ll_tools_dictionary_static_cache_canonical_url(
+                ll_tools_dictionary_static_cache_request_identity(), $_GET
+            ));
+            try {
+                ll_tools_serve_dictionary_static_cache();
+                $this->fail('Expected a retryable site limit for a second search.');
+            } catch (RuntimeException $error) {
+                $this->assertSame('response-429', $error->getMessage());
+            }
+            $status = ll_tools_public_ajax_counter_status(
+                'll_dict_live_search_rl_', $second_peer, ll_tools_dictionary_live_search_rate_limit_max_requests(),
+                ll_tools_dictionary_live_search_rate_limit_window()
+            );
+            $this->assertSame(0, $status['count'], 'Site refusal refunds the peer reservation.');
+        } finally {
+            ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-search-site');
+            ll_tools_dictionary_live_search_reset_rate_limit($first_peer);
+            ll_tools_dictionary_live_search_reset_rate_limit($second_peer);
+            remove_filter('wp_die_handler', $die, PHP_INT_MAX);
+            remove_filter('ll_tools_dictionary_html_search_site_limit', $site_limit);
+            $_SERVER = $old_server;
+            $_GET = $old_get;
+        }
+    }
+
     public function test_dictionary_static_cache_store_writes_when_php_status_is_unset(): void
     {
         $dir = ll_tools_dictionary_static_cache_dir();

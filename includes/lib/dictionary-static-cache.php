@@ -1224,11 +1224,42 @@ function ll_tools_dictionary_static_cache_send_bypass_headers(string $reason): v
     header('Vary: Accept-Language, Cookie', false);
 }
 
+/** Admit uncached free-text HTML without spending the budget for crawlable browse routes. */
+function ll_tools_dictionary_static_cache_reserve_search(): array {
+    $peer = ll_tools_dictionary_live_search_rate_limit_status();
+    if (empty($peer['allowed'])) {
+        return $peer;
+    }
+
+    $limit = max(1, (int) apply_filters('ll_tools_dictionary_html_search_site_limit', 120));
+    $site = ll_tools_public_ajax_reserve_counter(
+        'll_dict_live_search_rl_',
+        'html-search-site',
+        $limit,
+        ll_tools_dictionary_live_search_rate_limit_window()
+    );
+    if (empty($site['allowed'])) {
+        ll_tools_public_ajax_refund_counter($peer);
+    }
+    return $site;
+}
+
+function ll_tools_dictionary_static_cache_admit_search(string $bypass_reason): void {
+    $reservation = ll_tools_dictionary_static_cache_reserve_search();
+    ll_tools_dictionary_static_cache_send_bypass_headers(!empty($reservation['allowed']) ? $bypass_reason : 'search-rate-limit');
+    if (empty($reservation['allowed'])) {
+        if (!headers_sent()) {
+            header('Retry-After: ' . max(1, (int) ($reservation['retry_after'] ?? 1)));
+        }
+        wp_die(esc_html__('Too many dictionary searches. Please wait a moment and try again.', 'll-tools-text-domain'), '', ['response' => 429]);
+    }
+}
+
 /**
  * Serve or start capturing one anonymous public dictionary page request.
  */
 function ll_tools_serve_dictionary_static_cache(): void {
-    if (!ll_tools_dictionary_static_cache_has_safe_request_shape()) {
+    if (!ll_tools_dictionary_static_cache_has_safe_canonical_request_shape()) {
         return;
     }
 
@@ -1241,9 +1272,22 @@ function ll_tools_serve_dictionary_static_cache(): void {
         return;
     }
 
+    $normalized_args = ll_tools_dictionary_static_cache_normalize_query_args();
+    $is_search = isset($normalized_args['ll_dictionary_q']) && $normalized_args['ll_dictionary_q'] !== '';
+    if (is_front_page() || is_home()) {
+        if ($is_search) {
+            ll_tools_dictionary_static_cache_admit_search('dynamic-search');
+        }
+        return;
+    }
+
     $locale_bypass_reason = ll_tools_dictionary_static_cache_locale_bypass_reason();
     if ($locale_bypass_reason !== '') {
-        ll_tools_dictionary_static_cache_send_locale_bypass_headers($locale_bypass_reason);
+        if ($is_search) {
+            ll_tools_dictionary_static_cache_admit_search($locale_bypass_reason);
+        } else {
+            ll_tools_dictionary_static_cache_send_locale_bypass_headers($locale_bypass_reason);
+        }
         ll_tools_dictionary_static_cache_debug_log('locale_bypass', [
             'reason' => $locale_bypass_reason,
             'current_locale' => ll_tools_dictionary_static_cache_current_public_locale(),
@@ -1257,7 +1301,11 @@ function ll_tools_serve_dictionary_static_cache(): void {
     $generation = ll_tools_dictionary_static_cache_generation();
     if ($generation === ''
         || (int) get_option(LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA_OPTION, 0) < LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA) {
-        ll_tools_dictionary_static_cache_send_bypass_headers('cache-unavailable');
+        if ($is_search) {
+            ll_tools_dictionary_static_cache_admit_search('cache-unavailable');
+        } else {
+            ll_tools_dictionary_static_cache_send_bypass_headers('cache-unavailable');
+        }
         return;
     }
     $key = ll_tools_dictionary_static_cache_key($identity, null, null, $generation);
@@ -1274,6 +1322,19 @@ function ll_tools_serve_dictionary_static_cache(): void {
             ]);
             ll_tools_dictionary_static_cache_send_prepared_file_response($output_html, 'HIT', true, $method);
         }
+    }
+
+    if ($is_search) {
+        if (ll_tools_dictionary_static_cache_file_is_stale($file, $ttl)) {
+            $output_html = ll_tools_dictionary_static_cache_read_prepared_file($file, $generation);
+            if (is_string($output_html)) {
+                ll_tools_dictionary_static_cache_send_prepared_file_response($output_html, 'STALE', false, $method);
+            }
+        }
+        // Arbitrary searches can reuse current files but cannot create an
+        // unbounded set of new HTML files. Their results still use query caches.
+        ll_tools_dictionary_static_cache_admit_search('dynamic-search');
+        return;
     }
 
     $lock_acquired = false;
