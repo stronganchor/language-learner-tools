@@ -67,6 +67,27 @@ final class WordsetCurriculumGroupsTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_starter_lesson_leads_level_one_only_when_visible_and_in_that_level(): void
+    {
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        [$first, $starter, $later] = self::factory()->term->create_many(3, ['taxonomy' => 'word-category']);
+        $assignments = [$first => 1, $starter => 1, $later => 2];
+        $public = static fn(int $id): array => ['id' => $id, 'is_public' => true, 'learning_supported' => true];
+        $catalog = static function (array $ids) use ($wordset, $assignments, $public): array {
+            $complete = null;
+            return ll_tools_wordset_level_page_catalog($wordset, array_map($public, $ids), [], $complete, $assignments);
+        };
+        $before = ll_tools_wordset_level_policy_signature($wordset);
+        update_term_meta($wordset, LL_TOOLS_WORDSET_STARTER_LESSON_META, $starter);
+        $this->assertNotSame($before, ll_tools_wordset_level_policy_signature($wordset));
+        $level_one = $catalog([$first, $starter, $later])['public']['levels'][0];
+        $this->assertSame([$starter, $first], $level_one['categoryIds']);
+        $this->assertSame($starter, $level_one['nextId']);
+        $this->assertSame($first, $catalog([$first, $later])['public']['levels'][0]['nextId']);
+        update_term_meta($wordset, LL_TOOLS_WORDSET_STARTER_LESSON_META, $later);
+        $this->assertSame($first, $catalog([$first, $starter, $later])['public']['levels'][0]['nextId']);
+    }
+
     public function test_level_cards_include_only_actual_categories_and_content_with_a_matching_level(): void
     {
         $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);

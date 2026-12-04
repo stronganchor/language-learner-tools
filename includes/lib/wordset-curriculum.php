@@ -2,10 +2,11 @@
 if (!defined('WPINC')) { die; }
 
 const LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META = 'll_tools_young_child_early_lessons';
+const LL_TOOLS_WORDSET_STARTER_LESSON_META = 'll_tools_wordset_starter_lesson';
 
 function ll_tools_wordset_curriculum_purge_public_pages($meta_id, int $wordset_id, string $meta_key): void {
     if ($wordset_id > 0 && in_array($meta_key, [
-        'll_wordset_category_prerequisites', 'll_wordset_category_ordering_mode',
+        'll_wordset_category_prerequisites', 'll_wordset_category_ordering_mode', LL_TOOLS_WORDSET_STARTER_LESSON_META,
     ], true) && function_exists('ll_tools_purge_public_static_cache_once')) {
         ll_tools_purge_public_static_cache_once(['wordset_ids' => [$wordset_id]]);
     }
@@ -79,6 +80,14 @@ function ll_tools_wordset_curriculum_groups(int $wordset_id, array $visible_cate
         }
         $level = $assignments[$category_id] ?? 1;
         $groups['levels'][$level][] = $category_id;
+    }
+    if (!empty($groups['levels'][1])) {
+        $starter_id = (int) get_term_meta($wordset_id, LL_TOOLS_WORDSET_STARTER_LESSON_META, true);
+        $position = array_search($starter_id, $groups['levels'][1], true);
+        if ($position !== false && $position > 0) {
+            array_splice($groups['levels'][1], $position, 1);
+            array_unshift($groups['levels'][1], $starter_id);
+        }
     }
     ksort($groups['levels'], SORT_NUMERIC);
     return $groups;

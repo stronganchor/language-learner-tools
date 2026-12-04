@@ -491,11 +491,11 @@ function ll_tools_wordset_level_badge(int $level): string {
         . esc_html(sprintf(__('Level %d', 'll-tools-text-domain'), $level)) . '</span>';
 }
 
-/** Inline prerequisite editing can change a level without changing category visibility. */
+/** Curriculum settings can change the next lesson without changing category visibility. */
 function ll_tools_wordset_level_policy_signature(int $wordset_id): string {
     global $wpdb;
     $policy = [];
-    foreach (['ll_wordset_category_ordering_mode', 'll_wordset_category_prerequisites'] as $key) {
+    foreach (['ll_wordset_category_ordering_mode', 'll_wordset_category_prerequisites', LL_TOOLS_WORDSET_STARTER_LESSON_META] as $key) {
         $wpdb->last_error = '';
         $policy[] = get_term_meta($wordset_id, $key, false);
         if ($wpdb->last_error !== '') {
