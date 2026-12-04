@@ -205,7 +205,12 @@
         return Math.max(250, Math.min(2000, parsed));
     }
 
+    function isChildListening() {
+        return Util.isPreReader?.() || parseBooleanFlag(root.llToolsFlashcardsData?.childListening, false);
+    }
+
     function getInitialRapidListeningMode() {
+        if (isChildListening()) return false;
         const data = root.llToolsFlashcardsData || {};
         const plan = getLastLaunchPlan();
         const raw = (typeof data.listeningRapidMode !== 'undefined')
@@ -1313,6 +1318,11 @@
         const $jq = getJQuery();
         const $content = $jq ? $jq('#ll-tools-flashcard-content') : null;
         if (!$content || !$content.length) return;
+        let $controls = $jq('#ll-tools-listening-controls');
+        if (Util.isPreReader?.()) {
+            $controls.remove();
+            return;
+        }
         const resultsApi = (utils && utils.Results) || Results;
 
         const refreshStarButton = function () {
@@ -1339,7 +1349,6 @@
             try { WakeLock.update(); } catch (_) { }
         };
 
-        let $controls = $jq('#ll-tools-listening-controls');
         if (!$controls.length) {
             $controls = $jq('<div>', { id: 'll-tools-listening-controls', class: 'll-listening-controls' });
             const $starSlot = $jq('<div>', { class: 'll-listening-star-slot', style: 'display:none;' });
@@ -1357,16 +1366,12 @@
             const pauseSVG = icon('M9 5v14M15 5v14');
             const backSVG = icon('M5 6v12M19 6l-9 6 9 6V6z');
             const fwdSVG = icon('M19 6v12M5 6l9 6-9 6V6z');
-            const rapidSVG = icon('M13 3l-8 10h6l-1 8 9-11h-6V3z');
-            const loopSVG = icon('M16 3l4 4-4 4m4-4H8a4 4 0 0 0-4 4v1M8 21l-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-1');
 
             const $pause = makeBtn('ll-listen-toggle', getListeningControlLabel('listeningToggleAria'), pauseSVG).attr('data-state', 'playing');
             const $back = makeBtn('ll-listen-back', getListeningControlLabel('listeningBackAria'), backSVG);
             const $fwd = makeBtn('ll-listen-forward', getListeningControlLabel('listeningForwardAria'), fwdSVG);
-            const $rapid = makeBtn('ll-listen-rapid', getListeningControlLabel('listeningRapidAria'), rapidSVG);
-            const $loop = makeBtn('ll-listen-loop', getListeningControlLabel('listeningLoopAria'), loopSVG);
 
-            $controls.append($starSlot, $pause, $back, $fwd, $rapid, $loop);
+            $controls.append($starSlot, $pause, $back, $fwd);
             $content.append($controls);
 
             // Events
@@ -1444,28 +1449,32 @@
                 try { WakeLock.update(); } catch (_) { }
             });
 
-            $rapid.on('click', function () {
-                try { utils.FlashcardAudio && utils.FlashcardAudio.pauseAllAudio(); } catch (_) {}
-                State.clearActiveTimeouts();
-                ListeningPlayback.clear();
-                State.listeningRapidMode = !isRapidListeningMode();
-                storeRapidListeningMode(State.listeningRapidMode);
-                resetListeningCategoryOrder();
-                resetListeningHistory();
-                resetListeningPrefetchPlanner();
-                State.listenIndex = 0;
-                State.lastWordShownId = null;
-                rebuildWordsLinear();
-                State.forceTransitionTo(STATES.QUIZ_READY, isRapidListeningMode() ? 'Rapid listening enabled' : 'Rapid listening disabled');
-                if (typeof utils.runQuizRound === 'function') utils.runQuizRound();
-                updateControlsState();
-                try { WakeLock.update(); } catch (_) { }
-            });
-
-            $loop.on('click', function () {
-                State.listeningLoop = !State.listeningLoop;
-                updateControlsState();
-            });
+            if (!isChildListening()) {
+                const rapidSVG = icon('M13 3l-8 10h6l-1 8 9-11h-6V3z');
+                const loopSVG = icon('M16 3l4 4-4 4m4-4H8a4 4 0 0 0-4 4v1M8 21l-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-1');
+                const $rapid = makeBtn('ll-listen-rapid', getListeningControlLabel('listeningRapidAria'), rapidSVG).on('click', function () {
+                    try { utils.FlashcardAudio && utils.FlashcardAudio.pauseAllAudio(); } catch (_) {}
+                    State.clearActiveTimeouts();
+                    ListeningPlayback.clear();
+                    State.listeningRapidMode = !isRapidListeningMode();
+                    storeRapidListeningMode(State.listeningRapidMode);
+                    resetListeningCategoryOrder();
+                    resetListeningHistory();
+                    resetListeningPrefetchPlanner();
+                    State.listenIndex = 0;
+                    State.lastWordShownId = null;
+                    rebuildWordsLinear();
+                    State.forceTransitionTo(STATES.QUIZ_READY, isRapidListeningMode() ? 'Rapid listening enabled' : 'Rapid listening disabled');
+                    if (typeof utils.runQuizRound === 'function') utils.runQuizRound();
+                    updateControlsState();
+                    try { WakeLock.update(); } catch (_) { }
+                });
+                const $loop = makeBtn('ll-listen-loop', getListeningControlLabel('listeningLoopAria'), loopSVG).on('click', function () {
+                    State.listeningLoop = !State.listeningLoop;
+                    updateControlsState();
+                });
+                $controls.append($rapid, $loop);
+            }
             updateControlsState();
             refreshStarButton();
         } else {
@@ -1580,7 +1589,7 @@
         const roundToken = ListeningPlayback.startNewRound();
         const isStartupRound = !!State.isFirstRound;
         const rapidMode = isRapidListeningMode();
-        const childListening = parseBooleanFlag(root.llToolsFlashcardsData?.childListening, Util.isPreReader?.());
+        const childListening = isChildListening();
         const setRoundResume = function (fn) { ListeningPlayback.setResume(fn, roundToken); };
         const restartRound = function (reason) {
             State.forceTransitionTo(STATES.QUIZ_READY, reason || 'Listening retry');

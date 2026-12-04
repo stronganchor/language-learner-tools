@@ -58,8 +58,9 @@ buttons. Learn uses the same gray as New words. For ages 0–4, Practice uses
 the blue from In progress and Listen uses lavender. The quiz backgrounds
 match those controls. In Listen, the picture fades in after the first recording
 and the following recordings are spaced evenly. Tapping the activity gives
-visual feedback. Quiz rounds show at most four word choices for ages 0–4 and
-six for ages 5–9.
+visual feedback. Ages 0–4 see a centered picture without playback buttons.
+Ages 5–9 can pause, resume, and go to the previous or next word. Quiz rounds
+show at most four word choices for ages 0–4 and six for ages 5–9.
 
 Word starring, Due for Review, Self Check, and Gender are available from **Ages 10+**.
 All three age ranges use the site's child content choices. Lesson captions and

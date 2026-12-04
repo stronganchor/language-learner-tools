@@ -983,16 +983,12 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     overflow: visible;
 }
 
-#ll-tools-loading-animation:not(.ll-tools-loading-animation--visualizer)::before,
-#ll-tools-loading-animation:not(.ll-tools-loading-animation--visualizer)::after {
+#ll-tools-loading-animation:not(.ll-tools-loading-animation--visualizer)::before {
     content: "";
     position: absolute;
+    inset: 0;
     border-radius: 50%;
     pointer-events: none;
-}
-
-#ll-tools-loading-animation:not(.ll-tools-loading-animation--visualizer)::before {
-    inset: 0;
     background: conic-gradient(
         from 8deg,
         transparent 0deg 236deg,
@@ -1002,11 +998,6 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
     mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
     animation: ll-tools-loader-segment-sweep 1.05s linear infinite;
-}
-
-#ll-tools-loading-animation:not(.ll-tools-loading-animation--visualizer)::after {
-    inset: 0;
-    border: 1px solid var(--ll-quiz-ui-accent, #725740);
 }
 
 @keyframes ll-tools-spin {
@@ -1158,7 +1149,6 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     border: 3px solid #fff;
     border-top-color: var(--ll-quiz-ui-accent, #725740);
     border-radius: 50%;
-    box-shadow: 0 0 0 1px var(--ll-quiz-ui-accent, #725740);
     animation: ll-tools-spin 0.8s linear infinite;
     pointer-events: none;
     z-index: 8;

@@ -208,6 +208,11 @@
     overflow-y: auto;
 }
 
+#ll-tools-flashcard-quiz-popup.ll-quiz-pre-reader #ll-tools-flashcard:has(> .listening-stack) {
+    flex: 1 1 0;
+    justify-content: center;
+}
+
 /* Only the media row shrinks. Size the picture from this row's real width
    and height after the header, text, waveform and playback controls fit. */
 .ll-listening-media {

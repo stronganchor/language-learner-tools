@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, '../../..');
 const listeningIcon = fs.readFileSync(path.join(root, 'media/listening-symbol.svg'), 'utf8');
 
 async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false,
-  completionEffects = false, wordsetPage = false, modeSwitches = false, audioFiles} = {}) {
+  completionEffects = false, wordsetPage = false, modeSwitches = false, preReaderPicture = false, rapid = false, audioFiles} = {}) {
   const child = preReader || childListening;
   const bodyClasses = [
     child && 'll-tools-child-learning',
@@ -45,16 +45,17 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
     await frame.addStyleTag({ path: path.join(root, 'css/flashcard', stylesheet + '.css') });
   }
   await frame.addScriptTag({ path: require.resolve('jquery') });
-  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects, modeSwitches, audioFiles }) => {
+  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects, modeSwitches, preReaderPicture, rapid, audioFiles }) => {
     const category = 'People and their families';
     const image = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(200 * ratio) + '" height="200"><rect width="100%" height="100%" fill="gold"/></svg>';
     const prompt = caption && !preReader ? 'image' : 'audio';
     window.llToolsFlashcardsData = {
       wordset: 'test', wordsetIds: [7], runtimeMode: 'offline', preReader, childListening: preReader || childListening,
+      listeningRapidMode: rapid,
       categories: [{id: 12, name: category, slug: 'family', listening_supported: true, prompt_type: prompt, option_type: caption ? 'text_translation' : 'image'}],
       offlineCategoryData: { [category]: [{
         id: 11, title: 'Word', label: caption || 'Family', translation: caption || 'Family',
-        wordset_ids: [7], image: preReader ? '' : 'data:image/svg+xml,' + encodeURIComponent(image),
+        wordset_ids: [7], image: preReader && !preReaderPicture ? '' : 'data:image/svg+xml,' + encodeURIComponent(image),
         audio: 'https://audio.test/test.mp3', audio_files: audioFiles
       }] }
     };
@@ -85,7 +86,7 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
       };
     }
     window.jQuery.fx.off = true;
-  }, { ratio, caption, preReader, childListening, completionEffects, modeSwitches, audioFiles });
+  }, { ratio, caption, preReader, childListening, completionEffects, modeSwitches, preReaderPicture, rapid, audioFiles });
   for (const module of ['audio', 'loader', 'options', 'util', 'state', 'dom', 'effects', 'cards',
     'selection', 'results', 'audio-visualizer', 'modes/listening',
     ...(modeSwitches ? ['modes/learning', 'modes/practice'] : []), 'main']) {
@@ -117,23 +118,26 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
     }
     window.initFlashcardWidget(['People and their families'], 'listening');
   }, manualAudio);
-  await expect(frame.locator(preReader && !modeSwitches ? '.ll-listening-picture-symbol' : '.listening-stack .quiz-image')).toBeVisible();
+  await expect(frame.locator(preReader && !modeSwitches && !preReaderPicture ? '.ll-listening-picture-symbol' : '.listening-stack .quiz-image')).toBeVisible();
 }
 
 async function measurePlayer(frame) {
   return frame.evaluate(() => {
     const rect = selector => document.querySelector(selector).getBoundingClientRect();
     const header = rect('#ll-tools-flashcard-header'), picture = rect('.listening-placeholder');
-    const wave = rect('#ll-tools-listening-visualizer'), controls = rect('#ll-tools-listening-controls');
+    const wave = rect('#ll-tools-listening-visualizer');
+    const controls = document.querySelector('#ll-tools-listening-controls')?.getBoundingClientRect();
+    const last = controls || wave;
     return {
       pictureSize: [picture.width, picture.height],
+      centerOffset: Math.abs(picture.top + picture.height / 2 - innerHeight / 2) / innerHeight,
       scrollOverflows: ['#ll-tools-flashcard-content', '#ll-tools-flashcard'].map(selector => {
         const el = document.querySelector(selector);
         return el.scrollHeight - el.clientHeight;
       }),
       fits: picture.width > 0 && picture.height > 0 && header.bottom <= picture.top + 1
-        && picture.bottom <= wave.top + 1 && wave.bottom <= controls.top + 1
-        && controls.left >= 0 && controls.right <= innerWidth + 1 && controls.bottom <= innerHeight + 1
+        && picture.bottom <= wave.top + 1 && (!controls || wave.bottom <= controls.top + 1)
+        && last.left >= 0 && last.right <= innerWidth + 1 && last.bottom <= innerHeight + 1
     };
   });
 }
@@ -181,7 +185,14 @@ test('Listen results match the headphone colors to the pre-reader button and pre
     [false, 'rgb(138, 86, 0)', 'rgb(231, 185, 82)']
   ]) {
     await launchListen(page.mainFrame(), { preReader, manualAudio: true });
-    await page.getByRole('button', {name: 'Next'}).click();
+    if (preReader) {
+      for (const index of [1, 2, 3]) {
+        await expect.poll(() => page.evaluate(() => window.__listenClips.length)).toBe(index);
+        await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+      }
+    } else {
+      await page.getByRole('button', {name: 'Next'}).click();
+    }
     const button = page.locator('#restart-listening-mode');
     await expect(button).toBeVisible();
     const paths = button.locator('svg path');
@@ -201,7 +212,7 @@ test('Listen results match the headphone colors to the pre-reader button and pre
   }
 });
 
-test('colored quizzes keep progress and both loading rings distinct from their backgrounds', async ({ page }) => {
+test('colored quizzes retain contrasting progress and loading colors with borderless loading', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await launchListen(page.mainFrame(), { preReader: true, modeSwitches: true, manualAudio: true });
 
@@ -231,16 +242,17 @@ test('colored quizzes keep progress and both loading rings distinct from their b
     await expect(loader).toBeVisible();
     await expect(loader).toHaveCSS('background-color', white);
     expect(await loader.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain(accent);
+    expect(await loader.evaluate(el => getComputedStyle(el, '::after').content)).toBe('none');
     await page.evaluate(() => window.LLFlashcards.Dom.hideLoadingImmediately());
 
     const roundRing = await popup.locator('#ll-tools-flashcard-content').evaluate(el => {
       el.classList.add('ll-round-loading');
       const style = getComputedStyle(el, '::after');
-      const colors = [style.borderTopColor, style.borderRightColor];
+      const colors = [style.borderTopColor, style.borderRightColor, style.boxShadow];
       el.classList.remove('ll-round-loading');
       return colors;
     });
-    expect(roundRing).toEqual([accent, white]);
+    expect(roundRing).toEqual([accent, white, 'none']);
   }
 });
 
@@ -271,8 +283,42 @@ test('pre-reader Listen reveals spoken quantities without a countdown', async ({
   await expect(page.locator('.ll-listening-picture-symbol--count span')).toHaveCount(8);
   await expect(page.locator('.listening-overlay--fading')).toHaveCount(1);
   await expect(page.locator('.ll-tools-listening-countdown, .listening-placeholder .quiz-text, .ll-quiz-star-btn')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Next' })).toBeVisible();
+  await expect(page.locator('#ll-tools-listening-controls')).toHaveCount(0);
   await expect.poll(async () => (await measurePlayer(page)).fits).toBe(true);
+});
+
+test('pre-reader Listen centers a picture without playback controls across screen sizes', async ({ page }) => {
+  await launchListen(page.mainFrame(), { preReader: true, preReaderPicture: true, manualAudio: true });
+  const popup = page.locator('#ll-tools-flashcard-quiz-popup');
+  await expect(popup.locator('#ll-tools-listening-controls')).toHaveCount(0);
+  await expect(popup.locator('#ll-tools-close-flashcard')).toBeVisible();
+  for (const [width, height] of [[1280, 720], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => (await measurePlayer(page)).fits).toBe(true);
+    const { centerOffset, scrollOverflows } = await measurePlayer(page);
+    if (height >= 720) expect(centerOffset).toBeLessThan(.07);
+    expect(scrollOverflows).toEqual([0, 0]);
+  }
+});
+
+test('ages 5–9 can pause and navigate but cannot enable fast or repeat in Listen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await launchListen(page.mainFrame(), { childListening: true, modeSwitches: true, manualAudio: true });
+  const controls = page.locator('#ll-tools-listening-controls');
+  await expect(controls.locator('.ll-listen-btn')).toHaveCount(3);
+  await expect(page.locator('#ll-listen-rapid, #ll-listen-loop')).toHaveCount(0);
+  const pause = controls.getByRole('button', { name: 'Pause or resume' });
+  const back = controls.getByRole('button', { name: 'Previous' });
+  const next = controls.getByRole('button', { name: 'Next' });
+  await expect(back).toBeDisabled();
+  await pause.click();
+  await expect(pause).toHaveAttribute('data-state', 'paused');
+  await pause.click();
+  await expect(pause).toHaveAttribute('data-state', 'playing');
+  await next.click();
+  await expect(back).toBeEnabled();
+  await back.click();
+  await expect(back).toBeDisabled();
 });
 
 for (const [profile, flags] of [
@@ -289,7 +335,7 @@ for (const [profile, flags] of [
     ];
     await page.clock.install();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await launchListen(page.mainFrame(), { manualAudio: true, audioFiles, ...flags });
+    await launchListen(page.mainFrame(), { manualAudio: true, rapid: !!child, audioFiles, ...flags });
 
     const overlay = page.locator('.listening-overlay--fading');
     const countdown = page.locator('.ll-tools-listening-countdown');
@@ -377,9 +423,9 @@ test('browser Back leaves pre-reader Listen open while its Close button still wo
   await expect.poll(guardEntry).toBeUndefined();
 });
 
-test('child Listen waits for the sound gate to replay the first recording', async ({ page }) => {
+test('pre-reader Listen waits for the sound gate to replay the first recording', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await launchListen(page.mainFrame(), { childListening: true, manualAudio: 'blocked' });
+  await launchListen(page.mainFrame(), { preReader: true, manualAudio: 'blocked' });
   const enableSound = page.locator('#ll-tools-autoplay-overlay .ll-tools-autoplay-button');
   const overlay = page.locator('.listening-overlay--fading');
   await expect(enableSound).toBeVisible();
@@ -392,7 +438,7 @@ test('child Listen waits for the sound gate to replay the first recording', asyn
 });
 
 test('Listen awards one activity point after a whole word, including when paused, looped or relaunched', async ({ page }) => {
-  await launchListen(page.mainFrame(), {childListening: true, manualAudio: true});
+  await launchListen(page.mainFrame(), {manualAudio: true});
   const clips = () => page.evaluate(() => window.__listenClips.length);
   const points = () => page.evaluate(() => window.listenActivities);
   const finishClip = async number => {
@@ -424,7 +470,7 @@ test('Listen awards one activity point after a whole word, including when paused
 });
 
 test('Listen gives no activity point for an errored clip, a skipped word, or late media after closing', async ({ page }) => {
-  await launchListen(page.mainFrame(), {childListening: true, manualAudio: true});
+  await launchListen(page.mainFrame(), {manualAudio: true});
   const clips = () => page.evaluate(() => window.__listenClips.length);
   const emit = type => page.evaluate(type => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event(type)), type);
   await page.getByRole('button', {name: 'Loop'}).click();
@@ -469,6 +515,7 @@ test('child Listen celebrates once the last word finishes, and an early skip is 
   }
   await expect(mark).toHaveClass(/--celebrate/);
   await expect.poll(sounds).toEqual(['quizComplete']);
+  expect(await page.evaluate(() => window.listenActivities)).toHaveLength(1);
 });
 
 test('a child Listen tap celebrates once, while playback controls and rapid taps do not repeat it', async ({ page, hasTouch }) => {
