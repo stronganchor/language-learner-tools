@@ -62,6 +62,9 @@ function buildAudioProcessorMarkup() {
           <button id="ll-cancel-review" class="ll-btn-cancel">Cancel</button>
         </div>
       </div>
+      <div id="ll-save-progress-overlay" class="ll-save-progress-overlay" hidden>
+        <p id="ll-save-progress-current" role="status"></p>
+      </div>
     </div>
   `;
 }
@@ -99,9 +102,40 @@ async function installAudioProcessorFakes(page) {
 
     window.AudioContext = FakeAudioContext;
     window.webkitAudioContext = FakeAudioContext;
-    window.fetch = async () => ({
-      arrayBuffer: async () => new ArrayBuffer(16),
-    });
+    window.audioTest = { renders: [], uploads: [], revokedUrls: [] };
+    window.OfflineAudioContext = class {
+      constructor(channels, length, sampleRate) {
+        this.buffer = new FakeAudioBuffer(length, sampleRate, true);
+      }
+
+      createBufferSource() { return { connect() {}, start() {} }; }
+      createBiquadFilter() { return { frequency: {}, connect() {} }; }
+
+      startRendering() {
+        return new Promise(resolve => {
+          window.audioTest.renders.push(() => resolve(this.buffer));
+        });
+      }
+    };
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = url => {
+      window.audioTest.revokedUrls.push(url);
+      revoke(url);
+    };
+    window.fetch = async (url, options) => {
+      if (options?.body?.get('action') === 'll_save_processed_audio') {
+        const form = options.body;
+        const wav = new DataView(await form.get('audio').arrayBuffer());
+        window.audioTest.uploads.push({
+          trim: form.get('enable_trim'),
+          noise: form.get('enable_noise'),
+          samples: wav.getUint32(40, true) / 2,
+        });
+        return { json: async () => ({ success: true }) };
+      }
+      return { arrayBuffer: async () => new ArrayBuffer(16) };
+    };
+    window.confirm = () => true;
     window.llAudioProcessor = {
       ajaxUrl: '/wp-admin/admin-ajax.php',
       nonce: 'test-nonce',
@@ -205,6 +239,84 @@ test('audio processor waveform redraws to the resized review width without drift
   expect(resized.containerWidth).toBeLessThan(initial.containerWidth);
   expect(Math.abs(resized.startOffset - resized.expectedStartOffset)).toBeLessThanOrEqual(1.5);
   expect(Math.abs(resized.endOffset - resized.expectedEndOffset)).toBeLessThanOrEqual(1.5);
+});
+
+test('a late review render cannot replace the current playback or its saved settings', async ({ page }) => {
+  await mountQueue(page);
+  await processRecording(page);
+  const row = page.locator('.ll-review-file');
+  const audio = row.locator('audio');
+  await expect(audio).toHaveAttribute('src', /^blob:/);
+  const original = await audio.getAttribute('src');
+  await row.locator('.ll-file-noise').check();
+  await expect.poll(() => page.evaluate(() => window.audioTest.renders.length)).toBe(1);
+  await row.locator('.ll-file-trim').uncheck();
+  await expect.poll(() => page.evaluate(() => window.audioTest.renders.length)).toBe(2);
+
+  await page.evaluate(() => window.audioTest.renders[1]());
+  await expect(audio).not.toHaveAttribute('src', original);
+  const latest = await audio.getAttribute('src');
+  await page.evaluate(() => window.audioTest.renders[0]());
+  await page.locator('#ll-save-all').click();
+  await expect.poll(() => page.evaluate(() => window.audioTest.uploads)).toEqual([
+    { trim: '0', noise: '1', samples: 10000 },
+  ]);
+  await expect(audio).toHaveAttribute('src', latest);
+  expect(await page.evaluate(() => window.audioTest.revokedUrls)).toEqual([original]);
+});
+
+test('Save All waits for the current preview and retries a timed-out render on request', async ({ page }) => {
+  await mountQueue(page);
+  await processRecording(page);
+  await page.clock.install();
+  const row = page.locator('.ll-review-file');
+  const audio = row.locator('audio');
+  const files = page.locator('#ll-review-files-container');
+  const save = page.locator('#ll-save-all');
+  const trimmed = await row.locator('.ll-waveform-container').evaluate(waveform =>
+    Number(waveform.querySelector('.ll-trim-boundary.ll-end').dataset.position) -
+    Number(waveform.querySelector('.ll-trim-boundary.ll-start').dataset.position)
+  );
+
+  await row.locator('.ll-file-noise').check();
+  await expect.poll(() => page.evaluate(() => window.audioTest.renders.length)).toBe(1);
+  const previous = await audio.getAttribute('src');
+  await save.click();
+  await expect(files).toHaveAttribute('inert', '');
+  expect(await page.evaluate(() => window.audioTest.uploads)).toEqual([]);
+  await page.clock.fastForward(30_100);
+  await expect(row.locator('.ll-review-preview-error')).toHaveText('The request timed out. Please try again.');
+  await expect(page.locator('#ll-save-progress-current')).toHaveText('Unexpected error while saving. Please try again.');
+  await page.clock.fastForward(1_300);
+  await expect(save).toBeEnabled();
+  await expect(files).not.toHaveAttribute('inert', '');
+  await expect(audio).toHaveAttribute('src', previous);
+  expect(await page.evaluate(() => window.audioTest.uploads)).toEqual([]);
+
+  await save.click();
+  await expect.poll(() => page.evaluate(() => window.audioTest.renders.length)).toBe(2);
+  expect(await page.evaluate(() => window.audioTest.uploads)).toEqual([]);
+  await page.evaluate(() => window.audioTest.renders[1]());
+  await expect.poll(() => page.evaluate(() => window.audioTest.uploads)).toEqual([
+    { trim: '1', noise: '1', samples: trimmed },
+  ]);
+  await expect(row.locator('.ll-review-preview-error')).toBeHidden();
+});
+
+test('removing a review row releases its preview and discards pending renders', async ({ page }) => {
+  await mountQueue(page);
+  await processRecording(page);
+  const row = page.locator('.ll-review-file');
+  const audio = row.locator('audio');
+  await expect(audio).toHaveAttribute('src', /^blob:/);
+  const previous = await audio.getAttribute('src');
+  await row.locator('.ll-file-noise').check();
+  await expect.poll(() => page.evaluate(() => window.audioTest.renders.length)).toBe(1);
+  await page.clock.install();
+  await row.locator('.ll-remove-review-btn').click();
+  await page.evaluate(() => window.audioTest.renders[0]());
+  await expect(audio).not.toHaveAttribute('src', /.+/);
+  expect(await page.evaluate(() => window.audioTest.revokedUrls)).toEqual([previous]);
 });
 
 async function expectControlsToFit(page) {

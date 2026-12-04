@@ -21,17 +21,17 @@ final class OrphanMediaAdminTest extends LL_Tools_TestCase
                 $this->assertNotFalse(file_put_contents($directory . '/' . $file, 'audio fixture'));
             }
             $recording = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'draft']);
-            update_post_meta($recording, 'audio_file_path', 'current.mp3');
+            update_post_meta($recording, 'audio_file_path', '//legacy.example/orphan%20test-uploads/Current.MP3?v=3#recording');
             $this->assertTrue(ll_tools_store_original_audio_file_path($recording, $directory . '/original.wav'));
             $this->assertSame($directory . '/original.wav', ll_tools_get_audio_original_file_path($recording));
             $prompt = self::factory()->post->create(['post_type' => LL_TOOLS_PROMPT_CARD_POST_TYPE, 'post_status' => 'draft']);
             update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_URL_META_KEY, $baseurl . '/prompt%20voice.mp3?v=2');
             $lesson = self::factory()->post->create(['post_type' => 'll_content_lesson', 'post_status' => 'draft']);
-            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, '/orphan%20test-uploads/sub/%2e%2e/lesson%20video.mp4?v=2');
+            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, 'orphan%20test-uploads/sub/%2e%2e/lesson%20video.mp4?v=2');
             $this->assertSame('lesson video.mp4', ll_tools_orphan_media_relative_upload_path_from_audio_meta($baseurl . '/sub/../lesson%20video.mp4'));
             $this->assertSame('', ll_tools_orphan_media_relative_upload_path_from_audio_meta($baseurl . '/../unreferenced.mp3'));
             $attachment = self::factory()->post->create(['post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'audio/mpeg']);
-            update_post_meta($attachment, '_wp_attached_file', $directory . '/attached.mp3');
+            update_post_meta($attachment, '_wp_attached_file', '/orphan%20test-uploads/Attached.MP3');
             $animation = self::factory()->post->create(['post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'image/gif']);
             update_post_meta($animation, '_wp_attached_file', 'animation.gif');
             wp_update_attachment_metadata($animation, ['file' => 'animation.gif', 'animated_video' => 'animation.webm']);
@@ -45,14 +45,14 @@ final class OrphanMediaAdminTest extends LL_Tools_TestCase
             }
 
             $this->assertArrayHasKey('audio:relinked.mp3', $keys);
-            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, $baseurl . '/relinked.mp3');
+            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, $baseurl . '/Relinked.MP3');
             $this->assertSame(['deleted' => 1, 'failed' => 1], ll_tools_orphan_media_delete_selected_items([
                 $keys['audio:unreferenced.mp3'],
                 $keys['audio:relinked.mp3'],
             ]));
             $this->assertFileDoesNotExist($directory . '/unreferenced.mp3');
             $this->assertFileExists($directory . '/relinked.mp3');
-            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, $baseurl . '/animation.webm');
+            update_post_meta($lesson, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, $baseurl . '/Animation.WEBM');
             $this->assertSame(['deleted' => 0, 'failed' => 1], ll_tools_orphan_media_delete_selected_items([
                 ['kind' => 'image', 'attachment_id' => $animation],
             ]));
@@ -73,6 +73,34 @@ final class OrphanMediaAdminTest extends LL_Tools_TestCase
             }
             rmdir($directory);
             unset($GLOBALS['ll_tools_orphan_media_registry_cache'], $GLOBALS['ll_tools_orphan_media_registry_dirty'], $GLOBALS['ll_tools_orphan_media_snapshot_stale']);
+        }
+    }
+
+    public function test_case_alias_does_not_protect_a_separate_file_with_a_distinct_identity(): void
+    {
+        $directory = wp_normalize_path(get_temp_dir() . 'll-orphan-case-' . wp_generate_uuid4());
+        $this->assertTrue(wp_mkdir_p($directory));
+        $lowercase_path = $directory . '/voice.mp3';
+        $uppercase_path = $directory . '/Voice.MP3';
+        try {
+            $this->assertNotFalse(file_put_contents($lowercase_path, 'lowercase fixture'));
+            clearstatcache(true, $uppercase_path);
+            $reference_index = ll_tools_orphan_media_reference_index(['voice.mp3' => ['word_audio:1']]);
+            $this->assertTrue(ll_tools_orphan_media_has_audio_reference('voice.mp3', $reference_index, $directory));
+            if (DIRECTORY_SEPARATOR === '\\' || file_exists($uppercase_path)) {
+                $this->assertTrue(ll_tools_orphan_media_has_audio_reference('Voice.MP3', $reference_index, $directory));
+                return;
+            }
+            $this->assertNotFalse(file_put_contents($uppercase_path, 'uppercase fixture'));
+            $this->assertFalse(ll_tools_orphan_media_has_audio_reference('Voice.MP3', $reference_index, $directory));
+        } finally {
+            if (file_exists($uppercase_path)) {
+                unlink($uppercase_path);
+            }
+            if (file_exists($lowercase_path)) {
+                unlink($lowercase_path);
+            }
+            rmdir($directory);
         }
     }
 

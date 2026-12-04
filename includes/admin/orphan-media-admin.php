@@ -153,7 +153,11 @@ function ll_tools_orphan_media_relative_upload_path_from_audio_meta(string $stor
     $canonical_base = $baseurl_path !== '' ? rtrim(ll_tools_orphan_media_canonical_url_path($baseurl_path), '/') : '';
 
     $is_url = preg_match('#^(?:https?:)?//#i', $stored_path);
-    $is_upload_url_path = $canonical_base !== '' && stripos(rawurldecode($stored_path), $canonical_base . '/') === 0;
+    $upload_url_prefix = ltrim($canonical_base, '/') . '/';
+    $decoded_path = ltrim(rawurldecode($stored_path), '/');
+    $is_upload_url_path = $canonical_base !== ''
+        && (strcasecmp($decoded_path, rtrim($upload_url_prefix, '/')) === 0
+            || stripos($decoded_path, $upload_url_prefix) === 0);
     if ($is_url || $is_upload_url_path) {
         $url_candidate = preg_split('/[?#]/', $stored_path, 2)[0];
         $url_path = ll_tools_orphan_media_canonical_url_path((string) wp_parse_url($url_candidate, PHP_URL_PATH));
@@ -174,6 +178,9 @@ function ll_tools_orphan_media_relative_upload_path_from_audio_meta(string $stor
     if ($basedir !== '' && (strtolower($normalized) === strtolower($basedir) || strpos(strtolower($normalized), strtolower($basedir) . '/') === 0)) {
         return ll_tools_orphan_media_relative_upload_path_from_absolute($normalized);
     }
+    if ($is_url) {
+        return '';
+    }
 
     $abspath = wp_normalize_path(untrailingslashit(ABSPATH));
     if ($abspath !== '' && (strtolower($normalized) === strtolower($abspath) || strpos(strtolower($normalized), strtolower($abspath) . '/') === 0)) {
@@ -181,11 +188,6 @@ function ll_tools_orphan_media_relative_upload_path_from_audio_meta(string $stor
         if ($candidate !== '') {
             return $candidate;
         }
-    }
-
-    if ($baseurl_path !== '' && (strtolower($normalized) === strtolower($baseurl_path) || strpos(strtolower($normalized), strtolower($baseurl_path) . '/') === 0)) {
-        $relative = substr($normalized, strlen($baseurl_path));
-        return ll_tools_orphan_media_normalize_relative_upload_path((string) $relative);
     }
 
     $abspath_candidate = wp_normalize_path(ABSPATH . ltrim($normalized, '/'));
@@ -751,16 +753,75 @@ function ll_tools_orphan_media_get_audio_attachment_reference_map(): ?array {
 }
 
 function ll_tools_orphan_media_attachment_relative_path(string $path): string {
+    if (preg_match('#^(?:https?:)?//#i', $path)) {
+        return ll_tools_orphan_media_relative_upload_path_from_audio_meta($path);
+    }
     $path = wp_normalize_path($path);
-    return (str_starts_with($path, '/') || preg_match('#^[a-z]:/#i', $path))
-        ? ll_tools_orphan_media_relative_upload_path_from_absolute($path)
-        : ll_tools_orphan_media_normalize_relative_upload_path($path);
+    if (!str_starts_with($path, '/') && !preg_match('#^[a-z]:/#i', $path)) {
+        return ll_tools_orphan_media_normalize_relative_upload_path($path);
+    }
+    $relative_path = ll_tools_orphan_media_relative_upload_path_from_absolute($path);
+    if ($relative_path !== '') {
+        return $relative_path;
+    }
+    $baseurl_path = ll_tools_orphan_media_get_uploads_info()['baseurl_path'];
+    return $baseurl_path !== '' && stripos(rawurldecode($path), rawurldecode($baseurl_path) . '/') === 0
+        ? ll_tools_orphan_media_relative_upload_path_from_audio_meta($path)
+        : '';
+}
+
+function ll_tools_orphan_media_reference_key(string $path): string {
+    return function_exists('mb_strtolower') ? mb_strtolower($path, 'UTF-8') : strtolower($path);
+}
+
+function ll_tools_orphan_media_reference_index(array $references): array {
+    $index = [];
+    foreach (array_keys($references) as $path) {
+        $key = ll_tools_orphan_media_reference_key($path);
+        if (!isset($index[$key])) {
+            $index[$key] = $path;
+            continue;
+        }
+        $paths = (array) $index[$key];
+        $paths[] = $path;
+        $index[$key] = $paths;
+    }
+    return $index;
+}
+
+function ll_tools_orphan_media_has_audio_reference(string $path, array $index, string $basedir): bool {
+    $aliases = (array) ($index[ll_tools_orphan_media_reference_key($path)] ?? []);
+    if (!$aliases) {
+        return false;
+    }
+    if (in_array($path, $aliases, true) || DIRECTORY_SEPARATOR === '\\' || $basedir === '') {
+        return true;
+    }
+
+    // Keep ambiguous case aliases. On filesystems with usable inode data,
+    // two present files with distinct identities are independent candidates.
+    clearstatcache(true, $basedir . '/' . $path);
+    $file = @stat($basedir . '/' . $path);
+    if (!$file || !$file['ino']) {
+        return true;
+    }
+    foreach ($aliases as $alias) {
+        clearstatcache(true, $basedir . '/' . $alias);
+        $reference = @stat($basedir . '/' . $alias);
+        if (!$reference || !$reference['ino'] || ($reference['dev'] === $file['dev'] && $reference['ino'] === $file['ino'])) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /** Attachments that would remove a file still referenced by another post. */
-function ll_tools_orphan_media_get_linked_attachment_ids(array $attachments, array $audio_refs): array {
+function ll_tools_orphan_media_get_linked_attachment_ids(array $attachments, array $reference_index, string $basedir): array {
     $linked = [];
-    foreach (array_intersect_key($attachments, $audio_refs) as $contexts) {
+    foreach ($attachments as $path => $contexts) {
+        if (!ll_tools_orphan_media_has_audio_reference($path, $reference_index, $basedir)) {
+            continue;
+        }
         foreach ($contexts as $context) {
             $linked[(int) substr($context, strlen('attachment:'))] = true;
         }
@@ -1182,6 +1243,9 @@ function ll_tools_orphan_media_get_snapshot(bool $force = false): array {
         || $ll_parented_attachments === null || $audio_attachment_refs === null) {
         return [];
     }
+    $basedir = ll_tools_orphan_media_get_uploads_info()['basedir'];
+    $audio_index = ll_tools_orphan_media_reference_index($current_audio_refs);
+    $attachment_index = ll_tools_orphan_media_reference_index($audio_attachment_refs);
 
     ll_tools_orphan_media_backfill_registry_from_live_refs($current_audio_refs, $current_ll_image_refs, $ll_parented_attachments);
 
@@ -1202,7 +1266,8 @@ function ll_tools_orphan_media_get_snapshot(bool $force = false): array {
             continue;
         }
 
-        if (isset($current_audio_refs[$relative_path]) || isset($audio_attachment_refs[$relative_path])) {
+        if (ll_tools_orphan_media_has_audio_reference($relative_path, $audio_index, $basedir)
+            || ll_tools_orphan_media_has_audio_reference($relative_path, $attachment_index, $basedir)) {
             continue;
         }
 
@@ -1237,7 +1302,7 @@ function ll_tools_orphan_media_get_snapshot(bool $force = false): array {
         return $attachment_id > 0;
     })));
 
-    $linked_attachments = ll_tools_orphan_media_get_linked_attachment_ids($audio_attachment_refs, $current_audio_refs);
+    $linked_attachments = ll_tools_orphan_media_get_linked_attachment_ids($audio_attachment_refs, $audio_index, $basedir);
     foreach ($image_candidate_ids as $attachment_id) {
         if (isset($all_thumbnail_refs[$attachment_id]) || isset($linked_attachments[$attachment_id])) {
             continue;
@@ -1726,13 +1791,17 @@ function ll_tools_orphan_media_delete_selected_items(array $items): ?array {
         return null;
     }
 
-    $linked_attachments = ll_tools_orphan_media_get_linked_attachment_ids($attachments, $audio_refs);
+    $basedir = ll_tools_orphan_media_get_uploads_info()['basedir'];
+    $audio_index = ll_tools_orphan_media_reference_index($audio_refs);
+    $attachment_index = ll_tools_orphan_media_reference_index($attachments);
+    $linked_attachments = ll_tools_orphan_media_get_linked_attachment_ids($attachments, $audio_index, $basedir);
 
     $result = ['deleted' => 0, 'failed' => 0];
     foreach ($items as $item) {
         $path = ll_tools_orphan_media_normalize_relative_upload_path((string) ($item['rel_path'] ?? ''));
         $attachment_id = (int) ($item['attachment_id'] ?? 0);
-        $protected = isset($audio_refs[$path]) || isset($attachments[$path])
+        $protected = ll_tools_orphan_media_has_audio_reference($path, $audio_index, $basedir)
+            || ll_tools_orphan_media_has_audio_reference($path, $attachment_index, $basedir)
             || isset($thumbnails[$attachment_id]) || isset($linked_attachments[$attachment_id]);
         $outcome = !$protected && ll_tools_orphan_media_delete_item($item) ? 'deleted' : 'failed';
         $result[$outcome]++;

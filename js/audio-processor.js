@@ -158,6 +158,10 @@
         state.saving = !!isSaving;
 
         document.body.classList.toggle('ll-audio-save-in-progress', state.saving);
+        const reviewFiles = document.getElementById('ll-review-files-container');
+        if (reviewFiles) {
+            reviewFiles.inert = state.saving;
+        }
 
         if (state.saving) {
             document.querySelectorAll('.ll-audio-processor-wrap audio').forEach(audio => {
@@ -1186,6 +1190,7 @@
         });
 
         document.addEventListener('change', (e) => {
+            if (state.saving && e.target.closest('.ll-review-file')) return;
             if (e.target.classList.contains('ll-file-trim') ||
                 e.target.classList.contains('ll-file-noise') ||
                 e.target.classList.contains('ll-file-loudness')) {
@@ -1484,7 +1489,19 @@
         lowpass.connect(offlineContext.destination);
 
         source.start();
-        return await offlineContext.startRendering();
+        let timeoutId;
+        const deadline = new Promise((_, reject) => {
+            timeoutId = window.setTimeout(() => {
+                const error = new Error('audio_processing_timeout');
+                error.code = 'audio_processing_timeout';
+                reject(error);
+            }, processRequestTimeoutMs);
+        });
+        try {
+            return await Promise.race([offlineContext.startRendering(), deadline]);
+        } finally {
+            window.clearTimeout(timeoutId);
+        }
     }
 
     async function normalizeLoudness(audioBuffer) {
@@ -1557,7 +1574,8 @@
         const container = document.getElementById('ll-review-files-container');
         if (!reviewInterface || !container) return;
 
-        container.innerHTML = '';
+        container.querySelectorAll('.ll-review-file').forEach(releaseReviewPlayback);
+        container.replaceChildren();
 
         state.reviewData.forEach((data, postId) => {
             const fileDiv = createReviewFileElement(postId, data);
@@ -1588,7 +1606,7 @@
         div.dataset.postId = postId;
         div.dataset.parentWordId = data && data.recording ? parseInt(data.recording.parentWordId, 10) || '' : '';
 
-        const { recording, originalBuffer, processedBuffer, trimStart, trimEnd, options } = data;
+        const { recording, originalBuffer, options } = data;
 
         const imageHtml = recording.imageUrl
             ? `<img src="${escapeHtml(recording.imageUrl)}" alt="${escapeHtml(recording.title)}" class="ll-review-thumbnail">`
@@ -1707,11 +1725,15 @@
             <div class="ll-playback-controls">
                 <audio controls preload="auto"></audio>
             </div>
+            <p class="notice notice-error inline ll-review-preview-error" role="status" hidden></p>
         `;
 
         setTimeout(() => {
-            renderWaveform(div, originalBuffer, trimStart, trimEnd);
-            setupAudioPlayback(div, processedBuffer);
+            if (!div.isConnected || state.reviewData.get(postId) !== data) return;
+            renderWaveform(div, originalBuffer, data.trimStart, data.trimEnd);
+            if (!data.previewRender) {
+                setupAudioPlayback(div, data.processedBuffer);
+            }
             setupBoundaryDragging(div, postId, originalBuffer);
             setupWaveformResizeSync(div, postId, originalBuffer);
         }, 0);
@@ -1882,8 +1904,22 @@
         if (!audio) return;
 
         const blob = audioBufferToWav(audioBuffer);
+        const previousUrl = audio.getAttribute('src');
         const url = URL.createObjectURL(blob);
         audio.src = url;
+        if (previousUrl?.startsWith('blob:')) {
+            URL.revokeObjectURL(previousUrl);
+        }
+    }
+
+    function releaseReviewPlayback(container) {
+        const audio = container.querySelector('audio');
+        const url = audio?.getAttribute('src');
+        if (url?.startsWith('blob:')) {
+            audio.removeAttribute('src');
+            audio.load();
+            URL.revokeObjectURL(url);
+        }
     }
 
     function setupBoundaryDragging(container, postId, audioBuffer) {
@@ -1903,7 +1939,7 @@
 
         waveformContainer.onpointerdown = (e) => {
             const boundary = e.target.closest('.ll-trim-boundary');
-            if (!boundary || pointerId !== null || e.button !== 0) return;
+            if (state.saving || !boundary || pointerId !== null || e.button !== 0) return;
 
             pointerId = e.pointerId;
             currentBoundary = boundary;
@@ -1917,7 +1953,7 @@
         };
 
         waveformContainer.onpointermove = (e) => {
-            if (e.pointerId !== pointerId || !waveformWidth) return;
+            if (state.saving || e.pointerId !== pointerId || !waveformWidth) return;
 
             // The user can grab anywhere on the grip without shifting the cut on contact.
             const percent = initialPercent + (e.clientX - initialX) / waveformWidth * 100;
@@ -1936,10 +1972,20 @@
             e.preventDefault();
         };
 
+        const restoreBoundary = () => {
+            currentBoundary.style.left = initialPercent + '%';
+            currentBoundary.dataset.position = initialSample;
+            updateTrimmedRegions(waveformContainer, startBoundary, endBoundary);
+        };
+
         waveformContainer.onpointerup = (e) => {
             if (e.pointerId !== pointerId) return;
             pointerId = null;
             waveformContainer.style.cursor = '';
+            if (state.saving) {
+                restoreBoundary();
+                return;
+            }
             const data = state.reviewData.get(postId);
             if (data && Number(currentBoundary.dataset.position) !== initialSample) {
                 data.trimStart = Number(startBoundary.dataset.position);
@@ -1953,9 +1999,7 @@
             if (e.pointerId !== pointerId) return;
             pointerId = null;
             waveformContainer.style.cursor = '';
-            currentBoundary.style.left = initialPercent + '%';
-            currentBoundary.dataset.position = initialSample;
-            updateTrimmedRegions(waveformContainer, startBoundary, endBoundary);
+            restoreBoundary();
         };
     }
 
@@ -1981,65 +2025,71 @@
         }
     }
 
-    async function updateProcessedAudio(postId, data) {
+    function updateProcessedAudio(postId, data) {
         const container = document.querySelector(`.ll-review-file[data-post-id="${postId}"]`);
-        if (!container) return;
+        const audioElement = container?.querySelector('audio');
+        const previewError = container?.querySelector('.ll-review-preview-error');
+        if (!audioElement || !previewError) return Promise.resolve(false);
 
-        const audioElement = container.querySelector('audio');
-        if (!audioElement) return;
+        const enableTrim = container.querySelector('.ll-file-trim').checked;
+        const enableNoise = container.querySelector('.ll-file-noise').checked;
+        const enableLoudness = container.querySelector('.ll-file-loudness').checked;
+        const shouldRedetectTrim = enableTrim && !data.manualBoundaries && !data.options?.enableTrim;
+        const { trimStart: currentTrimStart, trimEnd: currentTrimEnd } = data;
 
+        data.previewFailed = false;
+        previewError.hidden = true;
         audioElement.style.opacity = '0.5';
+        const renderIsCurrent = () => data.previewRender === render && state.reviewData.get(postId) === data && container.isConnected;
+        const render = Promise.resolve().then(async () => {
+            if (!renderIsCurrent()) return false;
+            try {
+                let trimStart = currentTrimStart;
+                let trimEnd = currentTrimEnd;
+                if (shouldRedetectTrim) {
+                    const detected = detectSilenceBoundaries(data.originalBuffer);
+                    trimStart = detected.start;
+                    trimEnd = detected.end;
+                }
 
-        try {
-            const enableTrim = container.querySelector('.ll-file-trim').checked;
-            const enableNoise = container.querySelector('.ll-file-noise').checked;
-            const enableLoudness = container.querySelector('.ll-file-loudness').checked;
+                let processedBuffer = enableTrim ? trimSilence(data.originalBuffer, trimStart, trimEnd) : data.originalBuffer;
+                if (enableNoise) {
+                    processedBuffer = await reduceNoise(processedBuffer);
+                    if (!renderIsCurrent()) return false;
+                }
+                if (enableLoudness) {
+                    processedBuffer = await normalizeLoudness(processedBuffer);
+                }
+                if (!renderIsCurrent()) return false;
 
-            let trimStart = data.trimStart;
-            let trimEnd = data.trimEnd;
-            let shouldRerender = false;
-
-            if (enableTrim && !data.manualBoundaries && (!data.options || !data.options.enableTrim)) {
-                const detected = detectSilenceBoundaries(data.originalBuffer);
-                trimStart = detected.start;
-                trimEnd = detected.end;
+                setupAudioPlayback(container, processedBuffer);
                 data.trimStart = trimStart;
                 data.trimEnd = trimEnd;
-                shouldRerender = true;
-            }
-
-            let processedBuffer = data.originalBuffer;
-
-            if (enableTrim) {
-                processedBuffer = trimSilence(data.originalBuffer, trimStart, trimEnd);
-            }
-
-            if (enableNoise) {
-                processedBuffer = await reduceNoise(processedBuffer);
-            }
-
-            if (enableLoudness) {
-                processedBuffer = await normalizeLoudness(processedBuffer);
-            }
-
-            data.processedBuffer = processedBuffer;
-            data.options = { enableTrim, enableNoise, enableLoudness };
-
-            if (shouldRerender) {
-                const waveformContainer = container.querySelector('.ll-waveform-container');
-                if (waveformContainer) {
-                    waveformContainer.querySelectorAll('.ll-trim-boundary, .ll-trimmed-region').forEach(el => el.remove());
+                data.processedBuffer = processedBuffer;
+                data.options = { enableTrim, enableNoise, enableLoudness };
+                if (shouldRedetectTrim) {
                     renderWaveform(container, data.originalBuffer, trimStart, trimEnd);
                     setupBoundaryDragging(container, postId, data.originalBuffer);
                 }
+                return true;
+            } catch (error) {
+                if (renderIsCurrent()) {
+                    data.previewFailed = true;
+                    console.error('Error updating processed audio:', error);
+                    previewError.textContent = error?.code === 'audio_processing_timeout'
+                        ? t('requestTimedOut', 'The request timed out. Please try again.')
+                        : formatText(t('processingErrorTemplate', 'Error processing %1$s: %2$s'), [
+                            data.recording.title, error?.message || ''
+                        ]);
+                    previewError.hidden = false;
+                }
+                return false;
+            } finally {
+                if (renderIsCurrent()) audioElement.style.opacity = '1';
             }
-
-            setupAudioPlayback(container, processedBuffer);
-        } catch (error) {
-            console.error('Error updating processed audio:', error);
-        } finally {
-            audioElement.style.opacity = '1';
-        }
+        });
+        data.previewRender = render;
+        return render;
     }
 
     function audioBufferToWav(audioBuffer) {
@@ -2347,6 +2397,7 @@
 
         if (success) {
             state.reviewData.delete(postId);
+            releaseReviewPlayback(reviewFile);
             reviewFile.remove();
             announceDeleteStatus(t('deleteSingleSuccess', 'Recording deleted.'));
             if (shouldRestoreFocus) {
@@ -2382,6 +2433,7 @@
         // Update the authoritative batch immediately. The visual transition is
         // deliberately secondary so Delete All can never snapshot this item.
         state.reviewData.delete(postId);
+        releaseReviewPlayback(reviewFile);
 
         const reducedMotion = typeof window.matchMedia === 'function'
             && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2445,6 +2497,7 @@
                     state.reviewData.delete(postId);
                     const reviewFile = document.querySelector(`.ll-review-file[data-post-id="${postId}"]`);
                     if (reviewFile) {
+                        releaseReviewPlayback(reviewFile);
                         reviewFile.remove();
                     }
                 } else {
@@ -2583,6 +2636,12 @@
         saveBtn.textContent = t('saveButtonSaving', 'Saving...');
 
         try {
+            const previews = await Promise.all(Array.from(state.reviewData, ([postId, data]) =>
+                data.previewFailed ? updateProcessedAudio(postId, data) : data.previewRender ?? true
+            ));
+            if (previews.includes(false)) {
+                throw new Error('audio_preview_render_failed');
+            }
             for (const [postId, data] of state.reviewData) {
                 try {
                     const index = saved + failed + 1;

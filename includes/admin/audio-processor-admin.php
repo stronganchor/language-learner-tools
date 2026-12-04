@@ -221,6 +221,7 @@ function ll_enqueue_audio_processor_assets($hook) {
             'queuePageTemplate' => __('Page %d', 'll-tools-text-domain'),
             'wordsetLabel' => __('Wordset:', 'll-tools-text-domain'),
             'categoryLabel' => __('Category:', 'll-tools-text-domain'),
+            'requestTimedOut' => __('The request timed out. Please try again.', 'll-tools-text-domain'),
         ],
     ]);
 }
