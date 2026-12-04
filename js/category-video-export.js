@@ -5,10 +5,10 @@
     if (!root || !config) return;
     const strings = config.strings;
     const el = (id) => document.getElementById('ll-video-' + id);
-    const maxItems = Math.min(30, Number(config.maxItems) || 30);
+    const maxItems = Math.max(1, Math.min(30, Math.trunc(Number(config.maxItems)) || 30));
     let items = [], skipped = [], selected = new Set(), cursor = 0, hasMore = false;
     let renderer = null, prepared = null, operation = null, outputUrl = '';
-    const wordRows = new Map();
+    const wordCheckboxes = new Map();
     let sourcesFailed = false;
     const format = (text, ...values) => String(text || '').replace(/%(?:(\d+)\$)?[ds]/g, (_, index) => String(values[index ? Number(index) - 1 : 0] ?? ''));
     const durationText = (seconds) => Math.floor(Math.ceil(seconds) / 60) + ':' + String(Math.ceil(seconds) % 60).padStart(2, '0');
@@ -169,15 +169,10 @@
         if (options.reset) {
             list.replaceChildren();
             skippedList.replaceChildren();
-            wordRows.clear();
+            wordCheckboxes.clear();
         }
         const fragment = document.createDocumentFragment();
         items.slice(options.appendFrom || 0).forEach((item) => {
-            const existing = wordRows.get(item.id);
-            if (existing) {
-                if (options.selectionOnly) existing.querySelector('input').checked = selected.has(item.id);
-                return;
-            }
             const row = document.createElement('li');
             row.className = 'll-video-word';
             const label = document.createElement('label');
@@ -219,14 +214,14 @@
                 controls.append(button);
             });
             row.append(label, controls); fragment.append(row);
-            wordRows.set(item.id, row);
+            wordCheckboxes.set(item.id, checkbox);
         });
         list.append(fragment);
         const skipBox = el('skipped');
         skipBox.hidden = !skipped.length;
         skipBox.querySelector('summary').textContent = format(strings.skipped, skipped.length);
         const skippedFragment = document.createDocumentFragment();
-        (options.selectionOnly ? [] : skipped.slice(options.skippedFrom || 0)).forEach((item) => {
+        skipped.slice(options.skippedFrom || 0).forEach((item) => {
             const li = document.createElement('li');
             li.textContent = (item.text || String(item.id)) + ' — ' + (strings.skipReasons[item.reason] || strings.skipReasons.unavailable);
             skippedFragment.append(li);
@@ -236,6 +231,18 @@
         el('page-status').textContent = hasMore ? strings.more : strings.complete;
         refreshControls();
     }
+
+    function replaceSelection(next) {
+        for (const id of selected) {
+            if (!next.has(id)) wordCheckboxes.get(id).checked = false;
+        }
+        for (const id of next) {
+            if (!selected.has(id)) wordCheckboxes.get(id).checked = true;
+        }
+        selected = next;
+        invalidate(); status(strings.changed);
+    }
+
     async function loadWords(signal, append) {
         if (!append) resetWords();
         invalidate(); status(strings.loading);
@@ -244,17 +251,17 @@
             speaker_id: el('speaker').value || 0, cursor: append ? cursor : 0
         }, signal);
         if (!Array.isArray(result.items) || !Array.isArray(result.skipped)) throw new Error(strings.requestError);
+        const next = Number(result.next_cursor);
+        if (result.has_more && !(next > cursor)) throw new Error(strings.requestError);
         const existing = new Set();
         const appendFrom = items.length;
         const skippedFrom = skipped.length;
         result.items.forEach((item) => {
-            if (wordRows.has(item.id) || existing.has(item.id)) return;
+            if (wordCheckboxes.has(item.id) || existing.has(item.id)) return;
             items.push(item); existing.add(item.id);
             if (selected.size < maxItems) selected.add(item.id);
         });
         skipped.push(...result.skipped);
-        const next = Number(result.next_cursor);
-        if (result.has_more && !(next > cursor)) throw new Error(strings.requestError);
         cursor = next;
         hasMore = !!result.has_more;
         el('word-section').hidden = false;
@@ -289,8 +296,8 @@
     el('retry-sources').addEventListener('click', () => run(el('category').value ? loadSpeakers : el('wordset').value ? loadCategories : loadWordsets));
     el('load').addEventListener('click', () => run((signal) => loadWords(signal, false)));
     el('more').addEventListener('click', () => run((signal) => loadWords(signal, true)));
-    el('select-all').addEventListener('click', () => { selected = new Set(items.slice(0, maxItems).map((item) => item.id)); invalidate(); renderWords({ selectionOnly: true }); status(strings.changed); });
-    el('select-none').addEventListener('click', () => { selected.clear(); invalidate(); renderWords({ selectionOnly: true }); status(strings.changed); });
+    el('select-all').addEventListener('click', () => replaceSelection(new Set(items.slice(0, maxItems).map((item) => item.id))));
+    el('select-none').addEventListener('click', () => replaceSelection(new Set()));
     el('settings').addEventListener('input', () => { invalidate(); status(strings.changed); });
     el('prepare').addEventListener('click', () => run(async (signal) => {
         invalidate();

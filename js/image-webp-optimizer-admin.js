@@ -43,10 +43,13 @@
         if (!action || !ajaxUrl || !nonce) {
             return $.Deferred().reject({ message: 'AJAX unavailable' }).promise();
         }
-        return $.post(ajaxUrl, Object.assign({
-            action: action,
-            nonce: nonce
-        }, payload || {}));
+        return $.post({
+            url: ajaxUrl,
+            data: Object.assign({ action: action, nonce: nonce }, payload || {}),
+            // Queue requests are read-only. Leave conversions on their existing
+            // contract so a timed-out write cannot invite an ambiguous retry.
+            timeout: actionKey === 'queue' ? 60000 : 0
+        });
     }
 
     function chunkIds(ids, size) {

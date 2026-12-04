@@ -173,6 +173,51 @@ final class ImageWebpOptimizerAdminTest extends LL_Tools_TestCase
         $this->assertCount(2, (array) ($secondPage['items'] ?? []));
     }
 
+    public function test_cold_queue_hydrates_thumbnails_only_for_the_sorted_visible_page(): void
+    {
+        $images = $this->createWordImagePosts(3, 'webp-presentation');
+        $attachments = [];
+        foreach ([1000, 3000, 2000] as $index => $filesize) {
+            $attachment = $this->createImageAttachment(get_current_user_id(), 'inherit');
+            $filename = 'webp-presentation-' . $attachment . '.png';
+            update_post_meta($attachment, '_wp_attached_file', $filename);
+            wp_update_attachment_metadata($attachment, [
+                'file' => $filename,
+                'width' => 32,
+                'height' => 24,
+                'filesize' => $filesize,
+            ]);
+            update_post_meta($images[$index], '_thumbnail_id', $attachment);
+            $attachments[] = $attachment;
+        }
+
+        $thumbnail_calls = [];
+        $thumbnail = static function ($result, int $attachment_id) use ($attachments, &$thumbnail_calls) {
+            if (!in_array($attachment_id, $attachments, true)) {
+                return $result;
+            }
+            $thumbnail_calls[] = $attachment_id;
+            return [home_url('/optimizer-fixture-' . $attachment_id . '.png'), 32, 24, false];
+        };
+        add_filter('image_downsize', $thumbnail, 10, 2);
+        try {
+            $queue = ll_tools_webp_optimizer_get_queue([
+                'search' => 'webp-presentation',
+                'per_page' => 2,
+                'include_non_flagged' => true,
+            ]);
+        } finally {
+            remove_filter('image_downsize', $thumbnail, 10);
+        }
+
+        $this->assertSame(3, $queue['total_items']);
+        $this->assertSame([$images[1], $images[2]], array_column($queue['items'], 'word_image_id'));
+        $this->assertSame([$attachments[1], $attachments[2]], $thumbnail_calls);
+        $this->assertSame([3000, 2000], array_column($queue['items'], 'file_size_bytes'));
+        $this->assertSame([32, 32], array_column($queue['items'], 'width'));
+        $this->assertSame([24, 24], array_column($queue['items'], 'height'));
+    }
+
     public function test_queue_and_focus_enforce_viewer_scope_status_and_media_permissions(): void
     {
         $admin = get_current_user_id();

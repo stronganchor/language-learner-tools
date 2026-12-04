@@ -96,11 +96,15 @@ async function loadOptimizerHarness(page, responseQueues, batchSize = 2) {
         emptyQueue: 'Queue empty'
       }
     };
-    window.jQuery.post = function (_url, body) {
+    window.jQuery.post = function ({ data: body, timeout }) {
       const deferred = window.jQuery.Deferred();
       const key = body.action === 'll_tools_webp_convert' ? 'convert' : 'queue';
-      window.__webpRequests.push({ key, body: { ...body } });
+      window.__webpRequests.push({ key, body: { ...body }, timeout });
       const response = (window.__webpResponses[key] || []).shift();
+      if (response && response.hang) {
+        if (timeout > 0) window.setTimeout(() => deferred.reject({}, 'timeout'), timeout);
+        return deferred.promise();
+      }
       window.setTimeout(() => {
         if (response && response.reject) {
           deferred.reject(response.error || {
@@ -115,6 +119,19 @@ async function loadOptimizerHarness(page, responseQueues, batchSize = 2) {
   }, { queues: responseQueues, size: batchSize });
   await page.addScriptTag({ content: optimizerSource });
 }
+
+test('an unresponsive WebP queue clears its loading state and allows refresh', async ({ page }) => {
+  await page.clock.install();
+  await loadOptimizerHarness(page, {
+    queue: [{ hang: true }, { payload: queuePayload([imageItem(77)]) }]
+  });
+
+  await expect(page.locator('[data-ll-webp-status]')).toHaveText('Loading queue');
+  await page.clock.fastForward(61000);
+  await expect(page.locator('[data-ll-webp-status]')).toHaveText('Queue failed');
+  await page.locator('[data-ll-webp-refresh]').click();
+  await expect(page.locator('[data-ll-webp-card]')).toHaveCount(1);
+});
 
 test('WebP optimizer restores a failed card for an explicit retry and settles success', async ({ page }) => {
   const queuedItem = imageItem(41);

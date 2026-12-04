@@ -502,7 +502,7 @@ function ll_tools_webp_optimizer_get_attachment_dimensions(int $attachment_id): 
     ];
 }
 
-function ll_tools_webp_optimizer_build_item(int $word_image_id, ?bool &$complete = null): array {
+function ll_tools_webp_optimizer_build_item(int $word_image_id, ?bool &$complete = null, bool $with_presentation = true): array {
     global $wpdb;
     $complete = true;
     $wpdb->last_error = '';
@@ -528,15 +528,15 @@ function ll_tools_webp_optimizer_build_item(int $word_image_id, ?bool &$complete
     $item = [
         'word_image_id' => (int) $word_image_id,
         'title' => (string) get_the_title($word_image_id),
-        'edit_url' => (string) get_edit_post_link($word_image_id, ''),
-        'optimizer_url' => ll_tools_get_webp_optimizer_admin_url(['word_image_id' => (int) $word_image_id]),
+        'edit_url' => $with_presentation ? (string) get_edit_post_link($word_image_id, '') : '',
+        'optimizer_url' => $with_presentation ? ll_tools_get_webp_optimizer_admin_url(['word_image_id' => (int) $word_image_id]) : '',
         'post_status' => (string) $post->post_status,
         'attachment_id' => $attachment_id,
         'categories' => $categories['labels'],
         'category_ids' => $categories['ids'],
         'categories_display' => $categories['display'],
         'thumbnail_url' => '',
-        'attachment_edit_url' => ($attachment_id > 0) ? (string) get_edit_post_link($attachment_id, '') : '',
+        'attachment_edit_url' => ($with_presentation && $attachment_id > 0) ? (string) get_edit_post_link($attachment_id, '') : '',
         'mime' => '',
         'format_label' => '',
         'file_size_bytes' => 0,
@@ -598,13 +598,17 @@ function ll_tools_webp_optimizer_build_item(int $word_image_id, ?bool &$complete
     $file_size = $has_local_file
         ? ll_tools_webp_optimizer_safe_filesize((string) $path)
         : ll_tools_webp_optimizer_attachment_metadata_filesize($attachment_id);
-    $dims = ll_tools_webp_optimizer_get_attachment_dimensions($attachment_id);
-    $width = max(0, (int) ($dims['width'] ?? 0));
-    $height = max(0, (int) ($dims['height'] ?? 0));
-
-    $item['thumbnail_url'] = (string) wp_get_attachment_image_url($attachment_id, 'medium');
-    if ($item['thumbnail_url'] === '') {
-        $item['thumbnail_url'] = (string) wp_get_attachment_image_url($attachment_id, 'thumbnail');
+    if ($with_presentation) {
+        $dims = ll_tools_webp_optimizer_get_attachment_dimensions($attachment_id);
+        $width = max(0, (int) ($dims['width'] ?? 0));
+        $height = max(0, (int) ($dims['height'] ?? 0));
+        $item['thumbnail_url'] = (string) wp_get_attachment_image_url($attachment_id, 'medium');
+        if ($item['thumbnail_url'] === '') {
+            $item['thumbnail_url'] = (string) wp_get_attachment_image_url($attachment_id, 'thumbnail');
+        }
+        $item['width'] = $width;
+        $item['height'] = $height;
+        $item['dimensions_label'] = ($width > 0 && $height > 0) ? sprintf('%1$d×%2$d', $width, $height) : '';
     }
 
     $item['mime'] = $mime;
@@ -613,9 +617,6 @@ function ll_tools_webp_optimizer_build_item(int $word_image_id, ?bool &$complete
     $item['file_size_label'] = $file_size > 0
         ? ll_tools_webp_optimizer_bytes_label($file_size)
         : __('Unknown size', 'll-tools-text-domain');
-    $item['width'] = $width;
-    $item['height'] = $height;
-    $item['dimensions_label'] = ($width > 0 && $height > 0) ? sprintf('%1$d×%2$d', $width, $height) : '';
 
     $supported_sources = ll_tools_webp_optimizer_supported_source_mimes();
     $is_supported_source = in_array($mime, $supported_sources, true);
@@ -885,7 +886,9 @@ function ll_tools_webp_optimizer_build_queue_index(array $args, int $scan_batch_
         }
 
         foreach ($post_ids as $post_id) {
-            $item = ll_tools_webp_optimizer_build_item($post_id);
+            // The index needs exact access, filtering and conversion facts.
+            // Build card links and previews only when hydrating the visible page.
+            $item = ll_tools_webp_optimizer_build_item($post_id, with_presentation: false);
             if (empty($item) || !ll_tools_webp_optimizer_item_matches_filters($item, $args)) {
                 continue;
             }

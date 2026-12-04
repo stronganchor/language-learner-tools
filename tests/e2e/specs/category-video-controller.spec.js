@@ -23,6 +23,10 @@ async function mountController(page, { pages = 1 } = {}) {
           items: Array.from({ length: 25 }, (_, index) => ({ id: start + index + 1, text: `Word ${start + index + 1}`, image_url: 'https://video-fixture.test/image.svg', audio_url: 'https://video-fixture.test/audio.wav' })),
           skipped: [], has_more: start + 25 < pages * 25, next_cursor: start + 25
         };
+        if (mode === 'stalled-cursor') {
+          data.next_cursor = start;
+          data.skipped = [{ id: 999, text: 'Uncommitted skipped item' }];
+        }
       }
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
     }
@@ -123,7 +127,16 @@ test('category video appends candidate rows once and reorders existing controls 
   expect(await page.evaluate(() => window.firstWordRow === document.querySelector('#ll-video-words li'))).toBe(true);
   await page.evaluate(() => {
     window.idleDisabledWrites = 0;
+    window.selectionWrites = 0;
     const words = document.querySelector('#ll-video-words');
+    const checked = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
+    Object.defineProperty(HTMLInputElement.prototype, 'checked', {
+      ...checked,
+      set(value) {
+        if (words.contains(this)) window.selectionWrites++;
+        checked.set.call(this, value);
+      }
+    });
     for (const prototype of [HTMLInputElement.prototype, HTMLButtonElement.prototype]) {
       const disabled = Object.getOwnPropertyDescriptor(prototype, 'disabled');
       Object.defineProperty(prototype, 'disabled', {
@@ -142,5 +155,30 @@ test('category video appends candidate rows once and reorders existing controls 
   await expect(page.locator('#ll-video-words input:checked')).toHaveCount(0);
   await page.click('#ll-video-select-all');
   await expect(page.locator('#ll-video-words input:checked')).toHaveCount(30);
+  await page.click('#ll-video-select-all');
+  expect(await page.evaluate(() => window.selectionWrites)).toBe(60);
+  await expect(page.locator('#ll-video-words li').nth(30).locator('input')).not.toBeChecked();
   expect(await page.evaluate(() => window.idleDisabledWrites)).toBe(0);
+});
+
+test('category video retains the last accepted page when a continuation cursor stalls', async ({ page }) => {
+  await mountController(page, { pages: 3 });
+  await page.click('#ll-video-load');
+  const rows = page.locator('#ll-video-words li');
+  await expect(rows).toHaveCount(25);
+  await rows.first().locator('input').uncheck();
+
+  await page.evaluate(() => { window.requestFailure = 'stalled-cursor'; });
+  await page.click('#ll-video-more');
+  await expect(page.locator('#ll-video-status')).toHaveText('Kategori yüklenemedi. Yeniden dene.');
+  await expect(page.locator('#ll-video-count')).toHaveText('24 / 25');
+  await expect(page.locator('#ll-video-skipped')).toBeHidden();
+
+  await page.evaluate(() => { window.requestFailure = ''; });
+  await page.click('#ll-video-more');
+  await expect(rows).toHaveCount(50);
+  await expect(rows.nth(25).locator('strong')).toHaveText('Word 26');
+  await expect(rows.first().locator('input')).not.toBeChecked();
+  await expect(page.locator('#ll-video-count')).toHaveText('30 / 50');
+  await expect(page.locator('#ll-video-skipped')).toBeHidden();
 });
