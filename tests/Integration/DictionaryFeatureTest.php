@@ -821,7 +821,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
                 ll_tools_dictionary_static_cache_request_identity(), $_GET
             ));
             ll_tools_serve_dictionary_static_cache();
-            $this->assertEmpty($GLOBALS['ll_tools_dictionary_static_cache_request']);
+            $this->assertEmpty($GLOBALS['ll_tools_dictionary_static_cache_request'] ?? []);
 
             $_SERVER['REMOTE_ADDR'] = $second_peer;
             $_GET['ll_dictionary_q'] = 'cold search two';
