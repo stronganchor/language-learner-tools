@@ -513,9 +513,11 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertNotFalse($zip->locateName('www/plugin/media/space-shooter-correct-hit.mp3'));
                 $this->assertNotFalse($zip->locateName('www/plugin/media/space-shooter-wrong-hit.mp3'));
                 $this->assertNotFalse($zip->locateName('www/plugin/media/bubble-pop.mp3'));
-                $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-space-shooter-action.webp'));
-                $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-bubble-pop-action.webp'));
+                $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-space-shooter-opening.webp'));
+                $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-bubble-pop-opening.webp'));
                 $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-bubble-pop-motion.webp'));
+                $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-unscramble-opening.webp'));
+                $this->assertNotFalse($zip->locateName('www/plugin/media/game-preview-unscramble-motion.webp'));
 
                 $entry_names = [];
                 for ($index = 0; $index < $zip->numFiles; $index++) {
@@ -555,9 +557,11 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertStringContainsString('"runtimeMode":"offline"', $offline_data);
                 $this->assertStringContainsString('"./plugin/media/space-shooter-correct-hit.mp3"', $offline_data);
                 $this->assertStringContainsString('"./plugin/media/bubble-pop.mp3"', $offline_data);
-                $this->assertStringContainsString('"./plugin/media/game-preview-space-shooter-action.webp"', $offline_data);
-                $this->assertStringContainsString('"./plugin/media/game-preview-bubble-pop-action.webp"', $offline_data);
+                $this->assertStringContainsString('"./plugin/media/game-preview-space-shooter-opening.webp"', $offline_data);
+                $this->assertStringContainsString('"./plugin/media/game-preview-bubble-pop-opening.webp"', $offline_data);
                 $this->assertStringContainsString('"./plugin/media/game-preview-bubble-pop-motion.webp"', $offline_data);
+                $this->assertSame('./plugin/media/game-preview-unscramble-opening.webp', $payload['games']['previewImages']['unscramble']);
+                $this->assertSame('./plugin/media/game-preview-unscramble-motion.webp', $payload['games']['previewAnimations']['unscramble']);
                 $this->assertStringNotContainsString('"speaking-practice":{"slug":"speaking-practice"', $offline_data);
                 $this->assertStringNotContainsString('"speaking-stack":{"slug":"speaking-stack"', $offline_data);
                 $this->assertStringNotContainsString('"embedded_model"', $offline_data);

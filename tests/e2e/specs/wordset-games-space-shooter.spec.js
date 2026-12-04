@@ -5586,11 +5586,11 @@ test.describe('mobile Unscramble', () => {
 test('games catalog shows large screenshots and preserves consistent Play buttons across screen sizes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
   const assets = {
-    'space-shooter': 'game-preview-space-shooter-action.webp',
-    'bubble-pop': 'game-preview-bubble-pop-action.webp',
-    'line-up': 'game-preview-line-up-action.webp',
-    unscramble: 'game-preview-unscramble-visual.webp',
-    'speaking-stack': 'game-preview-speaking-stack-action.webp'
+    'space-shooter': 'game-preview-space-shooter-opening.webp',
+    'bubble-pop': 'game-preview-bubble-pop-opening.webp',
+    'line-up': 'game-preview-line-up-opening.webp',
+    unscramble: 'game-preview-unscramble-opening.webp',
+    'speaking-stack': 'game-preview-speaking-stack-opening.webp'
   };
   const games = Object.keys(assets);
   const previewImages = Object.fromEntries(Object.entries(assets).map(([slug, file]) => [
@@ -5662,35 +5662,74 @@ test('games catalog shows large screenshots and preserves consistent Play button
   expect(await keyboardAction.evaluate(button => parseFloat(getComputedStyle(button).outlineWidth))).toBeGreaterThanOrEqual(2);
 });
 
-test('game previews start when visible and honor reduced motion', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 440 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const base = 'https://example.test/game-previews/';
-  const still = base + 'game-preview-line-up-action.webp';
-  const animation = base + 'game-preview-line-up-motion.webp';
-  let clipRequests = 0;
-  await page.route(base + '*.webp', route => {
-    const url = route.request().url();
-    if (url === animation) clipRequests += 1;
-    return route.fulfill({ contentType: 'image/webp', path: path.resolve(__dirname, '../../../media', url.slice(base.length)) });
+for (const [slug, title] of [['line-up', 'Line Up'], ['unscramble', 'Unscramble']]) {
+  test(`${title} preview starts when visible and honors reduced motion`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 440 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const base = 'https://example.test/game-previews/';
+    const still = base + 'game-preview-' + slug + '-opening.webp';
+    const animation = base + 'game-preview-' + slug + '-motion.webp';
+    let releaseClip;
+    const delayClip = new Promise(resolve => { releaseClip = resolve; });
+    let clipRequests = 0;
+    await page.route(base + '*.webp', async route => {
+      const url = route.request().url();
+      if (url === animation) {
+        clipRequests += 1;
+        await delayClip;
+      }
+      return route.fulfill({ contentType: 'image/webp', path: path.resolve(__dirname, '../../../media', url.slice(base.length)) });
+    });
+    await mountGamesPage(page, { isLoggedIn: true, configOverrides: { games: {
+      previewImages: { [slug]: still },
+      previewAnimations: { [slug]: animation },
+      catalog: { [slug]: { title } }
+    } } });
+    const card = gameCard(page, slug);
+    await expect(card).toBeVisible();
+    const source = card.locator('picture source');
+    const preview = card.locator('picture img');
+    await expect(source).not.toHaveAttribute('srcset');
+    await preview.scrollIntoViewIfNeeded();
+    await expect(source).toHaveAttribute('srcset', animation);
+    await expect.poll(() => preview.evaluate(image => image.currentSrc)).toBe(still);
+    expect(clipRequests).toBe(0);
+    await preview.evaluate(image => image.decode());
+    const staticPaint = await preview.screenshot();
+    try {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect.poll(() => clipRequests).toBe(1);
+      expect((await preview.screenshot()).equals(staticPaint)).toBe(true);
+    } finally {
+      releaseClip();
+    }
+    await expect.poll(() => preview.evaluate(image => image.currentSrc)).toBe(animation);
+    expect(clipRequests).toBe(1);
   });
-  await mountGamesPage(page, { isLoggedIn: true, configOverrides: { games: {
-    previewImages: { 'line-up': still },
-    previewAnimations: { 'line-up': animation },
-    catalog: { 'line-up': { title: 'Line Up' } }
-  } } });
-  const card = gameCard(page, 'line-up');
-  await expect(card).toBeVisible();
-  const source = card.locator('picture source');
-  const preview = card.locator('picture img');
-  await expect(source).not.toHaveAttribute('srcset');
-  await preview.scrollIntoViewIfNeeded();
-  await expect(source).toHaveAttribute('srcset', animation);
-  await expect.poll(() => preview.evaluate(image => image.currentSrc)).toBe(still);
-  expect(clipRequests).toBe(0);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await expect.poll(() => preview.evaluate(image => image.currentSrc)).toBe(animation);
-  expect(clipRequests).toBe(1);
+}
+
+test('each still preview shares its animation opening frame', () => {
+  function firstAnimationFrame(bytes) {
+    // Skip the RIFF container header and walk the padded WebP chunks.
+    for (let offset = 12; offset + 8 <= bytes.length;) {
+      const size = bytes.readUInt32LE(offset + 4);
+      if (bytes.toString('ascii', offset, offset + 4) === 'ANMF') {
+        return bytes.subarray(offset + 8, offset + 8 + size);
+      }
+      offset += 8 + size + (size % 2);
+    }
+    return null;
+  }
+  const slugs = ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', 'busy-pictures', 'speaking-stack'];
+  for (const slug of slugs) {
+    const asset = kind => fs.readFileSync(path.resolve(__dirname, '../../../media', 'game-preview-' + slug + '-' + kind + '.webp'));
+    const frame = firstAnimationFrame(asset('motion'));
+    expect(frame, slug).not.toBeNull();
+    expect(frame.readUIntLE(0, 3), slug).toBe(0);
+    expect(frame.readUIntLE(3, 3), slug).toBe(0);
+    // The still and the frame use the same encoded image after their respective headers.
+    expect(asset('opening').subarray(12).equals(frame.subarray(16)), slug).toBe(true);
+  }
 });
 
 test('a phone swipe over Play scrolls the catalog and keeps its shared launch color', async ({ browser, browserName }) => {

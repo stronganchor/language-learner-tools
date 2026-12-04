@@ -910,7 +910,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertFileExists(LL_TOOLS_BASE_PATH . $path);
             $this->assertSame(LL_TOOLS_BASE_URL . $path, $config['previewImages'][$slug]);
         }
-        foreach (ll_tools_wordset_games_motion_preview_assets() as $slug => $path) {
+        $motion_assets = ll_tools_wordset_games_motion_preview_assets();
+        $this->assertArrayHasKey('unscramble', $motion_assets);
+        foreach ($motion_assets as $slug => $path) {
+            $this->assertSame('media/game-preview-' . $slug . '-opening.webp', $assets[$slug]);
             $this->assertFileExists(LL_TOOLS_BASE_PATH . $path);
             $this->assertSame(LL_TOOLS_BASE_URL . $path, $config['previewAnimations'][$slug]);
             $this->assertStringContainsString(
