@@ -37,11 +37,12 @@ test('live smoke waits for the original wordset navigation and destination readi
   await page.route(origin + '/', route => route.fulfill({
     contentType: 'text/html',
     body: `
+      <a hidden class="ll-wordset-buttons-shortcode__button" href="/hidden/">Hidden</a>
       <a class="ll-wordset-buttons-shortcode__button" href="/smaller/">
-        Smaller <span class="ll-wordset-buttons-shortcode__count">2</span>
+        A smaller wordset <span class="ll-wordset-buttons-shortcode__count">0</span>
       </a>
-      <a class="ll-wordset-buttons-shortcode__button" href="/larger/">
-        Larger <span class="ll-wordset-buttons-shortcode__count">12</span>
+      <a class="ll-wordset-buttons-shortcode__button" href="/larger/" data-ll-wordset-card-state="hydrating">
+        Larger <span class="ll-wordset-buttons-shortcode__count"></span>
       </a>
     `
   }));
@@ -75,6 +76,12 @@ test('live smoke waits for the original wordset navigation and destination readi
     return { error };
   });
   try {
+    await nextPaints(page);
+    expect(documentRequests).toEqual([]);
+    await page.getByRole('link', { name: 'Larger' }).evaluate((link) => {
+      link.querySelector('span').textContent = '12';
+      link.dataset.llWordsetCardState = 'ready';
+    });
     await expect.poll(() => documentRequests).toEqual([destination]);
     await documentStarted.promise;
     // Hold the clicked request past the former eight-second replacement GET.

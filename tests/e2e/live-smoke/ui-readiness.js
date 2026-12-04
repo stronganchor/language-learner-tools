@@ -73,7 +73,7 @@ async function fillWordsetSearchAndWait(page, query, { timeout = 10000 } = {}) {
 
 function parseLessonCount(text) {
   const match = String(text || '').match(/(\d+)/);
-  return match ? parseInt(match[1], 10) || 0 : 0;
+  return match ? Number(match[1]) : null;
 }
 
 async function navigateViaMostLessonsWordsetButton(page, navigationConfig) {
@@ -82,15 +82,7 @@ async function navigateViaMostLessonsWordsetButton(page, navigationConfig) {
   const navigationTimeoutMs = navigationConfig.navigationTimeoutMs || 30000;
   const settleMs = navigationConfig.settleMs || 1500;
 
-  // A cold, anonymous wordset-button generation intentionally starts with a
-  // bounded loading shell. Let the page's own status transport publish the
-  // first usable navigation button before choosing the largest wordset.
-  await page.locator(buttonSelector).first().waitFor({
-    state: 'visible',
-    timeout: navigationTimeoutMs
-  }).catch(() => null);
-
-  const candidates = await page.locator(buttonSelector).evaluateAll((nodes, selectors) => {
+  const readCandidates = () => page.locator(buttonSelector).evaluateAll((nodes, selectors) => {
     const { countSelectorValue } = selectors;
 
     const isVisible = (element) => {
@@ -107,6 +99,7 @@ async function navigateViaMostLessonsWordsetButton(page, navigationConfig) {
         index,
         visible: isVisible(node),
         href: node instanceof HTMLAnchorElement ? node.href : '',
+        state: node.getAttribute('data-ll-wordset-card-state'),
         label: String((node.textContent || '').trim()).replace(/\s+/g, ' '),
         countText: String(countNode ? (countNode.textContent || '') : '').trim()
       };
@@ -115,16 +108,19 @@ async function navigateViaMostLessonsWordsetButton(page, navigationConfig) {
     countSelectorValue: countSelector
   });
 
-  const visibleCandidates = candidates
-    .map((candidate) => Object.assign({}, candidate, {
-      lessonCount: parseLessonCount(candidate.countText)
-    }))
-    .filter((candidate) => candidate.visible && candidate.href);
-
-  expect(
-    visibleCandidates.length,
-    'No visible wordset buttons were found for the configured live-smoke navigation.'
-  ).toBeGreaterThan(0);
+  // Navigation links can appear before their count pills finish hydrating.
+  let visibleCandidates = [];
+  await expect.poll(async () => {
+    visibleCandidates = (await readCandidates())
+      .filter(candidate => candidate.visible && candidate.href)
+      .map(candidate => ({ ...candidate, lessonCount: parseLessonCount(candidate.countText) }));
+    return visibleCandidates.length > 0 && visibleCandidates.every(candidate =>
+      (candidate.state === null || candidate.state === 'ready') && candidate.lessonCount !== null
+    );
+  }, {
+    message: 'Visible wordset buttons did not finish loading their lesson counts.',
+    timeout: navigationTimeoutMs
+  }).toBe(true);
 
   visibleCandidates.sort((left, right) => {
     if (left.lessonCount !== right.lessonCount) {

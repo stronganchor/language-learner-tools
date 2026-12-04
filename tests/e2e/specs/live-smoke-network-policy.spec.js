@@ -207,10 +207,10 @@ test('live smoke waits for bounded wordset-button readiness before selecting nav
   expect(functionEnd).toBeGreaterThan(functionStart);
 
   const navigationBlock = source.slice(functionStart, functionEnd);
-  const readinessWait = navigationBlock.indexOf('page.locator(buttonSelector).first().waitFor({');
-  const candidateRead = navigationBlock.indexOf('page.locator(buttonSelector).evaluateAll');
+  const readinessWait = navigationBlock.indexOf('await expect.poll(');
+  const targetClick = navigationBlock.indexOf('target.click(');
   expect(readinessWait).toBeGreaterThanOrEqual(0);
-  expect(navigationBlock).toContain("state: 'visible'");
+  expect(navigationBlock).toContain('candidate.lessonCount !== null');
   expect(navigationBlock).toContain('timeout: navigationTimeoutMs');
-  expect(candidateRead).toBeGreaterThan(readinessWait);
+  expect(targetClick).toBeGreaterThan(readinessWait);
 });

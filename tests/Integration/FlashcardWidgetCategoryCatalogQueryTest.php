@@ -261,8 +261,10 @@ final class FlashcardWidgetCategoryCatalogQueryTest extends LL_Tools_TestCase
         $this->create_word($wordset_id, $category_id, 'Sole Catalog Word');
         $minimum = static fn(): int => 1;
         add_filter('ll_tools_quiz_min_words', $minimum);
-        $original_default = get_option('ll_default_wordset_id', 0);
-        update_option('ll_default_wordset_id', 0);
+        // A nonpositive default uses the same fallback as zero. Give the fixture its
+        // own resolver cache key, including in a full PHPUnit process after rollback.
+        $temporary_default = static fn(): int => -$wordset_id;
+        add_filter('pre_option_ll_default_wordset_id', $temporary_default);
         $original_post = $_POST;
         $fail = true;
         $read_count = 0;
@@ -285,10 +287,10 @@ final class FlashcardWidgetCategoryCatalogQueryTest extends LL_Tools_TestCase
         try {
             $_POST = ['wordset_fallback' => '1'];
             $failed = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
-            $this->assertFalse($failed['success']);
-            $this->assertSame('source_incomplete', $failed['data']['code']);
             $this->assertSame(1, $read_count);
             $this->assertMatchesRegularExpression('/^LIMIT\s+(?:0,\s*)?2$/i', $limit);
+            $this->assertFalse($failed['success']);
+            $this->assertSame('source_incomplete', $failed['data']['code']);
 
             $fail = false;
             $retry = $this->runJsonEndpoint('ll_tools_get_flashcard_category_catalog_ajax');
@@ -302,7 +304,7 @@ final class FlashcardWidgetCategoryCatalogQueryTest extends LL_Tools_TestCase
             $_POST = $original_post;
             remove_filter('terms_clauses', $terms, 10);
             remove_filter('ll_tools_quiz_min_words', $minimum);
-            update_option('ll_default_wordset_id', $original_default);
+            remove_filter('pre_option_ll_default_wordset_id', $temporary_default);
             $wpdb->suppress_errors($previous_suppress_errors);
             $wpdb->last_error = '';
         }
