@@ -438,12 +438,22 @@ function ll_tools_family_switch_request(string $action, array $data, string $met
         'll_tools_family_set_child_age_range' => ll_tools_family_set_child_age_range(
             $user_id, $child_id, is_string($data['age_range'] ?? null) ? $data['age_range'] : ''
         ),
+        'll_tools_family_set_child_birth_year' => ll_tools_family_set_child_birth_year(
+            $user_id, $child_id, $data['birth_year'] ?? false
+        ),
+        'll_tools_family_set_child_display_name' => ll_tools_family_set_child_display_name(
+            $user_id, $child_id, is_string($data['display_name'] ?? null) ? $data['display_name'] : ''
+        ),
+        'll_tools_family_get_child_avatar_settings' => ll_tools_family_get_child_avatar_settings($user_id, $child_id),
         'll_tools_family_switch_to_parent' => ll_tools_family_switch_return($user_id, $token, is_string($pin) ? $pin : ''),
         'll_tools_family_set_switch_pin' => is_string($pin)
             ? ll_tools_family_switch_set_pin($user_id, $token, $pin)
             : new WP_Error('invalid_pin', __('Enter a four-digit PIN.', 'll-tools-text-domain'), 400),
         'll_tools_family_change_avatar' => is_string($data['avatar'] ?? null)
             ? ll_tools_family_change_avatar($user_id, $data['avatar'])
+            : ll_tools_family_avatar_invalid(),
+        'll_tools_family_set_child_avatar' => is_string($data['avatar'] ?? null)
+            ? ll_tools_family_change_child_avatar($child_id, $data['avatar'], $user_id)
             : ll_tools_family_avatar_invalid(),
         default => ll_tools_family_switch_unavailable(),
     };
@@ -498,3 +508,7 @@ add_action('wp_ajax_ll_tools_family_switch_to_parent', 'll_tools_family_switch_a
 add_action('wp_ajax_ll_tools_family_set_switch_pin', 'll_tools_family_switch_ajax');
 add_action('wp_ajax_ll_tools_family_change_avatar', 'll_tools_family_switch_ajax');
 add_action('wp_ajax_ll_tools_family_set_child_age_range', 'll_tools_family_switch_ajax');
+add_action('wp_ajax_ll_tools_family_set_child_birth_year', 'll_tools_family_switch_ajax');
+add_action('wp_ajax_ll_tools_family_set_child_display_name', 'll_tools_family_switch_ajax');
+add_action('wp_ajax_ll_tools_family_get_child_avatar_settings', 'll_tools_family_switch_ajax');
+add_action('wp_ajax_ll_tools_family_set_child_avatar', 'll_tools_family_switch_ajax');

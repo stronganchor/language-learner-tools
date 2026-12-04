@@ -248,8 +248,28 @@ function ll_tools_family_change_avatar(int $user_id, string $value): array|WP_Er
     if (ll_tools_family_can_manage_profiles($user_id)) {
         return ll_tools_family_change_adult_avatar($user_id, $value);
     }
-    $child_id = $user_id;
-    return ll_tools_family_with_avatar_locks($child_id, static function (array $parents) use ($child_id, $value): array|WP_Error {
+    return ll_tools_family_change_child_avatar($user_id, $value);
+}
+
+function ll_tools_family_get_child_avatar_settings(int $parent_id, int $child_id): array|WP_Error {
+    if (!ll_tools_family_is_linked($parent_id, $child_id)) {
+        return ll_tools_family_child_settings_forbidden();
+    }
+    return [
+        'avatar' => ll_tools_family_get_avatar($child_id),
+        'choices' => ll_tools_family_avatar_choices($child_id),
+    ];
+}
+
+/** A parent setting requires a current relationship, even after taking the sibling locks. */
+function ll_tools_family_change_child_avatar(int $child_id, string $value, int $parent_id = 0): array|WP_Error {
+    if ($parent_id !== 0 && !ll_tools_family_is_linked($parent_id, $child_id)) {
+        return ll_tools_family_child_settings_forbidden();
+    }
+    return ll_tools_family_with_avatar_locks($child_id, static function (array $parents) use ($child_id, $value, $parent_id): array|WP_Error {
+        if ($parent_id !== 0 && !in_array($parent_id, $parents, true)) {
+            return ll_tools_family_child_settings_forbidden();
+        }
         $choices = ll_tools_family_avatar_choices_for_parents($child_id, $parents, true);
         $choice = array_column($choices, null, 'value')[$value] ?? null;
         if (!$choice || !$choice['available']) {

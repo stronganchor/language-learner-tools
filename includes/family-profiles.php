@@ -3,6 +3,7 @@ if (!defined('WPINC')) { die; }
 
 const LL_TOOLS_FAMILY_MAX_CHILD_PROFILES = 12;
 const LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE = '10+';
+const LL_TOOLS_FAMILY_MIN_BIRTH_YEAR = 1900;
 
 function ll_tools_family_parent_meta_key(): string {
     return '_ll_tools_family_parent_' . get_current_blog_id();
@@ -20,6 +21,37 @@ function ll_tools_family_age_range_meta_key(): string {
     return '_ll_tools_family_age_range_' . get_current_blog_id();
 }
 
+function ll_tools_family_birth_year_meta_key(): string {
+    return '_ll_tools_family_birth_year_' . get_current_blog_id();
+}
+
+function ll_tools_family_current_year(): int {
+    return (int) current_datetime()->format('Y');
+}
+
+/** Birth year can be omitted. Store only a year, never a full date. */
+function ll_tools_family_validate_birth_year(mixed $value): int|null|WP_Error {
+    if ($value === null) {
+        return null;
+    }
+    if (is_int($value) || (is_string($value) && strlen($value) <= 16)) {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+        if (preg_match('/^[0-9]{4}$/D', $value)
+            && (int) $value >= LL_TOOLS_FAMILY_MIN_BIRTH_YEAR && (int) $value <= ll_tools_family_current_year()) {
+            return (int) $value;
+        }
+    }
+    return new WP_Error('ll_family_invalid_birth_year', __('Enter a valid birth year.', 'll-tools-text-domain'), 400);
+}
+
+function ll_tools_family_child_birth_year(int $child_id): ?int {
+    $year = ll_tools_family_validate_birth_year(get_user_meta($child_id, ll_tools_family_birth_year_meta_key(), true));
+    return is_int($year) ? $year : null;
+}
+
 /** Earlier versions used 5+ for the standard learning view. */
 function ll_tools_family_normalize_age_range(mixed $range): string {
     return match ($range) {
@@ -29,11 +61,16 @@ function ll_tools_family_normalize_age_range(mixed $range): string {
     };
 }
 
-/** The age setting belongs to the linked child, including when the child signs in directly. */
+/** Use the age the learner turns this calendar year. Older profiles may only have a saved age range. */
 function ll_tools_child_profile_age_range(?int $user_id = null): string {
     $user_id ??= get_current_user_id();
     if ($user_id < 1 || !ll_tools_family_parent_ids($user_id)) {
         return '';
+    }
+    $birth_year = ll_tools_family_child_birth_year($user_id);
+    if ($birth_year !== null) {
+        $age = ll_tools_family_current_year() - $birth_year;
+        return $age < 5 ? '0-4' : ($age < 10 ? '5-9' : LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE);
     }
     return ll_tools_family_normalize_age_range(get_user_meta($user_id, ll_tools_family_age_range_meta_key(), true))
         ?: LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE;
@@ -81,7 +118,50 @@ function ll_tools_family_set_child_age_range(int $parent_id, int $child_id, stri
     if (!update_user_meta($child_id, $key, $age_range) && get_user_meta($child_id, $key, true) !== $age_range) {
         return new WP_Error('ll_family_age_save_failed', __('The age range could not be saved. Try again.', 'll-tools-text-domain'), 500);
     }
-    return ['childId' => $child_id, 'ageRange' => $age_range];
+    return ['childId' => $child_id, 'ageRange' => ll_tools_child_profile_age_range($child_id)];
+}
+
+function ll_tools_family_child_settings_forbidden(): WP_Error {
+    return new WP_Error('ll_family_child_settings_not_allowed', __('Only a linked parent can edit this child profile.', 'll-tools-text-domain'), 403);
+}
+
+/** The caller supplies the authenticated parent or an explicitly authorized parent for site maintenance. */
+function ll_tools_family_set_child_birth_year(int $parent_id, int $child_id, mixed $birth_year): array|WP_Error {
+    if (!ll_tools_family_is_linked($parent_id, $child_id)) {
+        return ll_tools_family_child_settings_forbidden();
+    }
+    $birth_year = ll_tools_family_validate_birth_year($birth_year);
+    if (is_wp_error($birth_year)) {
+        return $birth_year;
+    }
+    $key = ll_tools_family_birth_year_meta_key();
+    if ($birth_year === null) {
+        delete_user_meta($child_id, $key);
+    } else {
+        update_user_meta($child_id, $key, $birth_year);
+    }
+    $saved = $birth_year === null ? !metadata_exists('user', $child_id, $key)
+        : (string) get_user_meta($child_id, $key, true) === (string) $birth_year;
+    if (!$saved) {
+        return new WP_Error('ll_family_birth_year_save_failed', __('The birth year could not be saved. Try again.', 'll-tools-text-domain'), 500);
+    }
+    return ['childId' => $child_id, 'birthYear' => $birth_year, 'ageRange' => ll_tools_child_profile_age_range($child_id)];
+}
+
+function ll_tools_family_set_child_display_name(int $parent_id, int $child_id, string $name): array|WP_Error {
+    if (!ll_tools_family_is_linked($parent_id, $child_id)) {
+        return ll_tools_family_child_settings_forbidden();
+    }
+    $name = trim(sanitize_text_field($name));
+    if ($name === '' || strlen($name) > 160) {
+        return new WP_Error('ll_family_child_name', __('Enter a name for the child profile.', 'll-tools-text-domain'), 400);
+    }
+    $updated = wp_update_user(['ID' => $child_id, 'display_name' => wp_slash($name)]);
+    $child = get_user_by('id', $child_id);
+    if (is_wp_error($updated) || !$child || $child->display_name !== $name) {
+        return new WP_Error('ll_family_child_name_save_failed', __('The name could not be saved. Try again.', 'll-tools-text-domain'), 500);
+    }
+    return ['childId' => $child_id, 'name' => $name, 'initial' => ll_tools_family_profile_initial($name)];
 }
 
 function ll_tools_family_is_site_user(WP_User $user): bool {
@@ -187,7 +267,8 @@ function ll_tools_family_create_child(
     string $name,
     string $login = '',
     string $age_range = LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE,
-    string $preferred_avatar = ''
+    string $preferred_avatar = '',
+    int|string|null $birth_year = null
 ) {
     $parent_ids = array_values(array_unique(array_map('intval', $parent_ids)));
     sort($parent_ids, SORT_NUMERIC);
@@ -198,6 +279,10 @@ function ll_tools_family_create_child(
     $age_range = ll_tools_family_normalize_age_range($age_range);
     if ($age_range === '') {
         return ll_tools_family_invalid_age_range();
+    }
+    $birth_year = ll_tools_family_validate_birth_year($birth_year);
+    if (is_wp_error($birth_year)) {
+        return $birth_year;
     }
     if (!$parent_ids || array_filter($parent_ids, static fn(int $id): bool => !ll_tools_family_can_manage_profiles($id))) {
         return new WP_Error('ll_family_no_parent', __('You cannot add a child profile from this account.', 'll-tools-text-domain'), ['status' => 403]);
@@ -238,19 +323,24 @@ function ll_tools_family_create_child(
             return new WP_Error('ll_family_child_limit', __('You have reached the child profile limit.', 'll-tools-text-domain'), ['status' => 409]);
         }
         ll_tools_register_or_refresh_learner_role();
+        $profile_meta = [ll_tools_family_age_range_meta_key() => $age_range];
+        if ($birth_year !== null) {
+            $profile_meta[ll_tools_family_birth_year_meta_key()] = $birth_year;
+        }
         $child_id = wp_insert_user([
             'user_login' => $login !== '' ? $login : 'll-child-' . wp_generate_uuid4(),
             'user_pass' => wp_generate_password(48, true, true),
             'display_name' => $name,
             'nickname' => $name,
             'role' => 'll_tools_learner',
-            'meta_input' => [ll_tools_family_age_range_meta_key() => $age_range],
+            'meta_input' => $profile_meta,
         ]);
         if (is_wp_error($child_id)) {
             return $child_id;
         }
-        // Persist the chosen range before the account becomes switchable from any parent.
-        $ready = get_user_meta($child_id, ll_tools_family_age_range_meta_key(), true) === $age_range;
+        // Persist the age settings before the account becomes switchable from any parent.
+        $ready = get_user_meta($child_id, ll_tools_family_age_range_meta_key(), true) === $age_range
+            && ll_tools_family_child_birth_year($child_id) === $birth_year;
         foreach ($parent_ids as $id) {
             if (!$ready) break;
             $ready = !is_wp_error(ll_tools_family_link_child($id, $child_id));
@@ -288,8 +378,13 @@ function ll_tools_family_create_child_ajax(): void {
         ], 403);
     }
     $name = isset($_POST['display_name']) && is_string($_POST['display_name']) ? wp_unslash($_POST['display_name']) : '';
-    $age_range = array_key_exists('age_range', $_POST) ? $_POST['age_range'] : LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE;
-    $child = ll_tools_family_create_child([$parent_id], $name, '', is_string($age_range) ? wp_unslash($age_range) : '');
+    $has_birth_year = array_key_exists('birth_year', $_POST);
+    $birth_year = ll_tools_family_validate_birth_year($has_birth_year ? wp_unslash($_POST['birth_year']) : null);
+    // Cached forms from before the profile settings rollout may still send their range.
+    $age_range = !$has_birth_year && array_key_exists('age_range', $_POST) ? $_POST['age_range'] : LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE;
+    $child = is_wp_error($birth_year) ? $birth_year : ll_tools_family_create_child(
+        [$parent_id], $name, '', is_string($age_range) ? wp_unslash($age_range) : '', '', $birth_year
+    );
     if (is_wp_error($child)) {
         $details = $child->get_error_data();
         wp_send_json_error([
@@ -297,6 +392,6 @@ function ll_tools_family_create_child_ajax(): void {
             'message' => $child->get_error_message(),
         ], (int) (is_array($details) ? ($details['status'] ?? 400) : ($details ?: 400)));
     }
-    wp_send_json_success(['child' => $child]);
+    wp_send_json_success(['child' => $child + ['birthYear' => ll_tools_family_child_birth_year($child['id'])]]);
 }
 add_action('wp_ajax_ll_tools_family_create_child', 'll_tools_family_create_child_ajax');

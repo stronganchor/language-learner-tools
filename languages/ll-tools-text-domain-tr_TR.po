@@ -29436,3 +29436,19 @@ msgstr "Çalıştığın kelimeler"
 #: includes/lib/wordset-level-labels.php:66
 msgid "Mixed"
 msgstr "Karışık"
+
+#: includes/family-profiles.php:47
+msgid "Enter a valid birth year."
+msgstr "Geçerli bir doğum yılı gir."
+
+#: includes/family-profiles.php:125
+msgid "Only a linked parent can edit this child profile."
+msgstr "Bu çocuk profilini yalnızca bağlı bir ebeveyn düzenleyebilir."
+
+#: includes/family-profiles.php:146
+msgid "The birth year could not be saved. Try again."
+msgstr "Doğum yılı kaydedilemedi. Tekrar dene."
+
+#: includes/family-profiles.php:162
+msgid "The name could not be saved. Try again."
+msgstr "Ad kaydedilemedi. Tekrar dene."

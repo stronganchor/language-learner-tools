@@ -6802,3 +6802,31 @@ msgstr "Palavras em aprendizado"
 #: includes/lib/wordset-level-labels.php:66
 msgid "Mixed"
 msgstr "Mistas"
+
+#: includes/family-profiles.php:47
+msgid "Enter a valid birth year."
+msgstr "Informe um ano de nascimento válido."
+
+#: includes/family-profiles.php:125
+msgid "Only a linked parent can edit this child profile."
+msgstr "Somente um responsável vinculado pode editar este perfil infantil."
+
+#: includes/family-profiles.php:146
+msgid "The birth year could not be saved. Try again."
+msgstr "Não foi possível salvar o ano de nascimento. Tente novamente."
+
+#: includes/family-profiles.php:162
+msgid "The name could not be saved. Try again."
+msgstr "Não foi possível salvar o nome. Tente novamente."
+
+#: includes/family-profiles-ui.php:136
+msgid "Display name"
+msgstr "Nome de exibição"
+
+#: includes/family-profiles-ui.php:209
+msgid "Saved."
+msgstr "Salvo."
+
+#: includes/family-profiles-ui.php:211
+msgid "Loading..."
+msgstr "Carregando..."

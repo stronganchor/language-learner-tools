@@ -6737,3 +6737,31 @@ msgstr "학습 중인 단어"
 #: includes/lib/wordset-level-labels.php:66
 msgid "Mixed"
 msgstr "혼합"
+
+#: includes/family-profiles.php:47
+msgid "Enter a valid birth year."
+msgstr "올바른 출생 연도를 입력하세요."
+
+#: includes/family-profiles.php:125
+msgid "Only a linked parent can edit this child profile."
+msgstr "연결된 보호자만 이 어린이 프로필을 수정할 수 있어요."
+
+#: includes/family-profiles.php:146
+msgid "The birth year could not be saved. Try again."
+msgstr "출생 연도를 저장하지 못했어요. 다시 시도해 주세요."
+
+#: includes/family-profiles.php:162
+msgid "The name could not be saved. Try again."
+msgstr "이름을 저장하지 못했어요. 다시 시도해 주세요."
+
+#: includes/family-profiles-ui.php:136
+msgid "Display name"
+msgstr "표시 이름"
+
+#: includes/family-profiles-ui.php:209
+msgid "Saved."
+msgstr "저장했어요."
+
+#: includes/family-profiles-ui.php:211
+msgid "Loading..."
+msgstr "불러오는 중..."

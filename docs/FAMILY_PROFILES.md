@@ -13,20 +13,23 @@ form and returns the parent to the page they were using. Canceling the form
 leaves the child signed in.
 
 During signup, select **Add child profile** on the form and enter the child's
-first name. Enter a birth year to set the starting age range, or leave it blank
-to use **Ages 10+**. The assigned animal picture shows the child's initial as
+first name. Enter a birth year to choose the age-appropriate view, or leave it
+blank to use **Ages 10+**. The assigned animal picture shows the child's initial as
 you type. You can change it before submitting or later from the child's profile
 menu. Select **Add another child profile** to add more children.
 
-**Add child profile** creates a learner for the signed-in parent. It needs a
-display name. The site assigns the learner a random account password and an
+**Add child profile** creates a learner for the signed-in parent. It asks for a
+display name and an optional birth year. The site assigns a random account password and an
 animal avatar. Each parent can add up to twelve profiles. Submitting the same
 name again selects the existing entry in the menu.
 
-Select **Ages 0–4**, **Ages 5–9**, or **Ages 10+** when adding a child. A linked
-parent can update the choice under **Child age ranges**. Newly created profiles
-default to **Ages 10+**, as do older records with the former **Ages 5+** value
-or no saved age range.
+Use the settings gear beside a child's name to edit their display name,
+birth year, or profile picture. Changes save in the menu. Either linked
+parent can edit these settings. The site stores the year on the child's
+private profile and uses the age they turn in the current calendar year.
+Children with only a previous age-range setting keep that setting until a
+parent adds a birth year. Clearing the year restores the previous range
+or **Ages 10+** if no other range was set.
 
 - **Ages 0–4** shows pictures and icons for lessons and games.
   Bubble Pop and Busy Pictures launch from their picture buttons above the
@@ -128,11 +131,12 @@ These lessons follow the starting lessons and precede later unlocked lessons.
 An early lesson must still be public and available to the child. Learning it
 early does not waive prerequisites for other lessons.
 
-`ll_tools_family_create_child($parent_ids, $name, $login, $age_range)` is available to
-trusted operators to create and link a learner for several parents at once.
-Use `ll_tools_family_set_child_age_range($parent_id, $child_id, $age_range)`
-to change an existing child. Both functions accept `0-4`, `5-9`, and `10+`.
-They also accept the legacy `5+` value and save it as `10+`.
+`ll_tools_family_create_child($parent_ids, $name, $login, birth_year: $year)`
+is available to trusted operators to create and link a learner for several
+parents at once. Use `ll_tools_family_set_child_birth_year($parent_id, $child_id, $year)`
+for an existing child, or pass `null` to clear the year. The older range
+setting accepts `0-4`, `5-9`, and `10+` and provides a fallback when a
+birth year is unavailable. It accepts the legacy `5+` value as `10+`.
 To remove a relationship, remove the specific parent's ID from the child's
 user meta using `ll_tools_family_parent_meta_key()` and clear that child's user
 cache. Removing a link immediately invalidates its return authorization.

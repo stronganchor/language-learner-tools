@@ -6799,3 +6799,31 @@ msgstr "Изучаемые слова"
 #: includes/lib/wordset-level-labels.php:66
 msgid "Mixed"
 msgstr "Смешанные"
+
+#: includes/family-profiles.php:47
+msgid "Enter a valid birth year."
+msgstr "Введите допустимый год рождения."
+
+#: includes/family-profiles.php:125
+msgid "Only a linked parent can edit this child profile."
+msgstr "Изменить этот профиль ребёнка может только привязанный родитель."
+
+#: includes/family-profiles.php:146
+msgid "The birth year could not be saved. Try again."
+msgstr "Не удалось сохранить год рождения. Попробуйте ещё раз."
+
+#: includes/family-profiles.php:162
+msgid "The name could not be saved. Try again."
+msgstr "Не удалось сохранить имя. Попробуйте ещё раз."
+
+#: includes/family-profiles-ui.php:136
+msgid "Display name"
+msgstr "Отображаемое имя"
+
+#: includes/family-profiles-ui.php:209
+msgid "Saved."
+msgstr "Сохранено."
+
+#: includes/family-profiles-ui.php:211
+msgid "Loading..."
+msgstr "Загрузка..."

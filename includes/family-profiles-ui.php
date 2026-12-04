@@ -106,22 +106,43 @@ function ll_tools_family_render_child_button(array $child): void {
     <?php
 }
 
-/** Age controls share the same labels and default for newly created and existing children. */
-function ll_tools_family_render_age_select(string $range, ?int $child_id = null): void {
+function ll_tools_family_render_birth_year_field(?int $year = null): void {
     ?>
-    <select name="age_range"<?php if ($child_id !== null) : ?> data-family-age-child="<?php echo esc_attr((string) $child_id); ?>"<?php endif; ?>>
-        <option value="0-4" <?php selected($range, '0-4'); ?>><?php esc_html_e('Ages 0–4', 'll-tools-text-domain'); ?></option>
-        <option value="5-9" <?php selected($range, '5-9'); ?>><?php esc_html_e('Ages 5–9', 'll-tools-text-domain'); ?></option>
-        <option value="10+" <?php selected($range, '10+'); ?>><?php esc_html_e('Ages 10+', 'll-tools-text-domain'); ?></option>
-    </select>
+    <label>
+        <span><?php esc_html_e('Birth year', 'll-tools-text-domain'); ?> <small>(<?php esc_html_e('Optional', 'll-tools-text-domain'); ?>)</small></span>
+        <input name="birth_year" type="number" inputmode="numeric" autocomplete="off" step="1"
+               min="<?php echo esc_attr((string) LL_TOOLS_FAMILY_MIN_BIRTH_YEAR); ?>"
+               max="<?php echo esc_attr((string) ll_tools_family_current_year()); ?>"
+               value="<?php echo esc_attr((string) $year); ?>">
+    </label>
     <?php
 }
 
-function ll_tools_family_render_child_age(array $child): void {
+function ll_tools_family_render_child_row(array $child): void {
+    $child_id = (int) $child['id'];
+    $settings_label = __('Settings', 'll-tools-text-domain');
     ?>
-    <label><span data-family-age-name><?php echo esc_html($child['name']); ?></span>
-        <?php ll_tools_family_render_age_select($child['ageRange'] ?? LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE, (int) $child['id']); ?>
-    </label>
+    <div class="ll-family__child-row" data-family-child-row>
+        <?php ll_tools_family_render_child_button($child); ?>
+        <details class="ll-family__action ll-family__child-settings" data-family-child-settings="<?php echo esc_attr((string) $child_id); ?>">
+            <summary aria-label="<?php echo esc_attr($child['name'] !== '' ? $child['name'] . ' · ' . $settings_label : $settings_label); ?>" data-family-child-settings-label="<?php echo esc_attr($settings_label); ?>">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="m10 3-.7 2.1-1.7 1L5.4 5.6l-2 3.4L5 10.6v2.8L3.4 15l2 3.4 2.2-.5 1.7 1L10 21h4l.7-2.1 1.7-1 2.2.5 2-3.4-1.6-1.6v-2.8l1.6-1.6-2-3.4-2.2.5-1.7-1L14 3Z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                </svg>
+            </summary>
+            <div class="ll-family__child-settings-panel">
+                <form method="post" data-family-form="child-settings">
+                    <label><?php esc_html_e('Display name', 'll-tools-text-domain'); ?>
+                        <input type="text" name="display_name" value="<?php echo esc_attr($child['name']); ?>" maxlength="160" autocomplete="off" required>
+                    </label>
+                    <?php ll_tools_family_render_birth_year_field($child_id > 0 ? ll_tools_family_child_birth_year($child_id) : null); ?>
+                </form>
+                <?php ll_tools_family_render_avatar_picker($child_id, [], '', true); ?>
+                <p data-family-child-status role="status" aria-live="polite"></p>
+            </div>
+        </details>
+    </div>
     <?php
 }
 
@@ -131,31 +152,42 @@ function ll_tools_family_render_return_icon(): void {
     <?php
 }
 
-function ll_tools_family_render_avatar_picker(int $user_id, array $choices, string $preview_initial = ''): void {
+function ll_tools_family_render_avatar_choice(array $choice, string $preview_initial = ''): void {
+    $is_default = $choice['value'] === 'default';
     ?>
-    <details class="ll-family__action ll-family-avatar-picker<?php if ($preview_initial !== '') echo ' ll-family-avatar-picker--with-initial'; ?>">
+    <label class="ll-family-avatar-choice<?php if ($is_default) echo ' ll-family-avatar-choice--default'; ?>" title="<?php echo esc_attr($choice['label']); ?>">
+        <input type="radio" name="avatar" value="<?php echo esc_attr($choice['value']); ?>" aria-label="<?php echo esc_attr($choice['label']); ?>" <?php checked($choice['selected']); ?> <?php disabled(!$choice['available']); ?>>
+        <span class="ll-family-avatar-choice__picture" aria-hidden="true">
+            <span class="ll-family-photo-frame">
+                <?php if ($is_default) ll_tools_family_render_avatar_silhouette(); ?>
+                <span data-family-choice-symbol><?php echo esc_html($choice['url'] === '' ? $choice['symbol'] : ''); ?></span>
+                <?php if ($choice['url'] !== '') : ?><img src="<?php echo esc_url($choice['url']); ?>" style="<?php echo esc_attr(ll_tools_family_avatar_crop_style($choice)); ?>" width="44" height="44" alt="" loading="lazy" decoding="async"><?php endif; ?>
+            </span>
+            <?php if ($preview_initial !== '') : ?><span class="ll-account-menu__initial"><?php echo esc_html($preview_initial); ?></span><?php endif; ?>
+        </span>
+        <?php if ($is_default) : ?><span aria-hidden="true"><?php echo esc_html($choice['label']); ?></span><?php endif; ?>
+    </label>
+    <?php
+}
+
+function ll_tools_family_render_avatar_picker(int $user_id, array $choices, string $preview_initial = '', bool $parent_edit = false): void {
+    ?>
+    <details class="ll-family__action ll-family-avatar-picker<?php if ($preview_initial !== '') echo ' ll-family-avatar-picker--with-initial'; ?>"<?php if ($parent_edit) echo ' data-family-child-avatar-picker'; ?>>
         <summary>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 18 5-5 3 3 4-6 5 7"/></svg>
             <span class="ll-family__control-label"><?php esc_html_e('Change picture', 'll-tools-text-domain'); ?></span>
         </summary>
         <form method="post" data-family-form="avatar" data-family-avatar-user="<?php echo esc_attr((string) $user_id); ?>">
             <fieldset class="ll-family-avatar-picker__choices" aria-label="<?php esc_attr_e('Change picture', 'll-tools-text-domain'); ?>">
-                <?php foreach ($choices as $choice) : ?>
-                    <?php $is_default = $choice['value'] === 'default'; ?>
-                    <label class="ll-family-avatar-choice<?php if ($is_default) echo ' ll-family-avatar-choice--default'; ?>" title="<?php echo esc_attr($choice['label']); ?>">
-                        <input type="radio" name="avatar" value="<?php echo esc_attr($choice['value']); ?>" aria-label="<?php echo esc_attr($choice['label']); ?>" <?php checked($choice['selected']); ?> <?php disabled(!$choice['available']); ?>>
-                        <span class="ll-family-avatar-choice__picture" aria-hidden="true">
-                            <span class="ll-family-photo-frame">
-                                <?php if ($is_default) ll_tools_family_render_avatar_silhouette(); ?>
-                                <span data-family-choice-symbol><?php echo esc_html($choice['url'] === '' ? $choice['symbol'] : ''); ?></span>
-                                <?php if ($choice['url'] !== '') : ?><img src="<?php echo esc_url($choice['url']); ?>" style="<?php echo esc_attr(ll_tools_family_avatar_crop_style($choice)); ?>" width="44" height="44" alt="" loading="lazy" decoding="async"><?php endif; ?>
-                            </span>
-                            <?php if ($preview_initial !== '') : ?><span class="ll-account-menu__initial"><?php echo esc_html($preview_initial); ?></span><?php endif; ?>
-                        </span>
-                        <?php if ($is_default) : ?><span aria-hidden="true"><?php echo esc_html($choice['label']); ?></span><?php endif; ?>
-                    </label>
-                <?php endforeach; ?>
+                <?php foreach ($choices as $choice) ll_tools_family_render_avatar_choice($choice, $preview_initial); ?>
             </fieldset>
+            <?php if ($parent_edit) : ?>
+                <template data-family-avatar-choice-template><?php ll_tools_family_render_avatar_choice([
+                    'value' => '', 'label' => '', 'url' => '', 'symbol' => '', 'selected' => false, 'available' => true,
+                ]); ?></template>
+                <p data-family-child-avatar-status role="status" aria-live="polite"></p>
+                <button type="button" data-family-child-avatar-load hidden><?php esc_html_e('Try again', 'll-tools-text-domain'); ?></button>
+            <?php endif; ?>
             <button type="submit" data-family-avatar-retry hidden>
                 <svg class="ll-family__pictorial-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4v5h-5M20 9a8 8 0 1 0 .2 6"/></svg>
                 <span class="ll-family__control-label"><?php esc_html_e('Try again', 'll-tools-text-domain'); ?></span>
@@ -174,7 +206,9 @@ function ll_tools_family_render_profile_actions(array $context): void {
         data-error="<?php esc_attr_e('Please try again.', 'll-tools-text-domain'); ?>"
         data-added="<?php esc_attr_e('Child profile added.', 'll-tools-text-domain'); ?>"
         data-avatar-saved="<?php esc_attr_e('Picture saved.', 'll-tools-text-domain'); ?>"
-        data-age-saved="<?php esc_attr_e('Age range saved.', 'll-tools-text-domain'); ?>"
+        data-settings-saved="<?php esc_attr_e('Saved.', 'll-tools-text-domain'); ?>"
+        data-settings-saving="<?php esc_attr_e('Saving…', 'll-tools-text-domain'); ?>"
+        data-avatar-loading="<?php esc_attr_e('Loading...', 'll-tools-text-domain'); ?>"
         data-saved="<?php esc_attr_e('Parent PIN saved.', 'll-tools-text-domain'); ?>"
         data-removed="<?php esc_attr_e('Parent PIN removed.', 'll-tools-text-domain'); ?>">
         <?php echo ll_tools_login_window_locale_fields_markup(); // Already escaped by the locale helper. ?>
@@ -182,17 +216,9 @@ function ll_tools_family_render_profile_actions(array $context): void {
         <?php if ($context['canManage']) : ?>
             <div class="ll-family__children" data-family-children <?php if (!$context['children']) echo 'hidden'; ?>>
                 <h3 class="ll-family__heading"><?php esc_html_e('Switch profile', 'll-tools-text-domain'); ?></h3>
-                <?php foreach ($context['children'] as $child) ll_tools_family_render_child_button($child); ?>
+                <?php foreach ($context['children'] as $child) ll_tools_family_render_child_row($child); ?>
             </div>
-            <template data-family-child-template><?php ll_tools_family_render_child_button(['id' => '', 'name' => '', 'initial' => '', 'avatarUrl' => '', 'avatarSymbol' => '']); ?></template>
-            <details class="ll-family__action" data-family-age-settings <?php if (!$context['children']) echo 'hidden'; ?>>
-                <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
-                    <?php esc_html_e('Child age ranges', 'll-tools-text-domain'); ?></summary>
-                <div class="ll-family__age-settings" data-family-age-list>
-                    <?php foreach ($context['children'] as $child) ll_tools_family_render_child_age($child); ?>
-                </div>
-                <template data-family-age-template><?php ll_tools_family_render_child_age(['id' => 0, 'name' => '']); ?></template>
-            </details>
+            <template data-family-child-template><?php ll_tools_family_render_child_row(['id' => '', 'name' => '', 'initial' => '', 'avatarUrl' => '', 'avatarSymbol' => '']); ?></template>
             <details class="ll-family__action">
                 <summary><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
                     <?php esc_html_e('Parent PIN', 'll-tools-text-domain'); ?></summary>
@@ -214,9 +240,7 @@ function ll_tools_family_render_profile_actions(array $context): void {
                     <label><?php esc_html_e('Child’s name', 'll-tools-text-domain'); ?>
                         <input name="display_name" type="text" autocomplete="off" required>
                     </label>
-                    <label><?php esc_html_e('Age range', 'll-tools-text-domain'); ?>
-                        <?php ll_tools_family_render_age_select(LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE); ?>
-                    </label>
+                    <?php ll_tools_family_render_birth_year_field(); ?>
                     <button type="submit"><?php esc_html_e('Add profile', 'll-tools-text-domain'); ?></button>
                 </form>
             </details>

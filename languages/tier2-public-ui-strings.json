@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1026,
+    "entry_count": 1028,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -122,7 +122,8 @@
             "references": [
                 "includes/content-lesson-cloze.php:108",
                 "includes/family-points-ui.php:84",
-                "includes/family-profiles-ui.php:161",
+                "includes/family-profiles-ui.php:189",
+                "includes/family-profiles-ui.php:193",
                 "includes/pages/wordset-busy-pictures.php:666",
                 "includes/pages/wordset-pages.php:13633",
                 "includes/pages/wordset-pages.php:13709",
@@ -135,9 +136,9 @@
             "public_references": [
                 "includes/content-lesson-cloze.php:108",
                 "includes/family-points-ui.php:84",
-                "includes/family-profiles-ui.php:161",
+                "includes/family-profiles-ui.php:189",
+                "includes/family-profiles-ui.php:193",
                 "includes/pages/wordset-busy-pictures.php:666",
-                "includes/pages/wordset-pages.php:13633",
                 "includes/pages/wordset-pages.php:13709",
                 "includes/pages/wordset-pages.php:30321",
                 "includes/shortcodes/wordset-buttons-shortcode.php:2642",
@@ -666,55 +667,19 @@
             ]
         },
         {
-            "key": "f851636b359f321f2c2c9eca1f58a4f90d75fdbe",
-            "context": "",
-            "msgid": "Ages 0\u20134",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:113"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:113"
-            ]
-        },
-        {
-            "key": "03b4e80d414400645111167b298c2f8a4f41d0f1",
-            "context": "",
-            "msgid": "Ages 5\u20139",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:114"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:114"
-            ]
-        },
-        {
-            "key": "410e28850317c406f583923417e31854fcdbc886",
-            "context": "",
-            "msgid": "Ages 10+",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:115"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:115"
-            ]
-        },
-        {
             "key": "49013f49a31c733ddf12c8a1c3b02f3a3848d593",
             "context": "",
             "msgid": "Change picture",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:139",
-                "includes/family-profiles-ui.php:142",
+                "includes/family-profiles-ui.php:178",
+                "includes/family-profiles-ui.php:181",
                 "includes/lib/family-registration-ui.php:53",
                 "includes/lib/family-registration-ui.php:55"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:139",
-                "includes/family-profiles-ui.php:142",
+                "includes/family-profiles-ui.php:178",
+                "includes/family-profiles-ui.php:181",
                 "includes/lib/family-registration-ui.php:53",
                 "includes/lib/family-registration-ui.php:55"
             ]
@@ -756,18 +721,6 @@
             ]
         },
         {
-            "key": "63fb98b4eb91e3a6ac8c3665e41e0cbf3187eccb",
-            "context": "",
-            "msgid": "Age range saved.",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:177"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:177"
-            ]
-        },
-        {
             "key": "1a2e1b8b6013ec9298f5f6cbbbd84911279174af",
             "context": "",
             "msgid": "Parent PIN saved.",
@@ -803,18 +756,6 @@
             "public_references": [
                 "includes/family-profiles-ui.php:184",
                 "includes/family-profiles-ui.php:232"
-            ]
-        },
-        {
-            "key": "37148c6c5b696fb98fbf6bc10798f267e0e99b4a",
-            "context": "",
-            "msgid": "Child age ranges",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:190"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:190"
             ]
         },
         {
@@ -896,25 +837,13 @@
         {
             "key": "a1eeb008f6e2519bbcfb7b85bcf94fbb159c71f5",
             "context": "",
-            "msgid": "Child\u2019s name",
+            "msgid": "Child’s name",
             "msgid_plural": null,
             "references": [
                 "includes/family-profiles-ui.php:214"
             ],
             "public_references": [
                 "includes/family-profiles-ui.php:214"
-            ]
-        },
-        {
-            "key": "9910e178300d0abcdb5233350fb6dc3e5f04571c",
-            "context": "",
-            "msgid": "Age range",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles-ui.php:217"
-            ],
-            "public_references": [
-                "includes/family-profiles-ui.php:217"
             ]
         },
         {
@@ -1778,9 +1707,11 @@
             "msgid": "Birth year",
             "msgid_plural": null,
             "references": [
+                "includes/family-profiles-ui.php:112",
                 "includes/lib/family-registration-ui.php:39"
             ],
             "public_references": [
+                "includes/family-profiles-ui.php:112",
                 "includes/lib/family-registration-ui.php:39"
             ]
         },
@@ -1790,9 +1721,11 @@
             "msgid": "Optional",
             "msgid_plural": null,
             "references": [
+                "includes/family-profiles-ui.php:112",
                 "includes/lib/family-registration-ui.php:39"
             ],
             "public_references": [
+                "includes/family-profiles-ui.php:112",
                 "includes/lib/family-registration-ui.php:39"
             ]
         },
@@ -3924,17 +3857,18 @@
         {
             "key": "2e50e09155fa8eff3221bfc7a2e98a6f0e2e2275",
             "context": "",
-            "msgid": "Saving\u2026",
+            "msgid": "Saving…",
             "msgid_plural": null,
             "references": [
+                "includes/family-profiles-ui.php:210",
                 "includes/lib/wordset-level-labels.php:46",
                 "includes/lms/assignment-experience.php:502",
                 "includes/pages/wordset-transcription-review.php:283",
                 "includes/shortcodes/editor-hub-shortcode.php:1067"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:46",
-                "includes/lms/assignment-experience.php:502"
+                "includes/family-profiles-ui.php:210",
+                "includes/lib/wordset-level-labels.php:46"
             ]
         },
         {
@@ -3956,7 +3890,7 @@
         {
             "key": "a44f200e28e3ae435e9914688d374b910fa9c27b",
             "context": "",
-            "msgid": "Loading progress\u2026",
+            "msgid": "Loading progress…",
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:48"
@@ -4457,7 +4391,7 @@
         {
             "key": "619d860ffa934d0e8a973380d766abf5ab9903c5",
             "context": "",
-            "msgid": "Preparing level progress\u2026",
+            "msgid": "Preparing level progress…",
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-progress.php:13"
@@ -4591,7 +4525,7 @@
         {
             "key": "65cf103f2570cc44d71e6d3264694476acc1a1b6",
             "context": "",
-            "msgid": "Loading assignment\u2026",
+            "msgid": "Loading assignment…",
             "msgid_plural": null,
             "references": [
                 "includes/lms/assignment-experience.php:502",
@@ -6349,7 +6283,7 @@
         {
             "key": "7fc422c23799e3047d4fcae31ce859f761ab1b84",
             "context": "",
-            "msgid": "Loading\u2026",
+            "msgid": "Loading…",
             "msgid_plural": null,
             "references": [
                 "includes/admin/audio-image-matcher.php:59",
@@ -6427,7 +6361,7 @@
         {
             "key": "de3c7bc392d1d805726d8896e2eda3a54e26c2d6",
             "context": "",
-            "msgid": "Microphone recording\u2026",
+            "msgid": "Microphone recording…",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-busy-pictures.php:672"
@@ -6439,7 +6373,7 @@
         {
             "key": "7f915cb3329e1d04329227a3cda1aef110f61e91",
             "context": "",
-            "msgid": "Listening for a match\u2026",
+            "msgid": "Listening for a match…",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-busy-pictures.php:673"
@@ -7514,7 +7448,7 @@
         {
             "key": "4155a7939c94927de3685bf55c69c33ca066ec17",
             "context": "",
-            "msgid": "Coins: %1$d \u00b7 Prompts: %2$d",
+            "msgid": "Coins: %1$d · Prompts: %2$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13663"
@@ -7538,7 +7472,7 @@
         {
             "key": "91f1b38d855acead546609fcb290651f06a94c09",
             "context": "",
-            "msgid": "Completed: %1$d of %2$d \u00b7 Coins: %3$d",
+            "msgid": "Completed: %1$d of %2$d · Coins: %3$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13665"
@@ -7768,7 +7702,7 @@
         {
             "key": "0d1251a60482c9b8e5571aa7c6f3d041f406f166",
             "context": "",
-            "msgid": "Perfect: %1$d of %2$d \u00b7 Retries: %3$d",
+            "msgid": "Perfect: %1$d of %2$d · Retries: %3$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13687"
@@ -7886,7 +7820,7 @@
         {
             "key": "37f09e4825cecbc91457e0f081c64aa11607b59e",
             "context": "",
-            "msgid": "Solved: %1$d of %2$d \u00b7 Moves: %3$d",
+            "msgid": "Solved: %1$d of %2$d · Moves: %3$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13696"
@@ -8105,7 +8039,7 @@
         {
             "key": "e946a224ca415bad201f53295990e965e188e011",
             "context": "",
-            "msgid": "Right: %1$d \u00b7 Close: %2$d \u00b7 Wrong: %3$d",
+            "msgid": "Right: %1$d · Close: %2$d · Wrong: %3$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13719"
@@ -9079,7 +9013,7 @@
         {
             "key": "9bf885c1d68e04e1fa300c8290b84ee147bc8618",
             "context": "",
-            "msgid": "%1$d selected \u00b7 %2$d words",
+            "msgid": "%1$d selected · %2$d words",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:27874"
@@ -12103,7 +12037,7 @@
         {
             "key": "9f8a5ecbc22975d4b1ecaecc0348cff7a0ff0a59",
             "context": "",
-            "msgid": "T\u00fcrk\u00e7e",
+            "msgid": "Türkçe",
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/dictionary-shortcode.php:620"
@@ -12348,7 +12282,7 @@
         {
             "key": "c72ca819cce9244e9d05a8c3457decbf4c2aedb5",
             "context": "",
-            "msgid": "\u2713",
+            "msgid": "✓",
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/flashcard-widget.php:740"
@@ -12612,7 +12546,7 @@
         {
             "key": "898dd3890cceb91a60e1440193401b45feb58d47",
             "context": "",
-            "msgid": "Opening microphone\u2026",
+            "msgid": "Opening microphone…",
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/flashcard-widget.php:765"
@@ -13524,7 +13458,7 @@
         {
             "key": "5fdbeba4cecdd185e21b4de5280030ab52940e66",
             "context": "",
-            "msgid": "Select a quiz\u2026",
+            "msgid": "Select a quiz…",
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/quiz-pages-shortcodes.php:3424"
@@ -14283,6 +14217,116 @@
             ],
             "public_references": [
                 "templates/vocab-lesson-template.php:614"
+            ]
+        },
+        {
+            "key": "a134aa0b0a53ca371362e01986a2512120a0c156",
+            "context": "",
+            "msgid": "Settings",
+            "msgid_plural": null,
+            "references": [
+                "includes/admin/admin-dashboard-menu.php:405",
+                "includes/admin/admin-dashboard-menu.php:857",
+                "includes/family-profiles-ui.php:123",
+                "includes/pages/wordset-pages.php:14614",
+                "language-learner-tools.php:1173"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:123"
+            ]
+        },
+        {
+            "key": "8fcd06d60e5761a5456bc0bc64ed159df0f576ea",
+            "context": "",
+            "msgid": "Display name",
+            "msgid_plural": null,
+            "references": [
+                "includes/admin/lti-integration.php:161",
+                "includes/admin/lti-integration.php:165",
+                "includes/family-profiles-ui.php:136"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:136"
+            ]
+        },
+        {
+            "key": "67120e9b3395213b6f0ff688dbae0711f17f682b",
+            "context": "",
+            "msgid": "Saved.",
+            "msgid_plural": null,
+            "references": [
+                "includes/admin/ipa-keyboard-admin.php:396",
+                "includes/admin/lti-integration.php:144",
+                "includes/content-lesson-cloze.php:305",
+                "includes/family-profiles-ui.php:209",
+                "includes/shortcodes/editor-hub-shortcode.php:1068",
+                "includes/shortcodes/word-grid-shortcode.php:4109",
+                "includes/shortcodes/word-grid-shortcode.php:4156"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:209"
+            ]
+        },
+        {
+            "key": "9d49e6b0ba5c6555ef90c930110f88cee123472b",
+            "context": "",
+            "msgid": "Loading...",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles-ui.php:211",
+                "includes/pages/wordset-pages.php:24610",
+                "includes/post-types/content-lesson-post-type.php:1823"
+            ],
+            "public_references": [
+                "includes/family-profiles-ui.php:211"
+            ]
+        },
+        {
+            "key": "217ad70cf28c0e5d8009fecb7621346696a0442d",
+            "context": "",
+            "msgid": "Only a linked parent can edit this child profile.",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles.php:125"
+            ],
+            "public_references": [
+                "includes/family-profiles.php:125"
+            ]
+        },
+        {
+            "key": "5bf8e7261bc246bb4036f11ff502066eeda838e2",
+            "context": "",
+            "msgid": "The birth year could not be saved. Try again.",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles.php:146"
+            ],
+            "public_references": [
+                "includes/family-profiles.php:146"
+            ]
+        },
+        {
+            "key": "6c0df5839bee62ddf963024a76a50b3b46990061",
+            "context": "",
+            "msgid": "The name could not be saved. Try again.",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles.php:162"
+            ],
+            "public_references": [
+                "includes/family-profiles.php:162"
+            ]
+        },
+        {
+            "key": "d36eec69d032086606d523413eaea22974dd5eb7",
+            "context": "",
+            "msgid": "Enter a valid birth year.",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles.php:47"
+            ],
+            "public_references": [
+                "includes/family-profiles.php:47"
             ]
         }
     ]

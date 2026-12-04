@@ -370,6 +370,7 @@ msgstr ""
 
 #: includes/admin/admin-dashboard-menu.php:405
 #: includes/admin/admin-dashboard-menu.php:857
+#: includes/family-profiles-ui.php:123
 #: includes/pages/wordset-pages.php:14614
 #: language-learner-tools.php:1173
 msgid "Settings"
@@ -7280,6 +7281,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:396
 #: includes/admin/lti-integration.php:144
 #: includes/content-lesson-cloze.php:305
+#: includes/family-profiles-ui.php:209
 #: includes/shortcodes/editor-hub-shortcode.php:1068
 #: includes/shortcodes/word-grid-shortcode.php:4109
 #: includes/shortcodes/word-grid-shortcode.php:4156
@@ -8861,6 +8863,7 @@ msgstr ""
 
 #: includes/admin/lti-integration.php:161
 #: includes/admin/lti-integration.php:165
+#: includes/family-profiles-ui.php:136
 msgid "Display name"
 msgstr ""
 
@@ -14614,7 +14617,8 @@ msgstr ""
 
 #: includes/content-lesson-cloze.php:108
 #: includes/family-points-ui.php:84
-#: includes/family-profiles-ui.php:161
+#: includes/family-profiles-ui.php:189
+#: includes/family-profiles-ui.php:193
 #: includes/pages/wordset-busy-pictures.php:666
 #: includes/pages/wordset-pages.php:13633
 #: includes/pages/wordset-pages.php:13709
@@ -14804,18 +14808,6 @@ msgstr ""
 msgid "Your session expired. Refresh and try again."
 msgstr ""
 
-#: includes/family-profiles-ui.php:113
-msgid "Ages 0–4"
-msgstr ""
-
-#: includes/family-profiles-ui.php:114
-msgid "Ages 5–9"
-msgstr ""
-
-#: includes/family-profiles-ui.php:115
-msgid "Ages 10+"
-msgstr ""
-
 #: includes/lib/family-registration-ui.php:30
 msgid "Child profile"
 msgstr ""
@@ -14824,12 +14816,13 @@ msgstr ""
 msgid "First name"
 msgstr ""
 
+#: includes/family-profiles-ui.php:112
 #: includes/lib/family-registration-ui.php:39
 msgid "Birth year"
 msgstr ""
 
-#: includes/family-profiles-ui.php:139
-#: includes/family-profiles-ui.php:142
+#: includes/family-profiles-ui.php:178
+#: includes/family-profiles-ui.php:181
 #: includes/lib/family-registration-ui.php:53
 #: includes/lib/family-registration-ui.php:55
 msgid "Change picture"
@@ -14847,10 +14840,6 @@ msgstr ""
 msgid "Picture saved."
 msgstr ""
 
-#: includes/family-profiles-ui.php:177
-msgid "Age range saved."
-msgstr ""
-
 #: includes/family-profiles-ui.php:178
 msgid "Parent PIN saved."
 msgstr ""
@@ -14862,10 +14851,6 @@ msgstr ""
 #: includes/family-profiles-ui.php:184
 #: includes/family-profiles-ui.php:232
 msgid "Switch profile"
-msgstr ""
-
-#: includes/family-profiles-ui.php:190
-msgid "Child age ranges"
 msgstr ""
 
 #: includes/family-profiles-ui.php:198
@@ -14889,6 +14874,7 @@ msgstr ""
 msgid "Remove PIN"
 msgstr ""
 
+#: includes/family-profiles-ui.php:112
 #: includes/lib/family-registration-ui.php:39
 msgid "Optional"
 msgstr ""
@@ -14904,10 +14890,6 @@ msgstr ""
 
 #: includes/family-profiles-ui.php:214
 msgid "Child’s name"
-msgstr ""
-
-#: includes/family-profiles-ui.php:217
-msgid "Age range"
 msgstr ""
 
 #: includes/family-profiles-ui.php:220
@@ -18096,6 +18078,7 @@ msgstr ""
 msgid "The interval starts again each time you study a word."
 msgstr ""
 
+#: includes/family-profiles-ui.php:210
 #: includes/lib/wordset-level-labels.php:46
 #: includes/lms/assignment-experience.php:502
 #: includes/pages/wordset-transcription-review.php:283
@@ -24370,6 +24353,7 @@ msgstr ""
 msgid "Recorder queue pages"
 msgstr ""
 
+#: includes/family-profiles-ui.php:211
 #: includes/pages/wordset-pages.php:24610
 #: includes/post-types/content-lesson-post-type.php:1823
 msgid "Loading..."
@@ -32280,4 +32264,20 @@ msgstr ""
 #: templates/vocab-lesson-template.php:1919
 #: templates/vocab-lesson-template.php:1931
 msgid "Delete empty category"
+msgstr ""
+
+#: includes/family-profiles.php:47
+msgid "Enter a valid birth year."
+msgstr ""
+
+#: includes/family-profiles.php:125
+msgid "Only a linked parent can edit this child profile."
+msgstr ""
+
+#: includes/family-profiles.php:146
+msgid "The birth year could not be saved. Try again."
+msgstr ""
+
+#: includes/family-profiles.php:162
+msgid "The name could not be saved. Try again."
 msgstr ""

@@ -845,7 +845,8 @@ final class LoginWindowRegistrationTest extends LL_Tools_TestCase
             $this->assertInstanceOf(WP_User::class, $child);
             $this->assertSame('', $child->user_email);
             $this->assertSame([(int) $parent->ID], ll_tools_family_parent_ids($id));
-            $this->assertStringNotContainsString('"' . $row['birth_year'] . '"', wp_json_encode(get_user_meta($id)));
+            $this->assertSame((int) $row['birth_year'], ll_tools_family_child_birth_year($id));
+            $this->assertArrayNotHasKey('birthYear', ll_tools_family_child_profile($child));
         }
 
         $this->runRegistrationRequest($request);
@@ -868,6 +869,9 @@ final class LoginWindowRegistrationTest extends LL_Tools_TestCase
         $children = ll_tools_family_list_child_profiles((int) $parent->ID);
         $this->assertSame(['Rojda', 'Zerya'], array_column($children, 'name'));
         $this->assertSame(['10+', '10+'], array_column($children, 'ageRange'));
+        foreach ($children as $child) {
+            $this->assertNull(ll_tools_family_child_birth_year($child['id']));
+        }
     }
 
     public function test_signup_validation_retains_bounded_child_values_and_creates_no_accounts(): void

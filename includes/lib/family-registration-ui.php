@@ -39,8 +39,8 @@ function ll_tools_family_render_signup_child_row(int $index, array $values, arra
                 <span><?php esc_html_e('Birth year', 'll-tools-text-domain'); ?> <small><?php esc_html_e('Optional', 'll-tools-text-domain'); ?></small></span>
                 <input type="number" name="<?php echo esc_attr($prefix . '[birth_year]'); ?>" data-ll-register-child-field="birth_year"
                        value="<?php echo esc_attr((string) ($values['birth_year'] ?? '')); ?>" inputmode="numeric"
-                       min="<?php echo esc_attr((string) LL_TOOLS_FAMILY_REGISTRATION_MIN_BIRTH_YEAR); ?>"
-                       max="<?php echo esc_attr((string) ll_tools_family_registration_current_year()); ?>"
+                       min="<?php echo esc_attr((string) LL_TOOLS_FAMILY_MIN_BIRTH_YEAR); ?>"
+                       max="<?php echo esc_attr((string) ll_tools_family_current_year()); ?>"
                        step="1" autocomplete="off" />
             </label>
         </div>

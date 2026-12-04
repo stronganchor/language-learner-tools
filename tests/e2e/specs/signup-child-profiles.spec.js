@@ -11,7 +11,7 @@ function renderChildren(prefill = [], locale = 'en-US') {
   const script = `
     define('ABSPATH', __DIR__);
     define('LL_TOOLS_FAMILY_MAX_CHILD_PROFILES', 12);
-    define('LL_TOOLS_FAMILY_REGISTRATION_MIN_BIRTH_YEAR', 1900);
+    define('LL_TOOLS_FAMILY_MIN_BIRTH_YEAR', 1900);
     function __($value, $domain) { return $value; }
     function esc_html($value) { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
     function esc_attr($value) { return esc_html($value); }
@@ -19,7 +19,7 @@ function renderChildren(prefill = [], locale = 'en-US') {
     function esc_html_e($value, $domain) { echo esc_html($value); }
     function esc_attr_e($value, $domain) { echo esc_attr($value); }
     function checked($value) { if ($value) echo 'checked="checked"'; }
-    function ll_tools_family_registration_current_year() { return ${year}; }
+    function ll_tools_family_current_year() { return ${year}; }
     function ll_tools_family_profile_initial($name) {
         global $argv;
         if (!preg_match('/^\\X/u', trim($name), $word)) return '';

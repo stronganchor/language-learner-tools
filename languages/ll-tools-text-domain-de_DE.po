@@ -29448,3 +29448,19 @@ msgstr "Wörter, die du lernst"
 #: includes/lib/wordset-level-labels.php:66
 msgid "Mixed"
 msgstr "Gemischt"
+
+#: includes/family-profiles.php:47
+msgid "Enter a valid birth year."
+msgstr "Gib ein gültiges Geburtsjahr ein."
+
+#: includes/family-profiles.php:125
+msgid "Only a linked parent can edit this child profile."
+msgstr "Nur ein verknüpfter Elternteil kann dieses Kinderprofil bearbeiten."
+
+#: includes/family-profiles.php:146
+msgid "The birth year could not be saved. Try again."
+msgstr "Das Geburtsjahr konnte nicht gespeichert werden. Versuch es erneut."
+
+#: includes/family-profiles.php:162
+msgid "The name could not be saved. Try again."
+msgstr "Der Name konnte nicht gespeichert werden. Versuch es erneut."

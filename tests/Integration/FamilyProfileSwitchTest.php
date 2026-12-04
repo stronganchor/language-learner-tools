@@ -460,43 +460,78 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         return ['response' => $response, 'cookie' => $cookie, 'clears' => did_action('clear_auth_cookie') - $initialClears];
     }
 
-    public function test_age_settings_are_available_only_to_either_linked_parent_with_a_current_session(): void
+    public function test_child_settings_are_available_only_to_either_linked_parent_with_a_current_session(): void
     {
         [$parent, $child] = $this->family();
         [$other, $outsider] = $this->family();
         $secondParent = self::factory()->user->create(['role' => 'subscriber']);
         $this->assertTrue(ll_tools_family_link_child($secondParent, $child));
-        $action = 'll_tools_family_set_child_age_range';
-        $data = ['child_id' => $child, 'age_range' => '0-4'];
-        $this->assertNotFalse(has_action('wp_ajax_' . $action));
+        $sibling = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $sibling));
+        $this->assertTrue(ll_tools_family_assign_avatar($sibling));
+        $siblingPicture = (string) get_user_meta($sibling, ll_tools_family_avatar_meta_key(), true);
+        $year = ll_tools_family_current_year();
+        $action = 'll_tools_family_set_child_birth_year';
+        $nameAction = 'll_tools_family_set_child_display_name';
+        $picturesAction = 'll_tools_family_get_child_avatar_settings';
+        $data = ['child_id' => $child, 'birth_year' => (string) ($year - 4)];
+        foreach ([$action, $nameAction, $picturesAction, 'll_tools_family_set_child_avatar'] as $ajax) {
+            $this->assertNotFalse(has_action('wp_ajax_' . $ajax));
+        }
         $this->browserSession($parent);
         $this->assertError('invalid_session', ll_tools_family_switch_request($action, $data, 'POST'));
         $this->assertError('invalid_method', ll_tools_family_switch_request($action, $data, 'GET'));
-        $this->assertError('ll_family_age_not_allowed', $this->request($action, ['child_id' => $outsider] + $data));
-        $this->assertError('ll_family_invalid_age_range', $this->request($action, ['age_range' => ['5+']] + $data));
-        $this->assertSame(['childId' => $child, 'ageRange' => '0-4'], $this->request($action, $data));
-        $this->assertSame(['childId' => $child, 'ageRange' => '0-4'], $this->request($action, $data));
+        $this->assertError('ll_family_child_settings_not_allowed', $this->request($action, ['child_id' => $outsider] + $data));
+        $this->assertError('ll_family_invalid_birth_year', $this->request($action, ['birth_year' => [$year]] + $data));
+        $this->assertError('ll_family_invalid_birth_year', $this->request($action, ['birth_year' => $year + 1] + $data));
+        $this->assertError('ll_family_invalid_birth_year', $this->request($action, ['child_id' => $child]));
+        $expected = ['childId' => $child, 'birthYear' => $year - 4, 'ageRange' => '0-4'];
+        $this->assertSame($expected, $this->request($action, $data));
+        $this->assertSame($expected, $this->request($action, $data));
+        $this->assertSame(['childId' => $child, 'name' => "D'ara", 'initial' => 'D'],
+            $this->request($nameAction, ['display_name' => " D'ara "] + $data));
+        $this->assertSame("D'ara", get_userdata($child)->display_name);
+        $this->assertError('ll_family_child_name', $this->request($nameAction, ['display_name' => '<b></b>'] + $data));
         $this->browserSession($other);
-        $this->assertError('ll_family_age_not_allowed', $this->request($action, $data + ['parent_id' => $parent]));
+        foreach ([$action, $nameAction, $picturesAction, 'll_tools_family_set_child_avatar'] as $ajax) {
+            $this->assertError('ll_family_child_settings_not_allowed', $this->request($ajax,
+                $data + ['parent_id' => $parent, 'display_name' => 'Someone else', 'avatar' => 'default']));
+        }
         $this->browserSession($child);
-        $this->assertError('ll_family_age_not_allowed', $this->request($action, ['age_range' => '5+', 'parent_id' => $parent] + $data));
+        $this->assertError('ll_family_child_settings_not_allowed', $this->request($action, $data));
         $this->assertTrue(ll_tools_is_young_child_profile());
         ob_start();
         ll_tools_family_render_profile_actions(ll_tools_family_profile_menu_context(get_userdata($child)));
-        $this->assertStringNotContainsString('name="age_range"', ob_get_clean());
+        $this->assertStringNotContainsString('name="birth_year"', ob_get_clean());
         $this->browserSession($secondParent);
         ob_start();
         ll_tools_family_render_profile_actions(ll_tools_family_profile_menu_context(get_userdata($secondParent)));
         $form = ob_get_clean();
-        $this->assertStringContainsString('data-family-age-child="' . $child . '"', $form);
-        $this->assertStringContainsString('value="5-9"', $form);
-        $this->assertStringContainsString('value="10+"', $form);
-        $this->assertStringNotContainsString('value="5+"', $form);
-        $this->assertSame(['childId' => $child, 'ageRange' => '5-9'], $this->request($action, ['age_range' => '5-9'] + $data));
+        $this->assertStringContainsString('data-family-child-settings="' . $child . '"', $form);
+        $this->assertStringContainsString('name="birth_year"', $form);
+        $this->assertStringContainsString('value="' . ($year - 4) . '"', $form);
+        $this->assertStringNotContainsString('name="age_range"', $form);
+        $pictures = $this->request($picturesAction, $data);
+        $this->assertNotWPError($pictures);
+        $this->assertError('ll_family_avatar_taken', $this->request('ll_tools_family_set_child_avatar',
+            ['avatar' => $siblingPicture] + $data));
+        $available = array_values(array_filter($pictures['choices'], static fn(array $choice): bool => $choice['available']));
+        $this->assertNotEmpty($available);
+        $chosen = $available[0]['value'];
+        $this->assertNotWPError($this->request('ll_tools_family_set_child_avatar', ['avatar' => $chosen] + $data));
+        $this->assertSame($chosen, get_user_meta($child, ll_tools_family_avatar_meta_key(), true));
+        $this->assertSame(['childId' => $child, 'birthYear' => $year - 5, 'ageRange' => '5-9'],
+            $this->request($action, ['birth_year' => $year - 5] + $data));
         $this->assertTrue(ll_tools_is_middle_child_profile($child));
-        $this->assertSame(['childId' => $child, 'ageRange' => '10+'], $this->request($action, ['age_range' => '10+'] + $data));
+        $this->assertSame(['childId' => $child, 'birthYear' => $year - 10, 'ageRange' => '10+'],
+            $this->request($action, ['birth_year' => $year - 10] + $data));
         $this->assertFalse(ll_tools_is_young_child_profile($child));
         $this->assertFalse(ll_tools_is_middle_child_profile($child));
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '5-9');
+        $this->assertSame('10+', ll_tools_child_profile_age_range($child));
+        $this->assertSame(['childId' => $child, 'birthYear' => null, 'ageRange' => '5-9'],
+            $this->request($action, ['birth_year' => ''] + $data));
+        $this->assertFalse(metadata_exists('user', $child, ll_tools_family_birth_year_meta_key()));
     }
 
     private function family(): array
