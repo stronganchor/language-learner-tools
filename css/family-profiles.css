@@ -2,9 +2,6 @@
     box-sizing: border-box;
     width: min(18rem, calc(100vw - 1.25rem));
     max-width: none;
-    max-height: min(72vh, 30rem);
-    overflow: auto;
-    overscroll-behavior: contain;
     padding: .5rem;
     color: var(--ll-wp-text, #2e2a24);
     font: 400 .9rem/1.35 system-ui, sans-serif;
