@@ -21,7 +21,9 @@
     position: relative;
     width: 100%;
     height: 12px;
-    background: #e0e0e0;
+    box-sizing: border-box;
+    background: #fff;
+    border: 1px solid var(--ll-quiz-ui-accent, #64748b);
     border-radius: 6px;
     overflow: hidden;
 }

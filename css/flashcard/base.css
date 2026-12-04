@@ -453,6 +453,18 @@ body:not(.ll-tools-flashcard-open):not(.ll-qpg-popup-active) #ll-tools-flashcard
     pointer-events: auto;
 }
 
+/* The main loading ring is moved to the body above the quiz's blur layers. */
+body {
+    --ll-quiz-ui-accent: #725740;
+}
+
+body:is(.ll-tools-child-learning, .ll-tools-young-profile, :has(
+    :is(.ll-wordset-page--child, .ll-flashcard-pre-reader) :is(#ll-tools-category-selection-popup, #ll-tools-flashcard-quiz-popup),
+    #ll-tools-flashcard-quiz-popup.ll-quiz-pre-reader
+)) {
+    --ll-quiz-ui-accent: #1d4d99;
+}
+
 #ll-tools-category-selection-popup,
 #ll-tools-flashcard-quiz-popup {
     --ll-quiz-background: var(--ll-study-background, #f8f5ee);
@@ -468,12 +480,20 @@ body:not(.ll-tools-flashcard-open):not(.ll-qpg-popup-active) #ll-tools-flashcard
     --ll-quiz-background: var(--ll-study-learn-tint, #eceff3);
 }
 
+body:has(#ll-tools-flashcard-quiz-popup[data-ll-active-quiz-mode="learning"]) {
+    --ll-quiz-ui-accent: #475569;
+}
+
 #ll-tools-flashcard-quiz-popup:is(.ll-quiz-pre-reader, .ll-tools-young-profile *, .ll-flashcard-pre-reader *)[data-ll-active-quiz-mode="practice"] {
     --ll-quiz-background: var(--ll-study-practice-tint, #d8e8ff);
 }
 
 #ll-tools-flashcard-quiz-popup:is(.ll-quiz-pre-reader, .ll-tools-young-profile *, .ll-flashcard-pre-reader *)[data-ll-active-quiz-mode="listening"] {
     --ll-quiz-background: var(--ll-study-listen-tint, #eee3fa);
+}
+
+body:has(#ll-tools-flashcard-quiz-popup:is(.ll-quiz-pre-reader, .ll-tools-young-profile *, .ll-flashcard-pre-reader *)[data-ll-active-quiz-mode="listening"]) {
+    --ll-quiz-ui-accent: #68369a;
 }
 
 /* Category Selection Popup */
@@ -925,8 +945,8 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     display: none;
     width: 40px;
     height: 40px;
-    border: 4px solid #f3f3f3;
-    border-top: 4px solid #333333;
+    border: 4px solid #fff;
+    border-top-color: var(--ll-quiz-ui-accent, #725740);
     border-radius: 50%;
     animation: ll-tools-spin 2s linear infinite;
     order: 3;
@@ -954,10 +974,7 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     order: 0;
     border: none;
     border-radius: 50%;
-    background: conic-gradient(
-        from 0deg,
-        #d3dbea 0deg 360deg
-    );
+    background: #fff;
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
     mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
     box-shadow: none;
@@ -978,23 +995,18 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     inset: 0;
     background: conic-gradient(
         from 8deg,
-        rgba(29, 77, 153, 0) 0deg 236deg,
-        rgba(29, 77, 153, 0.22) 254deg,
-        #1d4d99 286deg,
-        #3b82f6 316deg,
-        rgba(59, 130, 246, 0) 346deg 360deg
+        transparent 0deg 236deg,
+        var(--ll-quiz-ui-accent, #725740) 286deg 319deg,
+        transparent 345deg 360deg
     );
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
     mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
-    filter: drop-shadow(0 0 8px rgba(29, 77, 153, 0.34));
     animation: ll-tools-loader-segment-sweep 1.05s linear infinite;
 }
 
 #ll-tools-loading-animation:not(.ll-tools-loading-animation--visualizer)::after {
-    inset: 15px;
-    border: 2px solid rgba(29, 77, 153, 0.3);
-    background: transparent;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.56);
+    inset: 0;
+    border: 1px solid var(--ll-quiz-ui-accent, #725740);
 }
 
 @keyframes ll-tools-spin {
@@ -1143,9 +1155,10 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     height: 36px;
     margin-left: -18px;
     margin-top: -18px;
-    border: 3px solid #e5e7eb;
-    border-top-color: #334155;
+    border: 3px solid #fff;
+    border-top-color: var(--ll-quiz-ui-accent, #725740);
     border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--ll-quiz-ui-accent, #725740);
     animation: ll-tools-spin 0.8s linear infinite;
     pointer-events: none;
     z-index: 8;
@@ -3004,7 +3017,8 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     #ll-tools-flashcard-popup,
     #ll-tools-flashcard-popup *,
     #ll-tools-flashcard-popup *::before,
-    #ll-tools-flashcard-popup *::after {
+    #ll-tools-flashcard-popup *::after,
+    #ll-tools-loading-animation::before {
         scroll-behavior: auto !important;
         animation-duration: 0.01ms !important;
         animation-delay: 0ms !important;

@@ -24,6 +24,7 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
           </div>
           <button id="ll-tools-close-flashcard">Close</button>
         </div>
+        <div id="ll-tools-loading-animation" class="ll-tools-loading-animation" aria-hidden="true"></div>
         <div id="ll-tools-flashcard-content"><div id="ll-tools-flashcard"></div></div>
         <div id="quiz-results" style="display:none"><h2 id="quiz-results-title"></h2>
           ${modeSwitches ? ['learning', 'practice', 'listening'].map(mode => '<button id="restart-' + mode + '-mode"></button>').join('') : ''}
@@ -168,6 +169,49 @@ for (const [profile, flags, pageColor, listenColor] of [
     }
   });
 }
+
+test('colored quizzes keep progress and both loading rings distinct from their backgrounds', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await launchListen(page.mainFrame(), { preReader: true, modeSwitches: true, manualAudio: true });
+
+  const popup = page.locator('#ll-tools-flashcard-quiz-popup');
+  const progress = popup.locator('.learning-progress-bar');
+  const loader = page.locator('body > #ll-tools-loading-animation');
+  const white = 'rgb(255, 255, 255)';
+  await expect(page.locator('.listening-placeholder')).toHaveCSS('background-color', white);
+  await expect(page.locator('.listening-overlay')).toHaveCSS('background-color', white);
+  await expect.poll(async () => (await measurePlayer(page)).fits).toBe(true);
+
+  for (const [mode, accent] of [
+    ['listening', 'rgb(104, 54, 154)'],
+    ['learning', 'rgb(71, 85, 105)'],
+    ['practice', 'rgb(29, 77, 153)']
+  ]) {
+    if (mode !== 'listening') {
+      await page.locator('#restart-' + mode + '-mode').evaluate(button => button.click());
+    }
+    await expect(popup).toHaveAttribute('data-ll-active-quiz-mode', mode);
+    await expect(progress).toHaveCSS('box-sizing', 'border-box');
+    await expect(progress).toHaveCSS('background-color', white);
+    await expect(progress).toHaveCSS('border-top-width', '1px');
+    await expect(progress).toHaveCSS('border-top-color', accent);
+
+    await page.evaluate(() => window.LLFlashcards.Dom.showLoading());
+    await expect(loader).toBeVisible();
+    await expect(loader).toHaveCSS('background-color', white);
+    expect(await loader.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain(accent);
+    await page.evaluate(() => window.LLFlashcards.Dom.hideLoadingImmediately());
+
+    const roundRing = await popup.locator('#ll-tools-flashcard-content').evaluate(el => {
+      el.classList.add('ll-round-loading');
+      const style = getComputedStyle(el, '::after');
+      const colors = [style.borderTopColor, style.borderRightColor];
+      el.classList.remove('ll-round-loading');
+      return colors;
+    });
+    expect(roundRing).toEqual([accent, white]);
+  }
+});
 
 test('a standalone quiz applies its background only to the quiz', async ({ page }) => {
   await launchListen(page.mainFrame(), { childListening: true });

@@ -2,7 +2,7 @@
 
 .flashcard-container.listening-placeholder {
     position: relative;
-    background: #e5e7eb;
+    background: #fff;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
     cursor: default;
     max-width: 100%;
@@ -20,11 +20,11 @@
     height: 100%;
 }
 
-/* Gray overlay that hides the pre-rendered image until reveal */
+/* Match the picture surface until the pre-rendered image is revealed. */
 .flashcard-container.listening-placeholder .listening-overlay {
     position: absolute;
     inset: 0;
-    background: #e5e7eb;
+    background: #fff;
     z-index: 2;
 }
 
