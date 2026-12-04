@@ -252,9 +252,16 @@
     var rows = section.querySelector("[data-ll-register-child-rows]");
     var template = section.querySelector("[data-ll-register-child-template]");
     var add = section.querySelector("[data-ll-register-child-add]");
+    var addLabel = add.querySelector("[data-ll-register-child-add-label]");
     var limit = Number(section.dataset.llRegisterChildren);
     var nextIndex = rows.children.length;
+    var nameField = '[data-ll-register-child-field="first_name"]';
     var pictureField = '[data-ll-register-child-field="avatar"]';
+    var locale = (window.llToolsLoginWindow || {}).locale || document.documentElement.lang;
+    var turkishCasing = /^tr(?:[-_]|$)/i.test(locale);
+    var segmenter = typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : null;
 
     function syncAvailability() {
       var taken = new Set(Array.from(rows.querySelectorAll(pictureField + ":checked"), function (radio) {
@@ -264,12 +271,13 @@
         radio.disabled = !!radio.value && !radio.checked && taken.has(radio.value);
       });
       add.hidden = rows.children.length >= limit;
+      addLabel.textContent = rows.children.length ? add.dataset.anotherLabel : add.dataset.firstLabel;
     }
 
     function showPicture(radio) {
       var row = radio.closest("[data-ll-register-child-row]");
       var picture = radio.parentElement.querySelector("[data-ll-register-child-photo]");
-      row.querySelector("[data-ll-register-child-preview]").replaceChildren(picture.cloneNode(true));
+      row.querySelector("[data-ll-register-child-preview-picture]").replaceChildren(picture.cloneNode(true));
     }
 
     add.addEventListener("click", function () {
@@ -293,12 +301,26 @@
         showPicture(pick);
         syncAvailability();
       }
-      row.querySelector('[data-ll-register-child-field="first_name"]').focus();
+      row.querySelector(nameField).focus();
     });
     rows.addEventListener("change", function (event) {
       if (event.target.matches(pictureField)) {
         showPicture(event.target);
         syncAvailability();
+      }
+    });
+    rows.addEventListener("input", function (event) {
+      if (event.target.matches(nameField)) {
+        var name = event.target.value.trim();
+        var initial = "";
+        if (name) {
+          var first = segmenter ? segmenter.segment(name).containing(0).segment : Array.from(name)[0];
+          initial = turkishCasing ? first.toLocaleUpperCase("tr") : first.toUpperCase();
+        }
+        var row = event.target.closest("[data-ll-register-child-row]");
+        var badge = row.querySelector("[data-ll-register-child-initial]");
+        badge.textContent = initial;
+        badge.hidden = initial === "";
       }
     });
     rows.addEventListener("click", function (event) {
@@ -308,12 +330,9 @@
         var next = row.nextElementSibling || row.previousElementSibling;
         row.remove();
         syncAvailability();
-        (next ? next.querySelector('[data-ll-register-child-field="first_name"]') : add).focus();
+        (next ? next.querySelector(nameField) : add).focus();
       }
     });
-    section.addEventListener("invalid", function () {
-      section.open = true;
-    }, true);
     section.hidden = false;
     syncAvailability();
   }

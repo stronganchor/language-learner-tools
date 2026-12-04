@@ -1182,7 +1182,7 @@ msgstr ""
 msgid "No recording types found"
 msgstr ""
 
-#: includes/lib/family-registration-ui.php:64
+#: includes/lib/family-registration-ui.php:69
 msgid "Remove child profile"
 msgstr ""
 
@@ -1193,7 +1193,7 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:290
 #: includes/admin/word-option-rules-admin.php:2262
 #: includes/admin/word-option-rules-admin.php:2443
-#: includes/lib/family-registration-ui.php:65
+#: includes/lib/family-registration-ui.php:70
 #: includes/pages/wordset-pages.php:13399
 #: includes/pages/wordset-pages.php:13425
 msgid "Remove"
@@ -13124,7 +13124,7 @@ msgid "All prompt recordings"
 msgstr ""
 
 #: includes/admin/word-option-rules-admin.php:2537
-#: includes/lib/family-registration-ui.php:75
+#: includes/lib/family-registration-ui.php:80
 msgid "Automatic"
 msgstr ""
 
@@ -14815,22 +14815,22 @@ msgstr ""
 msgid "Ages 10+"
 msgstr ""
 
-#: includes/lib/family-registration-ui.php:28
+#: includes/lib/family-registration-ui.php:30
 msgid "Child profile"
 msgstr ""
 
-#: includes/lib/family-registration-ui.php:31
+#: includes/lib/family-registration-ui.php:33
 msgid "First name"
 msgstr ""
 
-#: includes/lib/family-registration-ui.php:37
+#: includes/lib/family-registration-ui.php:39
 msgid "Birth year"
 msgstr ""
 
 #: includes/family-profiles-ui.php:139
 #: includes/family-profiles-ui.php:142
-#: includes/lib/family-registration-ui.php:48
-#: includes/lib/family-registration-ui.php:50
+#: includes/lib/family-registration-ui.php:53
+#: includes/lib/family-registration-ui.php:55
 msgid "Change picture"
 msgstr ""
 
@@ -14888,17 +14888,17 @@ msgstr ""
 msgid "Remove PIN"
 msgstr ""
 
-#: includes/lib/family-registration-ui.php:79
-msgid "Child profiles"
-msgstr ""
-
-#: includes/lib/family-registration-ui.php:80
+#: includes/lib/family-registration-ui.php:39
 msgid "Optional"
 msgstr ""
 
 #: includes/family-profiles-ui.php:212
-#: includes/lib/family-registration-ui.php:87
+#: includes/lib/family-registration-ui.php:81
 msgid "Add child profile"
+msgstr ""
+
+#: includes/lib/family-registration-ui.php:82
+msgid "Add another child profile"
 msgstr ""
 
 #: includes/family-profiles-ui.php:214
@@ -19338,17 +19338,17 @@ msgid "Check the child profiles and try again."
 msgstr ""
 
 #. translators: %d: the child profile's position in the signup form.
-#: includes/lib/family-registration.php:46
+#: includes/lib/family-registration.php:48
 msgid "Enter a first name for child %d."
 msgstr ""
 
 #. translators: %d: the child profile's position in the signup form.
-#: includes/lib/family-registration.php:53
+#: includes/lib/family-registration.php:55
 msgid "Enter a valid birth year for child %d."
 msgstr ""
 
 #. translators: %d: the child profile's position in the signup form.
-#: includes/lib/family-registration.php:60
+#: includes/lib/family-registration.php:62
 msgid "Choose an available picture for child %d."
 msgstr ""
 

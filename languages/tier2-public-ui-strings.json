@@ -709,14 +709,14 @@
             "references": [
                 "includes/family-profiles-ui.php:139",
                 "includes/family-profiles-ui.php:142",
-                "includes/lib/family-registration-ui.php:48",
-                "includes/lib/family-registration-ui.php:50"
+                "includes/lib/family-registration-ui.php:53",
+                "includes/lib/family-registration-ui.php:55"
             ],
             "public_references": [
                 "includes/family-profiles-ui.php:139",
                 "includes/family-profiles-ui.php:142",
-                "includes/lib/family-registration-ui.php:48",
-                "includes/lib/family-registration-ui.php:50"
+                "includes/lib/family-registration-ui.php:53",
+                "includes/lib/family-registration-ui.php:55"
             ]
         },
         {
@@ -886,11 +886,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/family-profiles-ui.php:212",
-                "includes/lib/family-registration-ui.php:87"
+                "includes/lib/family-registration-ui.php:81"
             ],
             "public_references": [
                 "includes/family-profiles-ui.php:212",
-                "includes/lib/family-registration-ui.php:87"
+                "includes/lib/family-registration-ui.php:81"
             ]
         },
         {
@@ -1754,10 +1754,10 @@
             "msgid": "Child profile",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-registration-ui.php:28"
+                "includes/lib/family-registration-ui.php:30"
             ],
             "public_references": [
-                "includes/lib/family-registration-ui.php:28"
+                "includes/lib/family-registration-ui.php:30"
             ]
         },
         {
@@ -1766,10 +1766,10 @@
             "msgid": "First name",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-registration-ui.php:31"
+                "includes/lib/family-registration-ui.php:33"
             ],
             "public_references": [
-                "includes/lib/family-registration-ui.php:31"
+                "includes/lib/family-registration-ui.php:33"
             ]
         },
         {
@@ -1778,10 +1778,22 @@
             "msgid": "Birth year",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-registration-ui.php:37"
+                "includes/lib/family-registration-ui.php:39"
             ],
             "public_references": [
-                "includes/lib/family-registration-ui.php:37"
+                "includes/lib/family-registration-ui.php:39"
+            ]
+        },
+        {
+            "key": "aa30bf553d7acdf8de21af69a2100d55e62ebede",
+            "context": "",
+            "msgid": "Optional",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration-ui.php:39"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:39"
             ]
         },
         {
@@ -1790,10 +1802,10 @@
             "msgid": "Remove child profile",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-registration-ui.php:64"
+                "includes/lib/family-registration-ui.php:69"
             ],
             "public_references": [
-                "includes/lib/family-registration-ui.php:64"
+                "includes/lib/family-registration-ui.php:69"
             ]
         },
         {
@@ -1809,12 +1821,12 @@
                 "includes/admin/word-option-rules-admin.php:2262",
                 "includes/admin/word-option-rules-admin.php:2443",
                 "includes/admin/word-option-rules-admin.php:290",
-                "includes/lib/family-registration-ui.php:65",
+                "includes/lib/family-registration-ui.php:70",
                 "includes/pages/wordset-pages.php:13399",
                 "includes/pages/wordset-pages.php:13425"
             ],
             "public_references": [
-                "includes/lib/family-registration-ui.php:65"
+                "includes/lib/family-registration-ui.php:70"
             ]
         },
         {
@@ -1824,34 +1836,22 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/word-option-rules-admin.php:2537",
-                "includes/lib/family-registration-ui.php:75"
-            ],
-            "public_references": [
-                "includes/lib/family-registration-ui.php:75"
-            ]
-        },
-        {
-            "key": "445b2f310dc3ae06517f7a2fa3c7ef220d09c89d",
-            "context": "",
-            "msgid": "Child profiles",
-            "msgid_plural": null,
-            "references": [
-                "includes/lib/family-registration-ui.php:79"
-            ],
-            "public_references": [
-                "includes/lib/family-registration-ui.php:79"
-            ]
-        },
-        {
-            "key": "aa30bf553d7acdf8de21af69a2100d55e62ebede",
-            "context": "",
-            "msgid": "Optional",
-            "msgid_plural": null,
-            "references": [
                 "includes/lib/family-registration-ui.php:80"
             ],
             "public_references": [
                 "includes/lib/family-registration-ui.php:80"
+            ]
+        },
+        {
+            "key": "73f8f3dd8da0349563e08dce07f7734158cda3ca",
+            "context": "",
+            "msgid": "Add another child profile",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration-ui.php:82"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:82"
             ]
         },
         {
@@ -1874,10 +1874,10 @@
             "msgid": "Enter a first name for child %d.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-registration.php:46"
+                "includes/lib/family-registration.php:48"
             ],
             "public_references": [
-                "includes/lib/family-registration.php:46"
+                "includes/lib/family-registration.php:48"
             ]
         },
         {
@@ -1886,10 +1886,10 @@
             "msgid": "Enter a valid birth year for child %d.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-registration.php:53"
+                "includes/lib/family-registration.php:55"
             ],
             "public_references": [
-                "includes/lib/family-registration.php:53"
+                "includes/lib/family-registration.php:55"
             ]
         },
         {
@@ -1898,10 +1898,10 @@
             "msgid": "Choose an available picture for child %d.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-registration.php:60"
+                "includes/lib/family-registration.php:62"
             ],
             "public_references": [
-                "includes/lib/family-registration.php:60"
+                "includes/lib/family-registration.php:62"
             ]
         },
         {

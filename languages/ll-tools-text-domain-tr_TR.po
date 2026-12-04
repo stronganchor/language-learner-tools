@@ -29419,3 +29419,7 @@ msgstr "%d. çocuk için kullanılabilir bir resim seç."
 #: includes/login-window.php:2218
 msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
 msgstr "Hesabın hazır. Eksik çocuk profillerini eklemek için profil menünü aç ve Çocuk profili ekle seçeneğini seç."
+
+#: includes/lib/family-registration-ui.php:82
+msgid "Add another child profile"
+msgstr "Bir çocuk profili daha ekle"

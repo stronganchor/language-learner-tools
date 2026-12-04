@@ -6748,3 +6748,8 @@ msgstr "Pilih gambar yang tersedia untuk anak ke-%d."
 #: includes/login-window.php:2218
 msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
 msgstr "Akunmu sudah siap. Untuk menambahkan profil anak yang belum dibuat, buka menu profil dan pilih “Tambahkan profil anak”."
+
+#. ll-tools-public-key: 73f8f3dd8da0349563e08dce07f7734158cda3ca
+#: includes/lib/family-registration-ui.php:82
+msgid "Add another child profile"
+msgstr "Tambahkan profil anak lain"

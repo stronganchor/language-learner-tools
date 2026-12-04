@@ -6778,3 +6778,8 @@ msgstr "Выбери доступную картинку для ребёнка %
 #: includes/login-window.php:2218
 msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
 msgstr "Твой аккаунт готов. Чтобы добавить недостающие детские профили, открой меню профиля и выбери «Добавить детский профиль»."
+
+#. ll-tools-public-key: 73f8f3dd8da0349563e08dce07f7734158cda3ca
+#: includes/lib/family-registration-ui.php:82
+msgid "Add another child profile"
+msgstr "Добавить ещё один детский профиль"

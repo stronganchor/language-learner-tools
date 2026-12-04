@@ -34,11 +34,13 @@ function ll_tools_family_registration_validate_children(mixed $submitted): array
         $raw_year = $row['birth_year'] ?? '';
         $raw_avatar = $row['avatar'] ?? '';
         $name = strlen($raw_name) <= 640 ? trim(sanitize_text_field(wp_unslash($raw_name))) : '';
-        $year = strlen($raw_year) <= 16 ? trim(wp_unslash($raw_year)) : '';
+        $year_is_bounded = strlen($raw_year) <= 16;
+        $year = $year_is_bounded ? trim(wp_unslash($raw_year)) : '';
         $avatar = strlen($raw_avatar) <= 32 ? wp_unslash($raw_avatar) : '';
         $valid_name = $name !== '' && strlen($name) <= 160;
         $birth_year = preg_match('/^\d{4}$/D', $year) ? (int) $year : 0;
-        $valid_year = $birth_year >= LL_TOOLS_FAMILY_REGISTRATION_MIN_BIRTH_YEAR && $birth_year <= $current_year;
+        $valid_year = $year_is_bounded && ($year === ''
+            || ($birth_year >= LL_TOOLS_FAMILY_REGISTRATION_MIN_BIRTH_YEAR && $birth_year <= $current_year));
 
         if (!$valid_name) {
             $result['errors'][] = sprintf(
@@ -70,10 +72,14 @@ function ll_tools_family_registration_validate_children(mixed $submitted): array
             'birth_year' => $valid_year ? $year : '',
             'avatar' => $avatar,
         ];
-        $age = $current_year - $birth_year;
+        $age_range = LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE;
+        if ($valid_year && $year !== '') {
+            $age = $current_year - $birth_year;
+            $age_range = $age < 5 ? '0-4' : ($age < 10 ? '5-9' : $age_range);
+        }
         $result['children'][] = [
             'name' => $name,
-            'age_range' => $age < 5 ? '0-4' : ($age < 10 ? '5-9' : '10+'),
+            'age_range' => $age_range,
             'avatar' => $avatar,
         ];
     }

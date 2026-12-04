@@ -6752,3 +6752,8 @@ msgstr "बच्चे %d के लिए कोई उपलब्ध तस�
 #: includes/login-window.php:2218
 msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
 msgstr "आपका खाता तैयार है। बाकी बच्चों की प्रोफ़ाइल जोड़ने के लिए अपना प्रोफ़ाइल मेन्यू खोलें और “बच्चे की प्रोफ़ाइल जोड़ें” चुनें।"
+
+#. ll-tools-public-key: 73f8f3dd8da0349563e08dce07f7734158cda3ca
+#: includes/lib/family-registration-ui.php:82
+msgid "Add another child profile"
+msgstr "एक और बच्चे की प्रोफ़ाइल जोड़ें"

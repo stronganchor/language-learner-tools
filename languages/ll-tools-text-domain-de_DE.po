@@ -29431,3 +29431,7 @@ msgstr "Wähle für Kind %d ein verfügbares Bild aus."
 #: includes/login-window.php:2218
 msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
 msgstr "Dein Konto ist bereit. Um fehlende Kinderprofile anzulegen, öffne dein Profilmenü und wähle „Kinderprofil hinzufügen“."
+
+#: includes/lib/family-registration-ui.php:82
+msgid "Add another child profile"
+msgstr "Weiteres Kinderprofil hinzufügen"

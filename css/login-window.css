@@ -455,27 +455,24 @@
 
 .ll-signup-children {
   margin-block: .75rem;
-  border: 1px solid var(--ll-login-border);
-  border-radius: 10px;
-  background: #f7faf8;
 }
 
-.ll-signup-children summary {
+.ll-signup-child-picker > summary {
   display: flex;
   align-items: center;
   gap: .5rem;
   min-height: 44px;
-  padding: .45rem .7rem;
-  color: var(--ll-login-text);
-  font-size: .9rem;
+  padding: .15rem .25rem;
+  color: var(--ll-login-accent);
+  font-size: .82rem;
   font-weight: 650;
   list-style: none;
   cursor: pointer;
 }
 
-.ll-signup-children summary::-webkit-details-marker { display: none; }
+.ll-signup-child-picker > summary::-webkit-details-marker { display: none; }
 
-.ll-signup-children summary::after {
+.ll-signup-child-picker > summary::after {
   content: "";
   flex: none;
   width: .48rem;
@@ -487,10 +484,9 @@
   transform: rotate(45deg);
 }
 
-.ll-signup-children details[open] > summary::after,
-.ll-signup-children[open] > summary::after { transform: rotate(225deg); }
+.ll-signup-child-picker[open] > summary::after { transform: rotate(225deg); }
 
-.ll-signup-children summary small {
+.ll-signup-child-fields label small {
   color: var(--ll-login-muted);
   font-size: .75rem;
   font-weight: 500;
@@ -499,7 +495,6 @@
 .ll-signup-child-rows {
   display: grid;
   gap: .5rem;
-  padding-inline: .55rem;
 }
 
 .ll-signup-child {
@@ -524,13 +519,27 @@
 .ll-signup-child-fields label > span { display: block; margin-block-end: .25rem; }
 .ll-signup-child-fields input { min-width: 0; }
 
-.ll-signup-child-picker > summary {
-  padding: .15rem .25rem;
-  color: var(--ll-login-accent);
-  font-size: .82rem;
+.ll-signup-child-preview {
+  position: relative;
+  display: inline-flex;
 }
 
-.ll-signup-child-picker > summary > span:first-child { display: flex; }
+.ll-signup-child-initial {
+  position: absolute;
+  inset-inline-end: -1px;
+  inset-block-end: -1px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: var(--ll-login-accent);
+  color: #fff;
+  font: 700 .625rem/1 system-ui, sans-serif;
+}
+
+.ll-signup-child-initial[hidden] { display: none; }
 
 .ll-signup-child-picture {
   position: relative;
@@ -616,7 +625,8 @@
   font-size: .82rem;
 }
 
-.ll-signup-children .ll-signup-child-add { margin: .55rem; }
+.ll-signup-children .ll-signup-child-add { margin: 0; }
+.ll-signup-child-rows:has(> .ll-signup-child) + .ll-signup-child-add { margin-block-start: .55rem; }
 .ll-signup-children .ll-signup-child-add[hidden] { display: none; }
 .ll-signup-child-add svg { width: 1rem; height: 1rem; }
 .ll-signup-children .ll-signup-child-remove { justify-self: end; }

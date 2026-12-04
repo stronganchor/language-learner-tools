@@ -19,6 +19,8 @@ function ll_tools_family_render_signup_picture(array $picture): void {
 
 function ll_tools_family_render_signup_child_row(int $index, array $values, array $pictures): void {
     $prefix = 'll_tools_register_children[' . $index . ']';
+    $first_name = (string) ($values['first_name'] ?? '');
+    $initial = ll_tools_family_profile_initial($first_name);
     $selected = (string) ($values['avatar'] ?? '');
     if (!isset($pictures[$selected])) {
         $selected = '';
@@ -30,21 +32,24 @@ function ll_tools_family_render_signup_child_row(int $index, array $values, arra
             <label>
                 <span><?php esc_html_e('First name', 'll-tools-text-domain'); ?></span>
                 <input type="text" name="<?php echo esc_attr($prefix . '[first_name]'); ?>" data-ll-register-child-field="first_name"
-                       value="<?php echo esc_attr((string) ($values['first_name'] ?? '')); ?>"
+                       value="<?php echo esc_attr($first_name); ?>"
                        maxlength="160" autocomplete="off" required />
             </label>
             <label>
-                <span><?php esc_html_e('Birth year', 'll-tools-text-domain'); ?></span>
+                <span><?php esc_html_e('Birth year', 'll-tools-text-domain'); ?> <small><?php esc_html_e('Optional', 'll-tools-text-domain'); ?></small></span>
                 <input type="number" name="<?php echo esc_attr($prefix . '[birth_year]'); ?>" data-ll-register-child-field="birth_year"
                        value="<?php echo esc_attr((string) ($values['birth_year'] ?? '')); ?>" inputmode="numeric"
                        min="<?php echo esc_attr((string) LL_TOOLS_FAMILY_REGISTRATION_MIN_BIRTH_YEAR); ?>"
                        max="<?php echo esc_attr((string) ll_tools_family_registration_current_year()); ?>"
-                       step="1" autocomplete="off" required />
+                       step="1" autocomplete="off" />
             </label>
         </div>
         <details class="ll-signup-child-picker" data-ll-register-child-picker>
             <summary>
-                <span data-ll-register-child-preview><?php ll_tools_family_render_signup_picture($pictures[$selected]); ?></span>
+                <span class="ll-signup-child-preview" data-ll-register-child-preview aria-hidden="true">
+                    <span data-ll-register-child-preview-picture><?php ll_tools_family_render_signup_picture($pictures[$selected]); ?></span>
+                    <span class="ll-signup-child-initial" data-ll-register-child-initial<?php if ($initial === '') echo ' hidden'; ?>><?php echo esc_html($initial); ?></span>
+                </span>
                 <span><?php esc_html_e('Change picture', 'll-tools-text-domain'); ?></span>
             </summary>
             <div class="ll-signup-child-choices" role="group" aria-label="<?php esc_attr_e('Change picture', 'll-tools-text-domain'); ?>">
@@ -73,22 +78,21 @@ function ll_tools_family_render_registration_children(array $rows = []): void {
     $rows = array_slice(array_values($rows), 0, LL_TOOLS_FAMILY_MAX_CHILD_PROFILES);
     $pictures = array_column(ll_tools_family_avatar_pool(), null, 'value');
     $pictures = ['' => ['value' => '', 'label' => __('Automatic', 'll-tools-text-domain')]] + $pictures;
+    $add_first = __('Add child profile', 'll-tools-text-domain');
+    $add_another = __('Add another child profile', 'll-tools-text-domain');
     ?>
-    <details class="ll-signup-children" data-ll-register-children="<?php echo esc_attr((string) LL_TOOLS_FAMILY_MAX_CHILD_PROFILES); ?>" <?php if ($rows) echo 'open'; else echo 'hidden'; ?>>
-        <summary>
-            <span><?php esc_html_e('Child profiles', 'll-tools-text-domain'); ?></span>
-            <small><?php esc_html_e('Optional', 'll-tools-text-domain'); ?></small>
-        </summary>
+    <div class="ll-signup-children" data-ll-register-children="<?php echo esc_attr((string) LL_TOOLS_FAMILY_MAX_CHILD_PROFILES); ?>" <?php if (!$rows) echo 'hidden'; ?>>
         <div class="ll-signup-child-rows" data-ll-register-child-rows>
             <?php foreach ($rows as $index => $row) ll_tools_family_render_signup_child_row($index, $row, $pictures); ?>
         </div>
-        <button type="button" class="ll-signup-child-add" data-ll-register-child-add hidden>
+        <button type="button" class="ll-signup-child-add" data-ll-register-child-add
+                data-first-label="<?php echo esc_attr($add_first); ?>" data-another-label="<?php echo esc_attr($add_another); ?>" hidden>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            <?php esc_html_e('Add child profile', 'll-tools-text-domain'); ?>
+            <span data-ll-register-child-add-label><?php echo esc_html($rows ? $add_another : $add_first); ?></span>
         </button>
         <template data-ll-register-child-template>
             <?php ll_tools_family_render_signup_child_row(0, [], $pictures); ?>
         </template>
-    </details>
+    </div>
     <?php
 }

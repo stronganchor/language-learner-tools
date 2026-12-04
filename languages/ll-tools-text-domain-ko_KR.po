@@ -6716,3 +6716,8 @@ msgstr "%d번째 자녀가 사용할 수 있는 사진을 선택하세요."
 #: includes/login-window.php:2218
 msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
 msgstr "계정이 준비되었습니다. 아직 만들어지지 않은 자녀 프로필을 추가하려면 프로필 메뉴를 열고 ‘자녀 프로필 추가’를 선택하세요."
+
+#. ll-tools-public-key: 73f8f3dd8da0349563e08dce07f7734158cda3ca
+#: includes/lib/family-registration-ui.php:82
+msgid "Add another child profile"
+msgstr "자녀 프로필 더 추가"

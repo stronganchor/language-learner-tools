@@ -852,6 +852,24 @@ final class LoginWindowRegistrationTest extends LL_Tools_TestCase
         $this->assertSame($children, ll_tools_family_list_child_profiles((int) $parent->ID));
     }
 
+    public function test_signup_accepts_blank_and_omitted_child_birth_years(): void
+    {
+        $redirect = $this->runRegistrationRequest([
+            'user_login' => 'signupwithoutyears',
+            'user_email' => 'signup-without-years@example.org',
+            'll_tools_register_children' => [
+                ['first_name' => 'Rojda', 'birth_year' => ''],
+                ['first_name' => 'Zerya'],
+            ],
+        ]);
+        $this->assertSame('http://example.org/learn/', $redirect);
+        $parent = get_user_by('email', 'signup-without-years@example.org');
+        $this->assertInstanceOf(WP_User::class, $parent);
+        $children = ll_tools_family_list_child_profiles((int) $parent->ID);
+        $this->assertSame(['Rojda', 'Zerya'], array_column($children, 'name'));
+        $this->assertSame(['10+', '10+'], array_column($children, 'ageRange'));
+    }
+
     public function test_signup_validation_retains_bounded_child_values_and_creates_no_accounts(): void
     {
         $bad_year = (string) ((int) wp_date('Y') + 1);
