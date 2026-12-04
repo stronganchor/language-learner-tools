@@ -62,7 +62,6 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
         wp_set_current_user($user_id);
         $fixture = $this->createWordsetFixture();
-        ll_tools_save_user_study_goals(['ignored_category_ids' => [$fixture['hidden_category_id']]], $user_id);
 
         $wordset = get_term($fixture['wordset_id'], 'wordset');
         $this->assertInstanceOf(WP_Term::class, $wordset);
@@ -70,7 +69,23 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
             'll_wordset_page' => $wordset->slug,
             'll_wordset_view' => 'hidden-categories',
         ], home_url('/')));
-        $html = ll_tools_render_wordset_page_content($fixture['wordset_id'], ['show_title' => false]);
+        $prepared_ids = [];
+        $watch_category_payload = static function (array $items) use (&$prepared_ids): array {
+            $prepared_ids[] = array_column($items, 'id');
+            return $items;
+        };
+        add_filter('ll_tools_wordset_page_categories', $watch_category_payload);
+        try {
+            $empty_html = ll_tools_render_wordset_page_content($fixture['wordset_id'], ['show_title' => false]);
+            $this->assertStringContainsString('No hidden categories in this word set.', $empty_html);
+            $this->assertSame([], $prepared_ids);
+
+            ll_tools_save_user_study_goals(['ignored_category_ids' => [$fixture['hidden_category_id']]], $user_id);
+            $html = ll_tools_render_wordset_page_content($fixture['wordset_id'], ['show_title' => false]);
+            $this->assertSame([[$fixture['hidden_category_id']]], $prepared_ids);
+        } finally {
+            remove_filter('ll_tools_wordset_page_categories', $watch_category_payload);
+        }
         $document = new DOMDocument();
         $this->assertTrue($document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING));
         $xpath = new DOMXPath($document);
@@ -139,6 +154,71 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
         $this->assertWPError(ll_tools_user_study_set_category_hidden_request($user_id, $wordset_id, $hidden_id, true));
         $goals['ignored_category_ids'] = [$visible_id];
         $this->assertSame($goals, ll_tools_get_user_study_goals($user_id));
+    }
+
+    public function test_ownerless_category_mutation_checks_only_the_requested_content_and_retries_read_errors(): void
+    {
+        global $wpdb;
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $without_isolation = static fn(): string => '0';
+        add_filter('pre_option_' . LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, $without_isolation);
+        try {
+            $wordset_id = self::factory()->term->create(['taxonomy' => 'wordset']);
+            $word_category_id = self::factory()->term->create(['taxonomy' => 'word-category']);
+            $image_category_id = self::factory()->term->create(['taxonomy' => 'word-category']);
+            $word_id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'pending']);
+            $image_id = self::factory()->post->create(['post_type' => 'word_images', 'post_status' => 'private']);
+            wp_set_object_terms($word_id, [$wordset_id], 'wordset');
+            wp_set_object_terms($word_id, [$word_category_id], 'word-category');
+            wp_set_object_terms($image_id, [$image_category_id], 'word-category');
+            update_post_meta($image_id, LL_TOOLS_WORD_IMAGE_WORDSET_OWNER_META_KEY, $wordset_id);
+            $this->assertSame(0, ll_tools_get_category_wordset_owner_id($word_category_id));
+            $this->assertSame(0, ll_tools_get_category_wordset_owner_id($image_category_id));
+
+            $fault = true;
+            $word_queries = [];
+            $image_queries = [];
+            $watch_scope = static function (string $sql) use ($word_category_id, &$fault, &$word_queries, &$image_queries): string {
+                if (!str_contains($sql, 'SELECT DISTINCT tt_cat.term_id')) {
+                    return $sql;
+                }
+                if (str_contains($sql, 'tr_ws.object_id')) {
+                    $word_queries[] = $sql;
+                    if ($fault && str_contains($sql, "AND tt_cat.term_id = {$word_category_id} LIMIT 1")) {
+                        return 'SELECT ll_tools_missing_hidden_category_column';
+                    }
+                }
+                if (str_contains($sql, 'pm_owner.post_id')) {
+                    $image_queries[] = $sql;
+                }
+                return $sql;
+            };
+            $old_suppress = $wpdb->suppress_errors(true);
+            add_filter('query', $watch_scope);
+            try {
+                $failed = ll_tools_user_study_set_category_hidden_request($user_id, $wordset_id, $word_category_id, true);
+                $this->assertWPError($failed);
+                $this->assertSame('category_hide_unavailable', $failed->get_error_code());
+                $this->assertSame([], ll_tools_get_user_study_goals($user_id)['ignored_category_ids']);
+                $fault = false;
+
+                $from_word = ll_tools_user_study_set_category_hidden_request($user_id, $wordset_id, $word_category_id, true);
+                $from_image = ll_tools_user_study_set_category_hidden_request($user_id, $wordset_id, $image_category_id, true);
+                $this->assertNotWPError($from_word);
+                $this->assertNotWPError($from_image);
+                $this->assertContains($word_category_id, $from_word['ignored_category_ids']);
+                $this->assertContains($image_category_id, $from_image['ignored_category_ids']);
+                $this->assertStringContainsString("AND tt_cat.term_id = {$word_category_id} LIMIT 1", implode("\n", $word_queries));
+                $this->assertStringContainsString("AND tt_cat.term_id = {$image_category_id} LIMIT 1", implode("\n", $image_queries));
+            } finally {
+                remove_filter('query', $watch_scope);
+                $wpdb->suppress_errors($old_suppress);
+                $wpdb->last_error = '';
+            }
+        } finally {
+            remove_filter('pre_option_' . LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, $without_isolation);
+        }
     }
 
     /**

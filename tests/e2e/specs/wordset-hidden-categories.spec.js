@@ -75,7 +75,8 @@ function renderLesson(hidden) {
     ajaxUrl: '/wp-admin/admin-ajax.php',
     categoryHidden: { wordsetId: 77, categoryId: 11, nonce: 'study-nonce', i18n: messages }
   };
-  return `<main class="ll-vocab-lesson-page" data-ll-vocab-lesson>
+  return `<!doctype html><meta charset="utf-8">
+  <main class="ll-vocab-lesson-page" data-ll-vocab-lesson>
     <a class="ll-vocab-lesson-back" href="${hiddenPath}">Hidden Categories</a>
     <h1>Fruit</h1>
     <div class="ll-vocab-lesson-hidden-control" data-ll-vocab-lesson-hidden-control>
@@ -190,4 +191,89 @@ test('hidden cards remain reversible in place and link to a lesson that can upda
     action: 'll_user_study_set_category_hidden', category_id: '11', hidden,
     nonce: 'study-nonce', wordset_id: '77'
   })));
+});
+
+test('lesson visibility retries only bounded pre-write lock refusals', async ({ page }) => {
+  const mutations = [];
+  const lockRefusal = (retryAfter) => ({
+    status: 503,
+    json: { success: false, data: {
+      code: 'user_data_mutation_lock_unavailable', retryable: true, retry_after: retryAfter, message: 'Please try again.'
+    } }
+  });
+  const replies = [
+    lockRefusal(2),
+    { json: { success: true, data: { hidden: false } } },
+    lockRefusal(1), lockRefusal(1), lockRefusal(1), lockRefusal(1),
+    { status: 503, json: { success: false, data: {
+      code: 'source_incomplete', retryable: true, retry_after: 1, message: 'Unable to verify the change.'
+    } } },
+    lockRefusal(6)
+  ];
+  await page.route(`${origin}/**`, async route => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (Object.hasOwn(scripts, pathname)) {
+      await route.fulfill({ contentType: 'application/javascript', body: scripts[pathname] });
+    } else if (pathname === lessonPath) {
+      await route.fulfill({ contentType: 'text/html', body: renderLesson(true) });
+    } else if (pathname === '/wp-admin/admin-ajax.php') {
+      const reply = replies[mutations.length];
+      mutations.push(Object.fromEntries(new URLSearchParams(request.postData() || '')));
+      await route.fulfill(reply || { status: 500 });
+    } else {
+      await route.abort();
+    }
+  });
+
+  await page.goto(`${origin}${lessonPath}`);
+  await page.evaluate(() => new Promise(resolve => jQuery(() => {
+    window.completedVisibilityRequests = 0;
+    jQuery(document).on('ajaxComplete', () => { window.completedVisibilityRequests += 1; });
+    resolve();
+  })));
+  const now = new Date('2026-12-04T12:00:00Z');
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 5000));
+  const waitForRequests = (count) => expect.poll(() => page.evaluate(() => window.completedVisibilityRequests)).toBe(count);
+  const toggle = page.locator('[data-ll-vocab-lesson-hidden-toggle]');
+  const status = page.locator('[data-ll-vocab-lesson-hidden-status]');
+
+  await toggle.click();
+  await waitForRequests(1);
+  await expect(toggle).toHaveAttribute('aria-disabled', 'true');
+  await expect(toggle).toHaveAccessibleName('Unhide lesson');
+  await expect(status).toHaveText('Saving…');
+  await page.clock.runFor(1999);
+  expect(mutations).toHaveLength(1);
+  await page.clock.runFor(1);
+  await waitForRequests(2);
+  await expect(toggle).toHaveAccessibleName('Hide lesson');
+  await expect(status).toHaveText('Lesson unhidden.');
+  expect(mutations[1]).toEqual(mutations[0]);
+
+  await toggle.click();
+  await waitForRequests(3);
+  for (let count = 4; count <= 6; count += 1) {
+    await page.clock.runFor(1000);
+    await waitForRequests(count);
+  }
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).toHaveAttribute('data-hidden', '0');
+  await expect(status).toHaveText('Please try again.');
+  await page.clock.runFor(1000);
+  expect(mutations).toHaveLength(6);
+
+  await toggle.click();
+  await waitForRequests(7);
+  await expect(status).toHaveText('Unable to verify the change.');
+  await page.clock.runFor(1000);
+  expect(mutations).toHaveLength(7);
+
+  await toggle.click();
+  await waitForRequests(8);
+  await expect(status).toHaveText('Please try again.');
+  await page.clock.runFor(6000);
+  expect(mutations).toHaveLength(8);
+  await expect(toggle).toHaveAttribute('data-hidden', '0');
 });

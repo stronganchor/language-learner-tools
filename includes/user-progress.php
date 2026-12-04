@@ -7475,6 +7475,7 @@ function ll_tools_user_study_set_category_hidden_request(int $user_id, int $word
             $scoped_ids = ll_tools_get_word_category_ids_for_wordset_scope($wordset_id, [
                 'include_owned' => false,
                 'remap_effective' => false,
+                'category_id' => $category_id,
             ]);
             return in_array($category_id, $scoped_ids, true);
         },

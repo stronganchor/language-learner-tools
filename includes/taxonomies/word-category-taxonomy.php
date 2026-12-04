@@ -370,7 +370,8 @@ function ll_tools_resolve_word_category_term_for_wordsets($category, array $word
 function ll_tools_get_word_category_ids_for_wordset_posts(
     int $wordset_id,
     array $post_types = ['words'],
-    array $post_statuses = ['publish']
+    array $post_statuses = ['publish'],
+    int $category_id = 0
 ): array {
     global $wpdb;
 
@@ -396,7 +397,7 @@ function ll_tools_get_word_category_ids_for_wordset_posts(
     ]));
 
     static $request_cache = [];
-    if (isset($request_cache[$cache_key])) {
+    if ($category_id <= 0 && isset($request_cache[$cache_key])) {
         return $request_cache[$cache_key];
     }
 
@@ -418,12 +419,18 @@ function ll_tools_get_word_category_ids_for_wordset_posts(
     ";
 
     $params = array_merge($post_types, $post_statuses, [$wordset_id]);
+    if ($category_id > 0) {
+        $sql .= ' AND tt_cat.term_id = %d LIMIT 1';
+        $params[] = $category_id;
+    }
     $ids = array_map('intval', (array) $wpdb->get_col($wpdb->prepare($sql, $params)));
     $ids = array_values(array_unique(array_filter($ids, static function (int $id): bool {
         return $id > 0;
     })));
 
-    $request_cache[$cache_key] = $ids;
+    if ($category_id <= 0 && $wpdb->last_error === '') {
+        $request_cache[$cache_key] = $ids;
+    }
     return $ids;
 }
 
@@ -433,7 +440,7 @@ function ll_tools_get_word_category_ids_for_wordset_posts(
  * The scope includes explicitly owned categories, categories used by scoped
  * word posts, and categories assigned to wordset-owned image posts.
  *
- * @param array<string,mixed> $args Scope options.
+ * @param array<string,mixed> $args Scope options. An optional category_id constrains source relations before remapping.
  * @return int[]
  */
 function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array $args = []): array {
@@ -450,7 +457,9 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
         'include_owned' => true,
         'include_word_images' => true,
         'remap_effective' => true,
+        'category_id' => 0,
     ]);
+    $category_filter_id = max(0, (int) $args['category_id']);
     $post_types = array_values(array_unique(array_filter(array_map('strval', (array) $args['post_types']))));
     $post_statuses = array_values(array_unique(array_filter(array_map('strval', (array) $args['post_statuses']))));
     if (empty($post_types) || empty($post_statuses)) {
@@ -463,7 +472,7 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
         : 'll_wordset_owner_id';
 
     if (!empty($args['include_owned'])) {
-        $owned_ids = get_terms([
+        $owned_args = [
             'taxonomy' => 'word-category',
             'hide_empty' => false,
             'fields' => 'ids',
@@ -475,7 +484,11 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
                     'type' => 'NUMERIC',
                 ],
             ],
-        ]);
+        ];
+        if ($category_filter_id > 0) {
+            $owned_args['include'] = [$category_filter_id];
+        }
+        $owned_ids = get_terms($owned_args);
         if (!is_wp_error($owned_ids)) {
             $category_ids = array_merge($category_ids, array_map('intval', (array) $owned_ids));
         }
@@ -483,7 +496,7 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
 
     $category_ids = array_merge(
         $category_ids,
-        ll_tools_get_word_category_ids_for_wordset_posts($wordset_id, $post_types, $post_statuses)
+        ll_tools_get_word_category_ids_for_wordset_posts($wordset_id, $post_types, $post_statuses, $category_filter_id)
     );
 
     if (!empty($args['include_word_images']) && defined('LL_TOOLS_WORD_IMAGE_WORDSET_OWNER_META_KEY')) {
@@ -506,6 +519,10 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
             $post_statuses,
             ['word-category']
         );
+        if ($category_filter_id > 0) {
+            $sql .= ' AND tt_cat.term_id = %d LIMIT 1';
+            $params[] = $category_filter_id;
+        }
         $image_category_ids = $wpdb->get_col($wpdb->prepare($sql, $params));
         $category_ids = array_merge($category_ids, array_map('intval', (array) $image_category_ids));
     }

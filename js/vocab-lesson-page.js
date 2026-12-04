@@ -189,32 +189,49 @@
             $button.attr('aria-disabled', 'true');
             $status.removeClass('is-error').text(i18n.saving);
 
-            $.ajax({
-                url: ajaxUrl,
-                method: 'POST',
-                dataType: 'json',
-                timeout: 20000,
-                data: {
-                    action: 'll_user_study_set_category_hidden',
-                    nonce: hiddenConfig.nonce,
-                    wordset_id: hiddenConfig.wordsetId,
-                    category_id: hiddenConfig.categoryId,
-                    hidden: wantHidden ? 1 : 0
-                }
-            }).done(function (response) {
+            const payload = {
+                action: 'll_user_study_set_category_hidden',
+                nonce: hiddenConfig.nonce,
+                wordset_id: hiddenConfig.wordsetId,
+                category_id: hiddenConfig.categoryId,
+                hidden: wantHidden ? 1 : 0
+            };
+            let attempts = 0;
+            function finish(response, requestSucceeded) {
+                $button.removeAttr('aria-disabled');
                 const savedHidden = response?.data?.hidden;
-                if (!response?.success || typeof savedHidden !== 'boolean') {
+                if (!requestSucceeded || !response?.success || typeof savedHidden !== 'boolean') {
                     $status.addClass('is-error').text(readAjaxMessage(response, i18n.error));
                     return;
                 }
                 $button.attr('data-hidden', savedHidden ? '1' : '0');
                 $button.find('[data-ll-vocab-lesson-hidden-label]').text(savedHidden ? i18n.unhide : i18n.hide);
                 $status.text(savedHidden ? i18n.hidden : i18n.visible);
-            }).fail(function (xhr) {
-                $status.addClass('is-error').text(readAjaxMessage(xhr.responseJSON, i18n.error));
-            }).always(function () {
-                $button.removeAttr('aria-disabled');
-            });
+            }
+
+            function send() {
+                attempts += 1;
+                $.ajax({
+                    url: ajaxUrl,
+                    method: 'POST',
+                    dataType: 'json',
+                    timeout: 20000,
+                    data: payload
+                }).done(function (response) {
+                    finish(response, true);
+                }).fail(function (xhr) {
+                    const data = xhr.responseJSON?.data;
+                    const retryAfter = Math.max(1, Number(data && data.retry_after) || 1);
+                    // Match the hub: only the typed pre-write refusal can be replayed.
+                    if (xhr.status === 503 && data?.code === 'user_data_mutation_lock_unavailable'
+                        && data.retryable === true && retryAfter <= 5 && attempts < 4) {
+                        window.setTimeout(send, retryAfter * 1000);
+                        return;
+                    }
+                    finish(xhr.responseJSON, false);
+                });
+            }
+            send();
         });
     }
 
