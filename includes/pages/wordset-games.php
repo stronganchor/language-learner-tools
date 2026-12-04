@@ -172,15 +172,15 @@ function ll_tools_wordset_games_preview_assets(): array {
     ];
 }
 
-/** Language-neutral clips play once and hold the outcome. */
+/** These clips hold the outcome for a second and fade back to the opening. */
 function ll_tools_wordset_games_motion_preview_assets(): array {
     return [
-        'space-shooter' => 'media/game-preview-space-shooter-motion.webp',
-        'bubble-pop' => 'media/game-preview-bubble-pop-motion.webp',
-        'line-up' => 'media/game-preview-line-up-motion.webp',
-        'unscramble' => 'media/game-preview-unscramble-motion.webp',
-        'busy-pictures' => 'media/game-preview-busy-pictures-motion.webp',
-        'speaking-stack' => 'media/game-preview-speaking-stack-motion.webp',
+        'space-shooter' => 'media/game-preview-space-shooter-loop.webp',
+        'bubble-pop' => 'media/game-preview-bubble-pop-loop.webp',
+        'line-up' => 'media/game-preview-line-up-loop.webp',
+        'unscramble' => 'media/game-preview-unscramble-loop.webp',
+        'busy-pictures' => 'media/game-preview-busy-pictures-loop.webp',
+        'speaking-stack' => 'media/game-preview-speaking-stack-loop.webp',
     ];
 }
 

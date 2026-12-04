@@ -421,7 +421,7 @@
         if (!sources?.length) return;
 
         const activate = source => { source.srcset = source.dataset.llGamePreviewMotion; };
-        // A one-shot clip should begin when the learner reaches it, even if its still image loaded earlier.
+        // Start the clip when the learner reaches it, even if its still image loaded earlier.
         if (typeof root.IntersectionObserver !== 'function') {
             sources.forEach(activate);
             return;

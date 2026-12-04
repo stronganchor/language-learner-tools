@@ -5668,7 +5668,7 @@ for (const [slug, title] of [['line-up', 'Line Up'], ['unscramble', 'Unscramble'
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const base = 'https://example.test/game-previews/';
     const still = base + 'game-preview-' + slug + '-opening.webp';
-    const animation = base + 'game-preview-' + slug + '-motion.webp';
+    const animation = base + 'game-preview-' + slug + '-loop.webp';
     let releaseClip;
     const delayClip = new Promise(resolve => { releaseClip = resolve; });
     let clipRequests = 0;
@@ -5708,27 +5708,49 @@ for (const [slug, title] of [['line-up', 'Line Up'], ['unscramble', 'Unscramble'
   });
 }
 
-test('each still preview shares its animation opening frame', () => {
-  function firstAnimationFrame(bytes) {
+test('each preview holds its result and fades back to the exact opening frame before looping', () => {
+  function readChunks(bytes) {
     // Skip the RIFF container header and walk the padded WebP chunks.
+    const chunks = [];
     for (let offset = 12; offset + 8 <= bytes.length;) {
       const size = bytes.readUInt32LE(offset + 4);
-      if (bytes.toString('ascii', offset, offset + 4) === 'ANMF') {
-        return bytes.subarray(offset + 8, offset + 8 + size);
-      }
+      chunks.push({
+        name: bytes.toString('ascii', offset, offset + 4),
+        data: bytes.subarray(offset + 8, offset + 8 + size)
+      });
       offset += 8 + size + (size % 2);
     }
-    return null;
+    return chunks;
   }
   const slugs = ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', 'busy-pictures', 'speaking-stack'];
   for (const slug of slugs) {
     const asset = kind => fs.readFileSync(path.resolve(__dirname, '../../../media', 'game-preview-' + slug + '-' + kind + '.webp'));
-    const frame = firstAnimationFrame(asset('motion'));
-    expect(frame, slug).not.toBeNull();
-    expect(frame.readUIntLE(0, 3), slug).toBe(0);
-    expect(frame.readUIntLE(3, 3), slug).toBe(0);
-    // The still and the frame use the same encoded image after their respective headers.
-    expect(asset('opening').subarray(12).equals(frame.subarray(16)), slug).toBe(true);
+    const chunks = readChunks(asset('loop'));
+    const animationHeader = chunks.find(chunk => chunk.name === 'ANIM').data;
+    const frames = chunks.filter(chunk => chunk.name === 'ANMF').map(chunk => chunk.data);
+    const durations = frames.map(frame => frame.readUIntLE(12, 3));
+    expect(animationHeader.readUInt16LE(4), slug).toBe(0);
+    const result = durations.lastIndexOf(1000);
+    expect(result, slug).toBeGreaterThan(0);
+    const fadeDurations = durations.slice(result + 1);
+    expect(fadeDurations.length, slug).toBeGreaterThan(1);
+    const fadeDuration = fadeDurations.reduce((total, duration) => total + duration, 0);
+    expect(fadeDuration, slug).toBeGreaterThanOrEqual(200);
+    expect(fadeDuration, slug).toBeLessThanOrEqual(450);
+
+    const posterImage = asset('opening').subarray(12);
+    for (const frame of [frames[0], frames.at(-1)]) {
+      expect(frame.readUIntLE(0, 3), slug).toBe(0);
+      expect(frame.readUIntLE(3, 3), slug).toBe(0);
+      // Both ends of the loop reuse the poster image bitstream.
+      expect(posterImage.equals(frame.subarray(16)), slug).toBe(true);
+    }
+    const resultImage = frames[result].subarray(16);
+    expect(resultImage.equals(posterImage), slug).toBe(false);
+    expect(frames.slice(result + 1, -1).some(frame => {
+      const image = frame.subarray(16);
+      return !image.equals(resultImage) && !image.equals(posterImage);
+    }), slug).toBe(true);
   }
 });
 
