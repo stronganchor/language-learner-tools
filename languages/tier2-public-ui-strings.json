@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1023,
+    "entry_count": 1024,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -1794,6 +1794,27 @@
             ],
             "public_references": [
                 "includes/lib/family-registration-ui.php:64"
+            ]
+        },
+        {
+            "key": "c2b96eed68191883324f14eb640a891d64fbb4da",
+            "context": "",
+            "msgid": "Remove",
+            "msgid_plural": null,
+            "references": [
+                "includes/admin/audio-processor-admin.php:197",
+                "includes/admin/ipa-keyboard-admin.php:496",
+                "includes/admin/teacher-classes-page.php:1038",
+                "includes/admin/teacher-classes-page.php:1099",
+                "includes/admin/word-option-rules-admin.php:2262",
+                "includes/admin/word-option-rules-admin.php:2443",
+                "includes/admin/word-option-rules-admin.php:290",
+                "includes/lib/family-registration-ui.php:65",
+                "includes/pages/wordset-pages.php:13399",
+                "includes/pages/wordset-pages.php:13425"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:65"
             ]
         },
         {
