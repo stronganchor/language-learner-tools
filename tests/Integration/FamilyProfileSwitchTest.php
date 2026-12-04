@@ -256,7 +256,7 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $parentNonce = wp_create_nonce('ll_tools_family_switch');
         $choice = array_column(ll_tools_family_avatar_choices($child), 'value', 'symbol')[$available];
         $data = ['avatar' => $choice, 'child_id' => $sibling, 'user_id' => $sibling];
-        $this->assertError('ll_family_avatar_not_allowed', $this->request($action, $data));
+        $this->assertError('ll_family_avatar_invalid', $this->request($action, $data));
 
         $this->browserSession($child);
         $this->assertError('invalid_session', ll_tools_family_switch_request($action, $data, 'POST'));

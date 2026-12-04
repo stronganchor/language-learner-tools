@@ -65,11 +65,12 @@ Word starring, Due for Review, Self Check, and Gender are available from **Ages 
 All three age ranges use the site's child content choices. Lesson captions and
 speech feedback for linked children use the word's normal spelling.
 
-Children can open **Change picture** in their profile menu and select an
-available animal. The initial stays on the avatar. Pictures in use by siblings
-are unavailable, including siblings who share either parent. The server checks
-availability again when saving. A successful change plays a short sound and
-highlights the new picture.
+Open **Change picture** in the profile menu to choose an avatar. Adult accounts
+can choose from 16 photos or switch back to the default silhouette. Child
+profiles can choose an available animal. Pictures in use by siblings are
+unavailable, including siblings who share either parent. The server checks
+availability again when saving. The initial stays on the avatar, and a successful
+change plays a short sound and highlights the new picture.
 
 Child profiles get short sound effects for activity completions and game
 milestones. Sound is available after interacting with the page. The animations

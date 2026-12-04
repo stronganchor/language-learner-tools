@@ -102,6 +102,15 @@
     border-radius: inherit;
 }
 
+.ll-family-photo-frame > .ll-family-avatar-silhouette {
+    position: absolute;
+    inset: 0;
+    width: 68%;
+    height: 68%;
+    margin: auto;
+    color: var(--ll-wp-accent, #1f6b5c);
+}
+
 .ll-family-photo-frame > img {
     --ll-family-photo-left: 0;
     --ll-family-photo-top: 0;
@@ -308,6 +317,19 @@
     color: #fff;
     background: var(--ll-wp-accent, #1f6b5c);
     font: 700 10px/1 system-ui, sans-serif;
+}
+.ll-family .ll-family-avatar-choice--default {
+    grid-column: 1 / -1;
+    grid-template-columns: auto 1fr;
+    gap: .6rem;
+    place-items: center start;
+    margin-block-end: .2rem;
+    padding-inline: .3rem;
+}
+.ll-family-avatar-picker--with-initial .ll-family-avatar-choice__picture { width: 46px; height: 46px; }
+.ll-family-avatar-picker--with-initial input:checked + .ll-family-avatar-choice__picture::after {
+    inset-inline: -2px auto;
+    inset-block: -2px auto;
 }
 .ll-family-avatar-choice input:focus-visible + .ll-family-avatar-choice__picture { outline: 2px solid var(--ll-wp-accent, #1f6b5c); outline-offset: 2px; }
 .ll-family-avatar-choice input[disabled] { cursor: default; }

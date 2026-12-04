@@ -14390,7 +14390,7 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     $family = ($show_identity && $user instanceof WP_User)
         ? ll_tools_family_profile_menu_context($user)
         : [];
-    $show_family_points = !empty($family['children']) || !empty($family['avatar']);
+    $show_family_points = !empty($family['children']) || !empty($family['isChild']);
     $profile_leads_family = false;
     if ($show_family_points) {
         $standings = ll_tools_family_points_initial_standings((int) $user->ID);

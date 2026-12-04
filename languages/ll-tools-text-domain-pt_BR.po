@@ -6651,3 +6651,73 @@ msgstr "Corresponde"
 #: includes/shortcodes/flashcard-widget.php:774
 msgid "Heard: %s"
 msgstr "Reconhecido: %s"
+
+#. ll-tools-public-key: 19623679089129d746cf20a5159377427f483975
+#: includes/lib/family-profile-avatars.php:19
+msgid "Default silhouette"
+msgstr "Silhueta padrão"
+
+#. ll-tools-public-key: e3f41fb48ee9121205b70bc5f0cd864932b68329
+#: includes/lib/family-profile-avatars.php:20
+msgid "Mountain"
+msgstr "Montanha"
+
+#. ll-tools-public-key: e9b7dcd2fdf408ca55d9b0e8e334263a422d5e3d
+#: includes/lib/family-profile-avatars.php:21
+msgid "Coast"
+msgstr "Costa"
+
+#. ll-tools-public-key: b3f945d0fb4bb6e530694c461f13e128079998cd
+#: includes/lib/family-profile-avatars.php:22
+msgid "Forest"
+msgstr "Floresta"
+
+#. ll-tools-public-key: 211e5b70ef37f4f44637574892a62d4b1a8efe4e
+#: includes/lib/family-profile-avatars.php:23
+msgid "Lake"
+msgstr "Lago"
+
+#. ll-tools-public-key: 0f1ec678249c09fc90370208e816a4f9ad10a83c
+#: includes/lib/family-profile-avatars.php:24
+msgid "Wildflowers"
+msgstr "Flores silvestres"
+
+#. ll-tools-public-key: 17fad177e43f43c4a68d138820960445aae35f6e
+#: includes/lib/family-profile-avatars.php:25
+msgid "Olive branch"
+msgstr "Ramo de oliveira"
+
+#. ll-tools-public-key: 7280727a2fdb8745cb4e4e369fc837cd817ce65d
+#: includes/lib/family-profile-avatars.php:26
+msgid "Moon"
+msgstr "Lua"
+
+#. ll-tools-public-key: fa0370f1a718dbdd013c99742a7661eb686b5e3d
+#: includes/lib/family-profile-avatars.php:27
+msgid "Sand dunes"
+msgstr "Dunas de areia"
+
+#. ll-tools-public-key: 079ef6bc0438ade7281390908a21ecd5f45b6a34
+#: includes/lib/family-profile-avatars.php:28
+msgid "Tea"
+msgstr "Chá"
+
+#. ll-tools-public-key: a94c5566029f65cf3eb29b7041cd34f091d416a8
+#: includes/lib/family-profile-avatars.php:29
+msgid "Books"
+msgstr "Livros"
+
+#. ll-tools-public-key: c7ae4c1868270a77125909c16b72ce1b33183d69
+#: includes/lib/family-profile-avatars.php:30
+msgid "Camera"
+msgstr "Câmera"
+
+#. ll-tools-public-key: ab2a0f0c107946d5fd6c1b2dcd9c6454ec970d31
+#: includes/lib/family-profile-avatars.php:31
+msgid "Oud"
+msgstr "Oud"
+
+#. ll-tools-public-key: b3c9fa6bdca8aed5a26c95ba2b75de9623e9e6a6
+#: includes/lib/family-profile-avatars.php:35
+msgid "Kingfisher"
+msgstr "Martim-pescador"

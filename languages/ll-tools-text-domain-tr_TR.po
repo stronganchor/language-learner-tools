@@ -29316,3 +29316,59 @@ msgstr "Öğrenci etkinliklerinin saklama süresini ve misafir etkinliği raporl
 #: includes/shortcodes/site-tools-shortcode.php:1593
 msgid "Collect guest activity statistics for up to 30 days"
 msgstr "En fazla 30 günlük misafir etkinliği istatistiği topla"
+
+#: includes/lib/family-profile-avatars.php:19
+msgid "Default silhouette"
+msgstr "Varsayılan profil simgesi"
+
+#: includes/lib/family-profile-avatars.php:20
+msgid "Mountain"
+msgstr "Dağ"
+
+#: includes/lib/family-profile-avatars.php:21
+msgid "Coast"
+msgstr "Kıyı"
+
+#: includes/lib/family-profile-avatars.php:22
+msgid "Forest"
+msgstr "Orman"
+
+#: includes/lib/family-profile-avatars.php:23
+msgid "Lake"
+msgstr "Göl"
+
+#: includes/lib/family-profile-avatars.php:24
+msgid "Wildflowers"
+msgstr "Kır çiçekleri"
+
+#: includes/lib/family-profile-avatars.php:25
+msgid "Olive branch"
+msgstr "Zeytin dalı"
+
+#: includes/lib/family-profile-avatars.php:26
+msgid "Moon"
+msgstr "Ay"
+
+#: includes/lib/family-profile-avatars.php:27
+msgid "Sand dunes"
+msgstr "Kum tepeleri"
+
+#: includes/lib/family-profile-avatars.php:28
+msgid "Tea"
+msgstr "Çay"
+
+#: includes/lib/family-profile-avatars.php:29
+msgid "Books"
+msgstr "Kitaplar"
+
+#: includes/lib/family-profile-avatars.php:30
+msgid "Camera"
+msgstr "Fotoğraf makinesi"
+
+#: includes/lib/family-profile-avatars.php:31
+msgid "Oud"
+msgstr "Ud"
+
+#: includes/lib/family-profile-avatars.php:35
+msgid "Kingfisher"
+msgstr "Yalıçapkını"

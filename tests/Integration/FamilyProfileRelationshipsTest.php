@@ -273,6 +273,90 @@ final class FamilyProfileRelationshipsTest extends LL_Tools_TestCase
         $this->assertSame(['url' => '', 'symbol' => ''], ll_tools_family_avatar_photo($photo));
     }
 
+    public function test_adult_avatar_picker_saves_approved_pictures_and_restores_the_silhouette(): void
+    {
+        $adult = self::factory()->user->create(['role' => 'subscriber', 'user_login' => 'andrea']);
+        $other = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($adult);
+        $default = ['url' => '', 'symbol' => ''];
+        $this->assertSame($default, ll_tools_family_get_avatar($adult));
+        $choices = array_column(ll_tools_family_avatar_choices($adult), null, 'value');
+        $this->assertCount(17, $choices);
+        $this->assertTrue($choices['default']['selected']);
+        $this->assertSame($default, array_intersect_key($choices['default'], $default));
+        $photos = array_column(array_diff_key($choices, ['default' => true]), 'url');
+        $this->assertCount(16, array_unique($photos));
+        foreach ($photos as $url) {
+            $this->assertStringStartsWith(LL_TOOLS_BASE_URL . 'media/adult-avatars/', $url);
+            $this->assertStringEndsWith('.webp', $url);
+        }
+
+        $cookies = $_COOKIE;
+        try {
+            $expires = time() + HOUR_IN_SECONDS;
+            $token = WP_Session_Tokens::get_instance($adult)->create($expires);
+            $_COOKIE[LOGGED_IN_COOKIE] = wp_generate_auth_cookie($adult, $expires, 'logged_in', $token);
+            $save = static fn(string $value, string $nonce) => ll_tools_family_switch_request('ll_tools_family_change_avatar', [
+                '_ajax_nonce' => $nonce, 'avatar' => $value, 'child_id' => $other, 'user_id' => $other,
+            ], 'POST');
+            $nonce = wp_create_nonce('ll_tools_family_switch');
+            $invalid = $save('mountain', 'invalid');
+            $this->assertWPError($invalid);
+            $this->assertSame('invalid_session', $invalid->get_error_code());
+            $this->assertSame($default, ll_tools_family_get_avatar($adult));
+
+            $saved = $save('mountain', $nonce);
+            $this->assertNotWPError($saved);
+            $url = $choices['mountain']['url'];
+            $this->assertSame($url, $saved['avatar']['url']);
+            $this->assertSame($saved['avatar'], ll_tools_family_get_avatar($adult));
+            $this->assertSame($default, ll_tools_family_get_avatar($other));
+            $this->assertSame(['mountain'], array_column(array_filter($saved['choices'], static fn(array $choice): bool => $choice['selected']), 'value'));
+
+            $html = do_shortcode('[ll_account_menu]');
+            $this->assertMatchesRegularExpression('/<summary\b[^>]*class="ll-account-menu__trigger"[^>]*>.*?<img\b[^>]*src="' . preg_quote(esc_url($url), '/') . '"/s', $html);
+            $this->assertStringContainsString('data-family-initial>A</span>', $html);
+            $this->assertStringNotContainsString('Back to parent profile', $html);
+
+            foreach (['https://example.org/picture.webp', '🐱'] as $value) {
+                $rejected = $save($value, $nonce);
+                $this->assertWPError($rejected);
+                $this->assertSame('ll_family_avatar_invalid', $rejected->get_error_code());
+                $this->assertSame($url, ll_tools_family_get_avatar($adult)['url']);
+            }
+            $reset = $save('default', $nonce);
+            $this->assertNotWPError($reset);
+            $this->assertSame($default, $reset['avatar']);
+            $this->assertSame($default, ll_tools_family_get_avatar($adult));
+            $html = do_shortcode('[ll_account_menu]');
+            preg_match('/<summary\b[^>]*class="ll-account-menu__trigger"[^>]*>(.*?)<\/summary>/s', $html, $trigger);
+            $this->assertStringContainsString('ll-family-avatar-silhouette', $trigger[1] ?? '');
+            $this->assertStringContainsString('data-family-initial>A</span>', $trigger[1] ?? '');
+            $this->assertStringNotContainsString('<img ', $trigger[1] ?? '');
+        } finally {
+            $_COOKIE = $cookies;
+        }
+    }
+
+    public function test_linked_children_can_only_choose_from_the_animal_pool(): void
+    {
+        delete_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION);
+        [$parent, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertNotWPError(ll_tools_family_change_avatar($child, '🦊'));
+        foreach (['0-4', '5-9', '10+'] as $range) {
+            $this->assertNotWPError(ll_tools_family_set_child_age_range($parent, $child, $range));
+            $choices = ll_tools_family_avatar_choices($child);
+            $this->assertSame(LL_TOOLS_FAMILY_ANIMAL_SYMBOLS, array_column($choices, 'value'));
+            foreach (['default', 'mountain'] as $value) {
+                $rejected = ll_tools_family_change_avatar($child, $value);
+                $this->assertWPError($rejected);
+                $this->assertSame('ll_family_avatar_invalid', $rejected->get_error_code());
+            }
+            $this->assertSame(['url' => '', 'symbol' => '🦊'], ll_tools_family_get_avatar($child));
+        }
+    }
+
     public function test_avatar_and_picker_render_only_the_selected_photo_or_symbol(): void
     {
         $photo = home_url('/animal-pictures/owl.jpg');

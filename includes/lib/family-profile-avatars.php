@@ -9,6 +9,59 @@ function ll_tools_family_avatar_meta_key(): string {
     return '_ll_tools_family_avatar_' . get_current_blog_id();
 }
 
+function ll_tools_family_adult_avatar_meta_key(): string {
+    return '_ll_tools_adult_avatar_' . get_current_blog_id();
+}
+
+/** The bundled picture IDs are the only custom avatar values an adult can save. */
+function ll_tools_family_adult_avatar_labels(): array {
+    return [
+        'default' => __('Default silhouette', 'll-tools-text-domain'),
+        'mountain' => __('Mountain', 'll-tools-text-domain'),
+        'coast' => __('Coast', 'll-tools-text-domain'),
+        'forest' => __('Forest', 'll-tools-text-domain'),
+        'lake' => __('Lake', 'll-tools-text-domain'),
+        'wildflowers' => __('Wildflowers', 'll-tools-text-domain'),
+        'olive' => __('Olive branch', 'll-tools-text-domain'),
+        'moon' => __('Moon', 'll-tools-text-domain'),
+        'dunes' => __('Sand dunes', 'll-tools-text-domain'),
+        'tea' => __('Tea', 'll-tools-text-domain'),
+        'books' => __('Books', 'll-tools-text-domain'),
+        'camera' => __('Camera', 'll-tools-text-domain'),
+        'oud' => __('Oud', 'll-tools-text-domain'),
+        'cat' => __('Cat', 'll-tools-text-domain'),
+        'owl' => __('Owl', 'll-tools-text-domain'),
+        'horse' => __('Horse', 'll-tools-text-domain'),
+        'kingfisher' => __('Kingfisher', 'll-tools-text-domain'),
+    ];
+}
+
+/** Build the shared avatar shape for an allowed catalog ID. */
+function ll_tools_family_adult_avatar_picture(string $id): array {
+    return [
+        'url' => $id === 'default' ? '' : LL_TOOLS_BASE_URL . 'media/adult-avatars/' . $id . '.webp',
+        'symbol' => '',
+    ];
+}
+
+function ll_tools_family_adult_avatar_choices(int $user_id): array {
+    $labels = ll_tools_family_adult_avatar_labels();
+    $selected = (string) get_user_meta($user_id, ll_tools_family_adult_avatar_meta_key(), true);
+    if (!isset($labels[$selected])) {
+        $selected = 'default';
+    }
+    $choices = [];
+    foreach ($labels as $id => $label) {
+        $choices[] = ll_tools_family_adult_avatar_picture($id) + [
+            'value' => $id,
+            'label' => $label,
+            'selected' => $id === $selected,
+            'available' => true,
+        ];
+    }
+    return $choices;
+}
+
 function ll_tools_family_avatar_image_url(int $attachment_id): string {
     $image = get_post($attachment_id);
     if (!$image instanceof WP_Post || $image->post_type !== 'attachment' || $image->post_password !== ''
@@ -42,10 +95,11 @@ function ll_tools_family_avatar_photo(int $attachment_id): array {
 
 /** @return array{url:string,symbol:string,crop?:array} */
 function ll_tools_family_get_avatar(int $user_id): array {
-    $avatar = (string) get_user_meta($user_id, ll_tools_family_avatar_meta_key(), true);
-    if ($avatar === '' || !ll_tools_family_parent_ids($user_id)) {
-        return ['url' => '', 'symbol' => ''];
+    if (!ll_tools_family_parent_ids($user_id)) {
+        $id = (string) get_user_meta($user_id, ll_tools_family_adult_avatar_meta_key(), true);
+        return ll_tools_family_adult_avatar_picture(isset(ll_tools_family_adult_avatar_labels()[$id]) ? $id : 'default');
     }
+    $avatar = (string) get_user_meta($user_id, ll_tools_family_avatar_meta_key(), true);
     if (ctype_digit($avatar)) {
         return ll_tools_family_avatar_photo((int) $avatar);
     }
@@ -132,9 +186,12 @@ function ll_tools_family_avatar_choices_for_parents(int $child_id, array $parent
     }, ll_tools_family_avatar_pool());
 }
 
-function ll_tools_family_avatar_choices(int $child_id): array {
-    $parents = ll_tools_family_avatar_parents($child_id);
-    return $parents ? ll_tools_family_avatar_choices_for_parents($child_id, $parents) : [];
+function ll_tools_family_avatar_choices(int $user_id): array {
+    if (ll_tools_family_can_manage_profiles($user_id)) {
+        return ll_tools_family_adult_avatar_choices($user_id);
+    }
+    $parents = ll_tools_family_avatar_parents($user_id);
+    return $parents ? ll_tools_family_avatar_choices_for_parents($user_id, $parents) : [];
 }
 
 /** Serialize picture assignments and changes across every parent shared by siblings. */
@@ -182,8 +239,12 @@ function ll_tools_family_assign_avatar(int $user_id): bool {
     }) === true;
 }
 
-/** Change the authenticated child's picture. Callers supply the trusted child ID. */
-function ll_tools_family_change_avatar(int $child_id, string $value): array|WP_Error {
+/** Change the authenticated user's picture. Callers supply the trusted user ID. */
+function ll_tools_family_change_avatar(int $user_id, string $value): array|WP_Error {
+    if (ll_tools_family_can_manage_profiles($user_id)) {
+        return ll_tools_family_change_adult_avatar($user_id, $value);
+    }
+    $child_id = $user_id;
     return ll_tools_family_with_avatar_locks($child_id, static function (array $parents) use ($child_id, $value): array|WP_Error {
         $choices = ll_tools_family_avatar_choices_for_parents($child_id, $parents, true);
         $choice = array_column($choices, null, 'value')[$value] ?? null;
@@ -206,6 +267,23 @@ function ll_tools_family_change_avatar(int $child_id, string $value): array|WP_E
         unset($option);
         return ['avatar' => array_intersect_key($choice, ['url' => true, 'symbol' => true, 'crop' => true]), 'choices' => $choices];
     });
+}
+
+function ll_tools_family_change_adult_avatar(int $user_id, string $value): array|WP_Error {
+    $choices = ll_tools_family_adult_avatar_choices($user_id);
+    $choice = array_column($choices, null, 'value')[$value] ?? null;
+    if (!$choice) {
+        return ll_tools_family_avatar_invalid(['choices' => $choices, 'avatar' => ll_tools_family_get_avatar($user_id)]);
+    }
+    $key = ll_tools_family_adult_avatar_meta_key();
+    if (!$choice['selected'] && !update_user_meta($user_id, $key, $value) && get_user_meta($user_id, $key, true) !== $value) {
+        return new WP_Error('ll_family_avatar_save_failed', __('Your picture could not be saved. Try again.', 'll-tools-text-domain'), 503);
+    }
+    foreach ($choices as &$option) {
+        $option['selected'] = $option['value'] === $value;
+    }
+    unset($option);
+    return ['avatar' => ll_tools_family_adult_avatar_picture($value), 'choices' => $choices];
 }
 
 function ll_tools_family_avatar_invalid(array $details = []): WP_Error {

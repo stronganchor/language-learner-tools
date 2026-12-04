@@ -223,8 +223,8 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
                 $this->assertTrue(ll_tools_persist_locale_preference($locale, $user_id));
                 foreach (['', ' expand="auto"'] as $attributes) {
                     $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu' . $attributes . ']'));
-                    $this->assertSame(1, $menu->query('//summary/svg[@fill="none" and @aria-hidden="true"]')->length);
-                    $this->assertSame($expected, $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial" and @aria-hidden="true"])'));
+                    $this->assertSame(1, $menu->query('//summary[@class="ll-account-menu__trigger"]//svg[@class="ll-family-avatar-silhouette" and @aria-hidden="true"]')->length);
+                    $this->assertSame($expected, $menu->evaluate('normalize-space(//summary//span[@data-family-initial])'));
                     $this->assertSame(1, $menu->query('//details//span[normalize-space(.)="Test Learner"]')->length);
                     $this->assertSame(1, $menu->query('//a[contains(@href,"action=logout")]')->length);
                 }
@@ -234,7 +234,7 @@ final class WordsetPageTitleTest extends LL_Tools_TestCase
             foreach (['ışık' => 'I', "e\u{0301}mile" => "E\u{0301}"] as $login => $expected) {
                 $user->user_login = $login;
                 $menu = $this->getAccountMenuXpath(do_shortcode('[ll_account_menu expand="auto"]'));
-                $this->assertSame($expected, $menu->evaluate('normalize-space(//summary/span[@class="ll-account-menu__initial"])'));
+                $this->assertSame($expected, $menu->evaluate('normalize-space(//summary//span[@data-family-initial])'));
             }
         } finally {
             $user->user_login = $old_login;

@@ -29,7 +29,8 @@ function ll_tools_family_profile_initial(string $name): string {
 function ll_tools_family_profile_menu_context(WP_User $user): array {
     $user_id = (int) $user->ID;
     $can_manage = ll_tools_family_can_manage_profiles($user_id);
-    if (!$can_manage && !ll_tools_family_parent_ids($user_id)) {
+    $is_child = !$can_manage && (bool) ll_tools_family_parent_ids($user_id);
+    if (!$can_manage && !$is_child) {
         return [];
     }
     ll_enqueue_asset_by_timestamp('/css/family-profiles.css', 'll-tools-family-profiles-css', ['ll-tools-frontend-utility-menu-css']);
@@ -37,12 +38,16 @@ function ll_tools_family_profile_menu_context(WP_User $user): array {
 
     return [
         'canManage' => $can_manage,
+        'isChild' => $is_child,
         'children' => $can_manage ? ll_tools_family_list_child_profiles($user_id) : [],
-        'avatar' => $can_manage ? [] : ll_tools_family_get_avatar($user_id) + [
+        'avatar' => ll_tools_family_get_avatar($user_id) + [
             'id' => $user_id,
-            'initial' => ll_tools_family_profile_initial($user->display_name ?: $user->user_login),
+            'initial' => ll_tools_family_profile_initial($is_child
+                ? ($user->display_name ?: $user->user_login)
+                : ($user->user_login ?: $user->display_name)),
+            'showSilhouette' => !$is_child,
         ],
-        'avatarChoices' => $can_manage ? [] : ll_tools_family_avatar_choices($user_id),
+        'avatarChoices' => ll_tools_family_avatar_choices($user_id),
         'switch' => ll_tools_family_switch_state(),
     ];
 }
@@ -69,10 +74,19 @@ function ll_tools_family_render_points_crown(bool $visible = false): void {
     <?php
 }
 
+function ll_tools_family_render_avatar_silhouette(): void {
+    ?>
+    <svg class="ll-family-avatar-silhouette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
+    </svg>
+    <?php
+}
+
 function ll_tools_family_render_avatar(array $avatar): void {
     ?>
     <span class="ll-family-avatar" data-family-avatar="<?php echo esc_attr((string) $avatar['id']); ?>" data-family-points-badge="<?php echo esc_attr((string) $avatar['id']); ?>" aria-hidden="true">
         <span class="ll-family-photo-frame">
+            <?php if (!empty($avatar['showSilhouette'])) ll_tools_family_render_avatar_silhouette(); ?>
             <span data-family-avatar-symbol><?php echo esc_html(empty($avatar['url']) ? ($avatar['symbol'] ?? '') : ''); ?></span>
             <?php if (!empty($avatar['url'])) : ?><img src="<?php echo esc_url($avatar['url']); ?>" style="<?php echo esc_attr(ll_tools_family_avatar_crop_style($avatar)); ?>" width="40" height="40" alt=""><?php endif; ?>
         </span>
@@ -117,24 +131,28 @@ function ll_tools_family_render_return_icon(): void {
     <?php
 }
 
-function ll_tools_family_render_avatar_picker(int $child_id, array $choices): void {
+function ll_tools_family_render_avatar_picker(int $user_id, array $choices, string $preview_initial = ''): void {
     ?>
-    <details class="ll-family__action ll-family-avatar-picker">
+    <details class="ll-family__action ll-family-avatar-picker<?php if ($preview_initial !== '') echo ' ll-family-avatar-picker--with-initial'; ?>">
         <summary>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 18 5-5 3 3 4-6 5 7"/></svg>
             <span class="ll-family__control-label"><?php esc_html_e('Change picture', 'll-tools-text-domain'); ?></span>
         </summary>
-        <form method="post" data-family-form="avatar" data-family-avatar-user="<?php echo esc_attr((string) $child_id); ?>">
+        <form method="post" data-family-form="avatar" data-family-avatar-user="<?php echo esc_attr((string) $user_id); ?>">
             <fieldset class="ll-family-avatar-picker__choices" aria-label="<?php esc_attr_e('Change picture', 'll-tools-text-domain'); ?>">
                 <?php foreach ($choices as $choice) : ?>
-                    <label class="ll-family-avatar-choice" title="<?php echo esc_attr($choice['label']); ?>">
+                    <?php $is_default = $choice['value'] === 'default'; ?>
+                    <label class="ll-family-avatar-choice<?php if ($is_default) echo ' ll-family-avatar-choice--default'; ?>" title="<?php echo esc_attr($choice['label']); ?>">
                         <input type="radio" name="avatar" value="<?php echo esc_attr($choice['value']); ?>" aria-label="<?php echo esc_attr($choice['label']); ?>" <?php checked($choice['selected']); ?> <?php disabled(!$choice['available']); ?>>
                         <span class="ll-family-avatar-choice__picture" aria-hidden="true">
                             <span class="ll-family-photo-frame">
+                                <?php if ($is_default) ll_tools_family_render_avatar_silhouette(); ?>
                                 <span data-family-choice-symbol><?php echo esc_html($choice['url'] === '' ? $choice['symbol'] : ''); ?></span>
                                 <?php if ($choice['url'] !== '') : ?><img src="<?php echo esc_url($choice['url']); ?>" style="<?php echo esc_attr(ll_tools_family_avatar_crop_style($choice)); ?>" width="44" height="44" alt="" loading="lazy" decoding="async"><?php endif; ?>
                             </span>
+                            <?php if ($preview_initial !== '') : ?><span class="ll-account-menu__initial"><?php echo esc_html($preview_initial); ?></span><?php endif; ?>
                         </span>
+                        <?php if ($is_default) : ?><span aria-hidden="true"><?php echo esc_html($choice['label']); ?></span><?php endif; ?>
                     </label>
                 <?php endforeach; ?>
             </fieldset>
@@ -160,6 +178,7 @@ function ll_tools_family_render_profile_actions(array $context): void {
         data-saved="<?php esc_attr_e('Parent PIN saved.', 'll-tools-text-domain'); ?>"
         data-removed="<?php esc_attr_e('Parent PIN removed.', 'll-tools-text-domain'); ?>">
         <?php echo ll_tools_login_window_locale_fields_markup(); // Already escaped by the locale helper. ?>
+        <?php if (!$context['isChild'] && $choices) ll_tools_family_render_avatar_picker($context['avatar']['id'], $choices, $context['avatar']['initial']); ?>
         <?php if ($context['canManage']) : ?>
             <div class="ll-family__children" data-family-children <?php if (!$context['children']) echo 'hidden'; ?>>
                 <h3 class="ll-family__heading"><?php esc_html_e('Switch profile', 'll-tools-text-domain'); ?></h3>
@@ -216,12 +235,12 @@ function ll_tools_family_render_profile_actions(array $context): void {
             </details>
             <button type="button" class="ll-family__return" data-family-return <?php if (!empty($switch['requiresPin'])) echo 'hidden'; ?>><?php ll_tools_family_render_return_icon(); ?><span class="ll-family__control-label"><?php esc_html_e('Back to parent profile', 'll-tools-text-domain'); ?></span></button>
         <?php endif; ?>
-        <?php if (!$context['canManage']) : ?>
+        <?php if ($context['isChild']) : ?>
             <a class="ll-family__return" data-family-parent-signin data-ll-force-hard-nav="1" href="<?php echo esc_url(ll_tools_family_parent_signin_url()); ?>"<?php if (!empty($switch['canReturn'])) echo ' hidden'; ?>>
                 <?php ll_tools_family_render_return_icon(); ?><span class="ll-family__control-label"><?php esc_html_e('Back to parent profile', 'll-tools-text-domain'); ?></span>
             </a>
         <?php endif; ?>
-        <?php if ($choices) ll_tools_family_render_avatar_picker($context['avatar']['id'], $choices); ?>
+        <?php if ($context['isChild'] && $choices) ll_tools_family_render_avatar_picker($context['avatar']['id'], $choices); ?>
         <p data-family-status role="status" aria-live="polite"></p>
     </div>
     <?php

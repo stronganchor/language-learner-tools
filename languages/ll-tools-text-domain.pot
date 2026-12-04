@@ -14607,7 +14607,7 @@ msgstr ""
 
 #: includes/content-lesson-cloze.php:108
 #: includes/family-points-ui.php:84
-#: includes/family-profiles-ui.php:135
+#: includes/family-profiles-ui.php:161
 #: includes/pages/wordset-busy-pictures.php:666
 #: includes/pages/wordset-pages.php:13633
 #: includes/pages/wordset-pages.php:13709
@@ -14797,95 +14797,96 @@ msgstr ""
 msgid "Your session expired. Refresh and try again."
 msgstr ""
 
-#: includes/family-profiles-ui.php:91
+#: includes/family-profiles-ui.php:113
 msgid "Ages 0–4"
 msgstr ""
 
-#: includes/family-profiles-ui.php:92
+#: includes/family-profiles-ui.php:114
 msgid "Ages 5–9"
 msgstr ""
 
-#: includes/family-profiles-ui.php:93
+#: includes/family-profiles-ui.php:115
 msgid "Ages 10+"
 msgstr ""
 
-#: includes/family-profiles-ui.php:117
-#: includes/family-profiles-ui.php:120
+#: includes/family-profiles-ui.php:139
+#: includes/family-profiles-ui.php:142
 msgid "Change picture"
 msgstr ""
 
-#: includes/family-profiles-ui.php:151
+#: includes/family-profiles-ui.php:174
 msgid "Please try again."
 msgstr ""
 
-#: includes/family-profiles-ui.php:152
+#: includes/family-profiles-ui.php:175
 msgid "Child profile added."
 msgstr ""
 
-#: includes/family-profiles-ui.php:153
+#: includes/family-profiles-ui.php:176
 msgid "Picture saved."
 msgstr ""
 
-#: includes/family-profiles-ui.php:154
+#: includes/family-profiles-ui.php:177
 msgid "Age range saved."
 msgstr ""
 
-#: includes/family-profiles-ui.php:155
+#: includes/family-profiles-ui.php:178
 msgid "Parent PIN saved."
 msgstr ""
 
-#: includes/family-profiles-ui.php:156
+#: includes/family-profiles-ui.php:179
 msgid "Parent PIN removed."
 msgstr ""
 
-#: includes/family-profiles-ui.php:160
-#: includes/family-profiles-ui.php:208
+#: includes/family-profiles-ui.php:184
+#: includes/family-profiles-ui.php:232
 msgid "Switch profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:166
+#: includes/family-profiles-ui.php:190
 msgid "Child age ranges"
 msgstr ""
 
-#: includes/family-profiles-ui.php:174
-#: includes/family-profiles-ui.php:203
+#: includes/family-profiles-ui.php:198
+#: includes/family-profiles-ui.php:227
 msgid "Parent PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:176
+#: includes/family-profiles-ui.php:200
 msgid "Ask for a PIN when switching back to your profile."
 msgstr ""
 
-#: includes/family-profiles-ui.php:177
+#: includes/family-profiles-ui.php:201
 msgid "New 4-digit PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:181
+#: includes/family-profiles-ui.php:205
 msgid "Save PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:182
+#: includes/family-profiles-ui.php:206
 msgid "Remove PIN"
 msgstr ""
 
-#: includes/family-profiles-ui.php:188
+#: includes/family-profiles-ui.php:212
 msgid "Add child profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:190
+#: includes/family-profiles-ui.php:214
 msgid "Child’s name"
 msgstr ""
 
-#: includes/family-profiles-ui.php:193
+#: includes/family-profiles-ui.php:217
 msgid "Age range"
 msgstr ""
 
-#: includes/family-profiles-ui.php:196
+#: includes/family-profiles-ui.php:220
 msgid "Add profile"
 msgstr ""
 
-#: includes/family-profiles-ui.php:201
-#: includes/family-profiles-ui.php:212
+#: includes/family-profiles-ui.php:225
+#: includes/family-profiles-ui.php:236
+#: includes/family-profiles-ui.php:240
 msgid "Back to parent profile"
 msgstr ""
 
@@ -15714,77 +15715,137 @@ msgstr ""
 msgid "Could not load progress."
 msgstr ""
 
+#: includes/lib/family-profile-avatars.php:35
+msgid "Kingfisher"
+msgstr ""
+
 #. translators: %d: picture number in the avatar picker.
-#: includes/lib/family-profile-avatars.php:88
+#: includes/lib/family-profile-avatars.php:142
 msgid "Animal picture %d"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:97
+#: includes/lib/family-profile-avatars.php:19
+msgid "Default silhouette"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:20
+msgid "Mountain"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:21
+msgid "Coast"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:22
+msgid "Forest"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:23
+msgid "Lake"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:24
+msgid "Wildflowers"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:25
+msgid "Olive branch"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:26
+msgid "Moon"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:27
+msgid "Sand dunes"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:28
+msgid "Tea"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:29
+msgid "Books"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:30
+msgid "Camera"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:31
+msgid "Oud"
+msgstr ""
+
+#: includes/lib/family-profile-avatars.php:32
+#: includes/lib/family-profile-avatars.php:151
 msgid "Cat"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:98
+#: includes/lib/family-profile-avatars.php:152
 msgid "Dog"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:99
+#: includes/lib/family-profile-avatars.php:153
 msgid "Bird"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:100
+#: includes/lib/family-profile-avatars.php:34
+#: includes/lib/family-profile-avatars.php:154
 msgid "Horse"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:101
+#: includes/lib/family-profile-avatars.php:155
 msgid "Goat"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:102
+#: includes/lib/family-profile-avatars.php:156
 msgid "Sheep"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:103
+#: includes/lib/family-profile-avatars.php:157
 msgid "Hen"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:104
+#: includes/lib/family-profile-avatars.php:158
 msgid "Cow"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:105
+#: includes/lib/family-profile-avatars.php:159
 msgid "Rabbit"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:106
+#: includes/lib/family-profile-avatars.php:160
 msgid "Squirrel"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:107
+#: includes/lib/family-profile-avatars.php:161
 msgid "Fox"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:108
+#: includes/lib/family-profile-avatars.php:33
+#: includes/lib/family-profile-avatars.php:162
 msgid "Owl"
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:144
+#: includes/lib/family-profile-avatars.php:201
 msgid "Only linked child profiles can choose a picture."
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:152
-#: includes/lib/family-profile-avatars.php:160
+#: includes/lib/family-profile-avatars.php:209
+#: includes/lib/family-profile-avatars.php:217
 msgid "Please try changing your picture again."
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:198
+#: includes/lib/family-profile-avatars.php:259
 msgid "A sibling already uses this picture."
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:201
+#: includes/lib/family-profile-avatars.php:262
+#: includes/lib/family-profile-avatars.php:280
 msgid "Your picture could not be saved. Try again."
 msgstr ""
 
-#: includes/lib/family-profile-avatars.php:212
+#: includes/lib/family-profile-avatars.php:290
 msgid "Choose an available profile picture."
 msgstr ""
 

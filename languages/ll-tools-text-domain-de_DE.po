@@ -29328,3 +29328,59 @@ msgstr "Lege fest, wie lange Lernaktivit채ten gespeichert werden und ob 체ber G�
 #: includes/shortcodes/site-tools-shortcode.php:1593
 msgid "Collect guest activity statistics for up to 30 days"
 msgstr "Statistiken zur G채steaktivit채t f체r bis zu 30 Tage erfassen"
+
+#: includes/lib/family-profile-avatars.php:19
+msgid "Default silhouette"
+msgstr "Standard-Profilbild"
+
+#: includes/lib/family-profile-avatars.php:20
+msgid "Mountain"
+msgstr "Berg"
+
+#: includes/lib/family-profile-avatars.php:21
+msgid "Coast"
+msgstr "K체ste"
+
+#: includes/lib/family-profile-avatars.php:22
+msgid "Forest"
+msgstr "Wald"
+
+#: includes/lib/family-profile-avatars.php:23
+msgid "Lake"
+msgstr "See"
+
+#: includes/lib/family-profile-avatars.php:24
+msgid "Wildflowers"
+msgstr "Wildblumen"
+
+#: includes/lib/family-profile-avatars.php:25
+msgid "Olive branch"
+msgstr "Olivenzweig"
+
+#: includes/lib/family-profile-avatars.php:26
+msgid "Moon"
+msgstr "Mond"
+
+#: includes/lib/family-profile-avatars.php:27
+msgid "Sand dunes"
+msgstr "Sandd체nen"
+
+#: includes/lib/family-profile-avatars.php:28
+msgid "Tea"
+msgstr "Tee"
+
+#: includes/lib/family-profile-avatars.php:29
+msgid "Books"
+msgstr "B체cher"
+
+#: includes/lib/family-profile-avatars.php:30
+msgid "Camera"
+msgstr "Kamera"
+
+#: includes/lib/family-profile-avatars.php:31
+msgid "Oud"
+msgstr "Oud"
+
+#: includes/lib/family-profile-avatars.php:35
+msgid "Kingfisher"
+msgstr "Eisvogel"
