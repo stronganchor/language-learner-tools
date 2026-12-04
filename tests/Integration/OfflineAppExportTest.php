@@ -562,6 +562,14 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertStringContainsString('"./plugin/media/game-preview-bubble-pop-loop.webp"', $offline_data);
                 $this->assertSame('./plugin/media/game-preview-unscramble-opening.webp', $payload['games']['previewImages']['unscramble']);
                 $this->assertSame('./plugin/media/game-preview-unscramble-loop.webp', $payload['games']['previewAnimations']['unscramble']);
+                foreach (['busy-pictures' => 'busy-pictures-cow', 'speaking-stack' => 'speaking-stack-drop'] as $slug => $preview_stem) {
+                    $poster = "media/game-preview-{$preview_stem}-opening.webp";
+                    $clip = "media/game-preview-{$preview_stem}-loop.webp";
+                    $this->assertNotFalse($zip->locateName('www/plugin/' . $poster));
+                    $this->assertNotFalse($zip->locateName('www/plugin/' . $clip));
+                    $this->assertSame('./plugin/' . $poster, $payload['games']['previewImages'][$slug]);
+                    $this->assertSame('./plugin/' . $clip, $payload['games']['previewAnimations'][$slug]);
+                }
                 $this->assertStringNotContainsString('"speaking-practice":{"slug":"speaking-practice"', $offline_data);
                 $this->assertStringNotContainsString('"speaking-stack":{"slug":"speaking-stack"', $offline_data);
                 $this->assertStringNotContainsString('"embedded_model"', $offline_data);

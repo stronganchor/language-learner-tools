@@ -912,9 +912,14 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         $motion_assets = ll_tools_wordset_games_motion_preview_assets();
         $this->assertArrayHasKey('unscramble', $motion_assets);
+        $preview_stems = ['busy-pictures' => 'busy-pictures-cow', 'speaking-stack' => 'speaking-stack-drop'];
+        foreach (array_keys($preview_stems) as $slug) {
+            $this->assertArrayHasKey($slug, $motion_assets);
+        }
         foreach ($motion_assets as $slug => $path) {
-            $this->assertSame('media/game-preview-' . $slug . '-opening.webp', $assets[$slug]);
-            $this->assertSame('media/game-preview-' . $slug . '-loop.webp', $path);
+            $stem = 'media/game-preview-' . ($preview_stems[$slug] ?? $slug);
+            $this->assertSame($stem . '-opening.webp', $assets[$slug]);
+            $this->assertSame($stem . '-loop.webp', $path);
             $this->assertFileExists(LL_TOOLS_BASE_PATH . $path);
             $this->assertSame(LL_TOOLS_BASE_URL . $path, $config['previewAnimations'][$slug]);
             $this->assertStringContainsString(

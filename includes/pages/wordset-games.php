@@ -166,8 +166,8 @@ function ll_tools_wordset_games_preview_assets(): array {
         'bubble-pop' => 'media/game-preview-bubble-pop-opening.webp',
         'line-up' => 'media/game-preview-line-up-opening.webp',
         'unscramble' => 'media/game-preview-unscramble-opening.webp',
-        'busy-pictures' => 'media/game-preview-busy-pictures-opening.webp',
-        'speaking-stack' => 'media/game-preview-speaking-stack-opening.webp',
+        'busy-pictures' => 'media/game-preview-busy-pictures-cow-opening.webp',
+        'speaking-stack' => 'media/game-preview-speaking-stack-drop-opening.webp',
         'speaking-practice' => 'media/game-preview-speaking-practice.webp',
     ];
 }
@@ -179,8 +179,8 @@ function ll_tools_wordset_games_motion_preview_assets(): array {
         'bubble-pop' => 'media/game-preview-bubble-pop-loop.webp',
         'line-up' => 'media/game-preview-line-up-loop.webp',
         'unscramble' => 'media/game-preview-unscramble-loop.webp',
-        'busy-pictures' => 'media/game-preview-busy-pictures-loop.webp',
-        'speaking-stack' => 'media/game-preview-speaking-stack-loop.webp',
+        'busy-pictures' => 'media/game-preview-busy-pictures-cow-loop.webp',
+        'speaking-stack' => 'media/game-preview-speaking-stack-drop-loop.webp',
     ];
 }
 

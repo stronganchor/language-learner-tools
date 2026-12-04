@@ -5590,7 +5590,7 @@ test('games catalog shows large screenshots and preserves consistent Play button
     'bubble-pop': 'game-preview-bubble-pop-opening.webp',
     'line-up': 'game-preview-line-up-opening.webp',
     unscramble: 'game-preview-unscramble-opening.webp',
-    'speaking-stack': 'game-preview-speaking-stack-opening.webp'
+    'speaking-stack': 'game-preview-speaking-stack-drop-opening.webp'
   };
   const games = Object.keys(assets);
   const previewImages = Object.fromEntries(Object.entries(assets).map(([slug, file]) => [
@@ -5722,35 +5722,36 @@ test('each preview holds its result and fades back to the exact opening frame be
     }
     return chunks;
   }
-  const slugs = ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', 'busy-pictures', 'speaking-stack'];
-  for (const slug of slugs) {
-    const asset = kind => fs.readFileSync(path.resolve(__dirname, '../../../media', 'game-preview-' + slug + '-' + kind + '.webp'));
+  const previewStems = ['space-shooter', 'bubble-pop', 'line-up', 'unscramble', 'busy-pictures-cow', 'speaking-stack-drop'];
+  for (const stem of previewStems) {
+    const asset = kind => fs.readFileSync(path.resolve(__dirname, '../../../media', 'game-preview-' + stem + '-' + kind + '.webp'));
     const chunks = readChunks(asset('loop'));
     const animationHeader = chunks.find(chunk => chunk.name === 'ANIM').data;
     const frames = chunks.filter(chunk => chunk.name === 'ANMF').map(chunk => chunk.data);
     const durations = frames.map(frame => frame.readUIntLE(12, 3));
-    expect(animationHeader.readUInt16LE(4), slug).toBe(0);
+    expect(animationHeader.readUInt16LE(4), stem).toBe(0);
     const result = durations.lastIndexOf(1000);
-    expect(result, slug).toBeGreaterThan(0);
+    expect(result, stem).toBeGreaterThan(0);
     const fadeDurations = durations.slice(result + 1);
-    expect(fadeDurations.length, slug).toBeGreaterThan(1);
+    expect(fadeDurations.length, stem).toBeGreaterThan(1);
     const fadeDuration = fadeDurations.reduce((total, duration) => total + duration, 0);
-    expect(fadeDuration, slug).toBeGreaterThanOrEqual(200);
-    expect(fadeDuration, slug).toBeLessThanOrEqual(450);
+    expect(fadeDuration, stem).toBeGreaterThanOrEqual(200);
+    expect(fadeDuration, stem).toBeLessThanOrEqual(450);
 
     const posterImage = asset('opening').subarray(12);
     for (const frame of [frames[0], frames.at(-1)]) {
-      expect(frame.readUIntLE(0, 3), slug).toBe(0);
-      expect(frame.readUIntLE(3, 3), slug).toBe(0);
+      expect(frame.readUIntLE(0, 3), stem).toBe(0);
+      expect(frame.readUIntLE(3, 3), stem).toBe(0);
+      expect([frame.readUIntLE(6, 3) + 1, frame.readUIntLE(9, 3) + 1], stem).toEqual([640, 400]);
       // Both ends of the loop reuse the poster image bitstream.
-      expect(posterImage.equals(frame.subarray(16)), slug).toBe(true);
+      expect(posterImage.equals(frame.subarray(16)), stem).toBe(true);
     }
     const resultImage = frames[result].subarray(16);
-    expect(resultImage.equals(posterImage), slug).toBe(false);
+    expect(resultImage.equals(posterImage), stem).toBe(false);
     expect(frames.slice(result + 1, -1).some(frame => {
       const image = frame.subarray(16);
       return !image.equals(resultImage) && !image.equals(posterImage);
-    }), slug).toBe(true);
+    }), stem).toBe(true);
   }
 });
 
