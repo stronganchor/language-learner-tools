@@ -6721,3 +6721,19 @@ msgstr "계정이 준비되었습니다. 아직 만들어지지 않은 자녀 �
 #: includes/lib/family-registration-ui.php:82
 msgid "Add another child profile"
 msgstr "자녀 프로필 더 추가"
+
+#. ll-tools-public-key: 1512f64c75c5edd7af245a3f50896c5e51067d0a
+#: includes/lib/wordset-level-labels.php:60
+msgctxt "recommended level activity focus"
+msgid "Learned words"
+msgstr "익힌 단어"
+
+#. ll-tools-public-key: c989c152fc851ad19373ecf891e29a1d7c5cb6a7
+#: includes/lib/wordset-level-labels.php:61
+msgid "Words in progress"
+msgstr "학습 중인 단어"
+
+#. ll-tools-public-key: 7463058ef39c249f4aae6cec6e9f7d4116899728
+#: includes/lib/wordset-level-labels.php:66
+msgid "Mixed"
+msgstr "혼합"

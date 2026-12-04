@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1024,
+    "entry_count": 1027,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -3402,6 +3402,20 @@
             ]
         },
         {
+            "key": "166f90af5421d93da889b29787e61bc4c816e27a",
+            "context": "",
+            "msgid": "%d word",
+            "msgid_plural": "%d words",
+            "references": [
+                "includes/lib/wordset-level-labels.php:101",
+                "includes/pages/wordset-pages.php:24165",
+                "includes/pages/wordset-pages.php:24593"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:101"
+            ]
+        },
+        {
             "key": "17124998f061e7cd9ec68a0a50e625ca41d29860",
             "context": "",
             "msgid": "Back to levels",
@@ -4098,15 +4112,88 @@
             ]
         },
         {
-            "key": "be6fcb7ed0c4751b0efa811a34de780124939b2f",
-            "context": "",
-            "msgid": "Practice words in progress",
+            "key": "1512f64c75c5edd7af245a3f50896c5e51067d0a",
+            "context": "recommended level activity focus",
+            "msgid": "Learned words",
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:60"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:60"
+            ]
+        },
+        {
+            "key": "c989c152fc851ad19373ecf891e29a1d7c5cb6a7",
+            "context": "",
+            "msgid": "Words in progress",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:61"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:61"
+            ]
+        },
+        {
+            "key": "12d009b4f8bbebce8020c5ab9d9a8d4aa3fa8acf",
+            "context": "",
+            "msgid": "New words",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:62",
+                "includes/pages/wordset-pages.php:25828",
+                "includes/pages/wordset-pages.php:25993",
+                "includes/pages/wordset-pages.php:27890"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:62",
+                "includes/pages/wordset-pages.php:25828",
+                "includes/pages/wordset-pages.php:25993",
+                "includes/pages/wordset-pages.php:27890"
+            ]
+        },
+        {
+            "key": "d5b2f2f1f131ae7989707b0adf992f55e1afcfbe",
+            "context": "",
+            "msgid": "Hard words",
+            "msgid_plural": null,
+            "references": [
+                "includes/admin/teacher-classes-page.php:924",
+                "includes/lib/wordset-level-labels.php:63",
+                "includes/lib/wordset-level-progress.php:333",
+                "includes/pages/wordset-pages.php:25832",
+                "includes/pages/wordset-pages.php:26011",
+                "includes/pages/wordset-pages.php:27894",
+                "includes/pages/wordset-pages.php:27963"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:63",
+                "includes/lib/wordset-level-progress.php:333",
+                "includes/pages/wordset-pages.php:25832",
+                "includes/pages/wordset-pages.php:26011",
+                "includes/pages/wordset-pages.php:27894",
+                "includes/pages/wordset-pages.php:27963"
+            ]
+        },
+        {
+            "key": "5f646501d0318f71e39e5191952a779a8d3831f7",
+            "context": "",
+            "msgid": "Starred words",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:64",
+                "includes/pages/wordset-pages.php:25831",
+                "includes/pages/wordset-pages.php:26006",
+                "includes/pages/wordset-pages.php:27866",
+                "includes/pages/wordset-pages.php:27893"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:64",
+                "includes/pages/wordset-pages.php:25831",
+                "includes/pages/wordset-pages.php:26006",
+                "includes/pages/wordset-pages.php:27866",
+                "includes/pages/wordset-pages.php:27893"
             ]
         },
         {
@@ -4115,10 +4202,46 @@
             "msgid": "New and in progress",
             "msgid_plural": null,
             "references": [
-                "includes/lib/wordset-level-labels.php:70"
+                "includes/lib/wordset-level-labels.php:65",
+                "includes/lib/wordset-level-labels.php:78"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:70"
+                "includes/lib/wordset-level-labels.php:65",
+                "includes/lib/wordset-level-labels.php:78"
+            ]
+        },
+        {
+            "key": "7463058ef39c249f4aae6cec6e9f7d4116899728",
+            "context": "",
+            "msgid": "Mixed",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:66"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:66"
+            ]
+        },
+        {
+            "key": "c6bcb0361536150220fdc0d48def6b00f31ca679",
+            "context": "",
+            "msgid": "%d words",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:68",
+                "includes/pages/wordset-pages.php:27875",
+                "includes/pages/wordset-pages.php:27913",
+                "includes/shortcodes/flashcard-widget.php:807",
+                "includes/shortcodes/flashcard-widget.php:850",
+                "includes/shortcodes/flashcard-widget.php:864"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:68",
+                "includes/pages/wordset-pages.php:27875",
+                "includes/pages/wordset-pages.php:27913",
+                "includes/shortcodes/flashcard-widget.php:807",
+                "includes/shortcodes/flashcard-widget.php:850",
+                "includes/shortcodes/flashcard-widget.php:864"
             ]
         },
         {
@@ -4127,10 +4250,10 @@
             "msgid": "%d new word",
             "msgid_plural": "%d new words",
             "references": [
-                "includes/lib/wordset-level-labels.php:74"
+                "includes/lib/wordset-level-labels.php:82"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:74"
+                "includes/lib/wordset-level-labels.php:82"
             ]
         },
         {
@@ -4139,22 +4262,10 @@
             "msgid": "%d word in progress",
             "msgid_plural": "%d words in progress",
             "references": [
-                "includes/lib/wordset-level-labels.php:78"
+                "includes/lib/wordset-level-labels.php:86"
             ],
             "public_references": [
-                "includes/lib/wordset-level-labels.php:78"
-            ]
-        },
-        {
-            "key": "5f4b6dbd6c5ec73b259a71dd425f2157831da64e",
-            "context": "",
-            "msgid": "%d learned word",
-            "msgid_plural": "%d learned words",
-            "references": [
-                "includes/lib/wordset-level-labels.php:82"
-            ],
-            "public_references": [
-                "includes/lib/wordset-level-labels.php:82"
+                "includes/lib/wordset-level-labels.php:86"
             ]
         },
         {
@@ -4171,6 +4282,18 @@
                 "includes/lib/wordset-level-labels.php:9",
                 "includes/lib/wordset-level-page.php:488",
                 "includes/shortcodes/content-lesson-index-shortcode.php:584"
+            ]
+        },
+        {
+            "key": "5f4b6dbd6c5ec73b259a71dd425f2157831da64e",
+            "context": "",
+            "msgid": "%d learned word",
+            "msgid_plural": "%d learned words",
+            "references": [
+                "includes/lib/wordset-level-labels.php:90"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:90"
             ]
         },
         {
@@ -4353,27 +4476,6 @@
             ],
             "public_references": [
                 "includes/lib/wordset-level-progress.php:13"
-            ]
-        },
-        {
-            "key": "d5b2f2f1f131ae7989707b0adf992f55e1afcfbe",
-            "context": "",
-            "msgid": "Hard words",
-            "msgid_plural": null,
-            "references": [
-                "includes/admin/teacher-classes-page.php:924",
-                "includes/lib/wordset-level-progress.php:333",
-                "includes/pages/wordset-pages.php:25832",
-                "includes/pages/wordset-pages.php:26011",
-                "includes/pages/wordset-pages.php:27894",
-                "includes/pages/wordset-pages.php:27963"
-            ],
-            "public_references": [
-                "includes/lib/wordset-level-progress.php:333",
-                "includes/pages/wordset-pages.php:25832",
-                "includes/pages/wordset-pages.php:26011",
-                "includes/pages/wordset-pages.php:27894",
-                "includes/pages/wordset-pages.php:27963"
             ]
         },
         {
@@ -8458,22 +8560,6 @@
             ]
         },
         {
-            "key": "12d009b4f8bbebce8020c5ab9d9a8d4aa3fa8acf",
-            "context": "",
-            "msgid": "New words",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-pages.php:25828",
-                "includes/pages/wordset-pages.php:25993",
-                "includes/pages/wordset-pages.php:27890"
-            ],
-            "public_references": [
-                "includes/pages/wordset-pages.php:25828",
-                "includes/pages/wordset-pages.php:25993",
-                "includes/pages/wordset-pages.php:27890"
-            ]
-        },
-        {
             "key": "0a19b5501c67753b9b0de6efbdc0fbf558c04d44",
             "context": "",
             "msgid": "In progress words",
@@ -8503,24 +8589,6 @@
                 "includes/pages/wordset-pages.php:25830",
                 "includes/pages/wordset-pages.php:26001",
                 "includes/pages/wordset-pages.php:27892"
-            ]
-        },
-        {
-            "key": "5f646501d0318f71e39e5191952a779a8d3831f7",
-            "context": "",
-            "msgid": "Starred words",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-pages.php:25831",
-                "includes/pages/wordset-pages.php:26006",
-                "includes/pages/wordset-pages.php:27866",
-                "includes/pages/wordset-pages.php:27893"
-            ],
-            "public_references": [
-                "includes/pages/wordset-pages.php:25831",
-                "includes/pages/wordset-pages.php:26006",
-                "includes/pages/wordset-pages.php:27866",
-                "includes/pages/wordset-pages.php:27893"
             ]
         },
         {
@@ -9030,26 +9098,6 @@
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:27874"
-            ]
-        },
-        {
-            "key": "c6bcb0361536150220fdc0d48def6b00f31ca679",
-            "context": "",
-            "msgid": "%d words",
-            "msgid_plural": null,
-            "references": [
-                "includes/pages/wordset-pages.php:27875",
-                "includes/pages/wordset-pages.php:27913",
-                "includes/shortcodes/flashcard-widget.php:807",
-                "includes/shortcodes/flashcard-widget.php:850",
-                "includes/shortcodes/flashcard-widget.php:864"
-            ],
-            "public_references": [
-                "includes/pages/wordset-pages.php:27875",
-                "includes/pages/wordset-pages.php:27913",
-                "includes/shortcodes/flashcard-widget.php:807",
-                "includes/shortcodes/flashcard-widget.php:850",
-                "includes/shortcodes/flashcard-widget.php:864"
             ]
         },
         {

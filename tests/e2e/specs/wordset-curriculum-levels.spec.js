@@ -202,7 +202,7 @@ async function mount(page, options = {}) {
           return route.fulfill({status:503,json:{success:false,data:{code:'ll_level_progress_preparing',retry_after:1}}});
         }
         const first=options.completed ? {...summaryRow,mastered:10,working:0,new:0,next_category_id:0} : summaryRow;
-        if (options.overlap) first.practice_activity={category_ids:[1,2],word_count:3,label:'2 words in progress'};
+        if (options.overlap) first.practice_activity={category_ids:[1,2],word_count:2,word_count_label:'2 words',focus:'working',label:'1 word in progress'};
         const second = {...summaryRow,days:30,due:0,practice_category_id:0,next_category_id:options.exerciseOnly ? 0 : 15};
         if (options.partialSummary) {
           if (!data.ready_levels) {
@@ -404,10 +404,11 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   expect(await page.evaluate(()=>history.length)).toBe(initialHistoryLength);
   expect(await overview.boundingBox()).toEqual(overviewBox);
   await expect(page.locator('[aria-current="step"],.ll-level-card.is-current')).toHaveCount(0);
-  const guestLearn=page.getByRole('button',{name:'Learn · Lesson 1',exact:true});
+  const guestLearn=page.getByRole('button',{name:'Learn · Lesson 1 · 10 words',exact:true});
   await expect(guestLearn).toHaveCSS('background-color',await paletteColor(guestLearn,'--ll-wp-pill-slate'));
   await expect(guestLearn).toHaveCSS('border-top-color',await paletteColor(guestLearn,'--ll-wp-pill-slate-border'));
-  await expect(guestLearn.locator('.ll-level-action-name')).toHaveText('Lesson 1');
+  await expect(guestLearn.locator('.ll-level-action-name')).toHaveText('Lesson 1 · 10 words');
+  await expect(guestLearn.locator('.ll-level-action-focus')).toHaveCount(0);
   await expect(guestLearn.locator('.ll-level-activity-mode:first-child .ll-level-mode-icon')).toBeVisible();
   await expect(guestLearn.locator('.ll-level-mode-caption')).toHaveText('Learn');
   await expect(guestLearn.locator('.ll-level-thumbs')).toHaveCount(0);
@@ -510,7 +511,7 @@ test('personalized cards retry preparing summaries, expose review scopes, and au
   const localDue=first.locator('.ll-level-card-head').getByRole('button',{name:'Due for review (2) · Level 1'});
   await expect(localDue).toBeVisible();
   await expect(first).not.toContainText(/\b3\s*\/\s*10\s*learned\b/i);
-  await expect(first.getByRole('button',{name:'Learn · Lesson 1'})).toBeVisible();
+  await expect(first.locator('[data-ll-level-action="learn"]')).toBeVisible();
   await expect(page.locator('.ll-level-nudge,.is-suggested,.is-current')).toHaveCount(0);
   await expectDailyCount(dailyTile(page),0,2);
   await expect(dailyTile(page).locator('.ll-level-thumbs')).toHaveCount(0);
@@ -529,7 +530,7 @@ test('personalized cards retry preparing summaries, expose review scopes, and au
   await localDue.click();
   await expect(localDue).toHaveAttribute('aria-expanded','true');
   await first.locator('.ll-level-overview').getByRole('button',{name:'Practice · Due for review · Level 1'}).click();
-  await first.getByRole('button',{name:'Practice · Lesson 2'}).click();
+  await first.locator('[data-ll-level-action="practice"]').click();
   await expect.poll(()=>reqs.filter(r=>r.operation==='launch').map(r=>[r.level,r.launch_mode])).toEqual([['0','review'],['1','due'],['1','practice']]);
   await expect(page.getByText('Could not start this activity.')).toBeVisible();
   expect(reqs.filter(r=>r.operation==='interval').map(r=>[r.level,r.days])).toEqual([['1','45']]);
@@ -951,27 +952,31 @@ test('scrolling to later levels resolves thumbnail slots without IntersectionObs
 });
 
 test('photos stay distinct, represent mixed Practice and use one image when only one exists',async({page})=>{
+  await page.setViewportSize({width:1240,height:820});
   const previews={1:['/thumbnail-family-150x150.webp'],2:['/thumbnail-cat.webp','/thumbnail-dog.webp'],15:['/thumbnail-bird.webp']};
   const serverPreviews={1:['/thumbnail-family-300x300.webp','/thumbnail-house.webp'],15:['/thumbnail-bird.webp']};
   await mount(page,{signed:true,overlap:true,sparse:true,previews,serverPreviews});
-  const practice=page.getByRole('button',{name:'Practice · 2 words in progress'}).locator('.ll-level-thumb');
+  const card=page.locator('[data-ll-level-card="1"]');
+  const mixed=card.locator('[data-ll-level-action="practice"]');
+  const learning=card.locator('[data-ll-level-action="learn"]');
+  const practice=mixed.locator('.ll-level-thumb');
   await expect(practice).toHaveCount(2);
   await expect(practice.nth(0)).toHaveAttribute('src','/thumbnail-cat.webp');
   await expect(practice.nth(1)).toHaveAttribute('src','/thumbnail-family-150x150.webp');
-  const learn=page.getByRole('button',{name:'Learn · Lesson 1'}).locator('.ll-level-thumb');
+  const learn=learning.locator('.ll-level-thumb');
   await expect(learn).toHaveCount(2);
   await expect(learn.nth(1)).toHaveAttribute('src','/thumbnail-house.webp');
-  const mixed=page.locator('[data-ll-level-card="1"] [data-ll-level-action="practice"]');
-  await expect(mixed.locator('.ll-level-action-name')).toHaveText('2 words in progress');
+  await expect(mixed).toHaveAccessibleName('Practice · Words in progress · Mixed · 2 words');
+  await expect(mixed.locator('.ll-level-action-focus')).toHaveText('Words in progress');
+  await expect(mixed.locator('.ll-level-action-name')).toHaveText('Mixed · 2 words');
   expect((await learn.first().boundingBox()).width).toBeGreaterThanOrEqual(48);
-  await expect(page.getByRole('button',{name:'Learn · Everyday Expressions'}).locator('.ll-level-thumb')).toHaveCount(1);
+  await expect(page.locator('[data-ll-level-card="2"] [data-ll-level-action="learn"] .ll-level-thumb')).toHaveCount(1);
   for (const width of [1240,390,320]) {
     await page.setViewportSize({width,height:820});
-    for (const name of ['Learn · Lesson 1','Practice · 2 words in progress']) {
-      const button=page.getByRole('button',{name,exact:true});
+    for (const [name,button] of [['Learn',learning],['Practice',mixed]]) {
       const mode=button.locator(':scope > .ll-level-activity-mode:first-child .ll-level-mode-icon');
       const caption=button.locator('.ll-level-mode-caption');
-      await expect(caption).toHaveText(name.split(' · ')[0]);
+      await expect(caption).toHaveText(name);
       await expect(caption).toBeVisible();
       const arrow=button.locator(':scope > .ll-level-glyph--forward:last-child');
       await expect(mode).toHaveAttribute('aria-hidden','true');
@@ -1006,16 +1011,16 @@ test('photos stay distinct, represent mixed Practice and use one image when only
   expect(label.x).toBeGreaterThan(arrow.x+arrow.width);
 });
 
-test('focused level Practice uses progress colors and a matching question mark', async ({page}) => {
+test('focused level Practice uses consistent captions and category counts with matching progress colors', async ({page}) => {
   const scenarios = [
-    {focus:'mastered', status:'mastered', color:'green', label:'12 learned words'},
-    {focus:'working', status:'studied', color:'blue', label:'27 words in progress'},
-    {focus:'hard', status:'hard', color:'red', label:'2 words in progress'},
-    {focus:'unseen', status:'new', color:'slate', label:'3 new words'},
-    {focus:'', label:'Lesson 9'},
-    {focus:'mastered', status:'mastered', color:'green', label:'Lesson 11', phrase:'Practice learned words'},
-    {focus:'working', status:'studied', color:'blue', label:'Lesson 13', phrase:'Practice words in progress'},
-    {focus:'mixed', status:'studied', color:'blue', label:'Everyday Expressions', brief:'New and in progress'}
+    {focus:'mastered', status:'mastered', color:'green', heading:'Learned words', several:true},
+    {focus:'working', status:'studied', color:'blue', heading:'Words in progress', several:true},
+    {focus:'hard', status:'hard', color:'red', heading:'Hard words', several:true},
+    {focus:'unseen', status:'new', color:'slate', heading:'New words', several:true},
+    {focus:''},
+    {focus:'starred', status:'starred', color:'gold', heading:'Starred words', count:1, countLabel:'1 word'},
+    {focus:'working', status:'studied', color:'blue', heading:'Words in progress'},
+    {focus:'mixed', status:'studied', color:'blue', heading:'New and in progress'}
   ];
   const groups = scenarios.map((scenario,index) => {
     const cid = 2 * index + 1;
@@ -1023,30 +1028,30 @@ test('focused level Practice uses progress colors and a matching question mark',
   });
   const levels = {};
   groups.forEach(({level,categoryIds,practiceId},index) => {
-    const {focus,label,phrase,brief} = scenarios[index];
+    const {focus,several,count=12,countLabel='12 words'} = scenarios[index];
     levels[level] = {total:25,mastered:12,working:6,new:7,studied:18,next_category_id:0,practice_category_id:practiceId,
-      practice_activity:{category_ids:focus && !phrase && !brief ? categoryIds : [practiceId],word_count:12,label:brief || label,focus}};
+      practice_activity:{category_ids:several ? categoryIds : [practiceId],word_count:count,word_count_label:countLabel,focus}};
   });
   Object.assign(levels[1],{due:3,hard:2,starred:4,due_category_id:1});
   const previews=Object.fromEntries(groups.flatMap(group=>group.categoryIds).map(id=>[id,['/thumbnail-first-'+id,'/thumbnail-second-'+id]]));
   await mount(page,{signed:true,groups,summary:{levels},previews,modeUi:{practice:{svg:practiceIcon}}});
   const cards=page.locator('[data-ll-level-card]');
-  for (const [index,{status,color,label,phrase,brief}] of scenarios.entries()) {
-    const name=[phrase || 'Practice',brief,label].filter(Boolean).join(' · ');
+  for (const [index,{status,color,heading,several,countLabel='12 words'}] of scenarios.entries()) {
+    const category=several ? 'Mixed' : categories[groups[index].practiceId - 1].name;
+    const details=category+' · '+countLabel;
+    const name=['Practice',heading,details].filter(Boolean).join(' · ');
     const button=cards.nth(index).getByRole('button',{name,exact:true});
-    await expect(button.locator('.ll-level-action-name')).toHaveText(label);
+    const detail=button.locator('.ll-level-action-name');
+    await expect(detail).toHaveText(details);
     await expect(button.locator('.ll-level-thumb')).toHaveCount(2);
     const caption=button.locator('.ll-level-mode-caption');
     const focus=button.locator('.ll-level-action-focus');
-    if (phrase) {
-      await expect(focus).toHaveText(phrase);
-      await expect(focus).toBeVisible();
-      await expect(caption).toHaveCount(0);
-    } else {
-      await expect(caption).toHaveText('Practice');
-      if (brief) await expect(focus).toHaveText(brief);
-      else await expect(focus).toHaveCount(0);
-    }
+    await expect(caption).toHaveText('Practice');
+    if (heading) {
+      await expect(focus).toHaveText(heading);
+      const [headingRect,detailRect]=await Promise.all([focus.boundingBox(),detail.boundingBox()]);
+      expect(headingRect.y+headingRect.height).toBeLessThanOrEqual(detailRect.y);
+    } else await expect(focus).toHaveCount(0);
     const question=button.locator('.ll-level-mode-icon svg path').first();
     await expect(question).toBeVisible();
     if (status) {
@@ -1237,7 +1242,7 @@ test('desktop and phone each show one level per row and keep mode icons, statuse
   await mount(page,{signed:true,modeUi:{learning:{svg:customSvg},practice:{icon:'❓'}}});
   const rows=page.locator('[data-ll-level-card]');
   const first=rows.first();
-  await expect(first.getByRole('button',{name:'Practice · Lesson 2'})).toBeVisible();
+  await expect(first.locator('[data-ll-level-action="practice"]')).toBeVisible();
   const learn=first.locator('[data-ll-level-action="learn"]');
   await expect(learn).toHaveCSS('background-color',await paletteColor(learn,'--ll-wp-pill-slate'));
   await expect(learn).toHaveCSS('color',await paletteColor(learn,'--ll-wp-text'));
@@ -1535,7 +1540,7 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
   const untracked={total:0,studied:0,mastered:0,working:0,new:0,days:30,next_category_id:0,practice_category_id:0};
   await mount(page,{signed:true,summary:{levels:{1:stats,2:untracked}}});
   const card=page.locator('[data-ll-level-card="1"]');
-  await expect(card.getByRole('button',{name:'Practice · Lesson 1',exact:true})).toBeVisible();
+  await expect(card.locator('[data-ll-level-action="practice"]')).toBeVisible();
 
   stats.practice_category_id=0;
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
@@ -1545,7 +1550,7 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
   const quizzes=card.getByRole('region',{name:'Quiz modes'});
   await expect(quizzes.getByRole('button',{name:'Practice: Level 1',exact:true})).toBeVisible();
   const other=page.locator('[data-ll-level-card="2"]');
-  await expect(other.getByRole('button',{name:'Learn · Everyday Expressions',exact:true})).toBeVisible();
+  await expect(other.locator('[data-ll-level-action="learn"]')).toBeVisible();
   Object.assign(untracked, {total:1,new:1,has_study_today:true});
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
   await expect(other.locator('.ll-level-activity')).toHaveCount(0);
@@ -1624,7 +1629,7 @@ test('complete and unfinished curricula expose actions without singling out a le
   const nextPage=await page.context().newPage();
   const active={...complete,total:20,mastered:12,working:4,new:4,due:0,next_category_id:1};
   await mount(nextPage,{signed:true,summary:{due:0,levels:{1:active,2:{...complete,practice_category_id:15,due_category_id:15}}}});
-  await expect(nextPage.getByRole('button',{name:'Learn · Lesson 1'})).toBeVisible();
+  await expect(nextPage.locator('[data-ll-level-card="1"] [data-ll-level-action="learn"]')).toBeVisible();
   await expect(nextPage.locator('.is-suggested,.is-current')).toHaveCount(0);
   await nextPage.close();
 });
@@ -1680,6 +1685,9 @@ test('the '+source+' Gender goal opens the staged quiz with its exact targets',a
   if (source==='daily') {
     await expect(button).toHaveCSS('background-color',await paletteColor(button,'--ll-wp-card'));
     await expect(button).toHaveCSS('border-top-color',await paletteColor(button,'--ll-wp-border'));
+  } else {
+    await expect(button.locator('.ll-level-mode-caption')).toHaveText(mockGenderLabel);
+    await expect(button.locator('.ll-level-action-name')).toHaveText('Lesson 2 · 4 words');
   }
   await expect(button.locator('svg').first()).toBeVisible();
   await expect(button).toContainText(mockGenderLabel);
@@ -1743,9 +1751,15 @@ test('canceling a slow level game navigation keeps the learner on the level card
 test('suggested Learn launches only the fresh targets remaining in the lesson',async({page})=>{
   await instrumentQuiz(page);
   const plan={category_ids:[1],session_word_ids:[1002,1003],word_category_ids:{1002:1,1003:1}};
-  const requests=await mount(page,{signed:true,successful:true,exactLearn:true,plan});
+  const requests=await mount(page,{signed:true,successful:true,exactLearn:true,plan,summary:{levels:{1:{
+    total:10,studied:5,next_category_id:1,learn_word_count:2,learn_word_count_label:'2 words'
+  }}}});
   const card=page.locator('[data-ll-level-card="1"]');
-  await card.getByRole('button',{name:'Learn · Lesson 1',exact:true}).click();
+  const learn=card.getByRole('button',{name:'Learn · New words · Lesson 1 · 2 words',exact:true});
+  await expect(learn.locator('.ll-level-mode-caption')).toHaveText('Learn');
+  await expect(learn.locator('.ll-level-action-focus')).toHaveText('New words');
+  await expect(learn.locator('.ll-level-action-name')).toHaveText('Lesson 1 · 2 words');
+  await learn.click();
   await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
   expect(await page.evaluate(()=>window.launchedQuizzes[0])).toMatchObject({mode:'learning',scope:1,ownership:{1:[1002,1003]}});
   expect(requests.filter(req=>req.operation==='launch').map(req=>req.launch_mode)).toEqual(['learn']);
@@ -2729,7 +2743,7 @@ test('ready levels show exact progress before other lessons finish preparing',as
   const first=page.locator('[data-ll-level-card="1"]'), second=page.locator('[data-ll-level-card="2"]');
   try {
     await expect(first.getByLabel('3 Learned, 2 In progress, 5 New',{exact:true})).toBeVisible();
-    await expect(first.getByRole('button',{name:'Practice · Lesson 2'})).toBeVisible();
+    await expect(first.locator('[data-ll-level-action="practice"]')).toBeVisible();
     await expect(first.locator('.ll-level-activities .ll-level-placeholder')).toHaveCount(0);
     const actions=second.locator('.ll-level-activities');
     await expect(actions.locator('.ll-level-activity.ll-level-placeholder.ll-level-sheen')).toBeVisible();
@@ -3199,7 +3213,7 @@ test('one-word review and Repeat keep the exact target, then another level start
   await expect.poll(quizzes).toEqual([review,review]);
   await showResults(page,'practice');
   await page.getByRole('button',{name:'Back to levels'}).click();
-  await page.getByRole('button',{name:'Learn · Everyday Expressions'}).click();
+  await page.locator('[data-ll-level-card="2"] [data-ll-level-action="learn"]').click();
   await expect.poll(quizzes).toEqual([review,review,{mode:'learning',categories:['Everyday Expressions'],scope:2}]);
   await showResults(page,'learning');
   await expect(page.getByRole('button',{name:'Continue Level 2'})).toBeVisible();
@@ -3210,7 +3224,7 @@ test('one-word review and Repeat keep the exact target, then another level start
 test('per-level review uses server-assigned category ownership for overlapping words and remains in that level',async({page})=>{
   await instrumentQuiz(page);
   await mount(page,{signed:true,successful:true,overlap:true});
-  await page.getByRole('button',{name:'Practice · 2 words in progress'}).click();
+  await page.locator('[data-ll-level-card="1"] [data-ll-level-action="practice"]').click();
   await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes)).toMatchObject([{mode:'practice',scope:1,ownership:{'1':[1001],'2':[2002]}}]);
   await showResults(page,'practice');
   await expect(page.getByRole('button',{name:'Continue Level 1'})).toBeVisible();
@@ -3220,7 +3234,7 @@ test('per-level review uses server-assigned category ownership for overlapping w
 test('signed-in learner can start a practice-only level without earlier study',async({page})=>{
   await mount(page,{signed:true,exerciseOnly:true});
   await expect(dailyTile(page)).toBeVisible();
-  await expect(page.locator('[data-ll-level-card="2"]').getByRole('button',{name:'Practice · Everyday Expressions'})).toBeVisible();
+  await expect(page.locator('[data-ll-level-card="2"] [data-ll-level-action="practice"]')).toBeVisible();
 });
 
 test('an answer-only prompt cannot take the place of the planned review word',async({page})=>{
@@ -3298,7 +3312,7 @@ for (const recovery of ['Retry','reconnect']) {
     const probe = await mountWithFailingSummary(page,[expiredLevelScope,expiredLevelScope]);
     probe.release();
     await expect.poll(probe.summaryCount).toBe(2);
-    const fallback = page.getByRole('button',{name:'Learn · Lesson 1'});
+    const fallback = page.locator('[data-ll-level-card="1"] [data-ll-level-action="learn"]');
     const retry = page.getByRole('button',{name:labels.retry,exact:true});
     await expect(fallback).toBeVisible();
     await expect(page.getByText(labels.error,{exact:true})).toBeVisible();
@@ -3335,7 +3349,7 @@ for (const scenario of deferredLevelRecoveryCases) {
     const headerProgress = page.getByRole('link',{name:'Open progress'});
     const due = headerProgress.locator('[data-ll-progress-mini-due]');
     const first = page.locator('[data-ll-level-card="1"]');
-    const practice = first.getByRole('button',{name:'Practice · Lesson 2',exact:true});
+    const practice = first.locator('[data-ll-level-action="practice"]');
     const progress = first.locator('.ll-wordset-card__progress-toggle');
     probe.release();
     await expect(practice).toBeVisible();
@@ -3383,7 +3397,7 @@ test('a partial refresh keeps known progress without reporting those rows as fre
   const due=page.locator('[data-ll-progress-mini-due]');
   const summaries = () => reqs.filter(request=>request.operation==='summary');
   const first = page.locator('[data-ll-level-card="1"]');
-  const practice = first.getByRole('button',{name:'Practice · 2 words in progress',exact:true});
+  const practice = first.locator('[data-ll-level-action="practice"]');
   const learned = first.locator('.ll-wordset-card__progress-segment--mastered');
   const daily = dailyTile(page);
   await expectDailyCount(daily,0,2);

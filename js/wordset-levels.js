@@ -95,8 +95,9 @@
             ['least_recent',['practice',t.leastRecent,'practice']]
         ]);
         const practiceFocus = new Map([
-            ['mastered',['mastered',t.practiceLearned]], ['working',['studied',t.practiceWorking]],
-            ['hard',['hard',t.hard]], ['starred',['starred',t.starred]], ['unseen',['new',t.unseen]], ['mixed',['studied','']]
+            ['mastered',['mastered',t.focusLearned]], ['working',['studied',t.focusWorking]],
+            ['hard',['hard',t.focusHard]], ['starred',['starred',t.focusStarred]],
+            ['unseen',['new',t.focusNew]], ['mixed',['studied',t.focusMixed]]
         ]);
         if (!allowDueReview) { dailyActivities.delete('due'); }
         if (!allowStars) {
@@ -851,22 +852,21 @@
         function action(group, plan, categoryId, stats, previousCard) {
             const item = categoryId ? options.category(categoryId) : null;
             const fallback = !stats;
-            const planned = stats && plan === 'practice' && stats.practice_activity;
-            const severalLessons = !fallback && planned && Array.isArray(planned.category_ids) && planned.category_ids.length > 1;
+            const planned = plan === 'practice' ? stats?.practice_activity : null;
+            const severalLessons = Array.isArray(planned?.category_ids) && planned.category_ids.length > 1;
             const game = planned?.mode === 'game' && config.games?.[planned.game_slug];
             const gender = planned?.mode === 'gender';
-            const gameOrGender = game || gender;
-            const name = severalLessons && gameOrGender ? '' : severalLessons
-                ? (planned.label || [t.words,planned.word_count || planned.session_word_ids?.length].filter(Boolean).join(' · '))
-                : (middleChildProfile ? '' : (item?.name || item?.translation || ''));
             const verb = game ? game.label : gender ? options.modeLabel('gender') : plan === 'learn' ? t.learn : t.practice;
             const focus = practiceFocus.get(planned?.focus);
-            const focusLabel = focus && (!severalLessons || planned.focus === 'starred' || (planned.focus === 'hard' && !planned.label)) ? (focus[1] || planned.label) : '';
-            const fullAction = focusLabel && (planned.focus === 'mastered' || planned.focus === 'working');
-            const countOnly = middleChildProfile && !gameOrGender;
-            const count = fallback ? item?.count : plan === 'learn' ? stats.learn_word_count : planned?.word_count;
-            const wordCount = countOnly && count > 0 ? Number(count).toLocaleString(document.documentElement.lang || undefined) : '';
-            const description = countOnly ? [verb,wordCount && t.words + ' · ' + wordCount] : [fullAction ? '' : verb,focusLabel,name];
+            const countOnly = middleChildProfile && !game && !gender;
+            const count = Number(fallback ? item?.count : plan === 'learn' ? stats.learn_word_count : planned?.word_count);
+            const wordCount = count > 0 ? count.toLocaleString(document.documentElement.lang || undefined) : '';
+            const plannedCount = plan === 'learn' ? stats?.learn_word_count_label : planned?.word_count_label;
+            const countLabel = wordCount ? plannedCount || (t.wordCount || '%d').replace('%d',wordCount) : '';
+            const categoryName = severalLessons ? t.mixedCategories : item?.name || item?.translation;
+            const focusLabel = game ? verb : !fallback && plan === 'learn' ? t.focusNew : focus?.[1];
+            const details = game ? '' : [categoryName,countLabel].filter(Boolean).join(' · ');
+            const description = countOnly ? [verb,countLabel] : game ? [verb] : [verb,focusLabel,details];
             const text = description.filter(Boolean).join(' · ');
             const btn = button(text,'ll-level-activity',null,() => {
                 announce('');
@@ -883,7 +883,7 @@
             btn.dataset.llFocusKey = 'activity-' + group.level + '-' + plan;
             const mode = element('span','ll-level-activity-mode');
             mode.insertAdjacentHTML('beforeend',game ? game.icon : options.modeIcon(gender ? 'gender' : plan === 'learn' ? 'learning' : 'practice','ll-level-mode-icon'));
-            if ((!fullAction || countOnly) && !gameOrGender) mode.append(element('span','ll-level-mode-caption',verb));
+            if (!game) mode.append(element('span','ll-level-mode-caption',verb));
             btn.append(mode);
             const previewIds = severalLessons ? [categoryId,...planned.category_ids] : [categoryId];
             if (Array.isArray(previewIds) && previewIds.length) {
@@ -908,12 +908,12 @@
             }
             if (countOnly) {
                 if (wordCount) btn.append(element('span','ll-level-action-name',wordCount));
-            } else if (focusLabel || gameOrGender) {
+            } else if (focusLabel || details) {
                 const copy = element('span','ll-level-action-copy');
-                copy.append(element('span','ll-level-action-focus',gameOrGender ? verb : focusLabel));
-                if (name) copy.append(element('span','ll-level-action-name',name));
+                if (focusLabel) copy.append(element('span','ll-level-action-focus',focusLabel));
+                if (details) copy.append(element('span','ll-level-action-name',details));
                 btn.append(copy);
-            } else if (name) btn.append(element('span','ll-level-action-name',name));
+            }
             btn.append(icon('forward'));
             return btn;
         }

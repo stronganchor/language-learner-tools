@@ -11889,6 +11889,7 @@ msgid "Page hard"
 msgstr ""
 
 #: includes/admin/teacher-classes-page.php:924
+#: includes/lib/wordset-level-labels.php:63
 #: includes/lib/wordset-level-progress.php:333
 #: includes/pages/wordset-pages.php:25832
 #: includes/pages/wordset-pages.php:26011
@@ -18140,29 +18141,39 @@ msgid "Practice learned words"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:60
-msgid "Practice words in progress"
+msgctxt "recommended level activity focus"
+msgid "Learned words"
 msgstr ""
 
-#: includes/lib/wordset-level-labels.php:70
+#: includes/lib/wordset-level-labels.php:61
+msgid "Words in progress"
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Mixed"
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:65
+#: includes/lib/wordset-level-labels.php:78
 msgid "New and in progress"
 msgstr ""
 
 #. translators: %d: number of new words in this practice round.
-#: includes/lib/wordset-level-labels.php:74
+#: includes/lib/wordset-level-labels.php:82
 msgid "%d new word"
 msgid_plural "%d new words"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of words still in progress in this practice round.
-#: includes/lib/wordset-level-labels.php:78
+#: includes/lib/wordset-level-labels.php:86
 msgid "%d word in progress"
 msgid_plural "%d words in progress"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already learned words in this practice round.
-#: includes/lib/wordset-level-labels.php:82
+#: includes/lib/wordset-level-labels.php:90
 msgid "%d learned word"
 msgid_plural "%d learned words"
 msgstr[0] ""
@@ -24346,6 +24357,7 @@ msgstr ""
 msgid "Not in the current queue right now."
 msgstr ""
 
+#: includes/lib/wordset-level-labels.php:101
 #: includes/pages/wordset-pages.php:24165
 #: includes/pages/wordset-pages.php:24593
 msgid "%d word"
@@ -24720,6 +24732,7 @@ msgstr ""
 msgid "Continue export"
 msgstr ""
 
+#: includes/lib/wordset-level-labels.php:62
 #: includes/pages/wordset-pages.php:25828
 #: includes/pages/wordset-pages.php:25993
 #: includes/pages/wordset-pages.php:27890
@@ -24738,6 +24751,7 @@ msgstr ""
 msgid "Learned words"
 msgstr ""
 
+#: includes/lib/wordset-level-labels.php:64
 #: includes/pages/wordset-pages.php:25831
 #: includes/pages/wordset-pages.php:26006
 #: includes/pages/wordset-pages.php:27866
@@ -24972,6 +24986,7 @@ msgstr ""
 msgid "%1$d selected · %2$d words"
 msgstr ""
 
+#: includes/lib/wordset-level-labels.php:68
 #: includes/pages/wordset-pages.php:27875
 #: includes/pages/wordset-pages.php:27913
 #: includes/shortcodes/flashcard-widget.php:807

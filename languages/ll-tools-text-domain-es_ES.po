@@ -6786,3 +6786,19 @@ msgstr "Tu cuenta está lista. Para añadir los perfiles infantiles que falten, 
 #: includes/lib/family-registration-ui.php:82
 msgid "Add another child profile"
 msgstr "Añadir otro perfil infantil"
+
+#. ll-tools-public-key: 1512f64c75c5edd7af245a3f50896c5e51067d0a
+#: includes/lib/wordset-level-labels.php:60
+msgctxt "recommended level activity focus"
+msgid "Learned words"
+msgstr "Palabras aprendidas"
+
+#. ll-tools-public-key: c989c152fc851ad19373ecf891e29a1d7c5cb6a7
+#: includes/lib/wordset-level-labels.php:61
+msgid "Words in progress"
+msgstr "Palabras en aprendizaje"
+
+#. ll-tools-public-key: 7463058ef39c249f4aae6cec6e9f7d4116899728
+#: includes/lib/wordset-level-labels.php:66
+msgid "Mixed"
+msgstr "Mixtas"

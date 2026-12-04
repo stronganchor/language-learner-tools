@@ -29435,3 +29435,16 @@ msgstr "Dein Konto ist bereit. Um fehlende Kinderprofile anzulegen, öffne dein 
 #: includes/lib/family-registration-ui.php:82
 msgid "Add another child profile"
 msgstr "Weiteres Kinderprofil hinzufügen"
+
+#: includes/lib/wordset-level-labels.php:60
+msgctxt "recommended level activity focus"
+msgid "Learned words"
+msgstr "Gelernte Wörter"
+
+#: includes/lib/wordset-level-labels.php:61
+msgid "Words in progress"
+msgstr "Wörter, die du lernst"
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Mixed"
+msgstr "Gemischt"

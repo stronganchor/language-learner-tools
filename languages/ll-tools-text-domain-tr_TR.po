@@ -29423,3 +29423,16 @@ msgstr "Hesabın hazır. Eksik çocuk profillerini eklemek için profil menünü
 #: includes/lib/family-registration-ui.php:82
 msgid "Add another child profile"
 msgstr "Bir çocuk profili daha ekle"
+
+#: includes/lib/wordset-level-labels.php:60
+msgctxt "recommended level activity focus"
+msgid "Learned words"
+msgstr "Öğrendiğin kelimeler"
+
+#: includes/lib/wordset-level-labels.php:61
+msgid "Words in progress"
+msgstr "Çalıştığın kelimeler"
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Mixed"
+msgstr "Karışık"

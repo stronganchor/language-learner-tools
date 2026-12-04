@@ -57,7 +57,15 @@ function ll_tools_wordset_level_labels(): array {
         /* translators: 1: number of words studied today, 2: daily goal in words. */
         'goalProgress' => __('%1$d of %2$d', 'll-tools-text-domain'),
         'practiceLearned' => __('Practice learned words', 'll-tools-text-domain'),
-        'practiceWorking' => __('Practice words in progress', 'll-tools-text-domain'),
+        'focusLearned' => _x('Learned words', 'recommended level activity focus', 'll-tools-text-domain'),
+        'focusWorking' => __('Words in progress', 'll-tools-text-domain'),
+        'focusNew' => __('New words', 'll-tools-text-domain'),
+        'focusHard' => __('Hard words', 'll-tools-text-domain'),
+        'focusStarred' => __('Starred words', 'll-tools-text-domain'),
+        'focusMixed' => __('New and in progress', 'll-tools-text-domain'),
+        'mixedCategories' => __('Mixed', 'll-tools-text-domain'),
+        /* translators: %d: number of words in the activity. */
+        'wordCount' => __('%d words', 'll-tools-text-domain'),
     ];
 }
 
@@ -82,4 +90,13 @@ function ll_tools_wordset_level_practice_label(array $counts): string {
         return sprintf(_n('%d learned word', '%d learned words', $learned, 'll-tools-text-domain'), $learned);
     }
     return '';
+}
+
+/** Localize the full activity size, including any supporting words. */
+function ll_tools_wordset_level_activity_word_count(int $count): string {
+    if ($count <= 0) {
+        return '';
+    }
+    /* translators: %d: number of words in the activity. */
+    return sprintf(_n('%d word', '%d words', $count, 'll-tools-text-domain'), $count);
 }

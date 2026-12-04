@@ -282,7 +282,9 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame(['due' => 1, 'learn' => 5, 'working' => 1], array_column($initial['review']['goals'], 'target', 'reason'));
         $this->assertSame(0, $initial['due']);
         $this->assertArrayNotHasKey('due_word_ids', $initial['review']);
-        $this->assertSame(['mode' => 'practice', 'category_ids' => [$cat], 'focus' => 'working', 'word_count' => 1],
+        $this->assertSame('6 words', $initial['levels'][1]['learn_word_count_label']);
+        $this->assertSame(['mode' => 'practice', 'category_ids' => [$cat], 'focus' => 'working', 'word_count' => 1,
+            'word_count_label' => '1 word'],
             $initial['levels'][1]['practice_activity']);
         $level_practice = ll_tools_wordset_level_request($uid, array_merge($request,
             ['operation' => 'launch', 'level' => 1, 'launch_mode' => 'practice']));
