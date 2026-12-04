@@ -6,6 +6,7 @@ define('LL_TOOLS_GUEST_ACTIVITY_SCHEMA_OPTION', 'll_tools_guest_activity_schema'
 define('LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK', 'll_tools_guest_activity_cleanup');
 define('LL_TOOLS_GUEST_ACTIVITY_RETENTION_DAYS', 30);
 define('LL_TOOLS_GUEST_ACTIVITY_ACTION', 'll_tools_record_guest_activity');
+define('LL_TOOLS_GUEST_ACTIVITY_DAILY_LIMIT', 20000);
 
 function ll_tools_guest_activity_enabled(): bool {
     return (bool) apply_filters(
@@ -64,7 +65,7 @@ function ll_tools_schedule_guest_activity_cleanup(): void {
 }
 add_action('init', 'll_tools_schedule_guest_activity_cleanup', 10, 0);
 
-function ll_tools_cleanup_guest_activity(): void {
+function ll_tools_cleanup_guest_activity(string $mode = '', int $retry = 0): void {
     global $wpdb;
 
     if (!ll_tools_guest_activity_schema_ready()) {
@@ -74,17 +75,35 @@ function ll_tools_cleanup_guest_activity(): void {
     $cutoff = gmdate('Y-m-d', time() - (LL_TOOLS_GUEST_ACTIVITY_RETENTION_DAYS - 1) * DAY_IN_SECONDS);
     $table = ll_tools_guest_activity_table();
     $batch_size = 5000;
-    $deleted = $wpdb->query($wpdb->prepare(
-        "DELETE FROM {$table} WHERE activity_date < %s ORDER BY activity_date, address_hash LIMIT %d",
-        $cutoff,
-        $batch_size
-    ));
-    $continuation = ['continuation'];
-    if ($deleted === $batch_size && !wp_next_scheduled(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, $continuation)) {
-        wp_schedule_single_event(time() + MINUTE_IN_SECONDS, LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, $continuation);
+    $previous_suppression = $wpdb->suppress_errors(true);
+    try {
+        $deleted = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$table} WHERE activity_date < %s ORDER BY activity_date, address_hash LIMIT %d",
+            $cutoff,
+            $batch_size
+        ));
+        $failed = $deleted === false || $wpdb->last_error !== '';
+    } finally {
+        $wpdb->suppress_errors($previous_suppression);
+    }
+
+    if ($failed) {
+        $attempt = $mode === 'retry' ? $retry : 0;
+        $retry_minutes = [5, 15, 30];
+        if (isset($retry_minutes[$attempt])) {
+            ll_tools_schedule_guest_activity_cleanup_batch($retry_minutes[$attempt], ['retry', $attempt + 1]);
+        }
+    } elseif ($deleted === $batch_size) {
+        ll_tools_schedule_guest_activity_cleanup_batch(1, ['continuation']);
     }
 }
-add_action(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, 'll_tools_cleanup_guest_activity', 10, 0);
+add_action(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, 'll_tools_cleanup_guest_activity', 10, 2);
+
+function ll_tools_schedule_guest_activity_cleanup_batch(int $delay_minutes, array $args): void {
+    if (!wp_next_scheduled(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, $args)) {
+        wp_schedule_single_event(time() + $delay_minutes * MINUTE_IN_SECONDS, LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, $args);
+    }
+}
 
 /** Use the web server's normalized peer address and ignore client forwarding headers. */
 function ll_tools_guest_activity_address_hash(): string {
@@ -106,12 +125,14 @@ function ll_tools_guest_activity_address_hash(): string {
     return hash_hmac('sha256', 'll-tools-guest-activity:' . get_current_blog_id() . ':' . bin2hex($packed), wp_salt('auth'));
 }
 
-function ll_tools_guest_activity_nonce(): string {
+function ll_tools_guest_activity_nonce(bool $prepare_schema = true): string {
     if (is_user_logged_in() || !ll_tools_guest_activity_enabled()) {
         return '';
     }
 
-    ll_tools_maybe_upgrade_guest_activity_schema();
+    if ($prepare_schema) {
+        ll_tools_maybe_upgrade_guest_activity_schema();
+    }
     return wp_create_nonce(LL_TOOLS_GUEST_ACTIVITY_ACTION);
 }
 
@@ -131,11 +152,106 @@ function ll_tools_guest_activity_request_is_same_origin(): bool {
     return !$origin || is_allowed_http_origin($origin);
 }
 
-function ll_tools_record_guest_activity_ajax(): void {
+/** An indexed point read distinguishes an existing address-day from an unavailable table. */
+function ll_tools_guest_activity_address_recorded(string $date, string $address_hash): ?bool {
     global $wpdb;
 
-    if (is_user_logged_in() || !ll_tools_guest_activity_enabled() || !ll_tools_guest_activity_request_is_same_origin()) {
+    $table = ll_tools_guest_activity_table();
+    $recorded = $wpdb->get_var($wpdb->prepare(
+        "SELECT 1 FROM {$table} WHERE activity_date = %s AND address_hash = UNHEX(%s)",
+        $date,
+        $address_hash
+    ));
+    return $wpdb->last_error === '' ? $recorded !== null : null;
+}
+
+function ll_tools_guest_activity_budget_status(int $now): array {
+    return ll_tools_public_ajax_counter_status(
+        'll_guest_activity_site_', 'guest-activity', LL_TOOLS_GUEST_ACTIVITY_DAILY_LIMIT, DAY_IN_SECONDS, 1, $now
+    );
+}
+
+/** @return array{status:int,retry_after?:int} */
+function ll_tools_guest_activity_record_address(string $address_hash, int $now): array {
+    global $wpdb;
+
+    $date = gmdate('Y-m-d', $now);
+    $table = ll_tools_guest_activity_table();
+    $previous_suppression = $wpdb->suppress_errors(true);
+    try {
+        $recorded = ll_tools_guest_activity_address_recorded($date, $address_hash);
+        if ($recorded !== false) {
+            return ['status' => $recorded ? 200 : 503];
+        }
+
+        // Once the site is capped, an advisory read keeps later misses away
+        // from the shared write counter. The atomic reservation below still
+        // owns admission when this read is absent or stale.
+        $budget = ll_tools_guest_activity_budget_status($now);
+        if (!$budget['allowed']) {
+            return ['status' => 429, 'retry_after' => $budget['retry_after']];
+        }
+
+        // Serialize only requests for the same unseen address-day. The lock
+        // does not create a database row per request and never waits.
+        $lock = 'll_guest_' . substr(hash('sha256', DB_NAME . '|' . $table . '|' . $date . '|' . $address_hash), 0, 48);
+        if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock)) !== '1') {
+            return ['status' => 503];
+        }
+
+        try {
+            $recorded = ll_tools_guest_activity_address_recorded($date, $address_hash);
+            if ($recorded !== false) {
+                return ['status' => $recorded ? 200 : 503];
+            }
+
+            $admission = ll_tools_public_ajax_reserve_counter(
+                'll_guest_activity_site_',
+                'guest-activity',
+                LL_TOOLS_GUEST_ACTIVITY_DAILY_LIMIT,
+                DAY_IN_SECONDS,
+                1,
+                $now
+            );
+            if (!$admission['allowed']) {
+                return $admission['count'] >= $admission['limit']
+                    ? ['status' => 429, 'retry_after' => $admission['retry_after']]
+                    : ['status' => 503];
+            }
+
+            $inserted = $wpdb->query($wpdb->prepare(
+                "INSERT INTO {$table} (activity_date, address_hash)
+                 SELECT %s, UNHEX(%s) FROM DUAL WHERE IS_USED_LOCK(%s) = CONNECTION_ID()",
+                $date,
+                $address_hash,
+                $lock
+            ));
+            if ($inserted === 1 && $wpdb->last_error === '') {
+                return ['status' => 200];
+            }
+
+            // A dropped connection can replay a write without its lock.
+            // Refund only when the write was skipped or the address-day is
+            // confirmed absent. An uncertain write keeps its reservation.
+            $recorded = ll_tools_guest_activity_address_recorded($date, $address_hash);
+            if ($inserted === 0 || $recorded === false) {
+                ll_tools_public_ajax_refund_counter($admission);
+            }
+            return ['status' => $recorded ? 200 : 503];
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+        }
+    } finally {
+        $wpdb->suppress_errors($previous_suppression);
+    }
+}
+
+function ll_tools_record_guest_activity_ajax(): void {
+    if (is_user_logged_in() || !ll_tools_guest_activity_request_is_same_origin()) {
         wp_send_json_error(null, 403);
+    }
+    if (!ll_tools_guest_activity_enabled()) {
+        wp_send_json_error(['code' => 'guest_activity_disabled'], 403);
     }
 
     $nonce = $_POST['nonce'] ?? '';
@@ -153,41 +269,21 @@ function ll_tools_record_guest_activity_ajax(): void {
         wp_send_json_error(null, 503);
     }
 
-    $now = time();
-    $table = ll_tools_guest_activity_table();
-    // Cap address-day submissions per site. Repeated submissions still
-    // collapse to one row under the primary key.
-    $admission = ll_tools_public_ajax_reserve_counter('ll_guest_activity_site_', 'guest-activity', 20000, DAY_IN_SECONDS, 1, $now);
-    if (!$admission['allowed']) {
-        if ($admission['count'] < $admission['limit']) {
-            wp_send_json_error(null, 503);
-        }
+    $result = ll_tools_guest_activity_record_address($address_hash, time());
+    if ($result['status'] === 200) {
+        wp_send_json_success();
+    }
+    if ($result['status'] === 429) {
         if (!headers_sent()) {
-            header('Retry-After: ' . $admission['retry_after']);
+            header('Retry-After: ' . $result['retry_after']);
         }
-        wp_send_json_error(null, 429);
+        wp_send_json_error(['code' => 'guest_activity_rate_limited'], 429);
     }
-
-    $previous_suppression = $wpdb->suppress_errors(true);
-    try {
-        $recorded = $wpdb->query($wpdb->prepare(
-            "INSERT INTO {$table} (activity_date, address_hash) VALUES (%s, UNHEX(%s))
-             ON DUPLICATE KEY UPDATE activity_date = activity_date",
-            gmdate('Y-m-d', $now),
-            $address_hash
-        ));
-    } finally {
-        $wpdb->suppress_errors($previous_suppression);
-    }
-    if ($recorded === false) {
-        wp_send_json_error(null, 503);
-    }
-
-    wp_send_json_success();
+    wp_send_json_error(null, 503);
 }
 add_action('wp_ajax_nopriv_' . LL_TOOLS_GUEST_ACTIVITY_ACTION, 'll_tools_record_guest_activity_ajax');
 
-/** @return array{enabled:bool,unique_addresses:int,daily:array}|WP_Error */
+/** @return array{enabled:bool,unique_addresses:int,daily:array,limited:bool}|WP_Error */
 function ll_tools_get_guest_activity_report(int $days) {
     global $wpdb;
 
@@ -195,6 +291,7 @@ function ll_tools_get_guest_activity_report(int $days) {
         'enabled' => ll_tools_guest_activity_enabled(),
         'unique_addresses' => 0,
         'daily' => [],
+        'limited' => false,
     ];
     if (!$report['enabled']) {
         return $report;
@@ -232,7 +329,14 @@ function ll_tools_get_guest_activity_report(int $days) {
             $report['unique_addresses'] = (int) $row['addresses'];
         } else {
             $daily_counts[$row['activity_date']] = (int) $row['addresses'];
+            if ((int) $row['addresses'] >= LL_TOOLS_GUEST_ACTIVITY_DAILY_LIMIT) {
+                $report['limited'] = true;
+            }
         }
+    }
+    if (!$report['limited']) {
+        $budget = ll_tools_guest_activity_budget_status($now);
+        $report['limited'] = !$budget['allowed'];
     }
     for ($offset = 0; $offset < $days; $offset++) {
         $date = gmdate('Y-m-d', $now - $offset * DAY_IN_SECONDS);

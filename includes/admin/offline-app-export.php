@@ -2872,6 +2872,8 @@ function ll_tools_offline_app_get_sync_messages(): array {
         'syncIdentifierLabel' => __('Username or email', 'll-tools-text-domain'),
         'syncPasswordLabel' => __('Password', 'll-tools-text-domain'),
         'syncSubmitButton' => __('Sign in', 'll-tools-text-domain'),
+        'syncInvalidLoginLabel' => __('Invalid login.', 'll-tools-text-domain'),
+        'syncLoginRateLimitLabel' => __('Too many login attempts. Please try again in a few minutes.', 'll-tools-text-domain'),
         'syncCancelButton' => __('Cancel', 'll-tools-text-domain'),
         'syncSignedOutLabel' => __('Disconnected. The app will keep storing progress locally.', 'll-tools-text-domain'),
         'syncInProgressLabel' => __('Syncing…', 'll-tools-text-domain'),

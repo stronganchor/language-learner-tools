@@ -11,6 +11,10 @@
     const MIN_SYNC_RETRY_AFTER_MS = 50;
     const MAX_SYNC_RETRY_AFTER_MS = 60 * 60 * 1000;
     const MAX_ACTIVITY_SYNC_WAIT_MS = 5000;
+    const GUEST_ACTIVITY_TIMEOUT_MS = 10000;
+    const GUEST_ACTIVITY_RETRY_MS = 15000;
+    const GUEST_ACTIVITY_DISABLED_RETRY_MS = 5 * 60 * 1000;
+    const GUEST_ACTIVITY_MAX_RETRY_MS = 24 * 60 * 60 * 1000;
     const WP_PROGRESS_JOURNAL_PREFIX = 'lltools_wp_progress_journal_v1';
     const MODE_ORDER = ['learning', 'practice', 'listening', 'gender', 'self-check'];
     const ALLOWED_TYPES = {
@@ -47,6 +51,8 @@
     };
     let localStoreCache = null;
     let localStoreKey = '';
+    let unreadLocalStoreKey = '';
+    let bufferedQueueWasTruncated = false;
     let localStoreWriteFailed = false;
     let sessionStoreCache = null;
     let sessionStoreKey = '';
@@ -55,7 +61,7 @@
     let syncRetryNotBeforeMs = 0;
     let syncRetryFailureCode = '';
     let guestActivityDay = '';
-    let guestActivityAttemptedAt = 0;
+    let guestActivityRetryAt = 0;
     let guestActivityInFlight = false;
 
     function toInt(value) {
@@ -221,14 +227,7 @@
     }
 
     function canPersistLocally() {
-        if (!isOfflineRuntime()) {
-            return false;
-        }
-        try {
-            return !!root.localStorage;
-        } catch (_) {
-            return false;
-        }
+        return isOfflineRuntime() && 'localStorage' in root;
     }
 
     function getProgressStorageScope() {
@@ -262,18 +261,18 @@
         return Math.max(250, Math.min(120000, parsed || 60000));
     }
 
-    function clampSyncRetryDelayMs(rawMilliseconds) {
+    function clampSyncRetryDelayMs(rawMilliseconds, maximumMs = MAX_SYNC_RETRY_AFTER_MS) {
         const parsed = Number(rawMilliseconds);
         if (!isFinite(parsed) || parsed <= 0) {
             return 0;
         }
         return Math.max(
             MIN_SYNC_RETRY_AFTER_MS,
-            Math.min(MAX_SYNC_RETRY_AFTER_MS, Math.ceil(parsed))
+            Math.min(maximumMs, Math.ceil(parsed))
         );
     }
 
-    function retryAfterHeaderDelayMs(rawHeader) {
+    function retryAfterHeaderDelayMs(rawHeader, maximumMs) {
         const value = sanitizeString(rawHeader);
         if (!value) {
             return 0;
@@ -281,14 +280,14 @@
 
         const seconds = Number(value);
         if (isFinite(seconds) && seconds > 0) {
-            return clampSyncRetryDelayMs(seconds * 1000);
+            return clampSyncRetryDelayMs(seconds * 1000, maximumMs);
         }
 
         const retryAt = Date.parse(value);
         if (!isFinite(retryAt) || retryAt <= Date.now()) {
             return 0;
         }
-        return clampSyncRetryDelayMs(retryAt - Date.now());
+        return clampSyncRetryDelayMs(retryAt - Date.now(), maximumMs);
     }
 
     function progressSyncFailureResponse(jqXHR, responseOverride) {
@@ -625,57 +624,84 @@
         if (!canPersistLocally()) {
             return null;
         }
-        const key = 'lltools_offline_progress_v2::' + getWordsetStorageSuffix();
+        const key = unreadLocalStoreKey || 'lltools_offline_progress_v2::' + getWordsetStorageSuffix();
         if (localStoreCache && localStoreKey === key) {
             return localStoreCache;
         }
+        let decoded;
+        try {
+            const raw = root.localStorage.getItem(key);
+            decoded = raw === null ? {} : JSON.parse(raw);
+            if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+                throw new Error('Invalid offline progress snapshot');
+            }
+        } catch (_) {
+            // A failed read is not an empty store. Keep pending activity in
+            // memory and never replace the durable snapshot or its identity.
+            unreadLocalStoreKey = key;
+            return null;
+        }
+        const initialLoad = !localStoreCache;
+        const recoveredRead = unreadLocalStoreKey !== '';
+        unreadLocalStoreKey = '';
         localStoreKey = key;
         localStoreWriteFailed = false;
-        localStoreCache = {
-            device_id: buildId('ll-device'),
-            profile_id: buildId('ll-profile'),
+        const store = {
+            device_id: sanitizeString(decoded.device_id) || buildId('ll-device'),
+            profile_id: sanitizeString(decoded.profile_id) || buildId('ll-profile'),
             queue: [],
-            words: {},
-            prompt_cards: {},
-            study_state: {},
-            last_synced_at: '',
-            last_sync_error: '',
-            queue_was_truncated: false,
+            words: (decoded.words && typeof decoded.words === 'object') ? decoded.words : {},
+            prompt_cards: (decoded.prompt_cards && typeof decoded.prompt_cards === 'object') ? decoded.prompt_cards : {},
+            study_state: (decoded.study_state && typeof decoded.study_state === 'object') ? decoded.study_state : {},
+            last_synced_at: sanitizeString(decoded.last_synced_at),
+            last_sync_error: sanitizeString(decoded.last_sync_error),
+            queue_was_truncated: decoded.queue_was_truncated === true
+                || (Array.isArray(decoded.queue) && decoded.queue.length > MAX_QUEUE),
             sync_retry_not_before_ms: 0,
             sync_retry_failure_code: ''
         };
-        try {
-            const raw = root.localStorage.getItem(key);
-            if (!raw) {
-                return localStoreCache;
-            }
-            const decoded = JSON.parse(raw);
-            if (!decoded || typeof decoded !== 'object') {
-                return localStoreCache;
-            }
-            localStoreCache.device_id = sanitizeString(decoded.device_id || '') || localStoreCache.device_id;
-            localStoreCache.profile_id = sanitizeString(decoded.profile_id || '') || localStoreCache.profile_id;
-            localStoreCache.queue = Array.isArray(decoded.queue) ? decoded.queue.slice(-MAX_QUEUE) : [];
-            localStoreCache.words = (decoded.words && typeof decoded.words === 'object') ? decoded.words : {};
-            localStoreCache.prompt_cards = (decoded.prompt_cards && typeof decoded.prompt_cards === 'object') ? decoded.prompt_cards : {};
-            localStoreCache.study_state = (decoded.study_state && typeof decoded.study_state === 'object') ? decoded.study_state : {};
-            localStoreCache.last_synced_at = sanitizeString(decoded.last_synced_at || '');
-            localStoreCache.last_sync_error = sanitizeString(decoded.last_sync_error || '');
-            localStoreCache.queue_was_truncated = decoded.queue_was_truncated === true
-                || (Array.isArray(decoded.queue) && decoded.queue.length > MAX_QUEUE);
-            localStoreCache.sync_retry_not_before_ms = Number(decoded.sync_retry_not_before_ms) || 0;
-            localStoreCache.sync_retry_failure_code = sanitizeString(decoded.sync_retry_failure_code || '').slice(0, 128);
-        } catch (_) {
-            // Keep the defaults when storage cannot be read or parsed.
+        localStoreCache = store;
+        if (!initialLoad) {
+            return store;
         }
-        return localStoreCache;
+
+        const storedEvents = Array.isArray(decoded.queue) ? decoded.queue.slice(-MAX_QUEUE) : [];
+        const restored = deduplicatePendingEvents(storedEvents.map(function (storedEvent) {
+            const originalEventId = sanitizeString(storedEvent && storedEvent.event_uuid);
+            const event = originalEventId ? normalizeEvent(storedEvent, store) : null;
+            return event && event.event_uuid === originalEventId ? event : null;
+        }).filter(Boolean));
+        const restoredIds = new Set(restored.map(event => event.event_uuid));
+        const buffered = recoveredRead ? queue.filter(event => !restoredIds.has(event.event_uuid)) : [];
+        if (recoveredRead) {
+            for (const event of buffered) {
+                event.device_id = store.device_id;
+                event.profile_id = store.profile_id;
+            }
+            const availableSlots = Math.max(0, MAX_QUEUE - inFlightBatch.length);
+            const merged = restored.concat(buffered);
+            store.queue_was_truncated ||= bufferedQueueWasTruncated || merged.length > availableSlots;
+            queue = merged.slice(Math.max(0, merged.length - availableSlots));
+            applyEventsToLocalProgress(buffered, store);
+            bufferedQueueWasTruncated = false;
+        } else {
+            queue = restored;
+        }
+        const retryAfterMs = restoreSyncRetryBackoff(decoded.sync_retry_not_before_ms, decoded.sync_retry_failure_code);
+        if (buffered.length || (recoveredRead && store.queue_was_truncated)) {
+            saveLocalStore(store);
+        }
+        if (queue.length && (buffered.length || Number(decoded.sync_retry_not_before_ms) > 0) && canSyncNow()) {
+            scheduleFlush(retryAfterMs || 80);
+        }
+        return store;
     }
 
-    function saveLocalStore() {
+    function saveLocalStore(loadedStore) {
         if (!canPersistLocally()) {
             return;
         }
-        const store = getLocalStore();
+        const store = loadedStore || getLocalStore();
         if (!store) {
             return;
         }
@@ -1058,8 +1084,7 @@
         word.prompt_card_progress_status = status;
     }
 
-    function updateLoadedProgress(wordRows, promptCardId) {
-        const promptRow = promptCardId ? getLocalPromptCardRow(promptCardId) : null;
+    function updateLoadedProgress(wordRows, promptRows) {
         const visited = new Set();
         function applyToWords(words) {
             if (!Array.isArray(words) || visited.has(words)) {
@@ -1071,7 +1096,8 @@
                 if (row) {
                     applyRowToWord(word, row);
                 }
-                if (promptRow && promptCardIdFromWord(word) === promptCardId) {
+                const promptRow = promptRows && promptRows.get(promptCardIdFromWord(word));
+                if (promptRow) {
                     applyPromptCardRowToWord(word, promptRow);
                 }
             });
@@ -1103,7 +1129,7 @@
         return words;
     }
 
-    function normalizeEvent(rawEvent) {
+    function normalizeEvent(rawEvent, store) {
         const eventType = sanitizeString(rawEvent.event_type || rawEvent.type).toLowerCase();
         if (!ALLOWED_TYPES[eventType]) {
             return null;
@@ -1143,7 +1169,6 @@
         if (eventType === 'category_study' && !event.category_id && !event.category_name) {
             return null;
         }
-        const store = getLocalStore();
         if (store) {
             event.device_id = store.device_id;
             event.profile_id = store.profile_id;
@@ -1151,9 +1176,22 @@
         return event;
     }
 
-    function applyEventToLocalProgress(event) {
-        const store = getLocalStore();
-        if (!store || !event) {
+    function applyEventsToLocalProgress(events, store) {
+        if (!store || !events.length) {
+            return;
+        }
+        const wordRows = new Map();
+        const promptRows = new Map();
+        for (const event of events) {
+            applyEventToLocalProgress(event, store, wordRows, promptRows);
+        }
+        if (wordRows.size || promptRows.size) {
+            updateLoadedProgress(wordRows, promptRows);
+        }
+    }
+
+    function applyEventToLocalProgress(event, store, wordRows, promptRows) {
+        if (event.event_type !== 'word_exposure' && event.event_type !== 'word_outcome') {
             return;
         }
         const wordId = toInt(event.word_id);
@@ -1212,11 +1250,10 @@
             }
 
             store.prompt_cards[promptCardKey] = promptCardRow;
+            promptRows.set(promptCardId, promptCardRow);
         }
 
         if (!wordId) {
-            saveLocalStore();
-            updateLoadedProgress(null, promptCardId);
             return;
         }
 
@@ -1316,8 +1353,7 @@
         }
 
         store.words[key] = row;
-        saveLocalStore();
-        updateLoadedProgress(new Map([[wordId, row]]), promptCardId);
+        wordRows.set(wordId, row);
     }
 
     function mergeRemoteProgressRows(rows) {
@@ -1358,7 +1394,7 @@
 
         const now = Date.now();
         const day = new Date(now).toISOString().slice(0, 10);
-        if (guestActivityDay === day || now - guestActivityAttemptedAt < 15000) {
+        if (guestActivityDay === day || now < guestActivityRetryAt) {
             return;
         }
 
@@ -1367,48 +1403,97 @@
             return;
         }
         const storageKey = 'lltools_guest_activity_day:' + url;
+        const retryKey = 'lltools_guest_activity_retry:' + url;
         try {
             if (root.sessionStorage.getItem(storageKey) === day) {
                 guestActivityDay = day;
                 return;
             }
+            const savedRetryAt = Number(root.sessionStorage.getItem(retryKey));
+            if (savedRetryAt > now && savedRetryAt <= now + GUEST_ACTIVITY_MAX_RETRY_MS) {
+                guestActivityRetryAt = savedRetryAt;
+                return;
+            }
         } catch (_) { /* The in-memory marker works with storage disabled. */ }
 
-        const send = (requestNonce) => root.fetch(url, {
-            method: 'POST',
-            mode: 'same-origin',
-            credentials: 'same-origin',
-            referrerPolicy: 'no-referrer',
-            keepalive: true,
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            body: new URLSearchParams({ action: 'll_tools_record_guest_activity', nonce: requestNonce })
-        });
+        const controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+        let expired = false;
+        let timeoutId;
+        async function send(requestNonce) {
+            const options = {
+                method: 'POST',
+                mode: 'same-origin',
+                credentials: 'same-origin',
+                referrerPolicy: 'no-referrer',
+                keepalive: true,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: new URLSearchParams({ action: 'll_tools_record_guest_activity', nonce: requestNonce })
+            };
+            if (controller) {
+                options.signal = controller.signal;
+            }
+            const response = await root.fetch(url, options);
+            const payload = !expired && (response.ok || response.status === 403) ? await response.json() : null;
+            return { response, payload };
+        }
 
-        guestActivityAttemptedAt = now;
+        async function requestActivity() {
+            const initial = await send(nonce);
+            const data = initial.payload && initial.payload.data;
+            const freshNonce = data && data.nonce;
+            if (!expired && !isUserLoggedIn() && initial.response.status === 403
+                && typeof freshNonce === 'string' && freshNonce && freshNonce !== nonce) {
+                const retried = await send(freshNonce);
+                return { ...retried, freshNonce };
+            }
+            return initial;
+        }
+
+        guestActivityRetryAt = now + GUEST_ACTIVITY_RETRY_MS;
         guestActivityInFlight = true;
         try {
-            let response = await send(nonce);
-            if (response.status === 403 && !isUserLoggedIn()) {
-                const reason = await response.json();
-                const freshNonce = reason && reason.data && reason.data.nonce;
-                if (typeof freshNonce === 'string' && freshNonce && freshNonce !== nonce) {
-                    flash.guestActivityNonce = freshNonce;
-                    response = await send(freshNonce);
-                }
+            const deadline = new Promise((resolve) => {
+                timeoutId = root.setTimeout(() => {
+                    expired = true;
+                    resolve(null);
+                    if (controller) {
+                        controller.abort();
+                    }
+                }, GUEST_ACTIVITY_TIMEOUT_MS);
+            });
+            const result = await Promise.race([requestActivity(), deadline]);
+            if (!result || isUserLoggedIn()) {
+                return;
             }
-            if (response.ok || response.status === 429) {
+            if (result.freshNonce) {
+                flash.guestActivityNonce = result.freshNonce;
+            }
+            const { response, payload } = result;
+            if (response.ok && payload && payload.success === true) {
                 guestActivityDay = day;
                 root.sessionStorage.setItem(storageKey, day);
+                root.sessionStorage.removeItem(retryKey);
+                return;
+            }
+            const disabled = response.status === 403 && payload && payload.data
+                && payload.data.code === 'guest_activity_disabled';
+            if (disabled || response.status === 429) {
+                const delay = disabled ? GUEST_ACTIVITY_DISABLED_RETRY_MS
+                    : (response.headers ? retryAfterHeaderDelayMs(response.headers.get('Retry-After'), GUEST_ACTIVITY_MAX_RETRY_MS) : 0);
+                guestActivityRetryAt = Math.max(guestActivityRetryAt, Date.now() + delay);
+                root.sessionStorage.setItem(retryKey, String(guestActivityRetryAt));
             }
         } catch (_) {
             // Reporting must never interrupt guest study or signed-in progress sync.
         } finally {
+            root.clearTimeout(timeoutId);
             guestActivityInFlight = false;
         }
     }
 
     function enqueue(eventLike) {
-        const event = normalizeEvent(eventLike || {});
+        const store = getLocalStore();
+        const event = normalizeEvent(eventLike || {}, store);
         if (!event) {
             return null;
         }
@@ -1418,14 +1503,16 @@
         queue.push(event);
         if (queue.length > availableQueueSlots) {
             queue = availableQueueSlots > 0 ? queue.slice(queue.length - availableQueueSlots) : [];
-            const store = getLocalStore();
             if (store && !store.queue_was_truncated) {
                 store.queue_was_truncated = true;
                 firstTruncation = true;
+            } else if (isOfflineRuntime() && !store && !bufferedQueueWasTruncated) {
+                bufferedQueueWasTruncated = true;
+                firstTruncation = true;
             }
         }
+        applyEventsToLocalProgress([event], store);
         savePendingEvents();
-        applyEventToLocalProgress(event);
         // Only activity that reached a round or listening item qualifies.
         if (event.event_type !== 'mode_session_complete') {
             reportGuestActivity();
@@ -1634,6 +1721,9 @@
 
     function flush(options) {
         const opts = (options && typeof options === 'object') ? options : {};
+        if (isOfflineRuntime() && !getLocalStore()) {
+            return Promise.resolve({ queued: queue.length, deferred: true, local_storage_failed: true });
+        }
         if (inFlight) {
             // Record one unit of follow-up demand without polling an active
             // request. settle() consumes this even when the request fails.
@@ -1976,6 +2066,9 @@
     }
 
     function clearQueue() {
+        if (isOfflineRuntime() && !getLocalStore()) {
+            return;
+        }
         queue = [];
         resetSyncRetryBackoff(true);
         savePendingEvents();
@@ -1987,13 +2080,12 @@
     function getSyncState() {
         const store = getLocalStore();
         const session = getOfflineSyncSession();
-        const identity = getLocalIdentity();
         const retryAfterMs = getSyncRetryAfterMs();
         return {
             queued: queue.length,
             pending: queue.length,
             queue_at_capacity: queue.length + inFlightBatch.length >= MAX_QUEUE,
-            queue_was_truncated: !!(store && store.queue_was_truncated),
+            queue_was_truncated: bufferedQueueWasTruncated || !!(store && store.queue_was_truncated),
             local_storage_failed: isOfflineRuntime() && (!store || localStoreWriteFailed),
             can_sync: canSyncNow(),
             backing_off: retryAfterMs > 0,
@@ -2003,8 +2095,8 @@
             last_synced_at: store ? sanitizeString(store.last_synced_at || '') : '',
             last_sync_error: store ? sanitizeString(store.last_sync_error || '') : '',
             connected: hasOfflineSyncSession(),
-            device_id: identity.device_id,
-            profile_id: identity.profile_id,
+            device_id: store ? store.device_id : '',
+            profile_id: store ? store.profile_id : '',
             auth: {
                 token: sanitizeString(session.auth_token || ''),
                 expires_at: sanitizeString(session.expires_at || ''),
@@ -2028,25 +2120,7 @@
     }
 
     if (canPersistLocally()) {
-        const store = getLocalStore();
-        const storedRetryNotBeforeMs = store ? Number(store.sync_retry_not_before_ms) || 0 : 0;
-        queue = store && Array.isArray(store.queue)
-            ? deduplicatePendingEvents(store.queue.map(function (storedEvent) {
-                const originalEventId = sanitizeString(storedEvent && storedEvent.event_uuid);
-                if (!originalEventId) {
-                    return null;
-                }
-                const normalized = normalizeEvent(storedEvent);
-                return normalized && normalized.event_uuid === originalEventId ? normalized : null;
-            }).filter(Boolean))
-            : [];
-        const restoredRetryAfterMs = restoreSyncRetryBackoff(
-            storedRetryNotBeforeMs,
-            store ? store.sync_retry_failure_code : ''
-        );
-        if (storedRetryNotBeforeMs > 0 && queue.length && canSyncNow()) {
-            scheduleFlush(restoredRetryAfterMs || 80);
-        }
+        getLocalStore();
     } else {
         restoreWpProgressJournal();
     }

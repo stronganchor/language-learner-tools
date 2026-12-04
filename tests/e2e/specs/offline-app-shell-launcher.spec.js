@@ -243,6 +243,7 @@ async function mountOfflineLauncher(page, options = {}) {
       if (action === 'fixture_login' && mountOptions.loginFailure) {
         return {
           ok: false,
+          status: mountOptions.loginFailure,
           async text() {
             return JSON.stringify({
               success: false,
@@ -684,31 +685,37 @@ test('offline disconnect clears locally while stalled logout cannot clear a new 
   await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
 });
 
-test('offline app sync panel keeps login failures recoverable', async ({ page }) => {
-  await mountOfflineLauncher(page, { enableSync: true, loginFailure: true });
+for (const [status, label] of [[401, 'Giriş bilgileri geçersiz.'], [429, 'Çok fazla giriş denemesi.']]) {
+  test(`offline app sync panel localizes login failure ${status} and keeps it recoverable`, async ({ page }) => {
+    await mountOfflineLauncher(page, {
+      enableSync: true,
+      loginFailure: status,
+      syncMessages: { syncInvalidLoginLabel: 'Giriş bilgileri geçersiz.', syncLoginRateLimitLabel: 'Çok fazla giriş denemesi.' }
+    });
 
-  await page.locator('#ll-offline-sync-connect').click();
-  await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
+    await page.locator('#ll-offline-sync-connect').click();
+    await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
 
-  await page.locator('#ll-offline-sync-identifier').fill('learner@example.com');
-  await page.locator('#ll-offline-sync-password').fill('wrong-password');
-  await page.locator('#ll-offline-sync-submit').click();
+    await page.locator('#ll-offline-sync-identifier').fill('learner@example.com');
+    await page.locator('#ll-offline-sync-password').fill('wrong-password');
+    await page.locator('#ll-offline-sync-submit').click();
 
-  await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
-  await expect(page.locator('#ll-offline-sync-sheet-feedback')).toHaveText('Invalid offline login.');
-  await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
-  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
-  await expect(page.locator('#ll-offline-sync-now')).toBeHidden();
+    await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
+    await expect(page.locator('#ll-offline-sync-sheet-feedback')).toHaveText(label);
+    await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+    await expect(page.locator('#ll-offline-sync-now')).toBeHidden();
 
-  const state = await page.evaluate(() => ({
-    requests: window.__offlineSyncRequests,
-    calls: window.__offlineSyncCalls,
-    syncState: window.LLFlashcards.ProgressTracker.getSyncState()
-  }));
-  expect(state.requests.map((request) => request.action)).toEqual(['fixture_login']);
-  expect(state.calls).toHaveLength(0);
-  expect(state.syncState.connected).toBe(false);
-});
+    const state = await page.evaluate(() => ({
+      requests: window.__offlineSyncRequests,
+      calls: window.__offlineSyncCalls,
+      syncState: window.LLFlashcards.ProgressTracker.getSyncState()
+    }));
+    expect(state.requests.map((request) => request.action)).toEqual(['fixture_login']);
+    expect(state.calls).toHaveLength(0);
+    expect(state.syncState.connected).toBe(false);
+  });
+}
 
 test('offline app sync panel localizes failed sync without dropping local pending progress', async ({ page }) => {
   const failureMessage = 'Eşitleme başarısız oldu. İlerlemen bu cihazda kayıtlı.';

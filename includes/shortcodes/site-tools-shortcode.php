@@ -1030,6 +1030,9 @@ function ll_tools_site_tools_render_activity_report(string $current_url, string 
                         <strong><?php echo esc_html(number_format_i18n((int) $report['unique_addresses'])); ?></strong>
                         <?php esc_html_e('Distinct IP addresses', 'll-tools-text-domain'); ?>
                     </p>
+                    <?php if (!empty($report['limited'])) : ?>
+                        <p class="ll-site-tools-card__description"><?php esc_html_e('Guest activity counts may be incomplete on days that reached the daily limit.', 'll-tools-text-domain'); ?></p>
+                    <?php endif; ?>
                     <?php if (empty($report['unique_addresses'])) : ?>
                         <p class="ll-site-tools-card__empty"><?php esc_html_e('No guest activity recorded for this period.', 'll-tools-text-domain'); ?></p>
                     <?php else : ?>

@@ -19,6 +19,62 @@ async function openStorageBackedPage(page) {
   await page.goto(storageTestUrl);
 }
 
+for (const failure of ['unreadable', 'malformed']) {
+  test(`offline progress preserves queued events and identity when storage is ${failure}`, async ({ page }) => {
+    await openStorageBackedPage(page);
+    const key = 'lltools_offline_progress_v2::wordset:77';
+    const setup = () => { window.llToolsFlashcardsData = { runtimeMode: 'offline', wordsetIds: [77] }; };
+    await page.evaluate(setup);
+    await page.addScriptTag({ content: progressTrackerSource });
+    const original = await page.evaluate(storageKey => {
+      window.LLFlashcards.ProgressTracker.trackWordOutcome({ wordId: 1, categoryId: 5, isCorrect: true });
+      return localStorage.getItem(storageKey);
+    }, key);
+
+    await page.reload();
+    await page.evaluate(setup);
+    await page.evaluate(({ storageKey, failureKind }) => {
+      const read = Storage.prototype.getItem;
+      window.blockProgressRead = true;
+      Storage.prototype.getItem = function (name) {
+        if (name === storageKey && window.blockProgressRead) {
+          if (failureKind === 'malformed') return '{"queue":';
+          throw new DOMException('Storage unavailable', 'SecurityError');
+        }
+        return read.call(this, name);
+      };
+      window.readOriginalProgress = () => read.call(localStorage, storageKey);
+    }, { storageKey: key, failureKind: failure });
+    await page.addScriptTag({ content: progressTrackerSource });
+    const blocked = await page.evaluate(async () => {
+      const tracker = window.LLFlashcards.ProgressTracker;
+      tracker.trackWordOutcome({ wordId: 1, categoryId: 5, isCorrect: true });
+      const id = tracker.trackWordOutcome({ wordId: 2, categoryId: 5, isCorrect: true });
+      return { id, storage: window.readOriginalProgress(), state: tracker.getSyncState(), result: await tracker.flush() };
+    });
+    expect(blocked.storage).toBe(original);
+    expect(blocked.state.local_storage_failed).toBe(true);
+    expect(blocked.result).toMatchObject({ queued: 2, deferred: true, local_storage_failed: true });
+
+    const recovered = await page.evaluate(async storageKey => {
+      window.blockProgressRead = false;
+      const tracker = window.LLFlashcards.ProgressTracker;
+      await tracker.flush();
+      return { persisted: JSON.parse(localStorage.getItem(storageKey)), state: tracker.getSyncState() };
+    }, key);
+    const prior = JSON.parse(original);
+    expect(recovered.state.local_storage_failed).toBe(false);
+    expect(recovered.persisted.queue.map(event => event.word_id)).toEqual([1, 1, 2]);
+    expect(recovered.persisted.queue[0].event_uuid).toBe(prior.queue[0].event_uuid);
+    expect(recovered.persisted.queue[2].event_uuid).toBe(blocked.id);
+    expect(recovered.persisted.queue.every(event =>
+      event.device_id === prior.device_id && event.profile_id === prior.profile_id
+    )).toBe(true);
+    expect(recovered.persisted.words['1'].correct_clean).toBe(2);
+    expect(recovered.persisted.words['2'].correct_clean).toBe(1);
+  });
+}
+
 test('guest activity sends only a nonce after an actual round and retries a stale cached nonce once', async ({ page }) => {
   await openStorageBackedPage(page);
   const pings = [];
@@ -67,6 +123,84 @@ test('guest activity sends only a nonce after an actual round and retries a stal
 
   await page.evaluate(() => window.LLFlashcards.ProgressTracker.trackWordExposure({ wordId: 16 }));
   expect(pings).toHaveLength(2);
+});
+
+test('guest reporting can retry when the stale nonce response body exceeds the deadline', async ({ page }) => {
+  await openStorageBackedPage(page);
+  await page.clock.install({ time: new Date('2026-12-04T23:59:55Z') });
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData = {
+      runtimeMode: 'wp', ajaxurl: '/wp-admin/admin-ajax.php', isUserLoggedIn: false, guestActivityNonce: 'cached'
+    };
+    window.activityNonces = [];
+    window.fetch = async (_url, options) => {
+      window.activityNonces.push(options.body.get('nonce'));
+      if (window.activityNonces.length === 1) {
+        window.activitySignal = options.signal;
+        return { status: 403, json: () => new Promise(resolve => { window.releaseActivityBody = resolve; }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    };
+  });
+  await page.addScriptTag({ content: progressTrackerSource });
+  const track = () => page.evaluate(() => window.LLFlashcards.ProgressTracker.trackWordExposure({ wordId: 15 }));
+  await track();
+  await expect.poll(() => page.evaluate(() => typeof window.releaseActivityBody)).toBe('function');
+  await page.clock.fastForward(15000);
+  await page.evaluate(() => window.releaseActivityBody({ data: { nonce: 'late' } }));
+  expect(await page.evaluate(() => window.activitySignal.aborted)).toBe(true);
+  await track();
+  await expect.poll(() => page.evaluate(() => window.activityNonces)).toEqual(['cached', 'cached']);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('lltools_guest_activity_day:/wp-admin/admin-ajax.php')))
+    .toBe('2026-12-05');
+});
+
+test('guest reporting backs off on disabled and rate-limited replies without marking a day as recorded', async ({ page }) => {
+  await openStorageBackedPage(page);
+  await page.clock.install({ time: new Date('2026-12-04T12:00:00Z') });
+  let count = 0;
+  await page.route('**/wp-admin/admin-ajax.php', async route => {
+    count += 1;
+    if (count === 1) {
+      await route.fulfill({ status: 403, json: { success: false, data: { code: 'guest_activity_disabled' } } });
+    } else if (count === 2) {
+      await route.fulfill({ status: 429, headers: { 'Retry-After': '60' }, json: { success: false } });
+    } else {
+      await route.fulfill({ json: { success: true } });
+    }
+  });
+  const setUp = async () => {
+    await page.evaluate(() => {
+      window.llToolsFlashcardsData = {
+        runtimeMode: 'wp', ajaxurl: '/wp-admin/admin-ajax.php', isUserLoggedIn: false, guestActivityNonce: 'valid'
+      };
+    });
+    await page.addScriptTag({ content: progressTrackerSource });
+  };
+  const track = () => page.evaluate(() => window.LLFlashcards.ProgressTracker.trackWordExposure({ wordId: 15 }));
+  const retryAt = () => page.evaluate(() => Number(sessionStorage.getItem('lltools_guest_activity_retry:/wp-admin/admin-ajax.php')));
+  const recordedDay = () => page.evaluate(() => sessionStorage.getItem('lltools_guest_activity_day:/wp-admin/admin-ajax.php'));
+
+  await setUp();
+  await track();
+  await expect.poll(retryAt).toBeGreaterThan(Date.parse('2026-12-04T12:04:59Z'));
+  expect(await recordedDay()).toBeNull();
+  await page.clock.fastForward(1000);
+  await track();
+  expect(count).toBe(1);
+  await page.clock.fastForward(300000);
+  await track();
+  await expect.poll(retryAt).toBeGreaterThan(Date.parse('2026-12-04T12:05:59Z'));
+  expect(await recordedDay()).toBeNull();
+
+  await page.reload();
+  await setUp();
+  await track();
+  expect(count).toBe(2);
+  await page.clock.fastForward(61000);
+  await track();
+  await expect.poll(recordedDay).toBe('2026-12-04');
+  expect(count).toBe(3);
 });
 
 test('continuous answers flush within a bounded window without waiting for inactivity', async ({ page }) => {

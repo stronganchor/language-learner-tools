@@ -1446,12 +1446,26 @@ function ll_tools_public_static_cache_write_meta(string $file, string $key, ?arr
     }
 }
 
+/** Update only the localized flashcard bootstrap field, including old cache files with an empty value. */
+function ll_tools_public_static_cache_guest_activity_nonce(string $html, bool $for_storage): string {
+    if (!str_contains($html, '"guestActivityNonce"') || !function_exists('ll_tools_guest_activity_nonce')) {
+        return $html;
+    }
+
+    return preg_replace_callback(
+        '~(\bvar\s+llToolsFlashcardsData\s*=\s*\{[^\r\n]*?"guestActivityNonce"\s*:\s*)"[^"\r\n]*"~',
+        static fn(array $match): string => $match[1] . wp_json_encode($for_storage ? '' : ll_tools_guest_activity_nonce(false)),
+        $html
+    ) ?? $html;
+}
+
 /**
  * Replace request-short public AJAX nonces before storing cached HTML.
  *
  * @param array{type:string,id:int,path:string,wordset_id?:int}|null $identity
  */
 function ll_tools_public_static_cache_prepare_html_for_storage(string $html, ?array $identity = null, string $generation = ''): string {
+    $html = ll_tools_public_static_cache_guest_activity_nonce($html, true);
     if (function_exists('ll_tools_dictionary_static_cache_prepare_html_for_storage')) {
         $html = ll_tools_dictionary_static_cache_prepare_html_for_storage($html);
     }
@@ -1491,6 +1505,7 @@ function ll_tools_public_static_cache_prepare_html_for_storage(string $html, ?ar
  * @param array{type:string,id:int,path:string,wordset_id?:int}|null $identity
  */
 function ll_tools_public_static_cache_prepare_html_for_output(string $html, ?array $identity = null): string {
+    $html = ll_tools_public_static_cache_guest_activity_nonce($html, false);
     if (function_exists('ll_tools_dictionary_static_cache_prepare_html_for_output')) {
         $html = ll_tools_dictionary_static_cache_prepare_html_for_output($html);
     }

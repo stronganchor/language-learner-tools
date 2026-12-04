@@ -70,6 +70,7 @@ function ll_tools_expired_transient_maintenance_direct_db_namespaces(): array {
         'rest-basic-auth-peer-rate-limit' => 'll_tools_rest_basic_peer_',
         'offline-login-rate-limit' => 'll_tools_offline_login_',
         'offline-sync-rate-limit' => 'll_tools_off_sync_',
+        'guest-activity-rate-limit' => 'll_guest_activity_site_',
     ];
 }
 

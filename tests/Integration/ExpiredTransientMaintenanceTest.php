@@ -183,14 +183,14 @@ final class ExpiredTransientMaintenanceTest extends LL_Tools_TestCase
         $this->assertFalse(get_option('_transient_timeout_' . $key, false));
     }
 
-    public function test_crawler_direct_guards_are_cleaned_with_external_object_cache(): void
+    public function test_public_direct_guards_are_cleaned_with_external_object_cache(): void
     {
         wp_using_ext_object_cache(true);
         $keys = [];
-        foreach (['ll_ai_export_build_', 'll_ai_export_inflight_', 'll_ai_export_miss_'] as $prefix) {
-            $key = $prefix . $this->uniqueSuffix('crawler');
+        foreach (['ll_ai_export_build_', 'll_ai_export_inflight_', 'll_ai_export_miss_', 'll_guest_activity_site_'] as $prefix) {
+            $key = $prefix . $this->uniqueSuffix('public');
             $keys[] = $key;
-            $is_lease = $prefix !== 'll_ai_export_miss_';
+            $is_lease = in_array($prefix, ['ll_ai_export_build_', 'll_ai_export_inflight_'], true);
             $this->assertSame($is_lease, ll_tools_expired_transient_maintenance_is_direct_db_lease($key));
             $this->addTransientRows($key, $is_lease ? '1|crashed-owner' : '1', 1);
         }

@@ -77,6 +77,8 @@
         syncIdentifierLabel: String(syncConfigMessages.syncIdentifierLabel || 'Username or email'),
         syncPasswordLabel: String(syncConfigMessages.syncPasswordLabel || 'Password'),
         syncSubmitButton: String(syncConfigMessages.syncSubmitButton || 'Sign in'),
+        syncInvalidLoginLabel: String(syncConfigMessages.syncInvalidLoginLabel || launcherMessages.somethingWentWrong),
+        syncLoginRateLimitLabel: String(syncConfigMessages.syncLoginRateLimitLabel || launcherMessages.somethingWentWrong),
         syncCancelButton: String(syncConfigMessages.syncCancelButton || 'Cancel'),
         syncSignedOutLabel: String(syncConfigMessages.syncSignedOutLabel || 'Disconnected. The app will keep storing progress locally.'),
         syncInProgressLabel: String(syncConfigMessages.syncInProgressLabel || 'Syncing...'),
@@ -1524,7 +1526,13 @@
                             finish(null, parsed.data || {});
                             return;
                         }
-                        finish(new Error((parsed && parsed.data && parsed.data.message) ? parsed.data.message : launcherMessages.somethingWentWrong));
+                        let failureLabel = launcherMessages.somethingWentWrong;
+                        if (response.status === 401) {
+                            failureLabel = syncMessages.syncInvalidLoginLabel;
+                        } else if (response.status === 429) {
+                            failureLabel = syncMessages.syncLoginRateLimitLabel;
+                        }
+                        finish(new Error(failureLabel));
                     });
                 }).catch(function () {
                     finish(new Error(launcherMessages.somethingWentWrong));
