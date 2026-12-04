@@ -104,10 +104,10 @@
     --ll-wp-pill-green: #d7f8dd;
     --ll-wp-pill-green-text: #15803d;
     --ll-wp-pill-green-border: rgba(20, 100, 40, 0.22);
-    --ll-wp-pill-blue: #d8e8ff;
+    --ll-wp-pill-blue: var(--ll-study-practice-tint, #d8e8ff);
     --ll-wp-pill-blue-text: #1d4d99;
     --ll-wp-pill-blue-border: rgba(29, 77, 153, 0.22);
-    --ll-wp-pill-slate: #eceff3;
+    --ll-wp-pill-slate: var(--ll-study-learn-tint, #eceff3);
     --ll-wp-pill-slate-text: #64748b;
     --ll-wp-pill-slate-border: rgba(73, 84, 99, 0.22);
     --ll-wp-pill-gold: #fde7a3;
@@ -155,6 +155,11 @@ body.ll-tools-child-learning.ll-tools-wordset-view-main,
 .ll-wordset-page.ll-wordset-page--child {
     --ll-wp-lesson-button-size: clamp(56px, 8vw, 64px);
     --ll-wp-lesson-button-icon-size: 30px;
+}
+
+body.ll-tools-young-profile.ll-tools-wordset-view-main,
+.ll-wordset-page[data-ll-wordset-view="main"][data-ll-young-lessons] {
+    background-color: #f7e3a3;
 }
 
 .ll-wordset-page.ll-wordset-page--progress,
@@ -1562,8 +1567,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 8px !important;
     padding: 8px 14px !important;
     border-radius: 12px !important;
-    border: 1px solid var(--ll-wp-border) !important;
-    background: #fff !important;
+    border: 1px solid var(--ll-study-button-border, var(--ll-wp-border)) !important;
+    background: var(--ll-study-button-tint, #fff) !important;
     background-image: none !important;
     color: var(--ll-wp-text) !important;
     font-weight: 600 !important;
@@ -1588,7 +1593,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-page .ll-study-btn:focus-visible,
 .ll-wordset-page .ll-vocab-lesson-mode-button:hover,
 .ll-wordset-page .ll-vocab-lesson-mode-button:focus-visible {
-    border-color: rgba(31, 107, 92, 0.4) !important;
+    border-color: var(--ll-study-button-ink, rgba(31, 107, 92, 0.4)) !important;
     box-shadow: 0 10px 20px rgba(46, 42, 36, 0.12) !important;
     transform: translateY(-2px);
     outline: none !important;
@@ -10116,8 +10121,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     min-height: var(--ll-wp-lesson-button-size) !important;
     aspect-ratio: 1 / 1 !important;
     border-radius: 50% !important;
-    border: 1px solid #e5e7eb !important;
-    background: #ffffff !important;
+    border: 1px solid var(--ll-study-button-border, #e5e7eb) !important;
+    background: var(--ll-study-button-tint, #ffffff) !important;
     color: #111827 !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -10130,8 +10135,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-page .ll-wordset-card__quiz-btn:hover,
 .ll-wordset-page .ll-wordset-card__quiz-btn:focus,
 .ll-wordset-page .ll-wordset-card__quiz-btn:focus-visible {
-    background: #f9fafb !important;
-    border-color: #d1d5db !important;
+    background: var(--ll-study-button-tint, #f9fafb) !important;
+    border-color: var(--ll-study-button-ink, #d1d5db) !important;
     box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3) !important;
     color: #0f172a !important;
     transform: scale(1.05) !important;
@@ -10139,15 +10144,33 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn:active {
-    background: #f3f4f6 !important;
-    border-color: #cbd5e1 !important;
+    background: var(--ll-study-button-tint, #f3f4f6) !important;
+    border-color: var(--ll-study-button-ink, #cbd5e1) !important;
     color: #0f172a !important;
     transform: scale(1.03) !important;
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn:focus-visible {
-    outline: 3px solid #38bdf8 !important;
+    outline: 3px solid var(--ll-study-button-ink, #38bdf8) !important;
     outline-offset: 2px !important;
+}
+
+.ll-wordset-page :is(.ll-wordset-card__quiz-btn, .ll-wordset-mode-button)[data-mode="learning"]:enabled {
+    --ll-study-button-tint: var(--ll-wp-pill-slate);
+    --ll-study-button-border: var(--ll-wp-pill-slate-border);
+    --ll-study-button-ink: var(--ll-wp-pill-slate-text);
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__quiz-btn[data-mode="practice"]:enabled {
+    --ll-study-button-tint: var(--ll-wp-pill-blue);
+    --ll-study-button-border: var(--ll-wp-pill-blue-border);
+    --ll-study-button-ink: var(--ll-wp-pill-blue-text);
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__quiz-btn[data-mode="listening"]:enabled {
+    --ll-study-button-tint: var(--ll-study-listen-tint, var(--ll-wp-pill-purple));
+    --ll-study-button-border: var(--ll-wp-pill-purple-border);
+    --ll-study-button-ink: var(--ll-wp-pill-purple-text);
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn .ll-wordset-card__quiz-icon {

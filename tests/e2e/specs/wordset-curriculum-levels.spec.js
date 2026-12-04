@@ -107,7 +107,11 @@ async function mount(page, options = {}) {
     '/levels.css': fs.readFileSync(path.join(root,'css/wordset-levels.css'),'utf8')
   };
   function existing(item, preview='') {
-    const actions=options.previewActions ? '<div class="ll-wordset-card__quiz-actions"><button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-cat-id="'+item.id+'" data-mode="listening" aria-label="Listen: '+item.name+'">Listen</button></div>' : '';
+    const modes = Array.isArray(options.previewActions) ? options.previewActions : ['listening'];
+    const actions = options.previewActions ? '<div class="ll-wordset-card__quiz-actions">' + modes.map(mode =>
+      '<button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-cat-id="' + item.id +
+      '" data-mode="' + mode + '" aria-label="' + quizModes[mode] + ': ' + item.name + '">' + quizModes[mode] + '</button>'
+    ).join('') + '</div>' : '';
     const progress = options.young
       ? '<div class="ll-wordset-card__progress ll-wordset-card__progress-stars" data-ll-lesson-progress-stars role="meter" aria-label="Progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">'
         + '<span class="ll-wordset-card__progress-star" aria-hidden="true"></span>'.repeat(5) + '</div>'
@@ -152,7 +156,7 @@ async function mount(page, options = {}) {
   const searchTools = options.middle ? '' :
     '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>';
   const body = () => (options.rtl ? '<html dir="rtl">' : '') + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
-    '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.flat ? '' : ' data-ll-level-initial') + (options.middle ? ' data-ll-middle-child' : '') + '>' + progressHeader + generalActions + searchTools +
+    '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.young ? ' data-ll-wordset-view="main" data-ll-young-lessons' : options.flat ? '' : ' data-ll-level-initial') + (options.middle ? ' data-ll-middle-child' : '') + '>' + progressHeader + generalActions + searchTools +
     shell + (options.games ? levelGameDialog() : '') + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
     '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
@@ -294,7 +298,7 @@ async function mount(page, options = {}) {
 
 test('young home keeps lesson stars and quiz buttons without daily goals or wordset progress', async ({page}) => {
   await page.setViewportSize({width:320, height:700});
-  const requests = await mount(page, {young:true,signed:true,initialCards:2,previewActions:true,
+  const requests = await mount(page, {young:true,signed:true,initialCards:2,previewActions:['learning','practice','listening'],
     summary:{levels:{}, review:dailyReview(goal('learn', 2))}});
   const grid = page.locator('[data-ll-wordset-main-grid]');
   await expect(grid).toBeVisible();
@@ -302,7 +306,12 @@ test('young home keeps lesson stars and quiz buttons without daily goals or word
   await expect(lessonButton).toBeVisible();
   await expect(lessonButton).toHaveCSS('width', '56px');
   await expect(lessonButton).toHaveCSS('height', '56px');
-  await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(215, 237, 255)');
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(247, 227, 163)');
+  for (const [mode, tint] of [['learning', '--ll-wp-pill-slate'], ['practice', '--ll-wp-pill-blue'], ['listening', '--ll-wp-pill-purple']]) {
+    const button = grid.locator('[data-ll-wordset-category-mode][data-mode="' + mode + '"]').first();
+    await expect(button).toBeVisible();
+    await expect(button).toHaveCSS('background-color', await paletteColor(button, tint));
+  }
   const stars = grid.getByRole('meter', {name:'Progress'}).first();
   await expect(stars).toBeVisible();
   await expect(stars.locator('.ll-wordset-card__progress-star')).toHaveCount(5);
@@ -443,7 +452,7 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
 });
 
 test('active flat wordset search hides general launch actions and keeps lesson actions available',async({page})=>{
-  await mount(page,{flat:true,previewActions:true});
+  await mount(page,{flat:true,previewActions:['learning','practice','listening']});
   const search=page.getByRole('searchbox');
   const generalAction=page.getByRole('button',{name:'Wordset practice',exact:true});
   const result=page.locator('.ll-wordset-card[data-cat-id="15"]');
@@ -453,6 +462,10 @@ test('active flat wordset search hides general launch actions and keeps lesson a
   await expect(generalAction).toBeHidden();
   await expect(page.locator('.ll-wordset-card:visible')).toHaveCount(1);
   await expect(result.getByRole('button',{name:'Listen: Everyday Expressions'})).toBeVisible();
+  for (const [name, tint] of [['Learn', '--ll-wp-pill-slate'], ['Practice', '--ll-wp-card'], ['Listen', '--ll-wp-card']]) {
+    const button = result.getByRole('button',{name:name + ': Everyday Expressions'});
+    await expect(button).toHaveCSS('background-color', await paletteColor(button, tint));
+  }
   await page.getByRole('button',{name:'Clear search'}).click();
   await expect(generalAction).toBeVisible();
   await expect(page.locator('.ll-wordset-card:visible')).toHaveCount(categories.length);
@@ -1222,7 +1235,8 @@ test('desktop and phone each show one level per row and keep mode icons, statuse
   await expect(learn).toHaveCSS('background-color',await paletteColor(learn,'--ll-wp-pill-slate'));
   await expect(learn).toHaveCSS('color',await paletteColor(learn,'--ll-wp-text'));
   await learn.hover();
-  await expect(learn).toHaveCSS('border-top-color',await paletteColor(learn,'--ll-wp-pill-slate-border'));
+  await expect(learn).toHaveCSS('background-color',await paletteColor(learn,'--ll-wp-pill-slate'));
+  await expect(learn).toHaveCSS('border-top-color',await paletteColor(learn,'--ll-wp-pill-slate-text'));
   await expect(first.locator('[data-ll-level-action="learn"] .ll-level-mode-icon svg')).toHaveCSS('fill','rgb(49, 117, 175)');
   await expect(first.locator('[data-ll-level-action="practice"] .ll-level-mode-icon')).toHaveAttribute('data-emoji','❓');
   await expect(first.locator('.ll-level-nudge,.is-suggested')).toHaveCount(0);
@@ -2201,7 +2215,8 @@ test.describe('lesson quiz buttons with a mouse',()=>{
     const {actions} = await mountLessonQuizButtons(page);
     for (const [button,token] of actions) {
       await button.hover();
-      await expect(button).toHaveCSS('background-color',await paletteColor(button,'--ll-wp-card'));
+      const hoverTint = token === '--ll-wp-pill-slate' ? token : '--ll-wp-card';
+      await expect(button).toHaveCSS('background-color',await paletteColor(button,hoverTint));
       await page.mouse.move(0,0);
       await button.focus();
       await page.keyboard.press('Tab');

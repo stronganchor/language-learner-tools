@@ -533,7 +533,7 @@
     function setModeActionButtonContent($button, mode, labelText, fallbackEmoji) {
         if (!$button || !$button.length) { return; }
         styleFollowupButton($button);
-        $button.empty();
+        $button.attr('data-ll-results-mode', normalizeProgressMode(mode) || null).empty();
         const $icon = buildModeIconElement(mode, fallbackEmoji);
         if ($icon) {
             $button.append($icon);

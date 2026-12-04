@@ -42,10 +42,13 @@ or no saved age range.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
 
-The wordset and quizzes use pale blue for ages 0–9 and light tan for ages 10+
-and adults. Both younger views use larger lesson buttons. In Listen, the picture
-fades in after the first recording and tapping the activity gives visual feedback.
-Quiz rounds show at most four word choices for ages 0–4 and six for ages 5–9.
+The wordset background is warm yellow for ages 0–4, pale blue for ages 5–9,
+and light tan for ages 10+ and adults. Both younger views use larger lesson
+buttons. Learn uses the same gray as New words. For ages 0–4, Practice uses
+the blue from In progress and Listen uses lavender. The quiz backgrounds
+match those controls. In Listen, the picture fades in after the first recording
+and tapping the activity gives visual feedback. Quiz rounds show at most four
+word choices for ages 0–4 and six for ages 5–9.
 
 Word starring, Due for Review, Self Check, and Gender are available from **Ages 10+**.
 All three age ranges use the site's child content choices. Lesson captions and

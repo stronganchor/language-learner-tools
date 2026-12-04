@@ -276,8 +276,10 @@
         }
     }
 
-    function setPracticeLayout(mode) {
+    function setQuizModePresentation(mode) {
         const $dialog = $('#ll-tools-flashcard-quiz-popup');
+        $dialog.attr('data-ll-active-quiz-mode', mode || null);
+        $dialog.toggleClass('ll-quiz-pre-reader', !!Util?.isPreReader?.());
         $dialog.toggleClass('ll-practice-layout', mode === 'practice' && shouldPortalQuizDialog($dialog[0]));
     }
 
@@ -3572,7 +3574,7 @@
             }
             newMode = 'self-check';
         }
-        setPracticeLayout(newMode);
+        setQuizModePresentation(newMode);
         try {
             const tracker = getProgressTracker();
             if (tracker && typeof tracker.flush === 'function') {
@@ -5623,6 +5625,7 @@
         const proceed = () => {
             const preserveVisibleResults = $('#quiz-results').is(':visible');
             activateInlineQuizDialog('#ll-tools-flashcard-quiz-popup');
+            setQuizModePresentation(mode || 'practice');
             // Protect the visible loading state immediately. Resource hydration
             // may still be in flight, but back navigation, selection, and zoom
             // guards must behave like the active quiz from the moment it opens.
@@ -5698,7 +5701,7 @@
                     closeFlashcard();
                     return;
                 }
-                setPracticeLayout(requestedMode);
+                setQuizModePresentation(requestedMode);
                 if (requestedMode === 'gender') {
                     const flashData = root.llToolsFlashcardsData || {};
                     const launchSource = String(flashData.genderLaunchSource || 'direct');
@@ -6092,7 +6095,7 @@
             }
             $('#ll-tools-flashcard').empty();
             $('#ll-tools-flashcard-header').hide();
-            $('#ll-tools-flashcard-quiz-popup').hide();
+            $('#ll-tools-flashcard-quiz-popup').hide().removeAttr('data-ll-active-quiz-mode');
             $('#ll-tools-flashcard-popup').hide();
             $('#ll-tools-listening-controls').remove();
 

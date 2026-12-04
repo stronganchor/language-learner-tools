@@ -3,7 +3,7 @@ const path = require('path');
 const root = path.resolve(__dirname, '../../..');
 
 async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false,
-  completionEffects = false, wordsetPage = false} = {}) {
+  completionEffects = false, wordsetPage = false, modeSwitches = false} = {}) {
   const child = preReader || childListening;
   const bodyClasses = [
     child && 'll-tools-child-learning',
@@ -13,7 +13,8 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
   await frame.setContent(`
     <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
     <body class="${bodyClasses}">
-    ${wordsetPage ? '<main data-ll-wordset-view="main" class="ll-wordset-page' + (child ? ' ll-wordset-page--child' : '') + '"></main>' : ''}
+    ${wordsetPage ? '<main data-ll-wordset-view="main" class="ll-wordset-page' + (child ? ' ll-wordset-page--child' : '') +
+      '"' + (preReader ? ' data-ll-young-lessons' : '') + '></main>' : ''}
     <div id="ll-tools-flashcard-container"><div id="ll-tools-flashcard-popup" class="${preReader ? 'll-flashcard-pre-reader' : ''}">
       <div id="ll-tools-flashcard-quiz-popup">
         <div id="ll-tools-flashcard-header">
@@ -24,7 +25,9 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
           <button id="ll-tools-close-flashcard">Close</button>
         </div>
         <div id="ll-tools-flashcard-content"><div id="ll-tools-flashcard"></div></div>
-        <div id="quiz-results" style="display:none"><h2 id="quiz-results-title"></h2></div>
+        <div id="quiz-results" style="display:none"><h2 id="quiz-results-title"></h2>
+          ${modeSwitches ? ['learning', 'practice', 'listening'].map(mode => '<button id="restart-' + mode + '-mode"></button>').join('') : ''}
+        </div>
       </div>
     </div></div>
   `);
@@ -36,7 +39,7 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
     await frame.addStyleTag({ path: path.join(root, 'css/flashcard', stylesheet + '.css') });
   }
   await frame.addScriptTag({ path: require.resolve('jquery') });
-  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects }) => {
+  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects, modeSwitches }) => {
     const category = 'People and their families';
     const image = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(200 * ratio) + '" height="200"><rect width="100%" height="100%" fill="gold"/></svg>';
     const prompt = caption && !preReader ? 'image' : 'audio';
@@ -48,6 +51,13 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
         wordset_ids: [7], image: preReader ? '' : 'data:image/svg+xml,' + encodeURIComponent(image), audio: 'https://audio.test/test.mp3'
       }] }
     };
+    if (modeSwitches) {
+      window.llToolsFlashcardsData.offlineCategoryData[category] = ['gold', 'green', 'blue'].map((fill, index) => ({
+        id: 11 + index, title: 'Word ' + index, label: 'Family ' + index, translation: 'Family ' + index,
+        wordset_ids: [7], image: 'data:image/svg+xml,' + encodeURIComponent(image.replace('gold', fill)),
+        audio: 'https://audio.test/test.mp3'
+      }));
+    }
     window.llToolsFlashcardsMessages = {
       listeningToggleAria: 'Pause or resume',
       listeningBackAria: 'Previous',
@@ -68,9 +78,10 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
       };
     }
     window.jQuery.fx.off = true;
-  }, { ratio, caption, preReader, childListening, completionEffects });
+  }, { ratio, caption, preReader, childListening, completionEffects, modeSwitches });
   for (const module of ['audio', 'loader', 'options', 'util', 'state', 'dom', 'effects', 'cards',
-    'selection', 'results', 'audio-visualizer', 'modes/listening', 'main']) {
+    'selection', 'results', 'audio-visualizer', 'modes/listening',
+    ...(modeSwitches ? ['modes/learning', 'modes/practice'] : []), 'main']) {
     await frame.addScriptTag({ path: path.join(root, 'js/flashcard-widget', module + '.js') });
   }
   await frame.evaluate(manualAudio => {
@@ -99,7 +110,7 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
     }
     window.initFlashcardWidget(['People and their families'], 'listening');
   }, manualAudio);
-  await expect(frame.locator(preReader ? '.ll-listening-picture-symbol' : '.listening-stack .quiz-image')).toBeVisible();
+  await expect(frame.locator(preReader && !modeSwitches ? '.ll-listening-picture-symbol' : '.listening-stack .quiz-image')).toBeVisible();
 }
 
 async function measurePlayer(frame) {
@@ -129,16 +140,31 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
-for (const [profile, flags, color] of [
-  ['ages 0–4', { preReader: true }, 'rgb(215, 237, 255)'],
-  ['ages 5–9', { childListening: true }, 'rgb(215, 237, 255)'],
-  ['ages 10+ and adults', {}, 'rgb(248, 245, 238)']
+for (const [profile, flags, pageColor, listenColor] of [
+  ['ages 0–4', { preReader: true }, 'rgb(247, 227, 163)', 'rgb(238, 227, 250)'],
+  ['ages 5–9', { childListening: true }, 'rgb(215, 237, 255)', 'rgb(215, 237, 255)'],
+  ['ages 10+ and adults', {}, 'rgb(248, 245, 238)', 'rgb(248, 245, 238)']
 ]) {
-  test('wordset and quiz share a background for ' + profile, async ({ page }) => {
-    await launchListen(page.mainFrame(), { wordsetPage: true, ...flags });
-    await expect(page.locator('body')).toHaveCSS('background-color', color);
-    await expect(page.locator('.ll-wordset-page')).toHaveCSS('background-color', color);
-    await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveCSS('background-color', color);
+  test('wordset and quiz use the expected colors for ' + profile, async ({ page }) => {
+    const modeSwitches = !flags.childListening;
+    await launchListen(page.mainFrame(), { wordsetPage: true, modeSwitches, ...flags });
+    const popup = page.locator('#ll-tools-flashcard-quiz-popup');
+    await expect(page.locator('body')).toHaveCSS('background-color', pageColor);
+    await expect(page.locator('.ll-wordset-page')).toHaveCSS('background-color', pageColor);
+    await expect(popup).toHaveCSS('background-color', listenColor);
+    if (modeSwitches) {
+      const practiceColor = flags.preReader ? 'rgb(216, 232, 255)' : pageColor;
+      for (const [mode, color] of [['learning', 'rgb(236, 239, 243)'], ['practice', practiceColor], ['listening', listenColor]]) {
+        // Dispatch the bound restart action without waiting for a full quiz to end.
+        await page.locator('#restart-' + mode + '-mode').evaluate(button => button.click());
+        await expect(popup).toHaveAttribute('data-ll-active-quiz-mode', mode);
+        await expect(popup).toHaveCSS('background-color', color);
+      }
+      await page.locator('#ll-tools-close-flashcard').click();
+      await expect(page.locator('#ll-tools-flashcard-popup')).toBeHidden();
+      await expect(popup).not.toHaveAttribute('data-ll-active-quiz-mode');
+      await expect(page.locator('body')).toHaveCSS('background-color', pageColor);
+    }
   });
 }
 

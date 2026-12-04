@@ -6939,7 +6939,7 @@
         }
 
         if (!launchUi) {
-            launchUi = openFlashcardLaunchLoadingState();
+            launchUi = openFlashcardLaunchLoadingState(normalizedMode);
         }
         if (!launchUiCleanup) {
             launchUiCleanup = createFlashcardLaunchLoadingCleanup(launchUi);
@@ -7145,7 +7145,7 @@
                 });
             }
         };
-        const launchUi = openFlashcardLaunchLoadingState();
+        const launchUi = openFlashcardLaunchLoadingState(launchSpec.mode);
         const launchUiCleanup = createFlashcardLaunchLoadingCleanup(launchUi);
         progressSelectionLaunchCleanup = launchUiCleanup;
         setProgressSelectionLaunchState('loading', launchSpec);
@@ -15856,6 +15856,7 @@
             .removeClass('ghost')
             .removeClass('is-loading')
             .addClass('ll-study-btn ll-vocab-lesson-mode-button ll-study-followup-mode-button')
+            .attr('data-ll-results-mode', normalizeMode(opts.mode) || null)
             .html((iconMarkup || '') + labelMarkup);
         if (opts.loading) {
             $button
@@ -16415,7 +16416,7 @@
         }
 
         if (showDifferent) {
-            setResultsButtonContent($different, getModeIconMarkup(currentPlan.mode, 'll-vocab-lesson-mode-icon'), buildDifferentResultsLabel(differentPlan));
+            setResultsButtonContent($different, getModeIconMarkup(currentPlan.mode, 'll-vocab-lesson-mode-icon'), buildDifferentResultsLabel(differentPlan), {mode: currentPlan.mode});
             $different.show().prop('disabled', false).off('click.llWordsetResults').on('click.llWordsetResults', function (evt) {
                 evt.preventDefault();
                 evt.stopImmediatePropagation();
@@ -16437,7 +16438,7 @@
         }
 
         if (showNext) {
-            setResultsButtonContent($next, getModeIconMarkup(nextPlan.mode, 'll-vocab-lesson-mode-icon'), buildRecommendedResultsLabel(nextPlan));
+            setResultsButtonContent($next, getModeIconMarkup(nextPlan.mode, 'll-vocab-lesson-mode-icon'), buildRecommendedResultsLabel(nextPlan), {mode: nextPlan.mode});
             $next.show().prop('disabled', false).off('click.llWordsetResults').on('click.llWordsetResults', function (evt) {
                 evt.preventDefault();
                 evt.stopImmediatePropagation();
@@ -16490,7 +16491,7 @@
                 || !ids.every(id => categoryIdIsLaunchable(id) && curriculum.containsCategory(session.level, id))
                 || !curriculumExactTargetsAreBounded(plan, words)) return;
 
-            setResultsButtonContent($button, getModeIconMarkup('practice', 'll-vocab-lesson-mode-icon'), i18n.nextSetLabel);
+            setResultsButtonContent($button, getModeIconMarkup('practice', 'll-vocab-lesson-mode-icon'), i18n.nextSetLabel, {mode: 'practice'});
             const scopeLabel = curriculum.filterScopeLabel(session.level, session.filter);
             const accessibleName = [i18n.nextSetLabel, scopeLabel].join(' · ');
             $button.attr('aria-label', accessibleName).show().prop('disabled', false).off('click')
@@ -16518,7 +16519,7 @@
             return true;
         }
         const action = curriculum.resultAction(details.curriculum_level, categoryIds);
-        setResultsButtonContent($button, getModeIconMarkup('learning', 'll-vocab-lesson-mode-icon'), action.label);
+        setResultsButtonContent($button, getModeIconMarkup('learning', 'll-vocab-lesson-mode-icon'), action.label, {mode: 'learning'});
         $button.show().prop('disabled', false).off('click').on('click.llWordsetResults', function (event) {
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -17649,7 +17650,7 @@
         }
 
         if (hasNext) {
-            setResultsButtonContent($next, getModeIconMarkup(chunkSession.mode, 'll-vocab-lesson-mode-icon'), getChunkContinueLabel());
+            setResultsButtonContent($next, getModeIconMarkup(chunkSession.mode, 'll-vocab-lesson-mode-icon'), getChunkContinueLabel(), {mode: chunkSession.mode});
             $next.show().prop('disabled', false).off('click').on('click.llWordsetChunk', function (e) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
@@ -17711,7 +17712,7 @@
         return true;
     }
 
-    function openFlashcardLaunchLoadingState() {
+    function openFlashcardLaunchLoadingState(mode) {
         pauseMainCategorySearchForFlashcardLaunch();
         const $popup = $('#ll-tools-flashcard-popup');
         const $quizPopup = $('#ll-tools-flashcard-quiz-popup');
@@ -17720,11 +17721,13 @@
         const $loadingStatus = $('#ll-tools-loading-status');
         const quizPopupHadAriaHidden = $quizPopup.is('[aria-hidden]');
         const quizPopupAriaHidden = $quizPopup.attr('aria-hidden');
+        const previousQuizMode = $quizPopup.attr('data-ll-active-quiz-mode');
         const loadingStatusWasHidden = $loadingStatus.length ? $loadingStatus.prop('hidden') : true;
 
         $('body').addClass('ll-tools-flashcard-open');
         $popup.show();
         $quizPopup
+            .attr('data-ll-active-quiz-mode', mode)
             .show()
             .addClass('ll-round-loading-active ll-round-loading-instant')
             .attr('aria-hidden', 'false')
@@ -17753,6 +17756,7 @@
             wasVisible: wasVisible,
             quizPopupHadAriaHidden: quizPopupHadAriaHidden,
             quizPopupAriaHidden: quizPopupAriaHidden,
+            previousQuizMode: previousQuizMode,
             loadingStatusWasHidden: loadingStatusWasHidden
         };
     }
@@ -17772,7 +17776,8 @@
         $('#ll-tools-loading-animation').hide();
         $quizPopup
             .removeClass('ll-round-loading-active ll-round-loading-instant')
-            .removeAttr('aria-busy');
+            .removeAttr('aria-busy')
+            .attr('data-ll-active-quiz-mode', ui.previousQuizMode || null);
         if (ui.quizPopupHadAriaHidden) {
             $quizPopup.attr('aria-hidden', String(ui.quizPopupAriaHidden || ''));
         } else {
@@ -17942,7 +17947,8 @@
         const hasProvidedLaunchUi = !!(providedLaunchUi &&
             providedLaunchUi.$popup && providedLaunchUi.$popup.length &&
             providedLaunchUi.$quizPopup && providedLaunchUi.$quizPopup.length);
-        const launchUi = hasProvidedLaunchUi ? providedLaunchUi : openFlashcardLaunchLoadingState();
+        const launchUi = hasProvidedLaunchUi ? providedLaunchUi : openFlashcardLaunchLoadingState(finalMode);
+        launchUi.$quizPopup.attr('data-ll-active-quiz-mode', finalMode);
         const launchUiCleanup = typeof opts.launchUiCleanup === 'function'
             ? opts.launchUiCleanup
             : createFlashcardLaunchLoadingCleanup(launchUi);
@@ -18653,7 +18659,7 @@
             return;
         }
 
-        const launchUi = openFlashcardLaunchLoadingState();
+        const launchUi = openFlashcardLaunchLoadingState(normalizedMode);
         const abortSelectionLaunch = function (message) {
             if (!isSelectionLaunchCurrent()) {
                 return;
@@ -19165,7 +19171,7 @@
             chunkSession = null;
         }
         const token = beginFlashcardLaunch();
-        const ui = openFlashcardLaunchLoadingState();
+        const ui = openFlashcardLaunchLoadingState(requestedMode);
         const cleanup = createFlashcardLaunchLoadingCleanup(ui);
         function reportLaunchError() {
             if (!chunkSession && previousChunkSession) chunkSession = previousChunkSession;

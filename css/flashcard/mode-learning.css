@@ -157,19 +157,6 @@
     }
 }
 
-#restart-learning-mode {
-    background: #a2a2a2;
-    color: white;
-    border: 2px solid #a2a2a2;
-}
-
-#restart-learning-mode:hover {
-    background: #8b8b8b;
-    border-color: #8b8b8b;
-    transform: translateY(-2px);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
 /* Learning Mode Completion Checkmark */
 .ll-learning-checkmark {
     display: block;

@@ -347,7 +347,9 @@
     .ll-wordset-page .ll-level-button[data-ll-level-action="game"]:hover {
         border-color: currentColor;
     }
-    .ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled:hover,
+    .ll-wordset-page .ll-level-button:is([data-ll-level-action="learn"], [data-ll-level-quiz-mode="learning"]):enabled:hover {
+        border-color: var(--ll-wp-pill-slate-text);
+    }
     .ll-wordset-page .ll-level-review-all:where(:not([data-ll-daily-goal])):hover,
     .ll-wordset-page .ll-level-activity.ll-level-practice-focus:hover {
         background: var(--ll-wp-card);

@@ -2,6 +2,9 @@
 
 :root {
     --ll-study-background: #f8f5ee;
+    --ll-study-learn-tint: #eceff3;
+    --ll-study-practice-tint: #d8e8ff;
+    --ll-study-listen-tint: #eee3fa;
 }
 
 .ll-tools-child-learning,

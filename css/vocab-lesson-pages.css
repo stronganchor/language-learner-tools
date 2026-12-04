@@ -2293,6 +2293,16 @@ body.ll-vocab-lesson-category-settings-open {
     outline-offset: 2px;
 }
 
+.ll-vocab-lesson-mode-button[data-mode="learning"]:enabled {
+    background: var(--ll-study-learn-tint, #eceff3) !important;
+    border-color: rgba(73, 84, 99, 0.22) !important;
+}
+
+.ll-vocab-lesson-mode-button[data-mode="learning"]:enabled:is(:hover, :focus-visible) {
+    border-color: #64748b !important;
+    outline-color: #64748b;
+}
+
 .ll-tools-child-learning .ll-vocab-lesson-modes .ll-vocab-lesson-mode-button {
     min-block-size: 56px;
     padding: 10px 16px !important;

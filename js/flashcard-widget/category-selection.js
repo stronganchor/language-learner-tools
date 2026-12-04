@@ -95,7 +95,7 @@
         try {
             $('#ll-tools-loading-animation').hide();
             $('#ll-tools-category-selection-popup').hide();
-            $('#ll-tools-flashcard-quiz-popup').hide();
+            $('#ll-tools-flashcard-quiz-popup').hide().removeAttr('data-ll-active-quiz-mode');
             $('#ll-tools-flashcard-popup').hide();
             $('body').removeClass('ll-tools-flashcard-open ll-qpg-popup-active').css('overflow', '');
             $('html').css('overflow', '');
@@ -113,6 +113,7 @@
 
     // ---- tiny shim: safely call init no matter load order ----
     function startWidget(selectedCategories, mode) {  // ADD mode parameter
+        $('#ll-tools-flashcard-quiz-popup').attr('data-ll-active-quiz-mode', mode || 'practice');
         // Return and internally handle the async result so callers that launch from
         // click/embed handlers cannot leak an unhandled initializer rejection.
         return new Promise(function (resolve, reject) {
@@ -476,7 +477,7 @@
         } catch (_) {}
 
         try { $('#ll-tools-category-selection-popup').hide(); } catch (_) {}
-        try { $('#ll-tools-flashcard-quiz-popup').hide(); } catch (_) {}
+        try { $('#ll-tools-flashcard-quiz-popup').hide().removeAttr('data-ll-active-quiz-mode'); } catch (_) {}
         try { $('#ll-tools-flashcard-popup').hide(); } catch (_) {}
         try {
             $('body').removeClass('ll-tools-flashcard-open ll-qpg-popup-active').css('overflow', '');
