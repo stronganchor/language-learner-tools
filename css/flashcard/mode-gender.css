@@ -269,6 +269,11 @@
     background: var(--ll-gender-bg) !important;
 }
 
+.ll-gender-intro-card > .quiz-image {
+    /* The card clips the image to the inner curve of its colored border. */
+    border-radius: 0;
+}
+
 .ll-gender-intro-card--active {
     border-color: var(--ll-gender-accent) !important;
     box-shadow: 0 0 0 4px var(--ll-gender-bg) !important;

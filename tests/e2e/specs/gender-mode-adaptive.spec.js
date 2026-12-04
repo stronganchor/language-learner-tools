@@ -684,7 +684,7 @@ test('level-one intro sequence plays three clips when only one recording is avai
   expect(introStats.introCalls).toBe(3);
 });
 
-test('level-one intro clears compact gender-option layout state before rendering intro cards', async ({ page }) => {
+test('level-one intro clears the compact answer layout and clips photos to the colored borders', async ({ page }) => {
   await openHarnessPage(page);
   await page.setContent(`
     <!doctype html>
@@ -698,15 +698,18 @@ test('level-one intro clears compact gender-option layout state before rendering
     </html>
   `);
   await page.addScriptTag({ content: jquerySource });
+  for (const stylesheet of ['base', 'mode-gender']) {
+    await page.addStyleTag({ path: path.resolve(__dirname, `../../../css/flashcard/${stylesheet}.css`) });
+  }
 
   await bootstrapGenderHarness(page, {
     wordsetId: 690,
     categoryWords: {
-      CatA: [makeNounWord(6901, 'CatA', 'feminine')]
+      CatA: [makeNounWord(6901, 'CatA', 'feminine'), makeNounWord(6902, 'CatA', 'masculine')]
     },
     sessionPlan: {
       level: 1,
-      word_ids: [6901],
+      word_ids: [6901, 6902],
       launch_source: 'direct',
       force_intro: true,
       reason_code: 'test_intro_clears_compact_layout_state'
@@ -735,7 +738,17 @@ test('level-one intro clears compact gender-option layout state before rendering
       hasOptionsLayout: containerEl.classList.contains('ll-gender-options-layout'),
       contentLayoutScale: contentEl.style.getPropertyValue('--ll-gender-layout-scale'),
       containerLayoutScale: containerEl.style.getPropertyValue('--ll-gender-layout-scale'),
-      introCardCount: containerEl.querySelectorAll('.ll-gender-intro-card').length
+      introCards: Array.from(containerEl.querySelectorAll('.ll-gender-intro-card'), (card) => {
+        const style = getComputedStyle(card);
+        const imgStyle = getComputedStyle(card.querySelector('img'));
+        return {
+          role: card.dataset.llGenderRole,
+          borderColor: style.borderTopColor,
+          borderRadius: style.borderRadius,
+          overflow: style.overflow,
+          imageRadius: imgStyle.borderRadius
+        };
+      })
     };
   });
 
@@ -744,7 +757,11 @@ test('level-one intro clears compact gender-option layout state before rendering
   expect(result.hasOptionsLayout).toBe(false);
   expect(result.contentLayoutScale).toBe('');
   expect(result.containerLayoutScale).toBe('');
-  expect(result.introCardCount).toBe(1);
+  expect(result.introCards).toHaveLength(2);
+  expect(result.introCards).toEqual(expect.arrayContaining([
+    { role: 'feminine', borderColor: 'rgba(236, 72, 153, 0.38)', borderRadius: '10px', overflow: 'hidden', imageRadius: '0px' },
+    { role: 'masculine', borderColor: 'rgba(29, 77, 153, 0.38)', borderRadius: '10px', overflow: 'hidden', imageRadius: '0px' }
+  ]));
 });
 
 test('level-one requires three correct answers before a word is marked complete', async ({ page }) => {

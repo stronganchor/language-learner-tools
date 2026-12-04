@@ -6,6 +6,7 @@ const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 const audioSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/audio.js'), 'utf8');
 const stateSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/state.js'), 'utf8');
 const mainSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/main.js'), 'utf8');
+const flashcardCssPath = path.resolve(__dirname, '../../../css/flashcard/base.css');
 
 async function mountFeedbackHarness(page, url = 'about:blank') {
   await page.goto(url);
@@ -468,6 +469,7 @@ test('fast quiz transitions wait for delayed feedback playback before advancing'
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await mountFeedbackHarness(page);
+  await page.addStyleTag({ path: flashcardCssPath });
   await page.addScriptTag({ content: stateSource });
   await page.evaluate(() => {
     const ns = window.LLFlashcards;
@@ -503,7 +505,13 @@ test('fast quiz transitions wait for delayed feedback playback before advancing'
     const correct = fixture.elements.filter(audio => audio.src.includes('right-answer.mp3')).at(-1);
     correct.readyState = 0;
     correct.model.behavior = 'deferred';
-    window.LLFlashcards.Main.onCorrectAnswer({ id: 101 }, window.jQuery('.flashcard-container'));
+    const card = window.jQuery('.flashcard-container');
+    window.LLFlashcards.Main.onCorrectAnswer({ id: 101 }, card);
+    const icon = getComputedStyle(card[0], '::after');
+    const iconContent = icon.content;
+    const svgSource = icon.backgroundImage.match(/data:image\/svg\+xml,([^")]*)/);
+    const svg = svgSource && new DOMParser().parseFromString(decodeURIComponent(svgSource[1]), 'image/svg+xml');
+    const iconStrokes = svg ? [...svg.querySelectorAll('svg path[stroke]')].map(stroke => stroke.getAttribute('stroke')) : [];
     await fixture.wait(650);
     const beforeStart = { state: state.getState(), starts: correct.model.starts, plays: correct.model.plays.length };
     correct.model.begin();
@@ -511,8 +519,10 @@ test('fast quiz transitions wait for delayed feedback playback before advancing'
     await fixture.wait(90);
     const shortlyAfterStart = { state: state.getState(), paused: correct.paused };
     await fixture.wait(350);
-    return { beforeStart, shortlyAfterStart, afterTransition: state.getState() };
+    return { beforeStart, shortlyAfterStart, afterTransition: state.getState(), iconContent, iconStrokes };
   });
+  expect(result.iconContent).toBe('""');
+  expect(result.iconStrokes).toContain('#15803d');
   expect(result.beforeStart).toEqual({ state: 'processing_answer', starts: 0, plays: 1 });
   expect(result.shortlyAfterStart).toEqual({ state: 'processing_answer', paused: false });
   expect(result.afterTransition).toBe('quiz_ready');
