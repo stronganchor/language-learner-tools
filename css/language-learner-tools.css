@@ -4,7 +4,10 @@
     --ll-study-background: #f8f5ee;
     --ll-study-learn-tint: #eceff3;
     --ll-study-practice-tint: #d8e8ff;
-    --ll-study-listen-tint: #eee3fa;
+    --ll-study-listen-tint: #ffe2c6;
+    --ll-study-listen-ink: #9a3412;
+    --ll-study-listen-border: rgba(154, 52, 18, 0.24);
+    --ll-study-listen-pad: #f3a055;
 }
 
 .ll-tools-child-learning,

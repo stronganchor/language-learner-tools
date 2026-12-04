@@ -152,7 +152,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const [profile, flags, pageColor, listenColor] of [
-  ['ages 0–4', { preReader: true }, 'rgb(247, 227, 163)', 'rgb(238, 227, 250)'],
+  ['ages 0–4', { preReader: true }, 'rgb(247, 227, 163)', 'rgb(255, 226, 198)'],
   ['ages 5–9', { childListening: true }, 'rgb(215, 237, 255)', 'rgb(215, 237, 255)'],
   ['ages 10+ and adults', {}, 'rgb(248, 245, 238)', 'rgb(248, 245, 238)']
 ]) {
@@ -181,7 +181,7 @@ for (const [profile, flags, pageColor, listenColor] of [
 
 test('Listen results match the headphone colors to the pre-reader button and preserve gold for adults', async ({ page }) => {
   for (const [preReader, ink, pad] of [
-    [true, 'rgb(104, 54, 154)', 'rgb(179, 145, 209)'],
+    [true, 'rgb(154, 52, 18)', 'rgb(243, 160, 85)'],
     [false, 'rgb(138, 86, 0)', 'rgb(231, 185, 82)']
   ]) {
     await launchListen(page.mainFrame(), { preReader, manualAudio: true });
@@ -195,6 +195,7 @@ test('Listen results match the headphone colors to the pre-reader button and pre
     }
     const button = page.locator('#restart-listening-mode');
     await expect(button).toBeVisible();
+    await expect(button).toHaveCSS('background-color', preReader ? 'rgb(255, 226, 198)' : 'rgb(255, 255, 255)');
     const paths = button.locator('svg path');
     await expect(paths.nth(0)).toHaveCSS('fill', ink);
     await expect(paths.nth(1)).toHaveCSS('fill', ink);
@@ -225,7 +226,7 @@ test('colored quizzes retain contrasting progress and loading colors with border
   await expect.poll(async () => (await measurePlayer(page)).fits).toBe(true);
 
   for (const [mode, accent] of [
-    ['listening', 'rgb(104, 54, 154)'],
+    ['listening', 'rgb(154, 52, 18)'],
     ['learning', 'rgb(71, 85, 105)'],
     ['practice', 'rgb(29, 77, 153)']
   ]) {

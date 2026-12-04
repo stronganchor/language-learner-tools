@@ -310,15 +310,15 @@ test('young home keeps lesson stars and quiz buttons without daily goals or word
   await expect(lessonButton).toHaveCSS('width', '56px');
   await expect(lessonButton).toHaveCSS('height', '56px');
   await expect(page.locator('[data-ll-wordset-page]')).toHaveCSS('background-color', 'rgb(247, 227, 163)');
-  for (const [mode, tint] of [['learning', '--ll-wp-pill-slate'], ['practice', '--ll-wp-pill-blue'], ['listening', '--ll-wp-pill-purple']]) {
+  for (const [mode, tint] of [['learning', '--ll-wp-pill-slate'], ['practice', '--ll-wp-pill-blue'], ['listening', '--ll-study-listen-tint']]) {
     const button = grid.locator('[data-ll-wordset-category-mode][data-mode="' + mode + '"]').first();
     await expect(button).toBeVisible();
     await expect(button).toHaveCSS('background-color', await paletteColor(button, tint));
   }
   const headphones = grid.locator('[data-ll-wordset-category-mode][data-mode="listening"]').first().locator('svg path');
-  await expect(headphones.nth(0)).toHaveCSS('fill', 'rgb(104, 54, 154)');
-  await expect(headphones.nth(1)).toHaveCSS('fill', 'rgb(104, 54, 154)');
-  await expect(headphones.nth(2)).toHaveCSS('fill', 'rgb(179, 145, 209)');
+  await expect(headphones.nth(0)).toHaveCSS('fill', 'rgb(154, 52, 18)');
+  await expect(headphones.nth(1)).toHaveCSS('fill', 'rgb(154, 52, 18)');
+  await expect(headphones.nth(2)).toHaveCSS('fill', 'rgb(243, 160, 85)');
   const stars = grid.getByRole('meter', {name:'Progress'}).first();
   await expect(stars).toBeVisible();
   await expect(stars.locator('.ll-wordset-card__progress-star')).toHaveCount(5);

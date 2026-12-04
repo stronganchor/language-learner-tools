@@ -10166,11 +10166,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__quiz-btn[data-mode="listening"]:enabled {
-    --ll-study-button-tint: var(--ll-study-listen-tint, var(--ll-wp-pill-purple));
-    --ll-study-button-border: var(--ll-wp-pill-purple-border);
-    --ll-study-button-ink: var(--ll-wp-pill-purple-text);
+    --ll-study-button-tint: var(--ll-study-listen-tint, #ffe2c6);
+    --ll-study-button-border: var(--ll-study-listen-border, rgba(154, 52, 18, 0.24));
+    --ll-study-button-ink: var(--ll-study-listen-ink, #9a3412);
     --ll-listen-icon-ink: var(--ll-study-button-ink);
-    --ll-listen-icon-pad: #b391d1;
+    --ll-listen-icon-pad: var(--ll-study-listen-pad, #f3a055);
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn .ll-wordset-card__quiz-icon {

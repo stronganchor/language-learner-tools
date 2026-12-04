@@ -55,7 +55,7 @@ incoming calls are controlled by the operating system.
 The wordset background is warm yellow for ages 0–4, pale blue for ages 5–9,
 and light tan for ages 10+ and adults. Both younger views use larger lesson
 buttons. Learn uses the same gray as New words. For ages 0–4, Practice uses
-the blue from In progress and Listen uses lavender. The quiz backgrounds
+the blue from In progress and Listen uses orange. The quiz backgrounds
 match those controls. In Listen, the picture fades in after the first recording
 and the following recordings are spaced evenly. Tapping the activity gives
 visual feedback. Ages 0–4 see a centered picture without playback buttons.
