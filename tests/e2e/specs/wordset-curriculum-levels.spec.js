@@ -2473,6 +2473,90 @@ test('the daily gallery keeps the focused activity in view when other goals move
   expect(await page.evaluate(()=>window.scrollY)).toBe(vertical);
 });
 
+for (const [width, reducedMotion] of [[900, 'no-preference'], [320, 'no-preference'], [900, 'reduce']]) {
+  test(`new goal completions animate and play one sound per update at ${width}px with ${reducedMotion}`, async ({page}) => {
+    await page.setViewportSize({width, height: 720});
+    await page.emulateMedia({reducedMotion});
+    await page.addInitScript(() => {
+      const feedback = {sounds: [], sparks: 0, animations: []};
+      window.dailyGoalFeedback = feedback;
+      window.LLToolsDailyGoalFeedback = {play: allComplete => feedback.sounds.push(allComplete)};
+      const sparkSelector = '[data-ll-daily-sparks]';
+      new MutationObserver(records => {
+        for (const {addedNodes} of records) {
+          for (const node of addedNodes) {
+            if (!(node instanceof Element)) continue;
+            feedback.sparks += node.matches(sparkSelector) ? 1 : node.querySelectorAll(sparkSelector).length;
+          }
+        }
+      }).observe(document, {childList: true, subtree: true});
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args);
+        if (this.matches('[data-ll-daily-goal]')) {
+          const frames = animation.effect.getKeyframes();
+          feedback.animations.push({goal: this.dataset.llDailyGoal, frames});
+        }
+        return animation;
+      };
+    });
+
+    const summary = {review: dailyReview(goal('due', 2, 1), goal('working', 4), goal('hard', 3, 3)),
+      levels: {}, next_reset_in: 3600};
+    const options = {signed: true, summary, badgeCookie: 'll-new-goal-effects', receiptDay: day};
+    const requests = await mount(page, options);
+    const due = dailyTile(page);
+    const working = dailyTile(page, 'working');
+    const track = dailyBoard(page).locator('[data-ll-daily-track]');
+    const feedback = () => page.evaluate(() => window.dailyGoalFeedback);
+    const update = async () => {
+      const reads = requests.filter(request => request.operation === 'summary').length;
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+      await expect.poll(() => requests.filter(request => request.operation === 'summary').length).toBe(reads + 1);
+      await page.waitForFunction(() => window.jQuery.active === 0);
+    };
+
+    await expectDailyCount(due, 1, 2);
+    await expectDailyCount(dailyTile(page, 'hard'), 3, 3);
+    expect(await feedback()).toEqual({sounds: [], sparks: 0, animations: []});
+    const oldDue = await due.boundingBox();
+    const oldWorking = await working.boundingBox();
+    await due.focus();
+    summary.review = dailyReview(goal('due', 2, 2), goal('working', 4), goal('hard', 3, 3));
+    await update();
+    await expectDailyCount(due, 2, 2);
+    await expect(working).toBeFocused();
+    await expect(track.locator('[data-ll-daily-goal]').first()).toHaveAttribute('data-ll-daily-goal', 'working');
+    await expect.poll(async () => (await feedback()).sounds).toEqual([false]);
+
+    if (reducedMotion === 'no-preference') {
+      await expect.poll(async () => (await feedback()).sparks).toBe(1);
+      const {animations} = await feedback();
+      for (const reason of ['due', 'working']) expect(animations.some(item => item.goal === reason
+        && item.frames.length >= 2 && item.frames[0].transform !== item.frames.at(-1).transform)).toBe(true);
+    } else {
+      expect(await feedback()).toEqual({sounds: [false], sparks: 0, animations: []});
+    }
+    await expect.poll(async () => (await due.boundingBox()).width).toBeLessThan(oldDue.width * .7);
+    await expect.poll(async () => (await working.boundingBox()).x).toBeLessThan(oldWorking.x);
+    await update();
+    expect((await feedback()).sounds).toEqual([false]);
+
+    summary.review = dailyReview(goal('due', 2, 2), goal('working', 4, 4), goal('hard', 3, 3));
+    await update();
+    await expectDailyCount(working, 4, 4);
+    await expect.poll(async () => (await feedback()).sounds).toEqual([false, true]);
+    await update();
+    expect((await feedback()).sounds).toEqual([false, true]);
+    await withSlowGoalsReload(page, options, async board => {
+      await expect(board.locator('.is-complete')).toHaveCount(3);
+      expect(await feedback()).toEqual({sounds: [], sparks: 0, animations: []});
+    });
+    await expectDailyCount(working, 4, 4);
+    expect(await feedback()).toEqual({sounds: [], sparks: 0, animations: []});
+  });
+}
+
 test('daily confetti bursts from the visible goals section without moving the page when the board refreshes', async ({ page }) => {
   await page.setViewportSize({width: 800, height: 720});
   await page.emulateMedia({reducedMotion: 'no-preference'});
@@ -2483,7 +2567,7 @@ test('daily confetti bursts from the visible goals section without moving the pa
   await expectDailyCount(due, 1, 2);
   // Mimic an embedded wordset below the site header and off the horizontal center of the viewport.
   await page.addStyleTag({content: 'body { padding: 1200px 0 950px; } .ll-wordset-page { width: 400px; margin-inline: 28px auto; }'});
-  await due.focus();
+  await due.evaluate(el => el.focus({preventScroll: true}));
   await page.evaluate(() => window.scrollTo(0, 0));
   expect(await board.evaluate(el => el.getBoundingClientRect().top > window.innerHeight)).toBe(true);
   summary.review = dailyReview(goal('due', 2, 2), goal('hard', 1, 1));

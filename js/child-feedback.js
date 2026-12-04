@@ -2,7 +2,7 @@
     'use strict';
 
     const ageRange = root.llToolsChildFeedbackAge;
-    if (!['0-4', '5-9', '10+'].includes(ageRange)) return;
+    const isChild = ['0-4', '5-9', '10+'].includes(ageRange);
 
     const doc = root.document;
     const reducedMotion = root.matchMedia('(prefers-reduced-motion: reduce)');
@@ -15,6 +15,7 @@
         victory: [[659, 0, .18, .09], [784, .09, .22, .087], [1175, .18, .32, .074]],
         lessonStar: [[659, 0, .25, .11], [784, .105, .25, .11], [1047, .21, .35, .10]],
         lessonMastered: [[523, 0, .24, .088], [659, .085, .24, .09], [784, .17, .30, .089], [1047, .27, .32, .088]],
+        dailyGoal: [[659, 0, .13, .075], [988, .08, .18, .07]],
     }));
     let audioContext;
     let playing;
@@ -85,5 +86,18 @@
         }
     }
 
-    root.LLToolsChildFeedback = {ageRange, play, stop: stopCue, motionAllowed: () => !reducedMotion.matches};
+    function playDailyGoal(allComplete) {
+        if (audioContext?.state !== 'running' || doc.hidden) return;
+        const cue = allComplete ? 'lessonMastered' : 'dailyGoal';
+        const remaining = busyUntil - audioContext.currentTime;
+        if (remaining > 0) {
+            // Let the quiz completion chime finish before playing the goal cue.
+            root.setTimeout(() => play(cue), Math.ceil(remaining * 1000) + 20);
+        } else {
+            play(cue);
+        }
+    }
+
+    if (isChild) root.LLToolsChildFeedback = {ageRange, play, stop: stopCue, motionAllowed: () => !reducedMotion.matches};
+    root.LLToolsDailyGoalFeedback = {play: playDailyGoal};
 })(window);

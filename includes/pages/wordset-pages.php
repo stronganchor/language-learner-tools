@@ -14060,9 +14060,15 @@ function ll_tools_wordset_page_enqueue_scripts(): void {
     $deps = ['jquery'];
 
     if ($view === '') {
-        ll_enqueue_asset_by_timestamp('/js/wordset-levels.js', 'll-wordset-levels-js', ['jquery'], true);
+        $level_deps = ['jquery'];
+        $young_child = ll_tools_is_young_child_profile();
+        if (is_user_logged_in() && !$young_child) {
+            ll_enqueue_asset_by_timestamp('/js/child-feedback.js', 'll-tools-child-feedback', [], true);
+            $level_deps[] = 'll-tools-child-feedback';
+        }
+        ll_enqueue_asset_by_timestamp('/js/wordset-levels.js', 'll-wordset-levels-js', $level_deps, true);
         $deps[] = 'll-wordset-levels-js';
-        if (ll_tools_is_young_child_profile()) {
+        if ($young_child) {
             ll_enqueue_asset_by_timestamp('/js/wordset-lesson-stars.js', 'll-wordset-lesson-stars-js', [], true);
             $deps[] = 'll-wordset-lesson-stars-js';
         }

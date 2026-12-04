@@ -741,6 +741,15 @@
 .ll-daily-confetti > i:nth-child(5n + 3) { background: var(--ll-wp-pill-purple-text, #68369a); }
 .ll-daily-confetti > i:nth-child(5n + 4) { background: var(--ll-wp-pill-red-text, #8b2f2f); }
 .ll-daily-confetti > i:nth-child(3n) { height: .52rem; border-radius: 50%; }
+.ll-daily-confetti--spark {
+    --ll-confetti-fall: .9rem;
+}
+.ll-daily-confetti--spark > i {
+    width: .24rem;
+    height: .44rem;
+    animation-duration: .68s;
+}
+.ll-daily-confetti--spark > i:nth-child(3n) { height: .24rem; }
 @keyframes ll-daily-confetti-burst {
     from {
         opacity: 1;
@@ -754,7 +763,7 @@
     }
     to {
         opacity: 0;
-        transform: translate3d(var(--ll-confetti-drift), clamp(6rem, 24vh, 15rem), 0) rotate(var(--ll-confetti-turn));
+        transform: translate3d(var(--ll-confetti-drift), var(--ll-confetti-fall, clamp(6rem, 24vh, 15rem)), 0) rotate(var(--ll-confetti-turn));
     }
 }
 @media (prefers-reduced-motion: reduce) {

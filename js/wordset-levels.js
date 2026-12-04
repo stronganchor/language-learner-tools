@@ -120,6 +120,7 @@
         let dailyScrollDay = '';
         let launchedDailyGoal = null;
         let celebratedDay = '';
+        let dailyReflow = null;
         let waitForStudySync = false;
         let notice = '';
         let noticeTimer = 0;
@@ -648,30 +649,90 @@
             });
             return board;
         }
-        function dailyConfettiOrigins(track) {
-            const strip = track.getBoundingClientRect();
-            const origins = [];
-            for (const tile of track.children) {
-                const box = tile.getBoundingClientRect();
-                const left = Math.max(0, strip.left, box.left);
-                const right = Math.min(window.innerWidth, strip.right, box.right);
-                const top = Math.max(0, strip.top, box.top);
-                const bottom = Math.min(window.innerHeight, strip.bottom, box.bottom);
-                if (right > left && bottom > top) origins.push({x:(left + right) / 2, y:(top + bottom) / 2});
+        function dailyConfettiOrigin(strip,box) {
+            const left = Math.max(0,strip.left,box.left);
+            const right = Math.min(window.innerWidth,strip.right,box.right);
+            const top = Math.max(0,strip.top,box.top);
+            const bottom = Math.min(window.innerHeight,strip.bottom,box.bottom);
+            return right > left && bottom > top ? {x:(left + right) / 2,y:(top + bottom) / 2} : null;
+        }
+        function allDailyGoalsFinished(review) {
+            return !!review?.goals?.length && review.goals.every(goal => Number(goal.target) > 0 && Number(goal.done) >= Number(goal.target));
+        }
+        function captureDailyLayout(track) {
+            const review = summary?.review;
+            if (!track || !review?.day || track.parentElement.dataset.day !== review.day || !Array.isArray(review.goals)
+                || dailyGoalPending || credentialsExpired || progressUnavailable() || dailyDayExpired()
+                || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')) return null;
+            const goals = new Set(review.goals.filter(goal => Number(goal.target) > 0 && Number(goal.done) >= Number(goal.target)).map(goal => goal.reason));
+            const tiles = Array.from(track.querySelectorAll('[data-ll-daily-goal]'));
+            const finished = new Set(tiles.filter(tile => !tile.classList.contains('is-complete') && goals.has(tile.dataset.llDailyGoal))
+                .map(tile => tile.dataset.llDailyGoal));
+            if (!finished.size) return null;
+            return {
+                finished,
+                strip:track.getBoundingClientRect(),
+                boxes:new Map(tiles.map(tile => [tile.dataset.llDailyGoal,tile.getBoundingClientRect()]))
+            };
+        }
+        function animateDailyLayout(track,previous) {
+            if (!previous || !track) return;
+            const tiles = Array.from(track.querySelectorAll('[data-ll-daily-goal]'));
+            const finished = tiles.filter(tile => tile.classList.contains('is-complete') && previous.finished.has(tile.dataset.llDailyGoal));
+            if (!finished.length) return;
+            if (!allDailyGoalsFinished(summary.review)) {
+                announce(finished.at(-1).getAttribute('aria-label'));
+                window.LLToolsDailyGoalFeedback?.play(false);
             }
-            return origins;
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+            const strip = track.getBoundingClientRect();
+            const layout = tiles.map(tile => [tile,previous.boxes.get(tile.dataset.llDailyGoal),tile.getBoundingClientRect()]);
+            const motions = [];
+            for (const [tile,from,to] of layout) {
+                if (!from?.width || !from.height || !to.width || !to.height || !tile.animate
+                    || (!dailyConfettiOrigin(previous.strip,from) && !dailyConfettiOrigin(strip,to))) continue;
+                const x = from.left + (from.width - to.width) / 2 - to.left;
+                const y = from.top + (from.height - to.height) / 2 - to.top;
+                const offset = 'translate(' + x + 'px,' + y + 'px)';
+                if (finished.includes(tile)) {
+                    // Shrink in the old slot, then slide the compact goal into the completed group.
+                    const scale = 'scale(' + from.width / to.width + ',' + from.height / to.height + ')';
+                    motions.push(tile.animate([
+                        {transform:offset + ' ' + scale,easing:'ease-out'},
+                        {transform:offset,offset:.48,easing:'ease-in-out'},
+                        {transform:'none'}
+                    ],{duration:440}));
+                    for (const glyph of tile.children) {
+                        motions.push(glyph.animate([{opacity:0},{opacity:0,offset:.45},{opacity:1}],{duration:320}));
+                    }
+                } else if (Math.abs(x) > 1 || Math.abs(y) > 1) {
+                    motions.push(tile.animate([{transform:offset},{transform:'none'}],{duration:350,delay:75,fill:'backwards',easing:'ease-in-out'}));
+                }
+            }
+            const sparks = finished.map(tile => dailyConfettiOrigin(previous.strip,previous.boxes.get(tile.dataset.llDailyGoal))).filter(Boolean);
+            if (sparks.length) showDailyConfetti(sparks,true);
+            if (!motions.length) return;
+            const reflow = Promise.allSettled(motions.map(motion => motion.finished));
+            dailyReflow = reflow;
+            reflow.then(() => {
+                if (dailyReflow !== reflow) return;
+                dailyReflow = null;
+                updateDailyEdges();
+                syncDailyCompletion();
+            });
         }
         function syncDailyCompletion() {
             const board = section.querySelector('[data-ll-daily-goals]');
             const review = summary?.review;
             if (!options.signedIn || state.view !== 'home' || dailyGoalPending || credentialsExpired || progressUnavailable() || summary?.preparing
-                || (dayResetAt && Date.now() >= dayResetAt)
-                || !board || !review?.goals?.length || !review.day || board.dataset.day !== review.day || celebratedDay === review.day
-                || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')
-                || !review.goals.every(goal => Number(goal.target) > 0 && Number(goal.done) >= Number(goal.target))) return;
+                || dailyReflow || dailyDayExpired()
+                || !board || !allDailyGoalsFinished(review) || !review.day || board.dataset.day !== review.day || celebratedDay === review.day
+                || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')) return;
             const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             const track = board.querySelector('[data-ll-daily-track]');
-            const origins = reduceMotion ? [] : dailyConfettiOrigins(track);
+            const strip = track.getBoundingClientRect();
+            const origins = reduceMotion ? [] : Array.from(track.children,tile => dailyConfettiOrigin(strip,tile.getBoundingClientRect())).filter(Boolean);
             if (!reduceMotion && !origins.length) {
                 for (const tile of track.children) completionObserver?.observe(tile);
                 return;
@@ -685,29 +746,34 @@
                 } catch (_) { /* Keep the in-page acknowledgement if browser storage is unavailable. */ }
             }
             announce(t.dailyGoalsComplete);
-            if (reduceMotion) return;
-            const confetti = element('div','ll-daily-confetti');
-            confetti.dataset.llDailyConfetti = '';
+            window.LLToolsDailyGoalFeedback?.play(true);
+            if (!reduceMotion) showDailyConfetti(origins);
+        }
+        function showDailyConfetti(origins,spark = false) {
+            const confetti = element('div','ll-daily-confetti' + (spark ? ' ll-daily-confetti--spark' : ''));
+            if (spark) confetti.dataset.llDailySparks = '';
+            else confetti.dataset.llDailyConfetti = '';
             confetti.setAttribute('aria-hidden','true');
             const palette = getComputedStyle(root);
             ['blue','gold','green','purple','red'].forEach(color => {
                 const variable = '--ll-wp-pill-' + color + '-text';
                 confetti.style.setProperty(variable,palette.getPropertyValue(variable));
             });
-            const spread = Math.min(window.innerWidth * .85, 650);
-            for (let i = 0; i < 72; i++) {
+            const spread = spark ? 108 : Math.min(window.innerWidth * .85,650);
+            const pieces = spark ? origins.length * 10 : 72;
+            for (let i = 0; i < pieces; i++) {
                 const piece = element('i');
                 const origin = origins[i % origins.length];
                 piece.style.left = origin.x + 'px';
                 piece.style.top = origin.y + 'px';
                 piece.style.setProperty('--ll-confetti-drift',(Math.random() - .5) * spread + 'px');
-                piece.style.setProperty('--ll-confetti-rise',-(60 + Math.random() * 100) + 'px');
-                piece.style.setProperty('--ll-confetti-delay',Math.random() * .22 + 's');
+                piece.style.setProperty('--ll-confetti-rise',-(spark ? 12 + Math.random() * 25 : 60 + Math.random() * 100) + 'px');
+                piece.style.setProperty('--ll-confetti-delay',Math.random() * (spark ? .07 : .22) + 's');
                 piece.style.setProperty('--ll-confetti-turn',(Math.random() > .5 ? 1 : -1) * (200 + Math.random() * 460) + 'deg');
                 confetti.append(piece);
             }
             document.body.append(confetti);
-            window.setTimeout(() => confetti.remove(),3100);
+            window.setTimeout(() => confetti.remove(),spark ? 860 : 3100);
         }
         function loadingPlaceholder(className) {
             const slot = element('span','ll-level-button ll-level-sheen ll-level-placeholder ' + className);
@@ -715,6 +781,7 @@
             return slot;
         }
         function updateDailyEdges() {
+            if (dailyReflow) return;
             if (!dailyTrack?.firstElementChild) {
                 section.classList.remove('ll-daily-overflow-left','ll-daily-overflow-right');
                 return;
@@ -1246,6 +1313,7 @@
             renderAfterMotion = false;
             const focused = document.activeElement;
             const previousTrack = section.querySelector('[data-ll-daily-track]');
+            const previousDailyLayout = state.view === 'home' ? captureDailyLayout(previousTrack) : null;
             const dailyFocusWasVisible = previousTrack?.contains(focused) && !dailyScrollAdjustment(previousTrack,focused);
             if (previousTrack) {
                 dailyScrollLeft = previousTrack.scrollLeft;
@@ -1356,7 +1424,6 @@
                 }
                 if (launchedDailyGoal?.returned) launchedDailyGoal = null;
             }
-            syncDailyCompletion();
             if (observer) observer.disconnect();
             const previews = section.querySelectorAll('[data-ll-thumb-categories]');
             if (observer) previews.forEach(btn => observer.observe(btn));
@@ -1377,6 +1444,8 @@
                 }
             }
             watchDailyTrack(track);
+            animateDailyLayout(track,previousDailyLayout);
+            syncDailyCompletion();
         }
         const grid = root.querySelector('[data-ll-wordset-main-grid], .ll-wordset-grid');
         let paginationReady = false;
