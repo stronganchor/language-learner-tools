@@ -31,8 +31,8 @@ or no saved age range.
   Newly earned stars get a star burst and a short chime on the wordset page.
   The fifth star gets a different chime and a wave across all five stars.
   Later lessons appear after their prerequisites are learned, with optional
-  site-curated early lessons. The profile menu and family leaderboard display
-  names and labels.
+  site-curated early lessons. The site footer is hidden. The profile menu and
+  family leaderboard display names and labels.
 - **Ages 5–9** shows lesson cards by picture, with accessible titles for screen
   readers. Suggested activities use pictures and the activity name. The red
   Hard button starts practice for that level's hard words. Levels open to quiz

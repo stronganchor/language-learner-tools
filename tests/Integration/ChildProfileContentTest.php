@@ -76,4 +76,48 @@ final class ChildProfileContentTest extends LL_Tools_TestCase {
             set_query_var('ll_wordset_view', null);
         }
     }
+
+    public function test_site_footer_is_hidden_for_the_youngest_profiles_on_any_page(): void {
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+
+        $this->assertNotFalse(has_action('wp_head', 'll_tools_child_profile_hide_site_footer'));
+        $footer_css = static function (): string {
+            ob_start();
+            try {
+                ll_tools_child_profile_hide_site_footer();
+                return (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        };
+
+        wp_set_current_user($child);
+        $this->assertFalse(is_wp_error(ll_tools_family_set_child_age_range($parent, $child, '0-4')));
+        $this->go_to(get_permalink($page));
+        $this->assertTrue(is_page($page));
+        $ordinary_page_css = $footer_css();
+        $this->assertStringContainsString('id="ll-tools-young-profile-footer-css"', $ordinary_page_css);
+        $this->assertStringContainsString('#colophon', $ordinary_page_css);
+        $this->assertContains('ll-tools-young-profile', get_body_class());
+
+        set_query_var('ll_wordset_page', $wordset->slug);
+        $this->assertSame($ordinary_page_css, $footer_css());
+        set_query_var('ll_wordset_page', null);
+
+        foreach (['5-9', '10+'] as $age_range) {
+            $this->assertFalse(is_wp_error(ll_tools_family_set_child_age_range($parent, $child, $age_range)));
+            $this->assertSame('', $footer_css());
+            $this->assertNotContains('ll-tools-young-profile', get_body_class());
+        }
+
+        foreach ([$parent, 0] as $viewer) {
+            wp_set_current_user($viewer);
+            $this->assertSame('', $footer_css());
+            $this->assertNotContains('ll-tools-young-profile', get_body_class());
+        }
+    }
 }

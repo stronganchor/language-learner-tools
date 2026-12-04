@@ -3197,8 +3197,6 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     background: var(--ll-wp-bg-accent);
 }
 
-.ll-tools-young-profile:has(.ll-wordset-page[data-ll-young-lessons]) :is(.site-footer, footer.wp-block-template-part) { display: none; }
-
 .ll-wordset-card__select {
     display: inline-flex;
     align-items: center;
