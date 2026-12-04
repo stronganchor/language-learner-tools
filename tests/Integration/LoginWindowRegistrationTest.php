@@ -752,6 +752,9 @@ final class LoginWindowRegistrationTest extends LL_Tools_TestCase
         $redirect = $this->runRegistrationRequest([
             'user_login' => 'invitedrecorder',
             'user_email' => 'invited-recorder@example.org',
+            'll_tools_register_children' => [
+                ['first_name' => 'Not an invite field', 'birth_year' => '2020'],
+            ],
             '__request' => [
                 LL_TOOLS_RECORDER_INVITE_QUERY_ARG => $token,
             ],
@@ -762,6 +765,7 @@ final class LoginWindowRegistrationTest extends LL_Tools_TestCase
         $user = get_user_by('email', 'invited-recorder@example.org');
         $this->assertInstanceOf(WP_User::class, $user);
         $this->assertContains('audio_recorder', (array) $user->roles);
+        $this->assertSame([], ll_tools_family_child_ids((int) $user->ID));
 
         $config = get_user_meta((int) $user->ID, 'll_recording_config', true);
         $this->assertIsArray($config);
@@ -795,6 +799,154 @@ final class LoginWindowRegistrationTest extends LL_Tools_TestCase
         $this->assertContains('Please use the invited recorder email address for this signup link.', $payload['messages']);
         $this->assertFalse(email_exists('expected-recorder@example.org'));
         $this->assertFalse(email_exists('different-recorder@example.org'));
+    }
+
+    public function test_adult_signup_keeps_child_profiles_optional(): void
+    {
+        $redirect = $this->runRegistrationRequest([
+            'user_login' => 'adultonlysignup',
+            'user_email' => 'adult-only-signup@example.org',
+        ]);
+        $this->assertSame('http://example.org/learn/', $redirect);
+        $parent = get_user_by('email', 'adult-only-signup@example.org');
+        $this->assertInstanceOf(WP_User::class, $parent);
+        $this->assertSame([], ll_tools_family_child_ids((int) $parent->ID));
+    }
+
+    public function test_signup_creates_linked_children_with_age_ranges_and_distinct_pictures(): void
+    {
+        update_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION, []);
+        $picture = ll_tools_family_avatar_pool()[0]['value'];
+        $year = (int) wp_date('Y');
+        $rows = [
+            ['first_name' => 'Rojîn', 'birth_year' => (string) $year, 'avatar' => ''],
+            ['first_name' => "D'ara", 'birth_year' => (string) ($year - 5), 'avatar' => $picture],
+            ['first_name' => "D'ara", 'birth_year' => (string) ($year - 10), 'avatar' => ''],
+        ];
+        $request = [
+            'user_login' => 'familysignup',
+            'user_email' => 'family-signup@example.org',
+            'll_tools_register_children' => wp_slash($rows),
+        ];
+        $this->assertSame('http://example.org/learn/', $this->runRegistrationRequest($request));
+        $parent = get_user_by('email', 'family-signup@example.org');
+        $this->assertInstanceOf(WP_User::class, $parent);
+        $children = ll_tools_family_list_child_profiles((int) $parent->ID);
+        $this->assertCount(3, $children);
+        $by_age = array_column($children, null, 'ageRange');
+        $this->assertSame('Rojîn', $by_age['0-4']['name']);
+        $this->assertSame("D'ara", $by_age['5-9']['name']);
+        $this->assertSame("D'ara", $by_age['10+']['name']);
+        $this->assertSame($picture, $by_age['5-9']['avatarSymbol']);
+        $this->assertCount(3, array_unique(array_column($children, 'avatarSymbol')));
+        foreach ($rows as $i => $row) {
+            $id = $by_age[['0-4', '5-9', '10+'][$i]]['id'];
+            $child = get_user_by('id', $id);
+            $this->assertInstanceOf(WP_User::class, $child);
+            $this->assertSame('', $child->user_email);
+            $this->assertSame([(int) $parent->ID], ll_tools_family_parent_ids($id));
+            $this->assertStringNotContainsString('"' . $row['birth_year'] . '"', wp_json_encode(get_user_meta($id)));
+        }
+
+        $this->runRegistrationRequest($request);
+        $this->assertSame($children, ll_tools_family_list_child_profiles((int) $parent->ID));
+    }
+
+    public function test_signup_validation_retains_bounded_child_values_and_creates_no_accounts(): void
+    {
+        $bad_year = (string) ((int) wp_date('Y') + 1);
+        $rows = [
+            ['first_name' => 'Sîlan', 'birth_year' => (string) ((int) wp_date('Y') - 3), 'avatar' => ''],
+            ['first_name' => 'Dara', 'birth_year' => $bad_year, 'avatar' => ''],
+        ];
+        $users_before = get_users(['fields' => 'ids']);
+        $redirect = $this->runRegistrationRequest([
+            'user_login' => 'invalidfamilysignup',
+            'user_email' => 'invalid-family-signup@example.org',
+            'll_tools_register_children' => wp_slash($rows),
+        ]);
+        $payload = $this->getFeedbackPayloadFromRedirect($redirect);
+        $this->assertSame('error', $payload['type']);
+        $this->assertSame('Sîlan', $payload['prefill']['children'][0]['first_name']);
+        $this->assertSame($rows[0]['birth_year'], $payload['prefill']['children'][0]['birth_year']);
+        $this->assertStringNotContainsString(rawurlencode('Sîlan'), $redirect);
+        $this->assertSame($users_before, get_users(['fields' => 'ids']));
+
+        parse_str((string) wp_parse_url($redirect, PHP_URL_QUERY), $_GET);
+        $markup = ll_tools_render_login_window(['show_registration' => true]);
+        $this->assertStringContainsString('data-ll-register-children', $markup);
+        $this->assertStringContainsString('value="Sîlan"', $markup);
+    }
+
+    public function test_signup_rejects_invalid_child_payloads_and_failed_challenges_before_creation(): void
+    {
+        update_option(LL_TOOLS_FAMILY_AVATAR_POOL_OPTION, []);
+        $picture = ll_tools_family_avatar_pool()[0]['value'];
+        $row = ['first_name' => 'Mîra', 'birth_year' => wp_date('Y'), 'avatar' => $picture];
+        $cases = [
+            'arbitrary avatar' => ['ll_tools_register_children' => [array_replace($row, ['avatar' => '99999999'])]],
+            'avatar picked twice' => ['ll_tools_register_children' => [$row, $row]],
+            'oversized list' => ['ll_tools_register_children' => array_fill(0, LL_TOOLS_FAMILY_MAX_CHILD_PROFILES + 1, $row)],
+            'failed challenge' => ['ll_tools_register_children' => [$row], 'll_tools_register_math_answer' => '9'],
+        ];
+        $users_before = get_users(['fields' => 'ids']);
+        foreach ($cases as $label => $submission) {
+            $redirect = $this->runRegistrationRequest(wp_slash($submission));
+            $payload = $this->getFeedbackPayloadFromRedirect($redirect);
+            $this->assertSame('error', $payload['type'], $label);
+            $this->assertSame($users_before, get_users(['fields' => 'ids']), $label);
+        }
+    }
+
+    public function test_signup_keeps_created_profiles_and_reports_an_operational_child_error(): void
+    {
+        $inserts = 0;
+        $fail_second_child = static function (string $login) use (&$inserts): string {
+            if (str_starts_with($login, 'll-child-') && ++$inserts === 2) {
+                return '';
+            }
+            return $login;
+        };
+        add_filter('pre_user_login', $fail_second_child);
+        try {
+            $redirect = $this->runRegistrationRequest([
+                'user_login' => 'partialfamilysignup',
+                'user_email' => 'partial-family-signup@example.org',
+                'll_tools_register_children' => [
+                    ['first_name' => 'Rojda', 'birth_year' => wp_date('Y')],
+                    ['first_name' => 'Zerya', 'birth_year' => wp_date('Y')],
+                ],
+            ]);
+        } finally {
+            remove_filter('pre_user_login', $fail_second_child);
+        }
+        $parent = get_user_by('email', 'partial-family-signup@example.org');
+        $this->assertInstanceOf(WP_User::class, $parent);
+        $this->assertSame(['Rojda'], array_column(ll_tools_family_list_child_profiles((int) $parent->ID), 'name'));
+        $this->assertStringContainsString('ll_tools_family_setup_notice=', $redirect);
+        $this->assertStringNotContainsString('Zerya', $redirect);
+
+        parse_str((string) wp_parse_url($redirect, PHP_URL_QUERY), $_GET);
+        $previous_user_id = get_current_user_id();
+        try {
+            foreach ([0, self::factory()->user->create()] as $unrelated_user) {
+                wp_set_current_user((int) $unrelated_user);
+                ob_start();
+                ll_tools_login_window_render_family_setup_notice();
+                $this->assertSame('', ob_get_clean());
+            }
+            wp_set_current_user((int) $parent->ID);
+            ob_start();
+            ll_tools_login_window_render_family_setup_notice();
+            $notice = ob_get_clean();
+            $this->assertStringContainsString('Add child profile', $notice);
+            $this->assertStringNotContainsString('Zerya', $notice);
+            ob_start();
+            ll_tools_login_window_render_family_setup_notice();
+            $this->assertSame('', ob_get_clean());
+        } finally {
+            wp_set_current_user($previous_user_id);
+        }
     }
 
     public function test_recorder_invite_accept_for_existing_matching_user_promotes_and_assigns_account(): void

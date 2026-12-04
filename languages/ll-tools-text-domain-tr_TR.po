@@ -29372,3 +29372,50 @@ msgstr "Ud"
 #: includes/lib/family-profile-avatars.php:35
 msgid "Kingfisher"
 msgstr "Yalıçapkını"
+
+#: includes/lib/family-registration-ui.php:28
+msgid "Child profile"
+msgstr "Çocuk profili"
+
+#: includes/lib/family-registration-ui.php:31
+msgid "First name"
+msgstr "Ad"
+
+#: includes/lib/family-registration-ui.php:37
+msgid "Birth year"
+msgstr "Doğum yılı"
+
+#: includes/lib/family-registration-ui.php:64
+msgid "Remove child profile"
+msgstr "Çocuk profilini kaldır"
+
+#: includes/lib/family-registration-ui.php:79
+msgid "Child profiles"
+msgstr "Çocuk profilleri"
+
+#: includes/lib/family-registration-ui.php:80
+msgid "Optional"
+msgstr "İsteğe bağlı"
+
+#: includes/lib/family-registration.php:17 includes/lib/family-registration.php:30
+msgid "Check the child profiles and try again."
+msgstr "Çocuk profillerini kontrol edip tekrar dene."
+
+#. translators: %d: the child profile's position in the signup form.
+#: includes/lib/family-registration.php:46
+msgid "Enter a first name for child %d."
+msgstr "%d. çocuğun adını gir."
+
+#. translators: %d: the child profile's position in the signup form.
+#: includes/lib/family-registration.php:53
+msgid "Enter a valid birth year for child %d."
+msgstr "%d. çocuk için geçerli bir doğum yılı gir."
+
+#. translators: %d: the child profile's position in the signup form.
+#: includes/lib/family-registration.php:60
+msgid "Choose an available picture for child %d."
+msgstr "%d. çocuk için kullanılabilir bir resim seç."
+
+#: includes/login-window.php:2218
+msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
+msgstr "Hesabın hazır. Eksik çocuk profillerini eklemek için profil menünü aç ve Çocuk profili ekle seçeneğini seç."

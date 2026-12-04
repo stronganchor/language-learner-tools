@@ -425,6 +425,7 @@ if (!function_exists('ll_tools_login_window_strip_internal_query_args')) {
         return (string) remove_query_arg([
             'll_tools_auth',
             'll_tools_auth_feedback',
+            'll_tools_family_setup_notice',
         ], $url);
     }
 }
@@ -547,6 +548,18 @@ if (!function_exists('ll_tools_login_window_normalize_feedback')) {
         foreach (['login_remember', 'register_remember', 'username_is_custom'] as $flag) {
             if (array_key_exists($flag, $raw_prefill)) {
                 $prefill[$flag] = (string) $raw_prefill[$flag] === '1' ? '1' : '0';
+            }
+        }
+        if ($form === 'register' && is_array($raw_prefill['children'] ?? null)) {
+            foreach (array_slice($raw_prefill['children'], 0, LL_TOOLS_FAMILY_MAX_CHILD_PROFILES) as $child) {
+                if (!is_array($child)) {
+                    continue;
+                }
+                $prefill['children'][] = [
+                    'first_name' => sanitize_text_field(ll_tools_login_window_limit_feedback_text($child['first_name'] ?? '', 160)),
+                    'birth_year' => ll_tools_login_window_limit_feedback_text($child['birth_year'] ?? '', 4),
+                    'avatar' => ll_tools_login_window_limit_feedback_text($child['avatar'] ?? '', 32),
+                ];
             }
         }
 
@@ -2189,6 +2202,25 @@ if (!function_exists('ll_tools_handle_frontend_login')) {
 add_action('admin_post_nopriv_ll_tools_login', 'll_tools_handle_frontend_login');
 add_action('admin_post_ll_tools_login', 'll_tools_handle_frontend_login');
 
+/** Show a partial signup notice only to the new parent, once. */
+function ll_tools_login_window_render_family_setup_notice(): void {
+    $user_id = get_current_user_id();
+    $token = ll_tools_login_window_sanitize_feedback_token($_GET['ll_tools_family_setup_notice'] ?? '');
+    if (!$user_id || $token === '') {
+        return;
+    }
+    $key = 'll_tools_family_setup_' . $token;
+    if ((int) get_transient($key) !== $user_id) {
+        return;
+    }
+    delete_transient($key);
+    echo ll_tools_render_login_window_notice([
+        __('Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile.', 'll-tools-text-domain'),
+    ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+}
+add_action('wp_body_open', 'll_tools_login_window_render_family_setup_notice');
+add_action('wp_footer', 'll_tools_login_window_render_family_setup_notice');
+
 if (!function_exists('ll_tools_handle_frontend_learner_registration')) {
     function ll_tools_handle_frontend_learner_registration(): void {
         $raw_redirect = isset($_POST['redirect_to']) ? wp_unslash((string) $_POST['redirect_to']) : '';
@@ -2314,6 +2346,12 @@ if (!function_exists('ll_tools_handle_frontend_learner_registration')) {
             }
         }
 
+        $child_signup = ['prefill' => [], 'children' => [], 'errors' => []];
+        if (!$is_recorder_invite_registration && !$is_manager_invite_registration && isset($_POST['ll_tools_register_children'])) {
+            $child_signup = ll_tools_family_registration_validate_children($_POST['ll_tools_register_children']);
+            $errors = array_merge($errors, $child_signup['errors']);
+        }
+
         $username = $raw_username;
         if ($username_input_is_bounded && $email !== '') {
             if ($username === '') {
@@ -2351,6 +2389,7 @@ if (!function_exists('ll_tools_handle_frontend_learner_registration')) {
                     'email' => $email,
                     'register_remember' => $remember ? '1' : '0',
                     'username_is_custom' => $username_is_custom ? '1' : '0',
+                    'children' => $child_signup['prefill'],
                 ],
             ], 'register');
             wp_safe_redirect($redirect_to);
@@ -2408,6 +2447,7 @@ if (!function_exists('ll_tools_handle_frontend_learner_registration')) {
                     'email' => $email,
                     'register_remember' => $remember ? '1' : '0',
                     'username_is_custom' => $username_is_custom ? '1' : '0',
+                    'children' => $child_signup['prefill'],
                 ],
             ], 'register');
             wp_safe_redirect($redirect_to);
@@ -2426,6 +2466,9 @@ if (!function_exists('ll_tools_handle_frontend_learner_registration')) {
             ll_tools_wordset_manager_invite_accept_for_user($manager_invite_token, $user_id);
         }
 
+        $child_result = $child_signup['children']
+            ? ll_tools_family_registration_create_children($user_id, $child_signup['children'])
+            : ['failed' => 0];
         ll_tools_maybe_send_registration_admin_notification($user_id);
 
         $signed_in_user = wp_signon([
@@ -2445,6 +2488,12 @@ if (!function_exists('ll_tools_handle_frontend_learner_registration')) {
             $redirect_to = (string) wp_validate_redirect((string) $final_redirect, home_url('/'));
         }
 
+        if ($child_result['failed'] > 0) {
+            $notice = ll_tools_login_window_sanitize_feedback_token(wp_generate_password(24, false, false));
+            if ($notice !== '' && set_transient('ll_tools_family_setup_' . $notice, $user_id, 10 * MINUTE_IN_SECONDS)) {
+                $redirect_to = add_query_arg('ll_tools_family_setup_notice', $notice, $redirect_to);
+            }
+        }
         wp_safe_redirect($redirect_to);
         exit;
     }
@@ -2655,6 +2704,10 @@ if (!function_exists('ll_tools_render_login_window')) {
         $recorder_invite_context = function_exists('ll_tools_recorder_invite_get_request_context')
             ? ll_tools_recorder_invite_get_request_context()
             : [];
+        $show_child_registration = !is_user_logged_in()
+            && (!is_array($recorder_invite_context) || empty($recorder_invite_context['wordset_id']))
+            && (!function_exists('ll_tools_wordset_manager_invite_current_request_allows_signup_registration')
+                || !ll_tools_wordset_manager_invite_current_request_allows_signup_registration());
         if ($registration_enabled && is_array($recorder_invite_context) && !empty($recorder_invite_context['wordset_id'])) {
             $recorder_wordset_name = trim((string) ($recorder_invite_context['wordset_name'] ?? ''));
             $registration_title = __('Create recorder account', 'll-tools-text-domain');
@@ -2883,6 +2936,7 @@ if (!function_exists('ll_tools_render_login_window')) {
                                     <?php checked($prefill_register_remember); ?> />
                                 <label for="<?php echo esc_attr($registration_remember_id); ?>"><?php esc_html_e('Keep me signed in', 'll-tools-text-domain'); ?></label>
                             </p>
+                            <?php if ($show_child_registration) ll_tools_family_render_registration_children($prefill['children'] ?? []); ?>
                             <p class="ll-tools-login-window__honeypot" aria-hidden="true">
                                 <label for="<?php echo esc_attr($registration_honeypot_id); ?>"><?php esc_html_e('Leave this field empty', 'll-tools-text-domain'); ?></label>
                                 <input

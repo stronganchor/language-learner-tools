@@ -29384,3 +29384,50 @@ msgstr "Oud"
 #: includes/lib/family-profile-avatars.php:35
 msgid "Kingfisher"
 msgstr "Eisvogel"
+
+#: includes/lib/family-registration-ui.php:28
+msgid "Child profile"
+msgstr "Kinderprofil"
+
+#: includes/lib/family-registration-ui.php:31
+msgid "First name"
+msgstr "Vorname"
+
+#: includes/lib/family-registration-ui.php:37
+msgid "Birth year"
+msgstr "Geburtsjahr"
+
+#: includes/lib/family-registration-ui.php:64
+msgid "Remove child profile"
+msgstr "Kinderprofil entfernen"
+
+#: includes/lib/family-registration-ui.php:79
+msgid "Child profiles"
+msgstr "Kinderprofile"
+
+#: includes/lib/family-registration-ui.php:80
+msgid "Optional"
+msgstr "Optional"
+
+#: includes/lib/family-registration.php:17 includes/lib/family-registration.php:30
+msgid "Check the child profiles and try again."
+msgstr "Überprüfe die Kinderprofile und versuche es erneut."
+
+#. translators: %d: the child profile's position in the signup form.
+#: includes/lib/family-registration.php:46
+msgid "Enter a first name for child %d."
+msgstr "Gib für Kind %d einen Vornamen ein."
+
+#. translators: %d: the child profile's position in the signup form.
+#: includes/lib/family-registration.php:53
+msgid "Enter a valid birth year for child %d."
+msgstr "Gib für Kind %d ein gültiges Geburtsjahr ein."
+
+#. translators: %d: the child profile's position in the signup form.
+#: includes/lib/family-registration.php:60
+msgid "Choose an available picture for child %d."
+msgstr "Wähle für Kind %d ein verfügbares Bild aus."
+
+#: includes/login-window.php:2218
+msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
+msgstr "Dein Konto ist bereit. Um fehlende Kinderprofile anzulegen, öffne dein Profilmenü und wähle „Kinderprofil hinzufügen“."

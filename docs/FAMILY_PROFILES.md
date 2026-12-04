@@ -12,6 +12,11 @@ the child's menu offers a parent sign-in. It opens the site's normal sign-in
 form and returns the parent to the page they were using. Canceling the form
 leaves the child signed in.
 
+During signup, open **Child profiles** and add a row for each child. Enter their
+first name and birth year. The site saves a starting age range based on the
+birth year and assigns an animal picture. You can choose a different picture
+before submitting or later from the child's profile menu.
+
 **Add child profile** creates a learner for the signed-in parent. It needs a
 display name. The site assigns the learner a random account password and an
 animal avatar. Each parent can add up to twelve profiles. Submitting the same

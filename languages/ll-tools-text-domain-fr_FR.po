@@ -6718,3 +6718,63 @@ msgstr "Oud"
 #: includes/lib/family-profile-avatars.php:35
 msgid "Kingfisher"
 msgstr "Martin-pêcheur"
+
+#. ll-tools-public-key: e25f42b9fc8c114d30bb195a32c0c815e0b1570d
+#: includes/lib/family-registration-ui.php:28
+msgid "Child profile"
+msgstr "Profil enfant"
+
+#. ll-tools-public-key: e38ce9464529bdde9ce1d63e009bcc8dda53c080
+#: includes/lib/family-registration-ui.php:31
+msgid "First name"
+msgstr "Prénom"
+
+#. ll-tools-public-key: 198de7d552c859e1991c2e4beb9c4e84d8c3aa25
+#: includes/lib/family-registration-ui.php:37
+msgid "Birth year"
+msgstr "Année de naissance"
+
+#. ll-tools-public-key: 7044720cac0362b7216b1a591423a882c410704d
+#: includes/lib/family-registration-ui.php:64
+msgid "Remove child profile"
+msgstr "Retirer le profil enfant"
+
+#. ll-tools-public-key: 015a08ab4f77d6de06942e05fa7b8eefb25958dd
+#: includes/lib/family-registration-ui.php:75
+msgid "Automatic"
+msgstr "Automatique"
+
+#. ll-tools-public-key: 445b2f310dc3ae06517f7a2fa3c7ef220d09c89d
+#: includes/lib/family-registration-ui.php:79
+msgid "Child profiles"
+msgstr "Profils enfants"
+
+#. ll-tools-public-key: aa30bf553d7acdf8de21af69a2100d55e62ebede
+#: includes/lib/family-registration-ui.php:80
+msgid "Optional"
+msgstr "Facultatif"
+
+#. ll-tools-public-key: 10b33a71dbfeffffe8530c2708314e6b67a73881
+#: includes/lib/family-registration.php:17 includes/lib/family-registration.php:30
+msgid "Check the child profiles and try again."
+msgstr "Vérifie les profils enfants et réessaie."
+
+#. ll-tools-public-key: efa08eb783d0649300a6061024769043f9be9e13
+#: includes/lib/family-registration.php:46
+msgid "Enter a first name for child %d."
+msgstr "Saisis le prénom de l’enfant %d."
+
+#. ll-tools-public-key: a51db6c1ba5ea1c0e1a45a0e72e24c2e15059eb8
+#: includes/lib/family-registration.php:53
+msgid "Enter a valid birth year for child %d."
+msgstr "Saisis une année de naissance valide pour l’enfant %d."
+
+#. ll-tools-public-key: 056961f1ed5de28fefd3b1cba7b572c5bb7b681d
+#: includes/lib/family-registration.php:60
+msgid "Choose an available picture for child %d."
+msgstr "Choisis une image disponible pour l’enfant %d."
+
+#. ll-tools-public-key: f63f87950a31fd5a8a60317886dc477c518c7496
+#: includes/login-window.php:2218
+msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
+msgstr "Ton compte est prêt. Pour ajouter les profils enfants manquants, ouvre le menu de ton profil et choisis « Ajouter un profil enfant »."

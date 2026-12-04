@@ -224,15 +224,19 @@ function ll_tools_family_with_avatar_locks(int $child_id, callable $change): arr
     }
 }
 
-/** Assign once. Prefer animals that the child's siblings do not have yet. */
-function ll_tools_family_assign_avatar(int $user_id): bool {
-    return ll_tools_family_with_avatar_locks($user_id, static function (array $parents) use ($user_id): bool {
+/** Assign once. Validate a requested picture, or prefer animals the child's siblings do not have yet. */
+function ll_tools_family_assign_avatar(int $user_id, string $preferred = ''): bool {
+    return ll_tools_family_with_avatar_locks($user_id, static function (array $parents) use ($user_id, $preferred): bool {
         $avatar = ll_tools_family_get_avatar($user_id);
         if ($avatar['url'] !== '' || $avatar['symbol'] !== '') {
             return true;
         }
         $choices = ll_tools_family_avatar_choices_for_parents($user_id, $parents, true);
         $unused = array_values(array_filter($choices, static fn(array $choice): bool => $choice['available']));
+        if ($preferred !== '') {
+            return in_array($preferred, array_column($unused, 'value'), true)
+                && (bool) update_user_meta($user_id, ll_tools_family_avatar_meta_key(), $preferred);
+        }
         $pool = $unused ?: $choices;
         $value = $pool[wp_rand(0, count($pool) - 1)]['value'];
         return (bool) update_user_meta($user_id, ll_tools_family_avatar_meta_key(), $value);

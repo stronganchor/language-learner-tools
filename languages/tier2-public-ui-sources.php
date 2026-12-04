@@ -164,6 +164,8 @@ return [
         ['path' => 'includes/family-profiles-ui.php'],
         ['path' => 'includes/family-points-ui.php'],
         ['path' => 'includes/lib/family-profile-avatars.php'],
+        ['path' => 'includes/lib/family-registration.php'],
+        ['path' => 'includes/lib/family-registration-ui.php'],
         [
             'path' => 'includes/login-window.php',
             'symbols' => [
@@ -175,6 +177,7 @@ return [
                 'll_tools_login_window_login_rate_limit_message',
                 'll_tools_login_window_auth_error_messages',
                 'll_tools_handle_frontend_login',
+                'll_tools_login_window_render_family_setup_notice',
                 'll_tools_handle_frontend_learner_registration',
                 'll_tools_login_window_username_suggestion_ajax',
                 'll_tools_render_login_window',

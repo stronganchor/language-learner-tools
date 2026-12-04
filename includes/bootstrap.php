@@ -31,6 +31,8 @@ require_once __DIR__ . '/teacher-classes.php';
 require_once __DIR__ . '/login-window.php';
 require_once __DIR__ . '/lib/family-profile-avatars.php';
 require_once __DIR__ . '/family-profiles.php';
+require_once __DIR__ . '/lib/family-registration.php';
+require_once __DIR__ . '/lib/family-registration-ui.php';
 require_once __DIR__ . '/lib/child-profile-content.php';
 require_once __DIR__ . '/family-profile-switch.php';
 require_once __DIR__ . '/family-profiles-ui.php';

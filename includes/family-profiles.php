@@ -182,7 +182,13 @@ function ll_tools_family_list_child_profiles(int $parent_id): array {
 }
 
 /** Create a learner who can sign in through a linked parent without an email address. */
-function ll_tools_family_create_child(array $parent_ids, string $name, string $login = '', string $age_range = LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE) {
+function ll_tools_family_create_child(
+    array $parent_ids,
+    string $name,
+    string $login = '',
+    string $age_range = LL_TOOLS_FAMILY_DEFAULT_CHILD_AGE_RANGE,
+    string $preferred_avatar = ''
+) {
     $parent_ids = array_values(array_unique(array_map('intval', $parent_ids)));
     sort($parent_ids, SORT_NUMERIC);
     $name = trim(sanitize_text_field($name));
@@ -249,9 +255,14 @@ function ll_tools_family_create_child(array $parent_ids, string $name, string $l
             if (!$ready) break;
             $ready = !is_wp_error(ll_tools_family_link_child($id, $child_id));
         }
-        if (!$ready || !ll_tools_family_assign_avatar($child_id)) {
-            require_once ABSPATH . 'wp-admin/includes/user.php';
-            wp_delete_user($child_id);
+        if (!$ready || !ll_tools_family_assign_avatar($child_id, $preferred_avatar)) {
+            if (is_multisite()) {
+                require_once ABSPATH . 'wp-admin/includes/ms.php';
+                wpmu_delete_user($child_id);
+            } else {
+                require_once ABSPATH . 'wp-admin/includes/user.php';
+                wp_delete_user($child_id);
+            }
             return new WP_Error('ll_family_child_create_failed', __('The child profile could not be created. Try again.', 'll-tools-text-domain'));
         }
         return ll_tools_family_child_profile(get_user_by('id', $child_id));

@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1011,
+    "entry_count": 1023,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -708,11 +708,15 @@
             "msgid_plural": null,
             "references": [
                 "includes/family-profiles-ui.php:139",
-                "includes/family-profiles-ui.php:142"
+                "includes/family-profiles-ui.php:142",
+                "includes/lib/family-registration-ui.php:48",
+                "includes/lib/family-registration-ui.php:50"
             ],
             "public_references": [
                 "includes/family-profiles-ui.php:139",
-                "includes/family-profiles-ui.php:142"
+                "includes/family-profiles-ui.php:142",
+                "includes/lib/family-registration-ui.php:48",
+                "includes/lib/family-registration-ui.php:50"
             ]
         },
         {
@@ -881,10 +885,12 @@
             "msgid": "Add child profile",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles-ui.php:212"
+                "includes/family-profiles-ui.php:212",
+                "includes/lib/family-registration-ui.php:87"
             ],
             "public_references": [
-                "includes/family-profiles-ui.php:212"
+                "includes/family-profiles-ui.php:212",
+                "includes/lib/family-registration-ui.php:87"
             ]
         },
         {
@@ -952,20 +958,6 @@
             ]
         },
         {
-            "key": "8183667f970c10af2a0b9e51adbc2335002f0412",
-            "context": "",
-            "msgid": "You have reached the child profile limit.",
-            "msgid_plural": null,
-            "references": [
-                "includes/family-profiles.php:131",
-                "includes/family-profiles.php:220"
-            ],
-            "public_references": [
-                "includes/family-profiles.php:131",
-                "includes/family-profiles.php:220"
-            ]
-        },
-        {
             "key": "20b2b7b5cc92555a66029ca43b8015cbef401e59",
             "context": "",
             "msgid": "The child profile could not be linked.",
@@ -978,15 +970,29 @@
             ]
         },
         {
+            "key": "8183667f970c10af2a0b9e51adbc2335002f0412",
+            "context": "",
+            "msgid": "You have reached the child profile limit.",
+            "msgid_plural": null,
+            "references": [
+                "includes/family-profiles.php:143",
+                "includes/family-profiles.php:238"
+            ],
+            "public_references": [
+                "includes/family-profiles.php:143",
+                "includes/family-profiles.php:238"
+            ]
+        },
+        {
             "key": "7c616def557aa00c599f5ce2c1af596072cbd522",
             "context": "",
             "msgid": "Enter a name for the child profile.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:178"
+                "includes/family-profiles.php:196"
             ],
             "public_references": [
-                "includes/family-profiles.php:178"
+                "includes/family-profiles.php:196"
             ]
         },
         {
@@ -995,10 +1001,10 @@
             "msgid": "You cannot add a child profile from this account.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:185"
+                "includes/family-profiles.php:203"
             ],
             "public_references": [
-                "includes/family-profiles.php:185"
+                "includes/family-profiles.php:203"
             ]
         },
         {
@@ -1007,10 +1013,10 @@
             "msgid": "Choose a valid username for the child profile.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:188"
+                "includes/family-profiles.php:206"
             ],
             "public_references": [
-                "includes/family-profiles.php:188"
+                "includes/family-profiles.php:206"
             ]
         },
         {
@@ -1019,10 +1025,10 @@
             "msgid": "That username is already in use.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:215"
+                "includes/family-profiles.php:233"
             ],
             "public_references": [
-                "includes/family-profiles.php:215"
+                "includes/family-profiles.php:233"
             ]
         },
         {
@@ -1031,10 +1037,10 @@
             "msgid": "The child profile could not be created. Try again.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:243"
+                "includes/family-profiles.php:266"
             ],
             "public_references": [
-                "includes/family-profiles.php:243"
+                "includes/family-profiles.php:266"
             ]
         },
         {
@@ -1043,10 +1049,10 @@
             "msgid": "This page has expired. Refresh it and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/family-profiles.php:264"
+                "includes/family-profiles.php:287"
             ],
             "public_references": [
-                "includes/family-profiles.php:264"
+                "includes/family-profiles.php:287"
             ]
         },
         {
@@ -1621,18 +1627,6 @@
             ]
         },
         {
-            "key": "49a5a56f1727c72ce7107cd35530e99f239d3508",
-            "context": "",
-            "msgid": "A sibling already uses this picture.",
-            "msgid_plural": null,
-            "references": [
-                "includes/lib/family-profile-avatars.php:259"
-            ],
-            "public_references": [
-                "includes/lib/family-profile-avatars.php:259"
-            ]
-        },
-        {
             "key": "7280727a2fdb8745cb4e4e369fc837cd817ce65d",
             "context": "",
             "msgid": "Moon",
@@ -1645,17 +1639,29 @@
             ]
         },
         {
+            "key": "49a5a56f1727c72ce7107cd35530e99f239d3508",
+            "context": "",
+            "msgid": "A sibling already uses this picture.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-profile-avatars.php:263"
+            ],
+            "public_references": [
+                "includes/lib/family-profile-avatars.php:263"
+            ]
+        },
+        {
             "key": "473fd0f66f44715dee5b998a13c7e09d40882f12",
             "context": "",
             "msgid": "Your picture could not be saved. Try again.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-profile-avatars.php:262",
-                "includes/lib/family-profile-avatars.php:280"
+                "includes/lib/family-profile-avatars.php:266",
+                "includes/lib/family-profile-avatars.php:284"
             ],
             "public_references": [
-                "includes/lib/family-profile-avatars.php:262",
-                "includes/lib/family-profile-avatars.php:280"
+                "includes/lib/family-profile-avatars.php:266",
+                "includes/lib/family-profile-avatars.php:284"
             ]
         },
         {
@@ -1700,10 +1706,10 @@
             "msgid": "Choose an available profile picture.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-profile-avatars.php:290"
+                "includes/lib/family-profile-avatars.php:294"
             ],
             "public_references": [
-                "includes/lib/family-profile-avatars.php:290"
+                "includes/lib/family-profile-avatars.php:294"
             ]
         },
         {
@@ -1740,6 +1746,141 @@
             ],
             "public_references": [
                 "includes/lib/family-profile-avatars.php:35"
+            ]
+        },
+        {
+            "key": "e25f42b9fc8c114d30bb195a32c0c815e0b1570d",
+            "context": "",
+            "msgid": "Child profile",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration-ui.php:28"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:28"
+            ]
+        },
+        {
+            "key": "e38ce9464529bdde9ce1d63e009bcc8dda53c080",
+            "context": "",
+            "msgid": "First name",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration-ui.php:31"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:31"
+            ]
+        },
+        {
+            "key": "198de7d552c859e1991c2e4beb9c4e84d8c3aa25",
+            "context": "",
+            "msgid": "Birth year",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration-ui.php:37"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:37"
+            ]
+        },
+        {
+            "key": "7044720cac0362b7216b1a591423a882c410704d",
+            "context": "",
+            "msgid": "Remove child profile",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration-ui.php:64"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:64"
+            ]
+        },
+        {
+            "key": "015a08ab4f77d6de06942e05fa7b8eefb25958dd",
+            "context": "",
+            "msgid": "Automatic",
+            "msgid_plural": null,
+            "references": [
+                "includes/admin/word-option-rules-admin.php:2537",
+                "includes/lib/family-registration-ui.php:75"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:75"
+            ]
+        },
+        {
+            "key": "445b2f310dc3ae06517f7a2fa3c7ef220d09c89d",
+            "context": "",
+            "msgid": "Child profiles",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration-ui.php:79"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:79"
+            ]
+        },
+        {
+            "key": "aa30bf553d7acdf8de21af69a2100d55e62ebede",
+            "context": "",
+            "msgid": "Optional",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration-ui.php:80"
+            ],
+            "public_references": [
+                "includes/lib/family-registration-ui.php:80"
+            ]
+        },
+        {
+            "key": "10b33a71dbfeffffe8530c2708314e6b67a73881",
+            "context": "",
+            "msgid": "Check the child profiles and try again.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration.php:17",
+                "includes/lib/family-registration.php:30"
+            ],
+            "public_references": [
+                "includes/lib/family-registration.php:17",
+                "includes/lib/family-registration.php:30"
+            ]
+        },
+        {
+            "key": "efa08eb783d0649300a6061024769043f9be9e13",
+            "context": "",
+            "msgid": "Enter a first name for child %d.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration.php:46"
+            ],
+            "public_references": [
+                "includes/lib/family-registration.php:46"
+            ]
+        },
+        {
+            "key": "a51db6c1ba5ea1c0e1a45a0e72e24c2e15059eb8",
+            "context": "",
+            "msgid": "Enter a valid birth year for child %d.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration.php:53"
+            ],
+            "public_references": [
+                "includes/lib/family-registration.php:53"
+            ]
+        },
+        {
+            "key": "056961f1ed5de28fefd3b1cba7b572c5bb7b681d",
+            "context": "",
+            "msgid": "Choose an available picture for child %d.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/family-registration.php:60"
+            ],
+            "public_references": [
+                "includes/lib/family-registration.php:60"
             ]
         },
         {
@@ -4712,10 +4853,10 @@
             "msgid": "Too many sign-up attempts from this connection. Please try again in a few minutes.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1113"
+                "includes/login-window.php:1126"
             ],
             "public_references": [
-                "includes/login-window.php:1113"
+                "includes/login-window.php:1126"
             ]
         },
         {
@@ -4724,14 +4865,14 @@
             "msgid": "Please enter a valid email address.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1219",
-                "includes/login-window.php:1235",
+                "includes/login-window.php:1232",
+                "includes/login-window.php:1248",
                 "includes/pages/wordset-pages.php:11178",
                 "includes/pages/wordset-pages.php:11388"
             ],
             "public_references": [
-                "includes/login-window.php:1219",
-                "includes/login-window.php:1235"
+                "includes/login-window.php:1232",
+                "includes/login-window.php:1248"
             ]
         },
         {
@@ -4740,12 +4881,12 @@
             "msgid": "Please use a non-temporary email address.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1247",
-                "includes/login-window.php:1269"
+                "includes/login-window.php:1260",
+                "includes/login-window.php:1282"
             ],
             "public_references": [
-                "includes/login-window.php:1247",
-                "includes/login-window.php:1269"
+                "includes/login-window.php:1260",
+                "includes/login-window.php:1282"
             ]
         },
         {
@@ -4754,10 +4895,10 @@
             "msgid": "That email is already registered.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1249"
+                "includes/login-window.php:1262"
             ],
             "public_references": [
-                "includes/login-window.php:1249"
+                "includes/login-window.php:1262"
             ]
         },
         {
@@ -4766,12 +4907,12 @@
             "msgid": "Bot protection check failed. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1291",
-                "includes/login-window.php:1335"
+                "includes/login-window.php:1304",
+                "includes/login-window.php:1348"
             ],
             "public_references": [
-                "includes/login-window.php:1291",
-                "includes/login-window.php:1335"
+                "includes/login-window.php:1304",
+                "includes/login-window.php:1348"
             ]
         },
         {
@@ -4780,10 +4921,10 @@
             "msgid": "Registration security check failed. Please refresh and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1310"
+                "includes/login-window.php:1323"
             ],
             "public_references": [
-                "includes/login-window.php:1310"
+                "includes/login-window.php:1323"
             ]
         },
         {
@@ -4792,10 +4933,10 @@
             "msgid": "Please wait a moment before submitting the form.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1319"
+                "includes/login-window.php:1332"
             ],
             "public_references": [
-                "includes/login-window.php:1319"
+                "includes/login-window.php:1332"
             ]
         },
         {
@@ -4804,10 +4945,10 @@
             "msgid": "That sign up form expired. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1321"
+                "includes/login-window.php:1334"
             ],
             "public_references": [
-                "includes/login-window.php:1321"
+                "includes/login-window.php:1334"
             ]
         },
         {
@@ -4816,10 +4957,10 @@
             "msgid": "Please solve the math question.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:1328"
+                "includes/login-window.php:1341"
             ],
             "public_references": [
-                "includes/login-window.php:1328"
+                "includes/login-window.php:1341"
             ]
         },
         {
@@ -4829,10 +4970,10 @@
             "msgid_plural": null,
             "references": [
                 "includes/api/automation-rest.php:519",
-                "includes/login-window.php:1490"
+                "includes/login-window.php:1503"
             ],
             "public_references": [
-                "includes/login-window.php:1490"
+                "includes/login-window.php:1503"
             ]
         },
         {
@@ -4841,12 +4982,12 @@
             "msgid": "Unable to sign you in right now. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2027",
-                "includes/login-window.php:2074"
+                "includes/login-window.php:2040",
+                "includes/login-window.php:2087"
             ],
             "public_references": [
-                "includes/login-window.php:2027",
-                "includes/login-window.php:2074"
+                "includes/login-window.php:2040",
+                "includes/login-window.php:2087"
             ]
         },
         {
@@ -4855,12 +4996,12 @@
             "msgid": "Please enter your username or email address.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2036",
-                "includes/login-window.php:2130"
+                "includes/login-window.php:2049",
+                "includes/login-window.php:2143"
             ],
             "public_references": [
-                "includes/login-window.php:2036",
-                "includes/login-window.php:2130"
+                "includes/login-window.php:2049",
+                "includes/login-window.php:2143"
             ]
         },
         {
@@ -4869,12 +5010,12 @@
             "msgid": "Please enter your password.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2040",
-                "includes/login-window.php:2133"
+                "includes/login-window.php:2053",
+                "includes/login-window.php:2146"
             ],
             "public_references": [
-                "includes/login-window.php:2040",
-                "includes/login-window.php:2133"
+                "includes/login-window.php:2053",
+                "includes/login-window.php:2146"
             ]
         },
         {
@@ -4883,10 +5024,10 @@
             "msgid": "This account cannot sign in right now.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2052"
+                "includes/login-window.php:2065"
             ],
             "public_references": [
-                "includes/login-window.php:2052"
+                "includes/login-window.php:2065"
             ]
         },
         {
@@ -4895,12 +5036,12 @@
             "msgid": "The username, email, or password you entered is incorrect.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2069",
-                "includes/login-window.php:2136"
+                "includes/login-window.php:2082",
+                "includes/login-window.php:2149"
             ],
             "public_references": [
-                "includes/login-window.php:2069",
-                "includes/login-window.php:2136"
+                "includes/login-window.php:2082",
+                "includes/login-window.php:2149"
             ]
         },
         {
@@ -4909,10 +5050,22 @@
             "msgid": "Login security check failed. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2099"
+                "includes/login-window.php:2112"
             ],
             "public_references": [
-                "includes/login-window.php:2099"
+                "includes/login-window.php:2112"
+            ]
+        },
+        {
+            "key": "f63f87950a31fd5a8a60317886dc477c518c7496",
+            "context": "",
+            "msgid": "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile.",
+            "msgid_plural": null,
+            "references": [
+                "includes/login-window.php:2218"
+            ],
+            "public_references": [
+                "includes/login-window.php:2218"
             ]
         },
         {
@@ -4921,16 +5074,16 @@
             "msgid": "New account registration is currently disabled.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2250",
-                "includes/login-window.php:2461",
-                "includes/login-window.php:2550",
-                "includes/login-window.php:2627"
+                "includes/login-window.php:2282",
+                "includes/login-window.php:2510",
+                "includes/login-window.php:2599",
+                "includes/login-window.php:2676"
             ],
             "public_references": [
-                "includes/login-window.php:2250",
-                "includes/login-window.php:2461",
-                "includes/login-window.php:2550",
-                "includes/login-window.php:2627"
+                "includes/login-window.php:2282",
+                "includes/login-window.php:2510",
+                "includes/login-window.php:2599",
+                "includes/login-window.php:2676"
             ]
         },
         {
@@ -4939,10 +5092,10 @@
             "msgid": "Registration security check failed. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2268"
+                "includes/login-window.php:2300"
             ],
             "public_references": [
-                "includes/login-window.php:2268"
+                "includes/login-window.php:2300"
             ]
         },
         {
@@ -4951,10 +5104,10 @@
             "msgid": "Please use the invited recorder email address for this signup link.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2313"
+                "includes/login-window.php:2345"
             ],
             "public_references": [
-                "includes/login-window.php:2313"
+                "includes/login-window.php:2345"
             ]
         },
         {
@@ -4963,12 +5116,12 @@
             "msgid": "That username is not valid.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2327",
-                "includes/login-window.php:2331"
+                "includes/login-window.php:2365",
+                "includes/login-window.php:2369"
             ],
             "public_references": [
-                "includes/login-window.php:2327",
-                "includes/login-window.php:2331"
+                "includes/login-window.php:2365",
+                "includes/login-window.php:2369"
             ]
         },
         {
@@ -4977,10 +5130,10 @@
             "msgid": "Please choose a username.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2329"
+                "includes/login-window.php:2367"
             ],
             "public_references": [
-                "includes/login-window.php:2329"
+                "includes/login-window.php:2367"
             ]
         },
         {
@@ -4989,10 +5142,10 @@
             "msgid": "That username is already taken.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2333"
+                "includes/login-window.php:2371"
             ],
             "public_references": [
-                "includes/login-window.php:2333"
+                "includes/login-window.php:2371"
             ]
         },
         {
@@ -5001,10 +5154,10 @@
             "msgid": "Please enter a password.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2337"
+                "includes/login-window.php:2375"
             ],
             "public_references": [
-                "includes/login-window.php:2337"
+                "includes/login-window.php:2375"
             ]
         },
         {
@@ -5013,10 +5166,10 @@
             "msgid": "Use at least 8 characters for your password.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2339"
+                "includes/login-window.php:2377"
             ],
             "public_references": [
-                "includes/login-window.php:2339"
+                "includes/login-window.php:2377"
             ]
         },
         {
@@ -5025,12 +5178,12 @@
             "msgid": "Unable to create the account right now.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2341",
-                "includes/login-window.php:2399"
+                "includes/login-window.php:2379",
+                "includes/login-window.php:2438"
             ],
             "public_references": [
-                "includes/login-window.php:2341",
-                "includes/login-window.php:2399"
+                "includes/login-window.php:2379",
+                "includes/login-window.php:2438"
             ]
         },
         {
@@ -5041,16 +5194,16 @@
             "references": [
                 "includes/admin/offline-app-export.php:2947",
                 "includes/admin/offline-app-export.php:3689",
-                "includes/login-window.php:2540",
-                "includes/login-window.php:2542",
-                "includes/login-window.php:2938",
+                "includes/login-window.php:2589",
+                "includes/login-window.php:2591",
+                "includes/login-window.php:2992",
                 "includes/pages/wordset-pages.php:30075",
                 "templates/offline-app-shell-template.php:692"
             ],
             "public_references": [
-                "includes/login-window.php:2540",
-                "includes/login-window.php:2542",
-                "includes/login-window.php:2938",
+                "includes/login-window.php:2589",
+                "includes/login-window.php:2591",
+                "includes/login-window.php:2992",
                 "includes/pages/wordset-pages.php:30075",
                 "templates/offline-app-shell-template.php:692"
             ]
@@ -5061,10 +5214,10 @@
             "msgid": "Sign in to continue.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2541"
+                "includes/login-window.php:2590"
             ],
             "public_references": [
-                "includes/login-window.php:2541"
+                "includes/login-window.php:2590"
             ]
         },
         {
@@ -5073,21 +5226,21 @@
             "msgid": "Create account",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2547",
-                "includes/login-window.php:2549",
-                "includes/login-window.php:2623",
-                "includes/login-window.php:2741",
-                "includes/login-window.php:2931",
+                "includes/login-window.php:2596",
+                "includes/login-window.php:2598",
+                "includes/login-window.php:2672",
+                "includes/login-window.php:2794",
+                "includes/login-window.php:2985",
                 "includes/pages/wordset-pages.php:28101",
                 "includes/pages/wordset-pages.php:28127",
                 "includes/pages/wordset-pages.php:30108"
             ],
             "public_references": [
-                "includes/login-window.php:2547",
-                "includes/login-window.php:2549",
-                "includes/login-window.php:2623",
-                "includes/login-window.php:2741",
-                "includes/login-window.php:2931",
+                "includes/login-window.php:2596",
+                "includes/login-window.php:2598",
+                "includes/login-window.php:2672",
+                "includes/login-window.php:2794",
+                "includes/login-window.php:2985",
                 "includes/pages/wordset-pages.php:28127",
                 "includes/pages/wordset-pages.php:30108"
             ]
@@ -5098,14 +5251,14 @@
             "msgid": "Create recorder account",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2660",
-                "includes/login-window.php:2668",
+                "includes/login-window.php:2713",
+                "includes/login-window.php:2721",
                 "includes/shortcodes/audio-recording-shortcode.php:1271",
                 "includes/shortcodes/audio-recording-shortcode.php:1273"
             ],
             "public_references": [
-                "includes/login-window.php:2660",
-                "includes/login-window.php:2668"
+                "includes/login-window.php:2713",
+                "includes/login-window.php:2721"
             ]
         },
         {
@@ -5114,10 +5267,10 @@
             "msgid": "Create a recorder account to record for %s.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2664"
+                "includes/login-window.php:2717"
             ],
             "public_references": [
-                "includes/login-window.php:2664"
+                "includes/login-window.php:2717"
             ]
         },
         {
@@ -5126,10 +5279,10 @@
             "msgid": "Create a recorder account for this word set.",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2667"
+                "includes/login-window.php:2720"
             ],
             "public_references": [
-                "includes/login-window.php:2667"
+                "includes/login-window.php:2720"
             ]
         },
         {
@@ -5140,13 +5293,13 @@
             "references": [
                 "includes/admin/offline-app-export.php:2945",
                 "includes/admin/offline-app-export.php:3687",
-                "includes/login-window.php:2760",
+                "includes/login-window.php:2813",
                 "includes/pages/wordset-pages.php:15197",
                 "includes/pages/wordset-pages.php:25450",
                 "templates/offline-app-shell-template.php:672"
             ],
             "public_references": [
-                "includes/login-window.php:2760",
+                "includes/login-window.php:2813",
                 "templates/offline-app-shell-template.php:672"
             ]
         },
@@ -5158,13 +5311,13 @@
             "references": [
                 "includes/admin/offline-app-export.php:2946",
                 "includes/admin/offline-app-export.php:3688",
-                "includes/login-window.php:2770",
-                "includes/login-window.php:2842",
+                "includes/login-window.php:2823",
+                "includes/login-window.php:2895",
                 "templates/offline-app-shell-template.php:676"
             ],
             "public_references": [
-                "includes/login-window.php:2770",
-                "includes/login-window.php:2842",
+                "includes/login-window.php:2823",
+                "includes/login-window.php:2895",
                 "templates/offline-app-shell-template.php:676"
             ]
         },
@@ -5174,12 +5327,12 @@
             "msgid": "Keep me signed in",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2785",
-                "includes/login-window.php:2884"
+                "includes/login-window.php:2838",
+                "includes/login-window.php:2937"
             ],
             "public_references": [
-                "includes/login-window.php:2785",
-                "includes/login-window.php:2884"
+                "includes/login-window.php:2838",
+                "includes/login-window.php:2937"
             ]
         },
         {
@@ -5190,11 +5343,11 @@
             "references": [
                 "includes/admin/teacher-classes-page.php:1030",
                 "includes/admin/user-progress-report.php:732",
-                "includes/login-window.php:2820",
+                "includes/login-window.php:2873",
                 "includes/pages/wordset-pages.php:13364"
             ],
             "public_references": [
-                "includes/login-window.php:2820"
+                "includes/login-window.php:2873"
             ]
         },
         {
@@ -5203,10 +5356,10 @@
             "msgid": "Username",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2831"
+                "includes/login-window.php:2884"
             ],
             "public_references": [
-                "includes/login-window.php:2831"
+                "includes/login-window.php:2884"
             ]
         },
         {
@@ -5215,15 +5368,15 @@
             "msgid": "Show",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2858",
-                "includes/login-window.php:2861",
-                "includes/login-window.php:2872",
+                "includes/login-window.php:2911",
+                "includes/login-window.php:2914",
+                "includes/login-window.php:2925",
                 "includes/pages/wordset-editor.php:5112"
             ],
             "public_references": [
-                "includes/login-window.php:2858",
-                "includes/login-window.php:2861",
-                "includes/login-window.php:2872"
+                "includes/login-window.php:2911",
+                "includes/login-window.php:2914",
+                "includes/login-window.php:2925"
             ]
         },
         {
@@ -5232,16 +5385,16 @@
             "msgid": "Hide",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2859",
-                "includes/login-window.php:2861",
-                "includes/login-window.php:2871",
+                "includes/login-window.php:2912",
+                "includes/login-window.php:2914",
+                "includes/login-window.php:2924",
                 "includes/pages/wordset-pages.php:23937",
                 "includes/pages/wordset-pages.php:27858"
             ],
             "public_references": [
-                "includes/login-window.php:2859",
-                "includes/login-window.php:2861",
-                "includes/login-window.php:2871"
+                "includes/login-window.php:2912",
+                "includes/login-window.php:2914",
+                "includes/login-window.php:2924"
             ]
         },
         {
@@ -5250,10 +5403,10 @@
             "msgid": "Leave this field empty",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2887"
+                "includes/login-window.php:2941"
             ],
             "public_references": [
-                "includes/login-window.php:2887"
+                "includes/login-window.php:2941"
             ]
         },
         {
@@ -5262,10 +5415,10 @@
             "msgid": "Need an account?",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2929"
+                "includes/login-window.php:2983"
             ],
             "public_references": [
-                "includes/login-window.php:2929"
+                "includes/login-window.php:2983"
             ]
         },
         {
@@ -5274,10 +5427,10 @@
             "msgid": "Already have an account?",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2936"
+                "includes/login-window.php:2990"
             ],
             "public_references": [
-                "includes/login-window.php:2936"
+                "includes/login-window.php:2990"
             ]
         },
         {
@@ -5286,10 +5439,10 @@
             "msgid": "Forgot password?",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:2946"
+                "includes/login-window.php:3000"
             ],
             "public_references": [
-                "includes/login-window.php:2946"
+                "includes/login-window.php:3000"
             ]
         },
         {
@@ -5298,10 +5451,10 @@
             "msgid": "Create an account to track your next lessons",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:441"
+                "includes/login-window.php:442"
             ],
             "public_references": [
-                "includes/login-window.php:441"
+                "includes/login-window.php:442"
             ]
         },
         {
@@ -5310,10 +5463,10 @@
             "msgid": "Sign in to track your next lessons",
             "msgid_plural": null,
             "references": [
-                "includes/login-window.php:442"
+                "includes/login-window.php:443"
             ],
             "public_references": [
-                "includes/login-window.php:442"
+                "includes/login-window.php:443"
             ]
         },
         {

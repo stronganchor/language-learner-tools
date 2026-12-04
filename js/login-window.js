@@ -244,10 +244,85 @@
     focusModeField(root, focusMode);
   }
 
+  function initRegistrationChildren(root) {
+    var section = root.querySelector("[data-ll-register-children]");
+    if (!section) {
+      return;
+    }
+    var rows = section.querySelector("[data-ll-register-child-rows]");
+    var template = section.querySelector("[data-ll-register-child-template]");
+    var add = section.querySelector("[data-ll-register-child-add]");
+    var limit = Number(section.dataset.llRegisterChildren);
+    var nextIndex = rows.children.length;
+    var pictureField = '[data-ll-register-child-field="avatar"]';
+
+    function syncAvailability() {
+      var taken = new Set(Array.from(rows.querySelectorAll(pictureField + ":checked"), function (radio) {
+        return radio.value;
+      }));
+      rows.querySelectorAll(pictureField).forEach(function (radio) {
+        radio.disabled = !!radio.value && !radio.checked && taken.has(radio.value);
+      });
+      add.hidden = rows.children.length >= limit;
+    }
+
+    function showPicture(radio) {
+      var row = radio.closest("[data-ll-register-child-row]");
+      var picture = radio.parentElement.querySelector("[data-ll-register-child-photo]");
+      row.querySelector("[data-ll-register-child-preview]").replaceChildren(picture.cloneNode(true));
+    }
+
+    add.addEventListener("click", function () {
+      if (rows.children.length >= limit) {
+        return;
+      }
+      var row = template.content.firstElementChild.cloneNode(true);
+      var index = nextIndex++;
+      row.dataset.llRegisterChildRow = String(index);
+      row.querySelectorAll("[data-ll-register-child-field]").forEach(function (field) {
+        field.name = "ll_tools_register_children[" + index + "][" + field.dataset.llRegisterChildField + "]";
+      });
+      rows.append(row);
+      syncAvailability();
+      var free = Array.from(row.querySelectorAll(pictureField + ":enabled")).filter(function (radio) {
+        return !!radio.value;
+      });
+      if (free.length) {
+        var pick = free[Math.floor(Math.random() * free.length)];
+        pick.checked = true;
+        showPicture(pick);
+        syncAvailability();
+      }
+      row.querySelector('[data-ll-register-child-field="first_name"]').focus();
+    });
+    rows.addEventListener("change", function (event) {
+      if (event.target.matches(pictureField)) {
+        showPicture(event.target);
+        syncAvailability();
+      }
+    });
+    rows.addEventListener("click", function (event) {
+      var remove = event.target.closest("[data-ll-register-child-remove]");
+      if (remove) {
+        var row = remove.closest("[data-ll-register-child-row]");
+        var next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        syncAvailability();
+        (next ? next.querySelector('[data-ll-register-child-field="first_name"]') : add).focus();
+      }
+    });
+    section.addEventListener("invalid", function () {
+      section.open = true;
+    }, true);
+    section.hidden = false;
+    syncAvailability();
+  }
+
   function initLoginWindow(root) {
     initAuthToggle(root);
     initPasswordField(root);
     initUsernameSuggestion(root);
+    initRegistrationChildren(root);
     initFocus(root);
   }
 
