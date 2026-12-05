@@ -6581,6 +6581,29 @@ test('Bubble Pop sends a wrong bubble up and off the board with the standard wro
   expect(heard).not.toContain('bubble-pop-feedback');
 });
 
+test('Bubble Pop clears timed-out picture bubbles when the next round starts', async ({ page }) => {
+  await page.clock.install();
+  await mountGamesPage(page, { isLoggedIn: true, promptAudioDurationSeconds: 0.2 });
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(new Date(now + 150));
+
+  const firstRound = await page.evaluate(() => {
+    const games = window.LLWordsetGames;
+    games.__ctx.run.prompt.bubbleTimeRemainingMs = 0;
+    return games.__debug.getRunState();
+  });
+  expect(firstRound.cardSnapshot).toHaveLength(4);
+
+  await page.clock.runFor(500);
+  const nextRound = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
+  expect(nextRound.promptId).toBeGreaterThan(firstRound.promptId);
+  expect(nextRound.inactiveRounds).toBe(1);
+  expect(nextRound.cardSnapshot.map(card => card.promptId)).toEqual(Array(4).fill(nextRound.promptId));
+  expect(nextRound.cardSnapshot.filter(card => card.isTarget)).toHaveLength(1);
+});
+
 test('Bubble Pop for ages 0–4 survives repeated misses and deals a new pass through its pictures', async ({ page }) => {
   await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true, promptAudioDurationSeconds: 0.2 });
   await page.getByRole('button', { name: 'Bubble Pop' }).click();

@@ -5866,7 +5866,8 @@
         if (isBubbleGame) {
             run.prompt.bubbleTimeRemainingMs = bubbleRoundTimeMs;
         }
-        run.cards = run.cards.concat(candidate.cards);
+        // Keep exit animations during the transition, then show only the new bubble choices.
+        run.cards = isBubbleGame ? candidate.cards : run.cards.concat(candidate.cards);
         if (isBubbleGame) {
             refreshBubblePromptCardPositions(run, promptStartedAt);
         }
