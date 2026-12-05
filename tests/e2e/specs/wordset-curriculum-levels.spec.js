@@ -379,11 +379,15 @@ test('mobile browse, bounded pages, global search, clear, and Back preserve thei
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
   const requests=await mount(page,{selectionBar:true,previewActions:true});
-  await page.addStyleTag({content:'.ll-wordset-card {min-height:150px!important;}'});
+  await page.addStyleTag({content:`
+    .ll-wordset-card { min-height: 150px !important; }
+    input[type="search"] { background: #fafafa; }
+  `});
   const grid=page.locator('[data-ll-wordset-main-grid]');
   const search=page.getByRole('searchbox');
   const home=page.locator('[data-ll-wordset-page]');
   const glass=page.locator('.ll-wordset-progress-search__icon');
+  await expect(search).toHaveCSS('background-color','rgb(255, 255, 255)');
   await expect(glass).toBeVisible();
   await expect(glass).toHaveAttribute('aria-hidden','true');
   const inputBox=await search.boundingBox();

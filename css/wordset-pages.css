@@ -8031,6 +8031,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__input {
     padding-inline: 40px 68px;
+    background-color: #fff;
 }
 
 .ll-wordset-progress-search__icon {
