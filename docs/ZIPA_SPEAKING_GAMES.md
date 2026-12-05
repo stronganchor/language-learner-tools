@@ -27,7 +27,9 @@ fails, **Reveal answer** opens the comparison.
 When the authorized wordset's ZIPA model is already saved on the device, Self
 Check looks up an isolation reference and compares the current recording. The
 two playback buttons show what ZIPA heard alongside the expected spelling.
-Highlighted letters show differences. The similarity meter is green at 100%,
+The transcript and similarity meter show loading placeholders if the
+comparison opens before the score is ready. Highlighted letters show
+differences. The similarity meter is green at 100%,
 yellow from 70% through 99%, and red below 70%. The learner chooses Wrong,
 Close, or Right, including on rounds without a model score. The browser
 releases the learner's recording when they leave the card.

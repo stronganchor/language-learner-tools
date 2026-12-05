@@ -138,7 +138,8 @@ async function mountSelfCheckHarness(page, options = {}) {
     logicalSessionTotal: Math.max(0, Number(options.logicalSessionTotal) || 0),
     widgetActive: !!options.widgetActive,
     recording: options.recording || 'unsupported',
-    speechFeedback: options.speechFeedback || null
+    speechFeedback: options.speechFeedback || null,
+    deferSpeechFeedback: !!options.deferSpeechFeedback
   };
 
   await page.goto('about:blank');
@@ -161,6 +162,9 @@ async function mountSelfCheckHarness(page, options = {}) {
     window.LLToolsSelfCheckSpeech = {
       async score(blob, word, categoryName) {
         window.__capture.scoreCalls.push({ size: blob.size, id: Number(word.id), categoryName });
+        if (setup.deferSpeechFeedback) {
+          await new Promise(resolve => { window.__finishSelfCheckScore = resolve; });
+        }
         return setup.speechFeedback;
       }
     };
@@ -730,6 +734,58 @@ for (const speechFeedback of [
     });
   });
 }
+
+test('Self Check shows sheen while waiting for a multi-word transcript and similarity score', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.clock.install();
+  await mountSelfCheckHarness(page, {
+    initialWordIds: [201], recording: 'available', deferSpeechFeedback: true,
+    speechFeedback: { grade: 'close', similarity: 92, heard: 'mother hen', expected: 'mother hên' }
+  });
+  await finishSpokenAttempt(page, false);
+
+  const heard = page.locator('[data-ll-self-check-heard]');
+  const expected = page.locator('[data-ll-self-check-expected]');
+  const score = page.locator('[data-ll-self-check-score]');
+  await expect(heard).toHaveAttribute('aria-busy', 'true');
+  await expect(heard).toHaveCSS('animation-name', 'll-results-skeleton-shimmer');
+  await expect(heard).toBeVisible();
+  await expect(score).toBeVisible();
+  await expect(score).toHaveAttribute('aria-hidden', 'true');
+  await expect(score.locator('.ll-study-check-score-track')).toHaveCSS('animation-name', 'll-results-skeleton-shimmer');
+  await expect(page.locator('[data-ll-check-choice="right"]')).toBeEnabled();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(heard).toHaveCSS('animation-name', 'none');
+  await expect(heard).toBeVisible();
+  await page.evaluate(() => window.__finishSelfCheckScore());
+  await expect(heard).not.toHaveAttribute('aria-busy', 'true');
+  await expect(heard).toHaveText('mother hen');
+  await expect(expected).toHaveText('mother hên');
+  await expect(heard.locator('mark')).toHaveText(['e']);
+  await expect(expected.locator('mark')).toHaveText(['ê']);
+  await expect(score).not.toHaveAttribute('aria-hidden', 'true');
+  await expect(score).toHaveText('92%');
+});
+
+test('Self Check clears the sheen when transcription times out and ignores a late answer', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, {
+    initialWordIds: [201], recording: 'available', deferSpeechFeedback: true,
+    speechFeedback: { grade: 'right', similarity: 100, heard: 'mother' }
+  });
+  await finishSpokenAttempt(page, false);
+  const heard = page.locator('[data-ll-self-check-heard]');
+  const score = page.locator('[data-ll-self-check-score]');
+  await expect(score).toBeVisible();
+  await page.clock.runFor(1250);
+  await expect(score).toBeHidden();
+  await expect(heard).not.toHaveAttribute('aria-busy', 'true');
+  await page.evaluate(() => window.__finishSelfCheckScore());
+  await expect(score).toBeHidden();
+  await expect(heard).toBeEmpty();
+  await expect(page.locator('[data-ll-check-choice="right"]')).toBeEnabled();
+});
 
 test('self-check discards microphone capture and counts down before skipping', async ({ page }) => {
   await page.clock.install();

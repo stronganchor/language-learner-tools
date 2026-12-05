@@ -22,11 +22,13 @@ test('spoken Self Check uses the saved model and scores the current word with it
     const query = new URL(route.request().url()).searchParams;
     expect(query.get('action')).toBe('ll_wordset_zipa_self_check_reference');
     expect(query.get('wordset_id')).toBe('77');
-    expect(query.get('word_id')).toBe('42');
-    await route.fulfill({ json: {
-      success: true,
-      data: { matcher: {}, card: { id: 42, title: 'Mula', recording_ipa: 'mula', ipaVariants: ['mila'] } }
-    } });
+    const cards = {
+      42: { id: 42, title: 'Mula', recording_ipa: 'mula', ipaVariants: ['mila'] },
+      43: { id: 43, title: 'Mula Sıla', recording_ipa: 'mula sɨla', ipaVariants: [] }
+    };
+    const card = cards[query.get('word_id')];
+    expect(card).toBeTruthy();
+    await route.fulfill({ json: { success: true, data: { matcher: {}, card } } });
   });
   await page.goto(origin);
   await page.evaluate(() => {
@@ -44,7 +46,7 @@ test('spoken Self Check uses the saved model and scores the current word with it
         if (message.type === 'init') window.__savedModelOnly = message.savedOnly;
         queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: message.type === 'init'
           ? { type: 'ready' }
-          : { type: 'result', id: message.id, predicted_ipa: 'mila' }
+          : { type: 'result', id: message.id, predicted_ipa: window.__selfCheckFixtureIpa || 'mila' }
         })));
       }
       terminate() {}
@@ -55,4 +57,37 @@ test('spoken Self Check uses the saved model and scores the current word with it
   await expect.poll(() => page.evaluate(() => window.__savedModelOnly)).toBe(true);
   const result = await page.evaluate(() => window.LLToolsSelfCheckSpeech.score(new Blob(['voice']), { id: 42 }));
   expect(result).toEqual({ grade: 'right', similarity: 100, heard: 'Mula', expected: 'Mula' });
+  const phrase = await page.evaluate(() => {
+    window.__selfCheckFixtureIpa = 'mulasɨla';
+    return window.LLToolsSelfCheckSpeech.score(new Blob(['voice']), { id: 43 });
+  });
+  expect(phrase).toEqual({ grade: 'right', similarity: 100, heard: 'Mula Sıla', expected: 'Mula Sıla' });
+});
+
+test('Self Check spelling feedback preserves phrase spaces and only highlights letters', async ({ page }) => {
+  await page.addScriptTag({ path: require.resolve('jquery') });
+  await page.addScriptTag({ path: path.join(source, '../self-check-shared.js') });
+  const compared = await page.evaluate(() => {
+    const compare = window.LLToolsSelfCheckShared.spellingDifferences;
+    const values = [
+      ['MulaSıla', 'Mula Sıla'],
+      ['MulaZıla', 'Mula\u00a0 Sıla'],
+      ['Mula Sıla', 'MulaSıla'],
+      ['Mu la Sıla', 'Mula Sıla']
+    ];
+    const summary = units => ({
+      text: units.map(unit => unit.character).join(''),
+      differences: units.filter(unit => unit.changed).map(unit => unit.character).join('')
+    });
+    return values.map(([heard, expected]) => {
+      const result = compare(heard, expected);
+      return [summary(result.heard), summary(result.expected)];
+    });
+  });
+  expect(compared).toEqual([
+    [{ text: 'Mula Sıla', differences: '' }, { text: 'Mula Sıla', differences: '' }],
+    [{ text: 'Mula Zıla', differences: 'Z' }, { text: 'Mula Sıla', differences: 'S' }],
+    [{ text: 'Mula Sıla', differences: '' }, { text: 'MulaSıla', differences: '' }],
+    [{ text: 'Mu la Sıla', differences: '' }, { text: 'Mula Sıla', differences: '' }]
+  ]);
 });

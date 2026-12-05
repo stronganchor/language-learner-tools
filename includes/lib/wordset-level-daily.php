@@ -25,6 +25,8 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
     $rows = $wpdb->get_results($wpdb->prepare(
         "SELECT word_id, category_id, MAX(id) AS study_id,
                 MAX(CASE WHEN event_type = 'word_outcome' AND mode = 'practice' AND is_correct = 1 THEN id END) AS outcome_id,
+                MAX(CASE WHEN event_type = 'word_outcome' AND is_correct = 1
+                    AND (mode = 'practice' OR (mode = 'self-check' AND had_wrong_before = 0)) THEN id END) AS review_outcome_id,
                 MAX(CASE WHEN mode = 'learning' AND (event_type = 'category_study'
                     OR (event_type = 'word_exposure' AND LOCATE('\"event_source\":\"learning_introduction\"', payload_json) > 0)
                     OR (event_type = 'word_outcome' AND is_correct = 1)) THEN id END) AS learn_id,
@@ -41,7 +43,8 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
         gmdate('Y-m-d H:i:s', ll_tools_review_site_day_start($midnight, 1)->getTimestamp())
     ), ARRAY_A);
     if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
-    $columns = ['studied' => 'study_id', 'outcomes' => 'outcome_id', 'gender_outcomes' => 'gender_outcome_id', 'learn' => 'learn_id'];
+    $columns = ['studied' => 'study_id', 'outcomes' => 'outcome_id', 'review_outcomes' => 'review_outcome_id',
+        'gender_outcomes' => 'gender_outcome_id', 'learn' => 'learn_id'];
     $study = array_fill_keys(array_keys($columns), []) + ['gender_categories' => [], 'non_learn_first' => []];
     $first_learning = $first_other = [];
     foreach ($rows as $row) {
@@ -189,7 +192,8 @@ function ll_tools_wordset_level_extend_working_goal(array &$item, array $eligibl
 
 /** Project the saved goals against actual distinct answers and reauthorize every proposed launch word. */
 function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board, array $eligible, array $gender, array $starred,
-    array $outcomes, array $gender_outcomes, array $studied, string $requested = '', array $learning = [], array $learn_credit = []) {
+    array $outcomes, array $gender_outcomes, array $studied, string $requested = '', array $learning = [], array $learn_credit = [],
+    ?array $review_outcomes = null) {
     $allowed = ll_tools_wordset_level_daily_reasons(!empty($board['young_child']), !empty($board['middle_child']));
     $board['items'] = array_intersect_key($board['items'], array_fill_keys($allowed, true));
     $due = in_array('due', $allowed, true) ? array_filter($eligible, static fn($word) => $word['due']) : [];
@@ -201,7 +205,12 @@ function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board
     foreach ($board['items'] as $reason => $item) {
         $is_gender = $reason === 'gender';
         $mode = ['gender' => 'gender', 'learn' => 'learning'][$reason] ?? 'practice';
-        $credit = ['gender' => $gender_outcomes, 'learn' => $learn_credit][$reason] ?? $outcomes;
+        $credit = match ($reason) {
+            'gender' => $gender_outcomes,
+            'learn' => $learn_credit,
+            'starred', 'least_recent' => $review_outcomes ?? $outcomes,
+            default => $outcomes,
+        };
         if (isset($item['after_id'])) {
             $credit = array_filter($credit, static fn($event_id) => $event_id > $item['after_id']);
         }
@@ -356,7 +365,8 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
         ll_tools_wordset_level_extend_working_goal($board['items']['working'], $eligible, $progress, $events['outcomes']);
     }
     $result = ll_tools_wordset_level_daily_result($wordset_id, $day, $board, $eligible, $gender, $starred,
-        $events['outcomes'], $events['gender_outcomes'], $events['studied'], $reason, $learning, $learn_credit);
+        $events['outcomes'], $events['gender_outcomes'], $events['studied'], $reason, $learning, $learn_credit,
+        $events['review_outcomes'] ?? null);
     if (is_wp_error($result)) { return $result; }
     if ($board !== $previous && (!$is_new || $board['items'] || ($changed_policy && $previous))) {
         if (!$allow_board_creation) { return new WP_Error('ll_level_daily_board_recheck'); }

@@ -1209,27 +1209,37 @@
             if (uniqueRoundWords.length !== 1 || typeof speech?.score !== 'function') {
                 return Promise.resolve(null);
             }
-            scoreController = new AbortController();
-            const signal = scoreController.signal;
-            scoreTimer = setTimeout(() => scoreController.abort(), SELF_CHECK_SCORE_LIMIT_MS);
-            return Promise.resolve().then(() => speech.score(blob, uniqueRoundWords[0], roundCategoryName, { signal }))
-                .then(feedback => signal.aborted ? null : feedback)
-                .catch(() => null)
-                .finally(() => clearTimeout(scoreTimer));
+            const controller = new AbortController();
+            const signal = controller.signal;
+            scoreController = controller;
+            const timer = setTimeout(() => controller.abort(), SELF_CHECK_SCORE_LIMIT_MS);
+            scoreTimer = timer;
+            const cancelled = new Promise(resolve => {
+                signal.addEventListener('abort', () => resolve(null), { once: true });
+            });
+            const result = Promise.resolve()
+                .then(() => speech.score(blob, uniqueRoundWords[0], roundCategoryName, { signal }))
+                .catch(() => null);
+            return Promise.race([result, cancelled]).finally(() => clearTimeout(timer));
         }
 
         function showSpeechFeedback(feedbackPromise, token) {
-            feedbackPromise?.then((feedback) => {
-                if (!isActionTokenCurrent(token) || !feedback) { return; }
+            if (!feedbackPromise) { return; }
+            $heard.addClass('is-loading').attr('aria-busy', 'true');
+            $score.addClass('is-loading').attr('aria-hidden', 'true').prop('hidden', false);
+            feedbackPromise.then((feedback) => {
+                if (!isActionTokenCurrent(token)) { return; }
+                $heard.removeClass('is-loading').removeAttr('aria-busy');
+                $score.removeClass('is-loading').removeAttr('aria-hidden').prop('hidden', true);
                 const $expected = $comparison.find('[data-ll-self-check-expected]').first();
-                const heard = String(feedback.heard || '').trim();
-                const expected = String(feedback.expected || $expected.text()).trim();
+                const heard = String(feedback?.heard || '').trim();
+                const expected = String(feedback?.expected || $expected.text()).trim();
                 if (heard) {
                     const differences = expected ? SelfCheckShared.spellingDifferences(heard, expected) : null;
                     writeSpelling($heard, heard, differences?.heard);
                     writeSpelling($expected, expected, differences?.expected);
                 }
-                if (Number.isFinite(feedback.similarity)) {
+                if (Number.isFinite(feedback?.similarity)) {
                     const percent = Math.max(0, Math.min(100, Math.round(feedback.similarity)));
                     const tone = percent === 100 ? 'right' : percent >= 70 ? 'close' : 'wrong';
                     const scoreText = msgs.selfCheckSpeechSimilarity || '%s%% similarity';

@@ -44,6 +44,47 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $this->assertSame(0, $goals['starred']['count']);
     }
 
+    public function test_right_self_check_answers_count_once_toward_matching_starred_and_learned_goals(): void {
+        global $wpdb;
+        update_option('timezone_string', 'Europe/Istanbul');
+        $uid = self::factory()->user->create();
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $now = strtotime('2026-11-27 12:00:00 UTC');
+        $eligible = $this->targets([911, 912, 913, 914]);
+        $learned = ['total_coverage' => 1, 'mastery_unlocked' => true];
+        $progress = [911 => $learned, 912 => $learned, 913 => $learned, 914 => ['total_coverage' => 1]];
+        $stars = array_fill_keys([911, 912, 914], true);
+        $summary = static fn() => array_column(
+            ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $progress, $stars, $now)['goals'],
+            'done', 'reason'
+        );
+        $this->assertSame(['working' => 0, 'starred' => 0, 'least_recent' => 0], $summary());
+
+        $table = ll_tools_user_progress_table_names()['events'];
+        $record = function (int $word, array $fields = []) use ($wpdb, $table, $uid, $ws): void {
+            $this->assertNotFalse($wpdb->insert($table, $fields + [
+                'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => 10, 'word_id' => $word,
+                'mode' => 'self-check', 'event_type' => 'word_outcome', 'is_correct' => 1, 'had_wrong_before' => 0,
+                'event_uuid' => wp_generate_uuid4(), 'created_at' => '2026-11-27 10:00:00',
+            ]));
+        };
+        $record(911);
+        $record(911, ['category_id' => 11]);
+        $record(911, ['mode' => 'practice']);
+        $record(912, ['had_wrong_before' => 1]); // Self Check "I got close".
+        $record(912, ['is_correct' => 0]);
+        $record(912, ['event_type' => 'word_exposure']);
+        $record(913, ['created_at' => '2026-11-26 20:59:59']); // Before local midnight.
+        $record(913, ['wordset_id' => $ws + 1]);
+        $record(913, ['user_id' => $uid + 1]);
+        $record(914); // The starred word still needs Practice for the Working goal.
+        $record(915); // Outside the review pools.
+
+        $this->assertSame(['working' => 0, 'starred' => 2, 'least_recent' => 1], $summary());
+        $record(913, ['created_at' => '2026-11-26 21:00:00']); // Exactly local midnight.
+        $this->assertSame(['working' => 0, 'starred' => 2, 'least_recent' => 2], $summary());
+    }
+
     public function test_signed_working_launch_keeps_all_six_words_across_lessons_and_transport_chunks(): void {
         global $wpdb;
         $uid = self::factory()->user->create(['role' => 'subscriber']);

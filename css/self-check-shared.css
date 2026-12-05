@@ -162,7 +162,8 @@
   font-weight: 700;
   line-height: 1.25;
   text-align: center;
-  word-break: break-word;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 #ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-recordings {
@@ -712,6 +713,35 @@
   width: var(--ll-study-check-score-width, 0%);
   border-radius: inherit;
   background: var(--ll-study-check-score-color);
+}
+
+.ll-study-check-score-value {
+  min-inline-size: 4ch;
+  text-align: end;
+}
+
+.ll-study-check-answer-word.is-loading,
+.ll-study-check-score.is-loading :is(.ll-study-check-score-track, .ll-study-check-score-value) {
+  border-radius: 99px;
+  background: linear-gradient(100deg, #e2e8f0 16%, #f6f9fc 34%, #e2e8f0 52%);
+  background-size: 220% 100%;
+  animation: ll-results-skeleton-shimmer 1.15s linear infinite;
+}
+
+.ll-study-check-answer-word.is-loading {
+  inline-size: min(68%, 10ch);
+  block-size: 1.1em;
+}
+
+.ll-study-check-score.is-loading .ll-study-check-score-value {
+  block-size: 1em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ll-study-check-answer-word.is-loading,
+  .ll-study-check-score.is-loading :is(.ll-study-check-score-track, .ll-study-check-score-value) {
+    animation: none;
+  }
 }
 
 #ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-actions--rating {

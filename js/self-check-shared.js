@@ -553,16 +553,17 @@
         const split = text => segmenter
             ? Array.from(segmenter.segment(text), ({ segment }) => segment)
             : text.match(/\P{M}\p{M}*|\p{M}+/gu) || [];
-        const spoken = split(heard.normalize('NFC'));
-        const target = split(expected.normalize('NFC'));
-        const changes = (characters) => characters.map(character => ({ character, changed: true }));
-        const heardUnits = changes(spoken);
-        const expectedUnits = changes(target);
-        if (spoken.length > 256 || target.length > 256) return null;
+        const units = text => split(text.normalize('NFC').trim().replace(/\s+/gu, ' '))
+            .map(character => ({ character, changed: character !== ' ' }));
+        const heardUnits = units(heard);
+        const expectedUnits = units(expected);
+        if (heardUnits.length > 256 || expectedUnits.length > 256) return null;
+        const spoken = heardUnits.filter(unit => unit.character !== ' ');
+        const target = expectedUnits.filter(unit => unit.character !== ' ');
 
-        // Align matching letters so an extra or missing letter does not mark the rest of the word.
+        // Word boundaries are presentation hints and do not affect the letter alignment.
         const locale = /[İıŞşĞğ]/u.test(heard + expected) ? 'tr' : undefined;
-        const fold = character => character.toLocaleLowerCase(locale);
+        const fold = unit => unit.character.toLocaleLowerCase(locale);
         const left = spoken.map(fold);
         const right = target.map(fold);
         const aligned = Array.from({length: left.length + 1}, () => new Uint16Array(right.length + 1));
@@ -573,12 +574,14 @@
                     : Math.max(aligned[i + 1][j], aligned[i][j + 1]);
             }
         }
+        const heardIndexByTarget = new Map();
         let i = 0;
         let j = 0;
         while (i < left.length && j < right.length) {
             if (left[i] === right[j]) {
-                heardUnits[i].changed = false;
-                expectedUnits[j].changed = false;
+                spoken[i].changed = false;
+                target[j].changed = false;
+                heardIndexByTarget.set(j, i);
                 i += 1;
                 j += 1;
             } else if (aligned[i + 1][j] >= aligned[i][j + 1]) {
@@ -587,7 +590,29 @@
                 j += 1;
             }
         }
-        return { heard: heardUnits, expected: expectedUnits };
+        if (heardUnits.length !== spoken.length || expectedUnits.length === target.length) {
+            return { heard: heardUnits, expected: expectedUnits };
+        }
+
+        // ZIPA can emit a continuous phrase. Borrow the target's boundaries when a
+        // neighboring letter matches, so the display stays readable without changing letters.
+        let targetIndex = 0;
+        const boundaries = new Set();
+        for (const unit of expectedUnits) {
+            if (unit.character !== ' ') {
+                targetIndex += 1;
+                continue;
+            }
+            const before = heardIndexByTarget.get(targetIndex - 1);
+            const after = heardIndexByTarget.get(targetIndex);
+            const boundary = after ?? (before === undefined ? 0 : before + 1);
+            if (boundary > 0 && boundary < spoken.length) boundaries.add(boundary);
+        }
+        return {
+            heard: heardUnits.flatMap((unit, index) => boundaries.has(index)
+                ? [{ character: ' ', changed: false }, unit] : [unit]),
+            expected: expectedUnits
+        };
     }
 
     root.LLToolsSelfCheckShared = Object.assign({}, root.LLToolsSelfCheckShared || {}, {
