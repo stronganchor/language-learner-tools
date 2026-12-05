@@ -23,7 +23,7 @@
     height: 12px;
     box-sizing: border-box;
     background: #fff;
-    border: 1px solid var(--ll-quiz-ui-accent, #64748b);
+    border: 1px solid #b0bbc8;
     border-radius: 6px;
     overflow: hidden;
 }

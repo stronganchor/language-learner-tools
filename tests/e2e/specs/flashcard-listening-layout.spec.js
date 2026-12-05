@@ -213,7 +213,7 @@ test('Listen results match the headphone colors to the pre-reader button and pre
   }
 });
 
-test('colored quizzes retain contrasting progress and loading colors with borderless loading', async ({ page }) => {
+test('colored quizzes use a soft progress border and retain borderless loading', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await launchListen(page.mainFrame(), { preReader: true, modeSwitches: true, manualAudio: true });
 
@@ -237,7 +237,7 @@ test('colored quizzes retain contrasting progress and loading colors with border
     await expect(progress).toHaveCSS('box-sizing', 'border-box');
     await expect(progress).toHaveCSS('background-color', white);
     await expect(progress).toHaveCSS('border-top-width', '1px');
-    await expect(progress).toHaveCSS('border-top-color', accent);
+    await expect(progress).toHaveCSS('border-top-color', 'rgb(176, 187, 200)');
 
     await page.evaluate(() => window.LLFlashcards.Dom.showLoading());
     await expect(loader).toBeVisible();
