@@ -2154,6 +2154,136 @@ test('leaving a daily quiz early shows a sheen until the saved answer updates th
   await expect(due).toHaveText('89');
 });
 
+test('Learned Words waits through a retry and relaunches only after partial credit is saved',async({page})=>{
+  await page.clock.install();
+  await instrumentQuiz(page);
+  const roster=Array.from({length:23},(_,index)=>2001+index);
+  const planFor=ids=>({category_ids:[2],session_word_ids:ids,word_category_ids:Object.fromEntries(ids.map(id=>[id,2]))});
+  const summary={review:dailyReview(goal('least_recent',100,77,'mastered')),levels:{}};
+  const options={signed:true,successful:true,plan:planFor(roster),summary};
+  const requests=await mount(page,options);
+  const learned=dailyTile(page,'least_recent');
+  await expectDailyCount(learned,77,100);
+  await learned.click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+
+  let attempts=0;
+  await page.route(base+'/ajax',async route=>{
+    const form=new URLSearchParams(route.request().postData());
+    if(form.get('action')!=='ll_user_study_progress_batch') return route.fallback();
+    attempts++;
+    const events=JSON.parse(form.get('events'));
+    expect(events.map(event=>[event.wordset_id,event.word_id,event.is_correct])).toEqual([[77,2001,true],[77,2002,true]]);
+    if(attempts===1) return route.fulfill({status:503,json:{success:false,data:{code:'rate_limited',retry_after:2}}});
+    summary.review=dailyReview(goal('least_recent',100,79,'mastered'));
+    options.plan=planFor(roster.slice(2));
+    return route.fulfill({json:{success:true,data:{}}});
+  });
+  await page.addScriptTag({path:path.join(root,'js/flashcard-widget/progress-tracker.js')});
+  await page.evaluate(()=>{
+    Object.assign(window.llToolsFlashcardsData,{isUserLoggedIn:true,ajaxurl:'/ajax',userStudyNonce:'test'});
+    const tracker=window.LLFlashcards.ProgressTracker;
+    for(const wordId of [2001,2002]) tracker.trackWordOutcome({wordsetId:77,wordId,categoryId:2,mode:'practice',isCorrect:true});
+    tracker.flush();
+    window.jQuery(document).trigger('lltools:flashcard-closed');
+  });
+  await expect.poll(()=>page.evaluate(()=>window.LLFlashcards.ProgressTracker.getSyncState().backing_off)).toBe(true);
+  await page.clock.fastForward(500);
+  await expectDailyGoalPending(learned);
+  await learned.dispatchEvent('click');
+  expect(requests.filter(request=>request.operation==='summary')).toHaveLength(1);
+  expect(requests.filter(request=>request.operation==='launch')).toHaveLength(1);
+  await page.clock.fastForward(2100);
+  await expectDailyCount(learned,79,100);
+  expect(attempts).toBe(2);
+  await learned.click();
+  await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(2);
+  expect(await page.evaluate(()=>window.llToolsFlashcardsData.logicalSessionWordIds)).toEqual(roster.slice(2));
+});
+
+test('a summary that starts before the last answer saves cannot reopen Learned Words',async({page})=>{
+  await instrumentQuiz(page);
+  let releaseOldSummary;
+  const oldSummary=new Promise(resolve=>{releaseOldSummary=resolve;});
+  let releaseSave;
+  const save=new Promise(resolve=>{releaseSave=resolve;});
+  const summary={review:dailyReview(goal('least_recent',100,77,'mastered')),levels:{}};
+  const requests=await mount(page,{signed:true,summary,summaryResponses:[null,oldSummary]});
+  const learned=dailyTile(page,'least_recent');
+  await expectDailyCount(learned,77,100);
+  await page.addScriptTag({path:path.join(root,'js/flashcard-widget/progress-tracker.js')});
+  const saveRequest=page.waitForRequest(req=>req.postData()?.includes('ll_user_study_progress_batch'));
+  await page.route(base+'/ajax',async route=>{
+    const form=new URLSearchParams(route.request().postData());
+    if(form.get('action')!=='ll_user_study_progress_batch') return route.fallback();
+    await save;
+    summary.review=dailyReview(goal('least_recent',100,100,'mastered'));
+    return route.fulfill({json:{success:true,data:{}}});
+  });
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await expect.poll(()=>requests.filter(req=>req.operation==='summary').length).toBe(2);
+  await page.evaluate(()=>{
+    Object.assign(window.llToolsFlashcardsData,{isUserLoggedIn:true,ajaxurl:'/ajax',userStudyNonce:'test'});
+    const tracker=window.LLFlashcards.ProgressTracker;
+    tracker.trackWordOutcome({wordsetId:77,wordId:2002,categoryId:2,mode:'practice',isCorrect:true});
+    tracker.flush();
+  });
+  try {
+    await saveRequest;
+    const staleResponse=page.waitForResponse(res=>res.request().postData()?.includes('operation=summary'));
+    releaseOldSummary({json:{success:true,data:summary}});
+    await staleResponse;
+    await expectDailyGoalPending(learned);
+    expect(requests.filter(req=>req.operation==='summary')).toHaveLength(2);
+    await learned.dispatchEvent('click');
+    expect(requests.filter(req=>req.operation==='launch')).toHaveLength(0);
+  } finally {
+    releaseOldSummary();
+    releaseSave();
+  }
+  await expectDailyCount(learned,100,100);
+});
+
+test('a persistently unsaved Learned Words answer can be retried without starting a stale quiz',async({page})=>{
+  await page.clock.install();
+  await instrumentQuiz(page);
+  const summary={review:dailyReview(goal('least_recent',100,99,'mastered')),levels:{}};
+  const requests=await mount(page,{signed:true,summary});
+  const learned=dailyTile(page,'least_recent');
+  await expectDailyCount(learned,99,100);
+  await page.addScriptTag({path:path.join(root,'js/flashcard-widget/progress-tracker.js')});
+  let attempts=0;
+  let allowSave=false;
+  await page.route(base+'/ajax',async route=>{
+    const form=new URLSearchParams(route.request().postData());
+    if(form.get('action')!=='ll_user_study_progress_batch') return route.fallback();
+    attempts++;
+    if(!allowSave) return route.fulfill({status:500,json:{success:false,data:{code:'request_failed'}}});
+    summary.review=dailyReview(goal('least_recent',100,100,'mastered'));
+    return route.fulfill({json:{success:true,data:{}}});
+  });
+  await page.evaluate(()=>{
+    Object.assign(window.llToolsFlashcardsData,{isUserLoggedIn:true,ajaxurl:'/ajax',userStudyNonce:'test'});
+    const tracker=window.LLFlashcards.ProgressTracker;
+    tracker.trackWordOutcome({wordsetId:77,wordId:2002,categoryId:2,mode:'practice',isCorrect:true});
+    tracker.flush();
+    window.jQuery(document).trigger('lltools:flashcard-closed');
+  });
+  await page.clock.fastForward(500);
+  await expect.poll(()=>attempts).toBe(2);
+  await expectDailyGoalPending(learned);
+  await page.clock.fastForward(21000);
+  const retry=page.getByRole('button',{name:labels.retry,exact:true});
+  await expect(retry).toBeVisible();
+  await expect(learned).toHaveCount(0);
+  expect(attempts).toBe(2);
+  expect(requests.filter(req=>req.operation==='launch')).toHaveLength(0);
+  allowSave=true;
+  await retry.click();
+  await expectDailyCount(learned,100,100);
+  expect(attempts).toBe(3);
+});
+
 test('closing an ordinary Learn quiz refreshes the daily goal after the introduction saves', async ({page}) => {
   const summary = {review:dailyReview(goal('learn',12,10)),levels:{
     1:{total:10,mastered:0,working:0,new:10,next_category_id:1,modes:['learning']}

@@ -124,6 +124,85 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $this->assertEqualsCanonicalizing($ids, array_merge(...array_column($launch['bounded']['chunks'], 'word_ids')));
     }
 
+    public function test_signed_learned_goal_relaunch_excludes_credited_words_and_keeps_partial_exit_open(): void {
+        global $wpdb;
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $course = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $ids = range(880001, 880100);
+        $word_categories = [];
+        $level_scope = [];
+        $memberships = [];
+        $tables = ll_tools_user_progress_table_names();
+        $last_seen = gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS);
+        foreach (array_chunk($ids, 20) as $group) {
+            $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+            ll_tools_set_category_wordset_owner($category, $course);
+            $level_scope[] = ['id' => $category, 'practice_supported' => true];
+            $memberships[$category] = array_fill_keys($group, LL_TOOLS_LEVEL_MEMBER_DIRECT);
+            foreach ($group as $id) {
+                $word_categories[$id] = $category;
+                $this->assertNotFalse($wpdb->insert($tables['words'], [
+                    'user_id' => $user, 'wordset_id' => $course, 'category_id' => $category, 'word_id' => $id,
+                    'total_coverage' => 20, 'mastery_unlocked' => 1, 'stage' => 5, 'last_seen_at' => $last_seen,
+                ]));
+            }
+        }
+        $this->completeLlToolsSimulatedRequest();
+        foreach ($memberships as $category => $members) {
+            set_transient(ll_tools_wordset_level_member_key($course, $category), $members, HOUR_IN_SECONDS);
+        }
+        $token = ll_tools_wordset_page_store_category_search_payload([
+            'user_id' => $user, 'wordset_id' => $course, 'level_scope' => [1 => $level_scope],
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($course, $user),
+            'level_policy' => ll_tools_wordset_level_policy_signature($course),
+        ]);
+        $base = ['token' => $token, 'wordset_id' => $course];
+        $summary = static fn() => ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
+        $initial = $summary();
+        $this->assertIsArray($initial, is_wp_error($initial) ? $initial->get_error_message() : '');
+        $this->assertContains('least_recent', array_column($initial['review']['goals'], 'reason'));
+        $read_goal = static fn(array $snapshot): array => array_column($snapshot['review']['goals'], null, 'reason')['least_recent'];
+        $day = $initial['review']['day'];
+        $launch = static fn() => ll_tools_wordset_level_request($user, $base + [
+            'operation' => 'launch', 'launch_mode' => 'review', 'level' => 0, 'goal_reason' => 'least_recent',
+            'goal_day' => $day, 'fast_start' => 1,
+        ]);
+        $before = $read_goal($initial);
+        $this->assertSame([100, 0, 100], [$before['target'], $before['done'], $before['count']]);
+        $first = $launch();
+        $this->assertIsArray($first, is_wp_error($first) ? $first->get_error_message() : '');
+        $this->assertSame($ids, array_merge(...array_column($first['bounded']['chunks'], 'word_ids')));
+
+        $record = function (int $word, array $fields = []) use ($wpdb, $tables, $user, $course, $word_categories): void {
+            $this->assertNotFalse($wpdb->insert($tables['events'], $fields + [
+                'user_id' => $user, 'wordset_id' => $course, 'category_id' => $word_categories[$word], 'word_id' => $word,
+                'mode' => 'practice', 'event_type' => 'word_outcome', 'is_correct' => 1,
+                'event_uuid' => wp_generate_uuid4(), 'created_at' => current_time('mysql', true),
+            ]));
+        };
+        foreach (array_slice($ids, 0, 77) as $index => $word) {
+            $record($word, ['had_wrong_before' => (int) ($index % 2)]);
+        }
+        $record($ids[0]); // A repeated correct answer counts once.
+        $record($ids[77], ['event_type' => 'word_exposure', 'is_correct' => null]);
+        $record($ids[78], ['is_correct' => 0]);
+        $partial = $read_goal($summary());
+        $this->assertSame([100, 77, 23], [$partial['target'], $partial['done'], $partial['count']]);
+        $retry = $launch();
+        $this->assertIsArray($retry, is_wp_error($retry) ? $retry->get_error_message() : '');
+        $remaining = array_merge(...array_column($retry['bounded']['chunks'], 'word_ids'));
+        $this->assertEqualsCanonicalizing(array_slice($ids, 77), $remaining);
+
+        foreach (array_slice($remaining, 0, 5) as $word) { $record($word); }
+        $closed_early = $read_goal($summary());
+        $this->assertSame([100, 82, 18], [$closed_early['target'], $closed_early['done'], $closed_early['count']]);
+        foreach (array_slice($remaining, 5) as $word) { $record($word); }
+        $finished = $read_goal($summary());
+        $this->assertSame([100, 100, 0], [$finished['target'], $finished['done'], $finished['count']]);
+        $this->assertSame('ll_level_goal_changed', $launch()->get_error_code());
+    }
+
     private function targets(array $ids, array $due = []): array {
         $rows = [];
         foreach ($ids as $id) {

@@ -3,6 +3,7 @@
     'use strict';
 
     const batch = 12;
+    const goalSyncWaitMs = 20000;
     const paths = {
         repeat: 'M19 10a7 7 0 1 0-1 7M19 4v6h-6',
         back: 'm12 5-7 7 7 7M5 12h15',
@@ -123,6 +124,8 @@
         let celebratedDay = '';
         let dailyReflow = null;
         let waitForStudySync = false;
+        let goalSyncDeadline = 0;
+        let retriedGoalSync = false;
         let notice = '';
         let noticeTimer = 0;
         let refreshTimer = 0;
@@ -250,7 +253,15 @@
             location.reload();
         }
         function retryProgress() {
-            if (!credentialsExpired) { refresh(); return; }
+            if (!credentialsExpired) {
+                if (!config.lessonsOnly && studySyncPending()) {
+                    fetchError = false;
+                    markDailyGoalPending();
+                    render();
+                }
+                refresh();
+                return;
+            }
             recoveryUsed = false;
             reloadExpiredPage();
         }
@@ -339,7 +350,44 @@
             } catch (_) { /* The board works without a first-paint hint when cookies are blocked. */ }
         }
         function studySyncPending() {
-            return window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset);
+            return window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset, {
+                includeDeferred: !config.lessonsOnly
+            });
+        }
+        function canRetryGoalSync() {
+            const tracker = window.LLFlashcards?.ProgressTracker;
+            const sync = tracker?.getSyncState?.();
+            return !retriedGoalSync && sync?.can_sync && !sync.backing_off
+                && !tracker?.hasPendingWordsetSync?.(wordset);
+        }
+        function deferRefreshForStudySync() {
+            waitForStudySync = !!studySyncPending();
+            if (!waitForStudySync) {
+                goalSyncDeadline = 0;
+                retriedGoalSync = false;
+                return false;
+            }
+            if (config.lessonsOnly) return true;
+
+            // A failed batch may remain in the journal during backoff or with
+            // no scheduled send. Keep the previous goal disabled until saved.
+            if (!goalSyncDeadline) goalSyncDeadline = Date.now() + goalSyncWaitMs;
+            const remaining = goalSyncDeadline - Date.now();
+            if (remaining <= 0 || navigator.onLine === false) {
+                goalSyncDeadline = 0;
+                retriedGoalSync = false;
+                waitForStudySync = false;
+                dailyGoalPending = false;
+                fetchError = true;
+                render();
+                return true;
+            }
+            scheduleRefresh(remaining);
+            if (canRetryGoalSync()) {
+                retriedGoalSync = true;
+                window.LLFlashcards.ProgressTracker.flush();
+            }
+            return true;
         }
         function refresh() {
             if (!options.signedIn || credentialsExpired) return;
@@ -350,8 +398,7 @@
             refreshTimer = 0;
             refreshOnReturn = false;
             // A summary read can return the old goal before quiz answers finish saving.
-            waitForStudySync = !!studySyncPending();
-            if (waitForStudySync) return;
+            if (deferRefreshForStudySync()) return;
             lastSummaryRequestAt = Date.now();
             dirty = false;
             const previousPartial = summary?.preparing ? summary : null;
@@ -360,7 +407,7 @@
             if (previousPartial?.resume_after) query.resume_after = previousPartial.resume_after;
             request = ajax('summary',query);
             request.done(response => {
-                if (credentialsExpired) return;
+                if (credentialsExpired || (!config.lessonsOnly && (dirty || studySyncPending()))) return;
                 const data = response && response.success && response.data;
                 fetchError = !data || !data.levels;
                 if (!fetchError) {
@@ -407,7 +454,7 @@
                 fetchError = true;
             }).always(() => {
                 request = null;
-                if (dirty) { refresh(); return; }
+                if (dirty || (!config.lessonsOnly && studySyncPending())) { refresh(); return; }
                 dailyGoalPending = !fetchError && retryUntil > 0;
                 render();
             });
@@ -568,6 +615,7 @@
                 : [heading,t.dailyRemaining,review.count].join(' · ');
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
                 if (complete || dailyGoalPending || progressUnavailable()) return;
+                if (studySyncPending()) { refreshSoon(); return; }
                 announce('');
                 if (goal) launchedDailyGoal = {reason:review.reason,day};
                 options.launch(0,'review',0,ajax,() => {
@@ -1647,10 +1695,7 @@
             if (!document.body.classList.contains('ll-tools-flashcard-open')) refreshSoon();
         });
         $(document).on('lltools:offline-sync-state-changed.llLevels',() => {
-            if (waitForStudySync && !studySyncPending()) {
-                waitForStudySync = false;
-                refreshSoon();
-            }
+            if (waitForStudySync && (!studySyncPending() || (!config.lessonsOnly && canRetryGoalSync()))) refreshSoon();
         });
         return instance;
     }

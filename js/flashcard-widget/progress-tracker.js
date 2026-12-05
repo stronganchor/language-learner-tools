@@ -489,13 +489,14 @@
         return Array.from(ids);
     }
 
-    function hasPendingWordsetSync(wordsetId) {
+    function hasPendingWordsetSync(wordsetId, options) {
         const target = toInt(wordsetId);
         if (!target) return false;
 
         const matchesWordset = event => toInt(event && event.wordset_id) === target;
         return inFlightBatch.some(matchesWordset)
-            || ((inFlight || !!flushTimer) && canSyncNow() && !getSyncRetryAfterMs() && queue.some(matchesWordset));
+            || (queue.some(matchesWordset) && (options?.includeDeferred === true
+                || ((inFlight || !!flushTimer) && canSyncNow() && !getSyncRetryAfterMs())));
     }
 
     function getWpProgressJournalDescriptor() {

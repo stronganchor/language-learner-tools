@@ -14,6 +14,11 @@ the level overview and Progress, use `includes/lib/wordset-level-progress.php` a
 `includes/lib/wordset-level-daily-learn.php` and `WordsetDailyLearnTest` for the daily new-word goal,
 `includes/lib/wordset-level-page.php`, `includes/user-progress.php` and
 `tests/e2e/specs/wordset-curriculum-levels.spec.js`.
+The daily board waits for the current wordset's queued answers to save before
+showing a new count or allowing a relaunch. When investigating a stale
+count after a quiz, check `js/wordset-levels.js` and
+`js/flashcard-widget/progress-tracker.js` for queued writes, retry backoff,
+and summary requests already in flight.
 
 For review credit from linked words and phrases, start with `includes/lib/context-review.php`,
 `docs/WORDSET_PROGRESS_SELECTION.md`, the `context-review` route in
