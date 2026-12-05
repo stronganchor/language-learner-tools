@@ -581,6 +581,12 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     height: auto;
 }
 
+#ll-tools-close-category-selection,
+#ll-tools-close-flashcard,
+#ll-tools-learning-progress .learning-progress-bar {
+    border: 1px solid #d1d5db;
+}
+
 /* Close Button Styles */
 #ll-tools-close-category-selection,
 #ll-tools-close-flashcard {
@@ -596,7 +602,6 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     justify-content: center;
     line-height: 1;
     background: rgba(255, 255, 255, 0.96);
-    border: 1px solid #d1d5db;
     font-size: 0;
     font-family: inherit;
     cursor: pointer;

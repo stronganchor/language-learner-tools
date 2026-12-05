@@ -213,12 +213,13 @@ test('Listen results match the headphone colors to the pre-reader button and pre
   }
 });
 
-test('colored quizzes use a soft progress border and retain borderless loading', async ({ page }) => {
+test('quiz progress borders match the close button while loading stays borderless', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await launchListen(page.mainFrame(), { preReader: true, modeSwitches: true, manualAudio: true });
 
   const popup = page.locator('#ll-tools-flashcard-quiz-popup');
   const progress = popup.locator('.learning-progress-bar');
+  const close = popup.locator('#ll-tools-close-flashcard');
   const loader = page.locator('body > #ll-tools-loading-animation');
   const white = 'rgb(255, 255, 255)';
   await expect(page.locator('.listening-placeholder')).toHaveCSS('background-color', white);
@@ -237,7 +238,8 @@ test('colored quizzes use a soft progress border and retain borderless loading',
     await expect(progress).toHaveCSS('box-sizing', 'border-box');
     await expect(progress).toHaveCSS('background-color', white);
     await expect(progress).toHaveCSS('border-top-width', '1px');
-    await expect(progress).toHaveCSS('border-top-color', 'rgb(176, 187, 200)');
+    const closeBorder = await close.evaluate(button => getComputedStyle(button).border);
+    await expect(progress).toHaveCSS('border', closeBorder);
 
     await page.evaluate(() => window.LLFlashcards.Dom.showLoading());
     await expect(loader).toBeVisible();
