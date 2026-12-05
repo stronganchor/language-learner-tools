@@ -205,12 +205,6 @@
     background: var(--ll-wp-card);
     color: var(--ll-level-ink);
 }
-.ll-wordset-page .ll-level-card.is-complete {
-    --ll-level-complete-bg: #e8f2e8;
-    --ll-level-complete-border: #b4cdb9;
-    background-color: var(--ll-level-complete-bg);
-    border-color: var(--ll-level-complete-border);
-}
 .ll-wordset-page .ll-level-complete {
     position: relative;
     flex: 0 0 auto;
@@ -263,14 +257,14 @@
 }
 @media (prefers-reduced-motion: no-preference) {
     .ll-wordset-page .ll-level-card.is-celebrating {
-        background-image: linear-gradient(110deg, transparent 32%, var(--ll-wp-card) 48%, transparent 65%);
+        background-image: linear-gradient(110deg, transparent 32%, var(--ll-wp-bg) 48%, transparent 65%);
         background-size: 320% 100%;
         animation: ll-level-completion-sweep 1050ms ease-out both;
     }
     @keyframes ll-level-completion-sweep {
-        from { background-color: var(--ll-wp-card); background-position: 100% 50%; }
-        55% { box-shadow: 0 0 0 3px var(--ll-level-complete-border), 0 8px 22px var(--ll-level-complete-border); }
-        to { background-color: var(--ll-level-complete-bg); background-position: 0% 50%; }
+        from { background-position: 100% 50%; }
+        55% { box-shadow: 0 0 0 3px var(--ll-wp-pill-green-border), 0 8px 22px var(--ll-wp-pill-green-border); }
+        to { background-position: 0% 50%; }
     }
 }
 .ll-level-progress-count { display: block; color: var(--ll-wp-muted); font-size: .84rem; line-height: 1.45; font-variant-numeric: tabular-nums; }

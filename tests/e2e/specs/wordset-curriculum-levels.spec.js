@@ -602,16 +602,20 @@ test('the completed level check explains completion without shifting the card an
 });
 
 for (const width of [390, 1240]) {
-  test('completed level keeps a green header above a white expanded menu at '+width+'px',async({page})=>{
+  test('completed level keeps the standard card colors and a green checkmark at '+width+'px',async({page})=>{
     await page.setViewportSize({width,height:850});
     await page.emulateMedia({reducedMotion:'reduce'});
     await mount(page,{signed:true,completed:true});
     const card=page.locator('[data-ll-level-card="1"].is-complete');
     const menu=card.locator(':scope > .ll-level-details'),toggle=menu.locator('summary.ll-level-details-toggle');
-    const green=await paletteColor(card,'--ll-level-complete-bg'),white=await paletteColor(card,'--ll-wp-card');
+    const white=await paletteColor(card,'--ll-wp-card');
+    const check=card.locator('.ll-level-complete-icon');
     const hardBadge=card.locator('[data-ll-level-filter="hard"] .ll-level-badge');
     const regularHardBadge=page.locator('[data-ll-level-card="2"] [data-ll-level-filter="hard"] .ll-level-badge');
-    await expect(card).toHaveCSS('background-color',green);
+    await expect(card).toHaveCSS('background-color',white);
+    await expect(card).toHaveCSS('border-top-color',await paletteColor(card,'--ll-wp-border'));
+    await expect(check).toBeVisible();
+    await expect(check).toHaveCSS('background-color',await paletteColor(check,'--ll-wp-pill-green-text'));
     const red=await paletteColor(regularHardBadge,'--ll-wp-pill-red');
     await expect(hardBadge).toHaveCSS('background-color',red);
     await expect(regularHardBadge).toHaveCSS('background-color',red);
@@ -619,7 +623,7 @@ for (const width of [390, 1240]) {
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded','true');
     await expect(menu).toHaveCSS('background-color',white);
-    await expect(card).toHaveCSS('background-color',green);
+    await expect(card).toHaveCSS('background-color',white);
     const innerEdges=await menu.evaluate(el=>{
       const card=el.parentElement,outer=card.getBoundingClientRect(),inner=el.getBoundingClientRect();
       return [inner.left-outer.left-card.clientLeft,outer.right-inner.right-card.clientLeft,
@@ -629,7 +633,7 @@ for (const width of [390, 1240]) {
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded','false');
     await expect(menu).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
-    await expect(card).toHaveCSS('background-color',green);
+    await expect(card).toHaveCSS('background-color',white);
     expect((await card.boundingBox()).height).toBeCloseTo(closed.height,0);
   });
 }
@@ -641,7 +645,7 @@ test('only newly completed levels celebrate, retain their actions and remember c
   await mount(page,options);
   const oldCard=page.locator('[data-ll-level-card="1"]'),card=page.locator('[data-ll-level-card="2"]');
   await expect(oldCard).toHaveClass(/is-complete/);
-  await expect(oldCard).toHaveCSS('background-color',await paletteColor(oldCard,'--ll-level-complete-bg'));
+  await expect(oldCard).toHaveCSS('background-color',await paletteColor(oldCard,'--ll-wp-card'));
   await expect(oldCard.locator('.ll-level-complete + .ll-level-title')).toBeVisible();
   await expect(oldCard.locator('.ll-level-open')).toHaveAccessibleDescription('Level mastered');
   await expect(oldCard.locator(':scope > .ll-wordset-card__progress')).toHaveCount(0);
@@ -950,7 +954,7 @@ for (const width of [390,412]) test('a returning learner keeps the same row posi
     await expect(card(2).locator('.ll-level-complete-trigger')).toBeVisible();
     await expect(card(2).locator('.ll-wordset-card__progress')).toHaveCount(0);
     await expect(card(2)).toHaveClass(/is-complete/);
-    await expect(card(2)).toHaveCSS('background-color','rgb(232, 242, 232)');
+    await expect(card(2)).toHaveCSS('background-color',await paletteColor(card(2),'--ll-wp-card'));
     for (const [index,position] of positions.entries()) {
       expect(Math.abs(await top(index + 1) - position)).toBeLessThanOrEqual(1);
     }

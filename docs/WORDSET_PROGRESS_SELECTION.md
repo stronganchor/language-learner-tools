@@ -13,7 +13,7 @@ It stays available at portrait phone widths even when the Last column is hidden.
 - Once a word is **Learned**, it keeps that status. A missed learned word
   also appears under **Hard** for additional practice. Correct answers
   can clear the Hard flag.
-- A completed curriculum level opens with its green card and checkmark. The
+- A completed curriculum level opens with a green checkmark. The
   checkmark explains that all the words in that level are learned. Saved
   completion is linked to the learner's eligible vocabulary in that level.
   New or newly visible words can reopen the progress bar, and resetting
