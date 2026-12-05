@@ -361,7 +361,7 @@
 .ll-wordset-page .ll-level-placeholder { pointer-events: none; }
 .ll-wordset-page .ll-level-sheen,
 .ll-wordset-page .ll-level-review-all.is-pending {
-    background: linear-gradient(100deg, #ecf1f6 16%, #f6f9fc 34%, #ecf1f6 52%);
+    background: var(--ll-wp-skeleton-sheen);
     background-size: 220% 100%;
     animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
 }

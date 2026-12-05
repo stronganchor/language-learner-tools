@@ -1389,7 +1389,7 @@ test('lesson thumbnail decoding and progress hydration reserve their final dimen
   const track=bar.locator('.ll-wordset-card__progress-track');
   const animation=element=>element.evaluate(el=>getComputedStyle(el,'::after').animationName);
   await expect(bar).toHaveJSProperty('inert',true);
-  await expect(track).toHaveCSS('background-color','rgb(226, 232, 240)');
+  await expect(track).toHaveCSS('background-color','rgb(238, 229, 215)');
   expect(await animation(track)).toBe('ll-wordset-skeleton-shimmer');
   const initial=await bar.boundingBox();
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -2788,6 +2788,9 @@ for(const width of [390,1140]) {
       const placeholders=board.locator('.ll-level-review-placeholder.ll-level-sheen');
       await expect(board).toHaveAttribute('aria-busy','true');
       await expect(placeholders).toHaveCount(3);
+      const warmSheen=/rgb\(238, 229, 215\).*rgb\(253, 249, 242\)/;
+      await expect(pending).toHaveCSS('background-image',warmSheen);
+      await expect(placeholders.first()).toHaveCSS('background-image',warmSheen);
       await expect(board.getByRole('button')).toHaveCount(0);
       loadingTop=await placeholders.first().boundingBox();
       loadingButton=await pending.boundingBox();
