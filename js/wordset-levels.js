@@ -704,11 +704,11 @@
             });
             return board;
         }
-        function dailyConfettiOrigin(strip,box) {
-            const left = Math.max(0,strip.left,box.left);
-            const right = Math.min(window.innerWidth,strip.right,box.right);
-            const top = Math.max(0,strip.top,box.top);
-            const bottom = Math.min(window.innerHeight,strip.bottom,box.bottom);
+        function confettiOrigin(bounds,box = bounds) {
+            const left = Math.max(0,bounds.left,box.left);
+            const right = Math.min(window.innerWidth,bounds.right,box.right);
+            const top = Math.max(0,bounds.top,box.top);
+            const bottom = Math.min(window.innerHeight,bounds.bottom,box.bottom);
             return right > left && bottom > top ? {x:(left + right) / 2,y:(top + bottom) / 2} : null;
         }
         function allDailyGoalsFinished(review) {
@@ -746,7 +746,7 @@
             const motions = [];
             for (const [tile,from,to] of layout) {
                 if (!from?.width || !from.height || !to.width || !to.height || !tile.animate
-                    || (!dailyConfettiOrigin(previous.strip,from) && !dailyConfettiOrigin(strip,to))) continue;
+                    || (!confettiOrigin(previous.strip,from) && !confettiOrigin(strip,to))) continue;
                 const x = from.left + (from.width - to.width) / 2 - to.left;
                 const y = from.top + (from.height - to.height) / 2 - to.top;
                 const offset = 'translate(' + x + 'px,' + y + 'px)';
@@ -765,8 +765,8 @@
                     motions.push(tile.animate([{transform:offset},{transform:'none'}],{duration:350,delay:75,fill:'backwards',easing:'ease-in-out'}));
                 }
             }
-            const sparks = finished.map(tile => dailyConfettiOrigin(previous.strip,previous.boxes.get(tile.dataset.llDailyGoal))).filter(Boolean);
-            if (sparks.length) showDailyConfetti(sparks,true);
+            const sparks = finished.map(tile => confettiOrigin(previous.strip,previous.boxes.get(tile.dataset.llDailyGoal))).filter(Boolean);
+            if (sparks.length) showConfetti(sparks,{spark:true});
             if (!motions.length) return;
             const reflow = Promise.allSettled(motions.map(motion => motion.finished));
             dailyReflow = reflow;
@@ -787,7 +787,7 @@
             const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             const track = board.querySelector('[data-ll-daily-track]');
             const strip = track.getBoundingClientRect();
-            const origins = reduceMotion ? [] : Array.from(track.children,tile => dailyConfettiOrigin(strip,tile.getBoundingClientRect())).filter(Boolean);
+            const origins = reduceMotion ? [] : Array.from(track.children,tile => confettiOrigin(strip,tile.getBoundingClientRect())).filter(Boolean);
             if (!reduceMotion && !origins.length) {
                 for (const tile of track.children) completionObserver?.observe(tile);
                 return;
@@ -802,11 +802,12 @@
             }
             announce(t.dailyGoalsComplete);
             window.LLToolsDailyGoalFeedback?.play(true);
-            if (!reduceMotion) showDailyConfetti(origins);
+            if (!reduceMotion) showConfetti(origins);
         }
-        function showDailyConfetti(origins,spark = false) {
-            const confetti = element('div','ll-daily-confetti' + (spark ? ' ll-daily-confetti--spark' : ''));
-            if (spark) confetti.dataset.llDailySparks = '';
+        function showConfetti(origins,{spark = false,level} = {}) {
+            const confetti = element('div','ll-wordset-confetti' + (spark ? ' ll-wordset-confetti--spark' : ''));
+            if (level) confetti.dataset.llLevelConfetti = level;
+            else if (spark) confetti.dataset.llDailySparks = '';
             else confetti.dataset.llDailyConfetti = '';
             confetti.setAttribute('aria-hidden','true');
             const palette = getComputedStyle(root);
@@ -814,8 +815,8 @@
                 const variable = '--ll-wp-pill-' + color + '-text';
                 confetti.style.setProperty(variable,palette.getPropertyValue(variable));
             });
-            const spread = spark ? 108 : Math.min(window.innerWidth * .85,650);
-            const pieces = spark ? origins.length * 10 : 72;
+            const spread = spark ? 108 : Math.min(window.innerWidth * .85,level ? 380 : 650);
+            const pieces = spark ? origins.length * 10 : (level ? 36 : 72);
             for (let i = 0; i < pieces; i++) {
                 const piece = element('i');
                 const origin = origins[i % origins.length];
@@ -1187,14 +1188,17 @@
                 if (!card) continue;
                 // Only claim an earned celebration once the learner can actually see the card.
                 if (done && (completionHistory[level] === 0 || pendingCelebrations.has(level))) {
-                    const rect = card.getBoundingClientRect();
-                    if (rect.bottom <= 0 || rect.top >= window.innerHeight) {
+                    const origin = confettiOrigin(card.getBoundingClientRect());
+                    if (!origin) {
                         completionObserver?.observe(card);
                         continue;
                     }
                     if (pendingCelebrations.delete(level)) {
+                        // Reuse the mastery chime from daily goal completion.
+                        window.LLToolsDailyGoalFeedback?.play(true);
                         if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                             card.classList.add('is-celebrating');
+                            showConfetti([origin],{level});
                             const sweep = card.getAnimations?.().find(motion => motion.animationName === 'll-level-completion-sweep');
                             const settle = () => {
                                 card.classList.remove('is-celebrating');

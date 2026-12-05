@@ -14,8 +14,9 @@ It stays available at portrait phone widths even when the Last column is hidden.
   also appears under **Hard** for additional practice. Correct answers
   can clear the Hard flag.
 - A completed curriculum level opens with a green checkmark. The
-  checkmark explains that all the words in that level are learned. Saved
-  completion is linked to the learner's eligible vocabulary in that level.
+  checkmark explains that all the words in that level are learned. A newly
+  completed level celebrates with a chime and confetti when its card comes
+  into view. Saved completion is linked to the learner's eligible vocabulary.
   New or newly visible words can reopen the progress bar, and resetting
   progress clears the saved completion. Hard, Starred, and Due for review
   still update independently.

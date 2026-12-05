@@ -764,7 +764,7 @@
     padding: .4rem;
 }
 
-.ll-daily-confetti {
+.ll-wordset-confetti {
     position: fixed;
     inset: 0;
     z-index: 1000000;
@@ -772,7 +772,7 @@
     overflow: hidden;
     contain: strict;
 }
-.ll-daily-confetti > i {
+.ll-wordset-confetti > i {
     position: absolute;
     width: .46rem;
     height: .85rem;
@@ -780,23 +780,23 @@
     opacity: 0;
     border-radius: 2px;
     background: var(--ll-wp-pill-blue-text, #1d4d99);
-    animation: ll-daily-confetti-burst 2.3s linear var(--ll-confetti-delay) forwards;
+    animation: ll-wordset-confetti-burst 2.3s linear var(--ll-confetti-delay) forwards;
 }
-.ll-daily-confetti > i:nth-child(5n + 1) { background: var(--ll-wp-pill-gold-text, #8a5600); }
-.ll-daily-confetti > i:nth-child(5n + 2) { background: var(--ll-wp-pill-green-text, #15803d); }
-.ll-daily-confetti > i:nth-child(5n + 3) { background: var(--ll-wp-pill-purple-text, #68369a); }
-.ll-daily-confetti > i:nth-child(5n + 4) { background: var(--ll-wp-pill-red-text, #8b2f2f); }
-.ll-daily-confetti > i:nth-child(3n) { height: .52rem; border-radius: 50%; }
-.ll-daily-confetti--spark {
+.ll-wordset-confetti > i:nth-child(5n + 1) { background: var(--ll-wp-pill-gold-text, #8a5600); }
+.ll-wordset-confetti > i:nth-child(5n + 2) { background: var(--ll-wp-pill-green-text, #15803d); }
+.ll-wordset-confetti > i:nth-child(5n + 3) { background: var(--ll-wp-pill-purple-text, #68369a); }
+.ll-wordset-confetti > i:nth-child(5n + 4) { background: var(--ll-wp-pill-red-text, #8b2f2f); }
+.ll-wordset-confetti > i:nth-child(3n) { height: .52rem; border-radius: 50%; }
+.ll-wordset-confetti--spark {
     --ll-confetti-fall: .9rem;
 }
-.ll-daily-confetti--spark > i {
+.ll-wordset-confetti--spark > i {
     width: .24rem;
     height: .44rem;
     animation-duration: .68s;
 }
-.ll-daily-confetti--spark > i:nth-child(3n) { height: .24rem; }
-@keyframes ll-daily-confetti-burst {
+.ll-wordset-confetti--spark > i:nth-child(3n) { height: .24rem; }
+@keyframes ll-wordset-confetti-burst {
     from {
         opacity: 1;
         transform: translate3d(0, 0, 0) rotate(0);
@@ -813,5 +813,5 @@
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .ll-daily-confetti { display: none; }
+    .ll-wordset-confetti { display: none; }
 }

@@ -643,6 +643,10 @@ for (const width of [390, 1240]) {
 }
 
 test('only newly completed levels celebrate, retain their actions and remember completion on return',async({page,context})=>{
+  await context.addInitScript(()=>{
+    window.masterySounds=[];
+    window.LLToolsDailyGoalFeedback={play:complete=>window.masterySounds.push(complete)};
+  });
   const completionHistory={},oldLevel={total:4,mastered:4,working:0,new:0,practice_category_id:1,days:30};
   const stats={...oldLevel,total:8,mastered:7,working:1,practice_category_id:15};
   const options={signed:true,completionHistory,summary:{levels:{1:oldLevel,2:stats}}};
@@ -656,6 +660,8 @@ test('only newly completed levels celebrate, retain their actions and remember c
   await expect(oldCard.locator('.ll-level-activity')).toBeVisible();
   await expect.poll(()=>completionHistory).toEqual({1:1,2:0});
   await expect(page.locator('.is-celebrating')).toHaveCount(0);
+  await expect(page.locator('[data-ll-level-confetti]')).toHaveCount(0);
+  expect(await page.evaluate(()=>window.masterySounds)).toEqual([]);
   // Keep the unfinished bar open and focused when the quiz refresh reports the last learned word.
   await card.locator(':scope > .ll-wordset-card__progress summary').click();
   await page.evaluate(()=>{
@@ -667,6 +673,17 @@ test('only newly completed levels celebrate, retain their actions and remember c
   stats.mastered=8;stats.working=0;
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
   await expect.poll(()=>page.evaluate(()=>window.awards)).toEqual(['2']);
+  const burst=page.locator('[data-ll-level-confetti="2"]');
+  await expect(burst.locator('i').first()).toBeAttached();
+  const cardOrigin=await card.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return [(Math.max(0,rect.left)+Math.min(innerWidth,rect.right))/2,
+      (Math.max(0,rect.top)+Math.min(innerHeight,rect.bottom))/2];
+  });
+  const burstOrigin=await burst.locator('i').first().evaluate(el=>[parseFloat(el.style.left),parseFloat(el.style.top)]);
+  expect(burstOrigin[0]).toBeCloseTo(cardOrigin[0],0);
+  expect(burstOrigin[1]).toBeCloseTo(cardOrigin[1],0);
+  expect(await page.evaluate(()=>window.masterySounds)).toEqual([true]);
   await expect(card.locator('.ll-level-open')).toBeFocused();
   await expect(card.locator(':scope > .ll-wordset-card__progress')).toHaveCount(0);
   await card.locator('.ll-level-details-toggle').click();
@@ -674,11 +691,14 @@ test('only newly completed levels celebrate, retain their actions and remember c
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
   await expect(card).not.toHaveClass(/is-celebrating/);
   expect(await page.evaluate(()=>window.awards)).toEqual(['2']);
+  expect(await page.evaluate(()=>window.masterySounds)).toEqual([true]);
   const returning=await context.newPage();
   const requests=await mount(returning,options);
   await expect(returning.locator('.ll-level-card.is-complete')).toHaveCount(2);
   expect(requests.filter(request=>request.operation==='completion_seen')).toHaveLength(0);
   await expect(returning.locator('.is-celebrating')).toHaveCount(0);
+  await expect(returning.locator('[data-ll-level-confetti]')).toHaveCount(0);
+  expect(await returning.evaluate(()=>window.masterySounds)).toEqual([]);
   stats.total=9; stats.new=1;
   await returning.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
   const updated=returning.locator('[data-ll-level-card="2"]');
@@ -696,20 +716,28 @@ test('an earned celebration below the fold waits until the card is visible',asyn
   const card=page.locator('[data-ll-level-card="2"]');
   await expect(card).toHaveClass(/is-complete/);
   await expect(card).not.toBeInViewport();
+  await expect(page.locator('[data-ll-level-confetti]')).toHaveCount(0);
   expect(reqs.filter(r=>r.operation==='completion_seen')).toHaveLength(0);
   await card.scrollIntoViewIfNeeded();
   await expect.poll(()=>history[2]).toBe(1);
   await expect(page.locator('[data-ll-level-notice]')).toContainText('Level 2');
+  await expect(page.locator('[data-ll-level-confetti="2"]')).toHaveCount(1);
 });
 
 test('completed levels respect reduced motion, and empty or missing totals cannot earn a celebration',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
+  await page.addInitScript(()=>{
+    window.masterySounds=[];
+    window.LLToolsDailyGoalFeedback={play:complete=>window.masterySounds.push(complete)};
+  });
   const history={1:0};
   await mount(page,{signed:true,completionHistory:history,summary:{levels:{1:{total:2,mastered:2},2:{total:0,mastered:0}}}});
   await expect(page.locator('.ll-level-card.is-complete')).toHaveCount(1);
   await expect(page.locator('.ll-level-card.is-celebrating')).toHaveCount(0);
   await expect.poll(()=>history).toEqual({1:1});
   await expect(page.locator('[data-ll-level-notice]')).toHaveText('Level 1 · Level mastered');
+  await expect(page.locator('[data-ll-level-confetti]')).toHaveCount(0);
+  expect(await page.evaluate(()=>window.masterySounds)).toEqual([true]);
 });
 
 test('loading lesson thumbnails and refreshing level stats preserve the learner’s open lesson progress and focus',async({page})=>{
