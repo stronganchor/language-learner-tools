@@ -5817,6 +5817,7 @@ test('a phone swipe over Play scrolls the catalog and keeps its shared launch co
 
 test('play opens a fullscreen game popup without page chrome', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await openCatalogHistoryEntry(page);
   await mountGamesPage(page, { isLoggedIn: true });
 
   await page.evaluate(() => {
@@ -6101,6 +6102,7 @@ test('game popup blocks pinch-style zoom and closes directly on Backspace or bro
 });
 
 test('backdrop and dialog background return directly to the games catalog', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
   await mountGamesPage(page, { isLoggedIn: true });
 
   for (const selector of ['[data-ll-wordset-game-run-dismiss]', '[data-ll-wordset-game-run-dialog]']) {
@@ -6313,12 +6315,13 @@ test('correct feedback audio stays scoped to the active game after switching gam
   expect(audioEvents).not.toContain('bubble-pop-feedback');
 });
 
-test('bubble pop gives compact and wide boards the same post-audio answer time', async ({ browser }) => {
+test('Bubble Pop fills the screen with large picture bubbles and keeps its answer time across screen shapes', async ({ browser }) => {
+  test.setTimeout(60000);
   const windows = [];
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 844, height: 390 },
-    { width: 1366, height: 940 },
+  for (const { viewport, minimumDiameter } of [
+    { viewport: { width: 390, height: 844 }, minimumDiameter: 112 },
+    { viewport: { width: 844, height: 390 }, minimumDiameter: 112 },
+    { viewport: { width: 1920, height: 1080 }, minimumDiameter: 160 },
   ]) {
     const page = await browser.newPage({ viewport });
     try {
@@ -6335,9 +6338,34 @@ test('bubble pop gives compact and wide boards the same post-audio answer time',
       });
       await waitForActivePrompt(page, 'bubble-pop');
       const started = await page.evaluate(() => {
-        const run = window.LLWordsetGames.__debug.getRunState();
-        const board = document.querySelector('[data-ll-wordset-game-canvas]');
-        return { promptId: run.promptId, width: board.clientWidth, height: board.clientHeight, at: performance.now() };
+        const games = window.LLWordsetGames;
+        const run = games.__debug.getRunState();
+        const board = document.querySelector('[data-ll-wordset-game-canvas]').getBoundingClientRect();
+        const pictures = run.cardSnapshot.filter((card) => card.promptId === run.promptId);
+        return {
+          promptId: run.promptId,
+          board: { x: board.x, y: board.y, width: board.width, height: board.height },
+          simulation: { width: games.__ctx.run.width, height: games.__ctx.run.height },
+          diameters: pictures.map((card) => Math.min(card.width, card.height)),
+          at: performance.now()
+        };
+      });
+      const { board, simulation, diameters } = started;
+      const description = JSON.stringify({ viewport, board, simulation, diameters });
+      expect(board.width, description).toBeGreaterThanOrEqual(viewport.width * 0.88);
+      expect(board.height, description).toBeGreaterThanOrEqual(viewport.height * 0.78);
+      expect(board.x + board.width, description).toBeLessThanOrEqual(viewport.width + 1);
+      expect(board.y + board.height, description).toBeLessThanOrEqual(viewport.height + 1);
+      expect(board.width, description).toBeCloseTo(simulation.width, 0);
+      expect(board.height, description).toBeCloseTo(simulation.height, 0);
+      expect(diameters, description).toHaveLength(4);
+      expect(new Set(diameters).size, description).toBe(1);
+      expect(diameters[0], description).toBeGreaterThanOrEqual(minimumDiameter);
+
+      // Avoid rasterizing hundreds of full desktop frames during the virtual-clock check.
+      await page.locator('[data-ll-wordset-game-canvas]').evaluate((canvas) => {
+        canvas.width = 1;
+        canvas.height = 1;
       });
       let elapsedMs = 0;
       while (elapsedMs < 7000) {
@@ -6353,7 +6381,7 @@ test('bubble pop gives compact and wide boards the same post-audio answer time',
         if (roundEnded.timeout) break;
         expect(roundEnded.aboveBoard).toBeFalsy();
       }
-      windows.push({ board: [started.width, started.height], elapsedMs });
+      windows.push({ viewport, elapsedMs });
     } finally {
       await page.close();
     }
@@ -6365,6 +6393,73 @@ test('bubble pop gives compact and wide boards the same post-audio answer time',
     expect(elapsedMs).toBeGreaterThan(5100);
     expect(elapsedMs).toBeLessThan(7000);
   }
+});
+
+test('rotating Bubble Pop preserves the current round and keeps all four pictures hittable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
+  await mountGamesPage(page, { isLoggedIn: true, promptAudioDurationSeconds: 1.2 });
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+  await page.clock.runFor(1800);
+
+  const round = () => page.evaluate(() => {
+    const games = window.LLWordsetGames;
+    const run = games.__debug.getRunState();
+    const board = document.querySelector('[data-ll-wordset-game-canvas]').getBoundingClientRect();
+    return {
+      width: board.width,
+      height: board.height,
+      x: board.x,
+      y: board.y,
+      promptId: run.promptId,
+      remainingMs: games.__ctx.run.prompt.bubbleTimeRemainingMs,
+      pictures: run.cardSnapshot.filter((card) => card.promptId === run.promptId && !card.exploding)
+    };
+  });
+  const rotateTo = async (viewport) => {
+    await page.setViewportSize(viewport);
+    await page.clock.runFor(150);
+    await page.waitForFunction(() => {
+      const { width, height } = window.LLWordsetGames.__ctx.run;
+      const board = document.querySelector('[data-ll-wordset-game-canvas]');
+      return width === board.clientWidth && height === board.clientHeight;
+    });
+    return round();
+  };
+  const portrait = await round();
+  const landscape = await rotateTo({ width: 844, height: 390 });
+
+  expect(landscape.width).toBeGreaterThan(portrait.width);
+  expect(landscape.height).toBeLessThan(portrait.height);
+  expect(landscape.promptId).toBe(portrait.promptId);
+  expect(landscape.pictures.map((card) => card.wordId)).toEqual(portrait.pictures.map((card) => card.wordId));
+  expect(landscape.pictures).toHaveLength(4);
+  expect(landscape.remainingMs).toBeLessThan(portrait.remainingMs);
+  expect(portrait.remainingMs - landscape.remainingMs).toBeLessThan(550);
+
+  const checkPicturePlacement = ({ width, height, pictures }) => {
+    const radii = pictures.map(({ width, height }) => Math.max(28, Math.min(width, height) / 2));
+    for (const [index, card] of pictures.entries()) {
+      const radius = radii[index];
+      expect(card.x - radius).toBeGreaterThanOrEqual(-1);
+      expect(card.x + radius).toBeLessThanOrEqual(width + 1);
+      expect(card.y - radius).toBeGreaterThanOrEqual(-1);
+      expect(card.y + radius).toBeLessThanOrEqual(height + 1);
+      for (let otherIndex = index + 1; otherIndex < pictures.length; otherIndex += 1) {
+        const other = pictures[otherIndex];
+        expect(Math.hypot(card.x - other.x, card.y - other.y)).toBeGreaterThanOrEqual(radius + radii[otherIndex] - 2);
+      }
+    }
+  };
+  checkPicturePlacement(landscape);
+  const rotatedBack = await rotateTo({ width: 390, height: 844 });
+  expect(rotatedBack.promptId).toBe(portrait.promptId);
+  checkPicturePlacement(rotatedBack);
+
+  const target = rotatedBack.pictures.find((card) => card.isTarget);
+  await page.mouse.click(rotatedBack.x + target.x, rotatedBack.y + target.y);
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__debug.getRunState().coins)).toBe(1);
 });
 
 test('child home previews stack on phones, grow on desktop, and honor reduced motion', async ({ browser, page }) => {

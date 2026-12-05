@@ -114,6 +114,10 @@ function ll_tools_wordset_level_game_for_slug(int $wordset_id, int $uid, string 
         $enabled = ll_tools_is_category_enabled_for_game($cid, $slug, $complete);
         if (!$complete) { return ll_tools_wordset_level_read_error(); }
         if (!$enabled) { continue; }
+        if ($slug === 'bubble-pop') {
+            if (ll_tools_wordset_games_category_has_caption($cid, $wordset_id, $complete)) { continue; }
+            if (!$complete) { return ll_tools_wordset_level_read_error(); }
+        }
         if ($slug === 'line-up') {
             $member_ids = array_keys(array_diff_key($members[$cid] ?? [], $studied));
             $config = ll_tools_wordset_games_learner_lineup_config($wordset_id, $uid, $cid, ll_tools_wordset_games_lineup_launch_word_cap(), $lineup_scope, $member_ids, $progress);
@@ -157,8 +161,15 @@ function ll_tools_wordset_level_game_for_slug(int $wordset_id, int $uid, string 
                 }
                 set_transient($key, $ids, HOUR_IN_SECONDS);
             }
+            $ids = array_intersect_key($ids, $fresh);
+            if ($slug === 'bubble-pop' && $ids) {
+                // The media cache is shared with Space Shooter. Apply the current
+                // presentation rules even when the image eligibility is warm.
+                $captioned = ll_tools_wordset_games_bubble_captioned_words(array_keys($ids), $wordset_id, $complete);
+                if (!$complete) { return ll_tools_wordset_level_read_error(); }
+                $ids = array_diff_key($ids, $captioned);
+            }
             foreach ($ids as $wid => $image) {
-                if (!isset($fresh[$wid])) { continue; }
                 if ($image !== '' && isset($images[$image])) {
                     if (count($duplicates) < $minimum) { $duplicates[$wid] = $cid; }
                     continue;
@@ -216,6 +227,11 @@ function ll_tools_wordset_level_game_entry(int $wordset_id, int $uid, array $act
         if ($scope['has_progress'] ? $status === 'new' : $cid !== $scope['starter_category_id']) {
             unset($targets[$wid]);
         }
+    }
+    if ($slug === 'bubble-pop' && $targets) {
+        $captioned = ll_tools_wordset_games_bubble_captioned_words(array_keys($targets), $wordset_id, $complete);
+        if (!$complete) { return null; }
+        $targets = array_diff_key($targets, $captioned);
     }
     $words = ll_tools_wordset_level_game_words($wordset_id, $uid, $slug, $targets, $categories, $speaking, $rows);
     $count = count($words);

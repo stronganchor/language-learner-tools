@@ -1299,19 +1299,56 @@
         };
     }
 
+    function buildBubbleLayout(width, height, optionCount) {
+        const edge = Math.min(18, Math.min(width, height) * 0.04);
+        const gapRatio = 0.24;
+        const entryRatio = 0.32;
+        const travelRatio = 0.68;
+        let layout = { diameter: 0 };
+
+        // Use the largest circular options that fit, including room for entry and rise.
+        for (let columns = 1; columns <= optionCount; columns += 1) {
+            const rows = Math.ceil(optionCount / columns);
+            const widthUnits = columns + (columns - 1) * gapRatio;
+            const heightUnits = rows + (rows - 1) * gapRatio + entryRatio + travelRatio;
+            const diameter = Math.min((width - 2 * edge) / widthUnits, (height - 2 * edge) / heightUnits);
+            if (diameter <= layout.diameter) {
+                continue;
+            }
+            layout = {
+                columns,
+                diameter,
+                pitch: diameter * (1 + gapRatio),
+                firstY: (height - heightUnits * diameter) / 2 + diameter * (0.5 + travelRatio),
+                entryDistance: diameter * entryRatio,
+                travelDistance: diameter * travelRatio
+            };
+        }
+        return layout;
+    }
+
+    function getBubbleSlot(run, laneIndex) {
+        const { columns, pitch, firstY } = run.metrics.bubbleLayout;
+        const row = Math.floor(laneIndex / columns);
+        const column = laneIndex % columns;
+        const rowSize = Math.min(columns, run.metrics.laneCount - row * columns);
+        return {
+            x: run.width / 2 + (column - (rowSize - 1) / 2) * pitch,
+            y: firstY + row * pitch
+        };
+    }
+
     function buildStageMetrics(run, ctx, shooterSpriteScale) {
         const gameSlug = normalizeGameSlug(run && run.slug);
         const isShooter = gameSlug === DEFAULT_GAME_SLUG;
-        const useMeasuredSize = isShooter || gameSlug === SPEAKING_STACK_GAME_SLUG;
+        const isBubble = gameSlug === BUBBLE_POP_GAME_SLUG;
+        const useMeasuredSize = isShooter || isBubble || gameSlug === SPEAKING_STACK_GAME_SLUG;
         const width = Math.max(useMeasuredSize ? 1 : 280, run.width || 720);
         const height = Math.max(useMeasuredSize ? 1 : 360, run.height || 720);
         const laneCount = run.cardCount || 4;
         const laneWidth = width / laneCount;
         const defaultCardWidth = clamp(width * 0.185, 84, 132);
-        const useExpandedImageCards = (
-            (gameSlug === DEFAULT_GAME_SLUG || gameSlug === BUBBLE_POP_GAME_SLUG)
-            && laneCount <= 3
-        );
+        const useExpandedImageCards = isShooter && laneCount <= 3;
         let cardWidth = useExpandedImageCards
             ? clamp(laneWidth * 0.88, defaultCardWidth, 188)
             : defaultCardWidth;
@@ -1335,6 +1372,7 @@
             cardWidth: cardWidth,
             cardHeight: cardHeight,
             ...(gameSlug === SPEAKING_STACK_GAME_SLUG ? buildSpeakingStackGrid(ctx, run, width) : {}),
+            ...(isBubble ? { bubbleLayout: buildBubbleLayout(width, height, laneCount) } : {}),
             shipWidth: shipWidth,
             shipHeight: shipHeight,
             shipY: shipY,
@@ -1362,61 +1400,54 @@
         return stars;
     }
 
-    function scaleBubbleRunLayout(run, widthRatio, heightRatio) {
-        if (!run || !isFinite(widthRatio) || !isFinite(heightRatio)) {
-            return;
-        }
-
-        const decorativeBubbles = Array.isArray(run.decorativeBubbles) ? run.decorativeBubbles : [];
-        if (!Array.isArray(run.decorativeBubbles)) {
-            run.decorativeBubbles = decorativeBubbles;
-        }
+    function resizeBubbleRunLayout(run, previousMetrics) {
+        const widthRatio = run.width / previousMetrics.width;
+        const heightRatio = run.height / previousMetrics.height;
+        const diameterRatio = run.metrics.bubbleLayout.diameter / previousMetrics.bubbleLayout.diameter;
 
         run.cards.forEach(function (card) {
-            if (card && !card.resolvedFalling && !card.exploding) {
-                card.speed *= heightRatio;
+            if (card.resolvedFalling || card.exploding) {
+                card.x *= widthRatio;
+                card.y *= heightRatio;
+                card.bubbleBaseX *= widthRatio;
+                card.bubbleBaseY *= heightRatio;
+                return;
             }
+
+            // Preserve motion relative to the slot when changing between portrait and landscape.
+            const slot = getBubbleSlot(run, card.laneIndex);
+            const oldX = card.entryVisibleX;
+            const oldY = card.entryVisibleY;
+            card.x = slot.x + (card.x - oldX) * diameterRatio;
+            card.y = slot.y + (card.y - oldY) * diameterRatio;
+            card.bubbleBaseX = slot.x + (card.bubbleBaseX - oldX) * diameterRatio;
+            card.bubbleBaseY = slot.y + (card.bubbleBaseY - oldY) * diameterRatio;
+            card.entryStartX = slot.x;
+            card.entryStartY = slot.y + run.metrics.bubbleLayout.entryDistance;
+            card.entryVisibleX = slot.x;
+            card.entryVisibleY = slot.y;
+            card.speed *= diameterRatio;
             [
-                'bubbleVisibleX',
-                'bubbleBaseX',
-                'entryVisibleX',
-                'entryStartX',
-                'x'
+                'bubbleFloatAmplitudeXPrimary',
+                'bubbleFloatAmplitudeXSecondary',
+                'bubbleFloatAmplitudeYPrimary',
+                'bubbleFloatAmplitudeYSecondary',
+                'bubbleFloatReferenceX',
+                'bubbleFloatReferenceY',
+                'bubbleImpulseVelocityX',
+                'bubbleImpulseVelocityY'
             ].forEach(function (key) {
-                if (isFinite(Number(card && card[key]))) {
-                    card[key] = Number(card[key]) * widthRatio;
-                }
-            });
-            [
-                'bubbleVisibleY',
-                'bubbleBaseY',
-                'entryVisibleY',
-                'entryStartY',
-                'y'
-            ].forEach(function (key) {
-                if (isFinite(Number(card && card[key]))) {
-                    card[key] = Number(card[key]) * heightRatio;
+                if (Number.isFinite(card[key])) {
+                    card[key] *= diameterRatio;
                 }
             });
         });
 
-        decorativeBubbles.forEach(function (bubble) {
-            [
-                'baseX',
-                'x'
-            ].forEach(function (key) {
-                if (isFinite(Number(bubble && bubble[key]))) {
-                    bubble[key] = Number(bubble[key]) * widthRatio;
-                }
-            });
-            [
-                'baseY',
-                'y'
-            ].forEach(function (key) {
-                if (isFinite(Number(bubble && bubble[key]))) {
-                    bubble[key] = Number(bubble[key]) * heightRatio;
-                }
-            });
+        run.decorativeBubbles.forEach(function (bubble) {
+            bubble.baseX *= widthRatio;
+            bubble.baseY *= heightRatio;
+            bubble.x *= widthRatio;
+            bubble.y *= heightRatio;
         });
     }
 
@@ -1487,9 +1518,10 @@
         const run = ctx.run;
         const previousMetrics = run && run.metrics;
         const isShooter = isSpaceShooterRun(ctx, run);
+        const isBubble = isBubblePopRun(ctx, run);
         const previousWidth = run ? Math.max(1, Number(run.width) || 1) : 1;
         const previousHeight = run ? Math.max(1, Number(run.height) || 1) : 1;
-        const board = isSpeakingStackRun(ctx, run) && ctx.$speakingStackRecorder?.length
+        const board = isBubble || (isSpeakingStackRun(ctx, run) && ctx.$speakingStackRecorder?.length)
             ? ctx.$canvasWrap.get(0) : null;
         const wrapWidth = Math.max(board || isShooter ? 1 : 280, Math.round(board?.clientWidth
             || ctx.$canvasWrap.innerWidth() || ctx.$stage.innerWidth() || 720));
@@ -1522,8 +1554,8 @@
 
         ctx.canvas.width = Math.round(wrapWidth * dpr);
         ctx.canvas.height = Math.round(cssHeight * dpr);
-        ctx.canvas.style.width = wrapWidth + 'px';
-        ctx.canvas.style.height = cssHeight + 'px';
+        ctx.canvas.style.width = isBubble ? '' : wrapWidth + 'px';
+        ctx.canvas.style.height = isBubble ? '' : cssHeight + 'px';
 
         ctx.canvasContext = ctx.canvas.getContext('2d');
         if (!ctx.canvasContext) {
@@ -1558,8 +1590,10 @@
                 applyCardDimensions(ctx, run, card);
             });
         }
-        if (isBubblePopRun(ctx, run)) {
-            scaleBubbleRunLayout(run, run.width / previousWidth, run.height / previousHeight);
+        if (isBubble) {
+            if (previousMetrics && (run.width !== previousWidth || run.height !== previousHeight)) {
+                resizeBubbleRunLayout(run, previousMetrics);
+            }
             seedDecorativeBubbles(run);
             refreshBubblePromptCardPositions(run, currentTimestamp());
         } else if (isSpeakingStackRun(ctx, run) && (run.width !== previousWidth || run.height !== previousHeight)) {
@@ -1767,6 +1801,11 @@
     }
 
     function getCardDimensions(run, aspectRatio) {
+        const bubbleLayout = run.metrics?.bubbleLayout;
+        if (bubbleLayout) {
+            return { width: bubbleLayout.diameter, height: bubbleLayout.diameter, aspectRatio: 1 };
+        }
+
         const ratio = clampAspectRatio(aspectRatio) || CARD_RATIO_DEFAULT;
         const maxWidth = Math.max(1, Number(run && run.metrics && run.metrics.cardWidth) || 1);
         const maxHeight = Math.max(1, Number(run && run.metrics && run.metrics.cardHeight) || 1);
@@ -1798,19 +1837,12 @@
             return;
         }
 
-        const dimensions = getCardDimensions(run, getWordImageAspectRatio(ctx, card.word));
+        const isBubble = isBubblePopRun(ctx, run);
+        const dimensions = getCardDimensions(run, isBubble ? null : getWordImageAspectRatio(ctx, card.word));
         card.width = dimensions.width;
         card.height = dimensions.height;
         card.aspectRatio = dimensions.aspectRatio;
-        if (isSpeakingStackRun(ctx, run)) {
-            return;
-        }
-        if (isBubblePopRun(ctx, run)) {
-            if (isFinite(Number(card.entryStartX))) {
-                card.x = Number(card.entryStartX);
-            } else if (isFinite(Number(card.bubbleVisibleX))) {
-                card.x = Number(card.bubbleVisibleX);
-            }
+        if (isBubble || isSpeakingStackRun(ctx, run)) {
             return;
         }
         card.x = laneCenterX(run, card.laneIndex);
@@ -2235,7 +2267,7 @@
     }
 
     function getBubbleRadius(card) {
-        return Math.max(28, Math.min(card.width, card.height) * 0.5);
+        return Math.max(1, Math.min(card.width, card.height) * 0.5);
     }
 
     function getBubbleAnswerWindowMs(run) {
@@ -2254,15 +2286,13 @@
     }
 
     function getBubbleMovementBounds(run, radius) {
-        const bubbleRadius = Math.max(10, Number(radius) || 10);
-        const sidePadding = Math.max(20, run.width * 0.04);
-        const topPadding = Math.max(12, run.height * 0.02);
-        const bottomPadding = Math.max(72, run.height * 0.08);
+        const bubbleRadius = Math.max(1, Number(radius) || 1);
+        const padding = Math.min(12, Math.min(run.width, run.height) * 0.025);
         return {
-            minX: bubbleRadius + sidePadding,
-            maxX: run.width - bubbleRadius - sidePadding,
-            minY: bubbleRadius + topPadding,
-            maxY: run.height - bubbleRadius - bottomPadding
+            minX: bubbleRadius + padding,
+            maxX: run.width - bubbleRadius - padding,
+            minY: bubbleRadius + padding,
+            maxY: run.height - bubbleRadius - padding
         };
     }
 
@@ -2425,65 +2455,15 @@
     }
 
     function placeBubblePromptCards(run, cards) {
-        const promptCards = Array.isArray(cards) ? cards.slice() : [];
-        const orderedCards = promptCards.sort(function (left, right) {
-            return getBubbleRadius(right) - getBubbleRadius(left);
-        });
-        const bandCenters = shuffle([0.61, 0.68, 0.74, 0.8, 0.65, 0.77]);
-        const placed = [];
-
-        orderedCards.forEach(function (card, index) {
-            const radius = getBubbleRadius(card);
-            const bounds = getBubbleMovementBounds(run, radius);
-            const bandCenter = bandCenters[index % bandCenters.length];
-            const bandMin = clamp((run.height * bandCenter) - (run.height * 0.03), bounds.minY, bounds.maxY);
-            const bandMax = clamp((run.height * bandCenter) + (run.height * 0.03), bandMin, bounds.maxY);
-            let bestCandidate = null;
-            let bestClearance = -Infinity;
-
-            for (let attempt = 0; attempt < 90; attempt += 1) {
-                const candidate = {
-                    x: randomBetween(bounds.minX, bounds.maxX),
-                    y: randomBetween(bandMin, bandMax)
-                };
-                let minimumClearance = placed.length ? Infinity : 9999;
-                let overlapping = false;
-
-                placed.forEach(function (existing) {
-                    const distance = Math.sqrt(Math.pow(candidate.x - existing.x, 2) + Math.pow(candidate.y - existing.y, 2));
-                    const clearance = distance - (radius + existing.radius + 18);
-                    minimumClearance = Math.min(minimumClearance, clearance);
-                    if (clearance < 0) {
-                        overlapping = true;
-                    }
-                });
-
-                if (minimumClearance > bestClearance) {
-                    bestCandidate = candidate;
-                    bestClearance = minimumClearance;
-                }
-                if (!overlapping) {
-                    bestCandidate = candidate;
-                    break;
-                }
-            }
-
-            const chosen = bestCandidate || {
-                x: (bounds.minX + bounds.maxX) / 2,
-                y: clamp(run.height * bandCenter, bounds.minY, bounds.maxY)
-            };
-            card.bubbleVisibleX = chosen.x;
-            card.bubbleVisibleY = chosen.y;
-            card.bubbleBaseX = chosen.x;
-            card.bubbleBaseY = chosen.y;
-            card.entryVisibleX = chosen.x;
-            card.entryVisibleY = chosen.y;
-            card.entryStartX = chosen.x;
-            card.bubbleWanderVelocityX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(4, 11);
-            card.bubbleFloatAmplitudeXPrimary = randomBetween(8, 18);
-            card.bubbleFloatAmplitudeXSecondary = randomBetween(3, 8);
-            card.bubbleFloatAmplitudeYPrimary = randomBetween(6, 13);
-            card.bubbleFloatAmplitudeYSecondary = randomBetween(2, 6);
+        const { diameter } = run.metrics.bubbleLayout;
+        cards.forEach(function (card) {
+            const slot = getBubbleSlot(run, card.laneIndex);
+            card.entryVisibleX = slot.x;
+            card.entryVisibleY = slot.y;
+            card.bubbleFloatAmplitudeXPrimary = diameter * randomBetween(0.015, 0.035);
+            card.bubbleFloatAmplitudeXSecondary = diameter * randomBetween(0.005, 0.012);
+            card.bubbleFloatAmplitudeYPrimary = diameter * randomBetween(0.012, 0.024);
+            card.bubbleFloatAmplitudeYSecondary = diameter * randomBetween(0.004, 0.01);
             card.bubbleFloatHzXPrimary = randomBetween(0.08, 0.17);
             card.bubbleFloatHzXSecondary = randomBetween(0.16, 0.28);
             card.bubbleFloatHzYPrimary = randomBetween(0.1, 0.2);
@@ -2492,31 +2472,6 @@
             card.bubbleFloatPhaseXSecondary = randomBetween(0, Math.PI * 2);
             card.bubbleFloatPhaseYPrimary = randomBetween(0, Math.PI * 2);
             card.bubbleFloatPhaseYSecondary = randomBetween(0, Math.PI * 2);
-            card.bubbleFloatReferenceX = null;
-            card.bubbleFloatReferenceY = null;
-            card.releaseDriftX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(12, 28);
-            setFloatingBodyPosition(run, card, chosen.x, chosen.y);
-
-            placed.push({
-                x: chosen.x,
-                y: chosen.y,
-                radius: radius
-            });
-        });
-
-        resolveFloatingBubbleOverlaps(run, orderedCards, 16);
-        orderedCards.forEach(function (card) {
-            if (!card) {
-                return;
-            }
-
-            card.bubbleVisibleX = Number(card.x || card.bubbleVisibleX || 0);
-            card.bubbleVisibleY = Number(card.y || card.bubbleVisibleY || 0);
-            card.bubbleBaseX = Number(card.x || card.bubbleBaseX || 0);
-            card.bubbleBaseY = Number(card.y || card.bubbleBaseY || 0);
-            card.entryVisibleX = Number(card.x || card.entryVisibleX || 0);
-            card.entryVisibleY = Number(card.y || card.entryVisibleY || 0);
-            card.entryStartX = Number(card.x || card.entryStartX || 0);
         });
     }
 
@@ -2548,9 +2503,11 @@
             positionedCards.push(card);
         });
 
-        resolveFloatingBubbleOverlaps(run, activeCards, 12);
+        const gap = run.metrics.bubbleLayout.diameter * 0.05;
+        resolveFloatingBubbleOverlaps(run, activeCards, gap);
         activeCards.forEach(function (card) {
-            card.y = Math.max(getBubbleRadius(card), card.y);
+            const bounds = getBubbleMovementBounds(run, getBubbleRadius(card));
+            card.y = clamp(card.y, bounds.minY, bounds.maxY);
         });
         positionedCards.forEach(function (card) {
             persistFloatingBodyBasePosition(card, card._bubbleFrameOffsets, 'bubbleBaseX', 'bubbleBaseY');
@@ -3092,11 +3049,8 @@
             entryStartY: -dimensions.height,
             entryVisibleX: laneCenterX(run, laneIndex),
             entryVisibleY: dimensions.height / 2,
-            bubbleVisibleX: null,
-            bubbleVisibleY: null,
             bubbleBaseX: null,
             bubbleBaseY: null,
-            bubbleWanderVelocityX: 0,
             bubbleFloatAmplitudeXPrimary: 0,
             bubbleFloatAmplitudeXSecondary: 0,
             bubbleFloatAmplitudeYPrimary: 0,
@@ -3545,20 +3499,14 @@
     }
 
     function getCardEntryVisibleY(ctx, run, card) {
-        if (isBubblePopRun(ctx, run) && isFinite(Number(card && card.bubbleVisibleY))) {
-            return Number(card.bubbleVisibleY);
+        if (isBubblePopRun(ctx, run)) {
+            return card.entryVisibleY;
         }
 
         const cardHeight = Math.max(1, Number(card && card.height) || 1);
-        const metricsCardHeight = Math.max(cardHeight, Number(run && run.metrics && run.metrics.cardHeight) || cardHeight);
         const offsetFactor = Math.max(0, Number(card && card.entryOffsetFactor) || 0);
         const jitter = Number(card && card.entryDepthJitter || 0);
         const depthRatio = clamp(0.06 + (offsetFactor * 0.28) + jitter, 0.05, 0.38);
-
-        if (isBubblePopRun(ctx, run)) {
-            const liftDepth = Math.min(Math.max(48, run.height * 0.24), metricsCardHeight * 1.18);
-            return run.height - (cardHeight / 2) - (liftDepth * depthRatio);
-        }
 
         const maxDepth = run.metrics.shotOriginY * 0.24;
         return (cardHeight / 2) + (maxDepth * depthRatio);
@@ -3580,21 +3528,16 @@
 
         const gameConfig = getGameConfig(ctx, run);
         const safeLineRatio = clamp(Number(gameConfig && gameConfig.audioSafeLineRatio) || 0.6, 0.35, 0.7);
-        const safeLineY = isBubblePopRun(ctx, run)
-            ? Math.max(0, Number(run.height) || 0) * (1 - safeLineRatio)
-            : getSpaceShooterSafeLineY(run, card, safeLineRatio);
-        const visibleY = Number(card.entryVisibleY);
         const entryRevealMs = Math.max(0, toInt(card.entryRevealMs));
-
-        if (!isFinite(visibleY)) {
-            return entryRevealMs;
+        if (isBubblePopRun(ctx, run)) {
+            const distanceToReplay = run.metrics.bubbleLayout.travelDistance * (1 - safeLineRatio);
+            return entryRevealMs + Math.round(distanceToReplay / speed * 1000);
         }
 
-        if (isBubblePopRun(ctx, run)) {
-            if (safeLineY >= visibleY) {
-                return entryRevealMs;
-            }
-            return entryRevealMs + Math.round(((visibleY - safeLineY) / speed) * 1000);
+        const safeLineY = getSpaceShooterSafeLineY(run, card, safeLineRatio);
+        const visibleY = Number(card.entryVisibleY);
+        if (!isFinite(visibleY)) {
+            return entryRevealMs;
         }
 
         if (safeLineY <= visibleY) {
@@ -3706,12 +3649,6 @@
             applyCardDimensions(ctx, run, card);
             return card;
         });
-
-        assignPromptCardDepths(cards);
-
-        if (isBubblePopRun(ctx, run)) {
-            placeBubblePromptCards(run, cards);
-        }
 
         return cards;
     }
@@ -5755,12 +5692,12 @@
 
         const gameConfig = getGameConfig(ctx, run);
         const isBubbleGame = isBubblePopRun(ctx, run);
+        candidate.cards.forEach(function (card) {
+            applyCardDimensions(ctx, run, card);
+        });
         if (isBubbleGame) {
             placeBubblePromptCards(run, candidate.cards);
         } else {
-            candidate.cards.forEach(function (card) {
-                applyCardDimensions(ctx, run, card);
-            });
             assignPromptCardDepths(candidate.cards);
         }
         const targetCard = candidate.cards.find(function (card) {
@@ -5781,14 +5718,7 @@
             ? (isBubbleGame ? bubbleEntryRevealMs : getCardEntryRevealMs(ctx, targetCard))
             : 0;
         const targetVisibleY = targetCard ? getCardEntryVisibleY(ctx, run, targetCard) : 0;
-        const bubbleEntryHiddenDistance = isBubbleGame
-            ? candidate.cards.reduce(function (maxDistance, card) {
-                return Math.max(
-                    maxDistance,
-                    Math.max(card.height * 0.9, promptCardSpeed * (bubbleEntryRevealMs / 1000))
-                );
-            }, 0)
-            : 0;
+        const bubbleEntryDistance = isBubbleGame ? run.metrics.bubbleLayout.entryDistance : 0;
 
         if (!isBubbleGame && targetCard && promptDurationMs > 0) {
             const distanceToSafeLine = Math.max(1, getSpaceShooterSafeLineY(run, targetCard, safeLineRatio) - targetVisibleY);
@@ -5804,7 +5734,7 @@
             const entryRevealMs = isBubbleGame ? bubbleEntryRevealMs : getCardEntryRevealMs(ctx, card);
             const entryVisibleY = getCardEntryVisibleY(ctx, run, card);
             const hiddenDistance = isBubbleGame
-                ? bubbleEntryHiddenDistance
+                ? bubbleEntryDistance
                 : Math.max(card.height * 0.9, promptCardSpeed * (entryRevealMs / 1000));
             const availableTravelSeconds = Math.max(0.1, ((promptDurationMs + safeLineBufferMs - entryRevealMs) / 1000));
             const maxSafeSpeed = isBubbleGame ? Infinity
@@ -5812,16 +5742,10 @@
             const variedCardSpeed = promptCardSpeed * Math.max(0.86, Number(card.fallSpeedFactor) || 1);
             card.entryRevealMs = entryRevealMs;
             card.entryStartedAt = promptStartedAt;
-            card.entryVisibleX = isBubbleGame
-                ? Number(card.bubbleVisibleX || card.entryVisibleX || card.x)
-                : laneCenterX(run, card.laneIndex);
-            card.entryStartX = isBubbleGame
-                ? clamp(
-                    Number(card.entryVisibleX || card.entryStartX || card.x),
-                    getBubbleMovementBounds(run, getBubbleRadius(card)).minX,
-                    getBubbleMovementBounds(run, getBubbleRadius(card)).maxX
-                )
-                : card.entryVisibleX;
+            if (!isBubbleGame) {
+                card.entryVisibleX = laneCenterX(run, card.laneIndex);
+            }
+            card.entryStartX = card.entryVisibleX;
             card.entryStartY = isBubbleGame
                 ? entryVisibleY + hiddenDistance
                 : entryVisibleY - hiddenDistance;
@@ -5832,9 +5756,9 @@
                 card.x = card.entryStartX;
             }
             card.y = card.entryStartY;
-            // Each route reaches the top on the same response window, independent of board height.
+            // Every board moves the same distance relative to the target size in this answer window.
             card.speed = isBubbleGame
-                ? Math.max(0, entryVisibleY - getBubbleRadius(card)) / bubbleTravelSeconds
+                ? run.metrics.bubbleLayout.travelDistance / bubbleTravelSeconds
                 : Math.min(variedCardSpeed, maxSafeSpeed);
         });
         const replayTiming = getPromptAutoReplayTiming(ctx, run, promptDurationMs, targetCard);
@@ -6775,18 +6699,13 @@
                     return;
                 }
 
-                const bounds = getBubbleMovementBounds(run, getBubbleRadius(card));
                 const activeVelocity = clampVectorMagnitude(
-                    Number(card.bubbleWanderVelocityX) + (Number(card.bubbleImpulseVelocityX) || 0),
-                    -card.speed + (Number(card.bubbleImpulseVelocityY) || 0),
+                    Number(card.bubbleImpulseVelocityX) || 0,
+                    (Number(card.bubbleImpulseVelocityY) || 0) - (isWrongHitRecoveryActive(run, now) ? 0 : card.speed),
                     Math.max(BUBBLE_ACTIVE_MAX_SPEED, card.speed + 24)
                 );
-                card.bubbleBaseY = Number(card.bubbleBaseY || card.entryVisibleY || card.y) + (activeVelocity.y * dt);
-                card.bubbleBaseX = Number(card.bubbleBaseX || card.entryVisibleX || card.x) + (activeVelocity.x * dt);
-                if (card.bubbleBaseX <= bounds.minX || card.bubbleBaseX >= bounds.maxX) {
-                    card.bubbleWanderVelocityX *= -1;
-                    card.bubbleBaseX = clamp(card.bubbleBaseX, bounds.minX, bounds.maxX);
-                }
+                card.bubbleBaseY += activeVelocity.y * dt;
+                card.bubbleBaseX += activeVelocity.x * dt;
             });
 
             refreshBubblePromptCardPositions(run, now);
@@ -12456,6 +12375,17 @@
             root.addEventListener('keydown', ctx.onKeyDown);
             root.addEventListener('keyup', ctx.onKeyUp);
         }
+        if (typeof root.ResizeObserver === 'function' && ctx.$canvasWrap.length) {
+            const board = ctx.$canvasWrap.get(0);
+            ctx.bubbleBoardObserver = new root.ResizeObserver(function () {
+                const run = ctx.run;
+                if (isBubblePopRun(ctx, run) && board.clientWidth && board.clientHeight
+                    && (run.width !== board.clientWidth || run.height !== board.clientHeight)) {
+                    syncCanvasSize(ctx);
+                }
+            });
+            ctx.bubbleBoardObserver.observe(board);
+        }
         ctx.boundLifecycle = true;
     }
 
@@ -12506,6 +12436,10 @@
             if (ctx.onKeyUp) {
                 root.removeEventListener('keyup', ctx.onKeyUp);
             }
+        }
+        if (ctx.bubbleBoardObserver) {
+            ctx.bubbleBoardObserver.disconnect();
+            ctx.bubbleBoardObserver = null;
         }
         ctx.boundLifecycle = false;
     }

@@ -1974,6 +1974,46 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame($spaceIds, $bubbleIds);
     }
 
+    public function test_bubble_pop_excludes_captioned_words_from_counts_launches_and_offline_export(): void
+    {
+        $fixture = $this->createGamesFixture(5);
+        $wordsetId = $fixture['wordset_id'];
+        $userId = $fixture['user_id'];
+        $pictureCategory = $this->resolveEffectiveCategoryId($fixture['category_id'], $wordsetId);
+        wp_set_current_user($userId);
+
+        $captionedIds = [];
+        $categoryIds = [$pictureCategory];
+        foreach (['ll_quiz_option_type' => 'image_text_translation', 'll_quiz_prompt_type' => 'image_text_title'] as $key => $value) {
+            $categoryId = self::factory()->term->create(['taxonomy' => 'word-category']);
+            update_term_meta($categoryId, $key, $value);
+            $this->setCategoryEnabledGames($categoryId, ['space-shooter', 'bubble-pop']);
+            $id = $this->createWordWithGameMedia($value, 'Caption', $categoryId, $wordsetId, true, ['isolation' => 'Caption']);
+            $categoryId = $this->resolveEffectiveCategoryId($categoryId, $wordsetId);
+            $this->seedWordProgressRow($userId, $id, $categoryId, $wordsetId, ['total_coverage' => 1]);
+            $captionedIds[] = $id;
+            $categoryIds[] = $categoryId;
+        }
+        // A word in both types of lessons still relies on a caption in one of them.
+        wp_set_post_terms($captionedIds[0], [$pictureCategory], 'word-category', true);
+        $this->completeLlToolsSimulatedRequest();
+
+        $deferred = ll_tools_wordset_games_build_catalog($wordsetId, $userId, false);
+        $this->assertSame(6, $deferred['bubble-pop']['available_word_count']);
+        $this->assertSame(8, $deferred['space-shooter']['available_word_count']);
+
+        $bubble = ll_tools_wordset_games_build_launch_entry('bubble-pop', $wordsetId, $userId);
+        $this->assertTrue($bubble['launchable']);
+        $this->assertSame(6, $bubble['launch_word_count']);
+        $this->assertSame([], array_intersect($captionedIds, array_column($bubble['words'], 'id')));
+        $this->assertSame([], array_diff($fixture['eligible_word_ids'], array_column($bubble['words'], 'id')));
+
+        $offline = ll_tools_wordset_games_build_catalog($wordsetId, 0, true, $categoryIds, false);
+        $this->assertTrue($offline['bubble-pop']['launchable']);
+        $this->assertSame([], array_intersect($captionedIds, array_column($offline['bubble-pop']['words'], 'id')));
+        $this->assertSame([], array_diff($captionedIds, array_column($offline['space-shooter']['words'], 'id')));
+    }
+
     public function test_games_exclude_words_with_animated_webp_images_by_default(): void
     {
         $userId = self::factory()->user->create(['role' => 'subscriber']);

@@ -116,6 +116,24 @@ final class WordsetLevelGameRotationTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_bubble_pop_rechecks_captioned_words_with_warm_picture_eligibility(): void {
+        [$uid, $ws, $cid, $ids] = $this->course();
+        $activity = $this->game($uid, $ws, $cid, 'bubble-pop', $ids);
+        $this->assertIsArray($activity);
+        $this->assertSame(array_slice($ids, 0, 5), $activity['session_word_ids']);
+        $this->assertIsArray(ll_tools_wordset_level_game_entry($ws, $uid, $activity));
+
+        $captioned = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($captioned, $ws);
+        update_term_meta($captioned, 'll_quiz_option_type', 'image_text_translation');
+        wp_set_post_terms($ids[0], [$captioned], 'word-category', true);
+        $this->completeLlToolsSimulatedRequest();
+
+        $this->assertNull($this->game($uid, $ws, $cid, 'bubble-pop', $ids));
+        $this->assertNull(ll_tools_wordset_level_game_entry($ws, $uid, $activity));
+        $this->assertIsArray($this->game($uid, $ws, $cid, 'space-shooter', $ids));
+    }
+
     public function test_zipa_preserves_curated_references_and_the_level_allowlist_even_when_classic_speaking_is_off(): void {
         [$uid, $ws, $cid, $ids] = $this->course();
         update_term_meta($ws, LL_TOOLS_WORDSET_SPEAKING_GAME_ENABLED_META_KEY, 0);

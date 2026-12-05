@@ -201,6 +201,26 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     }
 }
 
+.ll-wordset-game-run-modal:has(.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"]) {
+    --ll-wordset-game-run-pad: 0px;
+}
+
+.ll-wordset-game-run-modal__dialog:has(.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"]) {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.ll-wordset-game-run-modal__dialog .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] {
+    width: 100%;
+    padding:
+        max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+        max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    border: 0;
+    border-radius: 0;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    align-content: stretch;
+}
+
 .ll-wordset-game-run-modal__dialog .ll-wordset-game-stage[data-ll-wordset-active-game="speaking-practice"] {
     width: min(100%, 1080px);
     max-width: min(100%, 1080px);
@@ -445,7 +465,46 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     touch-action: none;
 }
 
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__hud {
+    grid-template: "stats actions" auto / minmax(0, 1fr) auto;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__stats {
+    grid-area: stats;
+    justify-content: flex-start;
+    gap: 6px;
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__hud-actions {
+    grid-area: actions;
+    gap: 6px;
+}
+
+@media (max-width: 380px), (max-height: 420px) {
+    .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__hud {
+        --ll-game-button-min-height: 44px;
+    }
+
+    .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__stat {
+        gap: 5px;
+        padding-inline: 8px;
+    }
+
+    .ll-wordset-games-page .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-repeat-audio-ui {
+        gap: 6px;
+    }
+
+    .ll-wordset-games-page .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-repeat-icon-wrap {
+        width: 34px;
+        height: 34px;
+    }
+}
+
 .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__canvas {
+    height: 100%;
+    max-height: none;
     cursor: pointer;
     touch-action: manipulation;
 }

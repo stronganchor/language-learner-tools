@@ -826,6 +826,54 @@ function ll_tools_wordset_games_word_has_supported_image(array $word): bool {
     return !$is_animated_webp || $allow_animated_webp;
 }
 
+/** A caption intentionally supplies information that Bubble Pop cannot show. */
+function ll_tools_wordset_games_category_has_caption($category, int $wordset_id, ?bool &$complete = null): bool {
+    $term = ll_tools_resolve_word_category_term($category, $complete);
+    if (!$term instanceof WP_Term) {
+        return false;
+    }
+    $owner = ll_tools_get_category_wordset_owner_id($term, $complete);
+    if (!$complete || ($owner > 0 && $owner !== $wordset_id)) {
+        return false;
+    }
+
+    // Captioned presentation is always explicit. Reading the stored settings also
+    // avoids resolving legacy defaults by counting quiz media for whole lessons.
+    $options = ll_tools_get_category_meta_with_source_fallback($term, 'll_quiz_option_type', true, $option_complete);
+    $prompt = ll_tools_get_category_meta_with_source_fallback($term, 'll_quiz_prompt_type', true, $prompt_complete);
+    $complete = $option_complete && $prompt_complete;
+    $option_type = ll_tools_normalize_quiz_option_type($options);
+    $prompt_type = ll_tools_normalize_quiz_prompt_type($prompt);
+    return $option_type === 'image_text_translation'
+        || in_array($prompt_type, ['image_text_translation', 'image_text_title'], true);
+}
+
+/** Check all lesson memberships so a second, picture-only assignment cannot bypass captions. */
+function ll_tools_wordset_games_bubble_captioned_words(array $word_ids, int $wordset_id, ?bool &$complete = null): array {
+    $memberships = ll_tools_get_object_term_ids_map($word_ids, 'word-category', $complete);
+    if (!$complete) {
+        return [];
+    }
+
+    $captioned_categories = [];
+    $captioned_words = [];
+    foreach ($memberships as $word_id => $category_ids) {
+        foreach ($category_ids as $category_id) {
+            if (!isset($captioned_categories[$category_id])) {
+                $captioned_categories[$category_id] = ll_tools_wordset_games_category_has_caption($category_id, $wordset_id, $complete);
+                if (!$complete) {
+                    return [];
+                }
+            }
+            if ($captioned_categories[$category_id]) {
+                $captioned_words[$word_id] = true;
+                break;
+            }
+        }
+    }
+    return $captioned_words;
+}
+
 function ll_tools_wordset_games_supported_image_word_lookup(array $word_ids, array $has_image_by_word): array {
     $word_ids = array_values(array_unique(array_filter(array_map('intval', $word_ids), static function (int $word_id): bool {
         return $word_id > 0;
@@ -3283,7 +3331,8 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     int $user_id = 0,
     string $game_slug = '',
     int $launch_word_cap = 0,
-    ?array $offline_category_ids = null
+    ?array $offline_category_ids = null,
+    ?array $bubble_count_category_ids = null
 ): array {
     $uid = $offline_category_ids === null ? (int) ($user_id ?: get_current_user_id()) : 0;
     $categories = ll_tools_wordset_games_visible_categories(
@@ -3301,12 +3350,16 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
         }
     }
     $category_ids = array_column($categories, 'id');
+    $share_bubble_count = $game_slug === 'space-shooter' && $bubble_count_category_ids === $category_ids;
+    $check_captions = $game_slug === 'bubble-pop' || $share_bubble_count;
     $batch_size = $game_slug === 'unscramble'
         ? ll_tools_wordset_games_unscramble_candidate_word_cap($launch_word_cap ?: ll_tools_wordset_games_unscramble_launch_word_cap())
         : ($launch_word_cap > 0 ? max(50, min(500, $launch_word_cap * 4)) : 250);
     $groups = ['studied' => [], 'mastered' => [], 'new' => []];
     $retained_by_category = [];
     $count = 0;
+    $bubble_count = 0;
+    $caption_data_complete = true;
     $has_mastered = false;
     foreach (ll_tools_wordset_games_practice_id_batches($wordset_id, $uid, $category_ids, $use_progress, $batch_size) as $ids) {
         if ($game_slug === 'unscramble') {
@@ -3319,11 +3372,22 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
         } else {
             $rows = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($ids, $uid, $category_ids);
         }
+        $captioned = $check_captions
+            ? ll_tools_wordset_games_bubble_captioned_words(array_column($rows, 'id'), $wordset_id, $caption_data_complete)
+            : [];
+        if ($game_slug === 'bubble-pop' && !$caption_data_complete) {
+            continue;
+        }
         foreach ($rows as $word) {
             $group = $use_progress ? $word['progress_status'] : 'new';
             if ($use_progress && $group !== 'studied' && $group !== 'mastered') {
                 continue;
             }
+            $bubble_eligible = $caption_data_complete && !isset($captioned[$word['id']]);
+            if ($game_slug === 'bubble-pop' && !$bubble_eligible) {
+                continue;
+            }
+            $bubble_count += (int) $bubble_eligible;
             ++$count;
             $has_mastered = $has_mastered || $group === 'mastered';
             $cid = $word['category_id'];
@@ -3354,6 +3418,7 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
         'category_ids' => $category_ids,
         'categories' => $categories,
         'available_word_count' => $count,
+        'bubble_available_word_count' => $share_bubble_count ? $bubble_count : null,
         'launch_candidate_words' => $selected,
         'launch_candidate_word_ids' => array_column($selected, 'id'),
         'words' => [],
@@ -4291,17 +4356,19 @@ function ll_tools_wordset_games_build_catalog(
         $space_shooter = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'space-shooter', $offline_category_ids);
         $bubble_pop = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'bubble-pop', $offline_category_ids);
     } else {
-        $space_source_pool = ll_tools_wordset_games_build_practice_deferred_count_pool($wordset_id, $user_id, 'space-shooter');
+        $bubble_category_ids = ll_tools_wordset_games_visible_category_ids($wordset_id, $user_id, 'bubble-pop');
+        $space_source_pool = ll_tools_wordset_games_build_practice_deferred_count_pool(
+            $wordset_id, $user_id, 'space-shooter', bubble_count_category_ids: $bubble_category_ids
+        );
         $space_shooter = ll_tools_wordset_games_finalize_deferred_count_pool(
             $space_source_pool,
             'space-shooter',
             ll_tools_wordset_games_space_shooter_launch_word_cap()
         );
 
-        $space_category_ids = ll_tools_wordset_games_pool_category_ids($space_source_pool);
-        $bubble_category_ids = ll_tools_wordset_games_visible_category_ids($wordset_id, $user_id, 'bubble-pop');
-        $bubble_source_pool = ($bubble_category_ids === $space_category_ids)
-            ? $space_source_pool
+        $bubble_count = $space_source_pool['bubble_available_word_count'];
+        $bubble_source_pool = $bubble_count !== null
+            ? array_replace($space_source_pool, ['available_word_count' => $bubble_count])
             : ll_tools_wordset_games_build_practice_deferred_count_pool($wordset_id, $user_id, 'bubble-pop');
         $bubble_pop = ll_tools_wordset_games_finalize_deferred_count_pool(
             $bubble_source_pool,
