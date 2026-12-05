@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const correctCueUrl = 'https://audio.test/right-answer.mp3';
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 const stateSource = fs.readFileSync(
@@ -144,6 +145,7 @@ async function mountSelfCheckHarness(page, options = {}) {
     recording: options.recording || 'unsupported',
     speechFeedback: options.speechFeedback || null,
     deferSpeechFeedback: !!options.deferSpeechFeedback,
+    correctCueUrl,
     selection: options.selection || 'stub',
     referenceOverrides: options.referenceOverrides || {}
   };
@@ -445,6 +447,7 @@ async function mountSelfCheckHarness(page, options = {}) {
       Dom: window.LLFlashcards.Dom,
       FlashcardAudio: {
         pauseAllAudio() {},
+        getCorrectAudioURL() { return setup.correctCueUrl; },
         setTargetAudioHasPlayed() {}
       },
       startQuizRound() {
@@ -757,9 +760,11 @@ for (const speechFeedback of [
     await page.setViewportSize({ width: 320, height: 720 });
     await page.clock.install();
     await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available', speechFeedback });
-    await finishSpokenAttempt(page, speechFeedback?.grade === 'right' || speechFeedback?.grade === 'close');
+    const positive = speechFeedback?.grade === 'right' || speechFeedback?.grade === 'close';
+    await finishSpokenAttempt(page, positive);
 
-    await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual(['https://audio.test/mother-isolation.mp3']);
+    const reviewAudio = positive ? [correctCueUrl, 'https://audio.test/mother-isolation.mp3'] : ['https://audio.test/mother-isolation.mp3'];
+    await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual(reviewAudio);
     const comparison = page.locator('[data-ll-self-check-comparison]');
     const attempt = comparison.locator('[data-recording-type="attempt"]');
     const native = comparison.locator('[data-recording-type="isolation"]');
@@ -813,11 +818,11 @@ for (const speechFeedback of [
     }
     await attempt.click();
     await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([
-      'https://audio.test/mother-isolation.mp3', expect.stringMatching(/^blob:/)
+      ...reviewAudio, expect.stringMatching(/^blob:/)
     ]);
     await native.click();
     await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([
-      'https://audio.test/mother-isolation.mp3', expect.stringMatching(/^blob:/), 'https://audio.test/mother-isolation.mp3'
+      ...reviewAudio, expect.stringMatching(/^blob:/), 'https://audio.test/mother-isolation.mp3'
     ]);
     expect(await page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts)).toEqual({});
     await page.locator('[data-ll-check-choice="' + rating + '"]').click();
@@ -856,6 +861,7 @@ test('Self Check shows sheen while waiting for a multi-word transcript and simil
   await expect(score).toHaveAttribute('aria-hidden', 'true');
   await expect(score.locator('.ll-study-check-score-track')).toHaveCSS('animation-name', 'll-results-skeleton-shimmer');
   await expect(page.locator('[data-ll-check-choice="right"]')).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual(['https://audio.test/mother-isolation.mp3']);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(heard).toHaveCSS('animation-name', 'none');
@@ -868,6 +874,24 @@ test('Self Check shows sheen while waiting for a multi-word transcript and simil
   await expect(expected.locator('mark')).toHaveText(['ê']);
   await expect(score).not.toHaveAttribute('aria-hidden', 'true');
   await expect(score).toHaveText('92%');
+  await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([
+    'https://audio.test/mother-isolation.mp3', correctCueUrl
+  ]);
+});
+
+test('Self Check leaves manual audio alone when a positive score arrives late', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, {
+    initialWordIds: [201], recording: 'available', deferSpeechFeedback: true,
+    speechFeedback: { grade: 'right', similarity: 100, heard: 'mother' }
+  });
+  await finishSpokenAttempt(page, false);
+  await page.locator('[data-recording-type="attempt"]').click();
+  await page.evaluate(() => window.__finishSelfCheckScore());
+  await expect(page.locator('[data-ll-self-check-score]')).toHaveText('100%');
+  expect(await page.evaluate(() => window.__playedAudioUrls)).toEqual([
+    'https://audio.test/mother-isolation.mp3', expect.stringMatching(/^blob:/)
+  ]);
 });
 
 test('Self Check clears the sheen when transcription times out and ignores a late answer', async ({ page }) => {

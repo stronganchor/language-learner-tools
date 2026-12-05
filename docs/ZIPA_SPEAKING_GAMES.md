@@ -23,8 +23,8 @@ the microphone when the learner finishes the quiz, leaves it, or hides the tab.
 
 Recording starts as each picture appears. The meter moves while the learner
 speaks, and countdown dots disappear one per second. A close or exact match
-can open the comparison early. After seven seconds the quiz opens the
-comparison and plays the native reference. Only
+plays the correct-answer chime and can open the comparison early. After seven
+seconds the quiz opens the comparison and plays the native reference. Only
 words with a published isolation recording and a reviewed transcription of
 that recording can appear in Self Check.
 **I don't know** discards the recording and plays the reference, then gives

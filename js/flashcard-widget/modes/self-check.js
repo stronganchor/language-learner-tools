@@ -22,6 +22,7 @@
     let microphoneUnavailableForSession = false;
     const SELF_CHECK_AUTO_ADVANCE_DELAY_MS = 3000;
     const SELF_CHECK_AUDIO_TIMEOUT_MS = 10000;
+    const SELF_CHECK_CUE_TIMEOUT_MS = 1800;
     const SELF_CHECK_RECORDING_LIMIT_MS = 7000;
     const SELF_CHECK_COUNTDOWN_STEP_MS = 1000;
     const SELF_CHECK_MIC_OPEN_LIMIT_MS = 12000;
@@ -540,7 +541,7 @@
         });
     }
 
-    function playRoundAudio(audioUrl, ctx, buttonEl) {
+    function playRoundAudio(audioUrl, ctx, buttonEl, timeoutMs = SELF_CHECK_AUDIO_TIMEOUT_MS) {
         if (!audioUrl) {
             return Promise.resolve(false);
         }
@@ -559,7 +560,7 @@
             if (buttonEl) { $(buttonEl).addClass('is-playing'); }
             const timeoutId = setTimeout(function () {
                 finish(true);
-            }, SELF_CHECK_AUDIO_TIMEOUT_MS);
+            }, timeoutMs);
 
             const finish = function (played) {
                 if (done) { return; }
@@ -604,6 +605,11 @@
             playedAny = await playRoundAudio(url, ctx, nativeButtons?.get(url)) || playedAny;
         }
         return playedAny;
+    }
+
+    function isPositiveSpeechResult(feedback) {
+        return feedback?.grade === 'right' || feedback?.grade === 'close'
+            || (Number.isFinite(feedback?.similarity) && Math.round(feedback.similarity) >= 100);
     }
 
     function warmupSpeechRecognition() {
@@ -1357,7 +1363,20 @@
             });
         }
 
-        function openResultPhase(confidence, blob, feedbackPromise) {
+        async function playComparisonAudio(feedbackPromise, positiveAtReveal, token) {
+            const stillPlaying = () => isActionTokenCurrent(token) && !comparisonInterrupted && !root.document.hidden;
+            const cue = ctx?.FlashcardAudio?.getCorrectAudioURL?.();
+            if (cue && positiveAtReveal && stillPlaying()) {
+                await playRoundAudio(cue, ctx, null, SELF_CHECK_CUE_TIMEOUT_MS);
+            }
+            await playReviewSequence(roundWords, ctx, stillPlaying, nativeButtons);
+            // A late score should leave the reference free to play while transcription finishes.
+            if (cue && !positiveAtReveal && isPositiveSpeechResult(await feedbackPromise) && stillPlaying()) {
+                await playRoundAudio(cue, ctx, null, SELF_CHECK_CUE_TIMEOUT_MS);
+            }
+        }
+
+        function openResultPhase(confidence, blob, feedbackPromise, positiveAtReveal = false) {
             if (answered || phase === 'result') { return; }
             phase = 'result';
             const token = bumpActionToken();
@@ -1388,8 +1407,7 @@
             const attemptButton = populateComparison(!!feedbackPromise);
             if (hadActionFocus) { (attemptButton || $actions[0]).focus({ preventScroll: true }); }
             showSpeechFeedback(feedbackPromise, token);
-            playReviewSequence(roundWords, ctx, () => isActionTokenCurrent(token)
-                && !comparisonInterrupted && !root.document.hidden, nativeButtons);
+            playComparisonAudio(feedbackPromise, positiveAtReveal, token);
             scheduleLayoutFitCheck($shell);
         }
 
@@ -1402,8 +1420,8 @@
         function reviewRecording(blob, token, deadline) {
             phase = 'checking';
             const feedback = requestSpeechFeedback(blob);
-            const reveal = () => {
-                if (isActionTokenCurrent(token)) openResultPhase('think', blob, feedback);
+            const reveal = (positiveAtReveal = false) => {
+                if (isActionTokenCurrent(token)) openResultPhase('think', blob, feedback, positiveAtReveal);
             };
             const remaining = deadline - root.performance.now();
             if (remaining <= 0) {
@@ -1416,7 +1434,7 @@
             advanceTimer = setTimeout(reveal, remaining);
             // A clear match can reveal early. Other attempts keep the original recording deadline.
             feedback.then(result => {
-                if (result?.grade === 'right' || result?.grade === 'close') reveal();
+                if (isPositiveSpeechResult(result)) reveal(true);
             });
         }
 
@@ -1450,6 +1468,7 @@
         function handleVisibilityChange(hidden) {
             if (hidden) {
                 stopPromptAudio();
+                if (phase === 'result') { comparisonInterrupted = true; }
                 if (phase === 'opening' || phase === 'recording') {
                     bumpActionToken();
                     disposeCapture();
