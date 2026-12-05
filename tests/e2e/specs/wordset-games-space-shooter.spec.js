@@ -6414,6 +6414,7 @@ test('rotating Bubble Pop preserves the current round and keeps all four picture
       y: board.y,
       promptId: run.promptId,
       remainingMs: games.__ctx.run.prompt.bubbleTimeRemainingMs,
+      at: performance.now(),
       pictures: run.cardSnapshot.filter((card) => card.promptId === run.promptId && !card.exploding)
     };
   });
@@ -6436,7 +6437,7 @@ test('rotating Bubble Pop preserves the current round and keeps all four picture
   expect(landscape.pictures.map((card) => card.wordId)).toEqual(portrait.pictures.map((card) => card.wordId));
   expect(landscape.pictures).toHaveLength(4);
   expect(landscape.remainingMs).toBeLessThan(portrait.remainingMs);
-  expect(portrait.remainingMs - landscape.remainingMs).toBeLessThan(550);
+  expect(portrait.remainingMs - landscape.remainingMs).toBeLessThanOrEqual(landscape.at - portrait.at + 50);
 
   const checkPicturePlacement = ({ width, height, pictures }) => {
     const radii = pictures.map(({ width, height }) => Math.max(28, Math.min(width, height) / 2));
@@ -6752,6 +6753,7 @@ test('Bubble Pop for ages 0–4 survives repeated misses and deals a new pass th
 });
 
 test('bubble pop floats options upward and resolves clicks through the canvas', async ({ page }) => {
+  await page.clock.install();
   await mountGamesPage(page, { isLoggedIn: true });
 
   await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
@@ -6779,7 +6781,7 @@ test('bubble pop floats options upward and resolves clicks through the canvas', 
     );
   expect(entryHasOverlap).toBe(false);
 
-  await page.waitForTimeout(260);
+  await page.clock.runFor(260);
   const movedState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
   const initialTarget = initialState.cardSnapshot.find((card) => card.isTarget && card.promptId === initialState.promptId);
   const movedTarget = movedState.cardSnapshot.find((card) => card.isTarget && card.promptId === movedState.promptId);
@@ -6787,9 +6789,9 @@ test('bubble pop floats options upward and resolves clicks through the canvas', 
   expect(movedTarget).toBeTruthy();
   expect(movedTarget.y).toBeLessThan(initialTarget.y - 6);
 
-  await page.waitForTimeout(240);
+  await page.clock.runFor(240);
   const handoffState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
-  await page.waitForTimeout(90);
+  await page.clock.runFor(90);
   const settledState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
   const handoffTarget = handoffState.cardSnapshot.find((card) => card.isTarget && card.promptId === handoffState.promptId);
   const settledTarget = settledState.cardSnapshot.find((card) => card.isTarget && card.promptId === settledState.promptId);
@@ -6797,7 +6799,7 @@ test('bubble pop floats options upward and resolves clicks through the canvas', 
   expect(settledTarget).toBeTruthy();
   expect(Math.abs(settledTarget.x - handoffTarget.x)).toBeLessThan(12);
 
-  await page.waitForTimeout(180);
+  await page.clock.runFor(180);
   const stableMotionState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
   const maxCardDisplacement = settledState.cardSnapshot
     .filter((card) => card.promptId === settledState.promptId && !card.exploding)
@@ -6846,7 +6848,7 @@ test('bubble pop floats options upward and resolves clicks through the canvas', 
   expect(preCorrectState).toBeTruthy();
   await page.mouse.click(clickPoint.x, clickPoint.y);
 
-  await page.waitForTimeout(60);
+  await page.clock.runFor(90);
   const blastState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
   const poppedTarget = blastState.cardSnapshot.find((card) => card.isTarget && card.promptId === movedState.promptId);
   const pushedNeighbor = blastState.cardSnapshot.find((card) => card.wordId === blastCandidate.wordId);
