@@ -478,6 +478,10 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             $categories[] = $category;
         }
         $noun = term_exists('noun', 'part_of_speech') ?: wp_insert_term('Noun', 'part_of_speech', ['slug' => 'noun']);
+        $isolation = term_exists('isolation', 'recording_type')
+            ?: wp_insert_term('Isolation', 'recording_type', ['slug' => 'isolation']);
+        $introduction = term_exists('introduction', 'recording_type')
+            ?: wp_insert_term('Introduction', 'recording_type', ['slug' => 'introduction']);
         $table = ll_tools_user_progress_table_names()['words'];
         $words = [];
         for ($i = 0; $i <= 56; ++$i) {
@@ -490,6 +494,14 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             update_post_meta($word, 'word_translation', 'Meaning ' . $i);
             $audio = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
             update_post_meta($audio, 'audio_file_path', '/wp-content/uploads/menu-' . $i . '.mp3');
+            $type = $i === 55 ? $introduction : $isolation;
+            wp_set_object_terms($audio, [(int) $type['term_id']], 'recording_type');
+            if ($i !== 53 && $i !== 56) {
+                update_post_meta($audio, 'recording_text', 'Word ' . $i);
+            }
+            if ($i === 54) {
+                update_post_meta($audio, 'll_auto_transcription_review_fields', ['recording_text' => true]);
+            }
             wp_set_post_terms($word, [(int) $noun['term_id']], 'part_of_speech');
             if ($i >= 55) { continue; } // Unstudied, with no noun gender.
             update_post_meta($word, 'll_grammatical_gender', $i % 2 ? 'Masculine' : 'Feminine');
@@ -555,10 +567,14 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             $result = ll_tools_wordset_level_request($learner, $base + ['launch_mode' => $mode]);
             $this->assertIsArray($result, is_wp_error($result) ? $result->get_error_message() : $mode);
             $this->assertSame($mode, $result['mode']);
-            $this->assertSame(array_slice($ranked, 0, $limit), $result['session_word_ids'], $mode);
+            $eligible = $mode === 'self-check' ? array_values(array_diff($ranked, [$words[53], $words[54], $words[55]])) : $ranked;
+            $this->assertSame(array_slice($eligible, 0, $limit), $result['session_word_ids'], $mode);
             $this->assertSame($result['session_word_ids'], array_merge(...array_column($result['bounded']['chunks'], 'word_ids')));
             $this->assertNotContains($categories[2], array_values($result['word_category_ids']));
         }
+        $no_self_check = ll_tools_wordset_level_request($learner, array_replace($base, ['level' => 2, 'launch_mode' => 'self-check']));
+        $this->assertWPError($no_self_check);
+        $this->assertSame('ll_level_no_activity', $no_self_check->get_error_code());
         foreach ([2, 3] as $stage) {
             $result = ll_tools_wordset_level_request($learner, $base + ['launch_mode' => 'gender']);
             $this->assertIsArray($result, is_wp_error($result) ? $result->get_error_message() : 'Gender');

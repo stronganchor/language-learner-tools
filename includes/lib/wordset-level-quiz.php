@@ -137,6 +137,18 @@ function ll_tools_wordset_level_quiz(int $wordset_id, int $user_id, array $categ
     }
 
     $limit = ['practice' => 20, 'self-check' => 50, 'listening' => count($ordered)][$mode] ?? 10;
+    if ($mode === 'self-check') {
+        $eligible = [];
+        foreach (array_chunk($ordered, 100) as $batch) {
+            $reference_ids = ll_tools_get_self_check_reference_word_ids($batch, $complete);
+            if (!$complete) { return ll_tools_wordset_level_progress_error(); }
+            // Keep the existing study order while skipping words without reviewed audio.
+            $eligible = array_merge($eligible, array_values(array_intersect($batch, $reference_ids)));
+            if (count($eligible) >= $limit) { break; }
+        }
+        if (!$eligible) { return null; }
+        $ordered = $eligible;
+    }
     if ($mode === 'gender') {
         $rows = ll_tools_get_user_word_gender_planning_rows($user_id, $ordered, $complete);
         if (!$complete) { return ll_tools_wordset_level_progress_error(); }

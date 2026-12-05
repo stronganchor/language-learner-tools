@@ -4125,6 +4125,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             );
             $category_ids[] = (int) $category['category_id'];
             $candidate_word_ids[] = (int) $category['word_ids'][0];
+            $this->prepareSelfCheckReference((int) $category['word_ids'][0]);
         }
 
         $plan = ll_tools_build_user_study_selection_launch_plan(
@@ -4164,10 +4165,16 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $wordset = wp_insert_term('Starred Self Check Rotation ' . wp_generate_password(6, false), 'wordset');
         $this->assertIsArray($wordset);
         $wordset_id = (int) $wordset['term_id'];
-        $category = $this->createLearningSelectionCategory($wordset_id, 'Self Check Rotation', 'audio', 'text_title', 6);
+        $category = $this->createLearningSelectionCategory($wordset_id, 'Self Check Rotation', 'audio', 'text_title', 8);
         $category_id = $category['category_id'];
-        [$saved, $pending, $fresh, $practiced, $older, $unstarred] = $category['word_ids'];
-        $starred = [$saved, $pending, $fresh, $practiced, $older];
+        [$saved, $pending, $fresh, $practiced, $older, $unstarred, $awaiting_review, $introduction_only] = $category['word_ids'];
+        $eligible_starred = [$saved, $pending, $fresh, $practiced, $older];
+        $starred = [...$eligible_starred, $awaiting_review, $introduction_only];
+        foreach ([...$eligible_starred, $unstarred] as $word_id) {
+            $this->prepareSelfCheckReference($word_id);
+        }
+        update_post_meta($this->prepareSelfCheckReference($awaiting_review), 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        $this->prepareSelfCheckReference($introduction_only, 'introduction');
         ll_tools_save_user_study_state([
             'wordset_id' => $wordset_id,
             'category_ids' => [$category_id],
@@ -4216,8 +4223,8 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertEqualsCanonicalizing([$fresh, $practiced, $older], $plan['word_ids']);
         $this->assertEqualsCanonicalizing([$saved, $pending], $plan['chunks'][1]['word_ids']);
         $this->assertSame([$category_id], $plan['category_ids']);
-        $this->assertSame(count($starred), $plan['planned_count']);
-        $this->assertEqualsCanonicalizing($starred, array_merge(...array_column($plan['chunks'], 'word_ids')));
+        $this->assertSame(count($eligible_starred), $plan['planned_count']);
+        $this->assertEqualsCanonicalizing($eligible_starred, array_merge(...array_column($plan['chunks'], 'word_ids')));
 
         $exhausted = ll_tools_build_user_study_selection_launch_plan(
             $user_id,
@@ -4230,8 +4237,19 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             [$pending, $fresh, $practiced, $older]
         );
         $this->assertIsArray($exhausted);
-        $this->assertEqualsCanonicalizing($starred, array_merge(...array_column($exhausted['chunks'], 'word_ids')));
+        $this->assertEqualsCanonicalizing($eligible_starred, array_merge(...array_column($exhausted['chunks'], 'word_ids')));
         $this->assertNotEmpty($exhausted['word_ids']);
+
+        $exact = ll_tools_build_user_study_selection_launch_plan(
+            $user_id, $wordset_id, [$category_id], '', 'self-check', [$awaiting_review, $introduction_only]
+        );
+        $this->assertIsArray($exact);
+        $this->assertSame([], $exact['chunks']);
+        $this->assertSame(0, $exact['matched_count']);
+
+        $practice = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, [$category_id], 'starred', 'practice');
+        $this->assertIsArray($practice);
+        $this->assertEqualsCanonicalizing($starred, array_merge(...array_column($practice['chunks'], 'word_ids')));
     }
 
     public function test_gender_selection_launch_plan_filters_eligibility_and_uses_persisted_starting_levels(): void
@@ -5018,6 +5036,25 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         update_post_meta($audio_post_id, 'audio_file_path', '/wp-content/uploads/' . $audio_file_name);
 
         return (int) $word_id;
+    }
+
+    private function prepareSelfCheckReference(int $word_id, string $recording_type = 'isolation'): int
+    {
+        $recording_ids = get_posts([
+            'fields' => 'ids',
+            'numberposts' => 1,
+            'post_type' => 'word_audio',
+            'post_status' => 'publish',
+            'post_parent' => $word_id,
+        ]);
+        $this->assertCount(1, $recording_ids);
+        $recording_id = (int) $recording_ids[0];
+        $type = term_exists($recording_type, 'recording_type')
+            ?: wp_insert_term(ucfirst($recording_type), 'recording_type', ['slug' => $recording_type]);
+        $this->assertIsArray($type);
+        wp_set_object_terms($recording_id, [(int) $type['term_id']], 'recording_type');
+        update_post_meta($recording_id, 'recording_text', get_the_title($word_id));
+        return $recording_id;
     }
 
     private function createWordWithoutAudio(string $title, int $category_id, int $wordset_id): int

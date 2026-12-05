@@ -1873,7 +1873,10 @@
             return null;
         }
         const isPromptEligibleWord = function (word) {
-            return !!word && !isWordBlockedFromPromptRounds(word);
+            if (!word || isWordBlockedFromPromptRounds(word)) return false;
+            return !State.isSelfCheckMode || (
+                !Util?.isPromptCard?.(word) && !!root.LLToolsSelfCheckShared?.getReviewedIsolationReference?.(word)
+            );
         };
         let target = null;
         let didRecordPlay = false;

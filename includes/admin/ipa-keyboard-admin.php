@@ -2554,93 +2554,18 @@ function ll_tools_ipa_keyboard_supported_review_fields(): array {
 }
 
 function ll_tools_ipa_keyboard_normalize_review_field(string $field): string {
-    $field = sanitize_key($field);
-    if (in_array($field, ['recording_text', 'recordingtext', 'text', 'orthography', 'ortho'], true)) {
-        return 'recording_text';
-    }
-    if (in_array($field, ['recording_ipa', 'recordingipa', 'ipa', 'transcription', 'pronunciation', 'phonetic'], true)) {
-        return 'recording_ipa';
-    }
-
-    return '';
+    return ll_tools_recording_normalize_review_field($field);
 }
 
 function ll_tools_ipa_keyboard_normalize_review_fields($fields): array {
-    if (is_string($fields)) {
-        $fields = preg_split('/[,;|]/', $fields);
-    }
-
-    $normalized = [];
-    foreach ((array) $fields as $key => $field) {
-        if (is_string($key)) {
-            if (!$field) {
-                continue;
-            }
-            $field_key = ll_tools_ipa_keyboard_normalize_review_field($key);
-            if ($field_key !== '') {
-                $normalized[$field_key] = true;
-            }
-            continue;
-        }
-
-        if (is_array($field)) {
-            foreach ($field as $nested_field => $enabled) {
-                if (!$enabled) {
-                    continue;
-                }
-                $field_key = is_string($nested_field)
-                    ? ll_tools_ipa_keyboard_normalize_review_field($nested_field)
-                    : ll_tools_ipa_keyboard_normalize_review_field((string) $enabled);
-                if ($field_key !== '') {
-                    $normalized[$field_key] = true;
-                }
-            }
-            continue;
-        }
-
-        $field_key = ll_tools_ipa_keyboard_normalize_review_field((string) $field);
-        if ($field_key !== '') {
-            $normalized[$field_key] = true;
-        }
-    }
-
-    return array_values(array_keys($normalized));
+    return ll_tools_recording_normalize_review_fields($fields);
 }
 
 function ll_tools_ipa_keyboard_get_recording_review_fields(int $recording_id): array {
-    if ($recording_id <= 0) {
-        return [
-            'recording_text' => false,
-            'recording_ipa' => false,
-        ];
-    }
-
-    $fields = [
-        'recording_text' => false,
-        'recording_ipa' => false,
-    ];
-    $raw = get_post_meta($recording_id, ll_tools_ipa_keyboard_review_fields_meta_key(), true);
-    if (is_array($raw)) {
-        foreach ($raw as $field => $enabled) {
-            $field_key = is_string($field)
-                ? ll_tools_ipa_keyboard_normalize_review_field($field)
-                : ll_tools_ipa_keyboard_normalize_review_field((string) $enabled);
-            if ($field_key !== '') {
-                $fields[$field_key] = is_string($field) ? !empty($enabled) : true;
-            }
-        }
-    } elseif (is_string($raw) && trim($raw) !== '') {
-        foreach (ll_tools_ipa_keyboard_normalize_review_fields($raw) as $field_key) {
-            $fields[$field_key] = true;
-        }
-    }
-
-    $has_field_meta = is_array($raw) ? !empty($raw) : (is_string($raw) && trim($raw) !== '');
-    if (!$has_field_meta && (string) get_post_meta($recording_id, ll_tools_ipa_keyboard_auto_review_meta_key(), true) === '1') {
-        $fields['recording_ipa'] = true;
-    }
-
-    return $fields;
+    return ll_tools_recording_review_fields_from_meta(
+        get_post_meta($recording_id, ll_tools_ipa_keyboard_review_fields_meta_key(), true),
+        (string) get_post_meta($recording_id, ll_tools_ipa_keyboard_auto_review_meta_key(), true)
+    );
 }
 
 function ll_tools_ipa_keyboard_get_recording_review_field_list(int $recording_id): array {

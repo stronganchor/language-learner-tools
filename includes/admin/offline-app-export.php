@@ -4036,6 +4036,7 @@ function ll_tools_offline_app_find_jquery_source(): string {
 }
 
 function ll_tools_offline_app_rewrite_category_words(array $words, string $category_name, array $category_config, array &$asset_registry, array &$asset_entries, array &$warnings): array {
+    $words = ll_tools_add_self_check_references($words);
     $rewritten = [];
     $needs_audio = ll_tools_quiz_requires_audio([
         'prompt_type' => (string) ($category_config['prompt_type'] ?? 'audio'),
@@ -4090,6 +4091,13 @@ function ll_tools_offline_app_rewrite_category_words(array $words, string $categ
             }
         }
         $word['audio_files'] = $audio_files;
+
+        $reference_url = $word['self_check_reference']['url'] ?? '';
+        if (isset($audio_url_map[$reference_url])) {
+            $word['self_check_reference']['url'] = $audio_url_map[$reference_url];
+        } else {
+            unset($word['self_check_reference']);
+        }
 
         if (!empty($word['audio']) && is_string($word['audio']) && isset($audio_url_map[$word['audio']])) {
             $word['audio'] = $audio_url_map[$word['audio']];

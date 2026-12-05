@@ -132,6 +132,15 @@
         });
     }
 
+    function getReviewedIsolationReference(word) {
+        const reference = word?.self_check_reference;
+        if (typeof reference?.url !== 'string' || !reference.url.trim()
+            || typeof reference.text !== 'string' || !reference.text.trim()) {
+            return null;
+        }
+        return reference;
+    }
+
     function getIntroductionAudioUrl(word, options) {
         if (!word || typeof word !== 'object') { return ''; }
         if (word.introduction_audio) {
@@ -623,6 +632,7 @@
         normalizeRecordingType: normalizeRecordingType,
         selectRecordingUrl: selectRecordingUrl,
         getIsolationAudioUrl: getIsolationAudioUrl,
+        getReviewedIsolationReference: getReviewedIsolationReference,
         getIntroductionAudioUrl: getIntroductionAudioUrl,
         getRecordingLabel: getRecordingLabel,
         formatRecordingLabel: formatRecordingLabel,

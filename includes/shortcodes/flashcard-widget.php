@@ -1195,7 +1195,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'guestActivityNonce'    => ll_tools_guest_activity_nonce(),
         'progressStorageScope'  => is_user_logged_in() ? ll_tools_user_progress_storage_scope() : '',
         'categoriesPreselected' => $preselected,
-        'firstCategoryData'     => $initial_words,
+        'firstCategoryData'     => ll_tools_add_self_check_references($initial_words),
         'firstCategoryName'     => $firstCategoryName,
         'imageSize'             => get_option('ll_flashcard_image_size', 'small'),
         'quizFont'              => (string) get_option('ll_quiz_font', ''),
@@ -2834,7 +2834,9 @@ function ll_get_flashcard_payload_page_ajax(): void {
         $rows = isset($page['rows']) && is_array($page['rows'])
             ? $page['rows']
             : [];
-        $page['rows'] = ll_tools_flashcards_prepare_client_rows($rows, $resolved['wordset_ids'], $resolved['term'], $resolved['config']);
+        $page['rows'] = ll_tools_add_self_check_references(
+            ll_tools_flashcards_prepare_client_rows($rows, $resolved['wordset_ids'], $resolved['term'], $resolved['config'])
+        );
     } finally {
         ll_tools_flashcards_public_ajax_release_client_inflight($client_lease);
     }
@@ -2961,7 +2963,7 @@ function ll_get_words_by_category_ajax() {
     $cached_words = ll_tools_flashcards_public_ajax_cache_get($public_cache_args);
     if (is_array($cached_words)) {
         ll_tools_flashcards_send_public_ajax_cache_header('HIT');
-        wp_send_json_success($cached_words);
+        wp_send_json_success(ll_tools_add_self_check_references($cached_words));
     }
 
     if (!is_user_logged_in()) {
@@ -3013,7 +3015,7 @@ function ll_get_words_by_category_ajax() {
                 ];
             }
             ll_tools_flashcards_send_public_ajax_cache_header('WAIT_HIT');
-            wp_send_json_success($cached_words);
+            wp_send_json_success(ll_tools_add_self_check_references($cached_words));
         }
     }
 
@@ -3178,7 +3180,7 @@ function ll_get_words_by_category_ajax() {
         }
     }
     ll_tools_flashcards_send_public_ajax_cache_header('MISS');
-    wp_send_json_success($words);
+    wp_send_json_success(ll_tools_add_self_check_references($words));
 }
 
 function ll_tools_register_flashcard_widget_shortcode() {

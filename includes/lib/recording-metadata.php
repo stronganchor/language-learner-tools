@@ -3,6 +3,77 @@
 if (!defined('WPINC')) { die; }
 require_once __DIR__ . '/mutation-job-state.php';
 
+function ll_tools_recording_normalize_review_field(string $field): string {
+    $field = sanitize_key($field);
+    if (in_array($field, ['recording_text', 'recordingtext', 'text', 'orthography', 'ortho'], true)) {
+        return 'recording_text';
+    }
+    if (in_array($field, ['recording_ipa', 'recordingipa', 'ipa', 'transcription', 'pronunciation', 'phonetic'], true)) {
+        return 'recording_ipa';
+    }
+    return '';
+}
+
+function ll_tools_recording_normalize_review_fields($fields): array {
+    if (is_string($fields)) {
+        $fields = preg_split('/[,;|]/', $fields);
+    }
+
+    $normalized = [];
+    foreach ((array) $fields as $key => $field) {
+        if (is_string($key)) {
+            $field_key = $field ? ll_tools_recording_normalize_review_field($key) : '';
+        } elseif (is_array($field)) {
+            foreach ($field as $nested_field => $enabled) {
+                if (!$enabled) {
+                    continue;
+                }
+                $field_key = is_string($nested_field)
+                    ? ll_tools_recording_normalize_review_field($nested_field)
+                    : ll_tools_recording_normalize_review_field((string) $enabled);
+                if ($field_key !== '') {
+                    $normalized[$field_key] = true;
+                }
+            }
+            continue;
+        } else {
+            $field_key = ll_tools_recording_normalize_review_field((string) $field);
+        }
+        if ($field_key !== '') {
+            $normalized[$field_key] = true;
+        }
+    }
+    return array_keys($normalized);
+}
+
+/** Interpret pending review flags for both current and legacy recordings. */
+function ll_tools_recording_review_fields_from_meta($raw, string $legacy_review): array {
+    $fields = [
+        'recording_text' => false,
+        'recording_ipa' => false,
+    ];
+    if (is_array($raw)) {
+        foreach ($raw as $field => $enabled) {
+            $field_key = is_string($field)
+                ? ll_tools_recording_normalize_review_field($field)
+                : ll_tools_recording_normalize_review_field((string) $enabled);
+            if ($field_key !== '') {
+                $fields[$field_key] = is_string($field) ? !empty($enabled) : true;
+            }
+        }
+    } elseif (is_string($raw) && trim($raw) !== '') {
+        foreach (ll_tools_recording_normalize_review_fields($raw) as $field_key) {
+            $fields[$field_key] = true;
+        }
+    }
+
+    $has_field_meta = is_array($raw) ? !empty($raw) : (is_string($raw) && trim($raw) !== '');
+    if (!$has_field_meta && $legacy_review === '1') {
+        $fields['recording_ipa'] = true;
+    }
+    return $fields;
+}
+
 function ll_tools_recording_write_acquire(int $recording_id) {
     $active = $GLOBALS['ll_tools_recording_write_scopes'][$recording_id] ?? null;
     if (is_array($active)) {

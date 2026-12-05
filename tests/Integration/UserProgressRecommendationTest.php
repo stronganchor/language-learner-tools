@@ -561,6 +561,16 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
         $fixture = $this->create_wordset_category_with_words(10);
+        $isolation = term_exists('isolation', 'recording_type')
+            ?: wp_insert_term('Isolation', 'recording_type', ['slug' => 'isolation']);
+        $this->assertIsArray($isolation);
+        $recording_ids_by_word = $fixture['recording_ids_by_word'];
+        foreach ($recording_ids_by_word as $word_id => $recording_id) {
+            wp_set_object_terms($recording_id, [(int) $isolation['term_id']], 'recording_type');
+            update_post_meta($recording_id, 'recording_text', get_the_title($word_id));
+        }
+        $unreviewed_word_id = array_key_first($recording_ids_by_word);
+        update_post_meta($recording_ids_by_word[$unreviewed_word_id], 'll_auto_transcription_review_fields', ['recording_text' => true]);
 
         ll_tools_save_user_study_goals([
             'enabled_modes' => ['learning', 'practice', 'self-check', 'listening'],
@@ -581,6 +591,16 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
         $this->assertContains($recommendation['type'], ['review_chunk', 'priority_focus', 'pipeline']);
         $this->assertSame('self-check', $recommendation['mode']);
         $this->assert_recommendation_word_count_within_bounds($recommendation, 'placement-known');
+        $this->assertNotContains($unreviewed_word_id, $recommendation['session_word_ids']);
+
+        foreach ($recording_ids_by_word as $recording_id) {
+            update_post_meta($recording_id, 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        }
+        $without_references = ll_tools_build_next_activity_recommendation(
+            $user_id, $fixture['wordset_id'], [$fixture['category_id']], [$fixture['category_payload']]
+        );
+        $this->assertIsArray($without_references);
+        $this->assertNotSame('self-check', $without_references['mode']);
     }
 
     public function test_review_chunk_prefers_full_single_category_when_category_fits_target_range(): void
@@ -698,7 +718,7 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
     public function test_recommendations_and_queue_enforce_session_bounds_across_randomized_inputs(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
-        $fixture = $this->create_wordset_with_category_counts([12, 13, 14, 15, 16, 17]);
+        $fixture = $this->create_wordset_with_category_counts([12, 13, 14, 15, 16, 17], true);
         $all_word_ids = [];
         foreach ((array) ($fixture['word_ids_by_category'] ?? []) as $category_word_ids) {
             $all_word_ids = array_merge($all_word_ids, array_values(array_filter(array_map('intval', (array) $category_word_ids), static function ($id): bool {
@@ -809,7 +829,7 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
     }
 
     /**
-     * @return array{wordset_id:int,category_id:int,category_payload:array<string,mixed>}
+     * @return array{wordset_id:int,category_id:int,category_payload:array<string,mixed>,recording_ids_by_word:array<int,int>}
      */
     private function create_wordset_category_with_words(int $word_count): array
     {
@@ -827,6 +847,7 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
         update_term_meta($category_id, 'll_quiz_prompt_type', 'audio');
         update_term_meta($category_id, 'll_quiz_option_type', 'text_title');
 
+        $recording_ids_by_word = [];
         for ($i = 1; $i <= $word_count; $i++) {
             $word_id = self::factory()->post->create([
                 'post_type'   => 'words',
@@ -844,6 +865,7 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
                 'post_title'  => 'Rec Audio ' . $i,
             ]);
             update_post_meta($audio_post_id, 'audio_file_path', '/wp-content/uploads/rec-audio-' . $i . '.mp3');
+            $recording_ids_by_word[$word_id] = $audio_post_id;
         }
 
         $effective_category_id = function_exists('ll_tools_get_effective_category_id_for_wordset')
@@ -856,6 +878,7 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
         return [
             'wordset_id' => $wordset_id,
             'category_id' => $effective_category_id,
+            'recording_ids_by_word' => $recording_ids_by_word,
             'category_payload' => [
                 'id' => $effective_category_id,
                 'name' => 'Category',
@@ -875,7 +898,7 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
      *   word_ids_by_category:array<int,int[]>
      * }
      */
-    private function create_wordset_with_category_counts(array $word_counts): array
+    private function create_wordset_with_category_counts(array $word_counts, bool $with_self_check_references = false): array
     {
         $wordset = wp_insert_term('Rec Wordset Multi ' . wp_generate_password(6, false), 'wordset');
         $this->assertFalse(is_wp_error($wordset));
@@ -885,6 +908,13 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
         $category_ids = [];
         $categories_payload = [];
         $word_ids_by_category = [];
+        $isolation_id = 0;
+        if ($with_self_check_references) {
+            $isolation = term_exists('isolation', 'recording_type')
+                ?: wp_insert_term('Isolation', 'recording_type', ['slug' => 'isolation']);
+            $this->assertIsArray($isolation);
+            $isolation_id = (int) $isolation['term_id'];
+        }
 
         foreach (array_values($word_counts) as $index => $count_raw) {
             $count = max(0, (int) $count_raw);
@@ -930,6 +960,10 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
                     'post_title'  => 'Rec Multi Audio ' . ($index + 1) . '-' . $i,
                 ]);
                 update_post_meta($audio_post_id, 'audio_file_path', '/wp-content/uploads/rec-multi-audio-' . ($index + 1) . '-' . $i . '.mp3');
+                if ($isolation_id > 0) {
+                    wp_set_object_terms($audio_post_id, [$isolation_id], 'recording_type');
+                    update_post_meta($audio_post_id, 'recording_text', get_the_title($word_id));
+                }
 
                 $word_ids_by_category[$effective_category_id][] = (int) $word_id;
             }

@@ -148,7 +148,7 @@
     }
 
     function isPromptEligibleWord(word) {
-        if (!word || typeof word !== 'object') {
+        if (!SelfCheckShared.getReviewedIsolationReference?.(word)) {
             return false;
         }
         if (Util && typeof Util.isPromptCard === 'function' && Util.isPromptCard(word)) {
@@ -257,7 +257,7 @@
             return wordId === targetId;
         });
 
-        if (!roundWords.length && targetWord && targetId && !answeredWordIds[targetId]) {
+        if (!roundWords.length && targetId && !answeredWordIds[targetId] && isPromptEligibleWord(targetWord)) {
             roundWords = [targetWord];
         }
 
@@ -450,10 +450,7 @@
     }
 
     function getIsolationAudioUrl(word) {
-        if (SelfCheckShared && typeof SelfCheckShared.getIsolationAudioUrl === 'function') {
-            return SelfCheckShared.getIsolationAudioUrl(word, { fallbackToAnyAudio: false });
-        }
-        return '';
+        return SelfCheckShared.getReviewedIsolationReference(word)?.url || '';
     }
 
     function getSelfCheckRenderOptions(msgs, ctx, onManualPlayback) {
@@ -1184,17 +1181,16 @@
             const $references = $('<div>', { class: 'll-study-check-reference-clips' }).appendTo($playbacks);
             const options = getSelfCheckRenderOptions(msgs, ctx, () => { comparisonInterrupted = true; });
             for (const word of uniqueRoundWords) {
+                const reference = SelfCheckShared.getReviewedIsolationReference(word);
+                if (!reference) { continue; }
                 const $clip = $('<div>', { class: 'll-study-check-clip ll-study-check-answer-item' }).appendTo($references);
-                const url = getIsolationAudioUrl(word);
-                if (url) {
-                    const label = SelfCheckShared.formatRecordingLabel(options, 'isolation', options.playAudioLabel);
-                    const $button = compareAudioButton(url, label, 'isolation').appendTo($clip);
-                    if (!nativeButtons.has(url)) nativeButtons.set(url, $button[0]);
-                }
+                const label = SelfCheckShared.formatRecordingLabel(options, 'isolation', options.playAudioLabel);
+                const $button = compareAudioButton(reference.url, label, 'isolation').appendTo($clip);
+                if (!nativeButtons.has(reference.url)) nativeButtons.set(reference.url, $button[0]);
                 $('<div>', {
                     class: 'll-study-check-answer-word',
                     'data-ll-self-check-expected': '',
-                    text: word.title || getWordText(word),
+                    text: reference.text,
                     dir: 'auto'
                 }).appendTo($clip);
             }
@@ -1244,7 +1240,7 @@
                 $score.removeClass('is-loading').removeAttr('aria-hidden').prop('hidden', true);
                 const $expected = $comparison.find('[data-ll-self-check-expected]').first();
                 const heard = String(feedback?.heard || '').trim();
-                const expected = String(feedback?.expected || $expected.text()).trim();
+                const expected = $expected.text().trim();
                 if (heard) {
                     const differences = expected ? SelfCheckShared.spellingDifferences(heard, expected) : null;
                     writeSpelling($heard, heard, differences?.heard);
@@ -1496,17 +1492,6 @@
         $('#ll-tools-flashcard, #ll-tools-flashcard-content').removeClass('audio-line-layout audio-line-mode');
     }
 
-    function hasAnyWords() {
-        const names = Array.isArray(State.categoryNames) ? State.categoryNames : [];
-        for (let i = 0; i < names.length; i++) {
-            const list = State.wordsByCategory && State.wordsByCategory[names[i]];
-            if (Array.isArray(list) && list.length > 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     function appendBoundedSelectionChunk(categoryNames) {
         const names = [];
         const seenNames = {};
@@ -1544,18 +1529,18 @@
 
     function handleNoTarget(ctx) {
         stopActiveRound();
-        if (State.isFirstRound && !hasAnyWords()) {
-            if (ctx && typeof ctx.showLoadingError === 'function') {
-                ctx.showLoadingError();
-            }
-            return true;
-        }
         if (ctx && typeof ctx.tryContinueLogicalSession === 'function') {
             try {
                 if (ctx.tryContinueLogicalSession()) {
                     return true;
                 }
             } catch (_) { /* fall through to final results */ }
+        }
+        if (State.isFirstRound && !getEstimatedRoundTotal()) {
+            if (ctx && typeof ctx.showLoadingError === 'function') {
+                ctx.showLoadingError();
+            }
+            return true;
         }
         if (State.transitionTo) {
             State.transitionTo(STATES.SHOWING_RESULTS, 'Self check complete');
@@ -1601,7 +1586,7 @@
         }
 
         const targetWord = Selection.selectTargetWordAndCategory ? Selection.selectTargetWordAndCategory() : null;
-        if (!targetWord) {
+        if (!isPromptEligibleWord(targetWord)) {
             handleNoTarget(ctx);
             return;
         }
@@ -1672,7 +1657,10 @@
             return;
         }
 
-        loader.loadResourcesForWord(targetWord, optionType, categoryNameForRound, categoryConfig).then(function () {
+        // The generic category audio can be a different recording than the reviewed reference.
+        loader.loadResourcesForWord(targetWord, optionType, categoryNameForRound, categoryConfig, {
+            skipAudioPreload: true
+        }).then(function () {
             if (generation !== roundGeneration) { return; }
             buildRound(roundData, ctx);
             if (ctx.Dom && typeof ctx.Dom.hideLoading === 'function') {

@@ -19,7 +19,9 @@ on that device in browser mode.
 Self Check starts recording as soon as each picture appears. The microphone
 meter moves while the learner speaks. Countdown dots disappear one per
 second. A close or exact match can open the comparison early. After seven
-seconds the quiz opens the comparison and plays the native reference.
+seconds the quiz opens the comparison and plays the native reference. Only
+words with a published isolation recording and a reviewed transcription of
+that recording can appear in Self Check.
 **I don't know** discards the recording and plays the reference, then gives
 the learner three seconds before the next picture. Brief noises do not end
 recording early. If microphone access fails, **Reveal answer** opens the

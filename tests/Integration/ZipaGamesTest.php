@@ -443,11 +443,14 @@ final class ZipaGamesTest extends LL_Tools_TestCase
             $this->assertSame($attachment, $settings['cardReferences'][$word]['audioAttachmentId']);
             $this->assertSame([
                 'id' => $word,
-                'title' => 'Gweş',
-                'recording_ipa' => 'gʷɛʃ',
+                'title' => 'Gwêş',
+                'recording_ipa' => 'gʷeʃ',
                 'ipaVariants' => [],
             ], ll_tools_zipa_self_check_reference($wordset, $word, $settings));
             $this->assertNull(ll_tools_zipa_self_check_reference($wordset, $word, ['enabled' => false]));
+            update_post_meta($recording, 'll_auto_transcription_review_fields', ['recording_ipa' => true]);
+            $this->assertNull(ll_tools_zipa_self_check_reference($wordset, $word, $settings));
+            delete_post_meta($recording, 'll_auto_transcription_review_fields');
             $outside_wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
             $this->assertNull(ll_tools_zipa_self_check_reference($outside_wordset, $word, $settings));
             foreach (['speaking-practice' => $word, 'speaking-stack' => 0] as $mode => $asked_word) {

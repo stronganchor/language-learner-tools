@@ -127,12 +127,21 @@ function ll_tools_zipa_self_check_reference(int $wordset_id, int $word_id, array
     if (!$complete || !$visible) {
         return null;
     }
-    $category_id = (int) reset($visible)->term_id;
-    $cards = ll_tools_zipa_hydrate_cards(
-        $wordset_id, $settings, 'speaking-practice', [$category_id], [$word_id => 'new'], [$word_id => $category_id]
-    );
-    $card = $cards['speaking-practice'][$word_id] ?? null;
-    return $card ? array_intersect_key($card, array_flip(['id', 'title', 'recording_ipa', 'ipaVariants'])) : null;
+    $reference = ll_tools_get_self_check_reference_map([$word_id])[$word_id] ?? null;
+    if (empty($reference['recording_ipa'])) {
+        return null;
+    }
+    $spelling = $reference['text'];
+    if ($spelling === '') {
+        $display = ll_tools_get_word_text_parts($word_id, null, true, [$wordset_id]);
+        $spelling = (string) ($display['word_text'] ?? get_the_title($word_id));
+    }
+    return [
+        'id' => $word_id,
+        'title' => $spelling,
+        'recording_ipa' => $reference['recording_ipa'],
+        'ipaVariants' => $settings['ipaAliases'][$word_id] ?? [],
+    ];
 }
 
 function ll_tools_zipa_self_check_reference_ajax(): void {

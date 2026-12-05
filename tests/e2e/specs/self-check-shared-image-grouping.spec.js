@@ -23,6 +23,10 @@ const selfCheckModeSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/modes/self-check.js'),
   'utf8'
 );
+const selectionSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/selection.js'),
+  'utf8'
+);
 const mainSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/main.js'),
   'utf8'
@@ -139,7 +143,9 @@ async function mountSelfCheckHarness(page, options = {}) {
     widgetActive: !!options.widgetActive,
     recording: options.recording || 'unsupported',
     speechFeedback: options.speechFeedback || null,
-    deferSpeechFeedback: !!options.deferSpeechFeedback
+    deferSpeechFeedback: !!options.deferSpeechFeedback,
+    selection: options.selection || 'stub',
+    referenceOverrides: options.referenceOverrides || {}
   };
 
   await page.goto('about:blank');
@@ -326,6 +332,14 @@ async function mountSelfCheckHarness(page, options = {}) {
         __categoryName: 'Family'
       }
     ];
+    for (const word of allWords) {
+      const override = setup.referenceOverrides[word.id];
+      if (override === null) continue;
+      word.self_check_reference = override || {
+        url: word.audio_files[0].url,
+        text: word.title
+      };
+    }
     const initialWordLookup = {};
     setup.initialWordIds.forEach((wordId) => {
       initialWordLookup[Number(wordId)] = true;
@@ -336,8 +350,10 @@ async function mountSelfCheckHarness(page, options = {}) {
     window.__selfCheckContinueAccepted = false;
     window.__selfCheckContinuationCalls = 0;
     window.__resultsShown = false;
+    window.__selfCheckNoContent = false;
 
     window.LLFlashcards = window.LLFlashcards || {};
+    window.LLFlashcards.Util = window.LLFlashcards.Util || {};
     window.LLFlashcards.Results = {
       showResults() {
         window.__resultsShown = true;
@@ -401,6 +417,9 @@ async function mountSelfCheckHarness(page, options = {}) {
       startQuizRound() {
         window.__startQuizRoundCalls = (window.__startQuizRoundCalls || 0) + 1;
       },
+      showLoadingError() {
+        window.__selfCheckNoContent = true;
+      },
       tryContinueLogicalSession() {
         window.__selfCheckContinuationCalls += 1;
         return !!window.__selfCheckContinueAccepted;
@@ -410,6 +429,9 @@ async function mountSelfCheckHarness(page, options = {}) {
 
   await page.addScriptTag({ content: optionConflictsSource });
   await page.addScriptTag({ content: selfCheckSharedSource });
+  if (bootstrap.selection === 'quiz') {
+    await page.addScriptTag({ content: selectionSource });
+  }
   await page.addScriptTag({ content: selfCheckModeSource });
 
   await page.evaluate(() => {
@@ -471,6 +493,43 @@ test('self-check groups words that share one image into a single review card', a
   expect(summary.wordAttempts['201']).toMatchObject({ seen: 1, clean: 1, hadWrong: false });
   expect(summary.wordAttempts['202']).toMatchObject({ seen: 1, clean: 1, hadWrong: false });
   expect(Object.keys(summary.roundAttempts)).toHaveLength(1);
+});
+
+test('self-check skips unreviewed isolation recordings and plays the matching reviewed reference', async ({ page }) => {
+  const reviewUrl = 'https://audio.test/mother-reviewed-isolation.mp3';
+  await mountSelfCheckHarness(page, {
+    selection: 'quiz',
+    referenceOverrides: {
+      201: { url: reviewUrl, text: 'reviewed mother' },
+      202: null,
+      203: { url: 'https://audio.test/sister-isolation.mp3', text: ' ' }
+    }
+  });
+
+  await expectQuizHeader(page, 0, 1);
+  await expect(page.locator('.ll-study-check-answer-count')).toHaveCount(0);
+  await page.locator('[data-ll-check-choice="reveal"]').click();
+  const comparison = page.locator('[data-ll-self-check-comparison]');
+  await expect(comparison.locator('[data-ll-self-check-expected]')).toHaveText('reviewed mother');
+  const nativeAudio = comparison.locator('[data-recording-type="isolation"]');
+  await expect(nativeAudio).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([reviewUrl]);
+  await nativeAudio.click();
+  await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual([reviewUrl, reviewUrl]);
+  await comparison.locator('..').getByRole('button', { name: 'I got it right' }).click();
+  const attempted = await page.evaluate(() => Object.keys(window.LLFlashcards.State.quizResults.wordAttempts));
+  expect(attempted).toEqual(['201']);
+});
+
+test('self-check leaves older cached words without review metadata out of the quiz', async ({ page }) => {
+  await mountSelfCheckHarness(page, {
+    selection: 'quiz',
+    initialWordIds: [201, 202],
+    referenceOverrides: { 201: null, 202: null }
+  });
+  await expect.poll(() => page.evaluate(() => window.__selfCheckNoContent)).toBe(true);
+  await expect(page.locator('.ll-study-check-round')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__playedAudioUrls)).toEqual([]);
 });
 
 test('self-check continues bounded chunks without resetting scores or replaying a shared-image word', async ({ page }) => {
@@ -747,7 +806,8 @@ test('Self Check shows sheen while waiting for a multi-word transcript and simil
   await page.clock.install();
   await mountSelfCheckHarness(page, {
     initialWordIds: [201], recording: 'available', deferSpeechFeedback: true,
-    speechFeedback: { grade: 'close', similarity: 92, heard: 'mother hen', expected: 'mother hên' }
+    referenceOverrides: { 201: { url: 'https://audio.test/mother-isolation.mp3', text: 'mother hên' } },
+    speechFeedback: { grade: 'close', similarity: 92, heard: 'mother hen', expected: 'mother' }
   });
   await finishSpokenAttempt(page, false);
 

@@ -10495,7 +10495,7 @@ function ll_tools_build_next_activity_recommendation_core(
         })));
     };
 
-    $finalize = static function (array $activity) use ($excluded_queue_lookup, $enforce_single_aspect_bucket, $load_scope_words, &$all_word_ids, &$category_word_ids_lookup, &$complete): ?array {
+    $finalize = static function (array $activity) use ($excluded_queue_lookup, $enforce_single_aspect_bucket, $load_scope_words, $preferred_mode, $enabled_modes, &$category_lookup, &$all_word_ids, &$category_word_ids_lookup, &$complete): ?array {
         $activity = $enforce_single_aspect_bucket($activity);
 
         $raw_session_ids = array_values(array_unique(array_filter(array_map('intval', (array) ($activity['session_word_ids'] ?? [])), static function ($id): bool {
@@ -10519,11 +10519,54 @@ function ll_tools_build_next_activity_recommendation_core(
             }
         }
 
-        $normalized_session_ids = ll_tools_recommendation_enforce_session_word_bounds(
-            $raw_session_ids,
-            $primary_pool_ids,
-            $all_word_ids
-        );
+        $normalized_session_ids = [];
+        if (($activity['mode'] ?? '') === 'self-check') {
+            [$min_words, $max_words] = ll_tools_recommendation_session_word_bounds();
+            $reference_candidates = [];
+            foreach ($activity_category_ids as $category_id) {
+                if (ll_tools_category_meta_supports_progress_mode('self-check', $category_lookup[$category_id] ?? [])) {
+                    $reference_candidates = array_merge($reference_candidates, $category_word_ids_lookup[$category_id] ?? []);
+                }
+            }
+            $ranked_ids = array_values(array_intersect($raw_session_ids, $reference_candidates));
+            $reference_complete = true;
+            $eligible = ll_tools_get_self_check_reference_word_ids($ranked_ids, $reference_complete);
+            $reference_words = array_values(array_intersect($ranked_ids, $eligible));
+            if ($reference_complete && count($reference_words) < $min_words && ($activity['type'] ?? '') !== 'priority_focus') {
+                // Unreviewed words may leave a short session. Stay within the same lesson scope when refilling it.
+                $remaining = array_values(array_unique(array_diff($reference_candidates, $ranked_ids)));
+                foreach (array_chunk($remaining, 200) as $batch) {
+                    $needed = $min_words - count($reference_words);
+                    $eligible = ll_tools_get_self_check_reference_word_ids($batch, $reference_complete);
+                    $reference_words = array_merge($reference_words, array_slice(array_values(array_intersect($batch, $eligible)), 0, $needed));
+                    if (!$reference_complete || count($reference_words) >= $min_words) {
+                        break;
+                    }
+                }
+            }
+            if (!$reference_complete) {
+                $complete = false;
+                return null;
+            }
+            if (count($reference_words) >= $min_words) {
+                $normalized_session_ids = array_slice($reference_words, 0, $max_words);
+            } else {
+                $other_modes = array_diff($enabled_modes, ['self-check']);
+                if ($preferred_mode !== '' || ($activity['type'] ?? '') === 'pipeline' || empty($other_modes)) {
+                    return null;
+                }
+                $activity['mode'] = in_array('practice', $other_modes, true)
+                    ? 'practice'
+                    : ll_tools_pick_recommendation_mode($other_modes, $activity_category_ids, $category_lookup);
+            }
+        }
+        if ($activity['mode'] !== 'self-check') {
+            $normalized_session_ids = ll_tools_recommendation_enforce_session_word_bounds(
+                $raw_session_ids,
+                $primary_pool_ids,
+                $all_word_ids
+            );
+        }
         if (empty($normalized_session_ids)) {
             return null;
         }
@@ -10534,6 +10577,9 @@ function ll_tools_build_next_activity_recommendation_core(
             }
             $activity['details']['session_word_ids_enforced'] = true;
             $activity['details']['chunk_size'] = count($normalized_session_ids);
+            if ($activity['mode'] === 'self-check' && isset($activity['details']['priority_match_count'])) {
+                $activity['details']['priority_match_count'] = count($normalized_session_ids);
+            }
         }
 
         $normalized = ll_tools_normalize_recommendation_activity($activity);
@@ -13625,6 +13671,26 @@ function ll_tools_build_user_study_selection_launch_plan(
         }
         if (!empty($category_matches)) {
             $matched_by_category[$category_id] = array_values($category_matches);
+        }
+    }
+
+    if ($mode === 'self-check' && !empty($matched_word_lookup)) {
+        $reference_complete = true;
+        $eligible_lookup = array_fill_keys(
+            ll_tools_get_self_check_reference_word_ids(array_keys($matched_word_lookup), $reference_complete),
+            true
+        );
+        if (!$reference_complete) {
+            return new WP_Error('selection_query_failed', __('Something went wrong. Please try again.', 'll-tools-text-domain'));
+        }
+        $matched_word_lookup = array_intersect_key($matched_word_lookup, $eligible_lookup);
+        foreach ($matched_by_category as $category_id => $word_ids) {
+            $category_matches = array_values(array_filter($word_ids, static fn(int $word_id): bool => isset($eligible_lookup[$word_id])));
+            if (empty($category_matches)) {
+                unset($matched_by_category[$category_id]);
+            } else {
+                $matched_by_category[$category_id] = $category_matches;
+            }
         }
     }
 

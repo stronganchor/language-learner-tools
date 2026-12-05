@@ -531,6 +531,12 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
                 $this->assertIsString($offline_data);
                 $this->assertSame(1, preg_match('/\Awindow\.llToolsOfflineData\s*=\s*(.+);\s*\z/s', $offline_data, $matches));
                 $payload = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
+                $offline_words = array_column($payload['flashcards']['firstCategoryData'], null, 'id');
+                $self_check_reference = $offline_words[$word_id]['self_check_reference'] ?? null;
+                $this->assertIsArray($self_check_reference);
+                $this->assertSame('Offline Export Word', $self_check_reference['text']);
+                $this->assertStringStartsWith('./content/audio/', $self_check_reference['url']);
+                $this->assertNotFalse($zip->locateName('www/' . substr($self_check_reference['url'], 2)));
                 $this->assertSame(
                     ll_tools_wordset_games_render_game_icon('space-shooter', 'll-wordset-game-card__icon-svg'),
                     $payload['games']['icons']['space-shooter']
