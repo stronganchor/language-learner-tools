@@ -2351,6 +2351,8 @@
         function hide() {
             stopListeningSlotObserver();
             setLoadingState(false);
+            if ($starButton) { $starButton.hide(); }
+            $('#ll-tools-flashcard .ll-study-check-star-slot').prop('hidden', true);
             if ($starRow && $starRow.length) { $starRow.hide(); }
             if ($listeningSlot && $listeningSlot.length) { $listeningSlot.hide(); }
             try {
@@ -2580,6 +2582,9 @@
                     return;
                 }
                 stopListeningSlotObserver();
+            } else if (State.isSelfCheckMode) {
+                stopListeningSlotObserver();
+                $container = $('#ll-tools-flashcard .ll-study-check-star-slot').first();
             } else {
                 stopListeningSlotObserver();
                 const promptType = State && State.currentPromptType ? State.currentPromptType : (root.LLFlashcards && root.LLFlashcards.Selection && typeof root.LLFlashcards.Selection.getCategoryPromptType === 'function'
@@ -2609,7 +2614,9 @@
                 .attr('data-word-id', word.id);
             setLoadingState(false);
             $btn.show();
-            if (isListening) {
+            if (State.isSelfCheckMode) {
+                $container.prop('hidden', false);
+            } else if (isListening) {
                 $container.show();
             } else if ($container.hasClass('ll-quiz-star-inline')) {
                 $container.show();

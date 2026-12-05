@@ -611,7 +611,11 @@ test('self-check continues bounded chunks without resetting scores or replaying 
 
 async function finishSpokenAttempt(page, shouldRevealEarly) {
   const meter = page.locator('[data-ll-self-check-mic="recording"]');
+  const countdown = page.locator('.ll-study-check-countdown');
+  const remainingDots = countdown.locator('.ll-study-check-countdown-dot:not([hidden]):not(.is-spent)');
   await expect(meter).toBeVisible();
+  await expect(countdown).toBeVisible();
+  await expect(remainingDots).toHaveCount(7);
   const bars = meter.locator('.ll-study-check-recording-bar');
   await expect(bars).toHaveCount(7);
   await expect(page.locator('[data-ll-check-choice="record"], [data-ll-check-choice="stop"]')).toHaveCount(0);
@@ -627,12 +631,16 @@ async function finishSpokenAttempt(page, shouldRevealEarly) {
   await page.clock.runFor(1200);
   const card = page.locator('.ll-study-check-flip-card');
   if (!shouldRevealEarly) {
+    await expect(remainingDots).toHaveCount(6);
+    await page.clock.runFor(3650);
     await expect(card).not.toHaveClass(/is-flipped/);
+    await expect(remainingDots).toHaveCount(2);
     expect(await page.evaluate(() => window.__playedAudioUrls)).toEqual([]);
-    await page.clock.runFor(2800);
+    await page.clock.runFor(2200);
   }
   await expect(card).toHaveClass(/is-flipped/);
   await expect(meter).toBeHidden();
+  await expect(countdown).toBeHidden();
 }
 
 for (const speechFeedback of [
@@ -723,10 +731,20 @@ for (const speechFeedback of [
   });
 }
 
-test('self-check discards microphone capture when the learner chooses I don’t know', async ({ page }) => {
+test('self-check discards microphone capture and counts down before skipping', async ({ page }) => {
+  await page.clock.install();
   await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available' });
   await expect(page.locator('[data-ll-self-check-mic="recording"]')).toBeVisible();
   await page.locator('[data-ll-check-choice="idk"]').click();
+  const countdown = page.locator('.ll-study-check-countdown');
+  const remainingDots = countdown.locator('.ll-study-check-countdown-dot:not([hidden]):not(.is-spent)');
+  await expect(countdown).toBeVisible();
+  await expect(remainingDots).toHaveCount(3);
+  await page.clock.runFor(1400);
+  await expect(remainingDots).toHaveCount(2);
+  expect(await page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts)).toEqual({});
+  await page.clock.runFor(1750);
+  await expect(countdown).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts['201']))
     .toMatchObject({ seen: 1, clean: 0, hadWrong: true });
   const result = await page.evaluate(() => ({
@@ -754,6 +772,7 @@ test('self-check releases a microphone granted after a round is closed', async (
 test('self-check supports self-rating after microphone access is denied', async ({ page }) => {
   await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'denied' });
   await expect(page.locator('.ll-study-check-speech-status')).toHaveText('Microphone unavailable');
+  await expect(page.locator('.ll-study-check-countdown')).toBeHidden();
   await page.locator('[data-ll-check-choice="reveal"]').click();
   await page.locator('[data-ll-check-choice="right"]').click();
   expect(await page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts['201']))
@@ -764,7 +783,12 @@ test('self-check plays the answer and offers self-rating when the microphone hea
   await page.clock.install();
   await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available' });
   await expect(page.locator('[data-ll-self-check-mic="recording"]')).toBeVisible();
+  const countdown = page.locator('.ll-study-check-countdown');
   await page.clock.runFor(4500);
+  await expect(countdown).toBeVisible();
+  await expect(page.locator('.ll-study-check-flip-card')).not.toHaveClass(/is-flipped/);
+  await page.clock.runFor(2800);
+  await expect(countdown).toBeHidden();
   await expect(page.locator('[data-ll-self-check-mic="recording"]')).toHaveCount(0);
   await expect(page.locator('.ll-study-check-flip-card')).toHaveClass(/is-flipped/);
   await expect(page.locator('.ll-study-check-speech-status')).toHaveText('No clear word detected.');

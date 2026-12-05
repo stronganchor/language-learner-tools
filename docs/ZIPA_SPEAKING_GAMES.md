@@ -17,10 +17,12 @@ on that device in browser mode.
 ## Spoken Self Check
 
 Self Check starts recording as soon as each picture appears. The microphone
-meter moves while the learner speaks. A close or exact match can open the
-comparison early. After four seconds the quiz opens the comparison and plays
-the native reference. **I don't know** skips or discards the recording. If
-microphone access fails, **Reveal answer** opens the comparison.
+meter moves while the learner speaks. Countdown dots disappear one per
+second. A close or exact match can open the comparison early. After seven
+seconds the quiz opens the comparison and plays the native reference.
+**I don't know** discards the recording and plays the reference, then gives
+the learner three seconds before the next picture. If microphone access
+fails, **Reveal answer** opens the comparison.
 
 When the authorized wordset's ZIPA model is already saved on the device, Self
 Check looks up an isolation reference and compares the current recording. The

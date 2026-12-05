@@ -205,6 +205,39 @@ test('rapid practice unstars send only the tapped words and preserve stars from 
   expect(await page.evaluate(() => window.__llPostCalls.length)).toBe(0);
 });
 
+test('Self Check unstarring saves the displayed word and survives changing rounds', async ({ page }) => {
+  await mountPracticeStarFixture(page);
+  const showRound = (id) => page.evaluate(wordId => {
+    const { StarManager, State } = window.LLFlashcards;
+    State.isSelfCheckMode = true;
+    StarManager.setLoadingState(true);
+    window.jQuery('#ll-tools-flashcard').html('<span class="ll-study-check-star-slot" hidden></span>');
+    StarManager.updateForWord(State.wordsByCategory['Cat A'].find(word => word.id === wordId));
+  }, id);
+
+  await showRound(101);
+  const star = page.locator('.ll-study-check-star-slot .ll-quiz-star-btn');
+  await expect(star).toBeEnabled();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => window.__starRequests.map(r => [r.added, r.removed]))).toEqual([[[], [101]]]);
+
+  await showRound(102);
+  await page.evaluate(() => window.__starRequests[0].accept());
+  await expect(star).toHaveAttribute('data-word-id', '102');
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => window.__savedStarIds)).toEqual([102, 404]);
+
+  await showRound(101);
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => window.__starRequests.map(r => [r.added, r.removed]))).toEqual([[[], [101]], [[101], []]]);
+  await page.evaluate(() => window.__starRequests[1].accept());
+  await expect.poll(() => page.evaluate(() => window.__savedStarIds)).toEqual([102, 404, 101]);
+});
+
 test('a Practice star retries a refused lock and persists after closing the quiz', async ({ page }) => {
   await mountPracticeStarFixture(page);
   const star = await displayStar(page, 103);

@@ -17,10 +17,10 @@
     let disposeActiveRound = null;
     let roundGeneration = 0;
     let microphoneUnavailableForSession = false;
-    const SELF_CHECK_AUTO_ADVANCE_DELAY_MS = 700;
-    const SELF_CHECK_AUDIO_FAIL_DELAY_MS = 900;
+    const SELF_CHECK_AUTO_ADVANCE_DELAY_MS = 3000;
     const SELF_CHECK_AUDIO_TIMEOUT_MS = 10000;
-    const SELF_CHECK_RECORDING_LIMIT_MS = 4000;
+    const SELF_CHECK_RECORDING_LIMIT_MS = 7000;
+    const SELF_CHECK_COUNTDOWN_STEP_MS = 1000;
     const SELF_CHECK_MIC_SAMPLE_MS = 70;
     const SELF_CHECK_QUIET_LEVEL = 0.01;
     const SELF_CHECK_SPEECH_START_LEVEL = 0.045;
@@ -903,6 +903,7 @@
         const $shell = $('<div>', { class: 'll-study-check-card ll-study-check-card--flashcard' });
         const $round = $('<div>', { class: 'll-study-check-round' });
         const $card = $('<div>', { class: 'll-study-check-flip-card' });
+        const $starSlot = $('<span>', { class: 'll-study-check-star-slot', hidden: true });
         const $inner = $('<div>', { class: 'll-study-check-card-inner' });
         const $front = $('<div>', { class: 'll-study-check-prompt ll-study-check-face ll-study-check-face--front' });
         const $back = $('<div>', { class: 'll-study-check-prompt ll-study-check-face ll-study-check-face--back' });
@@ -935,12 +936,21 @@
             class: 'll-study-check-recording-bar'
         }).appendTo($recordingBars)[0]);
         $recordingMeter.append(buildActionIcon('record'), $recordingBars);
+        const $countdown = $('<span>', {
+            class: 'll-study-check-countdown',
+            'aria-hidden': 'true',
+            hidden: true
+        }).appendTo($speechTools);
+        const countdownDots = Array.from({
+            length: Math.ceil(SELF_CHECK_RECORDING_LIMIT_MS / SELF_CHECK_COUNTDOWN_STEP_MS)
+        }, () => $('<span>', { class: 'll-study-check-countdown-dot' }).appendTo($countdown)[0]);
 
         let answered = false;
         let phase = 'recall';
         let recording = null;
         let attemptUrl = '';
         let advanceTimer;
+        let countdownTimer;
         let scoreTimer;
         let scoreController;
         let actionToken = 0;
@@ -980,9 +990,34 @@
             $recordingMeter.prop('hidden', true).removeAttr('data-ll-self-check-mic');
         }
 
+        function stopCountdown() {
+            clearTimeout(countdownTimer);
+            countdownTimer = null;
+            $countdown.prop('hidden', true);
+        }
+
+        function startCountdown(deadline, duration) {
+            stopCountdown();
+            const dotCount = Math.ceil(duration / SELF_CHECK_COUNTDOWN_STEP_MS);
+            countdownDots.forEach((dot, index) => { dot.hidden = index >= dotCount; });
+            $countdown.prop('hidden', false);
+
+            function tick() {
+                const remaining = Math.max(0, deadline - root.performance.now());
+                const seconds = Math.ceil(remaining / SELF_CHECK_COUNTDOWN_STEP_MS);
+                countdownDots.forEach((dot, index) => dot.classList.toggle('is-spent', index >= seconds));
+                if (seconds > 0) {
+                    countdownTimer = setTimeout(tick, remaining - (seconds - 1) * SELF_CHECK_COUNTDOWN_STEP_MS);
+                }
+            }
+
+            tick();
+        }
+
         function disposeRound() {
             bumpActionToken();
             clearAdvanceTimer();
+            stopCountdown();
             disposeCapture();
             clearTimeout(scoreTimer);
             scoreController?.abort();
@@ -1216,17 +1251,20 @@
             phase = 'result';
             const token = bumpActionToken();
             clearAdvanceTimer();
+            stopCountdown();
             disposeCapture();
             resetSpeechTools();
 
             if (confidence === 'idk') {
                 scoreController?.abort();
                 setActionsDisabled($actions, true);
-                playReviewSequence(roundWords, ctx, () => isActionTokenCurrent(token) && !root.document.hidden).then(function (played) {
+                playReviewSequence(roundWords, ctx, () => isActionTokenCurrent(token) && !root.document.hidden).then(function () {
                     if (!isActionTokenCurrent(token)) { return; }
+                    startCountdown(root.performance.now() + SELF_CHECK_AUTO_ADVANCE_DELAY_MS, SELF_CHECK_AUTO_ADVANCE_DELAY_MS);
+                    scheduleLayoutFitCheck($shell);
                     advanceTimer = setTimeout(function () {
                         if (isActionTokenCurrent(token)) { finalizeRound('idk', 'idk'); }
-                    }, played ? SELF_CHECK_AUTO_ADVANCE_DELAY_MS : SELF_CHECK_AUDIO_FAIL_DELAY_MS);
+                    }, SELF_CHECK_AUTO_ADVANCE_DELAY_MS);
                 });
                 return;
             }
@@ -1265,7 +1303,7 @@
             $speechStatus.text(msgs.selfCheckSpeechChecking || 'Checking your word…');
             scheduleLayoutFitCheck($shell);
             advanceTimer = setTimeout(reveal, remaining);
-            // A clear match can reveal early. Other attempts get the same four-second limit.
+            // A clear match can reveal early. Other attempts keep the original recording deadline.
             feedback.then(result => {
                 if (result?.grade === 'right' || result?.grade === 'close') reveal();
             });
@@ -1274,6 +1312,7 @@
         function openCapturePhase(fallbackStatus) {
             phase = 'recall';
             setFlipped(false);
+            stopCountdown();
             resetSpeechTools();
             const cannotRecord = microphoneUnavailableForSession || !canRecord;
             const actions = [SELF_CHECK_ACTION_DONT_KNOW];
@@ -1303,6 +1342,7 @@
                 if (phase === 'opening' || phase === 'recording') {
                     bumpActionToken();
                     disposeCapture();
+                    stopCountdown();
                     phase = 'recall';
                     showRecordingMeter('paused', '');
                 }
@@ -1345,6 +1385,7 @@
                 });
                 phase = 'recording';
                 showRecordingMeter('recording', msgs.selfCheckListening || 'Listening…');
+                startCountdown(deadline, SELF_CHECK_RECORDING_LIMIT_MS);
                 scheduleLayoutFitCheck($shell);
             } catch (error) {
                 if (stream) { releaseMicrophone(stream); }
@@ -1354,10 +1395,11 @@
             }
         }
 
-        $card.append($inner.append($front, $back));
+        $card.append($inner.append($front, $back), $starSlot);
         $round.append($card, $speechTools, $comparison, $actions);
         $shell.append($round);
         $flashcard.append($shell);
+        root.LLFlashcards.StarManager?.updateForWord?.(promptWord);
         disposeActiveRound = disposeRound;
         root.document.addEventListener('visibilitychange', handleVisibilityChange);
         openCapturePhase();
