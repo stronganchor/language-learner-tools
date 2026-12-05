@@ -5168,6 +5168,7 @@
 
     function showLoadingError(options) {
         loadingRoundMedia = null;
+        if (State.isSelfCheckMode) { root.LLFlashcards?.Modes?.SelfCheck?.stopActiveRound?.(); }
         const opts = (options && typeof options === 'object') ? options : {};
         const reason = String(opts.reason || '').toLowerCase();
         const isBoundedSessionContinuationError = reason === 'bounded-session-continuation';

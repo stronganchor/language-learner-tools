@@ -15,7 +15,10 @@
     let currentPromptAudioButton = null;
     let cancelPromptAudio = null;
     let disposeActiveRound = null;
+    let updateRoundVisibility = null;
     let roundGeneration = 0;
+    let microphoneStream = null;
+    let microphoneRequest = null;
     let microphoneUnavailableForSession = false;
     const SELF_CHECK_AUTO_ADVANCE_DELAY_MS = 3000;
     const SELF_CHECK_AUDIO_TIMEOUT_MS = 10000;
@@ -23,6 +26,7 @@
     const SELF_CHECK_COUNTDOWN_STEP_MS = 1000;
     const SELF_CHECK_MIC_OPEN_LIMIT_MS = 12000;
     const SELF_CHECK_MIC_RETRY_DELAY_MS = 250;
+    const SELF_CHECK_MIC_MUTE_LIMIT_MS = 900;
     const SELF_CHECK_MIC_SAMPLE_MS = 70;
     const SELF_CHECK_QUIET_LEVEL = 0.003;
     const SELF_CHECK_SPEECH_START_LEVEL = 0.025;
@@ -607,22 +611,63 @@
     }
 
     function releaseMicrophone(stream) {
-        stream.getTracks().forEach((track) => track.stop());
+        stream?.getTracks().forEach((track) => track.stop());
+    }
+
+    function hasLiveMicrophone(stream) {
+        return stream?.getAudioTracks().some(track => track.readyState === 'live');
+    }
+
+    function releaseSessionMicrophone() {
+        const stream = microphoneStream;
+        microphoneStream = null;
+        microphoneRequest = null;
+        releaseMicrophone(stream);
+    }
+
+    function requestSessionMicrophone() {
+        if (hasLiveMicrophone(microphoneStream)) { return Promise.resolve(microphoneStream); }
+        if (microphoneRequest) { return microphoneRequest; }
+        releaseSessionMicrophone();
+
+        // The browser permission request cannot be canceled. Ignore and stop late streams
+        // after that request has been replaced or its quiz has closed.
+        const request = root.navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(stream => {
+            if (microphoneRequest !== request || root.document.hidden) {
+                releaseMicrophone(stream);
+                throw new DOMException('Microphone request is inactive', 'AbortError');
+            }
+            if (!hasLiveMicrophone(stream)) {
+                releaseMicrophone(stream);
+                throw new DOMException('No live audio track', 'NotReadableError');
+            }
+            microphoneStream = stream;
+            return stream;
+        }).finally(() => {
+            if (microphoneRequest === request) { microphoneRequest = null; }
+        });
+        microphoneRequest = request;
+        return request;
     }
 
     function createRecording(stream, onLevel, onComplete) {
         const recorder = new root.MediaRecorder(stream);
+        const tracks = stream.getAudioTracks();
         const chunks = [];
         let active = true;
         let timeout;
         let meterTimer;
+        let muteTimer;
         let audioContext;
+        let source;
         let peakLevel = null;
         let lastVoiceAt = null;
         let voiceSamples = 0;
 
         function stopMeter() {
             clearInterval(meterTimer);
+            source?.disconnect?.();
+            source = null;
             if (audioContext) {
                 Promise.resolve(audioContext.close?.()).catch(() => {});
                 audioContext = null;
@@ -632,9 +677,48 @@
         function release() {
             active = false;
             clearTimeout(timeout);
+            clearTimeout(muteTimer);
             stopMeter();
             recorder.ondataavailable = recorder.onstop = recorder.onerror = null;
-            releaseMicrophone(stream);
+            tracks.forEach(track => {
+                track.removeEventListener?.('ended', watchMicrophone);
+                track.removeEventListener?.('mute', watchMicrophone);
+                track.removeEventListener?.('unmute', watchMicrophone);
+            });
+        }
+
+        function discard() {
+            release();
+            if (recorder.state !== 'inactive') {
+                try {
+                    recorder.stop();
+                } catch (_) {
+                    // A failed recorder must not keep reading from the warm stream.
+                    if (recorder.state !== 'inactive' && stream === microphoneStream) { releaseSessionMicrophone(); }
+                }
+            }
+        }
+
+        function interrupt() {
+            if (!active) { return; }
+            discard();
+            onComplete(null);
+        }
+
+        function microphoneIsMuted() {
+            return tracks.every(track => track.muted || track.readyState !== 'live');
+        }
+
+        function watchMicrophone() {
+            clearTimeout(muteTimer);
+            if (!active) { return; }
+            if (!hasLiveMicrophone(stream)) {
+                interrupt();
+            } else if (microphoneIsMuted()) {
+                muteTimer = setTimeout(() => {
+                    if (microphoneIsMuted()) { interrupt(); }
+                }, SELF_CHECK_MIC_MUTE_LIMIT_MS);
+            }
         }
 
         function finish() {
@@ -643,8 +727,7 @@
             try {
                 recorder.stop();
             } catch (_) {
-                release();
-                onComplete(null);
+                interrupt();
             }
         }
 
@@ -654,22 +737,25 @@
         recorder.onstop = function () {
             const blob = chunks.length ? new Blob(chunks, { type: recorder.mimeType || chunks[0].type }) : null;
             const quiet = peakLevel !== null && peakLevel < SELF_CHECK_QUIET_LEVEL;
-            const interrupted = quiet && stream.getAudioTracks().every(track => track.muted || track.readyState === 'ended');
+            const interrupted = !hasLiveMicrophone(stream) || (quiet && microphoneIsMuted());
             release();
             onComplete(interrupted ? null : blob, quiet && !interrupted);
         };
-        recorder.onerror = function () {
-            release();
-            onComplete(null);
-        };
+        recorder.onerror = interrupt;
         recorder.start();
+        tracks.forEach(track => {
+            track.addEventListener?.('ended', watchMicrophone);
+            track.addEventListener?.('mute', watchMicrophone);
+            track.addEventListener?.('unmute', watchMicrophone);
+        });
         timeout = setTimeout(finish, SELF_CHECK_RECORDING_LIMIT_MS);
         try {
             const AudioContext = root.AudioContext || root.webkitAudioContext;
             audioContext = new AudioContext();
             const analyser = audioContext.createAnalyser();
             analyser.fftSize = 1024;
-            audioContext.createMediaStreamSource(stream).connect(analyser);
+            source = audioContext.createMediaStreamSource(stream);
+            source.connect(analyser);
             if (audioContext.state === 'suspended') {
                 Promise.resolve(audioContext.resume?.()).catch(() => {});
             }
@@ -700,23 +786,29 @@
             // MediaRecorder can still capture until the time limit without a live audio meter.
             stopMeter();
         }
-        return {
-            discard: function () {
-                release();
-                if (recorder.state !== 'inactive') {
-                    try { recorder.stop(); } catch (_) { /* The tracks have already stopped. */ }
-                }
-            }
-        };
+        // Defer checking the initial track until the caller owns this recorder.
+        queueMicrotask(watchMicrophone);
+        return { discard };
     }
 
     function stopActiveRound() {
         roundGeneration += 1;
+        updateRoundVisibility = null;
         if (disposeActiveRound) {
             disposeActiveRound();
             disposeActiveRound = null;
         }
         stopPromptAudio();
+    }
+
+    function stopSession() {
+        stopActiveRound();
+        releaseSessionMicrophone();
+    }
+
+    function syncMicrophoneVisibility(hidden) {
+        updateRoundVisibility?.(hidden);
+        if (hidden) { releaseSessionMicrophone(); }
     }
 
     function appendDisplayContentFallback($host, displayMode, word, ctx) {
@@ -1030,7 +1122,6 @@
             scoreController?.abort();
             if (attemptUrl) { root.URL.revokeObjectURL(attemptUrl); }
             attemptUrl = '';
-            root.document.removeEventListener('visibilitychange', handleVisibilityChange);
         }
 
         function makeActionButton(opt, onSelect) {
@@ -1143,6 +1234,7 @@
             } catch (_) { /* no-op */ }
 
             if (!State || !State.widgetActive) {
+                releaseSessionMicrophone();
                 return;
             }
 
@@ -1355,8 +1447,8 @@
             scheduleLayoutFitCheck($shell);
         }
 
-        function handleVisibilityChange() {
-            if (root.document.hidden) {
+        function handleVisibilityChange(hidden) {
+            if (hidden) {
                 stopPromptAudio();
                 if (phase === 'opening' || phase === 'recording') {
                     bumpActionToken();
@@ -1394,17 +1486,15 @@
             microphoneTimer = setTimeout(() => {
                 if (!isActionTokenCurrent(token)) { return; }
                 const expiredToken = bumpActionToken();
+                releaseSessionMicrophone();
                 recoverCapture(expiredToken, false);
             }, SELF_CHECK_MIC_OPEN_LIMIT_MS);
             let stream = null;
             try {
-                stream = await root.navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-                if (!isActionTokenCurrent(token)) {
-                    releaseMicrophone(stream);
-                    return;
-                }
+                stream = await requestSessionMicrophone();
+                if (!isActionTokenCurrent(token) || root.document.hidden) { return; }
                 clearTimeout(microphoneTimer);
-                if (!stream.getAudioTracks().some(track => track.readyState === 'live')) {
+                if (!hasLiveMicrophone(stream)) {
                     throw new DOMException('No live audio track', 'NotReadableError');
                 }
                 const deadline = root.performance.now() + SELF_CHECK_RECORDING_LIMIT_MS;
@@ -1421,6 +1511,7 @@
                     } else if (blob) {
                         reviewRecording(blob, token, deadline);
                     } else {
+                        releaseSessionMicrophone();
                         recoverCapture(token, allowRetry);
                     }
                 });
@@ -1429,10 +1520,10 @@
                 startCountdown(deadline, SELF_CHECK_RECORDING_LIMIT_MS);
                 scheduleLayoutFitCheck($shell);
             } catch (error) {
-                if (stream) { releaseMicrophone(stream); }
                 if (!isActionTokenCurrent(token)) { return; }
+                if (stream && stream === microphoneStream) { releaseSessionMicrophone(); }
                 microphoneUnavailableForSession = ['NotAllowedError', 'SecurityError'].includes(error?.name);
-                const transient = ['NotReadableError', 'AbortError'].includes(error?.name);
+                const transient = ['NotReadableError', 'AbortError', 'InvalidStateError'].includes(error?.name);
                 recoverCapture(token, allowRetry && transient);
             }
         }
@@ -1443,7 +1534,7 @@
         $flashcard.append($shell);
         root.LLFlashcards.StarManager?.updateForWord?.(promptWord);
         disposeActiveRound = disposeRound;
-        root.document.addEventListener('visibilitychange', handleVisibilityChange);
+        updateRoundVisibility = handleVisibilityChange;
         openCapturePhase();
     }
 
@@ -1536,6 +1627,7 @@
                 }
             } catch (_) { /* fall through to final results */ }
         }
+        releaseSessionMicrophone();
         if (State.isFirstRound && !getEstimatedRoundTotal()) {
             if (ctx && typeof ctx.showLoadingError === 'function') {
                 ctx.showLoadingError();
@@ -1552,7 +1644,7 @@
     }
 
     function initialize() {
-        stopActiveRound();
+        stopSession();
         microphoneUnavailableForSession = false;
         ensureSelfCheckLayout();
         warmupSpeechRecognition();
@@ -1686,14 +1778,19 @@
         });
     }
 
+    root.document.addEventListener('visibilitychange', () => syncMicrophoneVisibility(root.document.hidden));
     root.addEventListener('pagehide', function (event) {
-        if (!event.persisted) { stopActiveRound(); }
+        if (event.persisted) { syncMicrophoneVisibility(true); }
+        else { stopSession(); }
+    });
+    root.addEventListener('pageshow', function (event) {
+        if (event.persisted && !root.document.hidden) { syncMicrophoneVisibility(false); }
     });
     root.LLFlashcards.Modes.SelfCheck = {
         initialize: initialize,
         onFirstRoundStart: onFirstRoundStart,
         runRound: runRound,
-        stopActiveRound: stopActiveRound,
+        stopActiveRound: stopSession,
         handleNoTarget: handleNoTarget,
         appendBoundedSelectionChunk: appendBoundedSelectionChunk
     };

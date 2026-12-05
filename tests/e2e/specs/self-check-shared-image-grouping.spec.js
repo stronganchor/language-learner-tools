@@ -163,11 +163,14 @@ async function mountSelfCheckHarness(page, options = {}) {
 
   await page.evaluate((setup) => {
     window.__playedAudioUrls = [];
-    window.__capture = { requests: 0, stoppedTracks: 0, scoreCalls: [] };
+    const capture = window.__capture = {
+      requests: 0, stoppedTracks: 0, recordersStarted: 0, activeRecorders: 0,
+      activeMeters: 0, meterReads: 0, scoreCalls: []
+    };
     window.__mockSpeechLevel = 128;
     window.LLToolsSelfCheckSpeech = {
       async score(blob, word, categoryName) {
-        window.__capture.scoreCalls.push({ size: blob.size, id: Number(word.id), categoryName });
+        capture.scoreCalls.push({ size: blob.size, id: Number(word.id), categoryName });
         if (setup.deferSpeechFeedback) {
           await new Promise(resolve => { window.__finishSelfCheckScore = resolve; });
         }
@@ -178,18 +181,23 @@ async function mountSelfCheckHarness(page, options = {}) {
       configurable: true,
       value: setup.recording === 'unsupported' ? undefined : {
         async getUserMedia() {
-          window.__capture.requests += 1;
+          capture.requests += 1;
           if (setup.recording === 'denied') { throw new DOMException('Denied', 'NotAllowedError'); }
-          if (setup.recording === 'retryable' && window.__capture.requests === 1) {
+          if (setup.recording === 'retryable' && capture.requests === 1) {
             throw new DOMException('Device busy', 'NotReadableError');
           }
           if (setup.recording === 'pending') {
             await new Promise(resolve => { window.__grantSelfCheckMicrophone = resolve; });
           }
-          const track = {
-            readyState: 'live', muted: false,
-            stop() { this.readyState = 'ended'; window.__capture.stoppedTracks += 1; }
-          };
+          const track = Object.assign(new EventTarget(), {
+            readyState: 'live', muted: false, enabled: true,
+            stop() {
+              if (this.readyState === 'ended') return;
+              this.readyState = 'ended';
+              capture.stoppedTracks += 1;
+            }
+          });
+          window.__mockMicrophoneTrack = track;
           return { getAudioTracks: () => [track], getTracks: () => [track] };
         }
       }
@@ -197,18 +205,43 @@ async function mountSelfCheckHarness(page, options = {}) {
     if (setup.recording !== 'unsupported') {
       window.AudioContext = class {
         state = 'running';
-        createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
-        createAnalyser() {
-          return { getByteTimeDomainData: values => { values.fill(window.__mockSpeechLevel); } };
+        createMediaStreamSource() {
+          let connected = false;
+          this.source = {
+            connect() {
+              if (!connected) capture.activeMeters += 1;
+              connected = true;
+            },
+            disconnect() {
+              if (connected) capture.activeMeters -= 1;
+              connected = false;
+            }
+          };
+          return this.source;
         }
-        async close() { this.state = 'closed'; }
+        createAnalyser() {
+          return { getByteTimeDomainData: values => {
+            capture.meterReads += 1;
+            values.fill(window.__mockSpeechLevel);
+          } };
+        }
+        async close() {
+          this.source?.disconnect();
+          this.state = 'closed';
+        }
       };
       window.MediaRecorder = class {
         state = 'inactive';
         mimeType = 'audio/webm';
-        start() { this.state = 'recording'; }
+        start() {
+          this.state = 'recording';
+          capture.recordersStarted += 1;
+          capture.activeRecorders += 1;
+        }
         stop() {
+          if (this.state === 'inactive') return;
           this.state = 'inactive';
+          capture.activeRecorders -= 1;
           queueMicrotask(() => {
             this.ondataavailable?.({ data: new Blob(['sample'], { type: this.mimeType }) });
             this.onstop?.();
@@ -795,6 +828,8 @@ for (const speechFeedback of [
     expect(outcome).toMatchObject({
       requests: 1,
       stoppedTracks: 1,
+      activeRecorders: 0,
+      activeMeters: 0,
       scoreCalls: [{ id: 201, categoryName: 'Family', size: 6 }],
       attempt: { seen: 1, clean: 1, hadWrong: rating === 'close' }
     });
@@ -863,6 +898,9 @@ test('self-check discards microphone capture and counts down before skipping', a
   const remainingDots = countdown.locator('.ll-study-check-countdown-dot:not([hidden]):not(.is-spent)');
   await expect(countdown).toBeVisible();
   await expect(remainingDots).toHaveCount(3);
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    stoppedTracks: 0, activeRecorders: 0, activeMeters: 0, scoreCalls: []
+  });
   await page.clock.runFor(1400);
   await expect(remainingDots).toHaveCount(2);
   expect(await page.evaluate(() => window.LLFlashcards.State.quizResults.wordAttempts)).toEqual({});
@@ -875,12 +913,134 @@ test('self-check discards microphone capture and counts down before skipping', a
   }));
   expect(result).toMatchObject({
     stoppedTracks: 1,
+    activeRecorders: 0,
+    activeMeters: 0,
     scoreCalls: [],
     playback: ['https://audio.test/mother-isolation.mp3']
   });
 });
 
-test('self-check releases a microphone granted after a round is closed', async ({ page }) => {
+test('Self Check keeps one microphone across prompts without recording during playback or rating', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, {
+    initialWordIds: [201, 203], recording: 'available', widgetActive: true,
+    speechFeedback: { grade: 'right', similarity: 100, heard: 'mother' }
+  });
+  await finishSpokenAttempt(page, true);
+  const meter = page.locator('[data-ll-self-check-mic="recording"]');
+  const idle = await page.evaluate(() => ({
+    ...window.__capture,
+    track: window.__mockMicrophoneTrack.readyState,
+    enabled: window.__mockMicrophoneTrack.enabled
+  }));
+  expect(idle).toMatchObject({
+    requests: 1, stoppedTracks: 0, activeRecorders: 0, activeMeters: 0,
+    recordersStarted: 1, scoreCalls: [{ id: 201 }], track: 'live', enabled: true
+  });
+  await page.clock.runFor(850);
+  expect(await page.evaluate(() => window.__capture.meterReads)).toBe(idle.meterReads);
+
+  await page.locator('[data-ll-check-choice="right"]').click();
+  await page.evaluate(() => {
+    window.__selfCheckTargetId = 203;
+    window.LLFlashcards.Modes.SelfCheck.runRound(window.__selfCheckCtx);
+  });
+  await expect(meter).toBeVisible();
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 1, activeRecorders: 1, activeMeters: 1, recordersStarted: 2, stoppedTracks: 0
+  });
+  await page.evaluate(() => window.LLFlashcards.Modes.SelfCheck.stopActiveRound());
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 1, activeRecorders: 0, activeMeters: 0, stoppedTracks: 1,
+    scoreCalls: [{ id: 201 }]
+  });
+});
+
+test('Self Check shares pending permission when the learner skips to the next prompt', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, { initialWordIds: [201, 203], recording: 'pending', widgetActive: true });
+  await expect(page.locator('[data-ll-self-check-mic="opening"]')).toBeVisible();
+  await page.locator('[data-ll-check-choice="idk"]').click();
+  await page.clock.runFor(3100);
+  await expect.poll(() => page.evaluate(() => window.__startQuizRoundCalls)).toBe(1);
+  await page.evaluate(() => {
+    window.__selfCheckTargetId = 203;
+    window.LLFlashcards.Modes.SelfCheck.runRound(window.__selfCheckCtx);
+  });
+  await expect(page.locator('[data-ll-self-check-mic="opening"]')).toBeVisible();
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({ requests: 1, recordersStarted: 0 });
+  await page.evaluate(() => window.__grantSelfCheckMicrophone());
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toBeVisible();
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 1, recordersStarted: 1, activeRecorders: 1, stoppedTracks: 0, scoreCalls: []
+  });
+});
+
+test('Self Check releases the microphone in the background and reconnects on return', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available' });
+  const meter = page.locator('[data-ll-self-check-mic="recording"]');
+  await expect(meter).toBeVisible();
+  const visibility = hidden => page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await visibility(true);
+  await expect(meter).toBeHidden();
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 1, stoppedTracks: 1, activeRecorders: 0, activeMeters: 0, scoreCalls: []
+  });
+  await visibility(false);
+  await expect(meter).toBeVisible();
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 2, stoppedTracks: 1, activeRecorders: 1, activeMeters: 1, scoreCalls: []
+  });
+});
+
+test('Self Check retries the current prompt if a device stays muted', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'available' });
+  const meter = page.locator('[data-ll-self-check-mic="recording"]');
+  await expect(meter).toBeVisible();
+  const setMuted = muted => page.evaluate(value => {
+    window.__mockMicrophoneTrack.muted = value;
+    window.__mockMicrophoneTrack.dispatchEvent(new Event(value ? 'mute' : 'unmute'));
+  }, muted);
+  await setMuted(true);
+  await page.clock.runFor(300);
+  await setMuted(false);
+  await page.clock.runFor(750);
+  expect(await page.evaluate(() => window.__capture.requests)).toBe(1);
+  await setMuted(true);
+  await page.clock.runFor(1300);
+  await expect(meter).toBeVisible();
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 2, stoppedTracks: 1, activeRecorders: 1, activeMeters: 1,
+    recordersStarted: 2, scoreCalls: []
+  });
+});
+
+test('Self Check replaces an ended microphone before recording the next prompt', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, {
+    initialWordIds: [201, 203], recording: 'available', widgetActive: true,
+    speechFeedback: { grade: 'right', similarity: 100, heard: 'mother' }
+  });
+  await finishSpokenAttempt(page, true);
+  await page.locator('[data-ll-check-choice="right"]').click();
+  await page.evaluate(() => {
+    window.__mockMicrophoneTrack.readyState = 'ended';
+    window.__mockMicrophoneTrack.dispatchEvent(new Event('ended'));
+    window.__selfCheckTargetId = 203;
+    window.LLFlashcards.Modes.SelfCheck.runRound(window.__selfCheckCtx);
+  });
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toBeVisible();
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 2, activeRecorders: 1, activeMeters: 1, recordersStarted: 2
+  });
+});
+
+test('Self Check releases a microphone granted after the quiz closes', async ({ page }) => {
   await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'pending' });
   await expect(page.locator('.ll-study-check-speech-status')).toHaveText('Opening microphone…');
   await page.evaluate(() => {
@@ -890,6 +1050,7 @@ test('self-check releases a microphone granted after a round is closed', async (
   await expect.poll(() => page.evaluate(() => window.__capture.stoppedTracks)).toBe(1);
   await expect(page.locator('[data-ll-self-check-mic="recording"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.__capture.scoreCalls)).toEqual([]);
+  expect(await page.evaluate(() => window.__capture.recordersStarted)).toBe(0);
 });
 
 test('Self Check does not stop listening after a brief tap before a spoken answer', async ({ page }) => {
@@ -913,7 +1074,7 @@ test('Self Check does not stop listening after a brief tap before a spoken answe
   await page.clock.runFor(1300);
   await expect(page.locator('[data-ll-self-check-score]')).toHaveText('100%');
   expect(await page.evaluate(() => window.__capture)).toMatchObject({
-    requests: 1, stoppedTracks: 1, scoreCalls: [{ id: 201 }]
+    requests: 1, stoppedTracks: 0, activeRecorders: 0, activeMeters: 0, scoreCalls: [{ id: 201 }]
   });
 });
 
@@ -968,6 +1129,6 @@ test('self-check plays the answer and offers self-rating when the microphone hea
   await expect(page.locator('.ll-study-check-actions > button')).toHaveCount(3);
   await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual(['https://audio.test/mother-isolation.mp3']);
   expect(await page.evaluate(() => window.__capture)).toMatchObject({
-    requests: 1, stoppedTracks: 1, scoreCalls: []
+    requests: 1, stoppedTracks: 0, activeRecorders: 0, activeMeters: 0, scoreCalls: []
   });
 });

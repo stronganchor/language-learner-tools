@@ -16,10 +16,15 @@ on that device in browser mode.
 
 ## Spoken Self Check
 
-Self Check starts recording as soon as each picture appears. The microphone
-meter moves while the learner speaks. Countdown dots disappear one per
-second. A close or exact match can open the comparison early. After seven
-seconds the quiz opens the comparison and plays the native reference. Only
+Self Check keeps one microphone connection open while the quiz is visible.
+It reads and records audio only while waiting for a spoken answer. The browser
+may keep showing its microphone indicator between pictures. Self Check releases
+the microphone when the learner finishes the quiz, leaves it, or hides the tab.
+
+Recording starts as each picture appears. The meter moves while the learner
+speaks, and countdown dots disappear one per second. A close or exact match
+can open the comparison early. After seven seconds the quiz opens the
+comparison and plays the native reference. Only
 words with a published isolation recording and a reviewed transcription of
 that recording can appear in Self Check.
 **I don't know** discards the recording and plays the reference, then gives
