@@ -2145,7 +2145,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     padding-inline: 5px;
 }
 
-.ll-wordset-progress-mini--with-due.is-compact > .ll-wordset-progress-pill--older {
+.ll-wordset-progress-mini--with-due.is-compact > .ll-wordset-progress-pill--older.is-loading {
     min-width: 3rem;
 }
 
@@ -2500,12 +2500,12 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-progress-pill--older {
     box-sizing: border-box;
-    min-width: 3.6rem;
     background: var(--ll-wp-pill-purple);
     border-color: var(--ll-wp-pill-purple-border);
     color: var(--ll-wp-pill-purple-text);
 }
 
+.ll-wordset-progress-pill--older.is-loading { min-width: 3.6rem; }
 .ll-wordset-progress-pill--older[hidden] { display: none; }
 
 @media (scripting: none) {

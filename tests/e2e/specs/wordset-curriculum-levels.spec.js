@@ -1215,6 +1215,23 @@ test('the progress header compacts one row and balances two rows when more room 
   await expect(progress).not.toHaveClass(/is-compact|is-balanced/);
 });
 
+test('the due count has the same trailing space as the other progress pills', async ({page}) => {
+  await page.setViewportSize({width:480,height:640});
+  await mount(page, {signed:true,progressMini:true});
+  const progress = page.getByRole('link',{name:'Open progress'});
+  const due = progress.locator('[data-ll-progress-mini-due]');
+  const hard = progress.locator('[data-ll-progress-mini-hard]');
+  const trailingSpace = value => value.evaluate(el => el.parentElement.getBoundingClientRect().right - el.getBoundingClientRect().right);
+  await expect(due).toHaveText('2');
+  await expect(progress).not.toHaveClass(/is-compact/);
+  expect(await trailingSpace(due)).toBeCloseTo(await trailingSpace(hard),0);
+
+  const regularWidth = await progress.evaluate(el => el.getBoundingClientRect().width);
+  await page.setViewportSize({width:Math.floor(regularWidth)+10,height:640});
+  await expect(progress).toHaveClass(/is-compact/);
+  expect(await trailingSpace(due)).toBeCloseTo(await trailingSpace(hard),0);
+});
+
 test("Today's goals shows parallel progress and keeps the full due backlog in the header",async({page})=>{
   const row={total:900,mastered:800,working:80,new:20,studied:880,due:681,next_category_id:1,practice_category_id:2,due_category_id:3,days:90,
     due_activity:{session_word_ids:Array.from({length:12},(_,i)=>i+1)}};
