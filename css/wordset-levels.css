@@ -444,11 +444,6 @@
 .ll-level-metric-new { --ll-level-tint: var(--ll-wp-pill-slate); --ll-level-ink: var(--ll-wp-pill-slate-text); --ll-level-border: var(--ll-wp-pill-slate-border); }
 .ll-level-metric-starred { --ll-level-tint: var(--ll-wp-pill-gold); --ll-level-ink: var(--ll-wp-pill-gold-text); --ll-level-border: var(--ll-wp-pill-gold-border); }
 .ll-level-metric-hard { --ll-level-tint: var(--ll-wp-pill-red); --ll-level-ink: var(--ll-wp-pill-red-text); --ll-level-border: var(--ll-wp-pill-red-border); }
-.ll-level-card.is-complete .ll-level-row .ll-level-metric-hard {
-    --ll-level-tint: #f4e8e4;
-    --ll-level-ink: #713f39;
-    --ll-level-border: #d0b4ac;
-}
 .ll-level-metric-older { --ll-level-tint: var(--ll-wp-pill-purple); --ll-level-ink: var(--ll-wp-pill-purple-text); --ll-level-border: var(--ll-wp-pill-purple-border); }
 .ll-level-daily-icon, .ll-level-fact .ll-level-stat-value {
     display: inline-flex;

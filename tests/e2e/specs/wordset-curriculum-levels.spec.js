@@ -612,8 +612,9 @@ for (const width of [390, 1240]) {
     const hardBadge=card.locator('[data-ll-level-filter="hard"] .ll-level-badge');
     const regularHardBadge=page.locator('[data-ll-level-card="2"] [data-ll-level-filter="hard"] .ll-level-badge');
     await expect(card).toHaveCSS('background-color',green);
-    await expect(hardBadge).toHaveCSS('background-color','rgb(244, 232, 228)');
-    await expect(regularHardBadge).toHaveCSS('background-color',await paletteColor(regularHardBadge,'--ll-wp-pill-red'));
+    const red=await paletteColor(regularHardBadge,'--ll-wp-pill-red');
+    await expect(hardBadge).toHaveCSS('background-color',red);
+    await expect(regularHardBadge).toHaveCSS('background-color',red);
     const closed=await card.boundingBox();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded','true');
