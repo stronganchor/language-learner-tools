@@ -174,10 +174,17 @@ async function mountSelfCheckHarness(page, options = {}) {
         async getUserMedia() {
           window.__capture.requests += 1;
           if (setup.recording === 'denied') { throw new DOMException('Denied', 'NotAllowedError'); }
+          if (setup.recording === 'retryable' && window.__capture.requests === 1) {
+            throw new DOMException('Device busy', 'NotReadableError');
+          }
           if (setup.recording === 'pending') {
             await new Promise(resolve => { window.__grantSelfCheckMicrophone = resolve; });
           }
-          return { getTracks: () => [{ stop: () => { window.__capture.stoppedTracks += 1; } }] };
+          const track = {
+            readyState: 'live', muted: false,
+            stop() { this.readyState = 'ended'; window.__capture.stoppedTracks += 1; }
+          };
+          return { getAudioTracks: () => [track], getTracks: () => [track] };
         }
       }
     });
@@ -825,6 +832,51 @@ test('self-check releases a microphone granted after a round is closed', async (
   expect(await page.evaluate(() => window.__capture.scoreCalls)).toEqual([]);
 });
 
+test('Self Check does not stop listening after a brief tap before a spoken answer', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, {
+    initialWordIds: [201], recording: 'available',
+    speechFeedback: { grade: 'right', similarity: 100, heard: 'mother' }
+  });
+  const meter = page.locator('[data-ll-self-check-mic="recording"]');
+  await expect(meter).toBeVisible();
+  await page.evaluate(() => { window.__mockSpeechLevel = 155; });
+  await page.clock.runFor(85);
+  await page.evaluate(() => { window.__mockSpeechLevel = 128; });
+  await page.clock.runFor(1500);
+  await expect(meter).toBeVisible();
+  expect(await page.evaluate(() => window.__capture.scoreCalls)).toEqual([]);
+
+  await page.evaluate(() => { window.__mockSpeechLevel = 134; });
+  await page.clock.runFor(300);
+  await page.evaluate(() => { window.__mockSpeechLevel = 128; });
+  await page.clock.runFor(1300);
+  await expect(page.locator('[data-ll-self-check-score]')).toHaveText('100%');
+  expect(await page.evaluate(() => window.__capture)).toMatchObject({
+    requests: 1, stoppedTracks: 1, scoreCalls: [{ id: 201 }]
+  });
+});
+
+test('Self Check retries a temporarily busy microphone once', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'retryable' });
+  await expect(page.locator('[data-ll-self-check-mic="opening"]')).toBeVisible();
+  await page.clock.runFor(350);
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toBeVisible();
+  expect(await page.evaluate(() => window.__capture.requests)).toBe(2);
+});
+
+test('Self Check offers manual reveal if opening the microphone stalls', async ({ page }) => {
+  await page.clock.install();
+  await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'pending' });
+  await page.clock.runFor(12300);
+  await expect(page.locator('[data-ll-check-choice="reveal"]')).toBeVisible();
+  await page.evaluate(() => window.__grantSelfCheckMicrophone());
+  await expect.poll(() => page.evaluate(() => window.__capture.stoppedTracks)).toBe(1);
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toHaveCount(0);
+  await expect(page.locator('.ll-study-check-countdown')).toBeHidden();
+});
+
 test('self-check supports self-rating after microphone access is denied', async ({ page }) => {
   await mountSelfCheckHarness(page, { initialWordIds: [201], recording: 'denied' });
   await expect(page.locator('.ll-study-check-speech-status')).toHaveText('Microphone unavailable');
@@ -847,7 +899,12 @@ test('self-check plays the answer and offers self-rating when the microphone hea
   await expect(countdown).toBeHidden();
   await expect(page.locator('[data-ll-self-check-mic="recording"]')).toHaveCount(0);
   await expect(page.locator('.ll-study-check-flip-card')).toHaveClass(/is-flipped/);
-  await expect(page.locator('.ll-study-check-speech-status')).toHaveText('No clear word detected.');
+  await expect(page.locator('.ll-study-check-speech-status')).toBeEmpty();
+  await expect(page.locator('[data-ll-self-check-heard]')).toHaveText('—');
+  await expect(page.locator('[data-ll-self-check-score]')).toHaveText('0%');
+  await expect(page.locator('[data-ll-self-check-score]')).toHaveAttribute('aria-valuenow', '0');
+  await expect(page.locator('[data-recording-type="attempt"]')).toBeVisible();
+  await expect(page.locator('[data-recording-type="isolation"]')).toBeVisible();
   await expect(page.locator('.ll-study-check-actions > button')).toHaveCount(3);
   await expect.poll(() => page.evaluate(() => window.__playedAudioUrls)).toEqual(['https://audio.test/mother-isolation.mp3']);
   expect(await page.evaluate(() => window.__capture)).toMatchObject({

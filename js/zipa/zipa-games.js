@@ -231,11 +231,13 @@
                     current.pending.delete(data.id);
                     window.clearTimeout(job.timer);
                     if (job.announce) update('ready', '');
-                    if (data.type === 'result' && typeof data.predicted_ipa === 'string' && data.predicted_ipa.trim()) {
+                    const hasTranscriptResponse = data.type === 'result' && typeof data.predicted_ipa === 'string';
+                    if (hasTranscriptResponse && data.predicted_ipa.trim()) {
                         job.resolve(data.predicted_ipa);
                     } else {
-                        const error = new Error(data.code === 'empty_transcript' ? text.noSpeech : text.inferenceFailed);
-                        error.code = data.code;
+                        const code = hasTranscriptResponse ? 'empty_transcript' : data.code;
+                        const error = new Error(code === 'empty_transcript' ? text.noSpeech : text.inferenceFailed);
+                        error.code = code;
                         job.reject(error);
                     }
                 }
@@ -542,29 +544,44 @@
             warmup,
             async score(blob, word, _category, {signal} = {}) {
                 const id = Number(word?.id);
-                if (!recognizer?.isReady() || !Number.isSafeInteger(id) || id <= 0) return null;
-                const url = new URL(settings.ajaxUrl, site);
-                url.searchParams.set('action', 'll_wordset_zipa_self_check_reference');
-                url.searchParams.set('wordset_id', settings.wordsetId);
-                url.searchParams.set('word_id', id);
-                const [reference, {createZipaMatcher}, {createOrthographicDisplay}] = await Promise.all([
-                    fetch(url, {credentials: 'same-origin', cache: 'no-store', signal}).then(readResponse),
-                    import(asset('zipa-phonemic-matcher.mjs').href),
-                    import(asset('zipa-orthographic-display.mjs').href),
-                ]);
-                if (reference.card?.id !== id) return null;
-                const transcript = await recognizer.transcribe(blob, signal);
-                if (!transcript?.trim()) return null;
-                const matcher = createZipaMatcher(reference.matcher);
-                const cards = [reference.card];
-                const compare = createCardScorer(cards, matcher, createOrthographicDisplay(cards, matcher, reference.matcher));
-                const result = compare(transcript, [id], id);
-                return {
-                    grade: result.bucket,
-                    similarity: result.score,
-                    heard: result.display_transcript_text,
-                    expected: result.display_target_text
-                };
+                if (signal?.aborted || !Number.isSafeInteger(id) || id <= 0) return null;
+                try {
+                    if (!recognizer?.isReady()) await warmup();
+                    if (signal?.aborted || !recognizer?.isReady()) return null;
+
+                    const url = new URL(settings.ajaxUrl, site);
+                    url.searchParams.set('action', 'll_wordset_zipa_self_check_reference');
+                    url.searchParams.set('wordset_id', settings.wordsetId);
+                    url.searchParams.set('word_id', id);
+                    const [reference, {createZipaMatcher}, {createOrthographicDisplay}] = await Promise.all([
+                        fetch(url, {credentials: 'same-origin', cache: 'no-store', signal}).then(readResponse),
+                        import(asset('zipa-phonemic-matcher.mjs').href),
+                        import(asset('zipa-orthographic-display.mjs').href),
+                    ]);
+                    if (signal?.aborted || reference.card?.id !== id) return null;
+
+                    const transcript = await recognizer.transcribe(blob, signal).catch(error => {
+                        if (error?.code === 'empty_transcript') return '';
+                        throw error;
+                    });
+                    if (signal?.aborted) return null;
+                    if (!transcript?.trim()) {
+                        return {grade: 'wrong', similarity: 0, heard: '', expected: reference.card.title};
+                    }
+
+                    const matcher = createZipaMatcher(reference.matcher);
+                    const cards = [reference.card];
+                    const compare = createCardScorer(cards, matcher, createOrthographicDisplay(cards, matcher, reference.matcher));
+                    const result = compare(transcript, [id], id);
+                    return {
+                        grade: result.bucket,
+                        similarity: result.score,
+                        heard: result.display_transcript_text,
+                        expected: result.display_target_text
+                    };
+                } catch {
+                    return null;
+                }
             },
         };
         return;

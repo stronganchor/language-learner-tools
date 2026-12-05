@@ -21,11 +21,14 @@
     const SELF_CHECK_AUDIO_TIMEOUT_MS = 10000;
     const SELF_CHECK_RECORDING_LIMIT_MS = 7000;
     const SELF_CHECK_COUNTDOWN_STEP_MS = 1000;
+    const SELF_CHECK_MIC_OPEN_LIMIT_MS = 12000;
+    const SELF_CHECK_MIC_RETRY_DELAY_MS = 250;
     const SELF_CHECK_MIC_SAMPLE_MS = 70;
-    const SELF_CHECK_QUIET_LEVEL = 0.01;
-    const SELF_CHECK_SPEECH_START_LEVEL = 0.045;
-    const SELF_CHECK_SPEECH_CONTINUE_LEVEL = 0.03;
-    const SELF_CHECK_TRAILING_SILENCE_MS = 900;
+    const SELF_CHECK_QUIET_LEVEL = 0.003;
+    const SELF_CHECK_SPEECH_START_LEVEL = 0.025;
+    const SELF_CHECK_SPEECH_CONTINUE_LEVEL = 0.018;
+    const SELF_CHECK_SPEECH_START_SAMPLES = 3;
+    const SELF_CHECK_TRAILING_SILENCE_MS = 1050;
     const SELF_CHECK_RECORDING_BAR_PATTERN = [.44, .75, .92, 1, .87, .69, .51];
     const SELF_CHECK_SCORE_LIMIT_MS = 7000;
     const SELF_CHECK_ACTION_DONT_KNOW = {
@@ -619,6 +622,7 @@
         let audioContext;
         let peakLevel = null;
         let lastVoiceAt = null;
+        let voiceSamples = 0;
 
         function stopMeter() {
             clearInterval(meterTimer);
@@ -653,8 +657,9 @@
         recorder.onstop = function () {
             const blob = chunks.length ? new Blob(chunks, { type: recorder.mimeType || chunks[0].type }) : null;
             const quiet = peakLevel !== null && peakLevel < SELF_CHECK_QUIET_LEVEL;
+            const interrupted = quiet && stream.getAudioTracks().every(track => track.muted || track.readyState === 'ended');
             release();
-            onComplete(quiet ? null : blob, quiet);
+            onComplete(interrupted ? null : blob, quiet && !interrupted);
         };
         recorder.onerror = function () {
             release();
@@ -684,10 +689,13 @@
                 peakLevel = Math.max(peakLevel ?? 0, rms);
                 onLevel(Math.min(1, rms * 12));
                 const now = root.performance.now();
-                const speechLevel = lastVoiceAt === null ? SELF_CHECK_SPEECH_START_LEVEL : SELF_CHECK_SPEECH_CONTINUE_LEVEL;
-                if (rms >= speechLevel) {
+                if (lastVoiceAt === null) {
+                    // A tap can peak briefly before the learner starts speaking.
+                    voiceSamples = rms >= SELF_CHECK_SPEECH_START_LEVEL ? voiceSamples + 1 : 0;
+                    if (voiceSamples >= SELF_CHECK_SPEECH_START_SAMPLES) { lastVoiceAt = now; }
+                } else if (rms >= SELF_CHECK_SPEECH_CONTINUE_LEVEL) {
                     lastVoiceAt = now;
-                } else if (lastVoiceAt !== null && now - lastVoiceAt >= SELF_CHECK_TRAILING_SILENCE_MS) {
+                } else if (now - lastVoiceAt >= SELF_CHECK_TRAILING_SILENCE_MS) {
                     finish();
                 }
             }, SELF_CHECK_MIC_SAMPLE_MS);
@@ -951,6 +959,7 @@
         let attemptUrl = '';
         let advanceTimer;
         let countdownTimer;
+        let microphoneTimer;
         let scoreTimer;
         let scoreController;
         let actionToken = 0;
@@ -985,6 +994,7 @@
         }
 
         function disposeCapture() {
+            clearTimeout(microphoneTimer);
             if (recording) { recording.discard(); }
             recording = null;
             $recordingMeter.prop('hidden', true).removeAttr('data-ll-self-check-mic');
@@ -1161,13 +1171,14 @@
             });
         }
 
-        function populateComparison() {
+        function populateComparison(hasFeedback) {
             let attemptButton = null;
-            if (attemptUrl) {
+            if (attemptUrl || hasFeedback) {
                 const $attempt = $('<div>', { class: 'll-study-check-clip ll-study-check-clip--attempt' }).appendTo($playbacks);
-                const $button = compareAudioButton(attemptUrl, msgs.selfCheckPlayAttempt || 'Play my recording', 'attempt')
-                    .attr('data-ll-check-choice', 'play').appendTo($attempt);
-                attemptButton = $button[0];
+                if (attemptUrl) {
+                    attemptButton = compareAudioButton(attemptUrl, msgs.selfCheckPlayAttempt || 'Play my recording', 'attempt')
+                        .attr('data-ll-check-choice', 'play').appendTo($attempt)[0];
+                }
                 $attempt.append($heard);
             }
             const $references = $('<div>', { class: 'll-study-check-reference-clips' }).appendTo($playbacks);
@@ -1238,6 +1249,8 @@
                     const differences = expected ? SelfCheckShared.spellingDifferences(heard, expected) : null;
                     writeSpelling($heard, heard, differences?.heard);
                     writeSpelling($expected, expected, differences?.expected);
+                } else if (feedback?.similarity === 0) {
+                    $heard.text('—');
                 }
                 if (Number.isFinite(feedback?.similarity)) {
                     const percent = Math.max(0, Math.min(100, Math.round(feedback.similarity)));
@@ -1284,7 +1297,7 @@
             $actions.addClass('ll-study-check-actions--rating');
             renderActions(SELF_CHECK_ACTIONS_RESULT, (choice) => finalizeRound(confidence, choice));
             if (blob) { attemptUrl = root.URL.createObjectURL(blob); }
-            const attemptButton = populateComparison();
+            const attemptButton = populateComparison(!!feedbackPromise);
             if (hadActionFocus) { (attemptButton || $actions[0]).focus({ preventScroll: true }); }
             showSpeechFeedback(feedbackPromise, token);
             playReviewSequence(roundWords, ctx, () => isActionTokenCurrent(token)
@@ -1361,18 +1374,42 @@
             }
         }
 
-        async function startCapture() {
+        function recoverCapture(token, retry) {
+            if (!isActionTokenCurrent(token)) { return; }
+            disposeCapture();
+            stopCountdown();
+            if (!retry) {
+                openCapturePhase(msgs.selfCheckRecordingUnavailable || 'Microphone unavailable');
+                return;
+            }
+            phase = 'opening';
+            showRecordingMeter('opening', msgs.selfCheckMicPending || 'Opening microphone…');
+            microphoneTimer = setTimeout(() => {
+                if (isActionTokenCurrent(token)) { startCapture(false); }
+            }, SELF_CHECK_MIC_RETRY_DELAY_MS);
+        }
+
+        async function startCapture(allowRetry = true) {
             phase = 'opening';
             const token = bumpActionToken();
             warmupSpeechRecognition();
             showRecordingMeter('opening', msgs.selfCheckMicPending || 'Opening microphone…');
             scheduleLayoutFitCheck($shell);
+            microphoneTimer = setTimeout(() => {
+                if (!isActionTokenCurrent(token)) { return; }
+                const expiredToken = bumpActionToken();
+                recoverCapture(expiredToken, false);
+            }, SELF_CHECK_MIC_OPEN_LIMIT_MS);
             let stream = null;
             try {
                 stream = await root.navigator.mediaDevices.getUserMedia({ audio: true, video: false });
                 if (!isActionTokenCurrent(token)) {
                     releaseMicrophone(stream);
                     return;
+                }
+                clearTimeout(microphoneTimer);
+                if (!stream.getAudioTracks().some(track => track.readyState === 'live')) {
+                    throw new DOMException('No live audio track', 'NotReadableError');
                 }
                 const deadline = root.performance.now() + SELF_CHECK_RECORDING_LIMIT_MS;
                 recording = createRecording(stream, function (amplitude) {
@@ -1383,14 +1420,12 @@
                 }, function (blob, quiet) {
                     if (!isActionTokenCurrent(token)) { return; }
                     recording = null;
-                    if (blob) {
+                    if (quiet) {
+                        openResultPhase('think', blob, Promise.resolve({ similarity: 0 }));
+                    } else if (blob) {
                         reviewRecording(blob, token, deadline);
-                    } else if (quiet) {
-                        openResultPhase('think');
-                        $speechStatus.text(msgs.selfCheckSpeechQuiet || 'No clear word detected.');
-                        scheduleLayoutFitCheck($shell);
                     } else {
-                        openCapturePhase(msgs.selfCheckRecordingUnavailable || 'Microphone unavailable');
+                        recoverCapture(token, allowRetry);
                     }
                 });
                 phase = 'recording';
@@ -1400,8 +1435,9 @@
             } catch (error) {
                 if (stream) { releaseMicrophone(stream); }
                 if (!isActionTokenCurrent(token)) { return; }
-                microphoneUnavailableForSession = ['NotAllowedError', 'SecurityError', 'NotFoundError'].includes(error?.name);
-                openCapturePhase(msgs.selfCheckRecordingUnavailable || 'Microphone unavailable');
+                microphoneUnavailableForSession = ['NotAllowedError', 'SecurityError'].includes(error?.name);
+                const transient = ['NotReadableError', 'AbortError'].includes(error?.name);
+                recoverCapture(token, allowRetry && transient);
             }
         }
 

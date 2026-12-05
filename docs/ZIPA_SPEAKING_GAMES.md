@@ -21,15 +21,17 @@ meter moves while the learner speaks. Countdown dots disappear one per
 second. A close or exact match can open the comparison early. After seven
 seconds the quiz opens the comparison and plays the native reference.
 **I don't know** discards the recording and plays the reference, then gives
-the learner three seconds before the next picture. If microphone access
-fails, **Reveal answer** opens the comparison.
+the learner three seconds before the next picture. Brief noises do not end
+recording early. If microphone access fails, **Reveal answer** opens the
+comparison.
 
 When the authorized wordset's ZIPA model is already saved on the device, Self
 Check looks up an isolation reference and compares the current recording. The
 two playback buttons show what ZIPA heard alongside the expected spelling.
 The transcript and similarity meter show loading placeholders if the
 comparison opens before the score is ready. Highlighted letters show
-differences. The similarity meter is green at 100%,
+differences. If no speech is detected, the comparison shows a dash and 0%.
+The similarity meter is green at 100%,
 yellow from 70% through 99%, and red below 70%. The learner chooses Wrong,
 Close, or Right, including on rounds without a model score. The browser
 releases the learner's recording when they leave the card.

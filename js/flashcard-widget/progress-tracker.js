@@ -478,6 +478,17 @@
         });
     }
 
+    function getPendingWordOutcomeIds(wordsetId, mode, sinceMs) {
+        const ids = new Set();
+        getPendingEventsSnapshot(wordsetId).forEach(function (event) {
+            if (event.event_type === 'word_outcome' && event.mode === mode
+                && event.client_created_at_ms >= sinceMs && event.word_id > 0) {
+                ids.add(event.word_id);
+            }
+        });
+        return Array.from(ids);
+    }
+
     function hasPendingWordsetSync(wordsetId) {
         const target = toInt(wordsetId);
         if (!target) return false;
@@ -2143,6 +2154,7 @@
         syncFromServer: syncFromServer,
         clearQueue: clearQueue,
         getQueueSize: function () { return queue.length; },
+        getPendingWordOutcomeIds: getPendingWordOutcomeIds,
         hasPendingWordsetSync: hasPendingWordsetSync,
         getSyncState: getSyncState,
         getOfflineSyncState: getSyncState,

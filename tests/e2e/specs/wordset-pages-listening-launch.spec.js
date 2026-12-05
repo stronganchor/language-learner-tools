@@ -7,6 +7,10 @@ const wordsetScriptSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/wordset-pages.js'),
   'utf8'
 );
+const progressTrackerSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/progress-tracker.js'),
+  'utf8'
+);
 
 function buildWordsetMarkup() {
   return `
@@ -797,7 +801,8 @@ async function mountWordsetPage(page, options = {}) {
         window.__llSelectionPlanRequests.push({
           categoryIds: Array.isArray(request.category_ids) ? request.category_ids.slice() : [],
           criteria: String(request.criteria || ''),
-          mode: String(request.mode || '')
+          mode: String(request.mode || ''),
+          ...(request.pending_outcome_word_ids && { pendingOutcomeWordIds: JSON.parse(request.pending_outcome_word_ids) })
         });
         let planRequestSettled = false;
         let planRequestTimer = null;
@@ -2661,6 +2666,59 @@ test('bounded Listen sessions expose serial continuation and append the next chu
   expect(appended.appends[0].sessionWordIds).toEqual(fixture.secondChunkWordIds);
   expect(appended.appends[0].logicalSessionWordIds).toEqual(fixture.allPlannedWordIds);
   expect(appended.continuationType).toBe('undefined');
+});
+
+test('starred Self Check relaunch supplies completed words while the progress request is still in flight', async ({ page }) => {
+  const fixture = buildBoundedChunkFixture();
+  await mountWordsetPage(page, {
+    isLoggedIn: true,
+    wordsByCategory: fixture.wordsByCategory,
+    selectionLaunchPlan: { ...fixture.selectionLaunchPlan, mode: 'self-check', criteria: 'starred' },
+    configPatch: {
+      ...fixture.configPatch,
+      state: { wordset_id: 77, category_ids: [], starred_word_ids: fixture.allPlannedWordIds, star_mode: 'normal' },
+      summaryCounts: { ...fixture.configPatch.summaryCounts, starred: fixture.allPlannedWordIds.length }
+    }
+  });
+  await page.evaluate(() => {
+    const post = window.jQuery.post;
+    window.jQuery.post = function (url, data) {
+      if (data.action === 'll_user_study_progress_batch') {
+        window.__llHeldProgressBatch = window.jQuery.Deferred();
+        return window.__llHeldProgressBatch.promise();
+      }
+      return post.apply(this, arguments);
+    };
+  });
+  await page.addScriptTag({ content: progressTrackerSource });
+
+  const launchStarredSelfCheck = async () => {
+    await selectAllCategories(page);
+    await page.locator('[data-ll-wordset-selection-starred-only]').check();
+    await page.locator('[data-ll-wordset-selection-mode][data-mode="self-check"]').click();
+  };
+  await launchStarredSelfCheck();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+
+  const [checked, practiced, anotherWordset] = fixture.firstChunkWordIds;
+  await page.evaluate(({ checked, practiced, anotherWordset }) => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.setAuthContext({ isUserLoggedIn: true, ajaxUrl: '/wp-admin/admin-ajax.php', nonce: 'test-nonce' });
+    tracker.setContext({ mode: 'self-check', wordsetId: 77, categoryIds: [11] });
+    tracker.trackWordOutcome({ wordId: checked, isCorrect: true });
+    tracker.trackWordOutcome({ wordId: practiced, mode: 'practice', isCorrect: true });
+    tracker.trackWordOutcome({ wordId: anotherWordset, wordsetId: 55, isCorrect: true });
+    tracker.flush();
+    window.jQuery(document).trigger('lltools:flashcard-closed');
+  }, { checked, practiced, anotherWordset });
+
+  await launchStarredSelfCheck();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(2);
+  const requests = await page.evaluate(() => window.__llSelectionPlanRequests);
+  expect(requests[0]).toMatchObject({ criteria: 'starred', mode: 'self-check' });
+  expect(requests[0]).not.toHaveProperty('pendingOutcomeWordIds');
+  expect(requests[1]).toMatchObject({ criteria: 'starred', mode: 'self-check', pendingOutcomeWordIds: [checked] });
+  expect(await page.evaluate(() => window.__llHeldProgressBatch.state())).toBe('pending');
 });
 
 test('bounded Self Check sessions append continuously and show results only after the logical scope is exhausted', async ({ page }) => {

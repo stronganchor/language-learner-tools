@@ -4157,6 +4157,83 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertCount(9, array_unique($planned_word_ids));
     }
 
+    public function test_starred_self_check_relaunch_prioritizes_fresh_words_and_preserves_the_selection(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('Starred Self Check Rotation ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $category = $this->createLearningSelectionCategory($wordset_id, 'Self Check Rotation', 'audio', 'text_title', 6);
+        $category_id = $category['category_id'];
+        [$saved, $pending, $fresh, $practiced, $older, $unstarred] = $category['word_ids'];
+        $starred = [$saved, $pending, $fresh, $practiced, $older];
+        ll_tools_save_user_study_state([
+            'wordset_id' => $wordset_id,
+            'category_ids' => [$category_id],
+            'starred_word_ids' => $starred,
+        ], $user_id);
+
+        $seen_at = time();
+        $events = [];
+        foreach ([[$saved, 'self-check', $seen_at], [$practiced, 'practice', $seen_at], [$older, 'self-check', $seen_at - 2 * DAY_IN_SECONDS]] as [$word_id, $mode, $timestamp]) {
+            $events[] = [
+                'event_uuid' => wp_generate_uuid4(),
+                'event_type' => 'word_outcome',
+                'mode' => $mode,
+                'word_id' => $word_id,
+                'category_id' => $category_id,
+                'wordset_id' => $wordset_id,
+                'is_correct' => true,
+                'had_wrong_before' => false,
+                'client_created_at' => gmdate('Y-m-d\TH:i:s\Z', $timestamp),
+                'payload' => [],
+            ];
+        }
+        $stats = ll_tools_process_progress_events_batch($user_id, $events);
+        $this->assertSame(3, (int) ($stats['processed'] ?? 0));
+
+        $_POST = [
+            'nonce' => wp_create_nonce('ll_user_study'),
+            'wordset_id' => $wordset_id,
+            'category_ids' => [$category_id],
+            'criteria' => 'starred',
+            'mode' => 'self-check',
+            'pending_outcome_word_ids' => wp_json_encode([$pending, $unstarred]),
+            'randomize' => '1',
+        ];
+        $_REQUEST = $_POST;
+        try {
+            $response = $this->runJsonEndpoint(static function (): void {
+                ll_tools_user_study_selection_launch_plan_ajax();
+            });
+        } finally {
+            $_POST = [];
+            $_REQUEST = [];
+        }
+        $this->assertTrue((bool) ($response['success'] ?? false));
+        $plan = $response['data']['plan'];
+        $this->assertEqualsCanonicalizing([$fresh, $practiced, $older], $plan['word_ids']);
+        $this->assertEqualsCanonicalizing([$saved, $pending], $plan['chunks'][1]['word_ids']);
+        $this->assertSame([$category_id], $plan['category_ids']);
+        $this->assertSame(count($starred), $plan['planned_count']);
+        $this->assertEqualsCanonicalizing($starred, array_merge(...array_column($plan['chunks'], 'word_ids')));
+
+        $exhausted = ll_tools_build_user_study_selection_launch_plan(
+            $user_id,
+            $wordset_id,
+            [$category_id],
+            'starred',
+            'self-check',
+            [],
+            false,
+            [$pending, $fresh, $practiced, $older]
+        );
+        $this->assertIsArray($exhausted);
+        $this->assertEqualsCanonicalizing($starred, array_merge(...array_column($exhausted['chunks'], 'word_ids')));
+        $this->assertNotEmpty($exhausted['word_ids']);
+    }
+
     public function test_gender_selection_launch_plan_filters_eligibility_and_uses_persisted_starting_levels(): void
     {
         global $wpdb;

@@ -762,7 +762,6 @@ function ll_flashcards_get_messages(): array {
         'selfCheckGotRight'       => __('I got it right', 'll-tools-text-domain'),
         'selfCheckMicPending'     => __('Opening microphone…', 'll-tools-text-domain'),
         'selfCheckListening'      => __('Listening…', 'll-tools-text-domain'),
-        'selfCheckSpeechQuiet'    => __('No clear word detected.', 'll-tools-text-domain'),
         'selfCheckRecordingUnavailable' => __('Microphone unavailable', 'll-tools-text-domain'),
         'selfCheckRevealAnswer'   => __('Reveal answer', 'll-tools-text-domain'),
         'selfCheckPlayAttempt'    => __('Play my recording', 'll-tools-text-domain'),

@@ -15458,6 +15458,15 @@
         if (opts.randomize === true) {
             request.randomize = 1;
         }
+        if (request.criteria === 'starred' && request.mode === 'self-check') {
+            const tracker = window.LLFlashcards && window.LLFlashcards.ProgressTracker;
+            if (tracker && typeof tracker.getPendingWordOutcomeIds === 'function') {
+                const recentIds = tracker.getPendingWordOutcomeIds(wordsetId, request.mode, Date.now() - 86400000);
+                if (recentIds.length) {
+                    request.pending_outcome_word_ids = JSON.stringify(recentIds);
+                }
+            }
+        }
 
         const parsedRequestTimeoutMs = parseInt(opts.requestTimeoutMs, 10);
         const requestTimeoutMs = Number.isFinite(parsedRequestTimeoutMs) && parsedRequestTimeoutMs > 0

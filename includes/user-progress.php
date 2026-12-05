@@ -12084,7 +12084,7 @@ function ll_tools_user_study_order_launch_chunks_by_recency(array $chunks, array
  * configured per-chunk word and category limits.
  *
  * @param array<int,int[]>  $matched_by_category
- * @param array<int,string> $word_recency_lookup Optional Learning study order.
+ * @param array<int,string> $word_recency_lookup Optional study order.
  * @return array<int,array{category_ids:int[],word_ids:int[]}>
  */
 function ll_tools_build_user_study_selection_launch_chunks(
@@ -12484,6 +12484,7 @@ function ll_tools_validate_user_study_selection_launch_chunks(
  * configured maximum before widening to the absolute cap.
  *
  * @param array<int,int[]> $matched_by_category
+ * @param array<int,string> $word_recency_lookup Optional study order.
  * @return array<int,array{category_ids:int[],word_ids:int[]}>|WP_Error
  */
 function ll_tools_build_launchable_user_study_selection_chunks(
@@ -12492,7 +12493,8 @@ function ll_tools_build_launchable_user_study_selection_chunks(
     int $max_categories,
     int $hard_max_categories,
     int $minimum_words,
-    ?int $preferred_categories = null
+    ?int $preferred_categories = null,
+    array $word_recency_lookup = []
 ) {
     $max_words = max(1, $max_words);
     $hard_max_categories = max(1, min(8, $hard_max_categories));
@@ -12512,7 +12514,8 @@ function ll_tools_build_launchable_user_study_selection_chunks(
             $matched_by_category,
             $max_words,
             (int) $category_cap,
-            $minimum_words
+            $minimum_words,
+            $word_recency_lookup
         );
         if (ll_tools_validate_user_study_selection_launch_chunks(
             $chunks,
@@ -12529,6 +12532,71 @@ function ll_tools_build_launchable_user_study_selection_chunks(
         'selection_plan_unlaunchable',
         __('No quiz words are available for this selection.', 'll-tools-text-domain')
     );
+}
+
+/** Put recently checked words behind fresh starred words, while keeping both in scope. */
+function ll_tools_build_starred_self_check_selection_chunks(
+    int $user_id,
+    int $wordset_id,
+    array $matched_by_category,
+    array $limits,
+    array $pending_outcome_word_ids
+) {
+    global $wpdb;
+
+    $now = time();
+    $events_table = ll_tools_user_progress_table_names()['events'];
+    $recent_rows = $wpdb->get_results($wpdb->prepare(
+        "SELECT word_id, MAX(created_at) AS last_checked_at FROM {$events_table}
+         WHERE user_id = %d AND wordset_id = %d AND created_at >= %s
+           AND mode = 'self-check' AND event_type = 'word_outcome' AND word_id > 0
+         GROUP BY word_id",
+        $user_id,
+        $wordset_id,
+        gmdate('Y-m-d H:i:s', $now - DAY_IN_SECONDS)
+    ), ARRAY_A);
+    if ($wpdb->last_error !== '') {
+        return new WP_Error('selection_query_failed', __('Something went wrong. Please try again.', 'll-tools-text-domain'));
+    }
+
+    $checked_at = array_column($recent_rows, 'last_checked_at', 'word_id');
+    $pending_check_time = gmdate('Y-m-d H:i:s', $now);
+    foreach ($pending_outcome_word_ids as $word_id) {
+        $checked_at[$word_id] = $pending_check_time;
+    }
+
+    $fresh_by_category = [];
+    $recent_by_category = [];
+    foreach ($matched_by_category as $category_id => $word_ids) {
+        foreach ($word_ids as $word_id) {
+            if (isset($checked_at[$word_id])) {
+                $recent_by_category[$category_id][] = $word_id;
+            } else {
+                $fresh_by_category[$category_id][] = $word_id;
+            }
+        }
+    }
+
+    $chunks = [];
+    foreach ([$fresh_by_category, $recent_by_category] as $pool) {
+        if ($pool === []) {
+            continue;
+        }
+        $pool_chunks = ll_tools_build_launchable_user_study_selection_chunks(
+            $pool,
+            (int) $limits['max_words'],
+            (int) $limits['max_categories'],
+            (int) $limits['hard_max_categories'],
+            1,
+            (int) $limits['preferred_categories'],
+            $checked_at
+        );
+        if (is_wp_error($pool_chunks)) {
+            return $pool_chunks;
+        }
+        $chunks = array_merge($chunks, $pool_chunks);
+    }
+    return $chunks;
 }
 
 /**
@@ -13310,6 +13378,7 @@ function ll_tools_build_user_study_learning_selection_launch_chunks(
  * every selected category while preserving the complete matching word set.
  *
  * @param int[] $candidate_word_ids Optional exact canonical target IDs.
+ * @param int[] $pending_outcome_word_ids Recent Self Check outcomes awaiting sync.
  * @return array<string,mixed>|WP_Error
  */
 function ll_tools_build_user_study_selection_launch_plan(
@@ -13319,7 +13388,8 @@ function ll_tools_build_user_study_selection_launch_plan(
     string $criteria = '',
     string $mode = 'practice',
     array $candidate_word_ids = [],
-    bool $randomize = false
+    bool $randomize = false,
+    array $pending_outcome_word_ids = []
 ) {
     global $wpdb;
 
@@ -13789,18 +13859,29 @@ function ll_tools_build_user_study_selection_launch_plan(
     }
     [$minimum_words] = ll_tools_recommendation_session_word_bounds();
     $chunk_minimum_words = ($mode === 'self-check') ? 1 : $minimum_words;
-    $chunks = ll_tools_build_launchable_user_study_selection_chunks(
-        $matched_by_category,
-        (int) $limits['max_words'],
-        (int) $limits['max_categories'],
-        (int) $limits['hard_max_categories'],
-        $chunk_minimum_words,
-        (int) $limits['preferred_categories']
-    );
+    $rotate_starred_self_check = $criteria === 'starred' && $mode === 'self-check';
+    if ($rotate_starred_self_check) {
+        $chunks = ll_tools_build_starred_self_check_selection_chunks(
+            $user_id,
+            $wordset_id,
+            $matched_by_category,
+            $limits,
+            $pending_outcome_word_ids
+        );
+    } else {
+        $chunks = ll_tools_build_launchable_user_study_selection_chunks(
+            $matched_by_category,
+            (int) $limits['max_words'],
+            (int) $limits['max_categories'],
+            (int) $limits['hard_max_categories'],
+            $chunk_minimum_words,
+            (int) $limits['preferred_categories']
+        );
+    }
     if (is_wp_error($chunks)) {
         return $chunks;
     }
-    if ($randomize) {
+    if ($randomize && !$rotate_starred_self_check) {
         shuffle($chunks);
     }
     $first_chunk = isset($chunks[0]) && is_array($chunks[0])
@@ -13897,6 +13978,13 @@ function ll_tools_user_study_selection_launch_plan_ajax() {
     $mode = isset($_POST['mode'])
         ? sanitize_key(wp_unslash((string) $_POST['mode']))
         : 'practice';
+    $pending_outcome_word_ids = [];
+    if ($criteria === 'starred' && $mode === 'self-check' && isset($_POST['pending_outcome_word_ids'])) {
+        $pending_outcome_word_ids = ll_tools_user_study_parse_request_id_collection($_POST['pending_outcome_word_ids'], 'word_ids');
+        if (is_wp_error($pending_outcome_word_ids)) {
+            ll_tools_user_study_send_request_collection_error($pending_outcome_word_ids);
+        }
+    }
 
     $plan = ll_tools_build_user_study_selection_launch_plan(
         get_current_user_id(),
@@ -13905,7 +13993,8 @@ function ll_tools_user_study_selection_launch_plan_ajax() {
         $criteria,
         $mode,
         $candidate_word_ids,
-        ($_POST['randomize'] ?? '') === '1'
+        ($_POST['randomize'] ?? '') === '1',
+        $pending_outcome_word_ids
     );
     if (is_wp_error($plan)) {
         $error_code = (string) $plan->get_error_code();
