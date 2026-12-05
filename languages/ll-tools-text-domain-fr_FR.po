@@ -5928,6 +5928,10 @@ msgstr "Afficher plus de leçons"
 msgid "Level mastered"
 msgstr "Niveau maîtrisé"
 
+#: includes/lib/wordset-level-labels.php:25
+msgid "You've learned all the words in this level."
+msgstr "Tu as appris tous les mots de ce niveau."
+
 #: includes/lib/wordset-level-labels.php:26
 msgid "Due for review (%d)"
 msgstr "À réviser (%d)"

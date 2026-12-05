@@ -22,6 +22,7 @@ function ll_tools_wordset_level_labels(): array {
         'roundSize' => __('Words this round', 'll-tools-text-domain'),
         'leastRecent' => __('Least recently studied', 'll-tools-text-domain'),
         'complete' => __('Level mastered', 'll-tools-text-domain'),
+        'completeHelp' => __("You've learned all the words in this level.", 'll-tools-text-domain'),
         /* translators: %d: number of words due for review */
         'due' => __('Due for review (%d)', 'll-tools-text-domain'),
         'stats' => __('Level details', 'll-tools-text-domain'),

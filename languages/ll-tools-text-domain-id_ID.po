@@ -5897,6 +5897,10 @@ msgstr "Tampilkan lebih banyak pelajaran"
 msgid "Level mastered"
 msgstr "Level dikuasai"
 
+#: includes/lib/wordset-level-labels.php:25
+msgid "You've learned all the words in this level."
+msgstr "Kamu sudah mempelajari semua kata di level ini."
+
 #: includes/lib/wordset-level-labels.php:26
 msgid "Due for review (%d)"
 msgstr "Perlu diulang (%d)"

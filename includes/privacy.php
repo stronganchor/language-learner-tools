@@ -1241,6 +1241,7 @@ function ll_tools_privacy_local_erasure_meta_keys(): array {
     return array_values(array_unique(array_filter(array_map('strval', [
         LL_TOOLS_LEVEL_REVIEW_INTERVALS_META,
         ll_tools_wordset_level_completion_key(),
+        ll_tools_wordset_level_completion_cache_key(),
         ll_tools_wordset_level_daily_meta_key(),
         ll_tools_wordset_level_rotation_meta_key(),
         defined('LL_TOOLS_USER_WORDSET_META') ? LL_TOOLS_USER_WORDSET_META : 'll_user_study_wordset',

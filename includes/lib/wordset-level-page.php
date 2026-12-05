@@ -91,7 +91,7 @@ function ll_tools_wordset_level_badge_layout(int $user_id, int $wordset_id): arr
     return ['cookie' => $cookie, 'slots' => $slots, 'rows' => $rows];
 }
 
-/** Public catalog data and an optional learner layout hint paint the level shell without loading progress. */
+/** Paint the level shell and any verified completions without loading progress. */
 function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $signed_in, array $mode_ui = []): string {
     ob_start();
     if ($signed_in && !empty($catalog['gamesUrl'])) {
@@ -115,23 +115,36 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
         <?php endif; ?>
         <div class="ll-level-grid">
             <?php foreach ($catalog['levels'] as $group) :
+                $level = (int) $group['level'];
                 $has_activity = !empty($group['nextId']) || !empty($group['practiceId']);
                 $has_categories = !empty($group['categoryIds']);
-                $slot = $catalog['badgeLayout']['slots'][(int) $group['level'] - 1] ?? '-';
+                $slot = $catalog['badgeLayout']['slots'][$level - 1] ?? '-';
                 $badge_count = $slot === '-' ? 1 : (int) $slot;
-                $row = $signed_in ? ($catalog['badgeLayout']['rows'][(int) $group['level'] - 1] ?? '-') : '-';
+                $row = $signed_in ? ($catalog['badgeLayout']['rows'][$level - 1] ?? '-') : '-';
                 $action_count = $row === '-' ? (int) $has_activity : intdiv((int) $row, 2);
-                $completion_slot = $row !== '-' && (int) $row % 2 === 1;
+                $level_complete = $signed_in && !empty($catalog['completedLevels'][$level]);
+                $check_id = $level_complete ? 'll-level-complete-' . (int) $catalog['wordsetId'] . '-' . $level : '';
                 ?>
-                <article class="ll-level-card" data-ll-level-card="<?php echo (int) $group['level']; ?>">
+                <article class="<?php echo $level_complete ? 'll-level-card is-complete' : 'll-level-card'; ?>" data-ll-level-card="<?php echo $level; ?>">
                     <div class="ll-level-row">
                         <div class="ll-level-overview">
                             <div class="ll-level-card-head">
-                                <?php if ($completion_slot) : ?>
-                                    <span class="ll-level-complete ll-level-sheen" aria-hidden="true"></span>
+                                <?php if ($level_complete) : ?>
+                                    <details class="ll-level-complete">
+                                        <summary class="ll-level-complete-trigger" id="<?php echo esc_attr($check_id); ?>"
+                                            aria-label="<?php echo esc_attr($catalog['i18n']['complete']); ?>" aria-controls="<?php echo esc_attr($check_id . '-help'); ?>"
+                                            data-ll-focus-key="<?php echo esc_attr('completion-' . $level); ?>">
+                                            <span class="ll-level-complete-icon">
+                                                <svg class="ll-level-glyph ll-level-glyph--check" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                                    <path d="m4 12 5 5L20 6"></path>
+                                                </svg>
+                                            </span>
+                                        </summary>
+                                        <p class="ll-level-complete-help" id="<?php echo esc_attr($check_id . '-help'); ?>"><?php echo esc_html($catalog['i18n']['completeHelp']); ?></p>
+                                    </details>
                                 <?php endif; ?>
-                                <h2 class="ll-level-title"><span class="ll-level-shell-title"><?php
-                                    echo esc_html(sprintf($catalog['i18n']['level'], (int) $group['level']));
+                                <h2 class="ll-level-title"<?php if ($level_complete) : ?> aria-describedby="<?php echo esc_attr($check_id); ?>"<?php endif; ?>><span class="ll-level-shell-title"><?php
+                                    echo esc_html(sprintf($catalog['i18n']['level'], $level));
                                 ?></span></h2>
                                 <?php if ($signed_in && $has_categories && $badge_count) : ?>
                                     <div class="ll-level-badges" aria-hidden="true">
@@ -150,7 +163,7 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
                             </div>
                         <?php endif; ?>
                     </div>
-                    <?php if ($has_categories && !$completion_slot) : ?>
+                    <?php if ($has_categories && !$level_complete) : ?>
                         <div class="ll-wordset-card__progress" aria-hidden="true">
                             <span class="ll-wordset-card__progress-toggle"><span class="ll-wordset-card__progress-track is-loading"></span></span>
                         </div>
@@ -308,9 +321,11 @@ function ll_tools_wordset_level_request(int $user_id, array $request) {
         $needs_board = $operation === 'summary' && $user_id && !ll_tools_wordset_level_daily_has_board($user_id, $wordset_id, time());
         if (!$daily_launch && !$needs_board) {
             $result = ll_tools_wordset_level_request_in_scope($user_id, $wordset_id, $payload, $request);
-            if (!is_wp_error($result) || $result->get_error_code() !== 'll_level_daily_board_recheck') { return $result; }
+            if (!is_wp_error($result) || !in_array($result->get_error_code(), ['ll_level_daily_board_recheck', 'll_level_completion_recheck'], true)) {
+                return $result;
+            }
         }
-        // Read current inputs under the learner's write lock before setting a target or retiring an unreachable one.
+        // Reread progress under the learner's write lock before saving goals or completion.
         return ll_tools_offline_app_run_user_data_write_locked($user_id, static function () use ($user_id, $wordset_id, $payload, $request) {
             wp_cache_delete($user_id, 'user_meta');
             return ll_tools_wordset_level_request_in_scope($user_id, $wordset_id, $payload, $request, true);
@@ -320,7 +335,7 @@ function ll_tools_wordset_level_request(int $user_id, array $request) {
     }
 }
 
-function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, array $payload, array $request, bool $board_locked = false) {
+function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, array $payload, array $request, bool $write_locked = false) {
     $current_access = ll_tools_wordset_page_category_search_payload_access_signature($wordset_id, $user_id);
     if ($current_access === '' || !hash_equals($current_access, (string) ($payload['access_signature'] ?? ''))
         || empty($payload['level_policy']) || !hash_equals($payload['level_policy'], ll_tools_wordset_level_policy_signature($wordset_id))) {
@@ -389,9 +404,16 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             ? array_intersect(array_keys($scope), wp_parse_id_list($request['ready_levels'] ?? []))
             : null;
         $resume_after = (int) filter_var($request['resume_after'] ?? 0, FILTER_VALIDATE_INT);
-        $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $scope, $days, $now, true, $reported_levels, $resume_after, $board_locked);
+        $cache = ll_tools_wordset_level_completion_cache($user_id);
+        $saved = $cache === null ? null : (array) ($cache[$wordset_id] ?? []);
+        $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $scope, $days, $now, true, $reported_levels, $resume_after, $write_locked, false, $saved);
         if (is_wp_error($dashboard)) {
             return $dashboard;
+        }
+        if ($cache !== null && !empty($dashboard['completion_updates'])) {
+            if (!$write_locked) { return new WP_Error('ll_level_completion_recheck'); }
+            ll_tools_wordset_level_save_completions($user_id, $wordset_id, $cache, $dashboard['completion_updates']);
+            unset($dashboard['completion_updates']);
         }
         foreach ($dashboard['levels'] as $key => &$row) {
             $row['days'] = $days[$key];

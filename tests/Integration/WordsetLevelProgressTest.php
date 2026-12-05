@@ -106,6 +106,89 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertContains('ll-tools-level-completions-' . $uid, array_column($export['data'], 'item_id'));
     }
 
+    public function test_completed_level_paints_from_verified_vocabulary_and_invalidates_after_changes_or_reset(): void {
+        global $wpdb;
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $course = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($category, $course);
+        $scope = [1 => [['id' => $category]]];
+        $words = ll_tools_user_progress_table_names()['words'];
+        $seen = gmdate('Y-m-d H:i:s', time() - 2 * DAY_IN_SECONDS);
+        $this->assertNotFalse($wpdb->insert($words, [
+            'user_id' => $user, 'wordset_id' => $course, 'category_id' => $category, 'word_id' => 801,
+            'total_coverage' => 20, 'mastery_unlocked' => 1, 'stage' => 5, 'last_seen_at' => $seen,
+            'first_seen_at' => $seen, 'updated_at' => $seen,
+        ]));
+        $remembered = static fn () => ll_tools_wordset_level_saved_completions($user, $course, $scope);
+        $publish = static function (array $members) use ($course, $category): void {
+            set_transient(ll_tools_wordset_level_member_key($course, $category), $members, HOUR_IN_SECONDS);
+        };
+        $summary = static function () use ($user, $course, $scope) {
+            $token = ll_tools_wordset_page_store_category_search_payload([
+                'user_id' => $user, 'wordset_id' => $course,
+                'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($course, $user),
+                'level_policy' => ll_tools_wordset_level_policy_signature($course), 'level_scope' => $scope,
+            ]);
+            return ll_tools_wordset_level_request($user, [
+                'wordset_id' => $course, 'token' => $token, 'operation' => 'summary', 'progressive' => 1,
+            ]);
+        };
+        $this->completeLlToolsSimulatedRequest();
+        $publish([801 => 1]);
+        ll_tools_wordset_level_observe_completions($user, $course, $scope, [1 => 1]);
+        $this->assertSame([], $remembered(), 'A browser observation cannot establish mastery.');
+        $this->assertSame(1, $summary()['levels'][1]['mastered']);
+        $this->assertSame([1 => true], $remembered());
+        $this->assertSame([], ll_tools_wordset_level_saved_completions($user + 1, $course, $scope));
+        $this->assertSame([], ll_tools_wordset_level_saved_completions($user, $course + 1, $scope));
+
+        $shell = static function (array $completed, bool $signed_in = true) use ($course, $category): string {
+            return ll_tools_wordset_level_render_initial_catalog([
+                'wordsetId' => $course, 'i18n' => ll_tools_wordset_level_labels(), 'completedLevels' => $completed,
+                'badgeLayout' => ['rows' => '3'],
+                'levels' => [['level' => 1, 'categoryIds' => [$category]]],
+            ], $signed_in);
+        };
+        $first_paint = $shell($remembered());
+        $this->assertStringContainsString('class="ll-level-card is-complete"', $first_paint);
+        $this->assertStringContainsString('ll-level-complete-trigger', $first_paint);
+        $this->assertStringNotContainsString('ll-wordset-card__progress', $first_paint);
+        $this->assertStringNotContainsString('is-complete', $shell($remembered(), false));
+        $this->assertNotFalse($wpdb->update($words, ['incorrect' => 1], ['user_id' => $user, 'word_id' => 801]));
+        $reviewed = $summary()['levels'][1];
+        $this->assertSame(1, $reviewed['mastered']);
+        $this->assertSame(1, $reviewed['hard'], 'A learned level must still refresh review flags.');
+
+        // Changing a media/config cache version does not change the vocabulary.
+        ll_tools_bump_category_cache_versions_only([$category]);
+        $publish([801 => 1]);
+        $this->assertSame([1 => true], $remembered(), 'A warm, unchanged vocabulary can verify the old completion.');
+        $this->assertSame(1, $summary()['levels'][1]['mastered']);
+        $this->assertSame([1 => true], $remembered());
+
+        // A new target invalidates the old paint immediately and exposes the progress bar again.
+        ll_tools_bump_category_cache_versions_only([$category]);
+        $publish([801 => 1, 802 => 1]);
+        $this->assertSame([], $remembered());
+        $this->assertStringContainsString('ll-wordset-card__progress', $shell($remembered()));
+        $level = $summary()['levels'][1];
+        $this->assertSame(2, $level['total']);
+        $this->assertSame(1, $level['mastered']);
+        $this->assertSame(1, $level['new']);
+        $this->assertSame([], $remembered());
+
+        // Resetting progress removes the persisted proof as well as the underlying mastery.
+        ll_tools_bump_category_cache_versions_only([$category]);
+        $publish([801 => 1]);
+        $this->assertSame(1, $summary()['levels'][1]['mastered']);
+        $this->assertSame(1, ll_tools_reset_user_progress($user, ['wordset_id' => $course])['deleted_word_rows']);
+        $this->assertSame([], $remembered());
+        $this->assertSame(0, $summary()['levels'][1]['mastered']);
+        $this->assertContains(ll_tools_wordset_level_completion_cache_key(), ll_tools_privacy_local_erasure_meta_keys());
+    }
+
     public function test_level_history_batches_owned_lessons_and_keeps_newer_dates_from_legacy_aliases(): void
     {
         $user = self::factory()->user->create();

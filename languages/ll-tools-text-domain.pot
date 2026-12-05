@@ -17993,6 +17993,10 @@ msgstr ""
 msgid "Level mastered"
 msgstr ""
 
+#: includes/lib/wordset-level-labels.php:25
+msgid "You've learned all the words in this level."
+msgstr ""
+
 #. translators: %d: number of words due for review
 #: includes/lib/wordset-level-labels.php:26
 msgid "Due for review (%d)"

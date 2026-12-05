@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1028,
+    "entry_count": 1029,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -3547,6 +3547,18 @@
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:24"
+            ]
+        },
+        {
+            "key": "bb980052d5f8c031d2ab4e59208d7184a3793682",
+            "context": "",
+            "msgid": "You've learned all the words in this level.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:25"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:25"
             ]
         },
         {

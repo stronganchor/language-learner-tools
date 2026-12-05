@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCase
 {
-    public function test_level_shell_reserves_only_the_saved_action_and_completion_geometry(): void
+    public function test_level_shell_reserves_action_geometry_without_trusting_completion_from_the_cookie(): void
     {
         $learner = self::factory()->user->create();
         $layout = ll_tools_wordset_level_badge_layout($learner, 77);
@@ -22,8 +22,8 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             foreach ([2, 1, 0] as $index => $count) {
                 $this->assertSame($count, substr_count($cards[1][$index], 'll-level-activity ll-level-placeholder'));
             }
-            $this->assertStringContainsString('ll-level-complete ll-level-sheen" aria-hidden="true"', $cards[1][1]);
-            $this->assertStringNotContainsString('ll-wordset-card__progress-track', $cards[1][1]);
+            $this->assertStringNotContainsString('ll-level-complete', $cards[1][1]);
+            $this->assertStringContainsString('ll-wordset-card__progress-track', $cards[1][1]);
             $this->assertStringContainsString('ll-wordset-card__progress-track', $cards[1][0]);
             $this->assertStringNotContainsString('is-complete', $html);
             $this->assertSame('', ll_tools_wordset_level_badge_layout($learner, 78)['rows']);

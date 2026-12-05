@@ -14483,6 +14483,9 @@ function ll_tools_reset_user_progress(int $user_id, array $args = []): array {
         }
     }
 
+    if ($result['deleted_word_rows'] > 0) {
+        ll_tools_wordset_level_reset_completion_cache($uid);
+    }
     return $result;
 }
 

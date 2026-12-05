@@ -290,6 +290,7 @@ async function mount(page, options = {}) {
       config.curriculumLevels.dailyGoalLayout = dailyLayoutFromCookie(
         cookies.find(item => item.name === options.badgeCookie + '_daily'), config.curriculumLevels.dailyGoalDay, options.receiptResetIn);
     }
+    if (options.completedLevels) config.curriculumLevels.completedLevels=options.completedLevels;
     return route.fulfill({contentType:'text/html',body:url.pathname === '/' ? body() : '<h1>Lesson</h1>'});
   });
   await page.goto(base+'/', {waitUntil: options.scriptGate ? 'commit' : 'load'});
@@ -561,11 +562,43 @@ test('keyboard pagination focuses the newly visible lessons and a scoped sparse 
 test('returning learner sees completed levels and receives only visible CTA thumbnails',async({page})=>{
   const reqs=await mount(page,{signed:true,sparse:true,completed:true});
   await expect(page.locator('[aria-current="step"],.ll-level-card.is-current')).toHaveCount(0);
-  await expect(page.getByRole('img',{name:'Level mastered'})).toBeVisible();
+  await expect(page.locator('.ll-level-complete-trigger').filter({visible:true})).toBeVisible();
   await expect(page.locator('[data-ll-level-card="2"] .ll-level-activity img:visible')).toHaveCount(2);
   const lookups=reqs.filter(r=>r.action==='ll_tools_wordset_page_lazy_cards');
   expect(lookups.length).toBeGreaterThan(0);
   expect(lookups.every(r=>r.category_ids && r.category_ids.split(',').length<=8 && r.preview_limit==='2')).toBe(true);
+});
+
+test('the completed level check explains completion without shifting the card and stays open on refresh',async({page})=>{
+  await page.setViewportSize({width:390,height:850});
+  const stats={total:10,mastered:10,new:0,practice_category_id:1,days:30};
+  await mount(page,{signed:true,summary:{levels:{1:stats}}});
+  const card=page.locator('[data-ll-level-card="1"].is-complete');
+  const trigger=card.locator('.ll-level-complete-trigger');
+  const help=card.locator('.ll-level-complete-help');
+  const activity=card.locator('.ll-level-activity');
+  await expect(trigger).toHaveAccessibleName('Level mastered');
+  await expect(help).toBeHidden();
+  const height=(await card.boundingBox()).height;
+  const activityTop=(await activity.boundingBox()).y;
+  await trigger.focus();
+  await trigger.press('Enter');
+  await expect(help).toHaveText(labels.completeHelp);
+  await expect(help).toBeVisible();
+  expect((await card.boundingBox()).height).toBe(height);
+  expect((await activity.boundingBox()).y).toBe(activityTop);
+
+  stats.hard=1;
+  await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
+  await expect(card.locator('[data-ll-level-filter="hard"]')).toBeVisible();
+  await expect(help).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await trigger.press('Escape');
+  await expect(help).toBeHidden();
+  await trigger.click();
+  await expect(help).toBeVisible();
+  await trigger.click();
+  await expect(help).toBeHidden();
 });
 
 for (const width of [390, 1240]) {
@@ -575,8 +608,12 @@ for (const width of [390, 1240]) {
     await mount(page,{signed:true,completed:true});
     const card=page.locator('[data-ll-level-card="1"].is-complete');
     const menu=card.locator(':scope > .ll-level-details'),toggle=menu.locator('summary.ll-level-details-toggle');
-    const green=await paletteColor(card,'--ll-wp-pill-green'),white=await paletteColor(card,'--ll-wp-card');
+    const green=await paletteColor(card,'--ll-level-complete-bg'),white=await paletteColor(card,'--ll-wp-card');
+    const hardBadge=card.locator('[data-ll-level-filter="hard"] .ll-level-badge');
+    const regularHardBadge=page.locator('[data-ll-level-card="2"] [data-ll-level-filter="hard"] .ll-level-badge');
     await expect(card).toHaveCSS('background-color',green);
+    await expect(hardBadge).toHaveCSS('background-color','rgb(244, 232, 228)');
+    await expect(regularHardBadge).toHaveCSS('background-color',await paletteColor(regularHardBadge,'--ll-wp-pill-red'));
     const closed=await card.boundingBox();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded','true');
@@ -603,7 +640,7 @@ test('only newly completed levels celebrate, retain their actions and remember c
   await mount(page,options);
   const oldCard=page.locator('[data-ll-level-card="1"]'),card=page.locator('[data-ll-level-card="2"]');
   await expect(oldCard).toHaveClass(/is-complete/);
-  await expect(oldCard).toHaveCSS('background-color',await paletteColor(oldCard,'--ll-wp-pill-green'));
+  await expect(oldCard).toHaveCSS('background-color',await paletteColor(oldCard,'--ll-level-complete-bg'));
   await expect(oldCard.locator('.ll-level-complete + .ll-level-title')).toBeVisible();
   await expect(oldCard.locator('.ll-level-open')).toHaveAccessibleDescription('Level mastered');
   await expect(oldCard.locator(':scope > .ll-wordset-card__progress')).toHaveCount(0);
@@ -905,12 +942,14 @@ for (const width of [390,412]) test('a returning learner keeps the same row posi
 
   let resume;
   options.holdSummary=new Promise(resolve=>{resume=resolve;});
+  options.completedLevels={2:true};
   try {
     await page.reload();
     await expect(card(1).locator('.ll-level-activities .ll-level-placeholder')).toHaveCount(2);
-    await expect(card(2).locator('.ll-level-complete.ll-level-sheen')).toBeVisible();
+    await expect(card(2).locator('.ll-level-complete-trigger')).toBeVisible();
     await expect(card(2).locator('.ll-wordset-card__progress')).toHaveCount(0);
-    await expect(card(2)).not.toHaveClass(/is-complete/);
+    await expect(card(2)).toHaveClass(/is-complete/);
+    await expect(card(2)).toHaveCSS('background-color','rgb(232, 242, 232)');
     for (const [index,position] of positions.entries()) {
       expect(Math.abs(await top(index + 1) - position)).toBeLessThanOrEqual(1);
     }
@@ -919,6 +958,24 @@ for (const width of [390,412]) test('a returning learner keeps the same row posi
   for (const [index,position] of positions.entries()) {
     expect(Math.abs(await top(index + 1) - position)).toBeLessThanOrEqual(1);
   }
+});
+
+test('an unverified completion hint cannot hide newly added words',async({page})=>{
+  let resume;
+  const holdSummary=new Promise(resolve=>{resume=resolve;});
+  const badgeCookie='ll_level_unverified_geometry';
+  await page.context().addCookies([{name:badgeCookie+'_rows',value:'33',url:base}]);
+  try {
+    await mount(page,{signed:true,badgeCookie,holdSummary,completedLevels:{2:true}});
+    const unverified=page.locator('[data-ll-level-card="1"]');
+    const verified=page.locator('[data-ll-level-card="2"]');
+    await expect(unverified.locator('.ll-wordset-card__progress-track.is-loading')).toBeVisible();
+    await expect(unverified).not.toHaveClass(/is-complete/);
+    await expect(verified.locator('.ll-level-complete-trigger')).toBeVisible();
+    resume();
+    await expect(verified).not.toHaveClass(/is-complete/);
+    await expect(verified.locator('.ll-wordset-card__progress-toggle')).toBeVisible();
+  } finally { resume(); }
 });
 
 test('empty previews, failed lookups and broken images leave no loading sheen or broken image',async({page})=>{
@@ -1623,7 +1680,7 @@ test('complete and unfinished curricula expose actions without singling out a le
   await mount(page,{signed:true,summary:{due:2,review:dailyReview(goal('due',2)),levels:{1:complete,2:{...complete,due:0,practice_category_id:15}}}});
   await expect(page.locator('.is-suggested,.is-current')).toHaveCount(0);
   await expectDailyCount(dailyTile(page),0,2);
-  await expect(page.getByRole('img',{name:'Level mastered'})).toHaveCount(2);
+  await expect(page.locator('.ll-level-complete-trigger').filter({visible:true})).toHaveCount(2);
   const nextPage=await page.context().newPage();
   const active={...complete,total:20,mastered:12,working:4,new:4,due:0,next_category_id:1};
   await mount(nextPage,{signed:true,summary:{due:0,levels:{1:active,2:{...complete,practice_category_id:15,due_category_id:15}}}});

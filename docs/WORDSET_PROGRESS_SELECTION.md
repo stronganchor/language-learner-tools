@@ -13,6 +13,12 @@ It stays available at portrait phone widths even when the Last column is hidden.
 - Once a word is **Learned**, it keeps that status. A missed learned word
   also appears under **Hard** for additional practice. Correct answers
   can clear the Hard flag.
+- A completed curriculum level opens with its green card and checkmark. The
+  checkmark explains that all the words in that level are learned. Saved
+  completion is linked to the learner's eligible vocabulary in that level.
+  New or newly visible words can reopen the progress bar, and resetting
+  progress clears the saved completion. Hard, Starred, and Due for review
+  still update independently.
 - Applying a summary pill, search, category filter, or column filter selects
   the matching scope and immediately reveals the study actions. Pills
   still toggle their filter off on a second tap. Clearing the selection hides

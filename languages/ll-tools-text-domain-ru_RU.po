@@ -5917,6 +5917,10 @@ msgstr "Показать ещё уроки"
 msgid "Level mastered"
 msgstr "Уровень освоен"
 
+#: includes/lib/wordset-level-labels.php:25
+msgid "You've learned all the words in this level."
+msgstr "Вы выучили все слова этого уровня."
+
 #: includes/lib/wordset-level-labels.php:26
 msgid "Due for review (%d)"
 msgstr "Пора повторить (%d)"

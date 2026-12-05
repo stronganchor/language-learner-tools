@@ -5899,6 +5899,10 @@ msgstr "और पाठ दिखाएँ"
 msgid "Level mastered"
 msgstr "स्तर पूरा हुआ"
 
+#: includes/lib/wordset-level-labels.php:25
+msgid "You've learned all the words in this level."
+msgstr "आपने इस स्तर के सभी शब्द सीख लिए हैं।"
+
 #: includes/lib/wordset-level-labels.php:26
 msgid "Due for review (%d)"
 msgstr "दोहराने का समय आ गया है (%d)"

@@ -27578,6 +27578,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $can_show_levels = !$is_study_user || $category_search_token !== '';
     $curriculum_levels = $can_show_levels ? ($level_catalog['public'] ?? []) : [];
     if ($curriculum_levels) {
+        $curriculum_levels['wordsetId'] = $wordset_id;
         if ($young_home) { $curriculum_levels['lessonsOnly'] = true; }
         $curriculum_levels['middleChildProfile'] = $middle_child_profile;
         $curriculum_levels['allowStars'] = $allow_stars;
@@ -27597,6 +27598,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         }
         if ($is_study_user && $level_token !== '' && !$young_home) {
             $curriculum_levels['badgeLayout'] = ll_tools_wordset_level_badge_layout($category_search_user_id, $wordset_id);
+            $curriculum_levels['completedLevels'] = ll_tools_wordset_level_saved_completions($category_search_user_id, $wordset_id, $category_search_payload['level_scope']);
             $layout_now = time();
             $curriculum_levels['dailyGoalDay'] = wp_date('Y-m-d', $layout_now);
             $daily_layout = ll_tools_wordset_level_daily_layout($curriculum_levels['badgeLayout']['cookie'], $curriculum_levels['dailyGoalDay'], $layout_now);

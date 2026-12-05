@@ -5877,6 +5877,10 @@ msgstr "레슨 더 보기"
 msgid "Level mastered"
 msgstr "레벨 학습 완료"
 
+#: includes/lib/wordset-level-labels.php:25
+msgid "You've learned all the words in this level."
+msgstr "이 레벨의 모든 단어를 배웠어요."
+
 #: includes/lib/wordset-level-labels.php:26
 msgid "Due for review (%d)"
 msgstr "복습할 단어 (%d)"

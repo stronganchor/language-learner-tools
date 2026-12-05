@@ -28287,6 +28287,10 @@ msgstr "Daha fazla ders göster"
 msgid "Level mastered"
 msgstr "Seviye tamamlandı"
 
+#: includes/lib/wordset-level-labels.php:25
+msgid "You've learned all the words in this level."
+msgstr "Bu seviyedeki tüm kelimeleri öğrendin."
+
 #: includes/lib/wordset-level-labels.php:26
 msgid "Due for review (%d)"
 msgstr "Tekrar zamanı gelenler (%d)"

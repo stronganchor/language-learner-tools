@@ -73,7 +73,7 @@ function ll_tools_wordset_level_member_key(int $wordset_id, int $category_id): s
  * reader still checks source and local visibility, the current viewer, and
  * expiration through WordPress. Cache keys and invalidation are identical.
  */
-function ll_tools_wordset_level_prime_member_keys(int $wordset_id, array $category_ids, array &$object_cache) {
+function ll_tools_wordset_level_prime_member_keys(int $wordset_id, array $category_ids, ?array &$object_cache = null) {
     global $wpdb;
     $wpdb->last_error = '';
     _prime_term_caches($category_ids, false);
@@ -91,18 +91,31 @@ function ll_tools_wordset_level_prime_member_keys(int $wordset_id, array $catego
         if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
     }
     ll_tools_get_category_cache_versions($category_ids);
-    $viewer = get_current_user_id();
     $keys = [];
-    $transients = [];
     foreach ($category_ids as $category_id) {
         $key = ll_tools_wordset_level_member_key($wordset_id, $category_id);
+        if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
         $keys[$category_id] = $key;
+    }
+    if ($object_cache !== null) {
+        $primed = ll_tools_wordset_level_prime_member_transients($keys);
+        if (is_wp_error($primed)) { return $primed; }
+        $object_cache = $primed;
+    }
+    return $keys;
+}
+
+/** Prime both public and viewer-specific values without rebuilding a cold category. */
+function ll_tools_wordset_level_prime_member_transients(array $keys) {
+    global $wpdb;
+    $viewer = get_current_user_id();
+    $transients = [];
+    foreach ($keys as $key) {
         $transients[] = $key;
         $transients[] = $key . '_u' . $viewer;
     }
-    $object_cache = [];
     if (wp_using_ext_object_cache()) {
-        $object_cache = wp_cache_get_multiple($transients, 'transient');
+        return wp_cache_get_multiple($transients, 'transient');
     } elseif (function_exists('wp_prime_option_caches')) {
         $options = [];
         foreach ($transients as $transient) {
@@ -112,7 +125,7 @@ function ll_tools_wordset_level_prime_member_keys(int $wordset_id, array $catego
         wp_prime_option_caches($options);
         if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
     }
-    return $keys;
+    return [];
 }
 
 /**
@@ -441,6 +454,7 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
     $deadline = microtime(true) + 0.75;
     $last_attempted = 0;
     $members = [];
+    $member_keys = [];
     $all_ids = [];
     $preparing = false;
     // Listen needs recorded items, and Gender needs direct nouns rather than tracked prompt answers.
@@ -449,6 +463,7 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
         $object_cache = [];
         $keys = ll_tools_wordset_level_prime_member_keys($wordset_id, $chunk, $object_cache);
         if (is_wp_error($keys)) { return $keys; }
+        $member_keys += $keys;
         foreach ($keys as $cid => $key) {
             $before = $cold_budget;
             $items = ll_tools_wordset_level_members($wordset_id, $cid, $cold_budget, $key, $object_cache);
@@ -500,10 +515,11 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
         ? ll_tools_get_user_word_progress_summary_rows($user_id, array_keys($all_ids), $complete)
         : ll_tools_get_user_word_recency_planning_rows($user_id, array_keys($all_ids), $complete);
     if (!$complete) { return ll_tools_wordset_level_progress_error(); }
-    return ['levels' => $levels, 'members' => $members, 'progress' => $progress, 'category_ids' => $category_ids] + $partial;
+    return ['levels' => $levels, 'members' => $members, 'progress' => $progress,
+        'category_ids' => $category_ids, 'member_keys' => $member_keys] + $partial;
 }
 
-function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $include_overall = true, ?array $reported_levels = null, int $resume_after = 0, bool $allow_board_creation = true, bool $launch_practice = false) {
+function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $include_overall = true, ?array $reported_levels = null, int $resume_after = 0, bool $allow_board_creation = true, bool $launch_practice = false, ?array $saved_completions = null) {
     global $wpdb;
     $now = $now ?? time();
     $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $level_categories, false, '', false, $reported_levels, $resume_after);
@@ -523,12 +539,15 @@ function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $
         $starred = array_fill_keys(ll_tools_get_user_study_starred_word_ids($user_id), true);
         if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
     }
-    $summary = ll_tools_wordset_level_summarize($wordset_id, $user_id, $levels, $members, $history, $progress, $review_days_by_level, $now, $placement, $starred, $include_overall && !$partial, $allow_board_creation, $launch_practice);
+    $completion_revisions = $saved_completions === null ? []
+        : ll_tools_wordset_level_completion_revisions($user_id, $levels, $data['member_keys']);
+    $summary = ll_tools_wordset_level_summarize($wordset_id, $user_id, $levels, $members, $history, $progress, $review_days_by_level, $now, $placement, $starred, $include_overall && !$partial, $allow_board_creation, $launch_practice, $saved_completions ?? [], $completion_revisions);
     return is_wp_error($summary) ? $summary : $summary + $partial;
 }
 
-function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $levels, array $members, array $history, array $progress, array $review_days_by_level, int $now, array $placement = [], array $starred = [], bool $include_overall = true, bool $allow_board_creation = true, bool $launch_practice = false) {
+function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $levels, array $members, array $history, array $progress, array $review_days_by_level, int $now, array $placement = [], array $starred = [], bool $include_overall = true, bool $allow_board_creation = true, bool $launch_practice = false, array $saved_completions = [], array $completion_revisions = []) {
     $result = [];
+    $completion_updates = [];
     $young_child = ll_tools_is_young_child_profile($user_id);
     $allow_due_review = ll_tools_child_profile_allows_due_review($user_id);
     if (!ll_tools_child_profile_allows_stars($user_id)) { $starred = []; }
@@ -547,6 +566,9 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         $next = 0;
         $partial = 0;
         $last = '';
+        $revision = $completion_revisions[$level] ?? '';
+        $saved = $saved_completions[$level] ?? [];
+        $mastery_cached = $revision !== '' && $revision === ($saved['revision'] ?? '');
         foreach ($categories as $cid => $category) {
             $last = max($last, (string) ($history[$cid] ?? ''));
             $has_new = false;
@@ -555,7 +577,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
                 if (!isset($practice_category[$wid]) && (!isset($category['practice_supported']) || $category['practice_supported'])) {
                     $practice_category[$wid] = $cid;
                 }
-                if (!isset($study['studied'][$wid]) && !ll_tools_user_progress_word_is_studied($progress[$wid] ?? [])) {
+                if (!$mastery_cached && !isset($study['studied'][$wid]) && !ll_tools_user_progress_word_is_studied($progress[$wid] ?? [])) {
                     $has_new = true;
                 }
             }
@@ -567,24 +589,32 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             }
             if ($learn_supported && !$partial && $has_new) { $partial = $cid; }
         }
+        $total = count($available);
+        $members_hash = '';
+        if (!$mastery_cached && $total > 0 && !empty($saved['members'])) {
+            // A broader content revision can change while the level's vocabulary stays the same.
+            $members_hash = ll_tools_wordset_level_completion_members_hash($available);
+            $mastery_cached = $members_hash === $saved['members'];
+        }
         $rows = array_intersect_key($progress, $available);
         $reviewable = array_intersect_key($rows, $practice_category);
         $complete = true;
         $due_ids = !$allow_due_review ? []
             : ll_tools_context_review_daily_flags($user_id, $wordset_id, 'level_' . $level, $reviewable, $days, $now, [], array_keys($practice_category), $complete);
         if (!$complete) { return ll_tools_wordset_level_progress_error(); }
-        $studied = 0;
-        $mastered = 0;
+        $studied = $mastered = $mastery_cached ? $total : 0;
         $hard = 0;
         $starred_count = 0;
         $eligible = [];
         foreach ($available as $wid => $_) {
             $row = $rows[$wid] ?? [];
-            $is_studied = ll_tools_user_progress_word_is_studied($row);
-            $is_mastered = $is_studied && ll_tools_user_progress_word_is_mastered($row);
+            $is_studied = $mastery_cached || ll_tools_user_progress_word_is_studied($row);
+            $is_mastered = $mastery_cached || ($is_studied && ll_tools_user_progress_word_is_mastered($row));
             $is_hard = !$young_child && $is_studied && ll_tools_user_progress_word_is_hard($row);
-            if ($is_studied) { ++$studied; }
-            if ($is_mastered) { ++$mastered; }
+            if (!$mastery_cached) {
+                if ($is_studied) { ++$studied; }
+                if ($is_mastered) { ++$mastered; }
+            }
             if (!isset($practice_category[$wid])) { continue; }
             if ($is_hard) { ++$hard; }
             if (isset($starred[$wid])) { ++$starred_count; }
@@ -603,7 +633,14 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         }
         ll_tools_wordset_level_sort_candidates($eligible);
         $due = array_filter($eligible, static function (array $word): bool { return $word['due']; });
-        $total = count($available);
+        if ($revision !== '' && $revision !== ($saved['revision'] ?? '')) {
+            if ($total > 0 && $mastered === $total) {
+                $completion_updates[$level] = ['revision' => $revision,
+                    'members' => $members_hash ?: ll_tools_wordset_level_completion_members_hash($available)];
+            } elseif ($saved) {
+                $completion_updates[$level] = null;
+            }
+        }
         $next = $next ?: $partial;
         $learn_word_ids = [];
         if ($next && array_intersect_key($members[$next], $study['studied'])) {
@@ -644,9 +681,9 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             $practice_activity = ll_tools_wordset_level_exact_practice(array_slice(array_diff_key($eligible, $study['studied']), 0, 12, true), true);
         }
         $due_activity = ll_tools_wordset_level_exact_practice(array_slice($due, 0, ll_tools_wordset_level_filter_batch_size(count($due)), true));
-        $result[$level] = ['total' => count($available), 'studied' => $studied, 'mastered' => $mastered,
+        $result[$level] = ['total' => $total, 'studied' => $studied, 'mastered' => $mastered,
             'modes' => ll_tools_wordset_level_quiz_modes($categories, $members, $user_id),
-            'working' => $studied - $mastered, 'new' => count($available) - $studied, 'due' => count($due),
+            'working' => $studied - $mastered, 'new' => $total - $studied, 'due' => count($due),
             'hard' => $hard, 'starred' => $starred_count,
             'last_studied_at' => $last, 'next_category_id' => $next, 'learn_word_ids' => $learn_word_ids,
             'learn_word_count' => count($learn_word_ids ?: ($members[$next] ?? [])),
@@ -655,13 +692,15 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             'due_category_id' => $due_activity['category_ids'][0] ?? 0,
             'practice_activity' => $practice_activity, 'due_activity' => $due_activity];
     }
-    if (!$include_overall) { return ['levels' => $result]; }
+    $summary = ['levels' => $result];
+    if ($completion_updates) { $summary['completion_updates'] = $completion_updates; }
+    if (!$include_overall) { return $summary; }
     $global = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $levels, $members, $progress, $review_days_by_level, $now, $starred);
     if (is_wp_error($global)) { return $global; }
     $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $now,
         ll_tools_wordset_level_gender_pool($gender_by_category, array_keys($gender_by_category)), $study, '', $allow_board_creation,
         compact('levels', 'members', 'placement'));
-    return is_wp_error($overall) ? $overall : ['levels' => $result, 'overall' => $overall];
+    return is_wp_error($overall) ? $overall : $summary + ['overall' => $overall];
 }
 
 function ll_tools_wordset_level_progress(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null) {

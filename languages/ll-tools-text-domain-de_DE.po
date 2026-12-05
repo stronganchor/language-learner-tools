@@ -28290,6 +28290,10 @@ msgstr "Weitere Lektionen anzeigen"
 msgid "Level mastered"
 msgstr "Stufe gemeistert"
 
+#: includes/lib/wordset-level-labels.php:25
+msgid "You've learned all the words in this level."
+msgstr "Du hast alle Wörter dieser Stufe gelernt."
+
 #: includes/lib/wordset-level-labels.php:26
 msgid "Due for review (%d)"
 msgstr "Zur Wiederholung fällig (%d)"

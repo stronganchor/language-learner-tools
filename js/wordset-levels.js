@@ -68,6 +68,7 @@
             ? config.dailyGoalLayout : null;
         const completionHistory = options.signedIn && config.completionHistory
             ? Object.assign({},config.completionHistory) : null;
+        let initialCompletedLevels = options.signedIn ? Object.assign({},config.completedLevels) : {};
         const pendingCelebrations = new Set();
         let completionRequest = null;
         const completionObserver = options.signedIn && typeof window.IntersectionObserver === 'function'
@@ -274,6 +275,7 @@
                 if (!preserveProgress) {
                     summary = null;
                     lastCompleteSummary = null;
+                    initialCompletedLevels = {};
                     initialDailyLayout = null;
                     rememberDailyLayout(null,0);
                 }
@@ -415,7 +417,10 @@
                         const levels = {};
                         (data.ready_levels || []).forEach(level => {
                             const row = data.levels[level] || previousRows[level];
-                            if (row) levels[level] = row;
+                            if (row) {
+                                levels[level] = row;
+                                delete initialCompletedLevels[level];
+                            }
                         });
                         summary = {levels,preparing:true,resume_after:data.resume_after};
                         const ready = Number(data.ready_lessons) || 0;
@@ -430,6 +435,7 @@
                     mostReadyLessons = -1;
                     summary = data;
                     lastCompleteSummary = data;
+                    initialCompletedLevels = {};
                     if (!config.lessonsOnly) {
                         initialDailyLayout = null;
                         rememberDailyLayout(data.review,Number(data.next_reset_in));
@@ -1253,7 +1259,7 @@
             syncLevelSelection();
             selection.update(selectedLevelCategories());
         }
-        function card(group, stats, loadingStats, previousCard, badgeChanges, rowChanges) {
+        function card(group, stats, complete, loadingStats, previousCard, badgeChanges, rowChanges) {
             const id = Number(group.level);
             const shell = element('article','ll-level-card');
             shell.dataset.llLevelCard = String(id);
@@ -1290,24 +1296,30 @@
                 shell.append(select);
             }
             const badges = element('div','ll-level-badges');
-            const complete = levelComplete(stats);
             const rowSlot = loadingStats ? rowSlots[id - 1] : undefined;
             const cachedGeometry = rowSlot !== undefined && rowSlot !== '-';
-            const completionSlot = cachedGeometry && Number(rowSlot) % 2 === 1;
             if (complete) {
                 shell.classList.add('is-complete');
-                const check = element('span','ll-level-complete');
-                check.id = 'll-level-complete-' + wordset + '-' + id;
-                check.setAttribute('role','img');
-                check.setAttribute('aria-label',t.complete);
-                check.title = t.complete;
-                check.append(icon('check'));
-                open.setAttribute('aria-describedby',check.id);
+                const check = element('details','ll-level-complete');
+                const trigger = element('summary','ll-level-complete-trigger');
+                const graphic = element('span','ll-level-complete-icon');
+                const help = element('p','ll-level-complete-help',t.completeHelp);
+                trigger.id = 'll-level-complete-' + wordset + '-' + id;
+                help.id = trigger.id + '-help';
+                trigger.setAttribute('aria-label',t.complete);
+                trigger.setAttribute('aria-controls',help.id);
+                trigger.dataset.llFocusKey = 'completion-' + id;
+                check.open = !!previousCard?.querySelector('details.ll-level-complete')?.open;
+                trigger.addEventListener('keydown',event => {
+                    if (event.key !== 'Escape' || !check.open) return;
+                    event.stopPropagation();
+                    check.open = false;
+                });
+                graphic.append(icon('check'));
+                trigger.append(graphic);
+                check.append(trigger,help);
+                open.setAttribute('aria-describedby',trigger.id);
                 head.prepend(check);
-            } else if (completionSlot) {
-                const placeholder = element('span','ll-level-complete ll-level-sheen');
-                placeholder.setAttribute('aria-hidden','true');
-                head.prepend(placeholder);
             }
             if (stats) {
                 addLevelFilterButtons(id,stats,badges,overview);
@@ -1347,7 +1359,7 @@
                 const digit = String(actions.childElementCount * 2 + Number(complete));
                 if (rowSlots[id - 1] !== digit) rowChanges.set(id,digit);
             }
-            if (group.categoryIds.size && !complete && !completionSlot) {
+            if (group.categoryIds.size && !complete) {
                 const progress = options.progressBar(stats,loadingStats);
                 progress.querySelector('summary').dataset.llFocusKey = 'progress-' + id;
                 shell.append(progress);
@@ -1407,9 +1419,10 @@
                     const id = Number(group.level);
                     const previous = previousCards.get(id);
                     const stats = summary?.levels[id] ?? lastCompleteSummary?.levels[id];
+                    const complete = stats ? levelComplete(stats) : initialCompletedLevels[id] === true;
                     const loading = options.signedIn && !stats && !unavailable && (!summary || summary.preparing);
                     // A later poll can repeat a row or omit it while another level is preparing.
-                    const renderKey = JSON.stringify([stats,loading,credentialsExpired,saves.get(id)]);
+                    const renderKey = JSON.stringify([stats,complete,loading,credentialsExpired,saves.get(id)]);
                     if (previous && cardRenderKeys.get(previous) === renderKey) return;
                     // Preserve an unfinished interval edit while letting other levels finish loading.
                     if (!credentialsExpired && previous && previous.contains(focused) && focused.matches('input[type=number]')) {
@@ -1417,7 +1430,7 @@
                         return;
                     }
                     const openProgress = previous?.querySelector(':scope > .ll-wordset-card__progress[open]');
-                    const levelCard = card(group,stats,loading,previous,badgeChanges,rowChanges);
+                    const levelCard = card(group,stats,complete,loading,previous,badgeChanges,rowChanges);
                     if (openProgress) {
                         levelCard.querySelector(':scope > .ll-wordset-card__progress')?.setAttribute('open','');
                     }
@@ -1486,7 +1499,7 @@
             if (focusedPreview && section.contains(focused)) focused.focus({preventScroll:true});
             else if (key) {
                 const target = section.querySelector('[data-ll-focus-key="' + key + '"]')
-                    || (key.startsWith('progress-')
+                    || (/^(completion|progress)-/.test(key)
                         && section.querySelector('[data-ll-focus-key="browse-' + key.split('-').pop() + '"]'));
                 if (target) {
                     target.focus({preventScroll:true});
