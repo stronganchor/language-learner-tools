@@ -575,7 +575,6 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         if (!$complete) { return ll_tools_wordset_level_progress_error(); }
         $studied = 0;
         $mastered = 0;
-        $previously_learned_hard = 0;
         $hard = 0;
         $starred_count = 0;
         $eligible = [];
@@ -583,8 +582,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             $row = $rows[$wid] ?? [];
             $is_studied = ll_tools_user_progress_word_is_studied($row);
             $is_mastered = $is_studied && ll_tools_user_progress_word_is_mastered($row);
-            $is_hard = !$young_child && $is_studied && !$is_mastered && ll_tools_user_progress_word_is_hard($row);
-            if ($is_hard && ll_tools_user_progress_row_has_mastery_unlock($row)) { ++$previously_learned_hard; }
+            $is_hard = !$young_child && $is_studied && ll_tools_user_progress_word_is_hard($row);
             if ($is_studied) { ++$studied; }
             if ($is_mastered) { ++$mastered; }
             if (!isset($practice_category[$wid])) { continue; }
@@ -600,7 +598,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             $candidate = ['id' => $wid, 'category_id' => $practice_category[$wid],
                 'date' => ll_tools_context_review_last_studied_at($review_row), 'status' => $status,
                 'days' => $days, 'due' => $is_studied && isset($due_ids[$wid]),
-                'starred' => isset($starred[$wid])];
+                'hard' => $is_hard, 'starred' => isset($starred[$wid])];
             $eligible[$wid] = $candidate;
         }
         ll_tools_wordset_level_sort_candidates($eligible);
@@ -618,12 +616,11 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         $practice_activity = null;
         $fresh = array_diff_key($eligible, $study['studied']);
         $finished_basics = !$young_child && $user_id > 0 && $studied > 0 && !$next && !array_intersect_key($due, $fresh)
-            && ($total === $mastered + $previously_learned_hard
+            && ($total === $mastered
                 || !array_filter($fresh, static fn($word) => $word['status'] !== 'mastered'));
         if ($finished_basics) {
             foreach (['hard', 'starred'] as $focus) {
-                $matching = $focus === 'hard' ? array_filter($eligible, static fn($word) => $word['status'] === 'hard')
-                    : array_filter($eligible, static fn($word) => $word['starred']);
+                $matching = array_filter($eligible, static fn($word) => $word[$focus]);
                 $fresh = array_slice(array_diff_key($matching, $study['studied']), 0, 12, true);
                 if ($fresh) {
                     $practice_activity = ll_tools_wordset_level_exact_practice($fresh) + ['focus' => $focus];

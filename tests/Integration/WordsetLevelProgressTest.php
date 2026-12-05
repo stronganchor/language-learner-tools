@@ -350,14 +350,16 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             set_transient(ll_tools_wordset_level_member_key($wordset, $category), array_fill_keys($words, true), HOUR_IN_SECONDS);
         }
         $now = current_time('mysql', true);
-        // One mistake at stage 1 is at the default hard threshold. The same mistake at stage 2 falls below it.
+        // One miss at stage 1 reaches Hard. The same miss at stage 2 falls below the threshold.
+        // The learned word stays mastered and reenters Hard after a miss.
         $progress = [800008 => [$first, 1, 1], 800090 => [$unsupported, 1, 1], 800091 => [$other_level, 1, 1],
-            800016 => [$second, 1, 2], 800002 => [$first, 0, 5]];
+            800016 => [$second, 1, 2], 800002 => [$first, 1, 5]];
         foreach ($progress as $word => [$category, $incorrect, $stage]) {
             $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['words'], [
                 'user_id' => $user, 'word_id' => $word, 'category_id' => $category, 'wordset_id' => $wordset,
                 'last_seen_at' => $now, 'first_seen_at' => $now, 'updated_at' => $now, 'total_coverage' => 1,
                 'incorrect' => $incorrect, 'stage' => $stage, 'mastery_unlocked' => $stage === 5 ? 1 : 0,
+                'correct_clean' => $stage === 5 ? 3 : 0,
             ]));
         }
         $stars = range(800001, 800016);
@@ -372,15 +374,25 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         };
 
         $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
-        $this->assertSame([1, 16], [$summary['levels'][1]['hard'], $summary['levels'][1]['starred']]);
+        $first_level = $summary['levels'][1];
+        $this->assertSame([1, 3, 2, 16], [$first_level['mastered'], $first_level['working'],
+            $first_level['hard'], $first_level['starred']]);
         $this->assertSame([1, 1], [$summary['levels'][2]['hard'], $summary['levels'][2]['starred']]);
+        $goals = array_column($summary['review']['goals'], 'target', 'reason');
+        $this->assertSame([3, 3, 1], [$goals['working'], $goals['hard'], $goals['least_recent']]);
+        $daily = $base + ['operation' => 'launch', 'level' => 0, 'launch_mode' => 'review', 'goal_day' => $summary['review']['day']];
+        $this->assertSame([800002, 800008, 800091],
+            ll_tools_wordset_level_request($user, $daily + ['goal_reason' => 'hard'])['session_word_ids']);
+        $this->assertSame([800002],
+            ll_tools_wordset_level_request($user, $daily + ['goal_reason' => 'least_recent'])['session_word_ids']);
         $this->assertArrayNotHasKey('starred_activity', $summary['levels'][1]);
         $this->assertArrayNotHasKey('hard_activity', $summary['levels'][1]);
         $hard = $launch('hard', 1);
         $this->assertSame('practice', $hard['mode']);
-        $this->assertSame([800008 => $first], $hard['word_category_ids']);
-        $this->assertSame([800008], $hard['bounded']['word_ids']);
-        $this->assertSame('ll_level_no_activity', $launch('hard', 1, [800008])->get_error_code());
+        $this->assertSame([800002 => $first, 800008 => $first], $hard['word_category_ids']);
+        $this->assertSame([800002, 800008], $hard['bounded']['word_ids']);
+        $this->assertSame([800008], $launch('hard', 1, [800002])['session_word_ids']);
+        $this->assertSame('ll_level_no_activity', $launch('hard', 1, [800002, 800008])->get_error_code());
         $starred = $launch('starred', 1);
         $played = $starred['session_word_ids'];
         $this->assertCount(8, $played);
@@ -825,7 +837,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $summarize = static fn($rows) => ll_tools_wordset_level_summarize($ws, $uid, $scope, $members,
             [$cid => $yesterday], $rows, [1 => 30], $now, [], [$hard => true, $star => true], false)['levels'][1];
         $first = $summarize($rows);
-        $this->assertSame([2, 1, 2], [$first['mastered'], $first['hard'], $first['starred']]);
+        $this->assertSame([3, 0, 1, 2], [$first['mastered'], $first['working'], $first['hard'], $first['starred']]);
         $this->assertSame('hard', $first['practice_activity']['focus']);
         $this->assertSame([$hard], $first['practice_activity']['session_word_ids']);
         $events = ll_tools_user_progress_table_names()['events'];

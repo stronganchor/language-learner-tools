@@ -146,7 +146,10 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $base = ['last_seen_at' => $old, 'total_coverage' => 8, 'correct_clean' => 8, 'stage' => 5];
         $this->seedWordProgressRow($uid, $cat, $f['category_ids'][0], $ws, $base);
         $this->seedWordProgressRow($uid, $phrase, $f['category_ids'][0], $ws, $base);
-        $this->seedWordProgressRow($uid, $hard, $f['category_ids'][0], $ws, ['incorrect' => 10] + $base);
+        $this->seedWordProgressRow($uid, $hard, $f['category_ids'][0], $ws, ['mastery_unlocked' => 1, 'incorrect' => 10] + $base);
+        $hard_progress = ll_tools_get_user_word_progress_rows($uid, [$hard])[$hard];
+        $this->assertSame('mastered', ll_tools_user_progress_word_status($hard_progress));
+        $this->assertTrue(ll_tools_user_progress_word_is_hard($hard_progress));
         $assert_due = function (array $expected) use ($uid, $ws, $f) {
             $filter = ['word_filter' => ['summary' => 'older']];
             foreach ([['summary_only' => true], ['include_words' => true,'word_limit' => 20] + $filter,

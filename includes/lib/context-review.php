@@ -121,8 +121,13 @@ function ll_tools_context_review_word_due(array $row, int $days = 30, ?int $now 
     ) === true;
 }
 
+/** Hard words still need direct practice even after earning Learned status. */
+function ll_tools_context_review_can_credit_word(array $row): bool {
+    return ll_tools_user_progress_word_is_mastered($row) && !ll_tools_user_progress_word_is_hard($row);
+}
+
 // A completed review can come from another lesson. Load only linked ancestors
-// of learned words in this view, excluding unpublished or moved cards.
+// of eligible words in this view, excluding unpublished or moved cards.
 function ll_tools_context_review_ancestor_rows(int $uid, int $wordset_id, array $edges, array $rows, array $scope_ids, ?bool &$complete = null): array {
     global $wpdb;
     $complete = true;
@@ -130,7 +135,7 @@ function ll_tools_context_review_ancestor_rows(int $uid, int $wordset_id, array 
     $stack = [];
     foreach ($edges as [$source, $base]) {
         $parents[$base][] = $source;
-        if (isset($rows[$base]) && ll_tools_user_progress_word_is_mastered($rows[$base])) {
+        if (isset($rows[$base]) && ll_tools_context_review_can_credit_word($rows[$base])) {
             $stack[$base] = $base;
         }
     }
@@ -173,7 +178,9 @@ function ll_tools_context_review_mark_rows(int $uid, int $wordset_id, array &$ro
     $graph = [];
     $indegree = [];
     foreach ($snapshot['edges'] as [$source, $base]) {
-        if (isset($progress[$source], $progress[$base]) && ll_tools_user_progress_word_is_studied($progress[$source]) && ll_tools_user_progress_word_is_mastered($progress[$base])) {
+        if (isset($progress[$source], $progress[$base])
+            && ll_tools_user_progress_word_is_studied($progress[$source])
+            && ll_tools_context_review_can_credit_word($progress[$base])) {
             $graph[$source][] = $base;
             $indegree[$source] ??= 0;
             $indegree[$base] = ($indegree[$base] ?? 0) + 1;

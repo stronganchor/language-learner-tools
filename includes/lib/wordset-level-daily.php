@@ -110,10 +110,8 @@ function ll_tools_wordset_level_build_daily_board(int $ws, array $eligible, arra
             $cohorts['least_recent'][$id] = $word;
         } elseif ($status === 'studied') {
             $cohorts['working'][$id] = $word;
-            if (isset($cohorts['hard']) && ll_tools_user_progress_word_is_hard($row)) {
-                $cohorts['hard'][$id] = $word;
-            }
         }
+        if (isset($cohorts['hard']) && ll_tools_user_progress_word_is_hard($row)) { $cohorts['hard'][$id] = $word; }
         if (isset($cohorts['due']) && $word['due']) { $cohorts['due'][$id] = $word; }
         if (isset($cohorts['starred'], $starred[$id])) { $cohorts['starred'][$id] = $word; }
     }

@@ -2679,6 +2679,19 @@ test('progress paging failure retains existing rows and retries the same page', 
   await expect(page.locator('[data-ll-wordset-progress-status]')).toBeHidden();
 });
 
+test('a learned Hard word keeps its Learned badge and difficulty marker in Progress', async ({ page }) => {
+  await mountProgressPage(page);
+  await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(1);
+  const word = { ...buildProgressWords(1, 1)[0], status: 'mastered', difficulty_score: 4 };
+  await page.evaluate(payload => window.__resolveAnalyticsRequest(0, payload), buildAnalytics({
+    totalWords: 1, masteredWords: 1, studiedWords: 1, newWords: 0, hardWords: 1, words: [word]
+  }));
+  await page.getByRole('tab', { name: 'Words' }).click();
+  const row = page.locator('[data-ll-wordset-progress-words-body] tr');
+  await expect(row.locator('.ll-wordset-progress-status-pill--mastered')).toBeVisible();
+  await expect(row.locator('.ll-wordset-progress-num-cell--difficulty.is-difficult')).toHaveText('4');
+});
+
 test('progress starred filter requests matching word pages directly', async ({ page }) => {
   const matchingIds = Array.from({ length: 12 }, (_unused, index) => 101 + index);
   await mountProgressPage(page, {

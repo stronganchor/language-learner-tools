@@ -10,6 +10,9 @@ It stays available at portrait phone widths even when the Last column is hidden.
 - **Learned**, **In progress**, **New**, **Starred**, **Hard**, and **Due for
   review** replace the word filters/search with the named group and select it.
   The existing selection bar launches the group in the chosen study mode.
+- Once a word is **Learned**, it keeps that status. A missed learned word
+  also appears under **Hard** for additional practice. Correct answers
+  can clear the Hard flag.
 - Applying a summary pill, search, category filter, or column filter selects
   the matching scope and immediately reveals the study actions. Pills
   still toggle their filter off on a second tap. Clearing the selection hides
@@ -29,8 +32,8 @@ It stays available at portrait phone widths even when the Last column is hidden.
   hard base words retain their own progress. Links can compose through
   learned intermediate cards. Each distinct due phrase keeps its own place.
 - The daily **In progress** goal includes all practice-eligible words in
-  progress, up to 50. Hard words also qualify, and a correct Practice answer
-  counts toward both goals. A smaller unfinished goal picks up newly studied
+  progress, up to 50. A correct Practice answer for an in-progress word marked
+  Hard counts toward both goals. A smaller unfinished goal picks up newly studied
   words on refresh. A finished goal stays complete until the next day.
 - The overview's daily **Learn** goal recommends up to 12 new words. Each
   new word introduced in Learn that day counts once, including words chosen

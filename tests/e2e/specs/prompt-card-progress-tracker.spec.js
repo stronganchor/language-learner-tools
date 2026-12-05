@@ -276,6 +276,51 @@ test('attributed category study is in the journal without updating offline word 
   expect(result.events).toEqual([['listening',21,73,77,1],['learning',31,73,77,1]]);
 });
 
+test('offline Learned words stay learned and Hard after a miss and a same-round correction', async ({ page }) => {
+  await openStorageBackedPage(page);
+  await page.evaluate(() => {
+    const learned = {
+      total_coverage: 5, correct_clean: 3, current_correct_streak: 3, stage: 5, updated_at: '2026-12-01T00:00:00Z'
+    };
+    localStorage.setItem('lltools_offline_progress_v2::wordset:77', JSON.stringify({ words: { 21: learned, 22: learned } }));
+  });
+  async function startTracker() {
+    await page.evaluate(() => {
+      window.llToolsFlashcardsData = { runtimeMode: 'offline', wordsetIds: [77] };
+    });
+    await page.addScriptTag({ content: progressTrackerSource });
+  }
+  const word = (id = 21) => page.evaluate((wordId) => {
+    const [result] = window.LLFlashcards.ProgressTracker.hydrateWords([{ id: wordId }]);
+    return [result.progress_status, result.difficulty_score];
+  }, id);
+  const record = (isCorrect, hadWrongBefore = false) => page.evaluate((outcome) => {
+    window.LLFlashcards.ProgressTracker.trackWordOutcome({
+      wordId: 21, categoryId: 73, wordsetId: 77, mode: 'practice', ...outcome
+    });
+  }, { isCorrect, hadWrongBefore });
+
+  await startTracker();
+  expect(await word()).toEqual(['mastered', 0]);
+  await page.evaluate(() => window.LLFlashcards.ProgressTracker.mergeRemoteProgressRows({
+    22: {
+      total_coverage: 5, correct_clean: 3, current_correct_streak: 0, incorrect: 1, lapse_count: 1,
+      stage: 4, mastery_unlocked: false, updated_at: '2026-12-05T15:00:00Z'
+    }
+  }));
+  expect(await word(22)).toEqual(['mastered', 4]);
+  await record(false);
+  expect(await word()).toEqual(['mastered', 4]);
+  await record(true, true);
+  expect(await word()).toEqual(['mastered', 4]);
+
+  await page.reload();
+  await startTracker();
+  expect(await word()).toEqual(['mastered', 4]);
+  await record(true);
+  expect(await word()).toEqual(['mastered', 0]);
+});
+
 test('progress tracker selectively retries UUID failures and fails closed for older responses', async ({ page }) => {
   await openStorageBackedPage(page);
   await page.evaluate(() => {

@@ -3503,7 +3503,7 @@
 
     function analyticsWordIsDifficult(row) {
         const status = analyticsWordStatus(row);
-        if (status !== 'studied') { return false; }
+        if (status === 'new') { return false; }
         return analyticsWordDifficulty(row) >= HARD_WORD_DIFFICULTY_THRESHOLD;
     }
 

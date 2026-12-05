@@ -672,6 +672,10 @@ if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
                     - LEAST(2, CAST(progress.correct_after_retry AS SIGNED))
                     - FLOOR((CAST(progress.current_correct_streak AS SIGNED) * (CAST(progress.current_correct_streak AS SIGNED) + 1)) / 2)
                 )';
+            $hard_sql = "(
+                    {$difficulty_sql} >= {$hard_threshold}
+                    OR (progress.mastery_unlocked = 1 AND progress.incorrect > 0 AND progress.current_correct_streak < 2)
+                )";
             $legacy_recording_types_sql = "(
                     progress.practice_required_recording_types IS NOT NULL
                     AND progress.practice_required_recording_types <> ''
@@ -727,7 +731,6 @@ if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
             if ($can_aggregate_word_stats) {
                 $mastery_sql = "(
                     {$studied_sql}
-                    AND {$difficulty_sql} < {$hard_threshold}
                     AND (
                         progress.mastery_unlocked = 1
                         OR (
@@ -757,7 +760,7 @@ if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
                         COUNT(*) AS tracked_words,
                         SUM(CASE WHEN {$studied_sql} THEN 1 ELSE 0 END) AS studied_words,
                         SUM(CASE WHEN {$mastery_sql} THEN 1 ELSE 0 END) AS mastered_words,
-                        SUM(CASE WHEN {$studied_sql} AND {$difficulty_sql} >= {$hard_threshold} THEN 1 ELSE 0 END) AS hard_words,
+                        SUM(CASE WHEN {$studied_sql} AND {$hard_sql} THEN 1 ELSE 0 END) AS hard_words,
                         SUM(CASE WHEN {$canonical_classifier_sql} AND progress.mastery_unlocked <> 1 THEN 1 ELSE 0 END) AS canonical_classifier_rows,
                         MAX(progress.last_seen_at) AS last_progress_at
                     FROM {$tables['words']} progress

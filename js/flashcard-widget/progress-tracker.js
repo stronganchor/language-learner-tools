@@ -1010,6 +1010,10 @@
         return (parseInt(row.correct_clean, 10) || 0) >= MASTERED_CLEAN_THRESHOLD;
     }
 
+    function hasMasteryUnlock(row) {
+        return parseBool(row.mastery_unlocked, false) || meetsMastery(row);
+    }
+
     function difficultyScore(row) {
         if (!isStudied(row)) {
             return -1000;
@@ -1020,19 +1024,22 @@
         const retry = Math.max(0, parseInt(row.correct_after_retry, 10) || 0);
         const stage = Math.max(0, parseInt(row.stage, 10) || 0);
         const streak = Math.max(0, parseInt(row.current_correct_streak, 10) || 0);
-        return (incorrect * 3)
+        const score = (incorrect * 3)
             + (lapses * 2)
             + Math.max(0, 2 - stage)
             - Math.min(4, clean)
             - Math.min(2, retry)
             - Math.min(4, Math.floor((streak * (streak + 1)) / 2));
+        return parseBool(row.mastery_unlocked, false) && incorrect > 0 && streak < 2
+            ? Math.max(score, HARD_DIFFICULTY_THRESHOLD)
+            : score;
     }
 
     function getStatus(row) {
         if (!isStudied(row)) {
             return 'new';
         }
-        if (difficultyScore(row) < HARD_DIFFICULTY_THRESHOLD && (parseBool(row.mastery_unlocked, false) || meetsMastery(row))) {
+        if (hasMasteryUnlock(row)) {
             return 'mastered';
         }
         return 'studied';
@@ -1328,6 +1335,7 @@
             const modeColumn = progressModeColumn(row.last_mode);
             row[modeColumn] = Math.max(0, parseInt(row[modeColumn], 10) || 0) + 1;
         } else if (event.event_type === 'word_outcome') {
+            const alreadyMastered = hasMasteryUnlock(row);
             if (row.last_mode === 'gender' && payload.gender && typeof payload.gender === 'object') {
                 row.gender_progress = cloneValue(payload.gender);
             }
@@ -1389,7 +1397,7 @@
             } else if (event.is_correct === false) {
                 row.current_correct_streak = 0;
             }
-            row.mastery_unlocked = meetsMastery(row);
+            row.mastery_unlocked = alreadyMastered || meetsMastery(row);
         }
 
         store.words[key] = row;
@@ -1418,7 +1426,7 @@
             const merged = Object.assign({}, existingTs > remoteTs ? remote : existing, remoteTs >= existingTs ? remote : existing);
             merged.practice_required_recording_types = normalizeRecordingTypes((existing.practice_required_recording_types || []).concat(remote.practice_required_recording_types || []));
             merged.practice_correct_recording_types = normalizeRecordingTypes((existing.practice_correct_recording_types || []).concat(remote.practice_correct_recording_types || []));
-            merged.mastery_unlocked = parseBool(existing.mastery_unlocked, false) || parseBool(remote.mastery_unlocked, false);
+            merged.mastery_unlocked = hasMasteryUnlock(existing) || hasMasteryUnlock(remote);
             store.words[String(wordId)] = merged;
             updateLoadedWords(wordId);
             changed += 1;

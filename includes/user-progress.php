@@ -734,8 +734,9 @@ function ll_tools_progress_row_has_practice_recording_tracking(array $row): bool
 }
 
 function ll_tools_get_progress_row_practice_required_recording_types(array $row): array {
-    if (!empty($row['practice_required_recording_types_resolved']) && is_array($row['practice_required_recording_types_resolved'])) {
-        return ll_tools_sort_practice_recording_types((array) $row['practice_required_recording_types_resolved']);
+    $resolved = $row['practice_required_recording_types_resolved'] ?? null;
+    if (is_array($resolved) && $resolved) {
+        return ll_tools_sort_practice_recording_types($resolved);
     }
 
     if (isset($row['practice_required_recording_types']) && is_array($row['practice_required_recording_types'])) {
@@ -744,7 +745,7 @@ function ll_tools_get_progress_row_practice_required_recording_types(array $row)
         $stored = ll_tools_decode_practice_recording_types($row['practice_required_recording_types'] ?? '');
     }
 
-    if (!empty($stored)) {
+    if ($stored || is_array($resolved)) {
         return $stored;
     }
 
@@ -3480,6 +3481,13 @@ function ll_tools_apply_word_progress_event(int $user_id, array $event, string $
     }
 
     if ($event_type === 'word_outcome') {
+        // Preserve mastery shown for older rows before an outcome changes their stage.
+        if (!$data['mastery_unlocked']) {
+            $data['mastery_unlocked'] = (int) ll_tools_user_progress_word_mastery_for_save($data, $mastery_complete);
+            if (!$mastery_complete) {
+                return false;
+            }
+        }
         $payload = isset($event['payload']) && is_array($event['payload']) ? $event['payload'] : [];
         $practice_timing = ($mode === 'practice')
             ? ll_tools_user_progress_get_practice_audio_timing($payload)
@@ -3587,7 +3595,8 @@ function ll_tools_apply_word_progress_event(int $user_id, array $event, string $
         $is_correct = $event['is_correct'];
         if ($is_correct === true) {
             $streak_increment = 1;
-            if ($mode === 'practice' && !empty($practice_timing['early'])) {
+            $retrying_learned_word = $data['mastery_unlocked'] && !empty($event['had_wrong_before']);
+            if ($mode === 'practice' && !empty($practice_timing['early']) && !$retrying_learned_word) {
                 $streak_increment++;
             }
             $data['current_correct_streak'] = max(0, (int) $data['current_correct_streak']) + $streak_increment;
@@ -3595,8 +3604,11 @@ function ll_tools_apply_word_progress_event(int $user_id, array $event, string $
             $data['current_correct_streak'] = 0;
         }
 
-        if (ll_tools_user_progress_row_meets_mastery_requirements($data)) {
-            $data['mastery_unlocked'] = 1;
+        if (!$data['mastery_unlocked']) {
+            $data['mastery_unlocked'] = (int) ll_tools_user_progress_word_mastery_for_save($data, $mastery_complete);
+            if (!$mastery_complete) {
+                return false;
+            }
         }
     }
 
@@ -4403,6 +4415,30 @@ function ll_tools_user_progress_row_has_mastery_unlock(array $row): bool {
     return ll_tools_user_progress_row_meets_mastery_requirements($row);
 }
 
+/** Legacy rows may have recorded answers without a stored list of required types. */
+function ll_tools_user_progress_mastery_needs_recording_types(array $row): bool {
+    return empty($row['mastery_unlocked'])
+        && (int) ($row['stage'] ?? 0) >= ll_tools_user_progress_mastered_stage_threshold()
+        && (int) ($row['correct_clean'] ?? 0) >= ll_tools_user_progress_mastered_clean_threshold()
+        && !is_array($row['practice_required_recording_types_resolved'] ?? null)
+        && ll_tools_decode_practice_recording_types($row['practice_required_recording_types'] ?? '') === []
+        && ll_tools_get_progress_row_practice_correct_recording_types($row) !== [];
+}
+
+/** Resolve ambiguous legacy mastery before permanently unlocking it. */
+function ll_tools_user_progress_word_mastery_for_save(array $row, ?bool &$complete = null): bool {
+    $complete = true;
+    if (ll_tools_user_progress_mastery_needs_recording_types($row)) {
+        $word_id = (int) $row['word_id'];
+        $recording_types = ll_tools_get_word_practice_recording_types_map([$word_id], $complete);
+        if (!$complete) {
+            return false;
+        }
+        $row['practice_required_recording_types_resolved'] = $recording_types[$word_id] ?? [];
+    }
+    return ll_tools_user_progress_row_meets_mastery_requirements($row);
+}
+
 function ll_tools_user_progress_word_is_studied(array $row): bool {
     $coverage = max(0, (int) ($row['total_coverage'] ?? 0));
     $correct_clean = max(0, (int) ($row['correct_clean'] ?? 0));
@@ -4423,12 +4459,18 @@ function ll_tools_user_progress_word_difficulty_score(array $row): int {
     $stage = max(0, (int) ($row['stage'] ?? 0));
     $streak = max(0, (int) ($row['current_correct_streak'] ?? 0));
 
-    return ($incorrect * 3)
+    $difficulty = ($incorrect * 3)
         + ($lapses * 2)
         + max(0, 2 - $stage)
         - min(4, $clean)
         - min(2, $retry)
         - ll_tools_user_progress_streak_difficulty_relief($streak);
+
+    // A missed learned word needs review even if its earlier answers were strong.
+    if (!empty($row['mastery_unlocked']) && $incorrect > 0 && $streak < 2) {
+        return max($difficulty, ll_tools_user_progress_hard_difficulty_threshold());
+    }
+    return $difficulty;
 }
 
 function ll_tools_user_progress_word_is_hard(array $row): bool {
@@ -4441,10 +4483,6 @@ function ll_tools_user_progress_word_is_hard(array $row): bool {
 
 function ll_tools_user_progress_word_is_mastered(array $row): bool {
     if (!ll_tools_user_progress_word_is_studied($row)) {
-        return false;
-    }
-
-    if (ll_tools_user_progress_word_is_hard($row)) {
         return false;
     }
 
@@ -6076,14 +6114,7 @@ function ll_tools_get_user_word_progress_summary_rows(
         $out[$wid]['practice_required_recording_types'] = $required_types;
         $out[$wid]['practice_correct_recording_types'] = $correct_types;
 
-        if (
-            empty($required_types)
-            && !empty($correct_types)
-            && ll_tools_user_progress_word_is_studied($out[$wid])
-            && !ll_tools_user_progress_word_is_hard($out[$wid])
-            && max(0, (int) ($out[$wid]['stage'] ?? 0)) >= ll_tools_user_progress_mastered_stage_threshold()
-            && max(0, (int) ($out[$wid]['correct_clean'] ?? 0)) >= ll_tools_user_progress_mastered_clean_threshold()
-        ) {
+        if (ll_tools_user_progress_mastery_needs_recording_types($out[$wid])) {
             $needs_required_type_resolution[] = (int) $wid;
         }
     }
