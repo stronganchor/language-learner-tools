@@ -601,11 +601,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     min-width: 0;
 }
 
-.ll-wordset-menu-row:has(> .ll-wordset-menu__games) .ll-wordset-menu__title {
+.ll-wordset-page:not([data-ll-level-view="level"]) .ll-wordset-menu-row:has(> .ll-wordset-menu__games) .ll-wordset-menu__title {
     margin-inline-end: calc(var(--ll-wordset-menu-control-size) + var(--ll-wordset-menu-control-gap));
 }
 
-.ll-wordset-menu-row:has(> .ll-wordset-menu__games) .ll-wordset-menu__toggle {
+.ll-wordset-page:not([data-ll-level-view="level"]) .ll-wordset-menu-row:has(> .ll-wordset-menu__games) .ll-wordset-menu__toggle {
     align-self: flex-start;
     margin-block-start: var(--ll-wordset-menu-control-top);
 }

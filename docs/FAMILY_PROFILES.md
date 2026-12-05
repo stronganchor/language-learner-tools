@@ -98,7 +98,8 @@ in the same activity keeps that total at one.
 Open the coin to see the family ranking. The highest positive score earns a
 crown on the profile badge. Profiles tied for first share the crown.
 The coin badge counts up and pulses for adults and children ages 5 and up
-when they return to the wordset with newly earned points.
+when they return to the wordset with newly earned points. If a quiz closes
+while the last round is saving, the badge updates as soon as the save returns.
 
 The ranking is private to the signed-in family. Parents see their linked
 children and the other parents of those children. Children see their linked

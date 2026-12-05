@@ -171,6 +171,64 @@ final class FamilyPointsTest extends LL_Tools_TestCase
         $this->assertSame([], ll_tools_get_user_category_progress($child));
     }
 
+    public function test_a_middle_child_hard_practice_round_credits_one_family_point(): void
+    {
+        global $wpdb;
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        [$parent, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertNotWPError(ll_tools_family_set_child_age_range($parent, $child, '5-9'));
+        wp_set_current_user($child);
+        $this->assertTrue(ll_tools_is_middle_child_profile($child));
+
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($category, $wordset);
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        wp_set_post_terms($word, [$wordset], 'wordset');
+        wp_set_post_terms($word, [$category], 'word-category');
+        $this->completeLlToolsSimulatedRequest();
+
+        set_transient(ll_tools_wordset_level_member_key($wordset, $category), [$word => true], HOUR_IN_SECONDS);
+        $seen = gmdate('Y-m-d H:i:s', time() - MINUTE_IN_SECONDS);
+        $tables = ll_tools_user_progress_table_names();
+        $this->assertNotFalse($wpdb->insert($tables['words'], [
+            'user_id' => $child, 'word_id' => $word, 'category_id' => $category, 'wordset_id' => $wordset,
+            'last_seen_at' => $seen, 'first_seen_at' => $seen, 'updated_at' => $seen, 'total_coverage' => 1,
+            'incorrect' => 1, 'stage' => 1,
+        ]));
+        $scope = [1 => [['id' => $category, 'practice_supported' => true]]];
+        $token = ll_tools_wordset_page_store_category_search_payload([
+            'user_id' => $child, 'wordset_id' => $wordset, 'level_scope' => $scope,
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $child),
+            'level_policy' => ll_tools_wordset_level_policy_signature($wordset),
+        ]);
+        $plan = ll_tools_wordset_level_request($child, [
+            'operation' => 'launch', 'launch_mode' => 'hard', 'level' => 1,
+            'wordset_id' => $wordset, 'token' => $token, 'fast_start' => 1,
+        ]);
+        $this->assertIsArray($plan);
+        $this->assertSame('practice', $plan['mode']);
+        $this->assertSame([$word], $plan['bounded']['word_ids']);
+        $points = static fn(int $viewer): array => array_column(ll_tools_family_points_standings($viewer), 'points', 'id');
+        $this->assertSame(0, $points($child)[$child], 'Opening the quiz does not count as a round.');
+
+        $target = [
+            'mode' => $plan['mode'], 'wordset_id' => $wordset, 'word_id' => $word,
+            'category_id' => $plan['word_category_ids'][$word],
+        ];
+        // Practice sends one exposure for the round and one outcome per attempt.
+        $events = [
+            $target + ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure'],
+            $target + ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'is_correct' => false],
+            $target + ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'is_correct' => true, 'had_wrong_before' => true],
+        ];
+        $this->assertSame(3, ll_tools_process_progress_events_batch($child, $events)['processed']);
+        $this->assertSame(3, ll_tools_process_progress_events_batch($child, $events)['duplicates']);
+        $this->assertSame([$child => 1, $parent => 0], $points($child));
+        $this->assertSame([$child => 1, $parent => 0], $points($parent));
+    }
+
     public function test_ajax_requires_the_viewers_own_nonce_and_ignores_requested_family_ids(): void
     {
         [$parent, $child, $outsider] = self::factory()->user->create_many(3, ['role' => 'subscriber']);

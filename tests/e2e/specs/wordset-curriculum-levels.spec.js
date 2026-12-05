@@ -154,12 +154,20 @@ async function mount(page, options = {}) {
     : '';
   const progressHeader = progressMini && '<header class="ll-wordset-hero"><div class="ll-wordset-hero__identity"><h1 class="ll-wordset-title">Wordset</h1></div>' +
     '<div class="ll-wordset-hero__tools">' + progressMini + '</div></header>';
+  const gamesControls = !options.navigationControls ? '' : options.middle
+    ? '<div class="ll-wordset-young-games" data-ll-young-child-games><button type="button" data-ll-young-bubble-pop>Bubble Pop</button><a class="ll-wordset-link-chip--games" href="/games/">All games</a></div>'
+    : '<div class="ll-wordset-menu-row"><a class="ll-wordset-menu__games ll-wordset-link-chip--games" href="/games/">Open games</a>' +
+      '<details class="ll-wordset-menu"><summary><span class="ll-wordset-menu__title">Wordset</span><span class="ll-wordset-menu__toggle"></span></summary></details></div>';
   const generalActions = '<div class="ll-wordset-top-actions"><button type="button" data-ll-wordset-start-mode data-mode="practice">Wordset practice</button></div>';
   const childClass = options.young || options.middle ? ' ll-wordset-page--child' : '';
-  const searchTools = options.middle ? '' :
-    '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools"><div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div></div></div>';
+  const searchControl = options.middle ? '' :
+    '<div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page"><input class="ll-wordset-progress-search__input" aria-label="Search" placeholder="Search words or translations" type="search" data-ll-wordset-page-search>' + searchIcon + '<button class="ll-wordset-progress-search__clear" data-ll-wordset-page-search-clear hidden aria-label="Clear search">Clear</button></div>';
+  const sortControl = options.navigationControls
+    ? '<div class="ll-wordset-main-sort" data-ll-wordset-main-sort-root><button type="button" data-ll-wordset-main-sort-toggle>Sort by</button></div>' : '';
+  const searchTools = searchControl || sortControl
+    ? '<div class="ll-wordset-grid-tools"><div class="ll-wordset-grid-search-tools">' + searchControl + sortControl + '</div></div>' : '';
   const body = () => (options.rtl ? '<html dir="rtl">' : '') + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/core.css"><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/levels.css">' +
-    '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.young ? ' data-ll-wordset-view="main" data-ll-young-lessons' : options.flat ? '' : ' data-ll-level-initial') + (options.middle ? ' data-ll-middle-child' : '') + '>' + progressHeader + generalActions + searchTools +
+    '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.young ? ' data-ll-wordset-view="main" data-ll-young-lessons' : options.flat ? '' : ' data-ll-level-initial') + (options.middle ? ' data-ll-middle-child' : '') + '>' + progressHeader + gamesControls + generalActions + searchTools +
     shell + (options.games ? levelGameDialog() : '') + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
     '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
@@ -3794,6 +3802,46 @@ test('opening the lesson catalog starts at the top and Back restores the overvie
   await expect(root).toHaveAttribute('data-ll-level-view','home');
   await expect(seeAll).toBeInViewport();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(overviewScroll);
+});
+
+test('a level hides Games and Sort while global search still exposes both', async ({page}) => {
+  await mount(page, {navigationControls:true});
+  const root = page.locator('[data-ll-wordset-page]');
+  const games = root.getByRole('link', {name:'Open games', exact:true});
+  const sort = root.locator('[data-ll-wordset-main-sort-root]');
+  const title = root.locator('.ll-wordset-menu__title');
+  await expect(games).toBeVisible();
+  await expect(title).toHaveCSS('margin-right', '52px');
+  await root.getByRole('button', {name:'Browse lessons · Level 1', exact:true}).click();
+  await expect(root).toHaveAttribute('data-ll-level-view', 'level');
+  await expect(games).toBeHidden();
+  await expect(sort).toBeHidden();
+  await expect(title).toHaveCSS('margin-right', '0px');
+
+  await root.getByRole('searchbox').fill('Everyday');
+  await expect(root).toHaveAttribute('data-ll-level-view', 'search');
+  await expect(games).toBeVisible();
+  await expect(sort).toBeVisible();
+  await root.getByRole('button', {name:'Back', exact:true}).click();
+  await expect(root).toHaveAttribute('data-ll-level-view', 'level');
+  await expect(games).toBeHidden();
+  await expect(sort).toBeHidden();
+});
+
+test('an ages 5–9 level hides game shortcuts and the empty sort row', async ({page}) => {
+  await page.setViewportSize({width:320, height:700});
+  await mount(page, {signed:true, middle:true, navigationControls:true});
+  const root = page.locator('[data-ll-wordset-page]');
+  const games = root.locator('[data-ll-young-child-games]');
+  await expect(games.getByRole('button', {name:'Bubble Pop'})).toBeVisible();
+  await expect(games.getByRole('link', {name:'All games'})).toBeVisible();
+  await root.getByRole('button', {name:'Browse lessons · Level 1', exact:true}).click();
+  await expect(root).toHaveAttribute('data-ll-level-view', 'level');
+  await expect(games).toBeHidden();
+  await expect(root.locator('.ll-wordset-grid-tools')).toBeHidden();
+  await root.getByRole('button', {name:'Back', exact:true}).click();
+  await expect(root).toHaveAttribute('data-ll-level-view', 'home');
+  await expect(games).toBeVisible();
 });
 
 for (const width of [390,1240]) {

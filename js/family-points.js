@@ -5,7 +5,7 @@
     const number = new Intl.NumberFormat(document.documentElement.lang || undefined);
     const progressRefreshInterval = 8000;
     let pending = false;
-    let refreshAfterRequest = false;
+    let refreshAfterRequest = null;
     let progressTimer = 0;
     let lastRead = 0;
     const mainWordset = document.querySelector('[data-ll-wordset-page][data-ll-wordset-view="main"]');
@@ -14,6 +14,7 @@
     const storageKey = scoreBadge ? 'll-tools:family-points:' + scoreBadge.dataset.familyPointsAnimate + ':' + scoreBadge.dataset.viewer : '';
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let quizOpen = false;
+    let quizProgressPending = false;
     let displayed = null;
     let target = null;
     let countFrame = 0;
@@ -181,10 +182,10 @@
         });
     }
 
-    async function refresh() {
+    async function refresh(immediate = false) {
         const widget = document.querySelector(selector);
         if (!widget) { return; }
-        if (pending) { refreshAfterRequest = true; return; }
+        if (pending) { refreshAfterRequest = refreshAfterRequest || immediate; return; }
         pending = true;
         lastRead = Date.now();
         try {
@@ -210,11 +211,21 @@
             });
         } finally {
             pending = false;
-            if (refreshAfterRequest) { refreshAfterRequest = false; scheduleProgressRefresh(); }
+            if (refreshAfterRequest !== null) {
+                const nextImmediate = refreshAfterRequest;
+                refreshAfterRequest = null;
+                scheduleProgressRefresh(nextImmediate);
+            }
         }
     }
 
-    function scheduleProgressRefresh() {
+    function scheduleProgressRefresh(immediate = false) {
+        if (immediate) {
+            clearTimeout(progressTimer);
+            progressTimer = 0;
+            refresh(true);
+            return;
+        }
         if (progressTimer) { return; }
         const delay = Math.max(250, lastRead + progressRefreshInterval - Date.now());
         progressTimer = window.setTimeout(function () {
@@ -226,11 +237,21 @@
     function resumeAfterQuiz() {
         quizOpen = false;
         animateEarnedPoints();
-        if (progressTimer) {
+        const tracker = window.LLFlashcards?.ProgressTracker;
+        // The last answered round may still be saving when the quiz closes.
+        quizProgressPending = !!tracker?.hasPendingWordsetSync?.(mainWordset.dataset.llWordsetId, {includeDeferred: true});
+        if (quizProgressPending) {
             clearTimeout(progressTimer);
             progressTimer = 0;
-            refresh();
+        } else if (progressTimer) {
+            scheduleProgressRefresh(true);
         }
+    }
+
+    function onProgressUpdated() {
+        const immediate = quizProgressPending;
+        quizProgressPending = false;
+        scheduleProgressRefresh(immediate);
     }
 
     if (scoreBadge) {
@@ -290,6 +311,6 @@
     window.addEventListener('resize', function () {
         document.querySelectorAll(selector + '[open]').forEach(fitPanel);
     });
-    if (window.jQuery) { window.jQuery(document).on('lltools:progress-updated', scheduleProgressRefresh); }
-    else { document.addEventListener('lltools:progress-updated', scheduleProgressRefresh); }
+    if (window.jQuery) { window.jQuery(document).on('lltools:progress-updated', onProgressUpdated); }
+    else { document.addEventListener('lltools:progress-updated', onProgressUpdated); }
 })();

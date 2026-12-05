@@ -67,7 +67,7 @@ async function openAnimatedWordset(page, currentPoints, {child = true} = {}) {
   }));
   const render = main => route => {
     const widget = header({points: currentPoints(), animatedProfile: true});
-    const wordset = main ? '<main class="ll-wordset-page--main" data-ll-wordset-page data-ll-wordset-view="main"></main>'
+    const wordset = main ? '<main class="ll-wordset-page--main" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77"></main>'
       : '<main class="ll-wordset-page--games" data-ll-wordset-page data-ll-wordset-view="games"></main>';
     return route.fulfill({contentType: 'text/html', body: widget + widget + wordset +
       '<script src="/jquery.js"></script><script src="/family-points.js"></script>'});
@@ -203,6 +203,35 @@ test('a child sees saved points count up only after an inline quiz closes', asyn
   });
   await expectCoinCountUp(page, 11, 37);
   expect(await page.evaluate(() => window.childSoundCues)).toEqual(['coin']);
+});
+
+test('a child sees quiz points promptly when the last round saves after closing', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await openAnimatedWordset(page, () => 11);
+  let reads = 0;
+  let release;
+  const beforeSave = new Promise(resolve => { release = resolve; });
+  await page.route(origin + '/points', async route => {
+    const firstRead = ++reads === 1;
+    if (firstRead) await beforeSave;
+    const rows = firstRead ? starting : [member(viewer, 'Ada', 13, 1), member(7, 'Mina', 12, 2)];
+    return route.fulfill({json: {success: true, data: {rows}}});
+  });
+  try {
+    await page.locator('details[data-family-points] > summary').first().click();
+    await expect.poll(() => reads).toBe(1);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const events = window.jQuery(document);
+      window.LLFlashcards = {ProgressTracker: {hasPendingWordsetSync: id => id === '77'}};
+      events.trigger('lltools:flashcard-opened');
+      events.trigger('lltools:flashcard-closed');
+      events.trigger('lltools:progress-updated');
+    });
+    release();
+    await expect(page.locator('[data-family-points-total]')).toHaveText(['13', '13'], {timeout: 2200});
+    expect(reads).toBe(2);
+  } finally { release(); }
 });
 
 test('a child who prefers reduced motion gets the current points immediately on return', async ({page}) => {

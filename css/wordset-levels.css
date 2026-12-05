@@ -7,7 +7,9 @@
 }
 .ll-level-shell-title { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .2rem; }
 .ll-wordset-page[data-ll-level-view="home"] [data-ll-wordset-main-grid],
-.ll-wordset-page[data-ll-level-view="home"] [data-ll-wordset-main-sort-root],
+.ll-wordset-page:is([data-ll-level-view="home"], [data-ll-level-view="level"]) [data-ll-wordset-main-sort-root],
+.ll-wordset-page[data-ll-level-view="level"] :is(.ll-wordset-menu__games, [data-ll-young-child-games]),
+.ll-wordset-page[data-ll-level-view="level"][data-ll-middle-child] .ll-wordset-grid-tools,
 .ll-wordset-page[data-ll-level-view] .ll-wordset-top-actions,
 .ll-wordset-page .ll-level-more[hidden],
 .ll-wordset-page .ll-level-filter-panel[hidden],
