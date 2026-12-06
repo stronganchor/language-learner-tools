@@ -73,7 +73,9 @@ It stays available at portrait phone widths even when the Last column is hidden.
   advance the learner's other eligible goals. Skip sends the recording to the
   back of the queue without earning credit. The review saves the spelling heard
   in that recording and clears its orthography flag. It preserves the word's
-  title, IPA, and other review flags.
+  title, IPA, and other review flags. If the approval is interrupted, use
+  **Retry** to resume it with the same text. An approval that already earned
+  credit stays counted while the next recording loads.
 - The **Last** column, its date filters, and their totals use the later of
   direct study and a correct review through a linked card. The date comes
   from that learner's recorded outcome, including outcomes before a link

@@ -77,7 +77,7 @@
             if (audio.getAttribute('src') !== item.audio_url) audio.src = item.audio_url;
             audio.currentTime = 0;
             audio.play().catch(error => {
-                if (session?.item === item && !session.conflicted && error.name !== 'AbortError') {
+                if (session?.item === item && !session.request && !session.retryOperation && error.name !== 'AbortError') {
                     status.textContent = labels.orthographyPlayError;
                 }
             });
@@ -91,13 +91,18 @@
             if (busy) status.textContent = message;
         }
 
-        function showError(current, detail, fallback, load) {
+        function showError(current, detail, fallback, operation, transient = false) {
             if (detail?.code === 'edit_conflict') {
                 current.changed = current.conflicted = true;
                 approve.disabled = skip.disabled = true;
             }
-            status.textContent = detail?.message || fallback;
-            retry.hidden = !(load || current.conflicted);
+            // A write response can be lost after the server commits. Keep the draft and let the
+            // editor retry the same recording; the server's approval receipt prevents double credit.
+            current.retryOperation = operation === 'load' || current.conflicted ? 'load'
+                : operation === 'approve' && transient ? 'approve' : '';
+            if (operation === 'approve' && transient) current.changed = true;
+            status.textContent = current.retryOperation === 'approve' ? fallback : detail?.message || fallback;
+            retry.hidden = !current.retryOperation;
         }
 
         function request(current, operation) {
@@ -122,7 +127,7 @@
                 if (session === current) setPending('');
             }).done(response => {
                 if (!response?.success) {
-                    if (session === current) showError(current, response?.data, fallbackError, load);
+                    if (session === current) showError(current, response?.data, fallbackError, operation);
                     else if (operation === 'approve') onLateSave();
                     return;
                 }
@@ -145,8 +150,10 @@
                 }
                 current.item = data.item;
                 form.hidden = !current.item;
-                retry.hidden = true;
-                status.textContent = current.item ? '' : labels.orthographyEmpty;
+                current.retryOperation = data.load_pending ? 'load' : '';
+                retry.hidden = !current.retryOperation;
+                status.textContent = current.item ? ''
+                    : data.load_pending ? labels.orthographyLoadError : labels.orthographyEmpty;
                 if (!current.item) return;
                 input.value = current.item.text || '';
                 const item = current.item;
@@ -154,7 +161,8 @@
                     if (session === current && current.item === item && current.playedItem !== item) play();
                 });
             }).fail(xhr => {
-                if (session === current) showError(current, xhr.responseJSON?.data, fallbackError, load);
+                const transient = xhr.status === 0 || xhr.status === 408 || xhr.status === 429 || xhr.status >= 500;
+                if (session === current) showError(current, xhr.responseJSON?.data, fallbackError, operation, transient);
                 else if (operation === 'approve') onLateSave();
             });
         }
@@ -203,8 +211,11 @@
             dismiss();
         });
         dialog.addEventListener('close', () => { if (!dialog.open) endSession(); });
-        retry.addEventListener('click', () => { if (session) request(session, 'load'); });
-        replay.addEventListener('click', () => { if (!session?.conflicted) status.textContent = ''; play(); });
+        retry.addEventListener('click', () => {
+            if (session?.retryOperation === 'approve') form.requestSubmit();
+            else if (session?.retryOperation === 'load') request(session, 'load');
+        });
+        replay.addEventListener('click', () => { if (!session?.retryOperation) status.textContent = ''; play(); });
         skip.addEventListener('click', () => { if (session?.item) request(session, 'skip'); });
         form.addEventListener('submit', event => {
             event.preventDefault();

@@ -2747,6 +2747,70 @@ test('transcription review keeps a conflicting edit until the editor requests th
   expect(loadRequests[1]).not.toHaveProperty('day');
 });
 
+test('transcription review resumes with its draft and retries approval and the next recording independently', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 760});
+  await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.resolve(); });
+  const summary = {review: dailyReview(goal('orthography', 2)), levels: {}};
+  const first = {id: 11, audio_url: '/first.mp3', text: 'Original spelling', revision: 'first'};
+  const next = {id: 12, audio_url: '/second.mp3', text: 'Next recording', revision: 'second'};
+  let done = 0;
+  let attempts = 0;
+  const requests = await mount(page, {
+    signed: true,
+    summary,
+    transcriptionReview(data) {
+      if (data.operation === 'approve') {
+        if (++attempts === 1) return {status: 503, json: {success: false, data: {
+          code: 'll_level_progress_unavailable', message: 'Could not load level progress.'
+        }}};
+        done = 1;
+        summary.review = dailyReview(goal('orthography', 2, done));
+        return {day, done, target: 2, item: null, load_pending: true};
+      }
+      return {day, done, target: 2, item: done ? next : first};
+    }
+  });
+  await dailyTile(page, 'orthography').click();
+  const dialog = page.getByRole('dialog', {name: 'Review transcriptions'});
+  const field = dialog.getByRole('textbox', {name: 'Transcription'});
+  const status = dialog.getByRole('status');
+  const retry = dialog.getByRole('button', {name: 'Retry'});
+  await expect(field).toHaveValue(first.text);
+  await field.fill('Edited spelling');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+  });
+  await dialog.getByRole('button', {name: 'Approve'}).click();
+  await expect(status).toHaveText(labels.orthographySaveError);
+  await expect(field).toHaveValue('Edited spelling');
+  await expect(dialog.getByText('0 / 2')).toBeVisible();
+  await expect(retry).toBeVisible();
+  expect(requests.filter(request => request.operation === 'summary')).toHaveLength(1);
+  await dialog.getByRole('button', {name: 'Replay recording'}).click();
+  await expect(status).toHaveText(labels.orthographySaveError);
+
+  await retry.click();
+  await expect(dialog.getByText('1 / 2')).toBeVisible();
+  await expect(status).toHaveText(labels.orthographyLoadError);
+  await expect(field).toBeHidden();
+  await retry.click();
+  await expect(field).toHaveValue(next.text);
+  await expect(dialog.getByText('1 / 2')).toBeVisible();
+  await expect(retry).toBeHidden();
+  expect(requests.filter(request => request.action === 'll_tools_daily_transcription_review').map(request => request.operation))
+    .toEqual(['load', 'approve', 'approve', 'load']);
+  for (const approval of requests.filter(request => request.operation === 'approve')) {
+    expect(approval).toMatchObject({recording_id: '11', revision: first.revision, text: 'Edited spelling'});
+  }
+  await dialog.getByRole('button', {name: 'Close'}).click();
+  await expectDailyCount(dailyTile(page, 'orthography'), 1, 2);
+  await expect.poll(() => requests.filter(request => request.operation === 'summary').length).toBe(2);
+});
+
 test('no eligible daily goals leaves the level space immediately below search',async({page})=>{
   const summary={due:0,review:dailyReview(),levels:{}};
   await mount(page,{signed:true,summary});

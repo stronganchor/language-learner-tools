@@ -150,7 +150,8 @@
             primeAudio: config.transcriptionReviewPrimeAudio,
             onClose(changed) {
                 if (launchedDailyGoal?.reason === 'orthography') launchedDailyGoal.returned = true;
-                if (changed) refreshSoon();
+                if (credentialsExpired) reloadExpiredPage();
+                else if (changed || refreshOnReturn) refreshSoon();
             },
             onLateSave: refreshSoon
         }) : null;
@@ -256,7 +257,8 @@
             if (message) noticeTimer = window.setTimeout(() => announce(''), 8000);
         }
         function reloadExpiredPage() {
-            if (!credentialsExpired || recoveryUsed || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')) return;
+            if (!credentialsExpired || recoveryUsed || document.hidden || transcriptionReview?.isOpen()
+                || document.body.classList.contains('ll-tools-flashcard-open')) return;
             if (document.documentElement.hasAttribute('data-ll-family-switching')) {
                 document.addEventListener('lltools:family-switch-failed',reloadExpiredPage,{once:true});
                 return;
@@ -411,7 +413,7 @@
         }
         function refresh() {
             if (!options.signedIn || credentialsExpired) return;
-            if (document.hidden) { refreshOnReturn = true; return; }
+            if (document.hidden || transcriptionReview?.isOpen()) { refreshOnReturn = true; return; }
             if (!config.lessonsOnly) markDailyGoalPending();
             if (request) { dirty = true; return; }
             window.clearTimeout(refreshTimer);

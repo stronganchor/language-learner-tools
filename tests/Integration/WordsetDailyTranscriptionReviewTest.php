@@ -130,7 +130,10 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
         $fail = static fn($check, $user_id, $meta_key) => $meta_key === ll_tools_daily_transcription_meta_key() ? false : $check;
         add_filter('update_user_metadata', $fail, 10, 3);
         try {
-            $this->assertWPError($this->request('approve', $loaded['item'], 'Would not save'));
+            $error = $this->request('approve', $loaded['item'], 'Would not save');
+            $this->assertWPError($error);
+            $this->assertSame('ll_daily_transcription_save_failed', $error->get_error_code());
+            $this->assertSame('receipt', $error->get_error_data()['stage']);
         } finally {
             remove_filter('update_user_metadata', $fail, 10);
         }
@@ -139,6 +142,36 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
         $this->assertSame($loaded, $this->request());
         $study = ll_tools_wordset_level_daily_study($this->manager, $this->wordset, ll_tools_wordset_level_day_start($this->now));
         $this->assertSame([], $study['outcomes']);
+    }
+
+    public function test_an_approval_receipt_survives_a_temporary_failure_loading_the_next_recording(): void {
+        $first = $this->recording(['recording_text' => true]);
+        $second = $this->recording(['recording_text' => true]);
+        $loaded = $this->request();
+        $this->assertSame($first, $loaded['item']['id']);
+        $fail_next_read = static function ($check, $id, $key) use ($second) {
+            global $wpdb;
+            if ((int) $id === $second && $key === 'll_auto_transcription_review_fields') {
+                $wpdb->last_error = 'Temporary next recording read failure';
+                return [[]];
+            }
+            return $check;
+        };
+        add_filter('get_post_metadata', $fail_next_read, 10, 3);
+        try {
+            $approved = $this->request('approve', $loaded['item']);
+            $this->assertSame(['day' => $loaded['day'], 'target' => 2, 'done' => 1,
+                'item' => null, 'load_pending' => true], $approved);
+            $this->assertSame($approved, $this->request('approve', $loaded['item']));
+        } finally {
+            remove_filter('get_post_metadata', $fail_next_read, 10);
+        }
+        $resumed = $this->request();
+        $this->assertSame(1, $resumed['done']);
+        $this->assertSame($second, $resumed['item']['id']);
+        $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($first, 'recording_text'));
+        $study = ll_tools_wordset_level_daily_study($this->manager, $this->wordset, ll_tools_wordset_level_day_start($this->now));
+        $this->assertSame([wp_get_post_parent_id($first)], array_keys($study['outcomes']));
     }
 
     public function test_goal_stages_only_under_the_planner_lock_and_caps_at_fifty(): void {

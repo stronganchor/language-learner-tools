@@ -28,7 +28,11 @@ final class WordsetTranscriptionReviewTest extends LL_Tools_TestCase
 
     protected function setUp(): void
     {
-        if ($this->name() === 'test_saves_and_review_clear_work_on_a_real_myisam_metadata_table') {
+        if (in_array($this->name(), [
+            'test_saves_and_review_clear_work_on_a_real_myisam_metadata_table',
+            'test_daily_approval_resumes_credit_without_reapplying_myisam_recording_changes',
+            'test_daily_approval_recovers_a_myisam_intent_on_the_original_day_after_rollover',
+        ], true)) {
             global $wpdb;
             // Create before the main transaction takes its data-dictionary snapshot.
             $this->myisamTable = $wpdb->prefix . 'll_review_myisam_' . substr(md5(wp_generate_uuid4()), 0, 12);
@@ -153,6 +157,107 @@ final class WordsetTranscriptionReviewTest extends LL_Tools_TestCase
             $this->assertFalse($reviewed['recording']['needs_review']);
             $this->assertSame('', $reviewed['recording']['review_note']);
             $this->assertSame('MyISAM text', $reviewed['recording']['recording_text']);
+        } finally {
+            $wpdb->postmeta = $original_table;
+            wp_cache_delete($id, 'post_meta');
+        }
+    }
+
+    public function test_daily_approval_resumes_credit_without_reapplying_myisam_recording_changes(): void
+    {
+        global $wpdb;
+        $id = $this->recording();
+        $word_id = (int) wp_get_post_parent_id($id);
+        ll_tools_ipa_keyboard_mark_recording_needs_auto_review($id, 'recording_text');
+        ll_tools_ipa_keyboard_mark_recording_needs_auto_review($id, 'recording_ipa', 'Keep the pronunciation flag');
+        $this->assertNotFalse($wpdb->query("INSERT INTO {$this->myisamTable} SELECT * FROM {$wpdb->postmeta} WHERE post_id IN ({$id}, {$word_id})"));
+        $original_table = $wpdb->postmeta;
+        $wpdb->postmeta = $this->myisamTable;
+        wp_cache_delete($id, 'post_meta');
+        $request = fn(array $fields = []) => ll_tools_daily_transcription_request($this->manager, $fields + ['wordset_id' => $this->wordset]);
+        $key = ll_tools_daily_transcription_meta_key();
+        try {
+            $loaded = $request();
+            $this->assertSame($id, $loaded['item']['id']);
+            $approve = ['operation' => 'approve', 'recording_id' => $id, 'revision' => $loaded['item']['revision'],
+                'text' => 'Approved spelling', 'day' => $loaded['day']];
+            $deny_receipt = fn($allowed, $user_id, $meta, $value) => $meta === $key
+                && !empty($value['courses'][$this->wordset]['approved'][$id]) ? false : $allowed;
+            add_filter('ll_tools_user_progress_meta_write_allowed', $deny_receipt, 10, 4);
+            try {
+                $failed = $request($approve);
+                $this->assertWPError($failed);
+                $this->assertSame('receipt', $failed->get_error_data()['stage']);
+                $recheck = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $loaded['day'], false);
+                $this->assertSame('ll_level_daily_board_recheck', $recheck->get_error_code());
+                $this->assertSame(['reason' => 'orthography', 'mode' => 'orthography', 'target' => 1, 'done' => 0, 'count' => 1],
+                    ll_tools_daily_transcription_goal($this->manager, $this->wordset, $loaded['day']));
+            } finally {
+                remove_filter('ll_tools_user_progress_meta_write_allowed', $deny_receipt, 10);
+            }
+
+            $this->assertSame('Approved spelling', get_post_meta($id, 'recording_text', true));
+            $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($id, 'recording_text'));
+            $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($id, 'recording_ipa'));
+            $this->assertSame('Keep the pronunciation flag', ll_tools_ipa_keyboard_get_recording_review_note($id));
+            $this->assertArrayHasKey($this->wordset, get_user_meta($this->manager, $key, true)['approval_intents']);
+            $events = ll_tools_user_progress_table_names()['events'];
+            $event_count = fn() => (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$events} WHERE word_id = %d AND user_id = %d AND mode = 'practice'", $word_id, $this->manager));
+            $this->assertSame(0, $event_count());
+
+            $changed = $request(['text' => 'A different draft'] + $approve);
+            $this->assertWPError($changed);
+            $this->assertSame('edit_conflict', $changed->get_error_code());
+            $resumed = $request($approve);
+            $this->assertSame(['day' => $loaded['day'], 'target' => 1, 'done' => 1, 'item' => null], $resumed);
+            $this->assertSame($resumed, $request($approve));
+            $this->assertSame('edit_conflict', $request(['text' => 'A different draft'] + $approve)->get_error_code());
+            $this->assertSame(1, $event_count());
+            $this->assertArrayNotHasKey('approval_intents', get_user_meta($this->manager, $key, true));
+        } finally {
+            $wpdb->postmeta = $original_table;
+            wp_cache_delete($id, 'post_meta');
+        }
+    }
+
+    public function test_daily_approval_recovers_a_myisam_intent_on_the_original_day_after_rollover(): void
+    {
+        global $wpdb;
+        $id = $this->recording();
+        $word_id = (int) wp_get_post_parent_id($id);
+        ll_tools_ipa_keyboard_mark_recording_needs_auto_review($id, 'recording_text');
+        $this->assertNotFalse($wpdb->query("INSERT INTO {$this->myisamTable} SELECT * FROM {$wpdb->postmeta} WHERE post_id IN ({$id}, {$word_id})"));
+        $original_table = $wpdb->postmeta;
+        $wpdb->postmeta = $this->myisamTable;
+        wp_cache_delete($id, 'post_meta');
+        $today = ll_tools_wordset_level_day_start(time());
+        $yesterday = ll_tools_review_site_day_start($today, -1);
+        $prior_time = $today->getTimestamp() - 10;
+        $request = fn(array $fields = []) => ll_tools_daily_transcription_request($this->manager, $fields + ['wordset_id' => $this->wordset], $prior_time);
+        $key = ll_tools_daily_transcription_meta_key();
+        try {
+            $loaded = $request();
+            $this->assertSame($id, $loaded['item']['id']);
+            $deny_receipt = fn($allowed, $user_id, $meta, $value) => $meta === $key
+                && !empty($value['courses'][$this->wordset]['approved'][$id]) ? false : $allowed;
+            add_filter('ll_tools_user_progress_meta_write_allowed', $deny_receipt, 10, 4);
+            try {
+                $this->assertWPError($request(['operation' => 'approve', 'recording_id' => $id, 'revision' => $loaded['item']['revision'],
+                    'text' => $loaded['item']['text'], 'day' => $loaded['day']]));
+            } finally {
+                remove_filter('ll_tools_user_progress_meta_write_allowed', $deny_receipt, 10);
+            }
+            $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($id, 'recording_text'));
+            $current_day = $today->format('Y-m-d');
+            $this->assertNull(ll_tools_daily_transcription_goal($this->manager, $this->wordset, $current_day));
+            $state = get_user_meta($this->manager, $key, true);
+            $this->assertSame($current_day, $state['day']);
+            $this->assertArrayNotHasKey('approval_intents', $state);
+            $this->assertSame([], $state['courses'][$this->wordset]['approved']);
+            $previous_study = ll_tools_wordset_level_daily_study($this->manager, $this->wordset, $yesterday);
+            $today_study = ll_tools_wordset_level_daily_study($this->manager, $this->wordset, $today);
+            $this->assertSame([$word_id], array_keys($previous_study['outcomes']));
+            $this->assertSame([], $today_study['outcomes']);
         } finally {
             $wpdb->postmeta = $original_table;
             wp_cache_delete($id, 'post_meta');
