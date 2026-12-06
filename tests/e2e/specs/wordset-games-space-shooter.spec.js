@@ -6675,6 +6675,121 @@ for (const hasMoreWords of [true, false]) {
   });
 }
 
+test('Bubble Pop loads another batch during play and visits the full pool before repeating prompts', async ({ page }) => {
+  test.setTimeout(60000);
+  const url = 'https://catalog-games.example.test/wordsets/test-wordset/bubble-cycle/';
+  await page.route(url, route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+  await page.goto(url);
+
+  const total = 136;
+  const batchSize = 24;
+  const words = buildLargeSpaceShooterWords(total).map((word, index) => {
+    const categoryId = index % 2 ? 11 : 22;
+    return {
+      ...word,
+      image: buildSvgImage(180 + index, 180, '#0284c7'),
+      category_id: categoryId,
+      category_ids: [categoryId],
+      option_blocked_ids: [],
+      similar_word_id: ''
+    };
+  });
+  const expected = new Set(words.map(word => word.id));
+  const shown = new Set();
+
+  async function mountCycle() {
+    await mountGamesPage(page, {
+      isLoggedIn: true,
+      words,
+      audioLoadDelayMs: 0,
+      promptAudioDurationSeconds: 0.2,
+      bubblePopOverrides: { maxLoadedWords: batchSize, correctHitAudioSources: [] },
+      configOverrides: { progressStorageScope: 'test-full-bubble-cycle' }
+    });
+    await page.evaluate(batchSize => {
+      Math.random = () => 0.31;
+      window.__bubbleCycleRequests = [];
+      const post = window.jQuery.post;
+      window.jQuery.post = function (url, data) {
+        const request = post.call(this, url, data);
+        if (data?.action !== 'll_wordset_games_launch' || data.game_slug !== 'bubble-pop') return request;
+        const cycle = String(data.bubble_cycle_word_ids ?? data.bubble_recent_word_ids ?? '')
+          .split(',').map(Number).filter(Boolean);
+        window.__bubbleCycleRequests.push(cycle);
+        return request.then(response => {
+          const game = response.data.game;
+          const allWords = game.words;
+          const seen = new Set(cycle);
+          const fresh = allWords.filter(word => !seen.has(word.id));
+          const older = allWords.filter(word => seen.has(word.id));
+          game.words = [...fresh, ...older].slice(0, batchSize);
+          game.bubble_cycle_remaining = fresh.length;
+          game.bubble_cycle_candidate_ids = game.words.filter(word => !seen.has(word.id)).map(word => word.id);
+          game.available_word_count = allWords.length;
+          game.launch_word_count = game.words.length;
+          game.launch_word_cap = batchSize;
+          return response;
+        });
+      };
+    }, batchSize);
+  }
+
+  async function playPrompts(count) {
+    await gameLaunchButton(page, 'bubble-pop').click();
+    await waitForActivePrompt(page, 'bubble-pop');
+    const rounds = await page.evaluate(async count => {
+      const games = window.LLWordsetGames;
+      const targets = [];
+      for (let index = 0; index < count; index += 1) {
+        const before = games.__debug.getRunState();
+        targets.push(before.targetWordId);
+        if (index === count - 1) break;
+        games.__debug.resolvePrompt('correct');
+        const limit = performance.now() + 3500;
+        while (true) {
+          const current = games.__debug.getRunState();
+          if (current?.promptId > before.promptId && current.activeCardCount > 0 && !current.awaitingPrompt) break;
+          if (performance.now() > limit) throw new Error('Bubble Pop did not advance to the next prompt');
+          await new Promise(requestAnimationFrame);
+        }
+      }
+      return targets;
+    }, count);
+    await closeRunPopup(page);
+    return rounds;
+  }
+
+  async function expectFreshRun(count) {
+    for (const target of await playPrompts(count)) {
+      expect(expected.has(target)).toBe(true);
+      expect(shown.has(target), 'a prompt repeated before visiting all ' + total + ' words').toBe(false);
+      shown.add(target);
+    }
+  }
+
+  await mountCycle();
+  // The first run answers more words than the launch can hold. The short runs
+  // then cross the old 120-word history limit and leave a single new target.
+  await expectFreshRun(30);
+  expect(await page.evaluate(() => window.__bubbleCycleRequests.length)).toBeGreaterThan(1);
+
+  while (shown.size < 120) await expectFreshRun(15);
+  await page.reload();
+  await mountCycle();
+
+  await expectFreshRun(15);
+  expect(new Set(await page.evaluate(() => window.__bubbleCycleRequests[0])))
+    .toEqual(new Set([...shown].slice(0, 120)));
+  await expectFreshRun(total - shown.size);
+  expect(shown).toEqual(expected);
+
+  const nextCycle = await playPrompts(3);
+  expect(nextCycle.every(id => shown.has(id))).toBe(true);
+  expect(new Set(nextCycle).size).toBe(nextCycle.length);
+  const requests = await page.evaluate(() => window.__bubbleCycleRequests);
+  expect(requests.some(ids => ids.length === total && ids.every(id => expected.has(id)))).toBe(true);
+});
+
 for (const configuredCount of [3, 6]) {
   for (const slug of ['bubble-pop', 'space-shooter']) {
     test(`${slug} uses the intended picture count with a ${configuredCount}-choice wordset layout`, async ({ page }) => {

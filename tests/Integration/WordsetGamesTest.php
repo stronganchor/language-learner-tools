@@ -1811,6 +1811,31 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([30 => 2, 40 => 2, 10 => 2], array_count_values(array_column($selected, 'category_id')));
     }
 
+    public function test_bubble_cycle_cap_keeps_the_last_fresh_word_among_played_pairs(): void
+    {
+        $categories = [10, 10, 20, 20, 30, 30, 40, 50, 50];
+        $words = array_map(
+            static fn(int $id, int $cid): array => ['id' => $id, 'category_id' => $cid],
+            range(1, 9),
+            $categories
+        );
+        $seen = array_fill_keys(range(1, 9), true);
+        unset($seen[7]);
+        $selected = ll_tools_wordset_games_limit_bubble_cycle_words($words, 5, $seen);
+        $this->assertContains(7, array_column($selected, 'id'));
+        $this->assertCount(5, $selected);
+
+        $seen[7] = true;
+        unset($seen[9]);
+        $selected = ll_tools_wordset_games_limit_bubble_cycle_words($words, 5, $seen);
+        $this->assertSame([9, 8], array_slice(array_column($selected, 'id'), 0, 2));
+        $this->assertCount(5, $selected);
+
+        $seen = array_fill_keys([2, 4, 6, 7, 8], true);
+        $selected = ll_tools_wordset_games_limit_bubble_cycle_words($words, 8, $seen);
+        $this->assertSame([10 => 2, 20 => 2, 30 => 2, 50 => 2], array_count_values(array_column($selected, 'category_id')));
+    }
+
     public function test_learned_level_offers_unscramble_for_text_only_words_and_omits_recent_words(): void
     {
         $fixture = $this->createUnscrambleFixture(false, 'Gloss', 7, ['unscramble']);
@@ -2391,6 +2416,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         add_action('pre_get_posts', $queryCapture);
         try {
             $pool = ll_tools_wordset_games_build_practice_deferred_count_pool($wordsetId, $userId, 'space-shooter', 5);
+            $cycle = ll_tools_wordset_games_build_practice_deferred_count_pool($wordsetId, $userId, 'bubble-pop', 5, null, null, [], []);
         } finally {
             remove_action('pre_get_posts', $queryCapture);
         }
@@ -2399,6 +2425,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame(7, (int) ($pool['available_word_count'] ?? 0));
         $this->assertCount(5, (array) ($pool['launch_candidate_words'] ?? []));
         $this->assertCount(5, (array) ($pool['launch_candidate_word_ids'] ?? []));
+        $this->assertSame('starter_deferred_count', $cycle['pool_source']);
+        $this->assertTrue($cycle['bubble_cycle']['source_complete']);
+        $this->assertSame(7, $cycle['bubble_cycle']['remaining']);
+        $this->assertCount(5, $cycle['bubble_cycle']['candidate_ids']);
         $this->assertSame([], $capturedQueries);
     }
 
@@ -4624,6 +4654,90 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         } finally {
             $_POST = $_REQUEST = [];
             remove_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+        }
+    }
+
+    public function test_bubble_cycle_ajax_counts_the_uncapped_scope_and_keeps_history_past_120_ids(): void
+    {
+        $fixture = $this->createGamesFixture(10);
+        wp_set_current_user($fixture['user_id']);
+        $nonce = wp_create_nonce('ll_user_study');
+        $cap = static fn(): int => 5;
+        add_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+
+        $launch = function (array $fields) use ($fixture, $nonce): array {
+            $_POST = $_REQUEST = $fields + [
+                'nonce' => $nonce, 'wordset_id' => $fixture['wordset_id'], 'game_slug' => 'bubble-pop',
+            ];
+            return $this->runJsonEndpoint(static function (): void {
+                ll_tools_wordset_games_launch_ajax();
+            });
+        };
+
+        try {
+            $legacy = $launch([]);
+            $this->assertTrue($legacy['success']);
+            $this->assertArrayNotHasKey('bubble_cycle_remaining', $legacy['data']['game']);
+
+            $first = $launch(['bubble_cycle_word_ids' => '']);
+            $this->assertTrue($first['success']);
+            $this->assertSame(11, $first['data']['game']['bubble_cycle_remaining']);
+            $this->assertCount(5, $first['data']['game']['bubble_cycle_candidate_ids']);
+
+            $last = $fixture['mastered_word_id'];
+            $history = [...range(1000000, 1000120), ...$fixture['eligible_word_ids'], $fixture['out_of_scope_word_id']];
+            $next = $launch(['bubble_cycle_word_ids' => implode(',', $history)]);
+            $this->assertTrue($next['success']);
+            $this->assertSame(1, $next['data']['game']['bubble_cycle_remaining']);
+            $this->assertSame([$last], $next['data']['game']['bubble_cycle_candidate_ids']);
+            $this->assertContains($last, array_column($next['data']['game']['words'], 'id'));
+
+            $finished = $launch(['bubble_cycle_word_ids' => implode(',', [...$history, $last])]);
+            $this->assertTrue($finished['success']);
+            $this->assertSame(0, $finished['data']['game']['bubble_cycle_remaining']);
+            $this->assertSame([], $finished['data']['game']['bubble_cycle_candidate_ids']);
+
+            foreach (['1,-2', ['1'], str_repeat('1,', LL_TOOLS_BUBBLE_POP_CYCLE_WORD_LIMIT) . '1'] as $invalid) {
+                $response = $launch(['bubble_cycle_word_ids' => $invalid]);
+                $this->assertFalse($response['success']);
+                $this->assertSame('invalid_bubble_cycle', $response['data']['code']);
+            }
+        } finally {
+            $_POST = $_REQUEST = [];
+            remove_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+        }
+    }
+
+    public function test_bubble_cycle_ajax_never_reports_exhaustion_after_a_progress_query_error(): void
+    {
+        global $wpdb;
+
+        $fixture = $this->createGamesFixture(5);
+        wp_set_current_user($fixture['user_id']);
+        $_POST = $_REQUEST = [
+            'nonce' => wp_create_nonce('ll_user_study'),
+            'wordset_id' => $fixture['wordset_id'],
+            'game_slug' => 'bubble-pop',
+            'bubble_cycle_word_ids' => implode(',', [...$fixture['eligible_word_ids'], $fixture['mastered_word_id']]),
+        ];
+        $failQuery = static function (string $query) use ($wpdb): string {
+            return stripos($query, 'SELECT DISTINCT progress.word_id') === false
+                ? $query
+                : 'SELECT ll_tools_missing_bubble_progress_column FROM ' . $wpdb->posts;
+        };
+        $previousSuppressErrors = $wpdb->suppress_errors(true);
+        add_filter('query', $failQuery);
+        try {
+            $response = $this->runJsonEndpoint(static function (): void {
+                ll_tools_wordset_games_launch_ajax();
+            });
+            $this->assertFalse($response['success']);
+            $this->assertSame('source_incomplete', $response['data']['code']);
+            $this->assertTrue($response['data']['retryable']);
+        } finally {
+            $_POST = $_REQUEST = [];
+            remove_filter('query', $failQuery);
+            $wpdb->suppress_errors($previousSuppressErrors);
         }
     }
 

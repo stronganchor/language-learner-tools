@@ -8,7 +8,8 @@
     const SPACE_SHOOTER_SHOT_SECONDS = 0.68;
     const BUBBLE_POP_GAME_SLUG = 'bubble-pop';
     const BUBBLE_POP_CARD_COUNT = 4;
-    const BUBBLE_RECENT_PROMPT_LIMIT = 120;
+    const BUBBLE_LEGACY_RECENT_PROMPT_LIMIT = 120;
+    const BUBBLE_CYCLE_FETCH_LIMIT = 3;
     const UNSCRAMBLE_GAME_SLUG = 'unscramble';
     const LINEUP_GAME_SLUG = 'line-up';
     const SPEAKING_PRACTICE_GAME_SLUG = 'speaking-practice';
@@ -994,31 +995,56 @@
         return ctx.wordsetId && scope ? 'll-wordset-bubble-recent:' + ctx.wordsetId + ':' + scope : '';
     }
 
-    function getBubbleRecentPromptIds(ctx) {
+    function getBubbleCycle(ctx) {
         if (!ctx.bubblePromptStorageUnavailable) {
             try {
                 const key = getBubblePromptStorageKey(ctx);
                 const stored = key ? root.localStorage?.getItem(key) : '';
-                if (stored && stored.length <= 2400) {
-                    return uniqueIntList(JSON.parse(stored)).slice(0, BUBBLE_RECENT_PROMPT_LIMIT);
+                if (stored) {
+                    const saved = JSON.parse(stored);
+                    // Preserve the old recent history when upgrading to a full cycle.
+                    return Array.isArray(saved) ? { shown: uniqueIntList(saved), unavailable: [] } : {
+                        shown: uniqueIntList(saved?.shown),
+                        unavailable: uniqueIntList(saved?.unavailable)
+                    };
                 }
-            } catch (_) { /* Storage may be unavailable. Keep the current page's history in memory. */ }
+            } catch (_) { /* Use the in-memory cycle when browser storage is unavailable. */ }
         }
-        return ctx.bubbleRecentPromptIds || [];
+        return ctx.bubbleCycleHistory || { shown: [], unavailable: [] };
+    }
+
+    function saveBubbleCycle(ctx, cycle) {
+        ctx.bubbleCycleHistory = cycle;
+        try {
+            const key = getBubblePromptStorageKey(ctx);
+            if (key) root.localStorage?.setItem(key, JSON.stringify(cycle));
+        } catch (_) {
+            ctx.bubblePromptStorageUnavailable = true;
+        }
+    }
+
+    function getBubbleCycleExclusions(cycle) {
+        return new Set(cycle.shown.concat(cycle.unavailable));
     }
 
     function rememberBubblePrompt(ctx, wordId) {
         const id = toInt(wordId);
         if (!id) return;
-        const prior = getBubbleRecentPromptIds(ctx);
-        const recent = [id, ...prior.filter(previous => previous !== id)].slice(0, BUBBLE_RECENT_PROMPT_LIMIT);
-        ctx.bubbleRecentPromptIds = recent;
-        try {
-            const key = getBubblePromptStorageKey(ctx);
-            if (key) root.localStorage?.setItem(key, JSON.stringify(recent));
-        } catch (_) {
-            ctx.bubblePromptStorageUnavailable = true;
-        }
+        const cycle = getBubbleCycle(ctx);
+        cycle.shown = [id, ...cycle.shown.filter(previous => previous !== id)];
+        saveBubbleCycle(ctx, cycle);
+    }
+
+    function skipUnavailableBubbleWords(ctx, ids) {
+        if (!ids.length) return;
+        const cycle = getBubbleCycle(ctx);
+        cycle.unavailable = uniqueIntList(cycle.unavailable.concat(ids));
+        saveBubbleCycle(ctx, cycle);
+    }
+
+    function hasBubbleCycle(entry) {
+        return entry?.slug === BUBBLE_POP_GAME_SLUG
+            && Number.isSafeInteger(entry.bubble_cycle_remaining) && entry.bubble_cycle_remaining >= 0;
     }
 
     function getSelectedRoundOption(ctx) {
@@ -3820,11 +3846,13 @@
         });
     }
 
-    function getPictureTargetPlan(slug, words, cardCount) {
+    function getPictureTargetPlan(slug, words, cardCount, fullBubbleCycle = false) {
         const paired = slug === BUBBLE_POP_GAME_SLUG ? findPlayableTargets(words, cardCount, true) : [];
-        return paired.length
-            ? { playableTargets: paired, requireCategoryPair: true }
-            : { playableTargets: findPlayableTargets(words, cardCount), requireCategoryPair: false };
+        if (paired.length && !fullBubbleCycle) return { playableTargets: paired, requireCategoryPair: true };
+        const playable = findPlayableTargets(words, cardCount);
+        if (!paired.length) return { playableTargets: playable, requireCategoryPair: false };
+        const pairedIds = new Set(paired.map(word => word.id));
+        return { playableTargets: paired.concat(playable.filter(word => !pairedIds.has(word.id))), requireCategoryPair: true };
     }
 
     function buildPreparedEntry(ctx, slug, rawEntry) {
@@ -4015,7 +4043,7 @@
         const words = selectGameWords(normalizedSlug, eligibleWords, maxLoadedWords);
         const targetPlan = (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG)
             ? { playableTargets: words.slice() }
-            : getPictureTargetPlan(normalizedSlug, words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4));
+            : getPictureTargetPlan(normalizedSlug, words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4), hasBubbleCycle(entry));
         const prepared = $.extend({}, entry, targetPlan, {
             slug: normalizedSlug,
             words: words,
@@ -4500,7 +4528,7 @@
         return wrappedRequest;
     }
 
-    function fetchLaunchEntry(ctx, slug, launch) {
+    function fetchLaunchEntry(ctx, slug, launch, forceFresh = false) {
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
         const scope = ctx.levelGame;
         if (scope && (!ctx.isLoggedIn || ctx.offlineMode || !ctx.ajaxUrl || !scope.level || !scope.nonce || !scope.token || scope.slug !== normalizedSlug)) {
@@ -4526,15 +4554,16 @@
             return Promise.resolve(localEntry);
         }
 
-        const bubbleRecent = !scope && ctx.isLoggedIn && normalizedSlug === BUBBLE_POP_GAME_SLUG
-            ? getBubbleRecentPromptIds(ctx) : [];
-        const cached = !scope && ctx.launchEntryCache?.[normalizedSlug];
-        if (cached && !bubbleRecent.length) return Promise.resolve(cached);
+        const cycle = !scope && ctx.isLoggedIn && normalizedSlug === BUBBLE_POP_GAME_SLUG
+            ? getBubbleCycle(ctx) : null;
+        const excluded = cycle ? getBubbleCycleExclusions(cycle) : null;
+        const cached = !forceFresh && !scope && ctx.launchEntryCache?.[normalizedSlug];
+        if (cached && !excluded?.size) return Promise.resolve(cached);
         if (cached) {
-            const recent = new Set(bubbleRecent);
+            const freshCount = cached.playableTargets.filter(word => !excluded.has(word.id)).length;
             const hasMoreWords = cached.available_word_count > cached.words.length;
-            const freshCount = cached.playableTargets.filter(word => !recent.has(word.id)).length;
-            if (!hasMoreWords || freshCount >= getEntryRoundGoalCount(ctx, cached)) {
+            if (freshCount >= getEntryRoundGoalCount(ctx, cached)
+                || (!hasBubbleCycle(cached) && !hasMoreWords)) {
                 return Promise.resolve(cached);
             }
         }
@@ -4556,7 +4585,12 @@
             nonce: ctx.nonce || ctx.publicGamesNonce,
             wordset_id: ctx.wordsetId,
             game_slug: normalizedSlug,
-            ...(bubbleRecent.length ? { bubble_recent_word_ids: bubbleRecent.join(',') } : {})
+            ...(cycle ? {
+                bubble_cycle_word_ids: Array.from(excluded).join(','),
+                ...(cycle.shown.length ? {
+                    bubble_recent_word_ids: cycle.shown.slice(0, BUBBLE_LEGACY_RECENT_PROMPT_LIMIT).join(',')
+                } : {})
+            } : {})
         }, ctx.launchRequestTimeoutMs);
         return new Promise(function (resolve, reject) {
             launch.request.done(resolve).fail(function () {
@@ -4649,7 +4683,9 @@
             if (api.__ctx !== ctx || ctx.pendingLaunch !== launch) {
                 return null;
             }
-            if (!entry || !entry.launchable || !entryHasLaunchPayload(entry)) {
+            const canRefillBubble = hasBubbleCycle(entry) && entry.bubble_cycle_remaining > 0
+                && entry.available_word_count >= entry.minimum_word_count;
+            if (!canRefillBubble && (!entry || !entry.launchable || !entryHasLaunchPayload(entry))) {
                 if (launch.refreshSpeaking) {
                     showCatalog(ctx);
                     return null;
@@ -5656,7 +5692,7 @@
     }
 
     function selectNextTarget(ctx, run) {
-        if (!run.promptDeck.length) {
+        if (!run.promptDeck.length && !run.bubbleCycle) {
             run.promptDeck = isBubblePopRun(ctx, run)
                 ? selectBubbleRoundTargets(ctx, run.playableTargets)
                 : shuffle(run.playableTargets);
@@ -5674,11 +5710,11 @@
         if (!run) {
             return;
         }
-        const { playableTargets: eligible, requireCategoryPair } = getPictureTargetPlan(run.slug, run.words, run.cardCount);
+        const { playableTargets: eligible, requireCategoryPair } = getPictureTargetPlan(run.slug, run.words, run.cardCount, run.bubbleCycle);
         run.requireCategoryPair = requireCategoryPair;
-        run.playableTargets = isBubblePopRun(ctx, run)
+        run.playableTargets = run.bubbleCycle ? eligible : (isBubblePopRun(ctx, run)
             ? selectBubbleRoundTargets(ctx, eligible, run.endless ? 0 : run.totalRounds)
-            : selectGameWords(run.slug, eligible, run.totalRounds || eligible.length);
+            : selectGameWords(run.slug, eligible, run.totalRounds || eligible.length));
         const playableLookup = {};
         run.playableTargets.forEach(function (word) {
             const wordId = toInt(word && word.id);
@@ -5711,23 +5747,27 @@
 
     function buildPromptCandidate(ctx, run, targetWord) {
         const promptId = run.promptIdCounter + 1;
+        const tryRecording = (audio, pool, mode) => {
+            const cards = buildPromptCards(ctx, run, targetWord, pool, promptId, mode, audio.recordingType);
+            return cards ? {
+                target: targetWord, promptId, audioUrl: audio.url, recordingType: audio.recordingType,
+                cards, distractorMode: mode
+            } : null;
+        };
+        const fallback = [];
         for (const type of shuffle(getGamePromptRecordingTypes(targetWord))) {
-            const promptAudio = selectPromptAudio(targetWord, [type]);
-            if (!promptAudio.url) continue;
-            const recordingType = promptAudio.recordingType;
-            const optionPool = getPromptOptionPool(targetWord, run.words, promptAudio);
-            const distractorMode = selectDistractorStrategy(run, targetWord, optionPool, recordingType);
-            const cards = buildPromptCards(ctx, run, targetWord, optionPool, promptId, distractorMode, recordingType);
-            if (cards) {
-                return {
-                    target: targetWord,
-                    promptId: promptId,
-                    audioUrl: promptAudio.url,
-                    recordingType: recordingType,
-                    cards: cards,
-                    distractorMode: distractorMode
-                };
-            }
+            const audio = selectPromptAudio(targetWord, [type]);
+            if (!audio.url) continue;
+            const pool = getPromptOptionPool(targetWord, run.words, audio);
+            const mode = selectDistractorStrategy(run, targetWord, pool, audio.recordingType);
+            const candidate = tryRecording(audio, pool, mode);
+            if (candidate) return candidate;
+            if (run.bubbleCycle) fallback.push({ audio, pool });
+        }
+        // A word without a compatible category pair can still appear once with other safe choices.
+        for (const { audio, pool } of fallback) {
+            const candidate = tryRecording(audio, pool, 'same-category') || tryRecording(audio, pool, 'mixed');
+            if (candidate) return candidate;
         }
         return null;
     }
@@ -5772,7 +5812,65 @@
         });
     }
 
+    function installBubbleCycleBatch(ctx, run, entry) {
+        let cycle = getBubbleCycle(ctx);
+        let exclusions = getBubbleCycleExclusions(cycle);
+        const fresh = entry.playableTargets.filter(word => !exclusions.has(word.id));
+        if (entry.bubble_cycle_remaining === 0 && !fresh.length) {
+            // The authorized full-course scan exhausted this pass. Reuse its loaded support for the next pass.
+            const last = cycle.shown[0];
+            cycle = { shown: [], unavailable: [] };
+            saveBubbleCycle(ctx, cycle);
+            exclusions = getBubbleCycleExclusions(cycle);
+            run.bubblePreviousCycleLast = last;
+        }
+        // A word that can't be prompted may still be a valid picture choice.
+        run.words = entry.words.filter(word => ctx.imageCache[word.image]?.status !== 'error');
+        const plan = run.words.length === entry.words.length ? entry
+            : getPictureTargetPlan(run.slug, run.words, run.cardCount, true);
+        run.playableTargets = plan.playableTargets;
+        run.requireCategoryPair = plan.requireCategoryPair;
+        const playable = new Set(run.playableTargets.map(word => word.id));
+        const candidates = entry.bubble_cycle_candidate_ids || entry.words.map(word => word.id);
+        skipUnavailableBubbleWords(ctx, uniqueIntList(candidates).filter(id => !exclusions.has(id) && !playable.has(id)));
+        run.promptDeck = shuffle(run.playableTargets.filter(word => !exclusions.has(word.id)));
+        if (run.promptDeck.length > 1 && run.promptDeck[0].id === run.bubblePreviousCycleLast) {
+            run.promptDeck.push(run.promptDeck.shift());
+        }
+        run.bubblePreviousCycleLast = 0;
+    }
+
+    async function prepareBubbleCycleCandidate(ctx, run) {
+        for (let attempt = 0; attempt <= BUBBLE_CYCLE_FETCH_LIMIT; attempt += 1) {
+            if (ctx.run !== run || run.ended) return null;
+            if (run.promptDeck.length) {
+                const candidate = await preparePromptFromDeck(ctx, run);
+                if (candidate) return candidate;
+            }
+            if (ctx.run !== run || run.ended) return null;
+            if (attempt === BUBBLE_CYCLE_FETCH_LIMIT) break;
+            if (!run.prompt || (run.prompt.resolved && run.awaitingPrompt && !run.paused)) {
+                showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
+            }
+            const launch = { request: null };
+            run.bubbleBatchLaunch = launch;
+            try {
+                const entry = await fetchLaunchEntry(ctx, BUBBLE_POP_GAME_SLUG, launch, true);
+                if (ctx.run !== run || run.ended) return null;
+                if (!hasBubbleCycle(entry)) break;
+                installBubbleCycleBatch(ctx, run, entry);
+            } finally {
+                if (run.bubbleBatchLaunch === launch) run.bubbleBatchLaunch = null;
+            }
+        }
+        throw new Error('bubble_cycle_refill_failed');
+    }
+
     function preparePromptCandidate(ctx, run) {
+        return run.bubbleCycle ? prepareBubbleCycleCandidate(ctx, run) : preparePromptFromDeck(ctx, run);
+    }
+
+    function preparePromptFromDeck(ctx, run) {
         const maxAttempts = Math.max(1, run.playableTargets.length);
         let chain = Promise.resolve(null);
 
@@ -5789,6 +5887,7 @@
 
                 const nextCandidate = buildPromptCandidate(ctx, run, targetWord);
                 if (!nextCandidate) {
+                    if (run.bubbleCycle) skipUnavailableBubbleWords(ctx, [targetWord.id]);
                     return null;
                 }
 
@@ -5797,10 +5896,14 @@
                         return nextCandidate;
                     }
 
+                    if (run.bubbleCycle) {
+                        skipUnavailableBubbleWords(ctx, preload.failedAudio
+                            ? preload.failedWordIds.concat(targetWord.id) : preload.failedWordIds);
+                    }
                     preload.failedWordIds.forEach(function (wordId) {
                         removeWordFromRun(ctx, run, wordId);
                     });
-                    if (preload.failedAudio) {
+                    if (preload.failedAudio && !run.bubbleCycle) {
                         removeWordFromRun(ctx, run, toInt(targetWord && targetWord.id));
                     }
                     return null;
@@ -5812,7 +5915,8 @@
     }
 
     function queueNextPreparedPrompt(ctx, run) {
-        if (!run || run.ended || run.nextPreparedPrompt || run.nextPromptPromise) {
+        if (!run || run.ended || run.nextPreparedPrompt || run.nextPromptPromise
+            || (run.bubbleCycle && !run.endless && run.promptsResolved + 1 >= run.totalRounds)) {
             return null;
         }
 
@@ -5822,6 +5926,9 @@
             }
             run.nextPreparedPrompt = candidate;
             return candidate;
+        }).catch(function () {
+            // A failed prefetch is retried when the next prompt is actually requested.
+            return null;
         }).finally(function () {
             if (ctx.run === run) {
                 run.nextPromptPromise = null;
@@ -5979,6 +6086,9 @@
 
         run.awaitingPrompt = true;
         removeResolvedObjects(run, currentTimestamp());
+        if (run.bubbleCycle && run.bubbleBatchLaunch && !run.paused) {
+            showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
+        }
         const preparedPromptPromise = run.nextPreparedPrompt
             ? Promise.resolve(run.nextPreparedPrompt)
             : (run.nextPromptPromise || preparePromptCandidate(ctx, run));
@@ -5988,6 +6098,11 @@
                 return;
             }
 
+            if (run.bubbleCycle && run.paused) {
+                run.nextPreparedPrompt = candidate;
+                run.awaitingPrompt = false;
+                return;
+            }
             const applyCandidate = function () {
                 if (!ctx.run || ctx.run !== run || run.ended) {
                     return;
@@ -6001,7 +6116,8 @@
                     return;
                 }
 
-                endRun(ctx);
+                if (run.bubbleCycle) showBubbleCycleRetry(ctx, run);
+                else endRun(ctx);
             };
 
             if (!run.prompt && run.promptsResolved <= 0 && !isBubblePopRun(ctx, run)) {
@@ -6016,8 +6132,20 @@
             }
             run.awaitingPrompt = false;
             run.nextPreparedPrompt = null;
-            endRun(ctx);
+            if (run.bubbleCycle) {
+                if (!run.paused) showBubbleCycleRetry(ctx, run);
+            } else {
+                endRun(ctx);
+            }
         });
+    }
+
+    function showBubbleCycleRetry(ctx, run) {
+        if (ctx.run !== run) return;
+        showOverlay(ctx, String(gameText(ctx, 'gamesLoadError')), '', {
+            mode: 'bubble-batch-error', primaryLabel: String(gameText(ctx, 'gamesRetry'))
+        });
+        ctx.$overlayPrimary.trigger('focus');
     }
 
     function currentTimestamp() {
@@ -7238,6 +7366,8 @@
         run.awaitingPrompt = false;
         run.nextPreparedPrompt = null;
         run.nextPromptPromise = null;
+        run.bubbleBatchLaunch?.request?.abort();
+        run.bubbleBatchLaunch = null;
         run.resumeAction = '';
         run.pauseReason = '';
         clearPromptTimer(run, false);
@@ -7342,7 +7472,7 @@
 
     function selectBubbleRoundTargets(ctx, words, roundGoal = 0) {
         const count = Math.min(roundGoal || words.length, words.length);
-        const recency = new Map(getBubbleRecentPromptIds(ctx).map((id, index) => [id, index]));
+        const recency = new Map(getBubbleCycle(ctx).shown.map((id, index) => [id, index]));
         const fresh = words.filter(word => !recency.has(word.id));
         const preferred = shuffle(selectGameWords(BUBBLE_POP_GAME_SLUG, fresh, count));
         if (preferred.length === count) return preferred;
@@ -8982,9 +9112,12 @@
 
         const bubble = gameSlug === BUBBLE_POP_GAME_SLUG;
         const endless = bubble && ctx.preReader;
-        const roundGoal = endless ? 0 : getEntryRoundGoalCount(ctx, entry);
-        const selectedTargets = bubble ? selectBubbleRoundTargets(ctx, entry.playableTargets, roundGoal)
-            : selectRoundTargets(entry, roundGoal);
+        const cycle = hasBubbleCycle(entry);
+        const roundGoal = endless ? 0 : (cycle
+            ? resolveRoundGoalCount(getSelectedRoundOption(ctx), entry.available_word_count)
+            : getEntryRoundGoalCount(ctx, entry));
+        const selectedTargets = cycle ? [] : (bubble ? selectBubbleRoundTargets(ctx, entry.playableTargets, roundGoal)
+            : selectRoundTargets(entry, roundGoal));
 
         ctx.run = {
             slug: gameSlug,
@@ -8992,6 +9125,7 @@
             playableTargets: bubble ? selectedTargets : shuffle(selectedTargets),
             requireCategoryPair: entry.requireCategoryPair === true,
             promptDeck: bubble ? selectedTargets.slice() : [],
+            bubbleCycle: cycle,
             prompt: null,
             cards: [],
             bullets: [],
@@ -9017,7 +9151,7 @@
             cardCount: gameConfig.cardCount,
             cardSpeed: 86,
             promptIdCounter: 0,
-            totalRounds: selectedTargets.length,
+            totalRounds: cycle ? (roundGoal || entry.available_word_count) : selectedTargets.length,
             endless,
             promptTimer: 0,
             promptTimerReadyAt: 0,
@@ -9040,6 +9174,7 @@
             rafId: 0
         };
 
+        if (cycle) installBubbleCycleBatch(ctx, ctx.run, entry);
         syncCanvasSize(ctx);
         ctx.run.cardSpeed = getRunCardSpeed(ctx.run);
         ctx.run.shipX = ctx.run.width / 2;
@@ -12659,6 +12794,11 @@
             event.preventDefault();
             if (ctx.overlayMode === 'paused') {
                 resumeRun(ctx);
+                return;
+            }
+            if (ctx.overlayMode === 'bubble-batch-error') {
+                showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
+                startNextPrompt(ctx);
                 return;
             }
             const replaySlug = normalizeGameSlug(ctx.activeGameSlug || getDefaultCatalogSlug(ctx));
