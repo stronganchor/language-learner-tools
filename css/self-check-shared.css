@@ -206,6 +206,23 @@
   word-break: break-word;
 }
 
+#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-prompt-inner:has(> .ll-study-check-image-caption) {
+  max-height: 100%;
+  gap: 8px;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-prompt-inner:has(> .ll-study-check-image-caption) > .ll-study-check-image {
+  min-height: 0;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-self-check-active #ll-tools-flashcard .ll-study-check-image-caption {
+  flex: 0 0 auto;
+  max-width: 100%;
+  max-height: 4.8em;
+  overflow: auto;
+  font-size: clamp(1rem, 4vw, 1.25rem);
+}
+
 .ll-study-check-empty {
   color: #64748b;
   font-style: italic;

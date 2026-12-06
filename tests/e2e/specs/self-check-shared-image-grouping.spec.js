@@ -4,6 +4,10 @@ const path = require('path');
 const correctCueUrl = 'https://audio.test/right-answer.mp3';
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
+const utilSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/util.js'),
+  'utf8'
+);
 const stateSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/state.js'),
   'utf8'
@@ -147,6 +151,10 @@ async function mountSelfCheckHarness(page, options = {}) {
     deferSpeechFeedback: !!options.deferSpeechFeedback,
     correctCueUrl,
     selection: options.selection || 'stub',
+    optionType: options.optionType || 'image',
+    promptType: options.promptType || 'audio',
+    wordOverrides: options.wordOverrides || {},
+    useRealUtil: !!options.useRealUtil,
     referenceOverrides: options.referenceOverrides || {}
   };
 
@@ -160,6 +168,7 @@ async function mountSelfCheckHarness(page, options = {}) {
   await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/flashcard/mode-learning.css') });
   await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/self-check-shared.css') });
   await page.addScriptTag({ content: jquerySource });
+  if (bootstrap.useRealUtil) await page.addScriptTag({ content: utilSource });
   await page.addScriptTag({ content: stateSource });
   await page.addScriptTag({ content: domSource });
 
@@ -319,8 +328,8 @@ async function mountSelfCheckHarness(page, options = {}) {
           id: 17,
           name: 'Family',
           translation: 'Family',
-          prompt_type: 'audio',
-          option_type: 'image'
+          prompt_type: setup.promptType,
+          option_type: setup.optionType
         }
       ],
       wordsetIds: [41],
@@ -368,6 +377,7 @@ async function mountSelfCheckHarness(page, options = {}) {
       }
     ];
     for (const word of allWords) {
+      Object.assign(word, setup.wordOverrides[word.id]);
       const override = setup.referenceOverrides[word.id];
       if (override === null) continue;
       word.self_check_reference = override || {
@@ -413,12 +423,12 @@ async function mountSelfCheckHarness(page, options = {}) {
       },
       getCategoryConfig() {
         return {
-          prompt_type: 'audio',
-          option_type: 'image'
+          prompt_type: setup.promptType,
+          option_type: setup.optionType
         };
       },
       getCategoryDisplayMode() {
-        return 'image';
+        return setup.optionType;
       },
       isWordBlockedFromPromptRounds() {
         return false;
@@ -714,6 +724,92 @@ test('self-check continues bounded chunks without resetting scores or replaying 
   expect(finalOutcome.usedWordIDs).toEqual([201, 202]);
 });
 
+
+test('self-check shows an image translation during spoken recall and after revealing the answer', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.clock.install();
+  await mountSelfCheckHarness(page, {
+    initialWordIds: [201],
+    optionType: 'image_text_translation',
+    wordOverrides: { 201: { translation: 'Anne' } },
+    useRealUtil: true,
+    recording: 'available',
+    speechFeedback: { grade: 'right', similarity: 100, heard: 'mother' }
+  });
+
+  const front = page.locator('.ll-study-check-face--front');
+  const back = page.locator('.ll-study-check-face--back');
+  await expect(page.locator('[data-ll-self-check-mic="recording"]')).toBeVisible();
+  const frontImage = front.locator('.ll-study-check-image img');
+  const frontCaption = front.locator('.ll-study-check-image-caption');
+  await expect(frontImage).toBeVisible();
+  await expect(frontCaption).toBeVisible();
+  await expect(frontCaption).toHaveText('Anne');
+  const imageBox = await frontImage.boundingBox();
+  const captionBox = await frontCaption.boundingBox();
+  expect(captionBox.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height - 1);
+  expect(captionBox.x).toBeGreaterThanOrEqual(0);
+  expect(captionBox.x + captionBox.width).toBeLessThanOrEqual(320);
+  await expect(front.getByText('mother', { exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-ll-self-check-expected]')).toHaveCount(0);
+
+  await finishSpokenAttempt(page, true);
+  await expect(back).toHaveAttribute('aria-hidden', 'false');
+  await expect(back.locator('.ll-study-check-image img')).toBeVisible();
+  await expect(back.locator('.ll-study-check-image-caption')).toHaveText('Anne');
+  await expect(page.locator('[data-ll-self-check-expected]')).toHaveText('mother');
+});
+
+test('self-check shows each unique translation for a shared image when the quiz prompt uses both', async ({ page }) => {
+  await mountSelfCheckHarness(page, {
+    promptType: 'image_text_translation',
+    useRealUtil: true,
+    wordOverrides: {
+      201: { translation: 'Anne' },
+      202: { translation: 'Baba' },
+      203: { image: 'https://images.test/family-photo.jpg?lltools-img=500', translation: 'Anne' }
+    }
+  });
+
+  const front = page.locator('.ll-study-check-face--front');
+  const frontCaption = front.locator('.ll-study-check-image-caption');
+  await expect(front.locator('.ll-study-check-answer-count')).toHaveText('3 answers');
+  await expect(frontCaption).toBeVisible();
+  await expect(frontCaption).toContainText('Anne');
+  await expect(frontCaption).toContainText('Baba');
+  expect((await frontCaption.textContent()).match(/Anne/g)).toHaveLength(1);
+  await expect(front.getByText(/mother|father|sister/)).toHaveCount(0);
+
+  await page.locator('[data-ll-check-choice="reveal"]').click();
+  const back = page.locator('.ll-study-check-face--back');
+  await expect(back.locator('.ll-study-check-image-caption')).toHaveText(await frontCaption.textContent());
+  await expect(page.locator('[data-ll-self-check-expected]')).toHaveText(['father', 'mother', 'sister']);
+});
+
+for (const options of [
+  {
+    title: 'self-check leaves translations off image-only prompts',
+    optionType: 'image',
+    wordOverrides: { 201: { translation: 'Anne' } }
+  },
+  {
+    title: 'self-check leaves a translated image prompt uncaptioned when no translation is available',
+    optionType: 'image_text_translation',
+    wordOverrides: {}
+  }
+]) {
+  test(options.title, async ({ page }) => {
+    await mountSelfCheckHarness(page, { ...options, initialWordIds: [201], useRealUtil: true });
+    const front = page.locator('.ll-study-check-face--front');
+    await expect(front.locator('.ll-study-check-image img')).toBeVisible();
+    await expect(front.locator('.ll-study-check-image-caption')).toHaveCount(0);
+    await expect(front.getByText('mother', { exact: true })).toHaveCount(0);
+
+    await page.locator('[data-ll-check-choice="reveal"]').click();
+    await expect(page.locator('.ll-study-check-face--back .ll-study-check-image-caption')).toHaveCount(0);
+    await expect(page.locator('[data-ll-self-check-expected]')).toHaveText('mother');
+  });
+}
 
 async function finishSpokenAttempt(page, shouldRevealEarly) {
   const meter = page.locator('[data-ll-self-check-mic="recording"]');

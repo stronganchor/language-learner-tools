@@ -817,17 +817,13 @@
         if (hidden) { releaseSessionMicrophone(); }
     }
 
-    function appendDisplayContentFallback($host, displayMode, word, ctx) {
+    function appendDisplayContentFallback($host, displayMode, word, ctx, imageCaption) {
         if (!$host || !$host.length || !word) { return; }
         $host.empty();
         const mode = String(displayMode || '');
         const text = getWordText(word);
         const audioUrl = getAudioUrl(word);
-        const util = root.LLFlashcards && root.LLFlashcards.Util ? root.LLFlashcards.Util : null;
         const showImage = mode === 'image' || mode === 'image_text_translation';
-        const imageCaption = (util && typeof util.getImageOptionCaption === 'function')
-            ? String(util.getImageOptionCaption(word, mode) || '').trim()
-            : ((mode === 'image_text_translation') ? String((word && word.translation) || '').trim() : '');
         const $inner = $('<div>', { class: 'll-study-check-prompt-inner' });
 
         let hasContent = false;
@@ -836,7 +832,7 @@
             const $imgWrap = $('<div>', { class: 'll-study-check-image' });
             $('<img>', {
                 src: word.image,
-                alt: text || '',
+                alt: imageCaption ? '' : text,
                 draggable: false
             }).appendTo($imgWrap);
             $inner.append($imgWrap);
@@ -894,11 +890,12 @@
         $host.append($inner);
     }
 
-    function appendDisplayContent($host, displayMode, word, ctx) {
+    function appendDisplayContent($host, displayMode, word, ctx, imageCaption) {
         if (!$host || !$host.length || !word) { return; }
         if (SelfCheckShared && typeof SelfCheckShared.renderPromptDisplay === 'function') {
             const msgs = root.llToolsFlashcardsMessages || {};
             SelfCheckShared.renderPromptDisplay($host, displayMode, word, {
+                imageCaption,
                 emptyLabel: msgs.noContentAvailable || msgs.noWordsFound || '',
                 playAudioLabel: msgs.selfCheckPlayAudio || 'Play audio',
                 onPlayAudio: function (audioUrl, buttonEl) {
@@ -907,7 +904,7 @@
             });
             return;
         }
-        appendDisplayContentFallback($host, displayMode, word, ctx);
+        appendDisplayContentFallback($host, displayMode, word, ctx, imageCaption);
     }
 
     function buildActionIcon(choiceValue) {
@@ -960,10 +957,15 @@
             ? roundData.words
             : (promptWord ? [promptWord] : []);
         const renderOptions = getSelfCheckRenderOptions(msgs, ctx, onManualPlayback);
+        // Choice labels can fall back to the target spelling. Recall only gets actual translations.
+        const imageCaption = roundData?.showImageTranslation && promptWord?.image
+            ? Array.from(new Set(roundWords.map(word => String(word.translation || '').trim()).filter(Boolean))).join(' · ')
+            : '';
 
         if (typeof SelfCheckShared.renderSelfCheckPromptDisplay === 'function') {
             const options = Object.assign({}, renderOptions, {
                 displayType: 'image',
+                imageCaption,
                 answerCount: roundWords.length,
                 messages: renderOptions
             });
@@ -972,8 +974,8 @@
             return;
         }
 
-        appendDisplayContent($front, 'image', promptWord, ctx);
-        appendDisplayContent($back, 'image', promptWord, ctx);
+        appendDisplayContent($front, 'image', promptWord, ctx, imageCaption);
+        appendDisplayContent($back, 'image', promptWord, ctx, imageCaption);
     }
 
     function buildRound(roundData, ctx) {
@@ -1728,6 +1730,7 @@
                 ? Selection.getCategoryDisplayMode(categoryNameForRound)
                 : (State.currentOptionType || State.DEFAULT_DISPLAY_MODE || 'image'));
         const promptType = categoryConfig.prompt_type || 'audio';
+        roundData.showImageTranslation = optionType === 'image_text_translation' || promptType === 'image_text_translation';
 
         State.currentOptionType = optionType;
         State.currentPromptType = promptType;

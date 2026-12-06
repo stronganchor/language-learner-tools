@@ -440,7 +440,8 @@
         const showAudio = isAudioOptionType(mode);
         const text = getWordText(word);
         const audioUrl = showAudio ? getWordAudioUrl(word) : '';
-        const imageCaption = getImageOptionCaption(word, mode);
+        const imageCaption = typeof opts.imageCaption === 'string'
+            ? opts.imageCaption : getImageOptionCaption(word, mode);
 
         const $inner = $('<div>', { class: 'll-study-check-prompt-inner' });
         let hasContent = false;
@@ -449,7 +450,7 @@
             const $imgWrap = $('<div>', { class: 'll-study-check-image' });
             $('<img>', {
                 src: word.image,
-                alt: text || '',
+                alt: imageCaption ? '' : text,
                 draggable: false,
                 loading: 'lazy'
             }).appendTo($imgWrap);
@@ -498,6 +499,7 @@
         const opts = options || {};
         const mode = String(opts.displayType || 'image');
         const didRender = renderPromptDisplay($container, mode, word, {
+            imageCaption: opts.imageCaption,
             emptyLabel: opts.emptyLabel,
             playAudioLabel: opts.playAudioLabel,
             onPlayAudio: opts.onPlayAudio
