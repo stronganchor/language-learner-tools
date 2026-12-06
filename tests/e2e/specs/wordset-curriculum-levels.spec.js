@@ -3039,7 +3039,7 @@ test('the daily gallery keeps the focused activity in view when other goals move
   expect(await page.evaluate(()=>window.scrollY)).toBe(vertical);
 });
 
-for (const [width, reducedMotion] of [[900, 'no-preference'], [320, 'no-preference'], [900, 'reduce']]) {
+for (const [width, reducedMotion] of [[900, 'no-preference'], [320, 'no-preference'], [900, 'reduce'], [320, 'reduce']]) {
   test(`new goal completions animate and play one sound per update at ${width}px with ${reducedMotion}`, async ({page}) => {
     await page.setViewportSize({width, height: 720});
     await page.emulateMedia({reducedMotion});
@@ -3061,7 +3061,8 @@ for (const [width, reducedMotion] of [[900, 'no-preference'], [320, 'no-preferen
         const animation = animate.apply(this, args);
         if (this.matches('[data-ll-daily-goal]')) {
           const frames = animation.effect.getKeyframes();
-          feedback.animations.push({goal: this.dataset.llDailyGoal, frames});
+          const {duration, delay} = animation.effect.getTiming();
+          feedback.animations.push({goal: this.dataset.llDailyGoal, frames, duration, delay});
         }
         return animation;
       };
@@ -3100,6 +3101,8 @@ for (const [width, reducedMotion] of [[900, 'no-preference'], [320, 'no-preferen
       const {animations} = await feedback();
       for (const reason of ['due', 'working']) expect(animations.some(item => item.goal === reason
         && item.frames.length >= 2 && item.frames[0].transform !== item.frames.at(-1).transform)).toBe(true);
+      const completion = animations.find(item => item.goal === 'due');
+      expect(completion.duration + completion.delay).toBeGreaterThanOrEqual(900);
     } else {
       expect(await feedback()).toEqual({sounds: [false], sparks: 0, animations: []});
     }
@@ -3122,6 +3125,79 @@ for (const [width, reducedMotion] of [[900, 'no-preference'], [320, 'no-preferen
     expect(await feedback()).toEqual({sounds: [], sparks: 0, animations: []});
   });
 }
+
+test('a finished goal stays visible as it shrinks and moves to the end of the mobile gallery', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 680});
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await instrumentQuiz(page);
+  const active = ['working', 'hard', 'starred', 'gender'];
+  const review = done => dailyReview(goal('due', 2, done), ...active.map(reason => goal(reason, 5)), goal('least_recent', 2, 2));
+  const summary = {review: review(1), levels: {}};
+  await mount(page, {signed: true, successful: true, summary});
+  const due = dailyTile(page);
+  const track = dailyBoard(page).locator('[data-ll-daily-track]');
+  await expectDailyCount(due, 1, 2);
+  await expect(due).toBeInViewport({ratio: .95});
+  await expect.poll(() => track.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(200);
+  await due.click();
+  await expect.poll(() => page.evaluate(() => window.launchedQuizzes.length)).toBe(1);
+  // Match a touch return from a quiz, where the opener may no longer have keyboard focus.
+  const before = await due.evaluate(card => {
+    card.blur();
+    const box = card.getBoundingClientRect();
+    return {width: box.width, center: box.x + box.width / 2, scroll: card.parentElement.scrollLeft};
+  });
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+
+  summary.review = review(2);
+  await page.evaluate(() => {
+    const frames = [];
+    window.dailyGoalMotionFrames = frames;
+    const completedGoal = '[data-ll-daily-goal="due"].is-complete';
+    let start = null;
+    function sample(now) {
+      const current = document.querySelector(completedGoal);
+      if (current) {
+        start ??= now;
+        const strip = current.parentElement.getBoundingClientRect();
+        const box = current.getBoundingClientRect();
+        const overlap = Math.max(0, Math.min(strip.right, box.right) - Math.max(strip.left, box.left));
+        frames.push({
+          elapsed: now - start,
+          width: box.width,
+          center: box.x + box.width / 2,
+          visible: box.width ? Number(getComputedStyle(current).opacity) * overlap / box.width : 0,
+          scroll: current.parentElement.scrollLeft
+        });
+      }
+      if (start === null || now - start < 1600) requestAnimationFrame(sample);
+    }
+    // Sample after the gallery's own frame callback has positioned the visible strip.
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector(completedGoal)) return;
+      observer.disconnect();
+      requestAnimationFrame(sample);
+    });
+    observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['class']});
+    document.body.classList.remove('ll-tools-flashcard-open');
+    window.jQuery(document).trigger('lltools:flashcard-closed');
+  });
+  await expectDailyCount(due, 2, 2);
+  await expect.poll(() => page.evaluate(() => window.dailyGoalMotionFrames.at(-1)?.elapsed ?? 0)).toBeGreaterThan(1450);
+
+  const frames = await page.evaluate(() => window.dailyGoalMotionFrames);
+  const nearOriginalCenter = frame => Math.abs(frame.center - before.center) < 14;
+  expect(frames.some(frame => frame.elapsed >= 90 && frame.elapsed <= 330
+    && frame.width >= before.width * .9 && nearOriginalCenter(frame) && frame.visible > .9),
+  'the full-size card pauses in its original slot').toBe(true);
+  expect(frames.some(frame => frame.width >= before.width * .45 && frame.width <= before.width * .85
+    && nearOriginalCenter(frame) && frame.visible > .9), 'the card shrinks in place').toBe(true);
+  expect(Math.min(...frames.map(frame => frame.visible)), 'the card stays visible during the move').toBeGreaterThan(.65);
+  expect(frames.some(frame => frame.elapsed > 900 && frame.width < before.width * .4
+    && frame.scroll > before.scroll + 150 && frame.visible > .9), 'the mobile gallery follows the compact card').toBe(true);
+  expect(await track.locator('[data-ll-daily-goal]').evaluateAll(cards => cards.map(card => card.dataset.llDailyGoal)))
+    .toEqual([...active, 'due', 'least_recent']);
+});
 
 test('daily confetti bursts from the visible goals section without moving the page when the board refreshes', async ({ page }) => {
   await page.setViewportSize({width: 800, height: 720});

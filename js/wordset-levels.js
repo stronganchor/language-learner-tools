@@ -4,6 +4,9 @@
 
     const batch = 12;
     const goalSyncWaitMs = 20000;
+    const goalCollapseAt = 240;
+    const goalSlideAt = 680;
+    const goalMotionDuration = 1340;
     const paths = {
         repeat: 'M19 10a7 7 0 1 0-1 7M19 4v6h-6',
         back: 'm12 5-7 7 7 7M5 12h15',
@@ -761,7 +764,33 @@
                 boxes:new Map(tiles.map(tile => [tile.dataset.llDailyGoal,tile.getBoundingClientRect()]))
             };
         }
-        function animateDailyLayout(track,previous) {
+        function followFinishedGoal(track,tile,motion,direction) {
+            const gestures = new AbortController();
+            let frame = 0;
+            const reveal = () => {
+                // Leave room for the next frame as the badge approaches the edge.
+                const delta = dailyScrollAdjustment(track,tile,24);
+                if (delta * direction > 0) track.scrollLeft += delta;
+            };
+            function stop(showDestination = false) {
+                if (gestures.signal.aborted) return;
+                cancelAnimationFrame(frame);
+                if (showDestination) reveal();
+                gestures.abort();
+                section.classList.remove('ll-daily-following-goal');
+            }
+            function follow() {
+                if (Number(motion.currentTime) >= goalSlideAt) reveal();
+                frame = requestAnimationFrame(follow);
+            }
+            section.classList.add('ll-daily-following-goal');
+            for (const event of ['pointerdown','wheel','keydown']) {
+                track.addEventListener(event,() => stop(),{passive:true,signal:gestures.signal});
+            }
+            frame = requestAnimationFrame(follow);
+            return stop;
+        }
+        function animateDailyLayout(track,previous,preferredReason) {
             if (!previous || !track) return;
             const tiles = Array.from(track.querySelectorAll('[data-ll-daily-goal]'));
             const finished = tiles.filter(tile => tile.classList.contains('is-complete') && previous.finished.has(tile.dataset.llDailyGoal));
@@ -774,7 +803,14 @@
 
             const strip = track.getBoundingClientRect();
             const layout = tiles.map(tile => [tile,previous.boxes.get(tile.dataset.llDailyGoal),tile.getBoundingClientRect()]);
+            const sparks = new Map(finished.map(tile => [tile,confettiOrigin(previous.strip,previous.boxes.get(tile.dataset.llDailyGoal))]));
+            const visible = finished.filter(tile => sparks.get(tile));
+            const primary = visible.find(tile => tile.dataset.llDailyGoal === preferredReason) || visible[0];
+            const focused = document.activeElement;
+            const keyboardFocus = track.contains(focused) && focused !== primary && focused.matches(':focus-visible');
+            const followPrimary = primary && !keyboardFocus && dailyScrollAdjustment(track,primary);
             const motions = [];
+            let primaryMotion;
             for (const [tile,from,to] of layout) {
                 if (!from?.width || !from.height || !to.width || !to.height || !tile.animate
                     || (!confettiOrigin(previous.strip,from) && !confettiOrigin(strip,to))) continue;
@@ -782,27 +818,50 @@
                 const y = from.top + (from.height - to.height) / 2 - to.top;
                 const offset = 'translate(' + x + 'px,' + y + 'px)';
                 if (finished.includes(tile)) {
-                    // Shrink in the old slot, then slide the compact goal into the completed group.
-                    const scale = 'scale(' + from.width / to.width + ',' + from.height / to.height + ')';
-                    motions.push(tile.animate([
-                        {transform:offset + ' ' + scale,easing:'ease-out'},
-                        {transform:offset,offset:.48,easing:'ease-in-out'},
-                        {transform:'none'}
-                    ],{duration:440}));
+                    // Give the finish a beat, collapse in place, then slide the badge behind the active goals.
+                    const scaleX = from.width / to.width;
+                    const scaleY = from.height / to.height;
+                    const full = offset + ' scale(' + scaleX + ',' + scaleY + ')';
+                    const collapse = goalCollapseAt / goalMotionDuration;
+                    const slide = goalSlideAt / goalMotionDuration;
+                    const motion = tile.animate([
+                        {transform:full,zIndex:1},
+                        {transform:full,zIndex:1,offset:collapse,easing:'ease-in-out'},
+                        {transform:offset,zIndex:1,offset:slide,easing:'ease-in-out'},
+                        {transform:'none',zIndex:1}
+                    ],{duration:goalMotionDuration});
+                    motions.push(motion);
+                    if (tile === primary) primaryMotion = motion;
                     for (const glyph of tile.children) {
-                        motions.push(glyph.animate([{opacity:0},{opacity:0,offset:.45},{opacity:1}],{duration:320}));
+                        // Keep the icons legible while their card changes width.
+                        const inverse = 'scale(' + 1 / scaleX + ',' + 1 / scaleY + ')';
+                        motions.push(glyph.animate([
+                            {transform:inverse},
+                            {transform:inverse,offset:collapse,easing:'ease-in-out'},
+                            {transform:'none',offset:slide},
+                            {transform:'none'}
+                        ],{duration:goalMotionDuration}));
                     }
                 } else if (Math.abs(x) > 1 || Math.abs(y) > 1) {
-                    motions.push(tile.animate([{transform:offset},{transform:'none'}],{duration:350,delay:75,fill:'backwards',easing:'ease-in-out'}));
+                    const delay = goalSlideAt - 100;
+                    motions.push(tile.animate([{transform:offset},{transform:'none'}],{
+                        duration:goalMotionDuration - delay,delay,fill:'backwards',easing:'ease-in-out'
+                    }));
                 }
             }
-            const sparks = finished.map(tile => confettiOrigin(previous.strip,previous.boxes.get(tile.dataset.llDailyGoal))).filter(Boolean);
-            if (sparks.length) showConfetti(sparks,{spark:true});
             if (!motions.length) return;
-            const reflow = Promise.allSettled(motions.map(motion => motion.finished));
+            const stopFollowing = followPrimary && primaryMotion
+                ? followFinishedGoal(track,primary,primaryMotion,Math.sign(followPrimary)) : null;
+            const sparkTimer = visible.length && window.setTimeout(() => showConfetti(visible.map(tile => sparks.get(tile)),{spark:true}),goalCollapseAt);
+            const reflow = {cancel() {
+                stopFollowing?.();
+                window.clearTimeout(sparkTimer);
+                motions.forEach(motion => motion.cancel());
+            }};
             dailyReflow = reflow;
-            reflow.then(() => {
+            Promise.allSettled(motions.map(motion => motion.finished)).then(() => {
                 if (dailyReflow !== reflow) return;
+                stopFollowing?.(true);
                 dailyReflow = null;
                 updateDailyEdges();
                 syncDailyCompletion();
@@ -881,6 +940,8 @@
         }
         function watchDailyTrack(track) {
             if (dailyTrack !== track) {
+                dailyReflow?.cancel();
+                dailyReflow = null;
                 dailyResize?.disconnect();
                 dailyTrack?.removeEventListener('scroll',updateDailyEdges);
                 if (!dailyResize) window.removeEventListener('resize',updateDailyEdges);
@@ -895,11 +956,11 @@
             }
             updateDailyEdges();
         }
-        function dailyScrollAdjustment(track, tile) {
+        function dailyScrollAdjustment(track,tile,inset = 0) {
             const strip = track.getBoundingClientRect();
             const box = tile.getBoundingClientRect();
-            if (box.left < strip.left - 1) return box.left - strip.left;
-            if (box.right > strip.right + 1) return box.right - strip.right;
+            if (box.left < strip.left + inset - 1) return box.left - strip.left - inset;
+            if (box.right > strip.right - inset + 1) return box.right - strip.right + inset;
             return 0;
         }
         function closeGameLoading() {
@@ -1413,7 +1474,10 @@
             const focused = document.activeElement;
             const previousTrack = section.querySelector('[data-ll-daily-track]');
             const previousDailyLayout = state.view === 'home' ? captureDailyLayout(previousTrack) : null;
+            const preferredFinishedGoal = launchedDailyGoal?.returned ? launchedDailyGoal.reason : focused?.dataset.llDailyGoal;
+            const preserveAnimationStart = previousDailyLayout && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             const dailyFocusWasVisible = previousTrack?.contains(focused) && !dailyScrollAdjustment(previousTrack,focused);
+            const dailyKeyboardFocus = dailyFocusWasVisible && focused.matches(':focus-visible');
             if (previousTrack) {
                 dailyScrollLeft = previousTrack.scrollLeft;
                 dailyScrollDay = previousTrack.parentElement.dataset.day || '';
@@ -1516,11 +1580,11 @@
                 if (nextGoal && day === dailyScrollDay && focused?.matches('[data-ll-daily-goal]:not(.is-complete)')
                     && finished(focused.dataset.llDailyGoal)) {
                     key = nextGoal.dataset.llFocusKey;
-                    track.scrollLeft = 0;
+                    if (!preserveAnimationStart || dailyKeyboardFocus) track.scrollLeft = 0;
                 } else if (nextGoal && launchedDailyGoal?.returned && launchedDailyGoal.day === day
                     && focused === document.body && finished(launchedDailyGoal.reason)) {
-                    // Touch browsers can return without focusing the opener. Move only the gallery.
-                    track.scrollLeft = 0;
+                    // Touch browsers can return without focusing the opener. Preserve the animated start if present.
+                    if (!preserveAnimationStart) track.scrollLeft = 0;
                 }
                 if (launchedDailyGoal?.returned) launchedDailyGoal = null;
             }
@@ -1538,13 +1602,14 @@
                         && section.querySelector('[data-ll-focus-key="browse-' + key.split('-').pop() + '"]'));
                 if (target) {
                     target.focus({preventScroll:true});
-                    if (dailyFocusWasVisible && track !== previousTrack && track?.contains(target)) {
+                    if (dailyFocusWasVisible && track !== previousTrack && track?.contains(target)
+                        && !(preserveAnimationStart && !dailyKeyboardFocus && previousDailyLayout.finished.has(focused.dataset.llDailyGoal))) {
                         track.scrollLeft += dailyScrollAdjustment(track,target);
                     }
                 }
             }
             watchDailyTrack(track);
-            animateDailyLayout(track,previousDailyLayout);
+            animateDailyLayout(track,previousDailyLayout,preferredFinishedGoal);
             syncDailyCompletion();
         }
         const grid = root.querySelector('[data-ll-wordset-main-grid], .ll-wordset-grid');
