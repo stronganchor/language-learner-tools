@@ -2080,6 +2080,14 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     word-wrap: anywhere;
 }
 
+#ll-tools-category-display[data-ll-category-placeholder] {
+    visibility: hidden;
+}
+
+#ll-tools-category-display[data-ll-category-placeholder]::before {
+    content: attr(data-ll-category-placeholder);
+}
+
 .ll-tools-settings-control {
     position: relative;
     display: flex;

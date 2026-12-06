@@ -372,20 +372,27 @@
         return !!($popup.length && $popup.is(':visible'));
     }
 
-    function shouldHideCategoryDisplay() {
-        // Keep the heading suppressed across header restores until the round
-        // has mounted choices that can be shown with that category.
-        if (categoryDisplaySuppressedForQuestion) {
-            return true;
-        }
-        const flashData = (root.llToolsFlashcardsData && typeof root.llToolsFlashcardsData === 'object')
-            ? root.llToolsFlashcardsData
-            : {};
+    function applyCategoryDisplayVisibility($label, flashData) {
         const override = String(flashData.categoryDisplayOverride || flashData.category_display_override || '').trim();
-        if (override) {
+        const hiddenBySettings = !override && (flashData.hideCategoryDisplay || flashData.hide_category_display);
+        const isPractice = !(State.isLearningMode || State.isListeningMode || State.isGenderMode || State.isSelfCheckMode);
+        const placeholderAttr = 'data-ll-category-placeholder';
+
+        if (categoryDisplaySuppressedForQuestion && isPractice && !hiddenBySettings) {
+            // Preserve the previous heading's wrapping while the next question loads.
+            const placeholder = $label.text().trim() || $label.attr(placeholderAttr) || '\u00a0';
+            $label.attr(placeholderAttr, placeholder).text('').show();
             return false;
         }
-        return !!(flashData.hideCategoryDisplay || flashData.hide_category_display);
+
+        $label.removeAttr(placeholderAttr);
+        if (categoryDisplaySuppressedForQuestion || hiddenBySettings) {
+            $label.text('').hide();
+            return false;
+        }
+
+        $label.show();
+        return true;
     }
 
     function applyLoadingVisibility(visible, options) {
@@ -725,11 +732,7 @@
             }
             const selfCheckActive = !!(State && State.isSelfCheckMode);
             $('#ll-tools-category-stack').show();
-            if (shouldHideCategoryDisplay()) {
-                $('#ll-tools-category-display').hide().text('');
-            } else {
-                $('#ll-tools-category-display').show();
-            }
+            applyCategoryDisplayVisibility($('#ll-tools-category-display'), root.llToolsFlashcardsData || {});
             if (!selfCheckActive) {
                 Dom.setRepeatButton('play');
             }
@@ -739,14 +742,8 @@
             categoryDisplaySuppressedForQuestion = !!(options && (options.hasMixedCategoryOptions || options.pendingQuestion));
             const $el = $('#ll-tools-category-display');
             if (!$el.length) return;
-            if (shouldHideCategoryDisplay()) {
-                $el.text('').hide();
-                return;
-            }
-            $el.show();
-            const flashData = (root.llToolsFlashcardsData && typeof root.llToolsFlashcardsData === 'object')
-                ? root.llToolsFlashcardsData
-                : {};
+            const flashData = root.llToolsFlashcardsData || {};
+            if (!applyCategoryDisplayVisibility($el, flashData)) return;
             const override = String(flashData.categoryDisplayOverride || flashData.category_display_override || '').trim();
             const concreteName = String(name || '').trim();
             const displayName = concreteName
