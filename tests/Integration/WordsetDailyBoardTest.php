@@ -216,6 +216,122 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         return ['outcomes' => $correct, 'studied' => $touched + $correct + $gender, 'gender_outcomes' => $gender];
     }
 
+    public function test_small_due_goals_leave_a_rounded_learned_budget(): void {
+        $ids = range(1, 130);
+        $progress = array_fill_keys($ids, ['total_coverage' => 1, 'mastery_unlocked' => true]);
+        foreach ([0 => 100, 1 => 100, 5 => 100, 6 => 90, 15 => 90, 19 => 80, 20 => 0] as $due_count => $target) {
+            $due = array_slice($ids, 0, $due_count);
+            $eligible = $this->targets($ids, $due);
+            $board = ll_tools_wordset_level_build_daily_board(24, $eligible, $progress, [], []);
+            $learned = $board['items']['least_recent'] ?? [];
+            $this->assertSame($target, (int) ($learned['target'] ?? 0));
+            $this->assertSame([], array_intersect($due, $learned['ids'] ?? []), 'Due targets belong only to the Due daily roster.');
+        }
+
+        $uid = self::factory()->user->create();
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $now = time();
+        $day = ll_tools_wordset_level_day_start($now)->format('Y-m-d');
+        $key = ll_tools_wordset_level_daily_meta_key();
+        update_user_meta($uid, $key, ['day' => $day, 'goals' => [$ws => ['items' => ['due' => ['target' => 1, 'ids' => [1]]]]]]);
+        // The original board knew about one Due word. Answering it before this release does not put it back into Practice.
+        $eligible = $this->targets($ids);
+        $plan = static fn(bool $locked) => ll_tools_wordset_level_daily_plan($uid, $ws, $eligible, $progress, [], $now,
+            [], ['outcomes' => [1 => 41], 'gender_outcomes' => [], 'studied' => [1 => 41]], 'least_recent', $locked);
+        $this->assertSame('ll_level_daily_board_recheck', $plan(false)->get_error_code());
+        $added = $plan(true);
+        $this->assertSame(['due' => 1, 'least_recent' => 100], array_column($added['goals'], 'target', 'reason'));
+        $this->assertSame(['due' => 1, 'least_recent' => 0], array_column($added['goals'], 'done', 'reason'));
+        $this->assertSame(range(2, 101), $added['activity']['session_word_ids']);
+        $this->assertSame($added, $plan(false));
+    }
+
+    public function test_signed_self_check_goal_unlocks_after_other_goals_and_requires_distinct_right_answers(): void {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($cid, $ws);
+        $isolation = term_exists('isolation', 'recording_type')
+            ?: wp_insert_term('Isolation', 'recording_type', ['slug' => 'isolation']);
+        $reviewed = $unreviewed = [];
+        for ($index = 0; $index < 21; ++$index) {
+            $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+            $audio = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+            wp_set_object_terms($audio, [(int) $isolation['term_id']], 'recording_type');
+            update_post_meta($audio, 'audio_file_path', '/wp-content/uploads/daily-self-' . $index . '.mp3');
+            update_post_meta($audio, 'recording_text', 'Reference ' . $index);
+            if ($index === 20) {
+                update_post_meta($audio, 'll_auto_transcription_review_fields', ['recording_text' => true]);
+                $unreviewed[] = $word;
+            } else {
+                $reviewed[] = $word;
+            }
+        }
+        $practice_only = range(891001, 891101);
+        $due = $practice_only[0];
+        $members = array_fill_keys(array_merge($reviewed, $unreviewed), LL_TOOLS_LEVEL_MEMBER_RECORDED | LL_TOOLS_LEVEL_MEMBER_DIRECT)
+            + array_fill_keys($practice_only, LL_TOOLS_LEVEL_MEMBER_DIRECT);
+        $tables = ll_tools_user_progress_table_names();
+        foreach (array_keys($members) as $word) {
+            $seen = gmdate('Y-m-d H:i:s', time() - ($word === $due ? 60 : 3) * DAY_IN_SECONDS);
+            $this->assertNotFalse($wpdb->insert($tables['words'], [
+                'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $cid, 'word_id' => $word,
+                'total_coverage' => 20, 'mastery_unlocked' => 1, 'stage' => 5, 'last_seen_at' => $seen,
+            ]));
+        }
+        $this->completeLlToolsSimulatedRequest();
+        set_transient(ll_tools_wordset_level_member_key($ws, $cid), $members, HOUR_IN_SECONDS);
+        $token = ll_tools_wordset_page_store_category_search_payload([
+            'user_id' => $uid, 'wordset_id' => $ws, 'level_scope' => [1 => [[
+                'id' => $cid, 'practice_supported' => true, 'learning_supported' => false, 'self_check_supported' => true,
+            ]]],
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($ws, $uid),
+            'level_policy' => ll_tools_wordset_level_policy_signature($ws),
+        ]);
+        $base = ['token' => $token, 'wordset_id' => $ws];
+        $summary = static fn() => ll_tools_wordset_level_request($uid, $base + ['operation' => 'summary'])['review'];
+        $initial = $summary();
+        $launch = static fn(string $reason) => ll_tools_wordset_level_request($uid, $base + [
+            'operation' => 'launch', 'launch_mode' => 'review', 'level' => 0, 'goal_reason' => $reason, 'goal_day' => $initial['day'],
+        ]);
+        $this->assertSame(['due' => 1, 'least_recent' => 80], array_column($initial['goals'], 'target', 'reason'));
+        $this->assertSame('ll_level_goal_changed', $launch('self_check')->get_error_code());
+        $practice = $launch('least_recent');
+        $this->assertCount(80, $practice['session_word_ids']);
+        $this->assertSame([], array_intersect([$due, ...$reviewed], $practice['session_word_ids']));
+
+        $record = function (int $word, string $mode = 'practice', int $prior_miss = 0) use ($wpdb, $tables, $uid, $ws, $cid): void {
+            $this->assertNotFalse($wpdb->insert($tables['events'], [
+                'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $cid, 'word_id' => $word,
+                'mode' => $mode, 'event_type' => 'word_outcome', 'is_correct' => 1, 'had_wrong_before' => $prior_miss,
+                'event_uuid' => wp_generate_uuid4(), 'created_at' => current_time('mysql', true),
+            ]));
+        };
+        foreach ($practice['session_word_ids'] as $word) { $record($word); }
+        $this->assertArrayNotHasKey('self_check', array_column($summary()['goals'], 'target', 'reason'));
+        $record($due);
+        $all = array_column($summary()['goals'], null, 'reason');
+        $this->assertSame(['reason' => 'self_check', 'mode' => 'self-check', 'target' => 20, 'done' => 0, 'count' => 20], $all['self_check']);
+        $activity = $launch('self_check');
+        $this->assertSame('self-check', $activity['mode']);
+        $this->assertEqualsCanonicalizing($reviewed, array_merge(...array_column($activity['bounded']['chunks'], 'word_ids')));
+
+        $first = $activity['session_word_ids'][0];
+        $record($first);
+        $record($first, 'gender');
+        $record($first, 'self-check', 1);
+        $this->assertSame(0, array_column($summary()['goals'], 'done', 'reason')['self_check']);
+        $record($first, 'self-check');
+        $record($first, 'self-check');
+        $this->assertSame(1, array_column($summary()['goals'], 'done', 'reason')['self_check']);
+        $this->assertSame(array_slice($activity['session_word_ids'], 1), $launch('self_check')['session_word_ids']);
+        foreach (array_slice($activity['session_word_ids'], 1) as $word) { $record($word, 'self-check'); }
+        $this->assertSame(20, array_column($summary()['goals'], 'done', 'reason')['self_check']);
+        $this->assertSame('ll_level_goal_changed', $launch('self_check')->get_error_code());
+    }
+
     public function test_named_launches_resume_independently_and_credit_unique_qualifying_words_in_all_matching_goals(): void {
         $uid = self::factory()->user->create();
         $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
@@ -349,12 +465,14 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $this->assertSame([107, 203, ...range(2, 97)], $partial['activity']['session_word_ids'],
             'Resume with the nearest untouched deadlines, leaving answered and just-exposed words out of this batch.');
         $eligible[2]['due'] = true;
+        $this->assertNotContains(2, $plan(false)['activity']['session_word_ids'], 'Small Due pools leave learned Practice available.');
+        foreach (range(3, 21) as $word) { $eligible[$word]['due'] = true; }
         $this->assertSame('ll_level_daily_board_recheck', $plan(false)->get_error_code());
         $retired = $plan();
-        $this->assertNull($retired['activity'], 'A saved learned-goal link cannot launch while even one word is now due.');
+        $this->assertNull($retired['activity'], 'A saved learned-goal link cannot launch once 20 words are due.');
         $receipt = array_column($retired['goals'], null, 'reason')['least_recent'];
         $this->assertSame([2, 2, 0], [$receipt['target'], $receipt['done'], $receipt['count']]);
-        $eligible[2]['due'] = false;
+        foreach (range(2, 21) as $word) { $eligible[$word]['due'] = false; }
         $revisited = $plan(false);
         $this->assertNull($revisited['activity']);
         $this->assertSame($receipt, array_column($revisited['goals'], null, 'reason')['least_recent'],

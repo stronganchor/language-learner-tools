@@ -1,0 +1,176 @@
+<?php
+declare(strict_types=1);
+
+final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
+    private int $wordset;
+    private int $manager;
+    private int $now;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->now = time();
+        $this->wordset = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Daily transcription review']);
+        $this->manager = self::factory()->user->create(['role' => 'wordset_manager']);
+        get_userdata($this->manager)->add_cap('view_ll_tools');
+        ll_tools_set_wordset_manager_user_ids($this->wordset, [$this->manager], $this->manager);
+        wp_set_current_user($this->manager);
+    }
+
+    private function recording(array $flags, int $wordset = 0, int $word = 0, string $status = 'publish'): int {
+        if (!$word) {
+            $word = self::factory()->post->create([
+                'post_type' => 'words', 'post_status' => 'publish', 'post_title' => 'Vocabulary title',
+            ]);
+            wp_set_object_terms($word, [$wordset ?: $this->wordset], 'wordset');
+        }
+        $id = self::factory()->post->create([
+            'post_type' => 'word_audio', 'post_status' => $status, 'post_parent' => $word,
+        ]);
+        update_post_meta($id, 'recording_text', 'Rast?');
+        update_post_meta($id, 'recording_ipa', 'ɾast');
+        update_post_meta($id, 'audio_file_path', 'wp-content/uploads/daily-review/audio.mp3');
+        update_post_meta($id, 'll_auto_transcription_review_fields', $flags);
+        update_post_meta($id, 'll_auto_transcription_needs_review', '1');
+        update_post_meta($id, 'll_auto_transcription_review_note', 'Check saved pronunciation');
+        wp_set_object_terms($id, ['isolation'], 'recording_type');
+        return $id;
+    }
+
+    private function request(string $operation = 'load', array $item = [], ?string $text = null, ?int $now = null) {
+        return ll_tools_daily_transcription_request($this->manager, [
+            'operation' => $operation, 'wordset_id' => $this->wordset, 'day' => $item['day'] ?? '',
+            'recording_id' => $item['id'] ?? 0, 'revision' => $item['revision'] ?? '',
+            'text' => $text ?? ($item['text'] ?? ''),
+        ], $now ?? $this->now);
+    }
+
+    public function test_scoped_manager_can_skip_review_and_edit_with_real_practice_credit(): void {
+        $first = $this->recording(['recording_text' => true]);
+        $second = $this->recording(['recording_text' => true, 'recording_ipa' => true]);
+        $third = $this->recording(['recording_text' => true]);
+        $this->recording(['recording_ipa' => true]);
+        $this->recording(['recording_text' => false, 'recording_ipa' => true]);
+        $this->recording(['recording_text' => true], status: 'draft');
+        $day = ll_tools_wordset_level_day_start($this->now);
+        $initial = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day->format('Y-m-d'));
+        $this->assertSame(['reason' => 'orthography', 'mode' => 'orthography', 'target' => 3, 'done' => 0, 'count' => 3], $initial);
+
+        $loaded = $this->request();
+        $this->assertSame($first, $loaded['item']['id']);
+        $this->assertStringContainsString('/daily-review/audio.mp3', $loaded['item']['audio_url']);
+        $skipped = $this->request('skip', $loaded['item']);
+        $this->assertSame(0, $skipped['done']);
+        $this->assertSame($second, $skipped['item']['id']);
+        $this->assertSame($skipped, $this->request());
+        $this->assertSame([], ll_tools_wordset_level_daily_study($this->manager, $this->wordset, $day)['outcomes']);
+
+        $approved = $this->request('approve', $skipped['item']);
+        $this->assertIsArray($approved);
+        $this->assertSame(1, $approved['done']);
+        $this->assertSame($third, $approved['item']['id']);
+        $this->assertSame($approved, $this->request('approve', $skipped['item']));
+        $this->assertSame('Rast?', get_post_meta($second, 'recording_text', true));
+        $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($second, 'recording_text'));
+        $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($second, 'recording_ipa'));
+        $this->assertSame('Check saved pronunciation', get_post_meta($second, 'll_auto_transcription_review_note', true));
+
+        $corrected = $this->request('approve', $approved['item'], 'Mıcê şıno.');
+        $this->assertSame(2, $corrected['done']);
+        $this->assertSame($first, $corrected['item']['id']);
+        $this->assertSame('Mıcê şıno.', get_post_meta($third, 'recording_text', true));
+        $this->assertSame('ɾast', get_post_meta($third, 'recording_ipa', true));
+        $this->assertSame('Vocabulary title', get_post(wp_get_post_parent_id($third))->post_title);
+
+        $finished = $this->request('approve', $corrected['item']);
+        $this->assertSame(3, $finished['done']);
+        $this->assertNull($finished['item']);
+        $goal = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day->format('Y-m-d'));
+        $this->assertSame(3, $goal['done']);
+        $this->assertSame(0, $goal['count']);
+        $study = ll_tools_wordset_level_daily_study($this->manager, $this->wordset, $day);
+        $this->assertEqualSets(array_map('wp_get_post_parent_id', [$first, $second, $third]), array_keys($study['outcomes']));
+        $this->assertSame($study['outcomes'], $study['review_outcomes']);
+
+        $word = (int) wp_get_post_parent_id($second);
+        $item = ['target' => 1, 'ids' => [$word]];
+        $board = ['items' => ['starred' => $item, 'least_recent' => $item + ['focus' => 'mastered']]];
+        $daily = ll_tools_wordset_level_daily_result($this->wordset, $day->format('Y-m-d'), $board,
+            [$word => ['due' => false]], [], [$word => true], $study['outcomes'], [], $study['studied'],
+            review_outcomes: $study['review_outcomes'], orthography: $goal);
+        $this->assertSame(['orthography', 'starred', 'least_recent'], array_column($daily['goals'], 'reason'));
+        $this->assertSame([3, 1, 1], array_column($daily['goals'], 'done'));
+    }
+
+    public function test_mutations_recheck_scope_queue_head_revision_and_site_day(): void {
+        $first = $this->recording(['recording_text' => true]);
+        $second = $this->recording(['recording_text' => true]);
+        $outside = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Not managed']);
+        $other = $this->recording(['recording_text' => true], $outside);
+        $loaded = $this->request();
+        $this->assertSame($first, $loaded['item']['id']);
+        $this->assertSame('edit_conflict', $this->request('approve', ['id' => $other] + $loaded['item'])->get_error_code());
+        $this->assertSame('edit_conflict', $this->request('approve', ['id' => $second] + $loaded['item'])->get_error_code());
+        $this->assertSame('edit_conflict', $this->request('approve', ['day' => '2020-01-01'] + $loaded['item'])->get_error_code());
+        update_post_meta($first, 'recording_text', 'Another editor');
+        $this->assertSame('edit_conflict', $this->request('approve', $loaded['item'])->get_error_code());
+        $this->assertSame('Another editor', get_post_meta($first, 'recording_text', true));
+        $this->assertSame(0, $this->request()['done']);
+
+        $viewer = self::factory()->user->create(['role' => 'subscriber']);
+        get_userdata($viewer)->add_cap('view_ll_tools');
+        wp_set_current_user($viewer);
+        $this->assertFalse(ll_tools_daily_transcription_can_access($viewer, $this->wordset));
+        $this->assertSame('forbidden', ll_tools_daily_transcription_request($viewer, ['wordset_id' => $this->wordset])->get_error_code());
+    }
+
+    public function test_receipt_failure_rolls_back_audio_edit_and_practice_answer(): void {
+        $recording = $this->recording(['recording_text' => true]);
+        $loaded = $this->request();
+        $this->assertSame($recording, $loaded['item']['id']);
+        $fail = static fn($check, $user_id, $meta_key) => $meta_key === ll_tools_daily_transcription_meta_key() ? false : $check;
+        add_filter('update_user_metadata', $fail, 10, 3);
+        try {
+            $this->assertWPError($this->request('approve', $loaded['item'], 'Would not save'));
+        } finally {
+            remove_filter('update_user_metadata', $fail, 10);
+        }
+        $this->assertSame('Rast?', get_post_meta($recording, 'recording_text', true));
+        $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($recording, 'recording_text'));
+        $this->assertSame($loaded, $this->request());
+        $study = ll_tools_wordset_level_daily_study($this->manager, $this->wordset, ll_tools_wordset_level_day_start($this->now));
+        $this->assertSame([], $study['outcomes']);
+    }
+
+    public function test_goal_stages_only_under_the_planner_lock_and_caps_at_fifty(): void {
+        $first = $this->recording(['recording_text' => true]);
+        $word = (int) wp_get_post_parent_id($first);
+        for ($index = 0; $index < 50; ++$index) {
+            $this->recording(['recording_text' => true], word: $word);
+        }
+        $day = ll_tools_wordset_level_day_start($this->now)->format('Y-m-d');
+        $recheck = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day, false);
+        $this->assertSame('ll_level_daily_board_recheck', $recheck->get_error_code());
+        $this->assertSame('', get_user_meta($this->manager, ll_tools_daily_transcription_meta_key(), true));
+        $this->assertSame(50, $this->request()['target']);
+        $goal = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day, false);
+        $this->assertSame(50, $goal['count']);
+        $this->assertContains(ll_tools_daily_transcription_meta_key(), ll_tools_privacy_local_erasure_meta_keys());
+        $export = ll_tools_privacy_export_study_settings(get_userdata($this->manager)->user_email);
+        $this->assertContains('ll-tools-daily-transcriptions-' . $this->manager, array_column($export['data'], 'item_id'));
+    }
+
+    public function test_summary_closes_an_exhausted_queue_after_another_editor_finishes_it(): void {
+        $this->recording(['recording_text' => true]);
+        $second = $this->recording(['recording_text' => true]);
+        $first = $this->request()['item'];
+        $this->assertSame(1, $this->request('approve', $first)['done']);
+        ll_tools_ipa_keyboard_set_recording_review_state($second, false, 'recording_text');
+
+        $day = ll_tools_wordset_level_day_start($this->now)->format('Y-m-d');
+        $recheck = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day, false);
+        $this->assertSame('ll_level_daily_board_recheck', $recheck->get_error_code());
+        $goal = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day);
+        $this->assertSame(['reason' => 'orthography', 'mode' => 'orthography', 'target' => 1, 'done' => 1, 'count' => 0], $goal);
+        $this->assertNull($this->request()['item']);
+    }
+}

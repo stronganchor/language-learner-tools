@@ -12,7 +12,10 @@
         chevron: 'm3 8 9 9 9-9',
         target: 'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM17 12a5 5 0 1 1-5-5 5 5 0 0 1 5 5ZM13 12a1 1 0 1 1-1-1 1 1 0 0 1 1 1Z',
         'target-arrow': 'M13.2 4.65a9.25 9.25 0 1 0 6.15 6.15M11.9 8.6a5.1 5.1 0 1 0 3.5 3.5M10.5 13.5l6-6M16.5 4.5l3-3v3h3l-3 3h-3z',
-        check: 'm4 12 5 5L20 6'
+        check: 'm4 12 5 5L20 6',
+        edit: 'M12 20h9M16 4a2.1 2.1 0 0 1 3 3L9 17l-4 1 1-4L16 4zM14.5 5.5l3 3',
+        close: 'm6 6 12 12M18 6 6 18',
+        play: 'm9 5 11 7-11 7z'
     };
 
     function element(tag, className, text) {
@@ -92,9 +95,11 @@
             {mode:'starred',status:'starred',name:t.starred,help:t.starredHelp}
         ].filter(filter => (filter.mode !== 'due' || allowDueReview) && (filter.mode !== 'starred' || allowStars));
         const dailyActivities = new Map([
+            ['orthography',['orthography',t.orthography,null,'edit']],
             ['due',['older',t.reviewAll]],['learn',['new',t.learn,'learning']],['working',['studied',t.working]],
             ['hard',['hard',t.hard]],['starred',['starred',t.starred]],['gender',['gender',options.modeLabel('gender'),'gender']],
-            ['least_recent',['practice',t.leastRecent,'practice']]
+            ['least_recent',['practice',t.leastRecent,'practice']],
+            ['self_check',['self_check',options.modeLabel('self-check'),'self-check']]
         ]);
         const practiceFocus = new Map([
             ['mastered',['mastered',t.focusLearned]], ['working',['studied',t.focusWorking]],
@@ -106,7 +111,10 @@
             dailyActivities.delete('starred');
             practiceFocus.delete('starred');
         }
-        if (!allowAdvancedQuizzes) { dailyActivities.delete('gender'); }
+        if (!allowAdvancedQuizzes) {
+            dailyActivities.delete('gender');
+            dailyActivities.delete('self_check');
+        }
         const saves = new Map();
         let state = readState(history.state);
         let focusSearchAfterBack = false;
@@ -137,6 +145,16 @@
         let dayResetTimer = 0;
         let dayResetAt = initialDailyLayout?.resetIn > 0 ? Date.now() + initialDailyLayout.resetIn * 1000 : 0;
         const staleAfter = 60 * 1000;
+        const transcriptionReview = config.transcriptionReviewNonce ? window.LLToolsDailyTranscriptionReview?.create({
+            container: root, ajaxUrl: options.ajaxUrl, wordsetId: wordset, nonce: config.transcriptionReviewNonce, labels: t, icon,
+            primeAudio: config.transcriptionReviewPrimeAudio,
+            onClose(changed) {
+                if (launchedDailyGoal?.reason === 'orthography') launchedDailyGoal.returned = true;
+                if (changed) refreshSoon();
+            },
+            onLateSave: refreshSoon
+        }) : null;
+        if (!transcriptionReview) dailyActivities.delete('orthography');
         // Search removes this private, cache-bypassing marker from the address bar after initialization.
         let recoveryUsed = new URL(location.href).searchParams.get(options.recoveryParam) === '1';
         const thumbnailAttempts = new Set();
@@ -612,7 +630,7 @@
             const target = Math.trunc(Number(review?.target));
             const done = Math.max(0,Math.trunc(Number(review?.done) || 0));
             if (!reason || !(goal ? target > 0 : Number(review.count) > 0)) return null;
-            const [status,heading,quizMode] = reason;
+            const [status,heading,quizMode,activityGlyph] = reason;
             const complete = goal && done >= target;
             const locale = document.documentElement.lang || undefined;
             const x = done.toLocaleString(locale);
@@ -624,6 +642,10 @@
                 if (studySyncPending()) { refreshSoon(); return; }
                 announce('');
                 if (goal) launchedDailyGoal = {reason:review.reason,day};
+                if (review.reason === 'orthography') {
+                    transcriptionReview.open(review,day);
+                    return;
+                }
                 options.launch(0,'review',0,ajax,() => {
                     launchedDailyGoal = null;
                     announce(t.launchError);
@@ -637,8 +659,14 @@
                 control.title = t.leastRecent;
                 control.setAttribute('aria-description', t.leastRecent);
             }
-            control.insertAdjacentHTML('beforeend',quizMode ? options.modeIcon(quizMode,'ll-level-daily-icon ll-level-mode-icon') :
-                options.progressIcon(status,'ll-level-daily-icon'));
+            if (activityGlyph) {
+                const activityIcon = icon(activityGlyph);
+                activityIcon.classList.add('ll-level-daily-icon');
+                control.append(activityIcon);
+            } else {
+                control.insertAdjacentHTML('beforeend',quizMode ? options.modeIcon(quizMode,'ll-level-daily-icon ll-level-mode-icon') :
+                    options.progressIcon(status,'ll-level-daily-icon'));
+            }
             if (complete) {
                 control.setAttribute('aria-disabled','true');
                 control.classList.add('is-complete');
@@ -718,7 +746,7 @@
             const review = summary?.review;
             if (!track || !review?.day || track.parentElement.dataset.day !== review.day || !Array.isArray(review.goals)
                 || dailyGoalPending || credentialsExpired || progressUnavailable() || dailyDayExpired()
-                || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')) return null;
+                || document.hidden || transcriptionReview?.isOpen() || document.body.classList.contains('ll-tools-flashcard-open')) return null;
             const goals = new Set(review.goals.filter(goal => Number(goal.target) > 0 && Number(goal.done) >= Number(goal.target)).map(goal => goal.reason));
             const tiles = Array.from(track.querySelectorAll('[data-ll-daily-goal]'));
             const finished = new Set(tiles.filter(tile => !tile.classList.contains('is-complete') && goals.has(tile.dataset.llDailyGoal))
@@ -783,7 +811,7 @@
             if (!options.signedIn || state.view !== 'home' || dailyGoalPending || credentialsExpired || progressUnavailable() || summary?.preparing
                 || dailyReflow || dailyDayExpired()
                 || !board || !allDailyGoalsFinished(review) || !review.day || board.dataset.day !== review.day || celebratedDay === review.day
-                || document.hidden || document.body.classList.contains('ll-tools-flashcard-open')) return;
+                || document.hidden || transcriptionReview?.isOpen() || document.body.classList.contains('ll-tools-flashcard-open')) return;
             const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             const track = board.querySelector('[data-ll-daily-track]');
             const strip = track.getBoundingClientRect();

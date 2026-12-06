@@ -29468,3 +29468,39 @@ msgstr "Das Geburtsjahr konnte nicht gespeichert werden. Versuch es erneut."
 #: includes/family-profiles.php:162
 msgid "The name could not be saved. Try again."
 msgstr "Der Name konnte nicht gespeichert werden. Versuch es erneut."
+
+#: includes/lib/wordset-level-labels.php:61 includes/privacy.php:748
+msgid "Review transcriptions"
+msgstr "Transkriptionen prüfen"
+
+#: includes/lib/wordset-level-labels.php:63
+msgid "Replay recording"
+msgstr "Aufnahme erneut anhören"
+
+#: includes/lib/wordset-level-labels.php:64
+msgid "Approve"
+msgstr "Bestätigen"
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Loading transcription…"
+msgstr "Transkription wird geladen…"
+
+#: includes/lib/wordset-level-labels.php:67
+msgid "No transcriptions to review."
+msgstr "Keine Transkriptionen zu prüfen."
+
+#: includes/lib/wordset-level-labels.php:68
+msgid "Could not load the next transcription."
+msgstr "Die nächste Transkription konnte nicht geladen werden."
+
+#: includes/lib/wordset-level-labels.php:69
+msgid "Could not save the transcription."
+msgstr "Die Transkription konnte nicht gespeichert werden."
+
+#: includes/lib/wordset-level-labels.php:70
+msgid "Could not play the recording."
+msgstr "Die Aufnahme konnte nicht abgespielt werden."
+
+#: includes/lib/wordset-level-labels.php:71
+msgid "Enter a transcription to approve it."
+msgstr "Gib eine Transkription ein, um sie zu bestätigen."

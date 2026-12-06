@@ -738,6 +738,17 @@ if (!function_exists('ll_tools_privacy_export_study_settings')) {
                 )],
             ];
         }
+        $daily_transcriptions = get_user_meta((int) $user->ID, ll_tools_daily_transcription_meta_key(), true);
+        if (is_array($daily_transcriptions) && $daily_transcriptions) {
+            $data[] = [
+                'group_id' => 'll-tools-study-settings',
+                'group_label' => __('LL Tools Study Settings', 'll-tools-text-domain'),
+                'item_id' => 'll-tools-daily-transcriptions-' . (int) $user->ID,
+                'data' => [ll_tools_privacy_export_data_pair(
+                    __('Review transcriptions', 'll-tools-text-domain'), $daily_transcriptions
+                )],
+            ];
+        }
         $rotation = get_user_meta((int) $user->ID, ll_tools_wordset_level_rotation_meta_key(), true);
         if (is_array($rotation) && $rotation) {
             $data[] = [
@@ -1243,6 +1254,7 @@ function ll_tools_privacy_local_erasure_meta_keys(): array {
         ll_tools_wordset_level_completion_key(),
         ll_tools_wordset_level_completion_cache_key(),
         ll_tools_wordset_level_daily_meta_key(),
+        ll_tools_daily_transcription_meta_key(),
         ll_tools_wordset_level_rotation_meta_key(),
         defined('LL_TOOLS_USER_WORDSET_META') ? LL_TOOLS_USER_WORDSET_META : 'll_user_study_wordset',
         defined('LL_TOOLS_USER_CATEGORY_META') ? LL_TOOLS_USER_CATEGORY_META : 'll_user_study_categories',

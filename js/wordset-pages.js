@@ -19148,7 +19148,8 @@
     function launchCurriculumActivity(level, action, categoryId, request, error, catalogFallback, goalReason, goalDay) {
         const goal = action === 'review' && level === 0 && goalReason ? { reason: goalReason, day: goalDay } : null;
         const mode = action === 'learn' || goal?.reason === 'learn' ? 'learning'
-            : action === 'suggest_gender' || goal?.reason === 'gender' ? 'gender' : 'practice';
+            : action === 'suggest_gender' || goal?.reason === 'gender' ? 'gender'
+                : goal?.reason === 'self_check' ? 'self-check' : 'practice';
         if (!isLoggedIn || catalogFallback) {
             if (categoryIdIsLaunchable(categoryId)) {
                 launchSelectionMode(mode, {categoryIds: [categoryId], ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level});
@@ -19261,7 +19262,7 @@
             }
             // A reasonless launch from a cached older page uses the first unfinished goal.
             const daily = level === 0 && operation === 'launch' && action === 'review';
-            const mode = !goal && daily && ['gender', 'learning'].includes(plan?.mode) ? plan.mode : requestedMode;
+            const mode = !goal && daily && ['gender', 'learning', 'self-check'].includes(plan?.mode) ? plan.mode : requestedMode;
             const dailyLearn = daily && mode === 'learning' && plan?.reason === 'learn';
             const ids = uniqueIntList(plan && plan.category_ids || []);
             const wordIds = uniqueIntList(plan && plan.session_word_ids || []);

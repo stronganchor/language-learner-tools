@@ -14990,6 +14990,7 @@ msgstr ""
 #: includes/shortcodes/flashcard-widget.php:895
 #: templates/offline-app-shell-template.php:829
 #: templates/vocab-lesson-template.php:199
+#: includes/lib/wordset-level-daily-layout.php:50
 msgid "Self check"
 msgstr ""
 
@@ -15042,6 +15043,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:30385
 #: includes/shortcodes/audio-recording-shortcode.php:1918
 #: includes/shortcodes/audio-recording-shortcode.php:1943
+#: includes/lib/wordset-level-labels.php:72
 msgid "Close"
 msgstr ""
 
@@ -17839,6 +17841,7 @@ msgstr ""
 #: includes/lib/wordset-language-settings.php:1386
 #: includes/pages/wordset-pages.php:14599
 #: includes/pages/wordset-pages.php:18084
+#: includes/lib/wordset-level-labels.php:62
 msgid "Transcription"
 msgstr ""
 
@@ -23005,6 +23008,7 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1073
 #: includes/shortcodes/editor-hub-shortcode.php:1146
 #: templates/audio-image-matcher-template.php:52
+#: includes/lib/wordset-level-labels.php:65
 msgid "Skip"
 msgstr ""
 
@@ -32284,4 +32288,40 @@ msgstr ""
 
 #: includes/family-profiles.php:162
 msgid "The name could not be saved. Try again."
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:64
+msgid "Approve"
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:68
+msgid "Could not load the next transcription."
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:70
+msgid "Could not play the recording."
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:69
+msgid "Could not save the transcription."
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:71
+msgid "Enter a transcription to approve it."
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Loading transcription…"
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:67
+msgid "No transcriptions to review."
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:63
+msgid "Replay recording"
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:61 includes/privacy.php:748
+msgid "Review transcriptions"
 msgstr ""

@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1029,
+    "entry_count": 1039,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -837,7 +837,7 @@
         {
             "key": "a1eeb008f6e2519bbcfb7b85bcf94fbb159c71f5",
             "context": "",
-            "msgid": "Child’s name",
+            "msgid": "Child\u2019s name",
             "msgid_plural": null,
             "references": [
                 "includes/family-profiles-ui.php:214"
@@ -3869,7 +3869,7 @@
         {
             "key": "2e50e09155fa8eff3221bfc7a2e98a6f0e2e2275",
             "context": "",
-            "msgid": "Saving…",
+            "msgid": "Saving\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/family-profiles-ui.php:210",
@@ -3902,7 +3902,7 @@
         {
             "key": "a44f200e28e3ae435e9914688d374b910fa9c27b",
             "context": "",
-            "msgid": "Loading progress…",
+            "msgid": "Loading progress\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:48"
@@ -4055,6 +4055,133 @@
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:59"
+            ]
+        },
+        {
+            "key": "1f64de727f69f0ce95557b3cff0c6c56c28fad15",
+            "context": "",
+            "msgid": "Review transcriptions",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:61",
+                "includes/privacy.php:748"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:61"
+            ]
+        },
+        {
+            "key": "496e1f31b5a1a12129bafbc102c0736ba493f694",
+            "context": "",
+            "msgid": "Transcription",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-language-settings.php:1368",
+                "includes/lib/wordset-language-settings.php:1369",
+                "includes/lib/wordset-language-settings.php:1381",
+                "includes/lib/wordset-language-settings.php:1386",
+                "includes/lib/wordset-level-labels.php:62",
+                "includes/pages/wordset-pages.php:14599",
+                "includes/pages/wordset-pages.php:18084"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:62"
+            ]
+        },
+        {
+            "key": "28a27dca950273d61e37cf1efb694ce685e663b4",
+            "context": "",
+            "msgid": "Replay recording",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:63"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:63"
+            ]
+        },
+        {
+            "key": "2bd298b1ba5c249475674dc0b906dd65c8f110cb",
+            "context": "",
+            "msgid": "Approve",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:64"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:64"
+            ]
+        },
+        {
+            "key": "72516930160800490ca31dcdbd991d8f6f1ce647",
+            "context": "",
+            "msgid": "Loading transcription\u2026",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:66"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:66"
+            ]
+        },
+        {
+            "key": "0a3cae6d80916e838fe7e6f5c72857b4af984683",
+            "context": "",
+            "msgid": "No transcriptions to review.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:67"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:67"
+            ]
+        },
+        {
+            "key": "969963b550d1b64f85c5c81455ea429b3cc3aabd",
+            "context": "",
+            "msgid": "Could not load the next transcription.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:68"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:68"
+            ]
+        },
+        {
+            "key": "cbccebf35ed7f872e20278b236fc9eb1caf8f3e4",
+            "context": "",
+            "msgid": "Could not save the transcription.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:69"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:69"
+            ]
+        },
+        {
+            "key": "d387813de944f3146bf1ffd67567527607008338",
+            "context": "",
+            "msgid": "Could not play the recording.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:70"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:70"
+            ]
+        },
+        {
+            "key": "485afd3974fb211a544b5f21968289aa673addd7",
+            "context": "",
+            "msgid": "Enter a transcription to approve it.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:71"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:71"
             ]
         },
         {
@@ -4403,7 +4530,7 @@
         {
             "key": "619d860ffa934d0e8a973380d766abf5ab9903c5",
             "context": "",
-            "msgid": "Preparing level progress…",
+            "msgid": "Preparing level progress\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-progress.php:13"
@@ -4537,7 +4664,7 @@
         {
             "key": "65cf103f2570cc44d71e6d3264694476acc1a1b6",
             "context": "",
-            "msgid": "Loading assignment…",
+            "msgid": "Loading assignment\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/lms/assignment-experience.php:502",
@@ -5962,6 +6089,7 @@
                 "includes/flashcard-shell.php:83",
                 "includes/flashcard-shell.php:97",
                 "includes/lib/word-copy.php:463",
+                "includes/lib/wordset-level-labels.php:72",
                 "includes/pages/quiz-pages.php:2068",
                 "includes/pages/vocab-lesson-pages.php:4832",
                 "includes/pages/wordset-busy-pictures.php:658",
@@ -5973,6 +6101,7 @@
                 "includes/shortcodes/audio-recording-shortcode.php:1943"
             ],
             "public_references": [
+                "includes/lib/wordset-level-labels.php:72",
                 "includes/pages/quiz-pages.php:2068",
                 "includes/pages/wordset-busy-pictures.php:658",
                 "includes/pages/wordset-pages.php:13708",
@@ -6295,7 +6424,7 @@
         {
             "key": "7fc422c23799e3047d4fcae31ce859f761ab1b84",
             "context": "",
-            "msgid": "Loading…",
+            "msgid": "Loading\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/admin/audio-image-matcher.php:59",
@@ -6373,7 +6502,7 @@
         {
             "key": "de3c7bc392d1d805726d8896e2eda3a54e26c2d6",
             "context": "",
-            "msgid": "Microphone recording…",
+            "msgid": "Microphone recording\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-busy-pictures.php:672"
@@ -6385,7 +6514,7 @@
         {
             "key": "7f915cb3329e1d04329227a3cda1aef110f61e91",
             "context": "",
-            "msgid": "Listening for a match…",
+            "msgid": "Listening for a match\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-busy-pictures.php:673"
@@ -7460,7 +7589,7 @@
         {
             "key": "4155a7939c94927de3685bf55c69c33ca066ec17",
             "context": "",
-            "msgid": "Coins: %1$d · Prompts: %2$d",
+            "msgid": "Coins: %1$d \u00b7 Prompts: %2$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13663"
@@ -7484,7 +7613,7 @@
         {
             "key": "91f1b38d855acead546609fcb290651f06a94c09",
             "context": "",
-            "msgid": "Completed: %1$d of %2$d · Coins: %3$d",
+            "msgid": "Completed: %1$d of %2$d \u00b7 Coins: %3$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13665"
@@ -7714,7 +7843,7 @@
         {
             "key": "0d1251a60482c9b8e5571aa7c6f3d041f406f166",
             "context": "",
-            "msgid": "Perfect: %1$d of %2$d · Retries: %3$d",
+            "msgid": "Perfect: %1$d of %2$d \u00b7 Retries: %3$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13687"
@@ -7793,6 +7922,7 @@
             "msgid": "Skip",
             "msgid_plural": null,
             "references": [
+                "includes/lib/wordset-level-labels.php:65",
                 "includes/pages/wordset-pages.php:13693",
                 "includes/pages/wordset-pages.php:30197",
                 "includes/shortcodes/audio-recording-shortcode.php:2127",
@@ -7801,6 +7931,7 @@
                 "templates/audio-image-matcher-template.php:52"
             ],
             "public_references": [
+                "includes/lib/wordset-level-labels.php:65",
                 "includes/pages/wordset-pages.php:13693",
                 "includes/pages/wordset-pages.php:30197"
             ]
@@ -7832,7 +7963,7 @@
         {
             "key": "37f09e4825cecbc91457e0f081c64aa11607b59e",
             "context": "",
-            "msgid": "Solved: %1$d of %2$d · Moves: %3$d",
+            "msgid": "Solved: %1$d of %2$d \u00b7 Moves: %3$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13696"
@@ -8051,7 +8182,7 @@
         {
             "key": "e946a224ca415bad201f53295990e965e188e011",
             "context": "",
-            "msgid": "Right: %1$d · Close: %2$d · Wrong: %3$d",
+            "msgid": "Right: %1$d \u00b7 Close: %2$d \u00b7 Wrong: %3$d",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13719"
@@ -8739,6 +8870,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/flashcard-shell.php:55",
+                "includes/lib/wordset-level-daily-layout.php:50",
                 "includes/pages/wordset-pages.php:26394",
                 "includes/pages/wordset-pages.php:28007",
                 "includes/pages/wordset-pages.php:6807",
@@ -9025,7 +9157,7 @@
         {
             "key": "9bf885c1d68e04e1fa300c8290b84ee147bc8618",
             "context": "",
-            "msgid": "%1$d selected · %2$d words",
+            "msgid": "%1$d selected \u00b7 %2$d words",
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:27874"
@@ -12049,7 +12181,7 @@
         {
             "key": "9f8a5ecbc22975d4b1ecaecc0348cff7a0ff0a59",
             "context": "",
-            "msgid": "Türkçe",
+            "msgid": "T\u00fcrk\u00e7e",
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/dictionary-shortcode.php:620"
@@ -12294,7 +12426,7 @@
         {
             "key": "c72ca819cce9244e9d05a8c3457decbf4c2aedb5",
             "context": "",
-            "msgid": "✓",
+            "msgid": "\u2713",
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/flashcard-widget.php:740"
@@ -12558,7 +12690,7 @@
         {
             "key": "898dd3890cceb91a60e1440193401b45feb58d47",
             "context": "",
-            "msgid": "Opening microphone…",
+            "msgid": "Opening microphone\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/flashcard-widget.php:765"
@@ -13470,7 +13602,7 @@
         {
             "key": "5fdbeba4cecdd185e21b4de5280030ab52940e66",
             "context": "",
-            "msgid": "Select a quiz…",
+            "msgid": "Select a quiz\u2026",
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/quiz-pages-shortcodes.php:3424"

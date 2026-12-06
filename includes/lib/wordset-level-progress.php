@@ -710,10 +710,10 @@ function ll_tools_wordset_level_progress(int $wordset_id, int $user_id, array $l
 
 function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $start_daily = false, string $reason = '') {
     global $wpdb;
-    // Daily Learning and Gender may use lessons with Practice disabled. Explicit Due keeps its original scope.
+    // Daily Learning, Gender and Self Check may use lessons with Practice disabled. Explicit Due keeps its scope.
     $review_scope = $start_daily ? array_map(static fn($categories) => array_filter($categories, static fn($category) =>
         !is_array($category) || ($category['practice_supported'] ?? true) || ($category['learning_supported'] ?? true)
-            || !empty($category['gender_supported'])), $level_categories) : $level_categories;
+            || !empty($category['gender_supported']) || !empty($category['self_check_supported'])), $level_categories) : $level_categories;
     $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $review_scope, !$start_daily);
     if (is_wp_error($data)) { return $data; }
     $wpdb->last_error = '';

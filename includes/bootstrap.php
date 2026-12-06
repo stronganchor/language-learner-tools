@@ -212,6 +212,7 @@ require_once(__DIR__ . '/pages/wordset-busy-pictures.php');
 require_once(__DIR__ . '/pages/wordset-pages.php');
 require_once(__DIR__ . '/pages/wordset-editor.php');
 require_once(__DIR__ . '/pages/wordset-transcription-review.php');
+require_once(__DIR__ . '/lib/wordset-level-daily-transcription.php');
 require_once(__DIR__ . '/pages/default-shortcode-page-helper.php');
 require_once(__DIR__ . '/pages/recording-page.php');
 require_once(__DIR__ . '/pages/editor-hub-page.php');

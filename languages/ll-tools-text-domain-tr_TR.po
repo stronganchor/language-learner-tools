@@ -29456,3 +29456,39 @@ msgstr "Doğum yılı kaydedilemedi. Tekrar dene."
 #: includes/family-profiles.php:162
 msgid "The name could not be saved. Try again."
 msgstr "Ad kaydedilemedi. Tekrar dene."
+
+#: includes/lib/wordset-level-labels.php:61 includes/privacy.php:748
+msgid "Review transcriptions"
+msgstr "Yazımları kontrol et"
+
+#: includes/lib/wordset-level-labels.php:63
+msgid "Replay recording"
+msgstr "Kaydı tekrar dinle"
+
+#: includes/lib/wordset-level-labels.php:64
+msgid "Approve"
+msgstr "Onayla"
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Loading transcription…"
+msgstr "Yazım yükleniyor…"
+
+#: includes/lib/wordset-level-labels.php:67
+msgid "No transcriptions to review."
+msgstr "Kontrol edilecek yazım yok."
+
+#: includes/lib/wordset-level-labels.php:68
+msgid "Could not load the next transcription."
+msgstr "Sıradaki yazım yüklenemedi."
+
+#: includes/lib/wordset-level-labels.php:69
+msgid "Could not save the transcription."
+msgstr "Yazım kaydedilemedi."
+
+#: includes/lib/wordset-level-labels.php:70
+msgid "Could not play the recording."
+msgstr "Kayıt çalınamadı."
+
+#: includes/lib/wordset-level-labels.php:71
+msgid "Enter a transcription to approve it."
+msgstr "Onaylamak için duyduğunu yaz."

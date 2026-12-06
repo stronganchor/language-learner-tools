@@ -68,7 +68,7 @@ function dailyLayoutFromCookie(cookie, siteDay, resetIn = 3600) {
   if (savedDay !== siteDay || !/^\d+$/.test(pending) || !tokens) return null;
   const completed = [];
   for (const token of tokens.split(',')) {
-    const match = /^(due|learn|working|hard|starred|gender|least_recent|mastered):(\d+):(\d+)$/.exec(token);
+    const match = /^(orthography|due|learn|working|hard|starred|gender|least_recent|mastered|self_check):(\d+):(\d+)$/.exec(token);
     if (!match || Number(match[2]) < Number(match[3]) || !Number(match[3])) return null;
     const [, reason, done, target] = match;
     completed.push({ reason: reason === 'mastered' ? 'least_recent' : reason, done: Number(done), target: Number(target),
@@ -96,11 +96,16 @@ async function mount(page, options = {}) {
   if (options.exerciseOnly) config.curriculumLevels.levels=groups.map(group => group.level === 2 ? {...group,nextId:0} : group);
   if (options.completionHistory) config.curriculumLevels.completionHistory=options.completionHistory;
   if (options.modeUi) config.modeUi=options.modeUi;
+  if (options.transcriptionReview) {
+    config.curriculumLevels.transcriptionReviewNonce = 'transcript-editor';
+    config.curriculumLevels.transcriptionReviewPrimeAudio = '/orthography-prime.mp3';
+  }
   if (options.previews) config.categories=catalog.map(cat=>({...cat,preview:(options.previews[cat.id] || []).map(url=>({type:'image',url}))}));
   if (options.catalogNonce) config.nonce='catalog';
   const files = {
     '/jquery.js': fs.readFileSync(require.resolve('jquery'),'utf8'),
     '/loader.js': fs.readFileSync(path.join(root,'js/flashcard-widget/loader.js'),'utf8'),
+    '/transcription-review.js': options.transcriptionReview && fs.readFileSync(path.join(root,'js/daily-transcription-review.js'),'utf8'),
     '/levels.js': fs.readFileSync(path.join(root,'js/wordset-levels.js'),'utf8'),
     '/main.js': fs.readFileSync(path.join(root,'js/wordset-pages.js'),'utf8'),
     '/core.css': fs.readFileSync(path.join(root,'css/language-learner-tools.css'),'utf8'),
@@ -170,13 +175,19 @@ async function mount(page, options = {}) {
     '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.young ? ' data-ll-wordset-view="main" data-ll-young-lessons' : options.flat ? '' : ' data-ll-level-initial') + (options.middle ? ' data-ll-middle-child' : '') + '>' + progressHeader + gamesControls + generalActions + searchTools +
     shell + (options.games ? levelGameDialog() : '') + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
-    '<script src="/jquery.js"></script><script src="/loader.js"></script><script src="/levels.js"></script><script src="/main.js"></script>';
+    '<script src="/jquery.js"></script><script src="/loader.js"></script>' +
+    (options.transcriptionReview ? '<script src="/transcription-review.js"></script>' : '') +
+    '<script src="/levels.js"></script><script src="/main.js"></script>';
   await page.route(base+'/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/ajax') {
       const params = new URLSearchParams(route.request().postData() || '');
       const data = Object.fromEntries(params);
       reqs.push(data);
+      if (data.action === 'll_tools_daily_transcription_review') {
+        const transcript = options.transcriptionReview(data);
+        return route.fulfill(transcript.status ? transcript : {json:{success:true,data:transcript}});
+      }
       if (data.operation === 'completion_seen') {
         const history={},celebrate=[];
         for(const [key,value] of Object.entries(data)){
@@ -237,7 +248,8 @@ async function mount(page, options = {}) {
             json:{success:false,data:{code:attempt===1?'cache_warming':'ll_level_progress_preparing'}}});
         }
         if (data.launch_mode === 'learn' && !options.exactLearn) return route.fulfill({json:{success:true,data:{mode:'learning',category_ids:[15],session_word_ids:[]}}});
-        const mode=data.launch_mode==='learn' || data.goal_reason==='learn' ? 'learning' : data.operation==='quiz' ? data.launch_mode : 'practice';
+        const mode=data.launch_mode==='learn' || data.goal_reason==='learn' ? 'learning'
+          : data.goal_reason==='self_check' ? 'self-check' : data.operation==='quiz' ? data.launch_mode : 'practice';
         const continuation = options.continuationPlans && data.finished_word_ids
           ? await options.continuationPlans[data.finished_word_ids] : options.plan;
         if (options.continuationPlans && data.finished_word_ids && !continuation) {
@@ -2635,6 +2647,106 @@ test("Today's goals permits out-of-order practice and retains a completed tile w
   expect(launched()).toHaveLength(2);
 });
 
+test('transcription review plays each item, skips without credit, and updates the daily board after approval', async ({page, browserName}) => {
+  await page.setViewportSize({width: 390, height: 760});
+  await page.addInitScript(mockPlayback => {
+    window.__transcriptionPlayback = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      const source = this.getAttribute('src');
+      const playback = mockPlayback ? Promise.resolve() : play.call(this);
+      return playback.then(() => { window.__transcriptionPlayback.push(source); });
+    };
+  // WebKit's native media subprocess cannot read media intercepted on this fixture's .test host.
+  }, browserName === 'webkit');
+  const firstRecording = '/orthography-first.mp3';
+  const queue = [
+    {id: 11, audio_url: firstRecording, text: 'First draft', revision: 'revision-11'},
+    {id: 12, audio_url: '/orthography-second.mp3', text: ' Second draft ', revision: 'revision-12'}
+  ];
+  const summary = {review: dailyReview(goal('orthography', 2), goal('starred', 1)), levels: {}};
+  let done = 0;
+  const requests = await mount(page, {
+    signed: true,
+    summary,
+    transcriptionReview(data) {
+      if (data.operation === 'skip') queue.push(queue.shift());
+      if (data.operation === 'approve') {
+        queue.shift();
+        done++;
+        summary.review = dailyReview(goal('orthography', 2, done), goal('starred', 1, 1));
+      }
+      return {day, done, target: 2, item: queue[0] || null};
+    }
+  });
+  await page.route(base + '/orthography-*.mp3', route => route.fulfill({contentType: 'audio/mpeg', path: path.join(root, 'media',
+    route.request().url().endsWith('/orthography-prime.mp3') ? 'daily-transcription-audio-prime.mp3' : 'right-answer.mp3')}));
+  const orthography = dailyTile(page, 'orthography');
+  await expect(dailyBoard(page).locator('[data-ll-daily-goal]').first()).toHaveAttribute('data-ll-daily-goal', 'orthography');
+  await expect(orthography.locator('.ll-level-glyph--edit')).toBeVisible();
+  await orthography.click();
+
+  const dialog = page.getByRole('dialog', {name: 'Review transcriptions'});
+  const field = dialog.getByRole('textbox', {name: 'Transcription'});
+  const approvals = () => requests.filter(request => request.operation === 'approve');
+  await expect(dialog).toBeVisible();
+  await expect(field).toHaveValue('First draft');
+  await expect.poll(() => page.evaluate(() => window.__transcriptionPlayback)).toContain(firstRecording);
+  await dialog.getByRole('button', {name: 'Replay recording'}).click();
+  await expect.poll(() => page.evaluate(source => window.__transcriptionPlayback.filter(src => src === source).length, firstRecording)).toBe(2);
+
+  await dialog.getByRole('button', {name: 'Skip'}).click();
+  await expect(field).toHaveValue(' Second draft ');
+  await expect(dialog.getByText('0 / 2')).toBeVisible();
+  expect(requests.find(request => request.operation === 'skip')).toMatchObject({recording_id: '11', revision: 'revision-11'});
+  expect(approvals()).toHaveLength(0);
+  await dialog.getByRole('button', {name: 'Approve'}).click();
+  await expect(field).toHaveValue('First draft');
+  await expect(dialog.getByText('1 / 2')).toBeVisible();
+  await field.fill('Edited spelling');
+  await dialog.getByRole('button', {name: 'Approve'}).click();
+
+  await expect(dialog).toBeHidden();
+  await expectDailyCount(orthography, 2, 2);
+  await expectDailyCount(dailyTile(page, 'starred'), 1, 1);
+  expect(approvals()).toEqual([
+    expect.objectContaining({nonce: 'transcript-editor', wordset_id: '77', day, recording_id: '12', revision: 'revision-12', text: ' Second draft '}),
+    expect.objectContaining({recording_id: '11', revision: 'revision-11', text: 'Edited spelling'})
+  ]);
+});
+
+test('transcription review keeps a conflicting edit until the editor requests the refreshed queue', async ({page}) => {
+  await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.resolve(); });
+  const summary = {review: dailyReview(goal('orthography', 2)), levels: {}};
+  const requests = await mount(page, {
+    signed: true,
+    summary,
+    transcriptionReview(data) {
+      if (data.operation === 'approve') return {status: 409, json: {success: false, data: {code: 'edit_conflict', message: 'The recording changed.'}}};
+      const stale = !!data.day;
+      return {day: stale ? day : '2026-12-01', done: 0, target: 2, item: {
+        id: stale ? 11 : 12, audio_url: '/recording.wav', text: stale ? 'Original draft' : 'New queue item', revision: 'revision'
+      }};
+    }
+  });
+  await dailyTile(page, 'orthography').click();
+  const dialog = page.getByRole('dialog', {name: 'Review transcriptions'});
+  const field = dialog.getByRole('textbox', {name: 'Transcription'});
+  const approve = dialog.getByRole('button', {name: 'Approve'});
+  await expect(field).toHaveValue('Original draft');
+  await field.fill('Unsaved edit');
+  await approve.click();
+  await expect(dialog.getByRole('status')).toHaveText('The recording changed.');
+  await expect(field).toHaveValue('Unsaved edit');
+  await expect(approve).toBeDisabled();
+  await dialog.getByRole('button', {name: 'Retry'}).click();
+  await expect(field).toHaveValue('New queue item');
+  await expect(approve).toBeEnabled();
+  const loadRequests = requests.filter(request => request.operation === 'load');
+  expect(loadRequests).toHaveLength(2);
+  expect(loadRequests[1]).not.toHaveProperty('day');
+});
+
 test('no eligible daily goals leaves the level space immediately below search',async({page})=>{
   const summary={due:0,review:dailyReview(),levels:{}};
   await mount(page,{signed:true,summary});
@@ -3930,4 +4042,42 @@ test('clearing level selection and switching to the catalog preserve category se
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await expect(level1).not.toBeChecked();
   await expect(bar).toBeHidden();
+});
+
+test('the unlocked daily Self Check opens the exact learned-word roster', async ({page}) => {
+  await instrumentQuiz(page);
+  const ids = Array.from({length:20}, (_, index) => 2001 + index);
+  const plan = {category_ids:[2],session_word_ids:ids,word_category_ids:Object.fromEntries(ids.map(id => [id,2]))};
+  const summary = {review:dailyReview(goal('due',1,1),goal('least_recent',80,79,'mastered')),levels:{}};
+  const requests = await mount(page,{signed:true,successful:true,summary,plan});
+  const selfCheck = dailyTile(page,'self_check');
+  await expectDailyCount(dailyTile(page,'least_recent'),79,80);
+  await expect(selfCheck).toHaveCount(0);
+
+  summary.review = dailyReview(goal('due',1,1),goal('least_recent',80,80,'mastered'),goal('self_check',20));
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await expectDailyCount(selfCheck,0,20);
+  await selfCheck.click();
+  await expect.poll(() => page.evaluate(() => window.launchedQuizzes.map(quiz => quiz.mode))).toEqual(['self-check']);
+  expect(await page.evaluate(() => window.llToolsFlashcardsData.logicalSessionWordIds)).toEqual(ids);
+  expect(requests.filter(req => req.operation === 'launch')).toEqual([
+    expect.objectContaining({level:'0',launch_mode:'review',goal_reason:'self_check',goal_day:day})
+  ]);
+});
+
+test('Gender appears before the open vocabulary goals it can advance', async ({page}) => {
+  const summary = {review:dailyReview(goal('gender',10,7),goal('due',4),goal('hard',5,2),goal('starred',9,3),
+    goal('least_recent',80,10,'mastered')),levels:{}};
+  await mount(page,{signed:true,summary});
+  const reasons = () => dailyBoard(page).locator('[data-ll-daily-goal]').evaluateAll(tiles => tiles.map(tile => tile.dataset.llDailyGoal));
+  await expect.poll(reasons).toEqual(['gender','due','hard','starred','least_recent']);
+
+  summary.review = dailyReview(goal('gender',10,10),goal('due',4,1),goal('hard',5,3),goal('starred',9,4),
+    goal('least_recent',80,10,'mastered'));
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await expectDailyCount(dailyTile(page,'gender'),10,10);
+  await expectDailyCount(dailyTile(page,'due'),1,4);
+  await expectDailyCount(dailyTile(page,'hard'),3,5);
+  await expectDailyCount(dailyTile(page,'starred'),4,9);
+  await expect.poll(reasons).toEqual(['due','hard','starred','least_recent','gender']);
 });

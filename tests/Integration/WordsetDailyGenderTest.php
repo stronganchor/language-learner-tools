@@ -223,8 +223,65 @@ final class WordsetDailyGenderTest extends LL_Tools_TestCase
         $this->assertSame([1 => $correct_one], $events['gender_outcomes']);
         $this->assertSame($practice_two, $events['outcomes'][2]);
         $record(2, 9, 'gender', 'word_outcome', 1);
-        $this->assertSame(['reason' => 'gender', 'count' => 2], $plan()['completed']);
+        $this->assertSame(['gender' => 2, 'starred' => 1], array_column($plan()['goals'], 'done', 'reason'));
         $this->assertNull($plan()['activity'], 'A completed day never queues another round.');
+    }
+
+    public function test_gender_precedes_and_credits_overlapping_vocabulary_goals_on_an_existing_board(): void {
+        global $wpdb;
+        $now = time();
+        $uid = self::factory()->user->create();
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $record = function (int $id, string $mode, ?int $correct, string $type = 'word_outcome') use ($wpdb, $now, $uid, $wordset): int {
+            $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['events'], [
+                'user_id' => $uid, 'wordset_id' => $wordset, 'category_id' => 9, 'word_id' => $id, 'mode' => $mode,
+                'event_type' => $type, 'is_correct' => $correct, 'event_uuid' => wp_generate_uuid4(),
+                'created_at' => gmdate('Y-m-d H:i:s', $now),
+            ]));
+            return (int) $wpdb->insert_id;
+        };
+        $record(1, 'practice', 1);
+        $after = $record(2, 'gender', 1);
+        $make_item = static fn(array $ids): array => ['target' => count($ids), 'ids' => $ids, 'after_id' => $after];
+        $saved = ['day' => ll_tools_wordset_level_day_start($now)->format('Y-m-d'), 'goals' => [$wordset => [
+            'learned_due_count' => 2,
+            'items' => [
+                'due' => $make_item([1, 3]), 'working' => $make_item([1, 2, 3]), 'hard' => $make_item([1, 3, 4]),
+                'starred' => $make_item([1, 2, 3, 4, 5]), 'gender' => $make_item([1, 2, 3, 4, 5]) + ['stage' => 2],
+                'least_recent' => $make_item([2, 4, 5]) + ['focus' => 'mastered'],
+            ],
+        ]]];
+        $key = ll_tools_wordset_level_daily_meta_key();
+        update_user_meta($uid, $key, $saved);
+        $eligible = $gender = [];
+        foreach (range(1, 5) as $id) {
+            $gender[$id] = $this->gender_word($id, 9, 2);
+            $eligible[$id] = ['id' => $id, 'category_id' => 9, 'date' => '2026-01-01 12:00:00', 'days' => 30,
+                'due' => in_array($id, [1, 3], true)];
+        }
+        $progress = array_fill_keys([1, 2, 3], ['total_coverage' => 1])
+            + array_fill_keys([4, 5], ['total_coverage' => 20, 'mastery_unlocked' => true]);
+        $starred = array_fill_keys(range(1, 5), true);
+        $plan = static fn(string $reason = '') => ll_tools_wordset_level_daily_plan($uid, $wordset, $eligible,
+            $progress, $starred, $now, $gender, reason: $reason, allow_board_creation: false);
+
+        $record(2, 'practice', 1);
+        $record(1, 'gender', 1);
+        $record(4, 'gender', 1);
+        $record(1, 'gender', 1);
+        $record(3, 'gender', 0);
+        $record(5, 'gender', null, 'word_exposure');
+
+        $result = $plan();
+        $this->assertIsArray($result);
+        $this->assertSame('gender', $result['reason']);
+        $this->assertSame(['gender' => 2, 'due' => 1, 'working' => 2, 'hard' => 2, 'starred' => 3, 'least_recent' => 2],
+            array_column($result['goals'], 'done', 'reason'));
+        $this->assertEqualsCanonicalizing([2, 3, 5], $result['activity']['session_word_ids']);
+        $this->assertSame([3], $plan('due')['activity']['session_word_ids']);
+        $this->assertSame([3], $plan('working')['activity']['session_word_ids']);
+        $this->assertSame([5], $plan('least_recent')['activity']['session_word_ids']);
+        $this->assertSame($saved, get_user_meta($uid, $key, true));
     }
 
     public function test_daily_gender_launch_includes_only_familiar_playable_visible_nouns_when_practice_is_disabled(): void {

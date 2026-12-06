@@ -54,6 +54,26 @@ It stays available at portrait phone widths even when the Last column is hidden.
   needing reinforcement take priority. The goal fits in a single quiz of up to
   10 words for the introductory stage or 15 for a review stage. A later launch
   uses the remaining words at the same Gender stage.
+  Gender appears ahead of the vocabulary goals because a correct answer in
+  Gender can also count toward Due for review, In progress, Hard, Starred, and
+  Practice learned words when the same word is eligible. The Gender goal only
+  counts answers from Gender quizzes.
+- With fewer than 20 words due at the start of the board, **Practice learned
+  words** takes the difference between 100 and the due count, rounded to the
+  nearest ten and limited by available words. If at least 20 eligible learned
+  words have reviewed isolation transcriptions, 20 of those slots go to a
+  separate **Self check** goal that appears after the other goals are complete.
+  The two activities use separate words, and Practice puts the earliest review
+  deadlines first. With too few eligible Self Check words, all the slots go to
+  Practice.
+- Course editors see **Review transcriptions** first when recordings are
+  flagged for orthography review. Each item automatically plays its recording.
+  Approve the existing spelling or edit it first. Each approval counts toward
+  the goal of up to 50 and records a correct Practice answer, which can also
+  advance the learner's other eligible goals. Skip sends the recording to the
+  back of the queue without earning credit. The review saves the spelling heard
+  in that recording and clears its orthography flag. It preserves the word's
+  title, IPA, and other review flags.
 - The **Last** column, its date filters, and their totals use the later of
   direct study and a correct review through a linked card. The date comes
   from that learner's recorded outcome, including outcomes before a link

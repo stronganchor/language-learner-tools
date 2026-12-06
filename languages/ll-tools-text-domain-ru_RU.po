@@ -6831,3 +6831,48 @@ msgstr "Сохранено."
 #: includes/family-profiles-ui.php:211
 msgid "Loading..."
 msgstr "Загрузка..."
+
+#. ll-tools-public-key: 1f64de727f69f0ce95557b3cff0c6c56c28fad15
+#: includes/lib/wordset-level-labels.php:61 includes/privacy.php:748
+msgid "Review transcriptions"
+msgstr "Проверить транскрипции"
+
+#. ll-tools-public-key: 28a27dca950273d61e37cf1efb694ce685e663b4
+#: includes/lib/wordset-level-labels.php:63
+msgid "Replay recording"
+msgstr "Прослушать запись ещё раз"
+
+#. ll-tools-public-key: 2bd298b1ba5c249475674dc0b906dd65c8f110cb
+#: includes/lib/wordset-level-labels.php:64
+msgid "Approve"
+msgstr "Подтвердить"
+
+#. ll-tools-public-key: 72516930160800490ca31dcdbd991d8f6f1ce647
+#: includes/lib/wordset-level-labels.php:66
+msgid "Loading transcription…"
+msgstr "Загрузка транскрипции…"
+
+#. ll-tools-public-key: 0a3cae6d80916e838fe7e6f5c72857b4af984683
+#: includes/lib/wordset-level-labels.php:67
+msgid "No transcriptions to review."
+msgstr "Нет транскрипций для проверки."
+
+#. ll-tools-public-key: 969963b550d1b64f85c5c81455ea429b3cc3aabd
+#: includes/lib/wordset-level-labels.php:68
+msgid "Could not load the next transcription."
+msgstr "Не удалось загрузить следующую транскрипцию."
+
+#. ll-tools-public-key: cbccebf35ed7f872e20278b236fc9eb1caf8f3e4
+#: includes/lib/wordset-level-labels.php:69
+msgid "Could not save the transcription."
+msgstr "Не удалось сохранить транскрипцию."
+
+#. ll-tools-public-key: d387813de944f3146bf1ffd67567527607008338
+#: includes/lib/wordset-level-labels.php:70
+msgid "Could not play the recording."
+msgstr "Не удалось воспроизвести запись."
+
+#. ll-tools-public-key: 485afd3974fb211a544b5f21968289aa673addd7
+#: includes/lib/wordset-level-labels.php:71
+msgid "Enter a transcription to approve it."
+msgstr "Введите текст транскрипции, чтобы подтвердить её."

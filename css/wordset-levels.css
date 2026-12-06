@@ -434,7 +434,8 @@
 .ll-level-round-size strong { font-size: .98rem; font-variant-numeric: tabular-nums; }
 .ll-level-review-all > .ll-level-glyph--forward { margin-inline-start: auto; }
 .ll-level-metric-practice { --ll-level-tint: var(--ll-wp-bg-accent); --ll-level-ink: var(--ll-wp-accent); --ll-level-border: var(--ll-wp-accent-border); }
-.ll-level-metric-gender { --ll-level-tint: var(--ll-wp-card); --ll-level-ink: var(--ll-wp-text); --ll-level-border: var(--ll-wp-border); }
+.ll-level-metric-gender, .ll-level-metric-self_check { --ll-level-tint: var(--ll-wp-card); --ll-level-ink: var(--ll-wp-text); --ll-level-border: var(--ll-wp-border); }
+.ll-level-metric-orthography { --ll-level-tint: var(--ll-wp-bg, #f8f5ee); --ll-level-ink: var(--ll-wp-text); --ll-level-border: var(--ll-wp-border); }
 .ll-level-metric-mastered { --ll-level-tint: var(--ll-wp-pill-green); --ll-level-ink: var(--ll-wp-pill-green-text); --ll-level-border: var(--ll-wp-pill-green-border); }
 .ll-level-metric-studied { --ll-level-tint: var(--ll-wp-pill-blue); --ll-level-ink: var(--ll-wp-pill-blue-text); --ll-level-border: var(--ll-wp-pill-blue-border); }
 .ll-level-metric-new { --ll-level-tint: var(--ll-wp-pill-slate); --ll-level-ink: var(--ll-wp-pill-slate-text); --ll-level-border: var(--ll-wp-pill-slate-border); }
@@ -717,7 +718,7 @@
     line-height: 1.22;
     overflow-wrap: anywhere;
 }
-.ll-level-daily-track .ll-level-review-all > .ll-level-glyph { grid-area: 1 / 3; inline-size: .95rem; block-size: .95rem; }
+.ll-level-daily-track .ll-level-review-all > .ll-level-glyph:not(.ll-level-daily-icon) { grid-area: 1 / 3; inline-size: .95rem; block-size: .95rem; }
 /* A finger can leave :hover active after panning the gallery. Keep the activity color. */
 .ll-wordset-page .ll-level-daily-track .ll-level-review-all:not(.is-pending):is(:hover, :focus-visible) {
     background: var(--ll-level-tint);
@@ -765,6 +766,76 @@
     min-block-size: 3.8rem;
     padding: .4rem;
 }
+
+.ll-wordset-page .ll-daily-transcription[open] {
+    box-sizing: border-box;
+    width: min(30rem, calc(100% - 1.5rem));
+    max-height: calc(100% - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+    padding: clamp(.9rem, 5vw, 1.4rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--ll-wp-border);
+    border-radius: 1rem;
+    background: var(--ll-wp-card, #fff);
+    color: var(--ll-wp-text, #171c27);
+    box-shadow: 0 24px 64px rgb(15 23 42 / .22);
+}
+.ll-daily-transcription::backdrop { background: rgb(15 23 42 / .55); }
+.ll-daily-transcription :is(form, button)[hidden] { display: none; }
+.ll-daily-transcription-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+.ll-wordset-page .ll-daily-transcription-title {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin: 0;
+    font-size: clamp(1.1rem, 5vw, 1.4rem);
+    font-weight: 750;
+    line-height: 1.2;
+}
+.ll-wordset-page .ll-daily-transcription-button { min-height: 44px; padding: .35rem .75rem; }
+.ll-daily-transcription-header .ll-daily-transcription-button { flex: 0 0 44px; padding: .35rem; }
+.ll-wordset-page .ll-daily-transcription-progress {
+    margin: .35rem 0 .8rem;
+    color: var(--ll-wp-muted);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+.ll-daily-transcription-status:empty { margin: 0; }
+.ll-daily-transcription-status:not(:empty) { margin: .4rem 0 .7rem; }
+.ll-daily-transcription-form { display: grid; gap: .75rem; }
+.ll-daily-transcription-replay { justify-self: start; }
+.ll-daily-transcription-label { display: grid; gap: .3rem; font-weight: 650; }
+.ll-wordset-page .ll-daily-transcription-text {
+    box-sizing: border-box;
+    width: 100%;
+    padding: .65rem .75rem;
+    border: 1px solid var(--ll-wp-border);
+    border-radius: .6rem;
+    background: var(--ll-wp-card, #fff);
+    color: var(--ll-wp-text, #171c27);
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 500;
+    resize: vertical;
+}
+.ll-daily-transcription-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.ll-wordset-page .ll-daily-transcription-approve {
+    background: var(--ll-wp-pill-green);
+    border-color: var(--ll-wp-pill-green-border);
+    color: var(--ll-wp-pill-green-text);
+}
+.ll-wordset-page .ll-daily-transcription-approve:hover:not(:disabled) {
+    background: var(--ll-wp-pill-green);
+    border-color: var(--ll-wp-pill-green-text);
+    color: var(--ll-wp-pill-green-text);
+}
+.ll-wordset-page .ll-daily-transcription-button:disabled { opacity: .65; cursor: wait; }
 
 .ll-wordset-confetti {
     position: fixed;
