@@ -204,6 +204,49 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
         $this->assertSame([wp_get_post_parent_id($first)], array_keys($study['outcomes']));
     }
 
+    public function test_edit_and_undo_schedule_validation_without_loading_the_recording_corpus(): void {
+        $recording = $this->recording(['recording_text' => true, 'recording_ipa' => true]);
+        $draft = 'Rast? \\ original';
+        $edited = "Mıcê d'êno.";
+        update_post_meta($recording, 'recording_text', wp_slash($draft));
+        $item = $this->request()['item'];
+        $this->assertSame($draft, $item['text']);
+        ll_tools_ipa_keyboard_clear_scheduled_recording_validation($recording);
+
+        $corpus_queries = 0;
+        $observe = static function (WP_Query $query) use (&$corpus_queries): void {
+            if (array_intersect(['words', 'word_audio'], (array) $query->get('post_type'))
+                && ((int) $query->get('posts_per_page') === -1 || $query->get('nopaging'))) {
+                ++$corpus_queries;
+            }
+        };
+        add_action('pre_get_posts', $observe);
+        try {
+            $approved = $this->request('approve', $item, $edited);
+            $this->assertIsArray($approved);
+            $this->assertSame(1, $approved['done']);
+            $this->assertSame($edited, get_post_meta($recording, 'recording_text', true));
+            $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($recording, 'recording_text'));
+            $this->assertSame(0, $corpus_queries);
+            $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_IPA_KEYBOARD_VALIDATION_HOOK, [$recording]));
+            ll_tools_ipa_keyboard_clear_scheduled_recording_validation($recording);
+
+            $reopened = $this->request('undo', $approved['undo']);
+            $this->assertIsArray($reopened);
+            $this->assertSame(0, $reopened['done']);
+            $this->assertSame($draft, $reopened['item']['text']);
+            $this->assertSame($draft, get_post_meta($recording, 'recording_text', true));
+            $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($recording, 'recording_text'));
+            $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($recording, 'recording_ipa'));
+            $this->assertSame('ɾast', get_post_meta($recording, 'recording_ipa', true));
+            $this->assertSame('Check saved pronunciation', get_post_meta($recording, 'll_auto_transcription_review_note', true));
+            $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_IPA_KEYBOARD_VALIDATION_HOOK, [$recording]));
+            $this->assertSame(0, $corpus_queries);
+        } finally {
+            remove_action('pre_get_posts', $observe);
+        }
+    }
+
     public function test_undo_reopens_the_last_approval_and_restores_only_its_text_and_credit(): void {
         global $wpdb;
         $first = $this->recording(['recording_text' => true]);

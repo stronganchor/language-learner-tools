@@ -22,12 +22,15 @@ function ll_tools_daily_transcription_progress_revision(array $row): string {
     return ll_tools_wordset_transcription_review_revision('daily_orthography_progress', $row);
 }
 
-/** Clear only the reviewed spelling. The shared editor owns field sanitization and invalidation. */
-function ll_tools_daily_transcription_write_approval(int $wordset_id, array $item, string $wanted) {
+/** Save the sanitized spelling under the recording lease. Metadata hooks queue validation. */
+function ll_tools_daily_transcription_write_approval(array $item, string $wanted) {
     $recording_id = $item['id'];
     if ($wanted !== $item['text']) {
-        $saved = ll_tools_ipa_keyboard_update_recording_fields_unlocked($recording_id, $wordset_id, ['recording_text' => $wanted]);
-        if (!$saved || is_wp_error($saved)) { return ll_tools_daily_transcription_save_error('recording_text'); }
+        ll_tools_recording_update_post_meta($recording_id, 'recording_text', wp_slash($wanted));
+        if (ll_tools_recording_write_error($recording_id)
+            || (string) get_post_meta($recording_id, 'recording_text', true) !== $wanted) {
+            return ll_tools_daily_transcription_save_error('recording_text');
+        }
     }
     if ($item['needs_review']) {
         ll_tools_ipa_keyboard_set_recording_review_state_unlocked($recording_id, false, 'recording_text');
@@ -102,8 +105,12 @@ function ll_tools_daily_transcription_approve(int $uid, int $wordset_id, array &
             $transaction = ll_tools_user_progress_begin_event_transaction();
             if (!$transaction) { return ll_tools_daily_transcription_save_error('transaction'); }
         }
-        $saved = ll_tools_daily_transcription_write_approval($wordset_id, $item, $wanted);
+        $saved = ll_tools_daily_transcription_write_approval($item, $wanted);
         if (is_wp_error($saved)) { return $saved; }
+        if ($started && $approved_revision !== $content_revision) {
+            // An older interrupted request may have tried to validate inline after writing this text.
+            ll_tools_ipa_keyboard_schedule_recording_validation($recording_id);
+        }
         if (!$transaction) {
             // MyISAM changes are already durable. Progress and its receipt still commit together.
             $transaction = ll_tools_user_progress_begin_event_transaction();

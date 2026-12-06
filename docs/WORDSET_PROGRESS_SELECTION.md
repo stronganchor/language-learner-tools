@@ -74,7 +74,8 @@ It stays available at portrait phone widths even when the Last column is hidden.
   advance the learner's other eligible goals. Skip sends the recording to the
   back of the queue without earning credit. The review saves the spelling heard
   in that recording and clears its orthography flag. It preserves the word's
-  title, IPA, and other review flags. If the approval is interrupted, use
+  title, IPA, and other review flags. Spelling edits and reversals queue
+  validation to run in the background. If the approval is interrupted, use
   **Retry** to resume it with the same text. An approval that already earned
   credit stays counted while the next recording loads. Use **Undo last
   approval** to restore that recording’s previous spelling, return it to the

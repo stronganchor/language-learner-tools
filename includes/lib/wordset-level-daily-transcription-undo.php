@@ -124,9 +124,8 @@ function ll_tools_daily_transcription_undo(int $uid, int $wordset_id, array &$st
             || !ll_tools_ipa_keyboard_recording_field_needs_review($recording_id, 'recording_text')) {
             return ll_tools_daily_transcription_save_error('review_flag');
         }
-        if ($receipt['content_revision'] !== $receipt['approved_revision']) {
-            ll_tools_ipa_keyboard_update_recording_validation($recording_id);
-            ll_tools_ipa_keyboard_mark_aggregates_stale($wordset_id);
+        if ($started && $receipt['content_revision'] !== $receipt['approved_revision']) {
+            ll_tools_ipa_keyboard_schedule_recording_validation($recording_id);
         }
         if (!ll_tools_daily_transcription_restore_progress($uid, $wordset_id, $receipt)) {
             return ll_tools_daily_transcription_save_error('progress');
