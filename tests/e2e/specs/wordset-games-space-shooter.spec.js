@@ -6315,7 +6315,7 @@ test('correct feedback audio stays scoped to the active game after switching gam
   expect(audioEvents).not.toContain('bubble-pop-feedback');
 });
 
-test('Bubble Pop rises smoothly to the top while giving large pictures the same answer time across screens', async ({ browser }) => {
+test('Bubble Pop drifts offscreen at a steady speed and keeps the same answer time across screens', async ({ browser }) => {
   test.setTimeout(60000);
   const windows = [];
   for (const { viewport, minimumDiameter } of [
@@ -6370,48 +6370,83 @@ test('Bubble Pop rises smoothly to the top while giving large pictures the same 
       const now = await page.evaluate(() => Date.now());
       await page.clock.pauseAt(new Date(now + 150));
       const readRound = () => page.evaluate(promptId => {
-        const games = window.LLWordsetGames;
-        const state = games.__debug.getRunState();
-        const pictures = state.cardSnapshot.filter(card => card.promptId === promptId);
+        const run = window.LLWordsetGames.__ctx.run;
+        const pictures = run.cards.filter(card => card.promptId === promptId).map(card => {
+          const radius = Math.min(card.width, card.height) / 2;
+          return {
+            wordId: card.word.id,
+            x: card.bubbleBaseX,
+            y: card.bubbleBaseY,
+            left: card.x + radius,
+            right: run.width - card.x + radius,
+            top: card.y + radius
+          };
+        });
         return {
-          remainingMs: games.__ctx.run.prompt.bubbleTimeRemainingMs,
-          promptId: state.promptId,
-          promptsResolved: state.promptsResolved,
+          remainingMs: run.prompt.bubbleTimeRemainingMs,
+          promptId: run.prompt.promptId,
+          promptsResolved: run.promptsResolved,
           pictures,
-          nearestTop: Math.min(...pictures.map(card => card.y - card.height / 2)),
           at: performance.now()
         };
       }, started.promptId);
+      const edgeDistance = card => Math.min(card.left, card.right, card.top);
+      const visible = card => edgeDistance(card) > 0;
+      const motionSampleMs = 160;
+      const measureMotion = async () => {
+        const samples = [await readRound()];
+        for (let i = 0; i < 4; i += 1) {
+          await page.clock.runFor(motionSampleMs / 4);
+          samples.push(await readRound());
+        }
+        const first = samples[0];
+        const last = samples[samples.length - 1];
+        const rates = new Map(first.pictures.map(card => {
+          const positions = samples.map(sample => sample.pictures.find(picture => picture.wordId === card.wordId));
+          const distance = positions.slice(1).reduce((total, position, index) => {
+            const previous = positions[index];
+            return total + Math.hypot(position.x - previous.x, position.y - previous.y);
+          }, 0);
+          return [card.wordId, distance / (first.remainingMs - last.remainingMs)];
+        }));
+        return { last, rates };
+      };
 
-      await page.clock.runFor(3500);
-      const rising = await readRound();
-      expect(rising.nearestTop, description).toBeGreaterThan(diameters[0] * 0.1);
-      await page.clock.runFor(Math.max(0, Math.floor(rising.remainingMs - 110)));
-      const atTop = await readRound();
-      expect(atTop.promptId, description).toBe(started.promptId);
-      expect(atTop.promptsResolved, description).toBe(0);
-      expect(atTop.pictures, description).toHaveLength(4);
-      expect(atTop.nearestTop, description).toBeLessThan(diameters[0] * 0.2);
-      for (const picture of atTop.pictures) {
-        const earlier = rising.pictures.find(card => card.wordId === picture.wordId);
-        expect(picture.y, description).toBeLessThan(earlier.y - diameters[0] * 0.12);
-        expect(picture.y + picture.height / 2, description).toBeGreaterThan(0);
+      await page.clock.runFor(850);
+      const early = await measureMotion();
+      await page.clock.runFor(1400);
+      const middle = await measureMotion();
+      for (const sample of [early.last, middle.last]) {
+        expect(sample.pictures, description).toHaveLength(4);
+        expect(sample.pictures.every(visible), description).toBe(true);
       }
 
-      await page.clock.runFor(Math.ceil(atTop.remainingMs));
-      let timedOut = await readRound();
-      if (!timedOut.promptsResolved) {
-        await page.clock.runFor(16);
-        timedOut = await readRound();
+      await page.clock.runFor(Math.max(0, Math.floor(middle.last.remainingMs - 175 - motionSampleMs)));
+      const late = await measureMotion();
+      const atEdge = late.last;
+      expect(atEdge.promptId, description).toBe(started.promptId);
+      expect(atEdge.promptsResolved, description).toBe(0);
+      expect(atEdge.pictures, description).toHaveLength(4);
+      expect(atEdge.pictures.every(visible), description).toBe(true);
+
+      for (const card of atEdge.pictures) {
+        const speed = early.rates.get(card.wordId);
+        expect(speed, description).toBeGreaterThan(0);
+        for (const segment of [middle, late]) {
+          const change = Math.abs(segment.rates.get(card.wordId) - speed);
+          expect(change, description).toBeLessThanOrEqual(speed * 0.08 + 0.003);
+        }
+
+        // At the measured speed, the remaining travel should clear an edge by
+        // the deadline. A quick exit applied on timeout cannot satisfy this.
+        expect(edgeDistance(card), description).toBeLessThanOrEqual(speed * (atEdge.remainingMs + 16) + 4);
       }
+
+      await page.clock.runFor(Math.ceil(atEdge.remainingMs) + 17);
+      const timedOut = await readRound();
       expect(timedOut.promptsResolved, description).toBe(1);
-      expect(timedOut.pictures, description).toHaveLength(4);
+      expect(timedOut.pictures.some(visible), description).toBe(false);
       windows.push({ viewport, elapsedMs: timedOut.at - started.at });
-
-      await page.clock.runFor(195);
-      const exited = await readRound();
-      expect(exited.promptId, description).toBe(started.promptId);
-      expect(exited.pictures, description).toHaveLength(0);
 
       await page.clock.runFor(500);
       const next = await readRound();
@@ -6602,14 +6637,17 @@ test('rotating Bubble Pop preserves the current round and keeps all four picture
   expect(landscape.remainingMs).toBeLessThan(portrait.remainingMs);
   expect(portrait.remainingMs - landscape.remainingMs).toBeLessThanOrEqual(landscape.at - portrait.at + 50);
 
-  const checkPicturePlacement = ({ width, height, pictures }) => {
+  const visibleTapPoint = (card, board) => ({
+    x: Math.min(board.width - 8, Math.max(8, card.x)),
+    y: Math.min(board.height - 8, Math.max(8, card.y))
+  });
+  const checkPicturePlacement = (board) => {
+    const { pictures } = board;
     const radii = pictures.map(({ width, height }) => Math.max(28, Math.min(width, height) / 2));
     for (const [index, card] of pictures.entries()) {
       const radius = radii[index];
-      expect(card.x - radius).toBeGreaterThanOrEqual(-1);
-      expect(card.x + radius).toBeLessThanOrEqual(width + 1);
-      expect(card.y - radius).toBeGreaterThanOrEqual(-1);
-      expect(card.y + radius).toBeLessThanOrEqual(height + 1);
+      const tap = visibleTapPoint(card, board);
+      expect(Math.hypot(card.x - tap.x, card.y - tap.y)).toBeLessThan(radius - 4);
       for (let otherIndex = index + 1; otherIndex < pictures.length; otherIndex += 1) {
         const other = pictures[otherIndex];
         expect(Math.hypot(card.x - other.x, card.y - other.y)).toBeGreaterThanOrEqual(radius + radii[otherIndex] - 2);
@@ -6622,7 +6660,8 @@ test('rotating Bubble Pop preserves the current round and keeps all four picture
   checkPicturePlacement(rotatedBack);
 
   const target = rotatedBack.pictures.find((card) => card.isTarget);
-  await page.mouse.click(rotatedBack.x + target.x, rotatedBack.y + target.y);
+  const tap = visibleTapPoint(target, rotatedBack);
+  await page.mouse.click(rotatedBack.x + tap.x, rotatedBack.y + tap.y);
   await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__debug.getRunState().coins)).toBe(1);
 });
 

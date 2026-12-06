@@ -36,12 +36,10 @@
     const INACTIVITY_ROUND_PAUSE_LIMIT = 3;
     const RESUME_ACTION_NEXT_PROMPT = 'next-prompt';
     const PAUSE_REASON_INACTIVITY = 'inactivity';
-    const BUBBLE_ACTIVE_MAX_SPEED = 84;
     const BUBBLE_RELEASE_MAX_SPEED = 116;
     const BUBBLE_CORRECT_RELEASE_MAX_SPEED = 1040;
     const BUBBLE_DECORATIVE_MAX_SPEED = 52;
     const PROMPT_TIMEOUT_TRANSITION_MS = 220;
-    const BUBBLE_TIMEOUT_EXIT_MS = PROMPT_TIMEOUT_TRANSITION_MS - 40;
     const MATCHER_COMPETITION_DISTRACTOR_LIMIT = 10;
     const MATCHER_VOWEL_CHAR_PATTERN = /[aeiouyıöüâêîôûáàäãåæéèëíìïóòôöõøœúùüəɛɜɞɐɑɒʌɨɯʉʊɪɔɤ]/i;
     const matcherWindowCache = {};
@@ -1320,29 +1318,81 @@
                 continue;
             }
             const firstY = (height - heightUnits * diameter) / 2 + diameter * (0.5 + travelRatio);
-            const topSafeY = diameter * 0.57 + getBubbleMovementPadding(width, height);
             layout = {
                 columns,
                 diameter,
                 pitch: diameter * (1 + gapRatio),
                 firstY,
                 entryDistance: diameter * entryRatio,
-                // Move the whole grid through the available space while keeping the top row tappable.
-                travelDistance: Math.max(1, firstY - topSafeY)
+                travelDistance: firstY + diameter / 2 + 1
             };
         }
         return layout;
     }
 
-    function getBubbleSlot(run, laneIndex) {
-        const { columns, pitch, firstY } = run.metrics.bubbleLayout;
-        const row = Math.floor(laneIndex / columns);
-        const column = laneIndex % columns;
+    function setBubbleCardPath(run, card) {
+        const { columns, diameter, pitch, firstY, entryDistance, travelDistance } = run.metrics.bubbleLayout;
+        const row = Math.floor(card.laneIndex / columns);
+        const column = card.laneIndex % columns;
         const rowSize = Math.min(columns, run.metrics.laneCount - row * columns);
-        return {
-            x: run.width / 2 + (column - (rowSize - 1) / 2) * pitch,
-            y: firstY + row * pitch
+        const side = column - (rowSize - 1) / 2;
+        const centerX = run.width / 2 + side * pitch;
+        const centerY = firstY + row * pitch;
+        card.entryVisibleX = card.entryStartX = centerX;
+        card.entryVisibleY = centerY;
+        card.entryStartY = centerY + entryDistance;
+        card.bubbleSidePath = null;
+        if (row === 0) return;
+
+        // A rounded path lets lower bubbles rise first and then turn toward a side.
+        const exitsLeft = side < 0 || (side === 0 && row % 2 === 1);
+        const sideDistance = (exitsLeft ? centerX : run.width - centerX) + diameter / 2 + 1;
+        const radius = Math.min(sideDistance, diameter * 0.55);
+        const turnLength = radius * Math.PI / 2;
+        const afterTurn = sideDistance - radius;
+        const rise = Math.max(0, travelDistance - turnLength - afterTurn);
+        card.bubbleSidePath = {
+            direction: exitsLeft ? -1 : 1,
+            radius,
+            rise,
+            turnLength,
+            length: rise + turnLength + afterTurn
         };
+    }
+
+    function getBubbleTravelDistance(run, card) {
+        return card.bubbleSidePath?.length ?? run.metrics.bubbleLayout.travelDistance;
+    }
+
+    function getBubbleTravelProgress(run) {
+        const travelTime = run.prompt?.bubbleTravelTimeMs;
+        return travelTime > 0 ? clamp(1 - run.prompt.bubbleTimeRemainingMs / travelTime, 0, 1) : 0;
+    }
+
+    function updateBubbleTravelPosition(run, card, progress) {
+        const distance = getBubbleTravelDistance(run, card) * progress;
+        const path = card.bubbleSidePath;
+        if (!path) {
+            card.bubbleBaseX = card.entryVisibleX;
+            card.bubbleBaseY = card.entryVisibleY - distance;
+            return;
+        }
+
+        // Advance by distance on the vertical segment, quarter-circle, and horizontal segment.
+        const beforeTurn = Math.min(distance, path.rise);
+        const turning = Math.min(distance - beforeTurn, path.turnLength);
+        const angle = turning / path.radius;
+        const afterTurn = distance - beforeTurn - turning;
+        const outward = path.radius * (1 - Math.cos(angle)) + afterTurn;
+        card.bubbleBaseX = card.entryVisibleX + path.direction * outward;
+        card.bubbleBaseY = card.entryVisibleY - beforeTurn - path.radius * Math.sin(angle);
+    }
+
+    function updateBubbleEntryPosition(run, card) {
+        const elapsed = run.prompt.bubbleRoundTimeMs - run.prompt.bubbleTimeRemainingMs;
+        const progress = easeOutCubic(clamp(elapsed / card.entryRevealMs, 0, 1));
+        card.x = card.entryVisibleX;
+        card.y = lerp(card.entryStartY, card.entryVisibleY, progress);
     }
 
     function buildStageMetrics(run, ctx, shooterSpriteScale) {
@@ -1411,7 +1461,7 @@
         const widthRatio = run.width / previousMetrics.width;
         const heightRatio = run.height / previousMetrics.height;
         const diameterRatio = run.metrics.bubbleLayout.diameter / previousMetrics.bubbleLayout.diameter;
-        const travelRatio = run.metrics.bubbleLayout.travelDistance / previousMetrics.bubbleLayout.travelDistance;
+        const progress = getBubbleTravelProgress(run);
 
         run.cards.forEach(function (card) {
             if (card.resolvedFalling || card.exploding) {
@@ -1422,20 +1472,14 @@
                 return;
             }
 
-            // Preserve motion relative to the slot when changing between portrait and landscape.
-            const slot = getBubbleSlot(run, card.laneIndex);
-            const oldX = card.entryVisibleX;
-            const oldY = card.entryVisibleY;
-            const verticalRatio = card.entryRevealMs > 0 ? diameterRatio : travelRatio;
-            card.x = slot.x + (card.x - oldX) * diameterRatio;
-            card.y = slot.y + (card.y - oldY) * verticalRatio;
-            card.bubbleBaseX = slot.x + (card.bubbleBaseX - oldX) * diameterRatio;
-            card.bubbleBaseY = slot.y + (card.bubbleBaseY - oldY) * travelRatio;
-            card.entryStartX = slot.x;
-            card.entryStartY = slot.y + run.metrics.bubbleLayout.entryDistance;
-            card.entryVisibleX = slot.x;
-            card.entryVisibleY = slot.y;
-            card.speed *= travelRatio;
+            // Rebuild the paths at the same fraction of the round after rotation.
+            setBubbleCardPath(run, card);
+            if (card.entryRevealMs > 0) {
+                updateBubbleEntryPosition(run, card);
+            } else {
+                updateBubbleTravelPosition(run, card, progress);
+            }
+            card.speed = getBubbleTravelDistance(run, card) * 1000 / run.prompt.bubbleTravelTimeMs;
             [
                 'bubbleFloatAmplitudeXPrimary',
                 'bubbleFloatAmplitudeXSecondary',
@@ -2470,9 +2514,7 @@
     function placeBubblePromptCards(run, cards) {
         const { diameter } = run.metrics.bubbleLayout;
         cards.forEach(function (card) {
-            const slot = getBubbleSlot(run, card.laneIndex);
-            card.entryVisibleX = slot.x;
-            card.entryVisibleY = slot.y;
+            setBubbleCardPath(run, card);
             card.bubbleFloatAmplitudeXPrimary = diameter * randomBetween(0.015, 0.035);
             card.bubbleFloatAmplitudeXSecondary = diameter * randomBetween(0.005, 0.012);
             card.bubbleFloatAmplitudeYPrimary = diameter * randomBetween(0.012, 0.024);
@@ -2489,42 +2531,18 @@
     }
 
     function refreshBubblePromptCardPositions(run, now) {
-        const activeCards = [];
-        const positionedCards = [];
+        // Fade the small wobble near the edge so it cannot push a bubble past its deadline.
+        const travelWobble = Math.min(1, (1 - getBubbleTravelProgress(run)) * 6);
         run.cards.forEach(function (card) {
             if (!card || card.exploding || card.entryRevealMs > 0) {
                 return;
             }
 
-            const motionStrength = Number.isFinite(card.bubbleTimeoutExitMs) ? 0 : (card.resolvedFalling ? 0.32 : 1);
-            const offsets = getRelativeBubbleFloatOffsets(card, now, motionStrength);
-            card._bubbleFrameOffsets = offsets;
-            setFloatingBodyPosition(
-                run,
-                card,
-                (Number.isFinite(card.bubbleBaseX) ? card.bubbleBaseX : card.x) + offsets.x,
-                (Number.isFinite(card.bubbleBaseY) ? card.bubbleBaseY : card.y) + offsets.y,
-                {
-                    clampX: !card.resolvedFalling,
-                    clampY: false
-                }
-            );
-
-            if (!card.resolvedFalling) {
-                activeCards.push(card);
-            }
-            positionedCards.push(card);
-        });
-
-        const gap = run.metrics.bubbleLayout.diameter * 0.05;
-        resolveFloatingBubbleOverlaps(run, activeCards, gap);
-        activeCards.forEach(function (card) {
-            const bounds = getBubbleMovementBounds(run, getBubbleRadius(card));
-            card.y = clamp(card.y, bounds.minY, bounds.maxY);
-        });
-        positionedCards.forEach(function (card) {
-            persistFloatingBodyBasePosition(card, card._bubbleFrameOffsets, 'bubbleBaseX', 'bubbleBaseY');
-            delete card._bubbleFrameOffsets;
+            const strength = card.resolvedFalling ? 0.32 : travelWobble;
+            const offsets = getRelativeBubbleFloatOffsets(card, now, strength);
+            const nudge = card.resolvedFalling ? 0 : strength * 0.04;
+            card.x = card.bubbleBaseX + offsets.x + card.bubbleImpulseVelocityX * nudge;
+            card.y = card.bubbleBaseY + offsets.y + card.bubbleImpulseVelocityY * nudge;
         });
     }
 
@@ -3543,7 +3561,7 @@
         const safeLineRatio = clamp(Number(gameConfig && gameConfig.audioSafeLineRatio) || 0.6, 0.35, 0.7);
         const entryRevealMs = Math.max(0, toInt(card.entryRevealMs));
         if (isBubblePopRun(ctx, run)) {
-            const distanceToReplay = run.metrics.bubbleLayout.travelDistance * (1 - safeLineRatio);
+            const distanceToReplay = getBubbleTravelDistance(run, card) * (1 - safeLineRatio);
             return entryRevealMs + Math.round(distanceToReplay / speed * 1000);
         }
 
@@ -5836,7 +5854,7 @@
             }
             card.y = card.entryStartY;
             card.speed = isBubbleGame
-                ? (run.metrics.bubbleLayout.travelDistance * 1000) / bubbleTravelTimeMs
+                ? (getBubbleTravelDistance(run, card) * 1000) / bubbleTravelTimeMs
                 : Math.min(variedCardSpeed, maxSafeSpeed);
         });
         const replayTiming = getPromptAutoReplayTiming(ctx, run, promptDurationMs, targetCard);
@@ -6159,22 +6177,6 @@
         });
     }
 
-    function releaseTimedOutPromptCards(run) {
-        const promptId = activePromptId(run);
-        if (!run || promptId <= 0) {
-            return;
-        }
-
-        run.cards.forEach(function (entry) {
-            if (!entry || entry.exploding || entry.resolvedFalling || toInt(entry.promptId) !== promptId) {
-                return;
-            }
-            entry.resolvedFalling = true;
-            setBubbleReleaseOrigin(entry);
-            entry.bubbleTimeoutExitMs = BUBBLE_TIMEOUT_EXIT_MS;
-        });
-    }
-
     function handleCorrectHit(ctx, card) {
         const run = ctx.run;
         if (!run || !run.prompt || run.prompt.resolved) {
@@ -6350,13 +6352,7 @@
         }
         updateHud(ctx);
         markPromptResolved(run);
-        if (isBubblePopRun(ctx, run)) {
-            releaseTimedOutPromptCards(run);
-        } else {
-            run.cards = run.cards.filter(function (card) {
-                return !isActivePromptCard(run, card);
-            });
-        }
+        run.cards = run.cards.filter(card => !isActivePromptCard(run, card));
         if (run.lives <= 0) {
             run.ended = true;
             root.setTimeout(function () {
@@ -6733,7 +6729,7 @@
                 : 0;
             run.prompt.bubbleTimeRemainingMs -= clockStepMs;
             const entryElapsedMs = run.prompt.bubbleRoundTimeMs - run.prompt.bubbleTimeRemainingMs;
-            const riseStepMs = clamp(run.prompt.bubbleTravelTimeMs - run.prompt.bubbleTimeRemainingMs, 0, clockStepMs);
+            const progress = getBubbleTravelProgress(run);
             run.cards.forEach(function (card) {
                 if (!card || card.exploding) {
                     return;
@@ -6741,29 +6737,14 @@
 
                 if (!card.resolvedFalling && card.entryRevealMs > 0) {
                     if (entryElapsedMs < card.entryRevealMs) {
-                        const easedProgress = easeOutCubic(entryElapsedMs / card.entryRevealMs);
-                        setFloatingBodyPosition(run, card, lerp(card.entryStartX, card.entryVisibleX, easedProgress), lerp(card.entryStartY, card.entryVisibleY, easedProgress), {
-                            clampY: false
-                        });
+                        updateBubbleEntryPosition(run, card);
                         return;
                     }
 
                     card.entryRevealMs = 0;
-                    card.bubbleBaseX = Number(card.entryVisibleX);
-                    card.bubbleBaseY = Number(card.entryVisibleY);
                     const floatReference = ensureBubbleFloatReference(card, now);
                     card.bubbleFloatReferenceX = floatReference.x;
                     card.bubbleFloatReferenceY = floatReference.y;
-                    card.x = Number(card.entryVisibleX);
-                    card.y = Number(card.entryVisibleY);
-                }
-
-                if (card.bubbleTimeoutExitMs > 0) {
-                    // Use the time left in the transition and the current radius after any resize.
-                    const progress = Math.min(1, stepMs / card.bubbleTimeoutExitMs);
-                    card.bubbleBaseY = lerp(card.bubbleBaseY, -getBubbleRadius(card) - 20, progress);
-                    card.bubbleTimeoutExitMs -= stepMs;
-                    return;
                 }
 
                 const impulseDamping = Math.max(0, 1 - (5.2 * dt));
@@ -6787,13 +6768,7 @@
                     return;
                 }
 
-                const activeVelocity = clampVectorMagnitude(
-                    Number(card.bubbleImpulseVelocityX) || 0,
-                    (Number(card.bubbleImpulseVelocityY) || 0) - (stepMs > 0 ? card.speed * riseStepMs / stepMs : 0),
-                    Math.max(BUBBLE_ACTIVE_MAX_SPEED, card.speed + 24)
-                );
-                card.bubbleBaseY += activeVelocity.y * dt;
-                card.bubbleBaseX += activeVelocity.x * dt;
+                updateBubbleTravelPosition(run, card, progress);
             });
 
             refreshBubblePromptCardPositions(run, now);
