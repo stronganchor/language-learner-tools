@@ -213,7 +213,7 @@ test('Listen results match the headphone colors to the pre-reader button and pre
   }
 });
 
-test('quiz progress borders match the close button while loading stays borderless', async ({ page }) => {
+test('quiz progress and loading rings match the close button border', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await launchListen(page.mainFrame(), { preReader: true, modeSwitches: true, manualAudio: true });
 
@@ -238,24 +238,30 @@ test('quiz progress borders match the close button while loading stays borderles
     await expect(progress).toHaveCSS('box-sizing', 'border-box');
     await expect(progress).toHaveCSS('background-color', white);
     await expect(progress).toHaveCSS('border-top-width', '1px');
-    const closeBorder = await close.evaluate(button => getComputedStyle(button).border);
-    await expect(progress).toHaveCSS('border', closeBorder);
+    const closeBorder = await close.evaluate(button => {
+      const style = getComputedStyle(button);
+      return { shorthand: style.border, width: style.borderTopWidth, style: style.borderTopStyle, color: style.borderTopColor };
+    });
+    await expect(progress).toHaveCSS('border', closeBorder.shorthand);
 
     await page.evaluate(() => window.LLFlashcards.Dom.showLoading());
     await expect(loader).toBeVisible();
     await expect(loader).toHaveCSS('background-color', white);
+    await expect(loader).toHaveCSS('border', closeBorder.shorthand);
     expect(await loader.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain(accent);
-    expect(await loader.evaluate(el => getComputedStyle(el, '::after').content)).toBe('none');
     await page.evaluate(() => window.LLFlashcards.Dom.hideLoadingImmediately());
 
     const roundRing = await popup.locator('#ll-tools-flashcard-content').evaluate(el => {
       el.classList.add('ll-round-loading');
       const style = getComputedStyle(el, '::after');
-      const colors = [style.borderTopColor, style.borderRightColor, style.boxShadow];
+      const ring = {
+        accent: style.borderTopColor, track: style.borderRightColor,
+        width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor
+      };
       el.classList.remove('ll-round-loading');
-      return colors;
+      return ring;
     });
-    expect(roundRing).toEqual([accent, white, 'none']);
+    expect(roundRing).toEqual({ accent, track: white, width: closeBorder.width, style: closeBorder.style, color: closeBorder.color });
   }
 });
 

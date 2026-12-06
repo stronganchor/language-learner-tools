@@ -456,6 +456,7 @@ body:not(.ll-tools-flashcard-open):not(.ll-qpg-popup-active) #ll-tools-flashcard
 /* The main loading ring is moved to the body above the quiz's blur layers. */
 body {
     --ll-quiz-ui-accent: #725740;
+    --ll-quiz-ui-border: 1px solid #d1d5db;
 }
 
 body:is(.ll-tools-child-learning, .ll-tools-young-profile, :has(
@@ -584,7 +585,7 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
 #ll-tools-close-category-selection,
 #ll-tools-close-flashcard,
 #ll-tools-learning-progress .learning-progress-bar {
-    border: 1px solid #d1d5db;
+    border: var(--ll-quiz-ui-border);
 }
 
 /* Close Button Styles */
@@ -977,7 +978,8 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     margin-left: -37px;
     margin-top: -37px;
     order: 0;
-    border: none;
+    box-sizing: border-box;
+    border: var(--ll-quiz-ui-border);
     border-radius: 50%;
     background: #fff;
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
@@ -1154,6 +1156,7 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     border: 3px solid #fff;
     border-top-color: var(--ll-quiz-ui-accent, #725740);
     border-radius: 50%;
+    outline: var(--ll-quiz-ui-border);
     animation: ll-tools-spin 0.8s linear infinite;
     pointer-events: none;
     z-index: 8;
