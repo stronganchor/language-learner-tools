@@ -40,8 +40,8 @@
         status.setAttribute('role', 'status');
         const form = add(dialog, 'form', 'll-daily-transcription-form');
         form.hidden = true;
-        const replay = button(form, labels.orthographyReplay, 'button', 'play');
-        replay.classList.add('ll-daily-transcription-replay');
+        const recording = add(form, 'div', 'll-daily-transcription-recording');
+        const replay = button(recording, labels.orthographyReplay, 'button', 'play');
         const field = add(form, 'label', 'll-daily-transcription-label', labels.orthographyText);
         const input = add(field, 'textarea', 'll-daily-transcription-text');
         input.rows = 3;
@@ -59,6 +59,21 @@
         const locale = document.documentElement.lang || undefined;
         let session = null;
         let pendingWrite = null;
+        let picture = null;
+
+        function showPicture(item) {
+            picture?.remove();
+            picture = null;
+            if (!item?.image_url) return;
+
+            picture = document.createElement('img');
+            picture.className = 'll-daily-transcription-picture';
+            picture.alt = item.image_alt || '';
+            picture.decoding = 'async';
+            picture.addEventListener('error', event => event.currentTarget.remove(), {once: true});
+            picture.src = item.image_url;
+            recording.prepend(picture);
+        }
 
         function count(done, target) {
             const x = Number(done).toLocaleString(locale);
@@ -166,6 +181,7 @@
                 }
                 current.item = data.item;
                 form.hidden = !current.item;
+                showPicture(current.item);
                 status.textContent = current.item ? (isUndo ? labels.orthographyUndone : '')
                     : data.load_pending ? labels.orthographyLoadError : complete ? labels.goalComplete : labels.orthographyEmpty;
                 if (!current.item) {
@@ -191,6 +207,7 @@
             session = null;
             if (old.operation === 'load') old.request?.abort();
             stopPlayback();
+            showPicture(null);
             onClose(old.changed);
         }
 

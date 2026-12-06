@@ -101,6 +101,35 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
         $this->assertSame([3, 1, 1], array_column($daily['goals'], 'done'));
     }
 
+    public function test_review_item_includes_its_linked_vocabulary_image_when_available(): void {
+        $pictured = $this->recording(['recording_text' => true]);
+        $without_picture = $this->recording(['recording_text' => true]);
+        $word_id = (int) wp_get_post_parent_id($pictured);
+        $word_image = self::factory()->post->create([
+            'post_type' => 'word_images', 'post_status' => 'publish', 'post_title' => 'Market Scene',
+        ]);
+        $attachment = self::factory()->attachment->create_upload_object(DIR_TESTDATA . '/images/test-image-1-100x100.jpg');
+        set_post_thumbnail($word_image, $attachment);
+        update_post_meta($word_id, '_ll_autopicked_image_id', $word_image);
+        update_post_meta($attachment, '_wp_attachment_image_alt', 'Apples &amp; pears');
+
+        $loaded = $this->request();
+        $this->assertSame($pictured, $loaded['item']['id']);
+        $expected_url = ll_tools_get_effective_word_image_data_for_word($word_id, 'medium')['url'];
+        $this->assertNotSame('', $expected_url);
+        $this->assertSame($expected_url, $loaded['item']['image_url']);
+        $this->assertSame('Apples & pears', $loaded['item']['image_alt']);
+
+        $skipped = $this->request('skip', $loaded['item']);
+        $this->assertSame($without_picture, $skipped['item']['id']);
+        $this->assertArrayNotHasKey('image_url', $skipped['item']);
+        $this->assertArrayNotHasKey('image_alt', $skipped['item']);
+
+        $approved = $this->request('approve', $skipped['item']);
+        $this->assertSame($pictured, $approved['item']['id']);
+        $this->assertSame($expected_url, $approved['item']['image_url']);
+    }
+
     public function test_mutations_recheck_scope_queue_head_revision_and_site_day(): void {
         $first = $this->recording(['recording_text' => true]);
         $second = $this->recording(['recording_text' => true]);

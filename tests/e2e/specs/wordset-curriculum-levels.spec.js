@@ -2814,8 +2814,10 @@ test('transcription review resumes with its draft and retries approval and the n
 test('transcription review undoes the latest approval and restores a draft while moving between recordings', async ({page}) => {
   await page.setViewportSize({width: 390, height: 760});
   await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.resolve(); });
-  const first = {id: 11, audio_url: '/first.mp3', text: 'Original spelling', revision: 'first'};
-  const second = {id: 12, audio_url: '/second.mp3', text: 'Second spelling', revision: 'second'};
+  const first = {id: 11, audio_url: '/first.mp3', text: 'Original spelling', revision: 'first',
+    image_url: base + '/context-first.svg', image_alt: 'Olive tree'};
+  const second = {id: 12, audio_url: '/second.mp3', text: 'Second spelling', revision: 'second',
+    image_url: base + '/context-second.svg'};
   const third = {id: 13, audio_url: '/third.mp3', text: 'Third spelling', revision: 'third'};
   const queue = [first, second, third];
   const approved = [];
@@ -2837,6 +2839,10 @@ test('transcription review undoes the latest approval and restores a draft while
       return {day, target: 2, done: approved.length, item: approved.length < 2 ? queue[0] : null, undo};
     }
   });
+  await page.route(base + '/context-*.svg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><circle cx="100" cy="75" r="60"/></svg>'
+  }));
   const tile = dailyTile(page, 'orthography');
   await tile.click();
   const dialog = page.getByRole('dialog', {name: 'Review transcriptions'});
@@ -2844,11 +2850,19 @@ test('transcription review undoes the latest approval and restores a draft while
   const approve = dialog.getByRole('button', {name: 'Approve'});
   const undo = dialog.getByRole('button', {name: labels.orthographyUndo});
   const status = dialog.getByRole('status');
+  const picture = dialog.locator('.ll-daily-transcription-picture');
   await expect(field).toHaveValue(first.text);
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveAttribute('src', first.image_url);
+  await expect(picture).toHaveAccessibleName(first.image_alt);
+  await expect.poll(() => picture.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
   await expect(undo).toBeHidden();
   await field.fill('Incorrect approval');
   await approve.click();
   await expect(field).toHaveValue(second.text);
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveAttribute('src', second.image_url);
+  await expect(picture).toHaveAttribute('alt', '');
   await field.fill('Unsaved second draft');
 
   await undo.click();
@@ -2859,6 +2873,8 @@ test('transcription review undoes the latest approval and restores a draft while
   await dialog.getByRole('button', {name: 'Retry'}).click();
   await expect(field).toHaveValue(first.text);
   await expect(field).toBeFocused();
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveAttribute('src', first.image_url);
   await expect(status).toHaveText(labels.orthographyUndone);
   await expect(dialog.getByText('0 / 2')).toBeVisible();
   await expect(undo).toBeHidden();
@@ -2867,12 +2883,14 @@ test('transcription review undoes the latest approval and restores a draft while
   await expect(field).toHaveValue('Unsaved second draft');
   await dialog.getByRole('button', {name: 'Skip'}).click();
   await expect(field).toHaveValue(third.text);
+  await expect(picture).toBeHidden();
   await dialog.getByRole('button', {name: 'Skip'}).click();
   await expect(field).toHaveValue('Unsaved second draft');
   await approve.click();
   await expect(status).toHaveText(labels.goalComplete);
   await expect(dialog.getByText('2 / 2')).toBeVisible();
   await expect(field).toBeHidden();
+  await expect(picture).toBeHidden();
   await expect(undo).toBeVisible();
   await dialog.getByRole('button', {name: 'Close'}).click();
   await expectDailyCount(tile, 2, 2);
@@ -2881,6 +2899,9 @@ test('transcription review undoes the latest approval and restores a draft while
   await tile.click();
   await undo.click();
   await expect(field).toHaveValue(second.text);
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveAttribute('src', second.image_url);
+  await expect(picture).toHaveAttribute('alt', '');
   await expect(dialog.getByText('1 / 2')).toBeVisible();
   await dialog.getByRole('button', {name: 'Close'}).click();
   await expectDailyCount(tile, 1, 2);

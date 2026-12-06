@@ -202,6 +202,13 @@ require_once __DIR__ . '/wordset-level-daily-transcription-undo.php';
 function ll_tools_daily_transcription_response(string $day, array $queue, ?array $item): array {
     if ($item) {
         $item['revision'] = ll_tools_daily_transcription_action_revision($queue, $item);
+        // Resolve the picture only for the authorized recording returned to the editor.
+        $image = ll_tools_get_effective_word_image_data_for_word($item['word_id'], 'medium');
+        $image_url = esc_url_raw($image['url']);
+        if ($image_url !== '') {
+            $item['image_url'] = $image_url;
+            $item['image_alt'] = ll_tools_word_grid_decode_plain_text_entities($image['alt']);
+        }
         unset($item['word_id'], $item['needs_review']);
     }
     $undo = ll_tools_daily_transcription_undo_descriptor($queue);

@@ -818,7 +818,21 @@
 .ll-daily-transcription-status:empty { margin: 0; }
 .ll-daily-transcription-status:not(:empty) { margin: .4rem 0 .7rem; }
 .ll-daily-transcription-form { display: grid; gap: .75rem; }
-.ll-daily-transcription-replay { justify-self: start; }
+.ll-daily-transcription-recording {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+}
+.ll-daily-transcription-recording .ll-daily-transcription-picture {
+    display: block;
+    inline-size: clamp(5rem, 30vw, 9rem);
+    max-inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 1;
+    object-fit: contain;
+    border-radius: .6rem;
+}
 .ll-daily-transcription-label { display: grid; gap: .3rem; font-weight: 650; }
 .ll-wordset-page .ll-daily-transcription-text {
     box-sizing: border-box;
