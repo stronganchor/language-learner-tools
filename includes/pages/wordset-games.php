@@ -27,6 +27,7 @@ function ll_tools_render_level_game_loading_dialog(string $back_url = ''): strin
 }
 
 const LL_TOOLS_BUBBLE_POP_CARD_COUNT = 4;
+const LL_TOOLS_BUBBLE_POP_RECENT_WORD_LIMIT = 120;
 
 function ll_tools_wordset_games_min_word_count(): int {
     return max(5, (int) apply_filters('ll_tools_wordset_games_min_word_count', 5));
@@ -2278,9 +2279,23 @@ function ll_tools_wordset_games_limit_launch_words(array $words, int $word_cap):
     return array_slice($selected, 0, $word_cap);
 }
 
-/** Keep category pairs together when capping the picture pool, including across progress statuses. */
-function ll_tools_wordset_games_limit_bubble_launch_words(array $words, int $word_cap): array {
+/** Keep category pairs together and reserve the most fresh prompts when capping the picture pool. */
+function ll_tools_wordset_games_limit_bubble_launch_words(array $words, int $word_cap, array $recent_word_ids = []): array {
     if (count($words) <= $word_cap) { return $words; }
+
+    $recency = array_flip($recent_word_ids);
+    $fresh = $older = [];
+    if ($recency) {
+        foreach ($words as $word) {
+            if (isset($recency[$word['id']])) {
+                $older[] = $word;
+            } else {
+                $fresh[] = $word;
+            }
+        }
+        usort($older, static fn(array $left, array $right): int => $recency[$right['id']] <=> $recency[$left['id']]);
+        $words = array_merge($fresh, $older);
+    }
 
     $first_pairs = [];
     foreach ($words as $word) {
@@ -2291,7 +2306,17 @@ function ll_tools_wordset_games_limit_bubble_launch_words(array $words, int $wor
     }
     $first_pairs = array_filter($first_pairs, static fn(array $pair): bool => count($pair) === 2);
     if (count($first_pairs) < 2) {
-        return ll_tools_wordset_games_limit_launch_words($words, $word_cap);
+        if (!$recency || !$older) { return ll_tools_wordset_games_limit_launch_words($words, $word_cap); }
+
+        $selected = ll_tools_wordset_games_limit_launch_words($fresh, $word_cap);
+        $remaining = $word_cap - count($selected);
+        return $remaining > 0
+            ? array_merge($selected, ll_tools_wordset_games_limit_launch_words($older, $remaining))
+            : $selected;
+    }
+    if ($older) {
+        $repeat_count = static fn(array $pair): int => (int) isset($recency[$pair[0]['id']]) + (int) isset($recency[$pair[1]['id']]);
+        uasort($first_pairs, static fn(array $left, array $right): int => $repeat_count($left) <=> $repeat_count($right));
     }
 
     $selected = [];
@@ -2657,7 +2682,8 @@ function ll_tools_wordset_games_build_practice_launch_pool(
     int $wordset_id,
     int $user_id = 0,
     string $game_slug = '',
-    ?array $offline_category_ids = null
+    ?array $offline_category_ids = null,
+    array $recent_word_ids = []
 ): array {
     $cap = ll_tools_wordset_games_space_shooter_launch_word_cap();
     if ($game_slug === 'bubble-pop') {
@@ -2666,7 +2692,7 @@ function ll_tools_wordset_games_build_practice_launch_pool(
         $cap = ll_tools_wordset_games_unscramble_launch_word_cap();
     }
     $plan = ll_tools_wordset_games_build_practice_deferred_count_pool(
-        $wordset_id, $user_id, $game_slug, $cap, $offline_category_ids
+        $wordset_id, $user_id, $game_slug, $cap, $offline_category_ids, null, $recent_word_ids
     );
     $categories = $plan['categories'];
     $words = [];
@@ -3372,7 +3398,8 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     string $game_slug = '',
     int $launch_word_cap = 0,
     ?array $offline_category_ids = null,
-    ?array $bubble_count_category_ids = null
+    ?array $bubble_count_category_ids = null,
+    array $recent_word_ids = []
 ): array {
     $uid = $offline_category_ids === null ? (int) ($user_id ?: get_current_user_id()) : 0;
     $categories = ll_tools_wordset_games_visible_categories(
@@ -3396,6 +3423,9 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
         ? ll_tools_wordset_games_unscramble_candidate_word_cap($launch_word_cap ?: ll_tools_wordset_games_unscramble_launch_word_cap())
         : ($launch_word_cap > 0 ? max(50, min(500, $launch_word_cap * 4)) : 250);
     $groups = ['studied' => [], 'mastered' => [], 'new' => []];
+    $recent_lookup = $game_slug === 'bubble-pop' && $offline_category_ids === null
+        ? array_fill_keys($recent_word_ids, true)
+        : [];
     $retained_by_category = [];
     $count = 0;
     $bubble_count = 0;
@@ -3431,18 +3461,20 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
             ++$count;
             $has_mastered = $has_mastered || $group === 'mastered';
             $cid = $word['category_id'];
-            $retained = $retained_by_category[$group][$cid] ?? 0;
+            // Old candidates cannot fill a category's budget before its fresh words are considered.
+            $recent_bucket = isset($recent_lookup[$word['id']]) ? 1 : 0;
+            $retained = $retained_by_category[$recent_bucket][$group][$cid] ?? 0;
             if ($offline_category_ids === null && $retained >= $launch_word_cap) {
                 continue;
             }
             $groups[$group][] = $word;
-            $retained_by_category[$group][$cid] = $retained + 1;
+            $retained_by_category[$recent_bucket][$group][$cid] = $retained + 1;
         }
     }
 
     $selected = [];
     if ($game_slug === 'bubble-pop' && $offline_category_ids === null) {
-        $selected = ll_tools_wordset_games_limit_bubble_launch_words(array_merge(...array_values($groups)), $launch_word_cap);
+        $selected = ll_tools_wordset_games_limit_bubble_launch_words(array_merge(...array_values($groups)), $launch_word_cap, $recent_word_ids);
     } else {
         foreach ($groups as $group) {
             if ($offline_category_ids === null) {
@@ -6582,7 +6614,7 @@ function ll_tools_wordset_games_send_lineup_source_incomplete_error(): void {
     ], 503);
 }
 
-function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id, int $user_id = 0): ?array {
+function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id, int $user_id = 0, array $recent_word_ids = []): ?array {
     $slug = sanitize_key($slug);
     $uid = (int) ($user_id ?: get_current_user_id());
     if (ll_tools_is_young_child_profile($uid) && $slug !== 'bubble-pop') {
@@ -6591,7 +6623,7 @@ function ll_tools_wordset_games_build_launch_entry(string $slug, int $wordset_id
     $cards = ll_tools_wordset_games_shell_catalog($slug === 'speaking-stack', $uid);
 
     if ($slug === 'space-shooter' || $slug === 'bubble-pop') {
-        $launch_pool = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $uid, $slug);
+        $launch_pool = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $uid, $slug, null, $recent_word_ids);
         $minimum = (int) ($launch_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
         $available_count = (int) ($launch_pool['available_word_count'] ?? 0);
         $launch_word_cap = $slug === 'space-shooter'
@@ -6760,6 +6792,23 @@ function ll_tools_wordset_games_bootstrap_ajax(): void {
 add_action('wp_ajax_ll_wordset_games_bootstrap', 'll_tools_wordset_games_bootstrap_ajax');
 add_action('wp_ajax_nopriv_ll_wordset_games_bootstrap', 'll_tools_wordset_games_bootstrap_ajax');
 
+/** The client history ranks already authorized candidates. Malformed hints are ignored. */
+function ll_tools_wordset_games_parse_bubble_recent_word_ids($raw): array {
+    $limit = LL_TOOLS_BUBBLE_POP_RECENT_WORD_LIMIT;
+    if (!is_string($raw) || strlen($raw) > $limit * 20 || substr_count($raw, ',') >= $limit) {
+        return [];
+    }
+
+    $ids = [];
+    foreach (explode(',', $raw) as $token) {
+        if (!ctype_digit($token)) { continue; }
+
+        $id = filter_var($token, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id !== false) { $ids[$id] = $id; }
+    }
+    return array_values($ids);
+}
+
 function ll_tools_wordset_games_launch_ajax(): void {
     [$wordset_id] = ll_tools_wordset_games_validate_catalog_request(true);
 
@@ -6772,7 +6821,11 @@ function ll_tools_wordset_games_launch_ajax(): void {
         wp_send_json_error(['message' => __('Speaking practice is now part of Self Check.', 'll-tools-text-domain')], 404);
     }
 
-    $entry = ll_tools_wordset_games_build_launch_entry($game_slug, $wordset_id, get_current_user_id());
+    $user_id = get_current_user_id();
+    $recent_word_ids = $game_slug === 'bubble-pop' && $user_id > 0
+        ? ll_tools_wordset_games_parse_bubble_recent_word_ids($_POST['bubble_recent_word_ids'] ?? null)
+        : [];
+    $entry = ll_tools_wordset_games_build_launch_entry($game_slug, $wordset_id, $user_id, $recent_word_ids);
     if (!is_array($entry)) {
         wp_send_json_error(['message' => __('Game is unavailable right now.', 'll-tools-text-domain')], 404);
     }

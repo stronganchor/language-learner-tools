@@ -1797,6 +1797,20 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([1, 101, 2, 102, 3, 103, 4, 104], array_column($words, 'id'));
     }
 
+    public function test_bubble_launch_cap_prefers_fresh_pairs_and_keeps_a_recent_mate_when_needed(): void
+    {
+        $categories = [10, 10, 20, 20, 30, 30, 40, 40];
+        $words = array_map(
+            static fn(int $id, int $cid): array => ['id' => $id, 'category_id' => $cid],
+            range(1, 8),
+            $categories
+        );
+        $selected = ll_tools_wordset_games_limit_bubble_launch_words($words, 6, [4, 3, 1]);
+
+        $this->assertSame([5, 6, 7, 8, 2, 1], array_column($selected, 'id'));
+        $this->assertSame([30 => 2, 40 => 2, 10 => 2], array_count_values(array_column($selected, 'category_id')));
+    }
+
     public function test_learned_level_offers_unscramble_for_text_only_words_and_omits_recent_words(): void
     {
         $fixture = $this->createUnscrambleFixture(false, 'Gloss', 7, ['unscramble']);
@@ -4574,6 +4588,43 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame(5, (int) ($response['data']['game']['launch_word_count'] ?? 0));
         $this->assertCount(5, (array) ($response['data']['game']['words'] ?? []));
         $this->assertTrue((bool) ($response['data']['game']['launchable'] ?? false));
+    }
+
+    public function test_bubble_launch_ajax_rotates_the_capped_pool_without_expanding_study_scope(): void
+    {
+        $fixture = $this->createGamesFixture(10);
+        wp_set_current_user($fixture['user_id']);
+        $nonce = wp_create_nonce('ll_user_study');
+        $cap = static fn(): int => 5;
+        add_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+
+        $launch = function ($history) use ($fixture, $nonce): array {
+            $_POST = $_REQUEST = [
+                'nonce' => $nonce, 'wordset_id' => $fixture['wordset_id'], 'game_slug' => 'bubble-pop',
+                'bubble_recent_word_ids' => $history,
+            ];
+            $response = $this->runJsonEndpoint(static function (): void {
+                ll_tools_wordset_games_launch_ajax();
+            });
+            $this->assertTrue($response['success']);
+            $game = $response['data']['game'];
+            $this->assertSame(11, $game['available_word_count']);
+            $this->assertSame(5, $game['launch_word_count']);
+            return array_column($game['words'], 'id');
+        };
+
+        try {
+            $first = $launch('');
+            $history = implode(',', [...$first, $fixture['out_of_scope_word_id'], '-1', 'malformed']);
+            $second = $launch($history);
+            $this->assertSame([], array_intersect($first, $second));
+            $this->assertSame([], array_diff($second, [...$fixture['eligible_word_ids'], $fixture['mastered_word_id']]));
+            $this->assertSame($first, $launch($first));
+            $this->assertSame($first, $launch(implode(',', range(1, LL_TOOLS_BUBBLE_POP_RECENT_WORD_LIMIT + 1))));
+        } finally {
+            $_POST = $_REQUEST = [];
+            remove_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+        }
     }
 
     public function test_launch_entries_apply_word_caps_but_preserve_available_counts(): void

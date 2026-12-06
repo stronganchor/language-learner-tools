@@ -6532,6 +6532,149 @@ test('Bubble Pop pairs the target with its category and two pictures from a rela
   expect(new Set(targets)).toEqual(new Set(pairedTargetIds));
 });
 
+test('Bubble Pop shows fresh prompts after short runs, relaunching, and reloading', async ({ page }) => {
+  const url = 'https://catalog-games.example.test/wordsets/test-wordset/games/';
+  await page.route(url, route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+  await page.goto(url);
+  const words = buildLargeSpaceShooterWords(24).map((word, index) => ({
+    ...word,
+    image: buildSvgImage(180 + index, 180, '#0284c7'),
+    option_blocked_ids: [],
+    similar_word_id: '',
+    part_of_speech: ['noun']
+  }));
+  const config = {
+    isLoggedIn: true,
+    words,
+    promptAudioDurationSeconds: 0.2,
+    bubblePopOverrides: { maxLoadedWords: words.length }
+  };
+  const seen = new Set();
+
+  async function mountForLearner(progressStorageScope) {
+    await mountGamesPage(page, { ...config, configOverrides: { progressStorageScope } });
+    await page.evaluate(() => {
+      window.__bubbleLaunchHistory = [];
+      const post = window.jQuery.post;
+      window.jQuery.post = function (url, data) {
+        if (data?.action === 'll_wordset_games_launch' && data.game_slug === 'bubble-pop') {
+          window.__bubbleLaunchHistory.push(String(data.bubble_recent_word_ids || ''));
+        }
+        return post.call(this, url, data);
+      };
+    });
+  }
+
+  async function launchWithHistory(recent) {
+    // Fix the shuffling so a fresh page would otherwise ask the same words.
+    await page.evaluate(() => { Math.random = () => 0.45; });
+    await gameLaunchButton(page, 'bubble-pop').click();
+    await waitForActivePrompt(page, 'bubble-pop');
+    const requested = await page.evaluate(() => window.__bubbleLaunchHistory.at(-1));
+    expect(requested).toBe(recent.join(','));
+  }
+
+  async function playShortRun(count) {
+    await launchWithHistory([...seen].reverse());
+    for (let index = 0; index < count; index += 1) {
+      const round = await page.evaluate(() => {
+        const state = window.LLWordsetGames.__debug.getRunState();
+        return {
+          id: state.promptId,
+          wordId: state.targetWordId,
+          categoryIds: state.cardSnapshot.filter(card => card.promptId === state.promptId)
+            .map(card => card.categoryId).sort((a, b) => a - b)
+        };
+      });
+      expect(round.categoryIds).toEqual([11, 11, 22, 22]);
+      expect(seen.has(round.wordId)).toBe(false);
+      seen.add(round.wordId);
+
+      // The last question was shown but left unanswered when the player exits.
+      if (index < count - 1) {
+        await page.evaluate(() => window.LLWordsetGames.__debug.resolvePrompt('correct'));
+        await page.waitForFunction(previous => {
+          const state = window.LLWordsetGames.__debug.getRunState();
+          return state && state.promptId > previous && state.activeCardCount === 4 && !state.awaitingPrompt;
+        }, round.id);
+      }
+    }
+    // Loading a future round must not count as showing its prompt.
+    await page.waitForFunction(() => !!window.LLWordsetGames.__ctx.run.nextPreparedPrompt);
+    await closeRunPopup(page);
+  }
+
+  await mountForLearner('test-learner-a');
+  await playShortRun(6);
+  await playShortRun(5);
+  await page.reload();
+  await mountForLearner('test-learner-a');
+  await playShortRun(5);
+  expect(seen.size).toBe(16);
+
+  // Sharing a browser does not share learned prompt history between accounts.
+  await page.reload();
+  await mountForLearner('test-learner-b');
+  await launchWithHistory([]);
+  expect(await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().targetWordId))
+    .toBe([...seen][0]);
+});
+
+for (const hasMoreWords of [true, false]) {
+  test(`Bubble Pop ${hasMoreWords ? 'refreshes' : 'reuses'} a cached word pool after an unanswered round`, async ({ page }) => {
+    await openCatalogHistoryEntry(page);
+    const words = buildLargeSpaceShooterWords(12).map((word, index) => ({
+      ...word,
+      image: buildSvgImage(180 + index, 180, '#0284c7'),
+      category_id: index % 2 ? 11 : 22,
+      category_ids: [index % 2 ? 11 : 22],
+      option_blocked_ids: [],
+      similar_word_id: ''
+    }));
+    const cap = 6;
+    await mountGamesPage(page, {
+      isLoggedIn: true,
+      words,
+      promptAudioDurationSeconds: 0.2,
+      bubblePopOverrides: { maxLoadedWords: cap }
+    });
+    await page.evaluate(({ cap, hasMoreWords }) => {
+      window.__bubblePoolRequests = [];
+      const post = window.jQuery.post;
+      window.jQuery.post = function (url, data) {
+        const request = post.call(this, url, data);
+        if (data?.action !== 'll_wordset_games_launch' || data.game_slug !== 'bubble-pop') return request;
+        const offset = window.__bubblePoolRequests.length * cap;
+        window.__bubblePoolRequests.push(String(data.bubble_recent_word_ids || ''));
+        return request.then(response => {
+          const game = response.data.game;
+          game.available_word_count = hasMoreWords ? game.words.length : cap;
+          game.words = game.words.slice(offset, offset + cap);
+          game.launch_word_count = game.launch_word_cap = cap;
+          return response;
+        });
+      };
+    }, { cap, hasMoreWords });
+
+    const play = gameLaunchButton(page, 'bubble-pop');
+    await play.click();
+    await waitForActivePrompt(page, 'bubble-pop');
+    const first = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().targetWordId);
+    await closeRunPopup(page);
+    expect(await page.evaluate(() => window.__queuedProgressEvents)).toEqual([]);
+
+    await play.click();
+    await waitForActivePrompt(page, 'bubble-pop');
+    const target = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().targetWordId);
+    const loaded = hasMoreWords ? words.slice(cap) : words.slice(0, cap);
+    expect(loaded.map(word => word.id)).toContain(target);
+    expect(target).not.toBe(first);
+    expect(await page.evaluate(() => window.__bubblePoolRequests)).toEqual(
+      hasMoreWords ? ['', String(first)] : ['']
+    );
+  });
+}
+
 for (const configuredCount of [3, 6]) {
   for (const slug of ['bubble-pop', 'space-shooter']) {
     test(`${slug} uses the intended picture count with a ${configuredCount}-choice wordset layout`, async ({ page }) => {
@@ -6591,6 +6734,21 @@ test('Bubble Pop still launches for a starter word pool with only one category',
   });
   expect(round.map(card => card.categoryId)).toEqual([11, 11, 11, 11]);
   expect(new Set(round.map(card => card.wordId)).size).toBe(4);
+
+  // A single starter lesson must remain playable after every prompt has appeared.
+  for (let promptId = 1; promptId < words.length; promptId += 1) {
+    await page.evaluate(() => window.LLWordsetGames.__debug.resolvePrompt('correct'));
+    await page.waitForFunction(previous => {
+      const state = window.LLWordsetGames.__debug.getRunState();
+      return state && state.promptId > previous && state.activeCardCount === 4 && !state.awaitingPrompt;
+    }, promptId);
+  }
+  await closeRunPopup(page);
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+  expect(words.map(word => word.id)).toContain(
+    await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().targetWordId)
+  );
 });
 
 test('rotating Bubble Pop preserves the current round and keeps all four pictures hittable', async ({ page }) => {
