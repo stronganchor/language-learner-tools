@@ -15,7 +15,7 @@ function ll_tools_wordset_level_day_start(int $now, int $days = 0): DateTimeImmu
     return ll_tools_review_site_day_start((new DateTimeImmutable('@' . $now))->setTimezone(wp_timezone()), $days);
 }
 
-/** Separate real Learning introductions and correct mode-specific answers from general study activity. */
+/** Separate introductions, scored answers, and completed Self Check rounds from general study activity. */
 function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeImmutable $midnight) {
     global $wpdb;
     $table = ll_tools_user_progress_table_names()['events'];
@@ -27,8 +27,8 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
                 MAX(CASE WHEN event_type = 'word_outcome' AND mode = 'practice' AND is_correct = 1 THEN id END) AS outcome_id,
                 MAX(CASE WHEN event_type = 'word_outcome' AND is_correct = 1
                     AND (mode = 'practice' OR (mode = 'self-check' AND had_wrong_before = 0)) THEN id END) AS review_outcome_id,
-                MAX(CASE WHEN event_type = 'word_outcome' AND mode = 'self-check' AND is_correct = 1
-                    AND had_wrong_before = 0 THEN id END) AS self_check_outcome_id,
+                MAX(CASE WHEN event_type = 'word_outcome' AND mode = 'self-check'
+                    AND is_correct IS NOT NULL THEN id END) AS self_check_outcome_id,
                 MAX(CASE WHEN mode = 'learning' AND (event_type = 'category_study'
                     OR (event_type = 'word_exposure' AND LOCATE('\"event_source\":\"learning_introduction\"', payload_json) > 0)
                     OR (event_type = 'word_outcome' AND is_correct = 1)) THEN id END) AS learn_id,

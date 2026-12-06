@@ -89,7 +89,9 @@ respect the device's reduced-motion setting.
 ## Family points
 
 The coin next to the profile button shows your family points across all wordsets
-on the site over the last 30 days. Each recorded word round earns one point.
+on the site over the last 30 days. Most recorded word rounds earn one point.
+In Self Check, correct and close answers earn a point. Incorrect and “I don’t
+know” answers still advance the Self Check daily goal.
 In Gender, answering a round earns one point at any of the three difficulty
 levels, including an incorrect or “I don’t know” answer. A later round can
 earn another point for the same word. In Listen, the first fully played round

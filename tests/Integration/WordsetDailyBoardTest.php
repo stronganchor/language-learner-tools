@@ -246,7 +246,7 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $this->assertSame($added, $plan(false));
     }
 
-    public function test_signed_self_check_goal_unlocks_after_other_goals_and_requires_distinct_right_answers(): void {
+    public function test_signed_self_check_goal_unlocks_after_other_goals_and_counts_each_finished_word_once(): void {
         global $wpdb;
         $uid = self::factory()->user->create(['role' => 'subscriber']);
         wp_set_current_user($uid);
@@ -302,10 +302,10 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $this->assertCount(80, $practice['session_word_ids']);
         $this->assertSame([], array_intersect([$due, ...$reviewed], $practice['session_word_ids']));
 
-        $record = function (int $word, string $mode = 'practice', int $prior_miss = 0) use ($wpdb, $tables, $uid, $ws, $cid): void {
-            $this->assertNotFalse($wpdb->insert($tables['events'], [
+        $record = function (int $word, array $fields = []) use ($wpdb, $tables, $uid, $ws, $cid): void {
+            $this->assertNotFalse($wpdb->insert($tables['events'], $fields + [
                 'user_id' => $uid, 'wordset_id' => $ws, 'category_id' => $cid, 'word_id' => $word,
-                'mode' => $mode, 'event_type' => 'word_outcome', 'is_correct' => 1, 'had_wrong_before' => $prior_miss,
+                'mode' => 'practice', 'event_type' => 'word_outcome', 'is_correct' => 1, 'had_wrong_before' => 0,
                 'event_uuid' => wp_generate_uuid4(), 'created_at' => current_time('mysql', true),
             ]));
         };
@@ -318,17 +318,32 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $this->assertSame('self-check', $activity['mode']);
         $this->assertEqualsCanonicalizing($reviewed, array_merge(...array_column($activity['bounded']['chunks'], 'word_ids')));
 
-        $first = $activity['session_word_ids'][0];
+        $goal = static fn() => array_column($summary()['goals'], null, 'reason')['self_check'];
+        $self_check = ['mode' => 'self-check'];
+        $wrong = $self_check + ['is_correct' => 0, 'had_wrong_before' => 1];
+        $unknown = $wrong + ['payload_json' => wp_json_encode(['self_check_bucket' => 'idk'])];
+        $close = $self_check + ['had_wrong_before' => 1];
+        [$first, $second, $third, $fourth] = $activity['session_word_ids'];
         $record($first);
-        $record($first, 'gender');
-        $record($first, 'self-check', 1);
-        $this->assertSame(0, array_column($summary()['goals'], 'done', 'reason')['self_check']);
-        $record($first, 'self-check');
-        $record($first, 'self-check');
-        $this->assertSame(1, array_column($summary()['goals'], 'done', 'reason')['self_check']);
-        $this->assertSame(array_slice($activity['session_word_ids'], 1), $launch('self_check')['session_word_ids']);
-        foreach (array_slice($activity['session_word_ids'], 1) as $word) { $record($word, 'self-check'); }
-        $this->assertSame(20, array_column($summary()['goals'], 'done', 'reason')['self_check']);
+        $record($first, ['mode' => 'gender']);
+        $record($first, $self_check + ['event_type' => 'word_exposure']);
+        $record($first, $self_check + ['is_correct' => null]);
+        $record($unreviewed[0], $wrong);
+        $this->assertSame(0, $goal()['done']);
+
+        $record($first, $wrong);
+        $record($first, $self_check);
+        $record($second, $unknown);
+        $record($third, $close);
+        $record($fourth, $self_check);
+        $this->assertSame(4, $goal()['done']);
+        $this->assertSame(16, $goal()['count']);
+        $remaining = array_slice($activity['session_word_ids'], 4);
+        $this->assertSame($remaining, $launch('self_check')['session_word_ids']);
+
+        foreach ($remaining as $word) { $record($word, $unknown); }
+        $this->assertSame(20, $goal()['done']);
+        $this->assertSame(0, $goal()['count']);
         $this->assertSame('ll_level_goal_changed', $launch('self_check')->get_error_code());
     }
 

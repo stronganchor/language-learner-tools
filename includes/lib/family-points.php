@@ -52,7 +52,8 @@ function ll_tools_family_points_standings(int $viewer_id, ?int $now = null): arr
     $counts = $wpdb->get_results($wpdb->prepare(
         "SELECT user_id, COUNT(*) AS points FROM {$table}
          WHERE user_id IN ({$placeholders}) AND created_at >= %s AND created_at <= %s
-           AND ((event_type = 'word_exposure' AND mode <> 'gender')
+           AND ((event_type = 'word_exposure' AND mode NOT IN ('gender', 'self-check'))
+             OR (mode = 'self-check' AND event_type = 'word_outcome' AND is_correct = 1)
              OR (mode = 'gender' AND event_type = 'word_outcome')
              OR (mode = 'listening' AND event_type = 'listening_activity'))
          GROUP BY user_id",

@@ -63,6 +63,9 @@ It stays available at portrait phone widths even when the Last column is hidden.
   nearest ten and limited by available words. If at least 20 eligible learned
   words have reviewed isolation transcriptions, 20 of those slots go to a
   separate **Self check** goal that appears after the other goals are complete.
+  Every completed Self Check answer, including an incorrect answer or “I don’t
+  know,” counts once per goal word. If you leave early, the goal keeps credit
+  for the rounds you finished.
   The two activities use separate words, and Practice puts the earliest review
   deadlines first. With too few eligible Self Check words, all the slots go to
   Practice.

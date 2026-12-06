@@ -229,6 +229,54 @@ final class FamilyPointsTest extends LL_Tools_TestCase
         $this->assertSame([$child => 1, $parent => 0], $points($parent));
     }
 
+    public function test_self_check_coins_require_a_positive_outcome_per_word(): void
+    {
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        [$parent, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($category, $wordset);
+        $words = self::factory()->post->create_many(5, ['post_type' => 'words', 'post_status' => 'publish']);
+        foreach ($words as $word) {
+            wp_set_post_terms($word, [$wordset], 'wordset');
+            wp_set_post_terms($word, [$category], 'word-category');
+        }
+        $this->completeLlToolsSimulatedRequest();
+
+        $points = static fn() => array_column(ll_tools_family_points_standings($parent), 'points', 'id');
+        $round = static function (int $word, string $bucket, string $group = '', int $group_size = 1) use ($wordset, $category): array {
+            $target = ['mode' => 'self-check', 'word_id' => $word, 'category_id' => $category, 'wordset_id' => $wordset];
+            return [
+                $target + ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure'],
+                $target + [
+                    'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome',
+                    'is_correct' => in_array($bucket, ['right', 'close'], true), 'had_wrong_before' => $bucket !== 'right',
+                    'payload' => [
+                        'self_check_bucket' => $bucket,
+                        'self_check_result' => $bucket,
+                        'self_check_group_key' => $group,
+                        'self_check_group_size' => $group_size,
+                    ],
+                ],
+            ];
+        };
+
+        $unsuccessful = [...$round($words[0], 'wrong'), ...$round($words[1], 'idk')];
+        $this->assertSame(4, ll_tools_process_progress_events_batch($child, $unsuccessful)['processed']);
+        $this->assertSame(0, $points()[$child]);
+
+        // Both words in a shared visual prompt still have their own progress and coin credit.
+        $successful = [
+            ...$round($words[2], 'right', 'shared-image', 2),
+            ...$round($words[3], 'right', 'shared-image', 2),
+            ...$round($words[4], 'close'),
+        ];
+        $this->assertSame(6, ll_tools_process_progress_events_batch($child, $successful)['processed']);
+        $this->assertSame(6, ll_tools_process_progress_events_batch($child, $successful)['duplicates']);
+        $this->assertSame(3, $points()[$child]);
+    }
+
     public function test_ajax_requires_the_viewers_own_nonce_and_ignores_requested_family_ids(): void
     {
         [$parent, $child, $outsider] = self::factory()->user->create_many(3, ['role' => 'subscriber']);
