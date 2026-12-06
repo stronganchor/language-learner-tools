@@ -373,10 +373,9 @@
     }
 
     function shouldHideCategoryDisplay() {
-        // A category can be an answer clue before a Learning question's choices
-        // finish loading. Keep it suppressed across header restores until the
-        // rendered choices prove that the category can be shown safely.
-        if (State.isLearningMode && categoryDisplaySuppressedForQuestion) {
+        // Keep the heading suppressed across header restores until the round
+        // has mounted choices that can be shown with that category.
+        if (categoryDisplaySuppressedForQuestion) {
             return true;
         }
         const flashData = (root.llToolsFlashcardsData && typeof root.llToolsFlashcardsData === 'object')

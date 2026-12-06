@@ -657,6 +657,7 @@ async function mountBoundedCategoryLabelHarness(page, options = {}) {
         window.jQuery('<button type="button" class="flashcard-container correct-card"></button>')
           .attr('data-word-id', targetWord.id)
           .appendTo(container);
+        window.LLFlashcards.Dom.updateCategoryNameDisplay(targetWord.__categoryName);
         return Promise.resolve({ ready: true });
       }
     };
@@ -1031,7 +1032,7 @@ test('practice round transitions preserve the visible progress bar', async ({ pa
   expect(restoreOptions.at(-1)).toEqual({ preserveProgress: true });
 });
 
-test('bounded in-progress continuation replaces the generic session label with the actual next category', async ({ page }) => {
+test('bounded in-progress continuation keeps the displayed category until its next round', async ({ page }) => {
   await mountBoundedCategoryLabelHarness(page, {
     categoryDisplayOverride: 'In progress words'
   });
@@ -1062,7 +1063,7 @@ test('bounded in-progress continuation replaces the generic session label with t
     sessionWordIds: [2201, 2202]
   });
   expect(continuation.category).toBe('Animals');
-  expect(continuation.label).toBe('Animals');
+  expect(continuation.label).toBe('Travel');
   expect(continuation.sessionLabel).toBe('In progress words');
 });
 
@@ -1083,10 +1084,9 @@ test('bounded starred continuation refreshes the actual category instead of reta
 
   expect(continuation.result.success).toBeTruthy();
   expect(continuation.category).toBe('Animals');
-  expect(continuation.label).toBe('Animals');
+  expect(continuation.label).toBe('Travel');
 
   await page.evaluate(() => {
-    document.getElementById('ll-tools-category-display').textContent = 'Travel';
     const state = window.LLFlashcards.State;
     window.__boundedLabelRoundTarget = state.wordsByCategory.Animals[0];
     state.forceTransitionTo(state.STATES.QUIZ_READY, 'Prepare category-label round guard');
@@ -1094,6 +1094,56 @@ test('bounded starred continuation refreshes the actual category instead of reta
   });
   await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
   await expect(page.locator('#ll-tools-category-display')).toHaveText('Animals');
+});
+
+test('a bounded Practice round switches its category label only when the next choices mount', async ({ page }) => {
+  await mountBoundedCategoryLabelHarness(page, { categoryDisplayOverride: 'Hard words' });
+  await page.evaluate(async () => {
+    const api = window.LLFlashcards;
+    const fainting = { id: 81747, title: 'She fainted', __categoryName: 'Sorunlar' };
+    const question = { id: 15535, title: 'A question', __categoryName: 'Sorular' };
+    api.State.wordsByCategory = { Sorunlar: [fainting] };
+    api.State.currentCategoryName = 'Sorunlar';
+    api.State.currentCategory = [fainting];
+    api.State.initialCategoryNames = ['Sorunlar'];
+    api.State.categoryNames = ['Sorunlar'];
+    api.Dom.updateCategoryNameDisplay('Sorunlar');
+    await api.Selection.fillQuizOptions(fainting);
+
+    window.FlashcardLoader.consumeBoundedPreloadedCategoryData = async () => {
+      api.State.wordsByCategory.Sorular = [question];
+      return { success: true };
+    };
+    window.__boundedLabelRoundTarget = question;
+    window.FlashcardLoader.loadResourcesForWord = () => new Promise((resolve) => {
+      window.__releaseTargetPreload = () => resolve({ ready: true });
+    });
+  });
+
+  const category = page.locator('#ll-tools-category-display');
+  const nextLabel = page.getByText('Sorular', { exact: true });
+  const previousChoice = page.locator('.correct-card[data-word-id="81747"]');
+  const nextChoice = page.locator('.correct-card[data-word-id="15535"]');
+  await expect(previousChoice).toBeVisible();
+  await expect(category).toHaveText('Sorunlar');
+
+  await page.evaluate(() => window.LLFlashcards.Main.appendBoundedSelectionChunk(['Sorular']));
+  await expect(previousChoice).toBeVisible();
+  await expect(nextLabel).toBeHidden();
+
+  await page.evaluate(() => window.LLFlashcards.Main.runQuizRound());
+  await page.waitForFunction(() => typeof window.__releaseTargetPreload === 'function');
+  await expect(nextChoice).toHaveCount(0);
+  await expect(category).toBeHidden();
+  await page.evaluate(() => window.LLFlashcards.Dom.restoreHeaderUI());
+  await expect(category).toBeHidden();
+
+  await page.evaluate(() => window.__releaseTargetPreload());
+  await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+  await expect(nextChoice).toBeVisible();
+  await expect(previousChoice).toHaveCount(0);
+  await expect(category).toBeVisible();
+  await expect(category).toHaveText('Sorular');
 });
 
 for (const hasMixedCategoryOptions of [false, true]) {

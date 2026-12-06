@@ -4591,17 +4591,17 @@
             ? Selection.getTargetCategoryName(categoryTarget)
             : ((categoryTarget && categoryTarget.__categoryName) || State.currentCategoryName);
         const categoryNameForRound = targetCategoryName || State.currentCategoryName;
+        const isPracticeRound = getCurrentModeKey() === 'practice';
         if (categoryNameForRound) {
             if (categoryNameForRound !== State.currentCategoryName) {
                 State.currentCategoryName = categoryNameForRound;
                 State.currentCategory = State.wordsByCategory[categoryNameForRound] || State.currentCategory;
             }
             try {
-                // Target media can load asynchronously before options are built.
-                // Do not expose a Learning answer's category during that wait;
-                // fillQuizOptions restores it for actual same-category choices.
+                // Let fillQuizOptions publish the heading with the mounted choices.
+                // Learning introductions still show their category immediately.
                 Dom.updateCategoryNameDisplay(categoryNameForRound, {
-                    pendingQuestion: State.isLearningMode && !Array.isArray(target)
+                    pendingQuestion: (isPracticeRound || State.isLearningMode) && !Array.isArray(target)
                 });
             } catch (_) { /* no-op */ }
         }
@@ -4832,7 +4832,7 @@
                     $('#quiz-results').hide();
                     Dom.restoreHeaderUI({ preserveProgress: true });
                     $('#ll-tools-learning-progress').toggle(progressWasVisible);
-                    Dom.updateCategoryNameDisplay(categoryNameForRound);
+                    if (!isPracticeRound) Dom.updateCategoryNameDisplay(categoryNameForRound);
                     $('#ll-tools-flashcard').show();
                     State.forceTransitionTo(STATES.QUIZ_READY, 'Resuming the same round media');
                     applyRoundSoundRequirement(roundRequiresAudio({ promptType: promptType, optionType: displayMode }));
@@ -5328,7 +5328,10 @@
             State.currentCategoryName = availableNames[0];
             State.currentCategory = State.wordsByCategory[State.currentCategoryName];
             State.currentCategoryRoundCount = 0;
-            try { Dom.updateCategoryNameDisplay(State.currentCategoryName); } catch (_) { /* no-op */ }
+            // The previous Practice choices can still be visible during a bounded handoff.
+            if (!keepPracticeOptions) {
+                try { Dom.updateCategoryNameDisplay(State.currentCategoryName); } catch (_) { /* no-op */ }
+            }
             State.isFirstRound = false;
 
             if (isListeningContinuation) {
@@ -5785,7 +5788,7 @@
                     if (root.LLFlashcards?.Results?.hideResults) {
                         root.LLFlashcards.Results.hideResults();
                     }
-                    Dom.updateCategoryNameDisplay(State.firstCategoryName);
+                    Dom.updateCategoryNameDisplay(State.firstCategoryName, { pendingQuestion: requestedMode === 'practice' });
 
                 $('body').addClass('ll-tools-flashcard-open');
                 activateFlashcardInteractionGuard();
