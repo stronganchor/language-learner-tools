@@ -124,6 +124,8 @@
         let summary = null;
         let lastCompleteSummary = null;
         let fetchError = false;
+        let summaryStale = false;
+        let summaryRetryUsed = false;
         let credentialsExpired = false;
         let request = null;
         let dirty = false;
@@ -278,6 +280,7 @@
         }
         function retryProgress() {
             if (!credentialsExpired) {
+                summaryRetryUsed = false;
                 if (!config.lessonsOnly && studySyncPending()) {
                     fetchError = false;
                     markDailyGoalPending();
@@ -292,9 +295,10 @@
         function progressUnavailable() {
             return fetchError && (!credentialsExpired || recoveryUsed);
         }
-        function ajax(operation, data) {
+        function ajax(operation, data, timeout = 20000) {
             function requireReload(preserveProgress) {
                 if (operation === 'completion_seen') return;
+                summaryStale = false;
                 if (!preserveProgress) {
                     summary = null;
                     lastCompleteSummary = null;
@@ -311,7 +315,7 @@
                 window.setTimeout(reloadExpiredPage,0);
                 render();
             }
-            return $.ajax({url: options.ajaxUrl, method: 'POST', dataType: 'json', timeout: 20000,
+            return $.ajax({url: options.ajaxUrl, method: 'POST', dataType: 'json', timeout,
                 data: Object.assign({action:'ll_tools_wordset_levels', operation, wordset_id:wordset,
                     nonce:config.nonce, token:config.token},data)}).done(response => {
                 if (response === -1 || response === '-1') requireReload();
@@ -333,6 +337,10 @@
             refreshTimer = window.setTimeout(refresh,delay);
         }
         function showDailyGoalLoading(control) {
+            if (summaryStale) {
+                control.setAttribute('aria-disabled','true');
+                return;
+            }
             if (control.classList.contains('is-complete')) return;
             control.classList.add('is-pending','ll-level-sheen');
             control.setAttribute('aria-busy','true');
@@ -342,7 +350,7 @@
         }
         function markDailyGoalPending() {
             dailyGoalPending = true;
-            if (dailyDayExpired() && section.querySelector('[data-ll-daily-goal].is-complete')) render();
+            if (dailyDayExpired() && section.querySelector('[data-ll-daily-goal]')) render();
             section.querySelectorAll('.ll-level-review-all').forEach(showDailyGoalLoading);
             const board = section.querySelector('[data-ll-daily-goals]');
             if (board?.querySelector('.ll-level-sheen')) board.setAttribute('aria-busy','true');
@@ -403,6 +411,7 @@
                 retriedGoalSync = false;
                 waitForStudySync = false;
                 dailyGoalPending = false;
+                summaryStale = true;
                 fetchError = true;
                 render();
                 return true;
@@ -412,6 +421,20 @@
                 retriedGoalSync = true;
                 window.LLFlashcards.ProgressTracker.flush();
             }
+            return true;
+        }
+        function retryFailedSummary(xhr, detail, status) {
+            const transient = xhr.status === 0 || [408,429,500,502,503,504].includes(xhr.status);
+            summaryStale = transient && status !== 'abort' && detail?.code !== 'user_data_privacy_erasure_in_progress';
+            if (!summaryStale || summaryRetryUsed || navigator.onLine === false) return false;
+
+            const retryAfter = xhr.getResponseHeader('Retry-After');
+            const seconds = Number(retryAfter);
+            const headerMs = Number.isFinite(seconds) ? seconds * 1000 : (Date.parse(retryAfter) - Date.now()) || 0;
+            const wait = Math.max(1250,headerMs,(Number(detail?.retry_after) || 0) * 1000);
+            if (wait > 10000) return false;
+            summaryRetryUsed = true;
+            scheduleRefresh(wait);
             return true;
         }
         function refresh() {
@@ -430,12 +453,14 @@
             const previousRows = previousPartial?.levels || {};
             const query = {progressive:1,ready_levels:Object.keys(previousRows).join(',')};
             if (previousPartial?.resume_after) query.resume_after = previousPartial.resume_after;
-            request = ajax('summary',query);
+            request = ajax('summary',query,summaryRetryUsed ? 8000 : undefined);
             request.done(response => {
                 if (credentialsExpired || (!config.lessonsOnly && (dirty || studySyncPending()))) return;
                 const data = response && response.success && response.data;
                 fetchError = !data || !data.levels;
+                summaryStale = false;
                 if (!fetchError) {
+                    summaryRetryUsed = false;
                     if (data.preparing) {
                         const levels = {};
                         (data.ready_levels || []).forEach(level => {
@@ -451,7 +476,7 @@
                         if (advanced || !retryUntil) retryUntil = Date.now() + 180000;
                         mostReadyLessons = Math.max(mostReadyLessons,ready);
                         if (Date.now() < retryUntil) scheduleRefresh(advanced ? 100 : 2000);
-                        else { fetchError = true; retryUntil = 0; }
+                        else { summaryStale = true; fetchError = true; retryUntil = 0; }
                         return;
                     }
                     retryUntil = 0;
@@ -468,23 +493,29 @@
                         if (dayResetAt) dayResetTimer = window.setTimeout(refresh,resetIn);
                     }
                 }
-            }).fail(xhr => {
-                const detail = xhr.responseJSON && xhr.responseJSON.data;
-                if (detail && detail.code === 'll_level_progress_preparing' && xhr.status === 503) {
+            }).fail((xhr,status) => {
+                if (credentialsExpired) return;
+                const detail = xhr.responseJSON?.data;
+                if (detail?.code === 'll_level_progress_preparing' && xhr.status === 503) {
+                    summaryRetryUsed = false;
                     if (!retryUntil) retryUntil = Date.now() + 180000;
                     const wait = Math.max(1, Math.min(15,Number(detail.retry_after) || 3)) * 1000;
                     if (Date.now() + wait <= retryUntil) {
                         fetchError = false;
                         scheduleRefresh(wait);
-                        return;
+                    } else {
+                        retryUntil = 0;
+                        summaryStale = true;
+                        fetchError = true;
                     }
+                    return;
                 }
                 retryUntil = 0;
-                fetchError = true;
+                fetchError = !retryFailedSummary(xhr,detail,status);
             }).always(() => {
                 request = null;
                 if (dirty || (!config.lessonsOnly && studySyncPending())) { refresh(); return; }
-                dailyGoalPending = !fetchError && retryUntil > 0;
+                dailyGoalPending = !fetchError && (retryUntil > 0 || summaryStale);
                 render();
             });
         }
@@ -644,7 +675,7 @@
             const label = goal ? [heading,t.goalProgress.replace('%1$d',x).replace('%2$d',y),complete && t.goalComplete,canReopen && t.orthographyUndo].filter(Boolean).join(' · ')
                 : [heading,t.dailyRemaining,review.count].join(' · ');
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
-                if ((complete && !canReopen) || dailyGoalPending || progressUnavailable()) return;
+                if ((complete && !canReopen) || dailyGoalPending || summaryStale || progressUnavailable()) return;
                 if (studySyncPending()) { refreshSoon(); return; }
                 announce('');
                 if (goal) launchedDailyGoal = {reason:review.reason,day};
@@ -689,7 +720,7 @@
                 copy.append(element('strong','',heading),size);
                 control.append(copy,icon('forward'));
             }
-            if (dailyGoalPending) showDailyGoalLoading(control);
+            if (dailyGoalPending || summaryStale) showDailyGoalLoading(control);
             return control;
         }
         function dailyBoard(review, loading) {
@@ -1500,7 +1531,8 @@
                 }
                 if (!config.lessonsOnly) {
                     const expired = dailyDayExpired();
-                    const daily = unavailable || expired ? null : (summary?.review ?? lastCompleteSummary?.review);
+                    const daily = expired || (unavailable && !summaryStale)
+                        ? null : (summary?.review ?? lastCompleteSummary?.review);
                     const loadingDaily = options.signedIn && (!summary || summary.preparing || expired) && !unavailable;
                     const review = dailyBoard(daily,loadingDaily);
                     if (review) {

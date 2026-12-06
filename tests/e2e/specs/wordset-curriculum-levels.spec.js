@@ -2406,7 +2406,11 @@ test('a persistently unsaved Learned Words answer can be retried without startin
   await page.clock.fastForward(21000);
   const retry=page.getByRole('button',{name:labels.retry,exact:true});
   await expect(retry).toBeVisible();
-  await expect(learned).toHaveCount(0);
+  await expectDailyCount(learned,99,100);
+  await expect(learned.locator('[data-ll-daily-count]')).toBeVisible();
+  await expect(learned).toHaveAttribute('aria-disabled','true');
+  await expect(learned).not.toHaveClass(/is-pending|ll-level-sheen/);
+  await learned.dispatchEvent('click');
   expect(attempts).toBe(2);
   expect(requests.filter(req=>req.operation==='launch')).toHaveLength(0);
   allowSave=true;
@@ -3706,35 +3710,108 @@ test('partial summaries resume after the last lesson and fluctuating readiness c
   }
 });
 
-test('a failed daily goal refresh stops the sheen and Retry shows a confirmed goal',async({page})=>{
-  const summary={due:12,review:dailyReview(goal('due',6)),levels:{}};
-  let releaseFailure, releaseRetry;
-  const failure=new Promise(resolve=>{releaseFailure=resolve;});
-  const retried=new Promise(resolve=>{releaseRetry=resolve;});
-  const requests=await mount(page,{signed:true,summary,summaryResponses:[null,failure,retried]});
+test('a transient daily goal refresh retries automatically with the last confirmed count visible',async({page})=>{
+  const summary={due:12,review:dailyReview(goal('due',6,1)),levels:{},next_reset_in:3600};
+  const rateLimited={status:429,headers:{'Retry-After':'1'},
+    json:{success:false,data:{code:'rate_limited'}}};
+  let releaseAutomatic;
+  const automatic=new Promise(resolve=>{releaseAutomatic=resolve;});
+  const requests=await mount(page,{signed:true,progressMini:true,summary,summaryResponses:[null,rateLimited,automatic]});
+  const reads=()=>requests.filter(request=>request.operation==='summary').length;
   const daily=dailyTile(page);
+  const count=daily.locator('[data-ll-daily-count]');
+  const due=page.locator('[data-ll-progress-mini-due]');
   const retry=page.getByRole('button',{name:labels.retry,exact:true});
-  await expectDailyCount(daily,0,6);
+  await expectDailyCount(daily,1,6);
 
   try {
     await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
-    await expectDailyGoalPending(daily);
-    releaseFailure({status:500,json:{success:false,data:{code:'ll_level_progress_failed'}}});
-    await expect(retry).toBeVisible();
-    await expect(daily).toHaveCount(0);
-    await expect(page.locator('.ll-level-review-placeholder')).toHaveCount(0);
-    await retry.click();
-    await expect.poll(()=>requests.filter(request=>request.operation==='summary').length).toBe(3);
-    await expect(daily).toHaveCount(0);
-    await expect(page.locator('.ll-level-review-placeholder')).toHaveCount(0);
+    await expect.poll(reads).toBe(3);
+    await expect(count).toBeVisible();
+    await expectDailyCount(daily,1,6);
+    await expect(daily).toHaveAttribute('aria-disabled','true');
+    await expect(due).toHaveText('12');
+    await expect(retry).toHaveCount(0);
+    await daily.dispatchEvent('click');
+    expect(requests.filter(request=>request.operation==='launch')).toHaveLength(0);
   } finally {
-    releaseFailure();
     summary.review=dailyReview(goal('due',6,2));
     summary.due=10;
-    releaseRetry();
+    releaseAutomatic();
   }
   await expectDailyCount(daily,2,6);
-  await expect(daily).not.toHaveClass(/is-pending/);
+  await expect(due).toHaveText('10');
+  await expect(daily).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+});
+
+test('a persistent daily goal refresh failure preserves progress and allows manual Retry',async({page})=>{
+  const summary={due:12,review:dailyReview(goal('due',6,1)),levels:{},next_reset_in:3600};
+  const unavailable={status:503,json:{success:false,data:{code:'ll_level_progress_unavailable',retry_after:1}}};
+  let releaseManual;
+  const manual=new Promise(resolve=>{releaseManual=resolve;});
+  const requests=await mount(page,{signed:true,progressMini:true,summary,summaryResponses:[null,unavailable,unavailable,manual]});
+  const reads=()=>requests.filter(request=>request.operation==='summary').length;
+  const daily=dailyTile(page);
+  const count=daily.locator('[data-ll-daily-count]');
+  const due=page.locator('[data-ll-progress-mini-due]');
+  const retry=page.getByRole('button',{name:labels.retry,exact:true});
+  await expectDailyCount(daily,1,6);
+
+  try {
+    await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
+    await expect(retry).toBeVisible();
+    expect(reads()).toBe(3);
+    await expect(count).toBeVisible();
+    await expectDailyCount(daily,1,6);
+    await expect(daily).toHaveAttribute('aria-disabled','true');
+    await expect(daily).not.toHaveClass(/is-pending|ll-level-sheen/);
+    await expect(due).toHaveText('12');
+    await daily.dispatchEvent('click');
+    expect(requests.filter(request=>request.operation==='launch')).toHaveLength(0);
+
+    await retry.click();
+    await expect.poll(reads).toBe(4);
+    await expect(count).toBeVisible();
+    await expect(daily).toHaveAttribute('aria-disabled','true');
+  } finally {
+    summary.review=dailyReview(goal('due',6,2));
+    summary.due=10;
+    releaseManual();
+  }
+  await expectDailyCount(daily,2,6);
+  await expect(due).toHaveText('10');
+  await expect(daily).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+});
+
+test('a retained unfinished goal disappears at site midnight before the next board responds',async({page})=>{
+  await page.clock.install({time:new Date('2026-11-30T23:59:30Z')});
+  const summary={due:12,review:dailyReview(goal('due',6,1)),levels:{},next_reset_in:30};
+  const unavailable={status:503,json:{success:false,data:{code:'ll_level_progress_unavailable',retry_after:1}}};
+  let releaseNewDay;
+  const newDay=new Promise(resolve=>{releaseNewDay=resolve;});
+  const requests=await mount(page,{signed:true,summary,summaryResponses:[null,unavailable,unavailable,newDay]});
+  const daily=dailyTile(page);
+  const retry=page.getByRole('button',{name:labels.retry,exact:true});
+  await expectDailyCount(daily,1,6);
+
+  try {
+    await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
+    await expect(retry).toBeVisible();
+    await expect(daily.locator('[data-ll-daily-count]')).toBeVisible();
+    await expect(daily).toHaveAttribute('aria-disabled','true');
+
+    await page.clock.fastForward(31000);
+    await expect.poll(()=>requests.filter(request=>request.operation==='summary').length).toBe(4);
+    await expect(daily).toHaveCount(0);
+  } finally {
+    summary.review={day:'2026-12-01',goals:[goal('working',4)]};
+    summary.next_reset_in=3600;
+    releaseNewDay();
+  }
+  await expectDailyCount(dailyTile(page,'working'),0,4);
+  await expect(daily).toHaveCount(0);
   await expect(retry).toHaveCount(0);
 });
 

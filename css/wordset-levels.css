@@ -747,7 +747,7 @@
     place-content: center;
     place-items: center;
 }
-.ll-wordset-page .ll-level-daily-track > .ll-level-review-all.is-complete[aria-disabled="true"] { cursor: default; }
+.ll-wordset-page .ll-level-daily-track > .ll-level-review-all[aria-disabled="true"]:not(.is-pending) { cursor: default; }
 .ll-level-daily-track .ll-level-review-all.is-complete > [data-ll-goal-hit] {
     grid-area: 1 / 1;
     inline-size: 1.3rem;
