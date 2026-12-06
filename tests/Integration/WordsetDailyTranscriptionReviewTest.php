@@ -39,7 +39,7 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
     private function request(string $operation = 'load', array $item = [], ?string $text = null, ?int $now = null) {
         return ll_tools_daily_transcription_request($this->manager, [
             'operation' => $operation, 'wordset_id' => $this->wordset, 'day' => $item['day'] ?? '',
-            'recording_id' => $item['id'] ?? 0, 'revision' => $item['revision'] ?? '',
+            'recording_id' => $item['recording_id'] ?? $item['id'] ?? 0, 'revision' => $item['revision'] ?? '',
             'text' => $text ?? ($item['text'] ?? ''),
         ], $now ?? $this->now);
     }
@@ -160,8 +160,9 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
         add_filter('get_post_metadata', $fail_next_read, 10, 3);
         try {
             $approved = $this->request('approve', $loaded['item']);
+            $this->assertSame($first, $approved['undo']['recording_id']);
             $this->assertSame(['day' => $loaded['day'], 'target' => 2, 'done' => 1,
-                'item' => null, 'load_pending' => true], $approved);
+                'item' => null, 'load_pending' => true], array_diff_key($approved, ['undo' => true]));
             $this->assertSame($approved, $this->request('approve', $loaded['item']));
         } finally {
             remove_filter('get_post_metadata', $fail_next_read, 10);
@@ -172,6 +173,82 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
         $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($first, 'recording_text'));
         $study = ll_tools_wordset_level_daily_study($this->manager, $this->wordset, ll_tools_wordset_level_day_start($this->now));
         $this->assertSame([wp_get_post_parent_id($first)], array_keys($study['outcomes']));
+    }
+
+    public function test_undo_reopens_the_last_approval_and_restores_only_its_text_and_credit(): void {
+        global $wpdb;
+        $first = $this->recording(['recording_text' => true]);
+        $word = (int) wp_get_post_parent_id($first);
+        $second = $this->recording(['recording_text' => true, 'recording_ipa' => true], word: $word);
+        $draft = 'Rast? \\ original';
+        update_post_meta($second, 'recording_text', wp_slash($draft));
+        $this->assertSame($draft, get_post_meta($second, 'recording_text', true));
+        $tables = ll_tools_user_progress_table_names();
+        $study_ids = fn() => $wpdb->get_col($wpdb->prepare(
+            "SELECT event_uuid FROM {$tables['events']} WHERE user_id = %d AND word_id = %d ORDER BY id", $this->manager, $word));
+
+        $first_approved = $this->request('approve', $this->request()['item']);
+        $first_progress = ll_tools_daily_transcription_progress_row($this->manager, $word);
+        $first_events = $study_ids();
+        $this->assertCount(1, $first_events);
+        $this->assertSame($first, $first_approved['undo']['recording_id']);
+        $this->assertSame($second, $first_approved['item']['id']);
+        $second_approved = $this->request('approve', $first_approved['item'], 'An incorrect edit');
+        $this->assertSame($second, $second_approved['undo']['recording_id']);
+        $this->assertCount(2, $study_ids());
+        $this->assertNull($second_approved['item']);
+        $this->assertSame(2, $second_approved['done']);
+        $this->assertSame('edit_conflict', $this->request('undo', $first_approved['undo'])->get_error_code());
+
+        $undo = $second_approved['undo'] + ['day' => $second_approved['day']];
+        $reopened = $this->request('undo', $undo);
+        $this->assertIsArray($reopened);
+        $this->assertSame($reopened, $this->request('undo', $undo));
+        $this->assertSame($first_approved['undo'], $reopened['undo']);
+        $this->assertSame(1, $reopened['done']);
+        $this->assertSame($second, $reopened['item']['id']);
+        $this->assertSame($draft, $reopened['item']['text']);
+        $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($second, 'recording_text'));
+        $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($second, 'recording_ipa'));
+        $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($first, 'recording_text'));
+        $this->assertSame($first_events, $study_ids());
+        $this->assertSame($first_progress, ll_tools_daily_transcription_progress_row($this->manager, $word));
+        $this->assertSame('edit_conflict', $this->request('approve', $first_approved['item'], 'An incorrect edit')->get_error_code());
+
+        $corrected = $this->request('approve', $reopened['item'], 'A corrected edit');
+        $this->assertSame(2, $corrected['done']);
+        $this->assertSame('A corrected edit', get_post_meta($second, 'recording_text', true));
+        $this->assertCount(2, $study_ids());
+        $this->assertNotSame($undo['revision'], $corrected['undo']['revision']);
+        $this->assertSame('edit_conflict', $this->request('undo', $undo)->get_error_code());
+    }
+
+    public function test_undo_does_not_overwrite_a_later_recording_edit(): void {
+        $id = $this->recording(['recording_text' => true]);
+        $approved = $this->request('approve', $this->request()['item']);
+        update_post_meta($id, 'recording_text', 'A later edit');
+        $this->assertSame('edit_conflict', $this->request('undo', $approved['undo'])->get_error_code());
+        $this->assertSame('A later edit', get_post_meta($id, 'recording_text', true));
+        $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($id, 'recording_text'));
+        $loaded = $this->request();
+        $this->assertSame(1, $loaded['done']);
+        $this->assertArrayNotHasKey('undo', $loaded);
+    }
+
+    public function test_undo_does_not_revert_later_study_for_that_word(): void {
+        $id = $this->recording(['recording_text' => true]);
+        $word = (int) wp_get_post_parent_id($id);
+        $approved = $this->request('approve', $this->request()['item']);
+        $stats = ll_tools_process_progress_events_batch($this->manager, [[
+            'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
+            'word_id' => $word, 'wordset_id' => $this->wordset, 'is_correct' => true,
+        ]]);
+        $this->assertSame(1, $stats['processed']);
+        $progress = ll_tools_daily_transcription_progress_row($this->manager, $word);
+        $this->assertSame('edit_conflict', $this->request('undo', $approved['undo'])->get_error_code());
+        $this->assertSame($progress, ll_tools_daily_transcription_progress_row($this->manager, $word));
+        $this->assertFalse(ll_tools_ipa_keyboard_recording_field_needs_review($id, 'recording_text'));
+        $this->assertArrayNotHasKey('undo', $this->request());
     }
 
     public function test_goal_stages_only_under_the_planner_lock_and_caps_at_fifty(): void {
@@ -203,7 +280,8 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
         $recheck = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day, false);
         $this->assertSame('ll_level_daily_board_recheck', $recheck->get_error_code());
         $goal = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day);
-        $this->assertSame(['reason' => 'orthography', 'mode' => 'orthography', 'target' => 1, 'done' => 1, 'count' => 0], $goal);
+        $this->assertSame(['reason' => 'orthography', 'mode' => 'orthography', 'target' => 1, 'done' => 1, 'count' => 0,
+            'undo_available' => true], $goal);
         $this->assertNull($this->request()['item']);
     }
 }

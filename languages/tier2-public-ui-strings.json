@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1039,
+    "entry_count": 1042,
     "entries": [
         {
             "key": "adee136dff8d8dc5540c5fcb347c2f4f5f0b9304",
@@ -4110,6 +4110,42 @@
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:64"
+            ]
+        },
+        {
+            "key": "a4276351def912b9a2ef43e467d6be29b579c9f9",
+            "context": "",
+            "msgid": "Undo last approval",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:66"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:66"
+            ]
+        },
+        {
+            "key": "34788555d465ff94dae43cc294af3ddb91c506ec",
+            "context": "",
+            "msgid": "Approval undone.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:67"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:67"
+            ]
+        },
+        {
+            "key": "00a0347b4b53480a633686637d11091a4dadd9c3",
+            "context": "",
+            "msgid": "Could not undo the approval.",
+            "msgid_plural": null,
+            "references": [
+                "includes/lib/wordset-level-labels.php:68"
+            ],
+            "public_references": [
+                "includes/lib/wordset-level-labels.php:68"
             ]
         },
         {

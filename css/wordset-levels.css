@@ -740,8 +740,8 @@
     grid-template-rows: auto auto;
     place-content: center;
     place-items: center;
-    cursor: default;
 }
+.ll-wordset-page .ll-level-daily-track > .ll-level-review-all.is-complete[aria-disabled="true"] { cursor: default; }
 .ll-level-daily-track .ll-level-review-all.is-complete > [data-ll-goal-hit] {
     grid-area: 1 / 1;
     inline-size: 1.3rem;
@@ -800,8 +800,17 @@
 }
 .ll-wordset-page .ll-daily-transcription-button { min-height: 44px; padding: .35rem .75rem; }
 .ll-daily-transcription-header .ll-daily-transcription-button { flex: 0 0 44px; padding: .35rem; }
+.ll-daily-transcription-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    min-block-size: 44px;
+    margin: .25rem 0 .6rem;
+}
 .ll-wordset-page .ll-daily-transcription-progress {
-    margin: .35rem 0 .8rem;
+    margin: 0;
     color: var(--ll-wp-muted);
     font-weight: 650;
     font-variant-numeric: tabular-nums;

@@ -31,6 +31,9 @@ includes/lib/wordset-curriculum.php
 includes/lib/wordset-level-daily.php
 includes/lib/wordset-level-daily-learn.php
 includes/lib/wordset-level-daily-layout.php
+includes/lib/wordset-level-daily-transcription.php
+includes/lib/wordset-level-daily-transcription-approval.php
+includes/lib/wordset-level-daily-transcription-undo.php
 includes/lib/review-day-cache.php
 includes/lib/wordset-game-progress.php
 includes/lib/wordset-level-game.php
@@ -76,6 +79,7 @@ js/public-viewport-guard.js
 js/wordset-buttons-refresh.js
 js/wordset-pages.js
 js/wordset-levels.js
+js/daily-transcription-review.js
 js/word-copy-dialog.js
 js/wordset-transcription-review.js
 js/recording-history.js

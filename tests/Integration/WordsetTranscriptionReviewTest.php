@@ -209,11 +209,55 @@ final class WordsetTranscriptionReviewTest extends LL_Tools_TestCase
             $this->assertWPError($changed);
             $this->assertSame('edit_conflict', $changed->get_error_code());
             $resumed = $request($approve);
-            $this->assertSame(['day' => $loaded['day'], 'target' => 1, 'done' => 1, 'item' => null], $resumed);
+            $this->assertSame($id, $resumed['undo']['recording_id']);
+            $this->assertSame(['day' => $loaded['day'], 'target' => 1, 'done' => 1, 'item' => null], array_diff_key($resumed, ['undo' => true]));
             $this->assertSame($resumed, $request($approve));
             $this->assertSame('edit_conflict', $request(['text' => 'A different draft'] + $approve)->get_error_code());
             $this->assertSame(1, $event_count());
             $this->assertArrayNotHasKey('approval_intents', get_user_meta($this->manager, $key, true));
+
+            $undo = ['operation' => 'undo', 'day' => $loaded['day']] + $resumed['undo'];
+            $deny_undo_receipt = fn($allowed, $user_id, $meta, $value) => $meta === $key
+                && empty($value['courses'][$this->wordset]['approved'][$id]) ? false : $allowed;
+            add_filter('ll_tools_user_progress_meta_write_allowed', $deny_undo_receipt, 10, 4);
+            try {
+                $failed = $request($undo);
+                $this->assertWPError($failed);
+                $this->assertSame('receipt', $failed->get_error_data()['stage']);
+            } finally {
+                remove_filter('ll_tools_user_progress_meta_write_allowed', $deny_undo_receipt, 10);
+            }
+            $this->assertSame('Original text', get_post_meta($id, 'recording_text', true));
+            $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($id, 'recording_text'));
+            $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($id, 'recording_ipa'));
+            $this->assertSame(1, $event_count());
+            $this->assertArrayHasKey($this->wordset, get_user_meta($this->manager, $key, true)['undo_intents']);
+
+            $undone = $request($undo);
+            $this->assertSame($id, $undone['item']['id']);
+            $this->assertSame(0, $undone['done']);
+            $this->assertSame($undone, $request($undo));
+            $this->assertArrayNotHasKey('undo_intents', get_user_meta($this->manager, $key, true));
+            $this->assertSame(0, $event_count());
+            $this->assertNull(ll_tools_daily_transcription_progress_row($this->manager, $word_id));
+
+            $again = $request(['revision' => $undone['item']['revision']] + $approve);
+            add_filter('ll_tools_user_progress_meta_write_allowed', $deny_undo_receipt, 10, 4);
+            try {
+                $failed = $request(['operation' => 'undo', 'day' => $loaded['day']] + $again['undo']);
+                $this->assertWPError($failed);
+                $this->assertSame('receipt', $failed->get_error_data()['stage']);
+            } finally {
+                remove_filter('ll_tools_user_progress_meta_write_allowed', $deny_undo_receipt, 10);
+            }
+            update_post_meta($id, 'recording_text', 'Later editor change');
+            $this->assertSame('edit_conflict', $request()->get_error_code());
+            $this->assertArrayNotHasKey('undo_intents', get_user_meta($this->manager, $key, true));
+            $this->assertSame('Later editor change', get_post_meta($id, 'recording_text', true));
+            $this->assertSame(1, $event_count());
+            $current = $request();
+            $this->assertSame(1, $current['done']);
+            $this->assertArrayNotHasKey('undo', $current);
         } finally {
             $wpdb->postmeta = $original_table;
             wp_cache_delete($id, 'post_meta');

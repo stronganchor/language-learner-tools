@@ -2811,6 +2811,86 @@ test('transcription review resumes with its draft and retries approval and the n
   await expect.poll(() => requests.filter(request => request.operation === 'summary').length).toBe(2);
 });
 
+test('transcription review undoes the latest approval and restores a draft while moving between recordings', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 760});
+  await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.resolve(); });
+  const first = {id: 11, audio_url: '/first.mp3', text: 'Original spelling', revision: 'first'};
+  const second = {id: 12, audio_url: '/second.mp3', text: 'Second spelling', revision: 'second'};
+  const third = {id: 13, audio_url: '/third.mp3', text: 'Third spelling', revision: 'third'};
+  const queue = [first, second, third];
+  const approved = [];
+  const summary = {review: dailyReview(goal('orthography', 2)), levels: {}};
+  let undoAttempts = 0;
+  const requests = await mount(page, {
+    signed: true,
+    summary,
+    transcriptionReview(data) {
+      if (data.operation === 'approve') approved.push(queue.shift());
+      if (data.operation === 'skip') queue.push(queue.shift());
+      if (data.operation === 'undo') {
+        if (++undoAttempts === 1) return {status: 503, json: {success: false, data: {code: 'll_daily_transcription_save_failed'}}};
+        queue.unshift(approved.pop());
+      }
+      const last = approved.at(-1);
+      const undo = last ? {recording_id: last.id, revision: 'undo-' + last.revision} : null;
+      summary.review = dailyReview({...goal('orthography', 2, approved.length), undo_available: !!undo});
+      return {day, target: 2, done: approved.length, item: approved.length < 2 ? queue[0] : null, undo};
+    }
+  });
+  const tile = dailyTile(page, 'orthography');
+  await tile.click();
+  const dialog = page.getByRole('dialog', {name: 'Review transcriptions'});
+  const field = dialog.getByRole('textbox', {name: 'Transcription'});
+  const approve = dialog.getByRole('button', {name: 'Approve'});
+  const undo = dialog.getByRole('button', {name: labels.orthographyUndo});
+  const status = dialog.getByRole('status');
+  await expect(field).toHaveValue(first.text);
+  await expect(undo).toBeHidden();
+  await field.fill('Incorrect approval');
+  await approve.click();
+  await expect(field).toHaveValue(second.text);
+  await field.fill('Unsaved second draft');
+
+  await undo.click();
+  await expect(status).toHaveText(labels.orthographyUndoError);
+  await expect(field).toHaveValue('Unsaved second draft');
+  await expect(approve).toBeDisabled();
+  await expect(dialog.getByText('1 / 2')).toBeVisible();
+  await dialog.getByRole('button', {name: 'Retry'}).click();
+  await expect(field).toHaveValue(first.text);
+  await expect(field).toBeFocused();
+  await expect(status).toHaveText(labels.orthographyUndone);
+  await expect(dialog.getByText('0 / 2')).toBeVisible();
+  await expect(undo).toBeHidden();
+
+  await approve.click();
+  await expect(field).toHaveValue('Unsaved second draft');
+  await dialog.getByRole('button', {name: 'Skip'}).click();
+  await expect(field).toHaveValue(third.text);
+  await dialog.getByRole('button', {name: 'Skip'}).click();
+  await expect(field).toHaveValue('Unsaved second draft');
+  await approve.click();
+  await expect(status).toHaveText(labels.goalComplete);
+  await expect(dialog.getByText('2 / 2')).toBeVisible();
+  await expect(field).toBeHidden();
+  await expect(undo).toBeVisible();
+  await dialog.getByRole('button', {name: 'Close'}).click();
+  await expectDailyCount(tile, 2, 2);
+  await expect(tile).toBeEnabled();
+
+  await tile.click();
+  await undo.click();
+  await expect(field).toHaveValue(second.text);
+  await expect(dialog.getByText('1 / 2')).toBeVisible();
+  await dialog.getByRole('button', {name: 'Close'}).click();
+  await expectDailyCount(tile, 1, 2);
+  expect(requests.filter(request => request.operation === 'undo')).toEqual([
+    expect.objectContaining({day, nonce: 'transcript-editor', wordset_id: '77', recording_id: '11', revision: 'undo-first'}),
+    expect.objectContaining({day, recording_id: '11', revision: 'undo-first'}),
+    expect.objectContaining({day, recording_id: '12', revision: 'undo-second'})
+  ]);
+});
+
 test('no eligible daily goals leaves the level space immediately below search',async({page})=>{
   const summary={due:0,review:dailyReview(),levels:{}};
   await mount(page,{signed:true,summary});

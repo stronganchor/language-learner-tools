@@ -634,13 +634,14 @@
             if (!reason || !(goal ? target > 0 : Number(review.count) > 0)) return null;
             const [status,heading,quizMode,activityGlyph] = reason;
             const complete = goal && done >= target;
+            const canReopen = complete && review.reason === 'orthography' && review.undo_available === true;
             const locale = document.documentElement.lang || undefined;
             const x = done.toLocaleString(locale);
             const y = target.toLocaleString(locale);
-            const label = goal ? [heading,t.goalProgress.replace('%1$d',x).replace('%2$d',y),complete && t.goalComplete].filter(Boolean).join(' · ')
+            const label = goal ? [heading,t.goalProgress.replace('%1$d',x).replace('%2$d',y),complete && t.goalComplete,canReopen && t.orthographyUndo].filter(Boolean).join(' · ')
                 : [heading,t.dailyRemaining,review.count].join(' · ');
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
-                if (complete || dailyGoalPending || progressUnavailable()) return;
+                if ((complete && !canReopen) || dailyGoalPending || progressUnavailable()) return;
                 if (studySyncPending()) { refreshSoon(); return; }
                 announce('');
                 if (goal) launchedDailyGoal = {reason:review.reason,day};
@@ -670,7 +671,7 @@
                     options.progressIcon(status,'ll-level-daily-icon'));
             }
             if (complete) {
-                control.setAttribute('aria-disabled','true');
+                if (!canReopen) control.setAttribute('aria-disabled','true');
                 control.classList.add('is-complete');
                 const hit = icon('target-arrow');
                 hit.dataset.llGoalHit = '';

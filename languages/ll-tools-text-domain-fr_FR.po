@@ -6876,3 +6876,18 @@ msgstr "Impossible de lire l’enregistrement."
 #: includes/lib/wordset-level-labels.php:71
 msgid "Enter a transcription to approve it."
 msgstr "Saisis une transcription pour l’approuver."
+
+#. ll-tools-public-key: a4276351def912b9a2ef43e467d6be29b579c9f9
+#: includes/lib/wordset-level-labels.php:66
+msgid "Undo last approval"
+msgstr "Annuler la dernière approbation"
+
+#. ll-tools-public-key: 34788555d465ff94dae43cc294af3ddb91c506ec
+#: includes/lib/wordset-level-labels.php:67
+msgid "Approval undone."
+msgstr "Approbation annulée."
+
+#. ll-tools-public-key: 00a0347b4b53480a633686637d11091a4dadd9c3
+#: includes/lib/wordset-level-labels.php:68
+msgid "Could not undo the approval."
+msgstr "Impossible d’annuler l’approbation."

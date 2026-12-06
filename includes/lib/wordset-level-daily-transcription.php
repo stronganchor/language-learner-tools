@@ -80,12 +80,13 @@ function ll_tools_daily_transcription_state(int $uid, string $day) {
         return ll_tools_wordset_level_progress_error();
     }
     // An interrupted approval survives rollover until its original study event can be settled.
-    return ($state['day'] ?? '') === $day ? $state : ['day' => $day, 'courses' => []] + array_intersect_key((array) $state, ['approval_intents' => true]);
+    return ($state['day'] ?? '') === $day ? $state : ['day' => $day, 'courses' => []]
+        + array_intersect_key((array) $state, ['approval_intents' => true, 'undo_intents' => true]);
 }
 
 function ll_tools_daily_transcription_save_state(int $uid, int $wordset_id, array $state, array $queue): bool {
     $state['courses'][$wordset_id] = $queue;
-    return ll_tools_user_progress_update_meta_verified($uid, ll_tools_daily_transcription_meta_key(), $state);
+    return ll_tools_user_progress_update_meta_verified($uid, ll_tools_daily_transcription_meta_key(), $state, preserve_slashes: true);
 }
 
 function ll_tools_daily_transcription_new_queue(int $wordset_id) {
@@ -116,6 +117,11 @@ function ll_tools_daily_transcription_goal(int $uid, int $wordset_id, string $da
         ll_tools_daily_transcription_approve($uid, $wordset_id, $state, $queue);
         if (!isset($state['approval_intents'][$wordset_id])) { $previous = $queue; }
     }
+    if (isset($state['undo_intents'][$wordset_id])) {
+        if (!$allow_board_creation) { return new WP_Error('ll_level_daily_board_recheck'); }
+        ll_tools_daily_transcription_undo($uid, $wordset_id, $state, $queue);
+        if (!isset($state['undo_intents'][$wordset_id])) { $previous = $queue; }
+    }
     // An interrupted approval may already have removed its review flag. Keep the goal reachable until its credit settles.
     if ($previous !== null && !isset($state['approval_intents'][$wordset_id]) && count($queue['approved']) < $queue['target']) {
         $head = ll_tools_daily_transcription_head($wordset_id, $queue);
@@ -130,7 +136,8 @@ function ll_tools_daily_transcription_goal(int $uid, int $wordset_id, string $da
     if (!$queue['target']) { return null; }
     $done = count($queue['approved']);
     return ['reason' => 'orthography', 'mode' => 'orthography', 'target' => $queue['target'],
-        'done' => $done, 'count' => max(0, $queue['target'] - $done)];
+        'done' => $done, 'count' => max(0, $queue['target'] - $done)]
+        + ($done >= $queue['target'] && ll_tools_daily_transcription_undo_descriptor($queue) ? ['undo_available' => true] : []);
 }
 
 /** Return a playable head; a skipped item stays at the back even across reloads. */
@@ -190,10 +197,16 @@ function ll_tools_daily_transcription_progress_event(int $uid, int $wordset_id, 
 }
 
 require_once __DIR__ . '/wordset-level-daily-transcription-approval.php';
+require_once __DIR__ . '/wordset-level-daily-transcription-undo.php';
 
 function ll_tools_daily_transcription_response(string $day, array $queue, ?array $item): array {
-    if ($item) { unset($item['word_id'], $item['needs_review']); }
-    return ['day' => $day, 'target' => $queue['target'], 'done' => count($queue['approved']), 'item' => $item];
+    if ($item) {
+        $item['revision'] = ll_tools_daily_transcription_action_revision($queue, $item);
+        unset($item['word_id'], $item['needs_review']);
+    }
+    $undo = ll_tools_daily_transcription_undo_descriptor($queue);
+    return ['day' => $day, 'target' => $queue['target'], 'done' => count($queue['approved']), 'item' => $item]
+        + ($undo ? ['undo' => $undo] : []);
 }
 
 function ll_tools_daily_transcription_matches_approval(array $approval, string $revision, string $text): bool {
@@ -213,7 +226,7 @@ function ll_tools_daily_transcription_request(int $uid, array $request, ?int $no
     $text = (string) ($request['text'] ?? '');
     $now = $now ?? time();
     $day = ll_tools_wordset_level_day_start($now)->format('Y-m-d');
-    if (!in_array($operation, ['load', 'approve', 'skip'], true)
+    if (!in_array($operation, ['load', 'approve', 'skip', 'undo'], true)
         || ($operation !== 'load' && (!$id || !preg_match('/^[a-f0-9]{64}$/D', $revision)))
         || ($operation === 'approve' && (strlen($text) > 8000 || ll_tools_word_grid_sanitize_non_ipa_text($text) === ''))) {
         return new WP_Error('invalid_request', __('Invalid request.', 'll-tools-text-domain'), ['status' => 400]);
@@ -244,6 +257,17 @@ function ll_tools_daily_transcription_request(int $uid, array $request, ?int $no
             if (is_wp_error($settled)) { return $settled; }
             $previous = $queue;
         }
+        if (isset($state['undo_intents'][$wordset_id])) {
+            $settled = ll_tools_daily_transcription_undo($uid, $wordset_id, $state, $queue);
+            if (is_wp_error($settled)) { return $settled; }
+            $previous = $queue;
+        }
+        if ($operation === 'undo') {
+            $settled = ll_tools_daily_transcription_undo($uid, $wordset_id, $state, $queue, ['recording_id' => $id, 'revision' => $revision]);
+            if (is_wp_error($settled)) { return $settled; }
+            $previous = $queue;
+            $operation = 'load';
+        }
         $approved = $operation === 'approve' && isset($queue['approved'][$id]);
         if ($approved && is_array($queue['approved'][$id])
             && !ll_tools_daily_transcription_matches_approval($queue['approved'][$id], $revision, $text)) {
@@ -255,10 +279,13 @@ function ll_tools_daily_transcription_request(int $uid, array $request, ?int $no
                 return $settled ? ll_tools_daily_transcription_response($day, $previous, null) + ['load_pending' => true] : $item;
             }
             if ($operation !== 'load' && !isset($queue['approved'][$id])) {
-                if (!$item || $item['id'] !== $id || !hash_equals($item['revision'], $revision)) { return ll_tools_daily_transcription_conflict(); }
+                if (!$item || $item['id'] !== $id || !hash_equals(ll_tools_daily_transcription_action_revision($queue, $item), $revision)) {
+                    return ll_tools_daily_transcription_conflict();
+                }
                 if ($operation === 'approve') {
                     $saved = ll_tools_daily_transcription_approve($uid, $wordset_id, $state, $queue,
-                        ['id' => $id, 'revision' => $revision, 'text' => $text, 'day' => $day, 'timestamp' => $now]);
+                        ['id' => $id, 'revision' => $revision, 'content_revision' => $item['revision'],
+                            'text' => $text, 'day' => $day, 'timestamp' => $now]);
                     if (is_wp_error($saved)) { return $saved; }
                     $previous = $queue;
                     $approved = true;

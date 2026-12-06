@@ -29504,3 +29504,15 @@ msgstr "Die Aufnahme konnte nicht abgespielt werden."
 #: includes/lib/wordset-level-labels.php:71
 msgid "Enter a transcription to approve it."
 msgstr "Gib eine Transkription ein, um sie zu bestätigen."
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Undo last approval"
+msgstr "Letzte Bestätigung rückgängig machen"
+
+#: includes/lib/wordset-level-labels.php:67
+msgid "Approval undone."
+msgstr "Bestätigung rückgängig gemacht."
+
+#: includes/lib/wordset-level-labels.php:68
+msgid "Could not undo the approval."
+msgstr "Die Bestätigung konnte nicht rückgängig gemacht werden."

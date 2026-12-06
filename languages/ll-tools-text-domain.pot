@@ -32325,3 +32325,15 @@ msgstr ""
 #: includes/lib/wordset-level-labels.php:61 includes/privacy.php:748
 msgid "Review transcriptions"
 msgstr ""
+
+#: includes/lib/wordset-level-labels.php:67
+msgid "Approval undone."
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:68
+msgid "Could not undo the approval."
+msgstr ""
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Undo last approval"
+msgstr ""

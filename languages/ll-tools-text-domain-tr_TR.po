@@ -29492,3 +29492,15 @@ msgstr "Kayıt çalınamadı."
 #: includes/lib/wordset-level-labels.php:71
 msgid "Enter a transcription to approve it."
 msgstr "Onaylamak için duyduğunu yaz."
+
+#: includes/lib/wordset-level-labels.php:66
+msgid "Undo last approval"
+msgstr "Son onayı geri al"
+
+#: includes/lib/wordset-level-labels.php:67
+msgid "Approval undone."
+msgstr "Onay geri alındı."
+
+#: includes/lib/wordset-level-labels.php:68
+msgid "Could not undo the approval."
+msgstr "Onay geri alınamadı."

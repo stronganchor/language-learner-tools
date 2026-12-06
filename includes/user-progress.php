@@ -2104,7 +2104,7 @@ function ll_tools_get_user_category_progress($user_id = 0): array {
  * WordPress returns false for both cases. The readback keeps progress ingestion
  * fail-closed without turning a harmless no-op into a retry loop.
  */
-function ll_tools_user_progress_update_meta_verified(int $user_id, string $meta_key, $value): bool {
+function ll_tools_user_progress_update_meta_verified(int $user_id, string $meta_key, $value, bool $preserve_slashes = false): bool {
     global $wpdb;
 
     if ($user_id <= 0 || $meta_key === '') {
@@ -2123,7 +2123,7 @@ function ll_tools_user_progress_update_meta_verified(int $user_id, string $meta_
     }
 
     $wpdb->last_error = '';
-    $updated = update_user_meta($user_id, $meta_key, $value);
+    $updated = update_user_meta($user_id, $meta_key, $preserve_slashes ? wp_slash($value) : $value);
     if ((string) $wpdb->last_error !== '') {
         return false;
     }

@@ -75,7 +75,10 @@ It stays available at portrait phone widths even when the Last column is hidden.
   in that recording and clears its orthography flag. It preserves the word's
   title, IPA, and other review flags. If the approval is interrupted, use
   **Retry** to resume it with the same text. An approval that already earned
-  credit stays counted while the next recording loads.
+  credit stays counted while the next recording loads. Use **Undo last
+  approval** to restore that recording’s previous spelling, return it to the
+  front of the queue, and remove its daily review and Practice credit. A
+  recording or study result changed since approval may need manual review.
 - The **Last** column, its date filters, and their totals use the later of
   direct study and a correct review through a linked card. The date comes
   from that learner's recorded outcome, including outcomes before a link

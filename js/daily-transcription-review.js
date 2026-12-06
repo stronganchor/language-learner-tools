@@ -32,7 +32,10 @@
         close.setAttribute('aria-label', labels.close);
         close.autofocus = true;
 
-        const progress = add(dialog, 'p', 'll-daily-transcription-progress');
+        const tools = add(dialog, 'div', 'll-daily-transcription-tools');
+        const progress = add(tools, 'p', 'll-daily-transcription-progress');
+        const undo = button(tools, labels.orthographyUndo, 'button', 'back');
+        undo.hidden = true;
         const status = add(dialog, 'p', 'll-daily-transcription-status');
         status.setAttribute('role', 'status');
         const form = add(dialog, 'form', 'll-daily-transcription-form');
@@ -87,7 +90,8 @@
             const busy = !!message;
             form.setAttribute('aria-busy', String(busy));
             for (const control of [input, replay, retry]) control.disabled = busy;
-            approve.disabled = skip.disabled = busy || !!session?.conflicted;
+            approve.disabled = skip.disabled = busy || !!session?.conflicted || session?.retryOperation === 'undo';
+            undo.disabled = busy || !!session?.conflicted || session?.retryOperation === 'approve';
             if (busy) status.textContent = message;
         }
 
@@ -96,29 +100,36 @@
                 current.changed = current.conflicted = true;
                 approve.disabled = skip.disabled = true;
             }
-            // A write response can be lost after the server commits. Keep the draft and let the
-            // editor retry the same recording; the server's approval receipt prevents double credit.
+            // A write response can be lost after the server commits. Preserve the draft and retry the same action.
             current.retryOperation = operation === 'load' || current.conflicted ? 'load'
-                : operation === 'approve' && transient ? 'approve' : '';
-            if (operation === 'approve' && transient) current.changed = true;
-            status.textContent = current.retryOperation === 'approve' ? fallback : detail?.message || fallback;
+                : transient && operation !== 'skip' ? operation : '';
+            if ((operation === 'approve' || operation === 'undo') && transient) current.changed = true;
+            status.textContent = ['approve', 'undo'].includes(current.retryOperation) ? fallback : detail?.message || fallback;
             retry.hidden = !current.retryOperation;
+            setPending('');
         }
 
         function request(current, operation) {
             if (current.request) return;
             const load = operation === 'load';
+            const isUndo = operation === 'undo';
+            const changesProgress = isUndo || operation === 'approve';
+            const draftKey = current.item && current.item.id + ':' + current.item.revision;
+            if (draftKey && operation !== 'approve') {
+                if (input.value !== (current.item.text || '')) current.drafts.set(draftKey, input.value);
+                else current.drafts.delete(draftKey);
+            }
             current.operation = operation;
             setPending(load ? labels.orthographyLoading : labels.saving);
             const fields = {action: 'll_tools_daily_transcription_review', operation, nonce, wordset_id: wordsetId};
             if (!load || !current.conflicted) fields.day = current.day;
             if (!load) {
                 audio.pause();
-                fields.recording_id = current.item.id;
-                fields.revision = current.item.revision;
+                fields.recording_id = isUndo ? current.undo.recording_id : current.item.id;
+                fields.revision = isUndo ? current.undo.revision : current.item.revision;
             }
             if (operation === 'approve') fields.text = input.value;
-            const fallbackError = load ? labels.orthographyLoadError : labels.orthographySaveError;
+            const fallbackError = load ? labels.orthographyLoadError : isUndo ? labels.orthographyUndoError : labels.orthographySaveError;
             current.request = $.ajax({url: ajaxUrl, method: 'POST', dataType: 'json', timeout: 20000, data: fields});
             if (!load) pendingWrite = current.request;
             current.request.always(() => {
@@ -128,42 +139,49 @@
             }).done(response => {
                 if (!response?.success) {
                     if (session === current) showError(current, response?.data, fallbackError, operation);
-                    else if (operation === 'approve') onLateSave();
+                    else if (changesProgress) onLateSave();
                     return;
                 }
                 if (session !== current) {
-                    if (operation === 'approve') onLateSave();
+                    if (changesProgress) onLateSave();
                     return;
                 }
                 const data = response.data;
-                current.changed ||= operation === 'approve' || Number(data.target) !== current.target || Number(data.done) !== current.done;
+                if (operation === 'approve') current.drafts.delete(draftKey);
+                current.changed ||= changesProgress || Number(data.target) !== current.target || Number(data.done) !== current.done;
                 current.target = Number(data.target);
                 current.done = Number(data.done);
                 current.day = data.day || current.day;
                 current.conflicted = false;
-                approve.disabled = skip.disabled = false;
+                current.undo = data.undo || null;
+                undo.hidden = !current.undo;
+                current.retryOperation = data.load_pending ? 'load' : '';
+                retry.hidden = !current.retryOperation;
+                setPending('');
                 count(data.done, data.target);
-                if (Number(data.target) > 0 && Number(data.done) >= Number(data.target)) {
-                    current.changed = true;
+                const complete = current.target > 0 && current.done >= current.target;
+                if (complete && !current.undo) {
                     dismiss();
                     return;
                 }
                 current.item = data.item;
                 form.hidden = !current.item;
-                current.retryOperation = data.load_pending ? 'load' : '';
-                retry.hidden = !current.retryOperation;
-                status.textContent = current.item ? ''
-                    : data.load_pending ? labels.orthographyLoadError : labels.orthographyEmpty;
-                if (!current.item) return;
-                input.value = current.item.text || '';
+                status.textContent = current.item ? (isUndo ? labels.orthographyUndone : '')
+                    : data.load_pending ? labels.orthographyLoadError : complete ? labels.goalComplete : labels.orthographyEmpty;
+                if (!current.item) {
+                    if (complete && !data.load_pending) close.focus();
+                    return;
+                }
                 const item = current.item;
+                input.value = current.drafts.get(item.id + ':' + item.revision) ?? item.text ?? '';
+                if (isUndo) input.focus();
                 current.playbackReady.then(() => {
                     if (session === current && current.item === item && current.playedItem !== item) play();
                 });
             }).fail(xhr => {
                 const transient = xhr.status === 0 || xhr.status === 408 || xhr.status === 429 || xhr.status >= 500;
                 if (session === current) showError(current, xhr.responseJSON?.data, fallbackError, operation, transient);
-                else if (operation === 'approve') onLateSave();
+                else if (changesProgress) onLateSave();
             });
         }
 
@@ -184,9 +202,10 @@
         function open(goal, day) {
             if (dialog.open) return;
             if (!dialog.isConnected) container.append(dialog);
-            const current = {day, target: Number(goal.target), done: Number(goal.done), item: null, request: null, changed: false};
+            const current = {day, target: Number(goal.target), done: Number(goal.done), item: null, request: null, undo: null, drafts: new Map(), changed: false};
             session = current;
             form.hidden = true;
+            undo.hidden = true;
             retry.hidden = true;
             count(goal.done, goal.target);
             dialog.showModal();
@@ -214,12 +233,14 @@
         retry.addEventListener('click', () => {
             if (session?.retryOperation === 'approve') form.requestSubmit();
             else if (session?.retryOperation === 'load') request(session, 'load');
+            else if (session?.retryOperation === 'undo' && session.undo) request(session, 'undo');
         });
+        undo.addEventListener('click', () => { if (session?.undo) request(session, 'undo'); });
         replay.addEventListener('click', () => { if (!session?.retryOperation) status.textContent = ''; play(); });
         skip.addEventListener('click', () => { if (session?.item) request(session, 'skip'); });
         form.addEventListener('submit', event => {
             event.preventDefault();
-            if (!session?.item || session.request || session.conflicted) return;
+            if (!session?.item || session.request || session.conflicted || session.retryOperation === 'undo') return;
             if (!input.value.trim()) {
                 status.textContent = labels.orthographyRequired;
                 input.focus();
