@@ -7,6 +7,7 @@
     const SPACE_SHOOTER_SHIP_CROSS_SECONDS = 1.24;
     const SPACE_SHOOTER_SHOT_SECONDS = 0.68;
     const BUBBLE_POP_GAME_SLUG = 'bubble-pop';
+    const BUBBLE_POP_CARD_COUNT = 4;
     const UNSCRAMBLE_GAME_SLUG = 'unscramble';
     const LINEUP_GAME_SLUG = 'line-up';
     const SPEAKING_PRACTICE_GAME_SLUG = 'speaking-practice';
@@ -3604,28 +3605,27 @@
         return selected;
     }
 
-    function selectBubblePromptWords(targetWord, distractors, recordingType) {
-        const targetParts = targetWord.part_of_speech;
+    function selectBubblePromptWords(targetWord, distractors, recordingType, preferMatchingParts = true) {
+        const targetCategoryId = targetWord.category_id;
+        if (!targetCategoryId) return null;
+
+        const targetParts = preferMatchingParts ? targetWord.part_of_speech : [];
         const rank = function (word) {
             if (!targetParts.length) return 0;
             if (word.part_of_speech.some(part => targetParts.includes(part))) return 2;
             return word.part_of_speech.length ? 0 : 1;
         };
-        const ranked = distractors.filter(word => wordsCanShareRound(targetWord, word, recordingType))
-            .sort((left, right) => rank(right) - rank(left));
+        const eligible = distractors.filter(word => word.category_id && word.id !== targetWord.id);
+        if (targetParts.length) eligible.sort((left, right) => rank(right) - rank(left));
         const sameCategory = [];
-        const otherCategories = [];
         const byCategory = new Map();
-        for (const word of ranked) {
-            if (wordsShareCategory(targetWord, word)) {
+        for (const word of eligible) {
+            if (word.category_id === targetCategoryId) {
                 sameCategory.push(word);
                 continue;
             }
-            otherCategories.push(word);
-            for (const categoryId of getWordCategoryIds(word)) {
-                if (!byCategory.has(categoryId)) byCategory.set(categoryId, []);
-                byCategory.get(categoryId).push(word);
-            }
+            if (!byCategory.has(word.category_id)) byCategory.set(word.category_id, []);
+            byCategory.get(word.category_id).push(word);
         }
 
         // Prefer one category mate and a pair from one different category.
@@ -3634,13 +3634,15 @@
         let best = null;
         let bestRank = -1;
         for (const near of sameCategory) {
+            if (!wordsCanShareRound(targetWord, near, recordingType)) continue;
             for (const group of byCategory.values()) {
                 if (group.length < 2) continue;
-                const eligible = group.filter(word => wordsCanShareRound(near, word, recordingType));
-                for (let i = 0; i < eligible.length - 1; i += 1) {
-                    const first = eligible[i];
-                    for (let j = i + 1; j < eligible.length; j += 1) {
-                        const second = eligible[j];
+                const compatible = group.filter(word => wordsCanShareRound(targetWord, word, recordingType)
+                    && wordsCanShareRound(near, word, recordingType));
+                for (let i = 0; i < compatible.length - 1; i += 1) {
+                    const first = compatible[i];
+                    for (let j = i + 1; j < compatible.length; j += 1) {
+                        const second = compatible[j];
                         const combinedRank = rank(near) + rank(first) + rank(second);
                         if (combinedRank <= bestRank) break;
                         if (!wordsCanShareRound(first, second, recordingType)) continue;
@@ -3653,10 +3655,7 @@
             }
         }
 
-        // Single-category lessons and smaller studied pools can still make a complete round.
-        const balanced = sameCategory.slice(0, 1).concat(otherCategories, sameCategory.slice(1));
-        return best || buildCompatiblePromptWordSet(targetWord, balanced, 4, recordingType)
-            || buildCompatiblePromptWordSet(targetWord, distractors, 4, recordingType);
+        return best;
     }
 
     function selectCompatiblePromptWords(targetWord, words, requiredCount, strategy, recordingType) {
@@ -3695,7 +3694,7 @@
     }
 
     function selectDistractorStrategy(run, targetWord, words, recordingType) {
-        if (run.slug === BUBBLE_POP_GAME_SLUG && run.cardCount === 4) return 'category-pair';
+        if (run.slug === BUBBLE_POP_GAME_SLUG) return run.requireCategoryPair ? 'category-pair' : 'same-category';
         return run.useSameCategoryDistractorsNext && hasCompatibleSameCategoryDistractor(targetWord, words, recordingType)
             ? 'same-category'
             : 'mixed';
@@ -3758,14 +3757,23 @@
         });
     }
 
-    function findPlayableTargets(words, cardCount) {
-        return (Array.isArray(words) ? words : []).filter(function (word) {
+    function findPlayableTargets(words, cardCount, requireCategoryPair = false) {
+        return words.filter(function (word) {
             return getGamePromptRecordingTypes(word).some(function (recordingType) {
                 const promptAudio = selectPromptAudio(word, [recordingType]);
                 const optionPool = getPromptOptionPool(word, words, promptAudio);
-                return !!selectCompatiblePromptWords(word, optionPool, cardCount, 'mixed', recordingType);
+                return requireCategoryPair
+                    ? !!selectBubblePromptWords(word, optionPool, recordingType, false)
+                    : !!selectCompatiblePromptWords(word, optionPool, cardCount, 'mixed', recordingType);
             });
         });
+    }
+
+    function getPictureTargetPlan(slug, words, cardCount) {
+        const paired = slug === BUBBLE_POP_GAME_SLUG ? findPlayableTargets(words, cardCount, true) : [];
+        return paired.length
+            ? { playableTargets: paired, requireCategoryPair: true }
+            : { playableTargets: findPlayableTargets(words, cardCount), requireCategoryPair: false };
     }
 
     function buildPreparedEntry(ctx, slug, rawEntry) {
@@ -3954,17 +3962,16 @@
                 return word.id > 0 && word.image !== '' && audio.url !== '';
             });
         const words = selectGameWords(normalizedSlug, eligibleWords, maxLoadedWords);
-        const playableTargets = (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG)
-            ? words.slice()
-            : findPlayableTargets(words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4));
-        const prepared = $.extend({}, entry, {
+        const targetPlan = (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG)
+            ? { playableTargets: words.slice() }
+            : getPictureTargetPlan(normalizedSlug, words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4));
+        const prepared = $.extend({}, entry, targetPlan, {
             slug: normalizedSlug,
             words: words,
-            playableTargets: playableTargets,
             available_word_count: toInt(entry.available_word_count) || eligibleWords.length,
             launch_word_cap: maxLoadedWords,
             launch_word_count: words.length,
-            launchable: !!entry.launchable && words.length >= minimumCount && playableTargets.length > 0,
+            launchable: !!entry.launchable && words.length >= minimumCount && targetPlan.playableTargets.length > 0,
             minimum_word_count: minimumCount,
             category_ids: uniqueIntList(entry.category_ids || [])
         });
@@ -5602,7 +5609,8 @@
         if (!run) {
             return;
         }
-        const eligible = findPlayableTargets(run.words, run.cardCount);
+        const { playableTargets: eligible, requireCategoryPair } = getPictureTargetPlan(run.slug, run.words, run.cardCount);
+        run.requireCategoryPair = requireCategoryPair;
         run.playableTargets = selectGameWords(run.slug, eligible, run.totalRounds || eligible.length);
         const playableLookup = {};
         run.playableTargets.forEach(function (word) {
@@ -8943,6 +8951,7 @@
             slug: gameSlug,
             words: entry.words.slice(),
             playableTargets: shuffle(selectedTargets.slice()),
+            requireCategoryPair: entry.requireCategoryPair === true,
             promptDeck: [],
             prompt: null,
             cards: [],
@@ -13001,10 +13010,9 @@
             correctHitVolume: 0.28,
             wrongHitVolume: 0.2
         });
-        gameConfigs[BUBBLE_POP_GAME_SLUG] = buildGameConfig(bubblePop, {
+        gameConfigs[BUBBLE_POP_GAME_SLUG] = buildGameConfig({ ...bubblePop, cardCount: BUBBLE_POP_CARD_COUNT }, {
             slug: BUBBLE_POP_GAME_SLUG,
             lives: 3,
-            cardCount: 4,
             maxLoadedWords: 60,
             introRampTurns: 10,
             introRampStartFactor: 0.5,

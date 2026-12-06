@@ -13539,7 +13539,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
         'bubblePop' => [
             'slug' => 'bubble-pop',
             'lives' => 3,
-            'cardCount' => $image_game_card_count,
+            'cardCount' => LL_TOOLS_BUBBLE_POP_CARD_COUNT,
             'maxLoadedWords' => function_exists('ll_tools_wordset_games_bubble_pop_launch_word_cap')
                 ? ll_tools_wordset_games_bubble_pop_launch_word_cap()
                 : 60,

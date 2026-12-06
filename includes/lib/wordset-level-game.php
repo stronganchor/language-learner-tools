@@ -96,20 +96,29 @@ function ll_tools_wordset_level_game_for_slug(int $wordset_id, int $uid, string 
         if (!$speaking) { return null; }
     }
     $minimum = ll_tools_wordset_games_min_word_count();
-    $picture_game = in_array($slug, ['space-shooter', 'bubble-pop'], true);
-    $image_choice_count = $picture_game ? ll_tools_wordset_get_image_game_card_count($wordset_id) : 0;
+    $bubble_pop = $slug === 'bubble-pop';
+    $picture_game = $bubble_pop || $slug === 'space-shooter';
+    $image_choice_count = $bubble_pop ? LL_TOOLS_BUBBLE_POP_CARD_COUNT
+        : ($picture_game ? ll_tools_wordset_get_image_game_card_count($wordset_id) : 0);
+    $owner_limit = max($minimum, 12);
     $kind = $picture_game ? 'picture' : $slug;
     if ($speaking) { $kind .= ':' . md5(wp_json_encode($speaking['zipa_settings'] ?? $speaking['target_field'])); }
     $curated = array_fill_keys($speaking['zipa_settings']['cardIds'] ?? [], true);
     $owners = [];
     $images = [];
     $duplicates = [];
+    $bubble_category_counts = [];
+    $bubble_pending = [];
+    $bubble_pair_count = 0;
     $lineup_activity = null;
     $lineup_score = -1;
     $lineup_scope = $slug === 'line-up' ? ll_tools_wordset_games_progress_scope($wordset_id, $uid) : null;
     $groups = ll_tools_wordset_level_game_groups($wordset_id, $uid, $slug, $categories, $members, $progress);
     if (is_wp_error($groups)) { return $groups; }
     foreach ($groups as [$cid, $group_members]) {
+        if ($bubble_pop && count($owners) >= $owner_limit && ($bubble_category_counts[$cid] ?? 0) >= 2) {
+            continue;
+        }
         $category = $categories[$cid];
         $enabled = ll_tools_is_category_enabled_for_game($cid, $slug, $complete);
         if (!$complete) { return ll_tools_wordset_level_read_error(); }
@@ -174,9 +183,30 @@ function ll_tools_wordset_level_game_for_slug(int $wordset_id, int $uid, string 
                     if (count($duplicates) < $minimum) { $duplicates[$wid] = $cid; }
                     continue;
                 }
+                $selected_in_category = $bubble_category_counts[$cid] ?? 0;
+                if ($bubble_pop && count($owners) >= $owner_limit && $selected_in_category === 0) {
+                    // The first lesson can fill the normal limit. Look for a full pair
+                    // in another lesson before spending any of its places on that lesson.
+                    [$pending_id, $pending_image] = $bubble_pending[$cid] ?? [0, ''];
+                    if (!$pending_id || isset($owners[$pending_id]) || isset($images[$pending_image])) {
+                        $bubble_pending[$cid] = [$wid, $image];
+                        continue;
+                    }
+                    if ($wid === $pending_id || $image === $pending_image) { continue; }
+                    $owners[$pending_id] = $cid;
+                    $images[$pending_image] = true;
+                    unset($bubble_pending[$cid]);
+                    $selected_in_category = 1;
+                }
                 $images[$image] = true;
                 $owners[$wid] = $cid;
-                if (count($owners) >= max($minimum, 12)) { break 3; }
+                if ($bubble_pop && ($bubble_category_counts[$cid] = $selected_in_category + 1) === 2) {
+                    ++$bubble_pair_count;
+                }
+                if (count($owners) >= $owner_limit) {
+                    if (!$bubble_pop || $bubble_pair_count >= 2) { break 3; }
+                    if ($bubble_category_counts[$cid] >= 2) { continue 3; }
+                }
             }
         }
     }
@@ -186,6 +216,14 @@ function ll_tools_wordset_level_game_for_slug(int $wordset_id, int $uid, string 
         $owners += array_slice($duplicates, 0, $minimum - count($owners), true);
     }
     if (count($owners) < $minimum) { return null; }
+    if ($bubble_pop && count($owners) > $owner_limit) {
+        $rows = [];
+        foreach ($owners as $wid => $cid) {
+            $rows[] = ['id' => $wid, 'category_id' => $cid];
+        }
+        $selected = ll_tools_wordset_games_limit_bubble_launch_words($rows, $owner_limit);
+        $owners = array_intersect_key($owners, array_fill_keys(array_column($selected, 'id'), true));
+    }
     $activity = ll_tools_wordset_level_activity('game', array_values($owners), array_keys($owners));
     return $activity + ['game_slug' => $slug, 'word_category_ids' => $owners];
 }
@@ -236,8 +274,12 @@ function ll_tools_wordset_level_game_entry(int $wordset_id, int $uid, array $act
     $words = ll_tools_wordset_level_game_words($wordset_id, $uid, $slug, $targets, $categories, $speaking, $rows);
     $count = count($words);
     if ($count < ll_tools_wordset_games_min_word_count()) { return null; }
-    if (in_array($slug, ['space-shooter', 'bubble-pop'], true)
-        && count(array_unique(array_column($words, 'image'))) < ll_tools_wordset_get_image_game_card_count($wordset_id)) { return null; }
+    $image_choice_count = match ($slug) {
+        'bubble-pop' => LL_TOOLS_BUBBLE_POP_CARD_COUNT,
+        'space-shooter' => ll_tools_wordset_get_image_game_card_count($wordset_id),
+        default => 0,
+    };
+    if ($image_choice_count && count(array_unique(array_column($words, 'image'))) < $image_choice_count) { return null; }
     if ($speaking) {
         if (isset($speaking['zipa_settings'])) {
             $entry['zipa'] = array_intersect_key($speaking['zipa_settings'], array_flip(['matcher', 'browserModelManifestUrl', 'stackCapture']));

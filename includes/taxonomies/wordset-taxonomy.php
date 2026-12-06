@@ -3948,7 +3948,7 @@ function ll_add_wordset_language_field($term) {
             . '<option value="large" ' . selected($games_image_size, 'large', false) . '>' . esc_html__('Large (3 picture cards)', 'll-tools-text-domain') . '</option>'
             . '</select>',
         'll-wordset-games-image-size',
-        __('Controls Space Shooter and Bubble Pop. Large uses 3 picture cards at a time instead of 4 so images can render bigger.', 'll-tools-text-domain')
+        __('Controls Space Shooter. Large uses 3 picture cards at a time instead of 4 so images can render bigger.', 'll-tools-text-domain')
     );
 
     $answer_option_font_family_field_html = '<select id="ll-wordset-answer-option-font-family" name="ll_wordset_answer_option_text_font_family"';

@@ -26,6 +26,8 @@ function ll_tools_render_level_game_loading_dialog(string $back_url = ''): strin
     return (string) ob_get_clean();
 }
 
+const LL_TOOLS_BUBBLE_POP_CARD_COUNT = 4;
+
 function ll_tools_wordset_games_min_word_count(): int {
     return max(5, (int) apply_filters('ll_tools_wordset_games_min_word_count', 5));
 }
@@ -2276,6 +2278,44 @@ function ll_tools_wordset_games_limit_launch_words(array $words, int $word_cap):
     return array_slice($selected, 0, $word_cap);
 }
 
+/** Keep category pairs together when capping the picture pool, including across progress statuses. */
+function ll_tools_wordset_games_limit_bubble_launch_words(array $words, int $word_cap): array {
+    if (count($words) <= $word_cap) { return $words; }
+
+    $first_pairs = [];
+    foreach ($words as $word) {
+        $cid = $word['category_id'];
+        if (count($first_pairs[$cid] ?? []) < 2) {
+            $first_pairs[$cid][] = $word;
+        }
+    }
+    $first_pairs = array_filter($first_pairs, static fn(array $pair): bool => count($pair) === 2);
+    if (count($first_pairs) < 2) {
+        return ll_tools_wordset_games_limit_launch_words($words, $word_cap);
+    }
+
+    $selected = [];
+    foreach ($first_pairs as $pair) {
+        if (count($selected) + 2 > $word_cap) { break; }
+        foreach ($pair as $word) { $selected[$word['id']] = $word; }
+    }
+
+    if (count($selected) === $word_cap) { return array_values($selected); }
+    $paired = $singletons = [];
+    foreach ($words as $word) {
+        if (isset($selected[$word['id']])) { continue; }
+        if (isset($first_pairs[$word['category_id']])) {
+            $paired[] = $word;
+        } else {
+            $singletons[] = $word;
+        }
+    }
+
+    $remaining = $word_cap - count($selected);
+    $backfill = array_slice(ll_tools_wordset_games_limit_launch_words($paired, $remaining), 0, $remaining);
+    return array_merge(array_values($selected), $backfill, array_slice($singletons, 0, $remaining - count($backfill)));
+}
+
 function ll_tools_wordset_games_collect_visible_words_for_candidate_pool(
     int $wordset_id,
     int $user_id,
@@ -3401,15 +3441,17 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     }
 
     $selected = [];
-    foreach ($groups as $group) {
-        if ($offline_category_ids === null) {
-            $remaining = $launch_word_cap - count($selected);
-            if ($remaining <= 0) {
-                break;
+    if ($game_slug === 'bubble-pop' && $offline_category_ids === null) {
+        $selected = ll_tools_wordset_games_limit_bubble_launch_words(array_merge(...array_values($groups)), $launch_word_cap);
+    } else {
+        foreach ($groups as $group) {
+            if ($offline_category_ids === null) {
+                $remaining = $launch_word_cap - count($selected);
+                if ($remaining <= 0) { break; }
+                $group = ll_tools_wordset_games_limit_launch_words($group, $remaining);
             }
-            $group = ll_tools_wordset_games_limit_launch_words($group, $remaining);
+            array_push($selected, ...$group);
         }
-        array_push($selected, ...$group);
     }
     $source = $use_progress ? ($has_mastered ? 'studied_mastered' : 'studied') : 'starter';
     return [

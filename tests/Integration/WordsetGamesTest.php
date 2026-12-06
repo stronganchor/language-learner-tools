@@ -1732,6 +1732,71 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([$cid], $entry['category_ids']);
     }
 
+    public function test_level_bubble_pop_reserves_two_pictures_from_a_second_lesson_after_filling_the_limit(): void
+    {
+        $fixture = $this->createGamesFixture(13);
+        $ws = $fixture['wordset_id'];
+        $uid = $fixture['user_id'];
+        $primary = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        wp_set_current_user($uid);
+        $this->setCategoryEnabledGames($primary, ['bubble-pop']);
+
+        $singleton = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $paired = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $categories = [];
+        $members = [];
+        $flags = LL_TOOLS_LEVEL_MEMBER_DIRECT | LL_TOOLS_LEVEL_MEMBER_RECORDED;
+        foreach ([$primary, $singleton, $paired] as $cid) {
+            ll_tools_set_category_wordset_owner($cid, $ws);
+            $this->setCategoryEnabledGames($cid, ['bubble-pop']);
+            $categories[$cid] = ['id' => $cid];
+        }
+        $members[$primary] = array_fill_keys($fixture['eligible_word_ids'], $flags);
+        $members[$singleton] = [];
+        $members[$paired] = [];
+        foreach ([$singleton, $paired, $paired] as $index => $cid) {
+            $word = $this->createWordWithGameMedia(
+                "Level picture $index", "Level translation $index", $cid, $ws, true, ['isolation' => "Level audio $index"]
+            );
+            $this->seedWordProgressRow($uid, $word, $cid, $ws, $index === 2
+                ? ['total_coverage' => 6, 'correct_clean' => 4, 'stage' => 6, 'mastery_unlocked' => 1]
+                : ['total_coverage' => 1]);
+            $members[$cid][$word] = $flags;
+        }
+        $this->completeLlToolsSimulatedRequest();
+
+        $budget = 6;
+        $activity = ll_tools_wordset_level_game_for_slug($ws, $uid, 'bubble-pop', $categories, $members, [], $budget);
+        $this->assertIsArray($activity);
+        $this->assertCount(12, $activity['session_word_ids']);
+        $this->assertSame([$primary => 10, $paired => 2], array_count_values($activity['word_category_ids']));
+        $this->assertSame(array_keys($members[$paired]), array_keys(array_filter(
+            $activity['word_category_ids'], static fn(int $cid): bool => $cid === $paired
+        )));
+        $entry = ll_tools_wordset_level_game_entry($ws, $uid, $activity);
+        $this->assertSame($activity['session_word_ids'], array_column($entry['words'], 'id'));
+
+        $budget = 0;
+        $restricted = ll_tools_wordset_level_game_for_slug($ws, $uid, 'bubble-pop',
+            [$primary => $categories[$primary]], [$primary => $members[$primary]], [], $budget);
+        $this->assertIsArray($restricted);
+        $this->assertCount(12, $restricted['session_word_ids']);
+        $this->assertSame([$primary], $restricted['category_ids']);
+    }
+
+    public function test_bubble_launch_cap_preserves_complete_category_pairs_across_progress_groups(): void
+    {
+        $studied = $mastered = [];
+        foreach (range(1, 10) as $category) {
+            $studied[] = ['id' => $category, 'category_id' => $category, 'progress_status' => 'studied'];
+            $mastered[] = ['id' => 100 + $category, 'category_id' => $category, 'progress_status' => 'mastered'];
+        }
+        $words = ll_tools_wordset_games_limit_bubble_launch_words([...$studied, ...$mastered], 8);
+        $this->assertCount(8, $words);
+        $this->assertSame([1 => 2, 2 => 2, 3 => 2, 4 => 2], array_count_values(array_column($words, 'category_id')));
+        $this->assertSame([1, 101, 2, 102, 3, 103, 4, 104], array_column($words, 'id'));
+    }
+
     public function test_learned_level_offers_unscramble_for_text_only_words_and_omits_recent_words(): void
     {
         $fixture = $this->createUnscrambleFixture(false, 'Gloss', 7, ['unscramble']);
@@ -4368,7 +4433,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('', ll_tools_get_wordset_games_frontend_config()['unscramble']['casingLocale']);
     }
 
-    public function test_wordset_games_frontend_config_uses_three_cards_for_large_image_wordsets(): void
+    public function test_large_image_wordsets_keep_four_bubbles_and_use_three_space_shooter_cards(): void
     {
         $wordset = wp_insert_term('Games Large Images ' . wp_generate_password(6, false), 'wordset');
 
@@ -4387,7 +4452,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('large', ll_tools_get_wordset_games_image_size($wordsetId));
         $this->assertSame(3, ll_tools_wordset_get_image_game_card_count($wordsetId));
         $this->assertSame(3, (int) ($largeConfig['spaceShooter']['cardCount'] ?? 0));
-        $this->assertSame(3, (int) ($largeConfig['bubblePop']['cardCount'] ?? 0));
+        $this->assertSame(4, (int) ($largeConfig['bubblePop']['cardCount'] ?? 0));
     }
 
     public function test_games_bootstrap_ajax_checks_the_guest_nonce_and_signed_in_study_permission(): void

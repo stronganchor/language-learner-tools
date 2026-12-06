@@ -6431,7 +6431,7 @@ test('Bubble Pop rises smoothly to the top while giving large pictures the same 
 });
 
 test('Bubble Pop pairs the target with its category and two pictures from a related category', async ({ page }) => {
-  const categories = [11, 11, 11, 22, 22, 22, 33, 33];
+  const categories = [11, 11, 11, 22, 22, 22, 33, 33, 44];
   const duplicateImage = buildSvgImage(225, 180, '#0284c7');
   const words = buildLargeSpaceShooterWords(categories.length).map((word, index) => ({
     ...word,
@@ -6439,7 +6439,7 @@ test('Bubble Pop pairs the target with its category and two pictures from a rela
     option_blocked_ids: [],
     similar_word_id: '',
     category_id: categories[index],
-    category_ids: [categories[index]],
+    category_ids: categories[index] === 44 ? [44, 11] : [categories[index]],
     category_name: 'Set ' + categories[index],
     category_names: ['Set ' + categories[index]],
     part_of_speech: [index < 6 ? 'noun' : 'verb']
@@ -6453,8 +6453,16 @@ test('Bubble Pop pairs the target with its category and two pictures from a rela
   await gameLaunchButton(page, 'bubble-pop').click();
   await waitForActivePrompt(page, 'bubble-pop');
 
+  const pairedTargetIds = words.slice(0, -1).map(word => word.id);
+  const pool = await page.evaluate(() => {
+    const run = window.LLWordsetGames.__ctx.run;
+    return { targets: run.playableTargets.map(word => word.id), choices: run.words.map(word => word.id) };
+  });
+  expect(new Set(pool.targets)).toEqual(new Set(pairedTargetIds));
+  expect(pool.choices).toContain(words.at(-1).id);
+
   const targets = [];
-  for (let index = 0; index < words.length; index += 1) {
+  for (let index = 0; index < pairedTargetIds.length; index += 1) {
     const round = await page.evaluate(() => {
       const state = window.LLWordsetGames.__debug.getRunState();
       return {
@@ -6470,13 +6478,15 @@ test('Bubble Pop pairs the target with its category and two pictures from a rela
     const choices = round.pictures.map(card => card.wordId);
     expect(new Set(choices).size).toBe(4);
     expect(choices.includes(words[3].id) && choices.includes(words[4].id)).toBe(false);
+    const otherCategories = round.pictures.filter(card => card.categoryId !== target.categoryId)
+      .map(card => card.categoryId);
+    expect(otherCategories).toHaveLength(2);
+    expect(new Set(otherCategories).size).toBe(1);
     if (target.categoryId !== 33) {
       expect(round.pictures.map(card => card.categoryId).sort((a, b) => a - b)).toEqual([11, 11, 22, 22]);
-    } else {
-      expect(round.pictures.filter(card => card.categoryId === 33)).toHaveLength(2);
     }
 
-    if (index < words.length - 1) {
+    if (index < pairedTargetIds.length - 1) {
       await page.evaluate(() => window.LLWordsetGames.__debug.resolvePrompt('correct'));
       await page.waitForFunction(previous => {
         const state = window.LLWordsetGames.__debug.getRunState();
@@ -6484,7 +6494,68 @@ test('Bubble Pop pairs the target with its category and two pictures from a rela
       }, round.id);
     }
   }
-  expect(new Set(targets)).toEqual(new Set(words.map(word => word.id)));
+  expect(new Set(targets)).toEqual(new Set(pairedTargetIds));
+});
+
+for (const configuredCount of [3, 6]) {
+  for (const slug of ['bubble-pop', 'space-shooter']) {
+    test(`${slug} uses the intended picture count with a ${configuredCount}-choice wordset layout`, async ({ page }) => {
+      const words = buildLargeSpaceShooterWords(8).map((word, index) => {
+        const categoryId = index < 4 ? 11 : 22;
+        return {
+          ...word,
+          image: buildSvgImage(180 + index, 180, '#0284c7'),
+          option_blocked_ids: [],
+          similar_word_id: '',
+          category_id: categoryId,
+          category_ids: [categoryId]
+        };
+      });
+      const overrides = { cardCount: configuredCount, maxLoadedWords: words.length };
+      await mountGamesPage(page, {
+        isLoggedIn: true,
+        words,
+        promptAudioDurationSeconds: 0.2,
+        bubblePopOverrides: overrides,
+        spaceShooterOverrides: overrides
+      });
+      await gameLaunchButton(page, slug).click();
+      await waitForActivePrompt(page, slug);
+
+      const categoryIds = await page.evaluate(() => {
+        const state = window.LLWordsetGames.__debug.getRunState();
+        return state.cardSnapshot.filter(card => card.promptId === state.promptId)
+          .map(card => card.categoryId).sort((a, b) => a - b);
+      });
+      if (slug === 'bubble-pop') {
+        expect(categoryIds).toEqual([11, 11, 22, 22]);
+      } else {
+        expect(categoryIds).toHaveLength(configuredCount);
+      }
+    });
+  }
+}
+
+test('Bubble Pop still launches for a starter word pool with only one category', async ({ page }) => {
+  const words = buildLargeSpaceShooterWords(6).map((word, index) => ({
+    ...word,
+    image: buildSvgImage(180 + index, 180, '#0284c7'),
+    option_blocked_ids: [],
+    similar_word_id: '',
+    category_id: 11,
+    category_ids: [11]
+  }));
+  await openCatalogHistoryEntry(page);
+  await mountGamesPage(page, { isLoggedIn: false, words, promptAudioDurationSeconds: 0.2 });
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+
+  const round = await page.evaluate(() => {
+    const state = window.LLWordsetGames.__debug.getRunState();
+    return state.cardSnapshot.filter(card => card.promptId === state.promptId);
+  });
+  expect(round.map(card => card.categoryId)).toEqual([11, 11, 11, 11]);
+  expect(new Set(round.map(card => card.wordId)).size).toBe(4);
 });
 
 test('rotating Bubble Pop preserves the current round and keeps all four pictures hittable', async ({ page }) => {
