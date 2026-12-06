@@ -6315,7 +6315,7 @@ test('correct feedback audio stays scoped to the active game after switching gam
   expect(audioEvents).not.toContain('bubble-pop-feedback');
 });
 
-test('Bubble Pop fills the screen with large picture bubbles and keeps its answer time across screen shapes', async ({ browser }) => {
+test('Bubble Pop rises smoothly to the top while giving large pictures the same answer time across screens', async ({ browser }) => {
   test.setTimeout(60000);
   const windows = [];
   for (const { viewport, minimumDiameter } of [
@@ -6367,21 +6367,56 @@ test('Bubble Pop fills the screen with large picture bubbles and keeps its answe
         canvas.width = 1;
         canvas.height = 1;
       });
-      let elapsedMs = 0;
-      while (elapsedMs < 7000) {
-        await page.clock.runFor(elapsedMs ? 100 : 5000);
-        const roundEnded = await page.evaluate((promptId) => {
-          const run = window.LLWordsetGames.__debug.getRunState();
-          const timeout = run.promptId !== promptId || run.promptsResolved > 0;
-          const target = run.cardSnapshot.find((card) => card.promptId === promptId && card.isTarget);
-          const radius = target ? Math.max(28, Math.min(target.width, target.height) / 2) : 0;
-          return { timeout, aboveBoard: target && target.y - radius < -1, at: performance.now() };
-        }, started.promptId);
-        elapsedMs = roundEnded.at - started.at;
-        if (roundEnded.timeout) break;
-        expect(roundEnded.aboveBoard).toBeFalsy();
+      const now = await page.evaluate(() => Date.now());
+      await page.clock.pauseAt(new Date(now + 150));
+      const readRound = () => page.evaluate(promptId => {
+        const games = window.LLWordsetGames;
+        const state = games.__debug.getRunState();
+        const pictures = state.cardSnapshot.filter(card => card.promptId === promptId);
+        return {
+          remainingMs: games.__ctx.run.prompt.bubbleTimeRemainingMs,
+          promptId: state.promptId,
+          promptsResolved: state.promptsResolved,
+          pictures,
+          nearestTop: Math.min(...pictures.map(card => card.y - card.height / 2)),
+          at: performance.now()
+        };
+      }, started.promptId);
+
+      await page.clock.runFor(3500);
+      const rising = await readRound();
+      expect(rising.nearestTop, description).toBeGreaterThan(diameters[0] * 0.1);
+      await page.clock.runFor(Math.max(0, Math.floor(rising.remainingMs - 110)));
+      const atTop = await readRound();
+      expect(atTop.promptId, description).toBe(started.promptId);
+      expect(atTop.promptsResolved, description).toBe(0);
+      expect(atTop.pictures, description).toHaveLength(4);
+      expect(atTop.nearestTop, description).toBeLessThan(diameters[0] * 0.2);
+      for (const picture of atTop.pictures) {
+        const earlier = rising.pictures.find(card => card.wordId === picture.wordId);
+        expect(picture.y, description).toBeLessThan(earlier.y - diameters[0] * 0.12);
+        expect(picture.y + picture.height / 2, description).toBeGreaterThan(0);
       }
-      windows.push({ viewport, elapsedMs });
+
+      await page.clock.runFor(Math.ceil(atTop.remainingMs));
+      let timedOut = await readRound();
+      if (!timedOut.promptsResolved) {
+        await page.clock.runFor(16);
+        timedOut = await readRound();
+      }
+      expect(timedOut.promptsResolved, description).toBe(1);
+      expect(timedOut.pictures, description).toHaveLength(4);
+      windows.push({ viewport, elapsedMs: timedOut.at - started.at });
+
+      await page.clock.runFor(195);
+      const exited = await readRound();
+      expect(exited.promptId, description).toBe(started.promptId);
+      expect(exited.pictures, description).toHaveLength(0);
+
+      await page.clock.runFor(500);
+      const next = await readRound();
+      expect(next.promptId, description).toBeGreaterThan(started.promptId);
+      expect(next.pictures, description).toHaveLength(0);
     } finally {
       await page.close();
     }
@@ -6393,6 +6428,63 @@ test('Bubble Pop fills the screen with large picture bubbles and keeps its answe
     expect(elapsedMs).toBeGreaterThan(5100);
     expect(elapsedMs).toBeLessThan(7000);
   }
+});
+
+test('Bubble Pop pairs the target with its category and two pictures from a related category', async ({ page }) => {
+  const categories = [11, 11, 11, 22, 22, 22, 33, 33];
+  const duplicateImage = buildSvgImage(225, 180, '#0284c7');
+  const words = buildLargeSpaceShooterWords(categories.length).map((word, index) => ({
+    ...word,
+    image: index === 3 || index === 4 ? duplicateImage : buildSvgImage(180 + index, 180, '#0284c7'),
+    option_blocked_ids: [],
+    similar_word_id: '',
+    category_id: categories[index],
+    category_ids: [categories[index]],
+    category_name: 'Set ' + categories[index],
+    category_names: ['Set ' + categories[index]],
+    part_of_speech: [index < 6 ? 'noun' : 'verb']
+  }));
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words,
+    promptAudioDurationSeconds: 0.2,
+    bubblePopOverrides: { maxLoadedWords: words.length }
+  });
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+
+  const targets = [];
+  for (let index = 0; index < words.length; index += 1) {
+    const round = await page.evaluate(() => {
+      const state = window.LLWordsetGames.__debug.getRunState();
+      return {
+        id: state.promptId,
+        pictures: state.cardSnapshot.filter(card => card.promptId === state.promptId)
+      };
+    });
+    expect(round.pictures).toHaveLength(4);
+    const matching = round.pictures.filter(card => card.isTarget);
+    expect(matching).toHaveLength(1);
+    const [target] = matching;
+    targets.push(target.wordId);
+    const choices = round.pictures.map(card => card.wordId);
+    expect(new Set(choices).size).toBe(4);
+    expect(choices.includes(words[3].id) && choices.includes(words[4].id)).toBe(false);
+    if (target.categoryId !== 33) {
+      expect(round.pictures.map(card => card.categoryId).sort((a, b) => a - b)).toEqual([11, 11, 22, 22]);
+    } else {
+      expect(round.pictures.filter(card => card.categoryId === 33)).toHaveLength(2);
+    }
+
+    if (index < words.length - 1) {
+      await page.evaluate(() => window.LLWordsetGames.__debug.resolvePrompt('correct'));
+      await page.waitForFunction(previous => {
+        const state = window.LLWordsetGames.__debug.getRunState();
+        return state && state.promptId > previous && state.activeCardCount === 4 && !state.awaitingPrompt;
+      }, round.id);
+    }
+  }
+  expect(new Set(targets)).toEqual(new Set(words.map(word => word.id)));
 });
 
 test('rotating Bubble Pop preserves the current round and keeps all four pictures hittable', async ({ page }) => {

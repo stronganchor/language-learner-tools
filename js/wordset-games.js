@@ -39,6 +39,8 @@
     const BUBBLE_RELEASE_MAX_SPEED = 116;
     const BUBBLE_CORRECT_RELEASE_MAX_SPEED = 1040;
     const BUBBLE_DECORATIVE_MAX_SPEED = 52;
+    const PROMPT_TIMEOUT_TRANSITION_MS = 220;
+    const BUBBLE_TIMEOUT_EXIT_MS = PROMPT_TIMEOUT_TRANSITION_MS - 40;
     const MATCHER_COMPETITION_DISTRACTOR_LIMIT = 10;
     const MATCHER_VOWEL_CHAR_PATTERN = /[aeiouyıöüâêîôûáàäãåæéèëíìïóòôöõøœúùüəɛɜɞɐɑɒʌɨɯʉʊɪɔɤ]/i;
     const matcherWindowCache = {};
@@ -850,6 +852,7 @@
                 ? word.category_names.map(function (entry) { return String(entry || ''); }).filter(Boolean)
                 : [],
             similar_word_id: String(word.similar_word_id || ''),
+            part_of_speech: uniqueStringList(word.part_of_speech).filter(part => part !== 'other'),
             recording_text: String(word.recording_text || ''),
             recording_ipa: String(word.recording_ipa || ''),
             practice_correct_recording_types: Array.isArray(word.practice_correct_recording_types)
@@ -1302,8 +1305,8 @@
     function buildBubbleLayout(width, height, optionCount) {
         const edge = Math.min(18, Math.min(width, height) * 0.04);
         const gapRatio = 0.24;
-        const entryRatio = 0.32;
-        const travelRatio = 0.68;
+        const entryRatio = 0.18;
+        const travelRatio = 0.82;
         let layout = { diameter: 0 };
 
         // Use the largest circular options that fit, including room for entry and rise.
@@ -1315,13 +1318,16 @@
             if (diameter <= layout.diameter) {
                 continue;
             }
+            const firstY = (height - heightUnits * diameter) / 2 + diameter * (0.5 + travelRatio);
+            const topSafeY = diameter * 0.57 + getBubbleMovementPadding(width, height);
             layout = {
                 columns,
                 diameter,
                 pitch: diameter * (1 + gapRatio),
-                firstY: (height - heightUnits * diameter) / 2 + diameter * (0.5 + travelRatio),
+                firstY,
                 entryDistance: diameter * entryRatio,
-                travelDistance: diameter * travelRatio
+                // Move the whole grid through the available space while keeping the top row tappable.
+                travelDistance: Math.max(1, firstY - topSafeY)
             };
         }
         return layout;
@@ -1404,6 +1410,7 @@
         const widthRatio = run.width / previousMetrics.width;
         const heightRatio = run.height / previousMetrics.height;
         const diameterRatio = run.metrics.bubbleLayout.diameter / previousMetrics.bubbleLayout.diameter;
+        const travelRatio = run.metrics.bubbleLayout.travelDistance / previousMetrics.bubbleLayout.travelDistance;
 
         run.cards.forEach(function (card) {
             if (card.resolvedFalling || card.exploding) {
@@ -1418,15 +1425,16 @@
             const slot = getBubbleSlot(run, card.laneIndex);
             const oldX = card.entryVisibleX;
             const oldY = card.entryVisibleY;
+            const verticalRatio = card.entryRevealMs > 0 ? diameterRatio : travelRatio;
             card.x = slot.x + (card.x - oldX) * diameterRatio;
-            card.y = slot.y + (card.y - oldY) * diameterRatio;
+            card.y = slot.y + (card.y - oldY) * verticalRatio;
             card.bubbleBaseX = slot.x + (card.bubbleBaseX - oldX) * diameterRatio;
-            card.bubbleBaseY = slot.y + (card.bubbleBaseY - oldY) * diameterRatio;
+            card.bubbleBaseY = slot.y + (card.bubbleBaseY - oldY) * travelRatio;
             card.entryStartX = slot.x;
             card.entryStartY = slot.y + run.metrics.bubbleLayout.entryDistance;
             card.entryVisibleX = slot.x;
             card.entryVisibleY = slot.y;
-            card.speed *= diameterRatio;
+            card.speed *= travelRatio;
             [
                 'bubbleFloatAmplitudeXPrimary',
                 'bubbleFloatAmplitudeXSecondary',
@@ -2285,9 +2293,13 @@
         return getBubbleRadius(body);
     }
 
+    function getBubbleMovementPadding(width, height) {
+        return Math.min(12, Math.min(width, height) * 0.025);
+    }
+
     function getBubbleMovementBounds(run, radius) {
         const bubbleRadius = Math.max(1, Number(radius) || 1);
-        const padding = Math.min(12, Math.min(run.width, run.height) * 0.025);
+        const padding = getBubbleMovementPadding(run.width, run.height);
         return {
             minX: bubbleRadius + padding,
             maxX: run.width - bubbleRadius - padding,
@@ -2483,14 +2495,14 @@
                 return;
             }
 
-            const motionStrength = card.resolvedFalling ? 0.32 : 1;
+            const motionStrength = Number.isFinite(card.bubbleTimeoutExitMs) ? 0 : (card.resolvedFalling ? 0.32 : 1);
             const offsets = getRelativeBubbleFloatOffsets(card, now, motionStrength);
             card._bubbleFrameOffsets = offsets;
             setFloatingBodyPosition(
                 run,
                 card,
-                Number(card.bubbleBaseX || card.entryVisibleX || card.x) + offsets.x,
-                Number(card.bubbleBaseY || card.entryVisibleY || card.y) + offsets.y,
+                (Number.isFinite(card.bubbleBaseX) ? card.bubbleBaseX : card.x) + offsets.x,
+                (Number.isFinite(card.bubbleBaseY) ? card.bubbleBaseY : card.y) + offsets.y,
                 {
                     clampX: !card.resolvedFalling,
                     clampY: false
@@ -3592,13 +3604,71 @@
         return selected;
     }
 
+    function selectBubblePromptWords(targetWord, distractors, recordingType) {
+        const targetParts = targetWord.part_of_speech;
+        const rank = function (word) {
+            if (!targetParts.length) return 0;
+            if (word.part_of_speech.some(part => targetParts.includes(part))) return 2;
+            return word.part_of_speech.length ? 0 : 1;
+        };
+        const ranked = distractors.filter(word => wordsCanShareRound(targetWord, word, recordingType))
+            .sort((left, right) => rank(right) - rank(left));
+        const sameCategory = [];
+        const otherCategories = [];
+        const byCategory = new Map();
+        for (const word of ranked) {
+            if (wordsShareCategory(targetWord, word)) {
+                sameCategory.push(word);
+                continue;
+            }
+            otherCategories.push(word);
+            for (const categoryId of getWordCategoryIds(word)) {
+                if (!byCategory.has(categoryId)) byCategory.set(categoryId, []);
+                byCategory.get(categoryId).push(word);
+            }
+        }
+
+        // Prefer one category mate and a pair from one different category.
+        // Every pair of options must pass the shared picture and recording restrictions.
+        const highestRank = targetParts.length ? 6 : 0;
+        let best = null;
+        let bestRank = -1;
+        for (const near of sameCategory) {
+            for (const group of byCategory.values()) {
+                if (group.length < 2) continue;
+                const eligible = group.filter(word => wordsCanShareRound(near, word, recordingType));
+                for (let i = 0; i < eligible.length - 1; i += 1) {
+                    const first = eligible[i];
+                    for (let j = i + 1; j < eligible.length; j += 1) {
+                        const second = eligible[j];
+                        const combinedRank = rank(near) + rank(first) + rank(second);
+                        if (combinedRank <= bestRank) break;
+                        if (!wordsCanShareRound(first, second, recordingType)) continue;
+                        best = [targetWord, near, first, second];
+                        if (combinedRank === highestRank) return best;
+                        bestRank = combinedRank;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Single-category lessons and smaller studied pools can still make a complete round.
+        const balanced = sameCategory.slice(0, 1).concat(otherCategories, sameCategory.slice(1));
+        return best || buildCompatiblePromptWordSet(targetWord, balanced, 4, recordingType)
+            || buildCompatiblePromptWordSet(targetWord, distractors, 4, recordingType);
+    }
+
     function selectCompatiblePromptWords(targetWord, words, requiredCount, strategy, recordingType) {
         const distractorStrategy = String(strategy || 'mixed');
         const allDistractors = shuffle((Array.isArray(words) ? words : []).filter(function (word) {
             return toInt(word && word.id) !== toInt(targetWord && targetWord.id);
         }));
-        let pool = allDistractors;
+        if (distractorStrategy === 'category-pair') {
+            return selectBubblePromptWords(targetWord, allDistractors, recordingType);
+        }
 
+        let pool = allDistractors;
         if (distractorStrategy === 'same-category') {
             const sameCategory = [];
             const otherCategories = [];
@@ -3625,6 +3695,7 @@
     }
 
     function selectDistractorStrategy(run, targetWord, words, recordingType) {
+        if (run.slug === BUBBLE_POP_GAME_SLUG && run.cardCount === 4) return 'category-pair';
         return run.useSameCategoryDistractorsNext && hasCompatibleSameCategoryDistractor(targetWord, words, recordingType)
             ? 'same-category'
             : 'mixed';
@@ -5713,7 +5784,7 @@
         const bubbleRoundTimeMs = isBubbleGame
             ? Math.max(bubbleEntryRevealMs, promptDurationMs) + getBubbleAnswerWindowMs(run)
             : 0;
-        const bubbleTravelSeconds = (bubbleRoundTimeMs - bubbleEntryRevealMs) / 1000;
+        const bubbleTravelTimeMs = bubbleRoundTimeMs - bubbleEntryRevealMs;
         const targetRevealMs = targetCard
             ? (isBubbleGame ? bubbleEntryRevealMs : getCardEntryRevealMs(ctx, targetCard))
             : 0;
@@ -5756,9 +5827,8 @@
                 card.x = card.entryStartX;
             }
             card.y = card.entryStartY;
-            // Every board moves the same distance relative to the target size in this answer window.
             card.speed = isBubbleGame
-                ? run.metrics.bubbleLayout.travelDistance / bubbleTravelSeconds
+                ? (run.metrics.bubbleLayout.travelDistance * 1000) / bubbleTravelTimeMs
                 : Math.min(variedCardSpeed, maxSafeSpeed);
         });
         const replayTiming = getPromptAutoReplayTiming(ctx, run, promptDurationMs, targetCard);
@@ -5788,6 +5858,8 @@
             resolved: false
         };
         if (isBubbleGame) {
+            run.prompt.bubbleRoundTimeMs = bubbleRoundTimeMs;
+            run.prompt.bubbleTravelTimeMs = bubbleTravelTimeMs;
             run.prompt.bubbleTimeRemainingMs = bubbleRoundTimeMs;
         }
         // Keep exit animations during the transition, then show only the new bubble choices.
@@ -6090,11 +6162,8 @@
                 return;
             }
             entry.resolvedFalling = true;
-            entry.speed = Math.max((Number(entry.speed) || 0) * 1.28, run.cardSpeed * 1.18);
-            if (normalizeGameSlug(run && run.slug) === BUBBLE_POP_GAME_SLUG) {
-                setBubbleReleaseOrigin(entry);
-                entry.releaseDriftX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(14, 34);
-            }
+            setBubbleReleaseOrigin(entry);
+            entry.bubbleTimeoutExitMs = BUBBLE_TIMEOUT_EXIT_MS;
         });
     }
 
@@ -6290,7 +6359,7 @@
         if (maybePauseForInactivity(ctx)) {
             return;
         }
-        schedulePrompt(ctx, 220);
+        schedulePrompt(ctx, PROMPT_TIMEOUT_TRANSITION_MS);
     }
 
     function findTargetCard(run) {
@@ -6650,18 +6719,21 @@
 
         const dt = Math.min(40, Math.max(0, dtMs || 0)) / 1000;
         if (isBubblePopRun(ctx, run)) {
-            if (!run.prompt.resolved && !isWrongHitRecoveryActive(run, now)) {
-                run.prompt.bubbleTimeRemainingMs -= dt * 1000;
-            }
+            const stepMs = dt * 1000;
+            const clockStepMs = !run.prompt.resolved && !isWrongHitRecoveryActive(run, now)
+                ? Math.min(stepMs, Math.max(0, run.prompt.bubbleTimeRemainingMs))
+                : 0;
+            run.prompt.bubbleTimeRemainingMs -= clockStepMs;
+            const entryElapsedMs = run.prompt.bubbleRoundTimeMs - run.prompt.bubbleTimeRemainingMs;
+            const riseStepMs = clamp(run.prompt.bubbleTravelTimeMs - run.prompt.bubbleTimeRemainingMs, 0, clockStepMs);
             run.cards.forEach(function (card) {
                 if (!card || card.exploding) {
                     return;
                 }
 
                 if (!card.resolvedFalling && card.entryRevealMs > 0) {
-                    const elapsedMs = Math.max(0, now - Number(card.entryStartedAt || 0));
-                    if (elapsedMs < card.entryRevealMs) {
-                        const easedProgress = easeOutCubic(elapsedMs / card.entryRevealMs);
+                    if (entryElapsedMs < card.entryRevealMs) {
+                        const easedProgress = easeOutCubic(entryElapsedMs / card.entryRevealMs);
                         setFloatingBodyPosition(run, card, lerp(card.entryStartX, card.entryVisibleX, easedProgress), lerp(card.entryStartY, card.entryVisibleY, easedProgress), {
                             clampY: false
                         });
@@ -6676,6 +6748,14 @@
                     card.bubbleFloatReferenceY = floatReference.y;
                     card.x = Number(card.entryVisibleX);
                     card.y = Number(card.entryVisibleY);
+                }
+
+                if (card.bubbleTimeoutExitMs > 0) {
+                    // Use the time left in the transition and the current radius after any resize.
+                    const progress = Math.min(1, stepMs / card.bubbleTimeoutExitMs);
+                    card.bubbleBaseY = lerp(card.bubbleBaseY, -getBubbleRadius(card) - 20, progress);
+                    card.bubbleTimeoutExitMs -= stepMs;
+                    return;
                 }
 
                 const impulseDamping = Math.max(0, 1 - (5.2 * dt));
@@ -6701,7 +6781,7 @@
 
                 const activeVelocity = clampVectorMagnitude(
                     Number(card.bubbleImpulseVelocityX) || 0,
-                    (Number(card.bubbleImpulseVelocityY) || 0) - (isWrongHitRecoveryActive(run, now) ? 0 : card.speed),
+                    (Number(card.bubbleImpulseVelocityY) || 0) - (stepMs > 0 ? card.speed * riseStepMs / stepMs : 0),
                     Math.max(BUBBLE_ACTIVE_MAX_SPEED, card.speed + 24)
                 );
                 card.bubbleBaseY += activeVelocity.y * dt;
