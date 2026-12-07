@@ -1,28 +1,46 @@
-#ll-gender-game {
-    --ll-gender-pad: clamp(.85rem, 3vw, 1.5rem);
+:is(#ll-gender-game, .ll-gender-game--fallback-page) {
+    --ll-gender-pad: clamp(.8rem, 3vw, 1.5rem);
     color: var(--ll-wp-text, #2e2a24);
-    background: var(--ll-wp-bg, #f8f5ee);
-    min-block-size: min(82vh, 46rem);
-    padding: clamp(.65rem, 3vw, 2rem);
-    overflow: clip;
+    background: var(--ll-study-background, var(--ll-wp-bg, #f8f5ee));
+    padding: max(var(--ll-gender-pad), env(safe-area-inset-top, 0px))
+        max(var(--ll-gender-pad), env(safe-area-inset-right, 0px))
+        max(var(--ll-gender-pad), env(safe-area-inset-bottom, 0px))
+        max(var(--ll-gender-pad), env(safe-area-inset-left, 0px));
+}
+
+dialog#ll-gender-game {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100vh;
+    block-size: 100dvh;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+dialog#ll-gender-game::backdrop {
+    background: var(--ll-study-background, var(--ll-wp-bg, #f8f5ee));
 }
 
 .ll-gender-game__shell {
     position: relative;
-    max-inline-size: 42rem;
+    inline-size: min(100%, 48rem);
     box-sizing: border-box;
     margin-inline: auto;
-    padding: var(--ll-gender-pad);
-    background: var(--ll-wp-card, #fff);
-    border: 1px solid var(--ll-wp-border, #e6ded1);
-    border-radius: 1.25rem;
 }
 
 .ll-gender-game__header {
-    position: absolute;
-    z-index: 1;
-    inset-block-start: var(--ll-gender-pad);
-    inset-inline-start: var(--ll-gender-pad);
+    position: sticky;
+    z-index: 3;
+    inset-block-start: max(var(--ll-gender-pad), env(safe-area-inset-top, 0px));
+    display: flex;
+    justify-content: flex-end;
+    block-size: 0;
 }
 
 .ll-gender-game__sr {
@@ -38,7 +56,7 @@
     white-space: nowrap;
 }
 
-#ll-gender-game :is(.ll-gender-game__control, .ll-gender-game__back) {
+:is(#ll-gender-game, .ll-gender-game--fallback-page) :is(.ll-gender-game__control, .ll-gender-game__back) {
     box-sizing: border-box;
     display: inline-flex;
     align-items: center;
@@ -57,15 +75,22 @@
     cursor: pointer;
 }
 
-#ll-gender-game .ll-gender-game__back { border-radius: 50%; }
+:is(#ll-gender-game, .ll-gender-game--fallback-page) .ll-gender-game__back {
+    align-self: start;
+    background: var(--ll-wp-card, #fff);
+    border-color: var(--ll-wp-border, #d1d5db);
+    border-radius: 50%;
+    color: var(--ll-wp-text, #111827);
+    box-shadow: 0 3px 12px rgb(15 23 42 / .07);
+}
 
-#ll-gender-game :is(button, a):focus-visible,
+:is(#ll-gender-game, .ll-gender-game--fallback-page) :is(button, a):focus-visible,
 #ll-gender-game .ll-gender-game__choose:has(.ll-gender-game__radio:focus-visible) {
     outline: 3px solid var(--ll-wp-pill-blue-text, #1d4d99);
     outline-offset: 3px;
 }
 
-#ll-gender-game svg {
+:is(#ll-gender-game, .ll-gender-game--fallback-page) svg {
     flex: 0 0 auto;
     inline-size: 1.4rem;
     aspect-ratio: 1;
@@ -75,28 +100,26 @@
     stroke-linejoin: round;
     stroke-width: 1.8;
 }
-#ll-gender-game .ll-gender-game__play-glyph { fill: currentColor; }
-
 .ll-gender-game__round {
     position: relative;
     display: grid;
-    gap: clamp(.55rem, 1.8vw, .95rem);
+    gap: clamp(.7rem, 2vw, 1.25rem);
 }
 
 .ll-gender-game__progress {
     appearance: none;
-    justify-self: end;
+    justify-self: start;
     inline-size: calc(100% - 3.45rem);
     block-size: .65rem;
-    margin: 1.06rem 0 .95rem;
+    margin: 1.06rem 0 .65rem;
     overflow: hidden;
     background: var(--ll-wp-bg, #f8f5ee);
     border: 1px solid var(--ll-wp-border, #e6ded1);
     border-radius: 99px;
 }
 .ll-gender-game__progress::-webkit-progress-bar { background: var(--ll-wp-bg, #f8f5ee); }
-.ll-gender-game__progress::-webkit-progress-value { background: var(--ll-wp-accent, #1f6b5c); }
-.ll-gender-game__progress::-moz-progress-bar { background: var(--ll-wp-accent, #1f6b5c); }
+.ll-gender-game__progress::-webkit-progress-value { background: var(--ll-wp-pill-blue-text, #1d4d99); }
+.ll-gender-game__progress::-moz-progress-bar { background: var(--ll-wp-pill-blue-text, #1d4d99); }
 
 .ll-gender-game__splash {
     display: grid;
@@ -138,13 +161,13 @@
     object-fit: contain;
 }
 .ll-gender-game__prompt > .ll-gender-game__image {
-    inline-size: clamp(6rem, 24vh, 10.5rem);
-    max-inline-size: 62%;
+    inline-size: clamp(9rem, min(54vw, 37vh), 16rem);
+    max-inline-size: 100%;
 }
 #ll-gender-game .ll-gender-game__opening-prompt {
     position: relative;
     box-sizing: border-box;
-    inline-size: clamp(9rem, 48vw, 13rem);
+    inline-size: clamp(9rem, min(54vw, 37vh), 16rem);
     max-inline-size: 100%;
     margin: 0;
     padding: 0;
@@ -199,6 +222,10 @@
     max-inline-size: 32rem;
     justify-self: center;
 }
+.ll-gender-game__round:not([data-ll-gender-round='picture']) .ll-gender-game__choices {
+    grid-template-columns: minmax(0, 1fr);
+    max-inline-size: 27rem;
+}
 .ll-gender-game__option {
     position: relative;
     display: grid;
@@ -210,6 +237,14 @@
     background: var(--ll-wp-card, #fff);
     border: 1px solid var(--ll-wp-border, #e6ded1);
     border-radius: .9rem;
+}
+.ll-gender-game__option:has(.ll-gender-game__option-audio) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .45rem;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: .7rem;
 }
 .ll-gender-game__option[data-gender='masculine'],
 [data-ll-gender-replay][data-gender='masculine'] {
@@ -256,44 +291,57 @@
     box-shadow: inset 0 0 0 2px var(--ll-wp-accent, #1f6b5c);
 }
 #ll-gender-game .ll-gender-game__control:disabled { cursor: default; }
-#ll-gender-game .ll-gender-game__option-audio { min-block-size: 4rem; }
+#ll-gender-game .ll-gender-game__option-audio {
+    position: relative;
+    grid-column: 2;
+    grid-row: 1;
+    min-inline-size: 3rem;
+    padding-inline: .55rem;
+    color: var(--ll-wp-accent, #1f6b5c);
+    overflow: hidden;
+}
+#ll-gender-game .ll-gender-game__option-audio:not([aria-pressed='true']) .ll-gender-game__wave { display: none; }
+#ll-gender-game .ll-gender-game__option-audio[aria-pressed='true'] .ll-gender-game__wave {
+    position: absolute;
+    inset-inline: 0;
+    justify-content: center;
+}
+#ll-gender-game .ll-gender-game__option-audio[aria-pressed='true'] > svg { visibility: hidden; }
 #ll-gender-game .ll-gender-game__choose {
     box-sizing: border-box;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: .3rem;
+    justify-content: flex-start;
+    gap: .65rem;
     min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    padding: .45rem .35rem;
+    min-block-size: 3.1rem;
+    padding: .5rem .7rem;
     margin: 0;
     color: var(--ll-wp-text, #2e2a24);
     background: var(--ll-wp-card, #fff);
-    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border: 1px solid var(--ll-wp-muted, #6b6256);
     border-radius: .65rem;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
+#ll-gender-game .ll-gender-game__option:has(.ll-gender-game__option-audio) .ll-gender-game__choose {
+    grid-column: 1;
+    grid-row: 1;
+}
 #ll-gender-game .ll-gender-game__choose:has(.ll-gender-game__radio:disabled) { cursor: default; }
-#ll-gender-game .ll-gender-game__choose:hover:not(:has(.ll-gender-game__radio:disabled)) {
+#ll-gender-game .ll-gender-game__choose:is(:hover, :active):not(:has(.ll-gender-game__radio:disabled)) {
+    background: var(--ll-wp-bg-accent, #eef6f1);
     border-color: var(--ll-wp-accent, #1f6b5c);
 }
 #ll-gender-game .ll-gender-game__radio {
-    appearance: none;
+    appearance: auto;
+    accent-color: var(--ll-gender-ink, var(--ll-wp-accent, #1f6b5c));
     box-sizing: border-box;
     flex: 0 0 auto;
-    inline-size: 1.36rem;
-    block-size: 1.36rem;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
     margin: 0;
-    border: 2px solid currentColor;
-    border-radius: 50%;
-    color: inherit;
-    background: var(--ll-wp-card, #fff);
     cursor: inherit;
-}
-#ll-gender-game .ll-gender-game__radio:checked {
-    background: radial-gradient(circle, currentColor 0 39%, var(--ll-wp-card, #fff) 45%);
 }
 #ll-gender-game .ll-gender-game__radio:disabled { opacity: .55; }
 #ll-gender-game .ll-gender-game__option:is(.is-correct, .is-missed) .ll-gender-game__radio,
@@ -301,11 +349,18 @@
     opacity: 1;
 }
 #ll-gender-game .ll-gender-game__choose-image {
-    padding: 0;
-    background: transparent;
-    border-color: transparent;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    gap: .45rem;
+    padding: .35rem;
 }
-#ll-gender-game :is(.ll-gender-game__choose-image, .ll-gender-game__choose) .ll-gender-game__image { max-inline-size: 11rem; }
+#ll-gender-game .ll-gender-game__choose-image .ll-gender-game__image {
+    grid-column: 1 / -1;
+    justify-self: center;
+    max-inline-size: 12rem;
+}
+#ll-gender-game .ll-gender-game__choose-image .ll-gender-game__radio { margin: 0 .25rem .15rem; }
 #ll-gender-game .ll-gender-game__option .ll-gender-game__control:not(.ll-gender-game__option-audio, .ll-gender-game__choose, .ll-gender-game__choose-image) { justify-self: center; }
 #ll-gender-game .ll-gender-game__gender-icon svg,
 #ll-gender-game svg.ll-gender-game__gender-icon { inline-size: 1.2rem; }
@@ -335,14 +390,12 @@
 }
 #ll-gender-game .ll-gender-game__choice-result svg { inline-size: 1.14rem; stroke-width: 2.5; }
 #ll-gender-game .ll-gender-game__line {
-    order: 1;
     display: block;
-    flex-basis: 100%;
+    flex: 1 1 auto;
     min-inline-size: 0;
-    margin: .1rem .15rem;
     color: inherit;
-    font: 650 clamp(.92rem, 1.6vw, 1.08rem)/1.42 var(--ll-wp-font-sans, system-ui);
-    text-align: center;
+    font: 650 clamp(1rem, 2vw, 1.13rem)/1.35 var(--ll-wp-font-sans, system-ui);
+    text-align: start;
     overflow-wrap: anywhere;
 }
 .ll-gender-game__blank {
@@ -431,6 +484,34 @@
     70% { opacity: 1; }
     to { transform: translate(var(--ll-gender-confetti-x, 0), var(--ll-gender-confetti-y, -2rem)) rotate(var(--ll-gender-confetti-rotate, 1turn)); opacity: 0; }
 }
+@media (min-width: 32rem) and (max-height: 31rem) and (orientation: landscape) {
+    :is(#ll-gender-game, .ll-gender-game--fallback-page) { --ll-gender-pad: .8rem; }
+    .ll-gender-game__round { gap: .5rem; }
+    .ll-gender-game__round:not([data-ll-gender-round='picture']) {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        align-items: center;
+    }
+    .ll-gender-game__progress { grid-column: 1 / -1; }
+    .ll-gender-game__round:not([data-ll-gender-round='picture']) .ll-gender-game__prompt {
+        grid-column: 1;
+        grid-row: 2;
+    }
+    .ll-gender-game__round:not([data-ll-gender-round='picture']) .ll-gender-game__choices {
+        grid-column: 2;
+        grid-row: 2;
+    }
+    .ll-gender-game__round:not([data-ll-gender-round='picture']) .ll-gender-game__feedback { grid-column: 2; }
+    .ll-gender-game__prompt > .ll-gender-game__image,
+    #ll-gender-game .ll-gender-game__opening-prompt {
+        inline-size: clamp(7rem, 47vh, 13rem);
+    }
+    .ll-gender-game__round[data-ll-gender-round='picture'] .ll-gender-game__choices {
+        max-inline-size: clamp(17rem, 90vh, 26rem);
+    }
+    #ll-gender-game .ll-gender-game__choose-image .ll-gender-game__image {
+        max-inline-size: clamp(5rem, 28vh, 11rem);
+    }
+}
 #ll-gender-game .ll-gender-game__primary {
     min-inline-size: 3.35rem;
     background: var(--ll-wp-accent, #1f6b5c);
@@ -463,7 +544,15 @@
     .ll-gender-game__confetti { display: none; }
 }
 @media (forced-colors: active) {
-    #ll-gender-game .ll-gender-game__radio { appearance: auto; }
+    .ll-gender-game__progress {
+        forced-color-adjust: none;
+        background: Canvas;
+        border-color: CanvasText;
+    }
+    .ll-gender-game__progress::-webkit-progress-bar { background: Canvas; }
+    .ll-gender-game__progress::-webkit-progress-value { background: Highlight; }
+    .ll-gender-game__progress::-moz-progress-bar { background: Highlight; }
+    .ll-gender-game__wave > i { forced-color-adjust: none; }
     .ll-gender-game__option.is-correct .ll-gender-game__choice-result,
     .ll-gender-game__option.is-missed .ll-gender-game__choice-result { border-color: CanvasText; }
 }

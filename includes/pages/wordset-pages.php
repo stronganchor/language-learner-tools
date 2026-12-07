@@ -28706,7 +28706,7 @@ JS
                 'include_picture_parts' => true,
             ]);
             if ($gender_game_embedded) {
-                echo '</div><div id="ll-gender-game" class="ll-wordset-page ll-gender-game" data-ll-gender-embedded hidden></div>';
+                echo '</div><dialog id="ll-gender-game" class="ll-wordset-page ll-gender-game" data-ll-gender-embedded></dialog>';
             }
             ?>
         <?php elseif ($view === 'classes') : ?>

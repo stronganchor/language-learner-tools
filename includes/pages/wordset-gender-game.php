@@ -203,6 +203,7 @@ function ll_tools_gender_game_text(): array {
         'choosePicture' => __('Which picture goes with this recording?', 'll-tools-text-domain'),
         'chooseText' => __('Which sound fills the gap?', 'll-tools-text-domain'),
         'back' => __('Back to games', 'll-tools-text-domain'),
+        'close' => __('Close activity', 'll-tools-text-domain'),
         'loading' => __('Loading the game', 'll-tools-text-domain'),
         'javascript' => __('Turn on JavaScript to play.', 'll-tools-text-domain'),
         'retryAudio' => __('Play audio', 'll-tools-text-domain'),
@@ -218,7 +219,7 @@ function ll_tools_gender_game_text(): array {
             'incorrect' => 'Eşleşmedi.', 'masculine' => 'Eril', 'feminine' => 'Dişil', 'retryAudio' => 'Sesi oynat',
             'complete' => 'Etkinliği tamamladın!', 'progress' => '{current} / {total}. tur', 'chooseSentence' => 'Hangi kayıt bu resme uyuyor?',
             'choosePicture' => 'Hangi resim bu kayda uyuyor?', 'chooseText' => 'Boşluğa hangisi geliyor?',
-            'back' => 'Oyunlara dön', 'loading' => 'Oyun yükleniyor',
+            'back' => 'Oyunlara dön', 'close' => 'Etkinliği kapat', 'loading' => 'Oyun yükleniyor',
             'javascript' => 'Oynamak için JavaScript’i aç.', 'audioError' => 'Kayıt çalınamadı. Tekrar dene.', 'unavailable' => 'Oyun şu anda açılamıyor.',
         ],
         'de' => [
@@ -228,7 +229,7 @@ function ll_tools_gender_game_text(): array {
             'incorrect' => 'Das passt nicht.', 'masculine' => 'Maskulin', 'feminine' => 'Feminin', 'retryAudio' => 'Ton abspielen',
             'model' => 'So klingt es richtig.', 'complete' => 'Du hast die Übung abgeschlossen!', 'progress' => 'Runde {current} von {total}',
             'chooseSentence' => 'Welche Aufnahme passt zu diesem Bild?', 'choosePicture' => 'Welches Bild passt zu dieser Aufnahme?',
-            'chooseText' => 'Was gehört in die Lücke?', 'back' => 'Zurück zu den Spielen',
+            'chooseText' => 'Was gehört in die Lücke?', 'back' => 'Zurück zu den Spielen', 'close' => 'Aktivität schließen',
             'loading' => 'Das Spiel wird geladen',
             'javascript' => 'Aktiviere JavaScript, um zu spielen.', 'audioError' => 'Die Aufnahme konnte nicht abgespielt werden. Versuche es noch einmal.',
             'unavailable' => 'Das Spiel ist gerade nicht verfügbar.',
@@ -281,7 +282,7 @@ function ll_tools_gender_game_render_stage(WP_Term $wordset): string {
     $pilot = ll_tools_gender_game_pilot($wordset);
     ob_start();
     ?>
-    <main id="ll-gender-game" class="ll-wordset-page ll-gender-game">
+    <main class="ll-wordset-page ll-gender-game ll-gender-game--fallback-page">
         <div class="ll-gender-game__shell">
             <header class="ll-gender-game__header">
                 <a class="ll-gender-game__back" href="<?php echo esc_url($back); ?>" aria-label="<?php echo esc_attr($text['back']); ?>">
@@ -300,6 +301,9 @@ function ll_tools_gender_game_render_stage(WP_Term $wordset): string {
             </div>
         </div>
     </main>
+    <?php if ($pilot) : ?>
+        <dialog id="ll-gender-game" class="ll-wordset-page ll-gender-game"></dialog>
+    <?php endif; ?>
     <?php
     return (string) ob_get_clean();
 }

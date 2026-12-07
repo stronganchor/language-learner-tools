@@ -128,7 +128,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertTrue(ll_tools_gender_game_requested());
 
         $markup = ll_tools_render_wordset_page_content($wordset);
-        $this->assertStringContainsString('id="ll-gender-game"', $markup);
+        $this->assertStringContainsString('ll-gender-game--fallback-page', $markup);
+        $this->assertStringNotContainsString('<dialog id="ll-gender-game"', $markup);
         $this->assertStringContainsString('Game is unavailable right now.', $markup);
         $this->assertStringNotContainsString('ll_game=listen-for-gender', $markup);
         $this->assertStringContainsString('Back to games', $markup);

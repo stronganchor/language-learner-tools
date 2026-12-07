@@ -87,11 +87,11 @@ The canonical learning states are green for learned and success, blue for in pro
 
 ### Apply it to Listen for gender
 
-The game opens on the first real question and plays its recording. The same photo stays tappable for replay. A short Listen label appears if the browser blocks sound. Choices appear when the prompt finishes, and the game plays audio choices in order before enabling the radio controls.
+The game opens full-screen on the first real question and plays its recording. Use the quiz close button to return to Games. The same photo stays tappable for replay. A short Listen label appears if the browser blocks sound. Choices appear when the prompt finishes, and the game plays audio choices in order before enabling the radio controls.
 
 - For a pictured noun, play the isolation audio and put two sound cards under it with their written options. Use an underline to show the bleeped noun. Keep replay and selection as separate controls.
 - For a masked sound prompt, place its replay control above two large picture targets. Give each picture its own word playback.
-- For missing agreement, make the gap visible and play the two sounds that could fill it. Put each full written sentence beside its radio control.
+- For missing agreement, make the gap visible and play the two sounds that could fill it. Use the masked sentence alone as the prompt. Put the radio at the start of the tappable sentence, with a separate replay control.
 - Show gender colors and symbols after the learner answers. Distinguish a check from an X with sound and shape. Play the full sentence before moving to the next round automatically.
 
 Reading belongs on screen by default when spelling or written sentence recognition is the goal. In this activity the skill is hearing the agreement. Audio carries that distinction, and the written comparison supports learners who want to see it.

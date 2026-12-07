@@ -26,7 +26,7 @@ const feedbackSounds = {
   incorrect: site + '/media/wrong-answer.mp3',
 };
 const german = {
-  title: 'Genus hören', back: 'Zurück zu den Spielen', start: 'Spielen',
+  title: 'Genus hören', back: 'Zurück zu den Spielen', close: 'Aktivität schließen', start: 'Spielen',
   chooseSentence: 'Welche Aufnahme passt zu diesem Bild?', choosePicture: 'Welches Bild passt zu dieser Aufnahme?',
   chooseText: 'Welcher Satz ergänzt die Aufnahme?', progress: 'Runde {current} von {total}',
   isolation: 'Wort anhören', listen: 'Anhören', replay: 'Den ganzen Satz anhören', choose: 'Auswählen',
@@ -39,9 +39,10 @@ const german = {
 async function mount(page, {embedded = false, firstError} = {}) {
   const url = embedded ? catalogueUrl : gameUrl;
   const view = embedded
-    ? '<main><div data-ll-gender-catalogue><article data-ll-gender-game-card><a data-ll-gender-launch href="' + gameUrl + '">Spielen</a></article></div>'
-      + '<div id="ll-gender-game" data-ll-gender-embedded hidden></div></main>'
-    : '<main id="ll-gender-game"></main>';
+    ? '<main><div data-ll-gender-catalogue><div style="height: 52rem"></div>'
+      + '<article data-ll-gender-game-card><a data-ll-gender-launch href="' + gameUrl + '">Spielen</a></article>'
+      + '<div style="height: 72rem"></div></div><dialog id="ll-gender-game" data-ll-gender-embedded></dialog></main>'
+    : '<main><dialog id="ll-gender-game"></dialog></main>';
   await page.clock.install();
   await page.route(url, route => route.fulfill({
     contentType: 'text/html',
@@ -253,12 +254,15 @@ test('all rounds play their prompts and audio choices in order and advance after
 
   await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'text');
   const textClue = await sound(page);
-  const textTarget = fixture.find(item => item.isolation === textClue);
+  const textTarget = fixture.find(item => item.agreementClip === textClue);
   expect(textTarget).toBeDefined();
   visited.add(textTarget);
+  await expect(game.locator('img')).toHaveCount(1);
+  await expect(game.locator('img')).toHaveAttribute('src', textTarget.image);
+  await expect(game.locator('[data-ll-gender-isolation]')).toHaveCount(0);
+  await expect(game.locator('[data-ll-gender-clue]')).toBeVisible();
+  await expect(panels(game).first()).toBeHidden();
   await finishSound(page, textClue);
-  expect(await sound(page)).toBe(textTarget.agreementClip);
-  await finishSound(page, textTarget.agreementClip);
   const textChoices = await listenToChoices(page, game);
   expect(new Set(textChoices)).toEqual(new Set([textTarget.agreementChoice, textTarget.alternateAgreementChoice]));
   await expect(game.getByText(textTarget.sentenceText, {exact: true})).toBeVisible();
@@ -283,23 +287,38 @@ test('all rounds play their prompts and audio choices in order and advance after
   expect(fixture.some(item => item.isolation === replay)).toBe(true);
 });
 
-test('radio choices work with the keyboard on a narrow screen and reduced motion suppresses confetti', async ({page}) => {
-  await page.setViewportSize({width: 320, height: 660});
+test('the full-screen quiz has accessible radio choices and honors reduced motion', async ({page}) => {
+  const viewport = {width: 320, height: 660};
+  await page.setViewportSize(viewport);
   await page.emulateMedia({reducedMotion: 'reduce'});
   const game = await mount(page);
+  await expect(page.locator('dialog:modal')).toHaveCount(1);
+  await expect(game).toHaveAccessibleName(german.title);
   const firstClue = await sound(page);
   const target = fixture.find(item => item.isolation === firstClue);
   await finishSound(page, firstClue);
   const options = await listenToChoices(page, game);
+  const gameBox = await game.boundingBox();
+  expect(gameBox.x).toBeCloseTo(0, 0);
+  expect(gameBox.y).toBeCloseTo(0, 0);
+  expect(gameBox.width).toBeCloseTo(viewport.width, 0);
+  expect(gameBox.height).toBeCloseTo(viewport.height, 0);
   for (const panel of await panels(game).all()) {
     const panelBox = await panel.boundingBox();
     expect(panelBox.x).toBeGreaterThanOrEqual(0);
-    expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(321);
+    expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(viewport.width + 1);
     for (const action of [panel.locator('[data-ll-gender-preview]'), panel.locator('label')]) {
       const box = await action.boundingBox();
       expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
+    const marker = await panel.getByRole('radio').boundingBox();
+    const caption = await panel.locator('.ll-gender-game__line').boundingBox();
+    expect(marker.width).toBeGreaterThanOrEqual(16);
+    expect(marker.x + marker.width).toBeLessThan(caption.x);
+    const markerMiddle = marker.y + marker.height / 2;
+    expect(markerMiddle).toBeGreaterThanOrEqual(caption.y);
+    expect(markerMiddle).toBeLessThanOrEqual(caption.y + caption.height);
   }
   const index = options.indexOf(target.nounClip);
   const choice = radio(game, index);
@@ -308,6 +327,23 @@ test('radio choices work with the keyboard on a narrow screen and reduced motion
   await page.keyboard.press('Space');
   await expect(feedback(game)).toHaveAttribute('data-result', 'correct');
   await expect(game.locator('[data-ll-gender-confetti]')).toHaveCount(0);
+});
+
+test('the full-screen quiz keeps its choices reachable when rotated to a short landscape viewport', async ({page}) => {
+  await page.setViewportSize({width: 680, height: 320});
+  const game = await mount(page);
+  await expect(page.locator('dialog:modal')).toHaveCount(1);
+  const bounds = await game.boundingBox();
+  expect(bounds.width).toBeCloseTo(680, 0);
+  expect(bounds.height).toBeCloseTo(320, 0);
+  const firstClue = await sound(page);
+  await finishSound(page, firstClue);
+  const options = await listenToChoices(page, game);
+  expect(await game.evaluate(dialog => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(1);
+  const item = fixture.find(candidate => candidate.isolation === firstClue);
+  const index = options.indexOf(item.nounClip);
+  await choose(game, index);
+  await expect(feedback(game)).toHaveAttribute('data-result', 'correct');
 });
 
 test('a direct visit with autoplay blocked offers one prompt tap to unlock the normal sequence', async ({page}) => {
@@ -350,12 +386,11 @@ test('Games starts audio with the original tap and Back cancels queued playback'
   expect(await requests(page)).toEqual([]);
   await catalogue.getByRole('link', {name: german.start}).click();
   await expect(page).toHaveURL(gameUrl);
-  await expect(catalogue).toBeHidden();
-  await expect(game).toBeVisible();
+  await expect(page.locator('dialog:modal')).toHaveCount(1);
   expect(await sound(page)).toMatch(/-isolation\.mp3$/);
   await finishSound(page, await sound(page));
   const priorRequests = await requests(page);
-  await game.getByRole('link', {name: german.back}).click();
+  await game.getByRole('link', {name: german.close}).click();
   await expect(page).toHaveURL(catalogueUrl);
   await expect(catalogue).toBeVisible();
   await expect(game).toBeHidden();
@@ -366,6 +401,28 @@ test('Games starts audio with the original tap and Back cancels queued playback'
   await expect(game).toBeVisible();
   await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'sentence');
   expect(await sound(page)).toMatch(/-isolation\.mp3$/);
+});
+
+test('Escape closes the quiz and restores the Games scroll position and launch focus', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 660});
+  const game = await mount(page, {embedded: true});
+  const launcher = page.locator('[data-ll-gender-launch]');
+  await launcher.scrollIntoViewIfNeeded();
+  const previousScroll = await page.evaluate(() => window.scrollY);
+  expect(previousScroll).toBeGreaterThan(100);
+  await launcher.click();
+  await expect(page).toHaveURL(gameUrl);
+  await expect(page.locator('dialog:modal')).toHaveCount(1);
+  expect(await sound(page)).toMatch(/-isolation\.mp3$/);
+  await page.mouse.move(195, 210);
+  await page.mouse.wheel(0, 440);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(catalogueUrl);
+  await expect(game).toBeHidden();
+  await expect(launcher).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(previousScroll);
+  expect(await sound(page)).toBeNull();
 });
 
 test('hiding the tab suspends queued audio and the auto-advance timer', async ({page}) => {

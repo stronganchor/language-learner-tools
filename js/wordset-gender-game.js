@@ -11,7 +11,6 @@
     const choiceGapMs = 240;
     const feedbackDwellMs = 700;
     const iconPaths = {
-        back: 'm12 5-7 7 7 7M5 12h15',
         audio: 'M4 9v6h4l5 4V5L8 9H4Zm12 0a4 4 0 0 1 0 6m2.5-8a7 7 0 0 1 0 10',
         check: 'M5.5 12.6l3.8 3.8 9-9',
         close: 'm6 6 12 12M18 6 6 18',
@@ -74,10 +73,12 @@
     const shell = element('div', 'll-gender-game__shell');
     const header = element('header', 'll-gender-game__header');
     const title = element('h1', 'll-gender-game__sr', t.title);
+    title.id = 'll-gender-game-title';
+    mount.setAttribute('aria-labelledby', title.id);
     const back = element('a', 'll-gender-game__back');
     back.href = config.backUrl;
-    back.setAttribute('aria-label', t.back);
-    back.append(icon('back'));
+    back.setAttribute('aria-label', t.close || t.back);
+    back.append(icon('close'));
     header.append(back, title);
     const stage = element('div', 'll-gender-game__stage');
     const audioStatus = element('p', 'll-gender-game__sr');
@@ -195,7 +196,7 @@
     }
 
     function resume() {
-        if (document.hidden || mount.hidden) return;
+        if (document.hidden || !mount.open) return;
         const action = resumeWhenVisible;
         resumeWhenVisible = null;
         action?.();
@@ -334,7 +335,7 @@
             promptClips.push({url: target.isolation, control: openingPhoto});
         } else if (variant !== 'picture') {
             prompt.append(image(target.image));
-            addPromptAudio(t.isolation, 'llGenderIsolation', target.isolation);
+            if (variant === 'sentence') addPromptAudio(t.isolation, 'llGenderIsolation', target.isolation);
         }
         if (variant !== 'sentence') {
             addPromptAudio(t.listen, 'llGenderClue', variant === 'picture' ? target.nounClip : target.agreementClip, true);
@@ -402,7 +403,7 @@
                 line.id = `ll-gender-game-answer-${number}`;
                 input.setAttribute('aria-describedby', line.id);
                 pick.append(input, line, genderBadge, result);
-                panel.append(preview, pick);
+                panel.append(pick, preview);
             }
             choices.append(panel);
             const answer = {panel, input, preview, result, genderBadge, gender, correct, audioUrl};
@@ -474,6 +475,7 @@
 
         round.append(progress, heading, prompt, choices, feedback);
         stage.replaceChildren(round);
+        mount.scrollTop = 0;
         if (moveFocus) heading.focus({preventScroll: true});
         playPrompt();
     }
@@ -496,26 +498,39 @@
 
     const catalogue = mount.hasAttribute('data-ll-gender-embedded') && document.querySelector('[data-ll-gender-catalogue]');
     const launch = catalogue && catalogue.querySelector('[data-ll-gender-game-card] a');
+
+    function showGame() {
+        if (mount.open) return;
+        mount.showModal();
+        if (available) start(true);
+        else stage.append(element('p', 'll-gender-game__splash', t.unavailable));
+    }
+
+    function closeGame() {
+        if (!mount.open) return;
+        stopAudio();
+        clearAudioError();
+        window.clearTimeout(advanceTimer);
+        advanceTimer = 0;
+        resumeWhenVisible = null;
+        stage.replaceChildren();
+        mount.close();
+        launch?.focus({preventScroll: true});
+    }
+
+    function closeFromCatalogue() {
+        if (!launch || !window.history.state?.llGenderGame || !mount.open) return false;
+        closeGame();
+        window.history.back();
+        return true;
+    }
+
+    mount.addEventListener('cancel', event => {
+        event.preventDefault();
+        if (!closeFromCatalogue()) window.location.assign(back.href);
+    });
+
     if (launch && available) {
-        function showGame() {
-            catalogue.hidden = true;
-            mount.hidden = false;
-            window.scrollTo(0, 0);
-            start(true);
-        }
-
-        function showCatalogue() {
-            stopAudio();
-            clearAudioError();
-            window.clearTimeout(advanceTimer);
-            advanceTimer = 0;
-            resumeWhenVisible = null;
-            stage.replaceChildren();
-            mount.hidden = true;
-            catalogue.hidden = false;
-            launch.focus({preventScroll: true});
-        }
-
         launch.addEventListener('click', event => {
             if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
@@ -523,16 +538,13 @@
             showGame();
         });
         back.addEventListener('click', event => {
-            if (!window.history.state?.llGenderGame || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            showCatalogue();
-            window.history.back();
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            if (closeFromCatalogue()) event.preventDefault();
         });
         window.addEventListener('popstate', event => {
             if (event.state?.llGenderGame) showGame();
-            else if (!mount.hidden) showCatalogue();
+            else closeGame();
         });
         if (window.history.state?.llGenderGame) showGame();
-    } else if (available && !mount.hidden) start();
-    else if (!mount.hidden) stage.append(element('p', 'll-gender-game__splash', t.unavailable));
+    } else if (!catalogue) showGame();
 })();
