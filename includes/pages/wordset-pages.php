@@ -5278,7 +5278,7 @@ function ll_tools_get_wordset_page_categories(
             ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
             : (string) $category_epoch;
         $category_cache_args = [
-            'schema' => 10,
+            'schema' => 11,
             'wordset_id' => $wordset_id,
             'preview_limit' => max(1, (int) $preview_limit),
             'preview_mode' => $defer_previews ? 'deferred' : 'eager',
@@ -26921,7 +26921,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
                 : (string) $category_epoch;
             $lazy_cards_token_hint = ll_tools_wordset_page_build_lazy_cards_token([
-                'schema' => 3,
+                'schema' => 4,
                 'wordset_id' => $wordset_id,
                 'preview_limit' => max(1, (int) $preview_limit),
                 'batch_size' => $lazy_batch_size,

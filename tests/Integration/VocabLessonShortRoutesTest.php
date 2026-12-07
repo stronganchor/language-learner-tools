@@ -1,0 +1,195 @@
+<?php
+declare(strict_types=1);
+
+final class VocabLessonShortRoutesTest extends LL_Tools_TestCase
+{
+    private array $getBefore;
+    private array $postBefore;
+    private array $serverBefore;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->getBefore = $_GET;
+        $this->postBefore = $_POST;
+        $this->serverBefore = $_SERVER;
+    }
+
+    protected function tearDown(): void
+    {
+        $_GET = $this->getBefore;
+        $_POST = $this->postBefore;
+        $_SERVER = $this->serverBefore;
+        unset($GLOBALS['ll_tools_vocab_lesson_request']);
+        parent::tearDown();
+    }
+
+    public function test_single_and_double_suffixes_resolve_within_their_own_wordsets(): void
+    {
+        $first = $this->createWordset('short-routes-east');
+        $second = $this->createWordset('short-routes-west');
+        $intermediate_slug = 'insects-short-routes-east';
+        $double_slug = 'insects-short-routes-east-short-routes-east';
+        $single_slug = 'insects-short-routes-west';
+        foreach (['insects', $intermediate_slug] as $unused_slug) {
+            $source_id = self::factory()->term->create([
+                'taxonomy' => 'word-category',
+                'name' => $unused_slug,
+                'slug' => $unused_slug,
+            ]);
+            $this->assertIsInt($source_id);
+        }
+        $first_lesson = $this->createLesson($first, $double_slug);
+        $second_lesson = $this->createLesson($second, $single_slug);
+
+        $this->assertSame(home_url('/short-routes-east/insects/'), get_permalink($first_lesson));
+        $this->assertSame(home_url('/short-routes-west/insects/'), get_permalink($second_lesson));
+        $this->assertSame($first_lesson, ll_tools_find_vocab_lesson_post_id($first->slug, 'insects'));
+        $this->assertSame($second_lesson, ll_tools_find_vocab_lesson_post_id($second->slug, 'insects'));
+        $this->assertSame($first_lesson, ll_tools_find_vocab_lesson_post_id($first->slug, $intermediate_slug));
+        $this->assertSame($first_lesson, ll_tools_find_vocab_lesson_post_id($first->slug, $double_slug));
+        $this->assertSame($second_lesson, ll_tools_find_vocab_lesson_post_id($second->slug, $single_slug));
+        $this->assertSame(0, ll_tools_find_vocab_lesson_post_id($second->slug, $double_slug));
+    }
+
+    public function test_an_exact_category_keeps_its_link_when_another_slug_could_shorten_to_it(): void
+    {
+        $wordset = $this->createWordset('short-routes-exact');
+        $exact = $this->createLesson($wordset, 'plants');
+        $stored_slug = 'plants-short-routes-exact-short-routes-exact';
+        $suffixed = $this->createLesson($wordset, $stored_slug);
+
+        $this->assertSame(home_url('/short-routes-exact/plants/'), get_permalink($exact));
+        $this->assertSame(home_url('/short-routes-exact/' . $stored_slug . '/'), get_permalink($suffixed));
+        $this->assertSame($exact, ll_tools_find_vocab_lesson_post_id($wordset->slug, 'plants'));
+        $this->assertSame($suffixed, ll_tools_find_vocab_lesson_post_id($wordset->slug, $stored_slug));
+    }
+
+    public function test_two_lessons_with_the_same_short_alias_keep_their_individual_links(): void
+    {
+        $wordset = $this->createWordset('short-routes-ambiguous');
+        $first_slug = 'birds-short-routes-ambiguous';
+        $second_slug = 'birds-short-routes-ambiguous-short-routes-ambiguous';
+        $first = $this->createLesson($wordset, $first_slug);
+        $second = $this->createLesson($wordset, $second_slug);
+
+        $this->assertSame(0, ll_tools_find_vocab_lesson_post_id($wordset->slug, 'birds'));
+        $this->assertSame($first, ll_tools_find_vocab_lesson_post_id($wordset->slug, $first_slug));
+        $this->assertSame($second, ll_tools_find_vocab_lesson_post_id($wordset->slug, $second_slug));
+        $this->assertSame(home_url('/short-routes-ambiguous/' . $first_slug . '/'), get_permalink($first));
+        $this->assertSame(home_url('/short-routes-ambiguous/' . $second_slug . '/'), get_permalink($second));
+    }
+
+    public function test_reserved_wordset_views_keep_their_routes(): void
+    {
+        $wordset = $this->createWordset('short-routes-reserved');
+
+        foreach (['progress', 'games'] as $view) {
+            $stored_slug = $view . '-' . $wordset->slug;
+            $lesson = $this->createLesson($wordset, $stored_slug);
+            $this->assertSame(home_url('/' . $wordset->slug . '/' . $stored_slug . '/'), get_permalink($lesson));
+            $query_vars = ll_tools_route_vocab_lesson_request([
+                'll_vocab_lesson_wordset' => $wordset->slug,
+                'll_vocab_lesson_category' => $view,
+            ]);
+
+            $this->assertSame($wordset->slug, $query_vars['ll_wordset_page'] ?? null);
+            $this->assertSame($view, $query_vars['ll_wordset_view'] ?? null);
+            $this->assertArrayNotHasKey('p', $query_vars);
+        }
+    }
+
+    public function test_only_get_and_head_on_the_old_path_offer_a_redirect_with_query_parameters(): void
+    {
+        $wordset = $this->createWordset('short-routes-redirect');
+        $stored_slug = 'animals-short-routes-redirect-short-routes-redirect';
+        $lesson = $this->createLesson($wordset, $stored_slug);
+        $this->installLessonRewrite($wordset);
+        $query_args = ['ll_locale' => 'tr', 'utm_source' => 'shared-link'];
+        $old_url = add_query_arg($query_args, home_url('/' . $wordset->slug . '/' . $stored_slug . '/'));
+        $short_url = add_query_arg($query_args, home_url('/' . $wordset->slug . '/animals/'));
+
+        $this->go_to($old_url);
+        $this->assertTrue(is_singular('ll_vocab_lesson'));
+        $this->assertSame($lesson, get_queried_object_id());
+        foreach (['GET', 'HEAD'] as $method) {
+            $_SERVER['REQUEST_METHOD'] = $method;
+            $redirect_url = ll_tools_vocab_lesson_get_legacy_redirect_url();
+            $this->assertSame(wp_parse_url($short_url, PHP_URL_PATH), wp_parse_url($redirect_url, PHP_URL_PATH));
+            parse_str((string) wp_parse_url($redirect_url, PHP_URL_QUERY), $actual_query_args);
+            $this->assertEquals($query_args, $actual_query_args);
+        }
+
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $this->assertSame('', ll_tools_vocab_lesson_get_legacy_redirect_url());
+
+        $this->go_to($short_url);
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $this->assertSame($lesson, get_queried_object_id());
+        $this->assertSame('', ll_tools_vocab_lesson_get_legacy_redirect_url());
+    }
+
+    public function test_anonymous_requests_do_not_disclose_a_private_or_preview_only_lesson_alias(): void
+    {
+        $wordset = $this->createWordset('short-routes-privacy');
+        $stored_slug = 'colors-short-routes-privacy';
+        $lesson = $this->createLesson($wordset, $stored_slug);
+        $category_id = (int) get_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+        $this->installLessonRewrite($wordset);
+        wp_set_current_user(0);
+        $old_url = home_url('/' . $wordset->slug . '/' . $stored_slug . '/');
+
+        $this->go_to($old_url);
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $this->assertSame(home_url('/short-routes-privacy/colors/'), ll_tools_vocab_lesson_get_legacy_redirect_url());
+
+        update_term_meta($category_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $this->assertSame('', ll_tools_vocab_lesson_get_legacy_redirect_url());
+
+        delete_term_meta($category_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY);
+        update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META, '1');
+        $this->assertSame('', ll_tools_vocab_lesson_get_legacy_redirect_url());
+    }
+
+    private function createWordset(string $slug): WP_Term
+    {
+        $wordset = self::factory()->term->create_and_get([
+            'taxonomy' => 'wordset',
+            'name' => $slug,
+            'slug' => $slug,
+        ]);
+        $this->assertInstanceOf(WP_Term::class, $wordset);
+        $enabled = ll_tools_get_vocab_lesson_wordset_ids();
+        $enabled[] = (int) $wordset->term_id;
+        update_option('ll_vocab_lesson_wordsets', array_values(array_unique($enabled)));
+        return $wordset;
+    }
+
+    private function createLesson(WP_Term $wordset, string $category_slug): int
+    {
+        $category_id = self::factory()->term->create([
+            'taxonomy' => 'word-category',
+            'name' => $category_slug,
+            'slug' => $category_slug,
+        ]);
+        $this->assertIsInt($category_id);
+        ll_tools_set_category_wordset_owner($category_id, (int) $wordset->term_id, $category_id);
+        return self::factory()->post->create([
+            'post_type' => 'll_vocab_lesson',
+            'post_status' => 'publish',
+            'meta_input' => [
+                LL_TOOLS_VOCAB_LESSON_WORDSET_META => (int) $wordset->term_id,
+                LL_TOOLS_VOCAB_LESSON_CATEGORY_META => $category_id,
+            ],
+        ]);
+    }
+
+    private function installLessonRewrite(WP_Term $wordset): void
+    {
+        update_option('permalink_structure', '/%postname%/');
+        update_option('rewrite_rules', [
+            '^' . preg_quote($wordset->slug, '/') . '/([^/]+)/?$' =>
+                'index.php?ll_vocab_lesson_wordset=' . $wordset->slug . '&ll_vocab_lesson_category=$matches[1]',
+        ]);
+    }
+}
