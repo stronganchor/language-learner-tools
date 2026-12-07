@@ -6,7 +6,7 @@ Design learner screens so someone can recognize the activity, make the first mov
 
 1. Identify the person, device, and one thing they should do first. A learner matching spoken words, a parent managing profiles, and an editor approving audio need different amounts of visible text.
 2. Lay out the object of attention, the main action, and the response in that order. Give the main action space and a stronger visual weight than the navigation and secondary controls. Keep these relationships stable between rounds.
-3. Match the control to the action. Tap an object to select it. Tap a speaker to listen. Use a separate selection control when the same choice also needs an audio preview. Show the result beside the selection.
+3. Match the control to the action. Tap an object to select it. Tap a speaker to listen. Use a separate selection control when the same choice also needs an audio preview. Show the result beside the selection. When a game opens, put the first playable prompt on screen and keep anything that looks like an answer out of view until the learner can use it.
 4. If the mechanic is new, demonstrate one short example in context. Use the existing sound, a temporary highlight, and an actual interaction when possible. Make the help replayable and provide a static equivalent when motion is reduced.
 5. Walk through the flow with a language you cannot read and without hovering. If the next action is unclear, first change the image, layout, action shape, or feedback. Keep a concise visible label wherever that still leaves a real ambiguity.
 
@@ -87,7 +87,7 @@ The canonical learning states are green for learned and success, blue for in pro
 
 ### Apply it to Listen for gender
 
-The first pilot used a recurring instruction heading and labels such as “Listen 1” and “Choose 1.” Its final round made reading the two options part of a listening exercise. The current version opens with a single Play control, then uses a picture or sound prompt and two choices that show how to respond.
+The game opens on the first real question. The first photo has a play icon and a short Listen label. Playing its recording reveals the choices, and the same photo stays tappable for replay. The first set of audio choices activates each checkmark after the learner taps that choice’s speaker.
 
 - For a pictured noun, play the isolation audio and put two playable sound cards under it. Separate each preview from its selection control.
 - For a masked sound prompt, place its replay control above two large picture targets. Give each picture its own word playback.

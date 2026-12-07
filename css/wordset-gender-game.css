@@ -105,16 +105,6 @@
     text-align: center;
 }
 
-.ll-gender-game__start-preview {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: clamp(.4rem, 2vw, .75rem);
-    max-inline-size: 22rem;
-}
-
-.ll-gender-game__start-preview > svg { color: var(--ll-wp-accent, #1f6b5c); }
-
 #ll-gender-game .ll-gender-game__splash > svg {
     box-sizing: content-box;
     inline-size: 2.35rem;
@@ -147,6 +137,43 @@
 .ll-gender-game__prompt > .ll-gender-game__image {
     inline-size: clamp(6rem, 24vh, 10.5rem);
     max-inline-size: 62%;
+}
+#ll-gender-game .ll-gender-game__opening-prompt {
+    position: relative;
+    box-sizing: border-box;
+    inline-size: clamp(9rem, 48vw, 13rem);
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0;
+    background: var(--ll-wp-bg, #f8f5ee);
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .7rem;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.ll-gender-game__opening-badge {
+    position: absolute;
+    inset-block-end: .5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    box-sizing: border-box;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding: .35rem .6rem;
+    background: var(--ll-wp-accent, #1f6b5c);
+    border: 1px solid var(--ll-wp-card, #fff);
+    border-radius: .65rem;
+    color: var(--ll-wp-card, #fff);
+    font: 650 .95rem/1.25 var(--ll-wp-font-sans, system-ui);
+}
+#ll-gender-game .ll-gender-game__opening-prompt[aria-pressed='true'] {
+    outline: 2px solid var(--ll-wp-accent, #1f6b5c);
+    outline-offset: 2px;
 }
 
 .ll-gender-game__choices {
@@ -188,6 +215,10 @@
 #ll-gender-game .ll-gender-game__choose {
     background: var(--ll-wp-card, #fff);
     border-color: var(--ll-wp-border, #e6ded1);
+}
+#ll-gender-game .ll-gender-game__option:not(.is-correct) .ll-gender-game__choose:disabled {
+    color: var(--ll-wp-muted, #6b6256);
+    opacity: .65;
 }
 #ll-gender-game .is-previewed .ll-gender-game__choose:not(:disabled) {
     background: var(--ll-wp-bg-accent, #eef6f1);

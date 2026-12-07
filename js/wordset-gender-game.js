@@ -79,7 +79,9 @@
     const stage = element('div', 'll-gender-game__stage');
     const audioStatus = element('p', 'll-gender-game__sr');
     audioStatus.setAttribute('role', 'status');
-    const audioRetry = button(t.audioError, 'll-gender-game__control ll-gender-game__audio-retry', 'llGenderAudioRetry', () => listen(failedClips), 'repeat');
+    const audioRetry = button(t.audioError, 'll-gender-game__control ll-gender-game__audio-retry', 'llGenderAudioRetry', () => {
+        if (failedPlayback) listen(failedPlayback.clips, failedPlayback.onComplete);
+    }, 'repeat');
     audioRetry.hidden = true;
     shell.append(header, stage, audioRetry, audioStatus);
     mount.replaceChildren(shell);
@@ -88,7 +90,7 @@
     const audio = new Audio();
     audio.preload = 'none';
     let playback = null;
-    let failedClips = [];
+    let failedPlayback = null;
     let audioTimeout = 0;
     let deck = [];
     let roundIndex = 0;
@@ -102,7 +104,7 @@
 
     function showAudioError(sequence) {
         if (sequence !== playback) return;
-        failedClips = [sequence.current, ...sequence.clips];
+        failedPlayback = {clips: [sequence.current, ...sequence.clips], onComplete: sequence.onComplete};
         stopAudio();
         audioRetry.hidden = false;
         audioStatus.textContent = t.audioError;
@@ -113,6 +115,7 @@
         const clip = sequence.clips.shift();
         if (!clip) {
             stopAudio();
+            sequence.onComplete?.();
             return;
         }
         sequence.control?.setAttribute('aria-pressed', 'false');
@@ -125,11 +128,12 @@
         audio.play()?.catch(() => showAudioError(sequence));
     }
 
-    function listen(clips) {
+    function listen(clips, onComplete) {
         stopAudio();
+        failedPlayback = null;
         audioRetry.hidden = true;
         audioStatus.textContent = '';
-        playback = {clips: clips.slice()};
+        playback = {clips: clips.slice(), onComplete};
         playNext(playback);
     }
 
@@ -166,7 +170,7 @@
         return picture;
     }
 
-    function start() {
+    function start(autoplay = false) {
         const eligible = shuffle(items.filter(item => matchingFoils(item).length));
         const seen = new Set();
         deck = eligible.filter(item => {
@@ -175,13 +179,14 @@
             return true;
         });
         roundIndex = 0;
-        renderRound();
+        renderRound(autoplay);
     }
 
-    function renderRound() {
+    function renderRound(autoplay = true) {
         const target = deck[roundIndex];
         const foil = shuffle(matchingFoils(target))[0];
         const variant = variants[roundIndex % variants.length];
+        const opening = roundIndex === 0;
         const hints = {sentence: t.chooseSentence, picture: t.choosePicture, text: t.chooseText};
         const round = element('section', 'll-gender-game__round');
         round.dataset.llGenderRound = variant;
@@ -196,9 +201,35 @@
         progress.setAttribute('aria-label', t.progress.replace('{current}', roundIndex + 1).replace('{total}', deck.length));
         const prompt = element('div', 'll-gender-game__prompt');
         const controls = element('div', 'll-gender-game__prompt-controls');
+        const choices = element('div', 'll-gender-game__choices');
+        choices.id = 'll-gender-game-choices';
+        choices.hidden = opening;
         let isolation;
         let clue;
-        if (variant !== 'picture') {
+        let finishOpening;
+        if (opening) {
+            const caption = element('span', 'll-gender-game__opening-caption', t.listen);
+            const playBadge = element('span', 'll-gender-game__opening-badge');
+            playBadge.append(icon('play'), caption);
+            finishOpening = () => {
+                if (!choices.hidden) return;
+                choices.hidden = false;
+                caption.hidden = true;
+                isolation.setAttribute('aria-label', t.isolation);
+                isolation.title = t.isolation;
+                isolation.removeAttribute('aria-controls');
+                isolation.removeAttribute('aria-expanded');
+                audioStatus.textContent = t.chooseSentence;
+            };
+            isolation = button(t.listen, 'll-gender-game__opening-prompt', 'llGenderIsolation', () => {
+                listen([{url: target.isolation, control: isolation}], finishOpening);
+            });
+            isolation.setAttribute('aria-pressed', 'false');
+            isolation.setAttribute('aria-controls', choices.id);
+            isolation.setAttribute('aria-expanded', 'false');
+            isolation.append(image(target.image), playBadge);
+            prompt.append(isolation);
+        } else if (variant !== 'picture') {
             prompt.append(image(target.image));
             isolation = audioButton(t.isolation, 'llGenderIsolation', '', target.isolation);
             controls.append(isolation);
@@ -208,9 +239,8 @@
             clue = audioButton(t.listen, 'llGenderClue', 'll-gender-game__clue', muted, true, true);
             controls.append(clue);
         }
-        prompt.append(controls);
+        if (controls.childElementCount) prompt.append(controls);
 
-        const choices = element('div', 'll-gender-game__choices');
         const feedback = element('div', 'll-gender-game__feedback');
         feedback.dataset.llGenderFeedback = '';
         feedback.hidden = true;
@@ -231,7 +261,6 @@
                 toggle.setAttribute('aria-expanded', String(!revealed));
                 choices.querySelectorAll('[data-ll-gender-line]').forEach(line => { line.hidden = revealed; });
             }, 'transcript');
-            choices.id = 'll-gender-game-choices';
             toggle.setAttribute('aria-controls', choices.id);
             toggle.setAttribute('aria-expanded', 'false');
             controls.append(toggle);
@@ -270,11 +299,13 @@
                 const choiceAudio = variant === 'sentence' ? item.nounClip
                     : (correct ? target.agreementChoice : target.alternateAgreementChoice);
                 const preview = audioButton(`${t.listen} ${optionNumber}`, 'llGenderPreview', 'll-gender-game__option-audio', choiceAudio, true, variant === 'sentence');
+                const selectOption = button(choiceLabel, 'll-gender-game__control ll-gender-game__choose', 'llGenderSelect', choose, 'check');
+                selectOption.disabled = opening;
                 preview.addEventListener('click', () => {
                     choices.querySelector('.is-previewed')?.classList.remove('is-previewed');
                     panel.classList.add('is-previewed');
+                    if (!answered) selectOption.disabled = false;
                 });
-                const selectOption = button(choiceLabel, 'll-gender-game__control ll-gender-game__choose', 'llGenderSelect', choose, 'check');
                 panel.append(preview, selectOption);
                 if (variant === 'text') {
                     const line = element('p', 'll-gender-game__line', correct ? target.sentenceText : target.alternateText);
@@ -289,10 +320,11 @@
 
         round.append(progress, heading, prompt, choices, feedback);
         stage.replaceChildren(round);
+        if (!autoplay) return;
         heading.focus({preventScroll: true});
         if (variant === 'picture') listen([{url: target.nounClip, control: clue}]);
         else if (variant === 'text') listen([{url: target.isolation, control: isolation}, {url: target.agreementClip, control: clue}]);
-        else listen([{url: target.isolation, control: isolation}]);
+        else listen([{url: target.isolation, control: isolation}], finishOpening);
     }
 
     function advance() {
@@ -305,18 +337,13 @@
         const results = element('section', 'll-gender-game__splash');
         results.dataset.llGenderResults = '';
         results.append(icon('check'), element('h2', 'll-gender-game__sr', t.complete),
-            button(t.playAgain, 'll-gender-game__control ll-gender-game__primary', 'llGenderStart', start, 'repeat'));
+            button(t.playAgain, 'll-gender-game__control ll-gender-game__primary', 'llGenderStart', () => start(true), 'repeat'));
         stage.replaceChildren(results);
         results.querySelector('button').focus({preventScroll: true});
     }
 
-    const ready = element('div', 'll-gender-game__splash');
     const playable = items.filter(item => matchingFoils(item).length);
     if (new Set(playable.map(item => item.wordId)).size >= variants.length) {
-        const preview = element('div', 'll-gender-game__start-preview');
-        preview.setAttribute('aria-hidden', 'true');
-        preview.append(image(playable[0].image), icon('audio'), image(matchingFoils(playable[0])[0].image));
-        ready.append(preview, button(t.start, 'll-gender-game__control ll-gender-game__primary', 'llGenderStart', start, 'play'));
-    } else ready.append(element('p', '', t.unavailable));
-    stage.append(ready);
+        start();
+    } else stage.append(element('p', 'll-gender-game__splash', t.unavailable));
 })();

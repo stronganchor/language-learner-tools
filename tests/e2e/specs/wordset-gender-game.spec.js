@@ -51,9 +51,15 @@ async function mount(page) {
         window.genderGameFailNextAudio = false;
         return Promise.reject(new DOMException('Test audio failure', 'NotSupportedError'));
       }
-      setTimeout(() => {
+      const finish = () => {
         if (this.src === source) this.dispatchEvent(new Event('ended'));
-      }, 5);
+      };
+      if (window.genderGameHoldNextAudio) {
+        window.genderGameHoldNextAudio = false;
+        window.genderGameFinishAudio = finish;
+      } else {
+        setTimeout(finish, 5);
+      }
       return Promise.resolve();
     };
     media.pause = function () {};
@@ -68,6 +74,7 @@ async function mount(page) {
 const plays = page => page.evaluate(() => window.genderGamePlays);
 const optionPanels = game => game.locator('[data-ll-gender-option]');
 const selectOption = (game, index) => optionPanels(game).nth(index).locator('[data-ll-gender-select]');
+const openingListen = game => game.locator('[data-ll-gender-isolation]');
 
 function visibleText(game) {
   return game.evaluate(root => {
@@ -119,27 +126,46 @@ test('all three gender rounds work by sound and pictures with an unfamiliar site
   const feedback = game.locator('[data-ll-gender-feedback]');
   const next = game.locator('[data-ll-gender-next]');
   const fullSentences = new Set(fixture.map(item => item.sentence));
-  const start = game.locator('[data-ll-gender-start]');
-  await expect(start).toHaveAccessibleName(german.start);
-  await expect.poll(() => visibleText(game)).toEqual([]);
-  await start.click();
 
   await expect(round).toHaveAttribute('data-ll-gender-round', 'sentence');
+  const listen = openingListen(game);
+  const promptPhoto = listen.locator('img');
+  await expect(listen).toHaveAccessibleName(german.listen);
+  await expect(promptPhoto).toBeVisible();
+  await expect(game.locator('img')).toHaveCount(1);
+  await expect(game.locator('[data-ll-gender-start]')).toHaveCount(0);
+  await expect.poll(() => visibleText(game)).toEqual([german.listen]);
   await expect(feedback).toBeHidden();
-  await expect.poll(() => visibleText(game)).toEqual([]);
-  const isolation = await hear(page, game.locator('[data-ll-gender-isolation]'));
-  const sentenceTarget = fixture.find(item => item.isolation === isolation);
+  await expect(optionPanels(game).first()).toBeHidden();
+  expect(await plays(page)).toEqual([]);
+  const imageSource = await promptPhoto.getAttribute('src');
+  const sentenceTarget = fixture.find(item => item.image === imageSource);
   expect(sentenceTarget).toBeDefined();
+  await page.evaluate(() => { window.genderGameHoldNextAudio = true; });
+  expect(await hear(page, listen)).toBe(sentenceTarget.isolation);
+  await expect(optionPanels(game).first()).toBeHidden();
+  await page.evaluate(() => window.genderGameFinishAudio());
+  await expect(optionPanels(game).first()).toBeVisible();
+  await expect.poll(() => visibleText(game)).toEqual([]);
+  await expect(selectOption(game, 0)).toBeDisabled();
+  await expect(selectOption(game, 1)).toBeDisabled();
+  await hear(page, optionPanels(game).first().locator('[data-ll-gender-preview]'));
+  await expect(selectOption(game, 0)).toBeEnabled();
+  await expect(selectOption(game, 1)).toBeDisabled();
   const sentences = await heardOptions(page, game, 'nounClip');
   expect(sentences.map(item => item.frame)).toEqual([sentenceTarget.frame, sentenceTarget.frame]);
   expect((await plays(page)).some(source => fullSentences.has(source))).toBe(false);
-  await selectOption(game, sentences.findIndex(item => item.gender !== sentenceTarget.gender)).click();
+  const wrong = sentences.findIndex(item => item.gender !== sentenceTarget.gender);
+  const correct = sentences.findIndex(item => item.gender === sentenceTarget.gender);
+  await hear(page, optionPanels(game).nth(wrong).locator('[data-ll-gender-preview]'));
+  await selectOption(game, wrong).click();
   await expect(feedback).toHaveAttribute('data-result', 'model');
   await expect(round).toHaveAttribute('data-ll-gender-round', 'sentence');
   await expect(next).not.toBeVisible();
   await expect.poll(() => visibleText(game)).toEqual([]);
   await expect.poll(async () => (await plays(page)).includes(sentenceTarget.sentence)).toBe(true);
-  await selectOption(game, sentences.findIndex(item => item.gender === sentenceTarget.gender)).click();
+  await hear(page, optionPanels(game).nth(correct).locator('[data-ll-gender-preview]'));
+  await selectOption(game, correct).click();
   await expect(feedback).toHaveAttribute('data-result', 'correct');
   const pictureStart = (await plays(page)).length;
   await next.click();
@@ -196,18 +222,26 @@ test('all three gender rounds work by sound and pictures with an unfamiliar site
   await next.click();
   await expect(game.locator('[data-ll-gender-results]')).toBeVisible();
   await expect.poll(() => visibleText(game)).toEqual([]);
-  await game.locator('[data-ll-gender-start]').click();
+  const replayOpening = await hear(page, game.locator('[data-ll-gender-start]'));
+  const replayTarget = fixture.find(item => item.isolation === replayOpening);
+  expect(replayTarget).toBeDefined();
   await expect(round).toHaveAttribute('data-ll-gender-round', 'sentence');
+  await expect(optionPanels(game).first()).toBeVisible();
+  await expect(openingListen(game).locator('img')).toHaveAttribute('src', replayTarget.image);
 });
 
 test('a mobile learner can preview and choose with the keyboard without overflowing the game', async ({page}) => {
   await page.setViewportSize({width: 320, height: 660});
   await page.emulateMedia({reducedMotion: 'reduce'});
   const game = await mount(page);
-  const start = game.locator('[data-ll-gender-start]');
-  await start.focus();
+  const listen = openingListen(game);
+  const promptBox = await listen.boundingBox();
+  expect(promptBox.width).toBeGreaterThanOrEqual(44);
+  expect(promptBox.height).toBeGreaterThanOrEqual(44);
+  await listen.focus();
   await page.keyboard.press('Enter');
   await expect(game.locator('[data-ll-gender-round]')).toHaveAttribute('data-ll-gender-round', 'sentence');
+  await expect(optionPanels(game).first()).toBeVisible();
   await expect.poll(() => visibleText(game)).toEqual([]);
   const options = await optionPanels(game).all();
   expect(options).toHaveLength(2);
@@ -239,8 +273,9 @@ test('a mobile learner can preview and choose with the keyboard without overflow
 
 test('an audio failure offers a visible replay icon with localized accessibility feedback', async ({page}) => {
   const game = await mount(page);
-  await game.locator('[data-ll-gender-start]').click();
   await expect(game.locator('[data-ll-gender-round]')).toHaveAttribute('data-ll-gender-round', 'sentence');
+  await openingListen(game).click();
+  await expect(optionPanels(game).first()).toBeVisible();
   await page.evaluate(() => { window.genderGameFailNextAudio = true; });
   const expectedUrl = await hear(page, optionPanels(game).first().locator('[data-ll-gender-preview]'));
   const retry = game.locator('[data-ll-gender-audio-retry]');
@@ -250,5 +285,19 @@ test('an audio failure offers a visible replay icon with localized accessibility
   await expect(game.getByRole('status').filter({hasText: german.audioError})).toHaveCount(1);
   await expect.poll(() => visibleText(game)).toEqual([]);
   expect(await hear(page, retry)).toBe(expectedUrl);
+  await expect(retry).toBeHidden();
+});
+
+test('a failed opening recording can be retried before the answers appear', async ({page}) => {
+  const game = await mount(page);
+  const listen = openingListen(game);
+  await expect(listen).toBeVisible();
+  await page.evaluate(() => { window.genderGameFailNextAudio = true; });
+  const openingUrl = await hear(page, listen);
+  const retry = game.locator('[data-ll-gender-audio-retry]');
+  await expect(retry).toBeVisible();
+  await expect(optionPanels(game).first()).toBeHidden();
+  expect(await hear(page, retry)).toBe(openingUrl);
+  await expect(optionPanels(game).first()).toBeVisible();
   await expect(retry).toBeHidden();
 });
