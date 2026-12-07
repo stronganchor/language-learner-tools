@@ -11,6 +11,7 @@
     const choiceGapMs = 240;
     const feedbackDwellMs = 700;
     const iconPaths = {
+        back: 'm12 5-7 7 7 7M5 12h15',
         audio: 'M4 9v6h4l5 4V5L8 9H4Zm12 0a4 4 0 0 1 0 6m2.5-8a7 7 0 0 1 0 10',
         check: 'M5.5 12.6l3.8 3.8 9-9',
         close: 'm6 6 12 12M18 6 6 18',
@@ -101,6 +102,7 @@
     let resumeWhenVisible = null;
     let deck = [];
     let roundIndex = 0;
+    let correctCount = 0;
 
     function stopAudio() {
         playback?.current?.control?.setAttribute('aria-pressed', 'false');
@@ -283,6 +285,7 @@
             return true;
         });
         roundIndex = 0;
+        correctCount = 0;
         renderRound(moveFocus);
     }
 
@@ -435,7 +438,10 @@
             const marker = genderIcon(target.gender);
             replay.append(marker);
             progress.value = roundIndex + 1;
-            if (chosen.correct) confetti(chosen.panel);
+            if (chosen.correct) {
+                correctCount += 1;
+                confetti(chosen.panel);
+            }
             listen([
                 {url: chosen.correct ? config.feedback?.correct : config.feedback?.incorrect},
                 {url: target.sentence, control: replay}
@@ -488,12 +494,45 @@
             return;
         }
         clearAudioError();
-        const results = element('section', 'll-gender-game__splash');
+        renderResults();
+    }
+
+    function renderResults() {
+        const ratio = correctCount / deck.length;
+        const celebrate = ratio >= 0.7;
+        const titleText = ratio === 1 ? t.perfect : celebrate ? t.goodJob : t.keepPracticingTitle;
+        const results = element('section', 'll-gender-game__results');
         results.dataset.llGenderResults = '';
-        results.append(icon('check'), element('h2', 'll-gender-game__sr', t.complete),
-            button(t.playAgain, 'll-gender-game__control ll-gender-game__primary', 'llGenderStart', () => start(true), 'repeat'));
+        const heading = element('h2', 'll-gender-game__results-title', titleText || t.complete);
+        heading.id = 'll-gender-game-results-title';
+        heading.tabIndex = -1;
+        results.setAttribute('aria-labelledby', heading.id);
+        results.append(heading);
+        if (config.category) results.append(element('p', 'll-gender-game__results-category', config.category));
+
+        const summary = element('div', 'll-gender-game__results-summary');
+        const score = element('p', 'll-gender-game__results-score', `${correctCount} / ${deck.length}`);
+        score.dataset.llGenderScore = '';
+        const meter = element('div', 'll-gender-game__results-meter');
+        meter.setAttribute('aria-hidden', 'true');
+        meter.style.setProperty('--ll-gender-score-width', `${ratio * 100}%`);
+        meter.append(element('span', 'll-gender-game__results-correct'), element('span', 'll-gender-game__results-missed'));
+        summary.append(element('p', 'll-gender-game__results-score-label', t.scoreCorrect), score, meter);
+
+        const actions = element('div', 'll-gender-game__results-actions');
+        const playAgain = button(t.playAgain, 'll-gender-game__control ll-gender-game__primary', 'llGenderStart', () => start(true), 'repeat');
+        playAgain.append(element('span', '', t.playAgain));
+        const returnLink = element('a', 'll-gender-game__control');
+        returnLink.href = back.href;
+        returnLink.append(icon('back'), element('span', '', t.back));
+        returnLink.addEventListener('click', handleBackLink);
+        actions.append(playAgain, returnLink);
+
+        results.append(summary, actions);
         stage.replaceChildren(results);
-        results.querySelector('button').focus({preventScroll: true});
+        mount.scrollTop = 0;
+        heading.focus({preventScroll: true});
+        if (celebrate) confetti(results);
     }
 
     const catalogue = mount.hasAttribute('data-ll-gender-embedded') && document.querySelector('[data-ll-gender-catalogue]');
@@ -525,6 +564,12 @@
         return true;
     }
 
+    function handleBackLink(event) {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (closeFromCatalogue()) event.preventDefault();
+    }
+
+    back.addEventListener('click', handleBackLink);
     mount.addEventListener('cancel', event => {
         event.preventDefault();
         if (!closeFromCatalogue()) window.location.assign(back.href);
@@ -536,10 +581,6 @@
             event.preventDefault();
             window.history.pushState({llGenderGame: true}, '', launch.href);
             showGame();
-        });
-        back.addEventListener('click', event => {
-            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            if (closeFromCatalogue()) event.preventDefault();
         });
         window.addEventListener('popstate', event => {
             if (event.state?.llGenderGame) showGame();

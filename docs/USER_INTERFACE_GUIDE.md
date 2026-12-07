@@ -92,7 +92,7 @@ The game opens full-screen on the first real question and plays its recording. U
 - For a pictured noun, play the isolation audio and put two sound cards under it with their written options. Use an underline to show the bleeped noun. Keep replay and selection as separate controls.
 - For a masked sound prompt, place its replay control above two large picture targets. Give each picture its own word playback.
 - For missing agreement, make the gap visible and play the two sounds that could fill it. Use the masked sentence alone as the prompt. Put the radio at the start of the tappable sentence, with a separate replay control.
-- Show gender colors and symbols after the learner answers. Distinguish a check from an X with sound and shape. Play the full sentence before moving to the next round automatically.
+- Show gender colors and symbols after the learner answers. Distinguish a check from an X with sound and shape. Play the full sentence before moving to the next round automatically. Finish with the same score headings as Practice, a correct answer count, the category, and actions to play again or return to Games.
 
 Reading belongs on screen by default when spelling or written sentence recognition is the goal. In this activity the skill is hearing the agreement. Audio carries that distinction, and the written comparison supports learners who want to see it.
 
