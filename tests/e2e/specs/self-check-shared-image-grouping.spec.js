@@ -731,7 +731,7 @@ test('self-check shows an image translation during spoken recall and after revea
   await mountSelfCheckHarness(page, {
     initialWordIds: [201],
     optionType: 'image_text_translation',
-    wordOverrides: { 201: { translation: 'Anne' } },
+    wordOverrides: { 201: { translation: 'Söktü' } },
     useRealUtil: true,
     recording: 'available',
     speechFeedback: { grade: 'right', similarity: 100, heard: 'mother' }
@@ -744,7 +744,8 @@ test('self-check shows an image translation during spoken recall and after revea
   const frontCaption = front.locator('.ll-study-check-image-caption');
   await expect(frontImage).toBeVisible();
   await expect(frontCaption).toBeVisible();
-  await expect(frontCaption).toHaveText('Anne');
+  await expect(frontCaption).toHaveText('Söktü');
+  await expect(frontCaption).toHaveCSS('scrollbar-width', 'none');
   const imageBox = await frontImage.boundingBox();
   const captionBox = await frontCaption.boundingBox();
   expect(captionBox.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height - 1);
@@ -756,7 +757,7 @@ test('self-check shows an image translation during spoken recall and after revea
   await finishSpokenAttempt(page, true);
   await expect(back).toHaveAttribute('aria-hidden', 'false');
   await expect(back.locator('.ll-study-check-image img')).toBeVisible();
-  await expect(back.locator('.ll-study-check-image-caption')).toHaveText('Anne');
+  await expect(back.locator('.ll-study-check-image-caption')).toHaveText('Söktü');
   await expect(page.locator('[data-ll-self-check-expected]')).toHaveText('mother');
 });
 

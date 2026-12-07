@@ -220,6 +220,8 @@
   max-width: 100%;
   max-height: 4.8em;
   overflow: auto;
+  /* A native overlay scrollbar can cover the last letter of a short caption. */
+  scrollbar-width: none;
   font-size: clamp(1rem, 4vw, 1.25rem);
 }
 
