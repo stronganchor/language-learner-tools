@@ -243,6 +243,7 @@ test('staff can switch all body views in Learn and Practice advances to the matc
 });
 
 test('a slow next Practice picture shows delayed motion and clears on load or close', async ({ page }) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'});
   await mockNativePlayback(page);
   await page.addInitScript(() => {
     window.pictureLoaderDelays = [];
@@ -308,7 +309,7 @@ test('a slow next Practice picture shows delayed motion and clears on load or cl
     await expect(mount.locator('.ll-picture-parts__scene')).not.toHaveAttribute('aria-busy', 'true');
 
     resumeFace();
-    await expect(mount.locator('.ll-picture-parts__image')).toHaveJSProperty('complete', true);
+    await expect(mount.locator('.ll-picture-parts__image')).toHaveJSProperty('naturalWidth', face.width);
     await expect(mount.locator('.ll-picture-parts__scene')).not.toHaveAttribute('data-image-state', 'ready');
     await expect(mount.locator('.ll-picture-parts__status')).toBeEmpty();
   } finally {
