@@ -1,6 +1,10 @@
 <?php
 // Bingöl Merkez pilot. Reviewed question clips use the same speaker and noun + ho/ha + ça da frame.
 // Mask timestamps in the source clips were checked against the isolation recordings and reviewed IPA.
+// Each question ID precedes its noun resume, agreement cut start, and agreement cut end in source seconds.
+// 3853 (.715, .695, 1.061), 3873 (.554, .540, .805), 3890 (.698, .655, .997).
+// 3861 (.519, .500, .856), 3865 (.535, .520, .806), 3868 (.665, .635, .977).
+// Both masks insert 110 ms of silence after the tone before resuming the recorded speech.
 return [
     'wordset_id' => 7970,
     'category_id' => 8189,

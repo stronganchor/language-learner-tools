@@ -79,8 +79,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $items = ll_tools_gender_game_materialize($wordset, $pilot)['items'] ?? [];
         $this->assertSame(['masculine', 'feminine'], array_column($items, 'gender'));
         $this->assertStringContainsString('/media/game-gender/', $items[0]['agreementClip']);
-        $this->assertStringEndsWith($choices['masculine']['clip'], $items[0]['agreementChoice']);
-        $this->assertStringEndsWith($choices['feminine']['clip'], $items[0]['alternateAgreementChoice']);
+        $this->assertStringEndsWith($choices['masculine']['clip'], wp_parse_url($items[0]['agreementChoice'], PHP_URL_PATH));
+        $this->assertSame(
+            'ver=' . filemtime(LL_TOOLS_BASE_PATH . $rows[0]['agreement_clip']),
+            wp_parse_url($items[0]['agreementClip'], PHP_URL_QUERY)
+        );
+        $this->assertStringEndsWith($choices['feminine']['clip'], wp_parse_url($items[0]['alternateAgreementChoice'], PHP_URL_PATH));
         $this->assertSame($items[0]['agreementChoice'], $items[1]['alternateAgreementChoice']);
         $this->assertSame($items[0]['alternateAgreementChoice'], $items[1]['agreementChoice']);
         $this->assertStringContainsString('key-isolation.mp3', $items[0]['isolation']);

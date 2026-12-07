@@ -146,8 +146,11 @@ function ll_tools_gender_game_recording_path(int $audio_id, int $word_id, string
 }
 
 function ll_tools_gender_game_clip_url(string $path): string {
-    return preg_match('#\Amedia/game-gender/[a-zA-Z0-9_-]+\.mp3\z#', $path) && is_file(LL_TOOLS_BASE_PATH . $path)
-        ? LL_TOOLS_BASE_URL . $path : '';
+    if (!preg_match('#\Amedia/game-gender/[a-zA-Z0-9_-]+\.mp3\z#', $path) || !is_file(LL_TOOLS_BASE_PATH . $path)) {
+        return '';
+    }
+    $version = filemtime(LL_TOOLS_BASE_PATH . $path) ?: LL_TOOLS_VERSION;
+    return add_query_arg('ver', (string) $version, LL_TOOLS_BASE_URL . $path);
 }
 
 function ll_tools_gender_game_pilot(WP_Term $wordset): array {
