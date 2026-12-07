@@ -226,6 +226,7 @@ function ll_tools_enqueue_picture_parts_assets(int $wordset_id): void {
         /* translators: %d: Region number. */
         'regionLabel' => __('Picture region %d', 'll-tools-text-domain'),
         'imageError' => __('The picture could not load.', 'll-tools-text-domain'),
+        'loadingImage' => __('Loading picture', 'll-tools-text-domain'),
         'views' => __('Picture views', 'll-tools-text-domain'),
         'retryImage' => __('Retry image', 'll-tools-text-domain'),
     ];

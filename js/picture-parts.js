@@ -10,6 +10,7 @@
     const activities = config.activities ?? (config.regions?.length ? {tree: {...config, views: [config]}} : {});
     const svgNamespace = 'http://www.w3.org/2000/svg';
     const advanceDelay = 850;
+    const loadingDelay = 160;
     const glowFilterId = 'll-picture-parts-contour-glow';
     const glowColors = {learn: '#ffedb9', correct: '#ffdf83', incorrect: '#ff866a'};
     const audio = new Audio();
@@ -35,6 +36,7 @@
     let highlighted;
     let glowLayer;
     let glowTimer;
+    let loadingTimer;
     let word;
     let questions = [];
     let questionIndex = 0;
@@ -103,6 +105,9 @@
     const feedback = element('div', 'feedback');
     const status = element('p', 'status');
     status.setAttribute('role', 'status');
+    const loader = element('span', 'loader');
+    loader.setAttribute('aria-hidden', 'true');
+    loader.hidden = true;
     const retryImage = button('retry-image', i18n.retryImage || i18n.retry, () => {
         close.focus();
         showView(currentView);
@@ -113,7 +118,7 @@
         start(activity, 'practice');
     }, 'M19 7v5h-5M19 12a7 7 0 1 0-2 5');
     replay.hidden = true;
-    feedback.append(status, retryImage, replay);
+    feedback.append(status, loader, retryImage, replay);
 
     const panel = element('div', 'panel');
     panel.append(header, scene, viewSelector, zoom, prompt, feedback);
@@ -278,6 +283,12 @@
         status.dataset.feedback = state;
     }
 
+    function clearImageLoading() {
+        window.clearTimeout(loadingTimer);
+        loader.hidden = true;
+        scene.removeAttribute('aria-busy');
+    }
+
     function clearHighlight() {
         window.clearTimeout(glowTimer);
         glowLayer?.remove();
@@ -349,6 +360,7 @@
         if (view === currentView && scene.dataset.imageState !== 'error') return false;
         const restoreHotspotFocus = overlay?.contains(document.activeElement);
         clearHighlight();
+        clearImageLoading();
         currentView = view;
         setZoom(false);
         endZoomDrag();
@@ -360,16 +372,22 @@
         retryImage.hidden = true;
         setFeedback('', '');
         scene.dataset.imageState = 'loading';
+        scene.setAttribute('aria-busy', 'true');
         const image = element('img', 'image');
         image.alt = '';
         image.width = view.width;
         image.height = view.height;
         image.draggable = false;
+        const isActiveImage = () => dialog.open && image.parentElement === artwork;
         image.addEventListener('load', () => {
-            if (image.parentElement === artwork) scene.dataset.imageState = 'ready';
+            if (!isActiveImage()) return;
+            clearImageLoading();
+            scene.dataset.imageState = 'ready';
+            setFeedback('', '');
         });
         image.addEventListener('error', () => {
-            if (image.parentElement !== artwork) return;
+            if (!isActiveImage()) return;
+            clearImageLoading();
             scene.dataset.imageState = 'error';
             setFeedback(i18n.imageError, 'incorrect');
             retryImage.hidden = false;
@@ -405,6 +423,11 @@
         practicePath = practice && word ? regionPaths.get(word.id) : undefined;
         sizeArtwork(true);
         if (restoreHotspotFocus) prompt.focus();
+        loadingTimer = window.setTimeout(() => {
+            if (!isActiveImage() || scene.dataset.imageState !== 'loading') return;
+            loader.hidden = false;
+            setFeedback(i18n.loadingImage || '', '');
+        }, loadingDelay);
         image.src = view.imageUrl;
         return true;
     }
@@ -533,6 +556,9 @@
         nextTimer = undefined;
         stopAudio();
         clearHighlight();
+        clearImageLoading();
+        scene.removeAttribute('data-image-state');
+        setFeedback('', '');
         endZoomDrag();
         const launcher = opener;
         opener = undefined;

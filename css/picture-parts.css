@@ -303,6 +303,20 @@ html:has(.ll-picture-parts[open]) {
     pointer-events: none;
 }
 
+.ll-picture-parts__loader {
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    border: 4px solid rgb(255 255 255 / 24%);
+    border-top-color: var(--ll-picture-parts-accent);
+    border-radius: 50%;
+    animation: ll-picture-parts-spin 800ms linear infinite;
+}
+
+@keyframes ll-picture-parts-spin {
+    to { transform: rotate(360deg); }
+}
+
 .ll-picture-parts .ll-picture-parts__replay,
 .ll-picture-parts .ll-picture-parts__retry-image {
     width: 64px;
@@ -316,7 +330,8 @@ html:has(.ll-picture-parts[open]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ll-picture-parts__glow {
+    .ll-picture-parts__glow,
+    .ll-picture-parts__loader {
         animation: none;
     }
 }

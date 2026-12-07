@@ -29626,3 +29626,7 @@ msgstr "Görselin üst kısmı"
 #: includes/pages/picture-parts.php:217
 msgid "Zoom picture"
 msgstr "Görseli yakınlaştır"
+
+#: includes/pages/picture-parts.php:229
+msgid "Loading picture"
+msgstr "Görsel yükleniyor"

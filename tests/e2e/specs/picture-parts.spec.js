@@ -97,6 +97,16 @@ async function expectScreenReaderText(locator) {
   expect(size.height).toBeLessThanOrEqual(1);
 }
 
+async function holdFixtureImage(page, imageUrl) {
+  let resume;
+  const wait = new Promise(resolve => { resume = resolve; });
+  await page.route(imageUrl, async route => {
+    await wait;
+    await route.fallback();
+  }, {times: 1});
+  return resume;
+}
+
 async function startPracticeWith(page, activity, ...openingRegions) {
   const ids = [...new Set(activity.views.flatMap(view => view.regions.filter(region => region.audioUrl).map(region => region.id)))];
   for (const id of openingRegions) expect(ids).toContain(id);
@@ -232,6 +242,81 @@ test('staff can switch all body views in Learn and Practice advances to the matc
   await expect(progress).toHaveJSProperty('value', 2);
 });
 
+test('a slow next Practice picture shows delayed motion and clears on load or close', async ({ page }) => {
+  await mockNativePlayback(page);
+  await page.addInitScript(() => {
+    window.pictureLoaderDelays = [];
+    let loadingStarted;
+    new MutationObserver(changes => {
+      for (const {target, attributeName} of changes) {
+        if (attributeName === 'aria-busy' && target.matches('.ll-picture-parts__scene[aria-busy="true"]')) {
+          loadingStarted = performance.now();
+        } else if (attributeName === 'hidden' && target.matches('.ll-picture-parts__loader:not([hidden])')) {
+          window.pictureLoaderDelays.push(performance.now() - loadingStarted);
+        }
+      }
+    }).observe(document, {subtree: true, attributes: true, attributeFilter: ['aria-busy', 'hidden']});
+  });
+  const { activities, i18n } = await visitGames(page, 'zazacaogren');
+  const body = activities.body.views.find(view => view.id === 'body');
+  const hand = activities.body.views.find(view => view.id === 'hand');
+  const face = activities.body.views.find(view => view.id === 'face');
+  const resumeHand = await holdFixtureImage(page, hand.imageUrl);
+  const resumeFace = await holdFixtureImage(page, face.imageUrl);
+  const dialog = page.getByRole('dialog', { name: activities.body.title });
+  const scene = dialog.locator('.ll-picture-parts__scene');
+  const prompt = dialog.locator('.ll-picture-parts__prompt');
+  const status = dialog.locator('.ll-picture-parts__status');
+  const progress = dialog.locator('.ll-picture-parts__progress');
+  // Scope to the mounted dialog even after its accessible role is hidden by closing.
+  const mount = page.locator('[data-ll-picture-parts-dialog]');
+  const loader = mount.locator('.ll-picture-parts__loader');
+  const close = dialog.getByRole('button', { name: i18n.close, exact: true });
+
+  try {
+    await startPracticeWith(page, activities.body, 'head', 'index-finger', 'eye');
+    await selectImagePoint(page, dialog, body, bodyPoints.body);
+    await expect(prompt).toHaveText('Gıştê şaadêt');
+    await expect(scene).toHaveAttribute('aria-busy', 'true');
+    await expect(loader).toBeVisible();
+    await expect(loader).toHaveAttribute('aria-hidden', 'true');
+    await expect(loader).toBeEmpty();
+    expect(await loader.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
+    const delays = await page.evaluate(() => window.pictureLoaderDelays);
+    // Account for observer dispatch while still requiring the intended 160ms delay.
+    expect(delays.at(-1)).toBeGreaterThanOrEqual(140);
+    await expect(status).toHaveText(i18n.loadingImage);
+    await expectScreenReaderText(status);
+    await expectScreenReaderText(prompt);
+    await expect(scene.locator('.ll-picture-parts__artwork')).toBeHidden();
+    await expect(scene.locator(regionById('index-finger'))).toBeHidden();
+    await expect(progress).toHaveJSProperty('value', 1);
+
+    resumeHand();
+    await expect(scene).toHaveAttribute('data-image-state', 'ready');
+    await expect(scene).not.toHaveAttribute('aria-busy', 'true');
+    await expect(loader).toBeHidden();
+    await expect(status).toBeEmpty();
+    await selectImagePoint(page, dialog, hand, [1264, 250]);
+    await expect(progress).toHaveJSProperty('value', 2);
+
+    await expect(prompt).toHaveText('Çim');
+    await expect(loader).toBeVisible();
+    await close.click();
+    await expect(mount).toBeHidden();
+    await expect(loader).toHaveAttribute('hidden', '');
+    await expect(mount.locator('.ll-picture-parts__scene')).not.toHaveAttribute('aria-busy', 'true');
+
+    resumeFace();
+    await expect(mount.locator('.ll-picture-parts__image')).toHaveJSProperty('complete', true);
+    await expect(mount.locator('.ll-picture-parts__scene')).not.toHaveAttribute('data-image-state', 'ready');
+    await expect(mount.locator('.ll-picture-parts__status')).toBeEmpty();
+  } finally {
+    resumeHand();
+    resumeFace();
+  }
+});
+
 test('bone practice accepts different visible bones and a skeleton miss stays quiet', async ({ page }) => {
   await mockNativePlayback(page);
   const { activities, i18n } = await visitGames(page, 'zazacaogren');
@@ -300,8 +385,37 @@ test('guests receive neither staff preview cards nor Picture Parts assets', asyn
   expect(await page.evaluate(() => window.LLToolsPictureParts)).toBeUndefined();
 });
 
-test.describe('mobile tree practice', () => {
+test.describe('mobile Picture Parts', () => {
   test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+
+  test('the index-finger prompt accepts taps on both pictured hands', async ({ page }) => {
+    await mockNativePlayback(page);
+    const { activities, i18n } = await visitGames(page, 'zazacaogren');
+    const hand = activities.body.views.find(view => view.id === 'hand');
+    const dialog = page.getByRole('dialog', { name: activities.body.title });
+    const prompt = dialog.locator('.ll-picture-parts__prompt');
+    const status = dialog.locator('.ll-picture-parts__status');
+    const progress = dialog.locator('.ll-picture-parts__progress');
+    const close = dialog.getByRole('button', { name: i18n.close, exact: true });
+
+    // Palm-side index, back-of-hand index, and the nail that overlaps that index.
+    for (const [index, point] of [[267, 200], [1264, 250], [1279, 110]].entries()) {
+      await startPracticeWith(page, activities.body, 'index-finger');
+      await expect(prompt).toHaveText('Gıştê şaadêt');
+      if (index === 0) {
+        await selectImagePoint(page, dialog, hand, [404, 240], true);
+        await expect(status).toHaveText(i18n.retry);
+        await expect(dialog.locator(regionById('finger'))).toHaveAttribute('data-feedback', 'incorrect');
+        await expect(progress).toHaveJSProperty('value', 0);
+      }
+      await selectImagePoint(page, dialog, hand, point, true);
+      await expect(status).toHaveText(i18n.correct);
+      await expect(dialog.locator(regionById('index-finger'))).toHaveAttribute('data-feedback', 'correct');
+      await expect(progress).toHaveJSProperty('value', 1);
+      await close.tap();
+      await expect(dialog).toBeHidden();
+    }
+  });
 
   test('taps follow the scaled picture, misses stay on the prompt, and replay resets the round', async ({ page }) => {
     await mockNativePlayback(page);
