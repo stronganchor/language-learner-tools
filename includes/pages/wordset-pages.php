@@ -13724,7 +13724,7 @@ function ll_tools_wordset_page_should_enqueue_confetti(string $view): bool {
     return $view === '' || $view === 'progress';
 }
 
-function ll_tools_wordset_page_enqueue_scripts(): void {
+function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): void {
     $view = ll_tools_get_wordset_page_view();
     $settings_tool = ($view === 'settings') ? ll_tools_get_wordset_settings_tool() : '';
 
@@ -13753,6 +13753,13 @@ function ll_tools_wordset_page_enqueue_scripts(): void {
             true
         );
         $deps[] = 'll-wordset-games-js';
+
+        $wordset_term = $wordset_term ?? ll_tools_get_wordset_page_term();
+        if ($wordset_term instanceof WP_Term
+            && function_exists('ll_tools_picture_parts_is_available')
+            && ll_tools_picture_parts_is_available((int) $wordset_term->term_id)) {
+            ll_tools_enqueue_picture_parts_assets();
+        }
     }
 
     if ($needs_locale_sort) {
@@ -25649,7 +25656,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $subpage_return_url
     );
     $show_games_link = $is_main_view && (
-        !function_exists('ll_tools_wordset_games_has_enabled_categories')
+        (function_exists('ll_tools_picture_parts_is_available') && ll_tools_picture_parts_is_available($wordset_id))
+        || !function_exists('ll_tools_wordset_games_has_enabled_categories')
         || ll_tools_wordset_games_has_enabled_categories($wordset_id)
     );
     $games_url = ll_tools_wordset_page_with_back_url(
@@ -27108,7 +27116,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         : [];
 
     ll_tools_wordset_page_enqueue_styles();
-    ll_tools_wordset_page_enqueue_scripts();
+    ll_tools_wordset_page_enqueue_scripts($wordset_term);
     $localize_wordset_runtime = wp_script_is('ll-wordset-pages-js', 'enqueued');
     $wordset_page_scripts = wp_scripts();
     if ($localize_wordset_runtime && $wordset_page_scripts instanceof WP_Scripts && isset($wordset_page_scripts->registered['ll-wordset-pages-js'])) {
@@ -27899,6 +27907,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 'speaking_hidden_notice' => $speaking_hidden_notice,
                 'is_study_user' => $is_study_user,
                 'back_url' => $back_url,
+                'include_picture_parts' => true,
             ]);
             ?>
         <?php elseif ($view === 'classes') : ?>
@@ -28986,6 +28995,9 @@ function ll_tools_render_wordset_games_shell(array $args): string {
     $wordset_page_title = ll_tools_get_wordset_page_display_title($wordset_term);
 
     $games_catalog = is_array($args['games_catalog'] ?? null) ? $args['games_catalog'] : [];
+    $show_picture_parts = !empty($args['include_picture_parts'])
+        && function_exists('ll_tools_picture_parts_is_available')
+        && ll_tools_picture_parts_is_available((int) $wordset_term->term_id);
     $speaking_hidden_notice = is_array($args['speaking_hidden_notice'] ?? null) ? $args['speaking_hidden_notice'] : [];
     $is_study_user = !empty($args['is_study_user']);
     $back_url = isset($args['back_url']) ? (string) $args['back_url'] : '';
@@ -29110,7 +29122,10 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         </div>
                     </article>
                 <?php endforeach; ?>
+                <?php if ($show_picture_parts) { ll_tools_render_picture_parts_card(); } ?>
             </div>
+
+            <?php if ($show_picture_parts) { ll_tools_render_picture_parts_activity(); } ?>
 
             <div class="ll-wordset-games-notice" data-ll-wordset-games-speaking-notice<?php if (!$show_speaking_notice) : ?> hidden<?php endif; ?>>
                 <p class="ll-wordset-games-notice__text" data-ll-wordset-games-speaking-notice-text><?php echo esc_html($speaking_notice_message); ?></p>
@@ -29127,8 +29142,10 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 <?php
                 echo ll_tools_render_login_window([
                     'container_class' => 'll-wordset-empty ll-wordset-login-window ll-wordset-games-login-window',
-                    'title' => __('Sign in to play games', 'll-tools-text-domain'),
-                    'message' => __('Games use your in-progress words and save results to your practice history.', 'll-tools-text-domain'),
+                    'title' => $show_picture_parts
+                        ? __('Sign in to play with your words', 'll-tools-text-domain')
+                        : __('Sign in to play games', 'll-tools-text-domain'),
+                    'message' => __('Play with your in-progress words and save results to your practice history.', 'll-tools-text-domain'),
                     'submit_label' => __('Continue', 'll-tools-text-domain'),
                     'redirect_to' => ll_tools_get_current_request_url(),
                     'show_registration' => true,

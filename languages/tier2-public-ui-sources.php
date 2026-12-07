@@ -262,6 +262,9 @@ return [
             ],
         ],
         [
+            'path' => 'includes/pages/picture-parts.php',
+        ],
+        [
             'path' => 'includes/pages/wordset-games.php',
             'symbols' => [
                 'll_tools_wordset_games_base_catalog',

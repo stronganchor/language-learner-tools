@@ -205,6 +205,14 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     height: 30px;
 }
 
+.ll-wordset-game-card__thumbnail {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+}
+
 .ll-wordset-game-card__body {
     min-width: 0;
 }
@@ -1171,6 +1179,19 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     --ll-wordset-game-theme-fg: #fff7ed;
     --ll-wordset-game-theme-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 14px 24px rgba(180, 83, 9, 0.24);
     --ll-wordset-game-theme-button-shadow: 0 12px 20px rgba(180, 83, 9, 0.24);
+}
+
+.ll-wordset-game-card[data-game-slug="picture-parts"] {
+    --ll-wordset-game-theme-start: #2d6a47;
+    --ll-wordset-game-theme-end: #215438;
+    --ll-wordset-game-theme-hover-start: #377d54;
+    --ll-wordset-game-theme-hover-end: #286544;
+    --ll-wordset-game-theme-button-shadow: 0 12px 20px rgba(33, 84, 56, 0.22);
+}
+
+.ll-wordset-games-page [data-game-slug="picture-parts"] button.ll-wordset-game-card__launch:focus-visible {
+    outline: 3px solid #215438 !important;
+    outline-offset: 3px;
 }
 
 .ll-wordset-game-stage[data-ll-wordset-active-game="speaking-practice"] {
@@ -2501,6 +2522,11 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
         flex-direction: row;
         justify-content: space-between;
         align-items: center;
+    }
+
+    .ll-wordset-games-page [data-game-slug="picture-parts"] button.ll-wordset-game-card__launch {
+        flex: 1;
+        min-width: 0 !important;
     }
 
     .ll-wordset-speaking-stage {

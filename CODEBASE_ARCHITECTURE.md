@@ -348,6 +348,7 @@ module list.
 - includes/pages/vocab-lesson-pages.php
 - includes/pages/content-lesson-pages.php
 - includes/pages/wordset-games.php
+- includes/pages/picture-parts.php
 - includes/pages/wordset-pages.php
 - includes/pages/wordset-editor.php
 - includes/pages/wordset-transcription-review.php
@@ -463,6 +464,7 @@ includes/
     vocab-lesson-pages.php    # Vocab lesson pages + enable/sync flows
     content-lesson-pages.php  # Content lesson routing/rendering
     wordset-games.php         # Wordset game catalog/runtime helpers
+    picture-parts.php         # Bundled scene, image regions, and activity assets
   post-types/
     words-post-type.php
     dictionary-entry-post-type.php
@@ -546,6 +548,7 @@ js/
   quiz-pages-shortcodes.js
   wordset-pages.js
   wordset-games.js
+  picture-parts.js
   wordset-settings-media.js
   vocab-lesson-page.js
   vocab-lesson-print-page.js
@@ -591,6 +594,7 @@ css/
   vocab-lesson-pages.css
   vocab-lesson-word-options-modal.css
   wordset-games.css
+  picture-parts.css
   wordset-offline-export.css
   wordset-pages.css
   flashcard/
@@ -819,6 +823,7 @@ wordset can opt into it.
   - Optional params: `?wordset=<slug>` and `?mode=practice|learning|listening|gender|self-check`.
 - `/wordsets/<wordset>/` wordset hub pages (`includes/pages/wordset-pages.php`, shared routes in `includes/lib/content-routes.php`).
   - Views: main, `progress`, `hidden-categories`, `settings`, `games`, and `classes`.
+  - The online Games view includes the Parts of a Tree picture activity for English and unset target languages. `includes/pages/picture-parts.php` publishes the scene and image-space regions as `LLToolsPictureParts`. The Games card opens Learn or Practice in the same dialog. The activity uses bundled assets and runs without a learner account, catalog requests, or progress writes. The shared Games shell opts into this card only on the online route. `picture-parts.spec.js` exercises the real shell and both modes.
   - The settings view can launch the Wordset Editor tool (`ll_wordset_tool=editor`, implemented in `includes/pages/wordset-editor.php`) for searchable word tables, media-status filters, bulk category/status/review actions, recording moves, saved views, and recent-action undo. Category splitting uses one selection form shared with the row checkboxes, defaults to checked words, and offers an explicit all-matching batch scope. Its destination replaces only the source membership, preserves word status and other categories, validates the source selection and single destination before creation, and opens the destination editor with narrow search/media filters cleared after a successful move. Keep publish/draft bulk actions outside split mode; `WordsetEditorToolTest` and `wordset-category-split.spec.js` guard the form wiring and persisted result. Copy/Split Word is available both in table rows and in the shared word editor popup used by lessons (`includes/shortcodes/word-grid-shortcode.php`). It uses `includes/lib/word-copy.php` and `js/word-copy-dialog.js`; retaining the original recordings is the default, and selected moves are explicit. Popup triggers carry their wordset nonce, require saved edits, and invalidate detached markup after completion. See `docs/FRONTEND_RECORDING_TOOLS.md` and `word-copy-popup.spec.js`.
   - `ll_wordset_tool=transcription-review` loads `includes/pages/wordset-transcription-review.php` and its dedicated JS/CSS for scoped recording search, playback, transcription/IPA edits, and review-note autosave. The existing `transcription` tool continues to configure providers. See `docs/FRONTEND_RECORDING_TOOLS.md` for entry points and regression guards.
 - `/wordsets/<wordset>/lessons/<category>/` vocab lesson pages (`includes/pages/vocab-lesson-pages.php`, shared routes in `includes/lib/content-routes.php`).
