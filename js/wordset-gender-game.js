@@ -131,6 +131,11 @@
         audioStatus.textContent = t.audioError;
     }
 
+    function watchAudioProgress(sequence, clip) {
+        window.clearTimeout(audioTimeout);
+        audioTimeout = window.setTimeout(() => showAudioError(sequence, clip), sequence.options.timeout || audioTimeoutMs);
+    }
+
     function playNext(sequence) {
         if (sequence !== playback) return;
         const clip = sequence.clips.shift();
@@ -140,9 +145,10 @@
             return;
         }
         sequence.current = clip;
+        sequence.lastAudioTime = 0;
         clip.control?.setAttribute('aria-pressed', 'true');
         audio.src = clip.url;
-        audioTimeout = window.setTimeout(() => showAudioError(sequence, clip), sequence.options.timeout || audioTimeoutMs);
+        watchAudioProgress(sequence, clip);
         audio.play()?.catch(error => showAudioError(sequence, clip, error));
     }
 
@@ -167,6 +173,11 @@
         playNext(playback);
     }
 
+    audio.addEventListener('timeupdate', () => {
+        if (!playback?.current || audio.currentTime <= playback.lastAudioTime) return;
+        playback.lastAudioTime = audio.currentTime;
+        watchAudioProgress(playback, playback.current);
+    });
     audio.addEventListener('ended', () => { if (playback?.current) finishClip(playback); });
     audio.addEventListener('error', () => { if (playback?.current) showAudioError(playback, playback.current); });
 

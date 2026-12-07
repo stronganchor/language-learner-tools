@@ -56,6 +56,11 @@ async function mount(page, {embedded = false, firstError} = {}) {
     const media = HTMLMediaElement.prototype;
     // Keep the native decoder out of tests driving their own media events.
     const sources = new WeakMap();
+    const positions = new WeakMap();
+    Object.defineProperty(media, 'currentTime', {
+      get() { return positions.get(this) || 0; },
+      set(value) { positions.set(this, value); },
+    });
     Object.defineProperty(media, 'src', {
       get() { return sources.get(this) || ''; },
       set(value) { sources.set(this, value); },
@@ -72,6 +77,7 @@ async function mount(page, {embedded = false, firstError} = {}) {
         state.nextError = null;
         return Promise.reject(new DOMException('Test audio failure', name));
       }
+      this.currentTime = 0;
       state.current = {audio: this, source: this.src};
       return Promise.resolve();
     };
@@ -79,6 +85,11 @@ async function mount(page, {embedded = false, firstError} = {}) {
       if (state.current?.audio === this) state.current = null;
     };
     media.load = function () {};
+    state.progressTo = seconds => {
+      const {audio} = state.current;
+      audio.currentTime = seconds;
+      audio.dispatchEvent(new Event('timeupdate'));
+    };
     state.finish = () => {
       if (!state.current) return null;
       const {audio, source} = state.current;
@@ -184,6 +195,17 @@ async function finishFeedback(page, game, target, outcome) {
   expect(await sound(page)).toBe(target.sentence);
   await expect(state).toHaveAttribute('data-result', outcome);
   await finishSound(page, target.sentence, 1600);
+}
+
+async function launchFeedbackRecording(page, game) {
+  const clue = await sound(page);
+  const target = fixture.find(item => item.isolation === clue);
+  await finishSound(page, clue);
+  const choices = await listenToChoices(page, game);
+  await choose(game, choices.indexOf(target.nounClip));
+  await finishSound(page, feedbackSounds.correct);
+  expect(await sound(page)).toBe(target.sentence);
+  return target.sentence;
 }
 
 test('all rounds play their prompts and audio choices in order and advance after either result', async ({page}) => {
@@ -367,4 +389,39 @@ test('hiding the tab suspends queued audio and the auto-advance timer', async ({
   await page.evaluate(() => window.genderGameTest.setHidden(false));
   await page.clock.runFor(1600);
   await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'picture');
+});
+
+test('the native feedback recording finishes even when healthy playback exceeds the audio timeout', async ({page}) => {
+  const game = await mount(page);
+  const recording = await launchFeedbackRecording(page, game);
+
+  // A slow start followed by advancing audio can outlast the initial deadline many times.
+  for (const position of [0.1, 4.1, 8.1]) {
+    await page.clock.runFor(4000);
+    expect(await sound(page)).toBe(recording);
+    await page.evaluate(seconds => window.genderGameTest.progressTo(seconds), position);
+  }
+  await expect(feedback(game)).toHaveAttribute('data-result', 'correct');
+  await finishSound(page, recording, 1600);
+  await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'picture');
+});
+
+test('the native feedback recording can time out when media events report no progress', async ({page}) => {
+  const game = await mount(page);
+  await launchFeedbackRecording(page, game);
+  await page.evaluate(() => window.genderGameTest.progressTo(0.1));
+
+  // Redundant timeupdate events must not keep a stalled clip alive.
+  await page.evaluate(() => {
+    const state = window.genderGameTest;
+    const {audio, source} = state.current;
+    const timer = window.setInterval(() => {
+      if (state.current?.source === source) audio.dispatchEvent(new Event('timeupdate'));
+      else window.clearInterval(timer);
+    }, 500);
+  });
+  await page.clock.runFor(16000);
+
+  await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'picture');
+  expect((await requests(page)).at(-1)).toMatch(/-noun-bleep[.]mp3$/);
 });
