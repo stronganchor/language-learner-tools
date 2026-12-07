@@ -955,6 +955,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             . '.*?data-ll-wordset-games-catalog~s', $gamesHtml);
         $this->assertStringContainsString('data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"', $gamesHtml);
         $this->assertStringNotContainsString('data-ll-level-game-slugs=', $mainHtml);
+        $this->assertStringNotContainsString('LLToolsGamesNavigation?.restoreScroll(root)', $mainHtml);
+        $this->assertStringContainsString('LLToolsGamesNavigation?.restoreScroll(root)', $gamesHtml);
+        $this->assertTrue(wp_script_is('ll-wordset-games-navigation', 'enqueued'));
         $this->assertStringContainsString('data-ll-wordset-games-root', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-game-run-modal', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-games-back', $gamesHtml);

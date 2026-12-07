@@ -14059,6 +14059,10 @@ function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): v
     }
     $deps = ['jquery'];
 
+    if ($view === '' || $view === 'games') {
+        // On Games the position must be restored as soon as the catalogue markup is available.
+        ll_enqueue_asset_by_timestamp('/js/wordset-games-navigation.js', 'll-wordset-games-navigation', [], $view !== 'games');
+    }
     if ($view === '') {
         $level_deps = ['jquery'];
         $young_child = ll_tools_is_young_child_profile();
@@ -28708,6 +28712,15 @@ JS
             if ($gender_game_embedded) {
                 echo '</div><dialog id="ll-gender-game" class="ll-wordset-page ll-gender-game" data-ll-gender-embedded></dialog>';
             }
+            wp_print_inline_script_tag(<<<'JS'
+(function () {
+    const root = document.currentScript.closest('[data-ll-wordset-page]');
+    const restore = () => window.LLToolsGamesNavigation?.restoreScroll(root);
+    if (window.LLToolsGamesNavigation) restore();
+    else document.addEventListener('DOMContentLoaded', restore, {once: true});
+})();
+JS
+            );
             ?>
         <?php elseif ($view === 'classes') : ?>
             <?php echo ll_tools_wordset_page_render_teacher_classes_view($wordset_term, $back_url); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>

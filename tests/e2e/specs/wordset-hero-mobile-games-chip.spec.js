@@ -7,6 +7,10 @@ const wordsetScriptSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/wordset-pages.js'),
   'utf8'
 );
+const gamesNavigationSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/wordset-games-navigation.js'),
+  'utf8'
+);
 const wordsetCssSource = fs.readFileSync(
   path.resolve(__dirname, '../../../css/wordset-pages.css'),
   'utf8'
@@ -79,7 +83,8 @@ function buildMarkup({
   compactMenu = false,
   legacyMenu = false,
   direction = 'ltr',
-  gamesHref = '#games'
+  gamesHref = '#games',
+  gamesPreviewCatalog = '<article><h2>Space Shooter</h2></article>'
 } = {}) {
   const titleTag = compactMenu ? 'h1' : 'div';
   const statLabels = { mastered: 'Learned', studied: 'In progress', new: 'New', starred: 'Starred', hard: 'Hard' };
@@ -169,7 +174,7 @@ function buildMarkup({
       ${compactMenu ? `<template data-ll-wordset-games-transition-template>
         <div data-ll-wordset-games-transition>
           <header><a data-ll-wordset-games-home href="/wordset/">Test Wordset</a><h1 tabindex="-1" data-ll-wordset-games-page-title>Games</h1></header>
-          <div class="ll-wordset-games-catalog"><article><h2>Space Shooter</h2></article></div>
+          <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>${gamesPreviewCatalog}</div>
         </div>
       </template>` : ''}
       ${compactMenu ? '<input type="search" aria-label="Search words" data-ll-wordset-page-search>' : ''}
@@ -420,10 +425,11 @@ for (const [width, cancel] of [[390, false], [1024, false], [390, true]]) {
     let holdMainNavigation = !checkNewTab;
     const heldResponse = new Promise(resolve => { releaseGames = resolve; });
     await page.route(origin + '/jquery.js', route => route.fulfill({ contentType: 'text/javascript', body: jquerySource }));
+    await page.route(origin + '/games-navigation.js', route => route.fulfill({ contentType: 'text/javascript', body: gamesNavigationSource }));
     await page.route(origin + '/wordset.js', route => route.fulfill({ contentType: 'text/javascript', body: script }));
     await page.route(startUrl, route => route.fulfill({
       contentType: 'text/html',
-      body: markup + '<script src="/jquery.js"></script><script src="/wordset.js"></script>'
+      body: '<script src="/games-navigation.js"></script>' + markup + '<script src="/jquery.js"></script><script src="/wordset.js"></script>'
     }));
     await context.route(gamesUrl, async route => {
       if (holdMainNavigation) await heldResponse;
@@ -516,6 +522,87 @@ for (const [width, cancel] of [[390, false], [1024, false], [390, true]]) {
     await expect(page.locator('[data-ll-wordset-games-transition]')).toHaveCount(0);
   });
 }
+
+test('the loaded Games catalogue keeps the game that was in view while loading', async ({ page }) => {
+  const startUrl = 'https://wordset-navigation.test/wordset/';
+  const gamesUrl = new URL('games/', startUrl).href;
+  const catalog = [
+    ['busy-pictures', 'Busy Pictures'],
+    ['bubble-pop', 'Bubble Pop'],
+    ['space-shooter', 'Space Shooter'],
+    ['word-stack', 'Word Stack'],
+    ['line-up', 'Line Up']
+  ];
+  const gameCards = entries => entries.map(([slug, title]) => `
+    <article data-ll-wordset-game-card data-game-slug="${slug}">
+      <h2>${title}</h2>
+    </article>`).join('');
+  const catalogStyle = `<style>
+    .ll-wordset-games-catalog { display: block }
+    [data-ll-wordset-game-card] { min-height: 300px }
+  </style>`;
+  const script = '<script src="/games-navigation.js"></script>';
+  const markup = buildMarkup({
+    compactMenu: true, gamesHref: gamesUrl, gamesPreviewCatalog: gameCards(catalog)
+  });
+  const readyMarkup = `
+    <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+    ${script}<style>${wordsetCssSource}</style>${catalogStyle}
+    <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="games" data-ll-wordset-id="77">
+      <header><h1>Games</h1></header>
+      <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
+        ${gameCards([['listen-for-gender', 'Listen for gender'], ...catalog])}
+      </div>
+    </div>
+    <script>window.LLToolsGamesNavigation.restoreScroll(document.querySelector('[data-ll-wordset-page]'));</script>`;
+  let releaseGames;
+  const heldResponse = new Promise(resolve => { releaseGames = resolve; });
+  await page.route('**/games-navigation.js', route => route.fulfill({
+    contentType: 'application/javascript', body: gamesNavigationSource
+  }));
+  await page.route(startUrl, route => route.fulfill({
+    contentType: 'text/html', body: script + markup + catalogStyle
+  }));
+  await page.route(gamesUrl, async route => {
+    await heldResponse;
+    await route.fulfill({ contentType: 'text/html', body: readyMarkup });
+  });
+  await page.addInitScript(() => {
+    window.addEventListener('click', event => {
+      if (!event.target.closest('.ll-wordset-link-chip--games')) return;
+      requestAnimationFrame(() => {
+        const card = document.querySelector('[data-ll-wordset-games-transition] [data-game-slug="space-shooter"]');
+        if (!card) return;
+        window.scrollTo({ top: window.scrollY + card.getBoundingClientRect().top + 24, behavior: 'instant' });
+        console.debug('Preview position ' + JSON.stringify({ top: card.getBoundingClientRect().top, y: window.scrollY }));
+      });
+    });
+  });
+
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto(startUrl);
+  const feedback = page.waitForEvent('console', { predicate: message => message.text().startsWith('Preview position ') });
+  let preview;
+  try {
+    await page.getByRole('link', { name: 'Open games' }).click({ noWaitAfter: true });
+    preview = JSON.parse((await feedback).text().slice('Preview position '.length));
+    expect(preview.y).toBeGreaterThan(500);
+    expect(preview.top).toBeCloseTo(-24, 0);
+  } finally {
+    releaseGames();
+  }
+
+  await expect(page).toHaveURL(gamesUrl);
+  const card = page.locator('[data-game-slug="space-shooter"]');
+  await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(preview.top, 0);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(preview.y + 200);
+
+  // Opening Games directly afterward should not replay the previous click's scroll.
+  await page.goto(startUrl);
+  await page.goto(gamesUrl);
+  await expect(card).toHaveText('Space Shooter');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
 
 async function measureHeroTools(page) {
   return page.evaluate(() => {
