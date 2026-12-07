@@ -29823,6 +29823,19 @@ function ll_tools_wordset_page_maybe_redirect_query_request(): void {
 }
 add_action('template_redirect', 'll_tools_wordset_page_maybe_redirect_query_request', 1);
 
+function ll_tools_wordset_page_prevent_picture_parts_preview_caching(): void {
+    if (ll_tools_get_wordset_page_view() !== 'games') {
+        return;
+    }
+
+    $wordset_term = ll_tools_get_wordset_page_term();
+    if ($wordset_term instanceof WP_Term
+        && ll_tools_picture_parts_is_staff_preview_wordset((int) $wordset_term->term_id)) {
+        nocache_headers();
+    }
+}
+add_action('template_redirect', 'll_tools_wordset_page_prevent_picture_parts_preview_caching', 0);
+
 add_filter('redirect_canonical', function ($redirect_url) {
     if (ll_tools_is_wordset_page_context()) {
         return false;
@@ -30084,7 +30097,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
 
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
                 <?php if ($busy_pictures) { ll_tools_busy_pictures_render_card($busy_pictures); } ?>
-                <?php if ($show_picture_parts) { ll_tools_render_picture_parts_card(); } ?>
+                <?php if ($show_picture_parts) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
                 <?php if (!$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
@@ -30143,8 +30156,6 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 </section>
                 <?php return (string) ob_get_clean(); ?>
             <?php endif; ?>
-
-            <?php if ($show_picture_parts) { ll_tools_render_picture_parts_activity(); } ?>
 
             <div class="ll-wordset-games-notice" data-ll-wordset-games-speaking-notice<?php if (!$show_speaking_notice) : ?> hidden<?php endif; ?>>
                 <p class="ll-wordset-games-notice__text" data-ll-wordset-games-speaking-notice-text><?php echo esc_html($speaking_notice_message); ?></p>

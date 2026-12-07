@@ -29570,3 +29570,51 @@ msgstr "Görseli incele ve ağacın bölümlerini bul."
 #: includes/pages/wordset-pages.php:30168
 msgid "Save results to your practice history."
 msgstr "Sonuçları çalışma geçmişine kaydet."
+
+#: includes/pages/picture-parts.php:189
+msgid "Body Parts"
+msgstr "Vücut bölümleri"
+
+#: includes/pages/picture-parts.php:190
+msgid "Explore the body from head to toe."
+msgstr "Vücudu baştan ayağa keşfet."
+
+#: includes/pages/picture-parts.php:225
+msgid "Picture views"
+msgstr "Görünüm seçenekleri"
+
+#: includes/pages/picture-parts.php:226
+msgid "Retry image"
+msgstr "Görseli yeniden yükle"
+
+#: includes/pages/picture-parts-extremities.php:7
+msgid "Hand"
+msgstr "El"
+
+#: includes/pages/picture-parts-extremities.php:62
+msgid "Foot"
+msgstr "Ayak"
+
+#: includes/pages/picture-parts-anatomy.php:7
+msgid "Internal organs"
+msgstr "İç organlar"
+
+#: includes/pages/picture-parts-anatomy.php:50
+msgid "Bones, muscles and blood"
+msgstr "Kemikler, kaslar ve kan"
+
+#: includes/pages/picture-parts-anatomy.php:115
+msgid "Skin and surface details"
+msgstr "Deri ve yüzey ayrıntıları"
+
+#: includes/pages/picture-parts-body.php:33
+msgid "Full body"
+msgstr "Tüm vücut"
+
+#: includes/pages/picture-parts-body.php:52
+msgid "Face"
+msgstr "Yüz"
+
+#: includes/pages/picture-parts-body.php:68
+msgid "Mouth and facial hair"
+msgstr "Ağız, sakal ve bıyık"

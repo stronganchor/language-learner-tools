@@ -1,6 +1,6 @@
 <?php
 
-// Load the production Games renderer without a database or authenticated user.
+// Load the production Games renderer without a database or live user session.
 define('WPINC', 'wp-includes');
 define('ABSPATH', __DIR__ . '/');
 define('LL_TOOLS_BASE_PATH', dirname(__DIR__, 3) . '/');
@@ -13,13 +13,25 @@ class WP_Term {
     public string $name = 'Starter';
 }
 
-$is_zazacaogren = ($argv[1] ?? '') === 'zazacaogren';
+$scenario = $argv[1] ?? 'english';
+$is_zazacaogren = $scenario !== 'english';
 $native_words = [
-    3561 => ['label' => 'Pel', 'audioUrl' => 'https://zazacaogren.com/wp-content/uploads/2025/11/Yaprak_isolation_3563_1762523917.mp3'],
-    7317 => ['label' => 'Şak', 'audioUrl' => 'https://zazacaogren.com/wp-content/uploads/2025/12/Dal_isolation_7318_1765894704.mp3'],
-    3427 => ['label' => 'Twale', 'audioUrl' => 'https://zazacaogren.com/wp-content/uploads/2025/11/Agac-kabugu_isolation_3429_1762515424.mp3'],
-    3536 => ['label' => 'Rıstım', 'audioUrl' => 'https://zazacaogren.com/wp-content/uploads/2025/11/Kok-kokler_isolation_3538_1762523944.mp3'],
+    3561 => ['Pel', 3563, '2025/11/Yaprak_isolation_3563_1762523917.mp3'],
+    7317 => ['Şak', 7318, '2025/12/Dal_isolation_7318_1765894704.mp3'],
+    3536 => ['Rıstım', 3538, '2025/11/Kok-kokler_isolation_3538_1762523944.mp3'],
+    2980 => ['Sare', 2982, '2025/10/Kafa_isolation_2982_1761912752.mp3'],
+    2793 => ['Çim', 2795, '2025/10/Goz_isolation_2795_1761566449.mp3'],
+    2781 => ['Zun', 2783, '2025/10/Dil_isolation_2783_1761565043.mp3'],
+    14902 => ['Gıştê şaadêt', 15466, '2026/03/Isaret-parmagi_isolation_15466_1773220368.wav'],
+    14934 => ['Paşna', 14935, '2026/03/Topuk_isolation_14935_1772865180.wav'],
+    9082 => ['Mezg', 9085, '2026/01/Beyin_isolation_9085_1768486467.mp3'],
+    9095 => ['Estê sari', 9097, '2026/01/Kafatasi_isolation_9097_1768486452.mp3'],
+    79483 => ['Şımumek', 79484, '2026/05/Cilt-beni_isolation_79484_1778659723.wav'],
 ];
+$native_recordings = [];
+foreach ($native_words as $word_id => [, $recording_id, $path]) {
+    $native_recordings[$recording_id] = [$word_id, '/wp-content/uploads/' . $path];
+}
 
 function add_action(...$args) {}
 function add_filter(...$args) {}
@@ -27,10 +39,12 @@ function add_shortcode(...$args) {}
 function apply_filters($tag, $value) { return $value; }
 function is_wp_error($value) { return false; }
 function sanitize_key($value) { return preg_replace('/[^a-z0-9_\-]/', '', strtolower($value)); }
+function sanitize_text_field($value) { return trim(strip_tags($value)); }
 function __($message, $domain = '') { return $message; }
 function esc_html($value) { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
 function esc_attr($value) { return esc_html($value); }
 function esc_url($value) { return esc_html($value); }
+function esc_url_raw($value, $protocols = []) { return $value; }
 function esc_html__($message, $domain = '') { return esc_html($message); }
 function esc_html_e($message, $domain = '') { echo esc_html($message); }
 function esc_attr__($message, $domain = '') { return esc_attr($message); }
@@ -47,12 +61,29 @@ function ll_tools_get_wordset_target_language($wordset) { return $GLOBALS['is_za
 function ll_tools_resolve_language_code_from_label($label) { return $label; }
 function ll_tools_render_login_window($args) { return ''; }
 function ll_tools_gender_game_render_card($term) {}
+function ll_tools_current_user_can_manage_wordset_content($wordset_id) { return $GLOBALS['scenario'] !== 'guest'; }
+function ll_tools_resolve_audio_file_url($path) { return 'https://zazacaogren.com' . $path; }
 
 // Substitute the read from published WordPress records at the vocabulary boundary.
 function ll_tools_busy_pictures_word_posts(int $wordset_id, array $word_ids): array {
-    return $wordset_id === 7970 ? array_intersect_key($GLOBALS['native_words'], array_flip($word_ids)) : [];
+    $posts = [];
+    if ($wordset_id === 7970) {
+        foreach (array_intersect_key($GLOBALS['native_words'], array_flip($word_ids)) as $word_id => [$label]) {
+            $posts[] = (object) ['ID' => $word_id, 'post_title' => $label];
+        }
+    }
+    return $posts;
 }
-function ll_tools_busy_pictures_words(array $posts, array $references): array { return $posts; }
+
+function get_posts($args): array {
+    $posts = [];
+    foreach (array_intersect_key($GLOBALS['native_recordings'], array_flip($args['post__in'])) as $recording_id => [$word_id]) {
+        $posts[] = (object) ['ID' => $recording_id, 'post_parent' => $word_id];
+    }
+    return $posts;
+}
+
+function get_post_meta($post_id, $key, $single) { return $GLOBALS['native_recordings'][$post_id][1] ?? ''; }
 
 require LL_TOOLS_BASE_PATH . 'includes/pages/wordset-pages.php';
 require LL_TOOLS_BASE_PATH . 'includes/pages/wordset-games.php';
@@ -71,4 +102,4 @@ $html = ll_tools_render_wordset_games_shell([
 ]);
 
 ll_tools_enqueue_picture_parts_assets($wordset->term_id);
-echo wp_json_encode(['html' => $html, 'assets' => $assets, 'config' => $config]);
+echo wp_json_encode(['html' => $html, 'assets' => $assets ?? [], 'config' => (object) ($config ?? [])]);

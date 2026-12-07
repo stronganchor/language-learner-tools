@@ -302,6 +302,9 @@ return [
             ],
         ],
         ['path' => 'includes/pages/picture-parts.php'],
+        ['path' => 'includes/pages/picture-parts-body.php'],
+        ['path' => 'includes/pages/picture-parts-extremities.php'],
+        ['path' => 'includes/pages/picture-parts-anatomy.php'],
         [
             'path' => 'includes/pages/wordset-games.php',
             'symbols' => [

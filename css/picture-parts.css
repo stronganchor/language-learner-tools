@@ -64,6 +64,12 @@ html:has(.ll-picture-parts[open]) {
     font-variant-numeric: tabular-nums;
 }
 
+.ll-picture-parts__views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
 .ll-picture-parts__controls {
     box-sizing: border-box;
     min-height: 3.25rem;
@@ -127,6 +133,12 @@ html:has(.ll-picture-parts[open]) {
     color: var(--ll-picture-parts-ink);
 }
 
+.ll-picture-parts .ll-picture-parts__view[aria-pressed="true"] {
+    border-color: var(--ll-picture-parts-good);
+    background: #e8f2e9;
+    color: var(--ll-picture-parts-good);
+}
+
 .ll-picture-parts .ll-picture-parts__button:focus-visible {
     outline: 2px solid var(--ll-picture-parts-good);
     outline-offset: 2px;
@@ -162,6 +174,10 @@ html:has(.ll-picture-parts[open]) {
     isolation: isolate;
 }
 
+.ll-picture-parts__panel:has(.ll-picture-parts__views:not([hidden])) .ll-picture-parts__scene {
+    max-width: calc(max(11rem, 100dvh - 18rem) * var(--ll-picture-parts-aspect));
+}
+
 .ll-picture-parts .ll-picture-parts__image {
     display: block;
     width: 100%;
@@ -174,13 +190,25 @@ html:has(.ll-picture-parts[open]) {
     user-select: none;
 }
 
-.ll-picture-parts .ll-picture-parts__overlay {
+.ll-picture-parts .ll-picture-parts__overlay,
+.ll-picture-parts .ll-picture-parts__glow {
     position: absolute;
     inset: 0;
     display: block;
     width: 100%;
     height: 100%;
     pointer-events: none;
+}
+
+.ll-picture-parts__glow {
+    fill: #fff;
+    stroke: none;
+    animation: ll-picture-parts-contour-glow var(--ll-picture-parts-glow-duration) ease-in-out both;
+}
+
+@keyframes ll-picture-parts-contour-glow {
+    0%, 100% { opacity: 0; }
+    9%, 62% { opacity: 1; }
 }
 
 .ll-picture-parts__scene:not([data-image-state="ready"]) > * {
@@ -195,45 +223,21 @@ html:has(.ll-picture-parts[open]) {
     outline: none;
     fill: transparent;
     stroke: transparent;
-    stroke-width: 3px;
-    stroke-linejoin: round;
+    stroke-width: var(--ll-picture-parts-hit-stroke, 0);
     pointer-events: fill;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-    transition: fill 140ms ease, stroke 140ms ease, filter 140ms ease;
 }
 
-@media (hover: hover) and (pointer: fine) {
-    .ll-picture-parts__region:hover {
-        fill: #fff2ad26;
-        stroke: #fff8d3;
-        filter: drop-shadow(0 0 4px #594720b3);
-    }
+.ll-picture-parts__region--hit-stroke {
+    pointer-events: all;
 }
 
-.ll-picture-parts__region:focus-visible {
-    fill: #fff2ad26;
-    stroke: #fff8d3;
-    filter: drop-shadow(0 0 2px #2d2717) drop-shadow(0 0 5px #fff3b3);
-}
-
-.ll-picture-parts__region[data-feedback="learn"] {
-    fill: #ffd86036;
-    stroke: #fff5b7;
-    filter: drop-shadow(0 0 2px #744b17) drop-shadow(0 0 6px #ffd860);
-}
-
-.ll-picture-parts__region[data-feedback="correct"] {
-    fill: #32d68a48;
-    stroke: #e6ffe9;
-    filter: drop-shadow(0 0 2px #125b39) drop-shadow(0 0 6px #46ed9d);
-}
-
-.ll-picture-parts__region[data-feedback="incorrect"] {
-    fill: #df48384d;
-    stroke: #ffe0d5;
-    filter: drop-shadow(0 0 2px #942d22) drop-shadow(0 0 6px #ff866a);
+.ll-picture-parts__region:focus-visible:not([data-feedback]) {
+    stroke: #fff;
+    stroke-width: max(4px, var(--ll-picture-parts-hit-stroke, 0px));
+    filter: drop-shadow(0 0 2px #16211b) drop-shadow(0 0 4px #fffe);
 }
 
 .ll-picture-parts__feedback {
@@ -272,23 +276,28 @@ html:has(.ll-picture-parts[open]) {
         grid-column: 1 / -1;
     }
 
-    .ll-picture-parts__scene {
-        grid-area: 2 / 2 / 4;
+    .ll-picture-parts__views {
+        grid-area: 2 / 1;
+    }
+
+    .ll-picture-parts__scene,
+    .ll-picture-parts__panel:has(.ll-picture-parts__views:not([hidden])) .ll-picture-parts__scene {
+        grid-area: 2 / 2 / 5;
         max-width: calc(max(8rem, 100dvh - 7rem) * var(--ll-picture-parts-aspect));
     }
 
     .ll-picture-parts__controls {
-        grid-area: 2 / 1;
+        grid-area: 3 / 1;
         flex-wrap: wrap;
     }
 
     .ll-picture-parts__feedback {
-        grid-area: 3 / 1;
+        grid-area: 4 / 1;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ll-picture-parts__region {
-        transition: none;
+    .ll-picture-parts__glow {
+        animation: none;
     }
 }

@@ -1245,7 +1245,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('Speaking practice is now part of Self Check.', $response['data']['message']);
     }
 
-    public function test_wordset_page_shows_games_navigation_when_picture_parts_is_available_without_enabled_categories(): void
+    public function test_wordset_page_shows_games_navigation_for_staff_preview_without_enabled_categories(): void
     {
         $wordset = wp_insert_term('Hidden Games Wordset ' . wp_generate_password(6, false), 'wordset');
         $category = wp_insert_term('Hidden Games Category ' . wp_generate_password(6, false), 'word-category');
@@ -1284,7 +1284,55 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('ll-wordset-link-chip--games', $mainHtml);
 
         update_term_meta($wordsetId, 'll_language', 'en');
+        $this->assertStringNotContainsString('ll-wordset-link-chip--games', ll_tools_render_wordset_page_content($wordsetId));
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
         $this->assertStringContainsString('ll-wordset-link-chip--games', ll_tools_render_wordset_page_content($wordsetId));
+    }
+
+    public function test_picture_parts_preview_hides_the_cards_dialog_and_assets_from_non_staff(): void
+    {
+        $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $wordset = get_term($wordsetId, 'wordset');
+        update_term_meta($wordsetId, 'll_language', 'en');
+        $args = [
+            'wordset_term' => $wordset,
+            'include_picture_parts' => true,
+        ];
+        ll_tools_register_or_refresh_teacher_role();
+        $visitors = [
+            0,
+            self::factory()->user->create(['role' => 'subscriber']),
+            self::factory()->user->create(['role' => ll_tools_get_teacher_role_slug()]),
+        ];
+
+        wp_dequeue_script('ll-picture-parts-js');
+        wp_dequeue_style('ll-picture-parts-css');
+        foreach ($visitors as $visitorId) {
+            wp_set_current_user((int) $visitorId);
+            $this->assertFalse(ll_tools_picture_parts_staff_can_preview($wordsetId));
+            $html = ll_tools_render_wordset_games_shell($args);
+            $this->assertStringNotContainsString('data-ll-picture-parts-launch', $html);
+            $this->assertStringNotContainsString('data-ll-picture-parts-dialog', $html);
+            ll_tools_enqueue_picture_parts_assets($wordsetId);
+            $this->assertFalse(wp_script_is('ll-picture-parts-js', 'enqueued'));
+            $this->assertFalse(wp_style_is('ll-picture-parts-css', 'enqueued'));
+        }
+
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $this->assertTrue(ll_tools_picture_parts_staff_can_preview($wordsetId));
+        $html = ll_tools_render_wordset_games_shell($args);
+        $this->assertStringContainsString('data-ll-picture-parts-launch="learn"', $html);
+        $this->assertSame(1, substr_count($html, 'data-ll-picture-parts-dialog'));
+        ll_tools_enqueue_picture_parts_assets($wordsetId);
+        $this->assertTrue(wp_script_is('ll-picture-parts-js', 'enqueued'));
+        $this->assertTrue(wp_style_is('ll-picture-parts-css', 'enqueued'));
+        wp_dequeue_script('ll-picture-parts-js');
+        wp_dequeue_style('ll-picture-parts-css');
+
+        $teacherId = (int) $visitors[2];
+        ll_tools_set_wordset_manager_user_ids($wordsetId, [$teacherId]);
+        wp_set_current_user($teacherId);
+        $this->assertTrue(ll_tools_picture_parts_staff_can_preview($wordsetId));
     }
 
     public function test_teacher_classes_view_renders_frontend_management_ui(): void

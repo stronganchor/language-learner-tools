@@ -2,70 +2,55 @@
 
 if (!defined('WPINC')) { die; }
 
+require_once __DIR__ . '/picture-parts-body.php';
+
 function ll_tools_picture_parts_is_zazacaogren(): bool {
     return wp_parse_url(home_url('/'), PHP_URL_HOST) === 'zazacaogren.com';
 }
 
+function ll_tools_picture_parts_is_staff_preview_wordset(int $wordset_id): bool {
+    return $wordset_id === 7970 && ll_tools_picture_parts_is_zazacaogren();
+}
+
+function ll_tools_picture_parts_staff_can_preview(int $wordset_id): bool {
+    return $wordset_id > 0 && ll_tools_current_user_can_manage_wordset_content($wordset_id);
+}
+
 function ll_tools_picture_parts_is_available(int $wordset_id): bool {
+    if (!ll_tools_picture_parts_staff_can_preview($wordset_id)) {
+        return false;
+    }
     if (ll_tools_picture_parts_is_zazacaogren()) {
-        return $wordset_id === 7970 && count(ll_tools_picture_parts_zazaki_words($wordset_id)) >= 3;
+        return ll_tools_picture_parts_is_staff_preview_wordset($wordset_id);
     }
 
     $language = ll_tools_get_wordset_target_language([$wordset_id]);
     return $language === '' || ll_tools_resolve_language_code_from_label($language) === 'en';
 }
 
-function ll_tools_picture_parts_zazaki_words(int $wordset_id): array {
-    static $by_wordset = [];
-    if (isset($by_wordset[$wordset_id])) {
-        return $by_wordset[$wordset_id];
-    }
-
-    // Existing Bingöl Merkez words with native Isolation recordings.
-    $word_ids = ['leaves' => 3561, 'branch' => 7317, 'bark' => 3427, 'roots' => 3536];
-    $posts = ll_tools_busy_pictures_word_posts($wordset_id, array_values($word_ids));
-    $words = ll_tools_busy_pictures_words($posts, []);
-    $regions = [];
-    foreach ($word_ids as $region_id => $word_id) {
-        if (isset($words[$word_id])) {
-            $regions[$region_id] = $words[$word_id];
-        }
-    }
-    return $by_wordset[$wordset_id] = $regions;
-}
-
-function ll_tools_picture_parts_title(): string {
-    return __('Parts of a Tree', 'll-tools-text-domain');
-}
-
-function ll_tools_picture_parts_image_url(): string {
-    return LL_TOOLS_BASE_URL . 'media/picture-parts-tree.webp';
-}
-
-function ll_tools_picture_parts_scene(int $wordset_id): array {
-    $scene = [
-        'title' => ll_tools_picture_parts_title(),
-        'imageUrl' => ll_tools_picture_parts_image_url(),
+function ll_tools_picture_parts_tree_view(): array {
+    return [
+        'id' => 'tree',
+        'title' => __('Parts of a Tree', 'll-tools-text-domain'),
+        'imageUrl' => LL_TOOLS_BASE_URL . 'media/picture-parts-tree.webp',
         'width' => 1536,
         'height' => 1024,
-        'speechLang' => 'en-US',
         // Vocabulary belongs to the scene's target language. Interface text uses the page locale.
         'regions' => [
             [
                 'id' => 'leaves',
                 'label' => 'Leaves',
-                'keyboardLabel' => __('Upper left of the picture', 'll-tools-text-domain'),
-                'path' => 'M51 258 L101 221 L126 238 L157 212 L188 202 L204 177 L168 174 L189 143 L149 137 L165 111 L118 119
-                    L146 82 L171 72 L179 52 L229 39 L244 24 L270 29 L292 15 L327 19 L352 34 L375 29 L389 57
-                    L414 46 L414 29 L457 23 L476 41 L499 21 L526 26 L554 51 L583 39 L607 63 L592 88 L624 101
-                    L612 132 L639 152 L616 179 L600 175 L575 211 L558 213 L567 246 L542 273 L511 269 L500 298
-                    L463 297 L476 321 L455 344 L425 338 L401 365 L372 356 L372 394 L341 409 L325 391 L303 421
-                    L270 409 L244 428 L223 402 L184 416 L173 388 L146 410 L119 389 L135 357 L82 380 L102 344
-                    L143 315 L170 279 L134 295 L111 282 L78 297 L57 285 L31 305 Z',
+                'wordId' => 3561,
+                'recordingId' => 3563,
+                'keyboardLabel' => __('Top of the picture', 'll-tools-text-domain'),
+                'path' => trim((string) file_get_contents(LL_TOOLS_BASE_PATH . 'data/picture-parts-tree-leaves.svgpath')),
+                'hitStroke' => 4,
             ],
             [
                 'id' => 'branch',
                 'label' => 'Branch',
+                'wordId' => 7317,
+                'recordingId' => 7318,
                 'keyboardLabel' => __('Middle right of the picture', 'll-tools-text-domain'),
                 'path' => 'M788 537 C829 484 887 456 924 417 C943 394 977 377 1008 365 C1035 352 1036 319 1054 295
                     C1077 269 1088 241 1086 209 L1104 188 C1104 218 1101 230 1110 230 C1141 221 1185 207 1218 193
@@ -75,8 +60,10 @@ function ll_tools_picture_parts_scene(int $wordset_id): array {
                     C925 482 879 510 848 552 L817 593 L807 619 L790 601 Z',
             ],
             [
-                'id' => 'bark',
-                'label' => 'Bark',
+                'id' => 'trunk',
+                'label' => 'Trunk',
+                // Dictionary entry 25443 attests the standing trunk. There is no scoped recording.
+                'zazakiLabel' => 'Sate',
                 'keyboardLabel' => __('Center of the picture, above ground', 'll-tools-text-domain'),
                 'path' => 'M662 542 C679 555 691 548 709 552 C743 567 765 563 787 549 L791 601 L809 619
                     C811 671 817 702 817 743 C822 775 837 798 858 821 L888 840 C847 840 818 828 795 816
@@ -86,6 +73,8 @@ function ll_tools_picture_parts_scene(int $wordset_id): array {
             [
                 'id' => 'roots',
                 'label' => 'Roots',
+                'wordId' => 3536,
+                'recordingId' => 3538,
                 'keyboardLabel' => __('Bottom of the picture, below ground', 'll-tools-text-domain'),
                 'path' => 'M214 917 C290 886 331 869 408 870 C482 866 551 854 610 848 C653 851 694 850 726 827
                     C747 813 775 804 795 816 C819 828 846 840 888 840 C929 857 961 874 997 878
@@ -96,24 +85,114 @@ function ll_tools_picture_parts_scene(int $wordset_id): array {
             ],
         ],
     ];
+}
 
-    if (ll_tools_picture_parts_is_zazacaogren()) {
-        $words = ll_tools_picture_parts_zazaki_words($wordset_id);
-        $scene['lang'] = 'zza';
-        unset($scene['speechLang']);
-        $regions = [];
-        foreach ($scene['regions'] as $region) {
-            $word = $words[$region['id']] ?? null;
-            if ($word !== null) {
-                $region['label'] = $word['label'];
-                $region['audioUrl'] = $word['audioUrl'];
-                $regions[] = $region;
+/** Resolve only the exact authored, published word and audio IDs. */
+function ll_tools_picture_parts_load_zazaki_views(int $wordset_id, array $views): array {
+    $word_ids = [];
+    $recording_ids = [];
+    foreach ($views as $view) {
+        foreach ($view['regions'] as $region) {
+            if (!empty($region['wordId'])) {
+                $word_ids[(int) $region['wordId']] = true;
+            }
+            if (!empty($region['recordingId'])) {
+                $recording_ids[(int) $region['recordingId']] = true;
             }
         }
-        $scene['regions'] = $regions;
     }
 
-    return $scene;
+    $words = [];
+    foreach (ll_tools_busy_pictures_word_posts($wordset_id, array_keys($word_ids)) as $word) {
+        $words[(int) $word->ID] = sanitize_text_field($word->post_title);
+    }
+    $recordings = [];
+    if ($recording_ids) {
+        $posts = get_posts([
+            'post_type' => 'word_audio',
+            'post_status' => 'publish',
+            'has_password' => false,
+            'post__in' => array_keys($recording_ids),
+            'posts_per_page' => count($recording_ids),
+            'no_found_rows' => true,
+        ]);
+        foreach ($posts as $post) {
+            $path = (string) get_post_meta($post->ID, 'audio_file_path', true);
+            $recordings[(int) $post->ID] = [
+                'wordId' => (int) $post->post_parent,
+                'url' => $path === '' ? '' : esc_url_raw(ll_tools_resolve_audio_file_url($path), ['http', 'https']),
+            ];
+        }
+    }
+
+    $loaded = [];
+    foreach ($views as $view) {
+        $regions = [];
+        foreach ($view['regions'] as $region) {
+            $word_id = (int) ($region['wordId'] ?? 0);
+            $label = $words[$word_id] ?? $region['zazakiLabel'] ?? '';
+            if ($label === '' || $region['path'] === '') {
+                continue;
+            }
+            $recording = $recordings[(int) ($region['recordingId'] ?? 0)] ?? null;
+            $region['label'] = $label;
+            if ($recording && $recording['wordId'] === $word_id && $recording['url'] !== '') {
+                $region['audioUrl'] = $recording['url'];
+            }
+            unset($region['wordId'], $region['recordingId'], $region['zazakiLabel']);
+            $regions[] = $region;
+        }
+        if ($regions) {
+            $view['regions'] = $regions;
+            $loaded[$view['id']] = $view;
+        }
+    }
+    return $loaded;
+}
+
+function ll_tools_picture_parts_activities(int $wordset_id): array {
+    static $activities_by_wordset = [];
+    if (!ll_tools_picture_parts_is_available($wordset_id)) {
+        return [];
+    }
+    if (isset($activities_by_wordset[$wordset_id])) {
+        return $activities_by_wordset[$wordset_id];
+    }
+
+    $tree = ll_tools_picture_parts_tree_view();
+    $tree_activity = [
+        'title' => $tree['title'],
+        'description' => __('Explore the picture and find each part of the tree.', 'll-tools-text-domain'),
+        'views' => [$tree],
+    ];
+    if (!ll_tools_picture_parts_is_staff_preview_wordset($wordset_id)) {
+        foreach ($tree['regions'] as &$region) {
+            unset($region['wordId'], $region['recordingId'], $region['zazakiLabel']);
+        }
+        unset($region);
+        $tree_activity['speechLang'] = 'en-US';
+        $tree_activity['views'] = [$tree];
+        return $activities_by_wordset[$wordset_id] = ['tree' => $tree_activity];
+    }
+
+    $body_views = ll_tools_picture_parts_body_views();
+    $views = ll_tools_picture_parts_load_zazaki_views($wordset_id, [$tree, ...$body_views]);
+    $activities = [];
+    if (!empty($views['tree']) && count($views['tree']['regions']) >= 3) {
+        $tree_activity['lang'] = 'zza';
+        $tree_activity['views'] = [$views['tree']];
+        $activities['tree'] = $tree_activity;
+    }
+    unset($views['tree']);
+    if ($views) {
+        $activities['body'] = [
+            'title' => __('Body Parts', 'll-tools-text-domain'),
+            'description' => __('Explore the body from head to toe.', 'll-tools-text-domain'),
+            'lang' => 'zza',
+            'views' => array_values($views),
+        ];
+    }
+    return $activities_by_wordset[$wordset_id] = $activities;
 }
 
 function ll_tools_enqueue_picture_parts_assets(int $wordset_id): void {
@@ -122,9 +201,13 @@ function ll_tools_enqueue_picture_parts_assets(int $wordset_id): void {
         return;
     }
 
+    $activities = ll_tools_picture_parts_activities($wordset_id);
+    if (!$activities) {
+        return;
+    }
     ll_enqueue_asset_by_timestamp('/css/picture-parts.css', 'll-picture-parts-css');
     ll_enqueue_asset_by_timestamp('/js/picture-parts.js', $script_handle, [], true);
-    $config = ll_tools_picture_parts_scene($wordset_id);
+    $config = ['activities' => $activities];
     $config['i18n'] = [
         'close' => __('Close', 'll-tools-text-domain'),
         'listen' => __('Listen', 'll-tools-text-domain'),
@@ -139,35 +222,41 @@ function ll_tools_enqueue_picture_parts_assets(int $wordset_id): void {
         /* translators: %d: Region number. */
         'regionLabel' => __('Picture region %d', 'll-tools-text-domain'),
         'imageError' => __('The picture could not load.', 'll-tools-text-domain'),
+        'views' => __('Picture views', 'll-tools-text-domain'),
+        'retryImage' => __('Retry image', 'll-tools-text-domain'),
     ];
     wp_localize_script($script_handle, 'LLToolsPictureParts', $config);
 }
 
-function ll_tools_render_picture_parts_card(): void {
-    ?>
-    <article class="ll-wordset-game-card" data-game-slug="picture-parts">
-        <div class="ll-wordset-game-card__preview" aria-hidden="true">
-            <img
-                class="ll-wordset-game-card__thumbnail"
-                src="<?php echo esc_url(ll_tools_picture_parts_image_url()); ?>"
-                width="1536" height="1024" loading="lazy" decoding="async" alt="">
-        </div>
-        <div class="ll-wordset-game-card__body">
-            <h2 class="ll-wordset-game-card__title"><?php echo esc_html(ll_tools_picture_parts_title()); ?></h2>
-            <p class="ll-wordset-game-card__description"><?php esc_html_e('Explore the picture and find each part of the tree.', 'll-tools-text-domain'); ?></p>
-        </div>
-        <div class="ll-wordset-game-card__actions">
-            <button type="button" class="ll-wordset-game-card__launch" data-ll-picture-parts-launch="learn" aria-haspopup="dialog">
-                <?php esc_html_e('Learn', 'll-tools-text-domain'); ?>
-            </button>
-            <button type="button" class="ll-wordset-game-card__launch" data-ll-picture-parts-launch="practice" aria-haspopup="dialog">
-                <?php esc_html_e('Practice', 'll-tools-text-domain'); ?>
-            </button>
-        </div>
-    </article>
-    <?php
-}
-
-function ll_tools_render_picture_parts_activity(): void {
-    echo '<dialog class="ll-picture-parts" data-ll-picture-parts-dialog></dialog>';
+function ll_tools_render_picture_parts_card(int $wordset_id): void {
+    $activities = ll_tools_picture_parts_activities($wordset_id);
+    foreach ($activities as $key => $activity) {
+        $preview = $activity['views'][0];
+        ?>
+        <article class="ll-wordset-game-card" data-game-slug="picture-parts" data-ll-picture-parts-card="<?php echo esc_attr($key); ?>">
+            <div class="ll-wordset-game-card__preview" aria-hidden="true">
+                <img class="ll-wordset-game-card__thumbnail" src="<?php echo esc_url($preview['imageUrl']); ?>"
+                    width="<?php echo (int) $preview['width']; ?>" height="<?php echo (int) $preview['height']; ?>"
+                    loading="lazy" decoding="async" alt="">
+            </div>
+            <div class="ll-wordset-game-card__body">
+                <h2 class="ll-wordset-game-card__title"><?php echo esc_html($activity['title']); ?></h2>
+                <p class="ll-wordset-game-card__description"><?php echo esc_html($activity['description']); ?></p>
+            </div>
+            <div class="ll-wordset-game-card__actions">
+                <button type="button" class="ll-wordset-game-card__launch" data-ll-picture-parts-launch="learn"
+                    data-ll-picture-parts-activity="<?php echo esc_attr($key); ?>" aria-haspopup="dialog">
+                    <?php esc_html_e('Learn', 'll-tools-text-domain'); ?>
+                </button>
+                <button type="button" class="ll-wordset-game-card__launch" data-ll-picture-parts-launch="practice"
+                    data-ll-picture-parts-activity="<?php echo esc_attr($key); ?>" aria-haspopup="dialog">
+                    <?php esc_html_e('Practice', 'll-tools-text-domain'); ?>
+                </button>
+            </div>
+        </article>
+        <?php
+    }
+    if ($activities) {
+        echo '<dialog class="ll-picture-parts" data-ll-picture-parts-dialog></dialog>';
+    }
 }
