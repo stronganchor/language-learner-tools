@@ -26176,6 +26176,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     if (function_exists('ll_tools_user_can_view_wordset') && !ll_tools_user_can_view_wordset($wordset_term)) {
         return ll_tools_render_wordset_page_missing_content((array) ($args['extra_classes'] ?? []), $wrapper_tag);
     }
+    if (ll_tools_gender_game_requested()) {
+        return ll_tools_gender_game_render_stage($wordset_term);
+    }
 
     $show_title = (bool) $args['show_title'];
     $preview_limit = max(1, (int) $args['preview_limit']);
@@ -29884,6 +29887,13 @@ function ll_tools_wordset_page_enqueue_assets() {
         return;
     }
     ll_tools_wordset_page_enqueue_styles();
+    if (ll_tools_gender_game_requested()) {
+        $wordset_term = ll_tools_get_wordset_page_term();
+        if ($wordset_term instanceof WP_Term && ll_tools_user_can_view_wordset($wordset_term)) {
+            ll_tools_gender_game_enqueue($wordset_term);
+        }
+        return;
+    }
     ll_tools_wordset_page_enqueue_scripts();
     if (ll_tools_get_wordset_page_view() === 'settings'
         && ll_tools_get_wordset_settings_tool() === 'transcription-review'
@@ -30064,6 +30074,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
 
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
                 <?php if ($busy_pictures) { ll_tools_busy_pictures_render_card($busy_pictures); } ?>
+                <?php if (!$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
                     <?php

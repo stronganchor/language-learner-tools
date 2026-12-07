@@ -37,6 +37,76 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_gender_game_pilot_requires_both_genders_and_exact_reviewed_source_recordings(): void
+    {
+        wp_set_current_user(0);
+        $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $wordset = get_term($wordsetId, 'wordset');
+        $categoryId = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Household objects']);
+        ll_tools_set_category_wordset_owner($categoryId, $wordsetId);
+        update_term_meta($wordsetId, 'll_wordset_has_gender', 1);
+        update_term_meta($wordsetId, 'll_wordset_gender_options', ['Masculine', 'Feminine']);
+        $assets = require LL_TOOLS_BASE_PATH . 'includes/data/wordset-gender-game-pilot.php';
+        $rows = [];
+
+        foreach (['masculine' => 'Key', 'feminine' => 'Bowl'] as $gender => $noun) {
+            $sentence = 'Where is the ' . $noun;
+            $wordId = $this->createWordWithGameMedia($noun, $noun, $categoryId, $wordsetId, true, [
+                'isolation' => $noun,
+                'question' => $sentence,
+            ]);
+            update_post_meta($wordId, 'll_grammatical_gender', ucfirst($gender));
+            wp_update_attachment_metadata(get_post_thumbnail_id($wordId), [
+                'file' => '2026/03/' . sanitize_title($noun) . '.jpg', 'width' => 640, 'height' => 480,
+            ]);
+            $question = ll_tools_wordset_games_get_audio_details($wordId, 'question');
+            $rows[] = [
+                'word_id' => $wordId, 'gender' => $gender, 'frame' => 'question',
+                'isolation_audio_id' => ll_tools_wordset_games_get_audio_details($wordId, 'isolation')['audio_post_id'],
+                'sentence_audio_id' => $question['audio_post_id'], 'source_audio_path' => $question['stored_path'],
+                'sentence_text' => $sentence, 'alternate_text' => 'Where was the ' . $noun,
+                'noun_clip' => $assets['items'][0]['noun_clip'], 'agreement_clip' => $assets['items'][0]['agreement_clip'],
+            ];
+        }
+
+        $pilot = ['wordset_id' => $wordsetId, 'category_id' => $categoryId, 'items' => $rows];
+        $items = ll_tools_gender_game_materialize($wordset, $pilot)['items'] ?? [];
+        $this->assertSame(['masculine', 'feminine'], array_column($items, 'gender'));
+        $this->assertStringContainsString('/media/game-gender/', $items[0]['agreementClip']);
+        $this->assertStringContainsString('key-isolation.mp3', $items[0]['isolation']);
+        $this->assertSame('', ll_tools_gender_game_clip_url('media/game-gender/../busy-pictures-correct.mp3'));
+
+        $recordingId = $rows[0]['sentence_audio_id'];
+        update_post_meta($recordingId, 'recording_text', 'Edited after the pilot was cut');
+        $this->assertSame([], ll_tools_gender_game_materialize($wordset, $pilot));
+        update_post_meta($recordingId, 'recording_text', $rows[0]['sentence_text']);
+        $this->assertCount(2, ll_tools_gender_game_materialize($wordset, $pilot)['items'] ?? []);
+
+        $childId = self::factory()->user->create(['role' => 'subscriber']);
+        $parentId = self::factory()->user->create(['role' => 'subscriber']);
+        add_user_meta($childId, ll_tools_family_parent_meta_key(), $parentId);
+        update_user_meta($childId, ll_tools_family_age_range_meta_key(), '5-9');
+        wp_set_current_user($childId);
+        $this->assertSame([], ll_tools_gender_game_materialize($wordset, $pilot));
+    }
+
+    public function test_gender_game_only_resolves_on_games_and_unavailable_stage_returns_to_catalog(): void
+    {
+        $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset', 'slug' => 'unconfigured-gender-pilot']);
+        $wordset = get_term($wordsetId, 'wordset');
+        $_GET['ll_game'] = 'listen-for-gender';
+        set_query_var('ll_wordset_view', '');
+        $this->assertFalse(ll_tools_gender_game_requested());
+        set_query_var('ll_wordset_view', 'games');
+        $this->assertTrue(ll_tools_gender_game_requested());
+
+        $markup = ll_tools_render_wordset_page_content($wordset);
+        $this->assertStringContainsString('id="ll-gender-game"', $markup);
+        $this->assertStringContainsString('Game is unavailable right now.', $markup);
+        $this->assertStringNotContainsString('ll_game=listen-for-gender', $markup);
+        $this->assertStringContainsString('Back to games', $markup);
+    }
+
     public function test_busy_pictures_only_exposes_playable_targets_from_the_current_wordset(): void
     {
         wp_set_current_user(0);
