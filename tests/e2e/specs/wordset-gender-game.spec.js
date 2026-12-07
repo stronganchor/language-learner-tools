@@ -147,7 +147,7 @@ async function finishSound(page, expected, waitMs = 400) {
   await page.clock.runFor(waitMs);
 }
 
-async function listenToChoices(page, game) {
+async function listenToChoices(page, game, {verifyPause = false} = {}) {
   const heard = [];
   for (let i = 0; i < 2; i++) {
     await expect(preview(game, i)).toHaveAttribute('aria-pressed', 'true');
@@ -157,7 +157,16 @@ async function listenToChoices(page, game) {
     const source = await sound(page);
     expect(source).toBeTruthy();
     heard.push(source);
-    await finishSound(page, source);
+    if (i === 0 && verifyPause) {
+      await finishSound(page, source, 0);
+      await page.clock.runFor(500);
+      expect(await sound(page)).toBeNull();
+      await expect(radio(game, 0)).toBeDisabled();
+      await expect(radio(game, 1)).toBeDisabled();
+      await page.clock.runFor(50);
+    } else {
+      await finishSound(page, source, i === 0 ? 600 : 400);
+    }
   }
   await expect(radio(game, 0)).toBeEnabled();
   await expect(radio(game, 1)).toBeEnabled();
@@ -175,7 +184,6 @@ async function finishFeedback(page, game, target, outcome) {
   const state = feedback(game);
   await expect(state).toBeVisible();
   await expect(state).toHaveAttribute('data-result', outcome);
-  await expect(state.locator('.ll-gender-game__feedback-icon svg')).toBeVisible();
   await expect(panels(game).locator('.ll-gender-game__gender-icon')).toHaveCount(2);
   for (const icon of await panels(game).locator('.ll-gender-game__gender-icon').all()) await expect(icon).toBeVisible();
   const genders = await panels(game).evaluateAll(nodes =>
@@ -185,9 +193,34 @@ async function finishFeedback(page, game, target, outcome) {
   const [pinkRed, , pinkBlue] = genders.feminine.match(/\d+/g).map(Number);
   expect(blueBlue).toBeGreaterThan(blueRed);
   expect(pinkRed).toBeGreaterThan(pinkBlue);
-  const markedOptions = panels(game).locator('.ll-gender-game__choice-result svg');
-  await expect(markedOptions).toHaveCount(outcome === 'correct' ? 1 : 2);
-  for (const icon of await markedOptions.all()) await expect(icon).toBeVisible();
+  const correctPanel = game.locator('.ll-gender-game__option.is-correct');
+  const check = game.locator('[data-ll-gender-correct-mark]');
+  if (outcome === 'correct') {
+    await expect(correctPanel).toHaveAttribute('data-gender', target.gender);
+    await expect(correctPanel.locator('[data-ll-gender-correct-mark]')).toBeVisible();
+    const {width, height, dx, dy} = await correctPanel.evaluate(panel => {
+      const box = panel.querySelector('[data-ll-gender-correct-mark]').getBoundingClientRect();
+      const card = panel.querySelector('label').getBoundingClientRect();
+      return {width: box.width, height: box.height,
+        dx: box.x + box.width / 2 - card.x - card.width / 2,
+        dy: box.y + box.height / 2 - card.y - card.height / 2};
+    });
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(54);
+    expect({x: Math.abs(dx), y: Math.abs(dy)}).toEqual({x: expect.closeTo(0, 0), y: expect.closeTo(0, 0)});
+    const ink = await correctPanel.evaluate(node => getComputedStyle(node).color);
+    await expect(check.locator('path').last()).toHaveCSS('stroke', ink);
+    const [red, green, blue] = ink.match(/\d+/g).map(Number);
+    if (target.gender === 'masculine') expect(blue).toBeGreaterThan(Math.max(red, green));
+    else expect(red).toBeGreaterThan(Math.max(green, blue));
+  } else {
+    await expect(check).toHaveCount(0);
+    const misses = game.locator('.ll-gender-game__option.is-missed .ll-gender-game__choice-result');
+    const shownAnswer = game.locator('.ll-gender-game__option.is-correct .ll-gender-game__choice-result');
+    await expect(misses.locator('svg')).toBeVisible();
+    await expect(shownAnswer.locator('svg')).toBeVisible();
+    const [red, green, blue] = await misses.evaluate(node => getComputedStyle(node).color.match(/\d+/g).map(Number));
+    expect(red).toBeGreaterThan(Math.max(green, blue));
+  }
   const replay = game.locator('[data-ll-gender-replay]');
   await expect(replay).toHaveAttribute('data-gender', target.gender);
   await expect(replay).toHaveCSS('background-color', genders[target.gender]);
@@ -268,7 +301,9 @@ test('all rounds play their prompts and audio choices in order and advance after
   await expect(game.locator('[data-ll-gender-clue]')).toBeVisible();
   await expect(panels(game).first()).toBeHidden();
   await finishSound(page, textClue);
-  const textChoices = await listenToChoices(page, game);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+  const textChoices = await listenToChoices(page, game, {verifyPause: true});
+  await page.clock.resume();
   expect(new Set(textChoices)).toEqual(new Set([textTarget.agreementChoice, textTarget.alternateAgreementChoice]));
   await expect(game.getByText(textTarget.sentenceText, {exact: true})).toBeVisible();
   await expect(game.getByText(textTarget.alternateText, {exact: true})).toBeVisible();
@@ -297,13 +332,13 @@ test('all rounds play their prompts and audio choices in order and advance after
   const correct = await correctSegment.boundingBox();
   const missed = await missedSegment.boundingBox();
   expect(correct.width / (correct.width + missed.width)).toBeCloseTo(.75, 2);
-  const [positiveRed, positiveGreen] = await correctSegment.evaluate(node =>
+  const [positiveRed, positiveGreen, positiveBlue] = await correctSegment.evaluate(node =>
     getComputedStyle(node).backgroundColor.match(/\d+/g).map(Number)
   );
   const [negativeRed, negativeGreen] = await missedSegment.evaluate(node =>
     getComputedStyle(node).backgroundColor.match(/\d+/g).map(Number)
   );
-  expect(positiveGreen).toBeGreaterThan(positiveRed);
+  expect(positiveBlue).toBeGreaterThan(Math.max(positiveRed, positiveGreen));
   expect(negativeRed).toBeGreaterThan(negativeGreen);
   const box = await results.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);

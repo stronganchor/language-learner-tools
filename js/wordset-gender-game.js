@@ -8,12 +8,14 @@
     const t = config.i18n;
     const variants = ['sentence', 'picture', 'text'];
     const audioTimeoutMs = 9000;
-    const choiceGapMs = 240;
+    const choiceGapMs = 550;
     const feedbackDwellMs = 700;
+    const svgNS = 'http://www.w3.org/2000/svg';
     const iconPaths = {
         back: 'm12 5-7 7 7 7M5 12h15',
         audio: 'M4 9v6h4l5 4V5L8 9H4Zm12 0a4 4 0 0 1 0 6m2.5-8a7 7 0 0 1 0 10',
         check: 'M5.5 12.6l3.8 3.8 9-9',
+        quizCheck: 'M4.5 12.5l5 5L19.5 7',
         close: 'm6 6 12 12M18 6 6 18',
         repeat: 'M19 10a7 7 0 1 0-1 7M19 4v6h-6',
         masculine: 'M14.2 9.8 20 4m-5.2 0H20v5.2m-4.2 4.2a5.9 5.9 0 1 1-11.8 0 5.9 5.9 0 0 1 11.8 0Z',
@@ -28,14 +30,39 @@
     }
 
     function icon(name) {
-        const ns = 'http://www.w3.org/2000/svg';
-        const svg = document.createElementNS(ns, 'svg');
+        const svg = document.createElementNS(svgNS, 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');
         svg.setAttribute('aria-hidden', 'true');
-        const path = document.createElementNS(ns, 'path');
+        const path = document.createElementNS(svgNS, 'path');
         path.setAttribute('d', iconPaths[name]);
         svg.append(path);
         return svg;
+    }
+
+    function correctMark() {
+        // Match the main quiz check in flashcard/base.css, with the stroke inherited from the answer.
+        const mark = icon('quizCheck');
+        mark.setAttribute('viewBox', '-4 -4 32 32');
+        mark.classList.add('ll-gender-game__correct-mark');
+        mark.dataset.llGenderCorrectMark = '';
+        const stroke = mark.firstElementChild;
+        stroke.setAttribute('stroke-width', '4.3');
+        const halo = stroke.cloneNode();
+        halo.setAttribute('stroke', '#fff');
+        halo.setAttribute('stroke-width', '6.8');
+        const filter = document.createElementNS(svgNS, 'filter');
+        filter.id = 'll-gender-game-check-glow';
+        filter.setAttribute('filterUnits', 'userSpaceOnUse');
+        filter.setAttribute('x', '-4');
+        filter.setAttribute('y', '-4');
+        filter.setAttribute('width', '32');
+        filter.setAttribute('height', '32');
+        const blur = document.createElementNS(svgNS, 'feGaussianBlur');
+        blur.setAttribute('stdDeviation', '1.45');
+        filter.append(blur);
+        halo.setAttribute('filter', 'url(#ll-gender-game-check-glow)');
+        mark.prepend(filter, halo);
+        return mark;
     }
 
     function button(label, className, key, action, glyph) {
@@ -409,7 +436,7 @@
                 panel.append(pick, preview);
             }
             choices.append(panel);
-            const answer = {panel, input, preview, result, genderBadge, gender, correct, audioUrl};
+            const answer = {panel, pick, input, preview, result, genderBadge, gender, correct, audioUrl};
             return answer;
         }
 
@@ -424,14 +451,19 @@
                 answer.panel.dataset.revealed = '';
                 answer.genderBadge.hidden = false;
                 if (answer.correct || answer === chosen) {
-                    answer.result.append(icon(answer.correct ? 'check' : 'close'));
-                    answer.result.hidden = false;
                     answer.panel.classList.add(answer.correct ? 'is-correct' : 'is-missed');
+                    if (chosen.correct) {
+                        answer.pick.append(correctMark());
+                    } else {
+                        answer.result.append(icon(answer.correct ? 'check' : 'close'));
+                        answer.result.hidden = false;
+                    }
                 }
             }
             feedback.hidden = false;
             feedback.dataset.result = chosen.correct ? 'correct' : 'incorrect';
-            badge.append(icon(chosen.correct ? 'check' : 'close'));
+            if (chosen.correct) badge.hidden = true;
+            else badge.append(icon('close'));
             message.textContent = chosen.correct ? t.correct : (t.incorrect || t.model);
             replay.dataset.gender = target.gender;
             replay.dataset.revealed = '';
