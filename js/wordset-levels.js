@@ -840,6 +840,9 @@
             const focused = document.activeElement;
             const keyboardFocus = track.contains(focused) && focused !== primary && focused.matches(':focus-visible');
             const followPrimary = primary && !keyboardFocus && dailyScrollAdjustment(track,primary);
+            const collapse = goalCollapseAt / goalMotionDuration;
+            const compact = goalCompactAt / goalMotionDuration;
+            const slide = goalSlideAt / goalMotionDuration;
             const motions = [];
             let primaryMotion;
             for (const [tile,from,to] of layout) {
@@ -848,14 +851,11 @@
                 const x = from.left + (from.width - to.width) / 2 - to.left;
                 const y = from.top + (from.height - to.height) / 2 - to.top;
                 const offset = 'translate(' + x + 'px,' + y + 'px)';
+                const scaleX = from.width / to.width;
+                const scaleY = from.height / to.height;
+                const full = offset + ' scale(' + scaleX + ',' + scaleY + ')';
                 if (finished.includes(tile)) {
                     // Hold the compact badge in its original spot for the spark before moving the row.
-                    const scaleX = from.width / to.width;
-                    const scaleY = from.height / to.height;
-                    const full = offset + ' scale(' + scaleX + ',' + scaleY + ')';
-                    const collapse = goalCollapseAt / goalMotionDuration;
-                    const compact = goalCompactAt / goalMotionDuration;
-                    const slide = goalSlideAt / goalMotionDuration;
                     const motion = tile.animate([
                         {transform:full,zIndex:1},
                         {transform:full,zIndex:1,offset:collapse,easing:'ease-in-out'},
@@ -875,10 +875,13 @@
                             {transform:'none'}
                         ],{duration:goalMotionDuration}));
                     }
-                } else if (Math.abs(x) > 1 || Math.abs(y) > 1) {
-                    motions.push(tile.animate([{transform:offset},{transform:'none'}],{
-                        duration:goalMotionDuration - goalSlideAt,delay:goalSlideAt,fill:'backwards',easing:'ease-in-out'
-                    }));
+                } else if (Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(from.width - to.width) > 1 || Math.abs(from.height - to.height) > 1) {
+                    // Keep both edges fixed while the flex row redistributes space left by finished cards.
+                    motions.push(tile.animate([
+                        {transform:full},
+                        {transform:full,offset:slide,easing:'ease-in-out'},
+                        {transform:'none'}
+                    ],{duration:goalMotionDuration}));
                 }
             }
             if (!motions.length) return;
@@ -900,6 +903,7 @@
                 stopFollowing?.();
                 cancelAnimationFrame(sparkFrame);
                 motions.forEach(motion => motion.cancel());
+                section.classList.remove('ll-daily-reflowing');
             }};
             dailyReflow = reflow;
             Promise.allSettled(motions.map(motion => motion.finished)).then(() => {
@@ -907,6 +911,7 @@
                 cancelAnimationFrame(sparkFrame);
                 stopFollowing?.(true);
                 dailyReflow = null;
+                section.classList.remove('ll-daily-reflowing');
                 updateDailyEdges();
                 syncDailyCompletion();
             });
@@ -998,7 +1003,6 @@
                     } else window.addEventListener('resize',updateDailyEdges);
                 }
             }
-            updateDailyEdges();
         }
         function dailyScrollAdjustment(track,tile,inset = 0) {
             const strip = track.getBoundingClientRect();
@@ -1617,6 +1621,9 @@
             completionObserver?.disconnect();
             syncCompletions();
             const track = section.querySelector('[data-ll-daily-track]');
+            watchDailyTrack(track);
+            // Keep scroll snapping from pulling the new Flexbox positions into view during the hold.
+            if (track && preserveAnimationStart) section.classList.add('ll-daily-reflowing');
             if (track && track !== previousTrack && track.parentElement.dataset.day === dailyScrollDay) track.scrollLeft = dailyScrollLeft;
             if (track && !dailyGoalPending && !summary?.preparing) {
                 const nextGoal = track.querySelector('[data-ll-daily-goal]:not(.is-complete)');
@@ -1653,8 +1660,9 @@
                     }
                 }
             }
-            watchDailyTrack(track);
             animateDailyLayout(track,previousDailyLayout,preferredFinishedGoal);
+            if (!dailyReflow) section.classList.remove('ll-daily-reflowing');
+            updateDailyEdges();
             syncDailyCompletion();
         }
         const grid = root.querySelector('[data-ll-wordset-main-grid], .ll-wordset-grid');

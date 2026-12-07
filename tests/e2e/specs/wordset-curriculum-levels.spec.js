@@ -3150,8 +3150,9 @@ test('a finished goal shrinks, emits its spark, and then moves to the end of the
   const before = await due.evaluate(card => {
     card.blur();
     const box = card.getBoundingClientRect();
+    const neighbor = card.nextElementSibling.getBoundingClientRect();
     return {width: box.width, center: box.x + box.width / 2, centerY: box.y + box.height / 2,
-      scroll: card.parentElement.scrollLeft, pageScroll: window.scrollY};
+      neighborX: neighbor.x, neighborWidth: neighbor.width, scroll: card.parentElement.scrollLeft, pageScroll: window.scrollY};
   });
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 
@@ -3184,11 +3185,15 @@ test('a finished goal shrinks, emits its spark, and then moves to the end of the
         start ??= now;
         const strip = current.parentElement.getBoundingClientRect();
         const box = current.getBoundingClientRect();
+        const neighbor = current.parentElement.querySelector('[data-ll-daily-goal="working"]').getBoundingClientRect();
         const overlap = Math.max(0, Math.min(strip.right, box.right) - Math.max(strip.left, box.left));
         frames.push({
           elapsed: now - start,
           width: box.width,
           center: box.x + box.width / 2,
+          neighborX: neighbor.x,
+          neighborWidth: neighbor.width,
+          beforeSpark: !window.dailyGoalSpark,
           visible: box.width ? Number(getComputedStyle(current).opacity) * overlap / box.width : 0,
           scroll: current.parentElement.scrollLeft
         });
@@ -3228,11 +3233,64 @@ test('a finished goal shrinks, emits its spark, and then moves to the end of the
   'the full-size card pauses in its original slot').toBe(true);
   expect(frames.some(frame => frame.width >= before.width * .45 && frame.width <= before.width * .85
     && nearOriginalCenter(frame) && frame.visible > .9), 'the card shrinks in place').toBe(true);
+  const heldFrames = frames.filter(frame => frame.beforeSpark);
+  expect(heldFrames.length).toBeGreaterThan(0);
+  expect(Math.max(...heldFrames.map(frame => Math.abs(frame.neighborX - before.neighborX)))).toBeLessThan(2);
+  expect(Math.max(...heldFrames.map(frame => Math.abs(frame.neighborWidth - before.neighborWidth)))).toBeLessThan(2);
   expect(Math.min(...frames.map(frame => frame.visible)), 'the card stays visible during the move').toBeGreaterThan(.65);
   expect(frames.some(frame => frame.elapsed > 900 && frame.width < before.width * .4
     && frame.scroll > before.scroll + 150 && frame.visible > .9), 'the mobile gallery follows the compact card').toBe(true);
   expect(await track.locator('[data-ll-daily-goal]').evaluateAll(cards => cards.map(card => card.dataset.llDailyGoal)))
     .toEqual([...active, 'due', 'least_recent']);
+});
+
+test('neighboring goals keep their full slots while two completed goals shrink and spark', async ({page}) => {
+  await page.setViewportSize({width: 900, height: 720});
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  const reasons = ['due', 'working', 'hard', 'starred', 'gender', 'least_recent'];
+  const summary = {review: dailyReview(...reasons.map(reason => goal(reason, 5))), levels: {}};
+  await mount(page, {signed: true, summary});
+  await expectDailyCount(dailyTile(page), 0, 5);
+
+  const before = await page.evaluate(() => {
+    const tile = reason => document.querySelector('[data-ll-daily-goal="' + reason + '"]');
+    const box = reason => {
+      const {left, right, width} = tile(reason).getBoundingClientRect();
+      return {left, right, width};
+    };
+    const initial = {due: box('due'), hard: box('hard')};
+    window.dailyGoalReflow = {shrinking: []};
+    function sample() {
+      const positions = window.dailyGoalReflow;
+      if (tile('due').classList.contains('is-complete')) {
+        const due = box('due');
+        const frame = {hard: box('hard'), working: box('working')};
+        if (due.width < initial.due.width * .85 && due.width > initial.due.width * .45) {
+          positions.shrinking.push(frame);
+        }
+        if (document.querySelector('[data-ll-daily-sparks]')) {
+          positions.spark = frame;
+          return;
+        }
+      }
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+    return initial;
+  });
+
+  summary.review = dailyReview(...reasons.map((reason, index) => goal(reason, 5, index < 2 ? 5 : 0)));
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+  await page.waitForFunction(() => window.dailyGoalReflow.spark);
+  const {shrinking, spark} = await page.evaluate(() => window.dailyGoalReflow);
+  expect(shrinking.length, 'a frame was sampled in the middle of the collapse').toBeGreaterThan(0);
+  for (const frame of [...shrinking, spark]) {
+    expect(frame.hard.left).toBeCloseTo(before.hard.left, 0);
+    expect(frame.hard.width).toBeCloseTo(before.hard.width, 0);
+    expect(frame.hard.left, 'the neighbor does not move under a collapsing card').toBeGreaterThan(frame.working.right);
+  }
+  await expect.poll(async () => (await dailyTile(page, 'hard').boundingBox()).x).toBeLessThan(before.hard.left - 100);
+  await expect.poll(async () => (await dailyTile(page, 'hard').boundingBox()).width).toBeGreaterThan(before.hard.width + 5);
 });
 
 test('daily confetti bursts from the visible goals section without moving the page when the board refreshes', async ({ page }) => {

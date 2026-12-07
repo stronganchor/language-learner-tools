@@ -627,7 +627,7 @@
     padding: .2rem;
 }
 .ll-level-daily-track::-webkit-scrollbar { display: none; }
-.ll-daily-following-goal .ll-level-daily-track {
+.ll-daily-reflowing .ll-level-daily-track {
     scroll-snap-type: none;
     scroll-behavior: auto;
 }
