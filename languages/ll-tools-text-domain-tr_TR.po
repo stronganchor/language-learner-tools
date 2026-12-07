@@ -29504,3 +29504,69 @@ msgstr "Onay geri alındı."
 #: includes/lib/wordset-level-labels.php:68
 msgid "Could not undo the approval."
 msgstr "Onay geri alınamadı."
+
+#: includes/pages/picture-parts.php:38
+msgid "Parts of a Tree"
+msgstr "Ağacın bölümleri"
+
+#: includes/pages/picture-parts.php:57
+msgid "Upper left of the picture"
+msgstr "Görselin sol üstü"
+
+#: includes/pages/picture-parts.php:69
+msgid "Middle right of the picture"
+msgstr "Görselin orta sağ bölümü"
+
+#: includes/pages/picture-parts.php:80
+msgid "Center of the picture, above ground"
+msgstr "Görselin ortası, toprağın üstü"
+
+#: includes/pages/picture-parts.php:89
+msgid "Bottom of the picture, below ground"
+msgstr "Görselin alt kısmı, toprağın altı"
+
+#: includes/pages/picture-parts.php:131
+msgid "Tap a part to learn its name."
+msgstr "Adını öğrenmek için bir bölüme dokun."
+
+#: includes/pages/picture-parts.php:132
+msgid "Find this part"
+msgstr "Bu bölümü bul"
+
+#: includes/pages/picture-parts.php:133
+msgid "Correct!"
+msgstr "Doğru!"
+
+#: includes/pages/picture-parts.php:134
+msgid "Try again."
+msgstr "Tekrar dene."
+
+#: includes/pages/picture-parts.php:135
+msgid "Practice complete!"
+msgstr "Alıştırma tamamlandı!"
+
+#: includes/pages/picture-parts.php:136
+msgid "Play again"
+msgstr "Yeniden oyna"
+
+#: includes/pages/picture-parts.php:138
+#, php-format
+msgid "%1$d / %2$d"
+msgstr "%1$d / %2$d"
+
+#: includes/pages/picture-parts.php:140
+#, php-format
+msgid "Picture region %d"
+msgstr "Görseldeki %d. bölge"
+
+#: includes/pages/picture-parts.php:141
+msgid "The picture could not load."
+msgstr "Görsel yüklenemedi."
+
+#: includes/pages/picture-parts.php:157
+msgid "Explore the picture and find each part of the tree."
+msgstr "Görseli incele ve ağacın bölümlerini bul."
+
+#: includes/pages/wordset-pages.php:30168
+msgid "Save results to your practice history."
+msgstr "Sonuçları çalışma geçmişine kaydet."

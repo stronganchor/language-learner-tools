@@ -1245,7 +1245,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('Speaking practice is now part of Self Check.', $response['data']['message']);
     }
 
-    public function test_wordset_page_hides_games_navigation_when_no_category_has_games_enabled(): void
+    public function test_wordset_page_shows_games_navigation_when_picture_parts_is_available_without_enabled_categories(): void
     {
         $wordset = wp_insert_term('Hidden Games Wordset ' . wp_generate_password(6, false), 'wordset');
         $category = wp_insert_term('Hidden Games Category ' . wp_generate_password(6, false), 'word-category');
@@ -1257,6 +1257,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         $wordsetId = (int) $wordset['term_id'];
         $categoryId = (int) $category['term_id'];
+        update_term_meta($wordsetId, 'll_language', 'de');
         update_term_meta($categoryId, 'll_quiz_prompt_type', 'audio');
         update_term_meta($categoryId, 'll_quiz_option_type', 'image');
         $this->setCategoryEnabledGames($categoryId, []);
@@ -1281,6 +1282,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         $this->assertFalse(ll_tools_wordset_games_has_enabled_categories($wordsetId));
         $this->assertStringNotContainsString('ll-wordset-link-chip--games', $mainHtml);
+
+        update_term_meta($wordsetId, 'll_language', 'en');
+        $this->assertStringContainsString('ll-wordset-link-chip--games', ll_tools_render_wordset_page_content($wordsetId));
     }
 
     public function test_teacher_classes_view_renders_frontend_management_ui(): void

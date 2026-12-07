@@ -14041,7 +14041,7 @@ function ll_tools_wordset_page_should_enqueue_confetti(string $view): bool {
     return $view === '' || $view === 'progress';
 }
 
-function ll_tools_wordset_page_enqueue_scripts(): void {
+function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): void {
     $view = ll_tools_get_wordset_page_view();
     $settings_tool = ($view === 'settings') ? ll_tools_get_wordset_settings_tool() : '';
 
@@ -14084,6 +14084,12 @@ function ll_tools_wordset_page_enqueue_scripts(): void {
             true
         );
         $deps[] = 'll-wordset-games-js';
+
+        $wordset_term = $wordset_term ?? ll_tools_get_wordset_page_term();
+        if ($wordset_term instanceof WP_Term
+            && ll_tools_picture_parts_is_available((int) $wordset_term->term_id)) {
+            ll_tools_enqueue_picture_parts_assets((int) $wordset_term->term_id);
+        }
     }
 
     if ($needs_locale_sort) {
@@ -26231,7 +26237,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $subpage_return_url
     );
     $show_games_link = $is_main_view && (
-        !function_exists('ll_tools_wordset_games_has_enabled_categories')
+        ll_tools_picture_parts_is_available($wordset_id)
+        || !function_exists('ll_tools_wordset_games_has_enabled_categories')
         || ll_tools_wordset_games_has_enabled_categories($wordset_id)
         || ll_tools_busy_pictures_has_authored_scenes($wordset_id)
     );
@@ -27735,7 +27742,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }, $script_categories_source);
 
     ll_tools_wordset_page_enqueue_styles();
-    ll_tools_wordset_page_enqueue_scripts();
+    ll_tools_wordset_page_enqueue_scripts($wordset_term);
     if (!empty($curriculum_levels['transcriptionReviewNonce'])) {
         $transcription_handle = 'll-tools-daily-transcription-review';
         ll_enqueue_asset_by_timestamp('/js/daily-transcription-review.js', $transcription_handle, ['jquery'], true);
@@ -28692,6 +28699,7 @@ JS
                 'is_study_user' => $is_study_user,
                 'back_url' => $back_url,
                 'catalog_pending' => true,
+                'include_picture_parts' => true,
             ]);
             ?>
         <?php elseif ($view === 'classes') : ?>
@@ -29977,6 +29985,8 @@ function ll_tools_render_wordset_games_shell(array $args): string {
 
     $games_catalog = is_array($args['games_catalog'] ?? null) ? $args['games_catalog'] : [];
     $busy_pictures = $args['busy_pictures'] ?? [];
+    $show_picture_parts = !empty($args['include_picture_parts'])
+        && ll_tools_picture_parts_is_available((int) $wordset_term->term_id);
     $hosted_preview = !empty($args['zipa_catalog_pending'])
         && ll_tools_zipa_games_is_hosted_preview((int) $wordset_term->term_id);
     $zipa_catalog = !empty($args['zipa_catalog_pending'])
@@ -30074,6 +30084,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
 
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
                 <?php if ($busy_pictures) { ll_tools_busy_pictures_render_card($busy_pictures); } ?>
+                <?php if ($show_picture_parts) { ll_tools_render_picture_parts_card(); } ?>
                 <?php if (!$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
@@ -30133,6 +30144,8 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 <?php return (string) ob_get_clean(); ?>
             <?php endif; ?>
 
+            <?php if ($show_picture_parts) { ll_tools_render_picture_parts_activity(); } ?>
+
             <div class="ll-wordset-games-notice" data-ll-wordset-games-speaking-notice<?php if (!$show_speaking_notice) : ?> hidden<?php endif; ?>>
                 <p class="ll-wordset-games-notice__text" data-ll-wordset-games-speaking-notice-text><?php echo esc_html($speaking_notice_message); ?></p>
                 <a
@@ -30148,8 +30161,12 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 <?php
                 echo ll_tools_render_login_window([
                     'container_class' => 'll-wordset-empty ll-wordset-login-window ll-wordset-games-login-window',
-                    'title' => __('Sign in to play games', 'll-tools-text-domain'),
-                    'message' => __('Games use your in-progress words and save results to your practice history.', 'll-tools-text-domain'),
+                    'title' => $show_picture_parts
+                        ? __('Sign in to play with your in-progress words.', 'll-tools-text-domain')
+                        : __('Sign in to play games', 'll-tools-text-domain'),
+                    'message' => $show_picture_parts
+                        ? __('Save results to your practice history.', 'll-tools-text-domain')
+                        : __('Games use your in-progress words and save results to your practice history.', 'll-tools-text-domain'),
                     'submit_label' => __('Continue', 'll-tools-text-domain'),
                     'redirect_to' => ll_tools_get_current_request_url(),
                     'show_registration' => true,

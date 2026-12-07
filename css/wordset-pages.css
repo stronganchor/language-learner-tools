@@ -12610,6 +12610,17 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 10px;
 }
 
+.ll-wordset-game-card[data-game-slug="picture-parts"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+}
+
+.ll-wordset-game-card[data-game-slug="picture-parts"] .ll-wordset-game-card__actions {
+    flex-direction: row;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
 .ll-wordset-game-card__count {
     padding: 4px 10px;
     border-radius: 999px;

@@ -127,3 +127,7 @@ media/listening-symbol.svg
 media/gender-symbol.svg
 js/busy-pictures-effects.js
 media/busy-pictures-rooster.mp3
+includes/pages/picture-parts.php
+css/picture-parts.css
+js/picture-parts.js
+media/picture-parts-tree.webp

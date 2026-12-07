@@ -301,6 +301,7 @@ return [
                 'll_tools_busy_pictures_render_card',
             ],
         ],
+        ['path' => 'includes/pages/picture-parts.php'],
         [
             'path' => 'includes/pages/wordset-games.php',
             'symbols' => [
