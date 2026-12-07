@@ -4,6 +4,14 @@
 return [
     'wordset_id' => 7970,
     'category_id' => 8189,
+    // Natural agreement syllables from these source questions, with matched level and padding.
+    // Perde (3873): 0.554–0.764s. Masa (3865): 0.532–0.744s.
+    'agreement_choices' => [
+        'question' => [
+            'masculine' => ['word_id' => 3870, 'clip' => 'media/game-gender/agreement-ho.mp3'],
+            'feminine' => ['word_id' => 3862, 'clip' => 'media/game-gender/agreement-ha.mp3'],
+        ],
+    ],
     'items' => [
         [
             'word_id' => 3849,

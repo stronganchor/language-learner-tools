@@ -1,5 +1,7 @@
 # AI Context Task Router
 
+For any new or changed interface, follow [the UI guide](../USER_INTERFACE_GUIDE.md) before choosing layout, controls, or copy.
+
 For curriculum rows, mixed-lesson activity labels and per-level review intervals, use the `wordset-vocab-manager` pack. Start with `includes/lib/wordset-curriculum.php`, `includes/lib/wordset-level-page.php`, `includes/lib/wordset-level-progress.php`, `includes/lib/wordset-level-labels.php`, `js/wordset-levels.js`, and the `WordsetCurriculumGroupsTest` and `WordsetLevelProgressTest` integration suites. The five quiz buttons in level details use `includes/lib/wordset-level-quiz.php`. For suggested gender quizzes and games, see `includes/lib/wordset-level-gender.php` and `includes/lib/wordset-level-game.php`. The game/Practice cycle and its progress-event credit live in `includes/lib/wordset-level-rotation.php`. The level and category progress bars share their renderer in `js/wordset-pages.js`.
 
 For game vocabulary selection, start with `includes/lib/wordset-game-progress.php`. Before the first saved study in the wordset, games use Hayvanlar 1 (overridable with `ll_tools_wordset_games_starter_lesson_name`). Picture and spelling games prioritize in-progress words and fill from learned words. Speaking reverses that priority. Check the Games catalog, level recommendations, browser round selection and offline runtime together when changing these rules.

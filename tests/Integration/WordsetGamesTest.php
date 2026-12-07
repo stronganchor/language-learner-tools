@@ -69,12 +69,26 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             ];
         }
 
-        $pilot = ['wordset_id' => $wordsetId, 'category_id' => $categoryId, 'items' => $rows];
+        $choices = $assets['agreement_choices']['question'];
+        $choices['masculine']['word_id'] = $rows[0]['word_id'];
+        $choices['feminine']['word_id'] = $rows[1]['word_id'];
+        $pilot = [
+            'wordset_id' => $wordsetId, 'category_id' => $categoryId, 'items' => $rows,
+            'agreement_choices' => ['question' => $choices],
+        ];
         $items = ll_tools_gender_game_materialize($wordset, $pilot)['items'] ?? [];
         $this->assertSame(['masculine', 'feminine'], array_column($items, 'gender'));
         $this->assertStringContainsString('/media/game-gender/', $items[0]['agreementClip']);
+        $this->assertStringEndsWith($choices['masculine']['clip'], $items[0]['agreementChoice']);
+        $this->assertStringEndsWith($choices['feminine']['clip'], $items[0]['alternateAgreementChoice']);
+        $this->assertSame($items[0]['agreementChoice'], $items[1]['alternateAgreementChoice']);
+        $this->assertSame($items[0]['alternateAgreementChoice'], $items[1]['agreementChoice']);
         $this->assertStringContainsString('key-isolation.mp3', $items[0]['isolation']);
         $this->assertSame('', ll_tools_gender_game_clip_url('media/game-gender/../busy-pictures-correct.mp3'));
+
+        $incompletePilot = $pilot;
+        unset($incompletePilot['agreement_choices']['question']['feminine']);
+        $this->assertSame([], ll_tools_gender_game_materialize($wordset, $incompletePilot));
 
         $recordingId = $rows[0]['sentence_audio_id'];
         update_post_meta($recordingId, 'recording_text', 'Edited after the pilot was cut');

@@ -38,7 +38,7 @@ function ll_tools_gender_game_materialize(WP_Term $wordset, array $pilot): array
         return [];
     }
 
-    $items = $genders_by_frame = [];
+    $items = [];
     foreach ($rows as $row) {
         $id = (int) ($row['word_id'] ?? 0);
         if (!isset($words[$id]) || !in_array($category_id, $memberships[$id] ?? [], true)) {
@@ -55,14 +55,30 @@ function ll_tools_gender_game_materialize(WP_Term $wordset, array $pilot): array
             continue;
         }
         $items[$item['frame']][$id] = $item;
-        $genders_by_frame[$item['frame']][$gender] = true;
     }
 
-    // Every playable frame needs both agreement patterns for a meaningful contrast.
+    // The recorded choices belong to the same frame and still-valid source questions.
     $playable = [];
     foreach ($items as $frame => $entries) {
-        if (count($genders_by_frame[$frame]) === 2) {
-            array_push($playable, ...array_values($entries));
+        $choices = [];
+        foreach (['masculine', 'feminine'] as $gender) {
+            $choice = $pilot['agreement_choices'][$frame][$gender] ?? [];
+            $source = $entries[(int) ($choice['word_id'] ?? 0)] ?? [];
+            $url = ll_tools_gender_game_clip_url((string) ($choice['clip'] ?? ''));
+            if (($source['gender'] ?? '') === $gender && $url !== '') {
+                $choices[$gender] = $url;
+            }
+        }
+        if (count(array_unique($choices)) !== 2) {
+            continue;
+        }
+        foreach ($entries as $entry) {
+            $gender = $entry['gender'];
+            $opposite = $gender === 'masculine' ? 'feminine' : 'masculine';
+            $playable[] = $entry + [
+                'agreementChoice' => $choices[$gender],
+                'alternateAgreementChoice' => $choices[$opposite],
+            ];
         }
     }
     if (!$playable) {
@@ -164,7 +180,6 @@ function ll_tools_gender_game_back_url(WP_Term $wordset): string {
 function ll_tools_gender_game_text(): array {
     $en = [
         'title' => __('Listen for gender', 'll-tools-text-domain'),
-        'description' => __('Listen for the clues that connect a word to its sentence.', 'll-tools-text-domain'),
         'start' => _x('Play', 'launch game action', 'll-tools-text-domain'),
         'playAgain' => __('Play again', 'll-tools-text-domain'),
         'listen' => __('Listen', 'll-tools-text-domain'),
@@ -178,29 +193,34 @@ function ll_tools_gender_game_text(): array {
         'progress' => __('Round {current} of {total}', 'll-tools-text-domain'),
         'chooseSentence' => __('Which recording goes with this picture?', 'll-tools-text-domain'),
         'choosePicture' => __('Which picture goes with this recording?', 'll-tools-text-domain'),
-        'chooseText' => __('Which sentence fills in what you heard?', 'll-tools-text-domain'),
+        'chooseText' => __('Which sound fills the gap?', 'll-tools-text-domain'),
+        'transcript' => __('Show or hide the written options', 'll-tools-text-domain'),
         'back' => __('Back to games', 'll-tools-text-domain'),
+        'loading' => __('Loading the game', 'll-tools-text-domain'),
+        'javascript' => __('Turn on JavaScript to play.', 'll-tools-text-domain'),
         'audioError' => __('Could not play the recording. Try replaying it.', 'll-tools-text-domain'),
         'unavailable' => __('Game is unavailable right now.', 'll-tools-text-domain'),
     ];
     $language = explode('_', ll_tools_current_entity_translation_locale())[0];
     $translations = [
         'tr' => [
-            'title' => 'Eril mi, dişil mi?', 'description' => 'Kelimeleri cümlelerle eşleştirmek için dinle.',
+            'title' => 'Eril mi, dişil mi?',
             'start' => 'Oyna', 'playAgain' => 'Tekrar oyna', 'listen' => 'Dinle', 'choose' => 'Seç', 'replay' => 'Tekrar dinle',
             'isolation' => 'Kelimeyi dinle', 'next' => 'Sonraki', 'correct' => 'Doğru!', 'model' => 'Doğrusu böyle.',
             'complete' => 'Etkinliği tamamladın!', 'progress' => '{current} / {total}. tur', 'chooseSentence' => 'Hangi kayıt bu resme uyuyor?',
-            'choosePicture' => 'Hangi resim bu kayda uyuyor?', 'chooseText' => 'Hangi cümle duyduğunu tamamlıyor?',
-            'back' => 'Oyunlara dön', 'audioError' => 'Kayıt çalınamadı. Tekrar dene.', 'unavailable' => 'Oyun şu anda açılamıyor.',
+            'choosePicture' => 'Hangi resim bu kayda uyuyor?', 'chooseText' => 'Boşluğa hangisi geliyor?',
+            'transcript' => 'Yazılı seçenekleri göster veya gizle', 'back' => 'Oyunlara dön', 'loading' => 'Oyun yükleniyor',
+            'javascript' => 'Oynamak için JavaScript’i aç.', 'audioError' => 'Kayıt çalınamadı. Tekrar dene.', 'unavailable' => 'Oyun şu anda açılamıyor.',
         ],
         'de' => [
-            'title' => 'Genus hören', 'description' => 'Höre genau hin und ordne Wörter und Sätze einander zu.',
+            'title' => 'Genus hören',
             'start' => 'Spielen', 'playAgain' => 'Noch einmal spielen', 'listen' => 'Anhören', 'choose' => 'Auswählen',
             'replay' => 'Noch einmal anhören', 'isolation' => 'Wort anhören', 'next' => 'Weiter', 'correct' => 'Das passt!',
             'model' => 'So klingt es richtig.', 'complete' => 'Du hast die Übung abgeschlossen!', 'progress' => 'Runde {current} von {total}',
             'chooseSentence' => 'Welche Aufnahme passt zu diesem Bild?', 'choosePicture' => 'Welches Bild passt zu dieser Aufnahme?',
-            'chooseText' => 'Welcher Satz ergänzt die Aufnahme?', 'back' => 'Zurück zu den Spielen',
-            'audioError' => 'Die Aufnahme konnte nicht abgespielt werden. Versuche es noch einmal.',
+            'chooseText' => 'Was gehört in die Lücke?', 'back' => 'Zurück zu den Spielen',
+            'transcript' => 'Geschriebene Optionen ein- oder ausblenden', 'loading' => 'Das Spiel wird geladen',
+            'javascript' => 'Aktiviere JavaScript, um zu spielen.', 'audioError' => 'Die Aufnahme konnte nicht abgespielt werden. Versuche es noch einmal.',
             'unavailable' => 'Das Spiel ist gerade nicht verfügbar.',
         ],
     ];
@@ -243,9 +263,23 @@ function ll_tools_gender_game_render_stage(WP_Term $wordset): string {
     ob_start();
     ?>
     <main id="ll-gender-game" class="ll-wordset-page ll-gender-game">
-        <h1><?php echo esc_html($text['title']); ?></h1>
-        <?php if (!$pilot) : ?><p><?php echo esc_html($text['unavailable']); ?></p><?php endif; ?>
-        <a href="<?php echo esc_url($back); ?>"><?php echo esc_html($text['back']); ?></a>
+        <div class="ll-gender-game__shell">
+            <header class="ll-gender-game__header">
+                <a class="ll-gender-game__back" href="<?php echo esc_url($back); ?>" aria-label="<?php echo esc_attr($text['back']); ?>">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h15"/></svg>
+                </a>
+                <h1 class="ll-gender-game__sr"><?php echo esc_html($text['title']); ?></h1>
+            </header>
+            <div class="ll-gender-game__splash ll-gender-game__fallback">
+                <?php if ($pilot) : ?>
+                    <div class="ll-gender-game__opening-sheen" aria-hidden="true"></div>
+                    <span class="ll-gender-game__sr" role="status"><?php echo esc_html($text['loading']); ?></span>
+                    <noscript><?php echo esc_html($text['javascript']); ?></noscript>
+                <?php else : ?>
+                    <p><?php echo esc_html($text['unavailable']); ?></p>
+                <?php endif; ?>
+            </div>
+        </div>
     </main>
     <?php
     return (string) ob_get_clean();
@@ -267,11 +301,12 @@ function ll_tools_gender_game_render_card(WP_Term $wordset): void {
         </div>
         <div class="ll-wordset-game-card__body">
             <h2 class="ll-wordset-game-card__title"><?php echo esc_html($text['title']); ?></h2>
-            <p class="ll-wordset-game-card__description"><?php echo esc_html($text['description']); ?></p>
-            <p class="ll-wordset-game-card__status"><?php echo esc_html($pilot['category']); ?></p>
+            <p class="screen-reader-text"><?php echo esc_html($pilot['category']); ?></p>
         </div>
         <div class="ll-wordset-game-card__actions">
-            <a class="ll-wordset-game-card__launch" href="<?php echo esc_url($url); ?>"><?php echo esc_html($text['start']); ?></a>
+            <a class="ll-wordset-game-card__launch" href="<?php echo esc_url($url); ?>" aria-label="<?php echo esc_attr($text['start']); ?>">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m8.5 5 11 7-11 7z" fill="currentColor"/></svg>
+            </a>
         </div>
     </article>
     <?php
