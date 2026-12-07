@@ -29618,3 +29618,11 @@ msgstr "Yüz"
 #: includes/pages/picture-parts-body.php:68
 msgid "Mouth and facial hair"
 msgstr "Ağız, sakal ve bıyık"
+
+#: includes/pages/picture-parts.php:45
+msgid "Top of the picture"
+msgstr "Görselin üst kısmı"
+
+#: includes/pages/picture-parts.php:217
+msgid "Zoom picture"
+msgstr "Görseli yakınlaştır"

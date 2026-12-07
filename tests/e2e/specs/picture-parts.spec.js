@@ -17,6 +17,10 @@ const bodyPoints = {
   body: [451, 70], face: [641, 442], mouth: [351, 539], hand: [1257, 235],
   foot: [618, 732], organs: [298, 270], skeleton: [209, 68], details: [1315, 505]
 };
+const bodyExamples = {
+  body: 'head', face: 'eye', mouth: 'tongue', hand: 'index-finger',
+  foot: 'heel', organs: 'brain', skeleton: 'skull', details: 'mole'
+};
 
 function renderFixture(scenario) {
   const renderer = 'tests/e2e/fixtures/picture-parts-games-shell.php';
@@ -43,6 +47,7 @@ async function visitGames(page, scenario = 'english') {
   const files = new Set([
     '/css/wordset-pages.css', '/css/wordset-games.css', ...Object.values(assets), ...images
   ]);
+  if (pictureParts?.incorrectAudioUrl) files.add(new URL(pictureParts.incorrectAudioUrl).pathname);
   await page.route(`${origin}/**`, route => {
     const { pathname } = new URL(route.request().url());
     if (files.has(pathname)) return route.fulfill({ path: path.join(pluginRoot, pathname) });
@@ -66,6 +71,7 @@ async function mockNativePlayback(page) {
   await page.addInitScript(() => {
     window.playedNativeRecordings = [];
     window.Audio = class {
+      constructor(src) { this.src = src; }
       getAttribute(name) { return this[name]; }
       pause() {}
       play() {
@@ -85,8 +91,34 @@ async function selectImagePoint(page, dialog, view, [x, y], touch = false) {
   else await page.mouse.click(pageX, pageY);
 }
 
+async function expectScreenReaderText(locator) {
+  const size = await locator.evaluate(node => node.getBoundingClientRect().toJSON());
+  expect(size.width).toBeLessThanOrEqual(1);
+  expect(size.height).toBeLessThanOrEqual(1);
+}
+
+async function startPracticeWith(page, activity, ...openingRegions) {
+  const ids = [...new Set(activity.views.flatMap(view => view.regions.filter(region => region.audioUrl).map(region => region.id)))];
+  for (const id of openingRegions) expect(ids).toContain(id);
+  const order = [...openingRegions, ...ids.filter(id => !openingRegions.includes(id))];
+  // Generate the random choices that put the requested targets at the start of the shuffle.
+  const randomValues = Array.from({length: ids.length - 1}, (_, offset) => {
+    const index = ids.length - 1 - offset;
+    const swap = ids.indexOf(order[index]);
+    [ids[index], ids[swap]] = [ids[swap], ids[index]];
+    return (swap + 0.5) / (index + 1);
+  });
+  await page.evaluate(values => {
+    const random = Math.random;
+    Math.random = () => values.shift() ?? random();
+  }, randomValues);
+  await page.locator(launch('practice', 'body')).click();
+}
+
 test('Games offers both modes and Learn highlights each selected part', async ({ page }) => {
   await page.addInitScript(() => {
+    // CSS fullscreen must work on browsers that cannot enter the native Fullscreen API.
+    Element.prototype.requestFullscreen = undefined;
     window.spokenParts = [];
     Object.defineProperty(window, 'speechSynthesis', {
       value: {
@@ -107,9 +139,17 @@ test('Games offers both modes and Learn highlights each selected part', async ({
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: scene.title });
   await expect(dialog.locator('.ll-picture-parts__scene')).toHaveAttribute('data-image-state', 'ready');
+  const viewport = page.viewportSize();
+  const modalBounds = await dialog.boundingBox();
+  expect(modalBounds.x).toBeCloseTo(0, 0);
+  expect(modalBounds.y).toBeCloseTo(0, 0);
+  expect(modalBounds.width).toBeCloseTo(viewport.width, 0);
+  expect(modalBounds.height).toBeCloseTo(viewport.height, 0);
   const prompt = dialog.locator('.ll-picture-parts__prompt');
   const progress = dialog.locator('.ll-picture-parts__progress');
   await expect(prompt).toHaveText(i18n.learnInstruction);
+  await expectScreenReaderText(prompt);
+  await expectScreenReaderText(dialog.getByRole('heading', { name: scene.title }));
   await expect(dialog.locator('.ll-picture-parts__region')).toHaveCount(4);
 
   const leaves = dialog.getByRole('button', { name: 'Leaves', exact: true });
@@ -122,20 +162,20 @@ test('Games offers both modes and Learn highlights each selected part', async ({
   await expect(glow.locator('g')).toHaveAttribute('filter', 'url(#ll-picture-parts-contour-glow)');
   await expect(glow.locator('filter feMorphology')).toHaveAttribute('operator', 'dilate');
   await expect(glow.locator('g path')).toHaveAttribute('d', await leaves.getAttribute('d'));
-  await expect(progress).toHaveText('1 / 4');
+  await expect(progress).toHaveJSProperty('value', 1);
   expect(await page.evaluate(() => window.spokenParts)).toEqual([{ text: 'Leaves', language: scene.speechLang }]);
 
   await page.keyboard.press('Space');
-  await expect(progress).toHaveText('1 / 4');
+  await expect(progress).toHaveJSProperty('value', 1);
   const trunk = dialog.getByRole('button', { name: 'Trunk', exact: true });
   await trunk.focus();
   await page.keyboard.press('Enter');
   await expect(prompt).toHaveText('Trunk');
   await expect(trunk).toHaveAttribute('data-feedback', 'learn');
   await expect(leaves).not.toHaveAttribute('data-feedback', 'learn');
-  await expect(progress).toHaveText('2 / 4');
+  await expect(progress).toHaveJSProperty('value', 2);
 
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: i18n.close, exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(learn).toBeFocused();
 });
@@ -150,6 +190,7 @@ test('staff can switch all body views in Learn and Practice advances to the matc
   const progress = dialog.locator('.ll-picture-parts__progress');
 
   await page.locator(launch('learn', 'body')).click();
+  await expect(page.locator('.ll-picture-parts__shell:fullscreen')).toHaveCount(1);
   const selectors = dialog.locator('.ll-picture-parts__view');
   await expect(selectors).toHaveCount(8);
   expect(views.map(view => view.id)).toEqual(Object.keys(bodyPoints));
@@ -157,26 +198,98 @@ test('staff can switch all body views in Learn and Practice advances to the matc
     const control = dialog.getByRole('button', { name: view.title, exact: true });
     await control.click();
     await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await expect(control.locator('img')).toBeVisible();
     await expect(image).toHaveAttribute('src', view.imageUrl);
     await selectImagePoint(page, dialog, view, bodyPoints[view.id]);
-    await expect(prompt).toHaveText(view.regions[0].label);
+    await expect(prompt).toHaveText(view.regions.find(region => region.id === bodyExamples[view.id]).label);
   }
-  await expect(progress).toHaveText('8 / 8');
-  await page.keyboard.press('Escape');
+  await expect(progress).toHaveJSProperty('value', 8);
+  await dialog.getByRole('button', { name: 'Full body', exact: true }).click();
+  await selectImagePoint(page, dialog, views[0], [452, 164]);
+  await expect(prompt).toHaveText('Mıl');
+  await expectScreenReaderText(prompt);
+  const fitted = await image.boundingBox();
+  const zoom = dialog.getByRole('button', { name: i18n.zoom, exact: true });
+  await zoom.click();
+  await expect(zoom).toHaveAttribute('aria-pressed', 'true');
+  expect((await image.boundingBox()).width).toBeCloseTo(2 * fitted.width, 0);
+  await zoom.click();
+  await expect(zoom).toHaveAttribute('aria-pressed', 'false');
+  await dialog.getByRole('button', { name: i18n.close, exact: true }).click();
+  await expect(page.locator('.ll-picture-parts__shell:fullscreen')).toHaveCount(0);
 
-  await page.locator(launch('practice', 'body')).click();
+  await startPracticeWith(page, activities.body, 'head', 'eye');
   await expect(selectors).toHaveCount(0);
-  const firstWord = await prompt.innerText();
-  const firstView = views.find(view => view.regions[0].label === firstWord);
+  const firstView = views.find(view => view.id === 'body');
+  await expect(prompt).toHaveText('Sare');
   await expect(image).toHaveAttribute('src', firstView.imageUrl);
   await selectImagePoint(page, dialog, firstView, bodyPoints[firstView.id]);
   await expect(dialog.locator('.ll-picture-parts__status')).toHaveText(i18n.correct);
-  await expect(prompt).not.toHaveText(firstWord);
-  const secondWord = await prompt.innerText();
-  const secondView = views.find(view => view.regions[0].label === secondWord);
+  await expect(prompt).toHaveText('Çim');
+  const secondView = views.find(view => view.id === 'face');
   await expect(image).toHaveAttribute('src', secondView.imageUrl);
   await selectImagePoint(page, dialog, secondView, bodyPoints[secondView.id]);
-  await expect(progress).toHaveText('2 / 8');
+  await expect(progress).toHaveJSProperty('value', 2);
+});
+
+test('bone practice accepts different visible bones and a skeleton miss stays quiet', async ({ page }) => {
+  await mockNativePlayback(page);
+  const { activities, i18n } = await visitGames(page, 'zazacaogren');
+  const dialog = page.getByRole('dialog', { name: activities.body.title });
+  const prompt = dialog.locator('.ll-picture-parts__prompt');
+  const progress = dialog.locator('.ll-picture-parts__progress');
+  const skeletonView = activities.body.views.find(view => view.id === 'skeleton');
+
+  await startPracticeWith(page, activities.body, 'skeleton');
+  await expect(prompt).toHaveText('Iskelet');
+  const plays = await page.evaluate(() => window.playedNativeRecordings.length);
+  await selectImagePoint(page, dialog, skeletonView, [1320, 875]);
+  await expect(dialog.locator('.ll-picture-parts__glow')).toHaveCount(0);
+  await expect(dialog.locator('.ll-picture-parts__status')).toBeEmpty();
+  await expect(progress).toHaveJSProperty('value', 0);
+  expect(await page.evaluate(() => window.playedNativeRecordings.length)).toBe(plays);
+  await dialog.getByRole('button', { name: i18n.close, exact: true }).click();
+
+  for (const point of [[137, 551], [248, 760], [687, 610]]) {
+    await startPracticeWith(page, activities.body, 'bone');
+    await expect(prompt).toHaveText('Este');
+    await selectImagePoint(page, dialog, skeletonView, point);
+    await expect(dialog.locator('.ll-picture-parts__status')).toHaveText(i18n.correct);
+    await expect(progress).toHaveJSProperty('value', 1);
+    await dialog.getByRole('button', { name: i18n.close, exact: true }).click();
+  }
+});
+
+test('underarm and chest prompts both accept a point in their shared boundary', async ({ page }) => {
+  await mockNativePlayback(page);
+  const { activities, i18n } = await visitGames(page, 'zazacaogren');
+  const dialog = page.getByRole('dialog', { name: activities.body.title });
+  const body = activities.body.views.find(view => view.id === 'body');
+  const prompt = dialog.locator('.ll-picture-parts__prompt');
+  const status = dialog.locator('.ll-picture-parts__status');
+
+  await startPracticeWith(page, activities.body, 'underarm');
+  await expect(prompt).toHaveText('Bin çêng');
+  const overlap = await dialog.locator('.ll-picture-parts__overlay').evaluate(overlay => {
+    const underarm = overlay.querySelector('[data-region-id="underarm"]');
+    const chest = overlay.querySelector('[data-region-id="chest"]');
+    for (let y = 257; y <= 291; y += 2) {
+      for (let x = 345; x <= 371; x += 2) {
+        const point = new DOMPoint(x, y);
+        if (underarm.isPointInFill(point) && chest.isPointInFill(point)) return [x, y];
+      }
+    }
+    return null;
+  });
+  expect(overlap, 'Visible left underarm and chest have a shared boundary').not.toBeNull();
+  await selectImagePoint(page, dialog, body, overlap);
+  await expect(status).toHaveText(i18n.correct);
+  await dialog.getByRole('button', { name: i18n.close, exact: true }).click();
+
+  await startPracticeWith(page, activities.body, 'chest');
+  await expect(prompt).toHaveText('Sine');
+  await selectImagePoint(page, dialog, body, overlap);
+  await expect(status).toHaveText(i18n.correct);
 });
 
 test('guests receive neither staff preview cards nor Picture Parts assets', async ({ page }) => {
@@ -192,7 +305,7 @@ test.describe('mobile tree practice', () => {
 
   test('taps follow the scaled picture, misses stay on the prompt, and replay resets the round', async ({ page }) => {
     await mockNativePlayback(page);
-    const { activities, i18n } = await visitGames(page, 'zazacaogren');
+    const { activities, i18n, incorrectAudioUrl } = await visitGames(page, 'zazacaogren');
     const { title, views: [scene], speechLang } = activities.tree;
     expect(speechLang).toBeUndefined();
     expect(scene.regions.map(({id, label}) => [id, label])).toEqual([
@@ -207,7 +320,7 @@ test.describe('mobile tree practice', () => {
       await expect(dialog.locator(regionById('leaves'))).toHaveAttribute('data-feedback', 'learn');
       await expect(prompt).toHaveText('Pel');
     }
-    await expect(progress).toHaveText('1 / 4');
+    await expect(progress).toHaveJSProperty('value', 1);
     await selectImagePoint(page, dialog, scene, treePoints.trunk, true);
     await expect(prompt).toHaveText('Sate');
     await expect(dialog.getByRole('button', { name: i18n.listen, exact: true })).toBeHidden();
@@ -231,33 +344,39 @@ test.describe('mobile tree practice', () => {
     const tapPart = id => selectImagePoint(page, dialog, scene, treePoints[id], true);
 
     const initial = await prompt.innerText();
-    const wrong = scene.regions.find(region => region.label !== initial);
+    const playable = scene.regions.filter(region => region.audioUrl);
+    const wrong = playable.find(region => region.label !== initial);
     await tapPart(wrong.id);
     await expect(status).toHaveText(i18n.retry);
+    await expectScreenReaderText(status);
     await expect(dialog.locator(regionById(wrong.id))).toHaveAttribute('data-feedback', 'incorrect');
     await expect(prompt).toHaveText(initial);
-    await expect(progress).toHaveText('0 / 4');
+    await expect(progress).toHaveJSProperty('value', 0);
+    await expect(progress).toHaveJSProperty('max', 3);
+    const playedAfterMiss = await page.evaluate(() => window.playedNativeRecordings);
+    expect(playedAfterMiss.at(-1)).toBe(incorrectAudioUrl);
+    expect(playedAfterMiss.at(-2)).toBe(playable.find(region => region.label === initial).audioUrl);
 
     const seen = new Set();
-    for (const [index] of scene.regions.entries()) {
+    for (const [index] of playable.entries()) {
       const word = await prompt.innerText();
-      const target = scene.regions.find(region => region.label === word);
+      const target = playable.find(region => region.label === word);
       expect(target, `Unknown practice prompt ${word}`).toBeDefined();
       expect(seen.has(word), `Practice repeated ${word}`).toBe(false);
       seen.add(word);
-      if (target.audioUrl) {
+      if (index > 0) {
         expect(await page.evaluate(() => window.playedNativeRecordings.at(-1))).toBe(target.audioUrl);
       }
       await tapPart(target.id);
       await expect(status).toHaveText(i18n.correct);
       await expect(dialog.locator(regionById(target.id))).toHaveAttribute('data-feedback', 'correct');
-      await expect(progress).toHaveText(`${index + 1} / 4`);
+      await expect(progress).toHaveJSProperty('value', index + 1);
       await expect(prompt).not.toHaveText(word);
     }
 
     await expect(status).toHaveText(i18n.complete);
     await dialog.getByRole('button', { name: i18n.replay }).tap();
-    await expect(progress).toHaveText('0 / 4');
+    await expect(progress).toHaveJSProperty('value', 0);
     await expect(prompt).not.toBeEmpty();
     await expect(dialog.getByRole('button', { name: i18n.replay })).toBeHidden();
   });

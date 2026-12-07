@@ -868,7 +868,7 @@ function ll_tools_context_pack_definitions(): array
             ],
             'invariants' => [
                 'Game launch and study candidate pools should be capped before hydration.',
-                'Picture Parts resolves bounded bundled image views in source-image coordinates. Only wordset content staff receive cards and assets. The Bingol Merkez pilot resolves exact published word and recording IDs and bypasses page caching.',
+                'Picture Parts resolves bounded bundled image views in source-image coordinates. Only wordset content staff receive its cards and scene payload. Viewport-sized play uses visual and audio cues while retaining localized accessible names. The Bingol Merkez pilot resolves exact published word and recording IDs and bypasses page caching.',
                 'ZIPA is disabled until selected for a wordset. Stock uses the full upstream token table and no site rules. Browser and manager-hosted scoring use the same saved wordset profile and accept only visible, active cards.',
                 'Offline export is an explicit bounded batch job. Acquire native flock before loading state, retain lock files outside deletable job directories, and make deletion contend with the same ownership; expired continuation cleanup retries after releasing its own handle.',
                 'Offline export checkpoints use validated same-directory temporary-file replacement. Persist step_pending before append work; if its final checkpoint is missing, fail visibly and require a new export rather than replaying a possibly appended fragment. A retry after a successfully checkpointed completion returns the same result without writing again.',

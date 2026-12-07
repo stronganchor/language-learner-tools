@@ -207,10 +207,14 @@ function ll_tools_enqueue_picture_parts_assets(int $wordset_id): void {
     }
     ll_enqueue_asset_by_timestamp('/css/picture-parts.css', 'll-picture-parts-css');
     ll_enqueue_asset_by_timestamp('/js/picture-parts.js', $script_handle, [], true);
-    $config = ['activities' => $activities];
+    $config = [
+        'activities' => $activities,
+        'incorrectAudioUrl' => LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3',
+    ];
     $config['i18n'] = [
         'close' => __('Close', 'll-tools-text-domain'),
         'listen' => __('Listen', 'll-tools-text-domain'),
+        'zoom' => __('Zoom picture', 'll-tools-text-domain'),
         'learnInstruction' => __('Tap a part to learn its name.', 'll-tools-text-domain'),
         'practiceInstruction' => __('Find this part', 'll-tools-text-domain'),
         'correct' => __('Correct!', 'll-tools-text-domain'),

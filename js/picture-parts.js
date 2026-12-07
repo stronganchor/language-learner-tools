@@ -13,10 +13,21 @@
     const glowFilterId = 'll-picture-parts-contour-glow';
     const glowColors = {learn: '#ffedb9', correct: '#ffdf83', incorrect: '#ff866a'};
     const audio = new Audio();
+    const missAudio = config.incorrectAudioUrl ? new Audio() : null;
+    if (missAudio) {
+        missAudio.preload = 'none';
+        missAudio.src = config.incorrectAudioUrl;
+    }
     const visited = new Set();
+    const regionPaths = new Map();
+    let fullscreenPending = false;
+    let zoomed = false;
+    let zoomDrag;
+    let ignoreClickUntil = 0;
     let activity;
     let currentView;
     let overlay;
+    let practicePath;
     let totalWords = 0;
     let speech;
     let playbackRequest = 0;
@@ -63,27 +74,31 @@
     const title = element('h2', 'title');
     title.id = 'll-picture-parts-title';
     dialog.setAttribute('aria-labelledby', title.id);
-    const progress = element('span', 'progress');
+    const progress = element('progress', 'progress');
     const close = button('close', i18n.close, () => dialog.close(), 'm6 6 12 12M18 6 6 18');
     close.setAttribute('autofocus', '');
-    header.append(title, progress, close);
 
     const viewSelector = element('div', 'views');
     viewSelector.setAttribute('role', 'group');
     if (i18n.views) viewSelector.setAttribute('aria-label', i18n.views);
 
-    const controls = element('div', 'controls');
-    const cue = element('div', 'cue');
-    const instruction = element('span', 'instruction', i18n.practiceInstruction);
     const prompt = element('strong', 'prompt');
     prompt.setAttribute('role', 'status');
     prompt.tabIndex = -1;
-    cue.append(instruction, prompt);
     const listen = button('listen', i18n.listen, playCurrentWord, 'M11 5 6 9H3v6h3l5 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14');
     listen.hidden = true;
-    controls.append(cue, listen);
+    header.append(title, listen, progress, close);
 
     const scene = element('div', 'scene');
+    const artwork = element('div', 'artwork');
+    scene.append(artwork);
+    const zoomInIcon = 'M20 20l-4.4-4.4M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM7.5 10.5h6m-3-3v6';
+    const zoomOutIcon = 'M20 20l-4.4-4.4M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM7.5 10.5h6';
+    const zoom = button('zoom', i18n.zoom, () => {
+        setZoom(!zoomed);
+        sizeArtwork(true);
+    }, zoomInIcon);
+    zoom.hidden = !i18n.zoom;
 
     const feedback = element('div', 'feedback');
     const status = element('p', 'status');
@@ -91,30 +106,114 @@
     const retryImage = button('retry-image', i18n.retryImage || i18n.retry, () => {
         close.focus();
         showView(currentView);
-    });
+    }, 'M19 7v5h-5M19 12a7 7 0 1 0-2 5');
     retryImage.hidden = true;
     const replay = button('replay', i18n.replay, () => {
         close.focus();
         start(activity, 'practice');
-    });
+    }, 'M19 7v5h-5M19 12a7 7 0 1 0-2 5');
     replay.hidden = true;
     feedback.append(status, retryImage, replay);
 
     const panel = element('div', 'panel');
-    panel.append(header, viewSelector, controls, scene, feedback);
+    panel.append(header, scene, viewSelector, zoom, prompt, feedback);
     dialog.append(panel);
 
-    function canSpeak() {
-        return !!(activity.speechLang && window.SpeechSynthesisUtterance && window.speechSynthesis);
+    // Fullscreen is requested on a wrapper because a dialog cannot be the fullscreen element.
+    const shell = element('div', 'shell');
+    dialog.before(shell);
+    shell.append(dialog);
+
+    function setZoom(value) {
+        zoomed = value;
+        scene.dataset.zoomed = String(value);
+        scene.tabIndex = value ? 0 : -1;
+        zoom.setAttribute('aria-pressed', String(value));
+        if (i18n.zoom) zoom.querySelector('path').setAttribute('d', value ? zoomOutIcon : zoomInIcon);
     }
 
-    function canPlay(region) {
-        return !!(region?.audioUrl || (region && canSpeak()));
+    function sizeArtwork(recenter = false) {
+        if (!currentView || !dialog.open) return;
+        const {width, height} = currentView;
+        const fit = Math.min(scene.clientWidth / width, scene.clientHeight / height);
+        const scale = fit * (zoomed ? 2 : 1);
+        artwork.style.width = (width * scale) + 'px';
+        artwork.style.height = (height * scale) + 'px';
+        if (recenter) {
+            scene.scrollLeft = (scene.scrollWidth - scene.clientWidth) / 2;
+            scene.scrollTop = (scene.scrollHeight - scene.clientHeight) / 2;
+        }
+    }
+
+    const sceneResize = new ResizeObserver(() => sizeArtwork(true));
+    sceneResize.observe(scene);
+
+    async function exitFullscreen() {
+        if (document.fullscreenElement !== shell) return;
+        try {
+            await document.exitFullscreen();
+        } catch (_) { /* Fullscreen may already be exiting. */ }
+    }
+
+    async function enterFullscreen() {
+        if (fullscreenPending || document.fullscreenElement || !shell.requestFullscreen) return;
+        fullscreenPending = true;
+        try {
+            await shell.requestFullscreen({navigationUI: 'hide'});
+            if (!dialog.open) await exitFullscreen();
+        } catch (_) { /* The dialog already fills the available viewport. */ }
+        finally { fullscreenPending = false; }
+    }
+
+    scene.addEventListener('pointerdown', event => {
+        // Touch panning is native scrolling. Mouse dragging offers the same affordance.
+        if (!zoomed || event.pointerType !== 'mouse' || event.button !== 0) return;
+        zoomDrag = {x: event.clientX, y: event.clientY, left: scene.scrollLeft, top: scene.scrollTop};
+    });
+    scene.addEventListener('pointermove', event => {
+        if (!zoomDrag || event.pointerType !== 'mouse' || !(event.buttons & 1)) return;
+        const x = zoomDrag.x - event.clientX;
+        const y = zoomDrag.y - event.clientY;
+        if (!zoomDrag.active && Math.hypot(x, y) < 5) return;
+        if (!zoomDrag.active) {
+            zoomDrag.active = true;
+            scene.setPointerCapture(event.pointerId);
+        }
+        scene.scrollLeft = zoomDrag.left + x;
+        scene.scrollTop = zoomDrag.top + y;
+    });
+    function endZoomDrag() {
+        if (zoomDrag?.active) ignoreClickUntil = performance.now() + 200;
+        zoomDrag = undefined;
+    }
+    scene.addEventListener('pointerup', endZoomDrag);
+    scene.addEventListener('pointercancel', endZoomDrag);
+    scene.addEventListener('click', event => {
+        if (performance.now() < ignoreClickUntil) {
+            event.stopPropagation();
+        } else if (!event.target.closest('[data-region-id]') && nextTimer === undefined) {
+            playCurrentWord();
+        }
+    }, true);
+    scene.addEventListener('keydown', event => {
+        if (event.target === scene && event.key === ' ') {
+            event.preventDefault();
+            if (nextTimer === undefined) playCurrentWord();
+        }
+    });
+
+    function canSpeak(selectedActivity = activity) {
+        return !!(selectedActivity?.speechLang && window.SpeechSynthesisUtterance && window.speechSynthesis);
+    }
+
+    function canPlay(region, selectedActivity) {
+        return !!(region?.audioUrl || (region && canSpeak(selectedActivity)));
     }
 
     function stopAudio() {
         playbackRequest += 1;
         audio.pause();
+        missAudio?.pause();
         if (speech) {
             speech = undefined;
             window.speechSynthesis.cancel();
@@ -150,10 +249,17 @@
         });
     }
 
+    function playMissSound() {
+        if (!missAudio) return;
+        stopAudio();
+        missAudio.currentTime = 0;
+        missAudio.play().catch(() => {});
+    }
+
     function setWord(region) {
         word = region;
+        practicePath = undefined;
         const practice = dialog.dataset.mode === 'practice';
-        instruction.hidden = !practice || !region;
         prompt.textContent = region ? region.label : (practice ? '' : i18n.learnInstruction);
         const lang = activity.lang || activity.speechLang;
         if (region && lang) prompt.lang = lang;
@@ -162,7 +268,9 @@
     }
 
     function setProgress(value) {
-        progress.textContent = i18n.progress.replace(/%([12])\$d/g, (_, index) => index === '1' ? value : totalWords);
+        progress.max = totalWords || 1;
+        progress.value = value;
+        progress.setAttribute('aria-label', i18n.progress.replace(/%([12])\$d/g, (_, index) => index === '1' ? value : totalWords));
     }
 
     function setFeedback(message, state) {
@@ -225,14 +333,15 @@
         setWord(target?.region);
         if (target) {
             showView(target.view);
+            practicePath = regionPaths.get(word.id);
             setFeedback('', '');
             playCurrentWord();
         } else {
             stopAudio();
             setFeedback(i18n.complete, 'correct');
             replay.hidden = false;
-            if (overlay.contains(document.activeElement)) replay.focus();
-            overlay.setAttribute('hidden', '');
+            if (overlay?.contains(document.activeElement)) replay.focus();
+            overlay?.setAttribute('hidden', '');
         }
     }
 
@@ -241,6 +350,8 @@
         const restoreHotspotFocus = overlay?.contains(document.activeElement);
         clearHighlight();
         currentView = view;
+        setZoom(false);
+        endZoomDrag();
         const practice = dialog.dataset.mode === 'practice';
         const lang = activity.lang || activity.speechLang;
         for (const control of viewSelector.children) {
@@ -249,17 +360,16 @@
         retryImage.hidden = true;
         setFeedback('', '');
         scene.dataset.imageState = 'loading';
-        scene.style.setProperty('--ll-picture-parts-aspect', view.width / view.height);
         const image = element('img', 'image');
         image.alt = '';
         image.width = view.width;
         image.height = view.height;
         image.draggable = false;
         image.addEventListener('load', () => {
-            if (image.parentElement === scene) scene.dataset.imageState = 'ready';
+            if (image.parentElement === artwork) scene.dataset.imageState = 'ready';
         });
         image.addEventListener('error', () => {
-            if (image.parentElement !== scene) return;
+            if (image.parentElement !== artwork) return;
             scene.dataset.imageState = 'error';
             setFeedback(i18n.imageError, 'incorrect');
             retryImage.hidden = false;
@@ -267,6 +377,7 @@
         overlay = svgElement('svg', {
             class: 'll-picture-parts__overlay', viewBox: `0 0 ${view.width} ${view.height}`,
         });
+        regionPaths.clear();
         for (const [index, region] of view.regions.entries()) {
             const label = practice
                 ? region.keyboardLabel || i18n.regionLabel.replace(/%(?:1\$)?d/, index + 1)
@@ -281,18 +392,36 @@
                 path.style.setProperty('--ll-picture-parts-hit-stroke', region.hitStroke + 'px');
                 path.classList.add('ll-picture-parts__region--hit-stroke');
             }
-            path.addEventListener('click', () => chooseRegion(region, path));
+            path.addEventListener('click', event => chooseHit(region, path, event));
             path.addEventListener('keydown', event => {
                 if (event.key !== 'Enter' && event.key !== ' ') return;
                 event.preventDefault();
                 if (!event.repeat) chooseRegion(region, path);
             });
             overlay.append(path);
+            regionPaths.set(region.id, path);
         }
-        scene.replaceChildren(image, overlay);
+        artwork.replaceChildren(image, overlay);
+        practicePath = practice && word ? regionPaths.get(word.id) : undefined;
+        sizeArtwork(true);
         if (restoreHotspotFocus) prompt.focus();
         image.src = view.imageUrl;
         return true;
+    }
+
+    function chooseHit(region, path, event) {
+        const expected = practicePath;
+        if (event.detail > 0 && expected && expected !== path && expected.isPointInFill) {
+            const transform = expected.getScreenCTM();
+            if (transform) {
+                const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
+                if (expected.isPointInFill(point) || (word.hitStroke > 0 && expected.isPointInStroke?.(point))) {
+                    chooseRegion(word, expected);
+                    return;
+                }
+            }
+        }
+        chooseRegion(region, path);
     }
 
     function chooseRegion(region, path) {
@@ -302,15 +431,19 @@
             setProgress(visited.size);
             highlight(region, path, 'learn');
             setWord(region);
-            playCurrentWord();
+            if (canPlay(region)) playCurrentWord();
+            else stopAudio();
             return;
         }
         if (!word) return;
         if (region !== word && !word.acceptHits?.includes(region.id)) {
+            if (word.silentMiss === true) return;
             highlight(region, path, 'incorrect');
             setFeedback(i18n.retry, 'incorrect');
+            playMissSound();
             return;
         }
+        missAudio?.pause();
         highlight(region, path, 'correct');
         setFeedback(i18n.correct, 'correct');
         questionIndex += 1;
@@ -324,6 +457,7 @@
     function start(selectedActivity, mode) {
         window.clearTimeout(nextTimer);
         nextTimer = undefined;
+        ignoreClickUntil = 0;
         stopAudio();
         activity = selectedActivity;
         currentView = undefined;
@@ -334,6 +468,7 @@
         const targets = new Map();
         for (const view of views) {
             for (const region of view.regions) {
+                if (mode === 'practice' && !canPlay(region)) continue;
                 if (!targets.has(region.id)) targets.set(region.id, {view, region});
             }
         }
@@ -345,12 +480,19 @@
         viewSelector.replaceChildren();
         if (showViewButtons) {
             for (const view of views) {
-                const control = button('view', view.title, () => {
+                const control = button('view', '', () => {
                     if (!showView(view)) return;
                     stopAudio();
                     setWord();
                 });
                 control.dataset.viewId = view.id;
+                control.setAttribute('aria-label', view.title);
+                const thumbnail = element('img', 'thumbnail');
+                thumbnail.src = view.imageUrl;
+                thumbnail.alt = '';
+                thumbnail.loading = 'lazy';
+                thumbnail.decoding = 'async';
+                control.append(thumbnail);
                 viewSelector.append(control);
             }
         }
@@ -374,19 +516,27 @@
         if ((mode !== 'learn' && mode !== 'practice') || dialog.open) return;
         const selectedActivity = activities[launcher.dataset.llPicturePartsActivity || 'tree'];
         if (!selectedActivity?.views?.some(view => view.regions?.length)) return;
+        if (mode === 'practice' && !selectedActivity.views.some(view => view.regions?.some(region => canPlay(region, selectedActivity)))) {
+            launcher.disabled = true;
+            return;
+        }
         opener = launcher;
         title.textContent = selectedActivity.title;
         dialog.showModal();
         start(selectedActivity, mode);
+        enterFullscreen();
     });
 
-    dialog.addEventListener('close', () => {
+    dialog.addEventListener('close', async () => {
         if (dialog.open) return;
         window.clearTimeout(nextTimer);
         nextTimer = undefined;
         stopAudio();
         clearHighlight();
-        opener?.focus();
+        endZoomDrag();
+        const launcher = opener;
         opener = undefined;
+        await exitFullscreen();
+        if (!dialog.open) launcher?.focus();
     });
 })();
