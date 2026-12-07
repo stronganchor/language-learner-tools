@@ -895,7 +895,7 @@
 .ll-wordset-confetti--spark > i {
     width: .24rem;
     height: .44rem;
-    animation-duration: .68s;
+    animation-duration: .46s;
 }
 .ll-wordset-confetti--spark > i:nth-child(3n) { height: .24rem; }
 @keyframes ll-wordset-confetti-burst {

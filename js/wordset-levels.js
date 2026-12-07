@@ -5,8 +5,9 @@
     const batch = 12;
     const goalSyncWaitMs = 20000;
     const goalCollapseAt = 240;
-    const goalSlideAt = 680;
-    const goalMotionDuration = 1340;
+    const goalCompactAt = 570;
+    const goalSlideAt = 1130;
+    const goalMotionDuration = 1690;
     const paths = {
         repeat: 'M19 10a7 7 0 1 0-1 7M19 4v6h-6',
         back: 'm12 5-7 7 7 7M5 12h15',
@@ -834,8 +835,7 @@
 
             const strip = track.getBoundingClientRect();
             const layout = tiles.map(tile => [tile,previous.boxes.get(tile.dataset.llDailyGoal),tile.getBoundingClientRect()]);
-            const sparks = new Map(finished.map(tile => [tile,confettiOrigin(previous.strip,previous.boxes.get(tile.dataset.llDailyGoal))]));
-            const visible = finished.filter(tile => sparks.get(tile));
+            const visible = finished.filter(tile => confettiOrigin(previous.strip,previous.boxes.get(tile.dataset.llDailyGoal)));
             const primary = visible.find(tile => tile.dataset.llDailyGoal === preferredReason) || visible[0];
             const focused = document.activeElement;
             const keyboardFocus = track.contains(focused) && focused !== primary && focused.matches(':focus-visible');
@@ -849,15 +849,17 @@
                 const y = from.top + (from.height - to.height) / 2 - to.top;
                 const offset = 'translate(' + x + 'px,' + y + 'px)';
                 if (finished.includes(tile)) {
-                    // Give the finish a beat, collapse in place, then slide the badge behind the active goals.
+                    // Hold the compact badge in its original spot for the spark before moving the row.
                     const scaleX = from.width / to.width;
                     const scaleY = from.height / to.height;
                     const full = offset + ' scale(' + scaleX + ',' + scaleY + ')';
                     const collapse = goalCollapseAt / goalMotionDuration;
+                    const compact = goalCompactAt / goalMotionDuration;
                     const slide = goalSlideAt / goalMotionDuration;
                     const motion = tile.animate([
                         {transform:full,zIndex:1},
                         {transform:full,zIndex:1,offset:collapse,easing:'ease-in-out'},
+                        {transform:offset,zIndex:1,offset:compact},
                         {transform:offset,zIndex:1,offset:slide,easing:'ease-in-out'},
                         {transform:'none',zIndex:1}
                     ],{duration:goalMotionDuration});
@@ -869,29 +871,40 @@
                         motions.push(glyph.animate([
                             {transform:inverse},
                             {transform:inverse,offset:collapse,easing:'ease-in-out'},
-                            {transform:'none',offset:slide},
+                            {transform:'none',offset:compact},
                             {transform:'none'}
                         ],{duration:goalMotionDuration}));
                     }
                 } else if (Math.abs(x) > 1 || Math.abs(y) > 1) {
-                    const delay = goalSlideAt - 100;
                     motions.push(tile.animate([{transform:offset},{transform:'none'}],{
-                        duration:goalMotionDuration - delay,delay,fill:'backwards',easing:'ease-in-out'
+                        duration:goalMotionDuration - goalSlideAt,delay:goalSlideAt,fill:'backwards',easing:'ease-in-out'
                     }));
                 }
             }
             if (!motions.length) return;
             const stopFollowing = followPrimary && primaryMotion
                 ? followFinishedGoal(track,primary,primaryMotion,Math.sign(followPrimary)) : null;
-            const sparkTimer = visible.length && window.setTimeout(() => showConfetti(visible.map(tile => sparks.get(tile)),{spark:true}),goalCollapseAt);
+            let sparkFrame = 0;
+            function sparkAfterCollapse() {
+                if (Number(primaryMotion.currentTime) < goalCompactAt) {
+                    sparkFrame = requestAnimationFrame(sparkAfterCollapse);
+                    return;
+                }
+                // Use the animated bounds so the burst follows the actual badge even if the viewport moved.
+                const bounds = track.getBoundingClientRect();
+                const origins = visible.map(tile => confettiOrigin(bounds,tile.getBoundingClientRect())).filter(Boolean);
+                if (origins.length) showConfetti(origins,{spark:true});
+            }
+            if (primaryMotion) sparkFrame = requestAnimationFrame(sparkAfterCollapse);
             const reflow = {cancel() {
                 stopFollowing?.();
-                window.clearTimeout(sparkTimer);
+                cancelAnimationFrame(sparkFrame);
                 motions.forEach(motion => motion.cancel());
             }};
             dailyReflow = reflow;
             Promise.allSettled(motions.map(motion => motion.finished)).then(() => {
                 if (dailyReflow !== reflow) return;
+                cancelAnimationFrame(sparkFrame);
                 stopFollowing?.(true);
                 dailyReflow = null;
                 updateDailyEdges();

@@ -3130,7 +3130,7 @@ for (const [width, reducedMotion] of [[900, 'no-preference'], [320, 'no-preferen
   });
 }
 
-test('a finished goal stays visible as it shrinks and moves to the end of the mobile gallery', async ({page}) => {
+test('a finished goal shrinks, emits its spark, and then moves to the end of the mobile gallery', async ({page}) => {
   await page.setViewportSize({width: 320, height: 680});
   await page.emulateMedia({reducedMotion: 'no-preference'});
   await instrumentQuiz(page);
@@ -3142,6 +3142,7 @@ test('a finished goal stays visible as it shrinks and moves to the end of the mo
   const track = dailyBoard(page).locator('[data-ll-daily-track]');
   await expectDailyCount(due, 1, 2);
   await expect(due).toBeInViewport({ratio: .95});
+  await page.addStyleTag({content: 'body { min-height: 1200px; }'});
   await expect.poll(() => track.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(200);
   await due.click();
   await expect.poll(() => page.evaluate(() => window.launchedQuizzes.length)).toBe(1);
@@ -3149,16 +3150,34 @@ test('a finished goal stays visible as it shrinks and moves to the end of the mo
   const before = await due.evaluate(card => {
     card.blur();
     const box = card.getBoundingClientRect();
-    return {width: box.width, center: box.x + box.width / 2, scroll: card.parentElement.scrollLeft};
+    return {width: box.width, center: box.x + box.width / 2, centerY: box.y + box.height / 2,
+      scroll: card.parentElement.scrollLeft, pageScroll: window.scrollY};
   });
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 
   summary.review = review(2);
-  await page.evaluate(() => {
+  await page.evaluate(initialWidth => {
     const frames = [];
     window.dailyGoalMotionFrames = frames;
     const completedGoal = '[data-ll-daily-goal="due"].is-complete';
+    const sparkObserver = new MutationObserver(() => {
+      const piece = document.querySelector('[data-ll-daily-sparks] > i');
+      const tile = document.querySelector(completedGoal);
+      if (!piece || !tile) return;
+      const box = tile.getBoundingClientRect();
+      window.dailyGoalSpark = {
+        origin: {x: parseFloat(piece.style.left), y: parseFloat(piece.style.top)},
+        center: {x: box.x + box.width / 2, y: box.y + box.height / 2},
+        width: box.width,
+        scroll: tile.parentElement.scrollLeft,
+        pageScroll: window.scrollY
+      };
+      sparkObserver.disconnect();
+    });
+    sparkObserver.observe(document.body, {childList: true, subtree: true});
+
     let start = null;
+    let scrolled = false;
     function sample(now) {
       const current = document.querySelector(completedGoal);
       if (current) {
@@ -3173,8 +3192,12 @@ test('a finished goal stays visible as it shrinks and moves to the end of the mo
           visible: box.width ? Number(getComputedStyle(current).opacity) * overlap / box.width : 0,
           scroll: current.parentElement.scrollLeft
         });
+        if (!scrolled && box.width < initialWidth * .8 && box.width > initialWidth * .5) {
+          window.scrollBy({top: 24, behavior: 'instant'});
+          scrolled = true;
+        }
       }
-      if (start === null || now - start < 1600) requestAnimationFrame(sample);
+      if (start === null || now - start < 1900) requestAnimationFrame(sample);
     }
     // Sample after the gallery's own frame callback has positioned the visible strip.
     const observer = new MutationObserver(() => {
@@ -3185,9 +3208,18 @@ test('a finished goal stays visible as it shrinks and moves to the end of the mo
     observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['class']});
     document.body.classList.remove('ll-tools-flashcard-open');
     window.jQuery(document).trigger('lltools:flashcard-closed');
-  });
+  }, before.width);
   await expectDailyCount(due, 2, 2);
-  await expect.poll(() => page.evaluate(() => window.dailyGoalMotionFrames.at(-1)?.elapsed ?? 0)).toBeGreaterThan(1450);
+  await page.waitForFunction(() => window.dailyGoalSpark);
+  const spark = await page.evaluate(() => window.dailyGoalSpark);
+  expect(spark.width, 'the completed card has already shrunk when the spark appears').toBeLessThan(before.width * .4);
+  expect(Math.abs(spark.origin.x - spark.center.x), 'the spark comes from the completed card horizontally').toBeLessThan(4);
+  expect(Math.abs(spark.origin.y - spark.center.y), 'the spark comes from the completed card vertically').toBeLessThan(4);
+  expect(spark.pageScroll - before.pageScroll, 'the page scrolled during the collapse').toBeGreaterThanOrEqual(20);
+  expect(Math.abs(spark.origin.y - before.centerY), 'the spark uses the position after scrolling').toBeGreaterThan(18);
+  expect(Math.abs(spark.center.x - before.center), 'the completed card is still in its original slot').toBeLessThan(14);
+  expect(Math.abs(spark.scroll - before.scroll), 'the gallery moves after the spark').toBeLessThan(2);
+  await expect.poll(() => page.evaluate(() => window.dailyGoalMotionFrames.at(-1)?.elapsed ?? 0)).toBeGreaterThan(1790);
 
   const frames = await page.evaluate(() => window.dailyGoalMotionFrames);
   const nearOriginalCenter = frame => Math.abs(frame.center - before.center) < 14;
