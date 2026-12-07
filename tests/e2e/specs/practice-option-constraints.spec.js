@@ -2704,9 +2704,8 @@ test('learning introduction advances image-only sign cards without creating audi
         disableRepeatButton: function () {},
         enableRepeatButton: function () {},
         restoreHeaderUI: function () {},
-        updateLearningProgress: function (introduced, total, correct, introProgress) {
+        updateLearningProgress: function (total, correct, introProgress) {
           window.__learningProgressSnapshots.push({
-            introduced,
             total,
             introProgress: Object.assign({}, introProgress || {})
           });

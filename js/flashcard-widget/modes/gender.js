@@ -1284,6 +1284,7 @@
                 requiredStreak: 1,
                 correctStreak: 0,
                 correctTotal: 0,
+                levelOneProgress: 0,
                 passed: false,
                 answers: 0,
                 wrong: 0
@@ -2086,6 +2087,7 @@
                 requiredStreak: 1,
                 correctStreak: 0,
                 correctTotal: 0,
+                levelOneProgress: 0,
                 passed: false,
                 answers: 0,
                 wrong: 0
@@ -2101,6 +2103,7 @@
             requiredStreak: Math.max(1, parseInt(nextState.requiredStreak, 10) || 1),
             correctStreak: Math.max(0, parseInt(nextState.correctStreak, 10) || 0),
             correctTotal: Math.max(0, parseInt(nextState.correctTotal, 10) || 0),
+            levelOneProgress: nextState.levelOneProgress,
             passed: !!nextState.passed,
             answers: Math.max(0, parseInt(nextState.answers, 10) || 0),
             wrong: Math.max(0, parseInt(nextState.wrong, 10) || 0)
@@ -2279,11 +2282,11 @@
     function countLogicalProgressedWords() {
         let progressedCount = countLogicallyCompletedWords();
         session.activeWordIds.forEach(function (wordId) {
+            if (session.logicalCompletedWordLookup[wordId]) return;
             const state = getWordState(wordId);
-            if (
-                !session.logicalCompletedWordLookup[wordId] &&
-                (isWordPassed(wordId) || Math.max(0, parseInt(state && state.answers, 10) || 0) > 0)
-            ) {
+            if (session.level === LEVEL_ONE) {
+                progressedCount += state.passed ? 1 : state.levelOneProgress;
+            } else if (state.passed || state.answers > 0) {
                 progressedCount += 1;
             }
         });
@@ -2297,8 +2300,7 @@
         if (!total) return;
         const progressedCount = countLogicalProgressedWords();
         session.progressMaxAnsweredCount = Math.max(
-            0,
-            parseInt(session.progressMaxAnsweredCount, 10) || 0,
+            session.progressMaxAnsweredCount,
             progressedCount
         );
         boundedRuntime.progressMaxAnsweredCount = Math.max(
@@ -2307,7 +2309,10 @@
         );
         if (Dom && typeof Dom.updateSimpleProgress === 'function') {
             try {
-                Dom.updateSimpleProgress(session.progressMaxAnsweredCount, total);
+                const isLevelOne = session.level === LEVEL_ONE;
+                Dom.updateSimpleProgress(isLevelOne ? progressedCount : session.progressMaxAnsweredCount, total, {
+                    announcePercentage: isLevelOne
+                });
             } catch (_) { /* no-op */ }
         }
     }
@@ -2485,6 +2490,14 @@
             }
 
             state.passed = streakSatisfied && state.correctTotal >= minCorrectRequired;
+            if (isLevelOne && !state.passed) {
+                // Split the remaining credit across the answers still needed, including this one.
+                const remaining = Math.max(
+                    minCorrectRequired - state.correctTotal,
+                    state.requiredStreak - state.correctStreak
+                );
+                state.levelOneProgress += (1 - state.levelOneProgress) / (remaining + 1);
+            }
 
             const shouldQueueForMastery =
                 !state.passed &&

@@ -4,6 +4,7 @@ const path = require('path');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 const genderScriptPath = path.resolve(__dirname, '../../../js/flashcard-widget/modes/gender.js');
+const domScriptPath = path.resolve(__dirname, '../../../js/flashcard-widget/dom.js');
 const resultsScriptPath = path.resolve(__dirname, '../../../js/flashcard-widget/results.js');
 const BASE_URL = process.env.LL_E2E_BASE_URL || 'https://starter-english-local.local';
 const TEST_PROGRESS_SCOPE_A = 'a'.repeat(32);
@@ -689,7 +690,7 @@ test('level-one intro clears compact gender-option layout state before rendering
   expect(result.introCardCount).toBe(1);
 });
 
-test('level-one requires three correct answers before a word is marked complete', async ({ page }) => {
+test('level-one credits each correct answer and completes only after required recovery', async ({ page }) => {
   await openHarnessPage(page);
   await page.setContent(`
     <!doctype html>
@@ -697,6 +698,7 @@ test('level-one requires three correct answers before a word is marked complete'
       <head></head>
       <body>
         <div id="ll-tools-category-display"></div>
+        <div id="ll-tools-learning-progress"></div>
         <div id="ll-tools-flashcard-content"><div id="ll-tools-prompt"></div></div>
         <div id="ll-tools-flashcard"></div>
       </body>
@@ -707,17 +709,18 @@ test('level-one requires three correct answers before a word is marked complete'
   await bootstrapGenderHarness(page, {
     wordsetId: 79,
     categoryWords: {
-      CatA: [makeNounWord(791, 'CatA', 'masculine')]
+      CatA: [makeNounWord(791, 'CatA', 'masculine'), makeNounWord(792, 'CatA', 'feminine')]
     },
     sessionPlan: {
       level: 1,
-      word_ids: [791],
+      word_ids: [791, 792],
       launch_source: 'direct',
       force_intro: true,
-      reason_code: 'test_level1_three_correct_required'
+      reason_code: 'test_level1_fractional_progress'
     }
   });
 
+  await page.addScriptTag({ content: fs.readFileSync(domScriptPath, 'utf8') });
   await page.addScriptTag({ content: fs.readFileSync(genderScriptPath, 'utf8') });
 
   const result = await page.evaluate(async () => {
@@ -736,43 +739,31 @@ test('level-one requires three correct answers before a word is marked complete'
       }
       await wait(50);
     }
-    if (!one) {
-      return {
-        firstCompleted: false,
-        secondCompleted: false,
-        thirdCompleted: false
-      };
+    if (!one) throw new Error('Level-one question was unavailable after the introduction');
+
+    const bar = document.querySelector('#ll-tools-learning-progress [role="progressbar"]');
+    const fill = bar.querySelector('.simple-fill');
+    const steps = [];
+    let target = one;
+    for (const isCorrect of [true, true, true, true, true, false, false, true, true, true, true]) {
+      const outcome = await Gender.handleAnswer({ targetWord: target, isCorrect });
+      steps.push({
+        wordId: target.id,
+        width: fill.style.width,
+        completed: !!outcome.completed
+      });
+      if (!outcome.completed) target = Gender.selectTargetWord();
     }
-    const first = await Gender.handleAnswer({
-      targetWord: one,
-      isCorrect: true,
-      isDontKnow: false
-    });
 
-    const two = Gender.selectTargetWord();
-    const second = await Gender.handleAnswer({
-      targetWord: two,
-      isCorrect: true,
-      isDontKnow: false
-    });
-
-    const three = Gender.selectTargetWord();
-    const third = await Gender.handleAnswer({
-      targetWord: three,
-      isCorrect: true,
-      isDontKnow: false
-    });
-
-    return {
-      firstCompleted: !!first.completed,
-      secondCompleted: !!second.completed,
-      thirdCompleted: !!third.completed
-    };
+    return { steps, accessibleText: bar.getAttribute('aria-valuetext') };
   });
 
-  expect(result.firstCompleted).toBe(false);
-  expect(result.secondCompleted).toBe(false);
-  expect(result.thirdCompleted).toBe(true);
+  expect(result.steps.map((step) => step.width)).toEqual([
+    '16.67%', '33.33%', '50%', '66.67%', '83.33%', '83.33%', '66.67%', '75%', '83.33%', '91.67%', '100%'
+  ]);
+  expect(result.steps[6].wordId).toBe(result.steps[4].wordId);
+  expect(result.steps.filter((step) => step.completed)).toEqual([result.steps[10]]);
+  expect(result.accessibleText).toBeNull();
 });
 
 test('level-one does not introduce the next word immediately after the first correct answer on a newly introduced word', async ({ page }) => {

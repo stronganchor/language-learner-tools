@@ -122,7 +122,6 @@
     function syncProgressUI() {
         if (!Dom || typeof Dom.updateLearningProgress !== 'function') return;
         Dom.updateLearningProgress(
-            State.introducedWordIDs.length,
             State.totalWordCount,
             State.wordCorrectCounts,
             State.wordIntroductionProgress
@@ -626,6 +625,7 @@
             if (!hadWrongThisTurn) {
                 State.wordCorrectCounts[normalizedWordId] = (State.wordCorrectCounts[normalizedWordId] || 0) + 1;
                 removeFromWrongQueue(normalizedWordId);
+                syncProgressUI();
             }
             State.wordsAnsweredSinceLastIntro.add(normalizedWordId);
 

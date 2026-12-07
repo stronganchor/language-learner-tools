@@ -917,12 +917,13 @@ wordset can opt into it.
   - Implementation: `js/flashcard-widget/modes/learning.js` + `selection.js`.
   - State highlights: `introducedWordIDs`, `wordIntroductionProgress`, `wordCorrectCounts`, `wrongAnswerQueue` (with `dueTurn`), `learningChoiceCount`, `learningCorrectStreak`.
   - Defaults: `MIN_CHOICE_COUNT` = 2, `MAX_CHOICE_COUNT` = 6, `MIN_CORRECT_COUNT` = 3.
-  - Progress UI updated via `Dom.updateLearningProgress()`.
+  - `Dom.updateLearningProgress()` advances the existing fill during answer feedback by each first-try correct response's share of `MIN_CORRECT_COUNT`. The introduction fill tracks `AUDIO_REPETITIONS`. See `learning-set-rotation.spec.js` for browser coverage.
 - Listening mode: audio-first playback with simplified UI and visualizer.
   - Implementation: `js/flashcard-widget/modes/listening.js` + `audio-visualizer.js`.
   - Prompt audio preference is isolation-first when available.
   - Uses study prefs (`llToolsStudyPrefs`) to honor star mode and fast transitions.
 - Gender mode: adaptive grammar-focused rounds using wordset/category gender support flags.
+  - Level 1 awards partial progress toward each word's pass requirement, including required recovery answers, and carries completed words across chunks. See `gender-mode-adaptive.spec.js` for browser coverage.
 - Self-check mode: confidence-based review flow that feeds user-progress signals/recommendations.
 
 # Admin tools and workflows

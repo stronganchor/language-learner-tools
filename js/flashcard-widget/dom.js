@@ -783,26 +783,29 @@
         hideLoadingImmediately() {
             return hideLoadingInternal({ forceImmediate: true });
         },
-        updateLearningProgress(introducedCount, totalCount, wordCorrectCounts, wordIntroductionProgress) {
+        updateLearningProgress(totalCount, wordCorrectCounts, wordIntroductionProgress) {
             const $progress = $('#ll-tools-learning-progress');
             if (!$progress.length) return;
 
-            // Calculate granular completion based on total correct answers (capped at 3 per word)
-            const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, 3), 0);
-            const maxPossibleAnswers = totalCount * 3;
-            const completedPercentage = maxPossibleAnswers > 0 ? Math.round((totalCorrectAnswers / maxPossibleAnswers) * 100) : 0;
+            const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, State.MIN_CORRECT_COUNT), 0);
+            const maxPossibleAnswers = totalCount * State.MIN_CORRECT_COUNT;
+            const completedPercentage = maxPossibleAnswers > 0 ? (totalCorrectAnswers / maxPossibleAnswers) * 100 : 0;
 
-            // Calculate granular introduction progress (3 repetitions per word)
-            const totalIntroductionRepetitions = Object.values(wordIntroductionProgress || {}).reduce((sum, count) => sum + Math.min(count, 3), 0);
-            const maxPossibleIntroductions = totalCount * 3;
-            const introducedPercentage = maxPossibleIntroductions > 0 ? Math.round((totalIntroductionRepetitions / maxPossibleIntroductions) * 100) : 0;
+            const totalIntroductionRepetitions = Object.values(wordIntroductionProgress).reduce((sum, count) => sum + Math.min(count, State.AUDIO_REPETITIONS), 0);
+            const maxPossibleIntroductions = totalCount * State.AUDIO_REPETITIONS;
+            const introducedPercentage = maxPossibleIntroductions > 0 ? (totalIntroductionRepetitions / maxPossibleIntroductions) * 100 : 0;
 
-            $progress.html(`
-                <div class="learning-progress-bar">
-                    <div class="learning-progress-fill introduced-fill" style="width: ${introducedPercentage}%"></div>
-                    <div class="learning-progress-fill completed-fill" style="width: ${completedPercentage}%"></div>
-                </div>
-            `).show();
+            if (!$progress.find('.completed-fill').length) {
+                $progress.html(`
+                    <div class="learning-progress-bar">
+                        <div class="learning-progress-fill introduced-fill"></div>
+                        <div class="learning-progress-fill completed-fill"></div>
+                    </div>
+                `);
+            }
+            $progress.find('.introduced-fill').css('width', introducedPercentage + '%');
+            $progress.find('.completed-fill').css('width', completedPercentage + '%');
+            $progress.show();
         },
         updateSimpleProgress(currentCount, totalCount, options) {
             const $progress = $('#ll-tools-learning-progress');
@@ -810,7 +813,7 @@
             const opts = (options && typeof options === 'object') ? options : {};
 
             const total = Math.max(0, parseInt(totalCount, 10) || 0);
-            const current = Math.max(0, parseInt(currentCount, 10) || 0);
+            const current = Math.max(0, parseFloat(currentCount) || 0);
             const clampedCurrent = total > 0 ? Math.min(total, current) : 0;
             const rawPercent = total > 0 ? ((clampedCurrent / total) * 100) : 0;
             let displayPercent = Math.max(0, Math.min(100, rawPercent));
@@ -839,8 +842,12 @@
 
             $bar
                 .attr('aria-valuemax', String(total || 0))
-                .attr('aria-valuenow', String(clampedCurrent))
-                .attr('aria-valuetext', total > 0 ? (String(clampedCurrent) + ' of ' + String(total)) : '0');
+                .attr('aria-valuenow', String(clampedCurrent));
+            if (opts.announcePercentage) {
+                $bar.removeAttr('aria-valuetext');
+            } else {
+                $bar.attr('aria-valuetext', total > 0 ? (String(clampedCurrent) + ' of ' + String(total)) : '0');
+            }
 
             $fill.css('width', widthValue);
             $progress.show();
