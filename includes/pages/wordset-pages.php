@@ -28650,6 +28650,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             <?php endif; ?>
         <?php elseif ($view === 'games') : ?>
             <?php
+            $gender_game_embedded = !empty(ll_tools_gender_game_pilot($wordset_term));
+            if ($gender_game_embedded) {
+                echo '<div data-ll-gender-catalogue>';
+            }
             echo ll_tools_render_level_game_loading_dialog($back_url);
             // The signed level is in the fragment, which PHP cannot see. Show the
             // handoff as the page parses, before downloading the game runtime.
@@ -28701,6 +28705,9 @@ JS
                 'catalog_pending' => true,
                 'include_picture_parts' => true,
             ]);
+            if ($gender_game_embedded) {
+                echo '</div><div id="ll-gender-game" class="ll-wordset-page ll-gender-game" data-ll-gender-embedded hidden></div>';
+            }
             ?>
         <?php elseif ($view === 'classes') : ?>
             <?php echo ll_tools_wordset_page_render_teacher_classes_view($wordset_term, $back_url); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -29908,12 +29915,16 @@ function ll_tools_wordset_page_enqueue_assets() {
         return;
     }
     ll_tools_wordset_page_enqueue_styles();
-    if (ll_tools_gender_game_requested()) {
+    if (ll_tools_get_wordset_page_view() === 'games') {
         $wordset_term = ll_tools_get_wordset_page_term();
-        if ($wordset_term instanceof WP_Term && ll_tools_user_can_view_wordset($wordset_term)) {
+        $gender_game_requested = ll_tools_gender_game_requested();
+        if ($wordset_term instanceof WP_Term && ll_tools_user_can_view_wordset($wordset_term)
+            && ($gender_game_requested || ll_tools_gender_game_pilot($wordset_term))) {
             ll_tools_gender_game_enqueue($wordset_term);
         }
-        return;
+        if ($gender_game_requested) {
+            return;
+        }
     }
     ll_tools_wordset_page_enqueue_scripts();
     if (ll_tools_get_wordset_page_view() === 'settings'

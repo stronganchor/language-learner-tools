@@ -87,12 +87,12 @@ The canonical learning states are green for learned and success, blue for in pro
 
 ### Apply it to Listen for gender
 
-The game opens on the first real question. The first photo has a play icon and a short Listen label. Playing its recording reveals the choices, and the same photo stays tappable for replay. The first set of audio choices activates each checkmark after the learner taps that choice’s speaker.
+The game opens on the first real question and plays its recording. The same photo stays tappable for replay. A short Listen label appears if the browser blocks sound. Choices appear when the prompt finishes, and the game plays audio choices in order before enabling the radio controls.
 
-- For a pictured noun, play the isolation audio and put two playable sound cards under it. Separate each preview from its selection control.
+- For a pictured noun, play the isolation audio and put two sound cards under it with their written options. Use an underline to show the bleeped noun. Keep replay and selection as separate controls.
 - For a masked sound prompt, place its replay control above two large picture targets. Give each picture its own word playback.
-- For missing agreement, make the gap visible and offer two playable sounds to fill it. Put the two written choices behind optional written help. The choice still tests spoken agreement when the text is closed.
-- Use the same controls in each round. Give a visible match or retry response and model the complete sentence. Keep technical wording and localized instructions available through accessible names and optional help.
+- For missing agreement, make the gap visible and play the two sounds that could fill it. Put each full written sentence beside its radio control.
+- Show gender colors and symbols after the learner answers. Distinguish a check from an X with sound and shape. Play the full sentence before moving to the next round automatically.
 
 Reading belongs on screen by default when spelling or written sentence recognition is the goal. In this activity the skill is hearing the agreement. Audio carries that distinction, and the written comparison supports learners who want to see it.
 

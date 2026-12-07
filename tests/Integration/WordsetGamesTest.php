@@ -65,6 +65,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 'isolation_audio_id' => ll_tools_wordset_games_get_audio_details($wordId, 'isolation')['audio_post_id'],
                 'sentence_audio_id' => $question['audio_post_id'], 'source_audio_path' => $question['stored_path'],
                 'sentence_text' => $sentence, 'alternate_text' => 'Where was the ' . $noun,
+                'noun_masked_text' => $gender === 'masculine' ? 'Where is the {blank}' : $sentence,
                 'noun_clip' => $assets['items'][0]['noun_clip'], 'agreement_clip' => $assets['items'][0]['agreement_clip'],
             ];
         }
@@ -78,6 +79,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         ];
         $items = ll_tools_gender_game_materialize($wordset, $pilot)['items'] ?? [];
         $this->assertSame(['masculine', 'feminine'], array_column($items, 'gender'));
+        $this->assertSame(['Where is the {blank}', '{blank}'], array_column($items, 'nounMaskedText'));
         $this->assertStringContainsString('/media/game-gender/', $items[0]['agreementClip']);
         $this->assertStringEndsWith($choices['masculine']['clip'], wp_parse_url($items[0]['agreementChoice'], PHP_URL_PATH));
         $this->assertSame(
@@ -112,6 +114,13 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     {
         $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset', 'slug' => 'unconfigured-gender-pilot']);
         $wordset = get_term($wordsetId, 'wordset');
+        unset($_GET['ll_game']);
+        set_query_var('ll_wordset_view', 'games');
+        $catalog = ll_tools_render_wordset_page_content($wordset);
+        $this->assertStringContainsString('data-ll-wordset-games-catalog', $catalog);
+        $this->assertStringNotContainsString('data-ll-gender-embedded', $catalog);
+        $this->assertStringNotContainsString('data-ll-gender-game-card', $catalog);
+
         $_GET['ll_game'] = 'listen-for-gender';
         set_query_var('ll_wordset_view', '');
         $this->assertFalse(ll_tools_gender_game_requested());

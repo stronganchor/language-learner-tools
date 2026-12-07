@@ -103,6 +103,7 @@ function ll_tools_gender_game_materialize_item(array $row, int $word_id, string 
 
     $sentence_text = trim((string) ($row['sentence_text'] ?? ''));
     $alternate_text = trim((string) ($row['alternate_text'] ?? ''));
+    $noun_masked_text = trim((string) ($row['noun_masked_text'] ?? ''));
     $source_text = trim((string) ($row['source_transcript'] ?? $sentence_text));
     if ($sentence_text === '' || $alternate_text === '' || $alternate_text === $sentence_text || $source_path === ''
         || $source_text !== trim((string) get_post_meta($audio_id, 'recording_text', true))
@@ -131,6 +132,7 @@ function ll_tools_gender_game_materialize_item(array $row, int $word_id, string 
         'agreementClip' => $agreement_clip,
         'sentenceText' => $sentence_text,
         'alternateText' => $alternate_text,
+        'nounMaskedText' => substr_count($noun_masked_text, '{blank}') === 1 ? $noun_masked_text : '{blank}',
     ];
 }
 
@@ -191,16 +193,19 @@ function ll_tools_gender_game_text(): array {
         'isolation' => __('Hear the word', 'll-tools-text-domain'),
         'next' => __('Next', 'll-tools-text-domain'),
         'correct' => __('That matches!', 'll-tools-text-domain'),
+        'incorrect' => __('That doesn’t match.', 'll-tools-text-domain'),
         'model' => __('Here’s how it sounds.', 'll-tools-text-domain'),
+        'masculine' => __('Masculine', 'll-tools-text-domain'),
+        'feminine' => __('Feminine', 'll-tools-text-domain'),
         'complete' => __('You finished the activity!', 'll-tools-text-domain'),
         'progress' => __('Round {current} of {total}', 'll-tools-text-domain'),
         'chooseSentence' => __('Which recording goes with this picture?', 'll-tools-text-domain'),
         'choosePicture' => __('Which picture goes with this recording?', 'll-tools-text-domain'),
         'chooseText' => __('Which sound fills the gap?', 'll-tools-text-domain'),
-        'transcript' => __('Show or hide the written options', 'll-tools-text-domain'),
         'back' => __('Back to games', 'll-tools-text-domain'),
         'loading' => __('Loading the game', 'll-tools-text-domain'),
         'javascript' => __('Turn on JavaScript to play.', 'll-tools-text-domain'),
+        'retryAudio' => __('Play audio', 'll-tools-text-domain'),
         'audioError' => __('Could not play the recording. Try replaying it.', 'll-tools-text-domain'),
         'unavailable' => __('Game is unavailable right now.', 'll-tools-text-domain'),
     ];
@@ -210,19 +215,21 @@ function ll_tools_gender_game_text(): array {
             'title' => 'Eril mi, dişil mi?',
             'start' => 'Oyna', 'playAgain' => 'Tekrar oyna', 'listen' => 'Dinle', 'choose' => 'Seç', 'replay' => 'Tekrar dinle',
             'isolation' => 'Kelimeyi dinle', 'next' => 'Sonraki', 'correct' => 'Doğru!', 'model' => 'Doğrusu böyle.',
+            'incorrect' => 'Eşleşmedi.', 'masculine' => 'Eril', 'feminine' => 'Dişil', 'retryAudio' => 'Sesi oynat',
             'complete' => 'Etkinliği tamamladın!', 'progress' => '{current} / {total}. tur', 'chooseSentence' => 'Hangi kayıt bu resme uyuyor?',
             'choosePicture' => 'Hangi resim bu kayda uyuyor?', 'chooseText' => 'Boşluğa hangisi geliyor?',
-            'transcript' => 'Yazılı seçenekleri göster veya gizle', 'back' => 'Oyunlara dön', 'loading' => 'Oyun yükleniyor',
+            'back' => 'Oyunlara dön', 'loading' => 'Oyun yükleniyor',
             'javascript' => 'Oynamak için JavaScript’i aç.', 'audioError' => 'Kayıt çalınamadı. Tekrar dene.', 'unavailable' => 'Oyun şu anda açılamıyor.',
         ],
         'de' => [
             'title' => 'Genus hören',
             'start' => 'Spielen', 'playAgain' => 'Noch einmal spielen', 'listen' => 'Anhören', 'choose' => 'Auswählen',
             'replay' => 'Noch einmal anhören', 'isolation' => 'Wort anhören', 'next' => 'Weiter', 'correct' => 'Das passt!',
+            'incorrect' => 'Das passt nicht.', 'masculine' => 'Maskulin', 'feminine' => 'Feminin', 'retryAudio' => 'Ton abspielen',
             'model' => 'So klingt es richtig.', 'complete' => 'Du hast die Übung abgeschlossen!', 'progress' => 'Runde {current} von {total}',
             'chooseSentence' => 'Welche Aufnahme passt zu diesem Bild?', 'choosePicture' => 'Welches Bild passt zu dieser Aufnahme?',
             'chooseText' => 'Was gehört in die Lücke?', 'back' => 'Zurück zu den Spielen',
-            'transcript' => 'Geschriebene Optionen ein- oder ausblenden', 'loading' => 'Das Spiel wird geladen',
+            'loading' => 'Das Spiel wird geladen',
             'javascript' => 'Aktiviere JavaScript, um zu spielen.', 'audioError' => 'Die Aufnahme konnte nicht abgespielt werden. Versuche es noch einmal.',
             'unavailable' => 'Das Spiel ist gerade nicht verfügbar.',
         ],
@@ -242,6 +249,10 @@ function ll_tools_gender_game_enqueue(WP_Term $wordset): void {
         'backUrl' => ll_tools_gender_game_back_url($wordset),
         'locale' => ll_tools_current_entity_translation_locale(),
         'i18n' => ll_tools_gender_game_text(),
+        'feedback' => [
+            'correct' => LL_TOOLS_BASE_URL . 'media/right-answer.mp3?ver=2',
+            'incorrect' => LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3?ver=2',
+        ],
     ];
     wp_add_inline_script($handle, 'window.llGenderGameConfig = ' . wp_json_encode(
         $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
@@ -249,7 +260,12 @@ function ll_tools_gender_game_enqueue(WP_Term $wordset): void {
 }
 
 function ll_tools_gender_game_disable_profile_cache(): void {
-    if (!is_user_logged_in() || !ll_tools_is_wordset_page_context() || !ll_tools_gender_game_requested()) {
+    if (!is_user_logged_in() || !ll_tools_is_wordset_page_context() || ll_tools_get_wordset_page_view() !== 'games') {
+        return;
+    }
+    $wordset = ll_tools_get_wordset_page_term();
+    // The catalogue now carries the same profile-filtered pilot as the standalone stage.
+    if (!ll_tools_gender_game_requested() && (!$wordset instanceof WP_Term || $wordset->slug !== 'bingol-merkez')) {
         return;
     }
     if (!defined('DONOTCACHEPAGE')) {
