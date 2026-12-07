@@ -4,7 +4,7 @@ const path = require('path');
 const {
   createSameOriginImageTracker,
   waitForQuizReady,
-  fillWordsetSearchAndWait,
+  exerciseWordsetSearch,
   navigateViaMostLessonsWordsetButton
 } = require('./ui-readiness');
 const {
@@ -209,6 +209,9 @@ function loadSites() {
     if (!site.name || !site.url) {
       throw new Error('Live smoke site entry #' + (index + 1) + ' must include "name" and "url".');
     }
+    if (site.interaction?.openDuringWordsetSearch && (!site.exercise?.wordsetSearch || !site.interaction.openSelector)) {
+      throw new Error('Live smoke site "' + site.name + '" needs a search exercise and an open selector to launch a quiz from search.');
+    }
     // Validate URL early so Playwright failures are easier to diagnose.
     // eslint-disable-next-line no-new
     new URL(site.url);
@@ -237,8 +240,8 @@ async function attachJson(testInfo, name, payload) {
   });
 }
 
-async function collectSnapshot(page) {
-  return page.evaluate(() => {
+async function collectSnapshot(page, { utilityBarSelector = '.ll-wordset-utility-bar' }) {
+  return page.evaluate((menuSelector) => {
     const getFirst = (selector) => document.querySelector(selector);
     const getAll = (selector) => Array.from(document.querySelectorAll(selector));
     const isVisible = (element) => {
@@ -262,7 +265,7 @@ async function collectSnapshot(page) {
       h1: visibleText('h1'),
       hasWordsetPage: !!getFirst('[data-ll-wordset-page], .ll-wordset-page'),
       hasDictionary: !!getFirst('.ll-dictionary'),
-      utilityBarVisible: isVisible(getFirst('.ll-wordset-utility-bar')),
+      utilityBarVisible: isVisible(getFirst(menuSelector)),
       wordsetSearchVisible: isVisible(getFirst('#ll-wordset-page-search-input')),
       dictionarySearchVisible: isVisible(getFirst('#ll-dictionary-search')),
       wordsetCardCount: getAll('.ll-wordset-card').length,
@@ -282,27 +285,7 @@ async function collectSnapshot(page) {
         .filter(Boolean)
         .slice(0, 12)
     };
-  });
-}
-
-async function countVisible(page, selector) {
-  return page.evaluate((targetSelector) => {
-    return Array.from(document.querySelectorAll(targetSelector)).filter((element) => {
-      const style = window.getComputedStyle(element);
-      return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
-    }).length;
-  }, selector);
-}
-
-async function isSelectorVisible(page, selector) {
-  return page.evaluate((targetSelector) => {
-    const element = document.querySelector(targetSelector);
-    if (!element) {
-      return false;
-    }
-    const style = window.getComputedStyle(element);
-    return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
-  }, selector);
+  }, utilityBarSelector);
 }
 
 async function findFirstVisibleLocator(page, selector) {
@@ -315,28 +298,6 @@ async function findFirstVisibleLocator(page, selector) {
     }
   }
   return null;
-}
-
-function pickSearchProbe(snapshot, configuredProbe) {
-  if (configuredProbe) {
-    return String(configuredProbe).trim();
-  }
-
-  const headings = Array.isArray(snapshot.headings) ? snapshot.headings : [];
-  for (const heading of headings) {
-    const trimmed = String(heading || '').trim();
-    if (!trimmed || /^quiz results$/i.test(trimmed)) {
-      continue;
-    }
-    const tokens = trimmed.split(/\s+/).filter(Boolean);
-    const token = tokens.find((item) => item.length >= 3) || trimmed;
-    const probe = token.slice(0, Math.min(5, token.length)).trim();
-    if (probe) {
-      return probe;
-    }
-  }
-
-  return 'test';
 }
 
 async function maybePerformNavigation(page, navigationConfig) {
@@ -441,75 +402,6 @@ async function runCloudflareCacheChecks(apiRequest, site) {
   }
 
   return results;
-}
-
-async function exerciseWordsetSearch(page, snapshot, exerciseConfig, imageRequests) {
-  const searchInput = page.locator('#ll-wordset-page-search-input');
-  await expect(searchInput).toBeVisible();
-
-  const initialVisibleCardCount = await countVisible(page, '.ll-wordset-card');
-  expect(initialVisibleCardCount).toBeGreaterThan(0);
-
-  const probe = pickSearchProbe(snapshot, exerciseConfig.wordsetSearchProbe);
-  await imageRequests.waitForIdle();
-  await fillWordsetSearchAndWait(page, probe);
-  await expect.poll(
-    () => countVisible(page, '.ll-wordset-card'),
-    { timeout: 10000 }
-  ).toBeGreaterThanOrEqual(1);
-  const filteredVisibleCardCount = await countVisible(page, '.ll-wordset-card');
-  expect(filteredVisibleCardCount).toBeGreaterThanOrEqual(1);
-
-  await imageRequests.waitForIdle();
-  await fillWordsetSearchAndWait(page, '__codex_live_smoke_no_match__');
-  await expect.poll(
-    () => countVisible(page, '.ll-wordset-card'),
-    { timeout: 10000 }
-  ).toBe(0);
-  const getSearchOutcome = async () => {
-    if (await isSelectorVisible(page, '[data-ll-wordset-page-search-empty]')) {
-      return 'empty';
-    }
-    if (await isSelectorVisible(page, '[data-ll-wordset-page-search-error]')) {
-      return 'retry';
-    }
-    return 'pending';
-  };
-  await expect.poll(
-    getSearchOutcome,
-    {
-      timeout: 10000,
-      message: 'Wordset no-match search did not settle to a real empty result or an explicit Retry state.'
-    }
-  ).not.toBe('pending');
-
-  const noMatchVisibleCardCount = await countVisible(page, '.ll-wordset-card');
-  const searchOutcome = await getSearchOutcome();
-  expect(noMatchVisibleCardCount).toBe(0);
-  expect(
-    searchOutcome,
-    'Wordset search exhausted durable-index warming and exposed Retry instead of a verified no-match result.'
-  ).toBe('empty');
-
-  await imageRequests.waitForIdle();
-  await fillWordsetSearchAndWait(page, '');
-  await expect.poll(
-    () => countVisible(page, '.ll-wordset-card'),
-    { timeout: 10000 }
-  ).toBeGreaterThanOrEqual(initialVisibleCardCount);
-
-  const restoredVisibleCardCount = await countVisible(page, '.ll-wordset-card');
-  expect(restoredVisibleCardCount).toBeGreaterThanOrEqual(initialVisibleCardCount);
-  await imageRequests.waitForIdle();
-
-  return {
-    probe,
-    initialVisibleCardCount,
-    filteredVisibleCardCount,
-    noMatchVisibleCardCount,
-    searchOutcome,
-    restoredVisibleCardCount
-  };
 }
 
 async function exercisePopupOpenClose(page, interactionConfig, lifecycle = {}) {
@@ -772,7 +664,7 @@ if (loadSitesError) {
       }
       summary.finalUrl = page.url();
 
-      summary.snapshot = await collectSnapshot(page);
+      summary.snapshot = await collectSnapshot(page, expected);
       summary.title = summary.snapshot.title;
       summary.h1 = summary.snapshot.h1;
 
@@ -793,7 +685,8 @@ if (loadSitesError) {
       }
 
       if (typeof expected.expectUtilityBar === 'boolean') {
-        expect(summary.snapshot.utilityBarVisible).toBe(expected.expectUtilityBar);
+        expect(summary.snapshot.utilityBarVisible, 'Wordset utility navigation did not match its configured visibility.')
+          .toBe(expected.expectUtilityBar);
       }
 
       if (typeof expected.expectWordsetSearch === 'boolean') {
@@ -824,12 +717,7 @@ if (loadSitesError) {
         );
       }
 
-      if (exercise.wordsetSearch) {
-        summary.wordsetSearchExercise = await exerciseWordsetSearch(page, summary.snapshot, exercise, imageRequests);
-      }
-
-      if (interaction.openSelector) {
-        await imageRequests.waitForIdle();
+      const openQuiz = async () => {
         summary.popupExercise = await exercisePopupOpenClose(page, interaction, {
           beforeClose: (mediaUrls) => {
             for (const mediaUrl of mediaUrls) {
@@ -844,6 +732,17 @@ if (loadSitesError) {
             }
           }
         });
+      };
+
+      if (exercise.wordsetSearch) {
+        summary.wordsetSearchExercise = await exerciseWordsetSearch(page, summary.snapshot, exercise, imageRequests, {
+          onMatch: interaction.openDuringWordsetSearch ? openQuiz : undefined
+        });
+      }
+
+      if (interaction.openSelector && !interaction.openDuringWordsetSearch) {
+        await imageRequests.waitForIdle();
+        await openQuiz();
       }
 
       await Promise.all(pendingResponseAudits);

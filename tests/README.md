@@ -603,6 +603,15 @@ Read-only live-site smoke checks use a separate Playwright config and a local-on
 tests/bin/run-live-smoke.sh
 ```
 
+For a curriculum wordset whose home view shows course levels, set
+`expected.utilityBarSelector` to its visible menu and
+`exercise.wordsetSearchRestoreSelector` to the level cards scoped to the home
+view. Search still requires visible lesson results for the positive probe and
+an explicit empty state for the no-match probe. Set
+`interaction.openDuringWordsetSearch` with an `openSelector` targeting a lesson
+mode button to run the quiz before leaving the positive results. The request
+audit applies to the full sequence, including quiz cleanup and home restoration.
+
 For the current inventory, run:
 
 ```bash

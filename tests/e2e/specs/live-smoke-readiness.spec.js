@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test');
 const { setTimeout: delay } = require('node:timers/promises');
 const {
   createSameOriginImageTracker,
+  exerciseWordsetSearch,
   fillWordsetSearchAndWait,
   navigateViaMostLessonsWordsetButton,
   waitForQuizReady
@@ -295,4 +296,112 @@ test('live smoke search readiness rejects an explicit Retry state', async ({ pag
   `);
   await expect(fillWordsetSearchAndWait(page, 'Animals', { timeout: 200 }))
     .rejects.toThrow('Wordset search exposed Retry');
+});
+
+test('live smoke searches curriculum lessons and restores the original levels', async ({ page }) => {
+  const restoreSelector = '[data-ll-wordset-page][data-ll-level-view="home"] [data-ll-level-card]';
+  const releasePreview = deferred();
+  const previewStarted = deferred();
+  await page.route(origin + '/', route => route.fulfill({
+    contentType: 'text/html',
+    body: `
+      <main data-ll-wordset-page data-ll-level-view="home">
+        <input id="ll-wordset-page-search-input" type="search">
+        <section id="levels" hidden>
+          <article data-ll-level-card="1">Level 1</article>
+          <article data-ll-level-card="2">Level 2</article>
+        </section>
+        <article class="ll-wordset-card" hidden>Animals lesson</article>
+        <p data-ll-wordset-page-search-empty hidden>No lessons found</p>
+        <button data-ll-wordset-page-search-error hidden>Retry</button>
+      </main>
+      <script>
+        window.queries = [];
+        const root = document.querySelector('[data-ll-wordset-page]');
+        const levels = document.querySelector('#levels');
+        const lesson = document.querySelector('.ll-wordset-card');
+        const empty = document.querySelector('[data-ll-wordset-page-search-empty]');
+        document.querySelector('input').addEventListener('input', ({ target }) => {
+          const query = target.value;
+          const matches = query === 'Animals';
+          window.queries.push(query);
+          root.classList.add('is-category-search-loading');
+          setTimeout(() => {
+            root.dataset.llLevelView = query === '' ? 'home' : 'search';
+            levels.hidden = query !== '';
+            lesson.hidden = !matches;
+            empty.hidden = query === '' || matches;
+            if (matches) {
+              const image = new Image();
+              image.src = '/lesson-preview.png';
+              lesson.append(image);
+            } else {
+              lesson.querySelector('img')?.remove();
+            }
+            root.classList.remove('is-category-search-loading');
+          }, 25);
+        });
+      </script>
+    `
+  }));
+  await page.route(origin + '/lesson-preview.png', async route => {
+    previewStarted.resolve();
+    await releasePreview.promise;
+    await route.fulfill({ contentType: 'image/png', body: pixel });
+  });
+
+  const tracker = createSameOriginImageTracker(page, origin);
+  const levels = page.locator(restoreSelector);
+  const lesson = page.locator('.ll-wordset-card');
+  let matchCallbacks = 0;
+  try {
+    await page.goto(origin + '/');
+    await expect(levels.first()).toBeHidden();
+    await expect(lesson).toBeHidden();
+
+    const search = exerciseWordsetSearch(page, { headings: [] }, {
+      wordsetSearchProbe: 'Animals',
+      wordsetSearchRestoreSelector: restoreSelector
+    }, tracker, {
+      async onMatch() {
+        matchCallbacks += 1;
+        await expect(lesson).toBeVisible();
+        await expect(lesson.locator('img')).toHaveJSProperty('complete', true);
+        await expect(levels.first()).toBeHidden();
+        expect(await page.evaluate(() => window.queries)).toEqual(['Animals']);
+      }
+    });
+    const hydrateLevelsAndWaitForPreview = async () => {
+      await nextPaints(page);
+      expect(await page.evaluate(() => window.queries)).toEqual([]);
+      await page.locator('#levels').evaluate(section => { section.hidden = false; });
+      await previewStarted.promise;
+    };
+    await Promise.race([hydrateLevelsAndWaitForPreview(), search]);
+    await nextPaints(page);
+    expect(matchCallbacks).toBe(0);
+    releasePreview.resolve();
+
+    expect(await search).toEqual({
+      probe: 'Animals',
+      initialVisibleCardCount: 0,
+      filteredVisibleCardCount: 1,
+      noMatchVisibleCardCount: 0,
+      searchOutcome: 'empty',
+      restoredVisibleCardCount: 0,
+      restoreSelector,
+      initialVisibleRestoreCount: 2,
+      restoredVisibleRestoreCount: 2
+    });
+    expect(matchCallbacks).toBe(1);
+    expect(await page.evaluate(() => window.queries)).toEqual(['Animals', '__codex_live_smoke_no_match__', '']);
+    await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view', 'home');
+    await expect(levels.first()).toBeVisible();
+    await expect(levels.last()).toBeVisible();
+    await expect(lesson).toBeHidden();
+    await expect(page.locator('[data-ll-wordset-page-search-empty]')).toBeHidden();
+  } finally {
+    releasePreview.resolve();
+    tracker.dispose();
+  }
 });
