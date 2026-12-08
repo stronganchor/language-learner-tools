@@ -87,10 +87,11 @@
         return result;
     }
 
-    function hasAuthoredRound(item) {
-        return ['masculine', 'feminine'].includes(item.gender) && item.frame
-            && item.image && item.isolation && item.sentence && item.nounClip && item.agreementClip
-            && item.agreementChoice && item.alternateAgreementChoice && item.sentenceText && item.alternateText;
+    function oppositeGender(genders, key) {
+        const role = genders.get(key).role;
+        if (!['masculine', 'feminine'].includes(role)) return null;
+        const opposite = role === 'masculine' ? 'feminine' : 'masculine';
+        return Array.from(genders.values()).find(option => option.role === opposite)?.key;
     }
 
     function prepareGame(settings) {
@@ -103,23 +104,28 @@
         }
         const items = (Array.isArray(settings.items) ? settings.items : [])
             .filter(item => item?.wordId && genders.has(item.gender));
-        const authoredItems = items.filter(hasAuthoredRound);
         const allowedTargets = Array.isArray(settings.targetWordIds) ? new Set(settings.targetWordIds.map(String)) : null;
-        const candidates = shuffle(items).map(item => {
-            const foils = hasAuthoredRound(item)
-                ? authoredItems.filter(foil => foil.frame === item.frame && foil.gender !== item.gender && String(foil.wordId) !== String(item.wordId))
-                : [];
-            return {item, foils};
-        });
         const targets = new Map();
-        for (const candidate of candidates) {
-            const {item, foils} = candidate;
+        for (const item of items) {
             const id = String(item.wordId);
             if (allowedTargets && !allowedTargets.has(id)) continue;
-            if (!foils.length && (genders.size < 2 || !(item.image || item.wordText || item.isolation))) continue;
-            const existing = targets.get(id);
-            // Prefer a reviewed masked prompt when the word also appears in the generic pool.
-            if (!existing || (!existing.foils.length && foils.length)) targets.set(id, candidate);
+            if (genders.size < 2 || !(item.image || item.wordText || item.isolation)) continue;
+            if (!targets.has(id)) targets.set(id, {item, formats: {}, attempt: 1});
+            const entry = targets.get(id);
+            if (!item.sentence) continue;
+
+            const opposites = items.filter(foil => foil.gender !== item.gender && String(foil.wordId) !== id);
+            if (item.nounClip) {
+                const sentenceFoils = opposites.filter(foil => foil.nounClip && foil.frame === item.frame);
+                if (item.isolation && sentenceFoils.length) entry.formats.sentence = {item, foils: sentenceFoils};
+
+                const pictureFoils = opposites.filter(foil => foil.image && foil.isolation && foil.image !== item.image);
+                if (item.image && item.isolation && pictureFoils.length) entry.formats.picture = {item, foils: pictureFoils};
+            }
+            if (item.agreementClip && item.agreementChoice && item.alternateAgreementChoice && item.sentenceText && item.alternateText
+                && oppositeGender(genders, item.gender)) {
+                entry.formats.text = {item, foils: []};
+            }
         }
         return {settings, genders, targets: Array.from(targets.values())};
     }
@@ -157,7 +163,8 @@
     let deck = [];
     let roundIndex = 0;
     let correctCount = 0;
-    let authoredRoundIndex = 0;
+    let firstTryCount = 0;
+    let nextVariant = 0;
     let game = null;
     let onAnswer = null;
     let onClose = null;
@@ -335,16 +342,17 @@
                     correct: key === target.gender
                 }));
         }
+        if (variant === 'text') {
+            return [
+                {gender: target.gender, correct: true, text: target.sentenceText, audioUrl: target.agreementChoice},
+                {gender: oppositeGender(game.genders, target.gender), correct: false, text: target.alternateText, audioUrl: target.alternateAgreementChoice}
+            ];
+        }
         return [target, foil].map(item => {
             const correct = target === item;
             const choice = {gender: item.gender, correct};
             if (variant === 'picture') return {...choice, image: item.image, audioUrl: item.isolation};
-            if (variant === 'sentence') return {...choice, text: item.nounMaskedText || '{blank}', audioUrl: item.nounClip};
-            return {
-                ...choice,
-                text: correct ? target.sentenceText : target.alternateText,
-                audioUrl: correct ? target.agreementChoice : target.alternateAgreementChoice
-            };
+            return {...choice, text: item.nounMaskedText || '{blank}', audioUrl: item.nounClip};
         });
     }
 
@@ -369,8 +377,37 @@
         deck = shuffle(game.targets);
         roundIndex = 0;
         correctCount = 0;
-        authoredRoundIndex = 0;
+        firstTryCount = 0;
+        nextVariant = 0;
         renderRound(moveFocus);
+    }
+
+    function pickRound(entry) {
+        const options = variants.filter(variant => entry.formats[variant]);
+        if (options.length > 1 && options.includes(entry.previousVariant)) {
+            options.splice(options.indexOf(entry.previousVariant), 1);
+        }
+        for (let offset = 0; offset < variants.length; offset++) {
+            const index = (nextVariant + offset) % variants.length;
+            const variant = variants[index];
+            if (!options.includes(variant)) continue;
+            const {item, foils} = entry.formats[variant];
+            nextVariant = (index + 1) % variants.length;
+            return {item, variant, foil: shuffle(foils)[0], samples: null};
+        }
+
+        const {item} = entry;
+        const configuredSamples = game.settings.agreementSamples;
+        const samples = item.agreementSampleEligible && configuredSamples?.[item.gender]?.url
+            && Array.from(game.genders.keys()).some(key => key !== item.gender && configuredSamples[key]?.url)
+            ? configuredSamples : null;
+        return {item, variant: samples ? 'agreement' : 'gender', foil: null, samples};
+    }
+
+    function queueRetry(entry, variant) {
+        const wait = Math.min(3, deck.length);
+        const position = wait + Math.floor(Math.random() * (deck.length - wait + 1));
+        deck.splice(position, 0, {...entry, previousVariant: variant, attempt: entry.attempt + 1});
     }
 
     function scheduleAdvance() {
@@ -386,15 +423,11 @@
     }
 
     function renderRound(moveFocus = true) {
-        const {item: target, foils} = deck[roundIndex];
-        const foil = shuffle(foils)[0];
-        const configuredSamples = game.settings.agreementSamples;
-        const samples = !foil && target.agreementSampleEligible && configuredSamples?.[target.gender]?.url
-            && Array.from(game.genders.keys()).some(key => key !== target.gender && configuredSamples[key]?.url)
-            ? configuredSamples : null;
-        const variant = foil ? variants[authoredRoundIndex++ % variants.length] : (samples ? 'agreement' : 'gender');
-        const opening = roundIndex === 0 && target.image && target.isolation;
-        const wordLanguage = game.settings.wordLanguage || (foil || samples ? 'zza' : '');
+        const entry = deck.shift();
+        const {item: target, variant, foil, samples} = pickRound(entry);
+        const opening = roundIndex === 0 && target.image && target.isolation && !['picture', 'text'].includes(variant);
+        const promptGap = variant === 'text' && target.agreementPromptIsolation ? 0 : 180;
+        const wordLanguage = game.settings.wordLanguage || (variant !== 'gender' ? 'zza' : '');
         const instructions = {
             sentence: t.chooseSentence,
             picture: t.choosePicture,
@@ -410,9 +443,9 @@
         round.setAttribute('aria-labelledby', heading.id);
 
         const progress = element('progress', 'll-gender-game__progress');
-        progress.max = deck.length;
-        progress.value = roundIndex;
-        progress.setAttribute('aria-label', t.progress.replace('{current}', roundIndex + 1).replace('{total}', deck.length));
+        progress.max = game.targets.length;
+        progress.value = correctCount;
+        progress.setAttribute('aria-label', t.progress.replace('{current}', correctCount + 1).replace('{total}', progress.max));
         const prompt = element('div', 'll-gender-game__prompt');
         const controls = element('div', 'll-gender-game__prompt-controls');
         const choices = element('div', 'll-gender-game__choices');
@@ -442,7 +475,10 @@
             if (target.isolation && variant !== 'text') addPromptAudio(t.isolation, 'llGenderIsolation', target.isolation);
         }
         if (variant === 'picture' || variant === 'text') {
-            addPromptAudio(t.listen, 'llGenderClue', variant === 'picture' ? target.nounClip : target.agreementClip, true);
+            const clips = variant === 'picture' ? [target.nounClip] : (
+                target.agreementPromptIsolation ? [target.isolation, target.agreementClip] : [target.agreementClip]
+            );
+            addPromptAudio(t.listen, 'llGenderClue', clips, true);
         }
         if (controls.childElementCount) prompt.append(controls);
 
@@ -453,8 +489,9 @@
         message.setAttribute('role', 'status');
         const badge = element('span', 'll-gender-game__feedback-icon');
         badge.setAttribute('aria-hidden', 'true');
-        const modelAudio = target.sentence || samples?.[target.gender]?.url || target.isolation;
-        const replay = modelAudio && audioButton(target.sentence ? t.replay : (t.replayWord || t.listen), 'llGenderReplay', '', control => {
+        const sentence = variant === 'agreement' ? target.question : target.sentence;
+        const modelAudio = sentence || samples?.[target.gender]?.url || target.isolation;
+        const replay = modelAudio && audioButton(sentence ? t.replay : (t.replayWord || t.listen), 'llGenderReplay', '', control => {
             window.clearTimeout(advanceTimer);
             advanceTimer = 0;
             listen([{url: modelAudio, control}], {onComplete: scheduleAdvance, skipErrors: true});
@@ -464,10 +501,12 @@
         let answered = false;
         const answers = shuffle(roundChoices(target, foil, variant, samples)).map(createChoice);
 
-        function addPromptAudio(label, key, url, wave = false) {
-            const control = audioButton(label, key, wave ? 'll-gender-game__clue' : '', button => listen([{url, control: button}]), wave, wave);
+        function addPromptAudio(label, key, urls, wave = false) {
+            const sequence = Array.isArray(urls) ? urls : [urls];
+            const control = audioButton(label, key, wave ? 'll-gender-game__clue' : '', () => listen(clips, {gap: promptGap}), wave, wave);
             control.disabled = true;
-            promptClips.push({url, control});
+            const clips = sequence.filter(Boolean).map(url => ({url, control}));
+            promptClips.push(...clips);
             controls.append(control);
         }
 
@@ -538,16 +577,19 @@
                 replay.dataset.revealed = '';
                 replay.append(genderIcon(target.gender));
             }
-            progress.value = roundIndex + 1;
             if (chosen.correct) {
                 correctCount += 1;
+                if (entry.attempt === 1) firstTryCount += 1;
+                progress.value = correctCount;
                 confetti(chosen.panel);
+            } else {
+                queueRetry(entry, variant);
             }
             listen([
                 {url: chosen.correct ? game.settings.feedback?.correct : game.settings.feedback?.incorrect},
                 {url: modelAudio, control: replay}
             ], {onComplete: scheduleAdvance, gap: 180, skipErrors: true, timeout: 5000});
-            onAnswer?.(target, chosen.correct);
+            onAnswer?.(target, chosen.correct, entry.attempt);
         }
 
         function enableAnswers() {
@@ -575,7 +617,7 @@
                 caption.hidden = true;
                 round.removeAttribute('data-ll-gender-pending');
             }
-            listen(promptClips, {gap: 180, onComplete: showAnswers, onBlocked: opening ? () => {
+            listen(promptClips, {gap: promptGap, onComplete: showAnswers, onBlocked: opening ? () => {
                 caption.hidden = false;
                 round.dataset.llGenderPending = '';
             } : undefined});
@@ -591,7 +633,7 @@
     function advance() {
         stopAudio();
         roundIndex += 1;
-        if (roundIndex < deck.length) {
+        if (deck.length) {
             renderRound();
             return;
         }
@@ -600,7 +642,8 @@
     }
 
     function renderResults() {
-        const ratio = correctCount / deck.length;
+        const total = game.targets.length;
+        const ratio = firstTryCount / total;
         const celebrate = ratio >= 0.7;
         const titleText = ratio === 1 ? t.perfect : celebrate ? t.goodJob : t.keepPracticingTitle;
         const results = element('section', 'll-gender-game__results');
@@ -613,13 +656,14 @@
         if (game.settings.category) results.append(element('p', 'll-gender-game__results-category', game.settings.category));
 
         const summary = element('div', 'll-gender-game__results-summary');
-        const score = element('p', 'll-gender-game__results-score', `${correctCount} / ${deck.length}`);
+        const score = element('p', 'll-gender-game__results-score', `${firstTryCount} / ${total}`);
         score.dataset.llGenderScore = '';
         const meter = element('div', 'll-gender-game__results-meter');
         meter.setAttribute('aria-hidden', 'true');
         meter.style.setProperty('--ll-gender-score-width', `${ratio * 100}%`);
         meter.append(element('span', 'll-gender-game__results-correct'), element('span', 'll-gender-game__results-missed'));
-        summary.append(element('p', 'll-gender-game__results-score-label', t.scoreCorrect), score, meter);
+        const scoreLabel = firstTryCount === total ? t.scoreCorrect : (t.scoreFirstTry || t.scoreCorrect);
+        summary.append(element('p', 'll-gender-game__results-score-label', scoreLabel), score, meter);
 
         const actions = element('div', 'll-gender-game__results-actions');
         if (!dailyHome) {

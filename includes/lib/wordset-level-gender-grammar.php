@@ -101,13 +101,15 @@ function ll_tools_wordset_level_gender_grammar_launch(int $user_id, int $wordset
     }
     if (!$targets) { return null; }
 
-    return $settings + ['category' => '', 'items' => $items, 'targetWordIds' => array_keys($targets), 'study' => [
+    return $settings + [
+        'category' => '', 'items' => ll_tools_gender_game_add_question_foils($wordset, $items),
+        'targetWordIds' => array_keys($targets), 'study' => [
         'action' => LL_TOOLS_LEVEL_GENDER_GRAMMAR_ANSWER, 'wordsetId' => $wordset_id, 'day' => $day,
         'sessionId' => $session_id, 'targets' => $targets,
     ]];
 }
 
-/** Accept one answer per issued target per launch, idempotently across network retries. */
+/** Record each attempt at an issued target once, including across network retries. */
 function ll_tools_wordset_level_gender_grammar_record_answer(int $user_id, array $request) {
     $wordset_id = (int) filter_var($request['wordset_id'] ?? 0, FILTER_VALIDATE_INT);
     $word_id = (int) filter_var($request['word_id'] ?? 0, FILTER_VALIDATE_INT);
@@ -116,8 +118,9 @@ function ll_tools_wordset_level_gender_grammar_record_answer(int $user_id, array
     $session_id = $request['session_id'] ?? '';
     $nonce = $request['nonce'] ?? '';
     $correct = $request['is_correct'] ?? '';
+    $attempt = filter_var($request['attempt'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1024]]);
     if ($word_id <= 0 || $category_id <= 0 || !is_string($session_id) || !wp_is_uuid($session_id, 4)
-        || !is_string($nonce) || !in_array($correct, ['1', '0'], true)
+        || !is_string($nonce) || !in_array($correct, ['1', '0'], true) || $attempt === false
         || $day !== ll_tools_wordset_level_day_start(time())->format('Y-m-d')) {
         return new WP_Error('ll_level_action_invalid', __('Unknown level action.', 'll-tools-text-domain'), ['status' => 400]);
     }
@@ -126,8 +129,10 @@ function ll_tools_wordset_level_gender_grammar_record_answer(int $user_id, array
         || !wp_verify_nonce($nonce, ll_tools_wordset_level_gender_grammar_nonce_action($wordset_id, $day, $session_id, $word_id, $category_id))) {
         return new WP_Error('ll_level_access', __('This level is unavailable.', 'll-tools-text-domain'), ['status' => 403]);
     }
-    $event_uuid = hash('sha256', implode(':', [LL_TOOLS_LEVEL_GENDER_GRAMMAR_ANSWER, $session_id, $word_id]));
-    return ll_tools_offline_app_run_user_data_write_locked($user_id, static function () use ($user_id, $wordset_id, $word_id, $category_id, $event_uuid, $correct) {
+    // Preserve the original idempotency key for clients that omit the first attempt.
+    $event_key = implode(':', [LL_TOOLS_LEVEL_GENDER_GRAMMAR_ANSWER, $session_id, $word_id]);
+    $event_uuid = hash('sha256', $attempt === 1 ? $event_key : $event_key . ':' . $attempt);
+    return ll_tools_offline_app_run_user_data_write_locked($user_id, static function () use ($user_id, $wordset_id, $word_id, $category_id, $event_uuid, $correct, $attempt) {
         $wordset = get_term($wordset_id, 'wordset');
         if (!$wordset instanceof WP_Term || !ll_tools_wordset_level_uses_gender_grammar($user_id, $wordset_id)
             || !ll_tools_gender_game_word_candidates($wordset, $category_id, [$word_id], 1)) {
@@ -136,6 +141,7 @@ function ll_tools_wordset_level_gender_grammar_record_answer(int $user_id, array
         $stats = ll_tools_process_progress_events_batch_locked($user_id, [[
             'event_type' => 'word_outcome', 'event_uuid' => $event_uuid, 'mode' => 'gender',
             'wordset_id' => $wordset_id, 'word_id' => $word_id, 'category_id' => $category_id, 'is_correct' => $correct === '1',
+            'had_wrong_before' => $attempt > 1,
             'payload' => ['event_source' => 'gender_grammar_daily'],
         ]]);
         if (empty($stats['processed']) && empty($stats['duplicates'])) { return ll_tools_wordset_level_progress_error(); }

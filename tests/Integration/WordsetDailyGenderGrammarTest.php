@@ -97,12 +97,14 @@ final class WordsetDailyGenderGrammarTest extends LL_Tools_TestCase
         };
         $this->assertWPError($send($uid, $foil, '1'));
         $this->assertWPError($send($uid, $first, '1', ['day' => $day->modify('-1 day')->format('Y-m-d')]));
+        $this->assertWPError($send($uid, $first, '1', ['attempt' => '0']));
+        $this->assertWPError($send($uid, $first, '1', ['attempt' => '1025']));
         update_user_meta($other_uid, LL_TOOLS_LEVEL_GENDER_GRAMMAR_PILOT_META, $ws);
         wp_set_current_user($other_uid);
         $this->assertWPError($send($other_uid, $first, '1'));
         wp_set_current_user($uid);
         $this->assertSame(['recorded' => true], $send($uid, $first, '1'));
-        $this->assertSame(['recorded' => true], $send($uid, $first, '1'));
+        $this->assertSame(['recorded' => true], $send($uid, $first, '1', ['attempt' => '1']));
         $this->assertSame(['recorded' => true], $send($uid, $second, '0'));
 
         $events = ll_tools_wordset_level_daily_study($uid, $ws, $day);
@@ -112,5 +114,19 @@ final class WordsetDailyGenderGrammarTest extends LL_Tools_TestCase
         $this->assertSame(1, (int) $rows[$first]['correct_clean']);
         $this->assertSame(1, (int) $rows[$second]['incorrect']);
         $this->assertEmpty($rows[$first]['gender_state_json'], 'Grammar must not overwrite adaptive quiz stages.');
+
+        // A replay of the same submitted attempt does not change its original outcome.
+        $this->assertSame(['recorded' => true], $send($uid, $second, '1', ['attempt' => '1']));
+        $events = ll_tools_wordset_level_daily_study($uid, $ws, $day);
+        $this->assertSame([$first], array_keys($events['gender_outcomes']));
+
+        $this->assertSame(['recorded' => true], $send($uid, $second, '1', ['attempt' => '2']));
+        $this->assertSame(['recorded' => true], $send($uid, $second, '1', ['attempt' => '2']));
+        $events = ll_tools_wordset_level_daily_study($uid, $ws, $day);
+        $this->assertEqualsCanonicalizing([$first, $second], array_keys($events['gender_outcomes']));
+        $rows = ll_tools_get_user_word_progress_rows($uid, [$first, $second]);
+        $this->assertSame(1, (int) $rows[$second]['incorrect']);
+        $this->assertSame(1, (int) $rows[$second]['correct_after_retry']);
+        $this->assertSame(0, (int) $rows[$second]['correct_clean']);
     }
 }

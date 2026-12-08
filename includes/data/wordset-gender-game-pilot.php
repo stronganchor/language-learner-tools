@@ -8,6 +8,8 @@
 return [
     'wordset_id' => 7970,
     'category_id' => 8189,
+    // Starts at the checked 0.520s agreement cutoff in 3865-agreement.
+    'question_cloze_tail' => 'media/game-gender/question-cloze-tail.mp3',
     // Natural agreement syllables from these source questions, with matched level and padding.
     // Perde (3873): 0.554–0.764s. Masa (3865): 0.532–0.744s.
     'agreement_choices' => [

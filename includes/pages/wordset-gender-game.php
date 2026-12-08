@@ -178,6 +178,15 @@ function ll_tools_gender_game_requested(): bool {
     return ll_tools_get_wordset_page_view() === 'games' && ($_GET['ll_game'] ?? '') === 'listen-for-gender';
 }
 
+function ll_tools_gender_game_catalogue_category_deck(WP_Term $wordset, int $category_id): array {
+    $deck = ll_tools_gender_game_category_payload($wordset, $category_id);
+    if ($deck) {
+        $deck['targetWordIds'] = array_column($deck['items'], 'wordId');
+        $deck['items'] = ll_tools_gender_game_add_question_foils($wordset, $deck['items']);
+    }
+    return $deck;
+}
+
 function ll_tools_gender_game_deck(WP_Term $wordset): array {
     $requested = ll_tools_gender_game_requested() ? ($_GET['ll_gender_category'] ?? null) : null;
     if ($requested !== null && (!is_string($requested) || !preg_match('/^[1-9][0-9]*$/D', $requested))) {
@@ -199,10 +208,10 @@ function ll_tools_gender_game_deck(WP_Term $wordset): array {
         return $decks[$key] = ['items' => array_values($items)] + $pilot + $category;
     }
     if ($category_id) {
-        return $decks[$key] = ll_tools_gender_game_category_payload($wordset, $category_id);
+        return $decks[$key] = ll_tools_gender_game_catalogue_category_deck($wordset, $category_id);
     }
     foreach (array_slice(ll_tools_gender_game_category_choices($wordset), 0, 3) as $choice) {
-        $deck = ll_tools_gender_game_category_payload($wordset, (int) $choice['id']);
+        $deck = ll_tools_gender_game_catalogue_category_deck($wordset, (int) $choice['id']);
         if (!empty($deck['items'])) {
             return $decks[$key] = $deck;
         }
@@ -237,6 +246,7 @@ function ll_tools_gender_game_text(): array {
         'goodJob' => __('Good job!', 'll-tools-text-domain'),
         'keepPracticingTitle' => __('Keep practicing!', 'll-tools-text-domain'),
         'scoreCorrect' => __('Correct', 'll-tools-text-domain'),
+        'scoreFirstTry' => __('Correct on the first try', 'll-tools-text-domain'),
         'progress' => __('Round {current} of {total}', 'll-tools-text-domain'),
         'chooseSentence' => __('Which recording goes with this picture?', 'll-tools-text-domain'),
         'choosePicture' => __('Which picture goes with this recording?', 'll-tools-text-domain'),
@@ -262,6 +272,7 @@ function ll_tools_gender_game_text(): array {
             'incorrect' => 'Eşleşmedi.', 'masculine' => 'Eril', 'feminine' => 'Dişil', 'retryAudio' => 'Sesi oynat',
             'complete' => 'Etkinliği tamamladın!', 'progress' => '{current} / {total}. tur', 'chooseSentence' => 'Hangi kayıt bu resme uyuyor?',
             'perfect' => 'Mükemmel!', 'goodJob' => 'Aferin!', 'keepPracticingTitle' => 'Çalışmaya devam et!', 'scoreCorrect' => 'Doğru',
+            'scoreFirstTry' => 'İlk denemede doğru',
             'choosePicture' => 'Hangi resim bu kayda uyuyor?', 'chooseText' => 'Boşluğa hangisi geliyor?',
             'chooseAgreement' => 'Hangi kayıt bu kelimeye uyuyor?', 'chooseGender' => 'Bu kelimenin dilbilgisel cinsiyeti ne?',
             'back' => 'Oyunlara dön', 'close' => 'Etkinliği kapat', 'loading' => 'Oyun yükleniyor',
@@ -275,6 +286,7 @@ function ll_tools_gender_game_text(): array {
             'incorrect' => 'Das passt nicht.', 'masculine' => 'Maskulin', 'feminine' => 'Feminin', 'retryAudio' => 'Ton abspielen',
             'model' => 'So klingt es richtig.', 'complete' => 'Du hast die Übung abgeschlossen!', 'progress' => 'Runde {current} von {total}',
             'perfect' => 'Perfekt!', 'goodJob' => 'Gut gemacht!', 'keepPracticingTitle' => 'Übe weiter!', 'scoreCorrect' => 'Richtig',
+            'scoreFirstTry' => 'Beim ersten Versuch richtig',
             'chooseSentence' => 'Welche Aufnahme passt zu diesem Bild?', 'choosePicture' => 'Welches Bild passt zu dieser Aufnahme?',
             'chooseText' => 'Was gehört in die Lücke?', 'back' => 'Zurück zu den Spielen', 'close' => 'Aktivität schließen',
             'chooseAgreement' => 'Welche Aufnahme passt zu diesem Wort?', 'chooseGender' => 'Welches Genus hat dieses Wort?',

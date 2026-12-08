@@ -19125,7 +19125,7 @@
         }
         const writes = [];
         let saveFailed = false;
-        return window.LLGenderGrammar.launch(activity, function (item, correct) {
+        return window.LLGenderGrammar.launch(activity, function (item, correct, attempt) {
             const target = study.targets[item.wordId];
             if (!target) return;
             const write = postStudyMutation({
@@ -19136,6 +19136,7 @@
                 word_id: item.wordId,
                 category_id: target.categoryId,
                 nonce: target.nonce,
+                attempt: attempt,
                 is_correct: correct ? '1' : '0'
             });
             writes.push(write.then(null, function () { saveFailed = true; }));

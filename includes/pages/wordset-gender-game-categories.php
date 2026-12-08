@@ -292,6 +292,7 @@ function ll_tools_gender_game_verify_agreement_samples(WP_Term $wordset, array $
         return [];
     }
     $samples = [];
+    $noun_clips = [];
     $speakers = [];
     foreach (['masculine', 'feminine'] as $role) {
         $source = $sources[$role] ?? [];
@@ -316,9 +317,18 @@ function ll_tools_gender_game_verify_agreement_samples(WP_Term $wordset, array $
             return [];
         }
         $samples[$role] = ['text' => $text, 'url' => $url];
+        $noun_clips[$role] = ll_tools_gender_game_clip_url((string) ($row['noun_clip'] ?? ''));
         $speakers[$speaker] = true;
     }
-    return count($speakers) === 1 ? ['samples' => $samples, 'speaker' => (int) array_key_first($speakers)] : [];
+    if (count($speakers) !== 1) {
+        return [];
+    }
+    return [
+        'samples' => $samples,
+        'speaker' => (int) array_key_first($speakers),
+        'noun_clips' => array_filter($noun_clips),
+        'cloze_tail' => ll_tools_gender_game_clip_url((string) ($pilot['question_cloze_tail'] ?? '')),
+    ];
 }
 
 /** Get current public, reviewed recordings for only the chosen words. */
@@ -360,7 +370,63 @@ function ll_tools_gender_game_reviewed_audio(array $word_ids, int $agreement_spe
     return $recordings;
 }
 
-/** Generic rounds never synthesize sentences or cut automatically timed noun/agreement masks. */
+/**
+ * Share this dialect's checked recordings of the same question frame.
+ * Complete feedback always comes from the target word's own reviewed question.
+ */
+function ll_tools_gender_game_shared_question(array $item, array $isolation, array $question, array $agreement): array {
+    $role = $item['gender'];
+    $opposite = $role === 'masculine' ? 'feminine' : 'masculine';
+    $sample = $agreement['samples'][$role] ?? [];
+    $distractor = $agreement['samples'][$opposite] ?? [];
+    $noun = trim((string) ($isolation['text'] ?? ''));
+    $word = $sample['text'] ?? '';
+    $alternative = $distractor['text'] ?? '';
+    $tail = $agreement['cloze_tail'] ?? '';
+    $noun_clip = $agreement['noun_clips'][$role] ?? '';
+    if (!$item['agreementSampleEligible'] || empty($question['preferred']) || empty($question['url'])
+        || $noun === '' || $word === '' || $alternative === '' || !$tail || !$noun_clip) {
+        return [];
+    }
+    $sentence = preg_replace('/\s+/u', ' ', trim($question['text']));
+    $pattern = '/^' . preg_quote($noun . ' ' . $word . ' ça da', '/') . '[.!?]*$/iuD';
+    if (!$sentence || !preg_match($pattern, $sentence)) {
+        return [];
+    }
+
+    return [
+        'frame' => 'question',
+        'sentence' => $question['url'],
+        'sentenceText' => $question['text'],
+        'nounClip' => $noun_clip,
+        'nounMaskedText' => '{blank} ' . $word . ' ça da',
+        'agreementClip' => $tail,
+        'agreementPromptIsolation' => true,
+        'alternateText' => $noun . ' ' . $alternative . ' ça da',
+        'agreementChoice' => $sample['url'],
+        'alternateAgreementChoice' => $distractor['url'],
+    ];
+}
+
+/** Offer the pictured word contrast even if the assigned targets share one gender. */
+function ll_tools_gender_game_add_question_foils(WP_Term $wordset, array $items): array {
+    $roles = [];
+    $target_ids = array_column($items, 'wordId');
+    foreach ($items as $item) {
+        if ($item['frame'] === 'question' && !empty($item['nounClip']) && !empty($item['image']) && !empty($item['isolation'])) {
+            $roles[$item['gender']] = true;
+        }
+    }
+    if (count($roles) !== 1) {
+        return $items;
+    }
+    $pilot = ll_tools_gender_game_pilot($wordset);
+    $foils = array_filter($pilot['items'] ?? [], static fn(array $item): bool =>
+        $item['frame'] === 'question' && empty($roles[$item['gender']]) && !in_array($item['wordId'], $target_ids, true));
+    return array_merge($items, array_slice($foils, 0, 3));
+}
+
+/** Materialize reviewed audio for bounded, authorized target words. */
 function ll_tools_gender_game_category_payload(
     WP_Term $wordset,
     int $category_id,
@@ -394,7 +460,7 @@ function ll_tools_gender_game_category_payload(
         if (!$photo && $word_text === '' && empty($isolation['url'])) {
             continue;
         }
-        $items[] = [
+        $item = [
             'wordId' => $id,
             'categoryId' => $category_id,
             'frame' => 'gender',
@@ -405,9 +471,11 @@ function ll_tools_gender_game_category_payload(
             'isolation' => $isolation['url'] ?? '',
             'sentence' => $answer['url'] ?? '',
             'sentenceText' => $answer['text'] ?? '',
+            'question' => $audio['question']['url'] ?? '',
             'agreementSampleEligible' => isset($samples[$key]) && !empty($isolation['preferred'])
                 && in_array('noun', $noun_terms[$id] ?? [], true),
         ];
+        $items[] = ll_tools_gender_game_shared_question($item, $isolation, $audio['question'] ?? [], $agreement) + $item;
     }
     if (!$items) {
         return [];

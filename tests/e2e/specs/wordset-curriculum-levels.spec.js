@@ -4524,14 +4524,19 @@ test('the grammar pilot opens daily practice and refreshes after credit is saved
   await expect.poll(() => page.evaluate(() => window.grammarRound?.activity.targetWordIds)).toEqual([2002]);
   await page.evaluate(() => {
     const round = window.grammarRound;
-    round.answer(round.activity.items[0], true);
+    round.answer(round.activity.items[0], false, 1);
+    round.answer(round.activity.items[0], true, 2);
     round.close();
   });
-  await expect.poll(() => requests.filter(request => request.action === credit)).toEqual([{
-    action:credit,wordset_id:'77',day,session_id:'test-session',word_id:'2002',category_id:'2',nonce:'target-nonce',is_correct:'1'
-  }]);
+  const expected = {action:credit,wordset_id:'77',day,session_id:'test-session',word_id:'2002',category_id:'2',nonce:'target-nonce'};
+  await expect.poll(() => requests.filter(request => request.action === credit)).toEqual([
+    {...expected,attempt:'1',is_correct:'0'}
+  ]);
   await expectDailyCount(tile,0,1);
   expect(await page.evaluate(() => window.launchedQuizzes)).toEqual([]);
   save();
   await expectDailyCount(tile,1,1);
+  expect(requests.filter(request => request.action === credit)).toEqual([
+    {...expected,attempt:'1',is_correct:'0'}, {...expected,attempt:'2',is_correct:'1'}
+  ]);
 });

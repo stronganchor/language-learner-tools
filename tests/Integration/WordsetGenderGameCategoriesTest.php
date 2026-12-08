@@ -103,6 +103,38 @@ final class WordsetGenderGameCategoriesTest extends LL_Tools_TestCase
         $this->assertSame([$legacy => 'feminine'], ll_tools_gender_game_word_candidates($course, $legacy_category, [$legacy]));
     }
 
+    public function test_shared_question_frame_keeps_the_targets_full_question_recording(): void
+    {
+        $item = ['gender' => 'feminine', 'agreementSampleEligible' => true];
+        $isolation = ['text' => 'Mışmış'];
+        $question = ['text' => 'Mışmış ha ça da?', 'url' => '/target-question.mp3', 'preferred' => true];
+        $agreement = [
+            'samples' => [
+                'feminine' => ['text' => 'ha', 'url' => '/ha.mp3'],
+                'masculine' => ['text' => 'ho', 'url' => '/ho.mp3'],
+            ],
+            'noun_clips' => ['feminine' => '/masked-noun-ha.mp3', 'masculine' => '/masked-noun-ho.mp3'],
+            'cloze_tail' => '/masked-agreement-tail.mp3',
+        ];
+
+        $frame = ll_tools_gender_game_shared_question($item, $isolation, $question, $agreement);
+        $this->assertSame('question', $frame['frame']);
+        $this->assertSame('/target-question.mp3', $frame['sentence']);
+        $this->assertSame('Mışmış ha ça da?', $frame['sentenceText']);
+        $this->assertSame('/masked-noun-ha.mp3', $frame['nounClip']);
+        $this->assertSame('{blank} ha ça da', $frame['nounMaskedText']);
+        $this->assertSame('/masked-agreement-tail.mp3', $frame['agreementClip']);
+        $this->assertTrue($frame['agreementPromptIsolation']);
+        $this->assertSame('Mışmış ho ça da', $frame['alternateText']);
+        $this->assertSame('/ha.mp3', $frame['agreementChoice']);
+        $this->assertSame('/ho.mp3', $frame['alternateAgreementChoice']);
+
+        $this->assertSame([], ll_tools_gender_game_shared_question($item, ['text' => 'A different noun'], $question, $agreement));
+        $this->assertSame([], ll_tools_gender_game_shared_question($item, $isolation, ['preferred' => false] + $question, $agreement));
+        $this->assertSame([], ll_tools_gender_game_shared_question($item, $isolation, ['text' => 'Mışmış ho ça da'] + $question, $agreement));
+        $this->assertSame([], ll_tools_gender_game_shared_question($item, $isolation, ['text' => 'Êya yo mışmışa'] + $question, $agreement));
+    }
+
     public function test_curated_agreement_requires_unchanged_questions_from_the_same_speaker(): void
     {
         wp_set_current_user(0);

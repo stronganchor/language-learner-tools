@@ -39,6 +39,7 @@ const german = {
   complete: 'Du hast die Übung abgeschlossen!', playAgain: 'Noch einmal spielen', unavailable: 'Das Spiel ist nicht verfügbar.',
   perfect: 'Perfekt!', goodJob: 'Gut gemacht!', keepPracticingTitle: 'Übe weiter!',
   scoreCorrect: 'Richtige Antworten',
+  scoreFirstTry: 'Beim ersten Versuch richtig',
   masculine: 'Männlich', feminine: 'Weiblich',
 };
 
@@ -249,11 +250,12 @@ async function launchFeedbackRecording(page, game) {
   return target.sentence;
 }
 
-test('a daily agreement deck plays reviewed options and scores just the assigned target once', async ({page}) => {
+test('a daily agreement round retries a miss and replays the complete question', async ({page}) => {
   const game = await mount(page, {daily: true});
   const target = {
     wordId: 65, gender: 'masculine', frame: 'gender', agreementSampleEligible: true,
     image: site + '/media/tomato.svg', isolation: site + '/media/tomato.mp3',
+    question: site + '/media/tomato-question.mp3', sentence: site + '/media/tomato-introduction.mp3',
   };
   const foil = {...target, wordId: 66, gender: 'feminine', isolation: site + '/media/cucumber.mp3'};
   const ho = site + '/media/ho.mp3';
@@ -268,7 +270,7 @@ test('a daily agreement deck plays reviewed options and scores just the assigned
     window.testScores = [];
     window.testCloses = 0;
     return window.LLGenderGrammar.launch(deck,
-      (item, correct) => window.testScores.push({id: item.wordId, correct}),
+      (item, correct, attempt) => window.testScores.push({id: item.wordId, correct, attempt}),
       () => window.testCloses++);
   }, deck)).toBe(true);
   await expect(page).toHaveURL(homeUrl);
@@ -281,13 +283,26 @@ test('a daily agreement deck plays reviewed options and scores just the assigned
   await page.clock.resume();
   expect(new Set(choices)).toEqual(new Set([ho, ha]));
   for (const text of ['ho', 'ha']) await expect(game.getByText(text, {exact: true})).toBeVisible();
-  await choose(game, choices.indexOf(ho));
+  await choose(game, choices.indexOf(ha));
+  await expect(game.locator('progress')).toHaveJSProperty('value', 0);
+  await finishSound(page, feedbackSounds.incorrect);
+  await finishSound(page, target.question, 900);
+  await expect(game.locator('[data-ll-gender-results]')).toHaveCount(0);
+  await finishSound(page, target.isolation);
+  const retryChoices = await listenToChoices(page, game);
+  await choose(game, retryChoices.indexOf(ho));
+  await expect(game.locator('progress')).toHaveJSProperty('value', 1);
   await expect(game.locator('[data-ll-gender-correct-mark]')).toBeVisible();
   await finishSound(page, feedbackSounds.correct);
-  await finishSound(page, ho, 900);
-  await expect(game.locator('[data-ll-gender-score]')).toHaveText('1 / 1');
+  await finishSound(page, target.question, 900);
+  await expect(game.locator('[data-ll-gender-score]')).toHaveText('0 / 1');
+  await expect(game.getByText(german.scoreFirstTry, {exact: true})).toBeVisible();
   await expect(game.locator('[data-ll-gender-start]')).toHaveCount(0);
-  expect(await page.evaluate(() => window.testScores)).toEqual([{id: target.wordId, correct: true}]);
+  expect(await page.evaluate(() => window.testScores)).toEqual([
+    {id: target.wordId, correct: false, attempt: 1},
+    {id: target.wordId, correct: true, attempt: 2},
+  ]);
+  expect(await requests(page)).not.toContain(target.sentence);
   await page.keyboard.press('Escape');
   await expect(game).not.toBeVisible();
   expect(await page.evaluate(() => window.testCloses)).toBe(1);
@@ -317,6 +332,52 @@ test('categories without agreement samples support text-only nouns and configure
   await expect(neuter.locator('[data-ll-gender-correct-mark]')).toBeVisible();
   await finishSound(page, feedbackSounds.correct, 900);
   await expect(game.locator('[data-ll-gender-score]')).toHaveText('1 / 1');
+});
+
+test('same-gender daily targets cycle through all three formats with an unscored foil', async ({page}) => {
+  const game = await mount(page, {daily: true});
+  const feminine = fixture[3];
+  const sharedTail = site + '/media/shared-cloze-tail.mp3';
+  const items = [81, 82, 83].map(wordId => ({
+    ...feminine, wordId, image: site + '/media/' + wordId + '.svg',
+    isolation: site + '/media/' + wordId + '-isolation.mp3',
+    sentence: site + '/media/' + wordId + '-complete-question.mp3',
+    agreementPromptIsolation: true, agreementClip: sharedTail,
+  }));
+  const foil = fixture[2];
+  await page.evaluate(({items, foil}) => {
+    window.testScores = [];
+    window.LLGenderGrammar.launch({items: [...items, foil], targetWordIds: items.map(item => item.wordId)},
+      (item, correct, attempt) => window.testScores.push([item.wordId, correct, attempt]));
+  }, {items, foil});
+
+  const kinds = ['sentence', 'picture', 'text'];
+  for (const kind of kinds) {
+    await expect(round(game)).toHaveAttribute('data-ll-gender-round', kind);
+    const prompt = await sound(page);
+    let model;
+    if (kind === 'picture') {
+      await finishSound(page, feminine.nounClip);
+      const pictures = await panels(game).locator('img').evaluateAll(nodes => nodes.map(node => node.src));
+      expect(pictures).toContain(foil.image);
+      const target = items.find(item => pictures.includes(item.image));
+      model = target.sentence;
+      await choose(game, pictures.indexOf(target.image));
+    } else {
+      model = items.find(item => item.isolation === prompt).sentence;
+      await finishSound(page, prompt);
+      if (kind === 'text') await finishSound(page, sharedTail);
+      const answers = await listenToChoices(page, game);
+      const choice = kind === 'sentence' ? feminine.nounClip : feminine.agreementChoice;
+      await choose(game, answers.indexOf(choice));
+    }
+    await finishSound(page, feedbackSounds.correct);
+    await finishSound(page, model, 900);
+  }
+  const scores = await page.evaluate(() => window.testScores);
+  expect(scores.map(([id]) => id).sort()).toEqual(items.map(item => item.wordId));
+  expect(scores.every(([, correct, attempt]) => correct && attempt === 1)).toBe(true);
+  await expect(game.locator('[data-ll-gender-score]')).toHaveText('3 / 3');
 });
 
 test('all rounds play their prompts and audio choices in order and advance after either result', async ({page}) => {
@@ -394,12 +455,18 @@ test('all rounds play their prompts and audio choices in order and advance after
   const lastChoices = await listenToChoices(page, game);
   await choose(game, lastChoices.indexOf(lastTarget.nounClip));
   await finishFeedback(page, game, lastTarget, 'correct');
+  await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'picture');
+  await finishSound(page, firstTarget.nounClip);
+  const retryImages = await panels(game).locator('img').evaluateAll(nodes => nodes.map(node => node.src));
+  expect(retryImages).toContain(firstTarget.image);
+  await choose(game, retryImages.indexOf(firstTarget.image));
+  await finishFeedback(page, game, firstTarget, 'correct');
   const results = game.locator('[data-ll-gender-results]');
   await expect(results).toBeVisible();
   await expect(results.getByRole('heading', {name: german.goodJob})).toBeFocused();
   expect(await visibleText(results)).toContain(german.goodJob);
   await expect(results.getByText(category, {exact: true})).toBeVisible();
-  await expect(results.getByText(german.scoreCorrect, {exact: true})).toBeVisible();
+  await expect(results.getByText(german.scoreFirstTry, {exact: true})).toBeVisible();
   await expect(results.locator('[data-ll-gender-score]')).toHaveText(/^3\s*\/\s*4$/);
   const correctSegment = results.locator('.ll-gender-game__results-correct');
   const missedSegment = results.locator('.ll-gender-game__results-missed');
@@ -453,14 +520,14 @@ test('replay starts a new score and results return to the original Games card', 
     await finishSound(page, target.sentence, 1600);
   }
 
-  for (const correct of [true, false, true, false]) await firstTry(correct);
+  for (const correct of [true, false, true, false, true, true]) await firstTry(correct);
   await expect(results.locator('[data-ll-gender-score]')).toHaveText(/^2\s*\/\s*4$/);
   await expect(results.getByRole('heading', {name: german.keepPracticingTitle})).toBeVisible();
   await results.getByRole('button', {name: german.playAgain}).click();
   await expect(results).toBeHidden();
   await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'sentence');
 
-  for (const correct of [false, false, false, false]) await firstTry(correct);
+  for (const correct of [false, false, false, false, true, true, true, true]) await firstTry(correct);
   await expect(results.locator('[data-ll-gender-score]')).toHaveText(/^0\s*\/\s*4$/);
   await results.getByRole('button', {name: german.playAgain}).click();
 
