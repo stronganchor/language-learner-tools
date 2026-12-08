@@ -1888,22 +1888,42 @@ test('canceling a slow level game navigation keeps the learner on the level card
   await game.click({trial:true});
 });
 
-test('suggested Learn launches only the fresh targets remaining in the lesson',async({page})=>{
+test('suggested Learn shows the total count and launches five exact targets across compatible lessons',async({page})=>{
   await instrumentQuiz(page);
-  const plan={category_ids:[1],session_word_ids:[1002,1003],word_category_ids:{1002:1,1003:1}};
+  const plan={category_ids:[1,2],session_word_ids:[1002,1003,2002,2003,2004],
+    word_category_ids:{1002:1,1003:1,2002:2,2003:2,2004:2},recommended_learn_minimum:5};
   const requests=await mount(page,{signed:true,successful:true,exactLearn:true,plan,summary:{levels:{1:{
-    total:10,studied:5,next_category_id:1,learn_word_count:2,learn_word_count_label:'2 words'
+    total:10,studied:8,next_category_id:1,learn_word_count:5,learn_word_count_label:'5 words',learn_padded:true
   }}}});
   const card=page.locator('[data-ll-level-card="1"]');
-  const learn=card.getByRole('button',{name:'Learn · New words · 2 words',exact:true});
+  const learn=card.getByRole('button',{name:'Learn · 5 words',exact:true});
   await expect(learn.locator('.ll-level-mode-caption')).toHaveText('Learn');
-  await expect(learn.locator('.ll-level-action-focus')).toHaveText('New words');
-  await expect(learn.locator('.ll-level-action-name')).toHaveText('2 words');
+  await expect(learn.locator('.ll-level-action-focus')).toHaveCount(0);
+  await expect(learn.locator('.ll-level-action-name')).toHaveText('5 words');
   await learn.click();
   await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
-  expect(await page.evaluate(()=>window.launchedQuizzes[0])).toMatchObject({mode:'learning',scope:1,ownership:{1:[1002,1003]}});
+  expect(await page.evaluate(()=>window.launchedQuizzes[0])).toMatchObject({mode:'learning',scope:1,ownership:{1:[1002,1003],2:[2002,2003,2004]}});
   expect(requests.filter(req=>req.operation==='launch').map(req=>req.launch_mode)).toEqual(['learn']);
   expect(requests.some(req=>req.action==='ll_user_study_selection_launch_plan')).toBe(false);
+});
+
+test('a small catalog lesson offers guests Practice in place of a short Learn suggestion',async({page})=>{
+  const catalog = categories.map(category => category.id === 15 ? {...category,count:4} : category);
+  await mount(page,{categories:catalog});
+  const card=page.locator('[data-ll-level-card="2"]');
+  await expect(card.getByRole('button',{name:'Practice · 4 words',exact:true})).toBeVisible();
+  await expect(card.locator('[data-ll-level-action="learn"]')).toHaveCount(0);
+});
+
+test('a suggested Learn plan is rejected if its exact targets fall below five',async({page})=>{
+  await instrumentQuiz(page);
+  const plan={category_ids:[1],session_word_ids:[1002,1003,1004,1005],
+    word_category_ids:{1002:1,1003:1,1004:1,1005:1},recommended_learn_minimum:5};
+  await mount(page,{signed:true,successful:true,exactLearn:true,plan});
+  const card=page.locator('[data-ll-level-card="1"]');
+  await card.locator('[data-ll-level-action="learn"]').click();
+  await expect(page.getByText(labels.launchError,{exact:true})).toBeAttached();
+  expect(await page.evaluate(()=>window.launchedQuizzes)).toEqual([]);
 });
 
 test('the daily Learn goal uses one logical session across compatible batches and resumes unseen words', async ({page}) => {

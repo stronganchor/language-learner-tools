@@ -41,7 +41,7 @@ function ll_tools_wordset_level_page_catalog(int $wordset_id, array $categories,
             $learning = !empty($row['learning_supported']);
             $practice = !array_key_exists('practice_supported', $row) || !empty($row['practice_supported']);
             $card['categoryIds'][] = (int) $id;
-            if (!$card['nextId'] && $learning) {
+            if (!$card['nextId'] && $learning && (int) ($row['count'] ?? 0) >= LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS) {
                 $card['nextId'] = (int) $id;
             }
             if (!$card['practiceId'] && $practice) {
@@ -70,7 +70,7 @@ function ll_tools_wordset_level_page_catalog(int $wordset_id, array $categories,
     ksort($cards, SORT_NUMERIC);
     return [
         'scope' => $scope,
-        'public' => ['levels' => array_values($cards)],
+        'public' => ['levels' => array_values($cards), 'recommendedLearnMinimum' => LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS],
     ];
 }
 
@@ -425,7 +425,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         foreach ($dashboard['levels'] as $key => &$row) {
             $row['days'] = $days[$key];
             $row['learn_word_count_label'] = ll_tools_wordset_level_activity_word_count($row['learn_word_count']);
-            unset($row['learn_word_ids']);
+            unset($row['learn_word_ids'], $row['learn_word_category_ids']);
             if ($row['practice_activity']) {
                 // Cards need only the preview. Resolve exact targets again when the learner starts.
                 $word_count = count($row['practice_activity']['session_word_ids']);

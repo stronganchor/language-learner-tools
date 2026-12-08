@@ -1,6 +1,8 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
 
+const LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS = 5;
+
 function ll_tools_wordset_level_category_supports_quiz(array $category, string $mode): bool {
     $flag = str_replace('-', '_', $mode) . '_supported';
     return $category[$flag] ?? in_array($mode, ['practice', 'learning', 'self-check'], true);
@@ -10,12 +12,18 @@ function ll_tools_wordset_level_category_supports_quiz(array $category, string $
 function ll_tools_wordset_level_quiz_modes(array $categories, ?array $members = null, ?int $user_id = null): array {
     $modes = [];
     foreach (ll_tools_get_study_launch_mode_order(true, $user_id) as $mode) {
+        $learn_words = [];
         foreach ($categories as $cid => $category) {
-            if ($members !== null && empty($members[$category['id'] ?? $cid])) { continue; }
-            if (ll_tools_wordset_level_category_supports_quiz($category, $mode)) {
-                $modes[] = $mode;
-                break;
+            $id = $category['id'] ?? $cid;
+            if (($members !== null && empty($members[$id])) || !ll_tools_wordset_level_category_supports_quiz($category, $mode)) {
+                continue;
             }
+            if ($mode === 'learning' && $members !== null) {
+                $learn_words += $members[$id];
+                if (count($learn_words) < LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS) { continue; }
+            }
+            $modes[] = $mode;
+            break;
         }
     }
     return $modes;
@@ -45,6 +53,77 @@ function ll_tools_wordset_level_learn_selection(array $ordered, array $owners, a
         }
     }
     return [$best, $best_key];
+}
+
+/** Keep the suggested lesson's targets and add compatible peers in review priority order. */
+function ll_tools_wordset_level_suggested_learning_fill(array $targets, array $members, array $meta, array $eligible): array {
+    $lesson = reset($targets);
+    if (!isset($meta[$lesson]) || !ll_tools_category_meta_supports_progress_mode('learning', $meta[$lesson])) { return []; }
+    $compatibility = ll_tools_user_study_learning_compatibility_key($meta[$lesson]);
+    $owners = [];
+    // Prefer the original lesson for words present in more than one compatible lesson.
+    foreach ([$lesson => $members[$lesson]] + $members as $cid => $words) {
+        if (!isset($meta[$cid]) || !ll_tools_category_meta_supports_progress_mode('learning', $meta[$cid])
+            || ll_tools_user_study_learning_compatibility_key($meta[$cid]) !== $compatibility) { continue; }
+        $owners += array_fill_keys(array_keys($words), $cid);
+    }
+    if (count($owners) < LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS) { return []; }
+
+    $tiers = array_fill(0, 6, []);
+    $needed = LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS - count($targets);
+    foreach (array_diff_key(array_intersect_key($eligible, $owners), $targets) as $wid => $word) {
+        $rank = match (true) {
+            $word['hard'] => 0,
+            $word['starred'] => 1,
+            $word['due'] => 2,
+            $word['status'] === 'working' => 3,
+            $word['status'] === 'mastered' => 4,
+            default => 5, // A new learner may only have compatible new words to add.
+        };
+        if (count($tiers[$rank]) < $needed) { $tiers[$rank][$wid] = $owners[$wid]; }
+    }
+    foreach ($tiers as $peers) {
+        $needed = LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS - count($targets);
+        $targets += array_slice($peers, 0, $needed, true);
+        if (count($targets) >= LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS) { return $targets; }
+    }
+    return [];
+}
+
+/** Resolve the first usable new-word recommendation for this level. */
+function ll_tools_wordset_level_suggested_learning(int $wordset_id, array $lessons, array $members, array $rows, array $studied_today, array $eligible) {
+    $meta = null;
+    foreach ($lessons as $cid) {
+        $words = $members[$cid];
+        if (!$words) {
+            // Exercise-only lessons have no trackable vocabulary or minimum word count.
+            return ['category_id' => $cid, 'count' => 0, 'owners' => [], 'padded' => false];
+        }
+        $owners = [];
+        $count = count($words);
+        if ($count < LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS || array_intersect_key($words, $studied_today)) {
+            $fresh = array_diff_key($words, $studied_today);
+            $unseen = array_filter($fresh, static fn($wid) => !ll_tools_user_progress_word_is_studied($rows[$wid] ?? []), ARRAY_FILTER_USE_KEY);
+            // Fill a short list with the whole level's ranked peers, including peers from this lesson.
+            $ids = array_slice(array_keys($unseen), 0, 10);
+            if (!$ids) { continue; }
+            $owners = array_fill_keys($ids, $cid);
+            $count = count($owners);
+        }
+        if ($count >= LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS) {
+            return ['category_id' => $cid, 'count' => $count, 'owners' => $owners, 'padded' => false];
+        }
+        if (count($eligible) < LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS) { continue; }
+        if ($meta === null) {
+            $meta = ll_tools_user_progress_selection_category_payload_map(array_keys($members), $wordset_id, $complete);
+            if (!$complete) { return ll_tools_wordset_level_progress_error(); }
+        }
+        $owners = ll_tools_wordset_level_suggested_learning_fill($owners, $members, $meta, $eligible);
+        if ($owners) {
+            return ['category_id' => $cid, 'count' => count($owners), 'owners' => $owners, 'padded' => true];
+        }
+    }
+    return null;
 }
 
 /** Exact Learn launches use one compatible chunk and carry the target IDs through hydration. */
@@ -164,6 +243,7 @@ function ll_tools_wordset_level_quiz(int $wordset_id, int $user_id, array $categ
     }
     if ($mode === 'learning') {
         [$selected, $compatibility] = ll_tools_wordset_level_learn_selection($ordered, $owners, $meta);
+        if (count($selected) < LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS) { return null; }
     } else {
         $selected = [];
         foreach (array_slice($ordered, 0, $limit) as $word) { $selected[$word] = $owners[$word][0]; }
@@ -173,6 +253,7 @@ function ll_tools_wordset_level_quiz(int $wordset_id, int $user_id, array $categ
     $activity['word_category_ids'] = $selected;
     if ($mode === 'learning') {
         $plan = ll_tools_wordset_level_learning_plan($activity, $compatibility);
+        $activity['recommended_learn_minimum'] = LL_TOOLS_LEVEL_RECOMMENDED_LEARN_MIN_WORDS;
     } elseif ($mode === 'gender') {
         $plan = ll_tools_wordset_level_gender_bounded_plan($activity, $stage, $limit);
     } else {

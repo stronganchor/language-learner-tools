@@ -17242,7 +17242,7 @@
             return invalidResult();
         }
 
-        // Exact curriculum rounds can exhaust a compatible set before the regular Learn minimum.
+        // Level and daily plans specify their exact targets independently of ordinary Learn.
         const exactLevelQuiz = fallbackDetails.curriculum_exact === true && hasCandidateScope;
         if (exactLevelQuiz && ((chunkCount !== 1 && fallbackDetails.daily_goal_reason !== 'learn')
             || expandedCount !== 0 || matchedCount !== Object.keys(candidateWordLookup).length)) {
@@ -17261,7 +17261,10 @@
         )) {
             return invalidResult();
         }
-        const minimumWords = exactLevelQuiz ? 1 : (shortCategoryPlan ? getSelectionMinimumWordCount() : LEARNING_MIN_CHUNK_SIZE);
+        const minimumWords = Math.max(
+            exactLevelQuiz ? 1 : (shortCategoryPlan ? getSelectionMinimumWordCount() : LEARNING_MIN_CHUNK_SIZE),
+            Number(fallbackDetails.recommended_learn_minimum) || 0
+        );
 
         const seenLaunchWordIds = {};
         const seenTargetWordIds = {};
@@ -17895,7 +17898,10 @@
         const singleTargetAllowed = (finalMode === 'listening' && launchDetails.curriculum_listening_stream) || (boundedSelectionPlan && (
             finalMode === 'gender' || finalMode === 'self-check' || exactLevelSelection
         ));
-        const launchChunkMinimum = singleTargetAllowed ? 1 : getSelectionMinimumWordCount();
+        const launchChunkMinimum = Math.max(
+            singleTargetAllowed ? 1 : getSelectionMinimumWordCount(),
+            Number(launchDetails.recommended_learn_minimum) || 0
+        );
         const sessionIds = uniqueIntList(sessionWordIds || []);
         const providedLaunchUi = (opts.launchUi && typeof opts.launchUi === 'object') ? opts.launchUi : null;
         const hasProvidedLaunchUi = !!(providedLaunchUi &&
@@ -18551,13 +18557,20 @@
                 launchToken: launchToken,
                 isLaunchCurrent: isSelectionLaunchCurrent
             });
-            if (Number.isInteger(selectionOptions.curriculumLevel)) {
-                guarded.details = Object.assign({}, guarded.details, {curriculum_level: selectionOptions.curriculumLevel});
-            }
+            guarded.details = selectionLaunchDetails(guarded.details);
             return guarded;
         };
+        function selectionLaunchDetails(details) {
+            if (Number.isInteger(selectionOptions.curriculumLevel)) {
+                details = Object.assign({}, details, {curriculum_level: selectionOptions.curriculumLevel});
+            }
+            if (selectionOptions.minimumWords) {
+                details = Object.assign({}, details, {recommended_learn_minimum: selectionOptions.minimumWords});
+            }
+            return details;
+        }
         const normalizedMode = normalizeMode(mode) || 'practice';
-        const minimumWordCount = getSelectionMinimumWordCount();
+        const minimumWordCount = Math.max(getSelectionMinimumWordCount(), selectionOptions.minimumWords || 0);
         const requestedCategoryIds = Array.isArray(selectionOptions.categoryIds)
             ? selectionOptions.categoryIds
             : selectedCategoryIds;
@@ -18635,11 +18648,11 @@
                 if (!isSelectionLaunchCurrent()) {
                     return;
                 }
-                const launchDetails = {
+                const launchDetails = selectionLaunchDetails({
                     preserve_mixed_presentation: true,
                     allow_session_category_display: true,
                     bounded_selection_plan: true
-                };
+                });
                 if (criteriaKey) {
                     launchDetails.priority_focus = criteriaKey;
                 }
@@ -19097,7 +19110,8 @@
                 : goal?.reason === 'self_check' ? 'self-check' : 'practice';
         if (!isLoggedIn || catalogFallback) {
             if (categoryIdIsLaunchable(categoryId)) {
-                launchSelectionMode(mode, {categoryIds: [categoryId], ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level});
+                const minimumWords = mode === 'learning' ? (cfg.curriculumLevels?.recommendedLearnMinimum || 5) : undefined;
+                launchSelectionMode(mode, {categoryIds: [categoryId], ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level, minimumWords});
             }
             return;
         }
@@ -19238,6 +19252,7 @@
             // A reasonless launch from a cached older page uses the first unfinished goal.
             const daily = level === 0 && operation === 'launch' && action === 'review';
             const mode = !goal && daily && ['gender', 'learning', 'self-check'].includes(plan?.mode) ? plan.mode : requestedMode;
+            const minimumWords = mode === 'learning' ? Number(plan?.recommended_learn_minimum) || undefined : undefined;
             if (daily && mode === 'gender' && plan?.reason === 'gender' && plan.gender_grammar) {
                 cleanup();
                 finishFlashcardLaunch(token);
@@ -19263,7 +19278,7 @@
             if (!wordIds.length) {
                 cleanup();
                 finishFlashcardLaunch(token);
-                launchSelectionMode(mode, {categoryIds: ids, ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level});
+                launchSelectionMode(mode, {categoryIds: ids, ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level, minimumWords});
                 return;
             }
             const bounded = plan.bounded;
@@ -19292,6 +19307,7 @@
                     curriculum_exact: true, curriculum_level: level, preserve_mixed_presentation: true,
                     word_category_ids: plan.word_category_ids
                 }, operation === 'launch' && level > 0 && action === 'practice' && plan.rotation_turn ? {level_rotation_turn: plan.rotation_turn} : {},
+                minimumWords ? {recommended_learn_minimum: minimumWords} : {},
                 filtered ? {curriculum_filter: action} : {}, dailyLearn ? {daily_goal_reason: 'learn'} : {}),
                 onLaunchCommitted: filtered ? function () {
                     curriculumFilterSession = {

@@ -59,6 +59,7 @@
         const config = options.config;
         if (!section || !config || !Array.isArray(config.levels) || !config.levels.length) return null;
 
+        const recommendedLearnMinimum = config.recommendedLearnMinimum || 5;
         const t = config.i18n;
         const gameLoading = root.querySelector('[data-ll-level-game-loading]');
         let gameNavigationFrame = 0;
@@ -1109,7 +1110,7 @@
             const wordCount = count > 0 ? count.toLocaleString(document.documentElement.lang || undefined) : '';
             const plannedCount = plan === 'learn' ? stats?.learn_word_count_label : planned?.word_count_label;
             const countLabel = wordCount ? plannedCount || (t.wordCount || '%d').replace('%d',wordCount) : '';
-            const focusLabel = game ? verb : !fallback && plan === 'learn' ? t.focusNew : focus?.[1];
+            const focusLabel = game ? verb : !fallback && plan === 'learn' && !stats.learn_padded ? t.focusNew : focus?.[1];
             const details = game ? '' : countLabel;
             const description = [verb,countOnly || game ? '' : focusLabel,details];
             const text = description.filter(Boolean).join(' · ');
@@ -1548,7 +1549,11 @@
             // A studied level can legitimately have no suggested activity left today.
             const allowCatalogFallback = !loadingStats && (!stats || (!Number(stats.studied) && !stats.has_study_today));
             if (allowCatalogFallback && !actions.childElementCount && (group.nextId || group.practiceId)) {
-                actions.append(action(group,group.nextId ? 'learn' : 'practice',Number(group.nextId || group.practiceId),null,previousCard));
+                const nextId = Number(group.nextId);
+                const canLearn = !stats && nextId && options.category(nextId)?.count >= recommendedLearnMinimum;
+                if (canLearn || group.practiceId) {
+                    actions.append(action(group,canLearn ? 'learn' : 'practice',canLearn ? nextId : Number(group.practiceId),null,previousCard));
+                }
             }
             if (actions.childElementCount) row.append(actions);
             if (stats && badgeLayout && id <= 1024) {
@@ -1838,7 +1843,10 @@
                 } else {
                     const ids = Array.from(group.categoryIds);
                     const last = Math.max(...currentIds.map(id => ids.indexOf(Number(id))));
-                    nextId = ids.slice(last + 1).find(id => options.category(id)?.learning_supported);
+                    nextId = ids.slice(last + 1).find(id => {
+                        const category = options.category(id);
+                        return category?.learning_supported && category.count >= recommendedLearnMinimum;
+                    });
                 }
                 if (!nextId) return explore;
                 return {

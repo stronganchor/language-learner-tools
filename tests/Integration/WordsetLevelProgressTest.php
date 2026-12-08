@@ -73,7 +73,8 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         };
         $record(601, $practice, 'practice', 'word_outcome');
         $preview = $overview();
-        $this->assertSame($learn, $preview['levels'][2]['next_category_id']);
+        $this->assertSame(0, $preview['levels'][2]['next_category_id'],
+            'A one-word level no longer suggests Learn, even though the daily goal can still include its unseen word.');
         foreach ([$preview['overall'], $start()] as $plan) {
             $this->assertSame('learning', $plan['activity']['mode']);
             $this->assertSame([602], $plan['activity']['session_word_ids']);
@@ -987,6 +988,102 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_suggested_learning_fill_ranks_only_compatible_words_from_the_level(): void
+    {
+        $targets = [100 => 10];
+        $members = [10 => [100 => true], 20 => array_fill_keys(range(12, 18), true),
+            30 => [21 => true]];
+        $image = ['option_type' => 'image', 'aspect_bucket' => 'square'];
+        $meta = [10 => $image, 20 => $image, 30 => ['aspect_bucket' => 'portrait'] + $image];
+        $candidate = ['status' => 'mastered', 'hard' => false, 'starred' => false, 'due' => false];
+        // The input arrives oldest-first. Priority still beats age until the learned fallback.
+        $ranked = [
+            17 => $candidate,
+            18 => $candidate,
+            15 => ['status' => 'working'] + $candidate,
+            14 => ['due' => true] + $candidate,
+            13 => ['starred' => true, 'due' => true] + $candidate,
+            12 => ['hard' => true, 'starred' => true, 'due' => true] + $candidate,
+            21 => ['hard' => true] + $candidate,
+            22 => ['hard' => true] + $candidate,
+        ];
+        $this->assertSame([100 => 10, 12 => 20, 13 => 20, 14 => 20, 15 => 20],
+            ll_tools_wordset_level_suggested_learning_fill($targets, $members, $meta, $ranked));
+        unset($ranked[14]);
+        $this->assertSame([100 => 10, 12 => 20, 13 => 20, 15 => 20, 17 => 20],
+            ll_tools_wordset_level_suggested_learning_fill($targets, $members, $meta, $ranked));
+        unset($members[20]);
+        $this->assertSame([], ll_tools_wordset_level_suggested_learning_fill($targets, $members, $meta, $ranked));
+    }
+
+    public function test_suggested_learn_preview_and_launch_use_the_same_five_word_plan(): void
+    {
+        global $wpdb;
+        $learner = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($learner);
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        [$next, $review] = self::factory()->term->create_many(2, ['taxonomy' => 'word-category']);
+        $tables = ll_tools_user_progress_table_names();
+        $now = time();
+        $today = gmdate('Y-m-d H:i:s', $now);
+        $words = [];
+        foreach ([$next, $review] as $category) {
+            ll_tools_set_category_wordset_owner($category, $wordset);
+            update_term_meta($category, 'll_quiz_prompt_type', 'audio');
+            update_term_meta($category, 'll_quiz_option_type', 'text_title');
+            for ($i = 0; $i < 5; ++$i) {
+                $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish',
+                    'post_title' => "Word $category $i"]);
+                $words[$category][] = $word;
+                wp_set_post_terms($word, [$wordset], 'wordset');
+                wp_set_post_terms($word, [$category], 'word-category');
+                $audio = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish',
+                    'post_parent' => $word]);
+                update_post_meta($audio, 'audio_file_path', "/wp-content/uploads/level-learn-$category-$i.mp3");
+            }
+        }
+        $study = static function (int $category, int $word, string $when, array $progress = []) use ($wpdb, $tables, $learner, $wordset) {
+            return $wpdb->insert($tables['words'], $progress + ['user_id' => $learner, 'wordset_id' => $wordset,
+                'category_id' => $category, 'word_id' => $word, 'total_coverage' => 3, 'stage' => 5,
+                'mastery_unlocked' => 1, 'first_seen_at' => $when, 'last_seen_at' => $when, 'updated_at' => $when]);
+        };
+        foreach (array_slice($words[$next], 0, 4) as $word) {
+            $this->assertNotFalse($study($next, $word, $today));
+            $this->assertNotFalse($wpdb->insert($tables['events'], ['user_id' => $learner, 'wordset_id' => $wordset,
+                'category_id' => $next, 'word_id' => $word, 'mode' => 'learning', 'event_type' => 'word_exposure',
+                'event_uuid' => wp_generate_uuid4(), 'created_at' => $today]));
+        }
+        [$hard, $starred, $due, $working, $learned] = $words[$review];
+        foreach ([[$hard, 1, ['incorrect' => 7]], [$starred, 2, []], [$due, 60, []],
+            [$working, 20, ['mastery_unlocked' => 0, 'stage' => 2]], [$learned, 24, []]] as [$word, $age, $progress]) {
+            $this->assertNotFalse($study($review, $word, gmdate('Y-m-d H:i:s', $now - $age * DAY_IN_SECONDS), $progress));
+        }
+        update_user_meta($learner, LL_TOOLS_USER_STARRED_META, [$starred]);
+        $this->completeLlToolsSimulatedRequest();
+        $scope = [['id' => $next], ['id' => $review]];
+        $token = ll_tools_wordset_page_store_category_search_payload(['user_id' => $learner, 'wordset_id' => $wordset,
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $learner),
+            'level_policy' => ll_tools_wordset_level_policy_signature($wordset), 'level_scope' => [1 => $scope]]);
+        $request = ['wordset_id' => $wordset, 'token' => $token];
+        $preview = ll_tools_wordset_level_request($learner, $request + ['operation' => 'summary', 'levels_only' => 1]);
+        $this->assertIsArray($preview, is_wp_error($preview) ? $preview->get_error_message() : 'Preview');
+        $this->assertSame($next, $preview['levels'][1]['next_category_id']);
+        $this->assertSame('5 words', $preview['levels'][1]['learn_word_count_label']);
+        $this->assertTrue($preview['levels'][1]['learn_padded']);
+        $this->assertArrayNotHasKey('learn_word_category_ids', $preview['levels'][1]);
+
+        $launch = ll_tools_wordset_level_request($learner, $request + ['operation' => 'launch', 'level' => 1, 'launch_mode' => 'learn']);
+        $this->assertIsArray($launch, is_wp_error($launch) ? $launch->get_error_message() : 'Launch');
+        $expected = [$words[$next][4], $hard, $starred, $due, $working];
+        $this->assertSame(5, $launch['recommended_learn_minimum']);
+        $this->assertSame($expected, $launch['session_word_ids']);
+        $this->assertSame([$next, $review], $launch['category_ids']);
+        $this->assertSame([$words[$next][4] => $next] + array_fill_keys(array_slice($expected, 1), $review),
+            $launch['word_category_ids']);
+        $this->assertSame($expected, $launch['bounded']['target_word_ids']);
+        $this->assertSame($expected, $launch['bounded']['chunks'][0]['word_ids']);
+    }
+
     public function test_level_suggestions_use_today_even_before_word_progress_is_available(): void
     {
         global $wpdb;
@@ -1007,13 +1104,14 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame([0, 0, 1], [$result[1]['next_category_id'], $result[1]['studied'], $result[1]['new']]);
         $this->assertTrue($result[1]['has_study_today']);
         $this->assertNull($result[1]['practice_activity']);
-        $this->assertSame(2, $result[2]['next_category_id']);
-        $this->assertSame([$fresh_id], $result[2]['learn_word_ids']);
-        $this->assertSame(1, $result[2]['learn_word_count']);
+        $this->assertSame(0, $result[2]['next_category_id']);
+        $this->assertSame([], $result[2]['learn_word_ids']);
+        $this->assertSame(0, $result[2]['learn_word_count']);
+        $this->assertSame([$fresh_id], $result[2]['practice_activity']['session_word_ids']);
         $this->assertSame([$fresh_id], $result[3]['practice_activity']['session_word_ids']);
         $this->assertSame(3, $result[4]['next_category_id'], 'An unvisited exercise-only lesson remains available.');
         $this->assertSame(0, $result[4]['learn_word_count']);
-        $this->assertSame(2, $result[5]['learn_word_count'], 'An untouched lesson counts its own words.');
+        $this->assertSame(0, $result[5]['next_category_id'], 'An untouched level below the minimum offers no Learn suggestion.');
 
         $unseen = range($fresh_id, $fresh_id + 10);
         $practice_only = ll_tools_wordset_level_summarize($wordset, $uid, [1 => [2 => ['learning_supported' => false]]],
@@ -1141,7 +1239,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         }
         $progress[1] += ['mastery_unlocked' => 1, 'stage' => 5];
         $members[13][22] = $today;
-        $members[14][23] = $today;
+        $members[14] = [23 => $today] + array_intersect_key($members[11], array_fill_keys(range(1, 4), true));
         $levels = [1 => array_fill_keys([11, 12, 13, 14], []), 2 => [12 => []]];
         $history = [11 => $old, 12 => $old];
         $first = ll_tools_wordset_level_summarize(0, 0, $levels, $members, $history, $progress, [1 => 5, 2 => 35], $now, [13 => true]);

@@ -72,7 +72,7 @@ final class WordsetCurriculumGroupsTest extends LL_Tools_TestCase
         $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
         [$first, $starter, $later] = self::factory()->term->create_many(3, ['taxonomy' => 'word-category']);
         $assignments = [$first => 1, $starter => 1, $later => 2];
-        $public = static fn(int $id): array => ['id' => $id, 'is_public' => true, 'learning_supported' => true];
+        $public = static fn(int $id): array => ['id' => $id, 'is_public' => true, 'learning_supported' => true, 'count' => 5];
         $catalog = static function (array $ids) use ($wordset, $assignments, $public): array {
             $complete = null;
             return ll_tools_wordset_level_page_catalog($wordset, array_map($public, $ids), [], $complete, $assignments);
@@ -86,6 +86,19 @@ final class WordsetCurriculumGroupsTest extends LL_Tools_TestCase
         $this->assertSame($first, $catalog([$first, $later])['public']['levels'][0]['nextId']);
         update_term_meta($wordset, LL_TOOLS_WORDSET_STARTER_LESSON_META, $later);
         $this->assertSame($first, $catalog([$first, $starter, $later])['public']['levels'][0]['nextId']);
+    }
+
+    public function test_catalog_learn_recommendation_requires_five_words(): void
+    {
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        [$first, $second, $later] = self::factory()->term->create_many(3, ['taxonomy' => 'word-category']);
+        $catalog = ll_tools_wordset_level_page_catalog($wordset, [
+            ['id' => $first, 'is_public' => true, 'learning_supported' => true, 'count' => 4],
+            ['id' => $second, 'is_public' => true, 'learning_supported' => true, 'count' => 5],
+            ['id' => $later, 'is_public' => true, 'learning_supported' => true, 'count' => 3],
+        ], [], $complete, [$first => 1, $second => 1, $later => 2]);
+        $this->assertTrue($complete);
+        $this->assertSame([$second, 0], array_column($catalog['public']['levels'], 'nextId'));
     }
 
     public function test_level_cards_include_only_actual_categories_and_content_with_a_matching_level(): void
