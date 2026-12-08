@@ -567,10 +567,11 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
         $recording_ids_by_word = $fixture['recording_ids_by_word'];
         foreach ($recording_ids_by_word as $word_id => $recording_id) {
             wp_set_object_terms($recording_id, [(int) $isolation['term_id']], 'recording_type');
-            update_post_meta($recording_id, 'recording_text', get_the_title($word_id));
+            update_post_meta($recording_id, 'recording_text', 'Reference ' . $word_id);
         }
-        $unreviewed_word_id = array_key_first($recording_ids_by_word);
+        [$unreviewed_word_id, $long_word_id] = array_keys($recording_ids_by_word);
         update_post_meta($recording_ids_by_word[$unreviewed_word_id], 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        update_post_meta($recording_ids_by_word[$long_word_id], 'recording_text', 'This is a long sentence');
 
         ll_tools_save_user_study_goals([
             'enabled_modes' => ['learning', 'practice', 'self-check', 'listening'],
@@ -592,6 +593,7 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
         $this->assertSame('self-check', $recommendation['mode']);
         $this->assert_recommendation_word_count_within_bounds($recommendation, 'placement-known');
         $this->assertNotContains($unreviewed_word_id, $recommendation['session_word_ids']);
+        $this->assertNotContains($long_word_id, $recommendation['session_word_ids']);
 
         foreach ($recording_ids_by_word as $recording_id) {
             update_post_meta($recording_id, 'll_auto_transcription_review_fields', ['recording_text' => true]);
@@ -962,7 +964,7 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
                 update_post_meta($audio_post_id, 'audio_file_path', '/wp-content/uploads/rec-multi-audio-' . ($index + 1) . '-' . $i . '.mp3');
                 if ($isolation_id > 0) {
                     wp_set_object_terms($audio_post_id, [$isolation_id], 'recording_type');
-                    update_post_meta($audio_post_id, 'recording_text', get_the_title($word_id));
+                    update_post_meta($audio_post_id, 'recording_text', 'Reference ' . $word_id);
                 }
 
                 $word_ids_by_category[$effective_category_id][] = (int) $word_id;

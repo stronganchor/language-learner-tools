@@ -3,8 +3,16 @@ defined('ABSPATH') || exit;
 
 require_once __DIR__ . '/recording-metadata.php';
 
+/** Timed recall is intended for vocabulary, including short compounds and expressions. */
+function ll_tools_self_check_reference_is_short(string $transcription): bool {
+    $tokens = preg_split('/[\s\p{Z}]+/u', $transcription, -1, PREG_SPLIT_NO_EMPTY);
+    if ($tokens === false) { return false; }
+    $count = count(array_filter($tokens, static fn(string $token): bool => preg_match('/[\p{L}\p{N}]/u', $token) === 1));
+    return $count >= 1 && $count <= 3;
+}
+
 /**
- * Read current, reviewed Self Check references for already scoped words.
+ * Read current, reviewed short Self Check references for already scoped words.
  *
  * The bounded query reads recording metadata only. A populated field with no
  * pending flag is reviewed, since the review workflow removes flags on approval.
@@ -91,6 +99,10 @@ function ll_tools_get_self_check_reference_map(array $word_ids, ?bool &$complete
                 // Keep pronunciation scoring available when one of the reviewed clips supports it.
                 $rank = ($ipa !== '' ? 2 : 0) + ($text !== '' ? 1 : 0);
                 if ($rank <= $best_rank) {
+                    continue;
+                }
+                if (($text !== '' && !ll_tools_self_check_reference_is_short($text))
+                    || ($ipa !== '' && !ll_tools_self_check_reference_is_short($ipa))) {
                     continue;
                 }
                 $url = esc_url_raw(ll_tools_resolve_audio_file_url($metadata['audio_file_path'] ?? ''), ['http', 'https']);

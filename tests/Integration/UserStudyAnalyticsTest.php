@@ -4168,16 +4168,17 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $wordset = wp_insert_term('Starred Self Check Rotation ' . wp_generate_password(6, false), 'wordset');
         $this->assertIsArray($wordset);
         $wordset_id = (int) $wordset['term_id'];
-        $category = $this->createLearningSelectionCategory($wordset_id, 'Self Check Rotation', 'audio', 'text_title', 8);
+        $category = $this->createLearningSelectionCategory($wordset_id, 'Self Check Rotation', 'audio', 'text_title', 9);
         $category_id = $category['category_id'];
-        [$saved, $pending, $fresh, $practiced, $older, $unstarred, $awaiting_review, $introduction_only] = $category['word_ids'];
+        [$saved, $pending, $fresh, $practiced, $older, $unstarred, $awaiting_review, $introduction_only, $sentence] = $category['word_ids'];
         $eligible_starred = [$saved, $pending, $fresh, $practiced, $older];
-        $starred = [...$eligible_starred, $awaiting_review, $introduction_only];
+        $starred = [...$eligible_starred, $awaiting_review, $introduction_only, $sentence];
         foreach ([...$eligible_starred, $unstarred] as $word_id) {
             $this->prepareSelfCheckReference($word_id);
         }
         update_post_meta($this->prepareSelfCheckReference($awaiting_review), 'll_auto_transcription_review_fields', ['recording_text' => true]);
         $this->prepareSelfCheckReference($introduction_only, 'introduction');
+        update_post_meta($this->prepareSelfCheckReference($sentence), 'recording_text', 'Howk bıdên wışk nibin');
         ll_tools_save_user_study_state([
             'wordset_id' => $wordset_id,
             'category_ids' => [$category_id],
@@ -4244,7 +4245,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertNotEmpty($exhausted['word_ids']);
 
         $exact = ll_tools_build_user_study_selection_launch_plan(
-            $user_id, $wordset_id, [$category_id], '', 'self-check', [$awaiting_review, $introduction_only]
+            $user_id, $wordset_id, [$category_id], '', 'self-check', [$awaiting_review, $introduction_only, $sentence]
         );
         $this->assertIsArray($exact);
         $this->assertSame([], $exact['chunks']);
@@ -5056,7 +5057,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             ?: wp_insert_term(ucfirst($recording_type), 'recording_type', ['slug' => $recording_type]);
         $this->assertIsArray($type);
         wp_set_object_terms($recording_id, [(int) $type['term_id']], 'recording_type');
-        update_post_meta($recording_id, 'recording_text', get_the_title($word_id));
+        update_post_meta($recording_id, 'recording_text', 'Reference ' . $word_id);
         return $recording_id;
     }
 

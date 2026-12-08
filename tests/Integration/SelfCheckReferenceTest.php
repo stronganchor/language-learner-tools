@@ -96,6 +96,36 @@ final class SelfCheckReferenceTest extends LL_Tools_TestCase
         $this->assertSame(site_url('/wp-content/uploads/confirmed.mp3'), $after['url']);
     }
 
+    public function test_timed_self_check_keeps_short_compounds_and_skips_long_recordings(): void
+    {
+        $short = $this->word('Longer descriptive label in English');
+        $expression = $this->word('Short expression');
+        $long = $this->word('Grammar example');
+        $ipa_only = $this->word('Sentence');
+        $this->clip($short, 'compound', ['recording_text' => "Sırkê\u{00A0}angwır!", 'recording_ipa' => 'sɯrke aŋwɯr']);
+        $this->clip($expression, 'three-words', ['recording_text' => 'Mı fahm nıke.']);
+        $this->clip($short, 'sentence-alternate', [
+            'recording_text' => 'Howk bıdên wışk nıbin.',
+            'recording_ipa' => 'howk bɯden wɯʃk nɯbin',
+        ]);
+        $this->clip($long, 'long-text', ['recording_text' => "Howk bıdên\u{00A0}wışk nıbin.", 'recording_ipa' => 'howk']);
+        $this->clip($ipa_only, 'long-pronunciation', ['recording_ipa' => '[ howk bɯden wɯʃk nɯbin ]']);
+
+        $ids = [$short, $expression, $long, $ipa_only];
+        $this->assertSame([$short, $expression], ll_tools_get_self_check_reference_word_ids($ids, $complete));
+        $this->assertTrue($complete);
+        $rows = ll_tools_add_self_check_references([
+            ['id' => $short],
+            ['id' => $long, 'audio' => 'practice.mp3', 'self_check_reference' => ['url' => 'cached', 'text' => 'stale']],
+            ['id' => $ipa_only],
+        ]);
+        $this->assertSame(site_url('/wp-content/uploads/compound.mp3'), $rows[0]['self_check_reference']['url']);
+        $this->assertSame("Sırkê\u{00A0}angwır", $rows[0]['self_check_reference']['text']);
+        $this->assertSame('practice.mp3', $rows[1]['audio']);
+        $this->assertArrayNotHasKey('self_check_reference', $rows[1]);
+        $this->assertArrayNotHasKey('self_check_reference', $rows[2]);
+    }
+
     private function word(string $title): int
     {
         return (int) self::factory()->post->create([
