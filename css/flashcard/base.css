@@ -1007,6 +1007,15 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
     animation: ll-tools-loader-segment-sweep 1.05s linear infinite;
 }
 
+#ll-tools-loading-animation:not(.ll-tools-loading-animation--visualizer)::after {
+    content: "";
+    position: absolute;
+    /* Inside the mask's feathered edge, above the rotating segment. */
+    inset: 6px;
+    border: var(--ll-quiz-ui-border);
+    border-radius: 50%;
+}
+
 @keyframes ll-tools-spin {
     0% {
         transform: rotate(0deg);

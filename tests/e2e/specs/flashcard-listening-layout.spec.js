@@ -248,6 +248,11 @@ test('quiz progress and loading rings match the close button border', async ({ p
     await expect(loader).toBeVisible();
     await expect(loader).toHaveCSS('background-color', white);
     await expect(loader).toHaveCSS('border', closeBorder.shorthand);
+    const innerBorder = await loader.evaluate(el => {
+      const style = getComputedStyle(el, '::after');
+      return { content: style.content, border: style.border, inset: style.top, radius: style.borderRadius };
+    });
+    expect(innerBorder).toEqual({ content: '""', border: closeBorder.shorthand, inset: '6px', radius: '50%' });
     expect(await loader.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain(accent);
     await page.evaluate(() => window.LLFlashcards.Dom.hideLoadingImmediately());
 
