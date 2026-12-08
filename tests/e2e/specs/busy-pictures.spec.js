@@ -1356,5 +1356,35 @@ for (const touch of [false, true]) {
       expect(await tap(.38, .41, 0, touch ? -35 : -25)).toEqual(['tap', 31]);
       expect(await tap(.60, .72)).toEqual(['tap', 31]);
     });
+
+    test('ignores authored inactive areas even beside a thin target', async ({page}) => {
+      const targets = [
+        {id: 31, label: 'Bookcase', regions: [{
+          outline: [[.10,.22],[.90,.22],[.90,.77],[.10,.77]],
+          holes: [[[.306,.39],[.465,.39],[.465,.41],[.306,.41]]],
+        }]},
+        {id: 32, label: 'Book', box: [31, 41, 15, .4]},
+      ];
+      const inactiveRegions = [{outline: [[.306,.39],[.465,.39],[.465,.41],[.306,.41]]}];
+      const yard = {...config.scenes[0], targets, inactiveRegions,
+        exit: {box: [41, 39, 3, 2], label: 'Exit', nextId: 'kitchen'}};
+      await load(page, {config: {scenes: [yard, {...config.scenes[1], learnedCount: 0}]}});
+      await launch(page);
+      await expect.poll(() => log(page)).toContainEqual(['scene', targets.map(target => target.id)]);
+      const tap = async (x, y, offset = 0) => {
+        const point = await scenePoint(page, x, y);
+        if (touch) await page.touchscreen.tap(point.x - offset, point.y);
+        else await page.mouse.click(point.x, point.y + offset);
+      };
+
+      await tap(.38, .41, -8);
+      expect((await log(page)).filter(([kind]) => kind === 'tap')).toEqual([]);
+      await tap(.52, .60);
+      expect((await log(page)).filter(([kind]) => kind === 'tap')).toEqual([['tap', 31]]);
+      await tap(.38, .412);
+      expect((await log(page)).filter(([kind]) => kind === 'tap')).toEqual([['tap', 31], ['tap', 32]]);
+      await tap(.425, .40);
+      await expect(page.locator('.ll-busy-frame')).toHaveAttribute('data-scene-id', 'kitchen');
+    });
   });
 }

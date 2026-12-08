@@ -532,6 +532,10 @@ function ll_tools_busy_pictures_config(int $wordset_id, string $page_locale = ''
             if ($focus_box) {
                 $scenes[$id]['focusBox'] = $focus_box;
             }
+            $inactive_regions = ll_tools_busy_pictures_regions($definition['inactive_regions'] ?? null, false);
+            if ($inactive_regions) {
+                $scenes[$id]['inactiveRegions'] = $inactive_regions;
+            }
             if (isset($definition['tap_effect'])) {
                 $tap_effects[$id] = $definition['tap_effect'];
             }

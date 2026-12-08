@@ -94,6 +94,7 @@
     let exit;
     let exitButton;
     let exitRegions = [];
+    let inactiveRegions = [];
     let sceneBounds;
     let sceneChanging = false;
     let sceneAnimation;
@@ -450,6 +451,7 @@
             advanceScene(event);
             return;
         }
+        if (pointer && inactiveRegions.some(inactive => insideRegion(pointer.point, inactive))) return;
         if (region?.path.hasAttribute('hidden')) return;
         const nearby = nearbyForeground(pointer, region);
         if (nearby) {
@@ -741,6 +743,7 @@
         frame.dataset.sceneId = scene.id;
         exit = scene.exit;
         exitRegions = exit ? (exit.regions?.length ? exit.regions : [{box: exit.box}]).map(shapeGeometry) : [];
+        inactiveRegions = (scene.inactiveRegions || []).map(shapeGeometry);
         exitButton = undefined;
         fallbackNext.hidden = true;
 

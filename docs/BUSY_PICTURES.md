@@ -110,6 +110,10 @@ fields:
   Mark the main subject, such as the fruit stall. The camera also includes
   the authored exit and adds four percentage points of margin where possible.
   It keeps at least 45% of the image area visible when the screen shape allows.
+- `inactive_regions`: optional contours that ignore pointer taps, including
+  nearby-object assistance and question credit. They use the same `outline`,
+  `holes`, or `box` shapes as targets. Mark only the visible areas to keep
+  silent. Exits still take priority, and keyboard and voice targets remain available.
 - `targets`: one entry per `word_id`. Use `regions` for each visible copy of
   the word. A region can have an `outline` of `[x, y]` points measured in
   fractions from the image's top-left corner (0 to 1), plus optional nested
