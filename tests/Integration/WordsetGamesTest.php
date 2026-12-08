@@ -1031,6 +1031,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertEqualsCanonicalizing(ll_tools_get_category_game_slugs(), array_keys($icons));
         $this->assertCount(count($icons), array_unique($icons));
         $this->assertSame($icons, ll_tools_offline_app_rewrite_games_frontend_config(['icons' => $icons])['icons']);
+        $this->assertSame([LL_TOOLS_BASE_URL . 'media/right-answer.mp3'], $config['bubblePop']['bonusLifeAudioSources']);
+        $offline_config = ll_tools_offline_app_rewrite_games_frontend_config($config);
+        $this->assertSame(['./plugin/media/right-answer.mp3'], $offline_config['bubblePop']['bonusLifeAudioSources']);
         $catalog = [];
         foreach (ll_tools_get_category_game_definitions() as $slug => $definition) {
             $catalog[$slug] = ['slug' => $slug, 'title' => $definition['label']];

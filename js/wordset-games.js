@@ -6357,6 +6357,51 @@
         });
     }
 
+    function showBubbleBonusLife(ctx, run, card) {
+        const stage = ctx.$stage.get(0);
+        const canvas = ctx.canvas?.getBoundingClientRect();
+        if (!stage?.animate || !canvas?.width || !canvas.height) return Promise.resolve();
+
+        const bounds = stage.getBoundingClientRect();
+        const lives = ctx.$lives.get(0);
+        const icon = lives?.closest('.ll-wordset-game-stage__stat')?.querySelector('.ll-wordset-game-stage__stat-icon') || lives;
+        const target = icon?.getBoundingClientRect();
+        const counterVisible = target?.width > 0 && target?.height > 0;
+        const reduceMotion = root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const bubbleX = canvas.left + card.x * canvas.width / run.width;
+        const bubbleY = canvas.top + card.y * canvas.height / run.height;
+        const toX = counterVisible ? target.left + target.width / 2 : bubbleX;
+        const toY = counterVisible ? target.top + target.height / 2 : Math.max(bounds.top + 24, bubbleY - 56);
+        const fromX = reduceMotion ? toX : bubbleX;
+        const fromY = reduceMotion ? toY : bubbleY;
+        const dx = toX - fromX;
+        const dy = toY - fromY;
+
+        const heart = stage.ownerDocument.createElement('span');
+        heart.className = 'll-wordset-game-stage__bonus-life';
+        heart.dataset.llWordsetBonusLife = '';
+        heart.setAttribute('aria-hidden', 'true');
+        heart.style.left = (fromX - bounds.left - stage.clientLeft) + 'px';
+        heart.style.top = (fromY - bounds.top - stage.clientTop) + 'px';
+        stage.append(heart);
+
+        const move = (x, y, scale) => 'translate(-50%, -50%) translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')';
+        const frames = reduceMotion ? [{ opacity: 0.45 }, { opacity: 1 }, { opacity: 0 }] : [
+            { transform: move(0, 0, 0.85), opacity: 1, easing: 'ease-out' },
+            { transform: move(dx * 0.35, dy * 0.6, 1.1), offset: 0.47, easing: 'ease-in' },
+            { transform: move(dx, dy, 0.64), offset: 0.78 },
+            { transform: move(dx, dy, 0.85), opacity: 1, offset: 0.9 },
+            { transform: move(dx, dy, 0.68), opacity: 0 }
+        ];
+        run.bonusLifeEffect?.cancel();
+        const effect = heart.animate(frames, { duration: reduceMotion ? 420 : 760, fill: 'both' });
+        run.bonusLifeEffect = effect;
+        return effect.finished.catch(function () { /* Cancelled by a pause or game exit. */ }).finally(function () {
+            heart.remove();
+            if (run.bonusLifeEffect === effect) run.bonusLifeEffect = null;
+        });
+    }
+
     function handleCorrectHit(ctx, card) {
         const run = ctx.run;
         if (!run || !run.prompt || run.prompt.resolved) {
@@ -6364,17 +6409,19 @@
         }
         const gameConfig = getGameConfig(ctx, run);
         const isBubbleGame = isBubblePopRun(ctx, run);
-        const feedbackPlayback = playFeedbackSound(ctx, 'correct');
+        let feedbackPlayback = playFeedbackSound(ctx, 'correct');
 
         queueExposureOnce(ctx, run.prompt);
         queueOutcome(ctx, run.prompt, true, !!run.prompt.hadWrongBefore, { event_source: getRunEventSource(run) });
 
         run.coins += Math.max(1, toInt(gameConfig && gameConfig.correctCoinReward) || 1);
+        let bonusLife = false;
         if (isBubbleGame) {
             run.correctAnswers += 1;
             const beyondFirstBonus = run.correctAnswers - BUBBLE_POP_FIRST_BONUS_LIFE;
             if (beyondFirstBonus >= 0 && beyondFirstBonus % BUBBLE_POP_BONUS_LIFE_INTERVAL === 0) {
                 run.lives += 1;
+                bonusLife = true;
             }
         }
         updateHud(ctx);
@@ -6398,6 +6445,17 @@
         if (isBubbleGame) {
             applyBubbleBlastImpulse(run, card.x, card.y, getBubbleRadius(card), card);
             boostBubbleResolvedPromptExit(run, card.promptId, card.x, card.y);
+        }
+        if (bonusLife) {
+            feedbackPlayback = Promise.all([
+                showBubbleBonusLife(ctx, run, card),
+                playQueuedAudioSources(ctx, gameConfig.bonusLifeAudioSources, {
+                    cacheKey: 'bubble-pop-bonus-life',
+                    volume: 0.26,
+                    skipPreload: true,
+                    waitForPlaybackEnd: true
+                })
+            ]);
         }
         feedbackPlayback.finally(function () {
             if (!ctx.run || ctx.run !== run || run.ended) {
@@ -7195,6 +7253,7 @@
         }
 
         run.paused = true;
+        run.bonusLifeEffect?.cancel();
         clearPromptTimer(run, opts.preservePromptTimer !== false);
         pausePromptAudio(ctx);
         stopLineupCardAudio(ctx);
@@ -7305,6 +7364,7 @@
         const isWin = String(reason || '') === 'win';
 
         run.ended = true;
+        run.bonusLifeEffect?.cancel();
         run.awaitingPrompt = false;
         run.nextPreparedPrompt = null;
         run.nextPromptPromise = null;
@@ -7367,6 +7427,7 @@
             return;
         }
 
+        run.bonusLifeEffect?.cancel();
         if (run.rafId) {
             root.cancelAnimationFrame(run.rafId);
             run.rafId = 0;
@@ -13219,6 +13280,7 @@
             correctHitVolume: 0.28,
             wrongHitVolume: 0.2
         });
+        gameConfigs[BUBBLE_POP_GAME_SLUG].bonusLifeAudioSources = normalizeUrlList(bubblePop.bonusLifeAudioSources);
         gameConfigs[LINEUP_GAME_SLUG] = {
             slug: LINEUP_GAME_SLUG,
             minimumSequenceLength: Math.max(2, toInt(lineUp.minimumSequenceLength) || 3),

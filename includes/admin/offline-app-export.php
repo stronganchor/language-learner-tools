@@ -162,7 +162,7 @@ function ll_tools_offline_app_rewrite_games_frontend_config(array $config): arra
             continue;
         }
 
-        foreach (['correctHitAudioSources', 'wrongHitAudioSources'] as $audio_key) {
+        foreach (['correctHitAudioSources', 'wrongHitAudioSources', 'bonusLifeAudioSources'] as $audio_key) {
             if (!isset($config[$game_key][$audio_key])) {
                 continue;
             }

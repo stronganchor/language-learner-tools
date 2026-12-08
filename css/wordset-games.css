@@ -477,6 +477,52 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     gap: 6px;
 }
 
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] {
+    --ll-bubble-life-ink: var(--ll-wp-pill-red-text, #a52f45);
+    --ll-bubble-life-heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21 3.6 13.2C-2 8 4.1 1.1 9.1 4.9L12 7l2.9-2.1C20 1.1 26 8 20.4 13.2Z'/%3E%3C/svg%3E");
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__stat:has([data-ll-wordset-game-lives]) .ll-wordset-game-stage__stat-icon,
+.ll-wordset-game-stage__bonus-life::before {
+    background: var(--ll-bubble-life-ink);
+    mask: var(--ll-bubble-life-heart) center / contain no-repeat;
+}
+
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__stat:has([data-ll-wordset-game-lives]) .ll-wordset-game-stage__stat-icon {
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    font-size: 0;
+}
+
+.ll-wordset-game-stage__bonus-life {
+    position: absolute;
+    inset: auto;
+    inline-size: 2.4rem;
+    block-size: 2.4rem;
+    z-index: 4;
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 0 2px #fff) drop-shadow(0 2px 3px rgb(15 23 42 / .42));
+    pointer-events: none;
+}
+
+.ll-wordset-game-stage__bonus-life::before {
+    content: '';
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+}
+
+@media (forced-colors: active) {
+    .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] {
+        --ll-bubble-life-ink: Highlight;
+    }
+
+    .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__stat:has([data-ll-wordset-game-lives]) .ll-wordset-game-stage__stat-icon,
+    .ll-wordset-game-stage__bonus-life::before {
+        forced-color-adjust: none;
+    }
+}
+
 .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__hud-actions {
     grid-area: actions;
     gap: 6px;

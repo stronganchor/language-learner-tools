@@ -111,8 +111,14 @@ function buildGamesMarkup(zipaPending = false, provisionalCatalog = null) {
             <section class="ll-wordset-game-stage" data-ll-wordset-game-stage data-ll-wordset-active-game="" hidden>
               <div class="ll-wordset-game-stage__hud">
                 <div class="ll-wordset-game-stage__stats">
-                  <span data-ll-wordset-game-coins>0</span>
-                  <span data-ll-wordset-game-lives>3</span>
+                  <span class="ll-wordset-game-stage__stat">
+                    <span class="ll-wordset-game-stage__stat-icon" aria-hidden="true">◎</span>
+                    <span data-ll-wordset-game-coins>0</span>
+                  </span>
+                  <span class="ll-wordset-game-stage__stat">
+                    <span class="ll-wordset-game-stage__stat-icon" aria-hidden="true">✦</span>
+                    <span data-ll-wordset-game-lives>3</span>
+                  </span>
                 </div>
                 <div class="ll-wordset-game-stage__hud-actions">
                   <button type="button" class="ll-wordset-game-stage__nav ll-wordset-game-stage__nav--replay ll-prompt-audio-button" data-ll-wordset-game-replay-audio>
@@ -7178,6 +7184,104 @@ test('Bubble Pop awards one life at 60 correct answers and every 20 correct answ
   await waitForActivePrompt(page, 'bubble-pop');
   await expect(page.locator('[data-ll-wordset-game-lives]')).toHaveText('3');
 });
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  test(`Bubble Pop celebrates a bonus life with ${reducedMotion} motion settings`, async ({ page }) => {
+    const bonusCue = 'bubble-reward-fixture.mp3';
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.emulateMedia({ reducedMotion });
+    await openCatalogHistoryEntry(page);
+    await mountGamesPage(page, {
+      isLoggedIn: true,
+      audioLoadDelayMs: 0,
+      promptAudioDurationSeconds: 0.1,
+      bubblePopOverrides: { bonusLifeAudioSources: [`https://example.test/media/${bonusCue}`] }
+    });
+    await gameLaunchButton(page, 'bubble-pop').click();
+    await waitForActivePrompt(page, 'bubble-pop');
+    await page.evaluate(() => { window.LLWordsetGames.__ctx.run.correctAnswers = 58; });
+
+    const heart = page.locator('[data-ll-wordset-bonus-life]');
+    const lives = page.locator('[data-ll-wordset-game-lives]');
+    const heardBonus = () => page.evaluate(filename => window.__audioEventLog.filter(entry => entry === `prompt:${filename}`).length, bonusCue);
+    async function hit() {
+      return await page.evaluate(() => {
+        const game = window.LLWordsetGames;
+        const run = game.__ctx.run;
+        const target = run.cards.find(card => card.promptId === run.prompt.promptId && card.isTarget);
+        const canvas = game.__ctx.canvas.getBoundingClientRect();
+        const origin = {
+          x: canvas.left + target.x * canvas.width / run.width,
+          y: canvas.top + target.y * canvas.height / run.height
+        };
+        return { origin, promptId: run.prompt.promptId, hit: game.__debug.resolvePrompt('correct') };
+      });
+    }
+    async function nextPrompt(promptId) {
+      await page.waitForFunction(previousId => {
+        const run = window.LLWordsetGames.__debug.getRunState();
+        return run?.promptId > previousId && run.activeCardCount > 0 && !run.awaitingPrompt;
+      }, promptId);
+    }
+
+    const before = await hit();
+    expect(before.hit).toBe(true);
+    await nextPrompt(before.promptId);
+    await expect(lives).toHaveText('3');
+    await expect(heart).toHaveCount(0);
+    expect(await heardBonus()).toBe(0);
+
+    const bonus = await hit();
+    expect(bonus.hit).toBe(true);
+    await expect(lives).toHaveText('4');
+    await expect(heart).toBeVisible();
+    const positions = await heart.evaluate(node => {
+      const flight = node.getAnimations()[0];
+      const center = () => {
+        const rect = node.getBoundingClientRect();
+        return { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
+      };
+      flight.pause();
+      flight.currentTime = 0;
+      const start = center();
+      flight.currentTime = flight.effect.getComputedTiming().endTime - 1;
+      const end = center();
+      flight.finish();
+      const counter = document.querySelector('[data-ll-wordset-game-lives]')
+        .closest('.ll-wordset-game-stage__stat').querySelector('.ll-wordset-game-stage__stat-icon').getBoundingClientRect();
+      return { start, end, destination: { x: (counter.left + counter.right) / 2, y: (counter.top + counter.bottom) / 2 } };
+    });
+    expect(Math.hypot(positions.end.x - positions.destination.x, positions.end.y - positions.destination.y)).toBeLessThan(3);
+    if (reducedMotion === 'no-preference') {
+      expect(Math.hypot(positions.start.x - bonus.origin.x, positions.start.y - bonus.origin.y)).toBeLessThan(3);
+      expect(positions.end.y).toBeLessThan(positions.start.y);
+    } else {
+      expect(Math.hypot(positions.start.x - positions.end.x, positions.start.y - positions.end.y)).toBeLessThan(1);
+    }
+    await expect(heart).toHaveCount(0);
+    await expect.poll(heardBonus).toBe(1);
+    const heard = await page.evaluate(() => window.__audioEventLog);
+    const bonusIndex = heard.indexOf(`prompt:${bonusCue}`);
+    const popIndex = heard.lastIndexOf('bubble-pop-feedback', bonusIndex);
+    expect(popIndex).toBeGreaterThanOrEqual(0);
+    expect(heard.slice(popIndex + 1, bonusIndex)).toContain('bubble-pop-feedback-ended');
+    await nextPrompt(bonus.promptId);
+
+    const following = await hit();
+    expect(following.hit).toBe(true);
+    await nextPrompt(following.promptId);
+    await expect(lives).toHaveText('4');
+    await expect(heart).toHaveCount(0);
+    expect(await heardBonus()).toBe(1);
+
+    await page.evaluate(() => { window.LLWordsetGames.__ctx.run.correctAnswers = 79; });
+    expect((await hit()).hit).toBe(true);
+    await expect(heart).toBeVisible();
+    await heart.evaluate(node => node.getAnimations()[0].pause());
+    await closeRunPopup(page);
+    await expect(heart).toHaveCount(0);
+  });
+}
 
 test('Bubble Pop sends a wrong bubble up and off the board with the standard wrong-answer cue', async ({ page }) => {
   await page.clock.install();
