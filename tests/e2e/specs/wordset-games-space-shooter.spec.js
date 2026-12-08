@@ -7108,6 +7108,77 @@ for (const profile of ['ages 5–9', 'ages 5–9 with reduced motion', 'adult'])
   });
 }
 
+test('Bubble Pop awards one life at 60 correct answers and every 20 correct answers after that', async ({ page }) => {
+  test.setTimeout(45000);
+  const words = buildLargeSpaceShooterWords(110).map((word, index) => ({
+    ...word,
+    image: buildSvgImage(180 + index, 180, '#0284c7'),
+    option_blocked_ids: [],
+    similar_word_id: ''
+  }));
+  await openCatalogHistoryEntry(page);
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words,
+    audioLoadDelayMs: 0,
+    promptAudioDurationSeconds: 0.1,
+    bubblePopOverrides: { maxLoadedWords: words.length, correctCoinReward: 2, correctHitAudioSources: [] }
+  });
+  await page.getByRole('button', { name: 'All available words' }).click();
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+
+  const run = await page.evaluate(async () => {
+    const debug = window.LLWordsetGames.__debug;
+    const readLives = () => ({
+      run: debug.getRunState().lives,
+      hud: Number(document.querySelector('[data-ll-wordset-game-lives]').textContent)
+    });
+    async function nextPrompt(previousId) {
+      const deadline = performance.now() + 4000;
+      while (performance.now() < deadline) {
+        const prompt = debug.getRunState();
+        if (prompt?.promptId > previousId && prompt.activeCardCount > 0 && !prompt.awaitingPrompt) return;
+        await new Promise(requestAnimationFrame);
+      }
+      throw new Error('Bubble Pop did not advance to the next prompt');
+    }
+
+    const initial = readLives();
+    const rewards = [];
+    let afterMiss;
+    let afterTimeout;
+    for (let nextCorrect = 1; nextCorrect <= 101; nextCorrect += 1) {
+      if (nextCorrect === 60) {
+        if (!debug.resolvePrompt('wrong')) throw new Error('No wrong bubble was available');
+        afterMiss = readLives();
+      }
+      if (nextCorrect === 80) {
+        const previous = debug.getRunState().promptId;
+        debug.resolvePrompt('timeout');
+        afterTimeout = readLives();
+        await nextPrompt(previous);
+      }
+      const previous = debug.getRunState().promptId;
+      if (!debug.resolvePrompt('correct')) throw new Error('No correct bubble was available');
+      rewards.push(readLives());
+      await nextPrompt(previous);
+    }
+    return { initial, rewards, afterMiss, afterTimeout };
+  });
+
+  expect(run.initial).toEqual({ run: 3, hud: 3 });
+  expect(run.afterMiss).toEqual({ run: 2, hud: 2 });
+  expect(run.afterTimeout).toEqual({ run: 3, hud: 3 });
+  const expectedLives = [...Array(79).fill(3), ...Array(20).fill(4), 5, 5];
+  expect(run.rewards).toEqual(expectedLives.map(lives => ({ run: lives, hud: lives })));
+
+  await closeRunPopup(page);
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+  await expect(page.locator('[data-ll-wordset-game-lives]')).toHaveText('3');
+});
+
 test('Bubble Pop sends a wrong bubble up and off the board with the standard wrong-answer cue', async ({ page }) => {
   await page.clock.install();
   await mountGamesPage(page, { isLoggedIn: true, promptAudioDurationSeconds: 0.2 });

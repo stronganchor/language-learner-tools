@@ -8,6 +8,8 @@
     const SPACE_SHOOTER_SHOT_SECONDS = 0.68;
     const BUBBLE_POP_GAME_SLUG = 'bubble-pop';
     const BUBBLE_POP_CARD_COUNT = 4;
+    const BUBBLE_POP_FIRST_BONUS_LIFE = 60;
+    const BUBBLE_POP_BONUS_LIFE_INTERVAL = 20;
     const BUBBLE_LEGACY_RECENT_PROMPT_LIMIT = 120;
     const BUBBLE_CYCLE_FETCH_LIMIT = 3;
     const UNSCRAMBLE_GAME_SLUG = 'unscramble';
@@ -6368,6 +6370,13 @@
         queueOutcome(ctx, run.prompt, true, !!run.prompt.hadWrongBefore, { event_source: getRunEventSource(run) });
 
         run.coins += Math.max(1, toInt(gameConfig && gameConfig.correctCoinReward) || 1);
+        if (isBubbleGame) {
+            run.correctAnswers += 1;
+            const beyondFirstBonus = run.correctAnswers - BUBBLE_POP_FIRST_BONUS_LIFE;
+            if (beyondFirstBonus >= 0 && beyondFirstBonus % BUBBLE_POP_BONUS_LIFE_INTERVAL === 0) {
+                run.lives += 1;
+            }
+        }
         updateHud(ctx);
         card.exploding = true;
         card.explosionStyle = isBubbleGame ? 'bubble-correct' : 'correct';
@@ -9138,6 +9147,7 @@
             },
             coins: 0,
             lives: gameConfig.lives,
+            correctAnswers: 0,
             promptsResolved: 0,
             lastFireAt: 0,
             lastFrameAt: 0,
