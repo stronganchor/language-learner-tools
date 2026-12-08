@@ -79,9 +79,23 @@ function ll_tools_gender_game_marked_rows(
             }
         }
     }
-    $values = array_values(array_unique(array_map('strtolower', $values)));
-    $in_values = implode(',', array_fill(0, count($values), 'LOWER(%s)'));
-    $params = array_merge([(int) $wordset->term_id, "\u{FE0E}", "\u{FE0F}"], $values);
+    // Some WordPress databases store UTF-8 application bytes written through a
+    // latin1 connection. Match both the Unicode value and its stored legacy
+    // spelling independently of the connection used for this request.
+    $values = array_values(array_unique(array_map('bin2hex', $values)));
+    $unicode = 'LOWER(CONVERT(UNHEX(%s) USING utf8mb4))';
+    $latin1 = 'LOWER(CONVERT(CONVERT(UNHEX(%s) USING latin1) USING utf8mb4))';
+    $in_values = implode(',', array_fill(0, count($values), "$unicode,$latin1"));
+    $params = [(int) $wordset->term_id];
+    foreach ($values as $value) {
+        $params[] = $value;
+        $params[] = $value;
+    }
+    $clean_gender = 'CONVERT(gender.meta_value USING utf8mb4)';
+    foreach (['EFB88E', 'EFB88F'] as $selector) {
+        $clean_gender = "REPLACE(REPLACE($clean_gender, CONVERT(0x$selector USING utf8mb4), ''),"
+            . " CONVERT(CONVERT(0x$selector USING latin1) USING utf8mb4), '')";
+    }
     $scope = '';
     if ($category_id > 0) {
         $scope .= ' AND category_tt.term_id = %d';
@@ -115,7 +129,9 @@ function ll_tools_gender_game_marked_rows(
         $params = array_merge($params, $hidden_categories);
     }
 
-    $columns = $category_id > 0 ? 'word.ID, gender.meta_value' : 'DISTINCT category_tt.term_id AS ID';
+    $columns = $category_id > 0
+        ? 'word.ID, HEX(CONVERT(gender.meta_value USING utf8mb4)) AS unicode_hex, HEX(CONVERT(gender.meta_value USING latin1)) AS legacy_hex'
+        : 'DISTINCT category_tt.term_id AS ID';
     $order = 'category_tt.term_id ASC';
     if ($category_id > 0) {
         $order = $target_word_ids === null ? 'RAND()' : 'word.ID ASC';
@@ -132,7 +148,7 @@ function ll_tools_gender_game_marked_rows(
              ON category_tt.term_taxonomy_id = category_rel.term_taxonomy_id AND category_tt.taxonomy = 'word-category'
          WHERE wordset_tt.taxonomy = 'wordset' AND wordset_tt.term_id = %d
            AND word.post_type = 'words' AND word.post_status = 'publish' AND word.post_password = ''
-           AND BINARY LOWER(TRIM(REPLACE(REPLACE(gender.meta_value, %s, ''), %s, ''))) IN ($in_values)
+           AND BINARY LOWER(TRIM($clean_gender)) IN ($in_values)
            AND gender.meta_id = (
                SELECT MIN(first_gender.meta_id) FROM {$wpdb->postmeta} first_gender
                WHERE first_gender.post_id = word.ID AND first_gender.meta_key = 'll_grammatical_gender'
@@ -211,9 +227,16 @@ function ll_tools_gender_game_word_candidates(
     $configured = array_map('strval', array_keys($options));
     $matches = [];
     foreach ($rows as $row) {
-        $value = ll_tools_wordset_normalize_gender_value_for_options((string) $row['meta_value'], $configured);
-        if (isset($options[$value])) {
-            $matches[(int) $row['ID']] = $options[$value]['key'];
+        foreach (['unicode_hex', 'legacy_hex'] as $encoding) {
+            $raw = hex2bin($row[$encoding] ?? '');
+            if (!$raw || !preg_match('//u', $raw)) {
+                continue;
+            }
+            $value = ll_tools_wordset_normalize_gender_value_for_options($raw, $configured);
+            if (isset($options[$value])) {
+                $matches[(int) $row['ID']] = $options[$value]['key'];
+                break;
+            }
         }
     }
     if ($selected === null) {

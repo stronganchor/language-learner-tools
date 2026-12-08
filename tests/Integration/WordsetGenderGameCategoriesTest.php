@@ -70,6 +70,39 @@ final class WordsetGenderGameCategoriesTest extends LL_Tools_TestCase
         $this->assertSame('secret', get_post($private)->post_password);
     }
 
+    public function test_gender_markings_survive_legacy_latin1_storage_and_connection(): void
+    {
+        global $wpdb;
+        wp_set_current_user(0);
+        $course = $this->wordset();
+        $safe_category = $this->category($course, 'Standard encoding');
+        $legacy_category = $this->category($course, 'Legacy encoding');
+        $safe = $this->word($course, $safe_category, 'Hen', 'Dişil');
+        $legacy = $this->word($course, $legacy_category, 'Duck', '');
+        $this->assertSame(['Eril', 'Dişil', 'Örnek'], ll_tools_wordset_get_gender_options((int) $course->term_id));
+        $previous = $wpdb->get_row('SELECT @@character_set_client AS client_charset, @@character_set_connection AS connection_charset, @@character_set_results AS results_charset, @@collation_connection AS connection_collation', ARRAY_A);
+
+        $wpdb->set_charset($wpdb->dbh, 'latin1', 'latin1_swedish_ci');
+        try {
+            update_post_meta($legacy, 'll_grammatical_gender', 'Dişil');
+            $stored = $wpdb->get_var($wpdb->prepare(
+                "SELECT HEX(meta_value) FROM {$wpdb->postmeta} WHERE post_id=%d AND meta_key='ll_grammatical_gender'",
+                $legacy
+            ));
+            $this->assertNotSame(strtoupper(bin2hex('Dişil')), $stored);
+            $this->assertContains($legacy_category, array_column(ll_tools_gender_game_category_choices($course), 'id'));
+            $this->assertSame([$legacy => 'feminine'], ll_tools_gender_game_word_candidates($course, $legacy_category, [$legacy]));
+            $this->assertSame([$safe => 'feminine'], ll_tools_gender_game_word_candidates($course, $safe_category, [$safe]));
+        } finally {
+            $wpdb->set_charset($wpdb->dbh, $previous['client_charset']);
+            $wpdb->query($wpdb->prepare(
+                'SET character_set_connection = %s, character_set_results = %s, collation_connection = %s',
+                $previous['connection_charset'], $previous['results_charset'], $previous['connection_collation']
+            ));
+        }
+        $this->assertSame([$legacy => 'feminine'], ll_tools_gender_game_word_candidates($course, $legacy_category, [$legacy]));
+    }
+
     public function test_curated_agreement_requires_unchanged_questions_from_the_same_speaker(): void
     {
         wp_set_current_user(0);
