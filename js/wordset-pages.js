@@ -19117,6 +19117,35 @@
         return remaining.size === 0;
     }
 
+    function launchDailyGenderGrammar(activity, onClose) {
+        const study = activity.study;
+        if (!ajaxUrl || Number(study?.wordsetId) !== wordsetId || !study.action || !study.sessionId || !study.day
+            || !study.targets || !window.LLGenderGrammar?.launch) {
+            return false;
+        }
+        const writes = [];
+        let saveFailed = false;
+        return window.LLGenderGrammar.launch(activity, function (item, correct) {
+            const target = study.targets[item.wordId];
+            if (!target) return;
+            const write = postStudyMutation({
+                action: study.action,
+                wordset_id: study.wordsetId,
+                day: study.day,
+                session_id: study.sessionId,
+                word_id: item.wordId,
+                category_id: target.categoryId,
+                nonce: target.nonce,
+                is_correct: correct ? '1' : '0'
+            });
+            writes.push(write.then(null, function () { saveFailed = true; }));
+        }, function () {
+            $.when(...writes).always(function () {
+                onClose(saveFailed ? i18n.saveError : '');
+            });
+        });
+    }
+
     function launchCurriculumPlan(level, operation, action, requestedMode, request, error, continuation, goal) {
         const filtered = operation === 'launch' && level > 0 && ['due', 'hard', 'starred'].includes(action);
         if (requestedMode === 'listening') warmupFlashcardVisualizerContext();
@@ -19208,6 +19237,14 @@
             // A reasonless launch from a cached older page uses the first unfinished goal.
             const daily = level === 0 && operation === 'launch' && action === 'review';
             const mode = !goal && daily && ['gender', 'learning', 'self-check'].includes(plan?.mode) ? plan.mode : requestedMode;
+            if (daily && mode === 'gender' && plan?.reason === 'gender' && plan.gender_grammar) {
+                cleanup();
+                finishFlashcardLaunch(token);
+                if (!launchDailyGenderGrammar(plan.gender_grammar, message => curriculum.returnFromDailyGoal(message))) {
+                    reportLaunchError();
+                }
+                return;
+            }
             const dailyLearn = daily && mode === 'learning' && plan?.reason === 'learn';
             const ids = uniqueIntList(plan && plan.category_ids || []);
             const wordIds = uniqueIntList(plan && plan.session_word_ids || []);

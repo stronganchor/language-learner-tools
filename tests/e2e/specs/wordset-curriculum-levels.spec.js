@@ -184,6 +184,10 @@ async function mount(page, options = {}) {
       const params = new URLSearchParams(route.request().postData() || '');
       const data = Object.fromEntries(params);
       reqs.push(data);
+      if (data.action === 'll_tools_gender_grammar_daily_answer' && options.genderGrammarAnswer) {
+        await options.genderGrammarAnswer(data);
+        return route.fulfill({json:{success:true,data:{recorded:true}}});
+      }
       if (data.action === 'll_tools_daily_transcription_review') {
         const transcript = options.transcriptionReview(data);
         return route.fulfill(transcript.status ? transcript : {json:{success:true,data:transcript}});
@@ -238,6 +242,9 @@ async function mount(page, options = {}) {
         return route.fulfill({json:{success:true,data:{level:1,days:summaryRow.days}}});
       }
       if (data.operation === 'launch' && options.launchFailure) return route.fulfill(options.launchFailure);
+      if (data.operation === 'launch' && data.goal_reason === 'gender' && options.genderGrammar) {
+        return route.fulfill({json:{success:true,data:{mode:'gender',reason:'gender',gender_grammar:options.genderGrammar}}});
+      }
       if ((data.operation === 'launch' || data.operation === 'quiz') && options.successful) {
         if (data.launch_mode === 'listening' && options.coldListening) {
           return route.fulfill({json:{success:true,data:{mode:'listening',stream_categories:true,category_ids:[2,1],session_word_ids:[]}}});
@@ -4488,4 +4495,43 @@ test('Gender appears before the open vocabulary goals it can advance', async ({p
   await expectDailyCount(dailyTile(page,'hard'),3,5);
   await expectDailyCount(dailyTile(page,'starred'),4,9);
   await expect.poll(reasons).toEqual(['due','hard','starred','least_recent','gender']);
+});
+
+test('the grammar pilot opens daily practice and refreshes after credit is saved', async ({page}) => {
+  await instrumentQuiz(page);
+  await page.addInitScript(() => {
+    window.LLGenderGrammar = {
+      launch(activity, answer, close) {
+        window.grammarRound = {activity, answer, close};
+        return true;
+      }
+    };
+  });
+  const credit = 'll_tools_gender_grammar_daily_answer';
+  const item = {wordId:2002, wordText:'A noun', gender:'feminine'};
+  const grammar = {items:[item],targetWordIds:[2002],study:{action:credit,wordsetId:77,day,sessionId:'test-session',
+    targets:{2002:{categoryId:2,nonce:'target-nonce'}}}};
+  const summary = {review:dailyReview(goal('gender',1)),levels:{}};
+  let save;
+  const delay = new Promise(resolve => { save = resolve; });
+  const requests = await mount(page,{signed:true,summary,genderGrammar:grammar,genderGrammarAnswer:async () => {
+    await delay;
+    summary.review = dailyReview(goal('gender',1,1));
+  }});
+  const tile = dailyTile(page,'gender');
+  await expectDailyCount(tile,0,1);
+  await tile.click();
+  await expect.poll(() => page.evaluate(() => window.grammarRound?.activity.targetWordIds)).toEqual([2002]);
+  await page.evaluate(() => {
+    const round = window.grammarRound;
+    round.answer(round.activity.items[0], true);
+    round.close();
+  });
+  await expect.poll(() => requests.filter(request => request.action === credit)).toEqual([{
+    action:credit,wordset_id:'77',day,session_id:'test-session',word_id:'2002',category_id:'2',nonce:'target-nonce',is_correct:'1'
+  }]);
+  await expectDailyCount(tile,0,1);
+  expect(await page.evaluate(() => window.launchedQuizzes)).toEqual([]);
+  save();
+  await expectDailyCount(tile,1,1);
 });

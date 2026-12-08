@@ -96,6 +96,10 @@ The game opens full-screen on the first real question and plays its recording. U
 
 Reading belongs on screen by default when spelling or written sentence recognition is the goal. In this activity the skill is hearing the agreement. Audio carries that distinction, and the written comparison supports learners who want to see it.
 
+The Games card's lesson chooser lists visible categories with gender-marked vocabulary. Lessons can reuse reviewed agreement sounds from their dialect when the recording and noun form support it. Use the word's picture or audio and the course's configured gender choices when a suitable agreement clip is unavailable. Keep authored masks for recordings where the cut points have been checked.
+
+The daily pilot uses a profile-specific wordset ID in the `_ll_gender_grammar_daily_goal_wordset` user meta field. It opens up to 15 familiar gender-marked words as practice rounds, records outcomes through study progress, and returns to the goals on close. Remove the field to switch the profile back to the standard Gender goal. The Games card is available independently of enrollment.
+
 ## Required acceptance checks
 
 - Follow the first-use path without reading labels. Complete a round, get one wrong, recover, replay a clue, move forward, and return to the original screen.

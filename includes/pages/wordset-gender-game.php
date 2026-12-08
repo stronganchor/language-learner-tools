@@ -1,6 +1,8 @@
 <?php
 defined('ABSPATH') || exit;
 
+require_once __DIR__ . '/wordset-gender-game-categories.php';
+
 /** Recheck the authored category, words and recordings without scanning the whole wordset. */
 function ll_tools_gender_game_materialize(WP_Term $wordset, array $pilot): array {
     $wordset_id = (int) $wordset->term_id;
@@ -85,6 +87,7 @@ function ll_tools_gender_game_materialize(WP_Term $wordset, array $pilot): array
         return [];
     }
     return [
+        'categoryId' => $category_id,
         'category' => ll_tools_get_category_display_name($category, ['wordset_ids' => [$wordset_id]]) ?: (string) $category->name,
         'items' => $playable,
     ];
@@ -175,6 +178,38 @@ function ll_tools_gender_game_requested(): bool {
     return ll_tools_get_wordset_page_view() === 'games' && ($_GET['ll_game'] ?? '') === 'listen-for-gender';
 }
 
+function ll_tools_gender_game_deck(WP_Term $wordset): array {
+    $requested = ll_tools_gender_game_requested() ? ($_GET['ll_gender_category'] ?? null) : null;
+    if ($requested !== null && (!is_string($requested) || !preg_match('/^[1-9][0-9]*$/D', $requested))) {
+        return [];
+    }
+    static $decks = [];
+    $category_id = (int) $requested;
+    $key = implode(':', [get_current_blog_id(), get_current_user_id(), (int) $wordset->term_id, $category_id]);
+    if (isset($decks[$key])) {
+        return $decks[$key];
+    }
+
+    $pilot = ll_tools_gender_game_pilot($wordset);
+    if ($pilot && (!$category_id || $category_id === (int) $pilot['categoryId'])) {
+        $category = ll_tools_gender_game_category_payload($wordset, (int) $pilot['categoryId']);
+        $authored_ids = array_fill_keys(array_column($pilot['items'], 'wordId'), true);
+        $generic_items = array_filter($category['items'] ?? [], static fn(array $item): bool => !isset($authored_ids[$item['wordId']]));
+        $items = array_merge($pilot['items'], $generic_items);
+        return $decks[$key] = ['items' => array_values($items)] + $pilot + $category;
+    }
+    if ($category_id) {
+        return $decks[$key] = ll_tools_gender_game_category_payload($wordset, $category_id);
+    }
+    foreach (array_slice(ll_tools_gender_game_category_choices($wordset), 0, 3) as $choice) {
+        $deck = ll_tools_gender_game_category_payload($wordset, (int) $choice['id']);
+        if (!empty($deck['items'])) {
+            return $decks[$key] = $deck;
+        }
+    }
+    return $decks[$key] = [];
+}
+
 function ll_tools_gender_game_back_url(WP_Term $wordset): string {
     return ll_tools_wordset_page_with_back_url(
         ll_tools_get_wordset_page_view_url($wordset, 'games'),
@@ -206,7 +241,11 @@ function ll_tools_gender_game_text(): array {
         'chooseSentence' => __('Which recording goes with this picture?', 'll-tools-text-domain'),
         'choosePicture' => __('Which picture goes with this recording?', 'll-tools-text-domain'),
         'chooseText' => __('Which sound fills the gap?', 'll-tools-text-domain'),
+        'chooseAgreement' => __('Which recording goes with this word?', 'll-tools-text-domain'),
+        'chooseGender' => __('Which gender does this word have?', 'll-tools-text-domain'),
         'back' => __('Back to games', 'll-tools-text-domain'),
+        'backToGoals' => __('Back to goals', 'll-tools-text-domain'),
+        'categories' => __('Choose a lesson', 'll-tools-text-domain'),
         'close' => __('Close activity', 'll-tools-text-domain'),
         'loading' => __('Loading the game', 'll-tools-text-domain'),
         'javascript' => __('Turn on JavaScript to play.', 'll-tools-text-domain'),
@@ -224,7 +263,9 @@ function ll_tools_gender_game_text(): array {
             'complete' => 'Etkinliği tamamladın!', 'progress' => '{current} / {total}. tur', 'chooseSentence' => 'Hangi kayıt bu resme uyuyor?',
             'perfect' => 'Mükemmel!', 'goodJob' => 'Aferin!', 'keepPracticingTitle' => 'Çalışmaya devam et!', 'scoreCorrect' => 'Doğru',
             'choosePicture' => 'Hangi resim bu kayda uyuyor?', 'chooseText' => 'Boşluğa hangisi geliyor?',
+            'chooseAgreement' => 'Hangi kayıt bu kelimeye uyuyor?', 'chooseGender' => 'Bu kelimenin dilbilgisel cinsiyeti ne?',
             'back' => 'Oyunlara dön', 'close' => 'Etkinliği kapat', 'loading' => 'Oyun yükleniyor',
+            'backToGoals' => 'Hedeflere dön', 'categories' => 'Ders seç',
             'javascript' => 'Oynamak için JavaScript’i aç.', 'audioError' => 'Kayıt çalınamadı. Tekrar dene.', 'unavailable' => 'Oyun şu anda açılamıyor.',
         ],
         'de' => [
@@ -236,7 +277,9 @@ function ll_tools_gender_game_text(): array {
             'perfect' => 'Perfekt!', 'goodJob' => 'Gut gemacht!', 'keepPracticingTitle' => 'Übe weiter!', 'scoreCorrect' => 'Richtig',
             'chooseSentence' => 'Welche Aufnahme passt zu diesem Bild?', 'choosePicture' => 'Welches Bild passt zu dieser Aufnahme?',
             'chooseText' => 'Was gehört in die Lücke?', 'back' => 'Zurück zu den Spielen', 'close' => 'Aktivität schließen',
+            'chooseAgreement' => 'Welche Aufnahme passt zu diesem Wort?', 'chooseGender' => 'Welches Genus hat dieses Wort?',
             'loading' => 'Das Spiel wird geladen',
+            'backToGoals' => 'Zurück zu den Zielen', 'categories' => 'Lektion auswählen',
             'javascript' => 'Aktiviere JavaScript, um zu spielen.', 'audioError' => 'Die Aufnahme konnte nicht abgespielt werden. Versuche es noch einmal.',
             'unavailable' => 'Das Spiel ist gerade nicht verfügbar.',
         ],
@@ -244,18 +287,25 @@ function ll_tools_gender_game_text(): array {
     return ($translations[$language] ?? []) + $en;
 }
 
-function ll_tools_gender_game_enqueue(WP_Term $wordset): void {
+function ll_tools_gender_game_enqueue(WP_Term $wordset, bool $daily_home = false): void {
     ll_enqueue_asset_by_timestamp('/css/wordset-gender-game.css', 'll-wordset-gender-game-css', ['ll-wordset-pages-css']);
-    $pilot = ll_tools_gender_game_pilot($wordset);
-    if (!$pilot) {
+    if (!$daily_home && !ll_tools_gender_game_requested() && !ll_tools_gender_game_pilot($wordset)) {
+        return;
+    }
+    $deck = $daily_home ? [] : ll_tools_gender_game_deck($wordset);
+    if (!$daily_home && empty($deck['items'])) {
         return;
     }
     $handle = 'll-wordset-gender-game-js';
     ll_enqueue_asset_by_timestamp('/js/wordset-gender-game.js', $handle, [], true);
-    $config = $pilot + [
-        'backUrl' => ll_tools_gender_game_back_url($wordset),
+    $text = ll_tools_gender_game_text();
+    if ($daily_home) {
+        $text['back'] = $text['backToGoals'];
+    }
+    $config = $deck + [
+        'backUrl' => $daily_home ? ll_tools_get_wordset_page_view_url($wordset) : ll_tools_gender_game_back_url($wordset),
         'locale' => ll_tools_current_entity_translation_locale(),
-        'i18n' => ll_tools_gender_game_text(),
+        'i18n' => $text,
         'feedback' => [
             'correct' => LL_TOOLS_BASE_URL . 'media/right-answer.mp3?ver=2',
             'incorrect' => LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3?ver=2',
@@ -267,12 +317,11 @@ function ll_tools_gender_game_enqueue(WP_Term $wordset): void {
 }
 
 function ll_tools_gender_game_disable_profile_cache(): void {
-    if (!is_user_logged_in() || !ll_tools_is_wordset_page_context() || ll_tools_get_wordset_page_view() !== 'games') {
+    if (!is_user_logged_in() || !ll_tools_is_wordset_page_context()) {
         return;
     }
     $wordset = ll_tools_get_wordset_page_term();
-    // The catalogue now carries the same profile-filtered pilot as the standalone stage.
-    if (!ll_tools_gender_game_requested() && (!$wordset instanceof WP_Term || $wordset->slug !== 'bingol-merkez')) {
+    if (!$wordset instanceof WP_Term || (ll_tools_get_wordset_page_view() !== 'games' && !ll_tools_gender_game_daily_home($wordset))) {
         return;
     }
     if (!defined('DONOTCACHEPAGE')) {
@@ -282,10 +331,15 @@ function ll_tools_gender_game_disable_profile_cache(): void {
 }
 add_action('template_redirect', 'll_tools_gender_game_disable_profile_cache');
 
+function ll_tools_gender_game_daily_home(WP_Term $wordset): bool {
+    return in_array(ll_tools_get_wordset_page_view(), ['', 'main'], true)
+        && ll_tools_wordset_level_uses_gender_grammar(get_current_user_id(), (int) $wordset->term_id);
+}
+
 function ll_tools_gender_game_render_stage(WP_Term $wordset): string {
     $text = ll_tools_gender_game_text();
     $back = ll_tools_gender_game_back_url($wordset);
-    $pilot = ll_tools_gender_game_pilot($wordset);
+    $has_game = !empty(ll_tools_gender_game_deck($wordset)['items']);
     ob_start();
     ?>
     <main class="ll-wordset-page ll-gender-game ll-gender-game--fallback-page">
@@ -297,7 +351,7 @@ function ll_tools_gender_game_render_stage(WP_Term $wordset): string {
                 <h1 class="ll-gender-game__sr"><?php echo esc_html($text['title']); ?></h1>
             </header>
             <div class="ll-gender-game__splash ll-gender-game__fallback">
-                <?php if ($pilot) : ?>
+                <?php if ($has_game) : ?>
                     <div class="ll-gender-game__opening-sheen" aria-hidden="true"></div>
                     <span class="ll-gender-game__sr" role="status"><?php echo esc_html($text['loading']); ?></span>
                     <noscript><?php echo esc_html($text['javascript']); ?></noscript>
@@ -307,7 +361,7 @@ function ll_tools_gender_game_render_stage(WP_Term $wordset): string {
             </div>
         </div>
     </main>
-    <?php if ($pilot) : ?>
+    <?php if ($has_game) : ?>
         <dialog id="ll-gender-game" class="ll-wordset-page ll-gender-game"></dialog>
     <?php endif; ?>
     <?php
@@ -316,13 +370,14 @@ function ll_tools_gender_game_render_stage(WP_Term $wordset): string {
 
 function ll_tools_gender_game_render_card(WP_Term $wordset): void {
     $pilot = ll_tools_gender_game_pilot($wordset);
-    if (!$pilot) {
+    $choices = ll_tools_gender_game_category_choices($wordset);
+    if (!$choices && !$pilot) {
         return;
     }
     $text = ll_tools_gender_game_text();
     $url = add_query_arg('ll_game', 'listen-for-gender', ll_tools_gender_game_back_url($wordset));
     $screenshot = 'media/game-preview-gender.webp';
-    $preview_image = is_file(LL_TOOLS_BASE_PATH . $screenshot) ? LL_TOOLS_BASE_URL . $screenshot : $pilot['items'][0]['image'];
+    $preview_image = is_file(LL_TOOLS_BASE_PATH . $screenshot) ? LL_TOOLS_BASE_URL . $screenshot : ($pilot['items'][0]['image'] ?? '');
     ?>
     <article class="ll-wordset-game-card is-launchable" data-ll-gender-game-card>
         <div class="ll-wordset-game-card__preview">
@@ -330,10 +385,20 @@ function ll_tools_gender_game_render_card(WP_Term $wordset): void {
         </div>
         <div class="ll-wordset-game-card__body">
             <h2 class="ll-wordset-game-card__title"><?php echo esc_html($text['title']); ?></h2>
-            <p class="screen-reader-text"><?php echo esc_html($pilot['category']); ?></p>
+            <p class="screen-reader-text"><?php echo esc_html($pilot['category'] ?? $choices[0]['label']); ?></p>
+            <?php if (count($choices) > 1) : ?>
+                <details class="ll-gender-game-categories">
+                    <summary><?php echo esc_html($text['categories']); ?></summary>
+                    <ul>
+                        <?php foreach ($choices as $choice) : ?>
+                            <li><a data-ll-gender-category="<?php echo esc_attr($choice['id']); ?>" href="<?php echo esc_url(add_query_arg('ll_gender_category', $choice['id'], $url)); ?>"><?php echo esc_html($choice['label']); ?></a></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </details>
+            <?php endif; ?>
         </div>
         <div class="ll-wordset-game-card__actions">
-            <a class="ll-wordset-game-card__launch" href="<?php echo esc_url($url); ?>" aria-label="<?php echo esc_attr($text['start']); ?>">
+            <a class="ll-wordset-game-card__launch" href="<?php echo esc_url($url); ?>" aria-label="<?php echo esc_attr($text['start']); ?>" data-ll-gender-default-launch>
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m8.5 5 11 7-11 7z" fill="currentColor"/></svg>
             </a>
         </div>

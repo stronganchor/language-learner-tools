@@ -6,6 +6,7 @@
     if (!mount || !config) return;
 
     const t = config.i18n;
+    const dailyHome = mount.hasAttribute('data-ll-gender-daily-home');
     const variants = ['sentence', 'picture', 'text'];
     const audioTimeoutMs = 9000;
     const choiceGapMs = 550;
@@ -19,7 +20,8 @@
         close: 'm6 6 12 12M18 6 6 18',
         repeat: 'M19 10a7 7 0 1 0-1 7M19 4v6h-6',
         masculine: 'M14.2 9.8 20 4m-5.2 0H20v5.2m-4.2 4.2a5.9 5.9 0 1 1-11.8 0 5.9 5.9 0 0 1 11.8 0Z',
-        feminine: 'M18 8.5a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM12 15v7m-3.3-3.6h6.6'
+        feminine: 'M18 8.5a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM12 15v7m-3.3-3.6h6.6',
+        neutral: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM9 12h6'
     };
 
     function element(tag, className = '', text = '') {
@@ -85,26 +87,51 @@
         return result;
     }
 
-    function hasRecordings(item) {
-        return item && ['masculine', 'feminine'].includes(item.gender) && item.wordId && item.frame
+    function hasAuthoredRound(item) {
+        return ['masculine', 'feminine'].includes(item.gender) && item.frame
             && item.image && item.isolation && item.sentence && item.nounClip && item.agreementClip
             && item.agreementChoice && item.alternateAgreementChoice && item.sentenceText && item.alternateText;
     }
 
-    const items = (Array.isArray(config.items) ? config.items : []).filter(hasRecordings);
-    function matchingFoils(target) {
-        return items.filter(item => item.frame === target.frame && item.gender !== target.gender && item.wordId !== target.wordId);
+    function prepareGame(settings) {
+        const genders = new Map(['masculine', 'feminine'].map(key => [key, {key, role: key, label: t[key]}]));
+        if (Array.isArray(settings.genderOptions)) {
+            genders.clear();
+            for (const gender of settings.genderOptions) {
+                if (gender?.key && gender.label) genders.set(gender.key, gender);
+            }
+        }
+        const items = (Array.isArray(settings.items) ? settings.items : [])
+            .filter(item => item?.wordId && genders.has(item.gender));
+        const authoredItems = items.filter(hasAuthoredRound);
+        const allowedTargets = Array.isArray(settings.targetWordIds) ? new Set(settings.targetWordIds.map(String)) : null;
+        const candidates = shuffle(items).map(item => {
+            const foils = hasAuthoredRound(item)
+                ? authoredItems.filter(foil => foil.frame === item.frame && foil.gender !== item.gender && String(foil.wordId) !== String(item.wordId))
+                : [];
+            return {item, foils};
+        });
+        const targets = new Map();
+        for (const candidate of candidates) {
+            const {item, foils} = candidate;
+            const id = String(item.wordId);
+            if (allowedTargets && !allowedTargets.has(id)) continue;
+            if (!foils.length && (genders.size < 2 || !(item.image || item.wordText || item.isolation))) continue;
+            const existing = targets.get(id);
+            // Prefer a reviewed masked prompt when the word also appears in the generic pool.
+            if (!existing || (!existing.foils.length && foils.length)) targets.set(id, candidate);
+        }
+        return {settings, genders, targets: Array.from(targets.values())};
     }
-    const playable = items.filter(item => matchingFoils(item).length);
-    const available = new Set(playable.map(item => item.wordId)).size >= variants.length;
 
     const shell = element('div', 'll-gender-game__shell');
     const header = element('header', 'll-gender-game__header');
     const title = element('h1', 'll-gender-game__sr', t.title);
     title.id = 'll-gender-game-title';
     mount.setAttribute('aria-labelledby', title.id);
-    const back = element('a', 'll-gender-game__back');
-    back.href = config.backUrl;
+    const back = element(dailyHome ? 'button' : 'a', 'll-gender-game__back');
+    if (dailyHome) back.type = 'button';
+    else back.href = config.backUrl;
     back.setAttribute('aria-label', t.close || t.back);
     back.append(icon('close'));
     header.append(back, title);
@@ -130,6 +157,11 @@
     let deck = [];
     let roundIndex = 0;
     let correctCount = 0;
+    let authoredRoundIndex = 0;
+    let game = null;
+    let onAnswer = null;
+    let onClose = null;
+    let restoreFocus = null;
 
     function stopAudio() {
         playback?.current?.control?.setAttribute('aria-pressed', 'false');
@@ -263,9 +295,9 @@
         return picture;
     }
 
-    function answerLine(text) {
+    function answerLine(text, language) {
         const line = element('span', 'll-gender-game__line');
-        line.lang = 'zza';
+        if (language) line.lang = language;
         const parts = text.split('{blank}');
         parts.forEach((part, index) => {
             if (index > 0) {
@@ -279,12 +311,41 @@
         return line;
     }
 
+    function genderRole(gender) {
+        const role = game.genders.get(gender).role;
+        return ['masculine', 'feminine'].includes(role) ? role : 'neutral';
+    }
+
     function genderIcon(gender) {
+        const {label} = game.genders.get(gender);
         const badge = element('span', 'll-gender-game__gender-icon');
         badge.setAttribute('role', 'img');
-        badge.setAttribute('aria-label', t[gender] || gender);
-        badge.append(icon(gender));
+        badge.setAttribute('aria-label', label || gender);
+        badge.append(icon(genderRole(gender)));
         return badge;
+    }
+
+    function roundChoices(target, foil, variant, samples) {
+        if (variant === 'agreement' || variant === 'gender') {
+            return Array.from(game.genders.values()).filter(({key}) => !samples || samples[key]?.url)
+                .map(({key, label}) => ({
+                    gender: key,
+                    text: samples?.[key]?.text || label,
+                    audioUrl: samples?.[key]?.url,
+                    correct: key === target.gender
+                }));
+        }
+        return [target, foil].map(item => {
+            const correct = target === item;
+            const choice = {gender: item.gender, correct};
+            if (variant === 'picture') return {...choice, image: item.image, audioUrl: item.isolation};
+            if (variant === 'sentence') return {...choice, text: item.nounMaskedText || '{blank}', audioUrl: item.nounClip};
+            return {
+                ...choice,
+                text: correct ? target.sentenceText : target.alternateText,
+                audioUrl: correct ? target.agreementChoice : target.alternateAgreementChoice
+            };
+        });
     }
 
     function confetti(card) {
@@ -305,14 +366,10 @@
     }
 
     function start(moveFocus = false) {
-        const seen = new Set();
-        deck = shuffle(playable).filter(item => {
-            if (seen.has(item.wordId)) return false;
-            seen.add(item.wordId);
-            return true;
-        });
+        deck = shuffle(game.targets);
         roundIndex = 0;
         correctCount = 0;
+        authoredRoundIndex = 0;
         renderRound(moveFocus);
     }
 
@@ -329,13 +386,25 @@
     }
 
     function renderRound(moveFocus = true) {
-        const target = deck[roundIndex];
-        const foil = shuffle(matchingFoils(target))[0];
-        const variant = variants[roundIndex % variants.length];
-        const opening = roundIndex === 0;
+        const {item: target, foils} = deck[roundIndex];
+        const foil = shuffle(foils)[0];
+        const configuredSamples = game.settings.agreementSamples;
+        const samples = !foil && target.agreementSampleEligible && configuredSamples?.[target.gender]?.url
+            && Array.from(game.genders.keys()).some(key => key !== target.gender && configuredSamples[key]?.url)
+            ? configuredSamples : null;
+        const variant = foil ? variants[authoredRoundIndex++ % variants.length] : (samples ? 'agreement' : 'gender');
+        const opening = roundIndex === 0 && target.image && target.isolation;
+        const wordLanguage = game.settings.wordLanguage || (foil || samples ? 'zza' : '');
+        const instructions = {
+            sentence: t.chooseSentence,
+            picture: t.choosePicture,
+            text: t.chooseText,
+            agreement: t.chooseAgreement || t.chooseSentence,
+            gender: t.chooseGender || t.chooseText
+        };
         const round = element('section', 'll-gender-game__round');
         round.dataset.llGenderRound = variant;
-        const heading = element('h2', 'll-gender-game__sr', {sentence: t.chooseSentence, picture: t.choosePicture, text: t.chooseText}[variant]);
+        const heading = element('h2', 'll-gender-game__sr', instructions[variant]);
         heading.id = 'll-gender-game-instruction';
         heading.tabIndex = -1;
         round.setAttribute('aria-labelledby', heading.id);
@@ -364,10 +433,15 @@
             prompt.append(openingPhoto);
             promptClips.push({url: target.isolation, control: openingPhoto});
         } else if (variant !== 'picture') {
-            prompt.append(image(target.image));
-            if (variant === 'sentence') addPromptAudio(t.isolation, 'llGenderIsolation', target.isolation);
+            if (target.image) prompt.append(image(target.image));
+            if (target.wordText && (!target.image || !target.isolation)) {
+                const word = element('p', 'll-gender-game__prompt-word', target.wordText);
+                if (wordLanguage) word.lang = wordLanguage;
+                prompt.append(word);
+            }
+            if (target.isolation && variant !== 'text') addPromptAudio(t.isolation, 'llGenderIsolation', target.isolation);
         }
-        if (variant !== 'sentence') {
+        if (variant === 'picture' || variant === 'text') {
             addPromptAudio(t.listen, 'llGenderClue', variant === 'picture' ? target.nounClip : target.agreementClip, true);
         }
         if (controls.childElementCount) prompt.append(controls);
@@ -379,17 +453,16 @@
         message.setAttribute('role', 'status');
         const badge = element('span', 'll-gender-game__feedback-icon');
         badge.setAttribute('aria-hidden', 'true');
-        const replay = audioButton(t.replay, 'llGenderReplay', '', control => {
+        const modelAudio = target.sentence || samples?.[target.gender]?.url || target.isolation;
+        const replay = modelAudio && audioButton(target.sentence ? t.replay : (t.replayWord || t.listen), 'llGenderReplay', '', control => {
             window.clearTimeout(advanceTimer);
             advanceTimer = 0;
-            listen([{url: target.sentence, control}], {onComplete: scheduleAdvance, skipErrors: true});
+            listen([{url: modelAudio, control}], {onComplete: scheduleAdvance, skipErrors: true});
         });
-        feedback.append(message, badge, replay);
+        feedback.append(message, badge);
+        if (replay) feedback.append(replay);
         let answered = false;
-        const answers = shuffle([
-            {item: target, correct: true},
-            {item: foil, correct: false}
-        ]).map(({item, correct}, index) => createChoice(item, correct, index));
+        const answers = shuffle(roundChoices(target, foil, variant, samples)).map(createChoice);
 
         function addPromptAudio(label, key, url, wave = false) {
             const control = audioButton(label, key, wave ? 'll-gender-game__clue' : '', button => listen([{url, control: button}]), wave, wave);
@@ -398,11 +471,10 @@
             controls.append(control);
         }
 
-        function createChoice(item, correct, index) {
+        function createChoice({gender, text, audioUrl, image: choiceImage, correct}, index) {
             const panel = element('div', 'll-gender-game__option');
             panel.dataset.llGenderOption = '';
             const number = index + 1;
-            const gender = item.gender;
             const pick = element('label', 'll-gender-game__choose');
             const input = element('input', 'll-gender-game__radio');
             input.type = 'radio';
@@ -411,30 +483,26 @@
             input.setAttribute('aria-label', `${t.choose} ${number}`);
             input.disabled = true;
             input.addEventListener('change', () => { if (input.checked) select(answer); });
-            const audioUrl = variant === 'sentence' ? item.nounClip
-                : (variant === 'picture' ? item.isolation : (correct ? target.agreementChoice : target.alternateAgreementChoice));
-            const preview = audioButton(`${variant === 'picture' ? t.isolation : t.listen} ${number}`, 'llGenderPreview',
+            const preview = audioUrl && audioButton(`${variant === 'picture' ? t.isolation : t.listen} ${number}`, 'llGenderPreview',
                 variant === 'picture' ? '' : 'll-gender-game__option-audio', control => listen([{url: audioUrl, control}]),
                 variant !== 'picture', variant === 'sentence');
-            preview.disabled = true;
+            if (preview) preview.disabled = true;
             const result = element('span', 'll-gender-game__choice-result');
             result.hidden = true;
             result.setAttribute('aria-hidden', 'true');
             const genderBadge = genderIcon(gender);
-            genderBadge.hidden = true;
+            genderBadge.hidden = variant !== 'gender';
             if (variant === 'picture') {
                 pick.classList.add('ll-gender-game__choose-image');
-                pick.append(image(item.image), input, genderBadge, result);
-                panel.append(pick, preview);
+                pick.append(image(choiceImage), input, genderBadge, result);
             } else {
-                const text = variant === 'sentence' ? (item.nounMaskedText || '{blank}')
-                    : (correct ? target.sentenceText : target.alternateText);
-                const line = answerLine(text);
+                const line = answerLine(text, variant === 'gender' ? '' : wordLanguage);
                 line.id = `ll-gender-game-answer-${number}`;
                 input.setAttribute('aria-describedby', line.id);
                 pick.append(input, line, genderBadge, result);
-                panel.append(pick, preview);
             }
+            panel.append(pick);
+            if (preview) panel.append(preview);
             choices.append(panel);
             const answer = {panel, pick, input, preview, result, genderBadge, gender, correct, audioUrl};
             return answer;
@@ -446,8 +514,8 @@
             promptClips.forEach(clip => { clip.control.disabled = true; });
             for (const answer of answers) {
                 answer.input.disabled = true;
-                answer.preview.disabled = true;
-                answer.panel.dataset.gender = answer.gender;
+                if (answer.preview) answer.preview.disabled = true;
+                answer.panel.dataset.gender = genderRole(answer.gender);
                 answer.panel.dataset.revealed = '';
                 answer.genderBadge.hidden = false;
                 if (answer.correct || answer === chosen) {
@@ -465,25 +533,27 @@
             if (chosen.correct) badge.hidden = true;
             else badge.append(icon('close'));
             message.textContent = chosen.correct ? t.correct : (t.incorrect || t.model);
-            replay.dataset.gender = target.gender;
-            replay.dataset.revealed = '';
-            const marker = genderIcon(target.gender);
-            replay.append(marker);
+            if (replay) {
+                replay.dataset.gender = genderRole(target.gender);
+                replay.dataset.revealed = '';
+                replay.append(genderIcon(target.gender));
+            }
             progress.value = roundIndex + 1;
             if (chosen.correct) {
                 correctCount += 1;
                 confetti(chosen.panel);
             }
             listen([
-                {url: chosen.correct ? config.feedback?.correct : config.feedback?.incorrect},
-                {url: target.sentence, control: replay}
+                {url: chosen.correct ? game.settings.feedback?.correct : game.settings.feedback?.incorrect},
+                {url: modelAudio, control: replay}
             ], {onComplete: scheduleAdvance, gap: 180, skipErrors: true, timeout: 5000});
+            onAnswer?.(target, chosen.correct);
         }
 
         function enableAnswers() {
             promptClips.forEach(clip => { clip.control.disabled = false; });
             for (const answer of answers) {
-                answer.preview.disabled = false;
+                if (answer.preview) answer.preview.disabled = false;
                 answer.input.disabled = false;
             }
             audioStatus.textContent = heading.textContent;
@@ -491,7 +561,7 @@
 
         function showAnswers() {
             choices.hidden = false;
-            if (variant === 'picture') {
+            if (variant === 'picture' || variant === 'gender') {
                 enableAnswers();
                 return;
             }
@@ -540,7 +610,7 @@
         heading.tabIndex = -1;
         results.setAttribute('aria-labelledby', heading.id);
         results.append(heading);
-        if (config.category) results.append(element('p', 'll-gender-game__results-category', config.category));
+        if (game.settings.category) results.append(element('p', 'll-gender-game__results-category', game.settings.category));
 
         const summary = element('div', 'll-gender-game__results-summary');
         const score = element('p', 'll-gender-game__results-score', `${correctCount} / ${deck.length}`);
@@ -552,13 +622,17 @@
         summary.append(element('p', 'll-gender-game__results-score-label', t.scoreCorrect), score, meter);
 
         const actions = element('div', 'll-gender-game__results-actions');
-        const playAgain = button(t.playAgain, 'll-gender-game__control ll-gender-game__primary', 'llGenderStart', () => start(true), 'repeat');
-        playAgain.append(element('span', '', t.playAgain));
-        const returnLink = element('a', 'll-gender-game__control');
-        returnLink.href = back.href;
-        returnLink.append(icon('back'), element('span', '', t.back));
+        if (!dailyHome) {
+            const playAgain = button(t.playAgain, 'll-gender-game__control ll-gender-game__primary', 'llGenderStart', () => start(true), 'repeat');
+            playAgain.append(element('span', '', t.playAgain));
+            actions.append(playAgain);
+        }
+        const returnLink = element(dailyHome ? 'button' : 'a', 'll-gender-game__control');
+        if (dailyHome) returnLink.type = 'button';
+        else returnLink.href = back.href;
+        returnLink.append(icon('back'), element('span', '', dailyHome ? (t.backToGoals || t.close) : t.back));
         returnLink.addEventListener('click', handleBackLink);
-        actions.append(playAgain, returnLink);
+        actions.append(returnLink);
 
         results.append(summary, actions);
         stage.replaceChildren(results);
@@ -568,17 +642,21 @@
     }
 
     const catalogue = mount.hasAttribute('data-ll-gender-embedded') && document.querySelector('[data-ll-gender-catalogue]');
-    const launch = catalogue && catalogue.querySelector('[data-ll-gender-game-card] a');
 
-    function showGame() {
-        if (mount.open) return;
+    function showGame(nextGame, callbacks = {}) {
+        if (mount.open) return false;
+        game = nextGame;
+        onAnswer = callbacks.onAnswer || null;
+        onClose = callbacks.onClose || null;
+        restoreFocus = callbacks.restoreFocus || document.activeElement;
         mount.showModal();
-        if (available) start(true);
-        else stage.append(element('p', 'll-gender-game__splash', t.unavailable));
+        if (game.targets.length) start(true);
+        else stage.replaceChildren(element('p', 'll-gender-game__splash', t.unavailable));
+        return true;
     }
 
     function closeGame() {
-        if (!mount.open) return;
+        if (!mount.open) return false;
         stopAudio();
         clearAudioError();
         window.clearTimeout(advanceTimer);
@@ -586,38 +664,65 @@
         resumeWhenVisible = null;
         stage.replaceChildren();
         mount.close();
-        launch?.focus({preventScroll: true});
+        restoreFocus?.focus({preventScroll: true});
+        restoreFocus = null;
+        onAnswer = null;
+        game = null;
+        const callback = onClose;
+        onClose = null;
+        callback?.();
+        return true;
     }
 
     function closeFromCatalogue() {
-        if (!launch || !window.history.state?.llGenderGame || !mount.open) return false;
-        closeGame();
+        if (!catalogue || !window.history.state?.llGenderGame || !closeGame()) return false;
         window.history.back();
         return true;
     }
 
+    function isPlainClick(event) {
+        return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+    }
+
     function handleBackLink(event) {
-        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        if (closeFromCatalogue()) event.preventDefault();
+        if (dailyHome || (isPlainClick(event) && closeFromCatalogue())) {
+            event.preventDefault();
+            if (dailyHome) closeGame();
+        }
     }
 
     back.addEventListener('click', handleBackLink);
     mount.addEventListener('cancel', event => {
         event.preventDefault();
-        if (!closeFromCatalogue()) window.location.assign(back.href);
+        if (dailyHome) closeGame();
+        else if (!closeFromCatalogue()) window.location.assign(back.href);
     });
 
-    if (launch && available) {
-        launch.addEventListener('click', event => {
-            if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            window.history.pushState({llGenderGame: true}, '', launch.href);
-            showGame();
-        });
-        window.addEventListener('popstate', event => {
-            if (event.state?.llGenderGame) showGame();
-            else closeGame();
-        });
-        if (window.history.state?.llGenderGame) showGame();
-    } else if (!catalogue) showGame();
+    if (dailyHome) {
+        window.LLGenderGrammar = {
+            launch(gameConfig, answerCallback, closeCallback) {
+                const nextGame = prepareGame({...config, ...gameConfig});
+                return Boolean(nextGame.targets.length) && showGame(nextGame, {onAnswer: answerCallback, onClose: closeCallback});
+            }
+        };
+    } else if (catalogue) {
+        const card = catalogue.querySelector('[data-ll-gender-game-card]');
+        const link = card?.querySelector('[data-ll-gender-default-launch]')
+            || card?.querySelector('a.ll-wordset-game-card__launch, a:not([data-ll-gender-category])');
+        const nextGame = prepareGame(config);
+        if (link && nextGame.targets.length) {
+            const open = () => showGame(nextGame, {restoreFocus: link});
+            link.addEventListener('click', event => {
+                if (event.defaultPrevented || !isPlainClick(event)) return;
+                event.preventDefault();
+                window.history.pushState({llGenderGame: true}, '', link.href);
+                open();
+            });
+            window.addEventListener('popstate', event => {
+                if (event.state?.llGenderGame) open();
+                else closeGame();
+            });
+            if (window.history.state?.llGenderGame) open();
+        }
+    } else showGame(prepareGame(config));
 })();

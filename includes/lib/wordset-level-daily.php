@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__ . '/wordset-level-gender.php';
+require_once __DIR__ . '/wordset-level-gender-grammar.php';
 require_once __DIR__ . '/wordset-level-daily-learn.php';
 require_once __DIR__ . '/wordset-level-daily-mastery.php';
 
@@ -206,7 +207,8 @@ function ll_tools_wordset_level_extend_working_goal(array &$item, array $eligibl
 /** Project the saved goals against actual distinct answers and reauthorize every proposed launch word. */
 function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board, array $eligible, array $gender, array $starred,
     array $outcomes, array $gender_outcomes, array $studied, string $requested = '', array $learning = [], array $learn_credit = [],
-    ?array $review_outcomes = null, array $self_check_outcomes = [], array $scope = [], ?array $orthography = null) {
+    ?array $review_outcomes = null, array $self_check_outcomes = [], array $scope = [], ?array $orthography = null,
+    ?array $grammar_owners = null) {
     $allowed = ll_tools_wordset_level_daily_reasons(!empty($board['young_child']), !empty($board['middle_child']));
     $board['items'] = array_intersect_key($board['items'], array_fill_keys($allowed, true));
     $practice_credit = ll_tools_wordset_level_daily_vocabulary_credit($outcomes, $gender_outcomes);
@@ -245,7 +247,11 @@ function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board
         $visible = ['gender' => $gender, 'learn' => $learning['words'] ?? []][$reason] ?? $eligible;
         $target = $item['target'];
         $gender_activity = null;
-        if ($is_gender && $done < $target) {
+        if ($is_gender && $done < $target && $grammar_owners !== null) {
+            $visible = array_intersect_key($grammar_owners, $ids);
+            $remaining = array_slice(array_diff_key($visible, $answered), 0, $target - $done, true);
+            $gender_activity = ll_tools_wordset_level_gender_grammar_activity($remaining);
+        } elseif ($is_gender && $done < $target) {
             // Upgrade boards that temporarily restricted Gender to one curriculum level.
             $remaining = isset($item['level']) ? array_diff_key($gender, $credit)
                 : array_intersect_key($gender, array_diff_key($ids, $answered));
@@ -370,6 +376,7 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
     $changed_policy = $young_child !== !empty($board['young_child']) || $middle_child !== !empty($board['middle_child']);
     if ($changed_policy) { $board = []; }
     $is_new = !isset($board['items']);
+    $use_grammar = ll_tools_wordset_level_uses_gender_grammar($uid, $wordset_id);
     $learn_item = $board['items']['learn'] ?? [];
     $new_roster = $is_new && !$board;
     $learn_credit = ($new_roster || $learn_item)
@@ -403,11 +410,27 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
         }
         $board = ll_tools_wordset_level_build_daily_board($wordset_id, $eligible, $progress, $starred, $gender,
             $board, $learning['words'], count($learn_credit), $young_child, $middle_child);
-        if ($board['items'] && !$allow_board_creation) { return ll_tools_wordset_level_preparing(); }
     } elseif (isset($board['items']['working'])) {
         $practice_credit = ll_tools_wordset_level_daily_vocabulary_credit($events['outcomes'], $events['gender_outcomes']);
         ll_tools_wordset_level_extend_working_goal($board['items']['working'], $eligible, $progress, $practice_credit);
     }
+    $grammar_owners = null;
+    if ($use_grammar) {
+        $grammar_item = $board['items']['gender'] ?? [];
+        $initialize_grammar = empty($board['gender_grammar']);
+        $grammar_progress = $initialize_grammar ? $progress
+            : array_intersect_key($progress, array_fill_keys($grammar_item['ids'] ?? [], true));
+        $grammar_owners = ll_tools_wordset_level_gender_grammar_pool($wordset_id, $learning_scope, $grammar_progress);
+        if (is_wp_error($grammar_owners)) { return $grammar_owners; }
+        if ($initialize_grammar) {
+            ll_tools_wordset_level_switch_gender_cohort($wordset_id, $board, $grammar_owners, $events['gender_outcomes'], true, $new_roster);
+            $board['gender_grammar'] = true;
+        }
+    } elseif (!empty($board['gender_grammar'])) {
+        ll_tools_wordset_level_switch_gender_cohort($wordset_id, $board, $gender, $events['gender_outcomes'], false);
+        unset($board['gender_grammar']);
+    }
+    if ($is_new && $board['items'] && !$allow_board_creation) { return ll_tools_wordset_level_preparing(); }
     $review_outcomes = $events['review_outcomes'] ?? $events['outcomes'];
     if ($advanced && ($new_roster || ll_tools_wordset_level_daily_apply_small_due_policy($board, $eligible, $progress))) {
         $review_credit = ll_tools_wordset_level_daily_vocabulary_credit($review_outcomes, $events['gender_outcomes']);
@@ -419,7 +442,7 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
     if (is_wp_error($orthography)) { return $orthography; }
     $result = ll_tools_wordset_level_daily_result($wordset_id, $day, $board, $eligible, $gender, $starred,
         $events['outcomes'], $events['gender_outcomes'], $events['studied'], $reason, $learning, $learn_credit,
-        $review_outcomes, $events['self_check_outcomes'] ?? [], $learning_scope, $orthography);
+        $review_outcomes, $events['self_check_outcomes'] ?? [], $learning_scope, $orthography, $grammar_owners);
     if (is_wp_error($result)) { return $result; }
     if ($board !== $previous && (!$is_new || $board['items'] || ($changed_policy && $previous))) {
         if (!$allow_board_creation) { return new WP_Error('ll_level_daily_board_recheck'); }

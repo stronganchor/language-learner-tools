@@ -29316,6 +29316,9 @@ JS
                 ?>
             </div>
         <?php endif; ?>
+        <?php if ($is_study_user && ll_tools_gender_game_daily_home($wordset_term)) : ?>
+            <dialog id="ll-gender-game" class="ll-wordset-page ll-gender-game" data-ll-gender-daily-home></dialog>
+        <?php endif; ?>
         <?php if ($show_games_preview) : ?>
             <?php
             $preview_busy_pictures = ll_tools_busy_pictures_has_authored_scenes($wordset_id)
@@ -29931,16 +29934,19 @@ function ll_tools_wordset_page_enqueue_assets() {
         return;
     }
     ll_tools_wordset_page_enqueue_styles();
+    $wordset_term = ll_tools_get_wordset_page_term();
     if (ll_tools_get_wordset_page_view() === 'games') {
-        $wordset_term = ll_tools_get_wordset_page_term();
         $gender_game_requested = ll_tools_gender_game_requested();
         if ($wordset_term instanceof WP_Term && ll_tools_user_can_view_wordset($wordset_term)
-            && ($gender_game_requested || ll_tools_gender_game_pilot($wordset_term))) {
+            && ($gender_game_requested || ll_tools_gender_game_pilot($wordset_term) || ll_tools_gender_game_category_choices($wordset_term))) {
             ll_tools_gender_game_enqueue($wordset_term);
         }
         if ($gender_game_requested) {
             return;
         }
+    } elseif ($wordset_term instanceof WP_Term && ll_tools_gender_game_daily_home($wordset_term)
+        && ll_tools_user_can_view_wordset($wordset_term)) {
+        ll_tools_gender_game_enqueue($wordset_term, true);
     }
     ll_tools_wordset_page_enqueue_scripts();
     if (ll_tools_get_wordset_page_view() === 'settings'

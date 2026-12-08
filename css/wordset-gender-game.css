@@ -28,6 +28,40 @@ dialog#ll-gender-game::backdrop {
     background: var(--ll-study-background, var(--ll-wp-bg, #f8f5ee));
 }
 
+.ll-gender-game-categories {
+    grid-area: description;
+    align-self: start;
+    min-inline-size: 0;
+    color: var(--ll-wp-text, #2e2a24);
+}
+
+.ll-gender-game-categories summary {
+    cursor: pointer;
+    min-block-size: 2rem;
+}
+
+.ll-gender-game-categories ul {
+    list-style: none;
+    margin: 0;
+    padding: .25rem;
+    max-block-size: 15rem;
+    overflow-y: auto;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .7rem;
+}
+
+.ll-gender-game-categories a {
+    display: block;
+    padding: .5rem .65rem;
+    border-radius: .4rem;
+    overflow-wrap: anywhere;
+}
+
+.ll-gender-game-categories a:focus-visible,
+.ll-gender-game-categories a:hover {
+    background: var(--ll-wp-bg, #f8f5ee);
+}
+
 .ll-gender-game__shell {
     position: relative;
     inline-size: min(100%, 48rem);
@@ -243,6 +277,17 @@ dialog#ll-gender-game::backdrop {
     gap: .65rem;
     justify-items: center;
 }
+#ll-gender-game .ll-gender-game__prompt-word {
+    margin: 0;
+    padding: .65rem 1.15rem;
+    max-inline-size: 100%;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .7rem;
+    background: var(--ll-wp-card, #fff);
+    font: 650 clamp(1.18rem, 3vw, 1.5rem)/1.3 var(--ll-wp-font-sans, system-ui);
+    text-align: center;
+    overflow-wrap: anywhere;
+}
 .ll-gender-game__prompt-controls {
     display: flex;
     flex-wrap: wrap;
@@ -353,6 +398,11 @@ dialog#ll-gender-game::backdrop {
     --ll-gender-tint: #fcecf3;
     --ll-gender-line: #e9b5ca;
 }
+:is(.ll-gender-game__option, [data-ll-gender-replay])[data-gender='neutral'] {
+    --ll-gender-ink: var(--ll-wp-pill-slate-text, #64748b);
+    --ll-gender-tint: var(--ll-wp-pill-slate, #eceff3);
+    --ll-gender-line: var(--ll-wp-pill-slate-border, #c5cdd7);
+}
 .ll-gender-game__option .ll-gender-game__gender-icon { display: none; }
 .ll-gender-game__option[data-revealed],
 [data-revealed] .ll-gender-game__option {
@@ -360,6 +410,7 @@ dialog#ll-gender-game::backdrop {
     background: var(--ll-gender-tint, var(--ll-wp-card, #fff));
     border-color: var(--ll-gender-line, var(--ll-wp-border, #e6ded1));
 }
+.ll-gender-game__round[data-ll-gender-round='gender'] .ll-gender-game__option .ll-gender-game__gender-icon,
 :is(.ll-gender-game__option[data-revealed], [data-revealed] .ll-gender-game__option) .ll-gender-game__gender-icon {
     display: inline-flex;
 }

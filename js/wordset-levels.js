@@ -1735,8 +1735,15 @@
                 heading.append(badge);
             });
         }
+        function returnFromDailyGoal(message) {
+            if (launchedDailyGoal) launchedDailyGoal.returned = true;
+            if (message) announce(message);
+            if (credentialsExpired) reloadExpiredPage();
+            else refreshSoon();
+        }
         const instance = {
             refreshDailyGoals: refresh,
+            returnFromDailyGoal,
             init(query) {
                 if (query.trim() && state.view !== 'search') state = Object.assign(home(),{view:'search',query});
                 writeState('replaceState');
@@ -1848,11 +1855,7 @@
         window.addEventListener('online',() => {
             if (fetchError) retryProgress();
         });
-        $(document).on('lltools:flashcard-closed.llLevels',() => {
-            if (launchedDailyGoal) launchedDailyGoal.returned = true;
-            if (credentialsExpired) reloadExpiredPage();
-            else refreshSoon();
-        });
+        $(document).on('lltools:flashcard-closed.llLevels',() => returnFromDailyGoal());
         if (!completionObserver && options.signedIn) window.addEventListener('scroll',() => {
             syncCompletions();
             syncDailyCompletion();

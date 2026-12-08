@@ -12,8 +12,8 @@ return [
     // Perde (3873): 0.554–0.764s. Masa (3865): 0.532–0.744s.
     'agreement_choices' => [
         'question' => [
-            'masculine' => ['word_id' => 3870, 'clip' => 'media/game-gender/agreement-ho.mp3'],
-            'feminine' => ['word_id' => 3862, 'clip' => 'media/game-gender/agreement-ha.mp3'],
+            'masculine' => ['word_id' => 3870, 'text' => 'ho', 'clip' => 'media/game-gender/agreement-ho.mp3'],
+            'feminine' => ['word_id' => 3862, 'text' => 'ha', 'clip' => 'media/game-gender/agreement-ha.mp3'],
         ],
     ],
     'items' => [

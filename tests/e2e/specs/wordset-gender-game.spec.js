@@ -2,8 +2,10 @@ const {test, expect} = require('@playwright/test');
 const path = require('node:path');
 
 const site = 'https://gender-game.example.test';
+const homeUrl = site + '/bingol-merkez/';
 const catalogueUrl = site + '/bingol-merkez/games/';
 const gameUrl = catalogueUrl + '?ll_game=listen-for-gender';
+const categoryUrl = gameUrl + '&ll_gender_category=42';
 const category = 'Ev Eşyası 1';
 const root = path.resolve(__dirname, '../../..');
 const fixture = [
@@ -30,6 +32,7 @@ const german = {
   title: 'Genus hören', back: 'Zurück zu den Spielen', close: 'Aktivität schließen', start: 'Spielen',
   chooseSentence: 'Welche Aufnahme passt zu diesem Bild?', choosePicture: 'Welches Bild passt zu dieser Aufnahme?',
   chooseText: 'Welcher Satz ergänzt die Aufnahme?', progress: 'Runde {current} von {total}',
+  chooseAgreement: 'Welche Aufnahme passt zum Wort?', chooseGender: 'Welches Genus hat das Wort?',
   isolation: 'Wort anhören', listen: 'Anhören', replay: 'Den ganzen Satz anhören', choose: 'Auswählen',
   correct: 'Das passt!', incorrect: 'Das passt nicht.', model: 'So klingt es richtig.',
   audioError: 'Die Aufnahme konnte nicht abgespielt werden.', retryAudio: 'Aufnahme erneut abspielen',
@@ -39,13 +42,14 @@ const german = {
   masculine: 'Männlich', feminine: 'Weiblich',
 };
 
-async function mount(page, {embedded = false, firstError} = {}) {
-  const url = embedded ? catalogueUrl : gameUrl;
+async function mount(page, {embedded = false, daily = false, firstError, settings = {}} = {}) {
+  const url = daily ? homeUrl : (embedded ? catalogueUrl : gameUrl);
   const view = embedded
     ? '<main><div data-ll-gender-catalogue><div style="height: 52rem"></div>'
-      + '<article data-ll-gender-game-card><a data-ll-gender-launch href="' + gameUrl + '">Spielen</a></article>'
+      + '<article data-ll-gender-game-card><a data-ll-gender-category="42" href="' + categoryUrl + '">Andere Kategorie</a>'
+      + '<a data-ll-gender-launch data-ll-gender-default-launch href="' + gameUrl + '">Spielen</a></article>'
       + '<div style="height: 72rem"></div></div><dialog id="ll-gender-game" data-ll-gender-embedded></dialog></main>'
-    : '<main><dialog id="ll-gender-game"></dialog></main>';
+    : '<main><dialog id="ll-gender-game"' + (daily ? ' data-ll-gender-daily-home' : '') + '></dialog></main>';
   await page.clock.install();
   await page.route(url, route => route.fulfill({
     contentType: 'text/html',
@@ -54,8 +58,8 @@ async function mount(page, {embedded = false, firstError} = {}) {
   await page.route(site + '/media/**', route => route.request().url().endsWith('.svg')
     ? route.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="180"><rect width="200" height="180" fill="teal"/></svg>'})
     : route.fulfill({status: 204}));
-  await page.addInitScript(({items, category, labels, feedback, backUrl, initialError}) => {
-    window.llGenderGameConfig = {items, category, backUrl, locale: 'de', i18n: labels, feedback};
+  await page.addInitScript(({items, category, labels, feedback, backUrl, initialError, settings}) => {
+    window.llGenderGameConfig = {items, category, backUrl, locale: 'de', i18n: labels, feedback, ...settings};
     const state = window.genderGameTest = {requests: [], current: null, nextError: initialError};
     const media = HTMLMediaElement.prototype;
     // Keep the native decoder out of tests driving their own media events.
@@ -101,7 +105,7 @@ async function mount(page, {embedded = false, firstError} = {}) {
       audio.dispatchEvent(new Event('ended'));
       return source;
     };
-  }, {items: fixture, category, labels: german, feedback: feedbackSounds, backUrl: catalogueUrl, initialError: firstError});
+  }, {items: daily ? [] : fixture, category, labels: german, feedback: feedbackSounds, backUrl: catalogueUrl, initialError: firstError, settings});
   await page.goto(url);
   await page.addStyleTag({path: path.join(root, 'css/wordset-gender-game.css')});
   await page.addScriptTag({path: path.join(root, 'js/wordset-gender-game.js')});
@@ -244,6 +248,76 @@ async function launchFeedbackRecording(page, game) {
   expect(await sound(page)).toBe(target.sentence);
   return target.sentence;
 }
+
+test('a daily agreement deck plays reviewed options and scores just the assigned target once', async ({page}) => {
+  const game = await mount(page, {daily: true});
+  const target = {
+    wordId: 65, gender: 'masculine', frame: 'gender', agreementSampleEligible: true,
+    image: site + '/media/tomato.svg', isolation: site + '/media/tomato.mp3',
+  };
+  const foil = {...target, wordId: 66, gender: 'feminine', isolation: site + '/media/cucumber.mp3'};
+  const ho = site + '/media/ho.mp3';
+  const ha = site + '/media/ha.mp3';
+  const deck = {
+    category: 'Sebzeler', targetWordIds: ['65'], items: [target, foil],
+    agreementSamples: {masculine: {text: 'ho', url: ho}, feminine: {text: 'ha', url: ha}},
+  };
+  await expect(game).not.toBeVisible();
+  expect(await page.evaluate(() => window.LLGenderGrammar.launch({items: []}))).toBe(false);
+  expect(await page.evaluate(deck => {
+    window.testScores = [];
+    window.testCloses = 0;
+    return window.LLGenderGrammar.launch(deck,
+      (item, correct) => window.testScores.push({id: item.wordId, correct}),
+      () => window.testCloses++);
+  }, deck)).toBe(true);
+  await expect(page).toHaveURL(homeUrl);
+  await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'agreement');
+  await expect(openingListen(game).locator('img')).toHaveAttribute('src', target.image);
+  await expect(panels(game).first()).toBeHidden();
+  await finishSound(page, target.isolation);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+  const choices = await listenToChoices(page, game, {verifyPause: true});
+  await page.clock.resume();
+  expect(new Set(choices)).toEqual(new Set([ho, ha]));
+  for (const text of ['ho', 'ha']) await expect(game.getByText(text, {exact: true})).toBeVisible();
+  await choose(game, choices.indexOf(ho));
+  await expect(game.locator('[data-ll-gender-correct-mark]')).toBeVisible();
+  await finishSound(page, feedbackSounds.correct);
+  await finishSound(page, ho, 900);
+  await expect(game.locator('[data-ll-gender-score]')).toHaveText('1 / 1');
+  await expect(game.locator('[data-ll-gender-start]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.testScores)).toEqual([{id: target.wordId, correct: true}]);
+  await page.keyboard.press('Escape');
+  await expect(game).not.toBeVisible();
+  expect(await page.evaluate(() => window.testCloses)).toBe(1);
+  await expect(page).toHaveURL(homeUrl);
+});
+
+test('categories without agreement samples support text-only nouns and configured gender options', async ({page}) => {
+  const game = await mount(page, {settings: {
+    category: 'Tiere', wordLanguage: 'de',
+    items: [{wordId: 45, gender: 'n', frame: 'gender', wordText: 'Kaninchen'}],
+    genderOptions: [
+      {key: 'm', role: 'masculine', label: 'Maskulinum'},
+      {key: 'f', role: 'feminine', label: 'Femininum'},
+      {key: 'n', role: 'neutral', label: 'Neutrum'},
+    ],
+  }});
+  await expect(game).toBeVisible();
+  await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'gender');
+  await expect(game.getByText('Kaninchen', {exact: true})).toHaveAttribute('lang', 'de');
+  await expect(game.getByRole('radio')).toHaveCount(3);
+  await expect(game.locator('[data-ll-gender-preview]')).toHaveCount(0);
+  expect(await sound(page)).toBeNull();
+  const neuter = panels(game).filter({hasText: 'Neutrum'});
+  await expect(neuter.getByRole('img', {name: 'Neutrum'})).toBeVisible();
+  await neuter.locator('label').click();
+  await expect(neuter).toHaveAttribute('data-gender', 'neutral');
+  await expect(neuter.locator('[data-ll-gender-correct-mark]')).toBeVisible();
+  await finishSound(page, feedbackSounds.correct, 900);
+  await expect(game.locator('[data-ll-gender-score]')).toHaveText('1 / 1');
+});
 
 test('all rounds play their prompts and audio choices in order and advance after either result', async ({page}) => {
   const viewport = {width: 320, height: 660};
@@ -513,6 +587,17 @@ test('Games starts audio with the original tap and Back cancels queued playback'
   await expect(game).toBeVisible();
   await expect(round(game)).toHaveAttribute('data-ll-gender-round', 'sentence');
   expect(await sound(page)).toMatch(/-isolation\.mp3$/);
+});
+
+test('selecting a category navigates to its dedicated game route', async ({page}) => {
+  await mount(page, {embedded: true});
+  await page.route(categoryUrl, route => route.fulfill({
+    contentType: 'text/html',
+    body: '<h1>Andere Kategorie</h1>',
+  }));
+  await page.getByRole('link', {name: 'Andere Kategorie'}).click();
+  await expect(page).toHaveURL(categoryUrl);
+  await expect(page.getByRole('heading', {name: 'Andere Kategorie'})).toBeVisible();
 });
 
 test('Escape closes the quiz and restores the Games scroll position and launch focus', async ({page}) => {

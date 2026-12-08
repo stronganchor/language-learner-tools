@@ -461,6 +461,11 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         if ($reason !== '' && (!$activity || $reason !== $overall['reason'])) {
             return new WP_Error('ll_level_goal_changed', __('There is nothing to practice in this selection right now.', 'll-tools-text-domain'), ['status' => 409]);
         }
+        if (!empty($activity['grammar'])) {
+            $grammar = ll_tools_wordset_level_gender_grammar_launch($user_id, $wordset_id, $overall['day'], $activity);
+            return $grammar ? ['reason' => 'gender', 'mode' => 'gender', 'gender_grammar' => $grammar]
+                : new WP_Error('ll_level_no_activity', __('No quiz words are available for this selection.', 'll-tools-text-domain'), ['status' => 409]);
+        }
         if ($activity && $mode === 'review') { $activity['reason'] = $overall['reason']; }
     } elseif ($operation === 'launch' && in_array($mode, ['learn', 'practice', 'due', 'hard', 'starred', 'suggest_gender'], true)) {
         // The finished words can only narrow an independently authorized selection.
