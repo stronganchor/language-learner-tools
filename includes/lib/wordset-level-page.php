@@ -318,7 +318,8 @@ function ll_tools_wordset_level_request(int $user_id, array $request) {
         }
         $operation = $request['operation'] ?? '';
         $daily_launch = $operation === 'launch' && ($request['launch_mode'] ?? '') === 'review';
-        $needs_board = $operation === 'summary' && $user_id && !ll_tools_wordset_level_daily_has_board($user_id, $wordset_id, time());
+        $needs_board = $operation === 'summary' && empty($request['levels_only'])
+            && $user_id && !ll_tools_wordset_level_daily_has_board($user_id, $wordset_id, time());
         if (!$daily_launch && !$needs_board) {
             $result = ll_tools_wordset_level_request_in_scope($user_id, $wordset_id, $payload, $request);
             if (!is_wp_error($result) || !in_array($result->get_error_code(), ['ll_level_daily_board_recheck', 'll_level_completion_recheck'], true)) {
@@ -400,17 +401,23 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
     }
     $now = time();
     if ($operation === 'summary') {
+        // A browser with unsaved study events can display saved counters before
+        // it is safe to freeze today's goals or persist mastery receipts.
+        $levels_only = !empty($request['levels_only']);
         $reported_levels = !empty($request['progressive'])
             ? array_intersect(array_keys($scope), wp_parse_id_list($request['ready_levels'] ?? []))
             : null;
         $resume_after = (int) filter_var($request['resume_after'] ?? 0, FILTER_VALIDATE_INT);
         $cache = ll_tools_wordset_level_completion_cache($user_id);
         $saved = $cache === null ? null : (array) ($cache[$wordset_id] ?? []);
-        $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $scope, $days, $now, true, $reported_levels, $resume_after, $write_locked, false, $saved);
+        $dashboard = ll_tools_wordset_level_dashboard($wordset_id, $user_id, $scope, $days, $now, !$levels_only,
+            $reported_levels, $resume_after, $write_locked && !$levels_only, false, $saved);
         if (is_wp_error($dashboard)) {
             return $dashboard;
         }
-        if ($cache !== null && !empty($dashboard['completion_updates'])) {
+        if ($levels_only) {
+            unset($dashboard['completion_updates']);
+        } elseif ($cache !== null && !empty($dashboard['completion_updates'])) {
             if (!$write_locked) { return new WP_Error('ll_level_completion_recheck'); }
             ll_tools_wordset_level_save_completions($user_id, $wordset_id, $cache, $dashboard['completion_updates']);
             unset($dashboard['completion_updates']);
@@ -429,6 +436,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             }
         }
         unset($row);
+        if ($levels_only) { return $dashboard + ['levels_only' => true]; }
         if (!empty($dashboard['preparing'])) { return $dashboard; }
         $overall = $dashboard['overall'];
         $next_midnight = ll_tools_wordset_level_day_start($now, 1);

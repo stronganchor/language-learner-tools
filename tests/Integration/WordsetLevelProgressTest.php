@@ -223,6 +223,58 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame($stored, get_user_meta($user, LL_TOOLS_USER_CATEGORY_PROGRESS_META, true));
     }
 
+    public function test_level_totals_preview_does_not_freeze_goals_or_save_completions(): void
+    {
+        global $wpdb;
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $course = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($category, $course);
+        $scope = [1 => [['id' => $category]]];
+        $word = self::factory()->post->create(['post_type' => 'words']);
+        $seen = gmdate('Y-m-d H:i:s', time() - 2 * DAY_IN_SECONDS);
+        $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['words'], [
+            'user_id' => $user, 'wordset_id' => $course, 'category_id' => $category, 'word_id' => $word,
+            'total_coverage' => 20, 'mastery_unlocked' => 1, 'stage' => 5, 'last_seen_at' => $seen,
+            'first_seen_at' => $seen, 'updated_at' => $seen,
+        ]));
+        $this->completeLlToolsSimulatedRequest();
+        set_transient(ll_tools_wordset_level_member_key($course, $category), [$word => 1], HOUR_IN_SECONDS);
+        $token = ll_tools_wordset_page_store_category_search_payload([
+            'user_id' => $user, 'wordset_id' => $course, 'level_scope' => $scope,
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($course, $user),
+            'level_policy' => ll_tools_wordset_level_policy_signature($course),
+        ]);
+        $request = ['wordset_id' => $course, 'token' => $token, 'operation' => 'summary', 'progressive' => 1];
+
+        $locks = 0;
+        $watch = static function (string $sql) use (&$locks): string {
+            if (stripos($sql, 'GET_LOCK(') !== false) { ++$locks; }
+            return $sql;
+        };
+        add_filter('query', $watch);
+        try {
+            $preview = ll_tools_wordset_level_request($user, $request + ['levels_only' => '1']);
+        } finally {
+            remove_filter('query', $watch);
+        }
+        $this->assertSame(0, $locks);
+        $this->assertTrue($preview['levels_only']);
+        $this->assertSame(1, $preview['levels'][1]['total']);
+        $this->assertSame(1, $preview['levels'][1]['mastered']);
+        $this->assertArrayNotHasKey('due', $preview);
+        $this->assertArrayNotHasKey('review', $preview);
+        $this->assertArrayNotHasKey('completion_updates', $preview);
+        $this->assertFalse(ll_tools_wordset_level_daily_has_board($user, $course, time()));
+        $this->assertSame([], ll_tools_wordset_level_completion_cache($user));
+
+        $full = ll_tools_wordset_level_request($user, $request);
+        $this->assertArrayHasKey('review', $full);
+        $this->assertTrue(ll_tools_wordset_level_daily_has_board($user, $course, time()));
+        $this->assertSame([1 => true], ll_tools_wordset_level_saved_completions($user, $course, $scope));
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -249,7 +301,8 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             'level_policy' => ll_tools_wordset_level_policy_signature($wordset), 'level_scope' => $scope]);
         $request = ['wordset_id' => $wordset, 'token' => $token, 'operation' => 'summary', 'progressive' => 1,
             'resume_after' => 999999];
-        $first = ll_tools_wordset_level_request($user, $request);
+        $first = ll_tools_wordset_level_request($user, $request + ['levels_only' => 1]);
+        $this->assertTrue($first['levels_only']);
         $this->assertSame([3], $first['ready_levels'], 'A later cached level can render before the first one.');
         $this->assertSame([3], array_keys($first['levels']));
         $this->assertSame(1, $first['levels'][3]['total']);

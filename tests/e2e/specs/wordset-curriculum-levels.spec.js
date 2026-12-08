@@ -216,6 +216,9 @@ async function mount(page, options = {}) {
         return route.fulfill({json:{success:true,data:{category_ids:ids,html}}});
       }
       if (data.operation === 'summary') {
+        if (data.levels_only === '1' && options.savedLevelPreview) {
+          return route.fulfill({json:{success:true,data:{levels_only:true,...options.savedLevelPreview}}});
+        }
         if (options.holdSummary) await options.holdSummary;
         if (options.pauseSummary) await options.pauseSummary;
         const attempt = reqs.filter(request=>request.operation==='summary').length;
@@ -2382,6 +2385,34 @@ test('a summary that starts before the last answer saves cannot reopen Learned W
   await expectDailyCount(learned,100,100);
 });
 
+test('a reload with unsaved answers shows saved level progress before fetching daily goals', async ({page}) => {
+  await page.addInitScript(() => {
+    window.pendingAnswers = true;
+    window.LLFlashcards = {ProgressTracker:{
+      hasPendingWordsetSync:()=>window.pendingAnswers,
+      getSyncState:()=>({can_sync:true,backing_off:true})
+    }};
+  });
+  const saved = {total:20,mastered:15,working:5,new:0,hard:2,starred:1,due:1,
+    practice_category_id:1,days:30};
+  const summary = {levels:{1:{...saved,mastered:16,working:4,hard:1}},
+    review:dailyReview(goal('due',5,1)),due:4};
+  const requests = await mount(page,{signed:true,summary,savedLevelPreview:{levels:{1:saved}}});
+  const card = page.locator('[data-ll-level-card="1"]');
+  await expect(card.locator('[data-ll-level-filter="hard"]')).toHaveText('2');
+  await expect(dailyBoard(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(dailyTile(page)).toHaveCount(0);
+  expect(requests.filter(req => req.operation === 'summary').map(req => req.levels_only)).toEqual(['1']);
+
+  await page.evaluate(() => {
+    window.pendingAnswers = false;
+    window.jQuery(document).trigger('lltools:offline-sync-state-changed');
+  });
+  await expectDailyCount(dailyTile(page),1,5);
+  await expect(card.locator('[data-ll-level-filter="hard"]')).toHaveText('1');
+  expect(requests.filter(req => req.operation === 'summary').map(req => req.levels_only)).toEqual(['1',undefined]);
+});
+
 test('a persistently unsaved Learned Words answer can be retried without starting a stale quiz',async({page})=>{
   await page.clock.install();
   await instrumentQuiz(page);
@@ -3840,6 +3871,38 @@ test('a transient daily goal refresh retries automatically with the last confirm
   await expect(due).toHaveText('10');
   await expect(daily).toBeEnabled();
   await expect(retry).toHaveCount(0);
+});
+
+test('the initial progress load recovers from short maintenance and respects rate-limit backoff',async({page})=>{
+  const maintenance = {
+    status:503,contentType:'text/html',headers:{'Retry-After':'600'},
+    body:'<!doctype html><title>Scheduled Maintenance</title><h1>The website is undergoing scheduled maintenance.</h1><footer>Powered by WP Toolkit</footer>'
+  };
+  const rateLimited = {status:429,headers:{'Retry-After':'4'},json:{success:false,data:{code:'rate_limited'}}};
+  const gateway = {status:502,contentType:'text/html',body:'<h1>Bad Gateway</h1>'};
+  const summary = {due:12,review:dailyReview(goal('due',5,1)),levels:{},next_reset_in:3600};
+  const sentAt = [];
+  page.on('request',request => {
+    if (new URLSearchParams(request.postData() || '').get('operation') === 'summary') sentAt.push(Date.now());
+  });
+  await mount(page,{signed:true,progressMini:true,summary,summaryResponses:[maintenance,rateLimited,gateway]});
+  const retry = page.getByRole('button',{name:labels.retry,exact:true});
+  await expect(page.locator('[data-ll-daily-goals]')).toHaveAttribute('aria-busy','true');
+  await expect(retry).toHaveCount(0);
+  await expect(dailyTile(page).locator('[data-ll-daily-count]')).toHaveText('1 / 5',{timeout:15000});
+  await expect(page.locator('[data-ll-progress-mini-due]')).toHaveText('12');
+  await expect(retry).toHaveCount(0);
+  expect(sentAt).toHaveLength(4);
+  expect(sentAt[2] - sentAt[1]).toBeGreaterThanOrEqual(3900);
+});
+
+test('an unrelated long Retry-After does not trigger an early progress request',async({page})=>{
+  await page.clock.install();
+  const unavailable = {status:503,contentType:'text/html',headers:{'Retry-After':'600'},body:'<h1>Service Unavailable</h1>'};
+  const requests = await mount(page,{signed:true,summaryResponses:[unavailable]});
+  await expect(page.getByRole('button',{name:labels.retry,exact:true})).toBeVisible();
+  await page.clock.fastForward(13000);
+  expect(requests.filter(request=>request.operation==='summary')).toHaveLength(1);
 });
 
 test('a persistent daily goal refresh failure preserves progress and allows manual Retry',async({page})=>{

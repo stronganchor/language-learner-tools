@@ -4,6 +4,8 @@
 
     const batch = 12;
     const goalSyncWaitMs = 20000;
+    const summaryRetryDelays = [1250, 2500, 4000];
+    const summaryRetryWindowMs = 12000;
     const goalCollapseAt = 240;
     const goalCompactAt = 570;
     const goalSlideAt = 1130;
@@ -124,9 +126,13 @@
         let focusSearchAfterBack = false;
         let summary = null;
         let lastCompleteSummary = null;
+        let savedLevelPreview = {};
+        let requestedSavedLevelPreview = false;
         let fetchError = false;
         let summaryStale = false;
-        let summaryRetryUsed = false;
+        let summaryRetries = 0;
+        let summaryRetryUntil = 0;
+        let summaryRetryAt = 0;
         let credentialsExpired = false;
         let request = null;
         let dirty = false;
@@ -281,7 +287,8 @@
         }
         function retryProgress() {
             if (!credentialsExpired) {
-                summaryRetryUsed = false;
+                resetSummaryRetries();
+                requestedSavedLevelPreview = false;
                 if (!config.lessonsOnly && studySyncPending()) {
                     fetchError = false;
                     markDailyGoalPending();
@@ -303,6 +310,7 @@
                 if (!preserveProgress) {
                     summary = null;
                     lastCompleteSummary = null;
+                    savedLevelPreview = {};
                     initialCompletedLevels = {};
                     initialDailyLayout = null;
                     rememberDailyLayout(null,0);
@@ -394,6 +402,17 @@
             return !retriedGoalSync && sync?.can_sync && !sync.backing_off
                 && !tracker?.hasPendingWordsetSync?.(wordset);
         }
+        function loadSavedLevelPreview() {
+            if (requestedSavedLevelPreview || summary || lastCompleteSummary || navigator.onLine === false) return;
+            requestedSavedLevelPreview = true;
+            // The initial level counts can use saved progress while the daily board waits for answers to sync.
+            ajax('summary',{levels_only:1,progressive:1},8000).done(response => {
+                const data = response?.success && response.data;
+                if (credentialsExpired || summary || lastCompleteSummary || !data?.levels_only || !data.levels) return;
+                savedLevelPreview = data.levels;
+                render();
+            });
+        }
         function deferRefreshForStudySync() {
             waitForStudySync = !!studySyncPending();
             if (!waitForStudySync) {
@@ -402,6 +421,7 @@
                 return false;
             }
             if (config.lessonsOnly) return true;
+            loadSavedLevelPreview();
 
             // A failed batch may remain in the journal during backoff or with
             // no scheduled send. Keep the previous goal disabled until saved.
@@ -424,17 +444,42 @@
             }
             return true;
         }
+        function resetSummaryRetries() {
+            summaryRetries = 0;
+            summaryRetryUntil = 0;
+            summaryRetryAt = 0;
+        }
+        function isWordPressMaintenance(xhr, retryAfter) {
+            if (xhr.status !== 503 || retryAfter !== '600' || xhr.responseJSON) return false;
+            const body = (xhr.responseText || '').trim();
+            const coreNotice = 'Briefly unavailable for scheduled maintenance. Check back in a minute.';
+            return body === coreNotice || (body.includes(coreNotice) && body.includes('wp-die-message'))
+                || (body.includes('<title>Scheduled Maintenance</title>')
+                    && body.includes('The website is undergoing scheduled maintenance.')
+                    && body.includes('Powered by WP Toolkit'));
+        }
         function retryFailedSummary(xhr, detail, status) {
             const transient = xhr.status === 0 || [408,429,500,502,503,504].includes(xhr.status);
             summaryStale = transient && status !== 'abort' && detail?.code !== 'user_data_privacy_erasure_in_progress';
-            if (!summaryStale || summaryRetryUsed || navigator.onLine === false) return false;
+            if (!summaryStale || navigator.onLine === false) return false;
 
-            const retryAfter = xhr.getResponseHeader('Retry-After');
+            const now = Date.now();
+            const retryAfter = (xhr.getResponseHeader('Retry-After') || '').trim();
+            const maintenance = isWordPressMaintenance(xhr, retryAfter);
+            const fastAvailability = [429,500,502,503,504].includes(xhr.status) && now - lastSummaryRequestAt <= 4000
+                && (!detail?.code || detail.code === 'rate_limited' || detail.retryable === true);
+            // A slow transport or an application-level data error gets only the short retry.
+            if (summaryRetries && (!fastAvailability || !summaryRetryUntil)) return false;
+            if (fastAvailability && !summaryRetryUntil) summaryRetryUntil = now + summaryRetryWindowMs;
+            const delay = summaryRetryDelays[summaryRetries];
+            if (delay === undefined) return false;
             const seconds = Number(retryAfter);
-            const headerMs = Number.isFinite(seconds) ? seconds * 1000 : (Date.parse(retryAfter) - Date.now()) || 0;
-            const wait = Math.max(1250,headerMs,(Number(detail?.retry_after) || 0) * 1000);
-            if (wait > 10000) return false;
-            summaryRetryUsed = true;
+            // The stock maintenance pages always advertise ten minutes, even for a brief plugin update.
+            const headerMs = maintenance ? 0 : (Number.isFinite(seconds) ? seconds * 1000 : (Date.parse(retryAfter) - now) || 0);
+            const wait = Math.max(delay,headerMs,(Number(detail?.retry_after) || 0) * 1000);
+            if (wait >= (summaryRetryUntil ? summaryRetryUntil - now : 10000)) return false;
+            summaryRetries++;
+            summaryRetryAt = now + wait;
             scheduleRefresh(wait);
             return true;
         }
@@ -443,6 +488,11 @@
             if (document.hidden || transcriptionReview?.isOpen()) { refreshOnReturn = true; return; }
             if (!config.lessonsOnly) markDailyGoalPending();
             if (request) { dirty = true; return; }
+            const untilRetry = summaryRetryAt - Date.now();
+            if (untilRetry > 0) {
+                scheduleRefresh(untilRetry);
+                return;
+            }
             window.clearTimeout(refreshTimer);
             refreshTimer = 0;
             refreshOnReturn = false;
@@ -454,14 +504,15 @@
             const previousRows = previousPartial?.levels || {};
             const query = {progressive:1,ready_levels:Object.keys(previousRows).join(',')};
             if (previousPartial?.resume_after) query.resume_after = previousPartial.resume_after;
-            request = ajax('summary',query,summaryRetryUsed ? 8000 : undefined);
+            const retryTimeout = summaryRetryUntil ? Math.max(1000, Math.min(8000, summaryRetryUntil - lastSummaryRequestAt)) : 8000;
+            request = ajax('summary',query,summaryRetries ? retryTimeout : undefined);
             request.done(response => {
                 if (credentialsExpired || (!config.lessonsOnly && (dirty || studySyncPending()))) return;
                 const data = response && response.success && response.data;
                 fetchError = !data || !data.levels;
                 summaryStale = false;
                 if (!fetchError) {
-                    summaryRetryUsed = false;
+                    resetSummaryRetries();
                     if (data.preparing) {
                         const levels = {};
                         (data.ready_levels || []).forEach(level => {
@@ -484,6 +535,7 @@
                     mostReadyLessons = -1;
                     summary = data;
                     lastCompleteSummary = data;
+                    savedLevelPreview = {};
                     initialCompletedLevels = {};
                     if (!config.lessonsOnly) {
                         initialDailyLayout = null;
@@ -498,7 +550,7 @@
                 if (credentialsExpired) return;
                 const detail = xhr.responseJSON?.data;
                 if (detail?.code === 'll_level_progress_preparing' && xhr.status === 503) {
-                    summaryRetryUsed = false;
+                    resetSummaryRetries();
                     if (!retryUntil) retryUntil = Date.now() + 180000;
                     const wait = Math.max(1, Math.min(15,Number(detail.retry_after) || 3)) * 1000;
                     if (Date.now() + wait <= retryUntil) {
@@ -1566,7 +1618,7 @@
                 if (!config.lessonsOnly) groups.forEach(group => {
                     const id = Number(group.level);
                     const previous = previousCards.get(id);
-                    const stats = summary?.levels[id] ?? lastCompleteSummary?.levels[id];
+                    const stats = summary?.levels[id] ?? lastCompleteSummary?.levels[id] ?? savedLevelPreview[id];
                     const complete = stats ? levelComplete(stats) : initialCompletedLevels[id] === true;
                     const loading = options.signedIn && !stats && !unavailable && (!summary || summary.preparing);
                     // A later poll can repeat a row or omit it while another level is preparing.
