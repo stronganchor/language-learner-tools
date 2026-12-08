@@ -380,7 +380,43 @@ function ll_tools_family_switch_issue_auth_cookie(int $user_id, string $token, b
     return $allowed;
 }
 
-function ll_tools_family_switch_redirect_url(string $requested): string {
+function ll_tools_family_switch_redirect_wordset(array $target, array $origin): ?WP_Term {
+    global $wp_rewrite;
+    $taxonomy = get_taxonomy('wordset');
+    $query = [];
+    wp_parse_str($target['query'] ?? '', $query);
+    $slug = $query['ll_wordset_page'] ?? '';
+    if ($slug === '' && !empty($taxonomy->query_var)) {
+        $slug = $query[$taxonomy->query_var] ?? '';
+    }
+    if (!is_string($slug)) {
+        return null;
+    }
+    if ($slug === '') {
+        $root = trailingslashit($origin['path'] ?? '/');
+        $path = $target['path'] ?? '';
+        if (!str_starts_with($path, $root)) {
+            return null;
+        }
+        $route = trim(substr($path, strlen($root)), '/');
+        $archive = $wp_rewrite->get_extra_permastruct('wordset');
+        $archive_pattern = $archive ? str_replace('%wordset%', '([^/]+)', preg_quote(trim($archive, '/'), '~')) : '';
+        if ($archive_pattern !== '' && preg_match('~^' . $archive_pattern . '$~D', $route, $match) && isset($match[1])) {
+            $slug = rawurldecode($match[1]);
+        } else {
+            $segments = explode('/', $route);
+            if (count($segments) > 2 || (isset($segments[1]) && !in_array($segments[1], ll_tools_get_wordset_page_allowed_views(), true))) {
+                return null;
+            }
+            $slug = rawurldecode($segments[0]);
+        }
+    }
+    $term = $slug === '' ? false : get_term_by('slug', sanitize_title($slug), 'wordset');
+    return $term instanceof WP_Term ? $term : null;
+}
+
+/** An explicit destination ID checks access. A future sign-in has public access only. */
+function ll_tools_family_switch_redirect_url(string $requested, ?int $destination_user_id = null): string {
     $home = home_url('/');
     if (trim($requested) === '') {
         return $home;
@@ -390,21 +426,43 @@ function ll_tools_family_switch_redirect_url(string $requested): string {
     if (!is_array($parsed) || isset($parsed['user']) || isset($parsed['pass'])) {
         return $home;
     }
-    if (!isset($parsed['host'])) {
-        return $target;
-    }
     $origin = wp_parse_url($home);
-    $target_scheme = $parsed['scheme'] ?? '';
-    $origin_scheme = $origin['scheme'] ?? '';
-    $target_port = $parsed['port'] ?? ($target_scheme === 'https' ? 443 : 80);
-    $origin_port = $origin['port'] ?? ($origin_scheme === 'https' ? 443 : 80);
-    return $target_scheme === $origin_scheme && $target_port === $origin_port
-        && strcasecmp($parsed['host'], $origin['host'] ?? '') === 0 ? $target : $home;
+    if (!is_array($origin)) {
+        return $home;
+    }
+    if (isset($parsed['host'])) {
+        $target_scheme = $parsed['scheme'] ?? '';
+        $origin_scheme = $origin['scheme'] ?? '';
+        $target_port = $parsed['port'] ?? ($target_scheme === 'https' ? 443 : 80);
+        $origin_port = $origin['port'] ?? ($origin_scheme === 'https' ? 443 : 80);
+        if ($target_scheme !== $origin_scheme || $target_port !== $origin_port
+            || strcasecmp($parsed['host'], $origin['host'] ?? '') !== 0) {
+            return $home;
+        }
+    }
+    if ($destination_user_id !== null && ($wordset = ll_tools_family_switch_redirect_wordset($parsed, $origin))) {
+        $allowed = $destination_user_id > 0
+            ? ll_tools_user_can_view_wordset($wordset, $destination_user_id, $complete)
+            : !ll_tools_is_wordset_private($wordset, $complete);
+        if (!$complete || !$allowed) {
+            return $home;
+        }
+    }
+    return $target;
 }
 
 function ll_tools_family_parent_signin_url(): string {
-    $return_to = ll_tools_login_window_strip_internal_query_args(ll_tools_get_current_request_url());
-    return add_query_arg('ll_family_parent_signin', '1', wp_login_url(ll_tools_family_switch_redirect_url($return_to)));
+    $current = ll_tools_login_window_strip_internal_query_args(ll_tools_get_current_request_url());
+    $return_to = ll_tools_family_switch_redirect_url(remove_query_arg('ll_family_parent_signin', $current), 0);
+    $login_url = wp_login_url($return_to);
+    if (!wp_parse_url($login_url, PHP_URL_PATH)) {
+        // A hidden-login plugin can return only "#" on a 404. The site URL
+        // remains filterable so it still resolves to the configured login page.
+        $login_url = add_query_arg('redirect_to', rawurlencode($return_to), site_url('wp-login.php', 'login'));
+    }
+    // An explicit action reaches WordPress's login form when a hidden-login
+    // plugin detects a signed-in child.
+    return add_query_arg(['action' => 'login', 'll_family_parent_signin' => '1'], $login_url);
 }
 
 /** Let a linked parent enter their credentials on the site's normal login screen. */
@@ -498,7 +556,7 @@ function ll_tools_family_switch_ajax(): void {
         if ($returning) {
             ll_tools_family_switch_set_receipt_cookie($receipt, time() + LL_TOOLS_FAMILY_SWITCH_RECEIPT_TTL);
         }
-        wp_send_json_success(['redirectUrl' => $redirect]);
+        wp_send_json_success(['redirectUrl' => ll_tools_family_switch_redirect_url($redirect, (int) $result['user_id'])]);
     }
     wp_send_json_success($result);
 }

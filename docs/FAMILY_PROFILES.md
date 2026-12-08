@@ -9,8 +9,9 @@ Each parent can set or remove their own four-digit **Parent PIN** in the profile
 menu. When set, the child session prompts for it on return. If the child signed
 in directly, or the original parent session expired or was signed out elsewhere,
 the child's menu offers a parent sign-in. It opens the site's normal sign-in
-form and returns the parent to the page they were using. Canceling the form
-leaves the child signed in.
+form while keeping the child signed in until a parent signs in. The form
+returns to the previous public page. When switching profiles, a wordset the
+incoming profile cannot access leads to the homepage.
 
 During signup, select **Add child profile** on the form and enter the child's
 first name. Enter a birth year to choose the age-appropriate view, or leave it

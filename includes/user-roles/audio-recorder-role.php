@@ -577,7 +577,7 @@ function ll_tools_get_limited_role_admin_redirect_target($user = null, $is_admin
     if ($is_recorder && function_exists('ll_get_recording_redirect_url')) {
         $target = ll_get_recording_redirect_url((int) $user->ID);
     } elseif ($is_learner && function_exists('ll_tools_get_learner_redirect_url')) {
-        $target = ll_tools_get_learner_redirect_url();
+        $target = ll_tools_get_learner_redirect_url((int) $user->ID);
     }
 
     return (string) wp_validate_redirect($target, home_url('/'));

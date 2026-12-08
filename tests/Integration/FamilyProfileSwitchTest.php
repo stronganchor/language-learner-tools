@@ -162,10 +162,78 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
             $this->assertSame(wp_parse_url(wp_login_url(), PHP_URL_PATH), wp_parse_url($signin, PHP_URL_PATH));
             wp_parse_str(wp_parse_url($signin, PHP_URL_QUERY), $args);
             $this->assertSame('1', $args['ll_family_parent_signin']);
+            $this->assertSame('login', $args['action']);
             $this->assertSame($returnTo, $args['redirect_to']);
             $this->assertArrayNotHasKey('reauth', $args);
         }
         $this->assertSame($child, wp_validate_auth_cookie($_COOKIE[LOGGED_IN_COOKIE], 'logged_in'));
+    }
+
+    public function test_parent_signin_from_a_missing_wordset_keeps_the_configured_login_path(): void
+    {
+        [, $child] = $this->family();
+        $private = $this->privateWordset();
+        $this->go_to(home_url('/' . $private->slug . '/?ll_family_parent_signin=1'));
+        $this->browserSession($child);
+        $hideFrom404 = static fn(): string => '#';
+        $customLogin = static fn(string $url, string $path): string =>
+            $path === 'wp-login.php' ? home_url('/hidden-sign-in/') : $url;
+        add_filter('login_url', $hideFrom404);
+        add_filter('site_url', $customLogin, 10, 2);
+        try {
+            $signin = ll_tools_family_parent_signin_url();
+            $this->assertSame(wp_parse_url(home_url('/hidden-sign-in/'), PHP_URL_PATH), wp_parse_url($signin, PHP_URL_PATH));
+            wp_parse_str(wp_parse_url($signin, PHP_URL_QUERY), $args);
+            $this->assertSame('1', $args['ll_family_parent_signin']);
+            $this->assertSame('login', $args['action']);
+            $this->assertSame(home_url('/'), $args['redirect_to']);
+        } finally {
+            remove_filter('site_url', $customLogin);
+            remove_filter('login_url', $hideFrom404);
+        }
+    }
+
+    public function test_profile_switch_redirect_checks_the_receiving_profile_on_wordset_routes(): void
+    {
+        global $wp_rewrite;
+        [$parent, $child] = $this->family();
+        $private = $this->privateWordset();
+        $public = wp_insert_term('Family Public Course', 'wordset', ['slug' => 'family-public-course']);
+        $this->assertNotWPError($public);
+        $this->browserSession($parent);
+
+        foreach ([
+            home_url('/' . $private->slug . '/'),
+            home_url('/' . $private->slug . '/progress/?level=2'),
+            add_query_arg(['ll_wordset_page' => $private->slug, 'll_wordset_view' => 'games'], home_url('/')),
+            add_query_arg('wordset', $private->slug, home_url('/')),
+        ] as $url) {
+            $this->assertSame(home_url('/'), ll_tools_family_switch_redirect_url($url, $child));
+            $this->assertSame(home_url('/'), ll_tools_family_switch_redirect_url($url, 0));
+        }
+
+        $public_url = home_url('/family-public-course/?level=2#lessons');
+        $this->assertSame($public_url, ll_tools_family_switch_redirect_url($public_url, $child));
+        $this->browserSession($child);
+        $private_url = home_url('/' . $private->slug . '/');
+        $this->assertSame($private_url, ll_tools_family_switch_redirect_url($private_url, $parent));
+
+        $original_struct = $wp_rewrite->extra_permastructs['wordset'] ?? null;
+        $original_permalink = $wp_rewrite->permalink_structure;
+        $wp_rewrite->permalink_structure = '/study/%postname%/';
+        $wp_rewrite->add_permastruct('wordset', 'study/wordsets/%wordset%', ['with_front' => false]);
+        try {
+            $archive = home_url('/study/wordsets/' . $private->slug . '/');
+            $this->assertSame(home_url('/'), ll_tools_family_switch_redirect_url($archive, $child));
+            $this->assertSame($archive, ll_tools_family_switch_redirect_url($archive, $parent));
+        } finally {
+            $wp_rewrite->permalink_structure = $original_permalink;
+            if ($original_struct === null) {
+                unset($wp_rewrite->extra_permastructs['wordset']);
+            } else {
+                $wp_rewrite->extra_permastructs['wordset'] = $original_struct;
+            }
+        }
     }
 
     public function test_menu_offers_credentials_when_a_previously_valid_parent_handoff_ends(): void
@@ -541,6 +609,16 @@ final class FamilyProfileSwitchTest extends LL_Tools_TestCase
         $child = self::factory()->user->create(['role' => 'll_tools_learner']);
         $this->assertTrue(ll_tools_family_link_child($parent, $child));
         return [$parent, $child];
+    }
+
+    private function privateWordset(): WP_Term
+    {
+        $result = wp_insert_term('Family Private Course', 'wordset', ['slug' => 'family-private-course']);
+        $this->assertNotWPError($result);
+        update_term_meta($result['term_id'], LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $term = get_term($result['term_id'], 'wordset');
+        $this->assertInstanceOf(WP_Term::class, $term);
+        return $term;
     }
 
     private function profileActions(int $userId): WP_HTML_Tag_Processor
