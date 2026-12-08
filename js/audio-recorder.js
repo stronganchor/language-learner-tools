@@ -559,6 +559,7 @@
 
     function init() {
         setupElements();
+        setupFocusedWorkspace();
         hiddenWords = normalizeHiddenWords(hiddenWords);
         renderHiddenWordsList();
         setupRecordingTypeChoices();
@@ -608,9 +609,11 @@
     function setupElements() {
         window.llRecorder = {
             interfaceRoot: document.querySelector('.ll-recording-interface'),
+            workspace: document.querySelector('.ll-recorder-workspace'),
             image: document.getElementById('ll-current-image'),
             imageContainer: document.querySelector('.ll-recording-image-container'),
             title: document.getElementById('ll-image-title'),
+            translation: document.getElementById('ll-image-translation'),
             recordBtn: document.getElementById('ll-record-btn'),
             hideBtn: document.getElementById('ll-hide-btn'),
             indicator: document.getElementById('ll-recording-indicator'),
@@ -849,11 +852,46 @@
     }
 
     function syncOverlayScrollLock() {
-        const lock = isAnyOverlayOpen();
+        const lock = !!window.llRecorder?.workspace?.hasAttribute('open') || isAnyOverlayOpen();
         const root = document.documentElement;
         const body = document.body;
         if (root) root.classList.toggle('ll-recorder-overlay-open', lock);
         if (body) body.classList.toggle('ll-recorder-overlay-open', lock);
+    }
+
+    function setupFocusedWorkspace() {
+        const workspace = window.llRecorder.workspace;
+        if (!workspace) return;
+        const back = workspace.querySelector('[data-ll-recorder-category-back]');
+        const menu = workspace.querySelector('.ll-recorder-workspace-menu');
+        const toggle = menu?.querySelector('summary');
+
+        if (typeof workspace.showModal === 'function') {
+            workspace.removeAttribute('open');
+            try {
+                workspace.showModal();
+            } catch (_) {
+                workspace.setAttribute('open', '');
+            }
+        }
+        workspace.addEventListener('cancel', event => {
+            event.preventDefault();
+            if (activeRecorderDialog) return;
+            if (menu?.open) {
+                menu.open = false;
+                toggle?.focus();
+            } else if (!isRecordingContextLocked() && !uploadLockState) {
+                back?.click();
+            }
+        });
+        workspace.addEventListener('pointerdown', event => {
+            if (!activeRecorderDialog && menu?.open && !menu.contains(event.target)) {
+                menu.open = false;
+            }
+        });
+        menu?.addEventListener('toggle', () => {
+            if (!menu.open) menu.querySelector('[data-ll-recording-history]')?.removeAttribute('open');
+        });
     }
 
     function isNewWordPanelActive() {
@@ -3589,6 +3627,8 @@
             img.word_title = resolvedTitle;
         }
 
+        img.word_text_target = targetText;
+        img.word_text_translation = typeof savedTranslation === 'string' ? savedTranslation : translationText;
         if (typeof savedTranslation === 'string' && savedTranslation !== '') {
             img.word_translation = savedTranslation;
         } else if (typeof translationText === 'string') {
@@ -4925,11 +4965,14 @@
             }
         });
         window.addEventListener('beforeunload', event => {
-            if (!newWordPrepared && !newWordPreparationUncertain) return;
             const el = window.llRecorder;
-            if (!newWordPreparationUncertain && !newWordTextConflict && !newWordTextSavePromise && !newWordTextSaveTimer
-                && (el.newWordTextTarget?.value || '').trim() === newWordLastSaved.target
-                && (el.newWordTextTranslation?.value || '').trim() === newWordLastSaved.translation) return;
+            const unsavedWorkspaceAudio = el.workspace && (isRecordingContextLocked() || uploadLockState);
+            if (!unsavedWorkspaceAudio) {
+                if (!newWordPrepared && !newWordPreparationUncertain) return;
+                if (!newWordPreparationUncertain && !newWordTextConflict && !newWordTextSavePromise && !newWordTextSaveTimer
+                    && (el.newWordTextTarget?.value || '').trim() === newWordLastSaved.target
+                    && (el.newWordTextTranslation?.value || '').trim() === newWordLastSaved.translation) return;
+            }
             event.preventDefault();
             event.returnValue = '';
         });
@@ -4976,15 +5019,21 @@
         } catch (_) { /* ignore */ }
     }
 
-    function getDisplayTitleForImage(img) {
-        let displayTitle = decodeEntities(img?.title || '');
-        const targetLang = window.ll_recorder_data?.language || 'TR';
-        if (img?.use_word_display && img.word_title) {
-            displayTitle = decodeEntities(img.word_title);
-        } else if (img?.use_word_display && img.word_translation && img.word_translation.toLowerCase().includes(targetLang.toLowerCase())) {
-            displayTitle = decodeEntities(img.word_translation);
-        }
-        return protectMaqafNoBreak(displayTitle);
+    function getRecorderPromptText(img) {
+        const data = window.ll_recorder_data || {};
+        const canonical = typeof img?.word_text_target === 'string';
+        const target = canonical ? img.word_text_target : (img?.use_word_display ? img.word_title : '');
+        const helper = img?.word_text_translation ?? (canonical || img?.use_word_display ? img.word_translation : '');
+        const targetText = decodeEntities(target || '').trim();
+        const translationText = decodeEntities(helper || '').trim();
+        const fallbackTitle = (img?.use_word_display && img.word_title) || img?.title || '';
+        const title = targetText || translationText || decodeEntities(fallbackTitle).trim();
+        return {
+            title: protectMaqafNoBreak(title),
+            titleLanguage: (targetText || !translationText ? data.target_text_language : data.translation_text_language) || '',
+            translation: translationText !== title ? protectMaqafNoBreak(translationText) : '',
+            translationLanguage: data.translation_text_language || '',
+        };
     }
 
     function shouldHideRecorderTextForItem(img) {
@@ -5030,6 +5079,8 @@
             id: 0,
             title: displayTitle,
             word_title: displayTitle,
+            word_text_target: targetText,
+            word_text_translation: translationText,
             word_translation: translationText,
             use_word_display: true,
             image_url: '',
@@ -5050,15 +5101,34 @@
     function refreshCurrentImageDisplay() {
         const el = window.llRecorder;
         const img = images[currentImageIndex];
-        if (!el || !img || !el.title) return;
+        if (!el || !img) return;
 
-        const displayTitle = getDisplayTitleForImage(img);
-        const hideText = shouldHideRecorderTextForItem(img);
-        el.title.textContent = hideText ? '' : displayTitle;
-        el.title.style.display = hideText ? 'none' : '';
+        renderRecorderPromptText(el, img);
         if (img.is_text_only && el.textDisplay) {
-            el.textDisplay.textContent = displayTitle;
             requestAnimationFrame(() => fitTextToContainer(el.textDisplay));
+        }
+    }
+
+    function renderRecorderPromptText(el, img) {
+        const prompt = getRecorderPromptText(img);
+        const hideText = shouldHideRecorderTextForItem(img);
+        if (el.title) {
+            el.title.textContent = hideText ? '' : prompt.title;
+            el.title.lang = prompt.titleLanguage;
+            el.title.style.display = hideText || img.is_text_only ? 'none' : '';
+        }
+        if (el.translation) {
+            el.translation.textContent = hideText ? '' : prompt.translation;
+            el.translation.lang = prompt.translationLanguage;
+            el.translation.hidden = hideText || !prompt.translation;
+        }
+        if (el.image) {
+            el.image.alt = hideText ? '' : prompt.title;
+            el.image.lang = prompt.titleLanguage;
+        }
+        if (img.is_text_only && el.textDisplay) {
+            el.textDisplay.textContent = prompt.title;
+            el.textDisplay.lang = prompt.titleLanguage;
         }
     }
 
@@ -5091,6 +5161,10 @@
 
         if (el.title) {
             el.title.textContent = '';
+        }
+        if (el.translation) {
+            el.translation.textContent = '';
+            el.translation.hidden = true;
         }
 
         const categoryEl = getCurrentCategoryDisplayElement();
@@ -5197,6 +5271,7 @@
             if (!el.textDisplay && card) {
                 el.textDisplay = document.createElement('div');
                 el.textDisplay.className = 'quiz-text ll-text-display';
+                el.textDisplay.dir = 'auto';
                 card.appendChild(el.textDisplay);
             }
             if (el.textDisplay) {
@@ -5219,18 +5294,7 @@
             }
         }
 
-        const displayTitle = getDisplayTitleForImage(img);
-        const hideText = shouldHideRecorderTextForItem(img);
-        if (el.title) {
-            el.title.textContent = hideText ? '' : displayTitle;
-            el.title.style.display = hideText ? 'none' : '';
-        }
-        if (el.image) {
-            el.image.alt = hideText ? '' : displayTitle;
-        }
-        if (img.is_text_only && el.textDisplay) {
-            el.textDisplay.textContent = displayTitle;
-        }
+        renderRecorderPromptText(el, img);
 
         let categoryEl = getCurrentCategoryDisplayElement();
         if (!categoryEl && el.title?.parentNode) {
@@ -6299,16 +6363,20 @@
 
         const img = getCurrentReviewItem();
         const hideText = shouldHideRecorderTextForItem(img);
+        const prompt = getRecorderPromptText(img);
         const displayTitle = hideText
             ? ''
-            : (getDisplayTitleForImage(img) || window.llRecorder?.title?.textContent || img.title || '');
+            : (prompt.title || window.llRecorder?.title?.textContent || img.title || '');
         const imageUrl = img.image_url || '';
         const categoryLabel = img.category_name || i18n.uncategorized || 'Uncategorized';
         const imageHtml = (!img.is_text_only && imageUrl)
             ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(displayTitle)}" class="ll-review-thumbnail">`
             : '';
         const titleHtml = displayTitle
-            ? `<h3 class="ll-review-title">${escapeHtml(displayTitle)}</h3>`
+            ? `<h3 class="ll-review-title" lang="${escapeHtml(prompt.titleLanguage)}" dir="auto">${escapeHtml(displayTitle)}</h3>`
+            : '';
+        const translationHtml = !hideText && prompt.translation
+            ? `<p class="ll-review-translation" lang="${escapeHtml(prompt.translationLanguage)}" dir="auto">${escapeHtml(prompt.translation)}</p>`
             : '';
         const categoryHtml = `<span class="ll-review-category"><strong>${escapeHtml(i18n.category || 'Category:')}</strong> ${escapeHtml(categoryLabel)}</span>`;
         const playLabel = escapeHtml(i18n.play || 'Play');
@@ -6318,6 +6386,7 @@
                     ${imageHtml}
                     <div class="ll-review-title-info">
                         ${titleHtml}
+                        ${translationHtml}
                         <div class="ll-review-metadata">
                             ${categoryHtml}
                         </div>

@@ -16,7 +16,7 @@ const wordsetPagesCssSource = fs.readFileSync(
 );
 const onePixelPngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+tmP8AAAAASUVORK5CYII=';
 
-function buildRecorderMarkup(view = 'category') {
+function buildRecorderMarkup(view = 'category', fullScreen = false) {
   const isOverview = view === 'overview';
   const categoryOverviewMarkup = isOverview ? `
       <section class="ll-recorder-category-overview" data-ll-recorder-category-overview aria-busy="true">
@@ -54,30 +54,39 @@ function buildRecorderMarkup(view = 'category') {
   const focusedRecorderMarkup = !isOverview ? `
       <div class="ll-recording-main" style="display:flex;">
         <div class="ll-recording-image-container">
-          <div class="flashcard-container">
-            <img id="ll-current-image" alt="" />
+          <div class="flashcard-container flashcard-size-small">
+            <img id="ll-current-image" class="quiz-image" alt="" />
           </div>
-          <p id="ll-image-title"></p>
-          <p id="ll-image-category"></p>
+          <p id="ll-image-title" class="ll-image-title" dir="auto"></p>
+          <p id="ll-image-translation" class="ll-image-translation" dir="auto" hidden></p>
+          <p id="ll-image-category" class="ll-image-category"></p>
         </div>
 
         <div class="ll-recording-controls-column">
           <div class="ll-recording-type-selector">
+            <label for="ll-recording-type">Recording Type</label>
             <select id="ll-recording-type"></select>
           </div>
+          <div id="ll-recording-prompt" class="ll-recording-prompt" hidden></div>
           <div class="ll-recording-buttons">
-            <button type="button" id="ll-record-btn" class="ll-btn ll-btn-record"></button>
-            <button type="button" id="ll-skip-btn" class="ll-btn ll-btn-skip"></button>
-            <button type="button" id="ll-hide-btn" class="ll-btn ll-btn-hide"></button>
+            <button type="button" id="ll-record-btn" class="ll-btn ll-btn-record" title="Record"></button>
+            <button type="button" id="ll-skip-btn" class="ll-btn ll-btn-skip" title="Skip">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+            </button>
+            <button type="button" id="ll-hide-btn" class="ll-btn ll-btn-hide" aria-label="Hide this word">
+              <svg viewBox="0 0 64 64" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M6 32C14 26 22 22 32 22s18 4 26 10c-8 6-16 10-26 10S14 38 6 32Zm10 16 32-32"/><circle cx="32" cy="32" r="7"/></svg>
+            </button>
           </div>
-          <div id="ll-recording-indicator" style="display:none;">
+          <div id="ll-recording-indicator" class="ll-recording-indicator" style="display:none;">
             <span id="ll-recording-meter"></span>
             <span id="ll-recording-timer">0:00</span>
           </div>
-          <div id="ll-playback-controls" style="display:none;">
+          <div id="ll-playback-controls" class="ll-playback-controls" style="display:none;">
             <audio id="ll-playback-audio" controls></audio>
-            <button type="button" id="ll-redo-btn"></button>
-            <button type="button" id="ll-submit-btn"></button>
+            <div class="ll-playback-actions">
+              <button type="button" id="ll-redo-btn" class="ll-btn ll-btn-secondary" title="Record again"></button>
+              <button type="button" id="ll-submit-btn" class="ll-btn ll-btn-primary" title="Save and continue"></button>
+            </div>
           </div>
           <div id="ll-upload-status" class="ll-upload-status"></div>
         </div>
@@ -96,17 +105,21 @@ function buildRecorderMarkup(view = 'category') {
   ` : '';
 
   return `
+    ${fullScreen ? '<header style="height: 180px"><button id="outside-recorder">Site header</button></header><dialog class="ll-recorder-workspace" open aria-label="Record Audio">' : ''}
     <div class="ll-recording-interface">
       <div class="ll-recording-header">
         ${focusedHeaderMarkup}
+        ${fullScreen ? '<details class="ll-recorder-workspace-menu"><summary class="ll-recorder-workspace-menu__toggle" aria-label="Tools">…</summary><div class="ll-recorder-workspace-menu__content">' : ''}
         <select id="ll-wordset-select">
           <option value="11" selected>Test wordset</option>
         </select>
+        ${fullScreen ? '</div></details>' : ''}
       </div>
 
       ${categoryOverviewMarkup}
       ${focusedRecorderMarkup}
     </div>
+    ${fullScreen ? '</dialog><footer style="height: 800px">Site footer</footer>' : ''}
   `;
 }
 
@@ -141,7 +154,7 @@ async function mountRecorder(page, options = {}) {
     body: '<!doctype html><html><head></head><body></body></html>'
   }));
   await page.goto(initialUrl);
-  await page.setContent(buildRecorderMarkup(view));
+  await page.setContent(buildRecorderMarkup(view, !!options.fullScreen));
   if (options.spaceCategoryOverviewPlaceholders) {
     await page.evaluate(() => {
       const grid = document.querySelector('[data-ll-recorder-category-grid]');
@@ -349,7 +362,14 @@ async function mountRecorder(page, options = {}) {
     : (view === 'overview'
       ? []
       : [options.initialImage || buildQueueItem('baby-animals', 'Baby animals', 'calf')]);
-  await page.evaluate(({ initialImages, hideRecorderText, categoryQueue, categoryOverview, catalogComplete, categoryOverviewBatchSize, categoryOverviewMaxAutoRetries, categoryOverviewShowAllCategories, categoryOverviewGeneration, includeTypes, excludeTypes, requestTimeoutMs, view }) => {
+  await page.evaluate(({ initialImages, hideRecorderText, categoryQueue, categoryOverview, catalogComplete, categoryOverviewBatchSize, categoryOverviewMaxAutoRetries, categoryOverviewShowAllCategories, categoryOverviewGeneration, includeTypes, excludeTypes, requestTimeoutMs, view, fullScreen }) => {
+    const recordingTypes = [{ slug: 'isolation', name: 'Isolation', label: 'Isolation', icon: '' }];
+    if (fullScreen) {
+      recordingTypes.push(
+        { slug: 'introduction', name: 'Introduction', label: 'Introduction', icon: '' },
+        { slug: 'question', name: 'Question', label: 'Question', icon: '' }
+      );
+    }
     window.ll_recorder_data = {
       ajax_url: '/wp-admin/admin-ajax.php',
       nonce: 'test-nonce',
@@ -363,13 +383,15 @@ async function mountRecorder(page, options = {}) {
       },
       view,
       language: '',
+      target_text_language: 'zza',
+      translation_text_language: 'tr',
       wordset: '',
       wordset_ids: [11],
       sort_locale: 'tr_TR',
       hide_name: !!hideRecorderText,
       hide_recorder_text: !!hideRecorderText,
-      recording_types: [{ slug: 'isolation', name: 'Isolation', label: 'Isolation', icon: '' }],
-      recording_type_order: ['isolation'],
+      recording_types: recordingTypes,
+      recording_type_order: recordingTypes.map(type => type.slug),
       recording_type_icons: { default: '' },
       allow_new_words: false,
       assembly_enabled: false,
@@ -433,6 +455,7 @@ async function mountRecorder(page, options = {}) {
     includeTypes: String(options.includeTypes || ''),
     excludeTypes: String(options.excludeTypes || ''),
     requestTimeoutMs: Number.isFinite(options.requestTimeoutMs) ? options.requestTimeoutMs : undefined,
+    fullScreen: !!options.fullScreen,
     view
   });
 
@@ -910,6 +933,82 @@ test('focused category bootstrap does not request a category switch', async ({ p
   await expect(page.locator('#ll-hide-btn')).toBeEnabled();
 });
 
+test('full-screen recorder fits the picture, both languages and controls without scrolling', async ({ page, browserName }, testInfo) => {
+  const imageUrl = 'https://ll-recorder-fixture.test/horse.webp';
+  await page.route(imageUrl, route => route.fulfill({ path: path.resolve(__dirname, '../../../media/adult-avatars/horse.webp') }));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await mountRecorder(page, {
+    fullScreen: true,
+    initialImage: buildQueueItem('baby-animals', 'Baby animals', 'Foal', {
+      id: 44,
+      image_url: imageUrl,
+      is_text_only: false,
+      missing_types: ['isolation', 'introduction', 'question'],
+      prompt_types: ['isolation', 'introduction', 'question'],
+      word_text_target: 'Cehş',
+      word_text_translation: 'Bahçenin kenarında otlayan bir at yavrusu'
+    })
+  });
+  await page.addStyleTag({ content: recorderCssSource });
+  const workspace = page.locator('dialog.ll-recorder-workspace');
+  await expect(page.locator('dialog.ll-recorder-workspace:modal')).toHaveCount(1);
+  await page.locator('#outside-recorder').evaluate(button => button.focus());
+  expect(await workspace.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
+  await expect(page.locator('#ll-image-title')).toHaveText('Cehş');
+  await expect(page.locator('#ll-image-title')).toHaveAttribute('lang', 'zza');
+  await expect(page.locator('#ll-image-translation')).toHaveText('Bahçenin kenarında otlayan bir at yavrusu');
+  await expect(page.locator('#ll-image-translation')).toHaveAttribute('lang', 'tr');
+  await expect(workspace.locator('.ll-recording-type-choices button')).toHaveCount(3);
+  await expect.poll(() => page.locator('#ll-current-image').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  const laptopPicture = await page.locator('#ll-current-image').boundingBox();
+  expect(laptopPicture.width).toBeGreaterThanOrEqual(320);
+  expect(laptopPicture.height).toBeGreaterThanOrEqual(320);
+
+  const viewportSizes = [
+    { width: 1366, height: 768, label: 'laptop' },
+    { width: 390, height: 844, label: 'phone' },
+    { width: 360, height: 640, label: 'small-phone' },
+    { width: 740, height: 360, label: 'landscape' }
+  ];
+  for (const { width, height, label } of viewportSizes) {
+    await page.setViewportSize({ width, height });
+    for (const selector of ['#ll-current-image', '#ll-image-title', '#ll-image-translation', '.ll-recording-type-choices',
+      '#ll-record-btn', '#ll-skip-btn', '#ll-hide-btn', '[data-ll-recorder-category-back]']) {
+      await expect(workspace.locator(selector), `${label}: ${selector}`).toBeInViewport({ ratio: 0.99 });
+    }
+    expect(await workspace.evaluate(dialog => dialog.scrollHeight - dialog.clientHeight), label).toBeLessThanOrEqual(1);
+    expect(await workspace.evaluate(dialog => dialog.scrollWidth - dialog.clientWidth), label).toBeLessThanOrEqual(1);
+    if (browserName === 'chromium' && (label === 'laptop' || label === 'phone')) {
+      await page.screenshot({ path: testInfo.outputPath(`recorder-${label}.png`) });
+    }
+  }
+  await expect(workspace.locator('#ll-wordset-select')).toBeHidden();
+  await workspace.getByLabel('Tools').click();
+  await expect(workspace.locator('#ll-wordset-select')).toBeInViewport({ ratio: 1 });
+  await workspace.getByLabel('Tools').click();
+  if (browserName === 'chromium') {
+    // Exercise the live controls with a browser-generated audio stream and no physical microphone.
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        const audio = new AudioContext();
+        const destination = audio.createMediaStreamDestination();
+        await audio.resume();
+        return destination.stream;
+      };
+    });
+    await workspace.locator('#ll-record-btn').click();
+    await expect(workspace.locator('#ll-recording-indicator')).toBeInViewport({ ratio: 0.99 });
+    await workspace.locator('#ll-record-btn').click();
+    for (const selector of ['#ll-playback-audio', '#ll-redo-btn', '#ll-submit-btn']) {
+      await expect(workspace.locator(selector)).toBeInViewport({ ratio: 0.99 });
+    }
+    await workspace.locator('#ll-redo-btn').click();
+    await expect(workspace.locator('#ll-record-btn')).toBeInViewport({ ratio: 0.99 });
+  }
+  await workspace.getByRole('link', { name: 'Back to categories' }).click();
+  await expect(page).toHaveURL('https://ll-recorder-fixture.test/record/?ll_record_wordset=11');
+});
+
 test('focused category follows another empty continuation page without a selector', async ({ page }) => {
   const category = 'baby-animals';
   const continuedItem = buildQueueItem(category, 'Baby animals', 'foal', {
@@ -969,10 +1068,17 @@ test('focused category follows another empty continuation page without a selecto
 
 test('focused category loads the next queue page before marking the category complete', async ({ page }) => {
   const firstItem = buildQueueItem('baby-animals', 'Baby animals', 'calf', {
-    word_id: 201
+    id: 44,
+    image_url: onePixelPngDataUrl,
+    is_text_only: false,
+    word_id: 201,
+    word_text_target: 'Golık',
+    word_text_translation: 'Buzağı'
   });
   const secondItem = buildQueueItem('baby-animals', 'Baby animals', 'foal', {
-    word_id: 202
+    word_id: 202,
+    word_text_target: 'tay',
+    word_text_translation: ''
   });
 
   await mountRecorder(page, {
@@ -1004,11 +1110,15 @@ test('focused category loads the next queue page before marking the category com
     }
   });
 
-  await expect(page.locator('#ll-image-title')).toHaveText('calf');
+  await expect(page.locator('#ll-image-title')).toHaveText('Golık');
+  await expect(page.locator('#ll-image-translation')).toHaveText('Buzağı');
+  await expect(page.locator('#ll-image-translation')).toBeVisible();
 
   await page.locator('#ll-skip-btn').click();
 
-  await expect(page.locator('#ll-image-title')).toHaveText('foal');
+  await expect(page.locator('#ll-image-title')).toHaveText('tay');
+  await expect(page.locator('#ll-image-translation')).toBeHidden();
+  await expect(page.locator('#ll-image-translation')).toHaveText('');
   await expect(page.locator('.ll-recording-complete')).toBeHidden();
   await expect.poll(async () => page.evaluate(() => window.__requestedCategoryPages.join('|'))).toBe('baby-animals:2');
 });
@@ -1244,20 +1354,28 @@ test('recorder text setting hides image-backed word text but keeps text-only pro
     initialImage: buildQueueItem('baby-animals', 'Baby animals', 'calf', {
       id: 44,
       image_url: onePixelPngDataUrl,
+      word_text_target: 'Golık',
+      word_text_translation: 'Buzağı',
       is_text_only: false
     })
   });
 
   await expect(page.locator('#ll-image-title')).toBeHidden();
   await expect(page.locator('#ll-image-title')).toHaveText('');
+  await expect(page.locator('#ll-image-translation')).toBeHidden();
+  await expect(page.locator('#ll-image-translation')).toHaveText('');
   await expect(page.locator('#ll-current-image')).toHaveAttribute('alt', '');
 
   await mountRecorder(page, {
     hideRecorderText: true,
-    initialImage: buildQueueItem('text-only', 'Text only', 'fallback word')
+    initialImage: buildQueueItem('text-only', 'Text only', 'fallback word', {
+      word_text_target: 'Doman',
+      word_text_translation: 'Çocuk'
+    })
   });
 
-  await expect(page.locator('#ll-image-title')).toBeVisible();
-  await expect(page.locator('#ll-image-title')).toHaveText('fallback word');
-  await expect(page.locator('.ll-text-display')).toHaveText('fallback word');
+  await expect(page.locator('.ll-text-display')).toBeVisible();
+  await expect(page.locator('.ll-text-display')).toHaveText('Doman');
+  await expect(page.locator('#ll-image-translation')).toBeVisible();
+  await expect(page.locator('#ll-image-translation')).toHaveText('Çocuk');
 });

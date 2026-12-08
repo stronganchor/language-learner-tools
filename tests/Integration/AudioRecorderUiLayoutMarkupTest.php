@@ -192,6 +192,7 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $this->assertStringContainsString('id="ll-upload-feedback"', $output);
         $this->assertStringContainsString('id="ll-upload-progress-bar"', $output);
         $this->assertStringContainsString('data-ll-recorder-category-overview', $output);
+        $this->assertStringNotContainsString('class="ll-recorder-workspace"', $output);
         $this->assertStringContainsString('data-ll-recorder-category-grid', $output);
         $this->assertStringContainsString('data-ll-recorder-queue-summary-placeholder="true"', $output);
         $this->assertStringContainsString('ll-recorder-category-card', $output);
@@ -222,6 +223,7 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $this->assertStringContainsString('type="hidden" id="ll-category-select" value="recorder-ui-layout-category"', $fixed_category_output);
         $this->assertStringNotContainsString('<select id="ll-category-select"', $fixed_category_output);
         $this->assertStringNotContainsString('data-ll-recorder-category-back', $fixed_category_output);
+        $this->assertStringNotContainsString('class="ll-recorder-workspace"', $fixed_category_output);
         $this->assertStringContainsString('class="ll-recording-progress"', $fixed_category_output);
 
         $_GET['ll_record_category'] = 'recorder-ui-layout-category';
@@ -229,6 +231,9 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
             '[audio_recording_interface wordset="' . $wordset_slug . '"]'
         );
         $this->assertStringContainsString('data-ll-recorder-category-back', $launched_category_output);
+        $this->assertStringContainsString('<dialog class="ll-recorder-workspace" open aria-label="Record Audio">', $launched_category_output);
+        $this->assertStringNotContainsString('ll-wordset-utility-bar--context-recorder', $launched_category_output);
+        $this->assertStringContainsString('<details class="ll-recorder-workspace-menu">', $launched_category_output);
         $this->assertStringContainsString('<a class="ll-recorder-category-back"', $launched_category_output);
         $this->assertStringNotContainsString('ll-btn-secondary ll-recorder-category-back', $launched_category_output);
         $this->assertStringContainsString('aria-label="Back to categories"', $launched_category_output);
@@ -251,6 +256,8 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $category_id = $this->ensure_term('word-category', 'Recorder Launch Category', 'recorder-launch-category');
         $this->ensure_term('recording_type', 'Isolation', 'isolation');
         update_term_meta($category_id, 'll_desired_recording_types', ['isolation']);
+        update_term_meta($wordset_id, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'tr');
+        update_term_meta($wordset_id, LL_TOOLS_WORDSET_WORD_TITLE_LANGUAGE_ROLE_META_KEY, 'translation');
 
         $first_word_id = self::factory()->post->create([
             'post_type' => 'words',
@@ -267,6 +274,8 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         ]);
         wp_set_object_terms($start_word_id, [$wordset_id], 'wordset', false);
         wp_set_object_terms($start_word_id, [$category_id], 'word-category', false);
+        ll_tools_update_word_target_text($start_word_id, 'Doman', false);
+        ll_tools_update_word_translation_for_locale($start_word_id, 'tr', 'Çocuk');
 
         $_GET = [
             'll_record_wordset' => (string) $wordset_id,
@@ -290,6 +299,13 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $this->assertIsInt($start_position);
         $this->assertIsInt($first_position);
         $this->assertLessThan($first_position, $start_position);
+
+        $this->assertGreaterThan(0, preg_match_all('/^var ll_recorder_data = (.+);$/m', $localized, $matches));
+        $starting_queue = json_decode(end($matches[1]), true, 512, JSON_THROW_ON_ERROR);
+        $started = $starting_queue['images'][0];
+        $this->assertSame($start_word_id, $started['word_id']);
+        $this->assertSame('Doman', $started['word_text_target']);
+        $this->assertSame('Çocuk', $started['word_text_translation']);
     }
 
     public function test_default_recorder_bootstrap_is_category_neutral_and_does_not_hydrate_a_queue(): void

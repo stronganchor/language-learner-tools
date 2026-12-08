@@ -1460,6 +1460,20 @@
     box-sizing: border-box;
 }
 
+.ll-recording-interface .ll-image-translation,
+.ll-recording-interface .ll-review-translation {
+    margin: 0;
+    color: #4b5563;
+    font-size: clamp(0.9rem, 1.7vw, 1rem);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.ll-recording-interface .ll-image-translation {
+    width: 100%;
+    text-align: center;
+}
+
 .ll-recording-image-container.is-loading .ll-image-title,
 .ll-recording-image-container.is-loading .ll-image-category {
     color: transparent !important;
@@ -2769,6 +2783,285 @@
 @media (max-height: 560px) and (max-width: 639px) {
     .ll-new-word-recording-controls {
         justify-content: space-evenly;
+    }
+}
+
+/* A lesson entered from the category directory takes over the viewport. */
+.ll-recorder-workspace[open] {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 100040;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    box-sizing: border-box;
+    margin: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border: 0;
+    border-radius: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: #f7f4ef;
+    color: #1d2327;
+}
+
+.ll-recorder-workspace > .ll-recording-interface {
+    width: 100%;
+    max-width: 86rem;
+    height: 100%;
+    box-sizing: border-box;
+    padding: clamp(0.45rem, 1.3vw, 1rem);
+}
+
+.ll-recorder-workspace .ll-recording-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.4rem;
+    flex: 0 0 auto;
+    background: transparent;
+    margin: 0 0 clamp(0.35rem, 1vh, 0.6rem);
+    padding: 0;
+}
+
+.ll-recorder-workspace .ll-recorder-category-back {
+    justify-self: start;
+    min-height: 44px !important;
+}
+
+.ll-recorder-workspace .ll-recording-progress {
+    grid-column: 2;
+    min-width: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.ll-recorder-workspace-menu {
+    position: relative;
+    grid-column: 3;
+    justify-self: end;
+    z-index: 1;
+}
+
+.ll-recorder-workspace-menu__toggle {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid #e6ded1;
+    border-radius: 50%;
+    background: #fff;
+    color: #1d4d99;
+    cursor: pointer;
+}
+
+.ll-recorder-workspace-menu__toggle::-webkit-details-marker {
+    display: none;
+}
+
+.ll-recorder-workspace-menu__toggle:focus-visible {
+    outline: 2px solid #2271b1;
+    outline-offset: 2px;
+}
+
+.ll-recorder-workspace-menu__content {
+    position: absolute;
+    inset-block-start: calc(100% + 0.35rem);
+    inset-inline-end: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.7rem;
+    width: min(29rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 5rem);
+    box-sizing: border-box;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0.9rem;
+    border: 1px solid #e6ded1;
+    border-radius: 12px;
+    box-shadow: 0 12px 30px rgba(46, 42, 36, 0.16);
+    background: #fff;
+}
+
+.ll-recorder-workspace-menu__content .ll-wordset-selector,
+.ll-recorder-workspace-menu__content .ll-wordset-display {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+}
+
+.ll-recorder-workspace-menu__content .ll-recorder-info {
+    display: block;
+    margin: 0;
+    white-space: normal;
+}
+
+.ll-recorder-workspace-menu__content .ll-recording-history {
+    margin: 0;
+}
+
+.ll-recorder-workspace .ll-recording-main {
+    flex: 1 0 0;
+    min-height: 15rem;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+    gap: clamp(0.65rem, 2vw, 1.8rem);
+    box-sizing: border-box;
+    padding: clamp(0.6rem, 1.65vw, 1.4rem);
+    overflow: visible;
+    border: 1px solid #e6ded1;
+}
+
+.ll-recorder-workspace .ll-recording-image-container {
+    flex: 6 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: 40rem;
+    min-height: 0;
+}
+
+.ll-recorder-workspace .ll-recording-image-container .flashcard-container {
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    max-width: 100%;
+    max-height: none;
+    background: transparent;
+    box-shadow: none;
+    cursor: default;
+}
+
+.ll-recorder-workspace .ll-recording-image-container .flashcard-container.text-based {
+    background: #f7f4ef;
+}
+
+.ll-recorder-workspace .ll-recording-image-container img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform: none;
+    cursor: default;
+}
+
+.ll-recorder-workspace .ll-image-title,
+.ll-recorder-workspace .ll-image-category {
+    flex: 0 0 auto;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+}
+
+.ll-recorder-workspace .ll-image-title {
+    margin: 0.45rem 0 0.15rem;
+    min-height: 0;
+    font-size: clamp(1.1rem, 2.25vw, 1.6rem);
+}
+
+.ll-recorder-workspace .ll-image-category {
+    margin: 0.2rem 0 0;
+    min-height: 0;
+}
+
+.ll-recorder-workspace .ll-recording-controls-column {
+    flex: 5 1 0;
+    align-self: center;
+    width: auto;
+    min-width: 0;
+    max-width: 30rem;
+    gap: clamp(0.3rem, 1.2vh, 0.75rem);
+    box-sizing: border-box;
+}
+
+.ll-recorder-workspace .ll-recording-type-choices {
+    flex-wrap: wrap;
+    overflow: visible;
+}
+
+.ll-recorder-workspace .ll-recording-type-choice {
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+}
+
+.ll-recorder-workspace .ll-recording-type-choice-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.ll-recorder-workspace .ll-recording-prompt {
+    margin: 0;
+}
+
+.ll-recorder-workspace .ll-recording-buttons,
+.ll-recorder-workspace .ll-playback-actions {
+    margin: 0;
+}
+
+.ll-recorder-workspace .ll-recording-buttons .ll-btn:not(.ll-btn-record),
+.ll-recorder-workspace .ll-playback-actions .ll-btn {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.ll-recorder-workspace .ll-upload-feedback {
+    top: max(0.55rem, env(safe-area-inset-top));
+    bottom: auto;
+}
+
+@media (max-width: 720px) {
+    .ll-recorder-workspace .ll-recorder-category-back {
+        justify-content: center !important;
+        width: 44px;
+        padding: 0 !important;
+    }
+
+    .ll-recorder-workspace .ll-recorder-category-back__label {
+        display: none;
+    }
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+    .ll-recorder-workspace .ll-recording-main {
+        flex-direction: column;
+    }
+
+    .ll-recorder-workspace .ll-recording-image-container {
+        flex: 0 1 calc(100vw + 2.5rem);
+        min-height: 7rem;
+        width: 100%;
+        max-width: none;
+    }
+
+    .ll-recorder-workspace .ll-recording-image-container img {
+        object-position: center bottom;
+    }
+
+    .ll-recorder-workspace .ll-recording-controls-column {
+        flex: 0 0 auto;
+        width: 100%;
+    }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+    .ll-recorder-workspace .ll-recording-main {
+        padding: 0.45rem 0.65rem;
+    }
+
+    .ll-recorder-workspace .ll-recording-type-selector label {
+        margin: 0;
+    }
+
+    .ll-recorder-workspace .ll-recording-prompt {
+        padding: 0.32rem 0.5rem;
     }
 }
 

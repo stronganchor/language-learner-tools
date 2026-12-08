@@ -2,7 +2,20 @@
 
 These tools use existing wordset manager and recorder access. Open the wordset's
 **Word Set Tools** menu for editor/review work, or the **Recording Interface**
-for a contributor's own playback history.
+for recording and playback history.
+
+## Record a lesson
+
+Open a lesson from the recorder's category list to work in a screen-filling
+workspace. The laptop layout puts a larger picture beside the recording
+controls. The phone layout fits the picture, text and main controls into the
+available height. Back returns to the category list. The recorder tools menu
+keeps secondary actions and playback history available from the workspace.
+
+When both texts are saved, the card and recording review show the target word
+with its wordset's default translation. Each is marked with its own language.
+The focused queue adds these fields to the current page only, including pages
+fetched as the recorder continues.
 
 ## Category privacy and prerequisites
 

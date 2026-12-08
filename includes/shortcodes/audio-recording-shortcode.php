@@ -1509,6 +1509,7 @@ function ll_audio_recording_interface_shortcode($atts) {
     $hide_recorder_text = function_exists('ll_tools_wordset_should_hide_recorder_text')
         ? ll_tools_wordset_should_hide_recorder_text($wordset_term_ids)
         : (bool) get_option('ll_hide_recording_titles', 0);
+    $images_needing_audio = ll_tools_recorder_add_queue_display_text($images_needing_audio, $wordset_term_ids, $hide_recorder_text);
     $recorder_overview_url = remove_query_arg(
         ['ll_record_category', 'll_record_word'],
         function_exists('ll_tools_get_current_request_url') ? ll_tools_get_current_request_url() : ''
@@ -1572,6 +1573,8 @@ function ll_audio_recording_interface_shortcode($atts) {
         'images'          => $images_needing_audio,
         'available_categories' => $available_categories,
         'language'        => $atts['language'],
+        'target_text_language' => ll_tools_resolve_language_code_from_label(ll_tools_get_wordset_language_label($wordset_term_ids)),
+        'translation_text_language' => ll_tools_resolve_language_code_from_label(ll_tools_get_wordset_translation_language($wordset_term_ids)),
         'wordset'         => $current_wordset_slug,
         'wordset_ids'     => $wordset_term_ids,
         'sort_locale'     => get_locale(),
@@ -1723,12 +1726,18 @@ function ll_audio_recording_interface_shortcode($atts) {
             'recording_prompt_label' => __('Say:', 'll-tools-text-domain'),
         ],
     ]);
-    $utility_nav = $utility_nav_context;
+    $recording_history = function_exists('ll_tools_recording_history_render')
+        ? ll_tools_recording_history_render((int) $current_wordset_id)
+        : '';
 
     ob_start();
     ?>
     <?php $initial_count = is_array($images_needing_audio) ? count($images_needing_audio) : 0; ?>
-    <?php echo $utility_nav; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+    <?php if ($show_recorder_overview_back) : ?>
+    <dialog class="ll-recorder-workspace" open aria-label="<?php esc_attr_e('Record Audio', 'll-tools-text-domain'); ?>">
+    <?php else : ?>
+    <?php echo $utility_nav_context; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+    <?php endif; ?>
     <div class="ll-recording-interface">
         <!-- Compact header - focused progress, wordset, actions, user -->
         <div class="ll-recording-header">
@@ -1747,6 +1756,16 @@ function ll_audio_recording_interface_shortcode($atts) {
                 <span class="ll-current-num"><?php echo $initial_count ? 1 : 0; ?></span> / <span class="ll-total-num"><?php echo $initial_count; ?></span>
             </div>
             <input type="hidden" id="ll-category-select" value="<?php echo esc_attr($initial_category); ?>">
+            <?php endif; ?>
+
+            <?php if ($show_recorder_overview_back) : ?>
+            <details class="ll-recorder-workspace-menu">
+                <summary class="ll-recorder-workspace-menu__toggle" aria-label="<?php esc_attr_e('Tools', 'll-tools-text-domain'); ?>" title="<?php esc_attr_e('Tools', 'll-tools-text-domain'); ?>">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" focusable="false" aria-hidden="true">
+                        <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+                    </svg>
+                </summary>
+                <div class="ll-recorder-workspace-menu__content">
             <?php endif; ?>
 
             <?php if (count($switchable_wordsets) > 1): ?>
@@ -1820,13 +1839,17 @@ function ll_audio_recording_interface_shortcode($atts) {
             <div class="ll-recorder-info">
                 <?php echo esc_html($current_user->display_name); ?>
             </div>
+
+            <?php if ($show_recorder_overview_back) : ?>
+                <?php echo $recording_history; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                </div>
+            </details>
+            <?php endif; ?>
         </div>
 
-        <?php
-        if (function_exists('ll_tools_recording_history_render')) {
-            echo ll_tools_recording_history_render((int) $current_wordset_id);
-        }
-        ?>
+        <?php if (!$show_recorder_overview_back) : ?>
+            <?php echo $recording_history; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+        <?php endif; ?>
 
         <?php if ($recorder_view === 'overview') : ?>
         <?php
@@ -2083,7 +2106,8 @@ function ll_audio_recording_interface_shortcode($atts) {
                 <div class="flashcard-container <?php echo esc_attr($size_class); ?>">
                     <img id="ll-current-image" class="quiz-image" src="" alt="">
                 </div>
-                <p id="ll-image-title" class="ll-image-title"></p>
+                <p id="ll-image-title" class="ll-image-title" dir="auto"></p>
+                <p id="ll-image-translation" class="ll-image-translation" dir="auto" hidden></p>
                 <p id="ll-image-category" class="ll-image-category"></p>
             </div>
 
@@ -2204,6 +2228,9 @@ function ll_audio_recording_interface_shortcode($atts) {
             </div>
         </div>
     </div>
+    <?php if ($show_recorder_overview_back) : ?>
+    </dialog>
+    <?php endif; ?>
     <?php
     return ob_get_clean();
 }
@@ -4718,9 +4745,48 @@ function ll_diagnose_no_categories($wordset_term_ids, $include_types_csv, $exclu
     return '<p>' . implode('</p><p>', $messages) . '</p>';
 }
 
-/**
- * AJAX handler to get new images for a selected category
- */
+/** Resolve current text just for the authorized recorder page being delivered. */
+function ll_tools_recorder_add_queue_display_text(array $items, array $wordset_ids, bool $hide_recorder_text): array {
+    $visible_items = $hide_recorder_text
+        ? array_filter($items, static fn(array $item): bool => !empty($item['is_text_only']))
+        : $items;
+    $post_ids = [];
+    foreach ($visible_items as $item) {
+        $id = (int) ($item['word_id'] ?? 0) ?: (int) ($item['id'] ?? 0);
+        if ($id > 0) {
+            $post_ids[$id] = $id;
+        }
+    }
+    if (!$post_ids) {
+        return $items;
+    }
+
+    _prime_post_caches(array_values($post_ids), false, true);
+    $title_role = ll_tools_get_wordset_title_language_role($wordset_ids);
+    $text_by_post = [];
+    foreach ($visible_items as $index => $item) {
+        $word_id = (int) ($item['word_id'] ?? 0);
+        $id = $word_id ?: (int) ($item['id'] ?? 0);
+        if ($id <= 0) {
+            continue;
+        }
+        if (!isset($text_by_post[$id])) {
+            $text_by_post[$id] = $word_id > 0
+                ? ll_tools_get_word_text_parts($word_id, null, true, $wordset_ids)
+                : ll_tools_get_legacy_word_text_parts_from_values(
+                    (string) get_post_field('post_title', $id),
+                    (string) get_post_meta($id, 'word_translation', true),
+                    (string) get_post_meta($id, 'word_english_meaning', true),
+                    $title_role
+                );
+        }
+        $items[$index]['word_text_target'] = $text_by_post[$id]['word_text'];
+        $items[$index]['word_text_translation'] = $text_by_post[$id]['translation_text'];
+    }
+    return $items;
+}
+
+/** AJAX handler to get new images for a selected category. */
 add_action('wp_ajax_ll_get_images_for_recording', 'll_get_images_for_recording_handler');
 
 function ll_get_images_for_recording_handler() {
@@ -4805,7 +4871,7 @@ function ll_get_images_for_recording_handler() {
     $dropdown_types = ll_build_recording_type_payload($recording_types);
 
     wp_send_json_success([
-        'images' => $images,
+        'images' => ll_tools_recorder_add_queue_display_text($images, $wordset_term_ids, $hide_recorder_text),
         'recording_types' => $dropdown_types,
         'pagination' => $pagination,
         'hide_name' => $hide_recorder_text,
@@ -5358,6 +5424,7 @@ function ll_tools_recorder_prepare_new_word_payload(): array {
             __('New word creation could not be confirmed. Check for an existing draft before recording this word again.', 'll-tools-text-domain')));
     }
     $item['word_text_target'] = $snapshot['word_text_target'];
+    $item['word_text_translation'] = $snapshot['word_translation'];
     $item['word_translation'] = $snapshot['word_translation'];
     $item['text_revision'] = $snapshot['text_revision'];
 
