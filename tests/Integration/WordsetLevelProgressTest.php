@@ -988,6 +988,67 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_starred_recommendation_previews_only_its_selected_words(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($category, $wordset);
+        $words = [];
+        $yesterday = gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS);
+        foreach (['word-without-image', 'starred-direct', 'starred-shared', 'starred-linked', 'ordinary'] as $title) {
+            $word_id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => $title]);
+            wp_set_post_terms($word_id, [$wordset], 'wordset');
+            wp_set_post_terms($word_id, [$category], 'word-category');
+            $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['words'], [
+                'user_id' => $uid, 'wordset_id' => $wordset, 'category_id' => $category, 'word_id' => $word_id,
+                'total_coverage' => 3, 'stage' => 5, 'mastery_unlocked' => 1,
+                'first_seen_at' => $yesterday, 'last_seen_at' => $yesterday, 'updated_at' => $yesterday,
+            ]));
+            $words[] = $word_id;
+        }
+        [$without_image, $direct, $shared, $linked, $ordinary] = $words;
+        $attach = static function (string $file): int {
+            $id = self::factory()->attachment->create(['post_mime_type' => 'image/jpeg']);
+            update_post_meta($id, '_wp_attached_file', $file);
+            return $id;
+        };
+        $direct_image = $attach('starred-direct.jpg');
+        update_post_meta($direct, '_thumbnail_id', $direct_image);
+        update_post_meta($shared, '_thumbnail_id', $direct_image);
+        $linked_image = $attach('starred-linked.jpg');
+        $image_post = self::factory()->post->create(['post_type' => 'word_images', 'post_status' => 'publish']);
+        update_post_meta($image_post, '_thumbnail_id', $linked_image);
+        update_post_meta($linked, '_ll_autopicked_image_id', $image_post);
+        update_post_meta($ordinary, '_thumbnail_id', $attach('ordinary.jpg'));
+        $starred = [$without_image, $direct, $shared, $linked];
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, $starred);
+        $this->completeLlToolsSimulatedRequest();
+        set_transient(ll_tools_wordset_level_member_key($wordset, $category), array_fill_keys($words, LL_TOOLS_LEVEL_MEMBER_DIRECT), HOUR_IN_SECONDS);
+
+        $token = ll_tools_wordset_page_store_category_search_payload(['user_id' => $uid, 'wordset_id' => $wordset,
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $uid),
+            'level_policy' => ll_tools_wordset_level_policy_signature($wordset), 'level_scope' => [1 => [['id' => $category]]]]);
+        $request = ['wordset_id' => $wordset, 'token' => $token];
+        $summary = static fn() => ll_tools_wordset_level_request($uid, $request + ['operation' => 'summary', 'levels_only' => 1]);
+        $preview = $summary()['levels'][1]['practice_activity'];
+        $this->assertSame('starred', $preview['focus']);
+        $this->assertSame([ll_tools_get_masked_image_url($direct_image, 'medium'), ll_tools_get_masked_image_url($linked_image, 'medium')],
+            $preview['thumbnail_urls']);
+        $this->assertArrayNotHasKey('session_word_ids', $preview);
+
+        $launch = ll_tools_wordset_level_request($uid, $request + ['operation' => 'launch', 'level' => 1, 'launch_mode' => 'practice']);
+        $this->assertSame($starred, $launch['session_word_ids']);
+        $this->assertArrayNotHasKey('thumbnail_urls', $launch);
+
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [$without_image]);
+        $preview = $summary()['levels'][1]['practice_activity'];
+        $this->assertSame('starred', $preview['focus']);
+        $this->assertSame([], $preview['thumbnail_urls']);
+    }
+
     public function test_suggested_learning_fill_ranks_only_compatible_words_from_the_level(): void
     {
         $targets = [100 => 10];

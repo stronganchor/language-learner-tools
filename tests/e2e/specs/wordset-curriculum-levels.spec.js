@@ -1076,6 +1076,46 @@ test('scrolling to later levels resolves thumbnail slots without IntersectionObs
   await expect(last.locator('.ll-level-thumb-slot.ll-level-sheen:visible')).toHaveCount(0);
 });
 
+test('Starred Words recommendations only use the selected word thumbnails',async({page})=>{
+  await page.setViewportSize({width:1100,height:850});
+  const first = ['/thumbnail-starred-tulip.webp','/thumbnail-starred-pear.webp'];
+  const activity = {category_ids:[1,2],focus:'starred',word_count:5,thumbnail_urls:first};
+  const summary = {levels:{1:{total:12,mastered:10,studied:12,working:2,new:0,starred:5,
+    next_category_id:1,learn_word_count:5,practice_category_id:1,practice_activity:activity}}};
+  const requests = await mount(page,{signed:true,sparse:true,summary,
+    previews:{1:['/thumbnail-category-finch.webp']},
+    serverPreviews:{1:['/thumbnail-category-lamb.webp'],2:['/thumbnail-category-apple.webp']}});
+  const card = page.locator('[data-ll-level-card="1"]');
+  const practice = card.locator('[data-ll-level-action="practice"]');
+  const learning = card.locator('[data-ll-level-action="learn"] .ll-level-thumb');
+  const pictures = practice.locator('.ll-level-thumb');
+  const pictureUrls = () => pictures.evaluateAll(images => images.map(image => image.getAttribute('src')));
+  await expect.poll(pictureUrls).toEqual(first);
+  await expect(learning.nth(1)).toHaveAttribute('src','/thumbnail-category-lamb.webp');
+
+  const one = ['/thumbnail-starred-pear.webp'];
+  const updates = [
+    {count:4,urls:one,visible:one},
+    {count:3,urls:['/thumbnail-broken'],visible:[]},
+    {count:2,urls:[],visible:[]},
+    {count:1,visible:[]}
+  ];
+  for (const {count,urls,visible} of updates) {
+    activity.word_count = count;
+    activity.word_count_label = count + (count === 1 ? ' word' : ' words');
+    if (urls) activity.thumbnail_urls = urls;
+    else delete activity.thumbnail_urls;
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+    await expect(practice).toHaveAccessibleName('Practice · Starred words · ' + activity.word_count_label);
+    await expect.poll(pictureUrls).toEqual(visible);
+    await expect(practice.locator('.ll-level-thumb-slot.ll-level-sheen')).toHaveCount(0);
+  }
+  const categoryLookups = requests.filter(request => request.action === 'll_tools_wordset_page_lazy_cards' && request.category_ids)
+    .flatMap(request => request.category_ids.split(','));
+  expect(categoryLookups).toContain('1');
+  expect(categoryLookups).not.toContain('2');
+});
+
 test('photos stay distinct, represent mixed Practice and use one image when only one exists',async({page})=>{
   await page.setViewportSize({width:1240,height:820});
   const previews={1:['/thumbnail-family-150x150.webp'],2:['/thumbnail-cat.webp','/thumbnail-dog.webp'],15:['/thumbnail-bird.webp']};
@@ -1143,7 +1183,7 @@ test('focused level Practice uses consistent captions and word counts with match
     {focus:'hard', status:'hard', color:'red', heading:'Hard words', several:true},
     {focus:'unseen', status:'new', color:'slate', heading:'New words', several:true},
     {focus:''},
-    {focus:'starred', status:'starred', color:'gold', heading:'Starred words', count:1, countLabel:'1 word'},
+    {focus:'starred', status:'starred', color:'gold', heading:'Starred words', count:1, countLabel:'1 word', preview:'/thumbnail-starred-word.webp'},
     {focus:'working', status:'studied', color:'blue', heading:'Words in progress'},
     {focus:'mixed', status:'studied', color:'blue', heading:'New and in progress'}
   ];
@@ -1153,20 +1193,23 @@ test('focused level Practice uses consistent captions and word counts with match
   });
   const levels = {};
   groups.forEach(({level,categoryIds,practiceId},index) => {
-    const {focus,several,count=12,countLabel='12 words'} = scenarios[index];
+    const {focus,several,count=12,countLabel='12 words',preview} = scenarios[index];
     levels[level] = {total:25,mastered:12,working:6,new:7,studied:18,next_category_id:0,practice_category_id:practiceId,
-      practice_activity:{category_ids:several ? categoryIds : [practiceId],word_count:count,word_count_label:countLabel,focus}};
+      practice_activity:{category_ids:several ? categoryIds : [practiceId],word_count:count,word_count_label:countLabel,
+        focus,...(preview ? {thumbnail_urls:[preview]} : {})}};
   });
   Object.assign(levels[1],{due:3,hard:2,starred:4,due_category_id:1});
   const previews=Object.fromEntries(groups.flatMap(group=>group.categoryIds).map(id=>[id,['/thumbnail-first-'+id,'/thumbnail-second-'+id]]));
   await mount(page,{signed:true,groups,summary:{levels},previews,modeUi:{practice:{svg:practiceIcon}}});
   const cards=page.locator('[data-ll-level-card]');
-  for (const [index,{status,color,heading,countLabel='12 words'}] of scenarios.entries()) {
+  for (const [index,{status,color,heading,countLabel='12 words',preview}] of scenarios.entries()) {
     const name=['Practice',heading,countLabel].filter(Boolean).join(' · ');
     const button=cards.nth(index).getByRole('button',{name,exact:true});
     const detail=button.locator('.ll-level-action-name');
     await expect(detail).toHaveText(countLabel);
-    await expect(button.locator('.ll-level-thumb')).toHaveCount(2);
+    const thumbnails=button.locator('.ll-level-thumb');
+    await expect(thumbnails).toHaveCount(preview ? 1 : 2);
+    if (preview) await expect(thumbnails).toHaveAttribute('src',preview);
     const caption=button.locator('.ll-level-mode-caption');
     const focus=button.locator('.ll-level-action-focus');
     await expect(caption).toHaveText('Practice');

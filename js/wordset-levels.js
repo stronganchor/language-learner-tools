@@ -651,7 +651,7 @@
         function distinctThumbnails(urls) {
             const seen = new Set();
             return urls.filter(url => {
-                if (!url) return false;
+                if (typeof url !== 'string' || !url) return false;
                 // WordPress can serve the same upload in different thumbnail sizes.
                 const key = url.replace(/-\d+x\d+(?=\.(?:jpe?g|png|webp|avif|gif)(?:[?#]|$))/i,'');
                 if (seen.has(key)) return false;
@@ -668,11 +668,14 @@
             const ids = control.dataset.llThumbCategories.split(' ').map(Number);
             const sources = ids.map(categoryThumbnails);
             // A mixed review can show one photo from each lesson before a second from either.
-            const urls = distinctThumbnails(sources.map(images => images[0]).concat(...sources)).slice(0,2);
             const mayLoadMore = !!options.loadThumbnails && ids.some((id,index) => {
                 const cat = options.category(id);
                 return !thumbnailUrls.has(id) && sources[index].length < 2 && (cat.preview_deferred || cat.has_images);
             });
+            renderButtonThumbnails(control,sources.map(images => images[0]).concat(...sources),mayLoadMore);
+        }
+        function renderButtonThumbnails(control,sources,mayLoadMore = false) {
+            const urls = distinctThumbnails(sources).slice(0,2);
             let strip = control.querySelector('.ll-level-thumbs');
             const slotCount = mayLoadMore ? 2 : urls.length;
             if (!slotCount && !strip) return;
@@ -1183,8 +1186,11 @@
             mode.insertAdjacentHTML('beforeend',game ? game.icon : options.modeIcon(gender ? 'gender' : plan === 'learn' ? 'learning' : 'practice','ll-level-mode-icon'));
             if (!game) mode.append(element('span','ll-level-mode-caption',verb));
             btn.append(mode);
-            const previewIds = severalLessons ? [categoryId,...planned.category_ids] : [categoryId];
-            if (Array.isArray(previewIds) && previewIds.length) {
+            if (planned?.focus === 'starred') {
+                // Only show images of words the planner picked for this activity.
+                renderButtonThumbnails(btn,Array.isArray(planned.thumbnail_urls) ? planned.thumbnail_urls : []);
+            } else {
+                const previewIds = severalLessons ? [categoryId,...planned.category_ids] : [categoryId];
                 const ids = new Set(previewIds.map(Number));
                 const imaged = [];
                 const deferred = [];

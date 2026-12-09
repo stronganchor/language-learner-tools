@@ -336,6 +336,35 @@ function ll_tools_wordset_level_request(int $user_id, array $request) {
     }
 }
 
+/** Use the exact, bounded Starred round to preview images without opening lesson catalogs. */
+function ll_tools_wordset_level_starred_thumbnails(array $levels): array {
+    $targets = [];
+    $word_ids = [];
+    foreach ($levels as $level => $row) {
+        $activity = $row['practice_activity'] ?? [];
+        if (($activity['focus'] ?? '') !== 'starred') { continue; }
+        $targets[$level] = wp_parse_id_list($activity['session_word_ids']);
+        foreach ($targets[$level] as $word_id) { $word_ids[$word_id] = $word_id; }
+    }
+    if (!$word_ids) { return []; }
+
+    $public = ll_tools_wordset_page_get_public_lesson_preview_word_lookup($word_ids, false, $complete);
+    if (!$complete) { return []; }
+    $urls = ll_tools_user_progress_get_word_image_url_map(array_keys(array_filter($public)), 'medium');
+
+    $previews = [];
+    foreach ($targets as $level => $level_ids) {
+        $previews[$level] = [];
+        foreach ($level_ids as $word_id) {
+            $url = $urls[$word_id] ?? '';
+            if ($url === '' || in_array($url, $previews[$level], true)) { continue; }
+            $previews[$level][] = $url;
+            if (count($previews[$level]) === 2) { break; }
+        }
+    }
+    return $previews;
+}
+
 function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, array $payload, array $request, bool $write_locked = false) {
     $current_access = ll_tools_wordset_page_category_search_payload_access_signature($wordset_id, $user_id);
     if ($current_access === '' || !hash_equals($current_access, (string) ($payload['access_signature'] ?? ''))
@@ -422,6 +451,7 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
             ll_tools_wordset_level_save_completions($user_id, $wordset_id, $cache, $dashboard['completion_updates']);
             unset($dashboard['completion_updates']);
         }
+        $starred_thumbnails = ll_tools_wordset_level_starred_thumbnails($dashboard['levels']);
         foreach ($dashboard['levels'] as $key => &$row) {
             $row['days'] = $days[$key];
             $row['learn_word_count_label'] = ll_tools_wordset_level_activity_word_count($row['learn_word_count']);
@@ -431,6 +461,9 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
                 $word_count = count($row['practice_activity']['session_word_ids']);
                 $row['practice_activity']['word_count'] = $word_count;
                 $row['practice_activity']['word_count_label'] = ll_tools_wordset_level_activity_word_count($word_count);
+                if (($row['practice_activity']['focus'] ?? '') === 'starred') {
+                    $row['practice_activity']['thumbnail_urls'] = $starred_thumbnails[$key] ?? [];
+                }
                 unset($row['practice_activity']['session_word_ids'], $row['practice_activity']['word_category_ids'],
                     $row['practice_activity']['bounded'], $row['practice_activity']['rotation_turn']);
             }
