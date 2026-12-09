@@ -131,7 +131,6 @@ function ll_enqueue_audio_processor_assets($hook) {
         'recordingTypes' => $recording_type_choices,
         'recordingTypeIcons' => ll_audio_processor_get_recording_type_icons_map(),
         'i18n' => [
-            'saveNoFiles' => __('No files to save.', 'll-tools-text-domain'),
             /* translators: %d: number of processed audio files ready to save */
             'saveConfirmTemplate' => __('Save %d processed audio file(s)?', 'll-tools-text-domain'),
             'saveButtonDefault' => __('Save All Changes', 'll-tools-text-domain'),
@@ -141,11 +140,14 @@ function ll_enqueue_audio_processor_assets($hook) {
             'saveStatusTemplate' => __('Saving: %1$s (%2$d/%3$d)', 'll-tools-text-domain'),
             /* translators: 1: saved file count, 2: total file count */
             'saveSuccessTemplate' => __('Success! Saved %1$d of %2$d files.', 'll-tools-text-domain'),
-            /* translators: 1: saved file count, 2: failed file count */
-            'saveErrorSummaryTemplate' => __('Completed with errors: %1$d saved, %2$d failed.', 'll-tools-text-domain'),
-            'saveUnexpectedError' => __('Unexpected error while saving. Please try again.', 'll-tools-text-domain'),
-            /* translators: 1: completed file count, 2: total file count */
-            'saveCountTemplate' => __('%1$d / %2$d complete', 'll-tools-text-domain'),
+            /* translators: 1: confirmed saved count, 2: attempted count, 3: count needing attention */
+            'saveReviewSummaryTemplate' => __('%1$d of %2$d recordings confirmed saved. %3$d need attention.', 'll-tools-text-domain'),
+            /* translators: %d: recordings remaining in the review */
+            'saveRetryTemplate' => __('Retry remaining (%d)', 'll-tools-text-domain'),
+            'savePrepareError' => __('Could not prepare this recording. Try again.', 'll-tools-text-domain'),
+            'saveUnconfirmed' => __('The server could not confirm this save. Retry to check or finish saving it.', 'll-tools-text-domain'),
+            /* translators: 1: files attempted so far, 2: total file count */
+            'saveCountTemplate' => __('%1$d of %2$d attempted', 'll-tools-text-domain'),
             'beforeUnloadWarning' => __('Saving is still in progress. Leaving this page will interrupt uploads.', 'll-tools-text-domain'),
             'deleteBeforeUnloadWarning' => __('Deletion is still in progress. Leaving this page may interrupt it.', 'll-tools-text-domain'),
             'editWordButton' => __('Edit word', 'll-tools-text-domain'),
@@ -480,6 +482,7 @@ function ll_audio_processor_build_recording_payload(
         'storeInTitle' => !empty($word_values['store_in_title']),
         'audioUrl' => site_url($source_audio_file),
         'currentAudioUrl' => site_url($audio_file),
+        'saveBase' => hash('sha256', $audio_file),
         'uploadDate' => $upload_date,
         'uploadTimestamp' => ll_audio_processor_get_recording_timestamp($upload_date),
         'categories' => $categories,
@@ -1553,6 +1556,7 @@ function ll_render_audio_processor_page() {
             <!-- Review Interface (shown after processing) -->
             <div id="ll-review-interface" class="ll-review-interface">
                 <h2><?php esc_html_e('Review Processed Audio', 'll-tools-text-domain'); ?></h2>
+                <p id="ll-save-status" class="ll-review-save-status" role="status" aria-live="polite" aria-atomic="true"></p>
                 <div id="ll-review-files-container"></div>
                 <div class="ll-review-actions">
                     <button id="ll-save-all" class="ll-btn-save-all"><?php esc_html_e('Save All Changes', 'll-tools-text-domain'); ?></button>
@@ -1656,154 +1660,347 @@ function ll_audio_processor_collect_processing_settings_from_request(): array {
     return $settings;
 }
 
-function ll_save_processed_audio_handler() {
-    check_ajax_referer('ll_audio_processor', 'nonce');
-
-    if (!current_user_can('view_ll_tools')) {
-        wp_send_json_error(__('Permission denied', 'll-tools-text-domain'));
-    }
-    if (!current_user_can('upload_files')) {
-        wp_send_json_error(__('Permission denied', 'll-tools-text-domain'));
-    }
-
-    $audio_post_id = isset($_POST['post_id']) ? intval($_POST['post_id']) : 0;
-    $recording_type = isset($_POST['recording_type']) ? sanitize_text_field($_POST['recording_type']) : '';
-
-    if (!$audio_post_id || !isset($_FILES['audio'])) {
-        wp_send_json_error(__('Missing required data', 'll-tools-text-domain'));
-    }
-
-    $audio_post = get_post($audio_post_id);
-    if (!$audio_post || $audio_post->post_type !== 'word_audio') {
-        wp_send_json_error(__('Invalid audio post', 'll-tools-text-domain'));
-    }
-    if (!current_user_can('edit_post', $audio_post_id)) {
-        wp_send_json_error(__('Insufficient permissions to edit this recording.', 'll-tools-text-domain'));
-    }
-
-    $parent_word_id = wp_get_post_parent_id($audio_post_id);
-    if (!$parent_word_id) {
-        wp_send_json_error(__('No parent word post found', 'll-tools-text-domain'));
-    }
-
-    $parent_word = get_post($parent_word_id);
-    if (!$parent_word || $parent_word->post_type !== 'words') {
-        wp_send_json_error(__('Invalid parent word post', 'll-tools-text-domain'));
-    }
-    if (!current_user_can('edit_post', $parent_word_id)) {
-        wp_send_json_error(__('Insufficient permissions to edit the parent word.', 'll-tools-text-domain'));
-    }
-
-    $file = (array) $_FILES['audio'];
-    $previous_audio_file = trim((string) get_post_meta($audio_post_id, 'audio_file_path', true));
-    if (!function_exists('ll_tools_validate_recording_upload_file')) {
-        wp_send_json_error(__('Audio upload validation is unavailable', 'll-tools-text-domain'));
-    }
-    $upload_validation = ll_tools_validate_recording_upload_file($file);
-    if (empty($upload_validation['valid'])) {
-        $status = max(400, (int) ($upload_validation['status'] ?? 400));
-        $message = (string) ($upload_validation['error'] ?? '');
-        if ($message === '') {
-            $message = __('Invalid audio upload.', 'll-tools-text-domain');
-        }
-        wp_send_json_error($message, $status);
-    }
-
-    $upload_dir = wp_upload_dir();
-    if (!empty($upload_dir['error']) || empty($upload_dir['path'])) {
-        wp_send_json_error(__('Upload directory is unavailable', 'll-tools-text-domain'));
-    }
-    if (!wp_mkdir_p((string) $upload_dir['path'])) {
-        wp_send_json_error(__('Upload directory is unavailable', 'll-tools-text-domain'));
-    }
-
-    $title = sanitize_file_name($parent_word->post_title);
-
-    // Get recording type (selected override falls back to current term) to make filename unique
-    $existing_recording_types = wp_get_post_terms($audio_post_id, 'recording_type', ['fields' => 'slugs']);
-    $type_for_filename = $recording_type ?: (!is_wp_error($existing_recording_types) && !empty($existing_recording_types) ? $existing_recording_types[0] : '');
-    $type_suffix = $type_for_filename ? '_' . $type_for_filename : '';
-
-    $validated_ext = sanitize_key((string) ($upload_validation['ext'] ?? ''));
-    if ($validated_ext === '') {
-        $validated_ext = 'mp3';
-    }
-    // Include audio_post_id to ensure absolute uniqueness.
-    $filename = $title . $type_suffix . '_' . $audio_post_id . '_' . time() . '.' . $validated_ext;
-    $file['name'] = $filename;
-    if (!empty($upload_validation['mime'])) {
-        $file['type'] = (string) $upload_validation['mime'];
-    }
-
-    if (!function_exists('wp_handle_upload')) {
-        require_once ABSPATH . 'wp-admin/includes/file.php';
-    }
-    $upload_result = wp_handle_upload($file, [
-        'test_form' => false,
-        // Validation already enforced by ll_tools_validate_recording_upload_file().
-        'test_type' => false,
-        'mimes' => function_exists('ll_tools_get_allowed_recording_upload_mimes')
-            ? ll_tools_get_allowed_recording_upload_mimes()
-            : null,
+function ll_audio_processor_save_error(string $code, string $message, ?int $status = null, bool $definitive = true, bool $retryable = false): WP_Error {
+    return new WP_Error('audio_processor_save_' . $code, $message, [
+        'status' => $status,
+        'definitive' => $definitive,
+        'retryable' => $retryable,
     ]);
-    if (!is_array($upload_result) || !empty($upload_result['error']) || empty($upload_result['file'])) {
-        $upload_error = is_array($upload_result) ? (string) ($upload_result['error'] ?? '') : '';
-        if ($upload_error !== '') {
-            wp_send_json_error(
-                sprintf(
-                    /* translators: %s: upload subsystem error message */
-                    __('Failed to save file: %s', 'll-tools-text-domain'),
-                    $upload_error
-                ),
-                400
-            );
+}
+
+function ll_audio_processor_save_unconfirmed(): WP_Error {
+    return ll_audio_processor_save_error('unconfirmed', __('This save could not be verified. Check the recording before starting a new save.', 'll-tools-text-domain'), 409, false);
+}
+
+/** Read fresh metadata so an incomplete commit cannot be acknowledged from cached state. */
+function ll_audio_processor_refresh_save_meta(int $audio_post_id): bool {
+    global $wpdb;
+    wp_cache_delete($audio_post_id, 'post_meta');
+    $wpdb->last_error = '';
+    return is_array(update_meta_cache('post', [$audio_post_id])) && $wpdb->last_error === '';
+}
+
+function ll_audio_processor_read_save_result(int $audio_post_id, array $intent): ?array {
+    global $wpdb;
+    $relative_path = $intent['file_path'];
+    $file = ll_audio_processor_resolve_safe_delete_path($relative_path);
+    if ($file === '' || !is_file($file) || !is_readable($file) || filesize($file) <= 0
+        || !ll_audio_processor_refresh_save_meta($audio_post_id)) {
+        return null;
+    }
+    $audio_post = ll_audio_processor_read_post_state($audio_post_id);
+    if (!$audio_post['known'] || $audio_post['post_type'] !== 'word_audio' || $audio_post['post_status'] !== 'publish'
+        || $audio_post['post_parent'] !== $intent['parent_id']
+        || get_post_meta($audio_post_id, 'audio_file_path', true) !== $relative_path
+        || get_post_meta($audio_post_id, '_ll_processed_audio_date', true) !== $intent['processed_at']
+        || metadata_exists('post', $audio_post_id, '_ll_needs_audio_processing')
+        || metadata_exists('post', $audio_post_id, '_ll_needs_audio_review')
+        || ($intent['processing_settings'] && get_post_meta($audio_post_id, LL_TOOLS_AUDIO_PROCESSING_SETTINGS_META_KEY, true) !== $intent['processing_settings'])) {
+        return null;
+    }
+    if ($intent['publish_parent']) {
+        $parent = ll_audio_processor_read_post_state($intent['parent_id']);
+        if (!$parent['known'] || $parent['post_type'] !== 'words' || $parent['post_status'] !== 'publish') {
+            return null;
         }
-        wp_send_json_error(__('Failed to save file', 'll-tools-text-domain'));
     }
-    $filepath = (string) $upload_result['file'];
-
-    $relative_path = str_replace(
-        wp_normalize_path(untrailingslashit(ABSPATH)),
-        '',
-        wp_normalize_path($filepath)
-    );
-
-    // Update this specific word_audio post
-    if ($previous_audio_file !== '' && function_exists('ll_tools_store_original_audio_if_enabled')) {
-        ll_tools_store_original_audio_if_enabled((int) $audio_post_id, $previous_audio_file, [], 'audio_processor');
+    if ($intent['recording_type'] !== '') {
+        wp_cache_delete($audio_post_id, 'recording_type_relationships');
+        $types = wp_get_object_terms($audio_post_id, 'recording_type', ['fields' => 'slugs']);
+        if ($wpdb->last_error !== '' || $types !== [$intent['recording_type']]) {
+            return null;
+        }
     }
-    update_post_meta($audio_post_id, 'audio_file_path', $relative_path);
-    delete_post_meta($audio_post_id, '_ll_needs_audio_processing');
-    update_post_meta($audio_post_id, '_ll_processed_audio_date', current_time('mysql'));
-    delete_post_meta($audio_post_id, '_ll_needs_audio_review');
-    $processing_settings = ll_audio_processor_collect_processing_settings_from_request();
-    if (!empty($processing_settings) && defined('LL_TOOLS_AUDIO_PROCESSING_SETTINGS_META_KEY')) {
-        update_post_meta($audio_post_id, LL_TOOLS_AUDIO_PROCESSING_SETTINGS_META_KEY, $processing_settings);
-    }
-
-    if (!empty($recording_type)) {
-        wp_set_object_terms($audio_post_id, $recording_type, 'recording_type');
-    }
-
-    wp_update_post([
-        'ID'          => $audio_post_id,
-        'post_status' => 'publish',
-    ]);
-
-    // Also publish the parent word post if it's still a draft
-    if ($parent_word->post_status === 'draft') {
-        wp_update_post([
-            'ID'          => $parent_word_id,
-            'post_status' => 'publish',
-        ]);
-    }
-
-    wp_send_json_success([
+    return [
         'message' => __('Audio processed and published successfully', 'll-tools-text-domain'),
         'file_path' => $relative_path,
         'audio_post_id' => $audio_post_id,
+        'recording_type' => $intent['recording_type'],
+        'save_request_id' => $intent['request_id'],
+    ];
+}
+
+function ll_audio_processor_save_lease_is_owned(int $audio_post_id, array $lease): bool {
+    return time() < $lease['expires_at']
+        && ll_audio_processor_delete_lock_value($audio_post_id) === $lease['lease_value'];
+}
+
+function ll_audio_processor_write_save_intent(int $audio_post_id, array $intent): bool {
+    update_post_meta($audio_post_id, '_ll_audio_processor_save_intent', wp_slash($intent));
+    return ll_audio_processor_refresh_save_meta($audio_post_id)
+        && get_post_meta($audio_post_id, '_ll_audio_processor_save_intent', true) === $intent;
+}
+
+function ll_audio_processor_mark_save_complete(int $audio_post_id, array $intent, array $lease): bool {
+    if ($intent['request_id'] === '' || !empty($intent['complete'])) {
+        return true;
+    }
+    $intent['complete'] = true;
+    return ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)
+        && ll_audio_processor_write_save_intent($audio_post_id, $intent);
+}
+
+/** Complete the same staged upload on retry without moving a second file. */
+function ll_audio_processor_finish_save(int $audio_post_id, array $intent, string $current_path, array $lease) {
+    $relative_path = $intent['file_path'];
+    $file = ll_audio_processor_resolve_safe_delete_path($relative_path);
+    if ($file === '' || !is_file($file) || !is_readable($file) || filesize($file) <= 0
+        || !ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+    if ($current_path !== $relative_path) {
+        if ($current_path !== '' && function_exists('ll_tools_store_original_audio_if_enabled')) {
+            ll_tools_store_original_audio_if_enabled($audio_post_id, $current_path, [], 'audio_processor');
+        }
+        if (!ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)) {
+            return ll_audio_processor_save_unconfirmed();
+        }
+        update_post_meta($audio_post_id, 'audio_file_path', wp_slash($relative_path));
+        if (!ll_audio_processor_refresh_save_meta($audio_post_id)
+            || get_post_meta($audio_post_id, 'audio_file_path', true) !== $relative_path) {
+            return ll_audio_processor_save_unconfirmed();
+        }
+    }
+    if (!ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+    update_post_meta($audio_post_id, '_ll_processed_audio_date', $intent['processed_at']);
+    if ($intent['processing_settings']) {
+        update_post_meta($audio_post_id, LL_TOOLS_AUDIO_PROCESSING_SETTINGS_META_KEY, wp_slash($intent['processing_settings']));
+    }
+    if ($intent['recording_type'] !== '' && is_wp_error(wp_set_object_terms($audio_post_id, $intent['recording_type'], 'recording_type'))) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+    if (!ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)
+        || is_wp_error(wp_update_post(['ID' => $audio_post_id, 'post_status' => 'publish'], true))) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+    if ($intent['publish_parent'] && (!ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)
+        || is_wp_error(wp_update_post(['ID' => $intent['parent_id'], 'post_status' => 'publish'], true)))) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+    if (!ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+    // Leave the queue entry available until the processor has applied the rest of the change.
+    delete_post_meta($audio_post_id, '_ll_needs_audio_processing');
+    delete_post_meta($audio_post_id, '_ll_needs_audio_review');
+    $result = ll_audio_processor_read_save_result($audio_post_id, $intent);
+    return $result !== null && ll_audio_processor_mark_save_complete($audio_post_id, $intent, $lease)
+        ? $result : ll_audio_processor_save_unconfirmed();
+}
+
+function ll_audio_processor_save_recording_under_lease(
+    int $audio_post_id,
+    string $recording_type,
+    string $request_id,
+    string $save_base,
+    array $file,
+    array $processing_settings,
+    array $lease
+) {
+    $audio_post = ll_audio_processor_read_post_state($audio_post_id);
+    if (!$audio_post['known']) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+    if ($audio_post['post_type'] !== 'word_audio' || $audio_post['post_status'] === 'trash') {
+        return ll_audio_processor_save_error('invalid', __('Invalid audio post', 'll-tools-text-domain'));
+    }
+    wp_cache_delete($audio_post_id, 'posts');
+    if (!current_user_can('edit_post', $audio_post_id)) {
+        return ll_audio_processor_save_error('permission', __('Insufficient permissions to edit this recording.', 'll-tools-text-domain'));
+    }
+    $parent_id = $audio_post['post_parent'];
+    if ($parent_id <= 0) {
+        return ll_audio_processor_save_error('invalid', __('No parent word post found', 'll-tools-text-domain'));
+    }
+    wp_cache_delete($parent_id, 'posts');
+    $parent_word = get_post($parent_id);
+    if (!$parent_word || $parent_word->post_type !== 'words' || $parent_word->post_status === 'trash') {
+        return ll_audio_processor_save_error('invalid', __('Invalid parent word post', 'll-tools-text-domain'));
+    }
+    if (!current_user_can('edit_post', $parent_word->ID)) {
+        return ll_audio_processor_save_error('permission', __('Insufficient permissions to edit the parent word.', 'll-tools-text-domain'));
+    }
+    if (!ll_audio_processor_refresh_save_meta($audio_post_id)) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+
+    $current_path = trim((string) get_post_meta($audio_post_id, 'audio_file_path', true));
+    $previous_intent = get_post_meta($audio_post_id, '_ll_audio_processor_save_intent', true);
+    $user_id = get_current_user_id();
+    if ($previous_intent !== '') {
+        if (!is_array($previous_intent) || !isset($previous_intent['request_id'], $previous_intent['save_base'], $previous_intent['user_id'],
+            $previous_intent['file_path'], $previous_intent['parent_id'], $previous_intent['publish_parent'], $previous_intent['recording_type'],
+            $previous_intent['processed_at'], $previous_intent['processing_settings'])) {
+            return ll_audio_processor_save_unconfirmed();
+        }
+        $confirmed = ll_audio_processor_read_save_result($audio_post_id, $previous_intent);
+        // The processing fields are only written after switching to a staged file.
+        // An unchanged source with no usable staged path can start the upload again.
+        $can_restage = empty($previous_intent['complete']) && $previous_intent['parent_id'] === (int) $parent_word->ID
+            && $previous_intent['save_base'] === hash('sha256', $current_path)
+            && ll_audio_processor_resolve_safe_delete_path($previous_intent['file_path']) === '';
+        if ($request_id !== '' && $previous_intent['request_id'] === $request_id && $previous_intent['user_id'] === $user_id) {
+            if ($previous_intent['save_base'] !== $save_base) {
+                return ll_audio_processor_save_unconfirmed();
+            }
+            if ($confirmed !== null) {
+                return ll_audio_processor_mark_save_complete($audio_post_id, $previous_intent, $lease)
+                    ? $confirmed : ll_audio_processor_save_unconfirmed();
+            }
+            if (!$can_restage) {
+                if (empty($previous_intent['complete']) && $previous_intent['parent_id'] === (int) $parent_word->ID
+                    && ($current_path === $previous_intent['file_path'] || hash('sha256', $current_path) === $save_base)) {
+                    return ll_audio_processor_finish_save($audio_post_id, $previous_intent, $current_path, $lease);
+                }
+                return ll_audio_processor_save_unconfirmed();
+            }
+        }
+        if (empty($previous_intent['complete']) && $confirmed === null && !$can_restage) {
+            return ll_audio_processor_save_unconfirmed();
+        }
+    }
+    if ($request_id !== '' && !hash_equals(hash('sha256', $current_path), $save_base)) {
+        return ll_audio_processor_save_error('stale', __('The recording has changed. Reload it before saving.', 'll-tools-text-domain'), 409);
+    }
+    if (!$file) {
+        return ll_audio_processor_save_error('invalid', __('Missing required data', 'll-tools-text-domain'));
+    }
+    if (!function_exists('ll_tools_validate_recording_upload_file')) {
+        return ll_audio_processor_save_error('unavailable', __('Audio upload validation is unavailable', 'll-tools-text-domain'));
+    }
+    $upload_validation = ll_tools_validate_recording_upload_file($file);
+    if (empty($upload_validation['valid'])) {
+        return ll_audio_processor_save_error('upload', $upload_validation['error'] ?: __('Invalid audio upload.', 'll-tools-text-domain'), (int) $upload_validation['status']);
+    }
+    $upload_dir = wp_upload_dir();
+    if (!empty($upload_dir['error']) || empty($upload_dir['path']) || !wp_mkdir_p((string) $upload_dir['path'])) {
+        return ll_audio_processor_save_error('upload', __('Upload directory is unavailable', 'll-tools-text-domain'), null, true, true);
+    }
+
+    $processed_at = current_time('mysql');
+    if ($request_id !== '') {
+        $processing_settings['save_request_id'] = $request_id;
+        $processing_settings['processed_at'] = $processed_at;
+        $processing_settings['processed_by'] = $user_id;
+    }
+    $intent = [
+        'request_id' => $request_id,
+        'save_base' => $save_base,
+        'user_id' => $user_id,
+        'file_path' => '',
+        'parent_id' => (int) $parent_word->ID,
+        'publish_parent' => $parent_word->post_status === 'draft',
         'recording_type' => $recording_type,
+        'processed_at' => $processed_at,
+        'processing_settings' => $processing_settings,
+        'complete' => false,
+    ];
+    if (!ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)
+        || ($request_id !== '' && !ll_audio_processor_write_save_intent($audio_post_id, $intent))) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+
+    $title = sanitize_file_name($parent_word->post_title);
+    $existing_types = wp_get_post_terms($audio_post_id, 'recording_type', ['fields' => 'slugs']);
+    $type_for_filename = $recording_type ?: (!is_wp_error($existing_types) && $existing_types ? $existing_types[0] : '');
+    $type_suffix = $type_for_filename ? '_' . $type_for_filename : '';
+    $ext = sanitize_key((string) $upload_validation['ext']) ?: 'mp3';
+    $file['name'] = $title . $type_suffix . '_' . $audio_post_id . '_' . time() . '.' . $ext;
+    if (!empty($upload_validation['mime'])) {
+        $file['type'] = (string) $upload_validation['mime'];
+    }
+    if (!function_exists('wp_handle_upload')) {
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+    }
+    $upload = wp_handle_upload($file, [
+        'test_form' => false,
+        'test_type' => false,
+        'mimes' => ll_tools_get_allowed_recording_upload_mimes(),
     ]);
+    if (!is_array($upload) || !empty($upload['error']) || empty($upload['file'])) {
+        if ($request_id !== '') {
+            if (!ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)) {
+                return ll_audio_processor_save_unconfirmed();
+            }
+            if ($previous_intent === '') {
+                delete_post_meta($audio_post_id, '_ll_audio_processor_save_intent');
+            } else {
+                ll_audio_processor_write_save_intent($audio_post_id, $previous_intent);
+            }
+            if (!ll_audio_processor_refresh_save_meta($audio_post_id)
+                || get_post_meta($audio_post_id, '_ll_audio_processor_save_intent', true) !== $previous_intent) {
+                return ll_audio_processor_save_unconfirmed();
+            }
+        }
+        $upload_error = is_array($upload) ? (string) ($upload['error'] ?? '') : '';
+        return ll_audio_processor_save_error('upload', $upload_error !== '' ? sprintf(
+            /* translators: %s: upload subsystem error message */
+            __('Failed to save file: %s', 'll-tools-text-domain'), $upload_error
+        ) : __('Failed to save file', 'll-tools-text-domain'), $upload_error !== '' ? 400 : null, true, true);
+    }
+    $intent['file_path'] = str_replace(
+        wp_normalize_path(untrailingslashit(ABSPATH)), '', wp_normalize_path((string) $upload['file'])
+    );
+    if (!ll_audio_processor_save_lease_is_owned($audio_post_id, $lease)
+        || ($request_id !== '' && !ll_audio_processor_write_save_intent($audio_post_id, $intent))) {
+        return ll_audio_processor_save_unconfirmed();
+    }
+    return ll_audio_processor_finish_save($audio_post_id, $intent, $current_path, $lease);
+}
+
+function ll_audio_processor_save_recording(
+    int $audio_post_id,
+    string $recording_type,
+    string $request_id,
+    string $save_base,
+    array $file,
+    array $processing_settings
+) {
+    if (!current_user_can('view_ll_tools') || !current_user_can('upload_files')) {
+        return ll_audio_processor_save_error('permission', __('Permission denied', 'll-tools-text-domain'));
+    }
+    if ($audio_post_id <= 0 || ($request_id !== '' && (!preg_match('/^[a-f0-9]{32}$/D', $request_id) || !preg_match('/^[a-f0-9]{64}$/D', $save_base)))) {
+        return ll_audio_processor_save_error('invalid', __('Invalid audio save request.', 'll-tools-text-domain'), 400);
+    }
+    $lease = ll_audio_processor_acquire_delete_lock($audio_post_id);
+    if (empty($lease['acquired'])) {
+        return ll_audio_processor_save_error('busy', __('The recording is being saved or deleted. Try again shortly.', 'll-tools-text-domain'), 409, false, true);
+    }
+    try {
+        return ll_audio_processor_save_recording_under_lease($audio_post_id, $recording_type, $request_id, $save_base, $file, $processing_settings, $lease);
+    } finally {
+        ll_audio_processor_release_delete_lock($lease);
+    }
+}
+
+function ll_save_processed_audio_handler() {
+    check_ajax_referer('ll_audio_processor', 'nonce');
+    $request_id = $_POST['save_request_id'] ?? '';
+    $save_base = $_POST['save_base'] ?? '';
+    $result = ll_audio_processor_save_recording(
+        (int) filter_var($_POST['post_id'] ?? 0, FILTER_VALIDATE_INT),
+        isset($_POST['recording_type']) && is_string($_POST['recording_type']) ? sanitize_title(wp_unslash($_POST['recording_type'])) : '',
+        is_string($request_id) ? $request_id : 'invalid',
+        is_string($save_base) ? $save_base : '',
+        (array) ($_FILES['audio'] ?? []),
+        ll_audio_processor_collect_processing_settings_from_request()
+    );
+    if (is_wp_error($result)) {
+        $details = $result->get_error_data();
+        $message = $result->get_error_message();
+        wp_send_json_error($request_id === '' ? $message : [
+            'code' => $result->get_error_code(),
+            'message' => $message,
+            'definitive' => $details['definitive'],
+            'retryable' => $details['retryable'],
+        ], $details['status']);
+    }
+    if ($request_id === '') {
+        unset($result['save_request_id']);
+    }
+    wp_send_json_success($result);
 }
 
 add_action('wp_ajax_ll_audio_processor_update_word_text', 'll_audio_processor_update_word_text_handler');

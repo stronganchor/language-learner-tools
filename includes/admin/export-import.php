@@ -13658,7 +13658,7 @@ function ll_tools_export_collect_word_audio_payload($word_id, array &$attachment
             'slug'             => (string) $audio_post->post_name,
             'title'            => (string) $audio_post->post_title,
             'status'           => (string) $audio_post->post_status,
-            'meta'             => ll_tools_prepare_meta_for_export(get_post_meta($audio_post->ID), ['audio_file_path']),
+            'meta'             => ll_tools_prepare_meta_for_export(get_post_meta($audio_post->ID), ['audio_file_path', '_ll_audio_processor_save_intent']),
             'recording_types'  => ll_tools_export_collect_post_term_slugs($audio_post->ID, 'recording_type'),
             'audio_file'       => $audio_file,
         ];
@@ -17246,7 +17246,7 @@ function ll_tools_sanitize_import_post_status($status, $fallback = 'draft') {
 function ll_tools_import_should_replace_post_meta_key(string $key, string $post_type = ''): bool {
     $key = trim($key);
     $post_type = sanitize_key($post_type);
-    if ($key === '' || ll_tools_wordset_level_is_availability_meta($key)) {
+    if ($key === '' || $key === '_ll_audio_processor_save_intent' || ll_tools_wordset_level_is_availability_meta($key)) {
         return false;
     }
 
