@@ -465,6 +465,38 @@ function ll_tools_lms_assignment_player_url(string $assignment_uuid): string {
     return $uuid === '' ? '' : add_query_arg('ll_assignment', $uuid, home_url('/'));
 }
 
+/** Build private review entries from the learner's saved choices and frozen presentation. */
+function ll_tools_lms_assignment_missed_answers(array $manifest, array $answers): array {
+    $selected_by_question = array_column($answers, 'option_key', 'item_key');
+    $review = [];
+    foreach ($manifest['items'] as $index => $item) {
+        $selected_key = $selected_by_question[$item['key']] ?? null;
+        if ($selected_key === null) {
+            continue;
+        }
+        $selected = null;
+        $correct = null;
+        foreach ($item['options'] as $option) {
+            if ($option['key'] === $selected_key) {
+                $selected = $option;
+            }
+            if ($option['correct']) {
+                $correct = $option;
+            }
+        }
+        if ($selected === null || $selected['correct'] || $correct === null) {
+            continue;
+        }
+        $review[] = [
+            'question_number' => $index + 1,
+            'prompt' => $item['prompt'],
+            'selected_answer' => $selected['presentation'],
+            'correct_answer' => $correct['presentation'],
+        ];
+    }
+    return $review;
+}
+
 /** Read state without starting an attempt: a reload resumes the server-owned one. */
 function ll_tools_lms_assignment_player_state(string $assignment_uuid, int $user_id = 0) {
     global $wpdb;
@@ -497,7 +529,27 @@ function ll_tools_lms_assignment_player_state(string $assignment_uuid, int $user
     }
     $grade = ll_tools_lms_assignment_get_grade((int) $assignment['id'], (int) $revision['id'], $user_id);
     $window = ll_tools_lms_assignment_revision_window_is_open($revision, time());
-    return ['assignment' => ['assignment_uuid' => $assignment['assignment_uuid'], 'title' => $assignment['title'], 'grade_policy' => $revision['grade_policy'], 'attempt_limit' => (int) $revision['attempt_limit'], 'available_at' => $revision['available_at'], 'due_at' => $revision['due_at']], 'manifest' => ll_tools_lms_assignment_public_manifest($manifest), 'attempt' => is_array($attempt) ? ll_tools_lms_assignment_public_attempt($attempt) : null, 'answers' => (array) $answers, 'grade' => ll_tools_lms_assignment_public_grade($grade), 'can_start' => !is_wp_error($window) && (!is_array($attempt) || (int) $attempt['attempt_number'] < (int) $revision['attempt_limit']), 'window_message' => is_wp_error($window) ? $window->get_error_message() : ''];
+    $state = [
+        'assignment' => [
+            'assignment_uuid' => $assignment['assignment_uuid'],
+            'title' => $assignment['title'],
+            'grade_policy' => $revision['grade_policy'],
+            'attempt_limit' => (int) $revision['attempt_limit'],
+            'available_at' => $revision['available_at'],
+            'due_at' => $revision['due_at'],
+        ],
+        'manifest' => ll_tools_lms_assignment_public_manifest($manifest),
+        'attempt' => is_array($attempt) ? ll_tools_lms_assignment_public_attempt($attempt) : null,
+        'answers' => (array) $answers,
+        'grade' => ll_tools_lms_assignment_public_grade($grade),
+        'can_start' => !is_wp_error($window) && (!is_array($attempt) || (int) $attempt['attempt_number'] < (int) $revision['attempt_limit']),
+        'window_message' => is_wp_error($window) ? $window->get_error_message() : '',
+    ];
+    if (($attempt['status'] ?? '') === 'finalized' && !empty($attempt['finalized_at'])
+        && function_exists('ll_tools_lti_assignment_allows_answer_review') && ll_tools_lti_assignment_allows_answer_review($assignment)) {
+        $state['answer_review'] = ll_tools_lms_assignment_missed_answers($manifest, (array) $answers);
+    }
+    return $state;
 }
 
 function ll_tools_lms_assignment_rest_from_category(WP_REST_Request $request) {
@@ -512,7 +564,12 @@ function ll_tools_lms_assignment_rest_from_category(WP_REST_Request $request) {
 
 function ll_tools_lms_assignment_rest_player_state(WP_REST_Request $request) {
     $result = ll_tools_lms_assignment_player_state((string) $request['assignment_uuid']);
-    return is_wp_error($result) ? $result : rest_ensure_response($result);
+    if (is_wp_error($result)) {
+        return $result;
+    }
+    $response = rest_ensure_response($result);
+    $response->header('Cache-Control', 'private, no-store');
+    return $response;
 }
 
 function ll_tools_lms_assignment_experience_register_routes(): void {
@@ -533,7 +590,33 @@ function ll_tools_lms_assignment_experience_template(string $template): string {
     $GLOBALS['ll_tools_assignment_player_uuid'] = $uuid;
     ll_enqueue_asset_by_timestamp('/js/assignment-player.js', 'll-tools-assignment-player', [], true);
     ll_enqueue_asset_by_timestamp('/css/assignment-player.css', 'll-tools-assignment-player-style');
-    wp_localize_script('ll-tools-assignment-player', 'llToolsAssignmentPlayer', ['assignmentUuid' => $uuid, 'apiRoot' => esc_url_raw(rest_url('ll-tools/v1/lms/')), 'nonce' => wp_create_nonce('wp_rest'), 'messages' => ['loading' => __('Loading assignment…', 'll-tools-text-domain'), 'start' => __('Start assignment', 'll-tools-text-domain'), 'retake' => __('Try another attempt', 'll-tools-text-domain'), 'question' => __('Question', 'll-tools-text-domain'), 'of' => __('of', 'll-tools-text-domain'), 'submit' => __('Save answer', 'll-tools-text-domain'), 'next' => __('Next question', 'll-tools-text-domain'), 'finish' => __('Finish assignment', 'll-tools-text-domain'), 'saved' => __('Answer saved.', 'll-tools-text-domain'), 'saving' => __('Saving…', 'll-tools-text-domain'), 'failed' => __('The request could not be confirmed. Retry to read the saved state.', 'll-tools-text-domain'), 'retry' => __('Retry', 'll-tools-text-domain'), 'score' => __('Attempt score', 'll-tools-text-domain'), 'grade' => __('Selected grade', 'll-tools-text-domain'), 'expired' => __('This attempt has expired.', 'll-tools-text-domain'), 'choose' => __('Choose an answer first.', 'll-tools-text-domain'), 'audio' => __('Play audio', 'll-tools-text-domain')]]);
+    wp_localize_script('ll-tools-assignment-player', 'llToolsAssignmentPlayer', [
+        'assignmentUuid' => $uuid,
+        'apiRoot' => esc_url_raw(rest_url('ll-tools/v1/lms/')),
+        'nonce' => wp_create_nonce('wp_rest'),
+        'messages' => [
+            'loading' => __('Loading assignment…', 'll-tools-text-domain'),
+            'start' => __('Start assignment', 'll-tools-text-domain'),
+            'retake' => __('Try another attempt', 'll-tools-text-domain'),
+            'question' => __('Question', 'll-tools-text-domain'),
+            'of' => __('of', 'll-tools-text-domain'),
+            'submit' => __('Save answer', 'll-tools-text-domain'),
+            'next' => __('Next question', 'll-tools-text-domain'),
+            'finish' => __('Finish assignment', 'll-tools-text-domain'),
+            'saved' => __('Answer saved.', 'll-tools-text-domain'),
+            'saving' => __('Saving…', 'll-tools-text-domain'),
+            'failed' => __('The request could not be confirmed. Retry to read the saved state.', 'll-tools-text-domain'),
+            'retry' => __('Retry', 'll-tools-text-domain'),
+            'score' => __('Attempt score', 'll-tools-text-domain'),
+            'grade' => __('Selected grade', 'll-tools-text-domain'),
+            'expired' => __('This attempt has expired.', 'll-tools-text-domain'),
+            'choose' => __('Choose an answer first.', 'll-tools-text-domain'),
+            'audio' => __('Play audio', 'll-tools-text-domain'),
+            'review' => __('Review missed questions', 'll-tools-text-domain'),
+            'yourAnswer' => __('Your answer', 'll-tools-text-domain'),
+            'correctAnswer' => __('Correct answer', 'll-tools-text-domain'),
+        ],
+    ]);
     return LL_TOOLS_BASE_PATH . 'templates/assignment-player.php';
 }
 add_filter('template_include', 'll_tools_lms_assignment_experience_template', 20);

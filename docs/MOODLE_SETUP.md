@@ -109,6 +109,11 @@ settings in [External tool settings](https://docs.moodle.org/501/en/External_too
    (100 published words by default) and the standard manifest size limit.
    Wordboat saves a fixed question set at publication. To offer a different
    question set for an already configured quiz, create a new Moodle activity.
+   **Answer review** defaults to **Show missed answers**. After submitting,
+   students see their own incorrect choices and the corresponding correct
+   answers. Choose **Hide missed answers** during setup or in **Configured
+   activities** to keep answers hidden. Moodle links that reuse the same
+   fixed Wordboat assignment share this setting.
    A Moodle quiz, Bibleling link or unpublished Aleph with Beth draft needs a
    suitable Wordboat lesson before it can use this integration.
 4. Choose Moodle's course completion rule. Graded lessons can use **Receive

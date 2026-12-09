@@ -54,6 +54,59 @@ function ll_tools_lti_get_resources(): array {
     return is_array($rows) && count($rows) <= 100 ? $rows : [];
 }
 
+/**
+ * Find all graded Moodle mappings of the exact same frozen-assignment scope.
+ * Disabled mappings retain their review setting if the assignment is reused.
+ */
+function ll_tools_lti_assignment_review_resources(array $resources, array $assignment): array {
+    $uuid = $assignment['assignment_uuid'] ?? '';
+    $class_id = (int) ($assignment['class_id'] ?? 0);
+    $wordset_id = (int) ($assignment['wordset_id'] ?? 0);
+    if (!is_string($uuid) || ll_tools_lms_assignment_normalize_uuid($uuid) === '' || $class_id <= 0 || $wordset_id <= 0) {
+        return [];
+    }
+
+    return array_filter($resources, static function ($row) use ($uuid, $class_id, $wordset_id): bool {
+        return is_array($row)
+            && ($row['kind'] ?? '') === 'assignment'
+            && ($row['assignment_uuid'] ?? '') === $uuid
+            && (int) ($row['class_id'] ?? 0) === $class_id
+            && (int) ($row['wordset_id'] ?? 0) === $wordset_id;
+    });
+}
+
+/** Legacy mappings have review enabled. Any persisted opt-out takes precedence. */
+function ll_tools_lti_answer_review_preference(array $mappings): bool {
+    foreach ($mappings as $row) {
+        if (array_key_exists('review_after_submission', $row) && $row['review_after_submission'] !== true) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** Review is available only for a currently enabled graded Moodle mapping. */
+function ll_tools_lti_assignment_allows_answer_review(array $assignment): bool {
+    global $wpdb;
+
+    // Read the current durable policy before disclosing answers, even on a request
+    // that already loaded an older copy of the resource option.
+    $wpdb->last_error = '';
+    $stored = $wpdb->get_var($wpdb->prepare(
+        "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s",
+        LL_TOOLS_LTI_RESOURCES_OPTION
+    ));
+    if ($wpdb->last_error !== '' || !is_string($stored)) { return false; }
+    $rows = maybe_unserialize($stored);
+    if (!is_array($rows) || count($rows) > 100) { return false; }
+
+    $mapped = ll_tools_lti_assignment_review_resources($rows, $assignment);
+    foreach ($mapped as $row) {
+        if (!empty($row['enabled'])) { return ll_tools_lti_answer_review_preference($mapped); }
+    }
+    return false;
+}
+
 /** Compare-and-swap a bounded configuration record; do not overwrite another administrator's change. */
 function ll_tools_lti_write_resources(array $before, array $after): bool {
     global $wpdb;
@@ -146,6 +199,12 @@ function ll_tools_lti_register_resource(array $input, int $actor_user_id = 0) {
         'name' => substr(sanitize_text_field((string) ($input['name'] ?? '')), 0, 200), 'enabled' => true,
         'created_by' => $actor_user_id,
     ];
+    if (is_array($assignment)) {
+        $mapped = ll_tools_lti_assignment_review_resources($rows, $assignment);
+        $row['review_after_submission'] = $mapped === []
+            ? ($input['review_after_submission'] ?? true) === true
+            : ll_tools_lti_answer_review_preference($mapped);
+    }
     $after = $rows;
     if (!empty($input['setup_ticket'])) {
         if (ll_tools_lti_guided_matches($rows, $row)) { return ll_tools_lti_account_error('lti_resource_already_configured'); }
@@ -165,6 +224,25 @@ function ll_tools_lti_disable_resource(string $resource_id, int $actor_user_id =
     }
     $after = $rows;
     $after[$resource_id]['enabled'] = false;
+    return ll_tools_lti_write_resources($rows, $after) ? true : ll_tools_lti_account_error('lti_resource_write_conflict');
+}
+
+/** Save one review policy for every Moodle activity sharing this assignment. */
+function ll_tools_lti_set_resource_answer_review(string $resource_id, bool $enabled, int $actor_user_id = 0) {
+    $actor_user_id = $actor_user_id ?: get_current_user_id();
+    $rows = ll_tools_lti_get_resources();
+    $row = $rows[$resource_id] ?? null;
+    if (!is_array($row) || empty($row['enabled'])
+        || !ll_tools_lms_assignment_user_can_manage_class((int) ($row['class_id'] ?? 0), $actor_user_id)) {
+        return ll_tools_lti_account_error('lti_resource_forbidden');
+    }
+    $mapped = ll_tools_lti_assignment_review_resources($rows, $row);
+    if (!isset($mapped[$resource_id])) { return ll_tools_lti_account_error('lti_resource_scope_invalid'); }
+
+    $after = $rows;
+    foreach (array_keys($mapped) as $id) {
+        $after[$id]['review_after_submission'] = $enabled;
+    }
     return ll_tools_lti_write_resources($rows, $after) ? true : ll_tools_lti_account_error('lti_resource_write_conflict');
 }
 

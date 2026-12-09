@@ -244,6 +244,108 @@ final class LtiAccountsTest extends LL_Tools_TestCase {
         $this->assertSame($quizIds['Quiz 1.1'], $row['category_id']);
     }
 
+    public function test_graded_moodle_review_is_private_and_available_only_after_submission(): void {
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        delete_option(LL_TOOLS_USER_PROGRESS_CORE_ENGINE_OPTION);
+        $this->assertTrue((bool) ll_tools_user_progress_core_engine_status(true)['ready']);
+        wp_set_current_user($this->teacher);
+        $this->assertTrue(ll_tools_teacher_class_add_student($this->class, $this->learner));
+        $assignment = ll_tools_lms_assignment_create_from_category($this->class, $this->category, ['attempt_limit' => 2]);
+        $this->assertIsArray($assignment);
+        $this->assertTrue(ll_tools_lms_assignment_publish((int) $assignment['id'], $this->teacher));
+        $resource = ll_tools_lti_register_resource([
+            'platform_id' => 'moodle', 'context_id' => 'course-11', 'resource_link_id' => 'graded-review-31',
+            'class_id' => $this->class, 'category_id' => $this->category, 'kind' => 'assignment',
+            'assignment_uuid' => $assignment['assignment_uuid'], 'name' => 'Vocabulary review',
+        ]);
+        $this->assertIsArray($resource);
+        $resources = get_option(LL_TOOLS_LTI_RESOURCES_OPTION);
+        unset($resources[$resource['id']]['review_after_submission']);
+        update_option(LL_TOOLS_LTI_RESOURCES_OPTION, $resources);
+
+        $revision = ll_tools_lms_assignment_get_revision((int) $assignment['current_revision_id']);
+        $manifest = ll_tools_lms_assignment_revision_manifest($revision);
+        $submitAnswers = function (string $attemptUuid, ?int $wrongIndex = null) use ($manifest): array {
+            $expectedReview = [];
+            foreach ($manifest['items'] as $index => $item) {
+                $correct = array_values(array_filter($item['options'], static fn($option) => $option['correct']))[0];
+                $selected = $index === $wrongIndex
+                    ? array_values(array_filter($item['options'], static fn($option) => !$option['correct']))[0]
+                    : $correct;
+                $answer = ll_tools_lms_assignment_submit_answer(
+                    $attemptUuid, wp_generate_uuid4(), $item['key'], $selected['key'], $this->learner
+                );
+                $this->assertIsArray($answer);
+                $this->assertArrayNotHasKey('answer_review', $answer);
+                if ($index === $wrongIndex) {
+                    $expectedReview[] = [
+                        'question_number' => $index + 1,
+                        'prompt' => $item['prompt'],
+                        'selected_answer' => $selected['presentation'],
+                        'correct_answer' => $correct['presentation'],
+                    ];
+                }
+            }
+            return $expectedReview;
+        };
+
+        wp_set_current_user($this->learner);
+        $before = ll_tools_lms_assignment_player_state($assignment['assignment_uuid']);
+        $this->assertArrayNotHasKey('answer_review', $before);
+        $attempt = ll_tools_lms_assignment_start_attempt((int) $assignment['id']);
+        $this->assertIsArray($attempt);
+        $attemptUuid = $attempt['attempt']['attempt_uuid'];
+        $expectedReview = $submitAnswers($attemptUuid, 1);
+        $during = ll_tools_lms_assignment_player_state($assignment['assignment_uuid']);
+        $this->assertArrayNotHasKey('answer_review', $during);
+        foreach ($during['manifest']['items'] as $item) {
+            $this->assertArrayNotHasKey('vocabulary', $item);
+            foreach ($item['options'] as $option) {
+                $this->assertArrayNotHasKey('correct', $option);
+            }
+        }
+        $this->assertIsArray(ll_tools_lms_assignment_finalize_attempt($attemptUuid));
+
+        wp_set_current_user($this->teacher);
+        $missedWord = $manifest['items'][1]['vocabulary']['word_id'];
+        $this->assertSame($missedWord, wp_update_post(['ID' => $missedWord, 'post_title' => 'Changed after publication'], true));
+        $this->assertSame('Changed after publication', get_post_field('post_title', $missedWord));
+        wp_set_current_user($this->learner);
+        $completed = ll_tools_lms_assignment_player_state($assignment['assignment_uuid']);
+        $this->assertSame('finalized', $completed['attempt']['status']);
+        $this->assertEquals($expectedReview, $completed['answer_review']);
+        $this->assertSame(2, $completed['answer_review'][0]['question_number']);
+
+        $otherLearner = self::factory()->user->create(['role' => 'll_tools_learner']);
+        wp_set_current_user($this->teacher);
+        $this->assertTrue(ll_tools_teacher_class_add_student($this->class, $otherLearner));
+        wp_set_current_user($otherLearner);
+        $otherState = ll_tools_lms_assignment_player_state($assignment['assignment_uuid']);
+        $this->assertNull($otherState['attempt']);
+        $this->assertNull($otherState['grade']);
+        $this->assertArrayNotHasKey('answer_review', $otherState);
+
+        wp_set_current_user($this->teacher);
+        $this->assertTrue(ll_tools_lti_set_resource_answer_review($resource['id'], false));
+        wp_set_current_user($this->learner);
+        $suppressed = ll_tools_lms_assignment_player_state($assignment['assignment_uuid']);
+        $this->assertSame($completed['grade'], $suppressed['grade']);
+        $this->assertArrayNotHasKey('answer_review', $suppressed);
+
+        wp_set_current_user($this->teacher);
+        $this->assertTrue(ll_tools_lti_set_resource_answer_review($resource['id'], true));
+        wp_set_current_user($this->learner);
+        $retake = ll_tools_lms_assignment_start_attempt((int) $assignment['id']);
+        $this->assertIsArray($retake);
+        $retakeUuid = $retake['attempt']['attempt_uuid'];
+        $this->assertNotSame($attemptUuid, $retakeUuid);
+        $this->assertArrayNotHasKey('answer_review', ll_tools_lms_assignment_player_state($assignment['assignment_uuid']));
+        $submitAnswers($retakeUuid);
+        $this->assertIsArray(ll_tools_lms_assignment_finalize_attempt($retakeUuid));
+        $perfect = ll_tools_lms_assignment_player_state($assignment['assignment_uuid']);
+        $this->assertSame([], $perfect['answer_review']);
+    }
+
     protected function tearDown(): void {
         global $wpdb;
         foreach (ll_tools_grade_delivery_table_names() as $table) { $wpdb->query("DELETE FROM {$table}"); }

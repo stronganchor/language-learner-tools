@@ -78,6 +78,43 @@
             container.appendChild(audio);
         }
     }
+    function renderAnswerReview(entries) {
+        if (!Array.isArray(entries) || entries.length === 0) { return; }
+        const review = document.createElement('section');
+        review.className = 'll-assignment-player__review';
+        const heading = document.createElement('h2');
+        heading.textContent = messages.review;
+        review.appendChild(heading);
+
+        for (const entry of entries) {
+            const item = document.createElement('article');
+            item.className = 'll-assignment-player__review-item';
+            const title = document.createElement('h3');
+            title.textContent = messages.question + ' ' + entry.question_number;
+            const prompt = document.createElement('div');
+            prompt.className = 'll-assignment-player__prompt';
+            media(entry.prompt, prompt);
+
+            const answers = document.createElement('div');
+            answers.className = 'll-assignment-player__choices';
+            for (const [labelText, presentation, isCorrect] of [
+                [messages.yourAnswer, entry.selected_answer, false],
+                [messages.correctAnswer, entry.correct_answer, true],
+            ]) {
+                const answer = document.createElement('div');
+                answer.className = 'll-assignment-player__review-answer';
+                if (isCorrect) { answer.classList.add('ll-assignment-player__review-answer--correct'); }
+                const label = document.createElement('h4');
+                label.textContent = labelText;
+                answer.appendChild(label);
+                media(presentation, answer);
+                answers.appendChild(answer);
+            }
+            item.append(title, prompt, answers);
+            review.appendChild(item);
+        }
+        content.appendChild(review);
+    }
     async function load() {
         setBusy(true);
         status.textContent = messages.loading;
@@ -111,6 +148,7 @@
             if (state.grade) { const grade = document.createElement('p'); grade.textContent = messages.grade + ': ' + Number(state.grade.points_given) + ' / ' + Number(state.grade.points_maximum); result.appendChild(grade); }
             content.appendChild(result);
             if (state.can_start) { content.appendChild(button(messages.retake, start)); }
+            renderAnswerReview(state.answer_review);
             return;
         }
         const expires = Date.parse(attempt.expires_at.replace(' ', 'T') + 'Z');

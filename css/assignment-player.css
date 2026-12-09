@@ -13,4 +13,9 @@
 .ll-assignment-player .ll-assignment-player__button { border: 0; background: #1d4d99; color: #fff; border-radius: .5rem; font: inherit; font-weight: 600; padding: .75rem 1.2rem; cursor: pointer; min-height: 2.8rem; margin: .3rem .3rem .3rem 0; }
 .ll-assignment-player .ll-assignment-player__button:disabled { opacity: .55; cursor: wait; }
 .ll-assignment-player__result { padding: 1rem; border-radius: .7rem; background: #d7f8dd; color: #15803d; }
+.ll-assignment-player__review { margin-top: 1.5rem; }
+.ll-assignment-player__review-item { border-top: 1px solid #dbe1e8; padding-top: 1rem; }
+.ll-assignment-player__review-answer { min-width: 0; padding: .8rem; border: 1px solid #dbe1e8; border-radius: .7rem; }
+.ll-assignment-player__review-answer--correct { border-color: #84c59a; background: #eefbf1; }
+.ll-assignment-player__review-answer h4 { margin: 0 0 .6rem; font-size: 1rem; color: inherit; }
 @media (max-width: 550px) { .ll-assignment-player { margin: .5rem; padding: 1rem; } .ll-assignment-player__choices { grid-template-columns: 1fr; } }

@@ -19,7 +19,7 @@ function ll_tools_lti_teacher_admin_pages(array $pages): array {
     return array_values(array_unique(array_merge($pages, ['ll-tools-lti'])));
 }
 function ll_tools_lti_teacher_admin_actions(array $actions): array {
-    return array_values(array_unique(array_merge($actions, ['ll_tools_lti_register_resource', 'll_tools_lti_disable_resource'])));
+    return array_values(array_unique(array_merge($actions, ['ll_tools_lti_register_resource', 'll_tools_lti_disable_resource', 'll_tools_lti_set_resource_answer_review'])));
 }
 add_filter('ll_tools_limited_role_allowed_admin_page_slugs', 'll_tools_lti_teacher_admin_pages');
 add_filter('ll_tools_limited_role_allowed_admin_post_actions', 'll_tools_lti_teacher_admin_actions');
@@ -36,8 +36,11 @@ function ll_tools_lti_admin_post_text(string $key): string {
     return is_string($value) ? trim(wp_unslash($value)) : '';
 }
 
-function ll_tools_lti_admin_redirect($result, int $class_id = 0, string $retained_uuid = '', string $setup_ticket = ''): void {
+function ll_tools_lti_admin_redirect($result, int $class_id = 0, string $retained_uuid = '', string $setup_ticket = '', ?bool $review_after_submission = null): void {
     $args = ['class_id' => $class_id, 'lti_notice' => is_wp_error($result) ? 'failed' : 'saved', 'lti_retained_assignment' => $retained_uuid];
+    if (is_wp_error($result) && $review_after_submission !== null) {
+        $args['lti_review_after_submission'] = $review_after_submission ? '1' : '0';
+    }
     if (is_wp_error($result) && $setup_ticket !== '') { $args['ll_lti_setup'] = $setup_ticket; }
     if (is_wp_error($result) && !str_starts_with((string) $result->get_error_code(), 'lti_')) {
         // Preserve actionable assignment-authoring errors without putting message text into the URL.
@@ -86,8 +89,15 @@ function ll_tools_lti_admin_resource_action(): void {
         if (is_wp_error($scope)) { ll_tools_lti_admin_redirect($scope, $class_id, $uuid, 'expired'); }
         $input = array_merge($input, $scope, ['setup_ticket' => $setup_ticket]);
     }
+    if ($kind === 'assignment' && isset($_POST['review_after_submission'])) {
+        $review = ll_tools_lti_admin_post_text('review_after_submission');
+        if (!in_array($review, ['0', '1'], true)) {
+            ll_tools_lti_admin_redirect(ll_tools_lti_account_error('lti_resource_scope_invalid'), $class_id, $uuid, $setup_ticket);
+        }
+        $input['review_after_submission'] = $review === '1';
+    }
     $preflight = ll_tools_lti_resource_preflight($input, $actor);
-    if (is_wp_error($preflight)) { ll_tools_lti_admin_redirect($preflight, $class_id, $uuid, $setup_ticket); }
+    if (is_wp_error($preflight)) { ll_tools_lti_admin_redirect($preflight, $class_id, $uuid, $setup_ticket, $input['review_after_submission'] ?? null); }
     $created_uuid = '';
     if ($kind === 'assignment' && $uuid === '') {
         $question_set = ll_tools_lti_admin_post_text('graded_question_set');
@@ -98,15 +108,15 @@ function ll_tools_lti_admin_resource_action(): void {
             'attempt_limit' => (int) ($_POST['attempt_limit'] ?? 1),
             'grade_policy' => ll_tools_lti_admin_post_text('grade_policy'),
         ], $actor, $use_subset, $question_set === 'full');
-        if (is_wp_error($created)) { ll_tools_lti_admin_redirect($created, $class_id, '', $setup_ticket); }
+        if (is_wp_error($created)) { ll_tools_lti_admin_redirect($created, $class_id, '', $setup_ticket, $input['review_after_submission'] ?? null); }
         $published = ll_tools_lms_assignment_publish((int) $created['id'], $actor);
-        if (is_wp_error($published)) { ll_tools_lti_admin_redirect($published, $class_id, '', $setup_ticket); }
+        if (is_wp_error($published)) { ll_tools_lti_admin_redirect($published, $class_id, '', $setup_ticket, $input['review_after_submission'] ?? null); }
         $uuid = (string) $created['assignment_uuid'];
         $created_uuid = $uuid;
     }
     $input['assignment_uuid'] = $uuid;
     $result = ll_tools_lti_register_resource($input, $actor);
-    ll_tools_lti_admin_redirect($result, $class_id, is_wp_error($result) ? ($created_uuid ?: $uuid) : '', $setup_ticket);
+    ll_tools_lti_admin_redirect($result, $class_id, is_wp_error($result) ? ($created_uuid ?: $uuid) : '', $setup_ticket, $input['review_after_submission'] ?? null);
 }
 add_action('admin_post_ll_tools_lti_register_resource', 'll_tools_lti_admin_resource_action');
 
@@ -117,6 +127,18 @@ function ll_tools_lti_admin_disable_resource_action(): void {
     ll_tools_lti_admin_redirect(ll_tools_lti_disable_resource($id, $actor));
 }
 add_action('admin_post_ll_tools_lti_disable_resource', 'll_tools_lti_admin_disable_resource_action');
+
+function ll_tools_lti_admin_answer_review_action(): void {
+    $actor = ll_tools_lti_admin_require_access();
+    $id = ll_tools_lti_admin_post_text('resource_id');
+    check_admin_referer('ll_tools_lti_set_resource_answer_review_' . $id);
+    $review = ll_tools_lti_admin_post_text('review_after_submission');
+    $result = in_array($review, ['0', '1'], true)
+        ? ll_tools_lti_set_resource_answer_review($id, $review === '1', $actor)
+        : ll_tools_lti_account_error('lti_resource_scope_invalid');
+    ll_tools_lti_admin_redirect($result, absint(ll_tools_lti_admin_post_text('class_id')));
+}
+add_action('admin_post_ll_tools_lti_set_resource_answer_review', 'll_tools_lti_admin_answer_review_action');
 
 function ll_tools_lti_render_admin_page(): void {
     $actor = ll_tools_lti_admin_require_access();
@@ -195,12 +217,69 @@ function ll_tools_lti_render_admin_page(): void {
             <p class="description" id="ll-lti-graded-question-set-help"><?php esc_html_e('Full lesson includes every usable vocabulary word. Wordboat saves the chosen question set when you create the graded assignment.', 'll-tools-text-domain'); ?></p>
         </td>
     </tr>
+    <tr>
+        <th><label for="ll-lti-review-after-submission"><?php esc_html_e('Answer review', 'll-tools-text-domain'); ?></label></th>
+        <td>
+            <?php $show_review = ($_GET['lti_review_after_submission'] ?? '1') !== '0'; ?>
+            <select name="review_after_submission" id="ll-lti-review-after-submission" aria-describedby="ll-lti-review-help">
+                <option value="1" <?php selected($show_review); ?>><?php esc_html_e('Show missed answers', 'll-tools-text-domain'); ?></option>
+                <option value="0" <?php selected(!$show_review); ?>><?php esc_html_e('Hide missed answers', 'll-tools-text-domain'); ?></option>
+            </select>
+            <p class="description" id="ll-lti-review-help"><?php esc_html_e('Applies after a graded submission. Moodle activities that reuse an assignment keep its existing review setting.', 'll-tools-text-domain'); ?></p>
+        </td>
+    </tr>
     <tr><th><label for="ll-lti-points"><?php esc_html_e('Maximum grade', 'll-tools-text-domain'); ?></label></th><td><input id="ll-lti-points" name="points_maximum" type="number" value="100" min="1" max="1000000"></td></tr>
     <tr><th><label for="ll-lti-attempts"><?php esc_html_e('Attempt limit', 'll-tools-text-domain'); ?></label></th><td><input id="ll-lti-attempts" name="attempt_limit" type="number" value="3" min="1" max="100"></td></tr>
     <tr><th><label for="ll-lti-policy"><?php esc_html_e('Grade policy', 'll-tools-text-domain'); ?></label></th><td><select id="ll-lti-policy" name="grade_policy"><option value="best"><?php esc_html_e('Best completed attempt', 'll-tools-text-domain'); ?></option><option value="latest"><?php esc_html_e('Latest completed attempt', 'll-tools-text-domain'); ?></option><option value="first"><?php esc_html_e('First completed attempt', 'll-tools-text-domain'); ?></option></select></td></tr>
     </tbody></table><?php submit_button(__('Create Moodle activity', 'll-tools-text-domain')); ?></form>
     <?php elseif ($class_id > 0): ?><p><?php esc_html_e('No eligible lesson categories are available for this class wordset.', 'll-tools-text-domain'); ?></p><?php endif; ?>
-    <h2><?php esc_html_e('Configured activities', 'll-tools-text-domain'); ?></h2><table class="widefat striped"><thead><tr><th><?php esc_html_e('Activity', 'll-tools-text-domain'); ?></th><th><?php esc_html_e('Course context', 'll-tools-text-domain'); ?></th><th><?php esc_html_e('Moodle custom parameter', 'll-tools-text-domain'); ?></th><th><?php esc_html_e('Type / assignment', 'll-tools-text-domain'); ?></th><th><?php esc_html_e('Actions', 'll-tools-text-domain'); ?></th></tr></thead><tbody>
-    <?php foreach (ll_tools_lti_get_resources() as $row): if (!ll_tools_lms_assignment_user_can_manage_class((int) $row['class_id'], $actor) || ($class_id > 0 && (int) $row['class_id'] !== $class_id)) { continue; } ?><tr><td><?php echo esc_html($row['name']); ?></td><td><code><?php echo esc_html($row['context_id']); ?></code></td><td><?php if (!empty($row['guided'])): echo esc_html__('Configured from Moodle', 'll-tools-text-domain'); else: ?><code>ll_activity=<?php echo esc_html($row['id']); ?></code><?php endif; ?></td><td><?php echo $row['kind'] === 'practice' ? esc_html__('Practice', 'll-tools-text-domain') : '<code>' . esc_html($row['assignment_uuid']) . '</code>'; ?></td><td><?php if (!empty($row['enabled'])): ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"><input type="hidden" name="action" value="ll_tools_lti_disable_resource"><input type="hidden" name="resource_id" value="<?php echo esc_attr($row['id']); ?>"><?php wp_nonce_field('ll_tools_lti_disable_resource_' . $row['id']); ?><button type="submit" class="button"><?php esc_html_e('Disable', 'll-tools-text-domain'); ?></button></form><?php else: esc_html_e('Disabled', 'll-tools-text-domain'); endif; ?></td></tr><?php endforeach; ?>
+    <h2><?php esc_html_e('Configured activities', 'll-tools-text-domain'); ?></h2>
+    <p><?php esc_html_e('Changing answer review applies to every activity that uses the same Wordboat assignment.', 'll-tools-text-domain'); ?></p>
+    <table class="widefat striped">
+        <thead><tr>
+            <th scope="col"><?php esc_html_e('Activity', 'll-tools-text-domain'); ?></th>
+            <th scope="col"><?php esc_html_e('Course context', 'll-tools-text-domain'); ?></th>
+            <th scope="col"><?php esc_html_e('Moodle custom parameter', 'll-tools-text-domain'); ?></th>
+            <th scope="col"><?php esc_html_e('Type / assignment', 'll-tools-text-domain'); ?></th>
+            <th scope="col"><?php esc_html_e('Answer review', 'll-tools-text-domain'); ?></th>
+            <th scope="col"><?php esc_html_e('Actions', 'll-tools-text-domain'); ?></th>
+        </tr></thead>
+        <tbody>
+        <?php
+        $resources = ll_tools_lti_get_resources();
+        foreach ($resources as $row):
+            if (!ll_tools_lms_assignment_user_can_manage_class((int) $row['class_id'], $actor) || ($class_id > 0 && (int) $row['class_id'] !== $class_id)) { continue; }
+            ?>
+            <tr>
+                <td><?php echo esc_html($row['name']); ?></td>
+                <td><code><?php echo esc_html($row['context_id']); ?></code></td>
+                <td><?php if (!empty($row['guided'])): esc_html_e('Configured from Moodle', 'll-tools-text-domain'); else: ?><code>ll_activity=<?php echo esc_html($row['id']); ?></code><?php endif; ?></td>
+                <td><?php echo $row['kind'] === 'practice' ? esc_html__('Practice', 'll-tools-text-domain') : '<code>' . esc_html($row['assignment_uuid']) . '</code>'; ?></td>
+                <td>
+                    <?php if ($row['kind'] === 'assignment' && !empty($row['enabled'])):
+                        $review_enabled = ll_tools_lti_answer_review_preference(ll_tools_lti_assignment_review_resources($resources, $row));
+                        ?>
+                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                            <input type="hidden" name="action" value="ll_tools_lti_set_resource_answer_review">
+                            <input type="hidden" name="resource_id" value="<?php echo esc_attr($row['id']); ?>">
+                            <input type="hidden" name="class_id" value="<?php echo (int) $class_id; ?>">
+                            <?php wp_nonce_field('ll_tools_lti_set_resource_answer_review_' . $row['id']); ?>
+                            <label class="screen-reader-text" for="ll-lti-review-<?php echo esc_attr($row['id']); ?>">
+                                <?php
+                                /* translators: %s: Moodle activity name. */
+                                printf(esc_html__('Answer review for %s', 'll-tools-text-domain'), esc_html($row['name']));
+                                ?>
+                            </label>
+                            <select name="review_after_submission" id="ll-lti-review-<?php echo esc_attr($row['id']); ?>">
+                                <option value="1" <?php selected($review_enabled); ?>><?php esc_html_e('Show missed answers', 'll-tools-text-domain'); ?></option>
+                                <option value="0" <?php selected(!$review_enabled); ?>><?php esc_html_e('Hide missed answers', 'll-tools-text-domain'); ?></option>
+                            </select>
+                            <button type="submit" class="button"><?php esc_html_e('Save review setting', 'll-tools-text-domain'); ?></button>
+                        </form>
+                    <?php endif; ?>
+                </td>
+                <td><?php if (!empty($row['enabled'])): ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"><input type="hidden" name="action" value="ll_tools_lti_disable_resource"><input type="hidden" name="resource_id" value="<?php echo esc_attr($row['id']); ?>"><?php wp_nonce_field('ll_tools_lti_disable_resource_' . $row['id']); ?><button type="submit" class="button"><?php esc_html_e('Disable', 'll-tools-text-domain'); ?></button></form><?php else: esc_html_e('Disabled', 'll-tools-text-domain'); endif; ?></td>
+            </tr>
+        <?php endforeach; ?>
     </tbody></table></div><?php
 }
