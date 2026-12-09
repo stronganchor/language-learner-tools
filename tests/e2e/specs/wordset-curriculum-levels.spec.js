@@ -3352,6 +3352,51 @@ test('neighboring goals keep their full slots while two completed goals shrink a
   await expect.poll(async () => (await dailyTile(page, 'hard').boundingBox()).width).toBeGreaterThan(before.hard.width + 5);
 });
 
+test('completing the last wrapped goal keeps animated tiles above the level cards', async ({page}) => {
+  await page.setViewportSize({width: 340, height: 700});
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  const review = done => dailyReview(goal('due', 3, 3), goal('working', 4, 4), goal('starred', 5, done));
+  const summary = {review: review(4), levels: {}};
+  await mount(page, {signed: true, summary});
+  const starred = dailyTile(page, 'starred');
+  const track = dailyBoard(page).locator('[data-ll-daily-track]');
+  await expectDailyCount(starred, 4, 5);
+  // Larger text can make a goal label wrap and stretch all of the tiles.
+  await page.addStyleTag({content: '.ll-level-daily-track .ll-level-review-copy > strong { font-size: 2rem; }'});
+  const previousHeight = (await track.boundingBox()).height;
+
+  await page.evaluate(() => {
+    const trace = {frames: [], done: false};
+    window.dailyVerticalMotion = trace;
+    function sample() {
+      const starred = document.querySelector('[data-ll-daily-goal="starred"].is-complete');
+      if (starred?.getAnimations().length) {
+        const track = starred.parentElement;
+        const tileBottom = Math.max(...[...track.children].map(tile => tile.getBoundingClientRect().bottom));
+        trace.frames.push({
+          clip: tileBottom - track.getBoundingClientRect().bottom,
+          overlap: tileBottom - document.querySelector('[data-ll-level-card="1"]').getBoundingClientRect().top
+        });
+      } else if (trace.frames.length) {
+        trace.done = true;
+        return;
+      }
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
+  summary.review = review(5);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+  await expectDailyCount(starred, 5, 5);
+  await page.waitForFunction(() => window.dailyVerticalMotion.done);
+
+  const frames = await page.evaluate(() => window.dailyVerticalMotion.frames);
+  expect(frames.length, 'sampled the completion animation').toBeGreaterThan(1);
+  expect(Math.max(...frames.map(frame => frame.clip)), 'the track contains the animated tiles').toBeLessThanOrEqual(1);
+  expect(Math.max(...frames.map(frame => frame.overlap)), 'the animated tiles stay above the first level card').toBeLessThanOrEqual(1);
+  await expect.poll(async () => (await track.boundingBox()).height).toBeLessThan(previousHeight - 5);
+});
+
 test('daily confetti bursts from the visible goals section without moving the page when the board refreshes', async ({ page }) => {
   await page.setViewportSize({width: 800, height: 720});
   await page.emulateMedia({reducedMotion: 'no-preference'});

@@ -977,6 +977,17 @@
                 }
             }
             if (!motions.length) return;
+            // Transforms keep the old visual bounds, but the flex row has already shrunk.
+            // Add room below the tiles without stretching their measured destinations.
+            const extraHeight = Math.max(previous.strip.height - strip.height,previous.strip.bottom - strip.bottom,0);
+            const originalPadding = track.style.paddingBlockEnd;
+            if (extraHeight > 0) {
+                track.style.paddingBlockEnd = 'calc(' + getComputedStyle(track).paddingBlockEnd + ' + ' + extraHeight + 'px)';
+            }
+            function releaseLayout() {
+                track.style.paddingBlockEnd = originalPadding;
+                section.classList.remove('ll-daily-reflowing');
+            }
             const stopFollowing = followPrimary && primaryMotion
                 ? followFinishedGoal(track,primary,primaryMotion,Math.sign(followPrimary)) : null;
             let sparkFrame = 0;
@@ -995,7 +1006,7 @@
                 stopFollowing?.();
                 cancelAnimationFrame(sparkFrame);
                 motions.forEach(motion => motion.cancel());
-                section.classList.remove('ll-daily-reflowing');
+                releaseLayout();
             }};
             dailyReflow = reflow;
             Promise.allSettled(motions.map(motion => motion.finished)).then(() => {
@@ -1003,7 +1014,7 @@
                 cancelAnimationFrame(sparkFrame);
                 stopFollowing?.(true);
                 dailyReflow = null;
-                section.classList.remove('ll-daily-reflowing');
+                releaseLayout();
                 updateDailyEdges();
                 syncDailyCompletion();
             });
