@@ -27618,6 +27618,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                     'icon' => ll_tools_wordset_games_render_game_icon($slug, 'll-level-mode-icon')];
             }
         }
+        if ($is_study_user && $level_token !== '' && $page_categories_complete && $content_lessons_complete) {
+            $curriculum_levels['recoveryScope'] = ll_tools_wordset_level_recovery_scope($category_search_payload, $curriculum_levels);
+        }
         if ($is_study_user && $level_token !== '' && !$young_home) {
             $curriculum_levels['badgeLayout'] = ll_tools_wordset_level_badge_layout($category_search_user_id, $wordset_id);
             $curriculum_levels['completedLevels'] = ll_tools_wordset_level_saved_completions($category_search_user_id, $wordset_id, $category_search_payload['level_scope']);
@@ -28090,14 +28093,26 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         data-ll-wordset-view="<?php echo esc_attr($view === '' ? 'main' : $view); ?>"
         data-ll-visible-category-count="<?php echo esc_attr($visible_category_count); ?>"
         data-ll-wordset-id="<?php echo esc_attr($wordset_id); ?>">
-        <?php if (!empty($localized_category_search['enabled'])
+        <?php
+        $show_recovery_credentials = $is_main_view
             && function_exists('ll_tools_public_static_cache_has_category_search_recovery_arg')
-            && ll_tools_public_static_cache_has_category_search_recovery_arg()) : ?>
+            && ll_tools_public_static_cache_has_category_search_recovery_arg();
+        if ($show_recovery_credentials && !empty($localized_category_search['enabled'])) : ?>
             <script type="application/json" data-ll-wordset-page-search-credentials><?php
                 echo wp_json_encode([
                     'wordsetId' => $wordset_id,
                     'nonce' => $localized_category_search['nonce'],
                     'token' => $localized_category_search['token'],
+                ], JSON_HEX_TAG); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON_HEX_TAG protects the script boundary.
+            ?></script>
+        <?php endif; ?>
+        <?php if ($show_recovery_credentials && !empty($curriculum_levels['recoveryScope'])) : ?>
+            <script type="application/json" data-ll-wordset-level-credentials><?php
+                echo wp_json_encode([
+                    'wordsetId' => $wordset_id,
+                    'nonce' => $curriculum_levels['nonce'],
+                    'token' => $curriculum_levels['token'],
+                    'recoveryScope' => $curriculum_levels['recoveryScope'],
                 ], JSON_HEX_TAG); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON_HEX_TAG protects the script boundary.
             ?></script>
         <?php endif; ?>

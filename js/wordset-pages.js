@@ -8935,15 +8935,8 @@
         window.location.assign(getMainCategorySearchRecoveryUrl());
     }
 
-    async function refreshMainCategorySearchCredentials(failureStatus) {
-        const controller = new AbortController();
-        // Take over the active request before the failed search finishes its cleanup.
-        const requestToken = ++mainCategorySearchRequestToken;
-        mainCategorySearchRequest = controller;
-        mainCategorySearchRefreshingCredentials = true;
+    async function fetchWordsetRecoveryCredentials(marker, expectedWordsetId, controller = new AbortController()) {
         const timeout = setTimeout(function () { controller.abort(); }, categorySearchRequestTimeoutMs);
-        let credentials = null;
-
         try {
             const response = await window.fetch(getMainCategorySearchRecoveryUrl(), {
                 mode: 'same-origin',
@@ -8955,25 +8948,33 @@
             if (response.ok) {
                 const template = document.createElement('template');
                 template.innerHTML = await response.text();
-                const markers = template.content.querySelectorAll('script[type="application/json"][data-ll-wordset-page-search-credentials]');
-                for (const marker of markers) {
-                    const data = JSON.parse(marker.textContent);
+                const markers = template.content.querySelectorAll('script[type="application/json"][' + marker + ']');
+                for (const node of markers) {
+                    const data = JSON.parse(node.textContent);
                     if (
-                        data && data.wordsetId === categorySearchWordsetId
+                        data && data.wordsetId === expectedWordsetId
                         && typeof data.nonce === 'string' && data.nonce
                         && typeof data.token === 'string' && data.token
                     ) {
-                        credentials = data;
-                        break;
+                        return data;
                     }
                 }
             }
         } catch (_) {
-            // An unavailable recovery page leaves the regular Retry control available.
+            // Fall back to the caller's existing recovery behavior.
         } finally {
             clearTimeout(timeout);
         }
+        return null;
+    }
 
+    async function refreshMainCategorySearchCredentials(failureStatus) {
+        const controller = new AbortController();
+        // Take over the active request before the failed search finishes its cleanup.
+        const requestToken = ++mainCategorySearchRequestToken;
+        mainCategorySearchRequest = controller;
+        mainCategorySearchRefreshingCredentials = true;
+        const credentials = await fetchWordsetRecoveryCredentials('data-ll-wordset-page-search-credentials', categorySearchWordsetId, controller);
         if (requestToken !== mainCategorySearchRequestToken) {
             return;
         }
@@ -19502,6 +19503,7 @@
                 root: $root[0], config: cfg.curriculumLevels, signedIn: isLoggedIn, wordsetId: wordsetId,
                 ajaxUrl: ajaxUrl, category: getCategoryById, launch: launchCurriculumActivity,
                 recoveryParam: categorySearchRecoveryQueryKey,
+                fetchRecoveryCredentials: () => fetchWordsetRecoveryCredentials('data-ll-wordset-level-credentials', wordsetId),
                 updateDue: function (due, unavailable) {
                     if (!$miniDue.length) return;
                     const ready = Number.isInteger(due) && due >= 0;

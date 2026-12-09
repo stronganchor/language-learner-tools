@@ -3,6 +3,47 @@ declare(strict_types=1);
 
 final class WordsetLevelPageTest extends LL_Tools_TestCase
 {
+    public function test_recovery_scope_uses_catalog_contents_instead_of_broad_cache_or_lesson_order(): void
+    {
+        $learner = self::factory()->user->create(['role' => 'subscriber']);
+        $other = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($learner);
+        $payload = [
+            'user_id' => $learner, 'wordset_id' => 20, 'access_signature' => 'earlier-global-epoch',
+            'level_locale' => 'en_US', 'level_policy' => 'curriculum',
+            'category_ids' => [1, 2, 3, 4],
+            'level_scope' => [1 => [['id' => 1, 'learning_supported' => true], ['id' => 2, 'learning_supported' => false]],
+                2 => [['id' => 3, 'learning_supported' => true]]],
+        ];
+        $catalog = [
+            'levels' => [['level' => 1, 'contentIds' => [7, 8]], ['level' => 2, 'contentIds' => []]],
+            'allowStars' => true, 'allowDueReview' => true, 'allowAdvancedQuizzes' => true,
+        ];
+        $scope = ll_tools_wordset_level_recovery_scope($payload, $catalog);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $scope);
+        $reordered = [
+            'access_signature' => 'later-global-epoch', 'category_ids' => [4, 1, 2, 3],
+            'level_scope' => [2 => $payload['level_scope'][2], 1 => array_reverse($payload['level_scope'][1])],
+        ] + $payload;
+        $reordered_catalog = ['levels' => [['level' => 2, 'contentIds' => []], ['level' => 1, 'contentIds' => [8, 7]]]] + $catalog;
+        $this->assertSame($scope, ll_tools_wordset_level_recovery_scope($reordered, $reordered_catalog));
+        foreach ([
+            ['user_id' => $other],
+            ['wordset_id' => 21],
+            ['level_locale' => 'tr_TR'],
+            ['level_policy' => 'new curriculum'],
+            ['category_ids' => [1, 2, 3]],
+            ['level_scope' => [1 => $payload['level_scope'][2], 2 => $payload['level_scope'][1]]],
+            ['level_scope' => [1 => [['id' => 1, 'learning_supported' => false], $payload['level_scope'][1][1]],
+                2 => $payload['level_scope'][2]]],
+        ] as $change) {
+            $this->assertNotSame($scope, ll_tools_wordset_level_recovery_scope($change + $payload, $catalog));
+        }
+        $this->assertNotSame($scope, ll_tools_wordset_level_recovery_scope($payload, ['middleChildProfile' => true] + $catalog));
+        $this->assertSame('', ll_tools_wordset_level_recovery_scope(['user_id' => 0] + $payload, $catalog));
+        $this->assertSame('', ll_tools_wordset_level_recovery_scope(['access_signature' => ''] + $payload, $catalog));
+    }
+
     public function test_level_interval_writes_are_private_scoped_and_exportable(): void
     {
         $learner = self::factory()->user->create_and_get(['role' => 'subscriber']);

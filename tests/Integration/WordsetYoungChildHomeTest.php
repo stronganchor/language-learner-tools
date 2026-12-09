@@ -145,7 +145,19 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         $this->assertTrue($game_config['preReader']);
         $this->assertSame([LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3'], $game_config['bubblePop']['wrongHitAudioSources']);
         $this->assertSame(LL_TOOLS_BASE_URL . 'media/space-shooter-wrong-hit.mp3', $game_config['spaceShooter']['wrongHitAudioSources'][0]);
-        $html = ll_tools_render_wordset_page_content($wordset);
+        $original_get = $_GET;
+        $_GET['ll_category_search_recovery'] = '1';
+        try {
+            $html = ll_tools_render_wordset_page_content($wordset);
+        } finally {
+            $_GET = $original_get;
+        }
+        $this->assertSame(1, preg_match('/<script type="application\/json" data-ll-wordset-level-credentials>([^<]+)<\/script>/', $html, $marker));
+        $credentials = json_decode($marker[1], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame($wordset, $credentials['wordsetId']);
+        $this->assertNotFalse(wp_verify_nonce($credentials['nonce'], 'll_tools_wordset_levels'));
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $credentials['recoveryScope']);
+        $this->assertSame($child, ll_tools_wordset_page_get_category_search_payload($credentials['token'])['user_id']);
         $this->assertStringContainsString('data-ll-young-lessons', $html);
         $this->assertStringContainsString('data-ll-lesson-progress-stars', $html);
         $this->assertStringNotContainsString('data-ll-daily-goals', $html);

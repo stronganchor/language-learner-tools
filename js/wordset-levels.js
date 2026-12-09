@@ -135,6 +135,7 @@
         let summaryRetryUntil = 0;
         let summaryRetryAt = 0;
         let credentialsExpired = false;
+        let canRenewSummary = false;
         let request = null;
         let dirty = false;
         let dailyGoalPending = false;
@@ -270,7 +271,7 @@
             if (message) noticeTimer = window.setTimeout(() => announce(''), 8000);
         }
         function reloadExpiredPage() {
-            if (!credentialsExpired || pageRecovery !== 'available' || document.hidden || transcriptionReview?.isOpen()
+            if (!credentialsExpired || !['available','renewal-attempted'].includes(pageRecovery) || document.hidden || transcriptionReview?.isOpen()
                 || document.body.classList.contains('ll-tools-flashcard-open')) return;
             if (document.documentElement.hasAttribute('data-ll-family-switching')) {
                 document.addEventListener('lltools:family-switch-failed',reloadExpiredPage,{once:true});
@@ -278,6 +279,11 @@
             }
             const lessonStars = config.lessonsOnly && window.LLToolsLessonStars?.whenIdle();
             if (lessonStars) { lessonStars.then(reloadExpiredPage); return; }
+            if (pageRecovery === 'available' && canRenewSummary && config.recoveryScope && options.fetchRecoveryCredentials) {
+                pageRecovery = 'renewing';
+                renewLevelCredentials();
+                return;
+            }
             pageRecovery = 'navigating';
             // If the browser cancels the navigation, allow another attempt from this document.
             window.setTimeout(() => {
@@ -292,8 +298,29 @@
             catch (_) { location.replace(url.href); return; }
             location.reload();
         }
+        async function renewLevelCredentials() {
+            const credentials = await options.fetchRecoveryCredentials().catch(() => null);
+            pageRecovery = 'renewal-attempted';
+            if (credentials?.recoveryScope !== config.recoveryScope
+                || document.documentElement.hasAttribute('data-ll-family-switching')) {
+                reloadExpiredPage();
+                return;
+            }
+            config.nonce = credentials.nonce;
+            config.token = credentials.token;
+            credentialsExpired = false;
+            fetchError = false;
+            if (summary?.preparing) {
+                savedLevelPreview = {...savedLevelPreview,...summary.levels};
+                summary = null;
+            }
+            retryUntil = 0;
+            mostReadyLessons = -1;
+            resetSummaryRetries();
+            refresh();
+        }
         function retryProgress() {
-            if (pageRecovery === 'navigating') return;
+            if (pageRecovery === 'navigating' || pageRecovery === 'renewing') return;
             if (!credentialsExpired) {
                 resetSummaryRetries();
                 requestedSavedLevelPreview = false;
@@ -312,7 +339,7 @@
             return fetchError && (!credentialsExpired || pageRecovery === 'exhausted');
         }
         function ajax(operation, data, timeout = 20000) {
-            function requireReload(preserveProgress) {
+            function requireReload(preserveProgress, renewSummary = false) {
                 if (operation === 'completion_seen') return;
                 summaryStale = false;
                 if (!preserveProgress) {
@@ -325,6 +352,7 @@
                 }
                 if (credentialsExpired) { render(); return; }
                 credentialsExpired = true;
+                canRenewSummary = renewSummary;
                 fetchError = true;
                 window.clearTimeout(refreshTimer);
                 window.clearTimeout(dayResetTimer);
@@ -336,14 +364,16 @@
                 data: Object.assign({action:'ll_tools_wordset_levels', operation, wordset_id:wordset,
                     nonce:config.nonce, token:config.token},data)}).done(response => {
                 if (response === -1 || response === '-1') requireReload();
-                else if (!credentialsExpired && operation !== 'completion_seen' && response?.success && !response.data?.preparing) pageRecovery = 'available';
+                else if (!credentialsExpired && pageRecovery !== 'renewal-attempted' && operation !== 'completion_seen'
+                    && response?.success && !response.data?.preparing) pageRecovery = 'available';
             }).fail(xhr => {
                 const detail = xhr.responseJSON?.data;
                 const code = detail?.code;
                 if (xhr.status === 410 || String(xhr.responseText || '').trim() === '-1'
                     || (xhr.status === 403 && ['ll_level_scope_changed','ll_level_access'].includes(code))) {
-                    requireReload(code === 'll_level_scope_expired'
-                        || (code === 'll_level_scope_changed' && detail.preserve_progress === true));
+                    const preserveProgress = code === 'll_level_scope_expired'
+                        || (code === 'll_level_scope_changed' && detail.preserve_progress === true);
+                    requireReload(preserveProgress, operation === 'summary' && preserveProgress);
                 }
             });
         }
@@ -541,6 +571,7 @@
                     }
                     retryUntil = 0;
                     mostReadyLessons = -1;
+                    pageRecovery = 'available';
                     summary = data;
                     lastCompleteSummary = data;
                     savedLevelPreview = {};
@@ -736,7 +767,7 @@
             const label = goal ? [heading,t.goalProgress.replace('%1$d',x).replace('%2$d',y),complete && t.goalComplete,canReopen && t.orthographyUndo].filter(Boolean).join(' · ')
                 : [heading,t.dailyRemaining,review.count].join(' · ');
             const control = button(label,'ll-level-review-all ll-level-metric-' + status,null,() => {
-                if ((complete && !canReopen) || dailyGoalPending || summaryStale || progressUnavailable()) return;
+                if ((complete && !canReopen) || dailyGoalPending || summaryStale || credentialsExpired || progressUnavailable()) return;
                 if (studySyncPending()) { refreshSoon(); return; }
                 announce('');
                 if (goal) launchedDailyGoal = {reason:review.reason,day};
@@ -781,7 +812,8 @@
                 copy.append(element('strong','',heading),size);
                 control.append(copy,icon('forward'));
             }
-            if (dailyGoalPending || summaryStale) showDailyGoalLoading(control);
+            if (credentialsExpired) control.setAttribute('aria-disabled','true');
+            else if (dailyGoalPending || summaryStale) showDailyGoalLoading(control);
             return control;
         }
         function dailyBoard(review, loading) {
@@ -1122,6 +1154,7 @@
             const description = [verb,countOnly || game ? '' : focusLabel,details];
             const text = description.filter(Boolean).join(' · ');
             const btn = button(text,'ll-level-activity',null,() => {
+                if (credentialsExpired && !fallback) return;
                 announce('');
                 if (game) {
                     launchLevelGame(planned.game_slug,group.level);
@@ -1129,6 +1162,7 @@
                     options.launch(group.level,gender ? 'suggest_gender' : plan,categoryId,ajax,() => announce(t.launchError),fallback);
                 }
             });
+            if (credentialsExpired && !fallback) btn.setAttribute('aria-disabled','true');
             if (focus) btn.classList.add('ll-level-practice-focus','ll-level-metric-' + focus[0]);
             btn.dataset.llLevelAction = game ? 'game' : gender ? 'gender' : plan;
             btn.dataset.level = String(group.level);

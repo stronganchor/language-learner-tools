@@ -540,6 +540,53 @@ function ll_tools_wordset_level_policy_signature(int $wordset_id): string {
     return hash('sha256', serialize($policy));
 }
 
+/** Identify the rendered audience and catalog independently of broad cache generations. */
+function ll_tools_wordset_level_recovery_scope(array $payload, array $catalog): string {
+    $user_id = (int) ($payload['user_id'] ?? 0);
+    $wordset_id = (int) ($payload['wordset_id'] ?? 0);
+    if (!$user_id || !$wordset_id || empty($payload['level_scope']) || empty($payload['access_signature'])
+        || empty($payload['level_policy']) || empty($payload['level_locale'])) {
+        return '';
+    }
+
+    $levels = $payload['level_scope'];
+    ksort($levels, SORT_NUMERIC);
+    foreach ($levels as &$categories) {
+        usort($categories, static fn(array $left, array $right): int => $left['id'] <=> $right['id']);
+    }
+    unset($categories);
+    $search_ids = wp_parse_id_list($payload['category_ids'] ?? []);
+    sort($search_ids, SORT_NUMERIC);
+    $content = [];
+    foreach ($catalog['levels'] ?? [] as $level) {
+        $ids = wp_parse_id_list($level['contentIds'] ?? []);
+        sort($ids, SORT_NUMERIC);
+        $content[(int) $level['level']] = $ids;
+    }
+    ksort($content, SORT_NUMERIC);
+
+    return hash_hmac('sha256', serialize([
+        'wordset_level_recovery_v1',
+        get_current_blog_id(),
+        $wordset_id,
+        $user_id,
+        $payload['level_locale'],
+        $payload['level_policy'],
+        $levels,
+        $search_ids,
+        $content,
+        ll_tools_child_profile_content_signature($user_id),
+        ll_tools_wordset_page_current_user_can_preview_inactive_categories($wordset_id),
+        !empty($catalog['lessonsOnly']),
+        !empty($catalog['middleChildProfile']),
+        !empty($catalog['allowStars']),
+        !empty($catalog['allowDueReview']),
+        !empty($catalog['allowAdvancedQuizzes']),
+        !empty($catalog['gamesUrl']),
+        !empty($catalog['transcriptionReviewNonce']),
+    ]), wp_salt('nonce'));
+}
+
 function ll_tools_wordset_level_completion_key(): string {
     global $wpdb;
     return $wpdb->get_blog_prefix() . 'll_tools_level_completions_seen';

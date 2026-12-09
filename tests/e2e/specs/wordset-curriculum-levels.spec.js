@@ -93,6 +93,7 @@ async function mount(page, options = {}) {
       modeLearning:modeNames.learning,modePractice:modeNames.practice,modeListening:modeNames.listening,modeSelfCheck:modeNames['self-check'],modeGender:modeNames.gender},
     modeLabels:modeNames};
   if (options.progressMini) config.summaryCounts={mastered:2627,studied:178,new:37,starred:523,hard:42};
+  if (options.recoveryScope) config.curriculumLevels.recoveryScope=options.recoveryScope;
   if (options.exerciseOnly) config.curriculumLevels.levels=groups.map(group => group.level === 2 ? {...group,nextId:0} : group);
   if (options.completionHistory) config.curriculumLevels.completionHistory=options.completionHistory;
   if (options.modeUi) config.modeUi=options.modeUi;
@@ -4114,11 +4115,87 @@ async function mountWithFailingSummary(page, failures, options = {}) {
   let release;
   const pauseSummary = new Promise(resolve => { release = resolve; });
   const requests = await mount(page,{signed:true,pauseSummary,summaryResponses:failures,...options});
-  return {documents, release, summaryCount:() => requests.filter(request => request.operation === 'summary').length};
+  const summaries = () => requests.filter(request => request.operation === 'summary');
+  return {documents,release,summaries,summaryCount:() => summaries().length};
 }
 
 const recoveredLevelDocuments = [base+'/',base+'/?ll_category_search_recovery=1'];
 const expiredLevelScope = {status:410,json:{success:false,data:{code:'ll_level_scope_expired'}}};
+
+function levelRecoveryResponse(recoveryScope) {
+  return {contentType:'text/html',body:'<script type="application/json" data-ll-wordset-level-credentials>'
+    + JSON.stringify({wordsetId:77,nonce:'renewed-nonce',token:'renewed-token',recoveryScope}) + '</script>'};
+}
+
+test('a stale level signature refreshes credentials and progress without navigating',async({page})=>{
+  const recoveryScope = '1'.repeat(64);
+  const stale = {status:403,json:{success:false,data:{code:'ll_level_scope_changed',preserve_progress:true}}};
+  const updated = {json:{success:true,data:{due:4,review:dailyReview(goal('due',4,1)),levels:{}}}};
+  const probe = await mountWithFailingSummary(page,[null,stale,updated],{progressMini:true,recoveryScope});
+  let finishRecovery;
+  const pendingRecovery = new Promise(resolve => { finishRecovery = resolve; });
+  let renewals = 0;
+  await page.route(recoveredLevelDocuments[1],async route => {
+    if (route.request().isNavigationRequest()) return route.fallback();
+    renewals++;
+    await pendingRecovery;
+    return route.fulfill(levelRecoveryResponse(recoveryScope));
+  });
+  probe.release();
+  await expectDailyCount(dailyTile(page),0,2);
+  const due = page.locator('[data-ll-progress-mini-due]');
+  try {
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+    await expect.poll(() => renewals).toBe(1);
+    await expect(due).toHaveText('2');
+    await expect(page.locator('[data-ll-level-card="1"] [data-ll-level-action="practice"]')).toBeVisible();
+    await expect(page.locator('.ll-level-state')).toHaveCount(0);
+    expect(probe.summaryCount()).toBe(2);
+    expect(probe.documents).toEqual([base+'/']);
+  } finally {
+    finishRecovery();
+  }
+  await expectDailyCount(dailyTile(page),1,4);
+  await expect(due).toHaveText('4');
+  expect(probe.summaries().map(({nonce,token}) => [nonce,token])).toEqual([
+    ['nonce','scope'],['nonce','scope'],['renewed-nonce','renewed-token']
+  ]);
+  expect(probe.documents).toEqual([base+'/']);
+  expect(renewals).toBe(1);
+});
+
+test('a different recovery scope requires a document reload without replaying with its credentials',async({page})=>{
+  const probe = await mountWithFailingSummary(page,[expiredLevelScope],{recoveryScope:'1'.repeat(64)});
+  let renewals = 0;
+  await page.route(recoveredLevelDocuments[1],route => {
+    if (route.request().isNavigationRequest()) return route.fallback();
+    renewals++;
+    return route.fulfill(levelRecoveryResponse('2'.repeat(64)));
+  });
+  probe.release();
+  await expect(dailyTile(page)).toBeVisible();
+  expect(probe.documents).toEqual(recoveredLevelDocuments);
+  expect(probe.summaries().map(({nonce,token}) => [nonce,token])).toEqual([['nonce','scope'],['nonce','scope']]);
+  expect(renewals).toBe(1);
+});
+
+test('a rejected renewal replay falls back to reloading the document once',async({page})=>{
+  const recoveryScope = '1'.repeat(64);
+  const probe = await mountWithFailingSummary(page,[expiredLevelScope,expiredLevelScope],{recoveryScope});
+  let renewals = 0;
+  await page.route(recoveredLevelDocuments[1],route => {
+    if (route.request().isNavigationRequest()) return route.fallback();
+    renewals++;
+    return route.fulfill(levelRecoveryResponse(recoveryScope));
+  });
+  probe.release();
+  await expect(dailyTile(page)).toBeVisible();
+  expect(probe.documents).toEqual(recoveredLevelDocuments);
+  expect(probe.summaries().map(({nonce,token}) => [nonce,token])).toEqual([
+    ['nonce','scope'],['renewed-nonce','renewed-token'],['nonce','scope']
+  ]);
+  expect(renewals).toBe(1);
+});
 
 test('an expired level nonce automatically reloads the document and restores personalized activities',async({page})=>{
   const probe = await mountWithFailingSummary(page,[{status:403,contentType:'text/plain',body:'-1'}]);
