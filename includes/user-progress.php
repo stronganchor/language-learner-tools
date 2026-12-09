@@ -14165,9 +14165,13 @@ function ll_tools_user_study_analytics_ajax() {
 
     $curriculum_due = null;
     if (!empty($_POST['curriculum_review'])) {
-        $curriculum_due = ll_tools_wordset_level_analytics_due_lookup($wordset_id, get_current_user_id());
+        $resume_after = (int) filter_var($_POST['curriculum_resume_after'] ?? 0, FILTER_VALIDATE_INT);
+        $curriculum_due = ll_tools_wordset_level_analytics_due_lookup($wordset_id, get_current_user_id(), resume_after: $resume_after);
         if (is_wp_error($curriculum_due)) {
-            wp_send_json_error(['code' => $curriculum_due->get_error_code(), 'message' => $curriculum_due->get_error_message()], 503);
+            $error = ['code' => $curriculum_due->get_error_code(), 'message' => $curriculum_due->get_error_message()];
+            $continuation = $curriculum_due->get_error_data()['resume_after'] ?? 0;
+            if ($continuation > 0) { $error['resume_after'] = $continuation; }
+            wp_send_json_error($error, 503);
         }
     }
     $analytics_complete = true;

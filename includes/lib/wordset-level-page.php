@@ -266,7 +266,7 @@ function ll_tools_wordset_level_visible_study_scope(array $scope, int $user_id, 
 }
 
 /** Dashboard and Progress must agree on the complete course before applying table filters. */
-function ll_tools_wordset_level_analytics_due_lookup(int $wordset_id, int $user_id, ?array $categories = null) {
+function ll_tools_wordset_level_analytics_due_lookup(int $wordset_id, int $user_id, ?array $categories = null, ?int $resume_after = null) {
     if (!ll_tools_child_profile_allows_due_review($user_id)) { return []; }
     if (!$wordset_id || $user_id !== get_current_user_id() || !$user_id) { return null; }
     if (!ll_tools_user_can_view_wordset($wordset_id, $user_id, $complete)) {
@@ -286,7 +286,7 @@ function ll_tools_wordset_level_analytics_due_lookup(int $wordset_id, int $user_
     if (!$complete) { return ll_tools_wordset_level_read_error(); }
     $intervals = ll_tools_wordset_level_intervals($user_id, $wordset_id, array_keys($scope));
     if (is_wp_error($intervals)) { return $intervals; }
-    $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $scope, true);
+    $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $scope, true, resume_after: $resume_after);
     if (is_wp_error($data)) { return $data; }
     $reviews = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $data['levels'], $data['members'], $data['progress'], $intervals, time());
     if (is_wp_error($reviews)) { return $reviews; }

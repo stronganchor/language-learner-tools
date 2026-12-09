@@ -137,6 +137,7 @@
     let analyticsTimerOptions = null;
     let analyticsRequestToken = 0;
     let progressPreparationDeadline = 0;
+    let progressPreparationResumeAfter = 0;
     let analyticsInFlightRequest = null;
     let analyticsInFlightOptions = null;
     let queuedAnalyticsRefreshOptions = null;
@@ -7824,6 +7825,9 @@
             word_limit: PROGRESS_WORD_PAGE_SIZE,
             word_offset: 0
         };
+        if (progressPreparationResumeAfter > 0) {
+            analyticsRequestData.curriculum_resume_after = progressPreparationResumeAfter;
+        }
         const analyticsRequestIncludesHidden = !!progressIncludeHidden;
         const analyticsRequestCategoryIds = analyticsRequestIncludesHidden ? [] : getVisibleCategoryIds();
         if (analyticsRequestIncludesHidden) {
@@ -7879,11 +7883,14 @@
                 progressWordIdsSnapshotRequestedAt = progressWordIdsSnapshotSignature ? requestStartedAt : null;
                 progressAnalyticsLoaded = true;
                 progressPreparationDeadline = 0;
+                progressPreparationResumeAfter = 0;
                 setSummaryMetricsLoadingState(false);
                 renderProgressAnalytics();
                 setProgressStatus('', '');
                 return;
             }
+            progressPreparationDeadline = 0;
+            progressPreparationResumeAfter = 0;
             progressWordPendingFilterKey = null;
             invalidateProgressWordIdsSnapshot();
             progressAnalyticsLoading = false;
@@ -7903,12 +7910,14 @@
             if (xhr?.responseJSON?.data?.code === 'll_level_progress_preparing') {
                 if (!progressPreparationDeadline) progressPreparationDeadline = Date.now() + 180000;
                 if (Date.now() < progressPreparationDeadline) {
+                    progressPreparationResumeAfter = parseInt(xhr.responseJSON.data.resume_after, 10) || 0;
                     progressAnalyticsLoading = false;
                     scheduleProgressAnalyticsRefresh(2000, opts);
                     return;
                 }
             }
             progressPreparationDeadline = 0;
+            progressPreparationResumeAfter = 0;
             progressWordPendingFilterKey = null;
             invalidateProgressWordIdsSnapshot();
             progressAnalyticsLoading = false;

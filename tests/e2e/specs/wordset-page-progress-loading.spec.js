@@ -1244,13 +1244,16 @@ test('Last shows the historical context review date while a pending review keeps
 
 test('Progress waits for a cold curriculum review projection and shows words due on a short interval', async ({ page }) => {
   await mountProgressPage(page);
-  await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(1);
+  const preparationCursors = () => page.evaluate(() => window.__llAnalyticsRequests.map(
+    request => Number(request.request.curriculum_resume_after || 0)
+  ));
+  await expect.poll(preparationCursors).toEqual([0]);
   await page.evaluate(() => {
     window.__llAnalyticsRequests[0].deferred.reject({
-      status: 503, responseJSON: { data: { code: 'll_level_progress_preparing' } }
+      status: 503, responseJSON: { data: { code: 'll_level_progress_preparing', resume_after: 11 } }
     });
   });
-  await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(2);
+  await expect.poll(preparationCursors).toEqual([0, 11]);
   const words = buildProgressWords(1, 1).map(row => ({
     ...row, last_seen_at: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 19).replace('T', ' '),
     review_due: true
@@ -1259,7 +1262,7 @@ test('Progress waits for a cold curriculum review projection and shows words due
   await page.evaluate(data => window.__resolveAnalyticsRequest(1, data), payload);
   await page.getByRole('tab', { name: 'Words' }).click();
   await page.getByRole('combobox', { name: 'Select words' }).selectOption('older');
-  await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(3);
+  await expect.poll(preparationCursors).toEqual([0, 11, 0]);
   expect(await page.evaluate(() => window.__llAnalyticsRequests.every(r => Number(r.request.curriculum_review) === 1))).toBe(true);
   await page.evaluate(data => window.__resolveAnalyticsRequest(2, data), payload);
   await expect(page.locator('[data-ll-wordset-progress-words-body] tr[data-word-id="1"]')).toBeVisible();

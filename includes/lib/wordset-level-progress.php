@@ -9,8 +9,10 @@ function ll_tools_wordset_level_progress_error(): WP_Error {
     return new WP_Error('ll_level_progress_unavailable', __('Could not load level progress.', 'll-tools-text-domain'), ['status' => 503]);
 }
 
-function ll_tools_wordset_level_preparing(): WP_Error {
-    return new WP_Error('ll_level_progress_preparing', __('Preparing level progress…', 'll-tools-text-domain'), ['status' => 503, 'retry_after' => 2]);
+function ll_tools_wordset_level_preparing(int $resume_after = 0): WP_Error {
+    $data = ['status' => 503, 'retry_after' => 2];
+    if ($resume_after > 0) { $data['resume_after'] = $resume_after; }
+    return new WP_Error('ll_level_progress_preparing', __('Preparing level progress…', 'll-tools-text-domain'), $data);
 }
 
 /** Legacy level notification metadata must stay local when importing or copying content. */
@@ -429,7 +431,7 @@ function ll_tools_wordset_level_course_reviews(int $wordset_id, int $user_id, ar
 }
 
 /** Load exact membership IDs and bounded progress columns for the complete visible course. */
-function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, array $level_categories, bool $practice_only = false, string $quiz_mode = '', bool $cache_only = false, ?array $reported_levels = null, int $resume_after = 0) {
+function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, array $level_categories, bool $practice_only = false, string $quiz_mode = '', bool $cache_only = false, ?array $reported_levels = null, ?int $resume_after = null) {
     $levels = [];
     $category_ids = [];
     foreach ($level_categories as $level => $rows) {
@@ -444,13 +446,14 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
         }
     }
     $progressive = $reported_levels !== null;
+    $resumable = $progressive || $resume_after !== null;
     $work_order = array_values($category_ids);
-    $after = $progressive && $resume_after > 0 ? array_search($resume_after, $work_order, true) : false;
+    $after = $resumable && $resume_after > 0 ? array_search($resume_after, $work_order, true) : false;
     if ($after !== false) {
         // Rotate work only. Level order, word ownership and readiness still use the authorized catalog.
         $work_order = array_merge(array_slice($work_order, $after + 1), array_slice($work_order, 0, $after + 1));
     }
-    $cold_budget = $cache_only ? 0 : ($progressive ? 32 : 8);
+    $cold_budget = $cache_only ? 0 : ($resumable ? 32 : 8);
     $deadline = microtime(true) + 0.75;
     $last_attempted = 0;
     $members = [];
@@ -467,14 +470,14 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
         foreach ($keys as $cid => $key) {
             $before = $cold_budget;
             $items = ll_tools_wordset_level_members($wordset_id, $cid, $cold_budget, $key, $object_cache);
-            if ($progressive && $cold_budget < $before) {
+            if ($resumable && $cold_budget < $before) {
                 $last_attempted = $cid;
                 // Fast lessons can finish together. On a busy host always finish at least one cold step.
                 if (microtime(true) >= $deadline) { $cold_budget = 0; }
             }
             if (is_wp_error($items) && $items->get_error_code() === 'll_level_progress_preparing') {
                 $preparing = true;
-                if ($cold_budget <= 0 && $reported_levels === null) { return $items; }
+                if ($cold_budget <= 0 && !$progressive) { return ll_tools_wordset_level_preparing($last_attempted); }
                 continue;
             }
             if (is_wp_error($items)) { return $items; }
@@ -487,7 +490,7 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
     }
     $partial = [];
     if ($preparing) {
-        if ($reported_levels === null) { return ll_tools_wordset_level_preparing(); }
+        if (!$progressive) { return ll_tools_wordset_level_preparing($last_attempted); }
         // A cold lesson blocks just its own level. Never count a partially projected level.
         $levels = array_filter($levels, static fn($categories) => !array_diff_key($categories, $members));
         $partial = ['preparing' => true, 'ready_levels' => array_keys($levels), 'ready_lessons' => count($members)];
@@ -522,7 +525,8 @@ function ll_tools_wordset_level_member_progress(int $wordset_id, int $user_id, a
 function ll_tools_wordset_level_dashboard(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $include_overall = true, ?array $reported_levels = null, int $resume_after = 0, bool $allow_board_creation = true, bool $launch_practice = false, ?array $saved_completions = null) {
     global $wpdb;
     $now = $now ?? time();
-    $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $level_categories, false, '', false, $reported_levels, $resume_after);
+    $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $level_categories, false, '', false,
+        $reported_levels, $reported_levels === null ? null : $resume_after);
     if (is_wp_error($data)) { return $data; }
     ['levels' => $levels, 'members' => $members, 'progress' => $progress, 'category_ids' => $category_ids] = $data;
     $partial = array_intersect_key($data, array_flip(['preparing', 'ready_levels', 'ready_lessons', 'resume_after']));

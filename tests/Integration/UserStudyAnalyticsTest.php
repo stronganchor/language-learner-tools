@@ -1805,6 +1805,74 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertSame(2, (int) ($category_counts[(string) $cat_b] ?? 0));
     }
 
+    public function test_curriculum_analytics_ajax_resumes_cold_course_before_returning_exact_due_counts(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $fixture = $this->createAnalyticsFixture();
+        [$first_category, $last_category] = $fixture['category_ids'];
+        $wordset_id = $fixture['wordset_id'];
+        $extra_categories = self::factory()->term->create_many(32, ['taxonomy' => 'word-category']);
+        foreach ([$first_category, $last_category, ...$extra_categories] as $category_id) {
+            ll_tools_set_category_wordset_owner($category_id, $wordset_id);
+            update_term_meta($category_id, 'll_quiz_prompt_type', 'audio');
+            update_term_meta($category_id, 'll_quiz_option_type', 'text_title');
+            $lesson = self::factory()->post->create(['post_type' => 'll_vocab_lesson', 'post_status' => 'publish']);
+            update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, (string) $wordset_id);
+            update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, (string) $category_id);
+        }
+        foreach ([0, 1, 3, 4, 5] as $index) {
+            wp_set_post_terms($fixture['word_ids'][$index], $extra_categories, 'word-category', true);
+        }
+        update_term_meta($wordset_id, 'll_wordset_category_ordering_mode', 'prerequisite');
+        update_term_meta($wordset_id, 'll_wordset_category_prerequisites', [$last_category => [$first_category]]);
+        ll_tools_wordset_level_save_interval($user_id, $wordset_id, 2, 7);
+        $this->seedWordProgressRow($user_id, $fixture['word_ids'][2], $last_category, $wordset_id, [
+            'total_coverage' => 1,
+            'last_seen_at' => gmdate('Y-m-d H:i:s', time() - 14 * DAY_IN_SECONDS),
+        ]);
+        $this->completeLlToolsSimulatedRequest();
+
+        $categories = ll_tools_get_wordset_page_categories($wordset_id, 2, ['defer_previews' => true]);
+        $catalog = ll_tools_wordset_level_page_catalog($wordset_id, $categories, []);
+        $first_level_ids = array_column($catalog['scope'][1], 'id');
+        $this->assertCount(33, $first_level_ids);
+        $this->assertSame([$last_category], array_column($catalog['scope'][2], 'id'));
+        $last_category_key = ll_tools_wordset_level_member_key($wordset_id, $last_category);
+
+        $run = function (int $resume_after = 0) use ($wordset_id): array {
+            $_POST = $_REQUEST = [
+                'nonce' => wp_create_nonce('ll_user_study'), 'wordset_id' => $wordset_id,
+                'curriculum_review' => '1', 'summary_only' => '1', 'curriculum_resume_after' => $resume_after,
+            ];
+            return $this->runJsonEndpoint(static function (): void { ll_tools_user_study_analytics_ajax(); });
+        };
+        $old_post = $_POST;
+        $old_request = $_REQUEST;
+        try {
+            $response = $run();
+            $this->assertFalse($response['success']);
+            $this->assertSame('ll_level_progress_preparing', $response['data']['code']);
+            $this->assertContains($response['data']['resume_after'], $first_level_ids);
+            $this->assertArrayNotHasKey('analytics', $response['data']);
+            $this->assertFalse(get_transient($last_category_key));
+
+            // Try the late lesson first without treating the preceding lesson IDs as complete.
+            $response = $run($first_level_ids[32]);
+            $this->assertIsArray(get_transient($last_category_key));
+            for ($attempt = 0; !$response['success'] && $attempt < 34; ++$attempt) {
+                $this->assertSame('ll_level_progress_preparing', $response['data']['code']);
+                $this->assertArrayNotHasKey('analytics', $response['data']);
+                $response = $run($response['data']['resume_after']);
+            }
+            $this->assertTrue($response['success']);
+            $this->assertSame(1, $response['data']['analytics']['summary']['older_words']);
+        } finally {
+            $_POST = $old_post;
+            $_REQUEST = $old_request;
+        }
+    }
+
     public function test_curriculum_analytics_ajax_reports_cold_membership_read_error_without_serving_default_counts(): void
     {
         global $wpdb;
