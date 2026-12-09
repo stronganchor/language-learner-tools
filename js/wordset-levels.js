@@ -170,7 +170,7 @@
         }) : null;
         if (!transcriptionReview) dailyActivities.delete('orthography');
         // Search removes this private, cache-bypassing marker from the address bar after initialization.
-        let recoveryUsed = new URL(location.href).searchParams.get(options.recoveryParam) === '1';
+        let pageRecovery = new URL(location.href).searchParams.get(options.recoveryParam) === '1' ? 'exhausted' : 'available';
         const thumbnailAttempts = new Set();
         const thumbnailUrls = new Map();
         const brokenThumbnails = new Set();
@@ -270,7 +270,7 @@
             if (message) noticeTimer = window.setTimeout(() => announce(''), 8000);
         }
         function reloadExpiredPage() {
-            if (!credentialsExpired || recoveryUsed || document.hidden || transcriptionReview?.isOpen()
+            if (!credentialsExpired || pageRecovery !== 'available' || document.hidden || transcriptionReview?.isOpen()
                 || document.body.classList.contains('ll-tools-flashcard-open')) return;
             if (document.documentElement.hasAttribute('data-ll-family-switching')) {
                 document.addEventListener('lltools:family-switch-failed',reloadExpiredPage,{once:true});
@@ -278,7 +278,13 @@
             }
             const lessonStars = config.lessonsOnly && window.LLToolsLessonStars?.whenIdle();
             if (lessonStars) { lessonStars.then(reloadExpiredPage); return; }
-            recoveryUsed = true;
+            pageRecovery = 'navigating';
+            // If the browser cancels the navigation, allow another attempt from this document.
+            window.setTimeout(() => {
+                pageRecovery = 'exhausted';
+                render();
+            }, 30000);
+            render();
             const url = new URL(location.href);
             url.searchParams.set(options.recoveryParam, '1');
             // Reload the current entry so its selected level, search and Back behavior survive.
@@ -287,6 +293,7 @@
             location.reload();
         }
         function retryProgress() {
+            if (pageRecovery === 'navigating') return;
             if (!credentialsExpired) {
                 resetSummaryRetries();
                 requestedSavedLevelPreview = false;
@@ -298,11 +305,11 @@
                 refresh();
                 return;
             }
-            recoveryUsed = false;
+            pageRecovery = 'available';
             reloadExpiredPage();
         }
         function progressUnavailable() {
-            return fetchError && (!credentialsExpired || recoveryUsed);
+            return fetchError && (!credentialsExpired || pageRecovery === 'exhausted');
         }
         function ajax(operation, data, timeout = 20000) {
             function requireReload(preserveProgress) {
@@ -329,7 +336,7 @@
                 data: Object.assign({action:'ll_tools_wordset_levels', operation, wordset_id:wordset,
                     nonce:config.nonce, token:config.token},data)}).done(response => {
                 if (response === -1 || response === '-1') requireReload();
-                else if (!credentialsExpired && operation !== 'completion_seen' && response?.success && !response.data?.preparing) recoveryUsed = false;
+                else if (!credentialsExpired && operation !== 'completion_seen' && response?.success && !response.data?.preparing) pageRecovery = 'available';
             }).fail(xhr => {
                 const detail = xhr.responseJSON?.data;
                 const code = detail?.code;

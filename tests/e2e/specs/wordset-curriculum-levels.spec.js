@@ -4130,6 +4130,41 @@ test('an expired level nonce automatically reloads the document and restores per
   expect(probe.summaryCount()).toBe(2);
 });
 
+test('progress stays visible without an error while automatic level recovery reloads the page',async({page})=>{
+  const changedScope = {status:403,json:{success:false,data:{code:'ll_level_scope_changed',preserve_progress:true}}};
+  const probe = await mountWithFailingSummary(page,[null,changedScope],{progressMini:true});
+  const practice = page.locator('[data-ll-level-card="1"] [data-ll-level-action="practice"]');
+  probe.release();
+  await expect(practice).toBeVisible();
+  let outgoingView;
+  await page.exposeFunction('captureOutgoingLevelView',view => { outgoingView = view; });
+  await page.evaluate(() => window.addEventListener('beforeunload',() => {
+    // A render from the existing document must not turn an in-flight reload into a failure.
+    window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+    window.captureOutgoingLevelView({
+      practice: !!document.querySelector('[data-ll-level-card="1"] [data-ll-level-action="practice"]'),
+      error: !!document.querySelector('.ll-level-state'),
+      retry: !!document.querySelector('.ll-level-state .ll-level-retry')
+    });
+  },{once:true}));
+  let finishReload;
+  const pendingReload = new Promise(resolve => { finishReload = resolve; });
+  await page.route(recoveredLevelDocuments[1],async route => {
+    await pendingReload;
+    return route.fallback();
+  });
+  try {
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+    await expect.poll(() => probe.documents).toEqual(recoveredLevelDocuments);
+    await expect.poll(() => outgoingView).toEqual({practice:true,error:false,retry:false});
+  } finally {
+    finishReload();
+  }
+  await expect.poll(probe.summaryCount).toBe(3);
+  await expect(dailyTile(page)).toBeVisible();
+  await expect(page).toHaveURL(base+'/');
+});
+
 for (const succeeds of [true, false]) {
   test(`level recovery waits for a pending profile return that ${succeeds ? 'succeeds' : 'fails'}`, async ({page}) => {
     const probe = await mountWithFailingSummary(page,[expiredLevelScope],{young:true});
