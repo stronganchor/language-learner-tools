@@ -8,6 +8,7 @@
         deleting: false,
         saving: false,
         audioContext: null,
+        frontendDialog: null,
         reviewData: new Map(),
         retryingSaves: false,
         // Track last clicked checkbox index for shift-click range selection
@@ -536,12 +537,52 @@
         state.recordingTypeIcons = (window.llAudioProcessor.recordingTypeIcons && typeof window.llAudioProcessor.recordingTypeIcons === 'object')
             ? window.llAudioProcessor.recordingTypeIcons
             : {};
-        state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) state.audioContext = new AudioContext();
+        if (frontendWordsetId) initFrontendDialog();
         wireEventListeners();
         initTabs();
         localizeRecordingDates();
         enhanceSplitWordLinks();
         updateSelectedCount();
+    }
+
+    function initFrontendDialog() {
+        const dialog = document.getElementById('ll-audio-processor-dialog');
+        if (!dialog) return;
+        state.frontendDialog = dialog;
+        const close = dialog.querySelector('[data-ll-audio-processor-close]');
+        const openDialog = () => {
+            if (dialog.hasAttribute('open')) return;
+            if (typeof dialog.showModal === 'function') {
+                try {
+                    dialog.showModal();
+                    return;
+                } catch (error) {
+                    // Keep the full-screen editor usable without a native modal.
+                }
+            }
+            dialog.setAttribute('open', '');
+        };
+        close?.addEventListener('click', (event) => {
+            if (state.saving || state.deleting || state.wordSavingWordIds.size || !confirmDiscardFrontendReview()) {
+                event.preventDefault();
+                return;
+            }
+            resetFrontendReview();
+            if (typeof dialog.close === 'function') dialog.close();
+            else dialog.removeAttribute('open');
+        });
+        dialog.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            close?.click();
+        });
+        openDialog();
+        window.addEventListener('pageshow', (event) => {
+            if (!event.persisted || dialog.hasAttribute('open')) return;
+            openDialog();
+            ensureQueuePageLoaded(state.activeTab);
+        });
     }
 
     function getRecordingDateFormatter(includeTimeZoneName = false) {
@@ -689,7 +730,12 @@
                 return;
             }
             link.dataset.llSplitWordBound = 'true';
-            link.addEventListener('click', () => {
+            link.addEventListener('click', (event) => {
+                const review = frontendWordsetId && link.closest('.ll-review-file');
+                if (review && (frontendNavigationBlocked() || !confirmDiscardFrontendReview())) {
+                    event.preventDefault();
+                    return;
+                }
                 const splitWordUrl = String(link.dataset.splitWordUrl || '').trim();
                 const returnBaseUrl = String(link.dataset.returnBaseUrl || '').trim();
 
@@ -700,7 +746,7 @@
                 try {
                     const tab = getSplitWordLinkTab(link);
                     const item = link.closest('.ll-recording-item');
-                    const recordingId = item ? parseInt(item.dataset.id, 10) : 0;
+                    const recordingId = parseInt(review ? review.dataset.postId : item?.dataset.id, 10);
                     const returnUrl = new URL(returnBaseUrl, window.location.origin);
                     const splitUrl = new URL(splitWordUrl, window.location.origin);
 
@@ -712,7 +758,7 @@
                         returnUrl.searchParams.set('ll_ap_focus_recording', String(recordingId));
                     }
 
-                    const list = link.closest('.ll-recordings-list');
+                    const list = review ? getQueueList(tab) : link.closest('.ll-recordings-list');
                     const queuePage = list ? parseInt(list.dataset.page, 10) : 1;
                     if (Number.isInteger(queuePage) && queuePage > 1) {
                         returnUrl.searchParams.set('ll_ap_page', String(queuePage));
@@ -762,6 +808,7 @@
             window.history.replaceState({}, document.title, url.toString());
         }
 
+        if (frontendWordsetId) return;
         window.requestAnimationFrame(() => {
             target.classList.add('is-return-focus');
             target.scrollIntoView({
@@ -810,20 +857,24 @@
                     default: return;
                 }
                 event.preventDefault();
-                setActiveTab(buttons[next].dataset.tab);
-                buttons[next].focus();
+                if (setActiveTab(buttons[next].dataset.tab)) buttons[next].focus();
             });
         }
     }
 
     function setActiveTab(tab, options = {}) {
         if (!tab || frontendNavigationBlocked()) {
-            return;
+            return false;
         }
 
         if (tab === state.activeTab) {
             ensureQueuePageLoaded(tab);
-            return;
+            return true;
+        }
+
+        if (frontendWordsetId) {
+            if (!confirmDiscardFrontendReview()) return false;
+            resetFrontendReview();
         }
 
         state.activeTab = tab;
@@ -849,6 +900,7 @@
         }
 
         ensureQueuePageLoaded(tab);
+        return true;
     }
 
     function getQueueList(tab) {
@@ -900,6 +952,8 @@
 
         if (list.dataset.loaded !== 'true' && list.dataset.loading !== 'true') {
             loadQueuePage(tab, parseInt(list.dataset.page || '1', 10) || 1);
+        } else if (frontendWordsetId && list.dataset.loaded === 'true' && state.reviewData.size === 0) {
+            openFrontendRecording(tab);
         }
     }
 
@@ -1019,8 +1073,11 @@
             localizeRecordingDates(items);
             enhanceSplitWordLinks(items);
             wireRecordingCheckboxes(items);
-            if (frontendWordsetId && options.focus && state.activeTab === tab) {
-                const focusTarget = items.querySelector('.ll-frontend-process-recording') || list.querySelector('.ll-queue-page-previous:not(:disabled)');
+            if (frontendWordsetId && tab === state.activeTab && recordings.length > 0) {
+                restoreReturnedRecordingFocus();
+                openFrontendRecording(tab);
+            } else if (frontendWordsetId && options.focus && state.activeTab === tab) {
+                const focusTarget = list.querySelector('.ll-queue-page-previous:not(:disabled)');
                 focusTarget?.focus();
             } else {
                 restoreReturnedRecordingFocus();
@@ -1071,20 +1128,12 @@
 
         const checkbox = item.querySelector('.ll-recording-checkbox');
         if (checkbox) checkbox.hidden = true;
-        if (recording.imageUrl) {
-            const image = document.createElement('img');
-            image.className = 'll-review-thumbnail';
-            image.src = recording.imageUrl;
-            image.alt = '';
-            item.querySelector('.ll-recording-label')?.prepend(image);
-        }
-
         const actions = document.createElement('div');
         actions.className = 'll-frontend-queue-actions';
         const process = document.createElement('button');
         process.className = 'button ll-btn-save-all ll-frontend-process-recording';
         process.type = 'button';
-        process.textContent = t('frontendProcess', 'Process recording');
+        process.textContent = t('queueRetry', 'Retry');
         process.addEventListener('click', () => processFrontendRecording(recording, process));
 
         const remove = document.createElement('button');
@@ -1096,15 +1145,28 @@
         item.append(actions);
     }
 
+    function openFrontendRecording(tab) {
+        if (state.activeTab !== tab || frontendNavigationBlocked()) return;
+        const list = getQueueList(tab);
+        const recording = state.queueRecordings[tab][0];
+        if (!recording) return;
+        const retryButton = list?.querySelector('.ll-frontend-process-recording');
+        processFrontendRecording(recording, retryButton);
+    }
+
     async function processFrontendRecording(recording, button) {
-        if (frontendNavigationBlocked()) return;
+        const dialogClosed = () => state.frontendDialog && !state.frontendDialog.hasAttribute('open');
+        if (frontendNavigationBlocked() || dialogClosed()) return;
         const activeList = getQueueList(state.activeTab);
+        const items = activeList?.querySelector('.ll-queue-items');
         const status = document.querySelector('#ll-processor-status');
         const statusText = status?.querySelector('.ll-status-text');
         const options = { ...state.globalOptions };
+        let data;
 
         setProcessingState(true);
-        button.disabled = true;
+        if (button) button.disabled = true;
+        if (items) items.hidden = true;
         activeList?.setAttribute('aria-busy', 'true');
         if (status) status.style.display = 'block';
         if (statusText) statusText.textContent = t('frontendProcessing', 'Preparing preview…');
@@ -1112,20 +1174,36 @@
         activeList?.querySelector('audio')?.pause();
         announceDeleteStatus('');
         try {
-            const processed = await processAudioFile(recording.audioUrl, options);
-            state.reviewData.set(recording.id, createReviewData(recording, processed, options));
+            const originalBuffer = await decodeAudioFile(recording.audioUrl);
+            if (dialogClosed()) return;
+            const { start, end } = options.enableTrim ? detectSilenceBoundaries(originalBuffer) : {
+                start: 0,
+                end: originalBuffer.length
+            };
+            data = createReviewData(recording, {
+                originalBuffer,
+                processedBuffer: options.enableTrim ? trimSilence(originalBuffer, start, end) : originalBuffer,
+                trimStart: start,
+                trimEnd: end
+            }, options);
+            state.reviewData.set(recording.id, data);
             if (status) status.style.display = 'none';
             showReviewInterface();
         } catch (error) {
+            resetFrontendReview();
             console.error(`Failed to process ${recording.title}:`, error);
             if (statusText) statusText.textContent = t('frontendProcessFailed', 'Could not prepare this recording.');
             if (status) status.classList.add('is-error');
-            button.focus({ preventScroll: true });
+            if (status) status.style.display = 'block';
         } finally {
             activeList?.removeAttribute('aria-busy');
-            button.disabled = false;
+            if (button) button.disabled = false;
             setProcessingState(false);
             updateReviewSaveButton();
+        }
+        if (!state.reviewData.size) button?.focus({ preventScroll: true });
+        if (data && state.reviewData.get(recording.id) === data && (options.enableNoise || options.enableLoudness)) {
+            updateProcessedAudio(recording.id, data);
         }
     }
 
@@ -1232,7 +1310,13 @@
             });
         }
         if (enableNoise) {
-            if (frontendWordsetId) state.globalOptions.enableNoise = enableNoise.checked;
+            if (frontendWordsetId) {
+                if (!(window.OfflineAudioContext || window.webkitOfflineAudioContext)) {
+                    enableNoise.checked = false;
+                    enableNoise.disabled = true;
+                }
+                state.globalOptions.enableNoise = enableNoise.checked;
+            }
             enableNoise.addEventListener('change', (e) => {
                 state.globalOptions.enableNoise = e.target.checked;
             });
@@ -1278,7 +1362,10 @@
 
         document.addEventListener('click', (e) => {
             const queueList = e.target.closest ? e.target.closest('.ll-recordings-list') : null;
-            if (queueList && frontendNavigationBlocked() && e.target.closest('.ll-queue-pagination, .ll-queue-retry')) return;
+            if (frontendWordsetId && queueList && e.target.closest('.ll-queue-pagination, .ll-queue-retry')) {
+                if (frontendNavigationBlocked() || !confirmDiscardFrontendReview()) return;
+                resetFrontendReview();
+            }
             if (e.target.closest && e.target.closest('.ll-queue-retry')) {
                 if (queueList) {
                     loadQueuePage(queueList.dataset.tab || state.activeTab, parseInt(queueList.dataset.page || '1', 10) || 1);
@@ -1472,7 +1559,8 @@
         }, 1500);
     }
 
-    async function processAudioFile(url, options) {
+    async function decodeAudioFile(url) {
+        if (!state.audioContext) throw new Error('audio_processing_unavailable');
         const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
         let timeoutId = 0;
         let timedOut = false;
@@ -1493,10 +1581,8 @@
                 reject(new Error('audio_processing_timeout'));
             }, processRequestTimeoutMs);
         });
-        let originalBuffer;
-
         try {
-            originalBuffer = await Promise.race([work, deadline]);
+            return await Promise.race([work, deadline]);
         } catch (error) {
             if (timedOut) {
                 const timeoutError = new Error('audio_processing_timeout');
@@ -1507,7 +1593,10 @@
         } finally {
             window.clearTimeout(timeoutId);
         }
+    }
 
+    async function processAudioFile(url, options) {
+        const originalBuffer = await decodeAudioFile(url);
         let processedBuffer = originalBuffer;
         let trimStart = 0;
         let trimEnd = originalBuffer.length;
@@ -1594,6 +1683,7 @@
     }
 
     async function reduceNoise(audioBuffer) {
+        const OfflineAudioContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
         const offlineContext = new OfflineAudioContext(
             audioBuffer.numberOfChannels,
             audioBuffer.length,
@@ -1699,28 +1789,20 @@
             container.appendChild(fileDiv);
         });
 
-        const recordingsList = document.querySelector('.ll-recordings-list');
-        const tabs = document.querySelector('.ll-audio-processor-tabs');
-        const processorControls = document.querySelector('.ll-processor-controls');
-        const processingOptions = document.querySelector(frontendWordsetId ? '.ll-audio-processor-frontend__options' : '.ll-processing-options');
-
-        if (recordingsList) {
-            document.querySelectorAll('.ll-recordings-list').forEach(list => {
-                list.style.display = 'none';
-            });
-        }
-        if (tabs) tabs.style.display = 'none';
-        if (processorControls) processorControls.style.display = 'none';
-        if (processingOptions) processingOptions.style.display = 'none';
-
-        reviewInterface.style.display = 'block';
         if (frontendWordsetId) {
+            reviewInterface.style.display = 'flex';
+            const body = reviewInterface.closest('.ll-audio-processor-frontend__body');
+            if (body) body.scrollTop = 0;
             const heading = reviewInterface.querySelector('.ll-review-title');
             if (heading) {
                 heading.tabIndex = -1;
-                heading.focus();
+                heading.focus({ preventScroll: true });
             }
         } else {
+            document.querySelectorAll('.ll-recordings-list, .ll-audio-processor-tabs, .ll-processor-controls, .ll-processing-options').forEach(element => {
+                element.style.display = 'none';
+            });
+            reviewInterface.style.display = 'block';
             reviewInterface.scrollIntoView({ behavior: 'smooth' });
         }
     }
@@ -1731,7 +1813,7 @@
         div.dataset.postId = postId;
         div.dataset.parentWordId = data && data.recording ? parseInt(data.recording.parentWordId, 10) || '' : '';
 
-        const { recording, originalBuffer, processedBuffer, trimStart, trimEnd, options } = data;
+        const { recording, originalBuffer, options } = data;
 
         const imageHtml = recording.imageUrl
             ? `<img src="${escapeHtml(recording.imageUrl)}" alt="${escapeHtml(recording.title)}" class="ll-review-thumbnail">`
@@ -1763,10 +1845,8 @@
         const skipLabel = frontendWordsetId ? t('frontendSkip', 'Skip') : t('removeFromBatchButton', 'Remove');
         const skipTitle = frontendWordsetId ? skipLabel : t('removeFromBatchTitle', 'Remove from this batch');
         const playbackHtml = frontendWordsetId
-            ? `<div class="ll-frontend-audio"><span>${escapeHtml(t('frontendPreview', 'Processed preview'))}</span>
-                    <audio aria-label="${escapeHtml(t('frontendPreview', 'Processed preview'))}" controls preload="metadata"></audio></div>
-                <div class="ll-frontend-audio"><span>${escapeHtml(t('frontendOriginal', 'Original recording'))}</span>
-                    <audio aria-label="${escapeHtml(t('frontendOriginal', 'Original recording'))}" controls preload="none" src="${escapeHtml(recording.audioUrl)}"></audio></div>`
+            ? renderFrontendAudioButton(t('frontendPreview', 'Processed preview'), 'll-frontend-play-clip', 'll-frontend-clip-audio')
+                + renderFrontendAudioButton(t('frontendOriginal', 'Original recording'), 'll-frontend-replay-original', 'll-frontend-original-audio', recording.audioUrl)
             : '<audio controls preload="auto"></audio>';
 
         div.innerHTML = `
@@ -1831,7 +1911,7 @@
                             ${escapeHtml(t('trimLabel', 'Trim'))}
                         </label>
                         <label>
-                            <input type="checkbox" class="ll-file-noise" ${options.enableNoise ? 'checked' : ''}>
+                            <input type="checkbox" class="ll-file-noise" ${options.enableNoise ? 'checked' : ''}${frontendWordsetId && !(window.OfflineAudioContext || window.webkitOfflineAudioContext) ? ' disabled' : ''}>
                             ${escapeHtml(t('noiseReductionLabel', 'Noise Reduction'))}
                         </label>
                         <label>
@@ -1860,15 +1940,85 @@
             </div>
         `;
 
+        if (frontendWordsetId) configureFrontendReview(div);
+
         setTimeout(() => {
             if (frontendWordsetId && !div.isConnected) return;
-            renderWaveform(div, originalBuffer, trimStart, trimEnd);
-            setupAudioPlayback(div, processedBuffer);
+            renderWaveform(div, originalBuffer, data.trimStart, data.trimEnd);
+            const clip = div.querySelector('audio.ll-frontend-clip-audio');
+            if (!data.previewUpdating && !clip?.hasAttribute('src')) {
+                setupAudioPlayback(div, data.processedBuffer);
+            }
             wireTrimBoundaries(div, postId, originalBuffer);
             setupWaveformResizeSync(div, postId, originalBuffer);
+            if (frontendWordsetId) playFrontendAudio(div.querySelector('audio.ll-frontend-original-audio'));
         }, 0);
 
         return div;
+    }
+
+    function renderFrontendAudioButton(label, buttonClass, audioClass, originalUrl = '') {
+        return `<div class="ll-frontend-audio">
+            <button type="button" class="${buttonClass}" aria-pressed="false">
+                <svg class="ll-frontend-review-paused-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+                <svg class="ll-frontend-review-playing-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor" hidden>
+                    <path d="M7 5h4v14H7zm6 0h4v14h-4z"/>
+                </svg>
+                <span>${escapeHtml(label)}</span>
+            </button>
+            <audio hidden class="${audioClass}" preload="${originalUrl ? 'none' : 'metadata'}"${originalUrl ? ` src="${escapeHtml(originalUrl)}"` : ''}></audio>
+        </div>`;
+    }
+
+    function configureFrontendReview(review) {
+        const settings = document.createElement('details');
+        settings.className = 'll-frontend-review-settings';
+        const summary = document.createElement('summary');
+        summary.textContent = t('frontendOptions', 'Processing settings');
+        settings.append(summary);
+
+        const wordBlock = review.querySelector('.ll-word-title-block');
+        const displayBlock = document.createElement('div');
+        displayBlock.className = wordBlock.className;
+        Object.assign(displayBlock.dataset, wordBlock.dataset);
+        displayBlock.append(wordBlock.querySelector('.ll-word-title-display-text'));
+        wordBlock.before(displayBlock);
+        settings.append(wordBlock, review.querySelector('.ll-review-metadata'), review.querySelector('.ll-review-header-actions'));
+
+        const splitLink = getQueueList(state.activeTab)?.querySelector('.ll-split-word-link');
+        if (splitLink) {
+            const reviewLink = splitLink.cloneNode(true);
+            delete reviewLink.dataset.llSplitWordBound;
+            settings.querySelector('.ll-review-header-actions').append(reviewLink);
+            enhanceSplitWordLinks(settings);
+        }
+        review.append(settings);
+
+        review.querySelectorAll('.ll-frontend-audio').forEach(wrapper => {
+            const button = wrapper.querySelector('button');
+            const audio = wrapper.querySelector('audio');
+            const syncPlaying = (playing) => {
+                button.setAttribute('aria-pressed', playing ? 'true' : 'false');
+                button.querySelector('.ll-frontend-review-playing-icon').toggleAttribute('hidden', !playing);
+                button.querySelector('.ll-frontend-review-paused-icon').toggleAttribute('hidden', playing);
+            };
+            audio.addEventListener('play', () => syncPlaying(true));
+            ['pause', 'ended', 'emptied', 'error'].forEach(event => {
+                audio.addEventListener(event, () => syncPlaying(false));
+            });
+            button.addEventListener('click', () => {
+                if (audio.paused) playFrontendAudio(audio);
+                else audio.pause();
+            });
+        });
+    }
+
+    function playFrontendAudio(audio) {
+        // Browser autoplay policies can reject the initial attempt. The visible
+        // playback button can play this same audio directly from a tap.
+        audio?.play()?.catch(() => {});
     }
 
     function drawWaveformCanvas(container, audioBuffer) {
@@ -2274,11 +2424,13 @@
         const audioElement = container.querySelector('audio');
         if (!audioElement) return;
 
+        const previewButton = frontendWordsetId ? container.querySelector('.ll-frontend-play-clip') : null;
         const revision = data.previewRevision = (data.previewRevision || 0) + 1;
         if (frontendWordsetId) {
             data.previewUpdating = true;
             data.previewFailed = false;
             audioElement.pause();
+            if (previewButton) previewButton.disabled = true;
             audioElement.parentElement.setAttribute('aria-busy', 'true');
             const error = container.querySelector('.ll-review-save-error');
             if (error) error.hidden = true;
@@ -2345,6 +2497,7 @@
                 audioElement.style.opacity = '1';
                 if (frontendWordsetId) {
                     audioElement.parentElement.removeAttribute('aria-busy');
+                    if (previewButton) previewButton.disabled = data.previewFailed;
                     updateReviewSaveButton();
                 }
             }
@@ -2646,6 +2799,7 @@
             : null;
         setIndividualDeleteButtonBusy(deleteBtn, true);
         setDeletingState(true);
+        if (frontendWordsetId) reviewFile.querySelectorAll('audio').forEach(audio => audio.pause());
         announceDeleteStatus(formatText(t('deleteProgressTemplate', 'Deleting %1$d of %2$d...'), [0, 1]));
 
         let success = false;
@@ -2909,7 +3063,8 @@
             error.hidden = false;
         }
         row?.querySelectorAll('.ll-file-options input, .ll-recording-type-select').forEach(control => {
-            control.disabled = keepSettings;
+            control.disabled = keepSettings || (frontendWordsetId && control.classList.contains('ll-file-noise') &&
+                !(window.OfflineAudioContext || window.webkitOfflineAudioContext));
         });
     }
 
@@ -2935,25 +3090,41 @@
         state.reviewData.clear();
         state.retryingSaves = false;
         if (review) review.style.display = 'none';
-        document.querySelectorAll('.ll-recordings-list, .ll-audio-processor-tabs, .ll-audio-processor-frontend__options').forEach(element => {
-            element.style.removeProperty('display');
-        });
+        document.querySelectorAll('.ll-queue-items[hidden]').forEach(items => { items.hidden = false; });
     }
 
     function browseFrontendRecording(advance) {
         const list = getQueueList(state.activeTab);
         if (!list) return;
 
+        const hasMore = list.dataset.hasMore === 'true';
+        if (advance && state.activeTab === 'reprocess' && !hasMore) {
+            list.dataset.loaded = 'false';
+            list.dataset.page = '1';
+            list.dataset.cursor = '';
+            state.queueCursors.reprocess = new Map([[1, '']]);
+            setActiveTab('queue');
+            return;
+        }
         const page = Math.max(1, parseInt(list.dataset.page, 10) || 1);
-        const nextPage = advance && list.dataset.hasMore === 'true' ? page + 1 : page;
+        const nextPage = advance && hasMore ? page + 1 : page;
         loadQueuePage(state.activeTab, nextPage, { focus: true });
     }
 
-    function leaveFrontendReview(skip = false) {
-        if (frontendNavigationBlocked()) return;
+    function confirmDiscardFrontendReview() {
         const data = state.reviewData.values().next().value;
-        if ((data?.frontendDirty || data?.saveForm) &&
-            !confirm(t('frontendDiscardPreview', 'Leave this recording without saving the preview?'))) return;
+        const wordEditor = document.querySelector('.ll-review-file .ll-word-title-block.is-editing');
+        const wordValues = getWordBlockValues(wordEditor);
+        const wordEditPending = wordEditor && (
+            wordEditor.querySelector('.ll-word-title-input').value.trim() !== wordValues.wordText ||
+            wordEditor.querySelector('.ll-word-translation-input').value.trim() !== wordValues.translationText
+        );
+        return !(data?.frontendDirty || data?.saveForm || wordEditPending) ||
+            confirm(t('frontendDiscardPreview', 'Leave this recording without saving the preview?'));
+    }
+
+    function leaveFrontendReview(skip = false) {
+        if (frontendNavigationBlocked() || !confirmDiscardFrontendReview()) return;
 
         resetFrontendReview();
         if (skip) browseFrontendRecording(true);
@@ -2970,6 +3141,7 @@
         const row = reviewSaveRow(postId);
         const back = document.getElementById('ll-cancel-review');
         setSavingState(true);
+        row?.querySelectorAll('audio').forEach(audio => audio.pause());
         if (row) row.inert = true;
         if (back) back.disabled = true;
         announceReviewSaveStatus('');

@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.401\n"
+"Project-Id-Version: Language Learner Tools 6.7.402\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-10T10:03:50+00:00\n"
+"POT-Creation-Date: 2026-12-10T13:22:23+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -72,6 +72,7 @@ msgstr ""
 #: includes/admin/admin-dashboard-menu.php:470
 #: includes/admin/audio-processor-admin.php:1582
 #: includes/admin/audio-processor-admin.php:3173
+#: includes/pages/wordset-audio-processor.php:44
 #: includes/pages/wordset-pages.php:14625
 msgid "Audio Processor"
 msgstr ""
@@ -1372,7 +1373,7 @@ msgid "Skip"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:236
-#: includes/pages/wordset-audio-processor.php:91
+#: includes/pages/wordset-audio-processor.php:118
 #: includes/shortcodes/audio-recording-shortcode.php:2083
 #: includes/shortcodes/audio-recording-shortcode.php:2187
 #: includes/shortcodes/audio-recording-shortcode.php:2206
@@ -1500,7 +1501,7 @@ msgid "Process uploaded audio recordings with configurable noise reduction, loud
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:1586
-#: includes/pages/wordset-audio-processor.php:60
+#: includes/pages/wordset-audio-processor.php:85
 msgid "Processing Options"
 msgstr ""
 
@@ -1534,7 +1535,7 @@ msgid "Process Selected"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:1616
-#: includes/pages/wordset-audio-processor.php:75
+#: includes/pages/wordset-audio-processor.php:103
 #: includes/shortcodes/audio-recording-shortcode.php:1720
 msgid "Processing..."
 msgstr ""
@@ -15201,6 +15202,7 @@ msgstr ""
 #: includes/pages/picture-parts.php:215
 #: includes/pages/quiz-pages.php:2068
 #: includes/pages/vocab-lesson-pages.php:4951
+#: includes/pages/wordset-audio-processor.php:49
 #: includes/pages/wordset-busy-pictures.php:664
 #: includes/pages/wordset-pages.php:13724
 #: includes/pages/wordset-pages.php:30348
@@ -18204,7 +18206,6 @@ msgid "See all lessons"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:17
-#: includes/pages/wordset-audio-processor.php:90
 #: includes/shortcodes/flashcard-widget.php:745
 msgid "Back"
 msgstr ""
@@ -21166,7 +21167,7 @@ msgstr ""
 msgid "Sync Now"
 msgstr ""
 
-#: includes/pages/wordset-audio-processor.php:40
+#: includes/pages/wordset-audio-processor.php:60
 #: includes/pages/wordset-editor.php:5002
 #: includes/pages/wordset-transcription-review.php:307
 #: includes/shortcodes/editor-hub-shortcode.php:1063

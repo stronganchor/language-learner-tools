@@ -28929,7 +28929,7 @@ JS
             <?php elseif ($settings_tool === 'audio-processor' && $can_use_audio_processor) : ?>
                 <?php
                 require_once __DIR__ . '/wordset-audio-processor.php';
-                echo ll_tools_render_wordset_audio_processor($wordset_id); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                echo ll_tools_render_wordset_audio_processor($wordset_id, $settings_header_back_url); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                 ?>
             <?php elseif ($settings_tool === 'offline-app' && $can_manage_offline_app_export) : ?>
                 <?php echo ll_tools_wordset_page_render_settings_offline_app_tool($wordset_term, $wordset_id, $back_url, $offline_export_category_options, $offline_export_zip_available); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>

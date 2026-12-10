@@ -61,6 +61,8 @@ final class AudioProcessorFrontendRouteTest extends LL_Tools_TestCase {
         wp_set_current_user($staff->ID);
         $settings = $this->render($wordset, 'settings');
         $this->assertStringContainsString('ll-audio-processor-frontend', $settings);
+        $this->assertMatchesRegularExpression('/<dialog\b[^>]*\bid="ll-audio-processor-dialog"/', $settings);
+        $this->assertStringContainsString('data-ll-audio-processor-close', $settings);
         $this->assertStringContainsString('data-initial-tab="reprocess"', $settings);
         $this->assertStringContainsString('data-auto-select-work="false"', $settings);
         $this->assertStringContainsString('data-page="2"', $settings);

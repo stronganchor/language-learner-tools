@@ -23,12 +23,14 @@ Open **Process audio** on the wordset when it has new recordings. Staff with
 wordset editing and audio processing access can also open **Audio Processor**
 from **Word Set Tools** to check duplicates or reprocess existing audio.
 
-The frontend loads one recording at a time from this wordset. Listen to the
-source, then choose **Process recording** to preview trimming, noise reduction, and
-loudness adjustment. Drag the waveform handles or use the arrow keys to fine-tune
-the trim. The review also includes word and translation edits, recording type,
-and deletion. **Split word** opens the existing splitter and returns to this
-queue. **Save and continue** confirms the current recording before
+The frontend opens a full-screen trim editor with one recording from this
+wordset. Each recording plays once as it opens when the browser allows
+autoplay. Use the playback controls to listen again. Drag either waveform
+handle or use the arrow keys to set the clip boundaries. The processing
+options and recording details give access to noise reduction, loudness,
+word and translation edits, recording type, and deletion. **Split word** opens
+the existing splitter and returns to this queue. **Save and continue** confirms
+the current recording before
 opening the next. If the save cannot be confirmed, **Retry** preserves the
 recording and its edits. Skipping leaves the recording in the queue.
 

@@ -3572,7 +3572,6 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:17",
-                "includes/pages/wordset-audio-processor.php:90",
                 "includes/shortcodes/flashcard-widget.php:745"
             ],
             "public_references": [
@@ -4400,6 +4399,7 @@
                 "includes/pages/picture-parts.php:215",
                 "includes/pages/quiz-pages.php:2068",
                 "includes/pages/vocab-lesson-pages.php:4951",
+                "includes/pages/wordset-audio-processor.php:49",
                 "includes/pages/wordset-busy-pictures.php:664",
                 "includes/pages/wordset-pages.php:13724",
                 "includes/pages/wordset-pages.php:30348",
@@ -13525,7 +13525,7 @@
             "msgid": "Recordings",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-audio-processor.php:40",
+                "includes/pages/wordset-audio-processor.php:60",
                 "includes/pages/wordset-editor.php:5002",
                 "includes/pages/wordset-transcription-review.php:307",
                 "includes/shortcodes/editor-hub-shortcode.php:1063",
