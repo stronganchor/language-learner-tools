@@ -14566,18 +14566,12 @@ function ll_tools_render_account_menu_login_fallback(): void {
 }
 
 function ll_tools_get_wordset_settings_tool_keys(): array {
-    return ['study', 'language', 'visibility', 'categories', 'editor', 'advanced', 'import', 'template', 'recorder', 'recorder-queues', 'transcription', 'transcription-review', 'offline-app', 'image-upload', 'audio-upload'];
+    return ['study', 'language', 'visibility', 'categories', 'editor', 'advanced', 'import', 'template', 'recorder', 'recorder-queues', 'audio-processor', 'transcription', 'transcription-review', 'offline-app', 'image-upload', 'audio-upload'];
 }
 
 function ll_tools_get_wordset_settings_tool(): string {
-    $raw = '';
-    if (isset($_GET['ll_wordset_tool'])) {
-        $raw = (string) wp_unslash($_GET['ll_wordset_tool']);
-    } elseif (isset($_POST['ll_wordset_tool'])) {
-        $raw = (string) wp_unslash($_POST['ll_wordset_tool']);
-    }
-
-    $tool = sanitize_key($raw);
+    $raw = $_GET['ll_wordset_tool'] ?? $_POST['ll_wordset_tool'] ?? '';
+    $tool = is_string($raw) ? sanitize_key(wp_unslash($raw)) : '';
     return in_array($tool, ll_tools_get_wordset_settings_tool_keys(), true) ? $tool : '';
 }
 
@@ -14626,6 +14620,9 @@ function ll_tools_wordset_settings_tool_label(string $tool): string {
     }
     if ($tool === 'recorder-queues') {
         return __('Recorder Queues', 'll-tools-text-domain');
+    }
+    if ($tool === 'audio-processor') {
+        return __('Audio Processor', 'll-tools-text-domain');
     }
     if ($tool === 'transcription') {
         return __('Transcription', 'll-tools-text-domain');
@@ -14678,6 +14675,9 @@ function ll_tools_wordset_settings_tool_title(string $tool): string {
     if ($tool === 'recorder-queues') {
         return __('Recorder Queues', 'll-tools-text-domain');
     }
+    if ($tool === 'audio-processor') {
+        return ll_tools_wordset_settings_tool_label($tool);
+    }
     if ($tool === 'transcription') {
         return __('Transcription Settings', 'll-tools-text-domain');
     }
@@ -14728,6 +14728,9 @@ function ll_tools_wordset_settings_tool_description(string $tool): string {
     }
     if ($tool === 'recorder-queues') {
         return __('Review each recorder\'s live queue and manage hidden words without leaving the front end.', 'll-tools-text-domain');
+    }
+    if ($tool === 'audio-processor') {
+        return __('Process uploaded audio recordings with configurable noise reduction, loudness normalization, and silence trimming.', 'll-tools-text-domain');
     }
     if ($tool === 'transcription') {
         return __('Choose whether lesson transcription uses AssemblyAI or a localhost model in your browser.', 'll-tools-text-domain');
@@ -14866,6 +14869,11 @@ function ll_tools_wordset_page_render_settings_tool_icon(string $tool, string $c
         return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">'
             . '<path d="M6 9.5v5M9 7.5v9M12 5.5v13M15 7.5v9M18 9.5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
             . '<path d="M4.5 19.25h15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+            . '</svg>';
+    }
+    if ($tool === 'audio-processor') {
+        return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">'
+            . '<path d="M4.5 10v4M8.25 6.5v11M12 4v16M15.75 6.5v11M19.5 10v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
             . '</svg>';
     }
 
@@ -26281,6 +26289,13 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ? ll_tools_current_user_can_manage_wordset_categories([$wordset_id])
         : $can_manage_wordset_content;
     $can_manage_wordset_uploads = $can_manage_wordset_content && current_user_can('upload_files');
+    $can_use_audio_processor = $view === 'settings'
+        && function_exists('ll_audio_processor_can_access_wordset')
+        && ll_audio_processor_can_access_wordset($wordset_id);
+    $show_audio_processor_link = $is_main_view
+        && !$child_game_shortcuts
+        && function_exists('ll_audio_processor_wordset_has_pending')
+        && ll_audio_processor_wordset_has_pending($wordset_id);
     $can_manage_offline_app_export = $can_manage_wordset_content && (
         function_exists('ll_tools_current_user_can_offline_app_export')
             ? ll_tools_current_user_can_offline_app_export()
@@ -26301,6 +26316,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     if (!$can_manage_wordset_uploads && in_array($settings_tool, ['image-upload', 'audio-upload'], true)) {
         $settings_tool = '';
     }
+    if (!$can_use_audio_processor && $settings_tool === 'audio-processor') {
+        $settings_tool = '';
+    }
     if (!$is_study_user && $settings_tool === 'study') {
         $settings_tool = '';
     }
@@ -26316,6 +26334,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'template' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'template', $settings_navigation_back_url),
         'recorder' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'recorder', $settings_navigation_back_url),
         'recorder-queues' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'recorder-queues', $settings_navigation_back_url),
+        'audio-processor' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'audio-processor', $settings_navigation_back_url),
         'transcription' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'transcription', $settings_navigation_back_url),
         'transcription-review' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'transcription-review', $settings_navigation_back_url),
         'offline-app' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'offline-app', $settings_navigation_back_url),
@@ -27405,6 +27424,16 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'url' => $settings_tool_urls['recorder-queues'],
             'enabled' => true,
         ];
+
+        if ($can_use_audio_processor) {
+            $settings_hub_cards[] = [
+                'tool' => 'audio-processor',
+                'label' => ll_tools_wordset_settings_tool_label('audio-processor'),
+                'description' => ll_tools_wordset_settings_tool_description('audio-processor'),
+                'url' => $settings_tool_urls['audio-processor'],
+                'enabled' => true,
+            ];
+        }
 
         $settings_hub_cards[] = [
             'tool' => 'transcription-review',
@@ -28897,6 +28926,11 @@ JS
                     'stream_catalog_complete' => $recorder_queue_stream_catalog_complete,
                     'stream_initial_batch_size' => $recorder_queue_stream_initial_batch_size,
                 ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <?php elseif ($settings_tool === 'audio-processor' && $can_use_audio_processor) : ?>
+                <?php
+                require_once __DIR__ . '/wordset-audio-processor.php';
+                echo ll_tools_render_wordset_audio_processor($wordset_id); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                ?>
             <?php elseif ($settings_tool === 'offline-app' && $can_manage_offline_app_export) : ?>
                 <?php echo ll_tools_wordset_page_render_settings_offline_app_tool($wordset_term, $wordset_id, $back_url, $offline_export_category_options, $offline_export_zip_available); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php elseif ($settings_tool === 'image-upload' && $can_manage_wordset_uploads) : ?>
@@ -29051,6 +29085,17 @@ JS
 
             <?php if (!$show_title && !$young_home) : ?>
                 <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <?php endif; ?>
+
+            <?php if ($show_audio_processor_link) : ?>
+                <div class="ll-wordset-audio-processor-link">
+                    <a class="ll-wordset-link-chip ll-wordset-link-chip--audio-processor" data-ll-wordset-audio-processor-link href="<?php echo esc_url($settings_tool_urls['audio-processor']); ?>">
+                        <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                            <?php echo ll_tools_wordset_page_render_settings_tool_icon('audio-processor', 'll-wordset-audio-processor-link__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        </span>
+                        <span class="ll-wordset-link-chip__label"><?php esc_html_e('Process audio', 'll-tools-text-domain'); ?></span>
+                    </a>
+                </div>
             <?php endif; ?>
 
             <?php if (is_array($lesson_enable_notice) && !empty($lesson_enable_notice['message'])) : ?>
@@ -29877,6 +29922,15 @@ function ll_tools_wordset_page_prevent_picture_parts_preview_caching(): void {
 }
 add_action('template_redirect', 'll_tools_wordset_page_prevent_picture_parts_preview_caching', 0);
 
+function ll_tools_wordset_page_prevent_audio_processor_caching(): void {
+    if (ll_tools_is_wordset_page_context()
+        && ll_tools_get_wordset_page_view() === 'settings'
+        && ll_tools_get_wordset_settings_tool() === 'audio-processor') {
+        nocache_headers();
+    }
+}
+add_action('template_redirect', 'll_tools_wordset_page_prevent_audio_processor_caching', 0);
+
 add_filter('redirect_canonical', function ($redirect_url) {
     if (ll_tools_is_wordset_page_context()) {
         return false;
@@ -29964,15 +30018,21 @@ function ll_tools_wordset_page_enqueue_assets() {
         ll_tools_gender_game_enqueue($wordset_term, true);
     }
     ll_tools_wordset_page_enqueue_scripts();
-    if (ll_tools_get_wordset_page_view() === 'settings'
-        && ll_tools_get_wordset_settings_tool() === 'transcription-review'
-        && function_exists('ll_tools_enqueue_wordset_transcription_review_assets')) {
-        $wordset_term = ll_tools_get_wordset_page_term();
-        if ($wordset_term instanceof WP_Term
-            && function_exists('ll_tools_current_user_can_manage_wordset_content')
-            && ll_tools_current_user_can_manage_wordset_content((int) $wordset_term->term_id)) {
-            ll_tools_enqueue_wordset_transcription_review_assets((int) $wordset_term->term_id);
-        }
+    if (ll_tools_get_wordset_page_view() !== 'settings' || !$wordset_term instanceof WP_Term) {
+        return;
+    }
+    $settings_tool = ll_tools_get_wordset_settings_tool();
+    $wordset_id = (int) $wordset_term->term_id;
+    if ($settings_tool === 'transcription-review'
+        && function_exists('ll_tools_enqueue_wordset_transcription_review_assets')
+        && function_exists('ll_tools_current_user_can_manage_wordset_content')
+        && ll_tools_current_user_can_manage_wordset_content($wordset_id)) {
+        ll_tools_enqueue_wordset_transcription_review_assets($wordset_id);
+    }
+    if ($settings_tool === 'audio-processor'
+        && function_exists('ll_audio_processor_can_access_wordset')
+        && ll_audio_processor_can_access_wordset($wordset_id)) {
+        ll_audio_processor_enqueue_assets($wordset_id);
     }
 }
 add_action('wp_enqueue_scripts', 'll_tools_wordset_page_enqueue_assets');

@@ -803,6 +803,362 @@ body.ll-audio-save-in-progress .ll-audio-processor-wrap .ll-playback-controls {
     display: none !important;
 }
 
+.ll-audio-processor-frontend {
+    --ll-processor-border: var(--ll-wp-border, #e6ded1);
+    --ll-processor-accent: var(--ll-wp-accent, #1f6b5c);
+    --ll-processor-active: var(--ll-wp-bg-accent, #eef6f1);
+    min-width: 0;
+}
+
+.ll-audio-processor-frontend [hidden] {
+    display: none !important;
+}
+
+.ll-audio-processor-frontend .ll-audio-processor-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    border: 0;
+    margin: 0 0 8px;
+    padding: 0;
+}
+
+.ll-audio-processor-frontend :is(button, .ll-split-word-link, summary, select) {
+    box-sizing: border-box;
+    min-height: 44px;
+    max-width: 100%;
+    border: 1px solid var(--ll-processor-border);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ll-wp-text, #241e17);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: normal;
+    text-transform: none;
+    padding: 8px 12px;
+    margin: 0;
+}
+
+.ll-audio-processor-frontend :is(button, .ll-split-word-link, summary):hover {
+    background: var(--ll-processor-active);
+}
+
+.ll-audio-processor-frontend :is(button, .ll-split-word-link, summary, select):focus-visible {
+    outline: 2px solid var(--ll-processor-accent);
+    outline-offset: 2px;
+}
+
+.ll-audio-processor-frontend .ll-audio-processor-tab.is-active {
+    background: var(--ll-processor-active);
+    color: var(--ll-processor-accent);
+    border-color: var(--ll-wp-accent-border, #a5cec1);
+    box-shadow: none;
+}
+
+.ll-audio-processor-frontend :is(.ll-frontend-process-recording, #ll-save-all) {
+    background: var(--ll-processor-accent);
+    color: #fff;
+    border-color: var(--ll-processor-accent);
+}
+
+.ll-audio-processor-frontend :is(.ll-frontend-process-recording, #ll-save-all):hover {
+    background: var(--ll-processor-accent);
+    filter: brightness(0.92);
+    color: #fff;
+}
+
+.ll-audio-processor-frontend button:disabled {
+    opacity: 0.52;
+    cursor: default;
+}
+
+.ll-audio-processor-frontend :is(.ll-delete-recording, .ll-delete-review-btn) {
+    color: var(--ll-wp-pill-red-text, #8b2f2f);
+}
+
+.ll-audio-processor-frontend :is(.ll-delete-recording, .ll-delete-review-btn):hover {
+    background: var(--ll-wp-pill-red, #f6d6d6);
+}
+
+.ll-audio-processor-frontend .ll-audio-processor-frontend__options summary {
+    width: fit-content;
+    padding: 11px 12px;
+    cursor: pointer;
+}
+
+.ll-audio-processor-frontend .ll-processing-options {
+    max-width: max-content;
+    background: #fff;
+    border: 1px solid var(--ll-processor-border);
+    border-radius: 12px;
+    padding: 4px 12px;
+    margin: 4px 0 0;
+}
+
+.ll-audio-processor-frontend :is(.ll-processing-options, .ll-file-options) label {
+    display: flex;
+    min-height: 44px;
+    gap: 7px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.ll-audio-processor-frontend :is(.ll-processing-options, .ll-file-options) input[type="checkbox"] {
+    appearance: auto;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ll-processor-accent);
+}
+
+.ll-audio-processor-frontend :is(.ll-recordings-list, .ll-review-interface) {
+    margin-top: 10px;
+}
+
+.ll-audio-processor-frontend :is(.ll-recording-item, .ll-review-file) {
+    display: grid;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: clamp(12px, 3vw, 24px);
+    margin: 0;
+    border: 1px solid var(--ll-processor-border);
+    border-radius: 16px;
+    background: #fff;
+}
+
+.ll-audio-processor-frontend :is(.ll-recording-label, .ll-review-title-section) {
+    display: flex;
+    align-items: flex-start;
+    min-width: 0;
+    gap: 10px;
+}
+
+.ll-audio-processor-frontend :is(.ll-recording-info, .ll-review-title-info, .ll-recording-type-label, .ll-word-editor-field) {
+    min-width: 0;
+}
+
+.ll-audio-processor-frontend .ll-review-thumbnail {
+    width: clamp(64px, 20vw, 104px);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    border-color: var(--ll-processor-border);
+}
+
+.ll-audio-processor-frontend .ll-recording-title-text {
+    font-size: clamp(1.125rem, 3vw, 1.375rem);
+    overflow-wrap: anywhere;
+}
+
+.ll-audio-processor-frontend :is(.ll-recording-translation-text, .ll-review-metadata, .ll-recording-meta) {
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.ll-audio-processor-frontend .ll-word-title-editor {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    min-width: 0;
+}
+
+.ll-audio-processor-frontend .ll-word-editor-field input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    min-width: 0;
+    font-size: 1rem;
+}
+
+.ll-audio-processor-frontend :is(.ll-frontend-queue-actions, .ll-review-actions, .ll-file-options) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+}
+
+.ll-audio-processor-frontend .ll-review-actions {
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+    justify-content: flex-end;
+}
+
+.ll-audio-processor-frontend .ll-review-header {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+}
+
+.ll-audio-processor-frontend .ll-review-header-actions {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ll-processor-border);
+}
+
+.ll-audio-processor-frontend .ll-recording-type-label select {
+    min-width: 0;
+    font-size: 1rem;
+}
+
+.ll-audio-processor-frontend .ll-waveform-container {
+    height: 120px;
+    overflow: visible;
+    background: #212e39;
+    border-radius: 8px;
+    margin: 2px 10px 0;
+}
+
+.ll-audio-processor-frontend .ll-waveform-canvas {
+    border-radius: inherit;
+}
+
+.ll-audio-processor-frontend .ll-trim-boundary {
+    width: 44px;
+    right: auto;
+    background: none;
+    transform: translateX(-50%);
+    touch-action: none;
+    --ll-trim-handle: #9ae1fa;
+}
+
+.ll-audio-processor-frontend .ll-trim-boundary.ll-start {
+    bottom: 50%;
+}
+
+.ll-audio-processor-frontend .ll-trim-boundary.ll-end {
+    top: 50%;
+}
+
+.ll-audio-processor-frontend .ll-trim-boundary::before {
+    width: 18px;
+    height: 32px;
+    background: var(--ll-trim-handle);
+    border-radius: 5px;
+}
+
+.ll-audio-processor-frontend .ll-trim-boundary::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(50% - 1px);
+    width: 2px;
+    height: 200%;
+    background: var(--ll-trim-handle);
+    pointer-events: none;
+}
+
+.ll-audio-processor-frontend .ll-trim-boundary.ll-start::after {
+    top: 0;
+}
+
+.ll-audio-processor-frontend .ll-trim-boundary.ll-end::after {
+    bottom: 0;
+}
+
+.ll-audio-processor-frontend .ll-trim-boundary:is(:focus-visible, .is-dragging) {
+    z-index: 11;
+    outline-color: #fcd66b;
+    --ll-trim-handle: #fcd66b;
+}
+
+.ll-audio-processor-frontend .ll-trimmed-region {
+    background: rgb(15 23 42 / 55%);
+    transition: none;
+}
+
+.ll-audio-processor-frontend .ll-review-interface .ll-playback-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    align-items: start;
+    gap: 8px 14px;
+    margin: 0;
+}
+
+.ll-audio-processor-frontend .ll-frontend-audio {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.ll-audio-processor-frontend audio {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: 44px;
+}
+
+body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface .ll-playback-controls {
+    display: grid !important;
+    opacity: 0.6;
+}
+
+body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface audio {
+    display: block !important;
+}
+
+.ll-audio-processor-frontend :is(.ll-queue-status, .ll-processor-status) {
+    border: 1px solid var(--ll-processor-border);
+    border-radius: 12px;
+    max-width: none;
+}
+
+.ll-audio-processor-frontend .ll-processor-status :is(.ll-progress-bar, p) {
+    margin: 0;
+}
+
+.ll-audio-processor-frontend .ll-processor-status .ll-progress-bar {
+    display: none;
+}
+
+.ll-audio-processor-frontend .ll-queue-status.is-loading {
+    min-height: 174px;
+    background: var(--ll-wp-skeleton-fill, #eee5d7);
+    background-image: var(--ll-wp-skeleton-sheen, linear-gradient(105deg, transparent 36%, rgb(255 255 255 / 60%) 50%, transparent 64%));
+    background-size: 220% 100%;
+    animation: ll-audio-processor-sheen 1.45s ease-in-out infinite;
+}
+
+.ll-audio-processor-frontend .ll-queue-status.is-loading .ll-queue-status-text {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.ll-audio-processor-frontend .ll-queue-status.is-loading .ll-queue-status-text::before {
+    display: none;
+}
+
+@keyframes ll-audio-processor-sheen {
+    from { background-position: 100% 0; }
+    to { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ll-audio-processor-frontend .ll-queue-status.is-loading { animation: none; }
+}
+
+@media (max-width: 480px) {
+    .ll-audio-processor-frontend .ll-recording-label:has(.ll-word-title-editor:not([hidden])),
+    .ll-audio-processor-frontend .ll-review-title-section:has(.ll-word-title-editor:not([hidden])) {
+        display: grid;
+    }
+
+    .ll-audio-processor-frontend .ll-queue-pagination {
+        justify-content: space-between;
+        gap: 4px;
+    }
+
+    .ll-audio-processor-frontend .ll-queue-page-label {
+        min-width: 0;
+    }
+}
+
 @media (max-width: 782px) {
     .ll-save-progress-overlay {
         padding: 16px;

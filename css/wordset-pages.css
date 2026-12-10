@@ -1031,6 +1031,26 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     outline-offset: 2px;
 }
 
+.ll-wordset-link-chip--audio-processor {
+    min-height: 44px;
+    background: var(--ll-wp-bg-accent);
+    border-color: var(--ll-wp-accent-border);
+}
+
+.ll-wordset-link-chip--audio-processor:focus-visible {
+    outline: 2px solid var(--ll-wp-accent);
+    outline-offset: 2px;
+}
+
+.ll-wordset-audio-processor-link {
+    margin-block-end: 12px;
+}
+
+.ll-wordset-audio-processor-link__icon {
+    width: 20px;
+    height: 20px;
+}
+
 .ll-wordset-link-chip.ll-wordset-update-link {
     min-height: var(--ll-wp-top-chip-height);
     height: var(--ll-wp-top-chip-height);

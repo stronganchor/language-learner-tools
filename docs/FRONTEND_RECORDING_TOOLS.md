@@ -17,6 +17,23 @@ with its wordset's default translation. Each is marked with its own language.
 The focused queue adds these fields to the current page only, including pages
 fetched as the recorder continues.
 
+## Process recordings
+
+Open **Process audio** on the wordset when it has new recordings. Staff with
+wordset editing and audio processing access can also open **Audio Processor**
+from **Word Set Tools** to check duplicates or reprocess existing audio.
+
+The frontend loads one recording at a time from this wordset. Listen to the
+source, then choose **Process recording** to preview trimming, noise reduction, and
+loudness adjustment. Drag the waveform handles or use the arrow keys to fine-tune
+the trim. The review also includes word and translation edits, recording type,
+and deletion. **Split word** opens the existing splitter and returns to this
+queue. **Save and continue** confirms the current recording before
+opening the next. If the save cannot be confirmed, **Retry** preserves the
+recording and its edits. Skipping leaves the recording in the queue.
+
+The WordPress admin processor continues to support batch review and saving.
+
 ## Category privacy and prerequisites
 
 Open **Category settings** on a vocabulary lesson. Administrators can choose

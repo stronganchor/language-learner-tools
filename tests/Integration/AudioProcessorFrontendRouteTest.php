@@ -1,0 +1,95 @@
+<?php
+declare(strict_types=1);
+
+final class AudioProcessorFrontendRouteTest extends LL_Tools_TestCase {
+    private array $originalGet = [];
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->originalGet = $_GET;
+        $_GET = [];
+    }
+
+    protected function tearDown(): void {
+        wp_dequeue_script('ll-audio-processor-js');
+        wp_dequeue_style('ll-audio-processor-css');
+        $_GET = $this->originalGet;
+        set_query_var('ll_wordset_page', null);
+        set_query_var('ll_wordset_view', null);
+        wp_set_current_user(0);
+        parent::tearDown();
+    }
+
+    public function test_wordset_links_to_processor_only_for_pending_audio_in_that_wordset(): void {
+        $staff = self::factory()->user->create_and_get(['role' => 'administrator']);
+        $staff->add_cap('view_ll_tools');
+        wp_set_current_user($staff->ID);
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        $other_wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        $word_id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        wp_set_object_terms($word_id, [$wordset->term_id], 'wordset');
+        $audio_id = self::factory()->post->create([
+            'post_type' => 'word_audio',
+            'post_status' => 'draft',
+            'post_parent' => $word_id,
+        ]);
+        update_post_meta($audio_id, '_ll_needs_audio_processing', '1');
+        update_post_meta($audio_id, 'audio_file_path', 'wp-content/uploads/frontend-processor-fixture.wav');
+
+        $link_marker = 'data-ll-wordset-audio-processor-link';
+        $this->assertStringContainsString($link_marker, $this->render($wordset));
+        $this->assertStringNotContainsString($link_marker, $this->render($other_wordset));
+        wp_set_current_user(0);
+        $this->assertStringNotContainsString($link_marker, $this->render($wordset));
+
+        wp_set_current_user($staff->ID);
+        delete_post_meta($audio_id, '_ll_needs_audio_processing');
+        $this->assertStringNotContainsString($link_marker, $this->render($wordset));
+        $this->assertStringContainsString('ll-wordset-settings-tool-card--audio-processor', $this->render($wordset, 'settings'));
+        $_GET['ll_wordset_tool'] = 'audio-processor';
+        $this->assertStringContainsString('data-auto-select-work="true"', $this->render($wordset, 'settings'));
+    }
+
+    public function test_only_staff_with_processing_privileges_can_render_processor_shell(): void {
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        $_GET['ll_wordset_tool'] = 'audio-processor';
+        $_GET['ll_ap_tab'] = 'reprocess';
+        $_GET['ll_ap_page'] = '2';
+
+        $staff = self::factory()->user->create_and_get(['role' => 'administrator']);
+        $staff->add_cap('view_ll_tools');
+        wp_set_current_user($staff->ID);
+        $settings = $this->render($wordset, 'settings');
+        $this->assertStringContainsString('ll-audio-processor-frontend', $settings);
+        $this->assertStringContainsString('data-initial-tab="reprocess"', $settings);
+        $this->assertStringContainsString('data-auto-select-work="false"', $settings);
+        $this->assertStringContainsString('data-page="2"', $settings);
+        $this->assertStringContainsString('id="ll-save-all"', $settings);
+        $this->assertStringNotContainsString('id="ll-process-selected"', $settings);
+        ll_tools_wordset_page_enqueue_assets();
+        $this->assertTrue(wp_script_is('ll-audio-processor-js', 'enqueued'));
+        $this->assertTrue(wp_style_is('ll-audio-processor-css', 'enqueued'));
+        wp_dequeue_script('ll-audio-processor-js');
+        wp_dequeue_style('ll-audio-processor-css');
+
+        $staff->add_cap('upload_files', false);
+        wp_set_current_user(0);
+        wp_set_current_user($staff->ID);
+        $this->assertStringNotContainsString('ll-audio-processor-frontend', $this->render($wordset, 'settings'));
+
+        $non_editor = self::factory()->user->create_and_get(['role' => 'subscriber']);
+        $non_editor->add_cap('view_ll_tools');
+        $non_editor->add_cap('upload_files');
+        wp_set_current_user($non_editor->ID);
+        $this->assertStringNotContainsString('ll-audio-processor-frontend', $this->render($wordset, 'settings'));
+        ll_tools_wordset_page_enqueue_assets();
+        $this->assertFalse(wp_script_is('ll-audio-processor-js', 'enqueued'));
+        $this->assertFalse(wp_style_is('ll-audio-processor-css', 'enqueued'));
+    }
+
+    private function render(WP_Term $wordset, string $view = ''): string {
+        set_query_var('ll_wordset_page', $wordset->slug);
+        set_query_var('ll_wordset_view', $view);
+        return ll_tools_render_wordset_page_content($wordset);
+    }
+}

@@ -56,7 +56,7 @@ function ll_tools_get_split_word_default_redirect_url() {
 /**
  * Validate an optional split workflow return URL.
  *
- * Only wp-admin URLs on the current site are allowed.
+ * Allow wp-admin URLs and the authenticated wordset Audio Processor.
  *
  * @param mixed $url Raw candidate URL.
  * @return string Empty string when invalid.
@@ -85,10 +85,42 @@ function ll_tools_validate_split_word_return_url($url) {
     $admin_base = untrailingslashit($admin_path);
     $candidate_base = untrailingslashit($validated_path);
     if ($candidate_base !== $admin_base && strpos($candidate_base . '/', $admin_base . '/') !== 0) {
-        return '';
+        return ll_tools_validate_split_word_audio_processor_return_url($validated);
     }
 
     return $validated;
+}
+
+function ll_tools_validate_split_word_audio_processor_return_url(string $url): string {
+    $parts = wp_parse_url($url);
+    if (!is_array($parts)) {
+        return '';
+    }
+    parse_str((string) ($parts['query'] ?? ''), $params);
+    if (($params['ll_wordset_tool'] ?? '') !== 'audio-processor') {
+        return '';
+    }
+    $wordset_id = (int) filter_var($params['ll_ap_wordset'] ?? 0, FILTER_VALIDATE_INT);
+    $expected = ll_audio_processor_get_frontend_return_url($wordset_id);
+    if ($expected === '') {
+        return '';
+    }
+
+    $expected_parts = wp_parse_url($expected);
+    foreach (['scheme', 'host', 'port', 'path'] as $part) {
+        if (($parts[$part] ?? '') !== ($expected_parts[$part] ?? '')) {
+            return '';
+        }
+    }
+
+    $continuation = [];
+    foreach (['ll_ap_tab', 'll_ap_page', 'll_ap_cursor', 'll_ap_focus_recording'] as $key) {
+        if (isset($params[$key]) && is_string($params[$key])) {
+            $continuation[$key] = sanitize_text_field($params[$key]);
+        }
+    }
+
+    return add_query_arg($continuation, $expected);
 }
 
 /**

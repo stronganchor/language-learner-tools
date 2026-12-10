@@ -47,6 +47,8 @@ includes/lib/public-static-cache.php
 includes/lib/public-static-cache-lifecycle.php
 includes/lib/dictionary-static-cache.php
 includes/lib/recorder-mutations.php
+includes/admin/audio-processor-admin.php
+includes/pages/wordset-audio-processor.php
 includes/admin/category-video-export.php
 includes/lib/category-video-data.php
 css/language-learner-tools.css
@@ -59,6 +61,7 @@ css/wordset-levels.css
 css/word-copy-dialog.css
 css/wordset-transcription-review.css
 css/recording-history.css
+css/audio-processor.css
 css/recording-interface.css
 css/category-video-export.css
 css/vocab-lesson-pages.css
@@ -83,6 +86,7 @@ js/daily-transcription-review.js
 js/word-copy-dialog.js
 js/wordset-transcription-review.js
 js/recording-history.js
+js/audio-processor.js
 js/audio-recorder.js
 js/category-video-export.js
 js/category-video-renderer.js

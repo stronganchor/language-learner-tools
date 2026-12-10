@@ -119,6 +119,8 @@ require_once(__DIR__ . '/api/automation-rest.php');
 require_once(__DIR__ . '/api/lms-rest.php');
 // Word option rules now power a lesson-side modal as well as the admin screen.
 require_once(__DIR__ . '/admin/word-option-rules-admin.php');
+// The wordset also offers a single-recording view of the Audio Processor.
+require_once(__DIR__ . '/admin/audio-processor-admin.php');
 
 // Load admin-only tools and screens only for admin/WP-CLI requests.
 if (!function_exists('ll_tools_should_load_admin_modules')) {
@@ -143,7 +145,6 @@ if (ll_tools_should_load_admin_modules()) {
     require_once(__DIR__ . '/admin/audio-image-matcher.php');
     require_once(__DIR__ . '/admin/settings.php');
     require_once(__DIR__ . '/admin/zipa-settings.php');
-    require_once(__DIR__ . '/admin/audio-processor-admin.php');
     require_once(__DIR__ . '/admin/login-blocks-admin.php');
     require_once(__DIR__ . '/admin/recording-types-admin.php');
     require_once(__DIR__ . '/admin/metabox-word-audio-parent.php');

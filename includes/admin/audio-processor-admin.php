@@ -93,6 +93,11 @@ function ll_audio_processor_get_recording_timestamp($recording_date) {
 function ll_enqueue_audio_processor_assets($hook) {
     if ($hook !== 'tools_page_ll-audio-processor') return;
 
+    ll_audio_processor_enqueue_assets();
+}
+add_action('admin_enqueue_scripts', 'll_enqueue_audio_processor_assets');
+
+function ll_audio_processor_enqueue_assets(int $wordset_id = 0): void {
     $recording_type_terms = get_terms([
         'taxonomy'   => 'recording_type',
         'hide_empty' => false,
@@ -121,9 +126,9 @@ function ll_enqueue_audio_processor_assets($hook) {
     ll_enqueue_asset_by_timestamp('/css/audio-processor.css', 'll-audio-processor-css');
     ll_enqueue_asset_by_timestamp('/js/audio-processor.js', 'll-audio-processor-js', [], true);
 
-    wp_localize_script('ll-audio-processor-js', 'llAudioProcessor', [
+    $settings = [
         'ajaxUrl' => admin_url('admin-ajax.php'),
-        'nonce' => wp_create_nonce('ll_audio_processor'),
+        'nonce' => wp_create_nonce(ll_audio_processor_nonce_action($wordset_id)),
         'recordings' => [],
         'deleteConcurrency' => 4,
         'deleteRequestTimeoutMs' => 15000,
@@ -223,9 +228,29 @@ function ll_enqueue_audio_processor_assets($hook) {
             'wordsetLabel' => __('Wordset:', 'll-tools-text-domain'),
             'categoryLabel' => __('Category:', 'll-tools-text-domain'),
         ],
-    ]);
+    ];
+    if ($wordset_id > 0) {
+        $settings['frontendWordsetId'] = $wordset_id;
+        $settings['i18n'] += [
+            'frontendSkip' => __('Skip', 'll-tools-text-domain'),
+            'frontendSave' => __('Save and continue', 'll-tools-text-domain'),
+            'frontendSaved' => __('Recording saved.', 'll-tools-text-domain'),
+            'frontendProcess' => __('Process recording', 'll-tools-text-domain'),
+            'frontendProcessing' => __('Preparing preview…', 'll-tools-text-domain'),
+            'frontendProcessFailed' => __('Could not prepare this recording.', 'll-tools-text-domain'),
+            'frontendPreviewFailed' => __('Could not update the preview. Change a setting or adjust the trim to try again.', 'll-tools-text-domain'),
+            'frontendDiscardPreview' => __('Leave this recording without saving the preview?', 'll-tools-text-domain'),
+            'frontendPreview' => __('Processed preview', 'll-tools-text-domain'),
+            'frontendOriginal' => __('Original recording', 'll-tools-text-domain'),
+            'frontendAdjustStart' => __('Trim start', 'll-tools-text-domain'),
+            'frontendAdjustEnd' => __('Trim end', 'll-tools-text-domain'),
+            /* translators: %s: duration in seconds */
+            'frontendTrimSecondsTemplate' => __('%s seconds', 'll-tools-text-domain'),
+            'frontendOptions' => __('Processing settings', 'll-tools-text-domain'),
+        ];
+    }
+    wp_localize_script('ll-audio-processor-js', 'llAudioProcessor', $settings);
 }
-add_action('admin_enqueue_scripts', 'll_enqueue_audio_processor_assets');
 
 function ll_audio_processor_get_word_editor_values($word_id, ?array $wordset_ids = null) {
     $word_id = (int) $word_id;
@@ -364,6 +389,71 @@ function ll_audio_processor_current_user_queue_wordset_ids(): array {
     sort($ids, SORT_NUMERIC);
 
     return $ids;
+}
+
+function ll_audio_processor_can_access_wordset(int $wordset_id): bool {
+    if ($wordset_id <= 0 || !is_user_logged_in()
+        || !current_user_can('view_ll_tools') || !current_user_can('upload_files')
+    ) {
+        return false;
+    }
+
+    $wordset = get_term($wordset_id, 'wordset');
+    if (!$wordset instanceof WP_Term || !ll_tools_user_can_manage_wordset_content($wordset)) {
+        return false;
+    }
+
+    return ll_audio_processor_current_user_has_unrestricted_queue_access()
+        || in_array($wordset_id, ll_audio_processor_current_user_queue_wordset_ids(), true);
+}
+
+function ll_audio_processor_nonce_action(int $wordset_id): string {
+    return $wordset_id > 0 ? 'll_audio_processor_wordset_' . $wordset_id : 'll_audio_processor';
+}
+
+/**
+ * Return a verified frontend scope or zero for a legacy admin request.
+ */
+function ll_audio_processor_verify_ajax_request(string $expired_message = ''): int {
+    $wordset_id = 0;
+    if (isset($_POST['wordset_id'])) {
+        $wordset_id = (int) filter_var($_POST['wordset_id'], FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]);
+        if ($wordset_id <= 0 || !ll_audio_processor_can_access_wordset($wordset_id)) {
+            wp_send_json_error(__('Permission denied', 'll-tools-text-domain'), 403);
+        }
+    }
+
+    $nonce_action = ll_audio_processor_nonce_action($wordset_id);
+    if (!check_ajax_referer($nonce_action, 'nonce', $expired_message === '')) {
+        wp_send_json_error($expired_message, 403);
+    }
+
+    return $wordset_id;
+}
+
+function ll_audio_processor_parent_matches_wordset(int $parent_word_id, int $wordset_id): bool {
+    return $wordset_id === 0
+        || ($parent_word_id > 0 && has_term($wordset_id, 'wordset', $parent_word_id));
+}
+
+function ll_audio_processor_get_frontend_return_url(int $wordset_id): string {
+    if (!ll_audio_processor_can_access_wordset($wordset_id)
+        || !function_exists('ll_tools_get_wordset_settings_tool_url')
+    ) {
+        return '';
+    }
+    $wordset = get_term($wordset_id, 'wordset');
+    if (!$wordset instanceof WP_Term) {
+        return '';
+    }
+
+    return add_query_arg(
+        'll_ap_wordset',
+        $wordset_id,
+        ll_tools_get_wordset_settings_tool_url($wordset, 'audio-processor')
+    );
 }
 
 function ll_audio_processor_current_user_can_view_parent_word(int $parent_word_id): bool {
@@ -527,7 +617,7 @@ function ll_audio_processor_legacy_queue_offset_limit(): int {
 /**
  * Build an opaque, user-bound cursor for Audio Processor keyset pagination.
  */
-function ll_audio_processor_encode_queue_cursor(string $tab, string $sort_value, int $recording_id): string {
+function ll_audio_processor_encode_queue_cursor(string $tab, string $sort_value, int $recording_id, int $wordset_id = 0): string {
     $tab = sanitize_key($tab);
     $sort_value = trim($sort_value);
     $recording_id = max(0, $recording_id);
@@ -535,13 +625,17 @@ function ll_audio_processor_encode_queue_cursor(string $tab, string $sort_value,
         return '';
     }
 
-    $json = wp_json_encode([
+    $cursor = [
         'v' => 1,
         'tab' => $tab,
         'sort' => $sort_value,
         'id' => $recording_id,
         'user_id' => get_current_user_id(),
-    ]);
+    ];
+    if ($wordset_id > 0) {
+        $cursor['wordset_id'] = $wordset_id;
+    }
+    $json = wp_json_encode($cursor);
     if (!is_string($json) || $json === '') {
         return '';
     }
@@ -554,7 +648,7 @@ function ll_audio_processor_encode_queue_cursor(string $tab, string $sort_value,
 /**
  * @return array{sort:string,id:int}|array{}
  */
-function ll_audio_processor_decode_queue_cursor(string $cursor, string $tab): array {
+function ll_audio_processor_decode_queue_cursor(string $cursor, string $tab, int $wordset_id = 0): array {
     $cursor = trim($cursor);
     $tab = sanitize_key($tab);
     if ($cursor === '' || strlen($cursor) > 512 || !in_array($tab, ['queue', 'duplicates', 'reprocess'], true)) {
@@ -590,6 +684,7 @@ function ll_audio_processor_decode_queue_cursor(string $cursor, string $tab): ar
         (int) ($decoded['v'] ?? 0) !== 1
         || sanitize_key((string) ($decoded['tab'] ?? '')) !== $tab
         || (int) ($decoded['user_id'] ?? 0) !== get_current_user_id()
+        || (int) ($decoded['wordset_id'] ?? 0) !== $wordset_id
         || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $sort_value)
         || $recording_id <= 0
     ) {
@@ -642,7 +737,8 @@ function ll_audio_processor_normalize_queue_page_request(
     string $tab,
     int $page,
     int $per_page,
-    string $cursor = ''
+    string $cursor = '',
+    int $wordset_id = 0
 ): array {
     $tab = sanitize_key($tab);
     if (!in_array($tab, ['queue', 'duplicates', 'reprocess'], true)) {
@@ -650,9 +746,9 @@ function ll_audio_processor_normalize_queue_page_request(
     }
 
     $page = max(1, $page);
-    $per_page = max(25, min(50, $per_page));
+    $per_page = $wordset_id > 0 ? 1 : max(25, min(50, $per_page));
     $cursor_data = $page > 1
-        ? ll_audio_processor_decode_queue_cursor($cursor, $tab)
+        ? ll_audio_processor_decode_queue_cursor($cursor, $tab, $wordset_id)
         : [];
     if (!empty($cursor_data)) {
         return [
@@ -666,7 +762,7 @@ function ll_audio_processor_normalize_queue_page_request(
         ];
     }
 
-    $legacy_offset_limit = ll_audio_processor_legacy_queue_offset_limit();
+    $legacy_offset_limit = $wordset_id > 0 ? 0 : ll_audio_processor_legacy_queue_offset_limit();
     $legacy_page_limit = intdiv($legacy_offset_limit, $per_page) + 1;
     $legacy_page_rebased = $page > $legacy_page_limit;
     if ($legacy_page_rebased) {
@@ -707,14 +803,19 @@ function ll_audio_processor_recording_type_slug_sql(string $audio_alias): string
 /**
  * Restrict queue discovery before payload hydration for scoped LL Tools users.
  */
-function ll_audio_processor_queue_access_sql(string $audio_alias): string {
+function ll_audio_processor_queue_access_sql(string $audio_alias, int $wordset_id = 0): string {
     global $wpdb;
 
-    if (ll_audio_processor_current_user_has_unrestricted_queue_access()) {
+    $unrestricted = ll_audio_processor_current_user_has_unrestricted_queue_access();
+    if ($unrestricted && $wordset_id === 0) {
         return '';
     }
 
-    $allowed_wordset_ids = ll_audio_processor_current_user_queue_wordset_ids();
+    if ($wordset_id > 0) {
+        $allowed_wordset_ids = ll_audio_processor_can_access_wordset($wordset_id) ? [$wordset_id] : [];
+    } else {
+        $allowed_wordset_ids = ll_audio_processor_current_user_queue_wordset_ids();
+    }
     if (empty($allowed_wordset_ids)) {
         return ' AND 1 = 0';
     }
@@ -734,14 +835,22 @@ function ll_audio_processor_queue_access_sql(string $audio_alias): string {
 /**
  * SQL for recordings currently waiting for audio processing.
  */
-function ll_audio_processor_get_processing_candidates_sql(): string {
-    global $wpdb;
-
+function ll_audio_processor_get_processing_candidates_sql(int $wordset_id = 0): string {
     $candidate_type_sql = ll_audio_processor_recording_type_slug_sql('audio');
-    $access_sql = ll_audio_processor_queue_access_sql('audio');
+    $conditions_sql = ll_audio_processor_get_processing_candidate_conditions_sql($wordset_id);
 
     return "
         SELECT audio.ID, audio.post_parent, audio.post_date, {$candidate_type_sql} AS recording_type_slug
+        {$conditions_sql}
+    ";
+}
+
+function ll_audio_processor_get_processing_candidate_conditions_sql(int $wordset_id): string {
+    global $wpdb;
+
+    $access_sql = ll_audio_processor_queue_access_sql('audio', $wordset_id);
+
+    return "
         FROM {$wpdb->posts} audio
         WHERE audio.post_type = 'word_audio'
           AND audio.post_status IN ('publish', 'draft')
@@ -760,6 +869,17 @@ function ll_audio_processor_get_processing_candidates_sql(): string {
           )
           {$access_sql}
     ";
+}
+
+function ll_audio_processor_wordset_has_pending(int $wordset_id): bool {
+    global $wpdb;
+
+    if (!ll_audio_processor_can_access_wordset($wordset_id)) {
+        return false;
+    }
+
+    $conditions_sql = ll_audio_processor_get_processing_candidate_conditions_sql($wordset_id);
+    return (bool) $wpdb->get_var("SELECT 1 {$conditions_sql} LIMIT 1");
 }
 
 /**
@@ -975,7 +1095,8 @@ function ll_audio_processor_get_queue_page(
     string $tab,
     int $page = 1,
     ?int $per_page = null,
-    string $cursor = ''
+    string $cursor = '',
+    int $wordset_id = 0
 ): array {
     global $wpdb;
 
@@ -989,13 +1110,13 @@ function ll_audio_processor_get_queue_page(
         $tab,
         $page,
         $per_page,
-        $cursor
+        $cursor,
+        $wordset_id
     );
     $page = (int) $request_page['page'];
     $per_page = (int) $request_page['per_page'];
     $offset = (int) $request_page['offset'];
     $query_limit = $per_page + 1;
-    $access_sql = ll_audio_processor_queue_access_sql('audio');
     $cursor_data = (array) $request_page['cursor_data'];
     $cursor_applied = !empty($request_page['cursor_applied']);
     $legacy_page_rebased = !empty($request_page['legacy_page_rebased']);
@@ -1005,6 +1126,7 @@ function ll_audio_processor_get_queue_page(
             $rows = [];
         } else {
             $original_meta_key = esc_sql((string) LL_TOOLS_ORIGINAL_AUDIO_FILE_PATH_META_KEY);
+            $access_sql = ll_audio_processor_queue_access_sql('audio', $wordset_id);
             $keyset_sql = '';
             if ($cursor_applied) {
                 $keyset_sql = $wpdb->prepare(
@@ -1051,7 +1173,7 @@ function ll_audio_processor_get_queue_page(
             );
         }
     } else {
-        $candidate_sql = ll_audio_processor_get_processing_candidates_sql();
+        $candidate_sql = ll_audio_processor_get_processing_candidates_sql($wordset_id);
         $duplicate_reason_sql = ll_audio_processor_get_queue_candidate_duplicate_reason_sql();
         $having_sql = $tab === 'duplicates'
             ? "HAVING duplicate_reason <> ''"
@@ -1094,7 +1216,8 @@ function ll_audio_processor_get_queue_page(
             $next_cursor = ll_audio_processor_encode_queue_cursor(
                 $tab,
                 (string) ($last_row['queue_sort'] ?? ''),
-                (int) ($last_row['ID'] ?? 0)
+                (int) ($last_row['ID'] ?? 0),
+                $wordset_id
             );
         }
         reset($rows);
@@ -1144,7 +1267,7 @@ function ll_audio_processor_get_queue_page(
     ];
 }
 
-function ll_audio_processor_render_queue_page_html(array $page_data): string {
+function ll_audio_processor_render_queue_page_html(array $page_data, string $return_url = ''): string {
     $tab = (string) ($page_data['tab'] ?? 'queue');
     $recordings = isset($page_data['recordings']) && is_array($page_data['recordings'])
         ? $page_data['recordings']
@@ -1164,7 +1287,8 @@ function ll_audio_processor_render_queue_page_html(array $page_data): string {
     foreach ($recordings as $recording) {
         ll_render_audio_processor_recording_item(
             $recording,
-            $tab === 'duplicates' ? (string) ($recording['duplicateReason'] ?? '') : ''
+            $tab === 'duplicates' ? (string) ($recording['duplicateReason'] ?? '') : '',
+            $return_url
         );
     }
 
@@ -1172,9 +1296,7 @@ function ll_audio_processor_render_queue_page_html(array $page_data): string {
 }
 
 function ll_audio_processor_load_queue_page_handler(): void {
-    if (!check_ajax_referer('ll_audio_processor', 'nonce', false)) {
-        wp_send_json_error(__('The queue request expired. Refresh the page and try again.', 'll-tools-text-domain'), 403);
-    }
+    $wordset_id = ll_audio_processor_verify_ajax_request(__('The queue request expired. Refresh the page and try again.', 'll-tools-text-domain'));
 
     if (!current_user_can('view_ll_tools')) {
         wp_send_json_error(__('Permission denied', 'll-tools-text-domain'), 403);
@@ -1189,13 +1311,14 @@ function ll_audio_processor_load_queue_page_handler(): void {
     $cursor = isset($_POST['cursor']) && !is_array($_POST['cursor'])
         ? sanitize_text_field(wp_unslash((string) $_POST['cursor']))
         : '';
-    $page_data = ll_audio_processor_get_queue_page($tab, $page, null, $cursor);
-    $page_data['html'] = ll_audio_processor_render_queue_page_html($page_data);
+    $page_data = ll_audio_processor_get_queue_page($tab, $page, null, $cursor, $wordset_id);
+    $return_url = $wordset_id > 0 ? ll_audio_processor_get_frontend_return_url($wordset_id) : '';
+    $page_data['html'] = ll_audio_processor_render_queue_page_html($page_data, $return_url);
     wp_send_json_success($page_data);
 }
 add_action('wp_ajax_ll_audio_processor_load_queue_page', 'll_audio_processor_load_queue_page_handler');
 
-function ll_render_audio_processor_recording_item($recording, $duplicate_reason = '') {
+function ll_render_audio_processor_recording_item($recording, $duplicate_reason = '', string $return_url = '') {
     $recording_type_items = [];
     if (!empty($recording['recordingTypeItems']) && is_array($recording['recordingTypeItems'])) {
         foreach ($recording['recordingTypeItems'] as $item) {
@@ -1236,7 +1359,7 @@ function ll_render_audio_processor_recording_item($recording, $duplicate_reason 
     $translation_text = trim((string) ($recording['translationText'] ?? ''));
     $store_in_title = !empty($recording['storeInTitle']);
     $parent_word_id = (int) ($recording['parentWordId'] ?? 0);
-    $processor_return_url = ll_audio_processor_get_page_url();
+    $processor_return_url = $return_url !== '' ? $return_url : ll_audio_processor_get_page_url();
     $split_word_url = '';
     if (
         $parent_word_id > 0 &&
@@ -1797,7 +1920,8 @@ function ll_audio_processor_save_recording_under_lease(
     string $save_base,
     array $file,
     array $processing_settings,
-    array $lease
+    array $lease,
+    int $wordset_id = 0
 ) {
     $audio_post = ll_audio_processor_read_post_state($audio_post_id);
     if (!$audio_post['known']) {
@@ -1821,6 +1945,9 @@ function ll_audio_processor_save_recording_under_lease(
     }
     if (!current_user_can('edit_post', $parent_word->ID)) {
         return ll_audio_processor_save_error('permission', __('Insufficient permissions to edit the parent word.', 'll-tools-text-domain'));
+    }
+    if (!ll_audio_processor_parent_matches_wordset($parent_id, $wordset_id)) {
+        return ll_audio_processor_save_error('permission', __('Permission denied', 'll-tools-text-domain'), 403);
     }
     if (!ll_audio_processor_refresh_save_meta($audio_post_id)) {
         return ll_audio_processor_save_unconfirmed();
@@ -1956,7 +2083,8 @@ function ll_audio_processor_save_recording(
     string $request_id,
     string $save_base,
     array $file,
-    array $processing_settings
+    array $processing_settings,
+    int $wordset_id = 0
 ) {
     if (!current_user_can('view_ll_tools') || !current_user_can('upload_files')) {
         return ll_audio_processor_save_error('permission', __('Permission denied', 'll-tools-text-domain'));
@@ -1969,14 +2097,23 @@ function ll_audio_processor_save_recording(
         return ll_audio_processor_save_error('busy', __('The recording is being saved or deleted. Try again shortly.', 'll-tools-text-domain'), 409, false, true);
     }
     try {
-        return ll_audio_processor_save_recording_under_lease($audio_post_id, $recording_type, $request_id, $save_base, $file, $processing_settings, $lease);
+        return ll_audio_processor_save_recording_under_lease(
+            $audio_post_id,
+            $recording_type,
+            $request_id,
+            $save_base,
+            $file,
+            $processing_settings,
+            $lease,
+            $wordset_id
+        );
     } finally {
         ll_audio_processor_release_delete_lock($lease);
     }
 }
 
 function ll_save_processed_audio_handler() {
-    check_ajax_referer('ll_audio_processor', 'nonce');
+    $wordset_id = ll_audio_processor_verify_ajax_request();
     $request_id = $_POST['save_request_id'] ?? '';
     $save_base = $_POST['save_base'] ?? '';
     $result = ll_audio_processor_save_recording(
@@ -1985,7 +2122,8 @@ function ll_save_processed_audio_handler() {
         is_string($request_id) ? $request_id : 'invalid',
         is_string($save_base) ? $save_base : '',
         (array) ($_FILES['audio'] ?? []),
-        ll_audio_processor_collect_processing_settings_from_request()
+        ll_audio_processor_collect_processing_settings_from_request(),
+        $wordset_id
     );
     if (is_wp_error($result)) {
         $details = $result->get_error_data();
@@ -2007,7 +2145,7 @@ add_action('wp_ajax_ll_audio_processor_update_word_text', 'll_audio_processor_up
 add_action('wp_ajax_ll_audio_processor_update_word_title', 'll_audio_processor_update_word_text_handler');
 
 function ll_audio_processor_update_word_text_handler() {
-    check_ajax_referer('ll_audio_processor', 'nonce');
+    $wordset_id = ll_audio_processor_verify_ajax_request();
 
     if (!current_user_can('view_ll_tools')) {
         wp_send_json_error(__('Permission denied', 'll-tools-text-domain'));
@@ -2039,6 +2177,9 @@ function ll_audio_processor_update_word_text_handler() {
 
     if (!current_user_can('edit_post', $word_id)) {
         wp_send_json_error(__('Insufficient permissions to edit this word.', 'll-tools-text-domain'));
+    }
+    if (!ll_audio_processor_parent_matches_wordset($word_id, $wordset_id)) {
+        wp_send_json_error(__('Permission denied', 'll-tools-text-domain'), 403);
     }
 
     $updated = function_exists('ll_tools_update_word_target_text')
@@ -2306,6 +2447,10 @@ function ll_audio_processor_store_delete_receipt(
         'expires_at' => $now + $ttl,
         'pending_expires_at' => $now + ll_audio_processor_delete_pending_journal_ttl(),
     ];
+    $wordset_id = (int) ($state['wordset_id'] ?? ($existing['wordset_id'] ?? 0));
+    if ($wordset_id > 0) {
+        $receipt['wordset_id'] = $wordset_id;
+    }
     $receipt_key = ll_audio_processor_delete_receipt_key($user_id, $audio_post_id);
 
     if ($status !== 'deleted') {
@@ -2758,8 +2903,19 @@ add_action('ll_audio_processor_retry_delete_cleanup', 'll_audio_processor_retry_
  *
  * @return array{success:bool,already_deleted?:bool,receipt?:array<string,mixed>,message?:string,status_code?:int}
  */
-function ll_audio_processor_delete_recording_under_lease(int $user_id, int $audio_post_id): array {
+function ll_audio_processor_delete_receipt_matches_wordset(array $receipt, int $wordset_id): bool {
+    return $wordset_id === 0 || (int) ($receipt['wordset_id'] ?? 0) === $wordset_id;
+}
+
+function ll_audio_processor_delete_recording_under_lease(int $user_id, int $audio_post_id, int $wordset_id = 0): array {
     $receipt = ll_audio_processor_get_delete_receipt($user_id, $audio_post_id);
+    if (!empty($receipt) && !ll_audio_processor_delete_receipt_matches_wordset($receipt, $wordset_id)) {
+        return [
+            'success' => false,
+            'message' => __('Permission denied', 'll-tools-text-domain'),
+            'status_code' => 403,
+        ];
+    }
     if ((string) ($receipt['status'] ?? '') === 'deleted') {
         return [
             'success' => true,
@@ -2809,6 +2965,13 @@ function ll_audio_processor_delete_recording_under_lease(int $user_id, int $audi
 
     // Resolve parent word before deletion.
     $parent_word_id = (int) $audio_post->post_parent;
+    if (!ll_audio_processor_parent_matches_wordset($parent_word_id, $wordset_id)) {
+        return [
+            'success' => false,
+            'message' => __('Permission denied', 'll-tools-text-domain'),
+            'status_code' => 403,
+        ];
+    }
     // Resolve the files while post meta is still available, but do not unlink
     // until WordPress has committed the post deletion. A pre_delete_post veto
     // or database failure must leave the still-live recording usable.
@@ -2835,6 +2998,7 @@ function ll_audio_processor_delete_recording_under_lease(int $user_id, int $audi
         'delete_paths' => $delete_paths,
         'parent_cleanup_pending' => true,
         'cleanup_attempt' => 0,
+        'wordset_id' => $wordset_id,
     ])) {
         return [
             'success' => false,
@@ -2866,7 +3030,7 @@ function ll_audio_processor_delete_recording_under_lease(int $user_id, int $audi
 }
 
 function ll_delete_audio_recording_handler() {
-    check_ajax_referer('ll_audio_processor', 'nonce');
+    $wordset_id = ll_audio_processor_verify_ajax_request();
 
     if (!current_user_can('view_ll_tools')) {
         wp_send_json_error(__('Permission denied', 'll-tools-text-domain'));
@@ -2880,6 +3044,9 @@ function ll_delete_audio_recording_handler() {
 
     $user_id = (int) get_current_user_id();
     $receipt = ll_audio_processor_get_delete_receipt($user_id, $audio_post_id);
+    if (!empty($receipt) && !ll_audio_processor_delete_receipt_matches_wordset($receipt, $wordset_id)) {
+        wp_send_json_error(__('Permission denied', 'll-tools-text-domain'), 403);
+    }
     // A deleted receipt is written only after this same user passed the exact
     // delete_post check. It is the scoped authorization proof for a retry once
     // the post no longer exists and WordPress cannot map that capability.
@@ -2890,7 +3057,9 @@ function ll_delete_audio_recording_handler() {
     $audio_post = get_post($audio_post_id);
     if (!$audio_post && !empty($receipt)) {
         $receipt = ll_audio_processor_wait_for_delete_receipt($user_id, $audio_post_id);
-        if ((string) ($receipt['status'] ?? '') === 'deleted') {
+        if ((string) ($receipt['status'] ?? '') === 'deleted'
+            && ll_audio_processor_delete_receipt_matches_wordset($receipt, $wordset_id)
+        ) {
             ll_audio_processor_send_delete_success(true, $receipt);
         }
         if (ll_audio_processor_delete_lock_is_active($audio_post_id)) {
@@ -2902,7 +3071,7 @@ function ll_delete_audio_recording_handler() {
             wp_send_json_error(__('Deletion is already in progress. Please retry shortly.', 'll-tools-text-domain'), 409);
         }
         try {
-            $recovery_result = ll_audio_processor_delete_recording_under_lease($user_id, $audio_post_id);
+            $recovery_result = ll_audio_processor_delete_recording_under_lease($user_id, $audio_post_id, $wordset_id);
         } finally {
             ll_audio_processor_release_delete_lock($recovery_lease);
         }
@@ -2925,18 +3094,23 @@ function ll_delete_audio_recording_handler() {
     if (!current_user_can('delete_post', $audio_post_id)) {
         wp_send_json_error(__('Insufficient permissions to delete this recording.', 'll-tools-text-domain'));
     }
+    if (!ll_audio_processor_parent_matches_wordset((int) $audio_post->post_parent, $wordset_id)) {
+        wp_send_json_error(__('Permission denied', 'll-tools-text-domain'), 403);
+    }
 
     $lease = ll_audio_processor_acquire_delete_lock($audio_post_id);
     if (empty($lease['acquired'])) {
         $receipt = ll_audio_processor_wait_for_delete_receipt($user_id, $audio_post_id);
-        if ((string) ($receipt['status'] ?? '') === 'deleted') {
+        if ((string) ($receipt['status'] ?? '') === 'deleted'
+            && ll_audio_processor_delete_receipt_matches_wordset($receipt, $wordset_id)
+        ) {
             ll_audio_processor_send_delete_success(true, $receipt);
         }
         wp_send_json_error(__('Deletion is already in progress. Please retry shortly.', 'll-tools-text-domain'), 409);
     }
 
     try {
-        $result = ll_audio_processor_delete_recording_under_lease($user_id, $audio_post_id);
+        $result = ll_audio_processor_delete_recording_under_lease($user_id, $audio_post_id, $wordset_id);
     } finally {
         ll_audio_processor_release_delete_lock($lease);
     }

@@ -29748,3 +29748,52 @@ msgstr "Deine Aussprache wird überprüft…"
 #: includes/taxonomies/wordset-taxonomy.php:3951
 msgid "Controls Space Shooter. Large uses 3 picture cards at a time instead of 4 so images can render bigger."
 msgstr "Legt die Bildkartengröße in Space Shooter fest. Bei „Groß“ erscheinen 3 statt 4 Bildkarten gleichzeitig, damit die Bilder größer dargestellt werden können."
+
+#: includes/admin/audio-processor-admin.php:237
+msgid "Recording saved."
+msgstr "Aufnahme gespeichert."
+
+#: includes/admin/audio-processor-admin.php:238
+msgid "Process recording"
+msgstr "Aufnahme verarbeiten"
+
+#: includes/admin/audio-processor-admin.php:239
+msgid "Preparing preview…"
+msgstr "Vorschau wird vorbereitet…"
+
+#: includes/admin/audio-processor-admin.php:240
+msgid "Could not prepare this recording."
+msgstr "Die Aufnahme konnte nicht vorbereitet werden."
+
+#: includes/admin/audio-processor-admin.php:241
+msgid "Could not update the preview. Change a setting or adjust the trim to try again."
+msgstr "Die Vorschau konnte nicht aktualisiert werden. Ändere eine Einstellung oder verschiebe eine Schnittmarke und versuche es erneut."
+
+#: includes/admin/audio-processor-admin.php:242
+msgid "Leave this recording without saving the preview?"
+msgstr "Diese Aufnahme verlassen, ohne die Vorschau zu speichern?"
+
+#: includes/admin/audio-processor-admin.php:243
+msgid "Processed preview"
+msgstr "Vorschau der bearbeiteten Aufnahme"
+
+#: includes/admin/audio-processor-admin.php:244
+msgid "Original recording"
+msgstr "Originalaufnahme"
+
+#: includes/admin/audio-processor-admin.php:245
+msgid "Trim start"
+msgstr "Schnittanfang"
+
+#: includes/admin/audio-processor-admin.php:246
+msgid "Trim end"
+msgstr "Schnittende"
+
+#. translators: %s: duration in seconds
+#: includes/admin/audio-processor-admin.php:248
+msgid "%s seconds"
+msgstr "%s Sekunden"
+
+#: includes/admin/audio-processor-admin.php:249
+msgid "Processing settings"
+msgstr "Audioeinstellungen"

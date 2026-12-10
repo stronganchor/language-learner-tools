@@ -128,7 +128,7 @@
                 "includes/pages/wordset-busy-pictures.php:672",
                 "includes/pages/wordset-pages.php:13649",
                 "includes/pages/wordset-pages.php:13725",
-                "includes/pages/wordset-pages.php:30446",
+                "includes/pages/wordset-pages.php:30506",
                 "includes/pages/wordset-zipa-games.php:108",
                 "includes/shortcodes/wordset-buttons-shortcode.php:2642",
                 "includes/shortcodes/wordset-buttons-shortcode.php:2679",
@@ -142,7 +142,7 @@
                 "includes/pages/wordset-busy-pictures.php:672",
                 "includes/pages/wordset-pages.php:13649",
                 "includes/pages/wordset-pages.php:13725",
-                "includes/pages/wordset-pages.php:30446",
+                "includes/pages/wordset-pages.php:30506",
                 "includes/shortcodes/wordset-buttons-shortcode.php:2642",
                 "includes/shortcodes/wordset-buttons-shortcode.php:2679",
                 "includes/shortcodes/wordset-buttons-shortcode.php:2693"
@@ -316,12 +316,12 @@
             "references": [
                 "includes/content-lesson-cloze.php:97",
                 "includes/pages/wordset-pages.php:13697",
-                "includes/pages/wordset-pages.php:30323"
+                "includes/pages/wordset-pages.php:30383"
             ],
             "public_references": [
                 "includes/content-lesson-cloze.php:97",
                 "includes/pages/wordset-pages.php:13697",
-                "includes/pages/wordset-pages.php:30323"
+                "includes/pages/wordset-pages.php:30383"
             ]
         },
         {
@@ -705,7 +705,7 @@
                 "includes/admin/admin-dashboard-menu.php:405",
                 "includes/admin/admin-dashboard-menu.php:857",
                 "includes/family-profiles-ui.php:123",
-                "includes/pages/wordset-pages.php:14646",
+                "includes/pages/wordset-pages.php:14643",
                 "language-learner-tools.php:1173"
             ],
             "public_references": [
@@ -823,7 +823,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/family-profiles-ui.php:211",
-                "includes/pages/wordset-pages.php:24642",
+                "includes/pages/wordset-pages.php:24650",
                 "includes/post-types/content-lesson-post-type.php:1823"
             ],
             "public_references": [
@@ -1879,7 +1879,7 @@
             "msgid": "Remove",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:199",
+                "includes/admin/audio-processor-admin.php:204",
                 "includes/admin/ipa-keyboard-admin.php:496",
                 "includes/admin/teacher-classes-page.php:1038",
                 "includes/admin/teacher-classes-page.php:1099",
@@ -2089,8 +2089,8 @@
             "msgid": "Previous",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1418",
-                "includes/admin/audio-processor-admin.php:219",
+                "includes/admin/audio-processor-admin.php:1541",
+                "includes/admin/audio-processor-admin.php:224",
                 "includes/admin/image-webp-optimizer-admin.php:1736",
                 "includes/admin/ipa-keyboard-admin.php:488",
                 "includes/admin/site-sync-admin.php:1128",
@@ -2104,9 +2104,9 @@
                 "includes/pages/wordset-pages.php:13080",
                 "includes/pages/wordset-pages.php:13211",
                 "includes/pages/wordset-pages.php:13448",
-                "includes/pages/wordset-pages.php:18043",
-                "includes/pages/wordset-pages.php:24581",
-                "includes/pages/wordset-pages.php:24854",
+                "includes/pages/wordset-pages.php:18051",
+                "includes/pages/wordset-pages.php:24589",
+                "includes/pages/wordset-pages.php:24862",
                 "includes/pages/wordset-transcription-review.php:308",
                 "includes/shortcodes/audio-credit-grid-shortcode.php:407",
                 "includes/shortcodes/content-lesson-index-shortcode.php:542",
@@ -2150,8 +2150,8 @@
             "msgid": "Next",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1422",
-                "includes/admin/audio-processor-admin.php:220",
+                "includes/admin/audio-processor-admin.php:1545",
+                "includes/admin/audio-processor-admin.php:225",
                 "includes/admin/image-webp-optimizer-admin.php:1737",
                 "includes/admin/ipa-keyboard-admin.php:489",
                 "includes/admin/site-sync-admin.php:1131",
@@ -2169,11 +2169,11 @@
                 "includes/pages/wordset-pages.php:13452",
                 "includes/pages/wordset-pages.php:13698",
                 "includes/pages/wordset-pages.php:13729",
-                "includes/pages/wordset-pages.php:18049",
-                "includes/pages/wordset-pages.php:24595",
-                "includes/pages/wordset-pages.php:24869",
-                "includes/pages/wordset-pages.php:30324",
-                "includes/pages/wordset-pages.php:30449",
+                "includes/pages/wordset-pages.php:18057",
+                "includes/pages/wordset-pages.php:24603",
+                "includes/pages/wordset-pages.php:24877",
+                "includes/pages/wordset-pages.php:30384",
+                "includes/pages/wordset-pages.php:30509",
                 "includes/pages/wordset-transcription-review.php:309",
                 "includes/shortcodes/audio-credit-grid-shortcode.php:408",
                 "includes/shortcodes/content-lesson-index-shortcode.php:722",
@@ -2190,8 +2190,8 @@
                 "includes/pages/content-lesson-pages.php:1149",
                 "includes/pages/wordset-pages.php:13698",
                 "includes/pages/wordset-pages.php:13729",
-                "includes/pages/wordset-pages.php:30324",
-                "includes/pages/wordset-pages.php:30449",
+                "includes/pages/wordset-pages.php:30384",
+                "includes/pages/wordset-pages.php:30509",
                 "includes/shortcodes/audio-credit-grid-shortcode.php:408",
                 "includes/shortcodes/content-lesson-index-shortcode.php:722",
                 "includes/shortcodes/dictionary-shortcode.php:2971",
@@ -2279,7 +2279,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/interlinear.php:1829",
-                "includes/pages/wordset-pages.php:15017",
+                "includes/pages/wordset-pages.php:15025",
                 "includes/pages/wordset-pages.php:4244",
                 "includes/taxonomies/wordset-taxonomy.php:3812"
             ],
@@ -2366,8 +2366,8 @@
             "msgid": "Translation",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1323",
-                "includes/admin/audio-processor-admin.php:158",
+                "includes/admin/audio-processor-admin.php:1446",
+                "includes/admin/audio-processor-admin.php:163",
                 "includes/admin/export-import.php:13918",
                 "includes/admin/export-import.php:13953",
                 "includes/admin/user-progress-report.php:981",
@@ -3412,7 +3412,7 @@
                 "includes/lib/wordset-language-settings.php:932",
                 "includes/pages/wordset-editor.php:1262",
                 "includes/pages/wordset-games.php:5528",
-                "includes/pages/wordset-pages.php:27223",
+                "includes/pages/wordset-pages.php:27242",
                 "includes/pages/wordset-transcription-review.php:280",
                 "includes/shortcodes/editor-hub-shortcode.php:1039",
                 "includes/shortcodes/editor-hub-shortcode.php:1040",
@@ -3443,7 +3443,7 @@
                 "includes/pages/wordset-games.php:4350",
                 "includes/pages/wordset-games.php:4355",
                 "includes/pages/wordset-games.php:5531",
-                "includes/pages/wordset-pages.php:18079"
+                "includes/pages/wordset-pages.php:18087"
             ],
             "public_references": [
                 "includes/lib/wordset-language-settings.php:899",
@@ -3510,8 +3510,8 @@
             "msgid_plural": "%d words",
             "references": [
                 "includes/lib/wordset-level-labels.php:116",
-                "includes/pages/wordset-pages.php:24197",
-                "includes/pages/wordset-pages.php:24625"
+                "includes/pages/wordset-pages.php:24205",
+                "includes/pages/wordset-pages.php:24633"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:116"
@@ -3572,6 +3572,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:17",
+                "includes/pages/wordset-audio-processor.php:90",
                 "includes/shortcodes/flashcard-widget.php:745"
             ],
             "public_references": [
@@ -3600,8 +3601,8 @@
                 "includes/flashcard-shell.php:54",
                 "includes/lib/wordset-level-labels.php:19",
                 "includes/pages/picture-parts.php:254",
-                "includes/pages/wordset-pages.php:26429",
-                "includes/pages/wordset-pages.php:28062",
+                "includes/pages/wordset-pages.php:26448",
+                "includes/pages/wordset-pages.php:28091",
                 "includes/pages/wordset-pages.php:6811",
                 "includes/shortcodes/flashcard-widget.php:784",
                 "includes/shortcodes/flashcard-widget.php:849",
@@ -3613,8 +3614,8 @@
             "public_references": [
                 "includes/lib/wordset-level-labels.php:19",
                 "includes/pages/picture-parts.php:254",
-                "includes/pages/wordset-pages.php:26429",
-                "includes/pages/wordset-pages.php:28062",
+                "includes/pages/wordset-pages.php:26448",
+                "includes/pages/wordset-pages.php:28091",
                 "includes/pages/wordset-pages.php:6811",
                 "includes/shortcodes/flashcard-widget.php:784",
                 "includes/shortcodes/flashcard-widget.php:849",
@@ -3634,8 +3635,8 @@
                 "includes/flashcard-shell.php:53",
                 "includes/lib/wordset-level-labels.php:20",
                 "includes/pages/picture-parts.php:258",
-                "includes/pages/wordset-pages.php:26428",
-                "includes/pages/wordset-pages.php:28061",
+                "includes/pages/wordset-pages.php:26447",
+                "includes/pages/wordset-pages.php:28090",
                 "includes/pages/wordset-pages.php:6810",
                 "includes/shortcodes/flashcard-widget.php:783",
                 "includes/shortcodes/flashcard-widget.php:788",
@@ -3649,8 +3650,8 @@
             "public_references": [
                 "includes/lib/wordset-level-labels.php:20",
                 "includes/pages/picture-parts.php:258",
-                "includes/pages/wordset-pages.php:26428",
-                "includes/pages/wordset-pages.php:28061",
+                "includes/pages/wordset-pages.php:26447",
+                "includes/pages/wordset-pages.php:28090",
                 "includes/pages/wordset-pages.php:6810",
                 "includes/shortcodes/flashcard-widget.php:783",
                 "includes/shortcodes/flashcard-widget.php:788",
@@ -3765,13 +3766,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:31",
-                "includes/pages/wordset-pages.php:26808",
-                "includes/pages/wordset-pages.php:27991"
+                "includes/pages/wordset-pages.php:26827",
+                "includes/pages/wordset-pages.php:28020"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:31",
-                "includes/pages/wordset-pages.php:26808",
-                "includes/pages/wordset-pages.php:27991"
+                "includes/pages/wordset-pages.php:26827",
+                "includes/pages/wordset-pages.php:28020"
             ]
         },
         {
@@ -3794,17 +3795,17 @@
             "references": [
                 "includes/lib/wordset-level-labels.php:33",
                 "includes/pages/wordset-pages.php:13811",
-                "includes/pages/wordset-pages.php:26778",
-                "includes/pages/wordset-pages.php:27986",
-                "includes/pages/wordset-pages.php:28004",
+                "includes/pages/wordset-pages.php:26797",
+                "includes/pages/wordset-pages.php:28015",
+                "includes/pages/wordset-pages.php:28033",
                 "includes/pages/wordset-pages.php:7267"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:33",
                 "includes/pages/wordset-pages.php:13811",
-                "includes/pages/wordset-pages.php:26778",
-                "includes/pages/wordset-pages.php:27986",
-                "includes/pages/wordset-pages.php:28004"
+                "includes/pages/wordset-pages.php:26797",
+                "includes/pages/wordset-pages.php:28015",
+                "includes/pages/wordset-pages.php:28033"
             ]
         },
         {
@@ -3815,17 +3816,17 @@
             "references": [
                 "includes/lib/wordset-level-labels.php:34",
                 "includes/pages/wordset-pages.php:13816",
-                "includes/pages/wordset-pages.php:26784",
-                "includes/pages/wordset-pages.php:27987",
-                "includes/pages/wordset-pages.php:28005",
+                "includes/pages/wordset-pages.php:26803",
+                "includes/pages/wordset-pages.php:28016",
+                "includes/pages/wordset-pages.php:28034",
                 "includes/pages/wordset-pages.php:7268"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:34",
                 "includes/pages/wordset-pages.php:13816",
-                "includes/pages/wordset-pages.php:26784",
-                "includes/pages/wordset-pages.php:27987",
-                "includes/pages/wordset-pages.php:28005"
+                "includes/pages/wordset-pages.php:26803",
+                "includes/pages/wordset-pages.php:28016",
+                "includes/pages/wordset-pages.php:28034"
             ]
         },
         {
@@ -3838,21 +3839,21 @@
                 "includes/admin/user-progress-report.php:915",
                 "includes/lib/wordset-level-labels.php:35",
                 "includes/pages/wordset-pages.php:13821",
-                "includes/pages/wordset-pages.php:26790",
-                "includes/pages/wordset-pages.php:27988",
-                "includes/pages/wordset-pages.php:28002",
-                "includes/pages/wordset-pages.php:28003",
-                "includes/pages/wordset-pages.php:28006",
+                "includes/pages/wordset-pages.php:26809",
+                "includes/pages/wordset-pages.php:28017",
+                "includes/pages/wordset-pages.php:28031",
+                "includes/pages/wordset-pages.php:28032",
+                "includes/pages/wordset-pages.php:28035",
                 "includes/pages/wordset-pages.php:7269"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:35",
                 "includes/pages/wordset-pages.php:13821",
-                "includes/pages/wordset-pages.php:26790",
-                "includes/pages/wordset-pages.php:27988",
-                "includes/pages/wordset-pages.php:28002",
-                "includes/pages/wordset-pages.php:28003",
-                "includes/pages/wordset-pages.php:28006"
+                "includes/pages/wordset-pages.php:26809",
+                "includes/pages/wordset-pages.php:28017",
+                "includes/pages/wordset-pages.php:28031",
+                "includes/pages/wordset-pages.php:28032",
+                "includes/pages/wordset-pages.php:28035"
             ]
         },
         {
@@ -3868,15 +3869,15 @@
                 "includes/pages/wordset-pages.php:13262",
                 "includes/pages/wordset-pages.php:13399",
                 "includes/pages/wordset-pages.php:13826",
-                "includes/pages/wordset-pages.php:26802",
-                "includes/pages/wordset-pages.php:27990",
+                "includes/pages/wordset-pages.php:26821",
+                "includes/pages/wordset-pages.php:28019",
                 "includes/shortcodes/site-tools-shortcode.php:990"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:36",
                 "includes/pages/wordset-pages.php:13826",
-                "includes/pages/wordset-pages.php:26802",
-                "includes/pages/wordset-pages.php:27990"
+                "includes/pages/wordset-pages.php:26821",
+                "includes/pages/wordset-pages.php:28019"
             ]
         },
         {
@@ -3886,17 +3887,17 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:37",
-                "includes/pages/wordset-pages.php:26796",
-                "includes/pages/wordset-pages.php:27989",
-                "includes/pages/wordset-pages.php:28012",
-                "includes/pages/wordset-pages.php:28426"
+                "includes/pages/wordset-pages.php:26815",
+                "includes/pages/wordset-pages.php:28018",
+                "includes/pages/wordset-pages.php:28041",
+                "includes/pages/wordset-pages.php:28455"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:37",
-                "includes/pages/wordset-pages.php:26796",
-                "includes/pages/wordset-pages.php:27989",
-                "includes/pages/wordset-pages.php:28012",
-                "includes/pages/wordset-pages.php:28426"
+                "includes/pages/wordset-pages.php:26815",
+                "includes/pages/wordset-pages.php:28018",
+                "includes/pages/wordset-pages.php:28041",
+                "includes/pages/wordset-pages.php:28455"
             ]
         },
         {
@@ -3932,22 +3933,22 @@
                 "includes/admin/admin-dashboard-menu.php:356",
                 "includes/admin/admin-dashboard-menu.php:824",
                 "includes/admin/admin-dashboard-menu.php:825",
-                "includes/admin/audio-processor-admin.php:3085",
+                "includes/admin/audio-processor-admin.php:3259",
                 "includes/admin/bulk-translation-admin.php:147",
                 "includes/admin/image-aspect-normalizer-admin.php:111",
                 "includes/admin/user-progress-report.php:942",
                 "includes/lib/wordset-level-labels.php:40",
                 "includes/pages/wordset-editor.php:4658",
-                "includes/pages/wordset-pages.php:27998",
-                "includes/pages/wordset-pages.php:28279",
+                "includes/pages/wordset-pages.php:28027",
+                "includes/pages/wordset-pages.php:28308",
                 "includes/post-types/words-post-type.php:21",
                 "includes/post-types/words-post-type.php:26",
                 "includes/wordset-isolation.php:5501"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:40",
-                "includes/pages/wordset-pages.php:27998",
-                "includes/pages/wordset-pages.php:28279"
+                "includes/pages/wordset-pages.php:28027",
+                "includes/pages/wordset-pages.php:28308"
             ]
         },
         {
@@ -4034,13 +4035,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:48",
-                "includes/pages/wordset-pages.php:27956",
+                "includes/pages/wordset-pages.php:27985",
                 "includes/pages/wordset-transcription-review.php:284",
                 "includes/shortcodes/audio-recording-shortcode.php:1680"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:48",
-                "includes/pages/wordset-pages.php:27956"
+                "includes/pages/wordset-pages.php:27985"
             ]
         },
         {
@@ -4099,8 +4100,8 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/audio-image-matcher.php:76",
-                "includes/admin/audio-processor-admin.php:1412",
-                "includes/admin/audio-processor-admin.php:215",
+                "includes/admin/audio-processor-admin.php:1535",
+                "includes/admin/audio-processor-admin.php:220",
                 "includes/admin/ipa-keyboard-admin.php:450",
                 "includes/admin/site-sync-admin.php:1934",
                 "includes/admin/site-sync-admin.php:655",
@@ -4115,13 +4116,13 @@
                 "includes/pages/quiz-pages.php:2075",
                 "includes/pages/vocab-lesson-pages.php:4956",
                 "includes/pages/wordset-pages.php:13728",
-                "includes/pages/wordset-pages.php:25254",
-                "includes/pages/wordset-pages.php:25317",
-                "includes/pages/wordset-pages.php:27957",
-                "includes/pages/wordset-pages.php:28077",
-                "includes/pages/wordset-pages.php:28214",
-                "includes/pages/wordset-pages.php:28643",
-                "includes/pages/wordset-pages.php:29270",
+                "includes/pages/wordset-pages.php:25262",
+                "includes/pages/wordset-pages.php:25325",
+                "includes/pages/wordset-pages.php:27986",
+                "includes/pages/wordset-pages.php:28106",
+                "includes/pages/wordset-pages.php:28243",
+                "includes/pages/wordset-pages.php:28672",
+                "includes/pages/wordset-pages.php:29315",
                 "includes/shortcodes/audio-recording-shortcode.php:1663",
                 "includes/shortcodes/audio-recording-shortcode.php:1922",
                 "includes/shortcodes/dictionary-shortcode.php:345",
@@ -4138,10 +4139,10 @@
                 "includes/pages/quiz-pages.php:1120",
                 "includes/pages/quiz-pages.php:2075",
                 "includes/pages/wordset-pages.php:13728",
-                "includes/pages/wordset-pages.php:27957",
-                "includes/pages/wordset-pages.php:28214",
-                "includes/pages/wordset-pages.php:28643",
-                "includes/pages/wordset-pages.php:29270",
+                "includes/pages/wordset-pages.php:27986",
+                "includes/pages/wordset-pages.php:28243",
+                "includes/pages/wordset-pages.php:28672",
+                "includes/pages/wordset-pages.php:29315",
                 "includes/shortcodes/dictionary-shortcode.php:345",
                 "includes/shortcodes/flashcard-widget.php:833",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2403",
@@ -4225,8 +4226,8 @@
                 "includes/lib/wordset-language-settings.php:1381",
                 "includes/lib/wordset-language-settings.php:1386",
                 "includes/lib/wordset-level-labels.php:62",
-                "includes/pages/wordset-pages.php:14631",
-                "includes/pages/wordset-pages.php:18116"
+                "includes/pages/wordset-pages.php:14628",
+                "includes/pages/wordset-pages.php:18124"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:62"
@@ -4262,9 +4263,10 @@
             "msgid": "Skip",
             "msgid_plural": null,
             "references": [
+                "includes/admin/audio-processor-admin.php:235",
                 "includes/lib/wordset-level-labels.php:65",
                 "includes/pages/wordset-pages.php:13709",
-                "includes/pages/wordset-pages.php:30322",
+                "includes/pages/wordset-pages.php:30382",
                 "includes/shortcodes/audio-recording-shortcode.php:2151",
                 "includes/shortcodes/editor-hub-shortcode.php:1073",
                 "includes/shortcodes/editor-hub-shortcode.php:1146",
@@ -4273,7 +4275,7 @@
             "public_references": [
                 "includes/lib/wordset-level-labels.php:65",
                 "includes/pages/wordset-pages.php:13709",
-                "includes/pages/wordset-pages.php:30322"
+                "includes/pages/wordset-pages.php:30382"
             ]
         },
         {
@@ -4400,9 +4402,9 @@
                 "includes/pages/vocab-lesson-pages.php:4951",
                 "includes/pages/wordset-busy-pictures.php:664",
                 "includes/pages/wordset-pages.php:13724",
-                "includes/pages/wordset-pages.php:30288",
-                "includes/pages/wordset-pages.php:30505",
-                "includes/pages/wordset-pages.php:30510",
+                "includes/pages/wordset-pages.php:30348",
+                "includes/pages/wordset-pages.php:30565",
+                "includes/pages/wordset-pages.php:30570",
                 "includes/shortcodes/audio-recording-shortcode.php:1941",
                 "includes/shortcodes/audio-recording-shortcode.php:1966"
             ],
@@ -4412,9 +4414,9 @@
                 "includes/pages/quiz-pages.php:2068",
                 "includes/pages/wordset-busy-pictures.php:664",
                 "includes/pages/wordset-pages.php:13724",
-                "includes/pages/wordset-pages.php:30288",
-                "includes/pages/wordset-pages.php:30505",
-                "includes/pages/wordset-pages.php:30510"
+                "includes/pages/wordset-pages.php:30348",
+                "includes/pages/wordset-pages.php:30565",
+                "includes/pages/wordset-pages.php:30570"
             ]
         },
         {
@@ -4448,15 +4450,15 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:78",
-                "includes/pages/wordset-pages.php:25860",
-                "includes/pages/wordset-pages.php:26025",
-                "includes/pages/wordset-pages.php:27948"
+                "includes/pages/wordset-pages.php:25868",
+                "includes/pages/wordset-pages.php:26033",
+                "includes/pages/wordset-pages.php:27977"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:78",
-                "includes/pages/wordset-pages.php:25860",
-                "includes/pages/wordset-pages.php:26025",
-                "includes/pages/wordset-pages.php:27948"
+                "includes/pages/wordset-pages.php:25868",
+                "includes/pages/wordset-pages.php:26033",
+                "includes/pages/wordset-pages.php:27977"
             ]
         },
         {
@@ -4468,18 +4470,18 @@
                 "includes/admin/teacher-classes-page.php:924",
                 "includes/lib/wordset-level-labels.php:79",
                 "includes/lib/wordset-level-progress.php:348",
-                "includes/pages/wordset-pages.php:25864",
-                "includes/pages/wordset-pages.php:26043",
-                "includes/pages/wordset-pages.php:27952",
-                "includes/pages/wordset-pages.php:28021"
+                "includes/pages/wordset-pages.php:25872",
+                "includes/pages/wordset-pages.php:26051",
+                "includes/pages/wordset-pages.php:27981",
+                "includes/pages/wordset-pages.php:28050"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:79",
                 "includes/lib/wordset-level-progress.php:348",
-                "includes/pages/wordset-pages.php:25864",
-                "includes/pages/wordset-pages.php:26043",
-                "includes/pages/wordset-pages.php:27952",
-                "includes/pages/wordset-pages.php:28021"
+                "includes/pages/wordset-pages.php:25872",
+                "includes/pages/wordset-pages.php:26051",
+                "includes/pages/wordset-pages.php:27981",
+                "includes/pages/wordset-pages.php:28050"
             ]
         },
         {
@@ -4489,17 +4491,17 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:80",
-                "includes/pages/wordset-pages.php:25863",
-                "includes/pages/wordset-pages.php:26038",
-                "includes/pages/wordset-pages.php:27924",
-                "includes/pages/wordset-pages.php:27951"
+                "includes/pages/wordset-pages.php:25871",
+                "includes/pages/wordset-pages.php:26046",
+                "includes/pages/wordset-pages.php:27953",
+                "includes/pages/wordset-pages.php:27980"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:80",
-                "includes/pages/wordset-pages.php:25863",
-                "includes/pages/wordset-pages.php:26038",
-                "includes/pages/wordset-pages.php:27924",
-                "includes/pages/wordset-pages.php:27951"
+                "includes/pages/wordset-pages.php:25871",
+                "includes/pages/wordset-pages.php:26046",
+                "includes/pages/wordset-pages.php:27953",
+                "includes/pages/wordset-pages.php:27980"
             ]
         },
         {
@@ -4523,16 +4525,16 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:83",
-                "includes/pages/wordset-pages.php:27933",
-                "includes/pages/wordset-pages.php:27971",
+                "includes/pages/wordset-pages.php:27962",
+                "includes/pages/wordset-pages.php:28000",
                 "includes/shortcodes/flashcard-widget.php:804",
                 "includes/shortcodes/flashcard-widget.php:847",
                 "includes/shortcodes/flashcard-widget.php:861"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:83",
-                "includes/pages/wordset-pages.php:27933",
-                "includes/pages/wordset-pages.php:27971",
+                "includes/pages/wordset-pages.php:27962",
+                "includes/pages/wordset-pages.php:28000",
                 "includes/shortcodes/flashcard-widget.php:804",
                 "includes/shortcodes/flashcard-widget.php:847",
                 "includes/shortcodes/flashcard-widget.php:861"
@@ -4693,7 +4695,7 @@
             "references": [
                 "includes/lib/wordset-level-page.php:421",
                 "includes/lib/wordset-level-page.php:508",
-                "includes/pages/wordset-pages.php:27959",
+                "includes/pages/wordset-pages.php:27988",
                 "includes/user-progress.php:12610",
                 "includes/user-progress.php:13100",
                 "includes/user-progress.php:13524",
@@ -4705,7 +4707,7 @@
             "public_references": [
                 "includes/lib/wordset-level-page.php:421",
                 "includes/lib/wordset-level-page.php:508",
-                "includes/pages/wordset-pages.php:27959"
+                "includes/pages/wordset-pages.php:27988"
             ]
         },
         {
@@ -5023,7 +5025,7 @@
                 "includes/pages/vocab-lesson-pages.php:2021",
                 "includes/pages/vocab-lesson-pages.php:2042",
                 "includes/pages/wordset-gender-game.php:262",
-                "includes/pages/wordset-pages.php:28008",
+                "includes/pages/wordset-pages.php:28037",
                 "includes/shortcodes/flashcard-widget.php:772",
                 "includes/shortcodes/flashcard-widget.php:777",
                 "includes/shortcodes/ranked-word-list-shortcode.php:377",
@@ -5035,7 +5037,7 @@
                 "includes/lms/assignment-experience.php:614",
                 "includes/pages/vocab-lesson-pages.php:2021",
                 "includes/pages/vocab-lesson-pages.php:2042",
-                "includes/pages/wordset-pages.php:28008",
+                "includes/pages/wordset-pages.php:28037",
                 "includes/shortcodes/flashcard-widget.php:772",
                 "includes/shortcodes/flashcard-widget.php:777",
                 "includes/shortcodes/ranked-word-list-shortcode.php:377",
@@ -5637,14 +5639,14 @@
                 "includes/login-window.php:2589",
                 "includes/login-window.php:2591",
                 "includes/login-window.php:2992",
-                "includes/pages/wordset-pages.php:30196",
+                "includes/pages/wordset-pages.php:30256",
                 "templates/offline-app-shell-template.php:692"
             ],
             "public_references": [
                 "includes/login-window.php:2589",
                 "includes/login-window.php:2591",
                 "includes/login-window.php:2992",
-                "includes/pages/wordset-pages.php:30196",
+                "includes/pages/wordset-pages.php:30256",
                 "templates/offline-app-shell-template.php:692"
             ]
         },
@@ -5671,9 +5673,9 @@
                 "includes/login-window.php:2672",
                 "includes/login-window.php:2794",
                 "includes/login-window.php:2985",
-                "includes/pages/wordset-pages.php:28172",
-                "includes/pages/wordset-pages.php:28198",
-                "includes/pages/wordset-pages.php:30233"
+                "includes/pages/wordset-pages.php:28201",
+                "includes/pages/wordset-pages.php:28227",
+                "includes/pages/wordset-pages.php:30293"
             ],
             "public_references": [
                 "includes/login-window.php:2596",
@@ -5681,8 +5683,8 @@
                 "includes/login-window.php:2672",
                 "includes/login-window.php:2794",
                 "includes/login-window.php:2985",
-                "includes/pages/wordset-pages.php:28198",
-                "includes/pages/wordset-pages.php:30233"
+                "includes/pages/wordset-pages.php:28227",
+                "includes/pages/wordset-pages.php:30293"
             ]
         },
         {
@@ -5734,8 +5736,8 @@
                 "includes/admin/offline-app-export.php:2951",
                 "includes/admin/offline-app-export.php:3693",
                 "includes/login-window.php:2813",
-                "includes/pages/wordset-pages.php:15229",
-                "includes/pages/wordset-pages.php:25482",
+                "includes/pages/wordset-pages.php:15237",
+                "includes/pages/wordset-pages.php:25490",
                 "templates/offline-app-shell-template.php:672"
             ],
             "public_references": [
@@ -5828,8 +5830,8 @@
                 "includes/login-window.php:2912",
                 "includes/login-window.php:2914",
                 "includes/login-window.php:2924",
-                "includes/pages/wordset-pages.php:23969",
-                "includes/pages/wordset-pages.php:27916"
+                "includes/pages/wordset-pages.php:23977",
+                "includes/pages/wordset-pages.php:27945"
             ],
             "public_references": [
                 "includes/login-window.php:2912",
@@ -5929,8 +5931,8 @@
             "references": [
                 "includes/admin/image-webp-optimizer-admin.php:1735",
                 "includes/pages/content-lesson-pages.php:1108",
-                "includes/pages/wordset-pages.php:18046",
-                "includes/pages/wordset-pages.php:24861"
+                "includes/pages/wordset-pages.php:18054",
+                "includes/pages/wordset-pages.php:24869"
             ],
             "public_references": [
                 "includes/pages/content-lesson-pages.php:1108"
@@ -6077,11 +6079,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/content-lesson-pages.php:820",
-                "includes/pages/wordset-pages.php:29124"
+                "includes/pages/wordset-pages.php:29169"
             ],
             "public_references": [
                 "includes/pages/content-lesson-pages.php:820",
-                "includes/pages/wordset-pages.php:29124"
+                "includes/pages/wordset-pages.php:29169"
             ]
         },
         {
@@ -6091,13 +6093,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/content-lesson-pages.php:823",
-                "includes/pages/wordset-pages.php:28067",
+                "includes/pages/wordset-pages.php:28096",
                 "includes/pages/wordset-pages.php:5552",
                 "includes/shortcodes/content-lesson-index-shortcode.php:615"
             ],
             "public_references": [
                 "includes/pages/content-lesson-pages.php:823",
-                "includes/pages/wordset-pages.php:28067",
+                "includes/pages/wordset-pages.php:28096",
                 "includes/pages/wordset-pages.php:5552",
                 "includes/shortcodes/content-lesson-index-shortcode.php:615"
             ]
@@ -6383,8 +6385,8 @@
                 "includes/flashcard-shell.php:49",
                 "includes/pages/picture-parts.php:216",
                 "includes/pages/wordset-gender-game.php:234",
-                "includes/pages/wordset-pages.php:26430",
-                "includes/pages/wordset-pages.php:28063",
+                "includes/pages/wordset-pages.php:26449",
+                "includes/pages/wordset-pages.php:28092",
                 "includes/pages/wordset-pages.php:6812",
                 "includes/shortcodes/flashcard-widget.php:786",
                 "includes/shortcodes/flashcard-widget.php:850",
@@ -6396,8 +6398,8 @@
             ],
             "public_references": [
                 "includes/pages/picture-parts.php:216",
-                "includes/pages/wordset-pages.php:26430",
-                "includes/pages/wordset-pages.php:28063",
+                "includes/pages/wordset-pages.php:26449",
+                "includes/pages/wordset-pages.php:28092",
                 "includes/pages/wordset-pages.php:6812",
                 "includes/shortcodes/flashcard-widget.php:786",
                 "includes/shortcodes/flashcard-widget.php:850",
@@ -6818,19 +6820,19 @@
                 "includes/pages/vocab-lesson-pages.php:1978",
                 "includes/pages/vocab-lesson-pages.php:2051",
                 "includes/pages/wordset-pages.php:13836",
-                "includes/pages/wordset-pages.php:28018",
-                "includes/pages/wordset-pages.php:28551",
-                "includes/pages/wordset-pages.php:28562",
-                "includes/pages/wordset-pages.php:28563"
+                "includes/pages/wordset-pages.php:28047",
+                "includes/pages/wordset-pages.php:28580",
+                "includes/pages/wordset-pages.php:28591",
+                "includes/pages/wordset-pages.php:28592"
             ],
             "public_references": [
                 "includes/pages/vocab-lesson-pages.php:1978",
                 "includes/pages/vocab-lesson-pages.php:2051",
                 "includes/pages/wordset-pages.php:13836",
-                "includes/pages/wordset-pages.php:28018",
-                "includes/pages/wordset-pages.php:28551",
-                "includes/pages/wordset-pages.php:28562",
-                "includes/pages/wordset-pages.php:28563"
+                "includes/pages/wordset-pages.php:28047",
+                "includes/pages/wordset-pages.php:28580",
+                "includes/pages/wordset-pages.php:28591",
+                "includes/pages/wordset-pages.php:28592"
             ]
         },
         {
@@ -7143,7 +7145,7 @@
                 "includes/lib/user-study-stars.php:50",
                 "includes/offline-app-sync.php:1420",
                 "includes/pages/wordset-busy-pictures.php:680",
-                "includes/pages/wordset-pages.php:27966",
+                "includes/pages/wordset-pages.php:27995",
                 "includes/shortcodes/flashcard-widget.php:832",
                 "includes/shortcodes/quiz-pages-shortcodes.php:1871",
                 "includes/user-progress.php:11752",
@@ -7166,7 +7168,7 @@
             ],
             "public_references": [
                 "includes/pages/wordset-busy-pictures.php:680",
-                "includes/pages/wordset-pages.php:27966",
+                "includes/pages/wordset-pages.php:27995",
                 "includes/shortcodes/flashcard-widget.php:832",
                 "includes/shortcodes/quiz-pages-shortcodes.php:1871"
             ]
@@ -7180,12 +7182,12 @@
                 "includes/pages/wordset-busy-pictures.php:763",
                 "includes/pages/wordset-gender-game.php:232",
                 "includes/pages/wordset-pages.php:13658",
-                "includes/pages/wordset-pages.php:30189"
+                "includes/pages/wordset-pages.php:30249"
             ],
             "public_references": [
                 "includes/pages/wordset-busy-pictures.php:763",
                 "includes/pages/wordset-pages.php:13658",
-                "includes/pages/wordset-pages.php:30189"
+                "includes/pages/wordset-pages.php:30249"
             ]
         },
         {
@@ -7246,7 +7248,7 @@
             "references": [
                 "includes/pages/wordset-games.php:432",
                 "includes/pages/wordset-pages.php:13663",
-                "includes/pages/wordset-pages.php:30081"
+                "includes/pages/wordset-pages.php:30141"
             ],
             "public_references": [
                 "includes/pages/wordset-games.php:432",
@@ -7710,7 +7712,7 @@
             "msgid": "Invalid audio upload.",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1875",
+                "includes/admin/audio-processor-admin.php:2002",
                 "includes/pages/wordset-games.php:6457",
                 "includes/pages/wordset-zipa-games.php:485",
                 "includes/shortcodes/audio-recording-shortcode.php:464",
@@ -7803,11 +7805,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13647",
-                "includes/pages/wordset-pages.php:30174"
+                "includes/pages/wordset-pages.php:30234"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13647",
-                "includes/pages/wordset-pages.php:30174"
+                "includes/pages/wordset-pages.php:30234"
             ]
         },
         {
@@ -7819,11 +7821,11 @@
                 "includes/pages/wordset-games.php:14",
                 "includes/pages/wordset-games.php:17",
                 "includes/pages/wordset-pages.php:13648",
-                "includes/pages/wordset-pages.php:30493"
+                "includes/pages/wordset-pages.php:30553"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13648",
-                "includes/pages/wordset-pages.php:30493"
+                "includes/pages/wordset-pages.php:30553"
             ]
         },
         {
@@ -7833,13 +7835,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13650",
-                "includes/pages/wordset-pages.php:30175",
-                "includes/pages/wordset-pages.php:30224"
+                "includes/pages/wordset-pages.php:30235",
+                "includes/pages/wordset-pages.php:30284"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13650",
-                "includes/pages/wordset-pages.php:30175",
-                "includes/pages/wordset-pages.php:30224"
+                "includes/pages/wordset-pages.php:30235",
+                "includes/pages/wordset-pages.php:30284"
             ]
         },
         {
@@ -7946,11 +7948,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13660",
-                "includes/pages/wordset-pages.php:30182"
+                "includes/pages/wordset-pages.php:30242"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13660",
-                "includes/pages/wordset-pages.php:30182"
+                "includes/pages/wordset-pages.php:30242"
             ]
         },
         {
@@ -7984,13 +7986,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13664",
-                "includes/pages/wordset-pages.php:30104",
+                "includes/pages/wordset-pages.php:30164",
                 "templates/offline-app-shell-template.php:714",
                 "templates/vocab-lesson-template.php:1318"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13664",
-                "includes/pages/wordset-pages.php:30104",
+                "includes/pages/wordset-pages.php:30164",
                 "templates/offline-app-shell-template.php:714"
             ]
         },
@@ -8001,11 +8003,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13665",
-                "includes/pages/wordset-pages.php:30261"
+                "includes/pages/wordset-pages.php:30321"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13665",
-                "includes/pages/wordset-pages.php:30261"
+                "includes/pages/wordset-pages.php:30321"
             ]
         },
         {
@@ -8015,11 +8017,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13666",
-                "includes/pages/wordset-pages.php:30284"
+                "includes/pages/wordset-pages.php:30344"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13666",
-                "includes/pages/wordset-pages.php:30284"
+                "includes/pages/wordset-pages.php:30344"
             ]
         },
         {
@@ -8066,11 +8068,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13670",
-                "includes/pages/wordset-pages.php:30246"
+                "includes/pages/wordset-pages.php:30306"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13670",
-                "includes/pages/wordset-pages.php:30246"
+                "includes/pages/wordset-pages.php:30306"
             ]
         },
         {
@@ -8080,11 +8082,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13671",
-                "includes/pages/wordset-pages.php:30251"
+                "includes/pages/wordset-pages.php:30311"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13671",
-                "includes/pages/wordset-pages.php:30251"
+                "includes/pages/wordset-pages.php:30311"
             ]
         },
         {
@@ -8094,11 +8096,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13672",
-                "includes/pages/wordset-pages.php:30461"
+                "includes/pages/wordset-pages.php:30521"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13672",
-                "includes/pages/wordset-pages.php:30461"
+                "includes/pages/wordset-pages.php:30521"
             ]
         },
         {
@@ -8108,11 +8110,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13673",
-                "includes/pages/wordset-pages.php:30479"
+                "includes/pages/wordset-pages.php:30539"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13673",
-                "includes/pages/wordset-pages.php:30479"
+                "includes/pages/wordset-pages.php:30539"
             ]
         },
         {
@@ -8122,11 +8124,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13674",
-                "includes/pages/wordset-pages.php:30469"
+                "includes/pages/wordset-pages.php:30529"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13674",
-                "includes/pages/wordset-pages.php:30469"
+                "includes/pages/wordset-pages.php:30529"
             ]
         },
         {
@@ -8136,15 +8138,15 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13675",
-                "includes/pages/wordset-pages.php:30113",
-                "includes/pages/wordset-pages.php:30114",
-                "includes/pages/wordset-pages.php:30115"
+                "includes/pages/wordset-pages.php:30173",
+                "includes/pages/wordset-pages.php:30174",
+                "includes/pages/wordset-pages.php:30175"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13675",
-                "includes/pages/wordset-pages.php:30113",
-                "includes/pages/wordset-pages.php:30114",
-                "includes/pages/wordset-pages.php:30115"
+                "includes/pages/wordset-pages.php:30173",
+                "includes/pages/wordset-pages.php:30174",
+                "includes/pages/wordset-pages.php:30175"
             ]
         },
         {
@@ -8162,17 +8164,17 @@
                 "includes/pages/wordset-editor.php:4723",
                 "includes/pages/wordset-editor.php:4731",
                 "includes/pages/wordset-pages.php:13676",
-                "includes/pages/wordset-pages.php:27993",
-                "includes/pages/wordset-pages.php:28000",
-                "includes/pages/wordset-pages.php:28403",
-                "includes/pages/wordset-pages.php:30122"
+                "includes/pages/wordset-pages.php:28022",
+                "includes/pages/wordset-pages.php:28029",
+                "includes/pages/wordset-pages.php:28432",
+                "includes/pages/wordset-pages.php:30182"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13676",
-                "includes/pages/wordset-pages.php:27993",
-                "includes/pages/wordset-pages.php:28000",
-                "includes/pages/wordset-pages.php:28403",
-                "includes/pages/wordset-pages.php:30122"
+                "includes/pages/wordset-pages.php:28022",
+                "includes/pages/wordset-pages.php:28029",
+                "includes/pages/wordset-pages.php:28432",
+                "includes/pages/wordset-pages.php:30182"
             ]
         },
         {
@@ -8182,11 +8184,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13677",
-                "includes/pages/wordset-pages.php:30125"
+                "includes/pages/wordset-pages.php:30185"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13677",
-                "includes/pages/wordset-pages.php:30125"
+                "includes/pages/wordset-pages.php:30185"
             ]
         },
         {
@@ -8246,11 +8248,11 @@
                 "includes/flashcard-shell.php:181",
                 "includes/pages/wordset-gender-game.php:236",
                 "includes/pages/wordset-pages.php:13682",
-                "includes/pages/wordset-pages.php:30509"
+                "includes/pages/wordset-pages.php:30569"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13682",
-                "includes/pages/wordset-pages.php:30509"
+                "includes/pages/wordset-pages.php:30569"
             ]
         },
         {
@@ -8273,11 +8275,11 @@
             "references": [
                 "includes/pages/wordset-gender-game.php:256",
                 "includes/pages/wordset-pages.php:13684",
-                "includes/pages/wordset-pages.php:30510"
+                "includes/pages/wordset-pages.php:30570"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13684",
-                "includes/pages/wordset-pages.php:30510"
+                "includes/pages/wordset-pages.php:30570"
             ]
         },
         {
@@ -8287,11 +8289,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13685",
-                "includes/pages/wordset-pages.php:30301"
+                "includes/pages/wordset-pages.php:30361"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13685",
-                "includes/pages/wordset-pages.php:30301"
+                "includes/pages/wordset-pages.php:30361"
             ]
         },
         {
@@ -8374,11 +8376,11 @@
             "references": [
                 "includes/pages/wordset-games.php:318",
                 "includes/pages/wordset-pages.php:13692",
-                "includes/pages/wordset-pages.php:30308"
+                "includes/pages/wordset-pages.php:30368"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13692",
-                "includes/pages/wordset-pages.php:30308"
+                "includes/pages/wordset-pages.php:30368"
             ]
         },
         {
@@ -8388,11 +8390,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13693",
-                "includes/pages/wordset-pages.php:30305"
+                "includes/pages/wordset-pages.php:30365"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13693",
-                "includes/pages/wordset-pages.php:30305"
+                "includes/pages/wordset-pages.php:30365"
             ]
         },
         {
@@ -8402,11 +8404,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13696",
-                "includes/pages/wordset-pages.php:30321"
+                "includes/pages/wordset-pages.php:30381"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13696",
-                "includes/pages/wordset-pages.php:30321"
+                "includes/pages/wordset-pages.php:30381"
             ]
         },
         {
@@ -8502,11 +8504,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13706",
-                "includes/pages/wordset-pages.php:30314"
+                "includes/pages/wordset-pages.php:30374"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13706",
-                "includes/pages/wordset-pages.php:30314"
+                "includes/pages/wordset-pages.php:30374"
             ]
         },
         {
@@ -8624,11 +8626,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13718",
-                "includes/pages/wordset-pages.php:30378"
+                "includes/pages/wordset-pages.php:30438"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13718",
-                "includes/pages/wordset-pages.php:30378"
+                "includes/pages/wordset-pages.php:30438"
             ]
         },
         {
@@ -8695,11 +8697,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13726",
-                "includes/pages/wordset-pages.php:30401"
+                "includes/pages/wordset-pages.php:30461"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13726",
-                "includes/pages/wordset-pages.php:30401"
+                "includes/pages/wordset-pages.php:30461"
             ]
         },
         {
@@ -8797,11 +8799,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13736",
-                "includes/pages/wordset-pages.php:30340"
+                "includes/pages/wordset-pages.php:30400"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13736",
-                "includes/pages/wordset-pages.php:30340"
+                "includes/pages/wordset-pages.php:30400"
             ]
         },
         {
@@ -8811,11 +8813,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13737",
-                "includes/pages/wordset-pages.php:30338"
+                "includes/pages/wordset-pages.php:30398"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13737",
-                "includes/pages/wordset-pages.php:30338"
+                "includes/pages/wordset-pages.php:30398"
             ]
         },
         {
@@ -8873,11 +8875,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13744",
-                "includes/pages/wordset-pages.php:30353"
+                "includes/pages/wordset-pages.php:30413"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13744",
-                "includes/pages/wordset-pages.php:30353"
+                "includes/pages/wordset-pages.php:30413"
             ]
         },
         {
@@ -8983,17 +8985,17 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13831",
-                "includes/pages/wordset-pages.php:28017",
-                "includes/pages/wordset-pages.php:28525",
-                "includes/pages/wordset-pages.php:28536",
-                "includes/pages/wordset-pages.php:28537"
+                "includes/pages/wordset-pages.php:28046",
+                "includes/pages/wordset-pages.php:28554",
+                "includes/pages/wordset-pages.php:28565",
+                "includes/pages/wordset-pages.php:28566"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13831",
-                "includes/pages/wordset-pages.php:28017",
-                "includes/pages/wordset-pages.php:28525",
-                "includes/pages/wordset-pages.php:28536",
-                "includes/pages/wordset-pages.php:28537"
+                "includes/pages/wordset-pages.php:28046",
+                "includes/pages/wordset-pages.php:28554",
+                "includes/pages/wordset-pages.php:28565",
+                "includes/pages/wordset-pages.php:28566"
             ]
         },
         {
@@ -9028,13 +9030,13 @@
             "references": [
                 "includes/pages/wordset-editor.php:996",
                 "includes/pages/wordset-pages.php:13858",
-                "includes/pages/wordset-pages.php:27980",
-                "includes/pages/wordset-pages.php:28461"
+                "includes/pages/wordset-pages.php:28009",
+                "includes/pages/wordset-pages.php:28490"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13858",
-                "includes/pages/wordset-pages.php:27980",
-                "includes/pages/wordset-pages.php:28461"
+                "includes/pages/wordset-pages.php:28009",
+                "includes/pages/wordset-pages.php:28490"
             ]
         },
         {
@@ -9044,11 +9046,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13896",
-                "includes/pages/wordset-pages.php:27936"
+                "includes/pages/wordset-pages.php:27965"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13896",
-                "includes/pages/wordset-pages.php:27936"
+                "includes/pages/wordset-pages.php:27965"
             ]
         },
         {
@@ -9058,11 +9060,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13899",
-                "includes/pages/wordset-pages.php:27937"
+                "includes/pages/wordset-pages.php:27966"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13899",
-                "includes/pages/wordset-pages.php:27937"
+                "includes/pages/wordset-pages.php:27966"
             ]
         },
         {
@@ -9072,11 +9074,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13902",
-                "includes/pages/wordset-pages.php:27938"
+                "includes/pages/wordset-pages.php:27967"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13902",
-                "includes/pages/wordset-pages.php:27938"
+                "includes/pages/wordset-pages.php:27967"
             ]
         },
         {
@@ -9086,11 +9088,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13904",
-                "includes/pages/wordset-pages.php:29282"
+                "includes/pages/wordset-pages.php:29327"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13904",
-                "includes/pages/wordset-pages.php:29282"
+                "includes/pages/wordset-pages.php:29327"
             ]
         },
         {
@@ -9179,11 +9181,11 @@
             "msgid": "Study",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:14601",
+                "includes/pages/wordset-pages.php:14595",
                 "templates/offline-app-shell-template.php:710"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:14601",
+                "includes/pages/wordset-pages.php:14595",
                 "templates/offline-app-shell-template.php:710"
             ]
         },
@@ -9193,10 +9195,10 @@
             "msgid": "Study Settings",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:14652"
+                "includes/pages/wordset-pages.php:14649"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:14652"
+                "includes/pages/wordset-pages.php:14649"
             ]
         },
         {
@@ -9217,10 +9219,10 @@
             "msgid": "Choose a tool for this word set.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:14882"
+                "includes/pages/wordset-pages.php:14890"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:14882"
+                "includes/pages/wordset-pages.php:14890"
             ]
         },
         {
@@ -9229,14 +9231,14 @@
             "msgid": "In progress words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:25861",
-                "includes/pages/wordset-pages.php:26029",
-                "includes/pages/wordset-pages.php:27949"
+                "includes/pages/wordset-pages.php:25869",
+                "includes/pages/wordset-pages.php:26037",
+                "includes/pages/wordset-pages.php:27978"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:25861",
-                "includes/pages/wordset-pages.php:26029",
-                "includes/pages/wordset-pages.php:27949"
+                "includes/pages/wordset-pages.php:25869",
+                "includes/pages/wordset-pages.php:26037",
+                "includes/pages/wordset-pages.php:27978"
             ]
         },
         {
@@ -9245,14 +9247,14 @@
             "msgid": "Learned words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:25862",
-                "includes/pages/wordset-pages.php:26033",
-                "includes/pages/wordset-pages.php:27950"
+                "includes/pages/wordset-pages.php:25870",
+                "includes/pages/wordset-pages.php:26041",
+                "includes/pages/wordset-pages.php:27979"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:25862",
-                "includes/pages/wordset-pages.php:26033",
-                "includes/pages/wordset-pages.php:27950"
+                "includes/pages/wordset-pages.php:25870",
+                "includes/pages/wordset-pages.php:26041",
+                "includes/pages/wordset-pages.php:27979"
             ]
         },
         {
@@ -9261,10 +9263,10 @@
             "msgid": "Upcoming activities",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:25870"
+                "includes/pages/wordset-pages.php:25878"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:25870"
+                "includes/pages/wordset-pages.php:25878"
             ]
         },
         {
@@ -9280,14 +9282,14 @@
                 "includes/flashcard-shell.php:70",
                 "includes/pages/wordset-editor.php:4883",
                 "includes/pages/wordset-editor.php:4942",
-                "includes/pages/wordset-pages.php:14610",
-                "includes/pages/wordset-pages.php:17755",
-                "includes/pages/wordset-pages.php:25656",
-                "includes/pages/wordset-pages.php:25943",
-                "includes/pages/wordset-pages.php:27912",
-                "includes/pages/wordset-pages.php:27928",
-                "includes/pages/wordset-pages.php:27997",
-                "includes/pages/wordset-pages.php:28278",
+                "includes/pages/wordset-pages.php:14604",
+                "includes/pages/wordset-pages.php:17763",
+                "includes/pages/wordset-pages.php:25664",
+                "includes/pages/wordset-pages.php:25951",
+                "includes/pages/wordset-pages.php:27941",
+                "includes/pages/wordset-pages.php:27957",
+                "includes/pages/wordset-pages.php:28026",
+                "includes/pages/wordset-pages.php:28307",
                 "includes/post-types/word-audio-post-type.php:115",
                 "includes/post-types/word-image-post-type.php:1220",
                 "includes/post-types/words-post-type.php:2004",
@@ -9295,11 +9297,11 @@
                 "includes/shortcodes/word-grid-shortcode.php:5917"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:25943",
-                "includes/pages/wordset-pages.php:27912",
-                "includes/pages/wordset-pages.php:27928",
-                "includes/pages/wordset-pages.php:27997",
-                "includes/pages/wordset-pages.php:28278",
+                "includes/pages/wordset-pages.php:25951",
+                "includes/pages/wordset-pages.php:27941",
+                "includes/pages/wordset-pages.php:27957",
+                "includes/pages/wordset-pages.php:28026",
+                "includes/pages/wordset-pages.php:28307",
                 "includes/shortcodes/flashcard-widget.php:753",
                 "includes/shortcodes/word-grid-shortcode.php:5917"
             ]
@@ -9310,12 +9312,12 @@
             "msgid": "Remove activity",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:25980",
-                "includes/pages/wordset-pages.php:27970"
+                "includes/pages/wordset-pages.php:25988",
+                "includes/pages/wordset-pages.php:27999"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:25980",
-                "includes/pages/wordset-pages.php:27970"
+                "includes/pages/wordset-pages.php:25988",
+                "includes/pages/wordset-pages.php:27999"
             ]
         },
         {
@@ -9324,12 +9326,12 @@
             "msgid": "No upcoming activities yet.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:25987",
-                "includes/pages/wordset-pages.php:27969"
+                "includes/pages/wordset-pages.php:25995",
+                "includes/pages/wordset-pages.php:27998"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:25987",
-                "includes/pages/wordset-pages.php:27969"
+                "includes/pages/wordset-pages.php:25995",
+                "includes/pages/wordset-pages.php:27998"
             ]
         },
         {
@@ -9338,10 +9340,10 @@
             "msgid": "Study priorities",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:26019"
+                "includes/pages/wordset-pages.php:26027"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26019"
+                "includes/pages/wordset-pages.php:26027"
             ]
         },
         {
@@ -9350,10 +9352,10 @@
             "msgid": "Select one focus (optional)",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:26021"
+                "includes/pages/wordset-pages.php:26029"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26021"
+                "includes/pages/wordset-pages.php:26029"
             ]
         },
         {
@@ -9362,10 +9364,10 @@
             "msgid": "Study priority focus",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:26022"
+                "includes/pages/wordset-pages.php:26030"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26022"
+                "includes/pages/wordset-pages.php:26030"
             ]
         },
         {
@@ -9374,12 +9376,12 @@
             "msgid": "Transition speed",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:26050",
-                "includes/pages/wordset-pages.php:26051"
+                "includes/pages/wordset-pages.php:26058",
+                "includes/pages/wordset-pages.php:26059"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26050",
-                "includes/pages/wordset-pages.php:26051"
+                "includes/pages/wordset-pages.php:26058",
+                "includes/pages/wordset-pages.php:26059"
             ]
         },
         {
@@ -9388,10 +9390,10 @@
             "msgid": "Standard",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:26052"
+                "includes/pages/wordset-pages.php:26060"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26052"
+                "includes/pages/wordset-pages.php:26060"
             ]
         },
         {
@@ -9400,10 +9402,10 @@
             "msgid": "Faster",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:26053"
+                "includes/pages/wordset-pages.php:26061"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26053"
+                "includes/pages/wordset-pages.php:26061"
             ]
         },
         {
@@ -9412,10 +9414,10 @@
             "msgid": "Learning goals",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:26058"
+                "includes/pages/wordset-pages.php:26066"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26058"
+                "includes/pages/wordset-pages.php:26066"
             ]
         },
         {
@@ -9424,11 +9426,11 @@
             "msgid": "Enabled modes",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:26059",
+                "includes/pages/wordset-pages.php:26067",
                 "includes/privacy.php:807"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26059"
+                "includes/pages/wordset-pages.php:26067"
             ]
         },
         {
@@ -9439,8 +9441,8 @@
             "references": [
                 "includes/flashcard-shell.php:55",
                 "includes/lib/wordset-level-daily-layout.php:50",
-                "includes/pages/wordset-pages.php:26431",
-                "includes/pages/wordset-pages.php:28065",
+                "includes/pages/wordset-pages.php:26450",
+                "includes/pages/wordset-pages.php:28094",
                 "includes/pages/wordset-pages.php:6813",
                 "includes/shortcodes/flashcard-widget.php:754",
                 "includes/shortcodes/flashcard-widget.php:785",
@@ -9451,8 +9453,8 @@
                 "templates/vocab-lesson-template.php:199"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26431",
-                "includes/pages/wordset-pages.php:28065",
+                "includes/pages/wordset-pages.php:26450",
+                "includes/pages/wordset-pages.php:28094",
                 "includes/pages/wordset-pages.php:6813",
                 "includes/shortcodes/flashcard-widget.php:754",
                 "includes/shortcodes/flashcard-widget.php:785",
@@ -9472,11 +9474,11 @@
                 "includes/flashcard-shell.php:57",
                 "includes/lib/wordset-level-daily-layout.php:49",
                 "includes/pages/wordset-editor.php:1025",
-                "includes/pages/wordset-pages.php:26432",
-                "includes/pages/wordset-pages.php:28045",
-                "includes/pages/wordset-pages.php:28055",
-                "includes/pages/wordset-pages.php:28064",
-                "includes/pages/wordset-pages.php:28268",
+                "includes/pages/wordset-pages.php:26451",
+                "includes/pages/wordset-pages.php:28074",
+                "includes/pages/wordset-pages.php:28084",
+                "includes/pages/wordset-pages.php:28093",
+                "includes/pages/wordset-pages.php:28297",
                 "includes/pages/wordset-pages.php:6814",
                 "includes/shortcodes/editor-hub-shortcode.php:1059",
                 "includes/shortcodes/editor-hub-shortcode.php:515",
@@ -9491,11 +9493,11 @@
                 "templates/vocab-lesson-template.php:830"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:26432",
-                "includes/pages/wordset-pages.php:28045",
-                "includes/pages/wordset-pages.php:28055",
-                "includes/pages/wordset-pages.php:28064",
-                "includes/pages/wordset-pages.php:28268",
+                "includes/pages/wordset-pages.php:26451",
+                "includes/pages/wordset-pages.php:28074",
+                "includes/pages/wordset-pages.php:28084",
+                "includes/pages/wordset-pages.php:28093",
+                "includes/pages/wordset-pages.php:28297",
                 "includes/pages/wordset-pages.php:6814",
                 "includes/shortcodes/flashcard-widget.php:787",
                 "includes/shortcodes/flashcard-widget.php:792",
@@ -9511,10 +9513,10 @@
             "msgid": "This will permanently delete your progress for all categories in this word set. This cannot be undone. Continue?",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27044"
+                "includes/pages/wordset-pages.php:27063"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27044"
+                "includes/pages/wordset-pages.php:27063"
             ]
         },
         {
@@ -9523,10 +9525,10 @@
             "msgid": "This will permanently delete your progress for %s. This cannot be undone. Continue?",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27045"
+                "includes/pages/wordset-pages.php:27064"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27045"
+                "includes/pages/wordset-pages.php:27064"
             ]
         },
         {
@@ -9535,10 +9537,10 @@
             "msgid": "Reset progress for %s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27046"
+                "includes/pages/wordset-pages.php:27065"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27046"
+                "includes/pages/wordset-pages.php:27065"
             ]
         },
         {
@@ -9547,10 +9549,10 @@
             "msgid": "%d mode enabled",
             "msgid_plural": "%d modes enabled",
             "references": [
-                "includes/pages/wordset-pages.php:27233"
+                "includes/pages/wordset-pages.php:27252"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27233"
+                "includes/pages/wordset-pages.php:27252"
             ]
         },
         {
@@ -9559,10 +9561,10 @@
             "msgid": "%d activity queued",
             "msgid_plural": "%d activities queued",
             "references": [
-                "includes/pages/wordset-pages.php:27240"
+                "includes/pages/wordset-pages.php:27259"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27240"
+                "includes/pages/wordset-pages.php:27259"
             ]
         },
         {
@@ -9571,16 +9573,16 @@
             "msgid": "Loading next recommendation...",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27908",
-                "includes/pages/wordset-pages.php:27909",
-                "includes/pages/wordset-pages.php:29096",
+                "includes/pages/wordset-pages.php:27937",
+                "includes/pages/wordset-pages.php:27938",
+                "includes/pages/wordset-pages.php:29141",
                 "includes/shortcodes/flashcard-widget.php:857",
                 "templates/offline-app-shell-template.php:733"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27908",
-                "includes/pages/wordset-pages.php:27909",
-                "includes/pages/wordset-pages.php:29096",
+                "includes/pages/wordset-pages.php:27937",
+                "includes/pages/wordset-pages.php:27938",
+                "includes/pages/wordset-pages.php:29141",
                 "includes/shortcodes/flashcard-widget.php:857",
                 "templates/offline-app-shell-template.php:733"
             ]
@@ -9591,11 +9593,11 @@
             "msgid": "Recommended: %1$s in %2$s (%3$d words).",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27910",
+                "includes/pages/wordset-pages.php:27939",
                 "includes/shortcodes/flashcard-widget.php:859"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27910",
+                "includes/pages/wordset-pages.php:27939",
                 "includes/shortcodes/flashcard-widget.php:859"
             ]
         },
@@ -9605,11 +9607,11 @@
             "msgid": "Recommended: %1$s in %2$s.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27911",
+                "includes/pages/wordset-pages.php:27940",
                 "includes/shortcodes/flashcard-widget.php:860"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27911",
+                "includes/pages/wordset-pages.php:27940",
                 "includes/shortcodes/flashcard-widget.php:860"
             ]
         },
@@ -9620,11 +9622,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/flashcard-shell.php:172",
-                "includes/pages/wordset-pages.php:27925",
+                "includes/pages/wordset-pages.php:27954",
                 "includes/shortcodes/flashcard-widget.php:808"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27925",
+                "includes/pages/wordset-pages.php:27954",
                 "includes/shortcodes/flashcard-widget.php:808"
             ]
         },
@@ -9637,17 +9639,17 @@
                 "includes/admin/missing-audio-admin-page.php:601",
                 "includes/admin/word-images-fixer.php:159",
                 "includes/admin/word-option-rules-admin.php:2628",
-                "includes/pages/wordset-pages.php:27926",
-                "includes/pages/wordset-pages.php:28161",
-                "includes/pages/wordset-pages.php:30229",
+                "includes/pages/wordset-pages.php:27955",
+                "includes/pages/wordset-pages.php:28190",
+                "includes/pages/wordset-pages.php:30289",
                 "includes/shortcodes/audio-recording-shortcode.php:1268",
                 "includes/shortcodes/editor-hub-shortcode.php:1007",
                 "includes/shortcodes/site-tools-shortcode.php:1177",
                 "templates/vocab-lesson-template.php:737"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27926",
-                "includes/pages/wordset-pages.php:30229"
+                "includes/pages/wordset-pages.php:27955",
+                "includes/pages/wordset-pages.php:30289"
             ]
         },
         {
@@ -9657,11 +9659,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/flashcard-shell.php:165",
-                "includes/pages/wordset-pages.php:27927",
+                "includes/pages/wordset-pages.php:27956",
                 "includes/shortcodes/flashcard-widget.php:801"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27927",
+                "includes/pages/wordset-pages.php:27956",
                 "includes/shortcodes/flashcard-widget.php:801"
             ]
         },
@@ -9673,14 +9675,14 @@
             "references": [
                 "includes/flashcard-shell.php:178",
                 "includes/lib/wordset-language-settings.php:133",
-                "includes/pages/wordset-pages.php:27929",
-                "includes/pages/wordset-pages.php:29090",
+                "includes/pages/wordset-pages.php:27958",
+                "includes/pages/wordset-pages.php:29135",
                 "includes/shortcodes/flashcard-widget.php:856",
                 "templates/offline-app-shell-template.php:727"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27929",
-                "includes/pages/wordset-pages.php:29090",
+                "includes/pages/wordset-pages.php:27958",
+                "includes/pages/wordset-pages.php:29135",
                 "includes/shortcodes/flashcard-widget.php:856",
                 "templates/offline-app-shell-template.php:727"
             ]
@@ -9691,14 +9693,14 @@
             "msgid": "Select categories to study together",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27930",
-                "includes/pages/wordset-pages.php:29286",
+                "includes/pages/wordset-pages.php:27959",
+                "includes/pages/wordset-pages.php:29331",
                 "includes/shortcodes/flashcard-widget.php:842",
                 "templates/offline-app-shell-template.php:814"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27930",
-                "includes/pages/wordset-pages.php:29286",
+                "includes/pages/wordset-pages.php:27959",
+                "includes/pages/wordset-pages.php:29331",
                 "includes/shortcodes/flashcard-widget.php:842",
                 "templates/offline-app-shell-template.php:814"
             ]
@@ -9710,12 +9712,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-editor.php:4642",
-                "includes/pages/wordset-pages.php:27931",
+                "includes/pages/wordset-pages.php:27960",
                 "includes/shortcodes/dictionary-shortcode.php:3615",
                 "includes/shortcodes/dictionary-shortcode.php:3629"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27931",
+                "includes/pages/wordset-pages.php:27960",
                 "includes/shortcodes/dictionary-shortcode.php:3615",
                 "includes/shortcodes/dictionary-shortcode.php:3629"
             ]
@@ -9726,10 +9728,10 @@
             "msgid": "%1$d selected \u00b7 %2$d words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27932"
+                "includes/pages/wordset-pages.php:27961"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27932"
+                "includes/pages/wordset-pages.php:27961"
             ]
         },
         {
@@ -9738,16 +9740,16 @@
             "msgid": "Starred only",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27934",
-                "includes/pages/wordset-pages.php:28019",
-                "includes/pages/wordset-pages.php:29296",
-                "includes/pages/wordset-pages.php:29299"
+                "includes/pages/wordset-pages.php:27963",
+                "includes/pages/wordset-pages.php:28048",
+                "includes/pages/wordset-pages.php:29341",
+                "includes/pages/wordset-pages.php:29344"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27934",
-                "includes/pages/wordset-pages.php:28019",
-                "includes/pages/wordset-pages.php:29296",
-                "includes/pages/wordset-pages.php:29299"
+                "includes/pages/wordset-pages.php:27963",
+                "includes/pages/wordset-pages.php:28048",
+                "includes/pages/wordset-pages.php:29341",
+                "includes/pages/wordset-pages.php:29344"
             ]
         },
         {
@@ -9756,14 +9758,14 @@
             "msgid": "Hard words only",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27935",
-                "includes/pages/wordset-pages.php:29302",
-                "includes/pages/wordset-pages.php:29305"
+                "includes/pages/wordset-pages.php:27964",
+                "includes/pages/wordset-pages.php:29347",
+                "includes/pages/wordset-pages.php:29350"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27935",
-                "includes/pages/wordset-pages.php:29302",
-                "includes/pages/wordset-pages.php:29305"
+                "includes/pages/wordset-pages.php:27964",
+                "includes/pages/wordset-pages.php:29347",
+                "includes/pages/wordset-pages.php:29350"
             ]
         },
         {
@@ -9774,16 +9776,16 @@
             "references": [
                 "includes/admin/ipa-keyboard-admin.php:586",
                 "includes/flashcard-shell.php:73",
-                "includes/pages/wordset-pages.php:27939",
-                "includes/pages/wordset-pages.php:28030",
-                "includes/pages/wordset-pages.php:29288",
+                "includes/pages/wordset-pages.php:27968",
+                "includes/pages/wordset-pages.php:28059",
+                "includes/pages/wordset-pages.php:29333",
                 "includes/shortcodes/flashcard-widget.php:845",
                 "templates/offline-app-shell-template.php:809"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27939",
-                "includes/pages/wordset-pages.php:28030",
-                "includes/pages/wordset-pages.php:29288",
+                "includes/pages/wordset-pages.php:27968",
+                "includes/pages/wordset-pages.php:28059",
+                "includes/pages/wordset-pages.php:29333",
                 "includes/shortcodes/flashcard-widget.php:845",
                 "templates/offline-app-shell-template.php:809"
             ]
@@ -9795,13 +9797,13 @@
             "msgid_plural": null,
             "references": [
                 "includes/flashcard-shell.php:72",
-                "includes/pages/wordset-pages.php:27940",
-                "includes/pages/wordset-pages.php:28031",
+                "includes/pages/wordset-pages.php:27969",
+                "includes/pages/wordset-pages.php:28060",
                 "includes/shortcodes/flashcard-widget.php:846"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27940",
-                "includes/pages/wordset-pages.php:28031",
+                "includes/pages/wordset-pages.php:27969",
+                "includes/pages/wordset-pages.php:28060",
                 "includes/shortcodes/flashcard-widget.php:846"
             ]
         },
@@ -9812,11 +9814,11 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-editor.php:4916",
-                "includes/pages/wordset-pages.php:27941",
+                "includes/pages/wordset-pages.php:27970",
                 "includes/pages/wordset-pages.php:7336"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27941",
+                "includes/pages/wordset-pages.php:27970",
                 "includes/pages/wordset-pages.php:7336"
             ]
         },
@@ -9827,12 +9829,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/ipa-keyboard-admin.php:538",
-                "includes/pages/wordset-pages.php:27942",
+                "includes/pages/wordset-pages.php:27971",
                 "includes/pages/wordset-pages.php:7366",
                 "includes/pages/wordset-pages.php:7375"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27942",
+                "includes/pages/wordset-pages.php:27971",
                 "includes/pages/wordset-pages.php:7366"
             ]
         },
@@ -9842,10 +9844,10 @@
             "msgid": "Starred words in %s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27944"
+                "includes/pages/wordset-pages.php:27973"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27944"
+                "includes/pages/wordset-pages.php:27973"
             ]
         },
         {
@@ -9854,13 +9856,13 @@
             "msgid": "Quiz modes",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27945",
-                "includes/pages/wordset-pages.php:29076",
+                "includes/pages/wordset-pages.php:27974",
+                "includes/pages/wordset-pages.php:29121",
                 "templates/vocab-lesson-template.php:1540"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27945",
-                "includes/pages/wordset-pages.php:29076",
+                "includes/pages/wordset-pages.php:27974",
+                "includes/pages/wordset-pages.php:29121",
                 "templates/vocab-lesson-template.php:1540"
             ]
         },
@@ -9870,11 +9872,11 @@
             "msgid": "Quiz modes for %s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27946",
+                "includes/pages/wordset-pages.php:27975",
                 "includes/pages/wordset-pages.php:7519"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27946",
+                "includes/pages/wordset-pages.php:27975",
                 "includes/pages/wordset-pages.php:7519"
             ]
         },
@@ -9884,12 +9886,12 @@
             "msgid": "%1$s: %2$s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27947",
+                "includes/pages/wordset-pages.php:27976",
                 "includes/pages/wordset-pages.php:7531",
                 "includes/shortcodes/flashcard-widget.php:865"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27947",
+                "includes/pages/wordset-pages.php:27976",
                 "includes/pages/wordset-pages.php:7531",
                 "includes/shortcodes/flashcard-widget.php:865"
             ]
@@ -9904,14 +9906,14 @@
                 "includes/admin/ipa-keyboard-admin.php:410",
                 "includes/admin/ipa-keyboard-admin.php:558",
                 "includes/admin/word-option-rules-admin.php:1946",
-                "includes/pages/wordset-pages.php:17848",
-                "includes/pages/wordset-pages.php:27953",
+                "includes/pages/wordset-pages.php:17856",
+                "includes/pages/wordset-pages.php:27982",
                 "includes/post-types/prompt-card-post-type.php:1171",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:239",
                 "templates/vocab-lesson-template.php:680"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27953",
+                "includes/pages/wordset-pages.php:27982",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:239"
             ]
         },
@@ -9921,12 +9923,12 @@
             "msgid": "Unable to save right now.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27954",
-                "includes/pages/wordset-pages.php:28073",
+                "includes/pages/wordset-pages.php:27983",
+                "includes/pages/wordset-pages.php:28102",
                 "includes/shortcodes/flashcard-widget.php:782"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27954",
+                "includes/pages/wordset-pages.php:27983",
                 "includes/shortcodes/flashcard-widget.php:782"
             ]
         },
@@ -9936,13 +9938,13 @@
             "msgid": "Saving...",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:137",
-                "includes/admin/audio-processor-admin.php:162",
+                "includes/admin/audio-processor-admin.php:142",
+                "includes/admin/audio-processor-admin.php:167",
                 "includes/admin/ipa-keyboard-admin.php:395",
                 "includes/content-lesson-cloze.php:305",
                 "includes/pages/content-lesson-pages.php:1308",
-                "includes/pages/wordset-pages.php:27955",
-                "includes/pages/wordset-pages.php:28071",
+                "includes/pages/wordset-pages.php:27984",
+                "includes/pages/wordset-pages.php:28100",
                 "includes/shortcodes/audio-recording-shortcode.php:1679",
                 "includes/shortcodes/content-lesson-index-shortcode.php:388",
                 "includes/shortcodes/dictionary-shortcode.php:342",
@@ -9950,7 +9952,7 @@
                 "templates/vocab-lesson-template.php:461"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27955",
+                "includes/pages/wordset-pages.php:27984",
                 "includes/shortcodes/content-lesson-index-shortcode.php:388"
             ]
         },
@@ -9960,11 +9962,11 @@
             "msgid": "Select at least one category.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27958",
+                "includes/pages/wordset-pages.php:27987",
                 "includes/user-progress.php:13502"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27958"
+                "includes/pages/wordset-pages.php:27987"
             ]
         },
         {
@@ -9973,10 +9975,10 @@
             "msgid": "No starred words are available for this selection.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27960"
+                "includes/pages/wordset-pages.php:27989"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27960"
+                "includes/pages/wordset-pages.php:27989"
             ]
         },
         {
@@ -9985,10 +9987,10 @@
             "msgid": "No hard words are available for this selection.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27961"
+                "includes/pages/wordset-pages.php:27990"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27961"
+                "includes/pages/wordset-pages.php:27990"
             ]
         },
         {
@@ -9997,10 +9999,10 @@
             "msgid": "No new words are available for this selection.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27962"
+                "includes/pages/wordset-pages.php:27991"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27962"
+                "includes/pages/wordset-pages.php:27991"
             ]
         },
         {
@@ -10009,10 +10011,10 @@
             "msgid": "No in progress words are available for this selection.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27963"
+                "includes/pages/wordset-pages.php:27992"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27963"
+                "includes/pages/wordset-pages.php:27992"
             ]
         },
         {
@@ -10021,10 +10023,10 @@
             "msgid": "No learned words are available for this selection.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27964"
+                "includes/pages/wordset-pages.php:27993"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27964"
+                "includes/pages/wordset-pages.php:27993"
             ]
         },
         {
@@ -10033,10 +10035,10 @@
             "msgid": "No starred hard words are available for this selection.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27965"
+                "includes/pages/wordset-pages.php:27994"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27965"
+                "includes/pages/wordset-pages.php:27994"
             ]
         },
         {
@@ -10045,12 +10047,12 @@
             "msgid": "No hidden categories in this word set.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27967",
-                "includes/pages/wordset-pages.php:28765"
+                "includes/pages/wordset-pages.php:27996",
+                "includes/pages/wordset-pages.php:28794"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27967",
-                "includes/pages/wordset-pages.php:28765"
+                "includes/pages/wordset-pages.php:27996",
+                "includes/pages/wordset-pages.php:28794"
             ]
         },
         {
@@ -10059,13 +10061,13 @@
             "msgid": "Hidden Categories",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27968",
-                "includes/pages/wordset-pages.php:28755",
-                "includes/pages/wordset-pages.php:28974"
+                "includes/pages/wordset-pages.php:27997",
+                "includes/pages/wordset-pages.php:28784",
+                "includes/pages/wordset-pages.php:29008"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27968",
-                "includes/pages/wordset-pages.php:28755"
+                "includes/pages/wordset-pages.php:27997",
+                "includes/pages/wordset-pages.php:28784"
             ]
         },
         {
@@ -10074,22 +10076,22 @@
             "msgid": "Progress",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27972",
-                "includes/pages/wordset-pages.php:27983",
-                "includes/pages/wordset-pages.php:28186",
-                "includes/pages/wordset-pages.php:28277",
-                "includes/pages/wordset-pages.php:28329",
-                "includes/pages/wordset-pages.php:30364",
+                "includes/pages/wordset-pages.php:28001",
+                "includes/pages/wordset-pages.php:28012",
+                "includes/pages/wordset-pages.php:28215",
+                "includes/pages/wordset-pages.php:28306",
+                "includes/pages/wordset-pages.php:28358",
+                "includes/pages/wordset-pages.php:30424",
                 "includes/pages/wordset-pages.php:7491",
                 "includes/shortcodes/editor-hub-shortcode.php:1102"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27972",
-                "includes/pages/wordset-pages.php:27983",
-                "includes/pages/wordset-pages.php:28186",
-                "includes/pages/wordset-pages.php:28277",
-                "includes/pages/wordset-pages.php:28329",
-                "includes/pages/wordset-pages.php:30364"
+                "includes/pages/wordset-pages.php:28001",
+                "includes/pages/wordset-pages.php:28012",
+                "includes/pages/wordset-pages.php:28215",
+                "includes/pages/wordset-pages.php:28306",
+                "includes/pages/wordset-pages.php:28358",
+                "includes/pages/wordset-pages.php:30424"
             ]
         },
         {
@@ -10098,12 +10100,12 @@
             "msgid": "Loading progress...",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27973",
-                "includes/pages/wordset-pages.php:28213"
+                "includes/pages/wordset-pages.php:28002",
+                "includes/pages/wordset-pages.php:28242"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27973",
-                "includes/pages/wordset-pages.php:28213"
+                "includes/pages/wordset-pages.php:28002",
+                "includes/pages/wordset-pages.php:28242"
             ]
         },
         {
@@ -10112,10 +10114,10 @@
             "msgid": "Progress is unavailable right now.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27974"
+                "includes/pages/wordset-pages.php:28003"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27974"
+                "includes/pages/wordset-pages.php:28003"
             ]
         },
         {
@@ -10124,10 +10126,10 @@
             "msgid": "Selected categories (%d)",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27975"
+                "includes/pages/wordset-pages.php:28004"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27975"
+                "includes/pages/wordset-pages.php:28004"
             ]
         },
         {
@@ -10136,10 +10138,10 @@
             "msgid": "All categories (%d)",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27976"
+                "includes/pages/wordset-pages.php:28005"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27976"
+                "includes/pages/wordset-pages.php:28005"
             ]
         },
         {
@@ -10148,8 +10150,8 @@
             "msgid": "Word",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1309",
-                "includes/admin/audio-processor-admin.php:156",
+                "includes/admin/audio-processor-admin.php:1432",
+                "includes/admin/audio-processor-admin.php:161",
                 "includes/admin/bulk-translation-admin.php:199",
                 "includes/admin/bulk-translation-admin.php:221",
                 "includes/admin/export-import.php:4648",
@@ -10161,9 +10163,9 @@
                 "includes/admin/word-option-rules-admin.php:2275",
                 "includes/pages/wordset-editor.php:4879",
                 "includes/pages/wordset-editor.php:4918",
-                "includes/pages/wordset-pages.php:27977",
-                "includes/pages/wordset-pages.php:28436",
-                "includes/pages/wordset-pages.php:28438",
+                "includes/pages/wordset-pages.php:28006",
+                "includes/pages/wordset-pages.php:28465",
+                "includes/pages/wordset-pages.php:28467",
                 "includes/post-types/word-audio-post-type.php:114",
                 "includes/post-types/words-post-type.php:22",
                 "includes/privacy.php:1082",
@@ -10175,9 +10177,9 @@
                 "includes/shortcodes/word-grid-shortcode.php:5912"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27977",
-                "includes/pages/wordset-pages.php:28436",
-                "includes/pages/wordset-pages.php:28438",
+                "includes/pages/wordset-pages.php:28006",
+                "includes/pages/wordset-pages.php:28465",
+                "includes/pages/wordset-pages.php:28467",
                 "includes/shortcodes/ranked-word-list-shortcode.php:635",
                 "includes/shortcodes/ranked-word-list-shortcode.php:652",
                 "includes/shortcodes/word-grid-shortcode.php:5912"
@@ -10195,11 +10197,11 @@
                 "includes/admin/user-progress-report.php:941",
                 "includes/admin/word-option-rules-admin.php:1888",
                 "includes/pages/wordset-editor.php:4706",
-                "includes/pages/wordset-pages.php:18356",
-                "includes/pages/wordset-pages.php:27978",
-                "includes/pages/wordset-pages.php:28323",
-                "includes/pages/wordset-pages.php:28442",
-                "includes/pages/wordset-pages.php:28450",
+                "includes/pages/wordset-pages.php:18364",
+                "includes/pages/wordset-pages.php:28007",
+                "includes/pages/wordset-pages.php:28352",
+                "includes/pages/wordset-pages.php:28471",
+                "includes/pages/wordset-pages.php:28479",
                 "includes/post-types/prompt-card-post-type.php:1352",
                 "includes/privacy.php:1004",
                 "includes/privacy.php:1086",
@@ -10212,10 +10214,10 @@
                 "templates/vocab-lesson-template.php:1106"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27978",
-                "includes/pages/wordset-pages.php:28323",
-                "includes/pages/wordset-pages.php:28442",
-                "includes/pages/wordset-pages.php:28450",
+                "includes/pages/wordset-pages.php:28007",
+                "includes/pages/wordset-pages.php:28352",
+                "includes/pages/wordset-pages.php:28471",
+                "includes/pages/wordset-pages.php:28479",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:222"
             ]
         },
@@ -10225,8 +10227,8 @@
             "msgid": "Part of speech",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27979",
-                "includes/pages/wordset-pages.php:28469",
+                "includes/pages/wordset-pages.php:28008",
+                "includes/pages/wordset-pages.php:28498",
                 "includes/post-types/dictionary-entry-post-type.php:1487",
                 "includes/shortcodes/editor-hub-shortcode.php:1058",
                 "includes/shortcodes/editor-hub-shortcode.php:514",
@@ -10234,8 +10236,8 @@
                 "templates/vocab-lesson-template.php:784"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27979",
-                "includes/pages/wordset-pages.php:28469"
+                "includes/pages/wordset-pages.php:28008",
+                "includes/pages/wordset-pages.php:28498"
             ]
         },
         {
@@ -10245,12 +10247,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/lti-integration.php:240",
-                "includes/pages/wordset-pages.php:27981",
-                "includes/pages/wordset-pages.php:28335"
+                "includes/pages/wordset-pages.php:28010",
+                "includes/pages/wordset-pages.php:28364"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27981",
-                "includes/pages/wordset-pages.php:28335"
+                "includes/pages/wordset-pages.php:28010",
+                "includes/pages/wordset-pages.php:28364"
             ]
         },
         {
@@ -10259,12 +10261,12 @@
             "msgid": "Word Progress",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27982",
-                "includes/pages/wordset-pages.php:28329"
+                "includes/pages/wordset-pages.php:28011",
+                "includes/pages/wordset-pages.php:28358"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27982",
-                "includes/pages/wordset-pages.php:28329"
+                "includes/pages/wordset-pages.php:28011",
+                "includes/pages/wordset-pages.php:28358"
             ]
         },
         {
@@ -10273,11 +10275,11 @@
             "msgid": "%1$d of %2$d stars",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27985",
+                "includes/pages/wordset-pages.php:28014",
                 "includes/pages/wordset-pages.php:7488"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27985"
+                "includes/pages/wordset-pages.php:28014"
             ]
         },
         {
@@ -10286,12 +10288,12 @@
             "msgid": "Select",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27992",
-                "includes/pages/wordset-pages.php:28402"
+                "includes/pages/wordset-pages.php:28021",
+                "includes/pages/wordset-pages.php:28431"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27992",
-                "includes/pages/wordset-pages.php:28402"
+                "includes/pages/wordset-pages.php:28021",
+                "includes/pages/wordset-pages.php:28431"
             ]
         },
         {
@@ -10300,10 +10302,10 @@
             "msgid": "Filtered",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27994"
+                "includes/pages/wordset-pages.php:28023"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27994"
+                "includes/pages/wordset-pages.php:28023"
             ]
         },
         {
@@ -10312,12 +10314,12 @@
             "msgid": "Last 14 days",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27995",
-                "includes/pages/wordset-pages.php:28219"
+                "includes/pages/wordset-pages.php:28024",
+                "includes/pages/wordset-pages.php:28248"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27995",
-                "includes/pages/wordset-pages.php:28219"
+                "includes/pages/wordset-pages.php:28024",
+                "includes/pages/wordset-pages.php:28248"
             ]
         },
         {
@@ -10326,10 +10328,10 @@
             "msgid": "No activity yet.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27996"
+                "includes/pages/wordset-pages.php:28025"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27996"
+                "includes/pages/wordset-pages.php:28025"
             ]
         },
         {
@@ -10338,10 +10340,10 @@
             "msgid": "No data yet.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:27999"
+                "includes/pages/wordset-pages.php:28028"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:27999"
+                "includes/pages/wordset-pages.php:28028"
             ]
         },
         {
@@ -10350,10 +10352,10 @@
             "msgid": "Hardest",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28001"
+                "includes/pages/wordset-pages.php:28030"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28001"
+                "includes/pages/wordset-pages.php:28030"
             ]
         },
         {
@@ -10362,10 +10364,10 @@
             "msgid": "Play audio for %s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28007"
+                "includes/pages/wordset-pages.php:28036"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28007"
+                "includes/pages/wordset-pages.php:28036"
             ]
         },
         {
@@ -10374,13 +10376,13 @@
             "msgid": "Star word",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28009",
+                "includes/pages/wordset-pages.php:28038",
                 "includes/shortcodes/flashcard-widget.php:781",
                 "includes/shortcodes/word-grid-shortcode.php:4103",
                 "includes/shortcodes/word-grid-shortcode.php:6397"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28009",
+                "includes/pages/wordset-pages.php:28038",
                 "includes/shortcodes/flashcard-widget.php:781",
                 "includes/shortcodes/word-grid-shortcode.php:4103",
                 "includes/shortcodes/word-grid-shortcode.php:6397"
@@ -10392,12 +10394,12 @@
             "msgid": "Unstar word",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28010",
+                "includes/pages/wordset-pages.php:28039",
                 "includes/shortcodes/word-grid-shortcode.php:4104",
                 "includes/shortcodes/word-grid-shortcode.php:6396"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28010",
+                "includes/pages/wordset-pages.php:28039",
                 "includes/shortcodes/word-grid-shortcode.php:4104",
                 "includes/shortcodes/word-grid-shortcode.php:6396"
             ]
@@ -10408,10 +10410,10 @@
             "msgid": "Any",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28011"
+                "includes/pages/wordset-pages.php:28040"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28011"
+                "includes/pages/wordset-pages.php:28040"
             ]
         },
         {
@@ -10423,20 +10425,20 @@
                 "includes/admin/bulk-translation-admin.php:204",
                 "includes/admin/ipa-keyboard-admin.php:591",
                 "includes/admin/lti-integration.php:177",
-                "includes/admin/split-word-admin.php:383",
+                "includes/admin/split-word-admin.php:415",
                 "includes/admin/user-progress-report.php:982",
                 "includes/lms/assignments.php:2132",
                 "includes/pages/wordset-editor.php:4711",
-                "includes/pages/wordset-pages.php:28013",
-                "includes/pages/wordset-pages.php:28480",
-                "includes/pages/wordset-pages.php:28488",
+                "includes/pages/wordset-pages.php:28042",
+                "includes/pages/wordset-pages.php:28509",
+                "includes/pages/wordset-pages.php:28517",
                 "includes/privacy.php:1010",
                 "includes/privacy.php:921"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28013",
-                "includes/pages/wordset-pages.php:28480",
-                "includes/pages/wordset-pages.php:28488"
+                "includes/pages/wordset-pages.php:28042",
+                "includes/pages/wordset-pages.php:28509",
+                "includes/pages/wordset-pages.php:28517"
             ]
         },
         {
@@ -10445,14 +10447,14 @@
             "msgid": "Filter by part of speech",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28014",
-                "includes/pages/wordset-pages.php:28463",
-                "includes/pages/wordset-pages.php:28475"
+                "includes/pages/wordset-pages.php:28043",
+                "includes/pages/wordset-pages.php:28492",
+                "includes/pages/wordset-pages.php:28504"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28014",
-                "includes/pages/wordset-pages.php:28463",
-                "includes/pages/wordset-pages.php:28475"
+                "includes/pages/wordset-pages.php:28043",
+                "includes/pages/wordset-pages.php:28492",
+                "includes/pages/wordset-pages.php:28504"
             ]
         },
         {
@@ -10462,18 +10464,18 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13405",
-                "includes/pages/wordset-pages.php:28015",
-                "includes/pages/wordset-pages.php:28042",
-                "includes/pages/wordset-pages.php:28341",
-                "includes/pages/wordset-pages.php:28577",
-                "includes/pages/wordset-pages.php:28585"
+                "includes/pages/wordset-pages.php:28044",
+                "includes/pages/wordset-pages.php:28071",
+                "includes/pages/wordset-pages.php:28370",
+                "includes/pages/wordset-pages.php:28606",
+                "includes/pages/wordset-pages.php:28614"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28015",
-                "includes/pages/wordset-pages.php:28042",
-                "includes/pages/wordset-pages.php:28341",
-                "includes/pages/wordset-pages.php:28577",
-                "includes/pages/wordset-pages.php:28585"
+                "includes/pages/wordset-pages.php:28044",
+                "includes/pages/wordset-pages.php:28071",
+                "includes/pages/wordset-pages.php:28370",
+                "includes/pages/wordset-pages.php:28606",
+                "includes/pages/wordset-pages.php:28614"
             ]
         },
         {
@@ -10482,12 +10484,12 @@
             "msgid": "Difficulty Score",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28016",
-                "includes/pages/wordset-pages.php:28510"
+                "includes/pages/wordset-pages.php:28045",
+                "includes/pages/wordset-pages.php:28539"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28016",
-                "includes/pages/wordset-pages.php:28510"
+                "includes/pages/wordset-pages.php:28045",
+                "includes/pages/wordset-pages.php:28539"
             ]
         },
         {
@@ -10496,10 +10498,10 @@
             "msgid": "Unstarred only",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28020"
+                "includes/pages/wordset-pages.php:28049"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28020"
+                "includes/pages/wordset-pages.php:28049"
             ]
         },
         {
@@ -10508,12 +10510,12 @@
             "msgid": "Clear filters",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28022",
-                "includes/pages/wordset-pages.php:28409"
+                "includes/pages/wordset-pages.php:28051",
+                "includes/pages/wordset-pages.php:28438"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28022",
-                "includes/pages/wordset-pages.php:28409"
+                "includes/pages/wordset-pages.php:28051",
+                "includes/pages/wordset-pages.php:28438"
             ]
         },
         {
@@ -10522,10 +10524,10 @@
             "msgid": "Last 24h",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28023"
+                "includes/pages/wordset-pages.php:28052"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28023"
+                "includes/pages/wordset-pages.php:28052"
             ]
         },
         {
@@ -10534,10 +10536,10 @@
             "msgid": "Last 7d",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28024"
+                "includes/pages/wordset-pages.php:28053"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28024"
+                "includes/pages/wordset-pages.php:28053"
             ]
         },
         {
@@ -10546,10 +10548,10 @@
             "msgid": "Last 30d",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28025"
+                "includes/pages/wordset-pages.php:28054"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28025"
+                "includes/pages/wordset-pages.php:28054"
             ]
         },
         {
@@ -10559,10 +10561,10 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/recording-history.php:283",
-                "includes/pages/wordset-pages.php:28026"
+                "includes/pages/wordset-pages.php:28055"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28026"
+                "includes/pages/wordset-pages.php:28055"
             ]
         },
         {
@@ -10571,12 +10573,12 @@
             "msgid": "Never",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28027",
-                "includes/pages/wordset-pages.php:28043"
+                "includes/pages/wordset-pages.php:28056",
+                "includes/pages/wordset-pages.php:28072"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28027",
-                "includes/pages/wordset-pages.php:28043"
+                "includes/pages/wordset-pages.php:28056",
+                "includes/pages/wordset-pages.php:28072"
             ]
         },
         {
@@ -10585,10 +10587,10 @@
             "msgid": "Sort ascending",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28028"
+                "includes/pages/wordset-pages.php:28057"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28028"
+                "includes/pages/wordset-pages.php:28057"
             ]
         },
         {
@@ -10597,10 +10599,10 @@
             "msgid": "Sort descending",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28029"
+                "includes/pages/wordset-pages.php:28058"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28029"
+                "includes/pages/wordset-pages.php:28058"
             ]
         },
         {
@@ -10609,10 +10611,10 @@
             "msgid": "Select all: %1$s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28032"
+                "includes/pages/wordset-pages.php:28061"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28032"
+                "includes/pages/wordset-pages.php:28061"
             ]
         },
         {
@@ -10621,10 +10623,10 @@
             "msgid": "Deselect all: %1$s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28033"
+                "includes/pages/wordset-pages.php:28062"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28033"
+                "includes/pages/wordset-pages.php:28062"
             ]
         },
         {
@@ -10633,10 +10635,10 @@
             "msgid": "Filtered words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28034"
+                "includes/pages/wordset-pages.php:28063"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28034"
+                "includes/pages/wordset-pages.php:28063"
             ]
         },
         {
@@ -10645,12 +10647,12 @@
             "msgid": "%d selected words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28035",
-                "includes/pages/wordset-pages.php:28639"
+                "includes/pages/wordset-pages.php:28064",
+                "includes/pages/wordset-pages.php:28668"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28035",
-                "includes/pages/wordset-pages.php:28639"
+                "includes/pages/wordset-pages.php:28064",
+                "includes/pages/wordset-pages.php:28668"
             ]
         },
         {
@@ -10659,10 +10661,10 @@
             "msgid": "Showing %1$d of %2$d words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28036"
+                "includes/pages/wordset-pages.php:28065"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28036"
+                "includes/pages/wordset-pages.php:28065"
             ]
         },
         {
@@ -10671,10 +10673,10 @@
             "msgid": "Showing %1$d of %2$d matching words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28037"
+                "includes/pages/wordset-pages.php:28066"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28037"
+                "includes/pages/wordset-pages.php:28066"
             ]
         },
         {
@@ -10684,12 +10686,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/category-video-export.php:116",
-                "includes/pages/wordset-pages.php:28038",
-                "includes/pages/wordset-pages.php:28635"
+                "includes/pages/wordset-pages.php:28067",
+                "includes/pages/wordset-pages.php:28664"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28038",
-                "includes/pages/wordset-pages.php:28635"
+                "includes/pages/wordset-pages.php:28067",
+                "includes/pages/wordset-pages.php:28664"
             ]
         },
         {
@@ -10698,10 +10700,10 @@
             "msgid": "Loading words...",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28039"
+                "includes/pages/wordset-pages.php:28068"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28039"
+                "includes/pages/wordset-pages.php:28068"
             ]
         },
         {
@@ -10710,10 +10712,10 @@
             "msgid": "Load more matching words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28040"
+                "includes/pages/wordset-pages.php:28069"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28040"
+                "includes/pages/wordset-pages.php:28069"
             ]
         },
         {
@@ -10722,10 +10724,10 @@
             "msgid": "Loading matching words...",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28041"
+                "includes/pages/wordset-pages.php:28070"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28041"
+                "includes/pages/wordset-pages.php:28070"
             ]
         },
         {
@@ -10734,10 +10736,10 @@
             "msgid": "%1$d rounds, %2$d words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28044"
+                "includes/pages/wordset-pages.php:28073"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28044"
+                "includes/pages/wordset-pages.php:28073"
             ]
         },
         {
@@ -10746,12 +10748,12 @@
             "msgid": "Only words with marked gender are counted.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28046",
-                "includes/pages/wordset-pages.php:28269"
+                "includes/pages/wordset-pages.php:28075",
+                "includes/pages/wordset-pages.php:28298"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28046",
-                "includes/pages/wordset-pages.php:28269"
+                "includes/pages/wordset-pages.php:28075",
+                "includes/pages/wordset-pages.php:28298"
             ]
         },
         {
@@ -10760,10 +10762,10 @@
             "msgid": "%d tracked words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28047"
+                "includes/pages/wordset-pages.php:28076"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28047"
+                "includes/pages/wordset-pages.php:28076"
             ]
         },
         {
@@ -10772,10 +10774,10 @@
             "msgid": "Tracked",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28048"
+                "includes/pages/wordset-pages.php:28077"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28048"
+                "includes/pages/wordset-pages.php:28077"
             ]
         },
         {
@@ -10784,10 +10786,10 @@
             "msgid": "Not started",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28049"
+                "includes/pages/wordset-pages.php:28078"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28049"
+                "includes/pages/wordset-pages.php:28078"
             ]
         },
         {
@@ -10796,12 +10798,12 @@
             "msgid": "Level 1",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28050",
+                "includes/pages/wordset-pages.php:28079",
                 "includes/shortcodes/flashcard-widget.php:805",
                 "includes/shortcodes/flashcard-widget.php:811"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28050",
+                "includes/pages/wordset-pages.php:28079",
                 "includes/shortcodes/flashcard-widget.php:805",
                 "includes/shortcodes/flashcard-widget.php:811"
             ]
@@ -10812,13 +10814,13 @@
             "msgid": "Level 2",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28051",
+                "includes/pages/wordset-pages.php:28080",
                 "includes/shortcodes/flashcard-widget.php:806",
                 "includes/shortcodes/flashcard-widget.php:809",
                 "includes/shortcodes/flashcard-widget.php:812"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28051",
+                "includes/pages/wordset-pages.php:28080",
                 "includes/shortcodes/flashcard-widget.php:806",
                 "includes/shortcodes/flashcard-widget.php:809",
                 "includes/shortcodes/flashcard-widget.php:812"
@@ -10830,12 +10832,12 @@
             "msgid": "Level 3",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28052",
+                "includes/pages/wordset-pages.php:28081",
                 "includes/shortcodes/flashcard-widget.php:807",
                 "includes/shortcodes/flashcard-widget.php:810"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28052",
+                "includes/pages/wordset-pages.php:28081",
                 "includes/shortcodes/flashcard-widget.php:807",
                 "includes/shortcodes/flashcard-widget.php:810"
             ]
@@ -10846,10 +10848,10 @@
             "msgid": "Last practiced",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28053"
+                "includes/pages/wordset-pages.php:28082"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28053"
+                "includes/pages/wordset-pages.php:28082"
             ]
         },
         {
@@ -10858,12 +10860,12 @@
             "msgid": "Gender progress",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28054",
+                "includes/pages/wordset-pages.php:28083",
                 "includes/privacy.php:937",
                 "includes/shortcodes/flashcard-widget.php:802"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28054",
+                "includes/pages/wordset-pages.php:28083",
                 "includes/shortcodes/flashcard-widget.php:802"
             ]
         },
@@ -10873,12 +10875,12 @@
             "msgid": "Level",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28056",
+                "includes/pages/wordset-pages.php:28085",
                 "includes/taxonomies/wordset-taxonomy.php:3012",
                 "templates/vocab-lesson-template.php:1220"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28056"
+                "includes/pages/wordset-pages.php:28085"
             ]
         },
         {
@@ -10887,10 +10889,10 @@
             "msgid": "Show gender progress in the tables",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28057"
+                "includes/pages/wordset-pages.php:28086"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28057"
+                "includes/pages/wordset-pages.php:28086"
             ]
         },
         {
@@ -10899,10 +10901,10 @@
             "msgid": "Show general progress in the tables",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28058"
+                "includes/pages/wordset-pages.php:28087"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28058"
+                "includes/pages/wordset-pages.php:28087"
             ]
         },
         {
@@ -10911,10 +10913,10 @@
             "msgid": "Filter gender",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28059"
+                "includes/pages/wordset-pages.php:28088"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28059"
+                "includes/pages/wordset-pages.php:28088"
             ]
         },
         {
@@ -10923,10 +10925,10 @@
             "msgid": "Filter level",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28060"
+                "includes/pages/wordset-pages.php:28089"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28060"
+                "includes/pages/wordset-pages.php:28089"
             ]
         },
         {
@@ -10935,11 +10937,11 @@
             "msgid": "Main lesson",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28066",
+                "includes/pages/wordset-pages.php:28095",
                 "includes/pages/wordset-pages.php:5576"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28066",
+                "includes/pages/wordset-pages.php:28095",
                 "includes/pages/wordset-pages.php:5576"
             ]
         },
@@ -10954,14 +10956,14 @@
                 "includes/admin/image-aspect-normalizer-admin.php:89",
                 "includes/admin/ipa-keyboard-admin.php:466",
                 "includes/flashcard-shell.php:79",
-                "includes/pages/wordset-pages.php:24595",
-                "includes/pages/wordset-pages.php:28068",
+                "includes/pages/wordset-pages.php:24603",
+                "includes/pages/wordset-pages.php:28097",
                 "includes/post-types/content-lesson-post-type.php:1822",
                 "includes/shortcodes/flashcard-widget.php:834",
                 "templates/audio-image-matcher-template.php:72"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28068",
+                "includes/pages/wordset-pages.php:28097",
                 "includes/shortcodes/flashcard-widget.php:834"
             ]
         },
@@ -10971,10 +10973,10 @@
             "msgid": "Loading more cards...",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28069"
+                "includes/pages/wordset-pages.php:28098"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28069"
+                "includes/pages/wordset-pages.php:28098"
             ]
         },
         {
@@ -10983,12 +10985,12 @@
             "msgid": "Could not load more cards right now.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28070",
-                "includes/pages/wordset-pages.php:29560",
-                "includes/pages/wordset-pages.php:29574",
-                "includes/pages/wordset-pages.php:29581",
-                "includes/pages/wordset-pages.php:29588",
-                "includes/pages/wordset-pages.php:29624",
+                "includes/pages/wordset-pages.php:28099",
+                "includes/pages/wordset-pages.php:29605",
+                "includes/pages/wordset-pages.php:29619",
+                "includes/pages/wordset-pages.php:29626",
+                "includes/pages/wordset-pages.php:29633",
+                "includes/pages/wordset-pages.php:29669",
                 "includes/pages/wordset-pages.php:5996",
                 "includes/pages/wordset-pages.php:6002",
                 "includes/pages/wordset-pages.php:6006",
@@ -10996,12 +10998,12 @@
                 "includes/pages/wordset-pages.php:6016"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28070",
-                "includes/pages/wordset-pages.php:29560",
-                "includes/pages/wordset-pages.php:29574",
-                "includes/pages/wordset-pages.php:29581",
-                "includes/pages/wordset-pages.php:29588",
-                "includes/pages/wordset-pages.php:29624"
+                "includes/pages/wordset-pages.php:28099",
+                "includes/pages/wordset-pages.php:29605",
+                "includes/pages/wordset-pages.php:29619",
+                "includes/pages/wordset-pages.php:29626",
+                "includes/pages/wordset-pages.php:29633",
+                "includes/pages/wordset-pages.php:29669"
             ]
         },
         {
@@ -11010,10 +11012,10 @@
             "msgid": "Use an account to save your progress and keep learning from this page.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28160"
+                "includes/pages/wordset-pages.php:28189"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28160"
+                "includes/pages/wordset-pages.php:28189"
             ]
         },
         {
@@ -11023,18 +11025,18 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:13031",
-                "includes/pages/wordset-pages.php:28178",
-                "includes/pages/wordset-pages.php:28747",
-                "includes/pages/wordset-pages.php:28787",
-                "includes/pages/wordset-pages.php:30096",
+                "includes/pages/wordset-pages.php:28207",
+                "includes/pages/wordset-pages.php:28776",
+                "includes/pages/wordset-pages.php:28816",
+                "includes/pages/wordset-pages.php:30156",
                 "templates/content-lesson-template.php:128",
                 "templates/content-lesson-template.php:137",
                 "templates/vocab-lesson-template.php:600"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28178",
-                "includes/pages/wordset-pages.php:28747",
-                "includes/pages/wordset-pages.php:30096",
+                "includes/pages/wordset-pages.php:28207",
+                "includes/pages/wordset-pages.php:28776",
+                "includes/pages/wordset-pages.php:30156",
                 "templates/content-lesson-template.php:128",
                 "templates/content-lesson-template.php:137",
                 "templates/vocab-lesson-template.php:600"
@@ -11046,10 +11048,10 @@
             "msgid": "Sign in to view progress",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28192"
+                "includes/pages/wordset-pages.php:28221"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28192"
+                "includes/pages/wordset-pages.php:28221"
             ]
         },
         {
@@ -11058,10 +11060,10 @@
             "msgid": "Use your account to view wordset progress and keep your learning history.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28193"
+                "includes/pages/wordset-pages.php:28222"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28193"
+                "includes/pages/wordset-pages.php:28222"
             ]
         },
         {
@@ -11070,12 +11072,12 @@
             "msgid": "Open progress",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28194",
-                "includes/pages/wordset-pages.php:29024"
+                "includes/pages/wordset-pages.php:28223",
+                "includes/pages/wordset-pages.php:29058"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28194",
-                "includes/pages/wordset-pages.php:29024"
+                "includes/pages/wordset-pages.php:28223",
+                "includes/pages/wordset-pages.php:29058"
             ]
         },
         {
@@ -11084,13 +11086,13 @@
             "msgid": "Create learner account",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28166",
-                "includes/pages/wordset-pages.php:28197",
-                "includes/pages/wordset-pages.php:30232"
+                "includes/pages/wordset-pages.php:28195",
+                "includes/pages/wordset-pages.php:28226",
+                "includes/pages/wordset-pages.php:30292"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28197",
-                "includes/pages/wordset-pages.php:30232"
+                "includes/pages/wordset-pages.php:28226",
+                "includes/pages/wordset-pages.php:30292"
             ]
         },
         {
@@ -11099,10 +11101,10 @@
             "msgid": "Reset all categories",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28299"
+                "includes/pages/wordset-pages.php:28328"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28299"
+                "includes/pages/wordset-pages.php:28328"
             ]
         },
         {
@@ -11111,14 +11113,14 @@
             "msgid": "Search categories",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:17836",
-                "includes/pages/wordset-pages.php:28305",
-                "includes/pages/wordset-pages.php:28311",
+                "includes/pages/wordset-pages.php:17844",
+                "includes/pages/wordset-pages.php:28334",
+                "includes/pages/wordset-pages.php:28340",
                 "includes/shortcodes/word-grid-shortcode.php:5918"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28305",
-                "includes/pages/wordset-pages.php:28311",
+                "includes/pages/wordset-pages.php:28334",
+                "includes/pages/wordset-pages.php:28340",
                 "includes/shortcodes/word-grid-shortcode.php:5918"
             ]
         },
@@ -11131,12 +11133,12 @@
                 "includes/admin/word-option-rules-admin.php:1941",
                 "includes/admin/word-option-rules-admin.php:2381",
                 "includes/admin/word-option-rules-admin.php:2397",
-                "includes/pages/wordset-pages.php:28390",
+                "includes/pages/wordset-pages.php:28419",
                 "includes/shortcodes/word-grid-shortcode.php:5960",
                 "includes/taxonomies/word-category-taxonomy.php:3659"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28390"
+                "includes/pages/wordset-pages.php:28419"
             ]
         },
         {
@@ -11145,16 +11147,16 @@
             "msgid": "Search words or translations",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28396",
-                "includes/pages/wordset-pages.php:29174",
-                "includes/pages/wordset-pages.php:29180",
+                "includes/pages/wordset-pages.php:28425",
+                "includes/pages/wordset-pages.php:29219",
+                "includes/pages/wordset-pages.php:29225",
                 "templates/offline-app-shell-template.php:744",
                 "templates/offline-app-shell-template.php:750"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28396",
-                "includes/pages/wordset-pages.php:29174",
-                "includes/pages/wordset-pages.php:29180",
+                "includes/pages/wordset-pages.php:28425",
+                "includes/pages/wordset-pages.php:29219",
+                "includes/pages/wordset-pages.php:29225",
                 "templates/offline-app-shell-template.php:744",
                 "templates/offline-app-shell-template.php:750"
             ]
@@ -11165,10 +11167,10 @@
             "msgid": "Select words",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28401"
+                "includes/pages/wordset-pages.php:28430"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28401"
+                "includes/pages/wordset-pages.php:28430"
             ]
         },
         {
@@ -11177,12 +11179,12 @@
             "msgid": "Filter star status",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28421",
-                "includes/pages/wordset-pages.php:28430"
+                "includes/pages/wordset-pages.php:28450",
+                "includes/pages/wordset-pages.php:28459"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28421",
-                "includes/pages/wordset-pages.php:28430"
+                "includes/pages/wordset-pages.php:28450",
+                "includes/pages/wordset-pages.php:28459"
             ]
         },
         {
@@ -11191,12 +11193,12 @@
             "msgid": "Filter category",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28444",
-                "includes/pages/wordset-pages.php:28456"
+                "includes/pages/wordset-pages.php:28473",
+                "includes/pages/wordset-pages.php:28485"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28444",
-                "includes/pages/wordset-pages.php:28456"
+                "includes/pages/wordset-pages.php:28473",
+                "includes/pages/wordset-pages.php:28485"
             ]
         },
         {
@@ -11205,12 +11207,12 @@
             "msgid": "Filter status",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28482",
-                "includes/pages/wordset-pages.php:28494"
+                "includes/pages/wordset-pages.php:28511",
+                "includes/pages/wordset-pages.php:28523"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28482",
-                "includes/pages/wordset-pages.php:28494"
+                "includes/pages/wordset-pages.php:28511",
+                "includes/pages/wordset-pages.php:28523"
             ]
         },
         {
@@ -11220,12 +11222,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/user-progress-report.php:983",
-                "includes/pages/wordset-pages.php:28499",
-                "includes/pages/wordset-pages.php:28511"
+                "includes/pages/wordset-pages.php:28528",
+                "includes/pages/wordset-pages.php:28540"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28499",
-                "includes/pages/wordset-pages.php:28511"
+                "includes/pages/wordset-pages.php:28528",
+                "includes/pages/wordset-pages.php:28540"
             ]
         },
         {
@@ -11234,12 +11236,12 @@
             "msgid": "Filter difficulty score",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28504",
-                "includes/pages/wordset-pages.php:28520"
+                "includes/pages/wordset-pages.php:28533",
+                "includes/pages/wordset-pages.php:28549"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28504",
-                "includes/pages/wordset-pages.php:28520"
+                "includes/pages/wordset-pages.php:28533",
+                "includes/pages/wordset-pages.php:28549"
             ]
         },
         {
@@ -11248,12 +11250,12 @@
             "msgid": "Filter seen count",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28530",
-                "includes/pages/wordset-pages.php:28546"
+                "includes/pages/wordset-pages.php:28559",
+                "includes/pages/wordset-pages.php:28575"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28530",
-                "includes/pages/wordset-pages.php:28546"
+                "includes/pages/wordset-pages.php:28559",
+                "includes/pages/wordset-pages.php:28575"
             ]
         },
         {
@@ -11262,12 +11264,12 @@
             "msgid": "Filter wrong count",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28556",
-                "includes/pages/wordset-pages.php:28572"
+                "includes/pages/wordset-pages.php:28585",
+                "includes/pages/wordset-pages.php:28601"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28556",
-                "includes/pages/wordset-pages.php:28572"
+                "includes/pages/wordset-pages.php:28585",
+                "includes/pages/wordset-pages.php:28601"
             ]
         },
         {
@@ -11276,12 +11278,12 @@
             "msgid": "Filter last seen",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28579",
-                "includes/pages/wordset-pages.php:28591"
+                "includes/pages/wordset-pages.php:28608",
+                "includes/pages/wordset-pages.php:28620"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28579",
-                "includes/pages/wordset-pages.php:28591"
+                "includes/pages/wordset-pages.php:28608",
+                "includes/pages/wordset-pages.php:28620"
             ]
         },
         {
@@ -11292,14 +11294,14 @@
             "references": [
                 "includes/admin/category-video-export.php:111",
                 "includes/admin/ipa-keyboard-admin.php:587",
-                "includes/pages/wordset-pages.php:28658",
-                "includes/pages/wordset-pages.php:29319",
+                "includes/pages/wordset-pages.php:28687",
+                "includes/pages/wordset-pages.php:29364",
                 "includes/shortcodes/flashcard-widget.php:844",
                 "templates/offline-app-shell-template.php:832"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28658",
-                "includes/pages/wordset-pages.php:29319",
+                "includes/pages/wordset-pages.php:28687",
+                "includes/pages/wordset-pages.php:29364",
                 "includes/shortcodes/flashcard-widget.php:844",
                 "templates/offline-app-shell-template.php:832"
             ]
@@ -11310,10 +11312,10 @@
             "msgid": "Sign in to manage hidden categories.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28759"
+                "includes/pages/wordset-pages.php:28788"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28759"
+                "includes/pages/wordset-pages.php:28788"
             ]
         },
         {
@@ -11322,10 +11324,10 @@
             "msgid": "Unhide %s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28772"
+                "includes/pages/wordset-pages.php:28801"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28772"
+                "includes/pages/wordset-pages.php:28801"
             ]
         },
         {
@@ -11334,10 +11336,10 @@
             "msgid": "Sign in to open word set tools.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28837"
+                "includes/pages/wordset-pages.php:28866"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28837"
+                "includes/pages/wordset-pages.php:28866"
             ]
         },
         {
@@ -11346,10 +11348,10 @@
             "msgid": "Open games",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28927"
+                "includes/pages/wordset-pages.php:28961"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28927"
+                "includes/pages/wordset-pages.php:28961"
             ]
         },
         {
@@ -11358,10 +11360,10 @@
             "msgid": "Menu",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:28934"
+                "includes/pages/wordset-pages.php:28968"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:28934"
+                "includes/pages/wordset-pages.php:28968"
             ]
         },
         {
@@ -11370,10 +11372,10 @@
             "msgid": "Remove recommendation",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29101"
+                "includes/pages/wordset-pages.php:29146"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29101"
+                "includes/pages/wordset-pages.php:29146"
             ]
         },
         {
@@ -11382,10 +11384,10 @@
             "msgid": "Main lessons",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29112"
+                "includes/pages/wordset-pages.php:29157"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29112"
+                "includes/pages/wordset-pages.php:29157"
             ]
         },
         {
@@ -11394,11 +11396,11 @@
             "msgid": "No lesson categories yet.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29161",
-                "includes/pages/wordset-pages.php:29163"
+                "includes/pages/wordset-pages.php:29206",
+                "includes/pages/wordset-pages.php:29208"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29163"
+                "includes/pages/wordset-pages.php:29208"
             ]
         },
         {
@@ -11407,12 +11409,12 @@
             "msgid": "Clear search",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29191",
+                "includes/pages/wordset-pages.php:29236",
                 "includes/taxonomies/word-category-taxonomy.php:3661",
                 "templates/vocab-lesson-template.php:1247"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29191"
+                "includes/pages/wordset-pages.php:29236"
             ]
         },
         {
@@ -11421,15 +11423,15 @@
             "msgid": "Sort categories",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29208",
-                "includes/pages/wordset-pages.php:29209",
+                "includes/pages/wordset-pages.php:29253",
+                "includes/pages/wordset-pages.php:29254",
                 "includes/shortcodes/word-grid-shortcode.php:5919",
                 "templates/offline-app-shell-template.php:762",
                 "templates/offline-app-shell-template.php:763"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29208",
-                "includes/pages/wordset-pages.php:29209",
+                "includes/pages/wordset-pages.php:29253",
+                "includes/pages/wordset-pages.php:29254",
                 "includes/shortcodes/word-grid-shortcode.php:5919",
                 "templates/offline-app-shell-template.php:762",
                 "templates/offline-app-shell-template.php:763"
@@ -11441,11 +11443,11 @@
             "msgid": "Default",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29219",
+                "includes/pages/wordset-pages.php:29264",
                 "templates/offline-app-shell-template.php:778"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29219",
+                "includes/pages/wordset-pages.php:29264",
                 "templates/offline-app-shell-template.php:778"
             ]
         },
@@ -11455,12 +11457,12 @@
             "msgid": "A-Z",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29223",
+                "includes/pages/wordset-pages.php:29268",
                 "includes/shortcodes/word-grid-shortcode.php:5921",
                 "templates/offline-app-shell-template.php:782"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29223",
+                "includes/pages/wordset-pages.php:29268",
                 "includes/shortcodes/word-grid-shortcode.php:5921",
                 "templates/offline-app-shell-template.php:782"
             ]
@@ -11471,11 +11473,11 @@
             "msgid": "Z-A",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29227",
+                "includes/pages/wordset-pages.php:29272",
                 "templates/offline-app-shell-template.php:786"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29227",
+                "includes/pages/wordset-pages.php:29272",
                 "templates/offline-app-shell-template.php:786"
             ]
         },
@@ -11485,11 +11487,11 @@
             "msgid": "More learned",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29231",
+                "includes/pages/wordset-pages.php:29276",
                 "templates/offline-app-shell-template.php:790"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29231",
+                "includes/pages/wordset-pages.php:29276",
                 "templates/offline-app-shell-template.php:790"
             ]
         },
@@ -11499,11 +11501,11 @@
             "msgid": "Less learned",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29235",
+                "includes/pages/wordset-pages.php:29280",
                 "templates/offline-app-shell-template.php:794"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29235",
+                "includes/pages/wordset-pages.php:29280",
                 "templates/offline-app-shell-template.php:794"
             ]
         },
@@ -11513,11 +11515,11 @@
             "msgid": "Recently studied",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29239",
+                "includes/pages/wordset-pages.php:29284",
                 "templates/offline-app-shell-template.php:798"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29239",
+                "includes/pages/wordset-pages.php:29284",
                 "templates/offline-app-shell-template.php:798"
             ]
         },
@@ -11527,11 +11529,11 @@
             "msgid": "Not recently studied",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29243",
+                "includes/pages/wordset-pages.php:29288",
                 "templates/offline-app-shell-template.php:802"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29243",
+                "includes/pages/wordset-pages.php:29288",
                 "templates/offline-app-shell-template.php:802"
             ]
         },
@@ -11541,12 +11543,12 @@
             "msgid": "No categories match this search.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:17866",
-                "includes/pages/wordset-pages.php:29263",
+                "includes/pages/wordset-pages.php:17874",
+                "includes/pages/wordset-pages.php:29308",
                 "includes/shortcodes/flashcard-widget.php:862"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29263",
+                "includes/pages/wordset-pages.php:29308",
                 "includes/shortcodes/flashcard-widget.php:862"
             ]
         },
@@ -11556,18 +11558,18 @@
             "msgid": "Could not search this word set right now.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29268",
-                "includes/pages/wordset-pages.php:29383",
-                "includes/pages/wordset-pages.php:29390",
-                "includes/pages/wordset-pages.php:29397",
-                "includes/pages/wordset-pages.php:29418"
+                "includes/pages/wordset-pages.php:29313",
+                "includes/pages/wordset-pages.php:29428",
+                "includes/pages/wordset-pages.php:29435",
+                "includes/pages/wordset-pages.php:29442",
+                "includes/pages/wordset-pages.php:29463"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29268",
-                "includes/pages/wordset-pages.php:29383",
-                "includes/pages/wordset-pages.php:29390",
-                "includes/pages/wordset-pages.php:29397",
-                "includes/pages/wordset-pages.php:29418"
+                "includes/pages/wordset-pages.php:29313",
+                "includes/pages/wordset-pages.php:29428",
+                "includes/pages/wordset-pages.php:29435",
+                "includes/pages/wordset-pages.php:29442",
+                "includes/pages/wordset-pages.php:29463"
             ]
         },
         {
@@ -11576,11 +11578,11 @@
             "msgid": "Search results are still being prepared. Please try again in a moment.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29447",
+                "includes/pages/wordset-pages.php:29492",
                 "includes/shortcodes/dictionary-shortcode.php:3476"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29447"
+                "includes/pages/wordset-pages.php:29492"
             ]
         },
         {
@@ -11589,10 +11591,10 @@
             "msgid": "Too many search requests. Please wait a few minutes and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29458"
+                "includes/pages/wordset-pages.php:29503"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29458"
+                "includes/pages/wordset-pages.php:29503"
             ]
         },
         {
@@ -11601,10 +11603,10 @@
             "msgid": "Search is still preparing. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29521"
+                "includes/pages/wordset-pages.php:29566"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29521"
+                "includes/pages/wordset-pages.php:29566"
             ]
         },
         {
@@ -11613,12 +11615,12 @@
             "msgid": "Card previews are still being prepared. Please try again in a moment.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29633",
-                "includes/pages/wordset-pages.php:29699"
+                "includes/pages/wordset-pages.php:29678",
+                "includes/pages/wordset-pages.php:29744"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29633",
-                "includes/pages/wordset-pages.php:29699"
+                "includes/pages/wordset-pages.php:29678",
+                "includes/pages/wordset-pages.php:29744"
             ]
         },
         {
@@ -11627,10 +11629,10 @@
             "msgid": "Too many card loading requests. Please wait a few minutes and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:29681"
+                "includes/pages/wordset-pages.php:29726"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:29681"
+                "includes/pages/wordset-pages.php:29726"
             ]
         },
         {
@@ -11639,10 +11641,10 @@
             "msgid": "%s words per game",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30128"
+                "includes/pages/wordset-pages.php:30188"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30128"
+                "includes/pages/wordset-pages.php:30188"
             ]
         },
         {
@@ -11651,10 +11653,10 @@
             "msgid": "Sign in to play games",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30225"
+                "includes/pages/wordset-pages.php:30285"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30225"
+                "includes/pages/wordset-pages.php:30285"
             ]
         },
         {
@@ -11663,10 +11665,10 @@
             "msgid": "Save results to your practice history.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30227"
+                "includes/pages/wordset-pages.php:30287"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30227"
+                "includes/pages/wordset-pages.php:30287"
             ]
         },
         {
@@ -11675,10 +11677,10 @@
             "msgid": "Games use your in-progress words and save results to your practice history.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30228"
+                "includes/pages/wordset-pages.php:30288"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30228"
+                "includes/pages/wordset-pages.php:30288"
             ]
         },
         {
@@ -11687,10 +11689,10 @@
             "msgid": "Wordset game",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30241"
+                "includes/pages/wordset-pages.php:30301"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30241"
+                "includes/pages/wordset-pages.php:30301"
             ]
         },
         {
@@ -11699,10 +11701,10 @@
             "msgid": "Expected",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30356"
+                "includes/pages/wordset-pages.php:30416"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30356"
+                "includes/pages/wordset-pages.php:30416"
             ]
         },
         {
@@ -11711,10 +11713,10 @@
             "msgid": "Start recording",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30385"
+                "includes/pages/wordset-pages.php:30445"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30385"
+                "includes/pages/wordset-pages.php:30445"
             ]
         },
         {
@@ -11723,10 +11725,10 @@
             "msgid": "Play your recording",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30406"
+                "includes/pages/wordset-pages.php:30466"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30406"
+                "includes/pages/wordset-pages.php:30466"
             ]
         },
         {
@@ -11735,10 +11737,10 @@
             "msgid": "Correct audio",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30419"
+                "includes/pages/wordset-pages.php:30479"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30419"
+                "includes/pages/wordset-pages.php:30479"
             ]
         },
         {
@@ -11747,10 +11749,10 @@
             "msgid": "Play correct audio",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:30424"
+                "includes/pages/wordset-pages.php:30484"
             ],
             "public_references": [
-                "includes/pages/wordset-pages.php:30424"
+                "includes/pages/wordset-pages.php:30484"
             ]
         },
         {
@@ -12092,11 +12094,11 @@
             "msgid": "Page %d",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:222",
+                "includes/admin/audio-processor-admin.php:227",
                 "includes/pages/wordset-pages.php:13082",
                 "includes/pages/wordset-pages.php:13213",
                 "includes/pages/wordset-pages.php:13450",
-                "includes/pages/wordset-pages.php:24588",
+                "includes/pages/wordset-pages.php:24596",
                 "includes/shortcodes/content-lesson-index-shortcode.php:546",
                 "includes/shortcodes/content-lesson-index-shortcode.php:715"
             ],
@@ -12125,8 +12127,8 @@
             "references": [
                 "includes/admin/google-classroom-integration.php:267",
                 "includes/admin/teacher-classes-page.php:927",
-                "includes/pages/wordset-pages.php:27473",
-                "includes/pages/wordset-pages.php:27484",
+                "includes/pages/wordset-pages.php:27502",
+                "includes/pages/wordset-pages.php:27513",
                 "includes/shortcodes/content-lesson-index-shortcode.php:627"
             ],
             "public_references": [
@@ -12732,7 +12734,7 @@
                 "includes/admin/word-option-rules-admin.php:1944",
                 "includes/pages/wordset-pages.php:13074",
                 "includes/pages/wordset-pages.php:13156",
-                "includes/pages/wordset-pages.php:17846",
+                "includes/pages/wordset-pages.php:17854",
                 "includes/pages/wordset-transcription-review.php:303",
                 "includes/post-types/content-lesson-post-type.php:1821",
                 "includes/shortcodes/dictionary-shortcode.php:4667",
@@ -12786,7 +12788,7 @@
             "msgid": "The category catalog is temporarily unavailable. Please try again.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:25251",
+                "includes/pages/wordset-pages.php:25259",
                 "includes/shortcodes/flashcard-widget.php:1698"
             ],
             "public_references": [
@@ -13523,6 +13525,7 @@
             "msgid": "Recordings",
             "msgid_plural": null,
             "references": [
+                "includes/pages/wordset-audio-processor.php:40",
                 "includes/pages/wordset-editor.php:5002",
                 "includes/pages/wordset-transcription-review.php:307",
                 "includes/shortcodes/editor-hub-shortcode.php:1063",
@@ -14016,7 +14019,7 @@
             "msgid": "Language",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-pages.php:14604",
+                "includes/pages/wordset-pages.php:14598",
                 "includes/shortcodes/language-switcher-shortcode.php:1050",
                 "includes/shortcodes/language-switcher-shortcode.php:1075",
                 "includes/shortcodes/language-switcher-shortcode.php:1081",
@@ -14065,13 +14068,13 @@
             "msgid": "Cancel",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1339",
-                "includes/admin/audio-processor-admin.php:155",
-                "includes/admin/audio-processor-admin.php:1564",
+                "includes/admin/audio-processor-admin.php:1462",
+                "includes/admin/audio-processor-admin.php:160",
+                "includes/admin/audio-processor-admin.php:1687",
                 "includes/admin/missing-audio-admin-page.php:606",
                 "includes/admin/offline-app-export.php:2954",
                 "includes/admin/offline-app-export.php:3696",
-                "includes/admin/split-word-admin.php:178",
+                "includes/admin/split-word-admin.php:210",
                 "includes/lib/word-copy.php:463",
                 "includes/pages/wordset-games.php:19",
                 "includes/pages/wordset-games.php:21",
@@ -14345,7 +14348,7 @@
                 "includes/admin/uploads/image-upload-form.php:639",
                 "includes/admin/word-option-rules-admin.php:2274",
                 "includes/admin/word-option-rules-admin.php:2317",
-                "includes/pages/wordset-pages.php:14643",
+                "includes/pages/wordset-pages.php:14640",
                 "includes/post-types/content-lesson-post-type.php:1974",
                 "includes/shortcodes/editor-hub-shortcode.php:1082",
                 "includes/shortcodes/ranked-word-list-shortcode.php:638",
@@ -14480,9 +14483,9 @@
             "references": [
                 "includes/admin/ipa-keyboard-admin.php:1317",
                 "includes/admin/ipa-keyboard-admin.php:427",
-                "includes/admin/split-word-admin.php:381",
-                "includes/admin/split-word-admin.php:393",
-                "includes/admin/split-word-admin.php:400",
+                "includes/admin/split-word-admin.php:413",
+                "includes/admin/split-word-admin.php:425",
+                "includes/admin/split-word-admin.php:432",
                 "includes/pages/wordset-editor.php:4729",
                 "includes/post-types/words-post-type.php:2062",
                 "includes/post-types/words-post-type.php:2065",

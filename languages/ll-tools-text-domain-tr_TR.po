@@ -29735,3 +29735,52 @@ msgstr "Söylediğin kelime kontrol ediliyor…"
 #: includes/taxonomies/wordset-taxonomy.php:3951
 msgid "Controls Space Shooter. Large uses 3 picture cards at a time instead of 4 so images can render bigger."
 msgstr "Uzay Nişancısı için geçerlidir. Büyük seçeneğinde aynı anda 4 yerine 3 görsel kart kullanılır. Böylece görseller daha büyük gösterilir."
+
+#: includes/admin/audio-processor-admin.php:237
+msgid "Recording saved."
+msgstr "Kayıt kaydedildi."
+
+#: includes/admin/audio-processor-admin.php:238
+msgid "Process recording"
+msgstr "Kaydı işle"
+
+#: includes/admin/audio-processor-admin.php:239
+msgid "Preparing preview…"
+msgstr "Önizleme hazırlanıyor…"
+
+#: includes/admin/audio-processor-admin.php:240
+msgid "Could not prepare this recording."
+msgstr "Bu kayıt hazırlanamadı."
+
+#: includes/admin/audio-processor-admin.php:241
+msgid "Could not update the preview. Change a setting or adjust the trim to try again."
+msgstr "Önizleme güncellenemedi. Tekrar denemek için bir ayarı değiştir veya kesme sınırını kaydır."
+
+#: includes/admin/audio-processor-admin.php:242
+msgid "Leave this recording without saving the preview?"
+msgstr "Önizlemeyi kaydetmeden bu kayıttan çıkılsın mı?"
+
+#: includes/admin/audio-processor-admin.php:243
+msgid "Processed preview"
+msgstr "İşlenmiş kayıt"
+
+#: includes/admin/audio-processor-admin.php:244
+msgid "Original recording"
+msgstr "Orijinal kayıt"
+
+#: includes/admin/audio-processor-admin.php:245
+msgid "Trim start"
+msgstr "Kesme başlangıcı"
+
+#: includes/admin/audio-processor-admin.php:246
+msgid "Trim end"
+msgstr "Kesme bitişi"
+
+#. translators: %s: duration in seconds
+#: includes/admin/audio-processor-admin.php:248
+msgid "%s seconds"
+msgstr "%s saniye"
+
+#: includes/admin/audio-processor-admin.php:249
+msgid "Processing settings"
+msgstr "İşleme ayarları"
