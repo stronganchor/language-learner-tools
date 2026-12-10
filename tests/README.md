@@ -864,6 +864,8 @@ Representative E2E coverage areas:
     session state.
 - `tests/e2e/specs/wordset-games-space-shooter.spec.js`
   - Verifies the wordset games page bootstraps availability correctly, covers Line Up startup/retry/reorder/completion and Unscramble startup/keyboard tile reorder/completion, checks Word Stack layout/fall-speed regressions, verifies Speaking Practice's mocked mic record -> transcribe -> score path, microphone-denied retry state, and hosted transcribe/score failure retry states, and verifies Space Shooter/Bubble Pop runtime behavior and progress events.
+- `tests/e2e/specs/picture-parts.spec.js`
+  - Uses the rendered Games shell to verify keyboard selection and audio in Learn, then scaled touch targets, retry feedback, and replay in Practice.
 - Additional specs in the same folder cover audio-recorder new-word flows, quiz audio gating, mobile/layout regressions, text fitting, wordset progress/loading shells, and more. Treat this section as a representative summary rather than a full inventory.
 
 Optional env vars (set directly or in `tests/.env`):
