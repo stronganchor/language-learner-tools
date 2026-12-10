@@ -9,6 +9,10 @@
         saving: false,
         audioContext: null,
         frontendDialog: null,
+        frontendProgress: null,
+        frontendLookahead: null,
+        frontendUploads: new Map(),
+        frontendUploadRunning: false,
         reviewData: new Map(),
         retryingSaves: false,
         // Track last clicked checkbox index for shift-click range selection
@@ -48,6 +52,7 @@
     const processRequestTimeoutMs = Math.max(25, Math.min(120000, parseInt(window.llAudioProcessor && window.llAudioProcessor.processRequestTimeoutMs, 10) || 30000));
     const saveRequestTimeoutMs = 45000;
     const queueRequestTimeoutMs = 15000;
+    const frontendUploadLimit = 4;
 
     function scopedRequestParams(params) {
         if (frontendWordsetId) params.wordset_id = String(frontendWordsetId);
@@ -153,15 +158,24 @@
     }
 
     function handleBeforeUnload(event) {
-        if (!state.saving && !state.deleting) {
+        const hasUploads = state.saving || state.frontendUploads.size > 0;
+        if (!hasUploads && !state.deleting) {
             return undefined;
         }
-        const warning = state.saving
+        const warning = hasUploads
             ? t('beforeUnloadWarning', 'Saving is still in progress. Leaving this page will interrupt uploads.')
             : t('deleteBeforeUnloadWarning', 'Deletion is still in progress. Leaving this page may interrupt it.');
         event.preventDefault();
         event.returnValue = warning;
         return warning;
+    }
+
+    function syncBeforeUnloadGuard() {
+        if (state.saving || state.deleting || state.frontendUploads.size) {
+            window.addEventListener('beforeunload', handleBeforeUnload);
+        } else {
+            window.removeEventListener('beforeunload', handleBeforeUnload);
+        }
     }
 
     function setSavingState(isSaving) {
@@ -177,10 +191,8 @@
                     // no-op
                 }
             });
-            window.addEventListener('beforeunload', handleBeforeUnload);
-        } else {
-            window.removeEventListener('beforeunload', handleBeforeUnload);
         }
+        syncBeforeUnloadGuard();
     }
 
     function setDeletingState(isDeleting) {
@@ -197,11 +209,7 @@
         });
         updateSelectedCount();
 
-        if (state.deleting) {
-            window.addEventListener('beforeunload', handleBeforeUnload);
-        } else if (!state.saving) {
-            window.removeEventListener('beforeunload', handleBeforeUnload);
-        }
+        syncBeforeUnloadGuard();
     }
 
     function setProcessingState(isProcessing) {
@@ -288,7 +296,7 @@
         }
     }
 
-    function openWordEditor(block) {
+    function openWordEditor(block, focusTranslation = false) {
         if (!block || state.saving) {
             return;
         }
@@ -299,14 +307,14 @@
         resetWordEditor(block);
         block.classList.add('is-editing');
         editor.hidden = false;
-        const inputEl = block.querySelector('.ll-word-title-input');
+        const inputEl = block.querySelector(focusTranslation ? '.ll-word-translation-input' : '.ll-word-title-input');
         if (inputEl) {
             inputEl.focus();
             inputEl.select();
         }
     }
 
-    function closeWordEditor(block) {
+    function closeWordEditor(block, focusTitle = false) {
         if (!block) {
             return;
         }
@@ -317,6 +325,7 @@
         resetWordEditor(block);
         editor.hidden = true;
         block.classList.remove('is-editing');
+        if (focusTitle) block.querySelector('.ll-frontend-edit-word')?.focus({ preventScroll: true });
     }
 
     function setWordControlsDisabled(parentWordId, disabled) {
@@ -431,6 +440,14 @@
                 data.recording.storeInTitle = !!storeInTitle;
             }
         });
+
+        const lookahead = state.frontendLookahead;
+        if (lookahead) {
+            lookahead.request = lookahead.request.then(page => {
+                page?.recordings?.forEach(updateRecording);
+                return page;
+            });
+        }
     }
 
     async function saveWordDetails(parentWordId, wordText, translationText) {
@@ -518,12 +535,15 @@
             syncWordDetailsAcrossState(parentWordId, nextWordText, nextTranslationText, nextStoreInTitle);
             applyWordDetailsToDom(parentWordId, nextWordText, nextTranslationText, nextStoreInTitle);
 
-            getWordBlocks(parentWordId).forEach(closeWordEditor);
+            getWordBlocks(parentWordId).forEach(wordBlock => closeWordEditor(wordBlock));
         } catch (error) {
             alert(error && error.message ? error.message : t('wordSaveFailed', 'Could not update word details.'));
         } finally {
             state.wordSavingWordIds.delete(parentWordId);
             setWordControlsDisabled(parentWordId, false);
+            if (!block.classList.contains('is-editing')) {
+                block.querySelector('.ll-frontend-edit-word')?.focus({ preventScroll: true });
+            }
         }
     }
 
@@ -539,7 +559,12 @@
             : {};
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         if (AudioContext) state.audioContext = new AudioContext();
-        if (frontendWordsetId) initFrontendDialog();
+        if (frontendWordsetId) {
+            if (!(window.OfflineAudioContext || window.webkitOfflineAudioContext)) state.globalOptions.enableNoise = false;
+            initFrontendDialog();
+            initFrontendProgress();
+        }
+        wireExclusivePlayback();
         wireEventListeners();
         initTabs();
         localizeRecordingDates();
@@ -547,10 +572,22 @@
         updateSelectedCount();
     }
 
+    function wireExclusivePlayback() {
+        const processor = document.querySelector('.ll-audio-processor-wrap');
+        let playingAudio;
+        processor?.addEventListener('play', (event) => {
+            const audio = event.target;
+            if (!(audio instanceof HTMLAudioElement) || audio === playingAudio) return;
+            playingAudio?.pause();
+            playingAudio = audio;
+        }, true);
+    }
+
     function initFrontendDialog() {
         const dialog = document.getElementById('ll-audio-processor-dialog');
         if (!dialog) return;
         state.frontendDialog = dialog;
+        initFrontendUploadFeedback(dialog);
         const close = dialog.querySelector('[data-ll-audio-processor-close]');
         const openDialog = () => {
             if (dialog.hasAttribute('open')) return;
@@ -569,6 +606,8 @@
                 event.preventDefault();
                 return;
             }
+            // Keep the editor open if the browser's upload warning is canceled.
+            if (state.frontendUploads.size) return;
             resetFrontendReview();
             if (typeof dialog.close === 'function') dialog.close();
             else dialog.removeAttribute('open');
@@ -583,6 +622,84 @@
             openDialog();
             ensureQueuePageLoaded(state.activeTab);
         });
+    }
+
+    function initFrontendProgress() {
+        const header = state.frontendDialog?.querySelector('.ll-audio-processor-frontend__header');
+        const close = header?.querySelector('[data-ll-audio-processor-close]');
+        if (!close) return;
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'll-frontend-queue-progress';
+        wrapper.hidden = true;
+        const bar = document.createElement('progress');
+        bar.setAttribute('aria-label', t('frontendProgress', 'Progress'));
+        const count = document.createElement('span');
+        count.setAttribute('aria-live', 'polite');
+        wrapper.append(bar, count);
+        close.before(wrapper);
+
+        state.frontendProgress = {
+            wrapper,
+            bar,
+            count,
+            totals: null,
+            confirmed: { pending: new Set(), reprocess: new Set() }
+        };
+        loadFrontendProgressCounts();
+    }
+
+    async function loadFrontendProgressCounts() {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), queueRequestTimeoutMs);
+        try {
+            const response = await fetch(window.llAudioProcessor.ajaxUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: scopedRequestParams({
+                    action: 'll_audio_processor_load_queue_counts',
+                    nonce: window.llAudioProcessor.nonce
+                }),
+                signal: controller.signal
+            });
+            if (!response.ok) return;
+            const payload = await response.json();
+            if (!payload?.success || !payload.data) return;
+            const { queue, duplicates, reprocess } = payload.data;
+            const valid = count => Number.isSafeInteger(count) && count >= 0;
+            state.frontendProgress.totals = {
+                pending: valid(queue) && valid(duplicates) ? queue + duplicates : null,
+                reprocess: valid(reprocess) ? reprocess : null
+            };
+            updateFrontendProgress();
+        } catch (error) {
+            // A counts failure does not interrupt queue navigation or editing.
+        } finally {
+            window.clearTimeout(timer);
+        }
+    }
+
+    function confirmFrontendProgress(tab, postId) {
+        if (!state.frontendProgress || !Number.isInteger(postId) || postId <= 0) return;
+        const lane = tab === 'reprocess' ? 'reprocess' : 'pending';
+        state.frontendProgress.confirmed[lane].add(postId);
+        updateFrontendProgress();
+    }
+
+    function updateFrontendProgress() {
+        const progress = state.frontendProgress;
+        if (!progress) return;
+
+        const lane = state.activeTab === 'reprocess' ? 'reprocess' : 'pending';
+        const confirmed = progress.confirmed[lane].size;
+        const initialTotal = progress.totals?.[lane];
+        const total = initialTotal == null ? 0 : Math.max(initialTotal, confirmed);
+        progress.wrapper.hidden = total === 0;
+        if (!total) return;
+
+        progress.bar.max = total;
+        progress.bar.value = confirmed;
+        progress.count.textContent = `${confirmed.toLocaleString()}/${total.toLocaleString()}`;
     }
 
     function getRecordingDateFormatter(includeTimeZoneName = false) {
@@ -879,6 +996,7 @@
 
         state.activeTab = tab;
         state.recordings = Array.isArray(state.queueRecordings[tab]) ? state.queueRecordings[tab] : [];
+        updateFrontendProgress();
 
         document.querySelectorAll('.ll-audio-processor-tab').forEach(btn => {
             const isActive = btn.dataset.tab === tab;
@@ -950,10 +1068,83 @@
             return;
         }
 
-        if (list.dataset.loaded !== 'true' && list.dataset.loading !== 'true') {
+        const pendingRecording = frontendWordsetId && state.frontendUploads.has(Number(state.queueRecordings[tab][0]?.id));
+        if ((list.dataset.loaded !== 'true' || pendingRecording) && list.dataset.loading !== 'true') {
             loadQueuePage(tab, parseInt(list.dataset.page || '1', 10) || 1);
         } else if (frontendWordsetId && list.dataset.loaded === 'true' && state.reviewData.size === 0) {
             openFrontendRecording(tab);
+        }
+    }
+
+    async function fetchProcessorQueuePage(tab, page, cursor) {
+        const controller = frontendWordsetId ? new AbortController() : null;
+        const timeout = controller && window.setTimeout(() => controller.abort(), queueRequestTimeoutMs);
+        try {
+            const response = await fetch(window.llAudioProcessor.ajaxUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: scopedRequestParams({
+                    action: 'll_audio_processor_load_queue_page',
+                    nonce: window.llAudioProcessor.nonce,
+                    tab,
+                    page: String(page),
+                    cursor
+                }),
+                signal: controller?.signal
+            });
+            const payload = await response.json();
+            if (!response.ok || !payload?.success || !payload.data) {
+                throw new Error('queue_load_failed');
+            }
+            return payload.data;
+        } finally {
+            if (timeout) window.clearTimeout(timeout);
+        }
+    }
+
+    function prefetchFrontendPage(tab, page, cursor) {
+        if (!cursor || state.activeTab !== tab) return;
+        const current = state.frontendLookahead;
+        if (current?.tab === tab && current.page === page && current.cursor === cursor) return;
+
+        const lookahead = { tab, page, cursor, originalBuffer: null };
+        state.frontendLookahead = lookahead;
+        lookahead.request = fetchProcessorQueuePage(tab, page, cursor).then(data => {
+            const recording = data.recordings?.[0];
+            if (state.frontendLookahead === lookahead && recording?.audioUrl &&
+                !state.frontendUploads.has(Number(recording.id))) {
+                lookahead.originalBuffer = decodeAudioFile(recording.audioUrl).catch(() => null);
+                if (recording.imageUrl) {
+                    lookahead.image = new Image();
+                    lookahead.image.src = recording.imageUrl;
+                }
+            }
+            return data;
+        }).catch(() => null);
+    }
+
+    async function loadAvailableFrontendPage(tab, page, cursor) {
+        const pending = new Set(state.frontendUploads.keys());
+        const skipped = new Set();
+        while (true) {
+            const lookahead = state.frontendLookahead;
+            const hasLookahead = lookahead?.tab === tab && lookahead.page === page && lookahead.cursor === cursor;
+            const prefetched = hasLookahead ? await lookahead.request : null;
+            if (hasLookahead && state.frontendLookahead === lookahead) state.frontendLookahead = null;
+            const data = prefetched || await fetchProcessorQueuePage(tab, page, cursor);
+            const id = Number(data.recordings?.[0]?.id);
+            if (!pending.has(id) && !state.frontendUploads.has(id)) {
+                return { data, cursor, originalBuffer: prefetched ? lookahead.originalBuffer : null };
+            }
+            // Continue by signed cursor, since a save can remove rows at any time.
+            if (!data.hasMore || !data.nextCursor || skipped.has(id)) {
+                return { data: { ...data, recordings: [], html: '', hasMore: false, nextCursor: '' }, cursor };
+            }
+            skipped.add(id);
+            cursor = data.nextCursor;
+            page = (parseInt(data.page, 10) || page) + 1;
         }
     }
 
@@ -978,7 +1169,7 @@
         if (currentDatasetPage > 1 && !cursorMap.has(currentDatasetPage)) {
             cursorMap.set(currentDatasetPage, String(list.dataset.cursor || '').trim());
         }
-        const requestCursor = page <= 1
+        let requestCursor = page <= 1
             ? ''
             : (
                 typeof options.cursor === 'string'
@@ -1001,29 +1192,11 @@
         }
         setQueueStatus(list, t('queueLoading', 'Loading recordings...'), 'loading');
 
-        const controller = frontendWordsetId ? new AbortController() : null;
-        const timeout = controller && window.setTimeout(() => controller.abort(), queueRequestTimeoutMs);
         try {
-            const response = await fetch(window.llAudioProcessor.ajaxUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded'
-                },
-                body: scopedRequestParams({
-                    action: 'll_audio_processor_load_queue_page',
-                    nonce: window.llAudioProcessor.nonce,
-                    tab,
-                    page: String(page),
-                    cursor: requestCursor
-                }),
-                signal: controller?.signal
-            });
-            const payload = await response.json();
-            if (!response.ok || !payload || !payload.success || !payload.data) {
-                throw new Error('queue_load_failed');
-            }
-
-            const data = payload.data;
+            const { data, cursor, originalBuffer } = frontendWordsetId
+                ? await loadAvailableFrontendPage(tab, page, requestCursor)
+                : { data: await fetchProcessorQueuePage(tab, page, requestCursor), cursor: requestCursor };
+            requestCursor = cursor;
             const recordings = Array.isArray(data.recordings) ? data.recordings : [];
             state.queueRecordings[tab] = recordings;
             if (state.activeTab === tab) {
@@ -1075,7 +1248,8 @@
             wireRecordingCheckboxes(items);
             if (frontendWordsetId && tab === state.activeTab && recordings.length > 0) {
                 restoreReturnedRecordingFocus();
-                openFrontendRecording(tab);
+                openFrontendRecording(tab, originalBuffer);
+                if (hasMore) prefetchFrontendPage(tab, currentPage + 1, nextCursor);
             } else if (frontendWordsetId && options.focus && state.activeTab === tab) {
                 const focusTarget = list.querySelector('.ll-queue-page-previous:not(:disabled)');
                 focusTarget?.focus();
@@ -1112,7 +1286,6 @@
             setQueueStatus(list, t('queueLoadFailed', 'Could not load recordings. Please try again.'), 'error');
             return null;
         } finally {
-            if (timeout) window.clearTimeout(timeout);
             list.dataset.loading = 'false';
             items.removeAttribute('aria-busy');
         }
@@ -1145,24 +1318,23 @@
         item.append(actions);
     }
 
-    function openFrontendRecording(tab) {
+    function openFrontendRecording(tab, originalBuffer = null) {
         if (state.activeTab !== tab || frontendNavigationBlocked()) return;
         const list = getQueueList(tab);
         const recording = state.queueRecordings[tab][0];
         if (!recording) return;
         const retryButton = list?.querySelector('.ll-frontend-process-recording');
-        processFrontendRecording(recording, retryButton);
+        processFrontendRecording(recording, retryButton, originalBuffer);
     }
 
-    async function processFrontendRecording(recording, button) {
+    async function processFrontendRecording(recording, button, preloadedBuffer = null) {
         const dialogClosed = () => state.frontendDialog && !state.frontendDialog.hasAttribute('open');
-        if (frontendNavigationBlocked() || dialogClosed()) return;
+        if (frontendNavigationBlocked() || dialogClosed() || state.frontendUploads.has(Number(recording.id))) return;
         const activeList = getQueueList(state.activeTab);
         const items = activeList?.querySelector('.ll-queue-items');
         const status = document.querySelector('#ll-processor-status');
         const statusText = status?.querySelector('.ll-status-text');
         const options = { ...state.globalOptions };
-        let data;
 
         setProcessingState(true);
         if (button) button.disabled = true;
@@ -1174,13 +1346,13 @@
         activeList?.querySelector('audio')?.pause();
         announceDeleteStatus('');
         try {
-            const originalBuffer = await decodeAudioFile(recording.audioUrl);
+            const originalBuffer = (preloadedBuffer && await preloadedBuffer) || await decodeAudioFile(recording.audioUrl);
             if (dialogClosed()) return;
             const { start, end } = options.enableTrim ? detectSilenceBoundaries(originalBuffer) : {
                 start: 0,
                 end: originalBuffer.length
             };
-            data = createReviewData(recording, {
+            const data = createReviewData(recording, {
                 originalBuffer,
                 processedBuffer: options.enableTrim ? trimSilence(originalBuffer, start, end) : originalBuffer,
                 trimStart: start,
@@ -1202,9 +1374,6 @@
             updateReviewSaveButton();
         }
         if (!state.reviewData.size) button?.focus({ preventScroll: true });
-        if (data && state.reviewData.get(recording.id) === data && (options.enableNoise || options.enableLoudness)) {
-            updateProcessedAudio(recording.id, data);
-        }
     }
 
     function createReviewData(recording, processed, options) {
@@ -1406,11 +1575,12 @@
             } else if (e.target.classList.contains('ll-edit-word-title-btn') || e.target.closest('.ll-edit-word-title-btn')) {
                 const btn = e.target.classList.contains('ll-edit-word-title-btn') ? e.target : e.target.closest('.ll-edit-word-title-btn');
                 const block = btn.closest('.ll-word-title-block');
-                openWordEditor(block);
+                const focusTranslation = !!e.target.closest('.ll-frontend-edit-word .ll-recording-translation-text');
+                openWordEditor(block, focusTranslation);
             } else if (e.target.classList.contains('ll-cancel-word-title-btn') || e.target.closest('.ll-cancel-word-title-btn')) {
                 const btn = e.target.classList.contains('ll-cancel-word-title-btn') ? e.target : e.target.closest('.ll-cancel-word-title-btn');
                 const block = btn.closest('.ll-word-title-block');
-                closeWordEditor(block);
+                closeWordEditor(block, true);
             } else if (e.target.classList.contains('ll-save-word-title-btn') || e.target.closest('.ll-save-word-title-btn')) {
                 const btn = e.target.classList.contains('ll-save-word-title-btn') ? e.target : e.target.closest('.ll-save-word-title-btn');
                 const block = btn.closest('.ll-word-title-block');
@@ -1457,7 +1627,7 @@
             } else if (e.key === 'Escape') {
                 e.preventDefault();
                 const block = e.target.closest('.ll-word-title-block');
-                closeWordEditor(block);
+                closeWordEditor(block, true);
             }
         });
     }
@@ -1485,6 +1655,9 @@
     async function processSelectedRecordings() {
         if (state.processing || state.deleting || state.saving || state.selected.size === 0) return;
 
+        document.querySelectorAll('.ll-recordings-list audio').forEach(audio => {
+            if (!audio.paused) audio.pause();
+        });
         setProcessingState(true);
         const processBtn = document.getElementById('ll-process-selected');
         const statusDiv = document.getElementById('ll-processor-status');
@@ -1844,10 +2017,26 @@
         const canSkip = !frontendWordsetId || getQueueList(state.activeTab)?.dataset.hasMore === 'true';
         const skipLabel = frontendWordsetId ? t('frontendSkip', 'Skip') : t('removeFromBatchButton', 'Remove');
         const skipTitle = frontendWordsetId ? skipLabel : t('removeFromBatchTitle', 'Remove from this batch');
-        const playbackHtml = frontendWordsetId
-            ? renderFrontendAudioButton(t('frontendPreview', 'Processed preview'), 'll-frontend-play-clip', 'll-frontend-clip-audio')
-                + renderFrontendAudioButton(t('frontendOriginal', 'Original recording'), 'll-frontend-replay-original', 'll-frontend-original-audio', recording.audioUrl)
-            : '<audio controls preload="auto"></audio>';
+        const playbackHtml = frontendWordsetId ? renderFrontendAudioButton() : '<audio controls preload="metadata"></audio>';
+        const translationHtml = `<span class="ll-recording-translation-text" dir="auto"${translationHidden}>${escapeHtml(translationText)}</span>`;
+        const wordDisplay = frontendWordsetId
+            ? `<h3 class="ll-review-title">
+                <button type="button" class="ll-edit-word-title-btn ll-frontend-edit-word" title="${escapeHtml(editWordButtonLabel)}">
+                    <span class="ll-word-title-display-text">
+                        <span class="ll-recording-title-text" dir="auto">${escapeHtml(wordText)}</span>
+                        ${translationHtml}
+                        <span class="screen-reader-text">${escapeHtml(editWordButtonLabel)}</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <path d="m14.5 5.5 4 4M4 20l4.5-1L19 8.5a2.83 2.83 0 0 0-4-4L4.5 15 4 20Z"/>
+                    </svg>
+                </button>
+            </h3>`
+            : `<span class="ll-word-title-display-text">
+                <h3 class="ll-review-title ll-recording-title-text" dir="auto">${escapeHtml(wordText)}</h3>
+                ${translationHtml}
+            </span>
+            <button type="button" class="ll-edit-word-title-btn button-link">${escapeHtml(editWordButtonLabel)}</button>`;
 
         div.innerHTML = `
             <div class="ll-review-header">
@@ -1862,11 +2051,7 @@
                             data-store-in-title="${storeInTitle ? '1' : '0'}"
                         >
                             <div class="ll-word-title-display-row">
-                                <span class="ll-word-title-display-text">
-                                    <h3 class="ll-review-title ll-recording-title-text" dir="auto">${escapeHtml(wordText)}</h3>
-                                    <span class="ll-recording-translation-text" dir="auto"${translationHidden}>${escapeHtml(translationText)}</span>
-                                </span>
-                                <button type="button" class="ll-edit-word-title-btn button-link">${escapeHtml(editWordButtonLabel)}</button>
+                                ${wordDisplay}
                             </div>
                             <div class="ll-word-title-editor" hidden>
                                 <div class="ll-word-editor-field">
@@ -1940,84 +2125,71 @@
             </div>
         `;
 
-        if (frontendWordsetId) configureFrontendReview(div);
+        if (frontendWordsetId) {
+            configureFrontendReview(div);
+            if (!data.previewRevision) data.previewUpdating = true;
+        }
 
         setTimeout(() => {
             if (frontendWordsetId && !div.isConnected) return;
             renderWaveform(div, originalBuffer, data.trimStart, data.trimEnd);
-            const clip = div.querySelector('audio.ll-frontend-clip-audio');
-            if (!data.previewUpdating && !clip?.hasAttribute('src')) {
-                setupAudioPlayback(div, data.processedBuffer);
-            }
             wireTrimBoundaries(div, postId, originalBuffer);
             setupWaveformResizeSync(div, postId, originalBuffer);
-            if (frontendWordsetId) playFrontendAudio(div.querySelector('audio.ll-frontend-original-audio'));
+            if (frontendWordsetId) {
+                if (!data.previewRevision) updateProcessedAudio(postId, data, { play: true });
+            } else {
+                setupAudioPlayback(div, data.processedBuffer);
+            }
         }, 0);
 
         return div;
     }
 
-    function renderFrontendAudioButton(label, buttonClass, audioClass, originalUrl = '') {
+    function renderFrontendAudioButton() {
         return `<div class="ll-frontend-audio">
-            <button type="button" class="${buttonClass}" aria-pressed="false">
+            <button type="button" class="ll-frontend-play-clip" aria-pressed="false" disabled>
                 <svg class="ll-frontend-review-paused-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
                     <path d="M8 5v14l11-7z"/>
                 </svg>
                 <svg class="ll-frontend-review-playing-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor" hidden>
                     <path d="M7 5h4v14H7zm6 0h4v14h-4z"/>
                 </svg>
-                <span>${escapeHtml(label)}</span>
+                <span>${escapeHtml(t('playAudio', 'Play audio'))}</span>
             </button>
-            <audio hidden class="${audioClass}" preload="${originalUrl ? 'none' : 'metadata'}"${originalUrl ? ` src="${escapeHtml(originalUrl)}"` : ''}></audio>
+            <audio hidden class="ll-frontend-clip-audio" preload="metadata"></audio>
         </div>`;
     }
 
     function configureFrontendReview(review) {
-        const settings = document.createElement('details');
-        settings.className = 'll-frontend-review-settings';
-        const summary = document.createElement('summary');
-        summary.textContent = t('frontendOptions', 'Processing settings');
-        settings.append(summary);
-
-        const wordBlock = review.querySelector('.ll-word-title-block');
-        const displayBlock = document.createElement('div');
-        displayBlock.className = wordBlock.className;
-        Object.assign(displayBlock.dataset, wordBlock.dataset);
-        displayBlock.append(wordBlock.querySelector('.ll-word-title-display-text'));
-        wordBlock.before(displayBlock);
-        settings.append(wordBlock, review.querySelector('.ll-review-metadata'), review.querySelector('.ll-review-header-actions'));
-
         const splitLink = getQueueList(state.activeTab)?.querySelector('.ll-split-word-link');
         if (splitLink) {
             const reviewLink = splitLink.cloneNode(true);
             delete reviewLink.dataset.llSplitWordBound;
-            settings.querySelector('.ll-review-header-actions').append(reviewLink);
-            enhanceSplitWordLinks(settings);
+            review.querySelector('.ll-review-header-actions').append(reviewLink);
+            enhanceSplitWordLinks(review);
         }
-        review.append(settings);
 
-        review.querySelectorAll('.ll-frontend-audio').forEach(wrapper => {
-            const button = wrapper.querySelector('button');
-            const audio = wrapper.querySelector('audio');
-            const syncPlaying = (playing) => {
-                button.setAttribute('aria-pressed', playing ? 'true' : 'false');
-                button.querySelector('.ll-frontend-review-playing-icon').toggleAttribute('hidden', !playing);
-                button.querySelector('.ll-frontend-review-paused-icon').toggleAttribute('hidden', playing);
-            };
-            audio.addEventListener('play', () => syncPlaying(true));
-            ['pause', 'ended', 'emptied', 'error'].forEach(event => {
-                audio.addEventListener(event, () => syncPlaying(false));
-            });
-            button.addEventListener('click', () => {
-                if (audio.paused) playFrontendAudio(audio);
-                else audio.pause();
-            });
+        const button = review.querySelector('.ll-frontend-play-clip');
+        const audio = review.querySelector('.ll-frontend-clip-audio');
+        const syncPlaying = (playing) => {
+            button.setAttribute('aria-pressed', playing ? 'true' : 'false');
+            button.querySelector('.ll-frontend-review-playing-icon').toggleAttribute('hidden', !playing);
+            button.querySelector('.ll-frontend-review-paused-icon').toggleAttribute('hidden', playing);
+        };
+        audio.addEventListener('play', () => syncPlaying(true));
+        ['pause', 'ended', 'emptied', 'error'].forEach(event => {
+            audio.addEventListener(event, () => syncPlaying(false));
+        });
+        button.addEventListener('click', () => {
+            if (review.querySelector('.ll-trim-boundary:is(.is-dragging, .is-key-adjusting)')) return;
+            if (audio.paused) playFrontendAudio(audio);
+            else audio.pause();
         });
     }
 
     function playFrontendAudio(audio) {
-        // Browser autoplay policies can reject the initial attempt. The visible
-        // playback button can play this same audio directly from a tap.
+        // Browser autoplay policies can reject this attempt; the playback
+        // button uses the same clip for a direct tap.
         audio?.play()?.catch(() => {});
     }
 
@@ -2185,8 +2357,10 @@
 
         const blob = audioBufferToWav(audioBuffer);
         const url = URL.createObjectURL(blob);
-        if (frontendWordsetId && audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
+        const previousUrl = audio.src;
+        audio.pause();
         audio.src = url;
+        if (previousUrl.startsWith('blob:')) URL.revokeObjectURL(previousUrl);
     }
 
     function wireTrimBoundaries(container, postId, audioBuffer) {
@@ -2216,11 +2390,12 @@
         };
         const place = (boundary, sample) => {
             const constrained = Math.max(lowerLimit(boundary), Math.min(upperLimit(boundary), Math.round(sample)));
-            if (constrained === position(boundary)) return;
+            if (constrained === position(boundary)) return false;
             boundary.dataset.position = String(constrained);
             boundary.style.left = `${(constrained / length) * 100}%`;
             updateTrimmedRegions(waveform, start, end);
             setLabels();
+            return true;
         };
         const canAdjust = () => {
             const data = state.reviewData.get(postId);
@@ -2234,8 +2409,9 @@
             data.manualBoundaries = true;
             data.frontendDirty = true;
             container.querySelector('.ll-file-trim').checked = true;
-            updateProcessedAudio(postId, data);
+            updateProcessedAudio(postId, data, { play: true });
         };
+        const audio = container.querySelector('.ll-frontend-clip-audio');
         let drag = null;
         for (const boundary of [start, end]) {
             boundary.tabIndex = 0;
@@ -2253,7 +2429,11 @@
             });
             boundary.addEventListener('pointermove', event => {
                 if (drag?.id !== event.pointerId) return;
-                place(boundary, drag.initial + (event.clientX - drag.clientX) * length / drag.width);
+                const changed = place(boundary, drag.initial + (event.clientX - drag.clientX) * length / drag.width);
+                if (changed && !drag.changed) {
+                    drag.changed = true;
+                    audio?.pause();
+                }
             });
             const finishDrag = (event, cancelled) => {
                 if (drag?.id !== event.pointerId) return;
@@ -2266,6 +2446,12 @@
             boundary.addEventListener('pointerup', event => finishDrag(event, false));
             boundary.addEventListener('pointercancel', event => finishDrag(event, true));
             boundary.addEventListener('lostpointercapture', event => finishDrag(event, true));
+            const adjustmentKeys = new Set();
+            const finishKeyboardAdjustment = () => {
+                adjustmentKeys.clear();
+                boundary.classList.remove('is-key-adjusting');
+                commit();
+            };
             boundary.addEventListener('keydown', event => {
                 if (!canAdjust() || drag) return;
                 let sample = position(boundary);
@@ -2278,8 +2464,17 @@
                     default: return;
                 }
                 event.preventDefault();
-                place(boundary, sample);
-                commit();
+                if (place(boundary, sample)) {
+                    if (adjustmentKeys.size === 0) audio?.pause();
+                    adjustmentKeys.add(event.key);
+                    boundary.classList.add('is-key-adjusting');
+                }
+            });
+            boundary.addEventListener('keyup', event => {
+                if (adjustmentKeys.delete(event.key) && adjustmentKeys.size === 0) finishKeyboardAdjustment();
+            });
+            boundary.addEventListener('blur', () => {
+                if (adjustmentKeys.size > 0) finishKeyboardAdjustment();
             });
         }
         setLabels();
@@ -2417,7 +2612,7 @@
         }
     }
 
-    async function updateProcessedAudio(postId, data) {
+    async function updateProcessedAudio(postId, data, { play = false } = {}) {
         const container = document.querySelector(`.ll-review-file[data-post-id="${postId}"]`);
         if (!container) return;
 
@@ -2470,7 +2665,7 @@
                 processedBuffer = await normalizeLoudness(processedBuffer);
             }
 
-            if (frontendWordsetId && (revision !== data.previewRevision || !container.isConnected)) return;
+            if (revision !== data.previewRevision || !container.isConnected) return;
 
             data.processedBuffer = processedBuffer;
             data.options = { enableTrim, enableNoise, enableLoudness };
@@ -2485,6 +2680,9 @@
             }
 
             setupAudioPlayback(container, processedBuffer);
+            if (frontendWordsetId && play && !container.querySelector('.ll-trim-boundary:is(.is-dragging, .is-key-adjusting)')) {
+                playFrontendAudio(audioElement);
+            }
         } catch (error) {
             console.error('Error updating processed audio:', error);
             if (frontendWordsetId && revision === data.previewRevision && container.isConnected) {
@@ -2492,7 +2690,7 @@
                 showReviewSaveError(postId, t('frontendPreviewFailed', 'Could not update the preview. Change a setting or adjust the trim to try again.'), false);
             }
         } finally {
-            if (!frontendWordsetId || revision === data.previewRevision) {
+            if (revision === data.previewRevision) {
                 data.previewUpdating = false;
                 audioElement.style.opacity = '1';
                 if (frontendWordsetId) {
@@ -2512,15 +2710,8 @@
         const bytesPerSample = bitDepth / 8;
         const blockAlign = numChannels * bytesPerSample;
 
-        const data = [];
-        for (let i = 0; i < audioBuffer.length; i++) {
-            for (let channel = 0; channel < numChannels; channel++) {
-                const sample = Math.max(-1, Math.min(1, audioBuffer.getChannelData(channel)[i]));
-                data.push(sample < 0 ? sample * 0x8000 : sample * 0x7FFF);
-            }
-        }
-
-        const dataLength = data.length * bytesPerSample;
+        const channels = Array.from({ length: numChannels }, (_, channel) => audioBuffer.getChannelData(channel));
+        const dataLength = audioBuffer.length * blockAlign;
         const buffer = new ArrayBuffer(44 + dataLength);
         const view = new DataView(buffer);
 
@@ -2545,9 +2736,12 @@
         view.setUint32(40, dataLength, true);
 
         let offset = 44;
-        for (let i = 0; i < data.length; i++) {
-            view.setInt16(offset, data[i], true);
-            offset += 2;
+        for (let i = 0; i < audioBuffer.length; i++) {
+            for (const channel of channels) {
+                const sample = Math.max(-1, Math.min(1, channel[i]));
+                view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+                offset += bytesPerSample;
+            }
         }
 
         return new Blob([buffer], { type: 'audio/wav' });
@@ -2721,9 +2915,11 @@
 
     async function deleteRecording(postId, button) {
         if (state.processing || state.saving || state.deleting) return;
-        if (frontendNavigationBlocked()) return;
+        if (frontendNavigationBlocked() || state.frontendUploads.has(postId)) return;
 
-        const item = document.querySelector(`.ll-recording-item[data-id="${postId}"]`);
+        const tab = state.activeTab;
+        const list = frontendWordsetId ? getQueueList(tab) : document;
+        const item = list?.querySelector(`.ll-recording-item[data-id="${postId}"]`);
         if (!item) return;
 
         const title = item.querySelector('strong')?.textContent || t('recordingFallbackLabel', 'this recording');
@@ -2755,6 +2951,7 @@
 
         if (success) {
             if (frontendWordsetId) {
+                confirmFrontendProgress(tab, postId);
                 announceDeleteStatus(t('deleteSingleSuccess', 'Recording deleted.'));
                 browseFrontendRecording(false);
                 return;
@@ -2782,6 +2979,7 @@
         if (state.processing || state.saving || state.deleting) return;
         if (frontendNavigationBlocked()) return;
 
+        const tab = state.activeTab;
         const reviewFile = document.querySelector(`.ll-review-file[data-post-id="${postId}"]`);
         if (!reviewFile) return;
 
@@ -2817,6 +3015,7 @@
 
         if (success) {
             if (frontendWordsetId) {
+                confirmFrontendProgress(tab, postId);
                 resetFrontendReview();
                 announceDeleteStatus(t('deleteSingleSuccess', 'Recording deleted.'));
                 browseFrontendRecording(false);
@@ -3039,10 +3238,9 @@
         if (!button) return;
         if (frontendWordsetId) {
             const data = state.reviewData.values().next().value;
-            button.disabled = !data || state.processing || state.saving || state.deleting || data.previewUpdating || data.previewFailed;
-            button.textContent = state.saving
-                ? t('saveButtonSaving', 'Saving...')
-                : state.retryingSaves ? t('queueRetry', 'Retry') : t('frontendSave', 'Save and continue');
+            button.disabled = !data || state.processing || state.deleting || data.previewUpdating || data.previewFailed ||
+                state.frontendUploads.size >= frontendUploadLimit;
+            button.textContent = t('frontendSave', 'Save and continue');
             return;
         }
         button.disabled = state.saving || state.deleting || state.reviewData.size === 0;
@@ -3114,13 +3312,15 @@
     function confirmDiscardFrontendReview() {
         const data = state.reviewData.values().next().value;
         const wordEditor = document.querySelector('.ll-review-file .ll-word-title-block.is-editing');
-        const wordValues = getWordBlockValues(wordEditor);
-        const wordEditPending = wordEditor && (
-            wordEditor.querySelector('.ll-word-title-input').value.trim() !== wordValues.wordText ||
-            wordEditor.querySelector('.ll-word-translation-input').value.trim() !== wordValues.translationText
-        );
-        return !(data?.frontendDirty || data?.saveForm || wordEditPending) ||
+        return !(data?.frontendDirty || data?.saveForm || frontendWordEditorHasChanges(wordEditor)) ||
             confirm(t('frontendDiscardPreview', 'Leave this recording without saving the preview?'));
+    }
+
+    function frontendWordEditorHasChanges(editor) {
+        if (!editor) return false;
+        const values = getWordBlockValues(editor);
+        return editor.querySelector('.ll-word-title-input').value.trim() !== values.wordText ||
+            editor.querySelector('.ll-word-translation-input').value.trim() !== values.translationText;
     }
 
     function leaveFrontendReview(skip = false) {
@@ -3131,46 +3331,133 @@
         else getQueueList(state.activeTab)?.querySelector('.ll-frontend-process-recording')?.focus({ preventScroll: true });
     }
 
+    function initFrontendUploadFeedback(dialog) {
+        const review = dialog.querySelector('#ll-review-interface');
+        if (!review) return;
+        const feedback = document.createElement('div');
+        feedback.className = 'll-frontend-upload-feedback';
+        feedback.hidden = true;
+        const status = document.createElement('p');
+        status.id = 'll-frontend-upload-status';
+        status.setAttribute('role', 'status');
+        const retry = document.createElement('button');
+        retry.id = 'll-frontend-retry-upload';
+        retry.type = 'button';
+        retry.hidden = true;
+        retry.addEventListener('click', () => {
+            state.frontendUploads.forEach(upload => { upload.error = ''; });
+            updateFrontendUploadFeedback();
+            scheduleFrontendUploads();
+        });
+        feedback.append(status, retry);
+        review.after(feedback);
+    }
+
+    function updateFrontendUploadFeedback() {
+        const uploads = [...state.frontendUploads.values()];
+        const errors = uploads.filter(upload => upload.error);
+        const status = document.getElementById('ll-frontend-upload-status');
+        const retry = document.getElementById('ll-frontend-retry-upload');
+        if (status && retry) {
+            status.parentElement.hidden = uploads.length === 0;
+            status.parentElement.dataset.state = errors.length ? 'error' : 'pending';
+            if (errors.length) {
+                const { data, error } = errors[0];
+                status.textContent = data.recording.title + ' · ' + error;
+            } else {
+                const message = t('saveButtonSaving', 'Saving...');
+                status.textContent = uploads.length > 1 ? message + ' (' + uploads.length + ')' : message;
+            }
+            retry.hidden = !errors.length;
+            retry.textContent = errors.length > 1
+                ? formatText(t('saveRetryTemplate', 'Retry remaining (%d)'), [errors.length])
+                : t('queueRetry', 'Retry');
+        }
+        syncBeforeUnloadGuard();
+        updateReviewSaveButton();
+    }
+
+    function scheduleFrontendUploads() {
+        if (state.frontendUploadRunning || ![...state.frontendUploads.values()].some(upload => !upload.error)) return;
+
+        state.frontendUploadRunning = true;
+        // Give the browser a frame before preparing audio on the main thread. A
+        // timer still starts uploads if the browser throttles animation frames.
+        let started = false;
+        const start = () => {
+            if (started) return;
+            started = true;
+            flushFrontendUploads();
+        };
+        const deadline = window.setTimeout(start, 80);
+        window.requestAnimationFrame(() => {
+            window.clearTimeout(deadline);
+            window.setTimeout(start, 0);
+        });
+    }
+
+    async function flushFrontendUploads() {
+        try {
+            for (const [postId, upload] of state.frontendUploads) {
+                if (upload.error) continue;
+                try {
+                    upload.error = await saveProcessedAudio(postId, upload.data) || '';
+                } catch (error) {
+                    console.error('Could not confirm the recording save:', error);
+                    upload.error = t('saveUnconfirmed', 'The server could not confirm this save. Retry to check or finish saving it.');
+                }
+                if (!upload.error) {
+                    state.frontendUploads.delete(postId);
+                    confirmFrontendProgress(upload.tab, postId);
+                    Object.entries(state.queueRecordings).forEach(([tab, recordings]) => {
+                        if ((tab === upload.tab && recordings.length === 0) ||
+                            recordings.some(recording => Number(recording.id) === postId)) {
+                            const list = getQueueList(tab);
+                            if (list) list.dataset.loaded = 'false';
+                        }
+                    });
+                    announceDeleteStatus(t('frontendSaved', 'Recording saved.'));
+                }
+                updateFrontendUploadFeedback();
+            }
+        } finally {
+            state.frontendUploadRunning = false;
+            scheduleFrontendUploads();
+        }
+    }
+
     async function saveFrontendRecording() {
-        if (frontendNavigationBlocked()) return;
+        if (frontendNavigationBlocked() || state.frontendUploads.size >= frontendUploadLimit) return;
         const entry = state.reviewData.entries().next().value;
         if (!entry) return;
         const [postId, data] = entry;
-        if (data.previewUpdating || data.previewFailed) return;
+        if (data.previewUpdating || data.previewFailed || state.frontendUploads.has(postId)) return;
 
-        const row = reviewSaveRow(postId);
-        const back = document.getElementById('ll-cancel-review');
-        setSavingState(true);
-        row?.querySelectorAll('audio').forEach(audio => audio.pause());
-        if (row) row.inert = true;
-        if (back) back.disabled = true;
-        announceReviewSaveStatus('');
-        const rowError = row?.querySelector('.ll-review-save-error');
-        if (rowError) rowError.hidden = true;
-        updateReviewSaveButton();
-
-        let error;
-        try {
-            error = await saveProcessedAudio(postId, data);
-        } catch (exception) {
-            console.error('Could not confirm the recording save:', exception);
-            error = t('saveUnconfirmed', 'The server could not confirm this save. Retry to check or finish saving it.');
-        } finally {
-            if (row) row.inert = false;
-            if (back) back.disabled = false;
-            setSavingState(false);
-        }
-        if (error !== null) {
-            state.retryingSaves = true;
-            showReviewSaveError(postId, error, !!data.saveForm);
-            updateReviewSaveButton();
-            document.getElementById('ll-save-all')?.focus({ preventScroll: true });
-            return;
+        const wordEditor = reviewSaveRow(postId)?.querySelector('.ll-word-title-block.is-editing');
+        if (frontendWordEditorHasChanges(wordEditor)) {
+            await saveWordDetailsFromBlock(wordEditor);
+            if (wordEditor.classList.contains('is-editing') || state.reviewData.get(postId) !== data ||
+                data.previewUpdating || data.previewFailed) return;
         }
 
+        const { length, sampleRate } = data.originalBuffer;
+        state.frontendUploads.set(postId, {
+            error: '',
+            tab: state.activeTab,
+            data: {
+                recording: { ...data.recording },
+                options: { ...data.options },
+                selectedRecordingType: data.selectedRecordingType,
+                processedBuffer: data.processedBuffer,
+                originalBuffer: { length, sampleRate },
+                trimStart: data.trimStart,
+                trimEnd: data.trimEnd
+            }
+        });
         resetFrontendReview();
-        announceDeleteStatus(t('frontendSaved', 'Recording saved.'));
-        browseFrontendRecording(state.activeTab === 'reprocess');
+        updateFrontendUploadFeedback();
+        browseFrontendRecording(true);
+        scheduleFrontendUploads();
     }
 
     async function saveAllProcessedAudio() {

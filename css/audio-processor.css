@@ -867,6 +867,42 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     line-height: 1.2;
 }
 
+.ll-audio-processor-frontend .ll-frontend-queue-progress {
+    display: grid;
+    grid-template-columns: minmax(26px, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    width: clamp(88px, 20vw, 112px);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ll-audio-processor-frontend .ll-frontend-queue-progress progress {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ll-processor-border);
+    color: var(--ll-processor-accent);
+    overflow: hidden;
+}
+
+.ll-audio-processor-frontend .ll-frontend-queue-progress progress::-webkit-progress-bar {
+    background: var(--ll-processor-border);
+}
+
+.ll-audio-processor-frontend .ll-frontend-queue-progress progress::-webkit-progress-value {
+    background: var(--ll-processor-accent);
+}
+
+.ll-audio-processor-frontend .ll-frontend-queue-progress progress::-moz-progress-bar {
+    background: var(--ll-processor-accent);
+}
+
 .ll-audio-processor-frontend__close {
     display: inline-grid;
     flex: 0 0 auto;
@@ -886,8 +922,7 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     color: var(--ll-processor-accent);
 }
 
-.ll-audio-processor-frontend__close svg,
-.ll-audio-processor-frontend__options summary svg {
+.ll-audio-processor-frontend__close svg {
     width: 22px;
     height: 22px;
 }
@@ -915,7 +950,7 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     padding: 0;
 }
 
-.ll-audio-processor-frontend :is(button, .ll-split-word-link, summary, select) {
+.ll-audio-processor-frontend :is(button, .ll-split-word-link, select) {
     box-sizing: border-box;
     min-height: 44px;
     max-width: 100%;
@@ -932,11 +967,11 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     margin: 0;
 }
 
-.ll-audio-processor-frontend :is(button, .ll-split-word-link, summary):hover {
+.ll-audio-processor-frontend :is(button, .ll-split-word-link):hover {
     background: var(--ll-processor-active);
 }
 
-.ll-audio-processor-frontend :is(button, .ll-split-word-link, summary, select):focus-visible {
+.ll-audio-processor-frontend :is(button, .ll-split-word-link, select):focus-visible {
     outline: 2px solid var(--ll-processor-accent);
     outline-offset: 2px;
 }
@@ -973,51 +1008,18 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     background: var(--ll-wp-pill-red, #f6d6d6);
 }
 
-.ll-audio-processor-frontend .ll-audio-processor-frontend__options summary {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    padding: 0;
-    list-style: none;
-    cursor: pointer;
-}
-
-.ll-audio-processor-frontend .ll-audio-processor-frontend__options summary::-webkit-details-marker {
-    display: none;
-}
-
-.ll-audio-processor-frontend .ll-audio-processor-frontend__options {
-    position: relative;
-    align-self: flex-start;
-}
-
-.ll-audio-processor-frontend .ll-processing-options {
-    position: absolute;
-    z-index: 20;
-    inset-inline-end: 0;
-    box-sizing: border-box;
-    width: min(270px, 85vw);
-    max-height: 50dvh;
-    overflow: auto;
-    background: #fff;
-    border: 1px solid var(--ll-processor-border);
-    border-radius: 12px;
-    padding: 4px 12px;
-    margin: 4px 0 0;
-}
-
-.ll-audio-processor-frontend :is(.ll-processing-options, .ll-file-options) label {
-    display: flex;
+.ll-audio-processor-frontend .ll-file-options label {
     min-height: 44px;
-    gap: 7px;
+    gap: 6px;
     margin: 0;
     cursor: pointer;
 }
 
-.ll-audio-processor-frontend :is(.ll-processing-options, .ll-file-options) input[type="checkbox"] {
+.ll-audio-processor-frontend .ll-file-options input[type="checkbox"] {
     appearance: auto;
     width: 18px;
     height: 18px;
+    flex: none;
     margin: 0;
     accent-color: var(--ll-processor-accent);
 }
@@ -1077,6 +1079,10 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     min-width: 0;
 }
 
+.ll-audio-processor-frontend .ll-review-title-info {
+    flex: 1;
+}
+
 .ll-audio-processor-frontend .ll-review-thumbnail {
     width: clamp(42px, 14vw, 68px);
     height: auto;
@@ -1088,6 +1094,38 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 .ll-audio-processor-frontend .ll-recording-title-text {
     font-size: clamp(1.125rem, 3vw, 1.375rem);
     overflow-wrap: anywhere;
+}
+
+.ll-audio-processor-frontend .ll-review-title {
+    width: 100%;
+    min-width: 0;
+}
+
+.ll-audio-processor-frontend .ll-frontend-edit-word {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 6px;
+    margin-inline-start: -6px;
+    border-color: transparent;
+    background: transparent;
+    text-decoration: none;
+    text-align: start;
+}
+
+.ll-audio-processor-frontend .ll-frontend-edit-word svg {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    color: var(--ll-processor-accent);
+}
+
+.ll-audio-processor-frontend .ll-frontend-edit-word .ll-recording-translation-text {
+    font-weight: 400;
+}
+
+.ll-audio-processor-frontend .is-editing .ll-word-title-display-row {
+    display: none;
 }
 
 .ll-audio-processor-frontend :is(.ll-recording-translation-text, .ll-review-metadata, .ll-recording-meta) {
@@ -1124,31 +1162,42 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 
 .ll-audio-processor-frontend .ll-review-header {
     display: grid;
-    gap: 10px;
+    justify-content: stretch;
+    gap: 4px;
     margin: 0;
 }
 
 .ll-audio-processor-frontend .ll-review-header-actions {
     flex-wrap: wrap;
-    gap: 6px 12px;
-    padding-top: 6px;
+    gap: 4px 8px;
     border-top: 1px solid var(--ll-processor-border);
 }
 
-.ll-audio-processor-frontend .ll-recording-type-label select {
-    min-width: 0;
-    font-size: 1rem;
-    contain: paint;
-}
-
-.ll-audio-processor-frontend .ll-frontend-review-settings > summary {
-    width: fit-content;
-    cursor: pointer;
+.ll-audio-processor-frontend .ll-file-options {
+    flex: 1 0 100%;
+    gap: 0 12px;
     font-size: 0.875rem;
 }
 
-.ll-audio-processor-frontend .ll-frontend-review-settings[open] > summary {
-    background: var(--ll-processor-active);
+.ll-audio-processor-frontend .ll-review-options {
+    flex: 1 1 160px;
+    min-width: 0;
+}
+
+.ll-audio-processor-frontend .ll-recording-type-label {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    font-size: 0.875rem;
+}
+
+.ll-audio-processor-frontend .ll-recording-type-label select {
+    flex: 1;
+    min-width: 0;
+    font-size: 1rem;
+    contain: paint;
 }
 
 .ll-audio-processor-frontend .ll-review-save-error:not([hidden]) {
@@ -1245,10 +1294,31 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 
 .ll-audio-processor-frontend .ll-review-interface .ll-playback-controls {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
     gap: 8px;
     margin: 0;
+}
+
+.ll-audio-processor-frontend .ll-frontend-upload-feedback {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 3px 8px;
+    border: 1px solid var(--ll-processor-border);
+    border-radius: 8px;
+    background: #fff;
+    font-size: 0.875rem;
+}
+
+.ll-audio-processor-frontend .ll-frontend-upload-feedback p {
+    margin: 0;
+}
+
+.ll-audio-processor-frontend .ll-frontend-upload-feedback[data-state="error"] {
+    border-color: currentColor;
+    color: var(--ll-wp-pill-red-text, #8b2f2f);
 }
 
 .ll-audio-processor-frontend .ll-frontend-audio {
@@ -1321,7 +1391,7 @@ body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface
 
 @media (min-width: 620px) {
     .ll-audio-processor-frontend__layout {
-        grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto auto;
+        grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto auto auto;
         align-items: center;
     }
 
@@ -1333,12 +1403,16 @@ body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface
         grid-area: 1 / 1;
     }
 
+    .ll-audio-processor-frontend .ll-frontend-queue-progress {
+        grid-area: 1 / 2;
+    }
+
     .ll-audio-processor-frontend__close {
-        grid-area: 1 / 3;
+        grid-area: 1 / 4;
     }
 
     .ll-audio-processor-frontend__tools {
-        grid-area: 1 / 2;
+        grid-area: 1 / 3;
     }
 
     .ll-audio-processor-frontend__body {
@@ -1350,18 +1424,27 @@ body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface
 @media (orientation: landscape) and (max-height: 510px) and (min-width: 620px) {
     .ll-audio-processor-frontend .ll-review-file {
         display: grid;
-        grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
-        grid-template-rows: auto auto auto minmax(0, 1fr);
+        grid-template-columns: minmax(0, clamp(270px, 46%, 360px)) minmax(0, 1fr);
+        grid-template-rows: minmax(96px, 1fr) auto;
         align-items: start;
+        padding: 12px;
     }
 
-    .ll-audio-processor-frontend .ll-review-file > :not(.ll-waveform-container) {
-        grid-column: 1;
+    .ll-audio-processor-frontend .ll-review-file > .ll-review-header {
+        grid-area: 1 / 1 / 3 / 2;
+    }
+
+    .ll-audio-processor-frontend .ll-review-file > .ll-review-save-error {
+        grid-area: 3 / 1 / 4 / 3;
     }
 
     .ll-audio-processor-frontend .ll-waveform-container {
-        grid-area: 1 / 2 / 5 / 3;
+        grid-area: 1 / 2 / 2 / 3;
         align-self: stretch;
+    }
+
+    .ll-audio-processor-frontend .ll-review-file > .ll-playback-controls {
+        grid-area: 2 / 2 / 3 / 3;
     }
 }
 

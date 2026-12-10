@@ -24,15 +24,18 @@ wordset editing and audio processing access can also open **Audio Processor**
 from **Word Set Tools** to check duplicates or reprocess existing audio.
 
 The frontend opens a full-screen trim editor with one recording from this
-wordset. Each recording plays once as it opens when the browser allows
-autoplay. Use the playback controls to listen again. Drag either waveform
-handle or use the arrow keys to set the clip boundaries. The processing
-options and recording details give access to noise reduction, loudness,
-word and translation edits, recording type, and deletion. **Split word** opens
-the existing splitter and returns to this queue. **Save and continue** confirms
-the current recording before
-opening the next. If the save cannot be confirmed, **Retry** preserves the
-recording and its edits. Skipping leaves the recording in the queue.
+wordset. The processed selection plays once as it opens when the browser
+allows autoplay. Drag either waveform handle or use the arrow keys to set
+the clip boundaries and hear the updated selection. **Play audio** replays
+that clip. Trim, noise reduction, loudness, and recording type are available
+beside the waveform. Click the word or its translation to edit it in place.
+**Split word** opens the existing splitter and returns to this queue.
+
+**Save and continue** opens the preloaded next recording while the current
+clip uploads in the background. The progress bar counts confirmed work.
+If a save cannot be confirmed, **Retry** keeps the earlier recording and its
+edits queued without interrupting the current recording. Skipping leaves
+the recording in the queue.
 
 The WordPress admin processor continues to support batch review and saving.
 

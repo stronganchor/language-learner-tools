@@ -25,12 +25,6 @@ function ll_tools_render_wordset_audio_processor(int $wordset_id, string $close_
         ? sanitize_text_field(wp_unslash($_GET['ll_ap_cursor']))
         : '';
 
-    $options = [
-        'trim' => __('Trim silence from start and end', 'll-tools-text-domain'),
-        'noise' => __('Apply noise reduction', 'll-tools-text-domain'),
-        'loudness' => __('Normalize loudness', 'll-tools-text-domain'),
-    ];
-
     ob_start();
     ?>
     <dialog
@@ -76,23 +70,6 @@ function ll_tools_render_wordset_audio_processor(int $wordset_id, string $close_
                     <?php endforeach; ?>
                 </div>
 
-                <details class="ll-audio-processor-frontend__options">
-                    <summary>
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-                            <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
-                            <path d="M8 4.5v5M16 9.5v5M10 14.5v5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-                        </svg>
-                        <span class="screen-reader-text"><?php esc_html_e('Processing Options', 'll-tools-text-domain'); ?></span>
-                    </summary>
-                    <div class="ll-processing-options">
-                        <?php foreach ($options as $option => $label) : ?>
-                            <label>
-                                <input type="checkbox" id="ll-enable-<?php echo esc_attr($option); ?>" checked>
-                                <span><?php echo esc_html($label); ?></span>
-                            </label>
-                        <?php endforeach; ?>
-                    </div>
-                </details>
             </div>
 
             <div class="ll-audio-processor-frontend__body">

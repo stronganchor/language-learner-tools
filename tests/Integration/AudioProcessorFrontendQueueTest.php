@@ -28,6 +28,13 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
         $reprocess = $this->createAudio($secondWord, false);
         $otherReprocess = $this->createAudio($otherWord, false);
 
+        $counts = $this->runRequest('ll_audio_processor_load_queue_counts_handler', [
+            'nonce' => wp_create_nonce(ll_audio_processor_nonce_action($this->wordset)),
+            'wordset_id' => (string) $this->wordset,
+        ]);
+        $this->assertTrue($counts['success']);
+        $this->assertSame(['queue' => 2, 'duplicates' => 1, 'reprocess' => 1], $counts['data']);
+
         $page = ll_audio_processor_get_queue_page('queue', 1, 50, '', $this->wordset);
         $this->assertSame(1, $page['perPage']);
         $this->assertSame([$second], array_column($page['recordings'], 'id'));
@@ -88,6 +95,10 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
         ]);
         $this->assertFalse($response['success']);
         $this->assertSame($before, get_the_title($word));
+        $this->assertFalse($this->runRequest('ll_audio_processor_load_queue_counts_handler', [
+            'nonce' => $nonce,
+            'wordset_id' => (string) $this->otherWordset,
+        ])['success']);
     }
 
     public function test_delete_can_retry_after_its_parent_leaves_the_wordset(): void

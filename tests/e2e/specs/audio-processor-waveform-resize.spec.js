@@ -177,3 +177,17 @@ test('audio processor waveform redraws to the resized review width without drift
   expect(Math.abs(resized.startOffset - resized.expectedStartOffset)).toBeLessThanOrEqual(1.5);
   expect(Math.abs(resized.endOffset - resized.expectedEndOffset)).toBeLessThanOrEqual(1.5);
 });
+
+test('starting a second admin preview stops the first preview', async ({ page }) => {
+  await mountProcessedReview(page);
+  const pauses = await page.locator('.ll-review-file audio').evaluate(first => {
+    const second = document.createElement('audio');
+    first.after(second);
+    let pauses = 0;
+    first.pause = () => { pauses++; };
+    first.dispatchEvent(new Event('play'));
+    second.dispatchEvent(new Event('play'));
+    return pauses;
+  });
+  expect(pauses).toBe(1);
+});

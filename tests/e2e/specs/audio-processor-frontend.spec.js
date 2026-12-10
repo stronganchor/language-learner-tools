@@ -25,6 +25,8 @@ async function mountProcessor(page, {
   workTab = 'queue',
   blockFirstPlay = false,
   interruptFirstSave = true,
+  holdFirstSave = false,
+  holdInitialEffects = false,
 } = {}) {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.route('https://audio-processor.test/**', route => route.fulfill({ body: '<!doctype html>' }));
@@ -44,14 +46,6 @@ async function mountProcessor(page, {
             <button class="ll-audio-processor-tab" role="tab" data-tab="duplicates">Duplicates</button>
             <button class="ll-audio-processor-tab" role="tab" data-tab="reprocess">Reprocess</button>
           </div>
-          <details class="ll-audio-processor-frontend__options">
-            <summary>Processing Options</summary>
-            <div class="ll-processing-options">
-              <input type="checkbox" id="ll-enable-trim" checked>
-              <input type="checkbox" id="ll-enable-noise">
-              <input type="checkbox" id="ll-enable-loudness">
-            </div>
-          </details>
         </div>
         <div class="ll-audio-processor-frontend__body">
           <div id="ll-processor-status" class="ll-processor-status" style="display:none">
@@ -75,7 +69,7 @@ async function mountProcessor(page, {
 
   await page.addStyleTag({ path: path.join(assets, 'css/language-learner-tools.css') });
   await page.addStyleTag({ path: path.join(assets, 'css/audio-processor.css') });
-  await page.evaluate(({ workTab, blockFirstPlay, interruptFirstSave }) => {
+  await page.evaluate(({ workTab, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects }) => {
     class AudioBufferFixture {
       constructor(length, sampleRate, withSignal = false) {
         this.length = length;
@@ -97,21 +91,35 @@ async function mountProcessor(page, {
     };
     window.AudioContext = AudioContextFixture;
     window.webkitAudioContext = AudioContextFixture;
+    window.OfflineAudioContext = class {
+      constructor() { this.destination = {}; }
+      createBufferSource() {
+        this.source = { connect() {}, start() {} };
+        return this.source;
+      }
+      createBiquadFilter() { return { frequency: {}, connect() {} }; }
+      async startRendering() {
+        if (holdInitialEffects && !window.releaseInitialEffects) {
+          await new Promise(resolve => { window.releaseInitialEffects = resolve; });
+        }
+        return this.source.buffer;
+      }
+    };
     window.llAudioProcessor = {
       ajaxUrl: '/wp-admin/admin-ajax.php',
       nonce: 'frontend-test-nonce',
       frontendWordsetId: 78,
       recordings: [],
-      recordingTypes: [],
+      recordingTypes: [{ slug: 'isolation', name: 'Isolation' }],
       recordingTypeIcons: {},
       i18n: {},
     };
-    window.processorCalls = { queue: [], save: [], play: [] };
+    window.processorCalls = { queue: [], audio: [], save: [], play: [], edit: [] };
     HTMLMediaElement.prototype.play = function () {
       const reviewFile = this.closest('.ll-review-file');
       window.processorCalls.play.push({
         id: Number(reviewFile?.dataset.postId),
-        original: this.classList.contains('ll-frontend-original-audio'),
+        clip: this.classList.contains('ll-frontend-clip-audio'),
       });
       if (blockFirstPlay && window.processorCalls.play.length === 1) {
         return Promise.reject(new DOMException('Autoplay blocked', 'NotAllowedError'));
@@ -125,17 +133,32 @@ async function mountProcessor(page, {
       { id: 102, title: 'Second recording', wordText: 'Second recording', translationText: 'İkinci', parentWordId: 502 },
     ].map(recording => ({
       ...recording,
-      audioUrl: '/fake-audio.wav',
+      audioUrl: '/fake-audio-' + recording.id + '.wav',
+      recordingType: 'isolation',
       saveBase: 'b'.repeat(64),
       categories: ['Test'],
       wordsets: [],
     }));
     window.fetch = async (url, options) => {
-      if (url === '/fake-audio.wav') {
+      if (typeof url === 'string' && url.startsWith('/fake-audio-')) {
+        window.processorCalls.audio.push(Number(url.match(/(\d+)\.wav$/)[1]));
         return new Response(new Uint8Array(16));
       }
       const params = options.body instanceof FormData ? options.body : new URLSearchParams(options.body);
       const wordset = params.get('wordset_id');
+      if (params.get('action') === 'll_audio_processor_update_word_text') {
+        const wordText = params.get('word_text');
+        const translationText = params.get('translation_text');
+        window.processorCalls.edit.push({ wordText, translationText, wordset, wordId: params.get('word_id') });
+        return Response.json({ success: true, data: { wordText, translationText, storeInTitle: true } });
+      }
+      if (params.get('action') === 'll_audio_processor_load_queue_counts') {
+        return Response.json({ success: true, data: {
+          queue: workTab === 'queue' ? 2 : 0,
+          duplicates: workTab === 'duplicates' ? 2 : 0,
+          reprocess: workTab === 'reprocess' ? 1 : 0,
+        } });
+      }
       if (params.get('action') === 'll_save_processed_audio') {
         const id = Number(params.get('post_id'));
         const token = params.get('save_request_id');
@@ -148,6 +171,9 @@ async function mountProcessor(page, {
             : [],
         });
         const isFirstSave = !saved.has(id);
+        if (holdFirstSave && id === 101 && isFirstSave) {
+          await new Promise(resolve => { window.releaseFirstSave = resolve; });
+        }
         saved.add(id);
         if (interruptFirstSave && isFirstSave) {
           return new Response('<html>Connection interrupted</html>', { status: 503 });
@@ -165,10 +191,10 @@ async function mountProcessor(page, {
       if (tab === workTab) {
         queue = tab === 'reprocess' ? recordings.slice(0, 1) : recordings.filter(recording => !saved.has(recording.id));
       }
-      const index = cursor && queue.some(recording => recording.id === Number(cursor)) ? 1 : 0;
-      const current = queue[index];
+      const remaining = cursor ? queue.filter(recording => recording.id > Number(cursor)) : queue;
+      const current = remaining[0];
       return Response.json({ success: true, data: {
-        tab, page, perPage: 1, hasMore: queue.length > index + 1,
+        tab, page, perPage: 1, hasMore: remaining.length > 1,
         nextCursor: current ? String(current.id) : '',
         knownCount: queue.length,
         recordings: current ? [current] : [],
@@ -176,7 +202,7 @@ async function mountProcessor(page, {
           '<h3>' + current.title + '</h3><audio controls></audio></div>' : '',
       } });
     };
-  }, { workTab, blockFirstPlay, interruptFirstSave });
+  }, { workTab, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects });
   await page.addScriptTag({ path: path.join(assets, 'js/audio-processor.js') });
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
 }
@@ -204,12 +230,16 @@ async function expectDialogFillsViewport(dialog, { width, height }) {
 
 const getPlaybackAttempts = page => page.evaluate(() => window.processorCalls.play);
 
-test('the mobile trim editor opens directly, plays once, and keeps the recording until its save is confirmed', async ({ page, browserName }) => {
-  await mountProcessor(page);
+test('touch trimming plays the selected clip and the next recording opens during upload', async ({ page, browserName }) => {
+  await mountProcessor(page, { holdFirstSave: true });
   const review = await expectFirstTrimEditor(page);
-  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, original: true }]);
+  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
+  await expect.poll(() => page.evaluate(() => window.processorCalls.audio)).toContain(102);
 
   const dialog = page.getByRole('dialog');
+  const progress = dialog.locator('.ll-frontend-queue-progress progress');
+  await expect(progress).toHaveAttribute('max', '2');
+  await expect(progress).toHaveAttribute('value', '0');
   await expectDialogFillsViewport(dialog, { width: 360, height: 780 });
   const body = dialog.locator('.ll-audio-processor-frontend__body');
   await expect.poll(() => body.evaluate(element =>
@@ -230,14 +260,20 @@ test('the mobile trim editor opens directly, plays once, and keeps the recording
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 22, y }] });
+    expect(await getPlaybackAttempts(page)).toHaveLength(1);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   } else {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 22, y, { steps: 3 });
+    expect(await getPlaybackAttempts(page)).toHaveLength(1);
     await page.mouse.up();
   }
   await expect.poll(async () => Number(await start.getAttribute('aria-valuenow'))).toBeGreaterThan(originalPosition);
+  await expect.poll(() => getPlaybackAttempts(page)).toEqual([
+    { id: 101, clip: true },
+    { id: 101, clip: true },
+  ]);
   const draggedPosition = Number(await start.getAttribute('aria-valuenow'));
   await start.press('ArrowRight');
   await expect.poll(async () => Number(await start.getAttribute('aria-valuenow'))).toBeGreaterThan(draggedPosition);
@@ -249,18 +285,25 @@ test('the mobile trim editor opens directly, plays once, and keeps the recording
 
   const save = page.locator('#ll-save-all');
   await save.click();
-  await expect(review).toHaveAttribute('data-post-id', '101');
-  await expect(review.locator('.ll-review-save-error')).toBeVisible();
-  expect(await getPlaybackAttempts(page)).toEqual([{ id: 101, original: true }]);
-  await expect(save).toBeEnabled();
-  await save.click();
   await expect(review).toHaveCount(1);
   await expect(review).toHaveAttribute('data-post-id', '102');
   await expect(review.getByRole('slider', { name: 'Trim start' })).toBeVisible();
-  await expect.poll(() => getPlaybackAttempts(page)).toEqual([
-    { id: 101, original: true },
-    { id: 102, original: true },
-  ]);
+  await expect.poll(() => getPlaybackAttempts(page)).toContainEqual({ id: 102, clip: true });
+  await expect(progress).toHaveAttribute('value', '0');
+  const secondStart = review.getByRole('slider', { name: 'Trim start' });
+  const secondPosition = Number(await secondStart.getAttribute('aria-valuenow'));
+  await secondStart.press('ArrowRight');
+  await expect.poll(async () => Number(await secondStart.getAttribute('aria-valuenow'))).toBeGreaterThan(secondPosition);
+
+  await expect.poll(() => page.evaluate(() => typeof window.releaseFirstSave)).toBe('function');
+  await page.evaluate(() => window.releaseFirstSave());
+  const retry = dialog.locator('#ll-frontend-retry-upload');
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect.poll(() => page.evaluate(() => window.processorCalls.save.length)).toBe(2);
+  await expect(progress).toHaveAttribute('value', '1');
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect.poll(async () => Number(await secondStart.getAttribute('aria-valuenow'))).toBeGreaterThan(secondPosition);
 
   const calls = await page.evaluate(() => window.processorCalls);
   expect(calls.queue.every(call => call.wordset === '78')).toBe(true);
@@ -273,14 +316,25 @@ test('the mobile trim editor opens directly, plays once, and keeps the recording
   expect(calls.save[0].audioSize).toBeGreaterThan(0);
 });
 
-test('the original recording can be replayed if the browser blocks autoplay', async ({ page }) => {
+test('initial autoplay waits for the selected clip processing to finish', async ({ page }) => {
+  await mountProcessor(page, { holdInitialEffects: true });
+  const review = await expectFirstTrimEditor(page);
+  await expect.poll(() => page.evaluate(() => typeof window.releaseInitialEffects)).toBe('function');
+  expect(await getPlaybackAttempts(page)).toEqual([]);
+  await expect(review.getByRole('button', { name: 'Play audio' })).toBeDisabled();
+  await page.evaluate(() => window.releaseInitialEffects());
+  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
+});
+
+test('the selected clip can be played manually if the browser blocks autoplay', async ({ page }) => {
   await mountProcessor(page, { blockFirstPlay: true });
   const review = await expectFirstTrimEditor(page);
-  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, original: true }]);
-  await review.locator('.ll-frontend-replay-original').click();
+  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
+  await expect(review.locator('audio')).toHaveCount(1);
+  await review.getByRole('button', { name: 'Play audio' }).click();
   await expect.poll(() => getPlaybackAttempts(page)).toEqual([
-    { id: 101, original: true },
-    { id: 101, original: true },
+    { id: 101, clip: true },
+    { id: 101, clip: true },
   ]);
 
   await page.setViewportSize({ width: 800, height: 400 });
@@ -301,7 +355,7 @@ test('the default entry finds duplicates when the new-recording queue is empty',
   await expect(page.locator('.ll-audio-processor-tab.is-active')).toHaveAttribute('data-tab', 'duplicates');
   await expectFirstTrimEditor(page);
   const calls = await page.evaluate(() => window.processorCalls);
-  expect(calls.queue.map(call => call.tab)).toEqual(['queue', 'duplicates']);
+  expect(calls.queue.slice(0, 2).map(call => call.tab)).toEqual(['queue', 'duplicates']);
   expect(calls.save).toEqual([]);
 });
 
@@ -310,21 +364,52 @@ test('saving the last Reprocess recording returns to Queue without replaying it'
   const dialog = page.getByRole('dialog', { name: 'Audio Processor' });
   await dialog.getByRole('tab', { name: 'Reprocess' }).click();
   const review = await expectFirstTrimEditor(page);
-  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, original: true }]);
+  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
 
   await dialog.getByRole('button', { name: 'Save and continue' }).click();
   await expect(dialog.locator('.ll-audio-processor-tab.is-active')).toHaveAttribute('data-tab', 'queue');
   await expect(review).toHaveCount(0);
+  await expect(dialog.locator('.ll-frontend-upload-feedback')).toBeHidden();
   const calls = await page.evaluate(() => window.processorCalls);
   expect(calls.save.map(call => call.id)).toEqual([101]);
   expect(calls.queue.filter(call => call.tab === 'reprocess')).toHaveLength(1);
-  expect(calls.play).toEqual([{ id: 101, original: true }]);
+  expect(calls.play).toEqual([{ id: 101, clip: true }]);
 
   await dialog.getByRole('tab', { name: 'Reprocess' }).click();
   await expectFirstTrimEditor(page);
   await expect.poll(() => getPlaybackAttempts(page)).toEqual([
-    { id: 101, original: true },
-    { id: 101, original: true },
+    { id: 101, clip: true },
+    { id: 101, clip: true },
   ]);
   expect(await page.evaluate(() => window.processorCalls.queue.filter(call => call.tab === 'reprocess').length)).toBe(2);
+});
+
+test('processing controls are visible and either word heading line opens inline editing', async ({ page }) => {
+  await mountProcessor(page);
+  const review = await expectFirstTrimEditor(page);
+  await expect(review.getByRole('checkbox', { name: 'Trim' })).toBeVisible();
+  await expect(review.getByRole('checkbox', { name: 'Noise Reduction' })).toBeVisible();
+  await expect(review.getByRole('checkbox', { name: 'Loudness' })).toBeVisible();
+  await expect(review.locator('.ll-recording-type-select')).toBeVisible();
+  await expect(review.locator('.ll-frontend-review-settings')).toHaveCount(0);
+
+  const word = review.getByRole('textbox', { name: 'Word', exact: true });
+  const translation = review.getByRole('textbox', { name: 'Translation', exact: true });
+  await review.locator('.ll-recording-title-text').click();
+  await expect(word).toBeFocused();
+  await word.fill('Updated word');
+  await translation.fill('Yeni çeviri');
+  await review.getByRole('button', { name: 'Save changes' }).click();
+  await expect(review.locator('.ll-recording-title-text')).toHaveText('Updated word');
+  await expect(review.locator('.ll-recording-translation-text')).toHaveText('Yeni çeviri');
+  expect(await page.evaluate(() => window.processorCalls.edit)).toEqual([
+    { wordText: 'Updated word', translationText: 'Yeni çeviri', wordset: '78', wordId: '501' },
+  ]);
+
+  await review.locator('.ll-recording-translation-text').click();
+  await expect(translation).toBeFocused();
+  await translation.fill('Unsaved edit');
+  await review.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(review.locator('.ll-recording-translation-text')).toHaveText('Yeni çeviri');
+  await expect(review.getByRole('button', { name: /Edit word/ })).toBeFocused();
 });

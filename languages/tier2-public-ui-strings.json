@@ -2089,7 +2089,7 @@
             "msgid": "Previous",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1541",
+                "includes/admin/audio-processor-admin.php:1553",
                 "includes/admin/audio-processor-admin.php:224",
                 "includes/admin/image-webp-optimizer-admin.php:1736",
                 "includes/admin/ipa-keyboard-admin.php:488",
@@ -2150,7 +2150,7 @@
             "msgid": "Next",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1545",
+                "includes/admin/audio-processor-admin.php:1557",
                 "includes/admin/audio-processor-admin.php:225",
                 "includes/admin/image-webp-optimizer-admin.php:1737",
                 "includes/admin/ipa-keyboard-admin.php:489",
@@ -2366,7 +2366,7 @@
             "msgid": "Translation",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1446",
+                "includes/admin/audio-processor-admin.php:1458",
                 "includes/admin/audio-processor-admin.php:163",
                 "includes/admin/export-import.php:13918",
                 "includes/admin/export-import.php:13953",
@@ -3932,7 +3932,7 @@
                 "includes/admin/admin-dashboard-menu.php:356",
                 "includes/admin/admin-dashboard-menu.php:824",
                 "includes/admin/admin-dashboard-menu.php:825",
-                "includes/admin/audio-processor-admin.php:3259",
+                "includes/admin/audio-processor-admin.php:3271",
                 "includes/admin/bulk-translation-admin.php:147",
                 "includes/admin/image-aspect-normalizer-admin.php:111",
                 "includes/admin/user-progress-report.php:942",
@@ -4099,7 +4099,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/audio-image-matcher.php:76",
-                "includes/admin/audio-processor-admin.php:1535",
+                "includes/admin/audio-processor-admin.php:1547",
                 "includes/admin/audio-processor-admin.php:220",
                 "includes/admin/ipa-keyboard-admin.php:450",
                 "includes/admin/site-sync-admin.php:1934",
@@ -4399,7 +4399,7 @@
                 "includes/pages/picture-parts.php:215",
                 "includes/pages/quiz-pages.php:2068",
                 "includes/pages/vocab-lesson-pages.php:4951",
-                "includes/pages/wordset-audio-processor.php:49",
+                "includes/pages/wordset-audio-processor.php:43",
                 "includes/pages/wordset-busy-pictures.php:664",
                 "includes/pages/wordset-pages.php:13724",
                 "includes/pages/wordset-pages.php:30348",
@@ -5021,6 +5021,7 @@
             "msgid": "Play audio",
             "msgid_plural": null,
             "references": [
+                "includes/admin/audio-processor-admin.php:245",
                 "includes/lms/assignment-experience.php:614",
                 "includes/pages/vocab-lesson-pages.php:2021",
                 "includes/pages/vocab-lesson-pages.php:2042",
@@ -7712,7 +7713,7 @@
             "msgid": "Invalid audio upload.",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:2002",
+                "includes/admin/audio-processor-admin.php:2014",
                 "includes/pages/wordset-games.php:6457",
                 "includes/pages/wordset-zipa-games.php:485",
                 "includes/shortcodes/audio-recording-shortcode.php:464",
@@ -10076,6 +10077,7 @@
             "msgid": "Progress",
             "msgid_plural": null,
             "references": [
+                "includes/admin/audio-processor-admin.php:246",
                 "includes/pages/wordset-pages.php:28001",
                 "includes/pages/wordset-pages.php:28012",
                 "includes/pages/wordset-pages.php:28215",
@@ -10150,7 +10152,7 @@
             "msgid": "Word",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1432",
+                "includes/admin/audio-processor-admin.php:1444",
                 "includes/admin/audio-processor-admin.php:161",
                 "includes/admin/bulk-translation-admin.php:199",
                 "includes/admin/bulk-translation-admin.php:221",
@@ -13525,7 +13527,7 @@
             "msgid": "Recordings",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-audio-processor.php:60",
+                "includes/pages/wordset-audio-processor.php:54",
                 "includes/pages/wordset-editor.php:5002",
                 "includes/pages/wordset-transcription-review.php:307",
                 "includes/shortcodes/editor-hub-shortcode.php:1063",
@@ -14068,9 +14070,9 @@
             "msgid": "Cancel",
             "msgid_plural": null,
             "references": [
-                "includes/admin/audio-processor-admin.php:1462",
+                "includes/admin/audio-processor-admin.php:1474",
                 "includes/admin/audio-processor-admin.php:160",
-                "includes/admin/audio-processor-admin.php:1687",
+                "includes/admin/audio-processor-admin.php:1699",
                 "includes/admin/missing-audio-admin-page.php:606",
                 "includes/admin/offline-app-export.php:2954",
                 "includes/admin/offline-app-export.php:3696",

@@ -804,7 +804,7 @@ msgstr "İptal etmek istediğinden emin misin? Tüm işlemler kaybolacaktır."
 
 #: includes/admin/audio-processor-admin.php:193
 msgid "Trim"
-msgstr "Döşeme"
+msgstr "Kırpma"
 
 #: includes/admin/audio-processor-admin.php:194
 msgid "Noise Reduction"

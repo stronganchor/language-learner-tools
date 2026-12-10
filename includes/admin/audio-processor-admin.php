@@ -242,6 +242,8 @@ function ll_audio_processor_enqueue_assets(int $wordset_id = 0): void {
             'frontendDiscardPreview' => __('Leave this recording without saving the preview?', 'll-tools-text-domain'),
             'frontendPreview' => __('Processed preview', 'll-tools-text-domain'),
             'frontendOriginal' => __('Original recording', 'll-tools-text-domain'),
+            'playAudio' => __('Play audio', 'll-tools-text-domain'),
+            'frontendProgress' => __('Progress', 'll-tools-text-domain'),
             'frontendAdjustStart' => __('Trim start', 'll-tools-text-domain'),
             'frontendAdjustEnd' => __('Trim end', 'll-tools-text-domain'),
             /* translators: %s: duration in seconds */
@@ -937,7 +939,7 @@ function ll_audio_processor_get_queue_candidate_duplicate_reason_sql(): string {
  *
  * @return array{queue:?int,duplicates:?int,reprocess:?int}
  */
-function ll_audio_processor_get_queue_counts(): array {
+function ll_audio_processor_get_queue_counts(int $wordset_id = 0): array {
     global $wpdb;
 
     $counts = [
@@ -946,7 +948,7 @@ function ll_audio_processor_get_queue_counts(): array {
         'reprocess' => null,
     ];
 
-    $candidate_sql = ll_audio_processor_get_processing_candidates_sql();
+    $candidate_sql = ll_audio_processor_get_processing_candidates_sql($wordset_id);
     $duplicate_reason_sql = ll_audio_processor_get_queue_candidate_duplicate_reason_sql();
     $processing_counts = $wpdb->get_row(
         "
@@ -971,7 +973,7 @@ function ll_audio_processor_get_queue_counts(): array {
     }
 
     $original_meta_key = esc_sql((string) LL_TOOLS_ORIGINAL_AUDIO_FILE_PATH_META_KEY);
-    $access_sql = ll_audio_processor_queue_access_sql('audio');
+    $access_sql = ll_audio_processor_queue_access_sql('audio', $wordset_id);
     $reprocess_count = $wpdb->get_var(
         "
         SELECT COUNT(*)
@@ -1317,6 +1319,16 @@ function ll_audio_processor_load_queue_page_handler(): void {
     wp_send_json_success($page_data);
 }
 add_action('wp_ajax_ll_audio_processor_load_queue_page', 'll_audio_processor_load_queue_page_handler');
+
+function ll_audio_processor_load_queue_counts_handler(): void {
+    $wordset_id = ll_audio_processor_verify_ajax_request(__('The queue request expired. Refresh the page and try again.', 'll-tools-text-domain'));
+    if ($wordset_id === 0) {
+        wp_send_json_error(__('Permission denied', 'll-tools-text-domain'), 403);
+    }
+
+    wp_send_json_success(ll_audio_processor_get_queue_counts($wordset_id));
+}
+add_action('wp_ajax_ll_audio_processor_load_queue_counts', 'll_audio_processor_load_queue_counts_handler');
 
 function ll_render_audio_processor_recording_item($recording, $duplicate_reason = '', string $return_url = '') {
     $recording_type_items = [];
