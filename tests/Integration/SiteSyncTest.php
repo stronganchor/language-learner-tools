@@ -917,6 +917,116 @@ final class SiteSyncTest extends LL_Tools_TestCase
         $this->assertSame(['0', '0'], $include_media_values);
     }
 
+    public function test_remote_snapshot_rejects_incomplete_or_repeated_pages(): void
+    {
+        $first = [
+            'records' => [['sync_id' => 'first']], 'record_count' => 2, 'records_returned' => 1,
+            'pagination' => ['offset' => 0, 'returned_count' => 1, 'total_count' => 2, 'has_more' => true, 'next_offset' => 1],
+        ];
+        $cases = [
+            [array_replace($first, ['pagination' => array_replace($first['pagination'], ['next_offset' => 0])])],
+            [array_replace($first, ['pagination' => array_replace($first['pagination'], ['has_more' => false])])],
+            [$first, $first],
+            [$first, ['records' => [['sync_id' => 'second']], 'record_count' => 2]],
+            [['records' => [['sync_id' => 'first']], 'record_count' => 2]],
+            [['records' => ['not a recording'], 'record_count' => 1]],
+        ];
+        foreach ($cases as $pages) {
+            $calls = 0;
+            $http = function () use ($pages, &$calls) {
+                $this->assertArrayHasKey($calls, $pages, 'A malformed page must stop the comparison.');
+                return ['body' => wp_json_encode($pages[$calls++]), 'response' => ['code' => 200]];
+            };
+            add_filter('pre_http_request', $http);
+            try {
+                $result = ll_tools_site_sync_fetch_remote_snapshot([
+                    'local_wordset_id' => 1, 'remote_url' => 'https://example.com', 'remote_wordset' => 'remote',
+                    'surface' => 'transcriptions', 'remote_username' => 'reader',
+                ], 'test-password');
+                $this->assertWPError($result);
+                $this->assertSame(count($pages), $calls);
+            } finally {
+                remove_filter('pre_http_request', $http);
+            }
+        }
+    }
+
+    public function test_pull_keeps_the_baseline_and_retries_only_rejected_fields(): void
+    {
+        $wordset = $this->ensure_term('wordset', 'Pull Retry', 'pull-retry');
+        $word = $this->create_word($wordset, [], 'Pull Retry Word', 'Translation');
+        $recording = $this->create_recording($word, 'Pull Retry Recording', [
+            'recording_text' => 'old text', 'recording_translation' => 'old translation',
+        ]);
+        $connection = [
+            'local_wordset_id' => $wordset, 'remote_url' => 'https://example.com', 'remote_wordset' => 'remote',
+            'remote_username' => 'reader', 'surface' => 'transcriptions',
+        ];
+        $local = ll_tools_site_sync_build_snapshot($wordset, 'transcriptions', true);
+        ll_tools_site_sync_save_base_snapshot($connection, $local);
+        $base = ll_tools_site_sync_get_base_snapshot($connection);
+        $remote = $local;
+        $remote['records'][0]['values']['recording_text'] = 'remote text';
+        $remote['records'][0]['values']['recording_translation'] = 'remote translation';
+        $remote['records'][0]['value_hash'] = ll_tools_site_sync_value_hash($remote['records'][0]['values']);
+        $http = static fn() => ['body' => wp_json_encode($remote), 'response' => ['code' => 200]];
+        $reject = static fn($check, $id, $key) => (int) $id === $recording && $key === 'recording_translation' ? false : $check;
+
+        $user = get_current_user_id();
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $post = $_POST;
+        $request = $_REQUEST;
+        $method = $_SERVER['REQUEST_METHOD'] ?? null;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $_REQUEST = [
+            'll_site_sync_action' => 'pull', 'll_site_sync_nonce' => wp_create_nonce('ll_tools_site_sync_action'),
+            'll_site_sync_remote_password' => 'test-password',
+        ];
+        add_filter('pre_http_request', $http);
+        add_filter('update_post_metadata', $reject, 10, 3);
+        try {
+            $failed = ll_tools_site_sync_admin_process_request($connection);
+            $this->assertNotEmpty($failed['errors']);
+            $this->assertSame([], $failed['notices']);
+            $this->assertSame(1, $failed['pull_result']['fields_updated']);
+            $this->assertSame('remote text', get_post_meta($recording, 'recording_text', true));
+            $this->assertSame('old translation', get_post_meta($recording, 'recording_translation', true));
+            $this->assertSame($base, ll_tools_site_sync_get_base_snapshot($connection));
+
+            remove_filter('update_post_metadata', $reject, 10);
+            $hold_checkpoint = static fn($new, $old) => $old;
+            $hook = 'pre_update_option_' . ll_tools_site_sync_state_option_name();
+            add_filter($hook, $hold_checkpoint, 10, 2);
+            try {
+                $held = ll_tools_site_sync_admin_process_request($connection);
+                $this->assertNotEmpty($held['errors']);
+                $this->assertSame([], $held['notices']);
+                $this->assertSame(1, $held['pull_result']['fields_updated']);
+                $this->assertSame($base, ll_tools_site_sync_get_base_snapshot($connection));
+            } finally {
+                remove_filter($hook, $hold_checkpoint, 10);
+            }
+            $retried = ll_tools_site_sync_admin_process_request($connection);
+            $this->assertSame([], $retried['errors']);
+            $this->assertSame(0, $retried['pull_result']['fields_updated']);
+            $this->assertSame('remote translation', get_post_meta($recording, 'recording_translation', true));
+            $this->assertSame('remote translation', ll_tools_site_sync_get_base_snapshot($connection)['records'][0]['values']['recording_translation']);
+            $this->assertWPError(ll_tools_site_sync_save_base_snapshot($connection, $local, $base));
+            $this->assertSame('remote translation', ll_tools_site_sync_get_base_snapshot($connection)['records'][0]['values']['recording_translation']);
+        } finally {
+            remove_filter('pre_http_request', $http);
+            remove_filter('update_post_metadata', $reject, 10);
+            $_POST = $post;
+            $_REQUEST = $request;
+            if ($method === null) {
+                unset($_SERVER['REQUEST_METHOD']);
+            } else {
+                $_SERVER['REQUEST_METHOD'] = $method;
+            }
+            wp_set_current_user($user);
+        }
+    }
+
     public function test_pull_plan_applies_remote_changes_to_local_recordings(): void
     {
         $wordset_id = $this->ensure_term('wordset', 'Pull Sync Wordset', 'pull-sync-wordset');
@@ -938,6 +1048,13 @@ final class SiteSyncTest extends LL_Tools_TestCase
         $remote = $this->snapshot([$remote_record]);
 
         $plan = ll_tools_site_sync_build_pull_plan($local, $remote, []);
+        update_post_meta($recording_id, 'recording_text', 'edited after preview');
+        $stale = ll_tools_site_sync_apply_pull_plan($plan, $wordset_id);
+        $this->assertNotEmpty($stale['errors']);
+        $this->assertSame('edited after preview', get_post_meta($recording_id, 'recording_text', true));
+        $this->assertSame('local.ipa', get_post_meta($recording_id, 'recording_ipa', true));
+
+        update_post_meta($recording_id, 'recording_text', 'local text');
         $summary = ll_tools_site_sync_apply_pull_plan($plan, $wordset_id);
 
         $this->assertSame(1, (int) $summary['records_updated']);

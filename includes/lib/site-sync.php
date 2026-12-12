@@ -2641,12 +2641,55 @@ function ll_tools_site_sync_compact_base_snapshot(array $snapshot): array {
 }
 
 function ll_tools_site_sync_apply_record_values(int $recording_id, int $wordset_id, array $values) {
-    $result = ll_tools_recording_write_run((int) $recording_id, static fn() => ll_tools_site_sync_apply_record_values_unlocked($recording_id, $wordset_id, $values));
-    return $result;
+    $result = ll_tools_site_sync_apply_record_fields($recording_id, $wordset_id, ll_tools_site_sync_normalize_record_values($values));
+    return $result['error'] ?? $result['values'];
+}
+
+/** Apply only the selected fields under the recording lock and count confirmed changes. */
+function ll_tools_site_sync_apply_record_fields(int $recording_id, int $wordset_id, array $fields, array $expected = []): array {
+    $updated = 0;
+    $result = ll_tools_recording_write_run($recording_id, static function () use ($recording_id, $wordset_id, $fields, $expected, &$updated) {
+        $before = ll_tools_site_sync_record_values($recording_id, $wordset_id);
+        $desired = ll_tools_site_sync_normalize_record_values(array_replace($before, $fields));
+        $changes = [];
+        foreach (array_intersect_key($desired, $fields) as $field => $value) {
+            if (ll_tools_site_sync_values_equal($before[$field], $value)) {
+                continue;
+            }
+            if (array_key_exists($field, $expected) && !ll_tools_site_sync_values_equal($before[$field], $expected[$field])) {
+                return new WP_Error('ll_tools_site_sync_record_changed', __('The recording has changed. Reload it before saving.', 'll-tools-text-domain'));
+            }
+            $changes[$field] = $value;
+        }
+        if (!$changes) {
+            return $before;
+        }
+
+        // The review flag, field list and note share one setter.
+        $write_values = $changes;
+        $review = array_intersect_key($desired, array_flip(['needs_review', 'review_fields', 'review_note']));
+        if (array_intersect_key($changes, $review)) {
+            $write_values += $review;
+        }
+        $after = ll_tools_site_sync_apply_record_values_unlocked($recording_id, $wordset_id, $write_values);
+        foreach ($changes as $field => $value) {
+            if (ll_tools_site_sync_values_equal($after[$field], $value)) {
+                $updated++;
+            }
+        }
+        if ($updated !== count($changes)) {
+            return new WP_Error('ll_tools_site_sync_write_failed', __('The save could not be verified. Reload this recording before editing again.', 'll-tools-text-domain'));
+        }
+        return $after;
+    });
+    return [
+        'fields_updated' => $updated,
+        'values' => is_wp_error($result) ? [] : $result,
+        'error' => is_wp_error($result) ? $result : null,
+    ];
 }
 
 function ll_tools_site_sync_apply_record_values_unlocked(int $recording_id, int $wordset_id, array $values): array {
-    $values = ll_tools_site_sync_normalize_record_values($values);
     $field_updates = [];
     $desired_recording_text = null;
     $desired_recording_translation = null;
@@ -2897,14 +2940,14 @@ function ll_tools_site_sync_apply_pull_plan(array $plan, int $local_wordset_id):
         }
 
         if ((string) ($action['type'] ?? '') === 'pull') {
-            $before = ll_tools_site_sync_record_values($recording_id, $local_wordset_id);
-            $values = array_merge($before, (array) ($action['values'] ?? []));
-            $after = ll_tools_site_sync_apply_record_values($recording_id, $local_wordset_id, $values);
-            if (is_wp_error($after)) { $summary['errors'][] = $after->get_error_message(); continue; }
-            if (is_wp_error($after)) { $summary['errors'][] = $after->get_error_message(); continue; }
-            if ($after !== $before) {
+            $written = ll_tools_site_sync_apply_record_fields($recording_id, $local_wordset_id, (array) ($action['values'] ?? []), (array) ($local_record['values'] ?? []));
+            if ($written['fields_updated'] > 0) {
                 $summary['records_updated']++;
-                $summary['fields_updated'] += count((array) ($action['value_fields'] ?? array_keys((array) ($action['values'] ?? []))));
+                $summary['fields_updated'] += $written['fields_updated'];
+            }
+            if ($written['error']) {
+                $summary['errors'][] = $written['error']->get_error_message();
+                continue;
             }
 
             if (!empty($action['media_fields'])) {

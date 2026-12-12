@@ -80,16 +80,34 @@ function ll_tools_site_sync_get_base_snapshot(array $connection): array {
     return is_array($snapshot) ? $snapshot : [];
 }
 
-function ll_tools_site_sync_save_base_snapshot(array $connection, array $snapshot): void {
-    $state = ll_tools_site_sync_get_state();
+/** Read the stored baseline before a mutation, distinguishing a failed read from a first sync. */
+function ll_tools_site_sync_read_base_snapshot(array $connection) {
+    $state = ll_tools_mutation_job_read_option(ll_tools_site_sync_state_option_name());
+    if (is_wp_error($state)) {
+        return $state;
+    }
+    $snapshot = $state[ll_tools_site_sync_connection_key($connection)]['base_snapshot'] ?? [];
+    return ($state === null || is_array($state)) && is_array($snapshot) ? $snapshot : ll_tools_mutation_job_recovery_error();
+}
+
+function ll_tools_site_sync_save_base_snapshot(array $connection, array $snapshot, ?array $expected_base = null) {
+    $option = ll_tools_site_sync_state_option_name();
+    $stored = ll_tools_mutation_job_read_option($option);
+    if (is_wp_error($stored)) {
+        return $stored;
+    }
     $key = ll_tools_site_sync_connection_key($connection);
-    $snapshot = ll_tools_site_sync_compact_base_snapshot($snapshot);
+    $state = $stored ?? [];
+    if (!is_array($state) || ($expected_base !== null && ($state[$key]['base_snapshot'] ?? []) !== $expected_base)) {
+        return ll_tools_mutation_job_recovery_error();
+    }
     $state[$key] = [
         'updated_at_gmt' => gmdate('c'),
         'connection' => ll_tools_site_sync_sanitize_connection($connection),
-        'base_snapshot' => $snapshot,
+        'base_snapshot' => ll_tools_site_sync_compact_base_snapshot($snapshot),
     ];
-    update_option(ll_tools_site_sync_state_option_name(), $state, false);
+    $saved = ll_tools_mutation_job_write_option($option, $state, [], $stored ?? false);
+    return is_wp_error($saved) ? $saved : true;
 }
 
 function ll_tools_site_sync_validate_connection(array $connection, string $password = '') {
@@ -258,31 +276,50 @@ function ll_tools_site_sync_fetch_remote_snapshot(array $connection, string $pas
         return $snapshot;
     }
 
-    $pagination = (array) ($snapshot['pagination'] ?? []);
-    if (empty($pagination)) {
-        return $snapshot;
-    }
-
-    $records = array_values((array) ($snapshot['records'] ?? []));
-    $next_offset = isset($pagination['next_offset']) ? (int) $pagination['next_offset'] : null;
-    while (!empty($pagination['has_more']) && $next_offset !== null) {
-        $page = ll_tools_site_sync_fetch_remote_snapshot_page($connection, $password, $include_media, $next_offset);
+    $invalid = new WP_Error('ll_tools_site_sync_snapshot_paging_failed', __('The request failed. Please try again.', 'll-tools-text-domain'));
+    $total = $snapshot['record_count'] ?? $snapshot['pagination']['total_count'] ?? null;
+    $records = [];
+    $page = $snapshot;
+    while (true) {
+        $rows = $page['records'] ?? null;
+        if (!is_array($rows) || count(array_filter($rows, 'is_array')) !== count($rows)) {
+            return $invalid;
+        }
+        $offset = count($records);
+        $returned = count($rows);
+        $next = $offset + $returned;
+        if (isset($page['records_returned']) && (int) $page['records_returned'] !== $returned) {
+            return $invalid;
+        }
+        if (!isset($page['pagination'])) {
+            // Older sites return a complete snapshot without paging metadata.
+            return $offset === 0 && ($total === null || (int) $total === $returned) ? $page : $invalid;
+        }
+        $pagination = $page['pagination'];
+        if (!is_array($pagination) || $total === null
+            || (int) ($pagination['total_count'] ?? -1) !== (int) $total
+            || (isset($page['record_count']) && (int) $page['record_count'] !== (int) $total)
+            || (int) ($pagination['offset'] ?? -1) !== $offset
+            || (int) ($pagination['returned_count'] ?? -1) !== $returned
+            || $next > (int) $total || !isset($pagination['has_more'])
+            || $pagination['has_more'] !== ($next < (int) $total)
+            || ($pagination['has_more'] && ($returned === 0 || (int) ($pagination['next_offset'] ?? -1) !== $next))) {
+            return $invalid;
+        }
+        foreach ($rows as $row) {
+            $records[] = $row;
+        }
+        if (!$pagination['has_more']) {
+            break;
+        }
+        $page = ll_tools_site_sync_fetch_remote_snapshot_page($connection, $password, $include_media, $next);
         if (is_wp_error($page)) {
             return $page;
-        }
-
-        foreach (array_values((array) ($page['records'] ?? [])) as $page_record) {
-            $records[] = $page_record;
-        }
-        $pagination = (array) ($page['pagination'] ?? []);
-        $next_offset = isset($pagination['next_offset']) ? (int) $pagination['next_offset'] : null;
-        if (empty($pagination)) {
-            break;
         }
     }
 
     $snapshot['records'] = $records;
-    $snapshot['record_count'] = isset($pagination['total_count']) ? (int) $pagination['total_count'] : count($records);
+    $snapshot['record_count'] = count($records);
     $snapshot['records_returned'] = count($records);
     $snapshot['pagination'] = [
         'limit' => ll_tools_site_sync_remote_snapshot_per_page(),
@@ -478,11 +515,14 @@ function ll_tools_site_sync_process_local_change_request(array $connection, stri
         $next_values = ll_tools_site_sync_submitted_edit_values($fields, $current_values);
     }
 
-    ll_tools_site_sync_apply_record_values($recording_id, $wordset_id, $next_values);
+    $written = ll_tools_site_sync_apply_record_fields($recording_id, $wordset_id, array_intersect_key($next_values, array_flip($fields)), $current_values);
+    if ($written['error']) {
+        return $written['error'];
+    }
 
     return [
         'recording_id' => $recording_id,
-        'fields_updated' => count($fields),
+        'fields_updated' => $written['fields_updated'],
     ];
 }
 
@@ -605,24 +645,30 @@ function ll_tools_site_sync_accept_live_conflicts_locally(array $plan, int $word
         if (!isset($updates_by_recording[$recording_id])) {
             $updates_by_recording[$recording_id] = [];
         }
-        $updates_by_recording[$recording_id][$field] = $conflict['remote_value'] ?? '';
+        $updates_by_recording[$recording_id]['values'][$field] = $conflict['remote_value'] ?? '';
+        if (array_key_exists('local_value', $conflict)) {
+            $updates_by_recording[$recording_id]['expected'][$field] = $conflict['local_value'];
+        }
     }
 
     $fields_updated = 0;
     $recordings_updated = 0;
-    foreach ($updates_by_recording as $recording_id => $field_values) {
-        $current_values = ll_tools_site_sync_record_values((int) $recording_id, $wordset_id);
-        foreach ($field_values as $field => $value) {
-            $current_values[$field] = $value;
-            $fields_updated++;
+    $errors = [];
+    foreach ($updates_by_recording as $recording_id => $update) {
+        $written = ll_tools_site_sync_apply_record_fields((int) $recording_id, $wordset_id, $update['values'], $update['expected'] ?? []);
+        $fields_updated += $written['fields_updated'];
+        if ($written['fields_updated'] > 0) {
+            $recordings_updated++;
         }
-        ll_tools_site_sync_apply_record_values((int) $recording_id, $wordset_id, $current_values);
-        $recordings_updated++;
+        if ($written['error']) {
+            $errors[] = $written['error']->get_error_message();
+        }
     }
 
     return [
         'fields_updated' => $fields_updated,
         'recordings_updated' => $recordings_updated,
+        'errors' => $errors,
     ];
 }
 
@@ -728,7 +774,11 @@ function ll_tools_site_sync_apply_push_batch(array $connection, string $password
         return $result;
     }
 
-    $base_snapshot = ll_tools_site_sync_get_base_snapshot($connection);
+    $base_snapshot = ll_tools_site_sync_read_base_snapshot($connection);
+    if (is_wp_error($base_snapshot)) {
+        $result['errors'][] = $base_snapshot->get_error_message();
+        return $result;
+    }
     $plan = ll_tools_site_sync_build_push_plan($local_snapshot, $remote_snapshot, $base_snapshot);
     $result['plan'] = $plan;
 
@@ -773,6 +823,10 @@ function ll_tools_site_sync_apply_push_batch(array $connection, string $password
     if ($conflict_mode === 'accept_live' && !empty($plan['conflicts'])) {
         $accept_live_result = ll_tools_site_sync_accept_live_conflicts_locally($plan, (int) $connection['local_wordset_id']);
         $result['accept_live_result'] = $accept_live_result;
+        if ($accept_live_result['errors']) {
+            $result['errors'] = array_merge($result['errors'], $accept_live_result['errors']);
+            return $result;
+        }
         $result['notices'][] = sprintf(
             /* translators: 1: updated local field count, 2: updated local recording count */
             __('Accepted live values locally for %1$d conflicted field(s) across %2$d recording(s).', 'll-tools-text-domain'),
@@ -805,7 +859,11 @@ function ll_tools_site_sync_apply_push_batch(array $connection, string $password
         $base_updates = array_merge($base_updates, ll_tools_site_sync_accept_live_base_updates($plan));
     }
     $merged_base = ll_tools_site_sync_merge_base_snapshot_after_push($base_snapshot, $fresh_remote_snapshot, $base_updates);
-    ll_tools_site_sync_save_base_snapshot($connection, $merged_base);
+    $saved = ll_tools_site_sync_save_base_snapshot($connection, $merged_base, $base_snapshot);
+    if (is_wp_error($saved)) {
+        $result['errors'][] = $saved->get_error_message();
+        return $result;
+    }
 
     $next_plan = ll_tools_site_sync_build_push_plan($local_snapshot, $fresh_remote_snapshot, $merged_base);
     $result['plan'] = $next_plan;
@@ -995,15 +1053,27 @@ function ll_tools_site_sync_admin_process_request(array &$connection): array {
         return $result;
     }
 
-    $base_snapshot = ll_tools_site_sync_get_base_snapshot($connection);
+    $base_snapshot = ll_tools_site_sync_read_base_snapshot($connection);
+    if (is_wp_error($base_snapshot)) {
+        $result['errors'][] = $base_snapshot->get_error_message();
+        return $result;
+    }
 
     if ($action === 'pull') {
         $plan = ll_tools_site_sync_build_pull_plan($local_snapshot, $remote_snapshot, $base_snapshot);
         $pull_result = ll_tools_site_sync_apply_pull_plan($plan, (int) $connection['local_wordset_id']);
-        $merged_base = ll_tools_site_sync_merge_base_snapshot_after_pull($base_snapshot, $remote_snapshot, $plan);
-        ll_tools_site_sync_save_base_snapshot($connection, $merged_base);
         $result['plan'] = $plan;
         $result['pull_result'] = $pull_result;
+        if ($pull_result['errors']) {
+            $result['errors'] = $pull_result['errors'];
+            return $result;
+        }
+        $merged_base = ll_tools_site_sync_merge_base_snapshot_after_pull($base_snapshot, $remote_snapshot, $plan);
+        $saved = ll_tools_site_sync_save_base_snapshot($connection, $merged_base, $base_snapshot);
+        if (is_wp_error($saved)) {
+            $result['errors'][] = $saved->get_error_message();
+            return $result;
+        }
         $result['notices'][] = sprintf(
             /* translators: 1: updated record count, 2: created word count, 3: created record count, 4: reparented recording count, 5: field count, 6: media reference count */
             __('Pull finished. Updated %1$d local recordings, created %2$d words and %3$d recordings, moved %4$d recordings, and applied %5$d fields plus %6$d media references.', 'll-tools-text-domain'),
@@ -1014,9 +1084,6 @@ function ll_tools_site_sync_admin_process_request(array &$connection): array {
             (int) ($pull_result['fields_updated'] ?? 0),
             (int) ($pull_result['media_refs_updated'] ?? 0)
         );
-        foreach ((array) ($pull_result['errors'] ?? []) as $pull_error) {
-            $result['errors'][] = (string) $pull_error;
-        }
         if (!empty($plan['conflicts'])) {
             $result['errors'][] = sprintf(
                 /* translators: %d conflict count */
