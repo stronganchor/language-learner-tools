@@ -123,6 +123,54 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Unhide lesson', $lesson_html);
     }
 
+    public function test_owned_lesson_eligibility_reuses_primed_ownership_and_category_epochs(): void
+    {
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $ids = [];
+        for ($i = 0; $i < 8; $i++) {
+            $id = self::factory()->term->create(['taxonomy' => 'word-category']);
+            update_term_meta($id, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, $wordset);
+            // Legacy rows without quiz settings should not scan candidates
+            // when the image and total counts already agree.
+            if ($i < 4) {
+                update_term_meta($id, 'll_quiz_prompt_type', 'audio');
+                update_term_meta($id, 'll_quiz_option_type', $i < 2 ? 'text_title' : 'image');
+            }
+            $ids[] = $id;
+            unset($GLOBALS['ll_tools_epoch_request_cache'][ll_tools_epoch_request_cache_key('term', $id, '_ll_wc_cache_version')]);
+        }
+        $counts = ['all' => array_fill_keys($ids, 7), 'with_images' => array_fill_keys($ids, 7), 'complete' => true];
+        foreach (array_slice($ids, 0, 4) as $id) {
+            $counts['with_images'][$id] = 3;
+        }
+        $epochs = 0;
+        $lookups = [];
+        $watch = static function ($query) use (&$epochs, &$lookups) {
+            global $wpdb;
+            if (str_contains($query, 'MAX(CAST(meta_value AS UNSIGNED)) AS epoch')) {
+                ++$epochs;
+            }
+            // Count SQL round trips, excluding term queries served by cache.
+            if (str_contains($query, "FROM {$wpdb->terms} AS t")
+                && preg_match('/\bt\.term_id IN \(\s*\d+\s*\)/', $query)) {
+                $lookups[] = $query;
+            }
+            return $query;
+        };
+        add_filter('query', $watch);
+        try {
+            $this->assertTrue(ll_tools_wordset_page_prime_category_eligibility_terms($ids));
+            foreach ($ids as $i => $id) {
+                $this->assertSame(in_array($i, [2, 3], true) ? 3 : 7, ll_tools_get_vocab_lesson_category_word_count($id, $wordset, $counts, $complete));
+                $this->assertTrue($complete);
+            }
+            $this->assertSame(1, $epochs);
+            $this->assertSame([], $lookups);
+        } finally {
+            remove_filter('query', $watch);
+        }
+    }
+
     public function test_hidden_preview_batches_are_bounded_reversible_and_recheck_current_access(): void
     {
         global $wpdb;

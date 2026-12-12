@@ -3742,6 +3742,17 @@ function ll_tools_wordset_page_prime_category_eligibility_terms(array $category_
     }
 
     global $wpdb;
+    // Quiz configuration consults the category epoch even on a term-meta
+    // cache hit. Prime those epochs in bounded groups before resolving rows.
+    foreach (array_chunk($category_ids, 200) as $batch) {
+        $versions = ll_tools_with_complete_source_reads(
+            static fn() => ll_tools_get_category_cache_versions($batch),
+            static fn() => null
+        );
+        if ($versions === null) {
+            return false;
+        }
+    }
     $wpdb->last_error = '';
     if (function_exists('_prime_term_caches')) {
         _prime_term_caches($category_ids, true);

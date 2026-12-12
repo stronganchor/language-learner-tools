@@ -910,6 +910,18 @@ function ll_tools_resolve_vocab_lesson_category_for_wordset(
     $wordset_id = (int) $wordset_id;
     if ($wordset_id > 0 && function_exists('ll_tools_get_effective_category_id_for_wordset')) {
         global $wpdb;
+        // The isolation map always preserves an already-owned term. Its
+        // primed metadata avoids a separate get_terms() query per lesson.
+        if (!$create_missing && function_exists('ll_tools_get_category_wordset_owner_id')) {
+            $owner = ll_tools_get_category_wordset_owner_id($category, $owner_complete);
+            if (!$owner_complete) {
+                $complete = false;
+                return null;
+            }
+            if ($owner === $wordset_id) {
+                return $category;
+            }
+        }
         $wpdb->last_error = '';
         $effective_category_id = (int) ll_tools_get_effective_category_id_for_wordset((int) $category->term_id, $wordset_id, $create_missing);
         $complete = $complete && $wpdb->last_error === '';
@@ -2735,13 +2747,17 @@ function ll_tools_get_vocab_lesson_category_word_count($category, int $wordset_i
     }
 
     $cat_id = (int) $category->term_id;
+    $all = (int) ($counts['all'][$cat_id] ?? 0);
+    $with_images = (int) ($counts['with_images'][$cat_id] ?? 0);
+    // Legacy categories can require a candidate scan to infer their quiz
+    // format. Skip it when that choice cannot affect the returned count.
+    if ($all === $with_images) {
+        return $all;
+    }
     $config_complete = true;
     $requires_images = ll_tools_vocab_lesson_category_requires_images($category, $wordset_id, $config_complete);
     $complete = $complete && $config_complete;
-    if ($requires_images) {
-        return (int) ($counts['with_images'][$cat_id] ?? 0);
-    }
-    return (int) ($counts['all'][$cat_id] ?? 0);
+    return $requires_images ? $with_images : $all;
 }
 
 function ll_tools_get_vocab_lesson_category_word_count_targeted_for_requirement(

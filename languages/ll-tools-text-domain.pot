@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-12T11:13:33+00:00\n"
+"POT-Creation-Date: 2026-12-12T11:20:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -775,7 +775,7 @@ msgstr ""
 #: includes/pages/picture-parts.php:85
 #: includes/pages/quiz-pages.php:1131
 #: includes/pages/quiz-pages.php:2163
-#: includes/pages/vocab-lesson-pages.php:4736
+#: includes/pages/vocab-lesson-pages.php:4740
 #: includes/pages/wordset-pages.php:13640
 #: includes/pages/wordset-pages.php:24902
 #: includes/pages/wordset-pages.php:24965
@@ -3445,35 +3445,35 @@ msgstr ""
 #: includes/admin/export-import.php:17623
 #: includes/admin/export-import.php:19245
 #: includes/admin/uploads/image-upload-form.php:1175
-#: includes/pages/vocab-lesson-pages.php:5587
-#: includes/pages/vocab-lesson-pages.php:5881
-#: includes/pages/vocab-lesson-pages.php:5926
-#: includes/pages/vocab-lesson-pages.php:5968
-#: includes/pages/vocab-lesson-pages.php:5988
-#: includes/pages/vocab-lesson-pages.php:6009
-#: includes/pages/vocab-lesson-pages.php:6018
-#: includes/pages/vocab-lesson-pages.php:6310
-#: includes/pages/vocab-lesson-pages.php:6318
-#: includes/pages/vocab-lesson-pages.php:6326
-#: includes/pages/vocab-lesson-pages.php:6336
-#: includes/pages/vocab-lesson-pages.php:6346
-#: includes/pages/vocab-lesson-pages.php:6356
-#: includes/pages/vocab-lesson-pages.php:6364
-#: includes/pages/vocab-lesson-pages.php:6372
-#: includes/pages/vocab-lesson-pages.php:6385
-#: includes/pages/vocab-lesson-pages.php:6477
-#: includes/pages/vocab-lesson-pages.php:6585
-#: includes/pages/vocab-lesson-pages.php:6613
-#: includes/pages/vocab-lesson-pages.php:6641
-#: includes/pages/vocab-lesson-pages.php:6678
-#: includes/pages/vocab-lesson-pages.php:6694
-#: includes/pages/vocab-lesson-pages.php:6714
-#: includes/pages/vocab-lesson-pages.php:6728
-#: includes/pages/vocab-lesson-pages.php:6775
-#: includes/pages/vocab-lesson-pages.php:6795
-#: includes/pages/vocab-lesson-pages.php:6858
-#: includes/pages/vocab-lesson-pages.php:6873
-#: includes/pages/vocab-lesson-pages.php:6882
+#: includes/pages/vocab-lesson-pages.php:5591
+#: includes/pages/vocab-lesson-pages.php:5885
+#: includes/pages/vocab-lesson-pages.php:5930
+#: includes/pages/vocab-lesson-pages.php:5972
+#: includes/pages/vocab-lesson-pages.php:5992
+#: includes/pages/vocab-lesson-pages.php:6013
+#: includes/pages/vocab-lesson-pages.php:6022
+#: includes/pages/vocab-lesson-pages.php:6314
+#: includes/pages/vocab-lesson-pages.php:6322
+#: includes/pages/vocab-lesson-pages.php:6330
+#: includes/pages/vocab-lesson-pages.php:6340
+#: includes/pages/vocab-lesson-pages.php:6350
+#: includes/pages/vocab-lesson-pages.php:6360
+#: includes/pages/vocab-lesson-pages.php:6368
+#: includes/pages/vocab-lesson-pages.php:6376
+#: includes/pages/vocab-lesson-pages.php:6389
+#: includes/pages/vocab-lesson-pages.php:6481
+#: includes/pages/vocab-lesson-pages.php:6589
+#: includes/pages/vocab-lesson-pages.php:6617
+#: includes/pages/vocab-lesson-pages.php:6645
+#: includes/pages/vocab-lesson-pages.php:6682
+#: includes/pages/vocab-lesson-pages.php:6698
+#: includes/pages/vocab-lesson-pages.php:6718
+#: includes/pages/vocab-lesson-pages.php:6732
+#: includes/pages/vocab-lesson-pages.php:6779
+#: includes/pages/vocab-lesson-pages.php:6799
+#: includes/pages/vocab-lesson-pages.php:6862
+#: includes/pages/vocab-lesson-pages.php:6877
+#: includes/pages/vocab-lesson-pages.php:6886
 #: includes/pages/wordset-editor.php:423
 #: includes/pages/wordset-pages.php:10361
 #: includes/shortcodes/audio-recording-shortcode.php:5174
@@ -6234,8 +6234,8 @@ msgstr ""
 #: includes/admin/export-import.php:16284
 #: includes/lib/word-grid-bulk-operations.php:1120
 #: includes/pages/quiz-pages.php:1168
-#: includes/pages/vocab-lesson-pages.php:2995
-#: includes/pages/vocab-lesson-pages.php:3229
+#: includes/pages/vocab-lesson-pages.php:2999
+#: includes/pages/vocab-lesson-pages.php:3233
 #: includes/shortcodes/flashcard-widget.php:2564
 #: includes/shortcodes/flashcard-widget.php:2623
 #: includes/shortcodes/flashcard-widget.php:2798
@@ -6801,13 +6801,13 @@ msgstr ""
 
 #: includes/admin/image-aspect-normalizer-admin.php:900
 #: includes/admin/image-aspect-normalizer-admin.php:961
-#: includes/pages/vocab-lesson-pages.php:5186
-#: includes/pages/vocab-lesson-pages.php:5421
-#: includes/pages/vocab-lesson-pages.php:5464
-#: includes/pages/vocab-lesson-pages.php:5753
-#: includes/pages/vocab-lesson-pages.php:5889
-#: includes/pages/vocab-lesson-pages.php:5914
-#: includes/pages/vocab-lesson-pages.php:6465
+#: includes/pages/vocab-lesson-pages.php:5190
+#: includes/pages/vocab-lesson-pages.php:5425
+#: includes/pages/vocab-lesson-pages.php:5468
+#: includes/pages/vocab-lesson-pages.php:5757
+#: includes/pages/vocab-lesson-pages.php:5893
+#: includes/pages/vocab-lesson-pages.php:5918
+#: includes/pages/vocab-lesson-pages.php:6469
 #: includes/taxonomies/word-category-taxonomy.php:1709
 #: includes/taxonomies/word-category-taxonomy.php:3731
 #: includes/taxonomies/word-category-taxonomy.php:3807
@@ -7494,7 +7494,7 @@ msgid "Blocked mappings"
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:437
-#: includes/pages/vocab-lesson-pages.php:9029
+#: includes/pages/vocab-lesson-pages.php:9033
 #: includes/pages/wordset-editor.php:5164
 #: templates/vocab-lesson-template.php:773
 msgid "Undo"
@@ -9452,21 +9452,21 @@ msgstr ""
 
 #: includes/admin/offline-app-export.php:1703
 #: includes/api/automation-rest.php:8460
-#: includes/pages/vocab-lesson-pages.php:5394
-#: includes/pages/vocab-lesson-pages.php:6134
-#: includes/pages/vocab-lesson-pages.php:6149
-#: includes/pages/vocab-lesson-pages.php:6165
-#: includes/pages/vocab-lesson-pages.php:6180
-#: includes/pages/vocab-lesson-pages.php:6195
-#: includes/pages/vocab-lesson-pages.php:6210
-#: includes/pages/vocab-lesson-pages.php:6243
-#: includes/pages/vocab-lesson-pages.php:6293
-#: includes/pages/vocab-lesson-pages.php:6408
-#: includes/pages/vocab-lesson-pages.php:8548
-#: includes/pages/vocab-lesson-pages.php:8553
-#: includes/pages/vocab-lesson-pages.php:8559
-#: includes/pages/vocab-lesson-pages.php:8676
-#: includes/pages/vocab-lesson-pages.php:8742
+#: includes/pages/vocab-lesson-pages.php:5398
+#: includes/pages/vocab-lesson-pages.php:6138
+#: includes/pages/vocab-lesson-pages.php:6153
+#: includes/pages/vocab-lesson-pages.php:6169
+#: includes/pages/vocab-lesson-pages.php:6184
+#: includes/pages/vocab-lesson-pages.php:6199
+#: includes/pages/vocab-lesson-pages.php:6214
+#: includes/pages/vocab-lesson-pages.php:6247
+#: includes/pages/vocab-lesson-pages.php:6297
+#: includes/pages/vocab-lesson-pages.php:6412
+#: includes/pages/vocab-lesson-pages.php:8552
+#: includes/pages/vocab-lesson-pages.php:8557
+#: includes/pages/vocab-lesson-pages.php:8563
+#: includes/pages/vocab-lesson-pages.php:8680
+#: includes/pages/vocab-lesson-pages.php:8746
 #: includes/pages/wordset-pages.php:7674
 #: includes/pages/wordset-pages.php:7681
 #: includes/pages/wordset-transcription-review.php:106
@@ -14340,7 +14340,7 @@ msgstr ""
 #: includes/lib/word-copy.php:463
 #: includes/pages/picture-parts.php:71
 #: includes/pages/quiz-pages.php:2156
-#: includes/pages/vocab-lesson-pages.php:4731
+#: includes/pages/vocab-lesson-pages.php:4735
 #: includes/pages/wordset-pages.php:13633
 #: includes/shortcodes/audio-recording-shortcode.php:1888
 #: includes/shortcodes/audio-recording-shortcode.php:1913
@@ -18381,7 +18381,7 @@ msgid "Creating page..."
 msgstr ""
 
 #: includes/pages/default-shortcode-page-helper.php:357
-#: includes/pages/vocab-lesson-pages.php:9284
+#: includes/pages/vocab-lesson-pages.php:9288
 #: includes/wordset-isolation.php:5492
 msgid "Unknown error."
 msgstr ""
@@ -18817,73 +18817,73 @@ msgstr ""
 msgid "Play audio"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:2979
-#: includes/pages/vocab-lesson-pages.php:4042
+#: includes/pages/vocab-lesson-pages.php:2983
+#: includes/pages/vocab-lesson-pages.php:4046
 msgid "Vocab lesson synchronization paused because category eligibility or a page write was incomplete."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:2998
-#: includes/pages/vocab-lesson-pages.php:3232
+#: includes/pages/vocab-lesson-pages.php:3002
+#: includes/pages/vocab-lesson-pages.php:3236
 #: includes/pages/wordset-games.php:6659
 #: includes/pages/wordset-games.php:6926
 msgid "Invalid word set."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:3703
+#: includes/pages/vocab-lesson-pages.php:3707
 msgid "Vocab lesson cleanup will retry after a temporary database error."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:3778
+#: includes/pages/vocab-lesson-pages.php:3782
 msgid "Vocab lesson cleanup paused because category eligibility or source data was incomplete."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:3977
+#: includes/pages/vocab-lesson-pages.php:3981
 msgid "Vocab lesson synchronization will retry after a temporary wordset lookup error."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:3997
+#: includes/pages/vocab-lesson-pages.php:4001
 msgid "Vocab lesson synchronization paused because category candidates or counts were incomplete."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:4728
+#: includes/pages/vocab-lesson-pages.php:4732
 msgid "Options"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:4729
+#: includes/pages/vocab-lesson-pages.php:4733
 msgid "Edit word option rules for this lesson"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:4730
+#: includes/pages/vocab-lesson-pages.php:4734
 msgid "Word options"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:4732
+#: includes/pages/vocab-lesson-pages.php:4736
 msgid "Opening word options..."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:4733
+#: includes/pages/vocab-lesson-pages.php:4737
 msgid "Lesson word option rules"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:4734
+#: includes/pages/vocab-lesson-pages.php:4738
 msgid "Word options could not be opened."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:4735
+#: includes/pages/vocab-lesson-pages.php:4739
 msgid "Word options are taking too long to open."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:4737
+#: includes/pages/vocab-lesson-pages.php:4741
 msgid "Open in a new tab"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5159
+#: includes/pages/vocab-lesson-pages.php:5163
 msgid "Category settings saved."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5177
-#: includes/pages/vocab-lesson-pages.php:6456
-#: includes/pages/vocab-lesson-pages.php:6545
+#: includes/pages/vocab-lesson-pages.php:5181
+#: includes/pages/vocab-lesson-pages.php:6460
+#: includes/pages/vocab-lesson-pages.php:6549
 #: includes/taxonomies/word-category-taxonomy.php:766
 #: includes/taxonomies/word-category-taxonomy.php:1729
 #: includes/taxonomies/word-category-taxonomy.php:2092
@@ -18892,9 +18892,9 @@ msgstr ""
 msgid "You do not have permission to update this category."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5180
-#: includes/pages/vocab-lesson-pages.php:6421
-#: includes/pages/vocab-lesson-pages.php:6448
+#: includes/pages/vocab-lesson-pages.php:5184
+#: includes/pages/vocab-lesson-pages.php:6425
+#: includes/pages/vocab-lesson-pages.php:6452
 #: includes/pages/wordset-pages.php:2962
 #: includes/pages/wordset-pages.php:9071
 #: includes/pages/wordset-pages.php:9122
@@ -18912,23 +18912,23 @@ msgstr ""
 msgid "Your session expired. Please try again."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5183
-#: includes/pages/vocab-lesson-pages.php:6440
-#: includes/pages/vocab-lesson-pages.php:6485
-#: includes/pages/vocab-lesson-pages.php:6624
-#: includes/pages/vocab-lesson-pages.php:6649
+#: includes/pages/vocab-lesson-pages.php:5187
+#: includes/pages/vocab-lesson-pages.php:6444
+#: includes/pages/vocab-lesson-pages.php:6489
+#: includes/pages/vocab-lesson-pages.php:6628
+#: includes/pages/vocab-lesson-pages.php:6653
 msgid "This lesson no longer matches that word set category."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5189
-#: includes/pages/vocab-lesson-pages.php:5401
-#: includes/pages/vocab-lesson-pages.php:6430
-#: includes/pages/vocab-lesson-pages.php:8405
-#: includes/pages/vocab-lesson-pages.php:8747
-#: includes/pages/vocab-lesson-pages.php:8752
-#: includes/pages/vocab-lesson-pages.php:8761
-#: includes/pages/vocab-lesson-pages.php:8764
-#: includes/pages/vocab-lesson-pages.php:8767
+#: includes/pages/vocab-lesson-pages.php:5193
+#: includes/pages/vocab-lesson-pages.php:5405
+#: includes/pages/vocab-lesson-pages.php:6434
+#: includes/pages/vocab-lesson-pages.php:8409
+#: includes/pages/vocab-lesson-pages.php:8751
+#: includes/pages/vocab-lesson-pages.php:8756
+#: includes/pages/vocab-lesson-pages.php:8765
+#: includes/pages/vocab-lesson-pages.php:8768
+#: includes/pages/vocab-lesson-pages.php:8771
 #: includes/taxonomies/word-category-taxonomy.php:4114
 #: templates/content-lesson-template.php:32
 #: templates/content-lesson-template.php:40
@@ -18937,250 +18937,250 @@ msgstr ""
 msgid "Lesson not found."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5194
-#: includes/pages/vocab-lesson-pages.php:6494
+#: includes/pages/vocab-lesson-pages.php:5198
+#: includes/pages/vocab-lesson-pages.php:6498
 msgid "Unable to delete this category right now."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5197
+#: includes/pages/vocab-lesson-pages.php:5201
 #: includes/pages/wordset-pages.php:16828
 msgid "Category deletion progress could not be saved. Please try again."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5200
+#: includes/pages/vocab-lesson-pages.php:5204
 #: includes/pages/wordset-pages.php:16860
 msgid "Another category deletion batch is already running for this word set. Please try again shortly."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5203
+#: includes/pages/vocab-lesson-pages.php:5207
 msgid "Unable to save this category right now."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5282
+#: includes/pages/vocab-lesson-pages.php:5286
 msgid "Category settings were saved. This category no longer has a vocab lesson page for the current setup."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5360
+#: includes/pages/vocab-lesson-pages.php:5364
 #: includes/pages/wordset-pages.php:13603
 #: includes/taxonomies/word-category-taxonomy.php:3648
 msgid "Move earlier"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5361
+#: includes/pages/vocab-lesson-pages.php:5365
 #: includes/pages/wordset-pages.php:13604
 #: includes/taxonomies/word-category-taxonomy.php:3649
 msgid "Move later"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5362
+#: includes/pages/vocab-lesson-pages.php:5366
 msgid "Remove from print"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5363
+#: includes/pages/vocab-lesson-pages.php:5367
 msgid "Add back to print"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5364
+#: includes/pages/vocab-lesson-pages.php:5368
 #: templates/vocab-lesson-print-template.php:136
 msgid "Restore all"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5365
+#: includes/pages/vocab-lesson-pages.php:5369
 #: templates/vocab-lesson-print-template.php:145
 msgid "Removed"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5366
+#: includes/pages/vocab-lesson-pages.php:5370
 msgid "All words removed."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5367
+#: includes/pages/vocab-lesson-pages.php:5371
 msgid "Restore one or more words to print this lesson."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5388
-#: includes/pages/vocab-lesson-pages.php:8739
+#: includes/pages/vocab-lesson-pages.php:5392
+#: includes/pages/vocab-lesson-pages.php:8743
 msgid "Missing lesson."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5408
+#: includes/pages/vocab-lesson-pages.php:5412
 msgid "Lesson category is missing."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5414
+#: includes/pages/vocab-lesson-pages.php:5418
 msgid "You do not have permission to edit this category title."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5429
+#: includes/pages/vocab-lesson-pages.php:5433
 #: templates/vocab-lesson-template.php:488
 msgid "Enter a category title."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5456
+#: includes/pages/vocab-lesson-pages.php:5460
 #: templates/vocab-lesson-template.php:491
 msgid "Unable to save this category title right now."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5479
+#: includes/pages/vocab-lesson-pages.php:5483
 #: templates/vocab-lesson-template.php:490
 msgid "Category title saved."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5788
-#: includes/pages/vocab-lesson-pages.php:5803
-#: includes/pages/vocab-lesson-pages.php:5812
+#: includes/pages/vocab-lesson-pages.php:5792
+#: includes/pages/vocab-lesson-pages.php:5807
+#: includes/pages/vocab-lesson-pages.php:5816
 #: includes/taxonomies/word-category-taxonomy.php:1160
 msgid "Category settings cannot be saved because database locking is unavailable."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5957
+#: includes/pages/vocab-lesson-pages.php:5961
 msgid "Category settings changed elsewhere. Reload the page and try again."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:5976
-#: includes/pages/vocab-lesson-pages.php:6783
+#: includes/pages/vocab-lesson-pages.php:5980
+#: includes/pages/vocab-lesson-pages.php:6787
 msgid "Category settings cannot be saved until the term metadata table supports transactions."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:6257
-#: includes/pages/vocab-lesson-pages.php:6566
+#: includes/pages/vocab-lesson-pages.php:6261
+#: includes/pages/vocab-lesson-pages.php:6570
 #: includes/taxonomies/word-category-taxonomy.php:1951
 msgid "Unable to validate the Line-Up sequence."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:6924
-#: includes/pages/vocab-lesson-pages.php:7108
+#: includes/pages/vocab-lesson-pages.php:6928
+#: includes/pages/vocab-lesson-pages.php:7112
 #: templates/vocab-lesson-template.php:507
 msgid "Changes saved."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8041
-#: includes/pages/vocab-lesson-pages.php:8047
-#: includes/pages/vocab-lesson-pages.php:8094
-#: includes/pages/vocab-lesson-pages.php:8108
-#: includes/pages/vocab-lesson-pages.php:8115
-#: includes/pages/vocab-lesson-pages.php:8146
-#: includes/pages/vocab-lesson-pages.php:8199
-#: includes/pages/vocab-lesson-pages.php:8232
-#: includes/pages/vocab-lesson-pages.php:8402
-#: includes/pages/vocab-lesson-pages.php:8504
-#: includes/pages/vocab-lesson-pages.php:8518
-#: includes/pages/vocab-lesson-pages.php:8702
-#: includes/pages/vocab-lesson-pages.php:8796
-#: includes/pages/vocab-lesson-pages.php:8942
+#: includes/pages/vocab-lesson-pages.php:8045
+#: includes/pages/vocab-lesson-pages.php:8051
+#: includes/pages/vocab-lesson-pages.php:8098
+#: includes/pages/vocab-lesson-pages.php:8112
+#: includes/pages/vocab-lesson-pages.php:8119
+#: includes/pages/vocab-lesson-pages.php:8150
+#: includes/pages/vocab-lesson-pages.php:8203
+#: includes/pages/vocab-lesson-pages.php:8236
+#: includes/pages/vocab-lesson-pages.php:8406
+#: includes/pages/vocab-lesson-pages.php:8508
+#: includes/pages/vocab-lesson-pages.php:8522
+#: includes/pages/vocab-lesson-pages.php:8706
+#: includes/pages/vocab-lesson-pages.php:8800
+#: includes/pages/vocab-lesson-pages.php:8946
 #: templates/vocab-lesson-template.php:474
 msgid "Unable to load this lesson right now."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8055
-#: includes/pages/vocab-lesson-pages.php:8773
+#: includes/pages/vocab-lesson-pages.php:8059
+#: includes/pages/vocab-lesson-pages.php:8777
 #: includes/shortcodes/word-grid-shortcode.php:8076
 #: includes/shortcodes/word-grid-shortcode.php:8088
 msgid "Lesson terms are missing."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8631
-#: includes/pages/vocab-lesson-pages.php:8872
+#: includes/pages/vocab-lesson-pages.php:8635
+#: includes/pages/vocab-lesson-pages.php:8876
 msgid "Too many lesson grid requests. Please wait a few minutes and try again."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8758
+#: includes/pages/vocab-lesson-pages.php:8762
 msgid "Lesson metadata is missing."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8892
+#: includes/pages/vocab-lesson-pages.php:8896
 #: includes/shortcodes/flashcard-widget.php:2032
 msgid "Lesson words are still being prepared. Please try again in a moment."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8982
+#: includes/pages/vocab-lesson-pages.php:8986
 msgid "%d vocab lesson page was restored."
 msgid_plural "%d vocab lesson pages were restored."
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: restored lesson page count, 2: failed lesson page count
-#: includes/pages/vocab-lesson-pages.php:8993
+#: includes/pages/vocab-lesson-pages.php:8997
 msgid "Restored %1$d vocab lesson pages. %2$d could not be restored."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:8998
+#: includes/pages/vocab-lesson-pages.php:9002
 msgid "No trashed vocab lesson pages were waiting to be restored."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9000
+#: includes/pages/vocab-lesson-pages.php:9004
 msgid "Vocab lesson pages could not be restored right now."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9031
+#: includes/pages/vocab-lesson-pages.php:9035
 msgid "View Trash"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9036
+#: includes/pages/vocab-lesson-pages.php:9040
 msgid "Dismiss"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9046
+#: includes/pages/vocab-lesson-pages.php:9050
 msgid "You do not have permission to restore vocab lesson pages."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9113
+#: includes/pages/vocab-lesson-pages.php:9117
 msgid "You do not have permission to dismiss vocab lesson page notices."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9205
+#: includes/pages/vocab-lesson-pages.php:9209
 msgid "You do not have permission to update vocab lesson settings."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9209
+#: includes/pages/vocab-lesson-pages.php:9213
 msgid "Invalid vocab lesson settings request."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9254
+#: includes/pages/vocab-lesson-pages.php:9258
 msgid "Vocab lesson sync completed. %d created, %d updated, %d removed."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9266
+#: includes/pages/vocab-lesson-pages.php:9270
 msgid "checking existing pages"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9267
+#: includes/pages/vocab-lesson-pages.php:9271
 msgid "creating and refreshing lesson pages"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9273
+#: includes/pages/vocab-lesson-pages.php:9277
 msgid "Vocab lesson sync is running in bounded background batches. Phase: %1$s. %2$d items checked, %3$d created, %4$d updated, %5$d removed. Reload this screen to refresh progress."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9289
+#: includes/pages/vocab-lesson-pages.php:9293
 msgid "Vocab lesson sync failed: %s"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9302
+#: includes/pages/vocab-lesson-pages.php:9306
 msgid "Vocab Lesson Settings"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9303
+#: includes/pages/vocab-lesson-pages.php:9307
 msgid "Choose which word sets should get vocab lesson pages at /{wordset}/{category} (and a wordset landing page at /{wordset}). Saving will sync pages automatically."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9318
+#: includes/pages/vocab-lesson-pages.php:9322
 msgid "No word sets found yet."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9322
+#: includes/pages/vocab-lesson-pages.php:9326
 msgid "No word sets are enabled yet, so no vocab lesson pages will be generated."
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9326
+#: includes/pages/vocab-lesson-pages.php:9330
 msgid "Save Settings & Sync"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9328
+#: includes/pages/vocab-lesson-pages.php:9332
 msgid "Retry Sync"
 msgstr ""
 
-#: includes/pages/vocab-lesson-pages.php:9329
+#: includes/pages/vocab-lesson-pages.php:9333
 msgid "Sync Now"
 msgstr ""
 
