@@ -1,6 +1,6 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4;
+namespace LLTools\PluginUpdateChecker\v5p4;
 
 if ( !class_exists(Autoloader::class, false) ):
 

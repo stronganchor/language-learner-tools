@@ -1,4 +1,5 @@
 <?php
+namespace LLTools\PluginUpdateChecker\v5p4;
 
 #
 #

@@ -1,6 +1,13 @@
 <?php
 declare(strict_types=1);
 
+use LLTools\PluginUpdateChecker\v5\PucFactory;
+use LLTools\PluginUpdateChecker\v5p4\Parsedown;
+use LLTools\PluginUpdateChecker\v5p4\PucReadmeParser;
+use LLTools\PluginUpdateChecker\v5p4\Vcs\GitHubApi;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+
 class LL_Tools_Test_Fake_Update_Checker
 {
     /** @var list<string> */
@@ -64,13 +71,73 @@ final class LL_Tools_Test_Fake_Vcs_Api
 
 final class PluginUpdateUiTest extends LL_Tools_TestCase
 {
-    public function test_bundled_update_readme_parser_accepts_release_note_markdown(): void
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_bundled_update_readme_parser_leaves_shared_names_available_to_later_plugins(): void
     {
-        require_once LL_TOOLS_BASE_PATH . 'vendor/plugin-update-checker/vendor/PucReadmeParser.php';
+        require_once LL_TOOLS_BASE_PATH . 'vendor/plugin-update-checker/plugin-update-checker.php';
 
         $notes = (new PucReadmeParser())->filter_text('The release includes **bug fixes**.', true);
         $this->assertStringContainsString('<strong>bug fixes</strong>', $notes);
         $this->assertTrue(version_compare(Parsedown::version, '1.8.0', '>='));
+        $this->assertFalse(class_exists('Parsedown'));
+        $this->assertFalse(class_exists('PucReadmeParser'));
+        $this->assertFalse(class_exists('YahnisElsts\PluginUpdateChecker\v5\PucFactory'));
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_update_checker_uses_its_own_markdown_dependencies_when_another_plugin_loads_first(): void
+    {
+        // These deliberately lack the API that the bundled checker requires.
+        $foreignClasses = [
+            'YahnisElsts\PluginUpdateChecker\v5\PucFactory',
+            'YahnisElsts\PluginUpdateChecker\v5p4\Vcs\GitHubApi',
+            'PucReadmeParser',
+            'Parsedown',
+        ];
+        foreach ($foreignClasses as $class) {
+            $this->assertTrue(class_alias(LL_Tools_Test_Fake_Update_Checker::class, $class));
+        }
+
+        require_once LL_TOOLS_BASE_PATH . 'vendor/plugin-update-checker/plugin-update-checker.php';
+        $checker = PucFactory::buildUpdateChecker(
+            'https://github.com/stronganchor/language-learner-tools',
+            LL_TOOLS_MAIN_FILE,
+            'll-tools-updater-test',
+            0
+        );
+        ll_tools_configure_update_checker($checker, 'main');
+        $api = $checker->getVcsApi();
+        $this->assertInstanceOf(GitHubApi::class, $api);
+
+        $mock = static function ($preempt, $args, $url) {
+            $response = str_contains($url, '/contents/') ? [
+                'content' => base64_encode("=== Plugin ===\n\nSummary\n\n== Description ==\n\n**Readme**"),
+                'encoding' => 'base64',
+            ] : [
+                'tag_name' => 'v7.0.0',
+                'created_at' => '2026-12-12T00:00:00Z',
+                'zipball_url' => 'https://example.test/source.zip',
+                'body' => '**Release**',
+                'assets' => [[
+                    'name' => 'language-learner-tools.zip',
+                    'browser_download_url' => 'https://example.test/release.zip',
+                    'download_count' => 1,
+                ]],
+            ];
+            return ['response' => ['code' => 200], 'body' => wp_json_encode($response)];
+        };
+        add_filter('pre_http_request', $mock, 10, 3);
+        try {
+            $release = $api->getLatestRelease();
+            $this->assertSame('https://example.test/release.zip', $release->downloadUrl);
+            $this->assertStringContainsString('<strong>Release</strong>', $release->changelog);
+            $readme = $api->getRemoteReadme('main');
+            $this->assertStringContainsString('<strong>Readme</strong>', $readme['sections']['description']);
+        } finally {
+            remove_filter('pre_http_request', $mock, 10);
+        }
     }
 
     /** @var mixed */

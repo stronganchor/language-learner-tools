@@ -1,9 +1,9 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4\Vcs;
+namespace LLTools\PluginUpdateChecker\v5p4\Vcs;
 
-use Parsedown;
-use PucReadmeParser;
+use LLTools\PluginUpdateChecker\v5p4\Parsedown;
+use LLTools\PluginUpdateChecker\v5p4\PucReadmeParser;
 
 if ( !class_exists(Api::class, false) ):
 

@@ -98,13 +98,13 @@ function ll_tools_get_release_asset_name_regex() {
 }
 
 function ll_tools_get_release_asset_required_strategy() {
-    $constant = '\\YahnisElsts\\PluginUpdateChecker\\v5p4\\Vcs\\Api::REQUIRE_RELEASE_ASSETS';
+    $constant = '\\LLTools\\PluginUpdateChecker\\v5p4\\Vcs\\Api::REQUIRE_RELEASE_ASSETS';
 
     return defined($constant) ? constant($constant) : 2;
 }
 
 function ll_tools_get_latest_release_strategy_name() {
-    $constant = '\\YahnisElsts\\PluginUpdateChecker\\v5p4\\Vcs\\Api::STRATEGY_LATEST_RELEASE';
+    $constant = '\\LLTools\\PluginUpdateChecker\\v5p4\\Vcs\\Api::STRATEGY_LATEST_RELEASE';
 
     return defined($constant) ? constant($constant) : 'latest_release';
 }
@@ -222,7 +222,8 @@ function ll_tools_should_boot_update_checker() {
 
 require_once LL_TOOLS_BASE_PATH . 'includes/bootstrap.php';
 
-use YahnisElsts\PluginUpdateChecker\v5\PucFactory;
+// Keep PUC and its Markdown parsers private so plugin load order cannot select another copy.
+use LLTools\PluginUpdateChecker\v5\PucFactory;
 
 add_filter('puc_vcs_update_detection_strategies-language-learner-tools', 'll_tools_filter_update_detection_strategies');
 
