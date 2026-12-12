@@ -55,6 +55,7 @@ function buildAudioProcessorMarkup() {
         </div>
       </div>
       <div id="ll-review-interface" class="ll-review-interface" style="display:none;">
+        <p id="ll-save-status" role="status"></p>
         <div id="ll-review-files-container"></div>
         <div class="ll-review-actions">
           <button id="ll-save-all" class="ll-btn-save-all">Save All Changes</button>
@@ -131,7 +132,11 @@ async function installAudioProcessorFakes(page) {
           noise: form.get('enable_noise'),
           samples: wav.getUint32(40, true) / 2,
         });
-        return { json: async () => ({ success: true }) };
+        return Response.json({ success: true, data: {
+          audio_post_id: Number(form.get('post_id')),
+          save_request_id: form.get('save_request_id'),
+          file_path: '/uploads/processed.wav'
+        } });
       }
       return { arrayBuffer: async () => new ArrayBuffer(16) };
     };
@@ -257,12 +262,13 @@ test('a late review render cannot replace the current playback or its saved sett
   await expect(audio).not.toHaveAttribute('src', original);
   const latest = await audio.getAttribute('src');
   await page.evaluate(() => window.audioTest.renders[0]());
+  await expect(audio).toHaveAttribute('src', latest);
   await page.locator('#ll-save-all').click();
   await expect.poll(() => page.evaluate(() => window.audioTest.uploads)).toEqual([
     { trim: '0', noise: '1', samples: 10000 },
   ]);
-  await expect(audio).toHaveAttribute('src', latest);
-  expect(await page.evaluate(() => window.audioTest.revokedUrls)).toEqual([original]);
+  await expect(row).toHaveCount(0);
+  expect(await page.evaluate(() => window.audioTest.revokedUrls)).toEqual([original, latest]);
 });
 
 test('Save All waits for the current preview and retries a timed-out render on request', async ({ page }) => {
@@ -286,8 +292,7 @@ test('Save All waits for the current preview and retries a timed-out render on r
   expect(await page.evaluate(() => window.audioTest.uploads)).toEqual([]);
   await page.clock.fastForward(30_100);
   await expect(row.locator('.ll-review-preview-error')).toHaveText('The request timed out. Please try again.');
-  await expect(page.locator('#ll-save-progress-current')).toHaveText('Unexpected error while saving. Please try again.');
-  await page.clock.fastForward(1_300);
+  await expect(page.locator('#ll-save-status')).toHaveText('0 of 1 recordings confirmed saved. 1 need attention.');
   await expect(save).toBeEnabled();
   await expect(files).not.toHaveAttribute('inert', '');
   await expect(audio).toHaveAttribute('src', previous);
@@ -300,7 +305,7 @@ test('Save All waits for the current preview and retries a timed-out render on r
   await expect.poll(() => page.evaluate(() => window.audioTest.uploads)).toEqual([
     { trim: '1', noise: '1', samples: trimmed },
   ]);
-  await expect(row.locator('.ll-review-preview-error')).toBeHidden();
+  await expect(row).toHaveCount(0);
 });
 
 test('removing a review row releases its preview and discards pending renders', async ({ page }) => {

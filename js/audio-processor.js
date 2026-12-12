@@ -9,6 +9,7 @@
         saving: false,
         audioContext: null,
         reviewData: new Map(),
+        retryingSaves: false,
         // Track last clicked checkbox index for shift-click range selection
         lastSelectedIndexByTab: {
             queue: null,
@@ -43,6 +44,7 @@
     const deleteConcurrency = Math.max(1, Math.min(8, parseInt(window.llAudioProcessor && window.llAudioProcessor.deleteConcurrency, 10) || 4));
     const deleteRequestTimeoutMs = Math.max(25, Math.min(120000, parseInt(window.llAudioProcessor && window.llAudioProcessor.deleteRequestTimeoutMs, 10) || 15000));
     const processRequestTimeoutMs = Math.max(25, Math.min(120000, parseInt(window.llAudioProcessor && window.llAudioProcessor.processRequestTimeoutMs, 10) || 30000));
+    const saveRequestTimeoutMs = 45000;
 
     document.addEventListener('DOMContentLoaded', init);
 
@@ -117,7 +119,7 @@
         }
 
         if (elements.count) {
-            const countTemplate = t('saveCountTemplate', '%1$d / %2$d complete');
+            const countTemplate = t('saveCountTemplate', '%1$d of %2$d attempted');
             elements.count.textContent = formatText(countTemplate, [completed, total]);
         }
     }
@@ -1574,6 +1576,9 @@
         const container = document.getElementById('ll-review-files-container');
         if (!reviewInterface || !container) return;
 
+        state.retryingSaves = false;
+        announceReviewSaveStatus('');
+        updateReviewSaveButton();
         container.querySelectorAll('.ll-review-file').forEach(releaseReviewPlayback);
         container.replaceChildren();
 
@@ -1719,6 +1724,7 @@
                     </button>
                 </div>
             </div>
+            <p class="ll-review-save-error" hidden></p>
             <div class="ll-waveform-container" data-post-id="${postId}">
                 <canvas class="ll-waveform-canvas"></canvas>
             </div>
@@ -1939,7 +1945,7 @@
 
         waveformContainer.onpointerdown = (e) => {
             const boundary = e.target.closest('.ll-trim-boundary');
-            if (state.saving || !boundary || pointerId !== null || e.button !== 0) return;
+            if (state.saving || state.reviewData.get(postId)?.saveForm || !boundary || pointerId !== null || e.button !== 0) return;
 
             pointerId = e.pointerId;
             currentBoundary = boundary;
@@ -2399,6 +2405,7 @@
             state.reviewData.delete(postId);
             releaseReviewPlayback(reviewFile);
             reviewFile.remove();
+            updateReviewSaveButton();
             announceDeleteStatus(t('deleteSingleSuccess', 'Recording deleted.'));
             if (shouldRestoreFocus) {
                 restoreFocusAfterIndividualRemoval(focusTarget);
@@ -2434,6 +2441,7 @@
         // deliberately secondary so Delete All can never snapshot this item.
         state.reviewData.delete(postId);
         releaseReviewPlayback(reviewFile);
+        updateReviewSaveButton();
 
         const reducedMotion = typeof window.matchMedia === 'function'
             && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2516,6 +2524,7 @@
             });
         } finally {
             setDeletingState(false);
+            updateReviewSaveButton();
         }
 
         if (failed === 0) {
@@ -2603,117 +2612,165 @@
         `;
     }
 
-    async function saveAllProcessedAudio() {
-        if (state.saving || state.deleting) {
-            return;
-        }
+    function announceReviewSaveStatus(message) {
+        const status = document.getElementById('ll-save-status');
+        if (status) status.textContent = message;
+    }
 
-        if (state.reviewData.size === 0) {
-            alert(t('saveNoFiles', 'No files to save.'));
-            return;
+    function updateReviewSaveButton() {
+        const button = document.getElementById('ll-save-all');
+        if (!button) return;
+        button.disabled = state.saving || state.deleting || state.reviewData.size === 0;
+        button.textContent = state.retryingSaves
+            ? formatText(t('saveRetryTemplate', 'Retry remaining (%d)'), [state.reviewData.size])
+            : t('saveButtonDefault', 'Save All Changes');
+    }
+
+    function reviewSaveRow(postId) {
+        return document.querySelector(`.ll-review-file[data-post-id="${postId}"]`);
+    }
+
+    function showReviewSaveError(postId, message, keepSettings) {
+        const row = reviewSaveRow(postId);
+        const error = row?.querySelector('.ll-review-save-error');
+        if (error) {
+            error.textContent = message;
+            error.hidden = false;
         }
+        row?.querySelectorAll('.ll-file-options input, .ll-recording-type-select').forEach(control => {
+            control.disabled = keepSettings;
+        });
+    }
+
+    function removeSavedReviewRecording(postId) {
+        state.reviewData.delete(postId);
+        const row = reviewSaveRow(postId);
+        if (row) {
+            releaseReviewPlayback(row);
+            row.remove();
+        }
+        const item = document.querySelector(`.ll-recording-item[data-id="${postId}"]`);
+        if (item) {
+            item.classList.add('ll-processed');
+            const checkbox = item.querySelector('.ll-recording-checkbox');
+            if (checkbox) checkbox.disabled = true;
+        }
+    }
+
+    async function saveAllProcessedAudio() {
+        if (state.saving || state.deleting || state.processing || state.reviewData.size === 0) return;
 
         const saveBtn = document.getElementById('ll-save-all');
         const cancelBtn = document.getElementById('ll-cancel-review');
-        if (!saveBtn || !cancelBtn) {
-            return;
-        }
+        if (!saveBtn || !cancelBtn) return;
 
+        const items = Array.from(state.reviewData);
+        const total = items.length;
         const saveConfirmTemplate = t('saveConfirmTemplate', 'Save %d processed audio file(s)?');
-        if (!confirm(formatText(saveConfirmTemplate, [state.reviewData.size]))) {
-            return;
-        }
-
-        const total = state.reviewData.size;
-        let saved = 0;
-        let failed = 0;
+        if (!confirm(formatText(saveConfirmTemplate, [total]))) return;
 
         setSavingState(true);
         showSaveOverlay(total);
-
+        announceReviewSaveStatus('');
         saveBtn.disabled = true;
         cancelBtn.disabled = true;
         saveBtn.textContent = t('saveButtonSaving', 'Saving...');
 
         try {
-            const previews = await Promise.all(Array.from(state.reviewData, ([postId, data]) =>
-                data.previewFailed ? updateProcessedAudio(postId, data) : data.previewRender ?? true
-            ));
-            if (previews.includes(false)) {
-                throw new Error('audio_preview_render_failed');
-            }
-            for (const [postId, data] of state.reviewData) {
-                try {
-                    const index = saved + failed + 1;
-                    const savingTemplate = t('saveStatusTemplate', 'Saving: %1$s (%2$d/%3$d)');
-                    setSaveOverlayState(formatText(savingTemplate, [data.recording.title, index, total]), saved + failed, total);
+            for (const [index, [postId, data]] of items.entries()) {
+                const title = data.recording.title;
+                const savingTemplate = t('saveStatusTemplate', 'Saving: %1$s (%2$d/%3$d)');
+                const message = formatText(savingTemplate, [title, index + 1, total]);
+                setSaveOverlayState(message, index, total);
 
-                    // Apply second pass of loudness normalization before saving
-                    let finalBuffer = data.processedBuffer;
-                    if (data.options.enableLoudness) {
-                        finalBuffer = await normalizeLoudness(data.processedBuffer);
-                    }
-
-                    await saveProcessedAudio(postId, data, finalBuffer);
-                    saved++;
-
-                    const item = document.querySelector(`.ll-recording-item[data-id="${postId}"]`);
-                    if (item) {
-                        item.classList.add('ll-processed');
-                        const checkbox = item.querySelector('.ll-recording-checkbox');
-                        if (checkbox) checkbox.disabled = true;
-                    }
-                } catch (error) {
-                    console.error(`Failed to save ${data.recording.title}:`, error);
-                    failed++;
+                const error = await saveProcessedAudio(postId, data);
+                if (error === null) {
+                    removeSavedReviewRecording(postId);
+                } else {
+                    showReviewSaveError(postId, error, !!data.saveForm);
                 }
-
-                setSaveOverlayState(
-                    formatText(t('saveStatusTemplate', 'Saving: %1$s (%2$d/%3$d)'), [
-                        data.recording.title,
-                        Math.min(saved + failed, total),
-                        total
-                    ]),
-                    saved + failed,
-                    total
-                );
+                setSaveOverlayState(message, index + 1, total);
             }
-
-            if (failed === 0) {
+        } finally {
+            const remaining = state.reviewData.size;
+            const saved = total - remaining;
+            if (remaining === 0) {
                 const successTemplate = t('saveSuccessTemplate', 'Success! Saved %1$d of %2$d files.');
                 setSaveOverlayState(formatText(successTemplate, [saved, total]), total, total, 'success');
-
                 setTimeout(() => {
                     setSavingState(false);
                     location.reload();
                 }, 900);
             } else {
-                const errorTemplate = t('saveErrorSummaryTemplate', 'Completed with errors: %1$d saved, %2$d failed.');
-                setSaveOverlayState(formatText(errorTemplate, [saved, failed]), total, total, 'error');
-
-                setTimeout(() => {
-                    setSavingState(false);
-                    hideSaveOverlay();
-                    saveBtn.disabled = false;
-                    cancelBtn.disabled = false;
-                    saveBtn.textContent = t('saveButtonDefault', 'Save All Changes');
-                }, 1200);
-            }
-        } catch (error) {
-            console.error('Unexpected save flow failure:', error);
-            setSaveOverlayState(t('saveUnexpectedError', 'Unexpected error while saving. Please try again.'), saved + failed, total, 'error');
-
-            setTimeout(() => {
+                const summary = t('saveReviewSummaryTemplate', '%1$d of %2$d recordings confirmed saved. %3$d need attention.');
+                const message = formatText(summary, [saved, total, remaining]);
+                announceReviewSaveStatus(message);
                 setSavingState(false);
                 hideSaveOverlay();
-                saveBtn.disabled = false;
+                state.retryingSaves = true;
                 cancelBtn.disabled = false;
-                saveBtn.textContent = t('saveButtonDefault', 'Save All Changes');
-            }, 1200);
+                updateReviewSaveButton();
+                saveBtn.focus();
+            }
         }
     }
 
-    async function saveProcessedAudio(postId, data, finalBuffer) {
+    async function saveProcessedAudio(postId, data) {
+        if (!data.saveForm) {
+            try {
+                const rendered = data.previewFailed ? await updateProcessedAudio(postId, data) : await data.previewRender;
+                if (rendered === false) return t('savePrepareError', 'Could not prepare this recording. Try again.');
+                let finalBuffer = data.processedBuffer;
+                if (data.options.enableLoudness) finalBuffer = await normalizeLoudness(finalBuffer);
+                data.saveForm = await buildProcessedAudioSaveForm(postId, data, finalBuffer);
+            } catch (error) {
+                console.error(`Failed to prepare ${data.recording.title} for saving:`, error);
+                return t('savePrepareError', 'Could not prepare this recording. Try again.');
+            }
+        }
+
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let timer;
+        try {
+            const request = fetch(window.llAudioProcessor.ajaxUrl, {
+                method: 'POST',
+                body: data.saveForm,
+                signal: controller?.signal
+            });
+            const {response, result} = await Promise.race([
+                request.then(async response => ({response, result: await response.json()})),
+                new Promise((_, reject) => {
+                    timer = setTimeout(() => {
+                        controller?.abort();
+                        reject(new Error('audio_processor_save_timeout'));
+                    }, saveRequestTimeoutMs);
+                })
+            ]);
+            const receipt = result?.data;
+            if (response.ok && result?.success === true
+                && receipt?.audio_post_id === postId
+                && receipt?.save_request_id === data.saveForm.get('save_request_id')
+                && typeof receipt?.file_path === 'string' && receipt.file_path !== '') {
+                return null;
+            }
+
+            if (result?.success === false) {
+                const legacyRejection = response.status < 500 && typeof receipt === 'string';
+                if (legacyRejection || receipt?.definitive === true) data.saveForm = null;
+                const message = legacyRejection ? receipt : receipt?.message;
+                if (typeof message === 'string' && message !== '') return message;
+            }
+        } catch (error) {
+            console.error(`Could not confirm the save for ${data.recording.title}:`, error);
+        } finally {
+            clearTimeout(timer);
+        }
+
+        // Keep the exact upload and request ID until the server can confirm its outcome.
+        return t('saveUnconfirmed', 'The server could not confirm this save. Retry to check or finish saving it.');
+    }
+
+    async function buildProcessedAudioSaveForm(postId, data, finalBuffer) {
         const { recording } = data;
 
         let audioBlob;
@@ -2744,18 +2801,11 @@
         formData.append('enable_loudness', data.options && data.options.enableLoudness ? '1' : '0');
         formData.append('used_original_source', data.recording && data.recording.usesOriginalAudio ? '1' : '0');
 
-        const response = await fetch(window.llAudioProcessor.ajaxUrl, {
-            method: 'POST',
-            body: formData
-        });
-
-        const result = await response.json();
-
-        if (!result.success) {
-            throw new Error(result.data || 'Failed to save processed audio');
-        }
-
-        return result;
+        const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+            byte => byte.toString(16).padStart(2, '0')).join('');
+        formData.append('save_request_id', requestId);
+        formData.append('save_base', recording.saveBase || '');
+        return formData;
     }
 
     async function encodeToMP3(audioBuffer) {

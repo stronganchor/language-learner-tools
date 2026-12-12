@@ -498,6 +498,19 @@
     box-shadow: 0 0 0 1px #2271b1;
 }
 
+.ll-review-save-status {
+    margin: 0;
+}
+
+.ll-review-save-status:not(:empty),
+.ll-review-save-error:not([hidden]) {
+    padding: 8px 12px;
+    margin: 0 0 14px;
+    border-inline-start: 3px solid #b32d2e;
+    background: #fcf0f1;
+    color: #5f1a1a;
+}
+
 .ll-review-header {
     display: flex;
     justify-content: space-between;
