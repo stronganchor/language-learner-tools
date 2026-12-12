@@ -5226,6 +5226,70 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         ll_tools_dictionary_import_release_job_lock('lock-test-job');
 
         $this->assertTrue(ll_tools_dictionary_import_acquire_job_lock('lock-test-job'));
+        ll_tools_dictionary_import_release_job_lock('lock-test-job');
+    }
+
+    public function test_dictionary_worker_observes_the_stored_job_after_claiming_ownership(): void
+    {
+        $id = 'worker-reads-checkpoint';
+        $directory = ll_tools_dictionary_import_get_job_dir(wp_generate_uuid4());
+        $this->assertTrue(wp_mkdir_p($directory));
+        $this->assertSame(2, file_put_contents($directory . '/batch.json', '[]'));
+        $old = ll_tools_dictionary_import_save_job($id, [
+            'type' => 'tsv', 'status' => 'running', 'job_dir' => $directory,
+            'chunk_files' => ['batch.json'], 'total_chunks' => 1, 'current_index' => 0,
+        ]);
+        $latest = ll_tools_dictionary_import_advance_job($id);
+        $this->assertIsArray($latest);
+        $this->assertSame('completed', $latest['status']);
+        $this->assertSame(1, $latest['current_index']);
+        $this->assertDirectoryDoesNotExist($directory);
+        wp_cache_set(ll_tools_dictionary_import_get_job_option_key($id), $old, 'options');
+
+        $this->assertSame($latest, ll_tools_dictionary_import_advance_job($id));
+        $this->assertSame($latest, ll_tools_mutation_job_read_option(ll_tools_dictionary_import_get_job_option_key($id)));
+    }
+
+    public function test_dictionary_worker_keeps_ownership_through_completed_checkpoint_and_blocks_replay(): void
+    {
+        $id = 'worker-save-failure';
+        $option = ll_tools_dictionary_import_get_job_option_key($id);
+        $directory = ll_tools_dictionary_import_get_job_dir(wp_generate_uuid4());
+        $this->assertTrue(wp_mkdir_p($directory));
+        $chunk = $directory . '/batch.json';
+        $this->assertSame(2, file_put_contents($chunk, '[]'));
+        ll_tools_dictionary_import_save_job($id, [
+            'type' => 'tsv', 'status' => 'running', 'job_dir' => $directory,
+            'chunk_files' => ['batch.json'], 'total_chunks' => 1, 'current_index' => 0,
+        ]);
+        ll_tools_dictionary_import_set_active_job_id($id);
+        $finalWrites = 0;
+        $reject = function ($new, $old) use ($id, $chunk, &$finalWrites) {
+            if (($new['status'] ?? '') !== 'completed') {
+                return $new;
+            }
+            $finalWrites++;
+            $this->assertFileExists($chunk);
+            $this->assertSame($id, ll_tools_dictionary_import_get_active_job_id());
+            $this->assertFalse(ll_tools_dictionary_import_acquire_job_lock($id));
+            return $old;
+        };
+        add_filter("pre_update_option_{$option}", $reject, 10, 2);
+        try {
+            $failed = ll_tools_dictionary_import_advance_job($id);
+        } finally {
+            remove_filter("pre_update_option_{$option}", $reject);
+        }
+        $this->assertWPError($failed);
+        $this->assertSame(1, $finalWrites);
+        $this->assertNotEmpty(ll_tools_mutation_job_read_option($option)['pending_step']);
+        ll_tools_dictionary_import_set_active_job_id('newer-job');
+        $retry = ll_tools_dictionary_import_advance_job($id);
+        $this->assertWPError($retry);
+        $this->assertSame('ll_tools_mutation_job_recovery_required', $retry->get_error_code());
+        $this->assertSame('failed', ll_tools_mutation_job_read_option($option)['status']);
+        $this->assertFileExists($chunk);
+        $this->assertSame('newer-job', ll_tools_dictionary_import_get_active_job_id());
     }
 
     public function test_dictionary_import_recovers_orphaned_running_job_when_active_pointer_is_missing(): void
