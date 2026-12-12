@@ -278,7 +278,11 @@ function ll_tools_site_sync_fetch_remote_snapshot(array $connection, string $pas
 
     $invalid = new WP_Error('ll_tools_site_sync_snapshot_paging_failed', __('The request failed. Please try again.', 'll-tools-text-domain'));
     $total = $snapshot['record_count'] ?? $snapshot['pagination']['total_count'] ?? null;
+    if ($total !== null && (!is_int($total) || $total < 0)) {
+        return $invalid;
+    }
     $records = [];
+    $seen = [];
     $page = $snapshot;
     while (true) {
         $rows = $page['records'] ?? null;
@@ -288,22 +292,32 @@ function ll_tools_site_sync_fetch_remote_snapshot(array $connection, string $pas
         $offset = count($records);
         $returned = count($rows);
         $next = $offset + $returned;
-        if (isset($page['records_returned']) && (int) $page['records_returned'] !== $returned) {
+        if (isset($page['records_returned']) && $page['records_returned'] !== $returned) {
             return $invalid;
+        }
+        foreach ($rows as $row) {
+            if (!is_string($row['sync_id'] ?? '') || !is_string($row['natural_key'] ?? '')) {
+                return $invalid;
+            }
+            $key = ll_tools_site_sync_record_lookup_key($row);
+            if ($key === '' || isset($seen[$key])) {
+                return $invalid;
+            }
+            $seen[$key] = true;
         }
         if (!isset($page['pagination'])) {
             // Older sites return a complete snapshot without paging metadata.
-            return $offset === 0 && ($total === null || (int) $total === $returned) ? $page : $invalid;
+            return $offset === 0 && ($total === null || $total === $returned) ? $page : $invalid;
         }
         $pagination = $page['pagination'];
         if (!is_array($pagination) || $total === null
-            || (int) ($pagination['total_count'] ?? -1) !== (int) $total
-            || (isset($page['record_count']) && (int) $page['record_count'] !== (int) $total)
-            || (int) ($pagination['offset'] ?? -1) !== $offset
-            || (int) ($pagination['returned_count'] ?? -1) !== $returned
-            || $next > (int) $total || !isset($pagination['has_more'])
-            || $pagination['has_more'] !== ($next < (int) $total)
-            || ($pagination['has_more'] && ($returned === 0 || (int) ($pagination['next_offset'] ?? -1) !== $next))) {
+            || ($pagination['total_count'] ?? null) !== $total
+            || (isset($page['record_count']) && $page['record_count'] !== $total)
+            || ($pagination['offset'] ?? null) !== $offset
+            || ($pagination['returned_count'] ?? null) !== $returned
+            || $next > $total || !isset($pagination['has_more'])
+            || $pagination['has_more'] !== ($next < $total)
+            || ($pagination['has_more'] && ($returned === 0 || ($pagination['next_offset'] ?? null) !== $next))) {
             return $invalid;
         }
         foreach ($rows as $row) {

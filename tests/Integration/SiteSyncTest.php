@@ -974,6 +974,10 @@ final class SiteSyncTest extends LL_Tools_TestCase
             [array_replace($first, ['pagination' => array_replace($first['pagination'], ['next_offset' => 0])])],
             [array_replace($first, ['pagination' => array_replace($first['pagination'], ['has_more' => false])])],
             [$first, $first],
+            [$first, array_replace($first, ['pagination' => array_replace($first['pagination'], ['offset' => 1, 'has_more' => false, 'next_offset' => null])])],
+            [array_replace($first, ['pagination' => array_replace($first['pagination'], ['offset' => []])])],
+            [['records' => [], 'record_count' => 'unavailable']],
+            [['records' => [[]], 'record_count' => 1]],
             [$first, ['records' => [['sync_id' => 'second']], 'record_count' => 2]],
             [['records' => [['sync_id' => 'first']], 'record_count' => 2]],
             [['records' => ['not a recording'], 'record_count' => 1]],
@@ -1509,6 +1513,93 @@ final class SiteSyncTest extends LL_Tools_TestCase
         $this->assertSame([$original], wp_get_post_terms($picture, 'word-category', ['fields' => 'ids']));
         $this->assertSame($second, ll_tools_get_word_image_wordset_owner_id($local));
         $this->assertSame($local, ll_tools_site_sync_get_or_create_word_image_for_remote($word, $second, $remote_image));
+    }
+
+    public function test_shared_word_pull_replaces_only_destination_categories_and_keeps_other_wordsets(): void
+    {
+        $local = $this->ensure_term('wordset', 'Shared local', 'shared-local');
+        $other = $this->ensure_term('wordset', 'Shared other', 'shared-other');
+        $foreign = $this->ensure_term('word-category', 'Foreign scope', 'foreign-scope');
+        $previous = $this->ensure_term('word-category', 'Previous scope', 'previous-scope');
+        $incoming = $this->ensure_term('word-category', 'Incoming scope', 'incoming-scope');
+        $legacy = $this->ensure_term('word-category', 'Shared legacy', 'shared-legacy');
+        update_option(LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, '0', false);
+        ll_tools_set_category_wordset_owner($previous, $local);
+        ll_tools_set_category_wordset_owner($incoming, $local);
+        ll_tools_set_category_wordset_owner($foreign, $other);
+        $word = $this->create_word($local, [$previous, $foreign, $legacy], 'Shared source word', 'Source meaning');
+        wp_add_object_terms($word, [$other], 'wordset');
+        $recording = $this->create_recording($word, 'Shared recording', []);
+        $snap = ll_tools_site_sync_build_snapshot($local, 'transcriptions', false);
+        $this->assertNotWPError($snap);
+        $this->assertEqualsCanonicalizing([$previous, $legacy], wp_list_pluck($snap['records'][0]['word']['categories'], 'id'));
+        $this->assertEqualsCanonicalizing([$previous, $legacy], wp_list_pluck(ll_tools_site_sync_collect_wordset_category_records($local, false), 'id'));
+
+        $remote = $snap['records'][0];
+        $remote['word']['sync_id'] = 'linked-shared-word';
+        $remote['word']['categories'] = [
+            ['slug' => 'incoming-scope', 'name' => 'Incoming scope', 'sync_id' => 'local-incoming'],
+            ['slug' => 'foreign-scope', 'name' => 'Foreign scope', 'sync_id' => 'foreign-incoming'],
+        ];
+        $action = ['type' => 'link_sync_id', 'local_record' => $snap['records'][0], 'remote_record' => $remote];
+        $result = ll_tools_site_sync_apply_pull_plan(['actions' => [$action]], $local);
+        $this->assertNotEmpty($result['errors']);
+        $this->assertEmpty(get_post_meta($word, ll_tools_site_sync_uuid_meta_key(), true));
+        $this->assertEqualsCanonicalizing([$previous, $foreign, $legacy], wp_get_post_terms($word, 'word-category', ['fields' => 'ids']));
+
+        array_pop($action['remote_record']['word']['categories']);
+        $result = ll_tools_site_sync_apply_pull_plan(['actions' => [$action]], $local);
+        $this->assertSame([], $result['errors']);
+        $this->assertSame(1, $result['sync_ids_linked']);
+        $this->assertEqualsCanonicalizing([$other, $local], wp_get_post_terms($word, 'wordset', ['fields' => 'ids']));
+        $this->assertEqualsCanonicalizing([$foreign, $incoming, $legacy], wp_get_post_terms($word, 'word-category', ['fields' => 'ids']));
+        $this->assertSame($word, (int) wp_get_post_parent_id($recording));
+    }
+
+    public function test_failed_new_word_metadata_leaves_no_partial_post_and_retry_creates_one_word(): void
+    {
+        $scope = $this->ensure_term('wordset', 'Retry word link', 'retry-word-link');
+        $remote = ['word' => [
+            'sync_id' => 'retry-word-link', 'title' => 'Pending synced word', 'slug' => 'pending-synced-word',
+            'word_english_meaning' => 'A persisted meaning',
+        ]];
+        $reject = static fn($check, $id, $key) => $key === 'word_english_meaning' ? false : $check;
+        add_filter('update_post_metadata', $reject, 10, 3);
+        try {
+            $this->assertWPError(ll_tools_site_sync_ensure_local_word_for_remote_record($remote, $scope));
+        } finally {
+            remove_filter('update_post_metadata', $reject);
+        }
+        $query = ['post_type' => 'words', 'post_status' => 'any', 'name' => 'pending-synced-word', 'fields' => 'ids'];
+        $this->assertSame([], get_posts($query));
+        $result = ll_tools_site_sync_ensure_local_word_for_remote_record($remote, $scope);
+        $this->assertNotWPError($result);
+        $this->assertTrue($result['created']);
+        $this->assertSame([$result['word_id']], get_posts($query));
+        $this->assertSame('A persisted meaning', get_post_meta($result['word_id'], 'word_english_meaning', true));
+    }
+
+    public function test_snapshot_reports_failure_when_count_query_fails_and_recovers_on_retry(): void
+    {
+        global $wpdb;
+        $wordset = $this->ensure_term('wordset', 'Retry snapshot', 'retry-snapshot');
+        $word = $this->create_word($wordset, [], 'Retry word', 'Meaning');
+        $this->create_recording($word, 'Retry recording', []);
+        $fail_count = static function ($sql) {
+            return strpos($sql, 'COUNT(DISTINCT sync_audio.ID)') !== false ? 'SELECT * FROM ll_missing_sync_count' : $sql;
+        };
+        $old_suppression = $wpdb->suppress_errors();
+        add_filter('query', $fail_count);
+        try {
+            $this->assertWPError(ll_tools_site_sync_build_snapshot($wordset, 'transcriptions', false));
+        } finally {
+            remove_filter('query', $fail_count);
+            $wpdb->suppress_errors($old_suppression);
+        }
+        $snapshot = ll_tools_site_sync_build_complete_snapshot($wordset, 'transcriptions', false);
+        $this->assertNotWPError($snapshot);
+        $this->assertSame(1, $snapshot['record_count']);
+        $this->assertCount(1, $snapshot['records']);
     }
 
     public function test_pull_base_merge_preserves_old_base_for_conflicted_fields(): void
