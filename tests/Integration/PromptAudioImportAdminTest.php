@@ -124,6 +124,52 @@ final class PromptAudioImportAdminTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_spreadsheet_rows_preserve_the_prompt_text_and_title(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $title = str_repeat('語', 75) . '\\';
+        $text = "Say \"yes\", then\nread A\\B.";
+        $_POST = [
+            'll_prompt_audio_import_nonce' => wp_create_nonce('ll_prompt_audio_import'),
+            'll_prompt_audio_list' => wp_slash("\xEF\xBB\xBF\torphan title\r\n\"Say \"\"yes\"\", then\nread A\\B.\"\t\"" . $title . '"'),
+        ];
+        $_REQUEST = $_POST;
+        ob_start();
+        try {
+            ll_tools_render_prompt_audio_import_page();
+        } finally {
+            ob_end_clean();
+        }
+        $ids = ll_tools_find_existing_prompt_card_ids_by_prompt_text_in_scope($text);
+        $this->assertCount(1, $ids);
+        $this->assertSame($title, get_post($ids[0])->post_title);
+        $this->assertSame([], ll_tools_find_existing_prompt_card_ids_by_prompt_text_in_scope('orphan title'));
+        $this->assertSame(str_repeat('語', 117) . '...', ll_tools_prompt_audio_import_normalize_title(str_repeat('語', 121)));
+    }
+
+    public function test_prompt_validation_precedes_category_creation(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        foreach (["\tTitle only", "Good prompt\n\"unclosed"] as $paste) {
+            $_POST = [
+                'll_prompt_audio_import_nonce' => wp_create_nonce('ll_prompt_audio_import'),
+                'll_prompt_audio_list' => wp_slash($paste),
+                'll_new_category' => 'Empty Prompt Paste',
+            ];
+            $_REQUEST = $_POST;
+            ob_start();
+            try {
+                ll_tools_render_prompt_audio_import_page();
+            } finally {
+                ob_end_clean();
+            }
+            $this->assertEmpty(term_exists('empty-prompt-paste', 'word-category'));
+            $this->assertSame([], ll_tools_find_existing_prompt_card_ids_by_prompt_text_in_scope('Good prompt'));
+        }
+    }
+
     public function test_prompt_audio_import_rejects_over_limit_lists_before_creating_content(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
