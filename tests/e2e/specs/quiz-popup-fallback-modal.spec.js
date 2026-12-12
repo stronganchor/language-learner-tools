@@ -8,6 +8,7 @@ const quizPagesScriptSource = fs.readFileSync(
 );
 
 test('quiz trigger opens iframe fallback modal when flashcard launcher is absent', async ({ page }) => {
+  await page.route('https://example.com/embed/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Quiz</title>' }));
   await page.goto('about:blank');
   await page.setContent(`
     <button
@@ -162,6 +163,12 @@ test('same-origin fallback iframe times out, retries, and waits for the embed-re
 });
 
 test('fallback iframe exposes a translated error with retry and direct-open recovery', async ({ page }) => {
+  let releaseResponse;
+  const responseGate = new Promise((resolve) => { releaseResponse = resolve; });
+  await page.route('https://example.com/embed/demo', async (route) => {
+    await responseGate;
+    await route.fulfill({ contentType: 'text/html', body: '<title>Quiz</title>' });
+  });
   await page.goto('about:blank');
   await page.setContent(`
     <button type="button" class="ll-quiz-page-trigger" data-category="Demo" data-url="https://example.com/embed/demo">Open quiz</button>
@@ -179,6 +186,7 @@ test('fallback iframe exposes a translated error with retry and direct-open reco
   await page.addScriptTag({ content: quizPagesScriptSource });
   await page.click('.ll-quiz-page-trigger');
   await page.locator('.ll-quiz-iframe').evaluate((iframe) => iframe.dispatchEvent(new Event('error')));
+  releaseResponse();
 
   const state = page.locator('.ll-quiz-frame-state');
   await expect(state).toHaveClass(/ll-quiz-frame-state--error/);
