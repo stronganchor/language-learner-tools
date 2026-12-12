@@ -1,5 +1,5 @@
 const { test: base, expect } = require('@playwright/test');
-const { ensureLoggedIntoAdmin, hasAdminCredentials } = require('../helpers/admin');
+const { ensureLoggedIntoAdmin, fillWordPressLogin, hasAdminCredentials } = require('../helpers/admin');
 const { installRequestGuard } = require('../helpers/request-guard');
 const { teacherFixtureCleanup } = require('../helpers/teacher-fixture-cleanup');
 const { runWpCliJson } = require('../helpers/wp-cli');
@@ -192,8 +192,7 @@ async function loginAsUser(page, username, password, targetPath) {
   });
 
   await expect(page.locator('#loginform')).toBeVisible({ timeout: 30000 });
-  await page.fill('#user_login', username);
-  await page.fill('#user_pass', password);
+  await fillWordPressLogin(page, username, password);
   const targetNavigation = page.waitForURL(
     (url) => loginTargetMatches(url.toString(), targetPath),
     { timeout: 60000, waitUntil: 'commit' }

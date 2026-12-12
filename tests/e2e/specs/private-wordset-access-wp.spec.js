@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { runWpCliJson } = require('../helpers/wp-cli');
+const { fillWordPressLogin } = require('../helpers/admin');
 
 test.describe.configure({ timeout: 360000 });
 
@@ -19,8 +20,7 @@ async function loginAs(page, user) {
   await page.context().clearCookies();
   await page.goto('/wp-login.php?reauth=1', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#loginform')).toBeVisible({ timeout: 30000 });
-  await page.locator('#user_login').fill(user.login);
-  await page.locator('#user_pass').fill(user.password);
+  await fillWordPressLogin(page, user.login, user.password);
   const loginResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST'
       && /\/wp-login\.php(?:$|[?\/])/.test(response.url()),
