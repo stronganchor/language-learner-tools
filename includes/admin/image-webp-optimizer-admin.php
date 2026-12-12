@@ -2,6 +2,7 @@
 if (!defined('WPINC')) { die; }
 
 require_once dirname(__DIR__) . '/lib/webp-optimizer-summary.php';
+require_once dirname(__DIR__) . '/lib/webp-optimizer-queue.php';
 
 if (!defined('LL_TOOLS_WEBP_OPTIMIZER_PAGE_SLUG')) {
     define('LL_TOOLS_WEBP_OPTIMIZER_PAGE_SLUG', 'll-image-webp-optimizer');
@@ -97,7 +98,8 @@ function ll_tools_webp_optimizer_batch_size(): int {
 
 function ll_tools_webp_optimizer_queue_scan_batch_size(int $per_page = 18): int {
     $per_page = max(1, min(100, $per_page));
-    $default = max(50, min(250, $per_page * 6));
+    // Ordinary 18-card pages and smaller bulk batches share one generation.
+    $default = max(108, min(250, $per_page * 6));
     $size = (int) apply_filters('ll_tools_webp_optimizer_queue_scan_batch_size', $default, $per_page);
     return max($per_page, min(500, $size));
 }
@@ -781,255 +783,6 @@ function ll_tools_webp_optimizer_queue_summary_template(): array {
         'threshold_label' => ll_tools_webp_optimizer_bytes_label(ll_tools_webp_optimizer_threshold_bytes()),
         'animated_webp_threshold_bytes' => ll_tools_webp_optimizer_animated_webp_threshold_bytes(),
         'animated_webp_threshold_label' => ll_tools_webp_optimizer_bytes_label(ll_tools_webp_optimizer_animated_webp_threshold_bytes()),
-    ];
-}
-
-function ll_tools_webp_optimizer_queue_index_cache_key(array $args, int $scan_batch_size): string {
-    $user = wp_get_current_user();
-    $capabilities = (array) $user->allcaps;
-    ksort($capabilities);
-    $parts = [
-        'schema' => 2,
-        'viewer_id' => (int) $user->ID,
-        'viewer_capabilities' => $capabilities,
-        'viewer_managed_wordsets' => get_user_meta((int) $user->ID, 'managed_wordsets', true),
-        'wordset_epoch' => ll_tools_get_wordset_cache_epoch(),
-        'category_epoch' => ll_tools_get_category_cache_epoch(),
-        'version' => ll_tools_webp_optimizer_get_queue_index_cache_version(),
-        'category_id' => max(0, (int) ($args['category_id'] ?? 0)),
-        'search' => trim((string) ($args['search'] ?? '')),
-        'include_non_flagged' => !empty($args['include_non_flagged']) ? 1 : 0,
-        'scan_batch_size' => max(1, $scan_batch_size),
-        'threshold_bytes' => ll_tools_webp_optimizer_threshold_bytes(),
-        'animated_webp_threshold_bytes' => ll_tools_webp_optimizer_animated_webp_threshold_bytes(),
-        'encoding_supported' => ll_tools_webp_optimizer_can_encode_webp() ? 1 : 0,
-        'animated_webp_optimizer_supported' => ll_tools_webp_optimizer_can_optimize_animated_webp() ? 1 : 0,
-        'supported_mimes' => ll_tools_webp_optimizer_supported_source_mimes(),
-    ];
-
-    $encoded = function_exists('wp_json_encode') ? wp_json_encode($parts) : json_encode($parts);
-    return 'll_webp_queue_index_' . md5(is_string($encoded) ? $encoded : serialize($parts));
-}
-
-function ll_tools_webp_optimizer_queue_base_query_args(array $args, int $scan_batch_size, int $scan_page): array {
-    $query_args = [
-        'post_type' => 'word_images',
-        'post_status' => ll_tools_webp_optimizer_post_statuses(),
-        'posts_per_page' => max(1, $scan_batch_size),
-        'paged' => max(1, $scan_page),
-        'fields' => 'ids',
-        'no_found_rows' => true,
-        'orderby' => 'ID',
-        'order' => 'ASC',
-        'suppress_filters' => true,
-    ];
-
-    $category_id = (int) ($args['category_id'] ?? 0);
-    if ($category_id > 0) {
-        $query_args['tax_query'] = [[
-            'taxonomy' => 'word-category',
-            'field' => 'term_id',
-            'terms' => [$category_id],
-        ]];
-    }
-
-    $search = trim((string) ($args['search'] ?? ''));
-    if ($search !== '') {
-        $query_args['s'] = $search;
-    }
-
-    return $query_args;
-}
-
-function ll_tools_webp_optimizer_sort_queue_rows(array &$rows): void {
-    usort($rows, static function (array $left, array $right): int {
-        $leftNeeds = !empty($left['needs_conversion']) ? 1 : 0;
-        $rightNeeds = !empty($right['needs_conversion']) ? 1 : 0;
-        if ($leftNeeds !== $rightNeeds) {
-            return ($leftNeeds > $rightNeeds) ? -1 : 1;
-        }
-
-        $leftSize = (int) ($left['file_size_bytes'] ?? 0);
-        $rightSize = (int) ($right['file_size_bytes'] ?? 0);
-        if ($leftSize !== $rightSize) {
-            return ($leftSize > $rightSize) ? -1 : 1;
-        }
-
-        return strcasecmp((string) ($left['title'] ?? ''), (string) ($right['title'] ?? ''));
-    });
-}
-
-function ll_tools_webp_optimizer_build_queue_index(array $args, int $scan_batch_size, ?bool &$complete = null): array {
-    $complete = true;
-    $cache_ttl = ll_tools_webp_optimizer_queue_index_cache_ttl();
-    $cache_key = ll_tools_webp_optimizer_queue_index_cache_key($args, $scan_batch_size);
-    if ($cache_ttl > 0) {
-        $cached = get_transient($cache_key);
-        if (is_array($cached) && isset($cached['rows'], $cached['summary']) && is_array($cached['rows']) && is_array($cached['summary'])) {
-            return $cached;
-        }
-    }
-
-    $include_non_flagged = !empty($args['include_non_flagged']);
-    $rows = [];
-    $summary = ll_tools_webp_optimizer_queue_summary_template();
-    $scan_page = 1;
-
-    do {
-        $query_args = ll_tools_webp_optimizer_queue_base_query_args($args, $scan_batch_size, $scan_page);
-        $post_ids = ll_tools_with_complete_source_reads(static function () use ($query_args) {
-            $ids = array_filter(array_map('intval', get_posts($query_args)), static fn(int $id): bool => $id > 0);
-            if ($ids && function_exists('_prime_post_caches')) {
-                _prime_post_caches($ids, false, true);
-            }
-            return $ids;
-        }, 'll_tools_webp_optimizer_summary_source_error');
-        if (is_wp_error($post_ids)) {
-            $complete = false;
-            return [];
-        }
-
-        foreach ($post_ids as $post_id) {
-            // The index needs exact access, filtering and conversion facts.
-            // Build card links and previews only when hydrating the visible page.
-            $item = ll_tools_webp_optimizer_read_queue_item($post_id, false);
-            if (is_wp_error($item)) {
-                $complete = false;
-                return [];
-            }
-            if (empty($item) || !ll_tools_webp_optimizer_item_matches_filters($item, $args)) {
-                continue;
-            }
-
-            if (!empty($item['is_supported_source'])) {
-                $summary['supported_count']++;
-            }
-
-            $needs = !empty($item['needs_conversion']);
-            if ($needs) {
-                $summary['queued_count']++;
-                $summary['queued_bytes'] += (int) ($item['file_size_bytes'] ?? 0);
-                if (in_array('non_webp', (array) ($item['reason_codes'] ?? []), true)) {
-                    $summary['non_webp_count']++;
-                }
-                if (in_array('oversize', (array) ($item['reason_codes'] ?? []), true)) {
-                    $summary['oversize_count']++;
-                }
-            }
-
-            if ($needs || $include_non_flagged) {
-                $rows[] = [
-                    'word_image_id' => (int) ($item['word_image_id'] ?? $post_id),
-                    'needs_conversion' => $needs,
-                    'file_size_bytes' => (int) ($item['file_size_bytes'] ?? 0),
-                    'title' => (string) ($item['title'] ?? ''),
-                ];
-            }
-        }
-
-        $has_more = count($post_ids) >= $scan_batch_size;
-        $scan_page++;
-    } while ($has_more);
-
-    ll_tools_webp_optimizer_sort_queue_rows($rows);
-    $summary['queued_bytes_label'] = ll_tools_webp_optimizer_bytes_label((int) $summary['queued_bytes']);
-
-    $index = [
-        'rows' => array_values($rows),
-        'ids' => array_values(array_map(static function (array $row): int {
-            return (int) ($row['word_image_id'] ?? 0);
-        }, $rows)),
-        'summary' => $summary,
-        'total_items' => count($rows),
-        'scan_batch_size' => $scan_batch_size,
-    ];
-
-    if (ll_tools_webp_optimizer_queue_index_cache_key($args, $scan_batch_size) !== $cache_key) {
-        $complete = false;
-        return [];
-    }
-    if ($cache_ttl > 0) {
-        set_transient($cache_key, $index, $cache_ttl);
-    }
-
-    return $index;
-}
-
-function ll_tools_webp_optimizer_get_queue(array $args = [], ?bool &$complete = null): array {
-    $defaults = [
-        'category_id' => 0,
-        'search' => '',
-        'page' => 1,
-        'per_page' => 18,
-        'ids_only' => false,
-        'include_non_flagged' => false,
-    ];
-    $args = wp_parse_args($args, $defaults);
-
-    $page = max(1, (int) $args['page']);
-    $per_page = max(1, min(100, (int) $args['per_page']));
-    $ids_only = !empty($args['ids_only']);
-    $include_non_flagged = !empty($args['include_non_flagged']);
-    $args['page'] = $page;
-    $args['per_page'] = $per_page;
-    $args['include_non_flagged'] = $include_non_flagged;
-
-    $scan_batch_size = ll_tools_webp_optimizer_queue_scan_batch_size($per_page);
-    $index = ll_tools_webp_optimizer_build_queue_index($args, $scan_batch_size, $complete);
-    $rows = isset($index['rows']) && is_array($index['rows']) ? array_values($index['rows']) : [];
-    $summary = isset($index['summary']) && is_array($index['summary']) ? (array) $index['summary'] : ll_tools_webp_optimizer_queue_summary_template();
-    if (!isset($summary['queued_bytes_label'])) {
-        $summary['queued_bytes_label'] = ll_tools_webp_optimizer_bytes_label((int) ($summary['queued_bytes'] ?? 0));
-    }
-
-    if ($ids_only) {
-        return [
-            'ids' => isset($index['ids']) && is_array($index['ids']) ? array_values(array_map('intval', $index['ids'])) : [],
-            'summary' => $summary,
-            'total_items' => count($rows),
-            'page' => 1,
-            'per_page' => count($rows),
-            'total_pages' => 1,
-            'items' => [],
-        ];
-    }
-
-    $total_items = count($rows);
-    $total_pages = max(1, (int) ceil($total_items / $per_page));
-    $page = min($page, $total_pages);
-    $offset = ($page - 1) * $per_page;
-    $paged_rows = [];
-    foreach (array_slice($rows, $offset, $per_page) as $row) {
-        $word_image_id = (int) ($row['word_image_id'] ?? 0);
-        if ($word_image_id <= 0) {
-            continue;
-        }
-
-        $item = ll_tools_webp_optimizer_read_queue_item($word_image_id);
-        if (is_wp_error($item)) {
-            $complete = false;
-            $paged_rows = [];
-            break;
-        }
-        if (empty($item) || !ll_tools_webp_optimizer_item_matches_filters($item, $args)) {
-            continue;
-        }
-
-        if (empty($item['needs_conversion']) && !$include_non_flagged) {
-            continue;
-        }
-
-        $paged_rows[] = $item;
-    }
-
-    return [
-        'items' => array_values($paged_rows),
-        'summary' => $summary,
-        'total_items' => $total_items,
-        'page' => $page,
-        'per_page' => $per_page,
-        'total_pages' => $total_pages,
-        'ids' => [],
     ];
 }
 
@@ -1859,8 +1612,13 @@ function ll_tools_webp_optimizer_queue_ajax(): void {
         'category_id' => max(0, $category_id),
         'search' => $search,
         'ids_only' => $ids_only,
+        'selection' => isset($_POST['selection']) ? sanitize_text_field(wp_unslash((string) $_POST['selection'])) : '',
         'include_non_flagged' => $include_non_flagged,
     ], $complete);
+
+    if (!empty($queue['preparing'])) {
+        wp_send_json_success($queue);
+    }
 
     $focus_item = [];
     $focus_word_image_id = isset($_POST['focus_word_image_id']) ? (int) $_POST['focus_word_image_id'] : 0;
@@ -1874,6 +1632,7 @@ function ll_tools_webp_optimizer_queue_ajax(): void {
     wp_send_json_success([
         'items' => isset($queue['items']) && is_array($queue['items']) ? array_values($queue['items']) : [],
         'ids' => isset($queue['ids']) && is_array($queue['ids']) ? array_values(array_map('intval', $queue['ids'])) : [],
+        'selection' => (string) ($queue['selection'] ?? ''),
         'page' => (int) ($queue['page'] ?? 1),
         'per_page' => (int) ($queue['per_page'] ?? 0),
         'total_items' => (int) ($queue['total_items'] ?? 0),
