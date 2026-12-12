@@ -1142,6 +1142,34 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertLessThanOrEqual(50, max($hydrationInListSizes));
     }
 
+    public function test_offline_game_catalog_hydrates_only_capped_launch_candidates(): void
+    {
+        $fixture = $this->createGamesFixture(12);
+        wp_set_current_user($fixture['user_id']);
+        $wordset = get_term($fixture['wordset_id'], 'wordset');
+        $categoryId = $this->resolveEffectiveCategoryId($fixture['category_id'], $fixture['wordset_id']);
+        $captured = [];
+        $capture = $this->captureUnboundedWordIdQueries($captured);
+        $cap = static function (): int { return 5; };
+        add_filter('ll_tools_wordset_games_space_shooter_launch_word_cap', $cap);
+        add_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+        add_action('pre_get_posts', $capture);
+        try {
+            $games = ll_tools_offline_app_build_games_payload($fixture['wordset_id'], $wordset, [$categoryId]);
+        } finally {
+            remove_action('pre_get_posts', $capture);
+            remove_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+            remove_filter('ll_tools_wordset_games_space_shooter_launch_word_cap', $cap);
+        }
+        $this->assertCount(0, $captured, 'The offline games phase should only hydrate launch candidates.');
+        foreach (['space-shooter', 'bubble-pop'] as $slug) {
+            $entry = $games['catalog'][$slug];
+            $this->assertTrue($entry['launchable'], $slug . ' ' . $entry['reason_code']);
+            $this->assertCount(5, $entry['words']);
+            $this->assertEmpty(array_diff(array_column($entry['words'], 'id'), $fixture['eligible_word_ids']));
+        }
+    }
+
     public function test_practice_deferred_count_pool_counts_entire_selected_frontier_category_for_capped_launch_candidates(): void
     {
         $userId = self::factory()->user->create(['role' => 'subscriber']);

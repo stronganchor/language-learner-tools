@@ -459,8 +459,16 @@ function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $word
         return is_array($scope) ? array_intersect($scope, $allowed_category_ids) : $allowed_category_ids;
     };
     add_filter('ll_tools_wordset_games_candidate_category_ids', $limit_scope, 10, 2);
+    $catalog = [];
     try {
-        $catalog = function_exists('ll_tools_wordset_games_build_catalog') ? ll_tools_wordset_games_build_catalog($wordset_id, 0) : [];
+        if (function_exists('ll_tools_wordset_games_build_launch_entry')) {
+            foreach (['space-shooter', 'bubble-pop', 'unscramble', 'line-up'] as $slug) {
+                $entry = ll_tools_wordset_games_build_launch_entry($slug, $wordset_id);
+                if ($entry !== null) {
+                    $catalog[$slug] = $entry;
+                }
+            }
+        }
     } finally {
         remove_filter('ll_tools_wordset_games_candidate_category_ids', $limit_scope);
     }
@@ -469,13 +477,10 @@ function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $word
         $catalog = ll_tools_offline_app_rewrite_catalog_media($catalog, ll_tools_offline_app_build_games_word_lookup($offline_category_data));
     }
 
-    if (isset($catalog['speaking-practice']) && is_array($catalog['speaking-practice'])) {
-        unset($catalog['speaking-practice']);
+    if (function_exists('ll_tools_is_wordset_speaking_game_available')
+        && ll_tools_is_wordset_speaking_game_available([$wordset_id])
+        && ll_tools_user_can_access_wordset_speaking_games($wordset_id)) {
         $warnings[] = __('Speaking Practice is temporarily disabled in offline app exports.', 'll-tools-text-domain');
-    }
-
-    if (isset($catalog['speaking-stack']) && is_array($catalog['speaking-stack'])) {
-        unset($catalog['speaking-stack']);
         $warnings[] = __('Word Stack speaking mode is temporarily disabled in offline app exports.', 'll-tools-text-domain');
     }
 
