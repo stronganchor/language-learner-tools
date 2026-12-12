@@ -2963,7 +2963,7 @@ msgstr "Karışık perspektifli kategorileri bul, sabit oranlı kırpmaları ön
 
 #: includes/post-types/words-post-type.php:110
 msgid "Find the Post ID in the list of words. Use numerical ID only."
-msgstr "Kelime listesindeki gönderi kimliğini bulun. Yalnızca sayısal kimliği kullanın."
+msgstr "Kelime listesinde gönderi kimliğini bul. Yalnızca sayısal kimliği kullan."
 
 #: includes/admin/image-webp-optimizer-admin.php:1739
 msgid "Find word images that need WebP optimization because they are non-WebP or oversized for quiz use. Optimize individually or run a batched bulk pass with progress tracking."
@@ -3298,7 +3298,7 @@ msgstr "Bu kelimeyi gizle"
 
 #: includes/taxonomies/wordset-taxonomy.php:3909
 msgid "Hide word text on lesson pages/word grids when the category quiz shows only images/audio."
-msgstr "Kategori quizi yalnızca görsel/ses gösterdiğinde ders sayfalarındaki ve kelime tablolarındaki kelime metnini gizleyin."
+msgstr "Kategori quizi yalnızca görsel veya ses kullandığında ders sayfalarında ve kelime tablolarında kelime metnini gizle."
 
 #: includes/admin/settings.php:431
 msgid "Hide Word Titles in Recording Interface:"
@@ -5766,16 +5766,16 @@ msgstr "Bir Google Fonts CSS URL'sini (veya başka bir yazı tipi stil sayfasın
 #: includes/pages/wordset-pages.php:15240
 #: includes/taxonomies/wordset-taxonomy.php:4056
 msgid "Paste an SVG, emoji, or text. Leave empty to use the default feminine icon."
-msgstr "Bir SVG, emoji veya metin yapıştırın. Varsayılan kadınsı simgeyi kullanmak için boş bırak."
+msgstr "SVG, emoji veya metin yapıştır. Varsayılan dişil simgeyi kullanmak için boş bırak."
 
 #: includes/pages/wordset-pages.php:15232
 #: includes/taxonomies/wordset-taxonomy.php:4047
 msgid "Paste an SVG, emoji, or text. Leave empty to use the default masculine icon."
-msgstr "Bir SVG, emoji veya metin yapıştırın. Varsayılan eril simgeyi kullanmak için boş bırak."
+msgstr "SVG, emoji veya metin yapıştır. Varsayılan eril simgeyi kullanmak için boş bırak."
 
 #: includes/pages/wordset-pages.php:9827
 msgid "Paste at least one prompt and answer pair to import."
-msgstr "İçe aktarmak için en az bir soru ve yanıt çifti yapıştırın."
+msgstr "İçe aktarmak için en az bir soru ve yanıt çifti yapıştır."
 
 #: includes/pages/wordset-pages.php:17877
 msgid "Paste Prompt + Answer Pairs"
@@ -6157,7 +6157,7 @@ msgstr "Önizleme"
 
 #: includes/admin/export-import.php:4500
 msgid "Preview an import first, then confirm to apply it."
-msgstr "Bir içe aktarmayı önce önizle, ardından uygulamak için onaylayın."
+msgstr "İçe aktarılacak verileri önce önizle, ardından işlemi onayla."
 
 #: includes/admin/admin-dashboard-menu.php:552
 msgid "Preview and import zip bundles into local categories, words, and audio."
@@ -7099,7 +7099,7 @@ msgstr "Geçerli bir hedef kategori seç."
 
 #: includes/admin/duplicate-category-words-admin.php:107
 msgid "Select a valid word set you can access."
-msgstr "Erişebileceğiniz geçerli bir kelime seti seç."
+msgstr "Erişebileceğin geçerli bir kelime seti seç."
 
 #: includes/admin/word-option-rules-admin.php:301
 #: includes/admin/word-option-rules-admin.php:2383
@@ -7120,7 +7120,7 @@ msgstr "Bir kelime seti seç"
 #: includes/admin/word-option-rules-admin.php:1906
 #: includes/admin/word-option-rules-admin.php:2720
 msgid "Select a word set and category to manage word option rules."
-msgstr "Kelime seçeneği kurallarını yönetmek için bir kelime seti ve kategori seçin."
+msgstr "Kelime seçeneği kurallarını yönetmek için bir kelime seti ve kategori seç."
 
 #: templates/audio-image-matcher-template.php:16
 msgid "Select a word set and category, then click Start Matching."
@@ -7225,7 +7225,7 @@ msgstr "Bu ayarların uygulanacağı kategoriyi seç. Önerilen kategori en çok
 
 #: includes/taxonomies/word-category-taxonomy.php:4979
 msgid "Select the recording types that make sense for words in this category. Leave all unchecked to disable recording for this category."
-msgstr "Bu kategorideki kelimeler için anlamlı olan kayıt türlerini seç. Bu kategorinin kaydını devre dışı bırakmak için tümünü işaretlemeyin."
+msgstr "Bu kategorideki kelimeler için uygun kayıt türlerini seç. Bu kategoride kaydı devre dışı bırakmak için tüm işaretleri kaldır."
 
 #: includes/admin/audio-processor-admin.php:195
 msgid "Select type"
@@ -7312,7 +7312,7 @@ msgstr "Otomatik çeviri görevleri için DeepL kimlik bilgilerini ayarla ve gü
 
 #: includes/taxonomies/wordset-taxonomy.php:3006
 msgid "Set prerequisites for each category. Categories are recommended in prerequisite order (lower levels first). Select multiple prerequisites with Ctrl/Command + click."
-msgstr "Her kategori için ön koşulları belirleyin. Kategoriler önkoşul sırasına göre önerilir (önce alt seviyeler). Ctrl/Command + tıklama ile birden fazla önkoşul seç."
+msgstr "Her kategori için ön koşulları belirle. Kategoriler, alt seviyelerden başlayarak ön koşul sırasına göre önerilir. Birden fazla ön koşul seçmek için Ctrl veya Command tuşunu basılı tutarak tıkla."
 
 #: includes/admin/settings.php:414
 msgid "Set the maximum number of options in flashcards. Minimum is 2."
@@ -8712,7 +8712,7 @@ msgstr "Güncelleniyor..."
 
 #: includes/admin/word-option-rules-admin.php:2609
 msgid "Upload an exported JSON file and select the word set to apply it to. You will confirm the category on the next step."
-msgstr "Dışa aktarılmış bir JSON dosyası yükle ve uygulanacak kelime setini seç. Bir sonraki adımda kategoriyi onaylayacaksınız."
+msgstr "Dışa aktarılan JSON dosyasını yükle ve uygulanacağı kelime setini seç. Sonraki adımda kategoriyi onaylayacaksın."
 
 #: includes/admin/audio-processor-admin.php:1716
 #: includes/admin/audio-processor-admin.php:1719
@@ -8796,7 +8796,7 @@ msgstr "Ll gibi digrafları eşlemek için birden fazla harf kullan."
 
 #: includes/admin/duplicate-category-words-admin.php:789
 msgid "Use overrides to bulk-change grammatical flags such as tense, mood, and plurality on the cloned words."
-msgstr "Kopyalanan kelimelerde zaman, kip ve çoğulluk gibi dilbilgisi işaretlerini toplu olarak değiştirmek için geçersiz kılmaları kullanın."
+msgstr "Kopyalanan kelimelerde zaman, kip ve çoğulluk gibi dil bilgisi özelliklerini topluca değiştirmek için geçersiz kılma ayarlarını kullan."
 
 #: includes/admin/image-aspect-normalizer-admin.php:115
 #, php-format
@@ -9962,7 +9962,7 @@ msgstr "İçe/dışa aktarma, işleme ve bakım iş akışları için yardımcı
 
 #: includes/admin/admin-dashboard-menu.php:507
 msgid "Import TSV dictionaries or export and restore whole-site dictionary snapshots."
-msgstr "TSV sözlüklerini içe aktarın veya tüm site sözlüğünün anlık görüntülerini dışa aktarın ve geri yükleyin."
+msgstr "TSV sözlüklerini içe aktar veya tüm site sözlüğünün anlık görüntülerini dışa aktar ve geri yükle."
 
 #: includes/admin/admin-dashboard-menu.php:516
 msgid "Maintain reusable source labels, attribution text, source-page URLs, and default dialects used by dictionary entries."
@@ -9970,7 +9970,7 @@ msgstr "Yeniden kullanılabilir kaynak etiketlerini, atıf metnini, kaynak sayfa
 
 #: includes/admin/admin-dashboard-menu.php:534
 msgid "Review learner activity and progress summaries by word set."
-msgstr "Öğrenci etkinliğini ve ilerleme özetlerini kelime setine göre inceleyin."
+msgstr "Öğrenci etkinliğini ve ilerleme özetlerini kelime setine göre incele."
 
 #: includes/admin/admin-dashboard-menu.php:570
 msgid "Build a one-wordset offline quiz bundle that can be turned into an Android APK."
@@ -9978,7 +9978,7 @@ msgstr "Android APK’sına dönüştürülebilecek tek kelime setli bir çevrim
 
 #: includes/admin/admin-dashboard-menu.php:597
 msgid "Review transcriptions by word set, search recordings, and catch likely IPA issues."
-msgstr "Transkripsiyonları kelime setine göre inceleyin, kayıtları arayın ve olası IPA sorunlarını yakalayın."
+msgstr "Transkripsiyonları kelime setine göre incele, kayıtlarda arama yap ve olası IPA sorunlarını bul."
 
 #: includes/admin/admin-dashboard-menu.php:643
 #: includes/pages/wordset-pages.php:25557
@@ -9990,7 +9990,7 @@ msgstr "İçerik Dersleri"
 
 #: includes/admin/admin-dashboard-menu.php:644
 msgid "Edit main audio/video lessons and synced transcript content."
-msgstr "Ana ses/video derslerini ve senkronize edilmiş transkript içeriğini düzenleyin."
+msgstr "Ana ses ve video derslerini ve bunlarla eşleştirilmiş transkriptleri düzenle."
 
 #: includes/admin/api/assemblyai-api.php:92
 #: includes/admin/api/assemblyai-api.php:146
@@ -10054,7 +10054,7 @@ msgstr "%1$s işlenirken hata oluştu: %2$s"
 
 #: includes/admin/audio-processor-admin.php:211
 msgid "Processing complete! Review the results below."
-msgstr "İşleme tamamlandı! Aşağıdaki sonuçları inceleyin."
+msgstr "İşlem tamamlandı! Aşağıdaki sonuçları incele."
 
 #: includes/admin/audio-processor-admin.php:1231
 msgid "Saved original source"
@@ -12276,7 +12276,7 @@ msgstr "Kelime setine özgü IPA kontrolleri"
 
 #: includes/admin/ipa-keyboard-admin.php:483
 msgid "Add sounds that should never appear in this word set, or ban sounds in specific immediate environments."
-msgstr "Bu kelime setinde hiçbir zaman yer almaması gereken sesleri ekleyin veya belirli yakın çevrelerdeki sesleri yasaklayın."
+msgstr "Bu kelime setinde hiç kullanılmaması gereken sesleri ekle veya belirli seslerin hemen önünde ya da arkasında kullanılmasını yasakla."
 
 #: includes/admin/ipa-keyboard-admin.php:484
 msgid "Standard IPA checks"
@@ -12412,7 +12412,7 @@ msgstr "Algılanan dönüşüm kuralları"
 
 #: includes/admin/ipa-keyboard-admin.php:544
 msgid "Review the inferred IPA-to-orthography rules, block bad guesses, and add manual overrides."
-msgstr "Çıkarılan IPA'dan yazım kurallarını inceleyin, hatalı tahminleri engelleyin ve manuel geçersiz kılmalar ekleyin."
+msgstr "IPA’dan yazıma geçiş için çıkarılan kuralları incele, hatalı tahminleri engelle ve gerektiğinde kendi kurallarını ekle."
 
 #: includes/admin/ipa-keyboard-admin.php:545
 msgid "No usable IPA/text pairings were found yet for this word set."
@@ -12604,7 +12604,7 @@ msgstr "Transkripsiyon Yöneticisi bölümleri"
 
 #: includes/admin/ipa-keyboard-admin.php:654
 msgid "Mappings inferred from this word set. Add manual overrides to fix suggestion mistakes."
-msgstr "Bu kelime setinden çıkarılan eşlemeler. Öneri hatalarını düzeltmek için manuel geçersiz kılmalar ekleyin."
+msgstr "Bu kelime setinden çıkarılan eşlemeler. Hatalı önerileri düzeltmek için kendi eşlemelerini ekle."
 
 #: includes/admin/ipa-keyboard-admin.php:660
 msgid "Characters used in this word set. Update recordings or add new characters to the keyboard."
@@ -15233,7 +15233,7 @@ msgstr "örneğin ḥ š ʾ ā"
 
 #: includes/lib/wordset-language-settings.php:1355
 msgid "Characters used in this word set’s transliterations. Update recordings or add new characters to the keyboard."
-msgstr "Bu kelime setinin harf çevirisinde kullanılan karakterler. Kayıtları güncelleyin veya klavyeye yeni karakterler ekleyin."
+msgstr "Bu kelime setinin harf çevirisinde kullanılan karakterler. Kayıtları güncelle veya klavyeye yeni karakterler ekle."
 
 #: includes/lib/wordset-language-settings.php:1357
 msgid "Transliteration suggestions"
@@ -15250,7 +15250,7 @@ msgstr "Harf-Harf Çevirisi Haritası"
 
 #: includes/lib/wordset-language-settings.php:1360
 msgid "Mappings inferred from this word set’s transliterations. Add manual overrides to fix suggestion mistakes."
-msgstr "Bu kelime setinin harf çevirisinden çıkarılan eşlemeler. Öneri hatalarını düzeltmek için manuel geçersiz kılmalar ekleyin."
+msgstr "Bu kelime setinin harf çevirisinden çıkarılan eşlemeler. Hatalı önerileri düzeltmek için kendi eşlemelerini ekle."
 
 #: includes/lib/wordset-language-settings.php:1363
 msgid "Characters (e.g. ḥ š)"
@@ -15308,7 +15308,7 @@ msgstr "Harf-Transkripsiyon Haritası"
 
 #: includes/lib/wordset-language-settings.php:1385
 msgid "Mappings inferred from this word set’s transcription field. Add manual overrides to fix suggestion mistakes."
-msgstr "Bu kelime setinin transkripsiyon alanından çıkarılan eşlemeler. Öneri hatalarını düzeltmek için manuel geçersiz kılmalar ekleyin."
+msgstr "Bu kelime setinin transkripsiyon alanından çıkarılan eşlemeler. Hatalı önerileri düzeltmek için kendi eşlemelerini ekle."
 
 #: includes/lib/wordset-language-settings.php:1388
 msgid "Characters (e.g. special characters)"
@@ -17297,7 +17297,7 @@ msgstr "Bu şablon şu anda %1$d kategori ve %2$d resim içeriyor. Kelimeler, se
 
 #: includes/pages/wordset-pages.php:17979
 msgid "Add isolated categories or word images to this word set before using it as a template."
-msgstr "Bu kelime setini şablon olarak kullanmadan önce izole edilmiş kategoriler veya kelime görsellerini ekleyin."
+msgstr "Bu kelime setini şablon olarak kullanmadan önce sete bağımsız kategoriler veya kelime görselleri ekle."
 
 #: includes/pages/wordset-pages.php:17992
 msgid "New word set details"
@@ -17888,7 +17888,7 @@ msgstr "Çöp Kutusu'nda içerik dersi bulunamadı"
 
 #: includes/post-types/content-lesson-post-type.php:618
 msgid "The transcript source could not be parsed. Paste WebVTT, TSV, or JSON timing data."
-msgstr "Transkript kaynağı ayrıştırılamadı. WebVTT, TSV veya JSON zamanlama verilerini yapıştırın."
+msgstr "Transkript kaynağı ayrıştırılamadı. WebVTT, TSV veya JSON biçimindeki zamanlama verilerini yapıştır."
 
 #: includes/post-types/content-lesson-post-type.php:1862
 msgid "Lesson Details"
@@ -17944,7 +17944,7 @@ msgstr "Transkript zamanlama kaynağı"
 
 #: includes/post-types/content-lesson-post-type.php:2020
 msgid "Paste WebVTT, TSV, or JSON timing data here."
-msgstr "WebVTT, TSV veya JSON zamanlama verilerini buraya yapıştırın."
+msgstr "WebVTT, TSV veya JSON biçimindeki zamanlama verilerini buraya yapıştır."
 
 #: includes/post-types/content-lesson-post-type.php:2023
 msgid "Example sources: line_alignment.vtt, line_alignment.tsv, sentence_alignment.vtt, or highlight_approx.json."
@@ -18287,7 +18287,7 @@ msgstr "Telif Hakkı Bilgisi:"
 #: includes/post-types/word-image-post-type.php:996
 #: includes/shortcodes/word-grid-shortcode.php:5651
 msgid "Edit or add any copyright or source info for this image."
-msgstr "Bu görsel için herhangi bir telif hakkı veya kaynak bilgisini düzenleyin veya ekleyin."
+msgstr "Bu görselin telif hakkı veya kaynak bilgilerini düzenle ya da ekle."
 
 #: includes/post-types/words-post-type.php:140
 msgid "Linked Image"
@@ -18303,7 +18303,7 @@ msgstr "Bağlantılı resmi düzenle"
 
 #: includes/post-types/words-post-type.php:179
 msgid "This preview is still falling back to the legacy mirrored thumbnail on the word post. Update the linked image record to finish migrating it."
-msgstr "Bu önizleme hâlâ kelime gönderisindeki eski yansıtılmış küçük resme geri dönüyor. Bağlantılı görüntü kaydını taşımayı tamamlamak için güncelleyin."
+msgstr "Bu önizlemede hâlâ kelime gönderisindeki eski küçük resmin kopyası kullanılıyor. Taşımayı tamamlamak için bağlantılı görsel kaydını güncelle."
 
 #: includes/post-types/words-post-type.php:182
 msgid "This word is still using a legacy mirrored thumbnail and does not have a linked image record yet."
@@ -19779,7 +19779,7 @@ msgstr "Önce kategoriyi kaydet, ardından kelimeleri ekle. Sıralama yalnızca 
 
 #: templates/vocab-lesson-template.php:1398
 msgid "Add words to this category before configuring the Line-Up sequence."
-msgstr "Sıralama dizisini yapılandırmadan önce bu kategoriye kelimeler ekleyin."
+msgstr "Sıralama dizisini ayarlamadan önce bu kategoriye kelime ekle."
 
 #: includes/taxonomies/word-category-taxonomy.php:4764
 #: templates/vocab-lesson-template.php:1369

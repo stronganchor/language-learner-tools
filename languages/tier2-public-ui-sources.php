@@ -429,7 +429,7 @@ return [
                     'name' => 'learner-hidden-categories-view',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "<?php elseif (\$view === 'hidden-categories') : ?>",
-                    'end' => 'll_tools_wordset_page_render_hidden_category_card($hidden_cat, $wordset_term, $preview_limit)',
+                    'end' => "<?php elseif (\$view === 'settings') : ?>",
                 ],
                 [
                     'name' => 'learner-settings-login',

@@ -428,7 +428,7 @@ test('Turkish translation avoids high-risk tone and glossary regressions', async
   const checks = [
     {
       name: 'formal second-person tone',
-      regex: /(?:hesab\u0131n\u0131z|\u015fifreniz|izniniz|yap\u0131n|misiniz|musunuz|unuz|\u00fcn\u00fcz)/iu
+      regex: /(?:hesab\u0131n\u0131z|\u015fifreniz|izniniz|yap\u0131n|misiniz|musunuz|unuz|\u00fcn\u00fcz|\b(?:ekleyin|yenileyin|daraltın|güncelleyin|yapıştırın)\b)/iu
     },
     {
       name: 'word set glossary',
