@@ -111,9 +111,6 @@
     }
 
     function loadOfflineAppState() {
-        if (!root.localStorage) {
-            return { selected_category_ids: [] };
-        }
         try {
             const raw = root.localStorage.getItem(getOfflineAppStateStorageKey());
             if (!raw) {
@@ -134,9 +131,6 @@
     }
 
     function saveOfflineAppState(nextState) {
-        if (!root.localStorage) {
-            return false;
-        }
         const state = (nextState && typeof nextState === 'object') ? nextState : {};
         const payload = {
             selected_category_ids: Array.isArray(state.selected_category_ids)
@@ -692,9 +686,6 @@
     }
 
     function loadOfflineLauncherSortKey() {
-        if (!root.localStorage) {
-            return 'default';
-        }
         try {
             return normalizeLauncherSortKey(root.localStorage.getItem(getOfflineLauncherSortStorageKey()) || 'default');
         } catch (_) {
@@ -703,9 +694,6 @@
     }
 
     function saveOfflineLauncherSortKey(sortKey) {
-        if (!root.localStorage) {
-            return;
-        }
         try {
             root.localStorage.setItem(getOfflineLauncherSortStorageKey(), normalizeLauncherSortKey(sortKey));
         } catch (_) { /* no-op */ }
@@ -1414,10 +1402,10 @@
             submitButton.disabled = false;
             sheet.hidden = true;
             setFeedback(sheetFeedbackEl, '', false);
-            if (passwordInput) {
-                passwordInput.type = 'password';
-            }
+            passwordInput.value = '';
+            passwordInput.type = 'password';
             passwordToggle.setAttribute('aria-pressed', 'false');
+            passwordToggle.setAttribute('aria-label', syncMessages.showPasswordLabel);
             if (restoreFocus !== false && sheetReturnFocus && typeof sheetReturnFocus.focus === 'function') {
                 sheetReturnFocus.focus();
             }
@@ -1558,7 +1546,11 @@
                 const state = tracker.getSyncState();
                 updatePanel(state);
                 if (!silent) {
-                    if (result && (result.failed || result.partial_failure || result.retryable)) {
+                    if (result && result.local_storage_failed) {
+                        // Older exported shells have no separate queue warning.
+                        const message = queueWarningEl && state.local_storage_failed ? '' : syncMessages.localStorageFailedLabel;
+                        setFeedback(feedbackEl, message, true);
+                    } else if (result && (result.failed || result.partial_failure || result.retryable)) {
                         setFeedback(feedbackEl, getSyncFailureMessage(result.error, state), true);
                     } else if (result && result.in_flight) {
                         setFeedback(feedbackEl, syncMessages.syncInProgressLabel, false);

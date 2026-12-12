@@ -75,6 +75,75 @@ for (const failure of ['unreadable', 'malformed']) {
   });
 }
 
+test('offline sync restores the saved account and latest study preferences after failed reads', async ({ page }) => {
+  await openStorageBackedPage(page);
+  const setup = () => {
+    window.sentOfflineRequests = [];
+    window.jQuery = {
+      post(_url, data) {
+        window.sentOfflineRequests.push(data);
+        return {
+          done(callback) {
+            callback({ success: true, data: { state: JSON.parse(data.state) } });
+            return this;
+          },
+          fail() { return this; }
+        };
+      }
+    };
+    window.llToolsFlashcardsData = {
+      runtimeMode: 'offline', wordsetIds: [77], userStudyState: { wordset_id: 77 },
+      offlineSync: { enabled: true, ajaxUrl: '/sync', syncAction: 'fixture_sync' }
+    };
+  };
+  await page.evaluate(setup);
+  await page.addScriptTag({ content: progressTrackerSource });
+  await page.evaluate(() => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.setOfflineSyncSession({ auth_token: 'saved-token', user: { id: 7 } });
+    tracker.saveStudyState({ starred_word_ids: [1], fast_transitions: false });
+  });
+  await page.reload();
+  await page.evaluate(setup);
+  await page.evaluate(() => {
+    const read = Storage.prototype.getItem;
+    window.allowOfflineReads = false;
+    Storage.prototype.getItem = function (key) {
+      if (!window.allowOfflineReads && key.startsWith('lltools_offline_')) throw Error('Read failed');
+      return read.call(this, key);
+    };
+    window.snapshotBytes = () => ['progress_v2', 'sync_session_v1'].map(name =>
+      read.call(localStorage, 'lltools_offline_' + name + '::wordset:77'));
+  });
+  const original = await page.evaluate(() => window.snapshotBytes());
+  await page.addScriptTag({ content: progressTrackerSource });
+  const blocked = await page.evaluate(async () => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.saveStudyState({ starred_word_ids: [2], fast_transitions: false });
+    tracker.saveStudyState({ starred_word_ids: [2, 3], fast_transitions: true });
+    return { bytes: window.snapshotBytes(), state: tracker.getSyncState(), sync: await tracker.syncFromServer() };
+  });
+  expect(blocked.bytes).toEqual(original);
+  expect(blocked.state).toMatchObject({ connected: false, local_storage_failed: true, pending: 0 });
+  expect(blocked.sync).toMatchObject({ deferred: true, local_storage_failed: true, queued: 0 });
+  const recovered = await page.evaluate(async () => {
+    window.allowOfflineReads = true;
+    const tracker = window.LLFlashcards.ProgressTracker;
+    await tracker.syncFromServer();
+    return { connection: tracker.getSyncState(), prefs: tracker.getStoredStudyState(), bytes: window.snapshotBytes(), sent: window.sentOfflineRequests };
+  });
+  expect(recovered.connection).toMatchObject({ connected: true, local_storage_failed: false, auth: { token: 'saved-token' } });
+  expect(recovered.prefs).toMatchObject({ starred_word_ids: [2, 3], fast_transitions: true });
+  expect(recovered.bytes[1]).toBe(original[1]);
+  expect(recovered.sent).toHaveLength(1);
+  expect(recovered.sent[0].auth_token).toBe('saved-token');
+  expect(JSON.parse(recovered.sent[0].state)).toMatchObject(recovered.prefs);
+  await page.reload();
+  await page.evaluate(setup);
+  await page.addScriptTag({ content: progressTrackerSource });
+  expect(await page.evaluate(() => window.LLFlashcards.ProgressTracker.getStoredStudyState())).toEqual(recovered.prefs);
+});
+
 test('guest activity sends only a nonce after an actual round and retries a stale cached nonce once', async ({ page }) => {
   await openStorageBackedPage(page);
   const pings = [];
@@ -1159,6 +1228,40 @@ test('typed progress Retry-After cooldown journals new activity and resumes one 
   expect(result.finalState.retry_after_ms).toBe(0);
   expect(result.finalJournal).toBeNull();
   expect(result.finalQueueSize).toBe(0);
+});
+
+test('switching wordsets or users preserves each pending progress batch and its retry deadline', async ({ page }) => {
+  await openStorageBackedPage(page);
+  await page.evaluate(scope => {
+    window.llToolsFlashcardsData = {
+      runtimeMode: 'wp', userStudyNonce: 'test-nonce', isUserLoggedIn: true,
+      ajaxurl: '/admin-ajax', progressStorageScope: scope, wordsetIds: [77]
+    };
+    sessionStorage.setItem('lltools_wp_progress_journal_v1::user:' + scope + '::wordset:77', JSON.stringify({
+      version: 1,
+      events: [{event_uuid: 'retry-event', event_type: 'category_study', wordset_id: 77, category_id: 91}],
+      sync_retry_not_before_ms: Date.now() + 60000,
+      sync_retry_failure_code: 'rate_limited'
+    }));
+  }, progressScopeA);
+  await page.addScriptTag({ content: progressTrackerSource });
+  const states = await page.evaluate(({a, b}) => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.setContext({wordsetId: 78});
+    const otherWordset = tracker.getSyncState();
+    tracker.setContext({wordsetId: 77});
+    const originalWordset = tracker.getSyncState();
+    tracker.setAuthContext({progressStorageScope: b});
+    const otherUser = tracker.getSyncState();
+    tracker.setAuthContext({progressStorageScope: a});
+    return {otherWordset, originalWordset, otherUser, originalUser: tracker.getSyncState()};
+  }, {a: progressScopeA, b: progressScopeB});
+  for (const state of [states.otherWordset, states.otherUser]) {
+    expect(state).toMatchObject({queued: 0, backing_off: false});
+  }
+  for (const state of [states.originalWordset, states.originalUser]) {
+    expect(state).toMatchObject({queued: 1, backing_off: true, retry_error: 'rate_limited'});
+  }
 });
 
 test('authenticated Retry-After cooldown survives reload before restoring the exact journal batch', async ({ page }) => {

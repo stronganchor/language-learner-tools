@@ -8,6 +8,51 @@ const mainSource = fs.readFileSync(
   'utf8'
 );
 
+test('offline preferences preserve edits and prior metadata across a temporary storage failure', async ({ page }) => {
+  const url = 'https://ll-offline-prefs.test/';
+  await page.route(url, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
+  await page.goto(url);
+  await page.addScriptTag({ content: jquerySource });
+  await page.evaluate(() => {
+    const key = 'lltools_offline_study_prefs_v1::wordset:77';
+    const saved = { starred_word_ids: [3, 6], fast_transitions: true, last_synced_at: '2026-01-01', sync_pending: false };
+    localStorage.setItem(key, JSON.stringify(saved));
+    const read = Storage.prototype.getItem;
+    window.readPrefsBytes = () => read.call(localStorage, key);
+    window.denyPrefsRead = true;
+    Storage.prototype.getItem = function (name) {
+      if (name === key && window.denyPrefsRead) throw Error('Storage unavailable');
+      return read.call(this, name);
+    };
+    window.llToolsFlashcardsData = { runtimeMode: 'offline', wordsetIds: [77], userStudyState: { wordset_id: 77 } };
+    window.LLFlashcards = { State: { STATES: {}, categoryNames: [] }, Util: {}, Modes: {}, Dom: {} };
+    window.FlashcardLoader = { loadAudio() {} };
+    window.FlashcardAudio = { initializeAudio() {}, getCorrectAudioURL() {}, getWrongAudioURL() {} };
+  });
+  await page.addScriptTag({ content: mainSource });
+  const original = await page.evaluate(() => window.readPrefsBytes());
+  const blocked = await page.evaluate(async () => {
+    const sync = window.LLFlashcards.OfflineStudyPrefsSync;
+    window.LLFlashcards.StarManager.applyStarChange({ id: 4 }, true);
+    window.LLFlashcards.StarManager.applyStarChange({ id: 3 }, false);
+    const remoteApplied = sync.mergeRemoteState({ starred_word_ids: [8], fast_transitions: false });
+    return { bytes: window.readPrefsBytes(), status: sync.getStatus(), remoteApplied, flush: await sync.flush(false) };
+  });
+  expect(blocked.bytes).toBe(original);
+  expect(blocked.status).toMatchObject({ local_storage_failed: true, sync_pending: true });
+  expect(blocked.remoteApplied).toBe(false);
+  expect(blocked.flush).toMatchObject({ deferred: true, local_storage_failed: true });
+  const restored = await page.evaluate(() => {
+    window.denyPrefsRead = false;
+    const status = window.LLFlashcards.OfflineStudyPrefsSync.getStatus();
+    return { status, record: JSON.parse(window.readPrefsBytes()) };
+  });
+  expect(restored.status).toMatchObject({ local_storage_failed: false, sync_pending: true });
+  expect(restored.record).toMatchObject({ starred_word_ids: [6, 4], fast_transitions: true, last_synced_at: '2026-01-01' });
+  await page.reload();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lltools_offline_study_prefs_v1::wordset:77')))).toEqual(restored.record);
+});
+
 test('rapid practice-mode unstars queue study saves and preserve the latest state', async ({ page }) => {
   await page.goto('about:blank');
   await page.setContent(`

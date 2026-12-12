@@ -53,6 +53,7 @@
     let localStoreKey = '';
     let unreadLocalStoreKey = '';
     let bufferedQueueWasTruncated = false;
+    let bufferedStudyState = null;
     let localStoreWriteFailed = false;
     let sessionStoreCache = null;
     let sessionStoreKey = '';
@@ -604,11 +605,11 @@
         // Never carry one user's or wordset's in-memory events into another
         // journal. An active old request may still finish, but its UUIDs remain
         // recoverable only through the previous scoped journal.
-        resetSyncRetryBackoff(true);
         if (previousDescriptor) {
             saveWpProgressJournal(previousDescriptor);
             delete restoredProgressJournalKeys[previousKey];
         }
+        resetSyncRetryBackoff(true);
         progressJournalGeneration += 1;
         queue = [];
         inFlightBatch = [];
@@ -661,7 +662,13 @@
             sync_retry_failure_code: ''
         };
         localStoreCache = store;
+        const retainedStudyState = recoveredRead && bufferedStudyState;
+        if (retainedStudyState) {
+            store.study_state = bufferedStudyState;
+            bufferedStudyState = null;
+        }
         if (!initialLoad) {
+            if (retainedStudyState) saveLocalStore(store);
             return store;
         }
 
@@ -688,7 +695,7 @@
             queue = restored;
         }
         const retryAfterMs = restoreSyncRetryBackoff(decoded.sync_retry_not_before_ms, decoded.sync_retry_failure_code);
-        if (buffered.length || (recoveredRead && store.queue_was_truncated)) {
+        if (buffered.length || retainedStudyState || (recoveredRead && store.queue_was_truncated)) {
             saveLocalStore(store);
         }
         if (queue.length && (buffered.length || Number(decoded.sync_retry_not_before_ms) > 0) && canSyncNow()) {
@@ -729,27 +736,25 @@
         if (sessionStoreCache && sessionStoreKey === key) {
             return sessionStoreCache;
         }
-        sessionStoreKey = key;
-        sessionStoreCache = {};
         try {
             const raw = root.localStorage.getItem(key);
-            if (!raw) {
-                return sessionStoreCache;
-            }
-            const decoded = JSON.parse(raw);
-            sessionStoreCache = decoded && typeof decoded === 'object' ? decoded : {};
+            const decoded = raw === null ? {} : JSON.parse(raw);
+            if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) return null;
+            sessionStoreCache = decoded;
+            sessionStoreKey = key;
         } catch (_) {
-            sessionStoreCache = {};
+            return null;
         }
         return sessionStoreCache;
     }
 
     function saveSessionStore() {
-        if (!canPersistLocally()) {
+        const store = getSessionStore();
+        if (!store) {
             return;
         }
         try {
-            root.localStorage.setItem(sessionStoreKey, JSON.stringify(getSessionStore() || {}));
+            root.localStorage.setItem(sessionStoreKey, JSON.stringify(store));
         } catch (_) {
             // Ignore storage failures.
         }
@@ -798,6 +803,8 @@
         if (store) {
             store.study_state = cloneValue(normalized);
             saveLocalStore();
+        } else if (unreadLocalStoreKey) {
+            bufferedStudyState = normalized;
         }
         const opts = (options && typeof options === 'object') ? options : {};
         if (!opts.skipRuntimeUpdate) {
@@ -811,7 +818,7 @@
         if (store && store.study_state && typeof store.study_state === 'object') {
             return cloneValue(normalizeStudyState(store.study_state));
         }
-        return {};
+        return bufferedStudyState ? cloneValue(bufferedStudyState) : {};
     }
 
     function emitSyncStateChanged() {
@@ -1721,8 +1728,11 @@
 
     function flush(options) {
         const opts = (options && typeof options === 'object') ? options : {};
-        if (isOfflineRuntime() && !getLocalStore()) {
-            return Promise.resolve({ queued: queue.length, deferred: true, local_storage_failed: true });
+        if (isOfflineRuntime()) {
+            const prefs = root.LLFlashcards.OfflineStudyPrefsSync;
+            if (!getLocalStore() || !getSessionStore() || (prefs && typeof prefs.getStatus === 'function' && prefs.getStatus().local_storage_failed)) {
+                return Promise.resolve({ queued: queue.length, deferred: true, local_storage_failed: true });
+            }
         }
         if (inFlight) {
             // Record one unit of follow-up demand without polling an active
@@ -1903,7 +1913,7 @@
         if (typeof next.categoryIds !== 'undefined' || typeof next.category_ids !== 'undefined') {
             context.categoryIds = resolveCategoryIds(next.categoryIds || next.category_ids);
         }
-        if (resolveWordsetId(0) !== previousWordsetId) {
+        if (!previousJournalDescriptor && resolveWordsetId(0) !== previousWordsetId) {
             resetSyncRetryBackoff(true);
             if (isOfflineRuntime()) {
                 savePendingEvents();
@@ -2079,14 +2089,15 @@
 
     function getSyncState() {
         const store = getLocalStore();
-        const session = getOfflineSyncSession();
+        const session = getSessionStore();
+        const connected = !!(session && sanitizeString(session.auth_token));
         const retryAfterMs = getSyncRetryAfterMs();
         return {
             queued: queue.length,
             pending: queue.length,
             queue_at_capacity: queue.length + inFlightBatch.length >= MAX_QUEUE,
             queue_was_truncated: bufferedQueueWasTruncated || !!(store && store.queue_was_truncated),
-            local_storage_failed: isOfflineRuntime() && (!store || localStoreWriteFailed),
+            local_storage_failed: isOfflineRuntime() && (!store || !session || localStoreWriteFailed),
             can_sync: canSyncNow(),
             backing_off: retryAfterMs > 0,
             retry_after_ms: retryAfterMs,
@@ -2094,12 +2105,12 @@
             local_persistence: canPersistLocally(),
             last_synced_at: store ? sanitizeString(store.last_synced_at || '') : '',
             last_sync_error: store ? sanitizeString(store.last_sync_error || '') : '',
-            connected: hasOfflineSyncSession(),
+            connected: connected,
             device_id: store ? store.device_id : '',
             profile_id: store ? store.profile_id : '',
             auth: {
-                token: sanitizeString(session.auth_token || ''),
-                expires_at: sanitizeString(session.expires_at || ''),
+                token: sanitizeString(session && session.auth_token || ''),
+                expires_at: sanitizeString(session && session.expires_at || ''),
                 user: session && session.user ? cloneValue(session.user) : {},
                 last_sync_at: store ? sanitizeString(store.last_synced_at || '') : '',
                 last_error: store ? sanitizeString(store.last_sync_error || '') : ''

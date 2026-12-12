@@ -117,6 +117,7 @@ async function mountOfflineLauncher(page, options = {}) {
   await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
   await page.addScriptTag({ content: jquerySource });
   await page.evaluate((mountOptions) => {
+    if (mountOptions.legacySyncPanel) document.querySelector('#ll-offline-queue-warning').remove();
     window.__offlineLaunches = [];
     window.__offlineSyncRequests = [];
     window.__offlineSyncCalls = [];
@@ -162,6 +163,10 @@ async function mountOfflineLauncher(page, options = {}) {
           window.__offlineSyncCalls.push({
             wordIds: Array.isArray(syncOptions.wordIds) ? syncOptions.wordIds.slice() : []
           });
+          if (mountOptions.syncFailure === 'unreadable-storage') {
+            syncState.local_storage_failed = true;
+            return Promise.resolve({ queued: 0, deferred: true, local_storage_failed: true });
+          }
           if (mountOptions.syncFailure === 'failed-result') {
             syncState.pending = 2;
             syncState.auth.last_error = 'Server rejected one local progress event.';
@@ -410,6 +415,21 @@ test('offline app launcher filters, sorts, selects, and launches the real shell 
   expect(launch.userStudyState.category_ids).toEqual([11, 22]);
 });
 
+test('offline launcher can sort, select and start a quiz when storage access is denied', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Storage is unavailable', 'SecurityError'); }
+    });
+  });
+  await mountOfflineLauncher(page);
+  await page.locator('[data-ll-offline-sort-toggle]').click();
+  await page.locator('[data-ll-offline-sort-option="alpha-desc"]').click();
+  await expect(page.locator('.ll-wordset-card__title')).toHaveText(['Market', 'Animals']);
+  await page.locator('#ll-offline-select-all').click();
+  await page.locator('#ll-offline-launch-practice-selected').click();
+  expect(await page.evaluate(() => window.__offlineLaunches[0].plan.category_ids)).toEqual([11, 22]);
+});
+
 test('offline speaking bridge preserves text and IPA scoring contracts', async ({ page }) => {
   await mountOfflineLauncher(page, { enableGames: true });
   await page.locator('#ll-offline-games-toggle').click();
@@ -549,6 +569,7 @@ test('offline app sync panel signs in, syncs, and disconnects through the real s
   await page.locator('#ll-offline-sync-submit').click();
 
   await expect(sheet).toBeHidden();
+  await expect(page.locator('#ll-offline-sync-password')).toHaveValue('');
   await expect(status).toHaveText('Connected as Offline Learner');
   await expect(meta).toHaveText('All caught up');
   await expect(feedback).toHaveText('All caught up');
@@ -576,6 +597,8 @@ test('offline app sync panel signs in, syncs, and disconnects through the real s
   await page.locator('#ll-offline-sync-disconnect').click();
   await expect(status).toHaveText('Local progress only');
   await expect(feedback).toHaveText('Disconnected locally');
+  await page.locator('#ll-offline-sync-connect').click();
+  await expect(page.locator('#ll-offline-sync-password-toggle')).toHaveAccessibleName('Show password');
 
   const actions = await page.evaluate(() => window.__offlineSyncRequests.map((request) => request.action));
   expect(actions).toContain('fixture_logout');
@@ -647,6 +670,8 @@ test('closing offline sign-in cancels its request without affecting a reopened s
   expect(await page.evaluate(() => window.__offlineStall.aborted)).toBe(true);
   await page.locator('#ll-offline-sync-connect').click();
   await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
+  await expect(page.locator('#ll-offline-sync-password')).toHaveValue('');
+  await page.locator('#ll-offline-sync-password').fill('secret-password');
   await page.evaluate(() => {
     const originalFetch = window.fetch;
     window.fetch = (url, options) => new Promise(resolve => {
@@ -781,6 +806,16 @@ test('offline sync keeps translated capacity and storage warnings separate from 
   await applySyncState({ pending: 0, queue_was_truncated: true });
   await expect(warning).toHaveText(queueTruncatedLabel);
   await expect(page.locator('#ll-offline-sync-feedback')).toBeHidden();
+});
+
+test('empty-queue sync with unreadable storage settles with localized feedback on older shells', async ({ page }) => {
+  const storageError = 'Son ilerlemen bu cihaza kaydedilemedi.';
+  await mountOfflineLauncher(page, { enableSync: true, syncFailure: 'unreadable-storage',
+    syncMessages: { localStorageFailedLabel: storageError }, legacySyncPanel: true });
+  await submitOfflineLogin(page);
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText(storageError);
+  await page.locator('#ll-offline-sync-now').click();
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText(storageError);
 });
 
 test('offline app applies remote sync snapshots to launcher state and next recommendation', async ({ page }) => {

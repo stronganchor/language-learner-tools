@@ -19,6 +19,8 @@
     let savePrefsInFlightRequest = null;
     let savePrefsRequestToken = 0;
     let savePrefsLatestToken = 0;
+    const pendingOfflinePrefWrites = new Map();
+    let offlineSpeedEdited = false;
     let firstRoundRecoveryAttempts = 0;
     let sessionWordFilterRecoveryAttempts = 0;
     let practiceProgressMinDisplayRatio = 0;
@@ -1325,23 +1327,58 @@
     }
 
     function getOfflineStudyPrefsStoreSnapshot() {
-        if (!isOfflineRuntime() || !root.localStorage) {
+        if (!isOfflineRuntime()) {
             return null;
         }
+        const key = getOfflineStudyPrefsStorageKey();
         try {
-            const raw = root.localStorage.getItem(getOfflineStudyPrefsStorageKey());
-            if (!raw) {
-                return null;
+            const raw = root.localStorage.getItem(key);
+            let snapshot = raw === null ? null : JSON.parse(raw);
+            if (raw !== null && (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot))) {
+                return undefined;
             }
-            const decoded = JSON.parse(raw);
-            return decoded && typeof decoded === 'object' ? decoded : null;
+            if (pendingOfflinePrefWrites.has(key)) {
+                const pending = pendingOfflinePrefWrites.get(key);
+                const tracker = getProgressTracker();
+                // Older bundles can have a progress snapshot without a separate
+                // preference record. Read that baseline before applying a local edit.
+                if (!snapshot && pending.studyState && tracker && tracker.getLocalIdentity) {
+                    if (!tracker.getLocalIdentity().device_id) return undefined;
+                    snapshot = tracker.getStoredStudyState();
+                }
+                const fallback = pending.studyState ? {
+                    starred_word_ids: pending.studyState.starred_word_ids,
+                    fast_transitions: pending.studyState.fast_transitions
+                } : {};
+                snapshot = Object.assign(fallback, snapshot, pending.fields);
+                if (pending.stars.size) {
+                    const starred = new Set(normalizeStudyPrefIds(snapshot.starred_word_ids));
+                    pending.stars.forEach((enabled, id) => {
+                        if (enabled) starred.add(id);
+                        else starred.delete(id);
+                    });
+                    snapshot.starred_word_ids = Array.from(starred);
+                }
+                root.localStorage.setItem(key, JSON.stringify(snapshot));
+                pendingOfflinePrefWrites.delete(key);
+                if (pending.studyState) {
+                    const merged = Object.assign({}, pending.studyState, {
+                        starred_word_ids: snapshot.starred_word_ids,
+                        fast_transitions: snapshot.fast_transitions
+                    });
+                    if (tracker && tracker.saveStudyState) tracker.saveStudyState(merged);
+                    applySavedStudyState(merged);
+                }
+            }
+            return snapshot;
         } catch (_) {
-            return null;
+            // Only a confirmed missing record may be initialized from a remote snapshot.
+            return undefined;
         }
     }
 
     function loadOfflineStudyPrefsState() {
-        if (!isOfflineRuntime() || !root.localStorage) {
+        if (!isOfflineRuntime()) {
             return null;
         }
         try {
@@ -1383,36 +1420,42 @@
         }
     }
 
-    function saveOfflineStudyPrefsState(rawState, options) {
-        if (!isOfflineRuntime() || !root.localStorage) {
+    function saveOfflineStudyPrefsPatch(patch, studyState, starChange) {
+        if (!isOfflineRuntime()) {
             return false;
         }
+        const key = getOfflineStudyPrefsStorageKey();
+        const pending = pendingOfflinePrefWrites.get(key) || { fields: {}, stars: new Map(), studyState: null };
+        Object.assign(pending.fields, patch);
+        if (patch.starred_word_ids) pending.stars.clear();
+        if (studyState) pending.studyState = studyState;
+        if (starChange) pending.stars.set(starChange.wordId, starChange.enabled);
+        pendingOfflinePrefWrites.set(key, pending);
+        return getOfflineStudyPrefsStoreSnapshot() !== undefined;
+    }
+
+    function saveOfflineStudyPrefsState(rawState, options) {
         const state = (rawState && typeof rawState === 'object') ? rawState : {};
         const opts = (options && typeof options === 'object') ? options : {};
-        const existing = getOfflineStudyPrefsStoreSnapshot() || {};
-        const normalized = {
+        if (opts.localEdit && !opts.starChange && !opts.speedEdited && pendingOfflinePrefWrites.has(getOfflineStudyPrefsStorageKey())) {
+            return getOfflineStudyPrefsStoreSnapshot() !== undefined;
+        }
+        const patch = {
             starred_word_ids: normalizeStudyPrefIds(state.starred_word_ids || state.starredWordIds || []),
             star_mode: normalizeStarMode(state.star_mode || state.starMode || 'normal'),
-            fast_transitions: parseBool(state.fast_transitions ?? state.fastTransitions)
-        };
-        const snapshot = Object.assign({}, existing, normalized, {
+            fast_transitions: parseBool(state.fast_transitions ?? state.fastTransitions),
             updated_at: parseTimestampMs(opts.updatedAt, Date.now()),
-            sync_pending: typeof opts.syncPending === 'undefined'
-                ? true
-                : !!opts.syncPending,
-            last_synced_at: (typeof opts.lastSyncedAt !== 'undefined')
-                ? String(opts.lastSyncedAt || '')
-                : String(existing.last_synced_at || ''),
-            last_sync_error: (typeof opts.lastSyncError !== 'undefined')
-                ? String(opts.lastSyncError || '')
-                : String(existing.last_sync_error || '')
-        });
-        try {
-            root.localStorage.setItem(getOfflineStudyPrefsStorageKey(), JSON.stringify(snapshot));
-            return true;
-        } catch (_) {
-            return false;
+            sync_pending: typeof opts.syncPending === 'undefined' || !!opts.syncPending
+        };
+        if (typeof opts.lastSyncedAt !== 'undefined') patch.last_synced_at = String(opts.lastSyncedAt || '');
+        if (typeof opts.lastSyncError !== 'undefined') patch.last_sync_error = String(opts.lastSyncError || '');
+        if (opts.starChange || opts.speedEdited) {
+            // The visible stars/speed can still be export defaults after a failed
+            // initial read. Apply only the learner's edits to the recovered record.
+            delete patch.starred_word_ids;
+            if (!opts.speedEdited) delete patch.fast_transitions;
         }
+        return saveOfflineStudyPrefsPatch(patch, opts.localEdit ? state : null, opts.starChange);
     }
 
     function hasMeaningfulOfflineStudyPrefs(rawState) {
@@ -1439,11 +1482,10 @@
         if (!isOfflineRuntime()) {
             return;
         }
-        const snapshot = getOfflineStudyPrefsStoreSnapshot() || {};
-        saveOfflineStudyPrefsState(snapshot, {
-            syncPending: true,
-            updatedAt: Date.now(),
-            lastSyncError: 'request_failed'
+        saveOfflineStudyPrefsPatch({
+            sync_pending: true,
+            updated_at: Date.now(),
+            last_sync_error: 'request_failed'
         });
     }
 
@@ -2422,7 +2464,7 @@
                 adjustLearning(wordId, starredNow, starMode);
             }
             broadcastStarChange(wordId, starredNow);
-            persistStudyPrefsDebounced({ immediate: true });
+            persistStudyPrefsDebounced({ immediate: true, starChange: { wordId, enabled: starredNow } });
             updateForWord(currentWord, { variant: State.isListeningMode ? 'listening' : 'content' });
         }
 
@@ -3208,7 +3250,7 @@
             return false;
         }
         const existing = getOfflineStudyPrefsStoreSnapshot();
-        if (existing && (parseBool(existing.sync_pending, false) || hasMeaningfulOfflineStudyPrefs(existing))) {
+        if (existing === undefined || (existing && (parseBool(existing.sync_pending, false) || hasMeaningfulOfflineStudyPrefs(existing)))) {
             return false;
         }
 
@@ -3234,6 +3276,9 @@
             return Promise.resolve({ skipped: true });
         }
         const snapshot = getOfflineStudyPrefsStoreSnapshot();
+        if (snapshot === undefined) {
+            return Promise.resolve({ deferred: true, local_storage_failed: true });
+        }
         if (!snapshot) {
             return Promise.resolve({ skipped: true });
         }
@@ -3285,18 +3330,21 @@
         });
     }
 
-    function queueStudyPrefsSave() {
+    function queueStudyPrefsSave(options) {
         if (isOfflineRuntime()) {
             const payload = buildStudyPrefsPayload();
-            saveOfflineStudyPrefsState(payload, {
+            const saved = saveOfflineStudyPrefsState(payload, {
                 syncPending: true,
                 updatedAt: Date.now(),
-                lastSyncError: ''
+                lastSyncError: '',
+                localEdit: true,
+                starChange: options && options.starChange,
+                speedEdited: offlineSpeedEdited
             });
-            applySavedStudyState(payload);
-            const tracker = getProgressTracker();
-            if (tracker && typeof tracker.saveStudyState === 'function') {
-                tracker.saveStudyState(payload);
+            offlineSpeedEdited = false;
+            if (!saved) {
+                if (savePrefsInFlightRequest) savePrefsQueued = true;
+                return;
             }
             if (!getStudyPrefsAjaxContext()) {
                 return;
@@ -3354,7 +3402,7 @@
             savePrefsTimer = null;
         }
         if (opts.immediate) {
-            queueStudyPrefsSave();
+            queueStudyPrefsSave(opts);
             return;
         }
         savePrefsTimer = setTimeout(function () {
@@ -3381,6 +3429,7 @@
         }
         setSettingsOpen($('#ll-tools-settings-panel').attr('aria-hidden') === 'false');
         if (Object.prototype.hasOwnProperty.call(nextUpdates, 'fastTransitions')) {
+            offlineSpeedEdited = isOfflineRuntime();
             persistStudyPrefsDebounced();
         }
         return prefs;
@@ -6236,12 +6285,13 @@
     root.LLFlashcards.OfflineStudyPrefsSync = {
         flush: flushOfflineStudyPrefsSync,
         getStatus: function () {
-            const snapshot = getOfflineStudyPrefsStoreSnapshot() || {};
+            const snapshot = getOfflineStudyPrefsStoreSnapshot();
             return {
                 available: isOfflineRuntime(),
-                sync_pending: parseBool(snapshot.sync_pending, false),
-                last_synced_at: String(snapshot.last_synced_at || ''),
-                last_sync_error: String(snapshot.last_sync_error || '')
+                local_storage_failed: snapshot === undefined,
+                sync_pending: parseBool(snapshot && snapshot.sync_pending, false) || pendingOfflinePrefWrites.has(getOfflineStudyPrefsStorageKey()),
+                last_synced_at: String(snapshot && snapshot.last_synced_at || ''),
+                last_sync_error: String(snapshot && snapshot.last_sync_error || '')
             };
         },
         mergeRemoteState: mergeOfflineStudyPrefsFromRemoteState
