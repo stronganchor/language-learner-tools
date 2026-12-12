@@ -120,9 +120,9 @@ The batch script:
 
 - prompts for the offline app export zip path
 - accepts pasted paths with or without surrounding quotes
-- installs `offline-app-builder` dependencies on first run
+- installs dependencies on first run or when installed versions differ from the lockfile
 - builds a debug APK
-- copies the generated APK next to the selected zip as `<app-name>-<version>.apk`
+- stages the generated APK next to the selected zip, then replaces `<app-name>-<version>.apk` after the copy completes
 
 You can also drag a zip file onto `build-offline-app-apk.bat` or pass the zip path as the first argument.
 
