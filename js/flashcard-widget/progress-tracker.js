@@ -681,6 +681,7 @@
         const restored = deduplicatePendingEvents(storedEvents.map(function (storedEvent) {
             const originalEventId = sanitizeString(storedEvent && storedEvent.event_uuid);
             const event = originalEventId ? normalizeEvent(storedEvent, store) : null;
+            if (event) event.local_sync_attempted = storedEvent.local_sync_attempted !== false;
             return event && event.event_uuid === originalEventId ? event : null;
         }).filter(Boolean));
         const restoredIds = new Set(restored.map(event => event.event_uuid));
@@ -983,7 +984,7 @@
         return mysqlUtcFromMs(base + (days * 24 * 60 * 60 * 1000));
     }
 
-    function getLocalRow(wordId) {
+    function getLocalRow(wordId, pendingUuids) {
         const store = getLocalStore();
         if (!store) {
             return null;
@@ -992,8 +993,15 @@
         const local = store.words[String(wid)];
         const remote = pagedRemoteWords[String(wid)];
         if (!local || !remote) return local || remote || null;
-        return parseTimestampMs(local.updated_at || local.last_seen_at, 0) >= parseTimestampMs(remote.updated_at || remote.last_seen_at, 0)
-            ? local : remote;
+        const localTime = parseTimestampMs(local.updated_at || local.last_seen_at, 0);
+        const remoteTime = parseTimestampMs(remote.updated_at || remote.last_seen_at, 0);
+        // WordPress timestamps have second precision. Only an unacknowledged
+        // local change takes priority over the server's row in the same second.
+        const id = local.local_event_uuid;
+        const pending = id && (pendingUuids ? pendingUuids.has(id)
+            : queue.some(event => event.event_uuid === id) || inFlightBatch.some(event => event.event_uuid === id));
+        if (pending && local.paged_base_updated_at === remoteTime) return local;
+        return localTime === remoteTime ? (pending ? local : remote) : (localTime > remoteTime ? local : remote);
     }
 
     function getLocalPromptCardRow(promptCardId) {
@@ -1192,6 +1200,7 @@
             event.device_id = store.device_id;
             event.profile_id = store.profile_id;
         }
+        if (isOfflineRuntime()) event.local_sync_attempted = false;
         return event;
     }
 
@@ -1276,7 +1285,14 @@
             return;
         }
 
-        const key = String(wordId);
+        const row = applyWordEvent(event, getLocalRow(wordId));
+        store.words[String(wordId)] = row;
+        wordRows.set(wordId, row);
+    }
+
+    function applyWordEvent(event, previous) {
+        const payload = event.payload || {};
+        const eventMs = parseTimestampMs(event.client_created_at_ms || event.client_created_at, Date.now());
         const row = Object.assign({
             total_coverage: 0,
             coverage_learning: 0,
@@ -1296,11 +1312,12 @@
             practice_required_recording_types: [],
             practice_correct_recording_types: [],
             gender_progress: {}
-        }, cloneValue(getLocalRow(wordId) || {}));
+        }, cloneValue(previous || {}));
 
         row.last_mode = normalizeMode(event.mode);
         row.last_seen_at = mysqlUtcFromMs(eventMs);
         row.updated_at = row.last_seen_at;
+        row.local_event_uuid = event.event_uuid;
 
         if (event.event_type === 'word_exposure') {
             row.total_coverage = Math.max(0, parseInt(row.total_coverage, 10) || 0) + 1;
@@ -1371,8 +1388,7 @@
             row.mastery_unlocked = parseBool(row.mastery_unlocked, false) || meetsMastery(row);
         }
 
-        store.words[key] = row;
-        wordRows.set(wordId, row);
+        return row;
     }
 
     function mergeRemoteProgressRows(rows) {
@@ -1733,7 +1749,7 @@
                 action: cfg.syncAction,
                 auth_token: sanitizeString(session.auth_token || ''),
                 ...(opts.requestWordPages ? { word_progress_version: '1' } : {}),
-                events: JSON.stringify(batch || []),
+                events: JSON.stringify(batch || [], function (key, value) { return key === 'local_sync_attempted' ? undefined : value; }),
                 state: JSON.stringify(getOfflineStatePayload()),
                 word_ids: JSON.stringify(wordIds)
             });
@@ -1796,6 +1812,7 @@
         const batchJournalGeneration = progressJournalGeneration;
         const offlineToken = isOfflineRuntime() ? getOfflineSyncSession().auth_token : null;
         const batch = opts.allowEmpty ? queue.slice(0, MAX_BATCH_SIZE) : queue.slice(0, MAX_BATCH_SIZE);
+        if (offlineToken) batch.forEach(event => { event.local_sync_attempted = true; });
         inFlightBatch = batch.slice();
         queue = queue.slice(batch.length);
         // sessionStorage/localStorage writes are synchronous, so a reload after
@@ -2042,13 +2059,32 @@
         if (ids.length) publishWordReadback({ rows: {}, header: { ids: ids, base: {} } });
     }
 
-    function publishWordReadback(state) {
+    function publishWordReadback(state, restoring) {
         const previousRows = pagedRemoteWords;
         pagedRemoteWords = state.rows;
         const changes = new Map();
         const rows = {};
+        const pending = new Set(queue.concat(inFlightBatch).map(event => event.event_uuid));
+        const store = getLocalStore();
+        const unsent = new Map();
+        for (const event of queue) {
+            if (event.local_sync_attempted || !event.word_id || (event.event_type !== 'word_exposure' && event.event_type !== 'word_outcome')) continue;
+            const list = unsent.get(event.word_id) || [];
+            list.push(event);
+            unsent.set(event.word_id, list);
+        }
+        let rebased = false;
         state.header.ids.forEach(function (id) {
-            const row = getLocalRow(id);
+            if (!restoring && store && state.rows[id] && unsent.has(id)) {
+                // Only replay UUIDs which have never been posted. The server can
+                // already include a committed request whose acknowledgement was lost.
+                store.words[String(id)] = unsent.get(id).reduce(function (row, event) {
+                    return applyWordEvent(event, row);
+                }, state.rows[id]);
+                store.words[String(id)].paged_base_updated_at = parseTimestampMs(state.rows[id].updated_at || state.rows[id].last_seen_at, 0);
+                rebased = true;
+            }
+            const row = getLocalRow(id, pending);
             if (row) {
                 rows[id] = row;
                 changes.set(id, row);
@@ -2056,6 +2092,7 @@
                 changes.set(id, { reset_progress: true, gender_progress: {} });
             }
         });
+        if (rebased) saveLocalStore(store);
         updateLoadedProgress(changes);
         const data = Object.assign({}, state.header.base, { progress_words: rows, scope_word_ids: state.header.ids });
         emitDocumentEvent('lltools:progress-updated', data);
@@ -2139,6 +2176,7 @@
         const ids = toIntList(opts.wordIds || opts.word_ids || collectOfflineWordIds());
         if (ids.length <= 1000) return flushBatch(opts);
         if (!opts.allowEmpty) {
+            if (wordReadbackBusy) return Promise.resolve({ queued: queue.length, in_flight: true });
             const changedIds = toIntList(queue.slice(0, MAX_BATCH_SIZE).map(function (event) { return event.word_id; }));
             return flushBatch(Object.assign({}, opts, { wordIds: changedIds, partialWordSnapshot: true }));
         }
@@ -2388,7 +2426,7 @@
             loadWordReadback(key).then(function (state) {
                 if (key === wordReadbackKey() && state.complete && pagedRemoteWords !== state.complete.rows
                     && (!wordReadback || !wordReadback.complete || wordReadback.complete.header.id === state.complete.header.id)) {
-                    publishWordReadback(state.complete);
+                    publishWordReadback(state.complete, true);
                 }
             }).catch(function () { /* A new sync can retry unavailable storage. */ });
         }
