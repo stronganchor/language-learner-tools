@@ -9589,7 +9589,10 @@ function ll_tools_rest_automation_review_notes(WP_REST_Request $request) {
             );
         }
 
-        $saved_note = ll_tools_set_internal_review_note($object_id, (string) $note_param);
+        $saved_note = ll_tools_set_internal_review_note($object_id, (string) $note_param, $saved);
+        if (!$saved) {
+            return ll_tools_rest_automation_error('ll_tools_rest_review_note_write_failed', __('Unable to save the review note.', 'll-tools-text-domain'), 503);
+        }
         return rest_ensure_response([
             'wordset' => [
                 'id' => $wordset_id,

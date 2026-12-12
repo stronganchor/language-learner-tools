@@ -1,5 +1,6 @@
 <?php
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/complete-source-reads.php';
 
 if (!defined('LL_TOOLS_INTERNAL_REVIEW_NOTE_META_KEY')) {
     define('LL_TOOLS_INTERNAL_REVIEW_NOTE_META_KEY', '_ll_tools_internal_review_note');
@@ -21,19 +22,24 @@ function ll_tools_get_internal_review_note(int $object_id): string {
     return trim((string) get_post_meta($object_id, ll_tools_internal_review_note_meta_key(), true));
 }
 
-function ll_tools_set_internal_review_note(int $object_id, string $note): string {
+function ll_tools_set_internal_review_note(int $object_id, string $note, ?bool &$saved = null): string {
     $note = ll_tools_sanitize_internal_review_note($note);
+    $saved = false;
     if ($object_id <= 0) {
         return '';
     }
 
     if ($note === '') {
         delete_post_meta($object_id, ll_tools_internal_review_note_meta_key());
-        return '';
+    } else {
+        update_post_meta($object_id, ll_tools_internal_review_note_meta_key(), wp_slash($note));
     }
-
-    update_post_meta($object_id, ll_tools_internal_review_note_meta_key(), $note);
-    return $note;
+    $stored = ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_get_internal_review_note($object_id),
+        static fn() => null
+    );
+    $saved = $stored === $note;
+    return (string) $stored;
 }
 
 function ll_tools_internal_review_note_object_type(int $object_id): string {
@@ -382,7 +388,10 @@ function ll_tools_save_internal_review_note_ajax_handler(): void {
         ], 400);
     }
 
-    $saved_note = ll_tools_set_internal_review_note($object_id, $note);
+    $saved_note = ll_tools_set_internal_review_note($object_id, $note, $saved);
+    if (!$saved) {
+        wp_send_json_error(['message' => __('Unable to save the review note.', 'll-tools-text-domain')], 503);
+    }
     wp_send_json_success([
         'object_type' => $object_type,
         'object_id' => $object_id,

@@ -115,13 +115,13 @@ final class InternalReviewNotesTest extends LL_Tools_TestCase
         clean_user_cache($admin_id);
         wp_set_current_user($admin_id);
 
-        $note_value = "Prompt image needs to show the final answer.\nThen clear this.";
+        $note_value = "Check the A\\B alternatives.\nThen clear this.";
         $_POST = [
             'nonce' => wp_create_nonce('ll_internal_review_note'),
             'object_type' => 'prompt_card',
             'object_id' => (string) $prompt_card_id,
             'wordset_id' => (string) $wordset_id,
-            'note' => $note_value,
+            'note' => wp_slash($note_value),
         ];
         $_REQUEST = $_POST;
 
@@ -137,6 +137,25 @@ final class InternalReviewNotesTest extends LL_Tools_TestCase
         $this->assertTrue($save_response['success']);
         $this->assertSame($note_value, (string) ($save_response['data']['note'] ?? ''));
         $this->assertSame($note_value, ll_tools_get_internal_review_note($prompt_card_id));
+
+        $_POST = [
+            'nonce' => wp_create_nonce('ll_internal_review_note'),
+            'object_type' => 'prompt_card',
+            'object_id' => (string) $prompt_card_id,
+            'wordset_id' => (string) $wordset_id,
+            'note' => 'A new value',
+        ];
+        $_REQUEST = $_POST;
+        $deny = static fn($check, $id, $key) => $id === $prompt_card_id && $key === ll_tools_internal_review_note_meta_key() ? false : $check;
+        add_filter('update_post_metadata', $deny, 10, 3);
+        try {
+            $blocked = $this->runJsonEndpoint('ll_tools_save_internal_review_note_ajax_handler');
+            $this->assertFalse($blocked['success']);
+            $this->assertSame($note_value, ll_tools_get_internal_review_note($prompt_card_id));
+        } finally {
+            remove_filter('update_post_metadata', $deny);
+            $_POST = $_REQUEST = [];
+        }
 
         $_POST = [
             'nonce' => wp_create_nonce('ll_internal_review_note'),
@@ -370,6 +389,18 @@ final class InternalReviewNotesTest extends LL_Tools_TestCase
         $this->assertIsArray($result);
         $this->assertSame('First line updated safely.', ll_tools_get_text_document_review_note($lesson_id, 'line:l01'));
         $this->assertSame('Second line changed concurrently.', ll_tools_get_text_document_review_note($lesson_id, 'line:l02'));
+    }
+
+    public function test_document_note_backslashes_survive_subsequent_edits_and_clear(): void
+    {
+        $lesson = self::factory()->post->create(['post_type' => 'll_content_lesson']);
+        $note = 'Review A\\B.';
+        $this->assertIsArray(ll_tools_compare_and_set_text_document_review_note($lesson, 'line:a', $note, ''));
+        $this->assertIsArray(ll_tools_compare_and_set_text_document_review_note($lesson, 'line:b', 'Other', ''));
+        $this->assertSame($note, ll_tools_get_text_document_review_note($lesson, 'line:a'));
+        $this->assertIsArray(ll_tools_compare_and_set_text_document_review_note($lesson, 'line:b', '', 'Other'));
+        $this->assertIsArray(ll_tools_compare_and_set_text_document_review_note($lesson, 'line:a', '', $note));
+        $this->assertFalse(metadata_exists('post', $lesson, ll_tools_text_document_review_notes_meta_key()));
     }
 
     public function test_text_document_review_note_ajax_reports_write_failure_instead_of_false_success(): void
