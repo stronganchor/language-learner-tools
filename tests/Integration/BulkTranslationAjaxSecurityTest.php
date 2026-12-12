@@ -171,8 +171,65 @@ final class BulkTranslationAjaxSecurityTest extends LL_Tools_TestCase
         $data = (array) ($response['data'] ?? []);
         $this->assertSame(1, (int) ($data['saved'] ?? 0));
         $this->assertSame(2, (int) ($data['skipped'] ?? 0));
+        $this->assertSame([$own_word_id => 'own translation'], $data['saved_translations']);
         $this->assertSame('own translation', (string) get_post_meta($own_word_id, 'word_translation', true));
         $this->assertSame('', (string) get_post_meta($other_word_id, 'word_translation', true));
+    }
+
+    public function test_legacy_and_canonical_word_translations_use_the_correct_direction_and_confirm_only_stored_values(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_term_meta($wordset, LL_TOOLS_WORDSET_WORD_TITLE_LANGUAGE_ROLE_META_KEY, 'translation');
+        update_term_meta($wordset, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'English');
+        update_term_meta($wordset, 'll_language', 'German');
+        $legacy = self::factory()->post->create(['post_type' => 'words', 'post_title' => 'Morning']);
+        $canonical = self::factory()->post->create(['post_type' => 'words', 'post_title' => 'Old title']);
+        $failed = self::factory()->post->create(['post_type' => 'word_images', 'post_title' => 'Image']);
+        wp_set_object_terms($legacy, [$wordset], 'wordset');
+        wp_set_object_terms($canonical, [$wordset], 'wordset');
+        delete_post_meta($legacy, LL_TOOLS_WORD_TARGET_TEXT_META_KEY);
+        update_post_meta($canonical, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, 'Abend');
+        update_option('ll_deepl_api_key', 'fixture-key');
+        $requests = [];
+        $http = static function ($response, $args) use (&$requests) {
+            $requests[] = $args['body'];
+            return ['response' => ['code' => 200], 'body' => '{"translations":[{"text":"fixture"}]}'];
+        };
+        add_filter('pre_http_request', $http, 10, 2);
+        try {
+            $_REQUEST = $_POST = ['nonce' => wp_create_nonce('ll-bulk-translations'), 'ids' => [$legacy, $canonical]];
+            $this->runJsonEndpoint('ll_ajax_bulk_translations_fetch');
+        } finally {
+            remove_filter('pre_http_request', $http);
+        }
+        $this->assertCount(2, $requests);
+        $this->assertSame(['Morning', 'Abend'], array_column($requests, 'text'));
+        $this->assertSame(['EN', 'DE'], array_column($requests, 'source_lang'));
+        $this->assertSame(['DE', 'EN'], array_column($requests, 'target_lang'));
+
+        $denied = static function ($result, $id, $key) use ($failed) {
+            return $id === $failed && $key === 'word_translation' ? false : $result;
+        };
+        add_filter('update_post_metadata', $denied, 10, 3);
+        try {
+            $_REQUEST = $_POST = wp_slash([
+                'nonce' => wp_create_nonce('ll-bulk-translations'),
+                'rows' => [
+                    ['id' => $legacy, 'translation' => 'Morgen'],
+                    ['id' => $canonical, 'translation' => 'Evening\\night'],
+                    ['id' => $failed, 'translation' => 'Image suggestion'],
+                ],
+            ]);
+            $response = $this->runJsonEndpoint('ll_ajax_bulk_translations_save');
+        } finally {
+            remove_filter('update_post_metadata', $denied);
+        }
+        $this->assertSame([$legacy => 'Morgen', $canonical => 'Evening\\night'], $response['data']['saved_translations']);
+        $this->assertSame(1, $response['data']['skipped']);
+        $this->assertSame('Morgen', ll_tools_get_word_target_text($legacy));
+        $this->assertSame([], ll_tools_get_word_translation_map($legacy));
+        $this->assertSame('Evening\\night', ll_tools_get_word_translation_map($canonical)['en']);
     }
 
     public function test_migrate_only_copies_legacy_meta_for_editable_posts(): void
@@ -215,6 +272,48 @@ final class BulkTranslationAjaxSecurityTest extends LL_Tools_TestCase
         $this->assertSame('1', (string) ($query['migrated'] ?? ''));
         $this->assertSame('legacy own', (string) get_post_meta($own_word_id, 'word_translation', true));
         $this->assertSame('', (string) get_post_meta($other_word_id, 'word_translation', true));
+    }
+
+    public function test_migrate_repairs_empty_mirrors_and_retries_a_rejected_localized_write(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_term_meta($wordset, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'English');
+        $first = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        $second = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        foreach ([$first, $second] as $word_id) {
+            wp_set_object_terms($word_id, [$wordset], 'wordset');
+            update_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, 'target');
+            update_post_meta($word_id, 'word_translation', '');
+            update_post_meta($word_id, 'word_english_meaning', 'old');
+        }
+        ll_tools_update_word_default_translation_text($first, 'newer', false);
+        $this->assertSame('', get_post_meta($first, 'word_translation', true));
+
+        $migrate = function (int $cursor): array {
+            $_REQUEST = $_POST = ['_wpnonce' => wp_create_nonce('ll-bulk-translations'), 'll_migration_cursor' => $cursor];
+            return $this->parseRedirectQuery($this->captureRedirect('ll_handle_bulk_translations_migrate'));
+        };
+        $reject_map = static function ($previous, $id, $key) use ($second) {
+            return $id === $second && $key === LL_TOOLS_WORD_TRANSLATIONS_META_KEY ? false : $previous;
+        };
+        add_filter('update_post_metadata', $reject_map, 10, 3);
+        try {
+            $stopped = $migrate(0);
+        } finally {
+            remove_filter('update_post_metadata', $reject_map);
+        }
+        $this->assertSame('1', $stopped['migration_failed']);
+        $this->assertSame('1', $stopped['migrated']);
+        $this->assertSame($first, (int) $stopped['migration_cursor']);
+        $this->assertSame('newer', get_post_meta($first, 'word_translation', true));
+        $this->assertSame('newer', ll_tools_get_word_translation_map($first)['en']);
+        $this->assertSame('', get_post_meta($second, 'word_translation', true));
+        $retried = $migrate((int) $stopped['migration_cursor']);
+        $this->assertSame('0', $retried['migration_has_more']);
+        $this->assertSame('1', $retried['migrated']);
+        $this->assertSame('old', ll_tools_get_word_translation_map($second)['en']);
+        $this->assertSame('old', get_post_meta($second, 'word_translation', true));
     }
 
     public function test_migrate_pages_legacy_rows_with_a_resumable_cursor(): void

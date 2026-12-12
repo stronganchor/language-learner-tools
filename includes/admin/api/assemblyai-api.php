@@ -92,21 +92,26 @@ function ll_tools_assemblyai_upload_audio($file_path) {
         return new WP_Error('missing_key', __('AssemblyAI API key not configured.', 'll-tools-text-domain'));
     }
 
-    if (!is_readable($file_path)) {
+    if (!is_string($file_path) || $file_path === '' || !is_file($file_path) || !is_readable($file_path)) {
         return new WP_Error('file_missing', __('Audio file is missing or unreadable.', 'll-tools-text-domain'));
     }
 
-    $file_size = filesize($file_path);
+    clearstatcache(true, $file_path);
+    $file_size = @filesize($file_path);
     if ($file_size === false) {
         return new WP_Error('file_size', __('Failed to read the audio file size.', 'll-tools-text-domain'));
     }
-    if ($file_size > ll_tools_assemblyai_upload_max_bytes()) {
+    $max_bytes = min(PHP_INT_MAX - 1, ll_tools_assemblyai_upload_max_bytes());
+    if ($file_size > $max_bytes) {
         return new WP_Error('file_too_large', __('The audio file is too large for AssemblyAI transcription.', 'll-tools-text-domain'));
     }
 
-    $audio_data = file_get_contents($file_path);
-    if ($audio_data === false) {
+    $audio_data = @file_get_contents($file_path, false, null, 0, $max_bytes + 1);
+    if (!is_string($audio_data) || $audio_data === '') {
         return new WP_Error('file_read', __('Failed to read audio data.', 'll-tools-text-domain'));
+    }
+    if (strlen($audio_data) > $max_bytes) {
+        return new WP_Error('file_too_large', __('The audio file is too large for AssemblyAI transcription.', 'll-tools-text-domain'));
     }
 
     $response = wp_remote_post('https://api.assemblyai.com/v2/upload', [

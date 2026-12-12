@@ -80,21 +80,22 @@ add_action('admin_init', 'll_register_deepl_api_key_setting');
  * @return string|null The translated text or null on failure.
  */
 function translate_with_deepl($text, $translate_to_lang = 'EN', $translate_from_lang = 'TR') {
-    $api_key = get_option('ll_deepl_api_key'); // Retrieve the API key from WordPress options
+    $api_key = trim((string) get_option('ll_deepl_api_key'));
     if (empty($api_key)) {
         return null;
     }
 
-    $response = wp_remote_post('https://api-free.deepl.com/v2/translate', [
+    $body = ['text' => (string) $text, 'target_lang' => (string) $translate_to_lang];
+    $source = trim((string) $translate_from_lang);
+    if ($source !== '' && strcasecmp($source, 'auto') !== 0) {
+        $body['source_lang'] = $source;
+    }
+    $response = wp_remote_post(ll_tools_deepl_api_base_url($api_key) . '/v2/translate', [
         'timeout' => 15,
         'headers' => [
             'Authorization' => 'DeepL-Auth-Key ' . $api_key,
         ],
-        'body' => [
-            'text' => (string) $text,
-            'target_lang' => (string) $translate_to_lang,
-            'source_lang' => (string) $translate_from_lang,
-        ],
+        'body' => $body,
     ]);
 
     if (is_wp_error($response)) {
@@ -107,10 +108,12 @@ function translate_with_deepl($text, $translate_to_lang = 'EN', $translate_from_
     }
 
     $json = json_decode(wp_remote_retrieve_body($response), true);
-    if (!is_array($json) || !isset($json['translations'][0]['text'])) {
-        return null; // Return null to indicate an unexpected error occurred.
-    }
-    return (string) ($json['translations'][0]['text'] ?? $text); // Return the translation or original text if something goes wrong.
+    $translation = $json['translations'][0]['text'] ?? null;
+    return is_string($translation) && trim($translation) !== '' ? $translation : null;
+}
+
+function ll_tools_deepl_api_base_url(string $api_key): string {
+    return str_ends_with($api_key, ':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
 }
 
 /**
@@ -161,12 +164,12 @@ function get_deepl_language_json($type = 'target') {
         return $cached_json;
     }
     
-    $api_key = get_option('ll_deepl_api_key');
+    $api_key = trim((string) get_option('ll_deepl_api_key'));
     if (empty($api_key)) {
         return null;
     }
 
-    $response = wp_remote_get('https://api-free.deepl.com/v2/languages?type=' . rawurlencode($type), [
+    $response = wp_remote_get(ll_tools_deepl_api_base_url($api_key) . '/v2/languages?type=' . rawurlencode($type), [
         'timeout' => 15,
         'headers' => [
             'Authorization' => 'DeepL-Auth-Key ' . $api_key,

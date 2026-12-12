@@ -49,6 +49,19 @@ final class WordTextCanonicalFieldsTest extends LL_Tools_TestCase
         $this->assertSame('Turkish helper', (string) ($game_texts['translation_text'] ?? ''));
     }
 
+    public function test_quiz_displays_a_legacy_translation_title_without_a_configured_translation_locale(): void
+    {
+        $wordset = $this->createTerm('wordset', 'Legacy Quiz Wordset', 'legacy-quiz-wordset');
+        update_term_meta($wordset, LL_TOOLS_WORDSET_WORD_TITLE_LANGUAGE_ROLE_META_KEY, 'translation');
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_title' => 'Slippery', 'post_status' => 'draft']);
+        wp_set_object_terms($word, [$wordset], 'wordset');
+        update_post_meta($word, 'word_translation', 'Gij');
+        $this->assertFalse(metadata_exists('post', $word, LL_TOOLS_WORD_TARGET_TEXT_META_KEY));
+        $display = ll_tools_get_word_display_text_map([$word]);
+        $this->assertSame('Gij', $display[$word]['word_text']);
+        $this->assertSame('Slippery', $display[$word]['translation_text']);
+    }
+
     public function test_canonical_writers_do_not_swap_target_and_default_translation(): void
     {
         $wordset_id = $this->createTerm('wordset', 'Canonical Writer Wordset', 'canonical-writer-wordset');
@@ -66,12 +79,13 @@ final class WordTextCanonicalFieldsTest extends LL_Tools_TestCase
         update_post_meta($word_id, 'word_translation', 'Old target text');
         update_post_meta($word_id, 'word_english_meaning', 'Old helper title');
 
-        $text_result = ll_tools_cli_update_word_text($word_id, 'New Zazaki target');
+        $target = 'New Zazaki \\ target';
+        $text_result = ll_tools_cli_update_word_text($word_id, $target);
         $this->assertFalse(is_wp_error($text_result));
         ll_tools_cli_update_word_translation($word_id, 'Yeni Turkce helper');
 
-        $this->assertSame('New Zazaki target', (string) get_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, true));
-        $this->assertSame('New Zazaki target', get_the_title($word_id));
+        $this->assertSame($target, (string) get_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, true));
+        $this->assertSame($target, get_the_title($word_id));
         $this->assertSame('Yeni Turkce helper', (string) get_post_meta($word_id, 'word_translation', true));
 
         $translations = get_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY, true);
@@ -79,7 +93,7 @@ final class WordTextCanonicalFieldsTest extends LL_Tools_TestCase
         $this->assertSame('Yeni Turkce helper', (string) ($translations['tr'] ?? ''));
 
         $display = ll_tools_word_grid_resolve_display_text($word_id);
-        $this->assertSame('New Zazaki target', (string) ($display['word_text'] ?? ''));
+        $this->assertSame($target, (string) ($display['word_text'] ?? ''));
         $this->assertSame('Yeni Turkce helper', (string) ($display['translation_text'] ?? ''));
     }
 
