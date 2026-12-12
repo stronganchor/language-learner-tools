@@ -34,45 +34,8 @@
     let currentIndex = 0;
     let isBusy = false;
     const categoryCache = new Map();
-
-    function cloneDataset(payload) {
-        if (!payload || typeof payload !== 'object') {
-            return null;
-        }
-
-        try {
-            return JSON.parse(JSON.stringify(payload));
-        } catch (e) {
-            return null;
-        }
-    }
-
-    function setCachedCategoryPayload(slug, payload) {
-        const normalizedSlug = (slug || '').toString();
-        const cloned = cloneDataset(payload);
-        if (!normalizedSlug || !cloned) {
-            return;
-        }
-
-        categoryCache.set(normalizedSlug, cloned);
-    }
-
-    function getCachedCategoryPayload(slug) {
-        const normalizedSlug = (slug || '').toString();
-        if (!normalizedSlug || !categoryCache.has(normalizedSlug)) {
-            return null;
-        }
-
-        return cloneDataset(categoryCache.get(normalizedSlug));
-    }
-
-    function syncCachedCatalogState() {
-        categoryCache.forEach(function (payload, slug) {
-            const nextPayload = cloneDataset(payload) || {};
-            nextPayload.categories = cloneDataset(categories) || [];
-            nextPayload.total_missing = totalMissing;
-            categoryCache.set(slug, nextPayload);
-        });
+    if (selectedCategory) {
+        categoryCache.set(selectedCategory, items);
     }
 
     function getCategoryCount(slug) {
@@ -102,7 +65,7 @@
             wordset_id: parseInt(payload && payload.wordset_id ? payload.wordset_id : wordsetId, 10) || wordsetId,
             wordset_name: payload && typeof payload.wordset_name === 'string' ? payload.wordset_name : (data.wordset_name || ''),
             ui_options: payload && payload.ui_options && typeof payload.ui_options === 'object' ? payload.ui_options : uiOptions,
-            categories: Array.isArray(payload && payload.categories) ? payload.categories.slice() : (cloneDataset(categories) || []),
+            categories: Array.isArray(payload && payload.categories) ? payload.categories.slice() : categories,
             selected_category: (payload && payload.selected_category ? payload.selected_category : fallbackSlug || selectedCategory || '').toString(),
             items: Array.isArray(payload && payload.items) ? payload.items.slice() : [],
             total_missing: hasTotalMissing ? (parseInt(payload.total_missing, 10) || 0) : totalMissing
@@ -112,7 +75,7 @@
             const previousCategoryCount = Math.max(0, parseInt(afterSaveState.previousCategoryCount, 10) || 0);
             const nextCategoryCount = merged.items.length;
             updateCategoryCount(merged.selected_category, nextCategoryCount);
-            merged.categories = cloneDataset(categories) || [];
+            merged.categories = categories;
 
             if (!hasTotalMissing) {
                 merged.total_missing = Math.max(0, totalMissing - Math.max(0, previousCategoryCount - nextCategoryCount));
@@ -120,18 +83,6 @@
         }
 
         return merged;
-    }
-
-    if (selectedCategory) {
-        setCachedCategoryPayload(selectedCategory, {
-            wordset_id: wordsetId,
-            wordset_name: data.wordset_name || '',
-            ui_options: uiOptions,
-            categories: categories,
-            selected_category: selectedCategory,
-            items: items,
-            total_missing: data.total_missing || 0
-        });
     }
 
     function normalizeHostContainers() {
@@ -755,20 +706,18 @@
 
     function loadCategory(categorySlug, preferredIndex, afterSaveState, forceRefresh) {
         const slug = (categorySlug || '').toString();
-        const useCache = !forceRefresh;
-        const cachedPayload = useCache ? getCachedCategoryPayload(slug) : null;
-
-        if (cachedPayload) {
+        if (!forceRefresh && categoryCache.has(slug)) {
+            const cachedItems = categoryCache.get(slug);
             let resolvedPreferredIndex = preferredIndex;
             if (afterSaveState && typeof afterSaveState === 'object') {
                 resolvedPreferredIndex = resolvePreferredIndexAfterSave(
-                    cachedPayload.items,
+                    cachedItems,
                     afterSaveState.savedWordId,
                     afterSaveState.previousIndex
                 );
             }
 
-            applyDataset(cachedPayload, resolvedPreferredIndex);
+            applyDataset({ selected_category: slug, items: cachedItems }, resolvedPreferredIndex);
             if (!Array.isArray(items) || !items.length) {
                 setStatus(t('no_items', 'No missing items in this category.'), 'info');
             } else {
@@ -799,7 +748,7 @@
 
             const responseSlug = (res.data.selected_category || slug || '').toString();
             const mergedPayload = mergeDatasetPayload(res.data, responseSlug, afterSaveState);
-            setCachedCategoryPayload(responseSlug, mergedPayload);
+            categoryCache.set(responseSlug, mergedPayload.items);
             let resolvedPreferredIndex = preferredIndex;
             if (afterSaveState && typeof afterSaveState === 'object') {
                 resolvedPreferredIndex = resolvePreferredIndexAfterSave(
@@ -809,7 +758,6 @@
                 );
             }
             applyDataset(mergedPayload, resolvedPreferredIndex);
-            syncCachedCatalogState();
 
             if (!Array.isArray(items) || !items.length) {
                 setStatus(t('no_items', 'No missing items in this category.'), 'info');

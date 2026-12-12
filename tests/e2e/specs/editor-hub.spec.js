@@ -110,3 +110,39 @@ test('Editor Hub text, grammar and recording labels focus their own controls', a
   await lastRecording.getByText('Söyleyiş', { exact: true }).click();
   await expect(lastRecording.getByRole('textbox', { name: 'Söyleyiş' })).toBeFocused();
 });
+
+test('loading a category leaves previously cached word data alone and keeps catalog counts current', async ({ page }) => {
+  const largeCategory = Array.from({ length: 1400 }, (_, i) => ({ word_id: 5000 + i, word_text: `Word ${i}` }));
+  let secondReads = 0;
+  await page.route(origin + '/ajax', route => {
+    const fields = new URLSearchParams(route.request().postData());
+    if (fields.get('action') === 'll_tools_word_grid_update_word') {
+      return route.fulfill({ json: { success: true, data: { word_id: 21 } } });
+    }
+    secondReads++;
+    return route.fulfill({ json: { success: true, data: { selected_category: 'second',
+      items: secondReads === 1 ? [{ word_id: 21, word_text: 'Second word' }] : [] } } });
+  });
+  await mountEditorHub(page, { items: largeCategory, categories: [
+    { slug: 'first', name: 'First', count: largeCategory.length }, { slug: 'second', name: 'Second', count: 1 }
+  ] });
+  await page.evaluate(() => {
+    const stringify = JSON.stringify;
+    window.inactiveRowsSerialized = 0;
+    JSON.stringify = function (value, ...args) {
+      const rows = Array.isArray(value) ? value : value?.items;
+      if (rows?.[0]?.word_id === 5000) window.inactiveRowsSerialized += rows.length;
+      return stringify(value, ...args);
+    };
+  });
+  const category = page.locator('[data-ll-category-select]');
+  await category.selectOption('second');
+  await expect(page.locator('[data-word-field="word_text"]')).toHaveValue('Second word');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(category.locator('[value="second"]')).toHaveText('Second (0)');
+  expect(await page.evaluate(() => window.inactiveRowsSerialized)).toBe(0);
+  await category.selectOption('first');
+  await expect(page.locator('[data-word-field="word_text"]')).toHaveValue('Word 0');
+  await expect(category.locator('[value="second"]')).toHaveText('Second (0)');
+  expect(secondReads).toBe(2);
+});
