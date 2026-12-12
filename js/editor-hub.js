@@ -186,6 +186,7 @@
 
     function setBusy(nextBusy) {
         isBusy = !!nextBusy;
+        $card.prop('inert', isBusy).attr('aria-busy', String(isBusy));
         $saveBtn.prop('disabled', isBusy);
         $skipBtn.prop('disabled', isBusy);
         $reloadBtn.prop('disabled', isBusy);
@@ -701,9 +702,7 @@
             return (row && row.slug ? row.slug : '').toString();
         }).filter(Boolean);
 
-        if (!selectedCategory || availableSlugs.indexOf(selectedCategory) === -1) {
-            selectedCategory = (payload && payload.selected_category ? payload.selected_category : '').toString();
-        }
+        selectedCategory = (payload && payload.selected_category ? payload.selected_category : selectedCategory).toString();
         if (!selectedCategory || availableSlugs.indexOf(selectedCategory) === -1) {
             selectedCategory = availableSlugs[0] || '';
         }
@@ -778,14 +777,19 @@
         setBusy(true);
         setStatus(t('loading', 'Loading…'), 'info');
 
-        $.post(ajaxUrl, {
-            action: 'll_get_editor_hub_items',
-            nonce: nonce,
-            wordset_id: wordsetId,
-            category: slug,
-            include_catalog: '0'
+        $.ajax({
+            url: ajaxUrl,
+            method: 'POST',
+            timeout: 30000,
+            data: {
+                action: 'll_get_editor_hub_items',
+                nonce: nonce,
+                wordset_id: wordsetId,
+                category: slug,
+                include_catalog: '0'
+            }
         }).done(function (res) {
-            if (!res || res.success !== true || !res.data) {
+            if (!res || res.success !== true || !res.data || !Array.isArray(res.data.items)) {
                 setStatus(t('load_error', 'Unable to load missing items.'), 'error');
                 return;
             }
@@ -793,7 +797,6 @@
             const responseSlug = (res.data.selected_category || slug || '').toString();
             const mergedPayload = mergeDatasetPayload(res.data, responseSlug, afterSaveState);
             setCachedCategoryPayload(responseSlug, mergedPayload);
-            selectedCategory = (mergedPayload.selected_category || slug || '').toString();
             let resolvedPreferredIndex = preferredIndex;
             if (afterSaveState && typeof afterSaveState === 'object') {
                 resolvedPreferredIndex = resolvePreferredIndexAfterSave(
@@ -813,6 +816,7 @@
         }).fail(function () {
             setStatus(t('load_error', 'Unable to load missing items.'), 'error');
         }).always(function () {
+            $categorySelect.val(selectedCategory);
             setBusy(false);
         });
     }
@@ -869,9 +873,8 @@
     }
 
     $categorySelect.on('change', function () {
-        selectedCategory = ($(this).val() || '').toString();
-        currentIndex = 0;
-        loadCategory(selectedCategory, currentIndex);
+        if (isBusy) return;
+        loadCategory(($(this).val() || '').toString(), 0);
     });
 
     $card.on('change', '[data-word-field="part_of_speech"]', function () {
