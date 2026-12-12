@@ -182,7 +182,7 @@ final class CategoryPrivacyAccessTest extends LL_Tools_TestCase
             update_term_meta($id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
             wp_cache_delete($id, 'term_meta');
         }
-        wp_lazyload_term_meta($ids);
+        wp_metadata_lazyloader()->queue_objects('term', $ids);
         $injected = false;
         $fail = static function (string $query) use ($wpdb, $ids, &$injected): string {
             if (!$injected && strpos($query, "FROM {$wpdb->termmeta} WHERE term_id IN") !== false
