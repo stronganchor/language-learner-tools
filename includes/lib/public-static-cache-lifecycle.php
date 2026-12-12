@@ -39,7 +39,9 @@ function ll_tools_public_static_cache_gc_entry_option(string $key): string {
 
 /** Never follow a shard junction/symlink outside the configured cache root. */
 function ll_tools_public_static_cache_gc_path_is_safe(string $file): bool {
-    $root = realpath(ll_tools_public_static_cache_dir());
+    $dir = ll_tools_public_static_cache_dir();
+    if ($dir === '') { return false; }
+    $root = realpath($dir);
     $parent = realpath(dirname($file));
     if (!is_string($root) || is_link($file)) { return false; }
     $root = rtrim(wp_normalize_path($root), '/');
@@ -56,7 +58,7 @@ function ll_tools_public_static_cache_gc_path_is_safe(string $file): bool {
 /** Verify existing ancestors before mkdir can follow an external junction. */
 function ll_tools_public_static_cache_gc_prepare_directory(string $file): bool {
     $dir = ll_tools_public_static_cache_dir();
-    if ($dir === '' || !wp_mkdir_p($dir)) { return false; }
+    if (!ll_tools_static_cache_prepare_directory($dir)) { return false; }
     $root = realpath($dir);
     if (!is_string($root)) { return false; }
     $root = rtrim(wp_normalize_path($root), '/');

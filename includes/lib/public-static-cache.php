@@ -107,15 +107,10 @@ function ll_tools_public_static_cache_max_bytes(?array $identity = null): int {
 }
 
 /**
- * Return the uploads-backed public static-cache directory.
+ * Return the public HTML cache directory.
  */
 function ll_tools_public_static_cache_dir(): string {
-    $uploads = wp_upload_dir(null, false, false);
-    if (!empty($uploads['error']) || empty($uploads['basedir'])) {
-        return '';
-    }
-
-    return trailingslashit((string) $uploads['basedir']) . LL_TOOLS_PUBLIC_STATIC_CACHE_DIRNAME;
+    return ll_tools_static_cache_directory(LL_TOOLS_PUBLIC_STATIC_CACHE_DIRNAME);
 }
 
 /**
@@ -134,7 +129,7 @@ function ll_tools_public_static_cache_quarantine_file(): string {
  */
 function ll_tools_public_static_cache_open_quarantine_lock() {
     $dir = ll_tools_public_static_cache_dir();
-    if ($dir === '' || !wp_mkdir_p($dir)) {
+    if (!ll_tools_static_cache_prepare_directory($dir)) {
         return null;
     }
 
@@ -864,7 +859,7 @@ function ll_tools_public_static_cache_file_path(string $key): string {
  */
 function ll_tools_public_static_cache_open_publication_lock(string $file, int $operation = LOCK_EX) {
     $dir = ll_tools_public_static_cache_dir();
-    if ($file === '' || $dir === '' || !wp_mkdir_p($dir)) {
+    if ($file === '' || !ll_tools_static_cache_prepare_directory($dir)) {
         return null;
     }
 
@@ -1902,7 +1897,8 @@ function ll_tools_store_public_static_cache(): void {
             ll_tools_public_static_cache_debug_log('skip_stale_publication');
             return;
         }
-        if (!ll_tools_public_static_cache_gc_prepare_directory($file) || !is_writable($dir)) {
+        if ($file !== ll_tools_public_static_cache_file_path((string) $context['key'])
+            || !ll_tools_public_static_cache_gc_prepare_directory($file) || !is_writable($dir)) {
             ll_tools_public_static_cache_debug_log('skip_unwritable_dir', [
                 'dir' => basename($dir),
             ]);
@@ -1910,8 +1906,11 @@ function ll_tools_store_public_static_cache(): void {
         }
 
         $index = trailingslashit($dir) . 'index.html';
-        if (!file_exists($index)) {
-            @file_put_contents($index, '');
+        if (!file_exists($index) && !is_link($index)) {
+            $handle = @fopen($index, 'xb');
+            if ($handle) {
+                @fclose($handle);
+            }
         }
 
         $tmp = $file . '.tmp-' . wp_generate_password(12, false, false);

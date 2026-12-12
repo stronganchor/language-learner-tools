@@ -6,13 +6,45 @@
 - Let LL Tools' own static caches handle known-safe anonymous pages where the plugin can refresh nonces and purge after content changes.
 - Keep browser/downstream cache lifetimes shorter than LL Tools' internal file-cache lifetimes unless a surface is proven safe for longer public caching.
 
+## Generated HTML storage
+
+Both caches use their existing dedicated uploads folders by default. On
+directory preparation LL Tools creates an Apache deny rule in
+`ll-public-static-cache` and `ll-dictionary-cache` if no `.htaccess` exists.
+Existing rules are preserved. Nginx, CDNs and Apache hosts with overrides
+disabled require their own access rules. Custom directory names require
+operator-managed rules too.
+
+For private storage, provision an empty writable directory outside the web
+root, unique to this WordPress installation and shared by all its workers.
+Set `LL_TOOLS_STATIC_CACHE_BASE_DIR` in wp-config.php to that absolute path.
+The equivalent `ll_tools_static_cache_base_dir` filter must resolve identically
+for web requests, CLI and cron. Each site uses a `site-{blog_id}` subdirectory.
+An invalid or unavailable base disables file access without falling back to
+uploads. Keep the original mount in place during a purge. Use a fresh empty
+destination on every switch, including a rollback.
+
+Before switching, deny direct HTTP reads of both current and retired folders
+at the origin and CDN, purge any cached copies, and retire the old generated
+files after active requests finish. Changing the base does not move or delete
+old files. Verify a known generated file fails with 403 or 404 through both
+paths and that the canonical public page and discovery URLs still work.
+
 ## Implemented Now
 
 - Dictionary HTML, browser data, AJAX payloads and crawler exports share one durable generation.
   In-flight payloads keep the generation observed before source reads. The
   numeric compatibility counter advances atomically, and persistent cache reads
   and writes stop while the generation is unavailable or quarantined.
-- Dictionary schema 4 coordinates invalidation and final rename with an exclusive
+- Dictionary schema 5 retires earlier generated HTML through the existing
+  maintenance job. Only canonical browse, visible entry details and populated
+  alphabet pages can publish files. Filter combinations render dynamically.
+  The default cold browse budgets are 60 requests per client and 240 per site
+  per search window, adjustable with `ll_tools_dictionary_html_browse_peer_limit`
+  and `ll_tools_dictionary_html_browse_site_limit`. A duplicate cold miss waits
+  briefly for the owner, then receives a retryable 503. Admission refusal
+  returns 429. Completed hits and valid stale responses are free.
+- Dictionary cache invalidation and final rename use an exclusive
   publication lock. Cache reads and per-key SQL lease acquisition share the
   same lock in shared mode, so they can proceed concurrently. Reads and final
   rename retry briefly when a lock conflicts, and publication still checks the

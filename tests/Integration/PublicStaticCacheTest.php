@@ -3,6 +3,58 @@ declare(strict_types=1);
 
 final class PublicStaticCacheTest extends LL_Tools_TestCase
 {
+    public function test_private_base_partitions_both_caches_and_preserves_existing_access_rules(): void
+    {
+        $base = wp_normalize_path(realpath(get_temp_dir())) . '/ll-static-' . wp_generate_uuid4();
+        $site = $base . '/site-' . get_current_blog_id();
+        $public = $site . '/ll-public-static-cache';
+        $dictionary = $site . '/ll-dictionary-cache';
+        $override = static fn() => $base;
+        add_filter('ll_tools_static_cache_base_dir', $override);
+        try {
+            $this->assertSame('', ll_tools_public_static_cache_dir(), 'A missing mount must not fall back to uploads.');
+            $this->assertSame('', ll_tools_dictionary_static_cache_dir());
+            $this->assertFalse(ll_tools_public_static_cache_gc_path_is_safe(getcwd() . '/example.html'));
+            $this->assertTrue(wp_mkdir_p($base));
+            $this->assertSame($public, wp_normalize_path(ll_tools_public_static_cache_dir()));
+            $this->assertSame($dictionary, wp_normalize_path(ll_tools_dictionary_static_cache_dir()));
+            foreach ([$public, $dictionary] as $dir) {
+                $this->assertTrue(ll_tools_static_cache_prepare_directory($dir));
+                $this->assertStringContainsString('Require all denied', file_get_contents($dir . '/.htaccess'));
+                file_put_contents($dir . '/.htaccess', '# site policy');
+                $this->assertTrue(ll_tools_static_cache_prepare_directory($dir));
+                $this->assertSame('# site policy', file_get_contents($dir . '/.htaccess'));
+            }
+            $this->assertFileDoesNotExist($base . '/.htaccess');
+            $this->assertFileDoesNotExist($site . '/.htaccess');
+            foreach (['', '.', '..', 'test/../ll-public-static-cache', '/uploads', 'C:\temp'] as $invalid) {
+                $this->assertSame('', ll_tools_static_cache_directory($invalid));
+            }
+        } finally {
+            remove_filter('ll_tools_static_cache_base_dir', $override);
+            foreach ([$public, $dictionary] as $dir) {
+                @unlink($dir . '/.htaccess');
+                @rmdir($dir);
+            }
+            @rmdir($site);
+            @rmdir($base);
+        }
+    }
+
+    public function test_invalid_private_base_disables_file_access_for_both_caches(): void
+    {
+        foreach (['', 'relative/cache', 'php://memory', false, []] as $base) {
+            $override = static fn() => $base;
+            add_filter('ll_tools_static_cache_base_dir', $override);
+            try {
+                $this->assertSame('', ll_tools_public_static_cache_dir());
+                $this->assertSame('', ll_tools_dictionary_static_cache_dir());
+            } finally {
+                remove_filter('ll_tools_static_cache_base_dir', $override);
+            }
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
