@@ -4033,16 +4033,34 @@ test('bubble pop decorative bubbles pop without affecting score or progress', as
     return !!(run && run.slug === 'bubble-pop' && run.decorativeBubbleCount > 0 && run.targetWordId && !run.awaitingPrompt);
   });
 
-  const decorativeTarget = await page.evaluate(() => {
+  const beforeState = await page.evaluate(() => ({
+    progressCount: Array.isArray(window.__queuedProgressEvents) ? window.__queuedProgressEvents.length : 0,
+    coins: String(document.querySelector('[data-ll-wordset-game-coins]')?.textContent || ''),
+    lives: String(document.querySelector('[data-ll-wordset-game-lives]')?.textContent || '')
+  }));
+
+  const target = await page.waitForFunction(() => {
     const run = window.LLWordsetGames.__debug.getRunState();
     const canvas = document.querySelector('[data-ll-wordset-game-canvas]');
     if (!run || !canvas) {
       return null;
     }
 
+    // Decorative bubbles enter from below the board. Wait for a visible,
+    // unobstructed center before sending a real mouse click.
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width / canvas.clientWidth;
+    const scaleY = rect.height / canvas.clientHeight;
     const bubble = (run.decorativeBubbleSnapshot || [])
       .filter((entry) => {
-        if (!entry || entry.exploding) {
+        if (!entry || entry.exploding || entry.y < entry.radius || entry.y + entry.radius > canvas.clientHeight) {
+          return false;
+        }
+        if (document.elementFromPoint(rect.left + entry.x * scaleX, rect.top + entry.y * scaleY) !== canvas) {
+          return false;
+        }
+        if (run.decorativeBubbleSnapshot.some((other) => other.id !== entry.id && !other.exploding
+          && Math.hypot(other.x - entry.x, other.y - entry.y) < other.radius + entry.radius)) {
           return false;
         }
 
@@ -4059,40 +4077,14 @@ test('bubble pop decorative bubbles pop without affecting score or progress', as
       return null;
     }
 
-    const rect = canvas.getBoundingClientRect();
     return {
       id: bubble.id,
-      x: rect.left + ((bubble.x / Math.max(1, canvas.clientWidth || run.width)) * rect.width),
-      y: rect.top + ((bubble.y / Math.max(1, canvas.clientHeight || run.height)) * rect.height)
+      x: rect.left + bubble.x * scaleX,
+      y: rect.top + bubble.y * scaleY
     };
-  });
-  expect(decorativeTarget).toBeTruthy();
-
-  const beforeState = await page.evaluate(() => ({
-    progressCount: Array.isArray(window.__queuedProgressEvents) ? window.__queuedProgressEvents.length : 0,
-    coins: String(document.querySelector('[data-ll-wordset-game-coins]')?.textContent || ''),
-    lives: String(document.querySelector('[data-ll-wordset-game-lives]')?.textContent || '')
-  }));
-
-  const decorativeClickPoint = await page.evaluate((bubbleId) => {
-    const run = window.LLWordsetGames.__debug.getRunState();
-    const canvas = document.querySelector('[data-ll-wordset-game-canvas]');
-    const bubble = run && Array.isArray(run.decorativeBubbleSnapshot)
-      ? run.decorativeBubbleSnapshot.find((entry) => entry && entry.id === bubbleId && !entry.exploding)
-      : null;
-    if (!run || !canvas || !bubble) {
-      return null;
-    }
-
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: rect.left + ((bubble.x / Math.max(1, canvas.clientWidth || run.width)) * rect.width),
-      y: rect.top + ((bubble.y / Math.max(1, canvas.clientHeight || run.height)) * rect.height)
-    };
-  }, decorativeTarget.id);
-  expect(decorativeClickPoint).toBeTruthy();
-
-  await page.mouse.click(decorativeClickPoint.x, decorativeClickPoint.y);
+  }, null, { timeout: 10000 });
+  const decorativeTarget = await target.jsonValue();
+  await page.mouse.click(decorativeTarget.x, decorativeTarget.y);
 
   await page.waitForFunction((bubbleId) => {
     const run = window.LLWordsetGames.__debug.getRunState();
@@ -4101,7 +4093,7 @@ test('bubble pop decorative bubbles pop without affecting score or progress', as
     }
     const bubbles = Array.isArray(run.decorativeBubbleSnapshot) ? run.decorativeBubbleSnapshot : [];
     return bubbles.some((bubble) => bubble.id === bubbleId && bubble.exploding) || !bubbles.some((bubble) => bubble.id === bubbleId);
-  }, decorativeTarget.id);
+  }, decorativeTarget.id, { timeout: 5000 });
   await page.waitForFunction(() => {
     const events = Array.isArray(window.__audioEventLog) ? window.__audioEventLog : [];
     return events.includes('bubble-pop-feedback');
