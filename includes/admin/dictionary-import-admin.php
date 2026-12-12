@@ -169,7 +169,7 @@ function ll_tools_dictionary_import_stream_tsv_file(string $file_path, callable 
         return new WP_Error('ll_tools_dictionary_file_too_large', __('The uploaded TSV file exceeds the allowed size.', 'll-tools-text-domain'));
     }
 
-    $handle = fopen($file_path, 'r');
+    $handle = fopen($file_path, 'rb');
     if ($handle === false) {
         return new WP_Error('ll_tools_dictionary_file_open_failed', __('Could not open the uploaded TSV file.', 'll-tools-text-domain'));
     }
@@ -178,6 +178,11 @@ function ll_tools_dictionary_import_stream_tsv_file(string $file_path, callable 
     $rows_total = 0;
     $bytes_read = 0;
     $header = [];
+
+    // Consume an optional UTF-8 BOM before CSV interprets a quoted first field.
+    if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+        rewind($handle);
+    }
 
     while (true) {
         $record_start = ftell($handle);
@@ -202,10 +207,6 @@ function ll_tools_dictionary_import_stream_tsv_file(string $file_path, callable 
         $line_number++;
         if (!is_array($data)) {
             continue;
-        }
-
-        if ($line_number === 1 && !empty($data[0])) {
-            $data[0] = preg_replace('/^\xEF\xBB\xBF/u', '', (string) $data[0]) ?? (string) $data[0];
         }
 
         $data = array_map(static function ($value): string {

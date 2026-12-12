@@ -19,7 +19,7 @@ function ll_word_audio_shortcode($atts = [], $content = null) {
     $host_post_id = ll_word_audio_get_host_post_id();
 
     // Ensure content is not empty
-    if (empty($content)) {
+    if ($content === null || $content === '') {
         return '';
     }
 
@@ -87,7 +87,7 @@ function ll_word_audio_shortcode($atts = [], $content = null) {
         );
     }
     $output .= do_shortcode($original_content);
-    if (!empty($english_meaning)) {
+    if (is_string($english_meaning) && $english_meaning !== '') {
         $output .= ' (' . esc_html($english_meaning) . ')';
     }
     $output .= '</span>';

@@ -5263,6 +5263,23 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertSame($job_id, ll_tools_dictionary_import_get_last_job_id($admin_id));
     }
 
+    public function test_dictionary_tsv_parser_handles_bom_before_quoted_fields(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'lltd_');
+        $this->assertNotFalse($file);
+        try {
+            file_put_contents($file, "\xEF\xBB\xBF\"entry\"\tdefinition\r\nAva\twater\r\n");
+            $rows = ll_tools_dictionary_parse_tsv_file($file);
+            $this->assertSame([['entry' => 'Ava', 'definition' => 'water']], $rows);
+
+            file_put_contents($file, "\xEF\xBB\xBF\"Ava\"\twater\n");
+            $rows = ll_tools_dictionary_parse_tsv_file($file);
+            $this->assertSame('Ava', $rows[0]['entry']);
+        } finally {
+            unlink($file);
+        }
+    }
+
     public function test_header_tsv_import_supports_multilingual_gloss_columns(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
