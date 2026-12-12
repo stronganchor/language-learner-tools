@@ -844,7 +844,7 @@ function ll_flashcards_get_mode_ui_config(): array {
 }
 
 /** Enqueue styles/scripts and localize data. Returns the localized data array for per-instance scoping. */
-function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool $preselected, array $initial_words, string $firstCategoryName, array $catalog_page = []): array {
+function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool $preselected, array $initial_words, string $firstCategoryName, array $catalog_page = [], bool $defer_assets = false): array {
     wp_enqueue_script('jquery');
 
     // ---- Robust defaults to avoid "Undefined array key" notices ----
@@ -855,24 +855,32 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         ? (bool) $atts['wordset_fallback']
         : ($wordset === '');
 
-    ll_enqueue_asset_by_timestamp('/css/flashcard/base.css', 'll-tools-flashcard-style');
-    ll_enqueue_asset_by_timestamp('/css/self-check-shared.css', 'll-tools-self-check-shared', ['ll-tools-flashcard-style']);
-    ll_enqueue_asset_by_timestamp(
+    $styles = [];
+    $asset = static function ($path, $handle, $deps = [], $footer = false) use ($defer_assets, &$styles) {
+        ll_enqueue_asset_by_timestamp($path, $handle, $deps, $footer, $defer_assets);
+        if ($defer_assets && str_ends_with($path, '.css')) {
+            $styles[] = $handle;
+        }
+    };
+
+    $asset('/css/flashcard/base.css', 'll-tools-flashcard-style');
+    $asset('/css/self-check-shared.css', 'll-tools-self-check-shared', ['ll-tools-flashcard-style']);
+    $asset(
         '/css/flashcard/mode-practice.css',
         'll-tools-flashcard-mode-practice',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-learning.css',
         'll-tools-flashcard-mode-learning',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-listening.css',
         'll-tools-flashcard-mode-listening',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-gender.css',
         'll-tools-flashcard-mode-gender',
         ['ll-tools-flashcard-style']
@@ -881,33 +889,33 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     $shortcode_folder = '/js/flashcard-widget/';
 
     // Core & modules - enqueue in dependency order
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'audio.js',    'll-tools-flashcard-audio',   ['jquery'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'loader.js',   'll-tools-flashcard-loader',  ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'options.js',  'll-tools-flashcard-options', ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'option-conflicts.js', 'll-tools-option-conflicts', [], true);
+    $asset($shortcode_folder . 'audio.js',    'll-tools-flashcard-audio',   ['jquery'], true);
+    $asset($shortcode_folder . 'loader.js',   'll-tools-flashcard-loader',  ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset($shortcode_folder . 'options.js',  'll-tools-flashcard-options', ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset($shortcode_folder . 'option-conflicts.js', 'll-tools-option-conflicts', [], true);
 
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'util.js',       'll-flc-util',        ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp('/js/self-check-shared.js', 'll-tools-self-check-shared-script', ['jquery'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'mode-config.js','ll-flc-mode-config', ['ll-flc-util'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'state.js',      'll-flc-state',       ['ll-flc-mode-config'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'progress-tracker.js', 'll-flc-progress-tracker', ['ll-flc-state'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'dom.js',       'll-flc-dom',       ['ll-flc-state'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'audio-visualizer.js', 'll-flc-audio-visualizer', ['ll-flc-dom'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'effects.js',   'll-flc-effects',   ['ll-flc-dom'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'cards.js',     'll-flc-cards',     ['ll-flc-dom', 'll-flc-state', 'll-flc-effects'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'selection.js', 'll-flc-selection', ['ll-flc-cards', 'll-tools-option-conflicts'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'results.js',   'll-flc-results',   ['ll-flc-state', 'll-flc-dom', 'll-flc-effects'], true);
+    $asset($shortcode_folder . 'util.js',       'll-flc-util',        ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset('/js/self-check-shared.js', 'll-tools-self-check-shared-script', ['jquery'], true);
+    $asset($shortcode_folder . 'mode-config.js','ll-flc-mode-config', ['ll-flc-util'], true);
+    $asset($shortcode_folder . 'state.js',      'll-flc-state',       ['ll-flc-mode-config'], true);
+    $asset($shortcode_folder . 'progress-tracker.js', 'll-flc-progress-tracker', ['ll-flc-state'], true);
+    $asset($shortcode_folder . 'dom.js',       'll-flc-dom',       ['ll-flc-state'], true);
+    $asset($shortcode_folder . 'audio-visualizer.js', 'll-flc-audio-visualizer', ['ll-flc-dom'], true);
+    $asset($shortcode_folder . 'effects.js',   'll-flc-effects',   ['ll-flc-dom'], true);
+    $asset($shortcode_folder . 'cards.js',     'll-flc-cards',     ['ll-flc-dom', 'll-flc-state', 'll-flc-effects'], true);
+    $asset($shortcode_folder . 'selection.js', 'll-flc-selection', ['ll-flc-cards', 'll-tools-option-conflicts'], true);
+    $asset($shortcode_folder . 'results.js',   'll-flc-results',   ['ll-flc-state', 'll-flc-dom', 'll-flc-effects'], true);
 
     // New mode-specific modules (loaded after selection.js)
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/learning.js',  'll-flc-mode-learning',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/practice.js',  'll-flc-mode-practice',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/self-check.js', 'll-flc-mode-self-check', ['ll-flc-selection', 'll-tools-self-check-shared-script', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/listening.js', 'll-flc-mode-listening', ['ll-flc-selection', 'll-flc-audio-visualizer', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/gender.js',    'll-flc-mode-gender',    ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
+    $asset($shortcode_folder . 'modes/learning.js',  'll-flc-mode-learning',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/practice.js',  'll-flc-mode-practice',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/self-check.js', 'll-flc-mode-self-check', ['ll-flc-selection', 'll-tools-self-check-shared-script', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/listening.js', 'll-flc-mode-listening', ['ll-flc-selection', 'll-flc-audio-visualizer', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/gender.js',    'll-flc-mode-gender',    ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
 
     // Main orchestrator depends on the mode modules as well
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         $shortcode_folder . 'main.js',
         'll-flc-main',
         [
@@ -927,7 +935,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     );
 
     // Category selector script remains the same
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         $shortcode_folder . 'category-selection.js',
         'll-tools-category-selection-script',
         ['jquery', 'll-flc-main', 'll-tools-locale-sort'],
@@ -1127,12 +1135,36 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'preloadTuning'        => $preload_tuning,
     ];
 
-    wp_localize_script('ll-tools-flashcard-audio', 'llToolsFlashcardsData', $localized_data);
-
-    // Messages are also single-owner. The mode/state chain depends on util, so
-    // later modules do not need duplicate assignments on their own handles.
     $messages = ll_flashcards_get_messages();
-    wp_localize_script('ll-flc-util', 'llToolsFlashcardsMessages', $messages);
+    if ($defer_assets) {
+        // Let regular widgets and shared dependencies print first, in either shortcode order.
+        // WordPress emits only the remaining handles, with their normal localization and filters.
+        add_action('wp_footer', static function () use ($styles, $localized_data, $messages) {
+            $scripts = wp_scripts();
+            // Launchers can extend the catalog before the learner opens a quiz.
+            $globals = [
+                'll-tools-flashcard-audio' => ['llToolsFlashcardsData', $localized_data],
+                'll-flc-util' => ['llToolsFlashcardsMessages', $messages],
+            ];
+            foreach ($globals as $handle => [$name, $data]) {
+                if (!wp_script_is($handle, 'done')) {
+                    wp_localize_script($handle, $name, $data);
+                    $scripts->print_extra_script($handle);
+                    $scripts->add_data($handle, 'data', '');
+                }
+            }
+            ob_start();
+            wp_styles()->do_items($styles);
+            $scripts->do_items(['ll-tools-category-selection-script']);
+            $markup = ob_get_clean();
+            if ($markup !== '') {
+                echo '<template data-ll-quiz-assets>' . $markup . '</template>';
+            }
+        }, 100);
+    } else {
+        wp_localize_script('ll-tools-flashcard-audio', 'llToolsFlashcardsData', $localized_data);
+        wp_localize_script('ll-flc-util', 'llToolsFlashcardsMessages', $messages);
+    }
 
     return $localized_data;
 }

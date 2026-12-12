@@ -889,4 +889,7 @@
 
     root.LLFlashcards = root.LLFlashcards || {};
     root.LLFlashcards.Dom = Dom;
+    if (typeof document !== 'undefined' && typeof document.dispatchEvent === 'function' && typeof Event === 'function') {
+        document.dispatchEvent(new Event('lltools:flashcard-dom-ready'));
+    }
 })(window, jQuery);

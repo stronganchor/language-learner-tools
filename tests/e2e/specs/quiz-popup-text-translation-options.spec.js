@@ -61,6 +61,12 @@ test('quiz popup keeps text translation answer options from a paged launch card'
     });
   });
 
+  const startupAssets = [];
+  page.on('request', (request) => {
+    if (/\/(?:js\/flashcard-widget\/|css\/flashcard\/|media\/(?:right|wrong)-answer\.mp3)/.test(request.url())) {
+      startupAssets.push(request.url());
+    }
+  });
   await page.goto(fixture.pagePath, { waitUntil: 'domcontentloaded' });
 
   const trigger = page.locator('.ll-quiz-page-trigger').filter({
@@ -75,6 +81,8 @@ test('quiz popup keeps text translation answer options from a paged launch card'
     null,
     { timeout: 60000 }
   );
+  expect(startupAssets).toEqual([]);
+  await expect(page.locator('template[data-ll-quiz-assets]')).toHaveCount(1);
 
   const triggerData = await trigger.evaluate((el) => ({
     mode: el.getAttribute('data-mode') || '',
@@ -105,6 +113,14 @@ test('quiz popup keeps text translation answer options from a paged launch card'
     });
   }, fixture.categoryName);
 
+  const blockedAsset = '**/flashcard-widget/main.js*';
+  await page.route(blockedAsset, (route) => route.abort());
+  await trigger.press('Space');
+  const recovery = page.locator('.ll-quiz-grid-load-status');
+  const retry = recovery.getByRole('button');
+  await expect(retry).toBeVisible();
+  await expect(recovery.getByRole('link')).toHaveAttribute('href', await trigger.getAttribute('href'));
+  await page.unroute(blockedAsset);
   const wordsResponsePromise = page.waitForResponse((response) => {
     if (!response.url().includes('/wp-admin/admin-ajax.php')) {
       return false;
@@ -117,7 +133,7 @@ test('quiz popup keeps text translation answer options from a paged launch card'
       && postData.includes('option_type=text_translation');
   }, { timeout: 90000 });
 
-  await trigger.click({ force: true });
+  await retry.click();
 
   const popup = page.locator('#ll-tools-flashcard-quiz-popup');
   await expect(popup).toBeVisible({ timeout: 60000 });
