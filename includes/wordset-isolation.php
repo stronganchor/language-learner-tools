@@ -2,6 +2,7 @@
 if (!defined('WPINC')) { die; }
 
 require_once __DIR__ . '/lib/mutation-job-state.php';
+require_once __DIR__ . '/lib/complete-source-reads.php';
 
 if (!defined('LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION')) {
     define('LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION', 'll_tools_wordset_isolation_enabled');
@@ -251,7 +252,7 @@ function ll_tools_get_category_isolation_source_id($category, ?bool &$complete =
     $complete = true;
     $wpdb->last_error = '';
     $term = function_exists('ll_tools_resolve_word_category_term')
-        ? ll_tools_resolve_word_category_term($category)
+        ? ll_tools_resolve_word_category_term($category, $complete)
         : get_term($category, 'word-category');
     if (!($term instanceof WP_Term) || is_wp_error($term) || $wpdb->last_error !== '') {
         if (is_wp_error($term) || $wpdb->last_error !== '') {
@@ -260,10 +261,8 @@ function ll_tools_get_category_isolation_source_id($category, ?bool &$complete =
         return 0;
     }
 
-    $wpdb->last_error = '';
-    $origin_id = max(0, (int) get_term_meta((int) $term->term_id, LL_TOOLS_CATEGORY_ISOLATION_SOURCE_META_KEY, true));
-    if ($wpdb->last_error !== '') {
-        $complete = false;
+    $origin_id = (int) ll_tools_get_checked_term_meta((int) $term->term_id, LL_TOOLS_CATEGORY_ISOLATION_SOURCE_META_KEY, $complete);
+    if (!$complete) {
         return 0;
     }
     return $origin_id > 0 ? $origin_id : (int) $term->term_id;

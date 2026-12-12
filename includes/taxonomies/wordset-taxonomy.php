@@ -54,7 +54,8 @@ function ll_tools_normalize_wordset_visibility($value): string {
     return ($visibility === 'private') ? 'private' : 'public';
 }
 
-function ll_tools_resolve_wordset_term_id($wordset): int {
+function ll_tools_resolve_wordset_term_id($wordset, ?bool &$complete = null): int {
+    $complete = true;
     if ($wordset instanceof WP_Term) {
         return ($wordset->taxonomy === 'wordset') ? (int) $wordset->term_id : 0;
     }
@@ -72,33 +73,19 @@ function ll_tools_resolve_wordset_term_id($wordset): int {
         return 0;
     }
 
-    $term = get_term_by('slug', sanitize_title($wordset), 'wordset');
-    if ($term instanceof WP_Term && !is_wp_error($term)) {
-        return (int) $term->term_id;
-    }
-
-    $term = get_term_by('name', $wordset, 'wordset');
-    if ($term instanceof WP_Term && !is_wp_error($term)) {
-        return (int) $term->term_id;
-    }
-
-    return 0;
+    $term = ll_tools_find_term_by_slug_or_name($wordset, 'wordset', $complete);
+    return ($term instanceof WP_Term) ? (int) $term->term_id : 0;
 }
 
 function ll_tools_get_wordset_visibility($wordset, ?bool &$complete = null): string {
-    global $wpdb;
-
-    $complete = true;
-    $wordset_id = ll_tools_resolve_wordset_term_id($wordset);
+    $wordset_id = ll_tools_resolve_wordset_term_id($wordset, $complete);
     if ($wordset_id <= 0) {
-        return 'public';
+        return $complete ? 'public' : 'private';
     }
 
-    $wpdb->last_error = '';
-    $raw = get_term_meta($wordset_id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, true);
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return 'public';
+    $raw = ll_tools_get_checked_term_meta($wordset_id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, $complete);
+    if (!$complete) {
+        return 'private';
     }
     $visibility = ll_tools_normalize_wordset_visibility($raw);
 
@@ -884,8 +871,7 @@ function ll_tools_current_user_can_manage_wordset_categories($wordsets = []): bo
 }
 
 function ll_tools_user_can_view_wordset($wordset, int $user_id = 0, ?bool &$complete = null): bool {
-    $complete = true;
-    $wordset_id = ll_tools_resolve_wordset_term_id($wordset);
+    $wordset_id = ll_tools_resolve_wordset_term_id($wordset, $complete);
     if ($wordset_id <= 0) {
         return false;
     }

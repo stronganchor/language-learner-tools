@@ -1,6 +1,8 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+require_once __DIR__ . '/../lib/complete-source-reads.php';
+
 if (!defined('LL_TOOLS_CATEGORY_VISIBILITY_META_KEY')) {
     define('LL_TOOLS_CATEGORY_VISIBILITY_META_KEY', 'll_category_visibility');
 }
@@ -166,23 +168,7 @@ function ll_tools_resolve_word_category_term($category, ?bool &$complete = null)
         return null;
     }
 
-    $wpdb->last_error = '';
-    $term = get_term_by('slug', sanitize_title($category), 'word-category');
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return null;
-    }
-    if ($term instanceof WP_Term && !is_wp_error($term)) {
-        return $term;
-    }
-
-    $wpdb->last_error = '';
-    $term = get_term_by('name', $category, 'word-category');
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return null;
-    }
-    return ($term instanceof WP_Term && !is_wp_error($term)) ? $term : null;
+    return ll_tools_find_term_by_slug_or_name($category, 'word-category', $complete);
 }
 
 function ll_tools_resolve_word_category_term_id($category, ?bool &$complete = null): int {
@@ -634,12 +620,9 @@ function ll_tools_get_word_category_selector_rows(int $wordset_id = 0, array $ar
 }
 
 function ll_tools_get_category_visibility($category, ?bool &$complete = null): string {
-    global $wpdb;
-
-    $complete = true;
-    $term_id = ll_tools_resolve_word_category_term_id($category);
+    $term_id = ll_tools_resolve_word_category_term_id($category, $complete);
     if ($term_id <= 0) {
-        return 'public';
+        return $complete ? 'public' : 'private';
     }
 
     $meta_term_id = $term_id;
@@ -648,30 +631,26 @@ function ll_tools_get_category_visibility($category, ?bool &$complete = null): s
         $source_term_id = (int) ll_tools_get_category_isolation_source_id($term_id, $source_complete);
         if (!$source_complete) {
             $complete = false;
-            return 'public';
+            return 'private';
         }
         if ($source_term_id > 0 && $source_term_id !== $term_id) {
             $meta_term_id = $source_term_id;
         }
     }
 
-    $wpdb->last_error = '';
     $visibility = ll_tools_normalize_category_visibility(
-        get_term_meta($meta_term_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, true)
+        ll_tools_get_checked_term_meta($meta_term_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, $complete)
     );
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return 'public';
+    if (!$complete) {
+        return 'private';
     }
 
     if ($meta_term_id !== $term_id) {
         // A wordset-owned copy may be more restrictive than its source. Keep
         // source privacy authoritative so an override can never publish it.
-        $wpdb->last_error = '';
-        $local_visibility = get_term_meta($term_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, true);
-        if ($wpdb->last_error !== '') {
-            $complete = false;
-            return 'public';
+        $local_visibility = ll_tools_get_checked_term_meta($term_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, $complete);
+        if (!$complete) {
+            return 'private';
         }
         if ($local_visibility === 'private') {
             $visibility = 'private';
@@ -5469,7 +5448,6 @@ function ll_get_deepest_categories($post_id) {
 function ll_get_category_depth($category_id, $depth = 0) {
     return 0;
 }
-add_action('switch_blog', 'll_tools_epoch_request_cache_reset', 1, 0);
 
 /**
  * Determine a sensible default answer option for legacy categories.
@@ -5487,6 +5465,7 @@ function ll_tools_epoch_request_cache_reset(?string $cache_key = null): void {
         unset($GLOBALS['ll_tools_epoch_request_cache'][$cache_key]);
     }
 }
+add_action('switch_blog', 'll_tools_epoch_request_cache_reset', 1, 0);
 
 function ll_tools_epoch_request_cache_set(string $cache_key, int $epoch): int {
     if (!isset($GLOBALS['ll_tools_epoch_request_cache']) || !is_array($GLOBALS['ll_tools_epoch_request_cache'])) {
