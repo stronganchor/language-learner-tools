@@ -11,8 +11,10 @@ being folded into a small opportunistic fix.
 
 ## December 4 audit follow-up
 
-- Cache placement and CDN denial for current and retired generated HTML still
-  need host verification. Guest collection keeps its existing default. The site
+- Both HTML caches now support a private per-site storage base and provision
+  default Apache deny rules without replacing existing ones. Verify current
+  and retired paths at the origin and CDN using [Cache Follow-Ups](docs/CACHE_FOLLOWUPS.md).
+  Guest collection keeps its existing default. The site
   owner decides activation policy and retention after deactivation. The report
   warns when admission is capped. On December 12, a MySQL 8.0.35 fixture with
   600,000 address-days and 34,500 distinct addresses produced identical counts
@@ -21,23 +23,25 @@ being folded into a small opportunistic fix.
   MariaDB 10.4.32 returned the same counts. Its median times were 58 vs. 117 ms
   for seven days and 279 vs. 243 ms for 30 days. Retain the single rollup
   pending measurements of actual report traffic and hosting conditions.
-- Free-text dictionary HTML now uses a cold admission budget and stops writing
-  arbitrary search HTML files. Keep historical file cleanup and cold browse
-  and entry latency on the host performance worklist.
-- Hidden Categories skips an empty learner scope and limits card hydration to
-  the learner's hidden IDs. Cold shared eligibility and populated preview
-  latency still need measurements at realistic scope sizes.
+- Dictionary schema 5 schedules earlier generated HTML for cleanup. Cold
+  browse and search requests have separate budgets. Only canonical pages,
+  visible entry details and populated alphabet pages can add files. Monitor
+  latency and admission rates on representative traffic.
+- Hidden Categories skips an empty scope, batches category versions and
+  renders at most 12 previews per request. The translation catalog supports
+  ID cursors for both collections. See the [December measurements](tests/performance/README.md#december-12-maintenance-measurements).
 - New offline exports negotiate read-only progress pages with the server.
   Old installed bundles retain the 5,000-ID response. A 7,001-word Android
   fixture resumed after a process restart, and dense 8,019-word Chromium
   fixtures recovered after interrupted writes. Translation writes can omit
-  the catalog with `include_after=false`. Paging the staff catalog read
-  remains open. Cold recorder and legacy wordset attribution, Category Video
-  speaker SQL, and device decoder memory need matched measurements. Keep native device acceptance separate
-  from browser or Windows debug build results.
-- The older release branch remains a separate integration concern. Verify the
-  isolated getID3 analyzer, bundled updater parser and Android builder lockfile
-  on the intended release ref before publishing.
+  the catalog with `include_after=false`. The WebP optimizer now checkpoints
+  scans and sorted blocks and retains the original selection during conversion.
+  [Category Video profiling](tests/performance/category-video-profile.md)
+  covers speaker SQL and mounted rows. Decoder peak memory still needs a
+  physical device. Recorder production media and hosting latency remain open.
+- The local branch now bundles getID3 1.9.29. The bundled updater and its Markdown parsers are namespace-isolated.
+  The older release branch remains a separate integration concern. Verify the
+  analyzer, updater and Android builder lockfile on the intended release ref.
 
 ## November 21 audit follow-up
 

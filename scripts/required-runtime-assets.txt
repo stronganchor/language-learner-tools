@@ -15,6 +15,7 @@ includes/lib/complete-source-reads.php
 includes/lib/site-request-cache.php
 includes/lib/admin-quiz-counts.php
 includes/lib/webp-optimizer-summary.php
+includes/lib/webp-optimizer-queue.php
 includes/lib/content-routes.php
 includes/lib/audio-file-analysis.php
 vendor/getid3/getid3.php

@@ -3,6 +3,50 @@
 The benchmark suite is opt-in because performance timings are noisier and slower
 than normal regression tests.
 
+## December 12 maintenance measurements
+
+These local measurements used isolated WordPress 7.0.2, PHP 8.4 and synthetic
+media. Other tests ran concurrently. No history or budgets changed.
+
+- On the default large fixture, the throttled legacy URL reached 301 headers
+  after 167 ms and the following canonical cache hit after another 180 ms.
+  The direct canonical control reached headers after 173 ms. Ready times were
+  10.038 and 9.875 seconds. A second legacy check measured 180 and 169 ms to
+  headers and 9.980 seconds to ready. The earlier 11.396-second Local redirect
+  remains unexplained on its original worker stack.
+- On the 209-category Genç fixture, three alternating fresh WP-CLI processes
+  per implementation called `ll_tools_get_wordset_page_categories` with all
+  IDs, deferred previews and the normal hidden batch size, then
+  `ll_tools_wordset_page_render_hidden_batch` with two previews per card.
+  The scoped implementation at `68efae88` took 472 queries and a median
+  271.2 ms. Batch epoch reads and reuse of primed ownership took 68 queries
+  and 157 ms. Each run returned identical HTML for 12 cards with 197 IDs
+  remaining. An empty scope returned immediately without SQL. These timings
+  precede the additional shortcut for identical image and total counts.
+- The same fixture's full translation response had 209 categories, 209
+  lessons and 157,762 JSON bytes. The first 50 categories used 11,415 bytes.
+  The first 50 lessons used 27,012 bytes. These are uncompressed payloads.
+- After a guarded summary reset, one recorder-only cold/warm pair completed
+  all 209 cards in 74.118 and 13.674 seconds. A second reset with browser media
+  blocked yielded 58.112 and 12.595 seconds. Each cold run made 36 summary
+  requests. Neither warm run required one. The table shows per-request medians.
+
+| Recorder run | Browser time to headers | Body download | PHP through admin_init | Total PHP | SQL within PHP | Decode to DOM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold | 1,307 ms | 65 ms | 672 ms | 1,296 ms | 227 ms | 4 ms |
+| Cold, media blocked | 943 ms | 66 ms | 508 ms | 905 ms | 157 ms | 2.8 ms |
+
+Server times used request-start, hook and shutdown timestamps with
+`SAVEQUERIES` enabled. Phases overlap. PHP startup and SQL changed between
+runs, so the difference cannot be assigned to media alone. The recorder used
+one assigned scope and generated fallback media. Retain the six-category
+default until measured with other assignments and realistic media.
+
+See [Category Video profiling](category-video-profile.md) for the separate
+speaker lookup and browser list measurements.
+
+## Local profiling
+
 For a read-only Audio Processor count profile against existing Local data, run
 `wp eval-file tests/performance/profile-audio-processor-counts.php --user=<staff-user>`
 from the matching WordPress installation (use the absolute script path when
