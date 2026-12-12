@@ -2310,7 +2310,10 @@
         if (Dom && typeof Dom.updateSimpleProgress === 'function') {
             try {
                 const isLevelOne = session.level === LEVEL_ONE;
+                const messages = getMessages();
+                const levelLabel = messages['genderProgressLevel' + session.level] || ('Level ' + session.level);
                 Dom.updateSimpleProgress(isLevelOne ? progressedCount : session.progressMaxAnsweredCount, total, {
+                    ariaLabel: (messages.genderProgressTitle || 'Gender progress') + ' · ' + levelLabel,
                     announcePercentage: isLevelOne
                 });
             } catch (_) { /* no-op */ }

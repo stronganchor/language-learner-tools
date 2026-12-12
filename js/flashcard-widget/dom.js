@@ -789,7 +789,7 @@
 
             const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, State.MIN_CORRECT_COUNT), 0);
             const maxPossibleAnswers = totalCount * State.MIN_CORRECT_COUNT;
-            const completedPercentage = maxPossibleAnswers > 0 ? (totalCorrectAnswers / maxPossibleAnswers) * 100 : 0;
+            const completedPercentage = maxPossibleAnswers > 0 ? Math.min(100, (totalCorrectAnswers / maxPossibleAnswers) * 100) : 0;
 
             const totalIntroductionRepetitions = Object.values(wordIntroductionProgress).reduce((sum, count) => sum + Math.min(count, State.AUDIO_REPETITIONS), 0);
             const maxPossibleIntroductions = totalCount * State.AUDIO_REPETITIONS;
@@ -797,12 +797,15 @@
 
             if (!$progress.find('.completed-fill').length) {
                 $progress.html(`
-                    <div class="learning-progress-bar">
+                    <div class="learning-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100">
                         <div class="learning-progress-fill introduced-fill"></div>
                         <div class="learning-progress-fill completed-fill"></div>
                     </div>
                 `);
             }
+            $progress.find('.learning-progress-bar')
+                .attr('aria-label', getMessages().learningModeShort || 'Learning')
+                .attr('aria-valuenow', String(completedPercentage));
             $progress.find('.introduced-fill').css('width', introducedPercentage + '%');
             $progress.find('.completed-fill').css('width', completedPercentage + '%');
             $progress.show();
@@ -841,12 +844,16 @@
             }
 
             $bar
-                .attr('aria-valuemax', String(total || 0))
+                .attr('aria-label', opts.ariaLabel || getMessages().progressLabel || 'Progress')
+                .attr('aria-valuemax', String(total || 1))
                 .attr('aria-valuenow', String(clampedCurrent));
             if (opts.announcePercentage) {
                 $bar.removeAttr('aria-valuetext');
             } else {
-                $bar.attr('aria-valuetext', total > 0 ? (String(clampedCurrent) + ' of ' + String(total)) : '0');
+                const template = getMessages().progressCount || '%1$d of %2$d';
+                $bar.attr('aria-valuetext', total > 0
+                    ? template.replace(/%([12])\$d/g, (_, index) => String(index === '1' ? clampedCurrent : total))
+                    : '0');
             }
 
             $fill.css('width', widthValue);

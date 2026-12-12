@@ -91,6 +91,8 @@
                 },
                 body: body.toString(),
                 signal: controller ? controller.signal : undefined
+            }).then(function (response) {
+                return response.json();
             });
         var deadline = new Promise(function (resolve, reject) {
             timeoutId = window.setTimeout(function () {
@@ -103,12 +105,11 @@
         });
 
         Promise.race([request, deadline]).then(function (response) {
-            return response.json();
-        }).then(function (response) {
             if (button.__llContentLessonProgressAttempt !== attempt) {
                 return;
             }
-            if (!response || response.success !== true || !response.data) {
+            if (!response || response.success !== true || !response.data
+                || typeof response.data.completed !== 'boolean') {
                 var errorMessage = response && response.data && response.data.message
                     ? String(response.data.message)
                     : getString('error', 'Lesson progress could not be saved.');

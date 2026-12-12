@@ -696,6 +696,9 @@ function ll_flashcards_get_messages(): array {
         'genderNextActivity'      => __('Next', 'll-tools-text-domain'),
         'genderNextChunk'         => __('Next Set', 'll-tools-text-domain'),
         'genderProgressTitle'     => __('Gender progress', 'll-tools-text-domain'),
+        'progressLabel'           => __('Progress', 'll-tools-text-domain'),
+        /* translators: 1: completed items, 2: total items. */
+        'progressCount'           => __('%1$d of %2$d', 'll-tools-text-domain'),
         'genderProgressCurrentSet'=> __('Current set', 'll-tools-text-domain'),
         'genderProgressWords'     => __('%d words', 'll-tools-text-domain'),
         'genderProgressLevel1'    => __('Level 1', 'll-tools-text-domain'),

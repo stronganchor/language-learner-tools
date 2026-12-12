@@ -39,6 +39,7 @@ test('Learn advances during each mastery answer and caps progress per word', asy
   const result = await page.evaluate(() => {
     const state = window.LLFlashcards.State;
     const learning = window.LLFlashcards.Modes.Learning;
+    window.llToolsFlashcardsMessages = { learningModeShort: 'Öğrenme' };
     state.MIN_CORRECT_COUNT = 4;
     learning.initialize();
     state.introducedWordIDs = state.wordsToIntroduce.slice();
@@ -46,7 +47,11 @@ test('Learn advances during each mastery answer and caps progress per word', asy
     learning.onFirstRoundStart();
 
     const fill = document.querySelector('.completed-fill');
-    const width = () => parseFloat(document.querySelector('.completed-fill').style.width);
+    const ariaValues = [];
+    const width = () => {
+      ariaValues.push(document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'));
+      return parseFloat(fill.style.width);
+    };
     const answer = (id, hadWrongThisTurn = false) => {
       learning.onCorrectAnswer({ targetWord: { id }, hadWrongThisTurn });
       return width();
@@ -57,12 +62,15 @@ test('Learn advances during each mastery answer and caps progress per word', asy
 
     return {
       progress,
+      ariaValues,
       introWidth: document.querySelector('.introduced-fill').style.width,
       sameFill: fill === document.querySelector('.completed-fill')
     };
   });
 
   expect(result.progress).toEqual([0, 12.5, 25, 37.5, 50, 50, 50, 50, 62.5, 75, 87.5, 100]);
+  expect(result.ariaValues).toEqual(result.progress.map(String));
+  await expect(page.getByRole('progressbar', {name: 'Öğrenme'})).toHaveAttribute('aria-valuemax', '100');
   expect(result.introWidth).toBe('100%');
   expect(result.sameFill).toBe(true);
 });

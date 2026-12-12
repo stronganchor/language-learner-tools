@@ -728,6 +728,7 @@ test('level-one credits each correct answer and completes only after required re
     const Gender = window.LLFlashcards.Modes.Gender;
     Gender.initialize();
 
+    window.llToolsFlashcardsMessages = {genderProgressTitle: 'Cinsiyet', genderProgressLevel1: 'Seviye 1'};
     const intro = Gender.selectTargetWord();
     Gender.handlePostSelection(intro, { startQuizRound: function () {} });
     let one = null;
@@ -750,6 +751,7 @@ test('level-one credits each correct answer and completes only after required re
       steps.push({
         wordId: target.id,
         width: fill.style.width,
+        value: Number(bar.getAttribute('aria-valuenow')) / Number(bar.getAttribute('aria-valuemax')),
         completed: !!outcome.completed
       });
       if (!outcome.completed) target = Gender.selectTargetWord();
@@ -762,6 +764,10 @@ test('level-one credits each correct answer and completes only after required re
     '16.67%', '33.33%', '50%', '66.67%', '83.33%', '83.33%', '66.67%', '75%', '83.33%', '91.67%', '100%'
   ]);
   expect(result.steps[6].wordId).toBe(result.steps[4].wordId);
+  expect(result.steps.map(step => Math.round(step.value * 10000) / 100)).toEqual(
+    result.steps.map(step => parseFloat(step.width))
+  );
+  await expect(page.getByRole('progressbar', {name: 'Cinsiyet · Seviye 1'})).toHaveCount(1);
   expect(result.steps.filter((step) => step.completed)).toEqual([result.steps[10]]);
   expect(result.accessibleText).toBeNull();
 });
@@ -1895,6 +1901,8 @@ test('bounded gender checkpoints emit mode completion once at the final logical 
 
 test('gender bounded append consumes an explicit homogeneous plan and keeps logical progress monotonic', async ({ page }) => {
   await openHarnessPage(page);
+  await page.setContent('<div id="ll-tools-learning-progress"></div>');
+  await page.addScriptTag({ content: jquerySource });
   await bootstrapGenderHarness(page, {
     wordsetId: 96,
     launchSource: 'dashboard',
@@ -1923,6 +1931,7 @@ test('gender bounded append consumes an explicit homogeneous plan and keeps logi
       reason_code: 'bounded_level_chunk'
     }
   });
+  await page.addScriptTag({ content: fs.readFileSync(domScriptPath, 'utf8') });
   await page.addScriptTag({ content: fs.readFileSync(genderScriptPath, 'utf8') });
 
   const result = await page.evaluate(async () => {
@@ -1930,8 +1939,16 @@ test('gender bounded append consumes an explicit homogeneous plan and keeps logi
     const data = window.llToolsFlashcardsData;
     const progress = [];
     const playedIds = [];
-    window.LLFlashcards.Dom.updateSimpleProgress = function (current, total) {
-      progress.push([Number(current) || 0, Number(total) || 0]);
+    window.llToolsFlashcardsMessages = {
+      genderProgressTitle: 'Cinsiyet', genderProgressLevel2: 'Seviye 2', genderProgressLevel3: 'Seviye 3',
+      progressCount: '%2$d kayıttan %1$d'
+    };
+    const updateBar = window.LLFlashcards.Dom.updateSimpleProgress;
+    window.LLFlashcards.Dom.updateSimpleProgress = function (...args) {
+      updateBar(...args);
+      const bar = document.querySelector('[role="progressbar"]');
+      progress.push([Number(bar.getAttribute('aria-valuenow')), Number(bar.getAttribute('aria-valuemax')),
+        bar.getAttribute('aria-label'), bar.getAttribute('aria-valuetext')]);
     };
     data.logicalSessionWordIds = [961, 962, 963, 964];
     data.logical_session_word_ids = [961, 962, 963, 964];
@@ -2011,7 +2028,8 @@ test('gender bounded append consumes an explicit homogeneous plan and keeps logi
   expect(result.progress.map((entry) => entry[0])).toEqual(
     result.progress.map((entry) => entry[0]).slice().sort((left, right) => left - right)
   );
-  expect(result.progress[result.progress.length - 1]).toEqual([4, 4]);
+  expect(result.progress).toContainEqual([1, 4, 'Cinsiyet · Seviye 2', '4 kayıttan 1']);
+  expect(result.progress[result.progress.length - 1]).toEqual([4, 4, 'Cinsiyet · Seviye 3', '4 kayıttan 4']);
   expect(result.resultCategories).toEqual(['CatB']);
 });
 
