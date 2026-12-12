@@ -224,12 +224,21 @@
             if (!(state.reduced && animation)) scene?.render(layout,state);
             if (!stage.hidden && !state.jump && positionChoices) {
                 positionChoices = false;
+                // The static art uses two fixed cameras, independent of the
+                // viewport aspect ratio. Use the same projected pad centers.
+                const portrait = window.matchMedia('(orientation: portrait)').matches;
+                const points = scene ? layout.lanes : frame(portrait ? 504 : 1080,
+                    portrait ? 1008 : 670, {...state, step:0, jump:0, shore:0}, .58).lanes;
+                // Keep the full leaf tappable without spilling into the next lane.
+                const targetWidth = (points[1].left-points[0].left)*width*.91;
+                pads.style.setProperty('--pond-target',targetWidth+'px');
                 choices.forEach((el,i) => {
-                    const point = layout.lanes[i];
-                    const flatSpan = width >= height ? .251 : .312;
-                    el.style.left = (scene ? point.left : .5+(i-1)*flatSpan)*100 + '%';
+                    const point = points[i];
+                    el.style.left = point.left*100 + '%';
                     el.style.top = point.top*100 + '%';
                 });
+                if (mode===1) choices.forEach(fitLabel);
+                if (mode===2) fitLabel(prompt);
             }
         }
         function animate(key,duration,done) {
@@ -315,8 +324,6 @@
                 else el.append(imageFor(word));
                 el.setAttribute('aria-label',mode===1 ? word.label : text.choice+' '+(i+1));
             });
-            if (mode===1) choices.forEach(fitLabel);
-            if (mode===2) fitLabel(prompt);
             dialog.dataset.state = 'ready';
             dirty = positionChoices = true;
             play();

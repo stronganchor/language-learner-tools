@@ -3,7 +3,7 @@ html:has(dialog.ll-frog[open]) { overflow: hidden !important; }
 dialog.ll-frog[open] {
     --pond-ink: #104549;
     --pond-yellow: #ffda49;
-    --pond-card: min(25.3vw, 21.5dvh);
+    --pond-card: min(25vw, 18.3dvh);
     --pond-round: clamp(40px, 6.8dvh, 60px);
     position: fixed !important;
     inset: 0 !important;
@@ -26,11 +26,12 @@ dialog.ll-frog[open] {
 }
 dialog.ll-frog::backdrop { background: #228590; }
 /* Static Blender views keep the listening activity playable without WebGL. */
-dialog.ll-frog.no-webgl canvas { background: url("../media/frog-pond/wide.webp") center / 100% 100%; }
+dialog.ll-frog.no-webgl canvas { opacity: 0; }
+dialog.ll-frog.no-webgl[open] { background: url("../media/frog-pond/wide.webp") center / 100% 100%; }
 @media (orientation: portrait) {
-    dialog.ll-frog.no-webgl canvas { background-image: url("../media/frog-pond/phone.webp"); }
+    dialog.ll-frog.no-webgl[open] { background-image: url("../media/frog-pond/phone.webp"); }
 }
-dialog.ll-frog.no-webgl[data-state="won"] canvas { background-image: url("../media/frog-pond/bank.webp"); }
+dialog.ll-frog.no-webgl[open][data-state="won"] { background-image: url("../media/frog-pond/bank.webp"); }
 .ll-frog *, .ll-frog *::before, .ll-frog *::after { box-sizing: border-box; }
 dialog.ll-frog [hidden] { display: none !important; }
 dialog.ll-frog canvas, .ll-frog__stage, .ll-frog__pads {
@@ -132,8 +133,8 @@ dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt, dialog.ll-fro
 }
 dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt {
     position: absolute;
-    top: 20%;
-    left: 50%;
+    top: 81%;
+    left: calc(50% + min(29vw, 30dvh));
     translate: -50% -50%;
     width: clamp(53px,11dvh,96px);
     height: clamp(53px,11dvh,96px);
@@ -146,7 +147,7 @@ dialog.ll-frog [data-frog-audio].playing { animation: ll-frog-wave 1s ease-out i
 }
 dialog.ll-frog .ll-frog__prompt {
     width: max-content;
-    max-width: min(70vw, 66dvh);
+    max-width: min(36vw, 31dvh);
     min-width: 15dvh;
     height: auto;
     min-height: 9dvh;
@@ -159,7 +160,7 @@ dialog.ll-frog .ll-frog__prompt {
 dialog.ll-frog .ll-frog__prompt:has(img) { width: 16dvh; height: 16dvh; padding: 0; background: white; }
 dialog.ll-frog .ll-frog__choice {
     position: absolute;
-    translate: -50% -99%;
+    translate: -50% -98%;
     width: var(--pond-card);
     height: var(--pond-card);
     border-radius: 21%;
@@ -174,7 +175,11 @@ dialog.ll-frog .ll-frog__choice::before {
     content: "";
     display: block;
     position: absolute;
-    inset: -4% -7% -35%;
+    width: max(108%, var(--pond-target));
+    height: 145%;
+    top: -4%;
+    left: 50%;
+    translate: -50% 0;
     border-radius: 24%;
 }
 dialog.ll-frog .ll-frog__choice img, dialog.ll-frog .ll-frog__prompt img {
@@ -225,15 +230,35 @@ dialog.ll-frog [data-frog-again] {
 }
 @media (max-width: 540px) {
     .ll-frog__bar { gap: 5px; }
-    dialog.ll-frog[open] { --pond-round: 40px; --pond-card: min(27vw,20dvh); }
+    dialog.ll-frog[open] { --pond-round: 40px; }
     .ll-frog__progress { left: 56%; }
-    dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt { top: 23%; }
 }
 @media (max-height: 480px) {
-    .ll-frog__progress { left: 75%; padding: 4px 8px; }
+    .ll-frog__progress { padding: 4px 8px; }
     .ll-frog__progress i { width: 10px; }
     .ll-frog__progress svg { width: 18px; }
-    dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt { top: 15%; }
+}
+@media (max-aspect-ratio: 11/10) {
+    dialog.ll-frog[open] { --pond-card: min(25vw, 16.3dvh); }
+}
+@media (max-aspect-ratio: 9/10) {
+    dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt {
+        top: 13.8%;
+        left: 50%;
+        width: 8.6dvh;
+        height: 8.6dvh;
+        min-width: 0;
+    }
+    dialog.ll-frog .ll-frog__prompt {
+        width: max-content;
+        max-width: 80vw;
+        font-size: clamp(15px, 4.7vw, 26px);
+        padding: .6dvh 2dvh;
+    }
+    dialog.ll-frog .ll-frog__prompt:has(img) {
+        width: 9.5dvh;
+        height: 9.5dvh;
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     dialog.ll-frog *, dialog.ll-frog button { transition: none !important; animation: none !important; }

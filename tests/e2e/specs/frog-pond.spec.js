@@ -89,6 +89,44 @@ async function imageChoices(choices) {
   return sources.map(src => words.find(word => word.image === src));
 }
 
+test('the round pond shows every remaining row and carries it into the next choice', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const {game, choices} = await mount(page);
+  const results = await page.evaluate(async () => {
+    const {frame} = await import('/js/frog-pond-scene.js');
+    const layouts = [];
+    for (const [width,height] of [[1366,768],[844,390],[800,800],[768,1024],[390,844],[320,568]]) {
+      const state = {count:6,lane:1,miss:0,wrong:-1,shore:0};
+      const snapshot = (step,jump=0) => frame(width,height,{...state,step,jump},.6);
+      for(let step=0;step<6;step++){
+        const {rows,shore,w} = snapshot(step);
+        const landing=snapshot(step,1);
+        const next=snapshot(step+1);
+        const advances = landing.rows.length === next.rows.length+1 && next.rows.every((row,i) =>
+          row.every((pad,j) => {
+            const previous = landing.rows[i+1][j];
+            return Math.hypot(previous.left-pad.left,previous.top-pad.top)<1e-6;
+          }));
+        layouts.push({
+          step, rows:rows.length,
+          inWater: rows.every(row=>row.length===3 && row.every(({left,top}) =>
+            left>0 && left<1 && top>0 && top<1 &&
+            Math.hypot((left-.5)*w/shore.rx,(top-shore.cy)*10/shore.ry)<1)),
+          separated: rows.every((row,i)=>!i || row[1].top<rows[i-1][1].top-.02),
+          advances,
+          shoreMoved: next.shore.cy-next.shore.ry/10>shore.cy-shore.ry/10
+        });
+      }
+    }
+    return layouts;
+  });
+  for (const result of results) {
+    expect(result).toMatchObject({rows:6-result.step,inWater:true,separated:true,advances:true,shoreMoved:true});
+  }
+  await expect(choices).toHaveCount(3);
+  await game.locator('[data-frog-close]').click();
+});
+
 test('listen, replay, retry a miss and cross the pond in six correct jumps', async ({page}) => {
   const {game, choices, errors} = await mount(page);
   let previous = 0;

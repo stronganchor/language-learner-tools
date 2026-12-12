@@ -7,6 +7,12 @@ image conflicts before choosing the three pads. There is no score submission
 or offline export. The round ends after six correct choices, or fewer if
 the selected round or available word count is smaller.
 
+The higher camera frames the round bank and all remaining rows. The three
+large front pads are the only choices. Other rows advance into that position
+as the frog moves. In `js/frog-pond-scene.js`, `slot` describes the six
+projected rows and `frame` shares their positions with the answer buttons.
+Regenerate the preview and static views whenever this framing changes.
+
 The first prompt plays automatically when allowed by the browser. The yellow
 speaker repeats the prompt. The music button mutes effects independently.
 Where lesson text is visible, the circular arrows switch between listening,

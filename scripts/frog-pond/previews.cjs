@@ -27,7 +27,7 @@ const fs = require('node:fs');
                 if (cover) {
                     layout.rx = 3.97;
                     layout.ry = 3.36;
-                    layout.portrait = true;
+                    layout.cover = true;
                 }
                 scene.render(layout,state);
                 if (canvas.getContext('webgl').isContextLost()) throw Error('Render context lost');
@@ -36,8 +36,8 @@ const fs = require('node:fs');
         });
         for (const params of [
             ['game-preview-frog-pond', 960,600,true,2],
-            ['frog-pond/wide', 1080,670,false,1],
-            ['frog-pond/phone', 504,1008,false,1],
+            ['frog-pond/wide', 1080,670,false,0],
+            ['frog-pond/phone', 504,1008,false,0],
             ['frog-pond/bank', 800,620,false,7],
         ]) {
             const [file,...args] = params;

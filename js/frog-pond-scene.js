@@ -3,9 +3,24 @@
 const {sin, cos, PI, min, max, abs} = Math;
 const clamp = v => min(1, max(0, v));
 const ease = v => (v = clamp(v), v * v * (3 - 2 * v));
-const pitch = .65, depth = .76, k = .062, horizon = .852, stride = 6.1;
+const pitch = .76, depth = Math.sqrt(1-pitch*pitch), k = .072, horizon = .872;
+const mix = (a,b,t) => a+(b-a)*t;
+const groundY = top => (horizon-top)*10/(pitch-(horizon-top)*10*k*depth);
+const scaleAt = y => 1+k*y*depth;
+const stride = groundY(.556);
+
+// Use one camera for every rigid part, the inverse water projection, and the
+// accessible answer buttons. Coordinates on the surface are measured from
+// the frog, with positive Y toward the goal.
+const camera = `
+const float pitch = ${pitch};
+const float depth = ${depth};
+const float lens = ${k};
+const float horizon = ${horizon};
+`;
 
 const vertex = String.raw`
+${camera}
 attribute vec3 position, normal, paint;
 uniform mat4 model;
 uniform vec3 view;
@@ -13,17 +28,17 @@ uniform float light;
 varying vec3 color;
 void main() {
     vec3 p = (model * vec4(position / 8192., 1.)).xyz;
-    float d = p.y * .76 - p.z * .65;
-    float w = 1. + d * .062;
-    gl_Position = vec4(p.x * view.x, (p.y * .65 + p.z * .76) * .2 - .704 * w,
+    float d = p.y * depth - p.z * pitch;
+    float w = 1. + d * lens;
+    gl_Position = vec4(p.x * view.x, (p.y * pitch + p.z * depth) * .2 + (1. - 2.*horizon) * w,
                        d * .068, w);
     mat3 basis = mat3(model);
     vec3 n = normalize(basis * (normal / vec3(dot(basis[0], basis[0]),
                     dot(basis[1], basis[1]), dot(basis[2], basis[2]))));
     vec3 sun = normalize(vec3(-.54, -.4, .86));
     float lambert = dot(n,sun);
-    float facing = max(0.,dot(n,vec3(0.,-.76,.65)));
-    float spec = pow(max(0.,dot(n,normalize(sun + vec3(0.,-.76,.65)))), 24.);
+    float facing = max(0.,dot(n,vec3(0.,-depth,pitch)));
+    float spec = pow(max(0.,dot(n,normalize(sun + vec3(0.,-depth,pitch)))), 24.);
     float rim = pow(1. - min(1.,facing), 3.);
     vec3 tint = mix(vec3(.49,.62,.77),vec3(1.12,1.065,1.0),smoothstep(-.68,.94,lambert));
     color = paint * tint * light + vec3(.11,.1,.08)*spec
@@ -39,8 +54,10 @@ void main() { gl_FragColor = vec4(color, alpha); }`;
 // The water, moving caustics, bank shadows and spreading wavelets share one pass.
 const water = `
 precision highp float;
+${camera}
 uniform vec3 view;
-uniform vec4 stream;
+uniform vec3 shore;
+uniform vec3 stream;
 uniform vec4 waves[4];
 uniform vec4 splash;
 float hash(vec2 p) {
@@ -57,17 +74,35 @@ float noise(vec2 p) {
 void main() {
     float t=stream.x;
     vec2 screen=gl_FragCoord.xy/view.yz;
-    float y=(screen.y-.148)*10.;
-    y=y/(.65-.04712*y);
-    float x=(screen.x-.5)*2./view.x*(1.+y*.04712);
+    float top = 1.-screen.y;
+    float y=(horizon-top)*10.;
+    y=y/(pitch-lens*depth*y);
+    float x=(screen.x-.5)*2./view.x* (1.+y*lens*depth);
+    vec2 ground=vec2((screen.x-.5)*2./view.x, (top-shore.y)*10.);
+    vec2 radial=ground/shore.xz;
+    float edge=length(radial);
+    // The projected round bank includes a low grassy lip, a shaded cut
+    // beneath it and a thin moving highlight on the water side.
+    float bank=(edge-1.)*min(shore.x,shore.z);
+    if (bank>0.) {
+        float grassNoise=noise(ground*1.3)*.65+noise(ground*3.1)*.35;
+        vec3 turf=mix(vec3(.47,.76,.18),vec3(.76,.93,.30),grassNoise);
+        float wall=(1.-radial.y)*.074;
+        vec3 sod=mix(vec3(.16,.48,.25),vec3(.39,.69,.24),clamp(bank*7.,0.,1.));
+        turf=mix(sod,turf,smoothstep(wall,wall+.09,bank));
+        turf+=.085*(1.-smoothstep(.01,.074,abs(bank-wall-.105)));
+        turf*=1.-.19*smoothstep(.28,2.1,bank);
+        gl_FragColor=vec4(turf,1.);
+        return;
+    }
     vec2 p=vec2(x+stream.z,y+stream.y);
     float ripple=noise(p*vec2(1.2,3.8)+vec2(.24*t,.3*sin(t*.37+p.x)));
     float light=noise(p*.45+vec2(0,t*.09)+ripple*.24);
     vec3 col=mix(vec3(.024,.54,.68),vec3(.23,.86,.82),clamp(.41+light*.58-.045*y,0.,1.));
     col += (ripple-.45)*.047 + light*.042;
-    float edge=abs(x)/stream.w - ripple*.08 - light*.09;
-    col=mix(col,vec3(.025,.41,.46),smoothstep(.64,1.06,edge)*.76);
-    col=mix(col,vec3(.45,.92,.86),smoothstep(5.,19.,y)*.76);
+    col=mix(col,vec3(.45,.92,.86),smoothstep(5.,19.,y)*.65);
+    col=mix(col,vec3(.005,.36,.42),smoothstep(-.68,0.,bank+ripple*.12)*.72);
+    col+=vec3(.36,.42,.31)*(1.-smoothstep(.0,.022,abs(bank+.086+ripple*.055)))*light;
     col+=smoothstep(.8,1.,ripple)*smoothstep(.53,.8,light)*.29;
     vec2 cell=p*vec2(.63,1.5);
     float seed=hash(floor(cell));
@@ -102,7 +137,7 @@ function program(gl, vs, fs) {
     gl.linkProgram(id);
     if (!gl.getProgramParameter(id, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(id));
     const uniforms = {id};
-    for (const key of ['model','view','light','alpha','stream','waves','splash']) {
+    for (const key of ['model','view','light','alpha','stream','waves','splash','shore']) {
         uniforms[key] = gl.getUniformLocation(id, key);
     }
     return uniforms;
@@ -128,7 +163,7 @@ function frog(draw, root, time, flight, crouch, cheer) {
     const blink = max(.038, 1 - 1.22 * max(0, 1-abs((time+1.7)%3.68-1.84)*9));
     const breath = sin(3.08*time);
     const body = pose(0,0,0,1+.07*crouch,1,1-.18*crouch+.045*flight,0,0,root);
-    const head = pose(0,-.07,1.15+.019*breath,1,1,1,.046*sin(1.66*time),-.46+.03*breath-.24*cheer,body);
+    const head = pose(0,-.07,1.15+.019*breath,1,1,1,.046*sin(1.66*time),-.61+.03*breath-.24*cheer,body);
     draw('body',body);
     draw('face',head);
     for (const s of [-1,1]) {
@@ -145,74 +180,121 @@ function frog(draw, root, time, flight, crouch, cheer) {
     }
 }
 
-// Deterministic scenery keeps flowers and stones in the same place on resize.
-function garden(draw, width, scroll, drift, target, t) {
+// Reuse the same angular locations as the camera moves. The water shader
+// and all of the Blender props share this one continuous shoreline.
+function garden(draw, layout) {
+    const {w,shore,t} = layout;
+    const {cy,rx,ry} = shore;
+    const portrait=ease((12-w)/6);
     const random = n => (sin(n*727.77)*837.033 % 1 + 1) % 1;
-    for (const side of [-1,1]) {
-        const first = Math.floor((scroll-4)/2.16);
-        for (let i=first; i<first+14; i++) {
-            const seed = i*14+side*83, a = random(seed), b = random(seed+2);
-            const y = i*2.16-scroll;
-            const x = side*(width*(1+.014*y) + .78*(a-.42) - .12*max(0,y-9)) -  .12*Math.max(-4,Math.min(4,drift));
-            const scale = .85 + .53*b;
-            draw('turf',pose(x+side*2.13,y,-.13,2.55,2.08,1.35,a*.24));
-            draw('moss',pose(x+side*1.04,y+.3,.29,1.33,1.28,.77+a*.83));
-            draw('moss',pose(x+side*2.4,y+1.2,.4,1.91,1.9,1.3+b*1.94),.82);
-            draw('rush',pose(x,y+.1,.14,scale,scale,scale,a*4+.031*sin(t+a*6)));
-            if (a < .45) draw('cattail',pose(x+side*.41,y,.13,scale,scale,scale,side*.66));
-            if (b > .4) draw('stone',pose(x-side*.18,y-.91,.036,.65,.58,.36,a*4));
-            if (b < .49) draw('daisy',pose(x+side*.51,y-.64,.45,.38,.38,.38,b*7));
-            if (a < .53 && y<target-scroll-2 && (y<2 || y>8.8) && (width>4 || y>8.8)) {
-                const lx=x-side*1.36, ly=y+.18*sin(t*.6+a*2);
-                draw('pad',pose(lx,ly,.009,.5+b*.38,.56+b*.5,.61,side*2.7),.86);
-                if (b>.24) draw('lotus',pose(lx,ly,.054,.62,.62,.62,a*4));
+    function spot(angle, offset) {
+        const x=sin(angle)*(rx+offset);
+        const top=cy+cos(angle)*(ry+offset)/10;
+        if (top<-.08 || top>1.29 || abs(x)>w*.5+1.2) return null;
+        const y=groundY(top);
+        const scale=scaleAt(y);
+        return {x:x*scale,y,scale};
+    }
+    for (let i=0;i<44;i++) {
+        const a=random(i+4), b=random(i+26), angle=(i+.21*a)*Math.PI/22;
+        const rim=spot(angle,.25+.16*b);
+        if (!rim) continue;
+        const {x,y,scale}=rim;
+        const size=(.45+a*.5)*scale*(1-.32*portrait);
+        const landing = abs(sin(angle))<.28 || (i===19 || i===20);
+        if (!landing) {
+            if (b<.42) draw('stone',pose(x,y,.01,.59*size,.5*size,.36*size,angle*.8));
+            else draw('rush',pose(x,y,0,size,size,size,angle+.036*sin(t+b*6)));
+            if (a>.57 && b>.42) draw('cattail',pose(x+.23*scale,y,.05,size*.85,size*.85,size,angle));
+            if (b>.55) {
+                draw('daisy',pose(x-.27*scale,y-.27*scale,.05,.38*scale*(1-.24*portrait)));
+            }
+        }
+        const outer=spot(angle,1.72+.4*b);
+        if (outer && (cos(angle)<.2 || abs(sin(angle))>.6)) {
+            const d=outer.scale;
+            draw('moss',pose(outer.x,outer.y,.11,d*1.36,d*1.48,d*(1.08+a*.69)),.85+b*.15);
+            draw('moss',pose(outer.x+.52*d,outer.y-.34*d,.05,d*.85,d*.9,d*(.68+a*.6)));
+        }
+        if (i%3===1 && abs(sin(angle))>.46 && cos(angle)<.44) {
+            const water=spot(angle,-.49);
+            if (water && abs(water.x/water.scale)>min(.45*w,4.75)) {
+                const d=water.scale*(.44+.11*b);
+                draw('pad',pose(water.x,water.y,.01,d,d,.55,angle),.83);
+                draw('lotus',pose(water.x,water.y,.073,d*.85,d*.85,d*.85,a*4));
             }
         }
     }
-    // The far shore and its finish flag come into view as the camera advances.
-    const far = target-scroll < 12 ? target-scroll : 12 + 8*(1-Math.exp((12-target+scroll)/14));
-    if (far >= 0) {
-        draw('turf',pose(0,far+3,0,12,5.38,1.35));
-        draw('flag',pose(1.46+min(3.35,(far-1)*.22),far+.51,.424,1.01,1.01,1.01,0,.018*sin(t*4)));
-        for (let i=-7;i<=7;i++) {
-            const x=i*1.95;
-            draw('moss',pose(x,far+4.15,.4,1.94,1.84,1.6+random(i+4)*2.4));
-            draw('moss',pose(x+1,far+2.4,.36,1.52,1.18,.91+random(i+7)));
-            const r=random(i+18);
-            if (abs(i)>0) draw('rush',pose(x,far+.58+r,.3,.6+r));
-            if (abs(i)<6) draw('daisy',pose(x-.4,far+.6+r,.48,.31+.25*r));
-            if (abs(i)>=1 && r>.57) draw('lotus',pose(x-.14,far-.25-r,.36,.62));
-            if (abs(i)>=1 && r>.21) draw('stone',pose(x-.91,far-2.45+r*.29,.045,.42+r*.34,.6,.26+r*.34));
-        }
-    }
-    if (scroll<5) {
-        draw('turf',pose(0,-2.67-scroll,0,9.5,4.15,1.24));
-        for (let i=0;i<18;i++) {
-            const a=random(i+91), x=(i%2 ? 1:-1)*(1.98+i*.48);
-            draw('rush',pose(x,-1.53+a*1.85-scroll,.27,.55+a*.73));
-            draw('daisy',pose(x+.28,-1.86+a*1.69-scroll,.4,.34+.32*a));
-            if (a>.71) draw('cattail',pose(x-.48,-1.93-scroll,.18,1.25));
-        }
+    // Bring the goal toward the landing spot as the final row passes.
+    const flag=spot(Math.PI-mix(.39,.20,ease((cy-.62)/.49)),.29);
+    if (flag) {
+        const size=flag.scale*min(.79,.18+cy*.38)*mix(.76,1,ease((cy-.44)/.16));
+        draw('flag',pose(flag.x,flag.y,0,size,size,size,0,.018*sin(t*4)));
     }
 }
 
+// Compress the distant rows in perspective. The row just ahead is always
+// the only playable one. Its three pads stay large enough for the pictures.
+// Each leap carries every farther row forward by exactly one slot.
+function slot(index, w, mobile) {
+    const top = [horizon,.556,.316,.25,.204,.168,.14][index];
+    const span = min(.305*w,3.33);
+    const radius = min(span*.443,1.43);
+    const factor = [1,1,.48,.35,.27,.209,.161][index];
+    return {
+        top:top + mobile*[0,0,.046,.062,.07,.073,.075][index],
+        span:span*[1,1,.77,.599,.47,.36,.27][index],
+        radius:radius*factor,
+        halfHeight:[1.12,.68,.29,.195,.149,.113,.084][index]*(1-.19*mobile)
+    };
+}
+
 export function frame(width, height, state, time) {
-    const w = 10*width/height, span = min(w*.312,4.05)*(1+stride*depth*k);
-    const rx = min(2.12,span*.46), ry = max(1.09,rx*.8);
-    const {step, count, lane, jump, shore, miss, wrong} = state;
-    const leap = shore ? shore : jump;
-    const travel = ease((leap-.17)/.54), pan = ease((leap-.34)/.64);
-    const scroll = (step + pan)*stride;
-    const t = time;
-    const lanes = [-1,0,1].map((i,index) => {
-        const x = (i-lane*pan)*span;
-        const y = (1-pan)*stride + (i===0 ? -.37 : .04);
-        const lift = .045*sin(t*2.1+i*2) - (index===wrong ? .64*sin(PI*miss) : 0);
-        // Keep the hit area still while the water bobs beneath it.
-        const f = 1/(1+k*y*depth);
-        return {x,y,lift,left:.5+x*f/w,top:horizon-y*pitch*.1*f};
-    });
-    return {w, span, rx, ry, lanes, travel, pan, scroll, leap, t, goal:(count+1)*stride};
+    const w=10*width/height;
+    const mobile=ease((12-w)/3);
+    const {step,count,lane,jump,shore:finish,miss,wrong} = state;
+    const leap=finish || jump;
+    const travel=ease((leap-.17)/.54), pan=ease((leap-.34)/.64);
+    const distance=step+pan;
+    const remaining=max(0,count-step);
+    const farEdge = n => n===0 ? .485 : n<0 ? .964 :
+        slot(n,w,mobile).top-[0,.205,.12,.075,.057,.043,.034][n];
+    const far=mix(farEdge(count-step),farEdge(count-step-1),pan);
+    const near=.805+.51*(1-Math.exp(-.9*distance))+.48*ease((distance-count+1)/2);
+    const shore={
+        cy:(near+far)/2,
+        rx:min(w*(.49+.043*mobile),5.82)*(1+.23*ease(distance/1.8)+.24*ease((distance-count+2)/2)),
+        ry:(near-far)*5
+    };
+    const active=slot(1,w,mobile);
+    const span=active.span*scaleAt(stride);
+    const rx=active.radius*scaleAt(stride);
+    const ry=active.halfHeight*scaleAt(stride)**2/pitch;
+    const rows=[];
+    for (let n=1;n<=remaining;n++) {
+        const from=slot(n,w,mobile), to=slot(n-1,w,mobile);
+        const next=n===1;
+        const y=next ? stride*(1-pan) : groundY(mix(from.top,to.top,pan));
+        const scale=scaleAt(y);
+        const gap=mix(from.span,to.span,pan)*scale;
+        const padWidth=mix(from.radius,to.radius,pan)*scale;
+        const padDepth=mix(from.halfHeight,to.halfHeight,pan)*scale*scale/pitch;
+        const pads=[-1,0,1].map((i,index)=>{
+            const selected = next && lane===i;
+            const x=next ? (i-lane*pan)*span : i*gap;
+            const lift=(.04*sin(time*2.1+i*2+n) - (next && index===wrong ? .64*sin(PI*miss) : 0))*
+                (next ? 1-pan : .48);
+            return {
+                x,y,lift,
+                rx:selected ? mix(rx,max(rx,1.53),pan) : next ? rx : padWidth,
+                ry:selected ? mix(ry,max(ry,1.34),pan) : next ? ry : padDepth,
+                yaw:mix([.53,-.51,.61][index],.56,selected ? pan : 0),
+                left:.5+x/(scale*w),top:horizon-y*pitch*.1/scale
+            };
+        });
+        rows.push(pads);
+    }
+    return {w,span,rx,ry,rows,lanes:rows[0] || [],travel,pan,scroll:distance*stride,leap,t:time,shore};
 }
 
 export function createScene(canvas, bytes) {
@@ -241,11 +323,10 @@ export function createScene(canvas, bytes) {
         gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,offset*2);
     }
     function render(layout, state) {
-        const {w,span,rx,ry,lanes,travel,pan,scroll,leap,t,goal} = layout;
-        const {step,lane,miss,wrong,shore,won,drift,reduced} = state;
-        const bank = layout.portrait ? 6.4 : min(8.3,max(3.26,w*.57));
+        const {w,span,rx,ry,lanes,rows,travel,pan,scroll,leap,t,shore} = layout;
+        const {step,lane,miss,wrong,won,drift,reduced} = state;
         const width = canvas.width, height = canvas.height;
-        const toBank = step>=state.count || won || layout.portrait;
+        const toBank = step>=state.count || won || layout.cover;
         const flow = (drift+lane*pan)*span;
         const fx = lane*(travel-pan)*span;
         const fy = (travel-pan)*stride;
@@ -263,9 +344,10 @@ export function createScene(canvas, bytes) {
         gl.bindBuffer(gl.ARRAY_BUFFER,full);
         gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
         gl.uniform3f(pond.view,2/w,width,height);
-        gl.uniform4f(pond.stream,t,scroll,flow,bank);
-        const waves = lanes.map(p=>toBank ? [45,0,1,1] : [p.x,p.y,rx,ry]);
-        waves.push([step && !won ? current.x : 45, current.y, max(rx,1.62),max(ry,1.41)]);
+        gl.uniform3f(pond.stream,t,scroll,flow);
+        gl.uniform3f(pond.shore,shore.rx,shore.cy,shore.ry);
+        const waves = [0,1,2].map(i=>toBank ? [45,0,1,1] : [lanes[i].x,lanes[i].y,lanes[i].rx,lanes[i].ry]);
+        waves.push([step && !won ? current.x : 45, current.y, max(rx,1.53),max(ry,1.34)]);
         gl.uniform4fv(pond.waves,waves.flat());
         gl.uniform4f(pond.splash,wet.x,wet.y,rx*.84+wave*1.82,wave ? 1-wave : 0);
         gl.drawArrays(gl.TRIANGLES,0,3);
@@ -279,19 +361,24 @@ export function createScene(canvas, bytes) {
         gl.vertexAttribPointer(1,3,gl.BYTE,true,12,6);
         gl.vertexAttribPointer(2,3,gl.UNSIGNED_BYTE,true,12,9);
         // Scenery and animated parts share the packed vertex and index buffers.
-        garden(draw,bank,scroll,flow,goal,t);
+        garden(draw,layout);
         if (step && !won) {
-            draw('pad',pose(current.x,current.y,.025,max(rx,1.62),max(ry,1.41),1,.56));
+            draw('pad',pose(current.x,current.y,.025,max(rx,1.53),max(ry,1.34),1,.56));
         }
-        if (!toBank) lanes.forEach(({x,y,lift},i) => {
-            const grow = (i===lane+1) ? pan : 0;
-            draw('pad',pose(x,y,.033+lift,max(rx,1.62*grow),max(ry,1.41*grow),1,
-                [.47,-.48,.58][i],.014*sin(t*2+i)+(i===wrong ? -.29*sin(PI*miss) : 0)),
-                i===wrong ? .77 : 1);
-        });
+        if (!toBank) rows.forEach((row,n) => row.forEach((p,i) => {
+            const sinking=n===0 && i===wrong;
+            const tilt=.011*sin(t*2+i)+(sinking ? -.29*sin(PI*miss) : 0);
+            const brightness=n===0 ? 1 : mix(.81,1,n===1 ? pan : 0);
+            const shrink=n===0 && i!==lane+1 ? 1-ease((pan-.12)/.68) : 1;
+            if (!shrink) return;
+            // Rotate the notch within the leaf before projecting its width
+            // and depth, keeping the far rows separated on narrow screens.
+            const base=pose(p.x,p.y,.033+p.lift,p.rx,p.ry,min(1,p.rx),0,tilt);
+            draw('pad',pose(0,0,0,shrink,shrink,shrink,p.yaw,0,base),sinking ? .72 : brightness);
+        }));
         // Contact shade. A tight core and wider translucent rim ground the feet.
-        const base = (won ? .44 : step===0 ? .41 : .11) + (toBank ? travel*.33 : (step===0 ? -.31*travel : 0));
-        const size = layout.portrait ? 2.75 : min(1.065,w*.214)*(won?1.13:1);
+        const base = won ? 0 : step===0 ? .11*travel : .11*(toBank ? 1-travel : 1);
+        const size = layout.cover ? 2.52 : min(1.055,w*.214)*(won?1.13:1);
         gl.enable(gl.BLEND);
         gl.depthMask(false);
         for (const spread of [.72,.92,1.08]) {
