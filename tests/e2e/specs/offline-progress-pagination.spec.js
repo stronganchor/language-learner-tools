@@ -91,6 +91,17 @@ async function persistedQueue(page) {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}').queue?.map(event => event.event_uuid) || [], queueKey);
 }
 
+function observeWriteAcknowledgements(page) {
+  const acknowledged = new Set();
+  page.on('response', response => {
+    if (!response.ok() || response.url() !== origin + '/sync') return;
+    const fields = new URLSearchParams(response.request().postData());
+    if (fields.get('action') !== syncAction) return;
+    for (const event of JSON.parse(fields.get('events') || '[]')) acknowledged.add(event.event_uuid);
+  });
+  return acknowledged;
+}
+
 async function hydratedCount(page, count = 23) {
   return page.evaluate(({ wordIds, count }) => {
     const words = wordIds.map(id => ({ id }));
@@ -100,6 +111,7 @@ async function hydratedCount(page, count = 23) {
 }
 
 test('dense offline progress exceeds the legacy storage limit and survives an interrupted read after reload', async ({ page }, testInfo) => {
+  const acknowledged = observeWriteAcknowledgements(page);
   let release;
   const resume = new Promise(resolve => { release = resolve; });
   let interrupted = false;
@@ -133,6 +145,9 @@ test('dense offline progress exceeds the legacy storage limit and survives an in
   await beginSync(page);
   await finishSync(page);
   await expect.poll(() => hydratedCount(page)).toBe(ids.length);
+  // Navigation can abort a send. Wait for the UUID's successful retry and durable removal.
+  await expect.poll(() => [...acknowledged]).toEqual([initial, newer]);
+  await expect.poll(() => persistedQueue(page)).toEqual([]);
   const reads = requests.filter(request => request.action === readAction);
   expect(reads.map(request => request.first)).toEqual([1001, 2001, 3001, 3001, 4001, 5001, 6001, 7001, 8001]);
   expect(reads.every(request => request.count <= pageSize
@@ -141,7 +156,6 @@ test('dense offline progress exceeds the legacy storage limit and survives an in
   expect(writes[0].requested).toBeLessThanOrEqual(5000);
   expect(writes.flatMap(request => request.eventIds).filter(id => id === initial)).toHaveLength(1);
   expect(writes.slice(1).every(request => request.eventIds.length > 0)).toBe(true);
-  expect([...(await persistedQueue(page)), ...writes.flatMap(request => request.eventIds)].filter(id => id === newer)).toHaveLength(1);
 });
 
 test('an interrupted replacement preserves the prior complete snapshot offline and resumes only the missing pages', async ({ page }) => {
@@ -204,6 +218,7 @@ test('a localStorage quota failure retains the last durable event and recovers n
 });
 
 test('an IndexedDB quota error keeps the acknowledged page cursor and the learner activity journal', async ({ page }) => {
+  const acknowledged = observeWriteAcknowledgements(page);
   const requests = await installServer(page);
   await openTracker(page);
   await page.evaluate(() => {
@@ -231,7 +246,8 @@ test('an IndexedDB quota error keeps the acknowledged page cursor and the learne
     1001, 2001, 2001, 3001, 4001, 5001, 6001, 7001, 8001
   ]);
   expect(requests.flatMap(request => request.eventIds).filter(id => id === first)).toHaveLength(1);
-  expect([...(await persistedQueue(page)), ...requests.flatMap(request => request.eventIds)].filter(id => id === newer)).toHaveLength(1);
+  await expect.poll(() => [...acknowledged]).toEqual([first, newer]);
+  await expect.poll(() => persistedQueue(page)).toEqual([]);
 });
 
 test('a local exposure during the last pages stays visible in the snapshot sent to the dashboard', async ({ page }) => {
