@@ -1,5 +1,25 @@
 # Progress word selection
 
+## Numbering a course with unpublished lessons
+
+For prerequisite-based wordsets, the lesson sequence normally starts at 1 and
+advances by one at each prerequisite depth. A course can preserve a gap by
+storing a PHP array of jumps in the wordset term metadata
+`ll_tools_wordset_curriculum_level_numbers`. For example, `[3 => 5]` numbers the
+first four levels 1, 2, 5 and 6. Keys are one-based graph positions. Values are
+the actual course numbers. Level 1 remains the starter. Use integers from
+2 through 1024 and keep each number greater than the preceding level. A
+malformed sequence prevents loading the curriculum until it is corrected.
+
+The level catalog, lesson badges, activity scope, content lesson order and
+per-learner review settings all use the resulting numbers. Existing category
+IDs, raw prerequisites, stored lesson slugs and word progress stay unchanged.
+Check existing review intervals and completions before renumbering an active
+course. Remove the jump when the missing lessons join the graph. Verify the
+public catalog and signed-in Progress after each change.
+
+## Selecting words
+
 The Words tab on a wordset's Progress page has a native **Select** dropdown.
 It stays available at portrait phone widths even when the Last column is hidden.
 

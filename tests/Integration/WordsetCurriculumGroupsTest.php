@@ -34,6 +34,56 @@ final class WordsetCurriculumGroupsTest extends LL_Tools_TestCase
         $this->assertSame($disabled, ll_tools_wordset_curriculum_groups($wordset, [$otherRoot, $middle]));
     }
 
+    public function test_numbered_course_skips_missing_lessons_in_catalog_badges_and_study_scope(): void
+    {
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $ids = self::factory()->term->create_many(5, ['taxonomy' => 'word-category']);
+        foreach ($ids as $id) {
+            ll_tools_set_category_wordset_owner($id, $wordset);
+        }
+        [$first, $second, $third, $sibling, $fourth] = $ids;
+        $graph = [$second => [$first], $third => [$second], $sibling => [$second], $fourth => [$third]];
+        update_term_meta($wordset, 'll_wordset_category_ordering_mode', 'prerequisite');
+        update_term_meta($wordset, 'll_wordset_category_prerequisites', $graph);
+        $policy = ll_tools_wordset_level_policy_signature($wordset);
+        $defaults = [1 => [$first], 2 => [$second], 3 => [$third, $sibling], 4 => [$fourth]];
+        $this->assertSame($defaults, ll_tools_wordset_curriculum_groups($wordset, $ids)['levels']);
+
+        ll_tools_public_static_cache_reset_purge_once_state();
+        update_term_meta($wordset, LL_TOOLS_WORDSET_CURRICULUM_NUMBERS_META, [3 => 5]);
+        $criteria = ll_tools_public_static_cache_normalize_purge_criteria(['wordset_ids' => [$wordset]]);
+        $this->assertArrayHasKey(md5(wp_json_encode($criteria)), $GLOBALS['ll_tools_public_static_cache_purged_keys']);
+        $this->assertNotSame($policy, ll_tools_wordset_level_policy_signature($wordset));
+        $this->assertSame([6 => [$fourth]], ll_tools_wordset_curriculum_groups($wordset, [$fourth])['levels']);
+        $this->assertSame($graph, get_term_meta($wordset, 'll_wordset_category_prerequisites', true));
+
+        $rows = array_map(static fn(int $id): array => ['id' => $id, 'is_public' => true], $ids);
+        $content = [['id' => 321, 'menu_order' => 3], ['id' => 987, 'menu_order' => 5]];
+        $catalog = ll_tools_wordset_level_page_catalog($wordset, $rows, $content, $complete);
+        $this->assertTrue($complete);
+        $this->assertSame([1, 2, 5, 6], array_keys($catalog['scope']));
+        $this->assertSame([$third, $sibling], array_column($catalog['scope'][5], 'id'));
+        $this->assertSame([1 => [], 2 => [], 5 => [987], 6 => []],
+            array_column($catalog['public']['levels'], 'contentIds', 'level'));
+        $markup = ll_tools_wordset_level_render_initial_catalog($catalog['public'] + ['i18n' => ['level' => 'Level %d']], false);
+        $this->assertStringContainsString('data-ll-level-card="5"', $markup);
+        $this->assertStringNotContainsString('data-ll-level-card="3"', $markup);
+        $this->assertStringContainsString('data-ll-level-badge="5"', ll_tools_wordset_level_badge(5));
+
+        delete_term_meta($wordset, LL_TOOLS_WORDSET_CURRICULUM_NUMBERS_META);
+        $this->assertSame($policy, ll_tools_wordset_level_policy_signature($wordset));
+        $this->assertSame($defaults, ll_tools_wordset_curriculum_groups($wordset, $ids)['levels']);
+    }
+
+    public function test_numbering_rejects_collisions_invalid_values_and_excessive_layout_offsets(): void
+    {
+        $depths = [0, 1, 2, 3];
+        $this->assertSame([1 => 1, 2 => 3, 3 => 4, 4 => 8], ll_tools_wordset_curriculum_level_numbers($depths, [4 => 8, 2 => 3]));
+        foreach ([[1 => 2], [2 => 0], [2 => 5, 4 => 6], [3 => '5'], [2 => 1000000], [2 => 1024], 'broken'] as $invalid) {
+            $this->assertWPError(ll_tools_wordset_curriculum_level_numbers($depths, $invalid));
+        }
+    }
+
     public function test_turkish_reference_requires_the_published_site_wordset_and_category(): void
     {
         // Fixed-ID cached terms model the deployment without inserting or reassigning database IDs.

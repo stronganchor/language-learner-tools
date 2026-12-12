@@ -3,10 +3,12 @@ if (!defined('WPINC')) { die; }
 
 const LL_TOOLS_YOUNG_CHILD_EARLY_LESSONS_META = 'll_tools_young_child_early_lessons';
 const LL_TOOLS_WORDSET_STARTER_LESSON_META = 'll_tools_wordset_starter_lesson';
+const LL_TOOLS_WORDSET_CURRICULUM_NUMBERS_META = 'll_tools_wordset_curriculum_level_numbers';
 
 function ll_tools_wordset_curriculum_purge_public_pages($meta_id, int $wordset_id, string $meta_key): void {
     if ($wordset_id > 0 && in_array($meta_key, [
         'll_wordset_category_prerequisites', 'll_wordset_category_ordering_mode', LL_TOOLS_WORDSET_STARTER_LESSON_META,
+        LL_TOOLS_WORDSET_CURRICULUM_NUMBERS_META,
     ], true) && function_exists('ll_tools_purge_public_static_cache_once')) {
         ll_tools_purge_public_static_cache_once(['wordset_ids' => [$wordset_id]]);
     }
@@ -129,11 +131,59 @@ function ll_tools_wordset_curriculum_assignment_map(int $wordset_id) {
         return [];
     }
 
+    $jumps = get_term_meta($wordset_id, LL_TOOLS_WORDSET_CURRICULUM_NUMBERS_META, true);
+    if ($wpdb->last_error !== '') {
+        return ll_tools_wordset_curriculum_read_error();
+    }
+    $numbers = ll_tools_wordset_curriculum_level_numbers($level_info['levels'], $jumps);
+    if (is_wp_error($numbers)) {
+        return $numbers;
+    }
+
     $assignments = [];
     foreach ($level_info['levels'] as $category_id => $depth) {
-        $assignments[$category_id] = 1 + $depth;
+        $assignments[$category_id] = $numbers[$depth + 1] ?? ($depth + 1);
     }
     return $assignments;
+}
+
+/**
+ * Allow gaps in a course's published lesson sequence, without placeholder prerequisites.
+ * A jump [3 => 5] numbers successive graph levels 1, 2, 5, 6, ... . Level 1 always
+ * remains the starter. Keep custom numbers within the browser's layout slot budget.
+ *
+ * @return array<int,int>|WP_Error
+ */
+function ll_tools_wordset_curriculum_level_numbers(array $depths, $jumps) {
+    if ($jumps === '' || $jumps === [] || !$depths) {
+        return [];
+    }
+    if (!is_array($jumps) || count($jumps) > 1024) {
+        return ll_tools_wordset_curriculum_read_error();
+    }
+    $numbers = [];
+    $offset = 0;
+    $last = max($depths) + 1;
+    ksort($jumps, SORT_NUMERIC);
+    foreach ($jumps as $index => $number) {
+        if (!is_int($index) || $index < 2 || !is_int($number) || $number < $index + $offset || $number > 1024) {
+            return ll_tools_wordset_curriculum_read_error();
+        }
+        $offset = $number - $index;
+    }
+
+    // A graph has at least one category at each depth through the longest path.
+    $offset = 0;
+    for ($index = 1; $index <= $last; ++$index) {
+        if (isset($jumps[$index])) {
+            $offset = $jumps[$index] - $index;
+        }
+        if ($index + $offset > 1024) {
+            return ll_tools_wordset_curriculum_read_error();
+        }
+        $numbers[$index] = $index + $offset;
+    }
+    return $numbers;
 }
 
 /**

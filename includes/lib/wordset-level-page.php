@@ -570,6 +570,13 @@ function ll_tools_wordset_level_policy_signature(int $wordset_id): string {
             return '';
         }
     }
+    $numbers = get_term_meta($wordset_id, LL_TOOLS_WORDSET_CURRICULUM_NUMBERS_META, false);
+    if ($wpdb->last_error !== '') {
+        return '';
+    }
+    if ($numbers) {
+        $policy[] = $numbers;
+    }
     return hash('sha256', serialize($policy));
 }
 
