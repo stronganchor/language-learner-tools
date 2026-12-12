@@ -335,16 +335,10 @@ function ll_tools_set_word_image_wordset_owner(int $image_post_id, int $wordset_
 }
 
 function ll_tools_get_wordset_isolation_slug_suffix(int $wordset_id): string {
-    static $cache = [];
-
     $wordset_id = (int) $wordset_id;
     if ($wordset_id <= 0) {
         return 'wordset-0';
     }
-    if (isset($cache[$wordset_id])) {
-        return $cache[$wordset_id];
-    }
-
     $term = get_term($wordset_id, 'wordset');
     $slug = ($term instanceof WP_Term && !is_wp_error($term))
         ? sanitize_title((string) $term->slug)
@@ -353,8 +347,7 @@ function ll_tools_get_wordset_isolation_slug_suffix(int $wordset_id): string {
         $slug = 'wordset-' . $wordset_id;
     }
 
-    $cache[$wordset_id] = $slug;
-    return $cache[$wordset_id];
+    return $slug;
 }
 
 function ll_tools_build_isolated_category_slug(string $base_slug, int $wordset_id): string {
@@ -2356,7 +2349,7 @@ function ll_tools_replace_post_terms_for_isolation(int $post_id, array $term_ids
 
     $post_id = (int) $post_id;
     $taxonomy = sanitize_key($taxonomy);
-    $key = $post_id . '|' . $taxonomy;
+    $key = get_current_blog_id() . '|' . $post_id . '|' . $taxonomy;
     if ($post_id <= 0 || $taxonomy === '' || !empty($guard[$key])) {
         return;
     }
@@ -2676,14 +2669,14 @@ function ll_tools_track_added_wordset_relationship($object_id, $term_taxonomy_id
     if (!isset($GLOBALS['ll_tools_wordset_isolation_added_tt_ids'])) {
         $GLOBALS['ll_tools_wordset_isolation_added_tt_ids'] = [];
     }
-    $GLOBALS['ll_tools_wordset_isolation_added_tt_ids'][$object_id][$term_taxonomy_id] = true;
+    $GLOBALS['ll_tools_wordset_isolation_added_tt_ids'][get_current_blog_id()][$object_id][$term_taxonomy_id] = true;
 }
 add_action('added_term_relationship', 'll_tools_track_added_wordset_relationship', 20, 3);
 
 function ll_tools_take_added_wordset_term_ids(int $object_id, array $operation_tt_ids): array {
     $object_id = (int) $object_id;
-    $tracked = (array) ($GLOBALS['ll_tools_wordset_isolation_added_tt_ids'][$object_id] ?? []);
-    unset($GLOBALS['ll_tools_wordset_isolation_added_tt_ids'][$object_id]);
+    $tracked = (array) ($GLOBALS['ll_tools_wordset_isolation_added_tt_ids'][get_current_blog_id()][$object_id] ?? []);
+    unset($GLOBALS['ll_tools_wordset_isolation_added_tt_ids'][get_current_blog_id()][$object_id]);
     if (empty($tracked)) {
         return [];
     }
@@ -6266,22 +6259,14 @@ function ll_tools_build_wordset_isolation_health_report(): array {
 }
 
 function ll_tools_get_wordset_isolation_health_report(bool $force = false): array {
-    static $request_cache = null;
-
-    if (!$force && is_array($request_cache)) {
-        return $request_cache;
-    }
-
     if (!$force) {
         $cached = get_transient(LL_TOOLS_WORDSET_ISOLATION_HEALTH_REPORT_TRANSIENT);
         if (is_array($cached)) {
-            $request_cache = $cached;
             return $cached;
         }
     }
 
     $report = ll_tools_build_wordset_isolation_health_report();
-    $request_cache = $report;
 
     set_transient(
         LL_TOOLS_WORDSET_ISOLATION_HEALTH_REPORT_TRANSIENT,

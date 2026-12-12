@@ -12,6 +12,7 @@ includes/lib/public-static-cache-lifecycle.php
 includes/lib/static-cache-maintenance.php
 includes/lib/export-job-files.php
 includes/lib/complete-source-reads.php
+includes/lib/site-request-cache.php
 includes/lib/admin-quiz-counts.php
 includes/lib/webp-optimizer-summary.php
 includes/lib/content-routes.php

@@ -5469,6 +5469,7 @@ function ll_get_deepest_categories($post_id) {
 function ll_get_category_depth($category_id, $depth = 0) {
     return 0;
 }
+add_action('switch_blog', 'll_tools_epoch_request_cache_reset', 1, 0);
 
 /**
  * Determine a sensible default answer option for legacy categories.

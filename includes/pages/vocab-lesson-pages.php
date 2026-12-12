@@ -1,6 +1,7 @@
 <?php
 // /includes/pages/vocab-lesson-pages.php
 if (!defined('WPINC')) { die; }
+require_once dirname(__DIR__) . '/lib/site-request-cache.php';
 require_once dirname(__DIR__) . '/lib/mutation-job-state.php';
 
 /**
@@ -356,7 +357,7 @@ function ll_tools_vocab_lesson_category_supports_gender_mode(int $wordset_id, $c
         $cache_ttl = MINUTE_IN_SECONDS;
     }
 
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
     if (array_key_exists($cache_key, $request_cache)) {
         return (bool) $request_cache[$cache_key];
     }
@@ -2073,14 +2074,12 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
 
 /** Reset only request-local taxonomy identities between simulated requests. */
 function ll_tools_vocab_lesson_reset_term_taxonomy_request_cache(): void {
-    $GLOBALS['ll_tools_vocab_lesson_term_taxonomy_request_cache'] = [];
+    $cache = &ll_tools_site_request_cache('ll_tools_vocab_lesson_get_wordset_term_taxonomy_id');
+    $cache = [];
 }
 
 function ll_tools_vocab_lesson_get_wordset_term_taxonomy_id(int $wordset_id, ?bool &$complete = null): int {
-    if (!isset($GLOBALS['ll_tools_vocab_lesson_term_taxonomy_request_cache'])) {
-        ll_tools_vocab_lesson_reset_term_taxonomy_request_cache();
-    }
-    $request_cache = &$GLOBALS['ll_tools_vocab_lesson_term_taxonomy_request_cache'];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -2617,7 +2616,7 @@ function ll_tools_vocab_lesson_count_prompt_card_deepest_categories(
 }
 
 function ll_tools_get_vocab_lesson_deepest_counts_for_wordset(int $wordset_id, bool $force_refresh = false): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $wordset_id = (int) $wordset_id;
     if ($wordset_id <= 0) {
@@ -2751,7 +2750,7 @@ function ll_tools_get_vocab_lesson_category_word_count_targeted_for_requirement(
     bool $requires_images,
     ?bool &$complete = null
 ): int {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -7210,7 +7209,7 @@ function ll_tools_vocab_lesson_print_category_id($category): int {
 }
 
 function ll_tools_vocab_lesson_print_candidate_count_capped(int $wordset_id, int $category_id, int $limit): int {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $wordset_id = max(0, $wordset_id);
     $category_id = max(0, $category_id);

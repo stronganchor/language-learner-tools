@@ -128,9 +128,100 @@ final class MultisiteRegistrationAndMaintenanceTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_switching_sites_isolates_word_preview_lookups_and_overlapping_rebuild_leases(): void
+    {
+        global $wpdb;
+        $other = (int) self::factory()->blog->create();
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        // This lookup reads the posts table directly. Set the fixture's stored status
+        // independently of a wordset's publication and audio requirements.
+        $this->assertSame(1, $wpdb->update($wpdb->posts, ['post_status' => 'publish'], ['ID' => $word]));
+        $this->assertTrue(ll_tools_wordset_page_word_is_public_for_lesson_preview($word, false));
+        $key = 'overlapping-site-lease';
+        $this->assertTrue(ll_tools_wordset_page_acquire_cache_rebuild_lock($key));
+        try {
+            switch_to_blog($other);
+            try {
+                $this->assertSame($word, wp_insert_post([
+                    'import_id' => $word,
+                    'post_title' => 'Private word',
+                    'post_type' => 'words',
+                    'post_status' => 'private',
+                ]));
+                $this->assertFalse(ll_tools_wordset_page_word_is_public_for_lesson_preview($word, false));
+                $this->assertFalse(ll_tools_wordset_page_renew_cache_rebuild_lock($key));
+                $this->assertTrue(ll_tools_wordset_page_acquire_cache_rebuild_lock($key));
+                ll_tools_wordset_page_release_cache_rebuild_lock($key);
+            } finally {
+                restore_current_blog();
+            }
+            $this->assertTrue(ll_tools_wordset_page_word_is_public_for_lesson_preview($word, false));
+            $this->assertTrue(ll_tools_wordset_page_renew_cache_rebuild_lock($key));
+        } finally {
+            ll_tools_wordset_page_release_cache_rebuild_lock($key);
+        }
+    }
+
     public static function inventoryDeactivationScopes(): array
     {
         return ['site' => [false], 'network' => [true]];
+    }
+
+    public function test_recorder_queue_invalidates_each_modified_site_and_restores_the_calling_site(): void
+    {
+        $original = get_current_blog_id();
+        $other = (int) self::factory()->blog->create();
+        $option = ll_tools_wordset_page_get_recorder_queue_epoch_option_name('content');
+        unset($GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states']['content']);
+        $dirty = [];
+        foreach ([$original, $other] as $id) {
+            switch_to_blog($id);
+            try {
+                update_option($option, 'before');
+                ll_tools_wordset_page_mark_recorder_queue_content_dirty();
+                $dirty[$id] = get_option($option);
+                $this->assertNotSame('before', $dirty[$id]);
+                ll_tools_wordset_page_mark_recorder_queue_content_dirty();
+                $this->assertSame($dirty[$id], get_option($option));
+            } finally {
+                restore_current_blog();
+            }
+        }
+        ll_tools_wordset_page_finalize_recorder_queue_content_epoch();
+        $this->assertSame($original, get_current_blog_id());
+        foreach ([$original, $other] as $id) {
+            $this->assertNotSame($dirty[$id], get_blog_option($id, $option));
+        }
+    }
+
+    public function test_health_reports_and_option_epochs_follow_the_active_blog(): void
+    {
+        $first = get_current_blog_id();
+        $other = (int) self::factory()->blog->create();
+        $name = 'll_tools_qa_blog_epoch';
+        $report = LL_TOOLS_WORDSET_ISOLATION_HEALTH_REPORT_TRANSIENT;
+        try {
+            update_option($name, 7);
+            set_transient($report, ['site' => $first]);
+            $this->assertSame(7, ll_tools_read_option_epoch($name));
+            $this->assertSame(['site' => $first], ll_tools_get_wordset_isolation_health_report());
+            switch_to_blog($other);
+            try {
+                update_option($name, 20);
+                set_transient($report, ['site' => $other]);
+                $this->assertSame(20, ll_tools_read_option_epoch($name));
+                $this->assertSame(['site' => $other], ll_tools_get_wordset_isolation_health_report());
+            } finally {
+                delete_option($name);
+                delete_transient($report);
+                restore_current_blog();
+            }
+            $this->assertSame(7, ll_tools_read_option_epoch($name));
+            $this->assertSame(['site' => $first], ll_tools_get_wordset_isolation_health_report());
+        } finally {
+            delete_option($name);
+            delete_transient($report);
+        }
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('inventoryDeactivationScopes')]

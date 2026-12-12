@@ -95,7 +95,7 @@ abstract class LL_Tools_TestCase extends WP_UnitTestCase
         foreach ($recorder_queue_finalizers as $scope => $finalizer) {
             if (
                 is_array($recorder_queue_states)
-                && !empty($recorder_queue_states[$scope]['dirty'])
+                && !empty($recorder_queue_states[$scope])
                 && function_exists($finalizer)
             ) {
                 $finalizer();
