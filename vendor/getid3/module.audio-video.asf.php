@@ -355,6 +355,12 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 						$thisfile_asf_codeclistobject['codec_entries'] = array();
 					}
 					$offset += 4;
+					// prevent memory exhaustion from crafted files: each "Codec List Object" entry is at least 8 bytes (2 type, 2 name length, 2 description length, 2 information length)
+					$max_entries = (int) floor(max(0, strlen($ASFHeaderData) - $offset) / 8);
+					if ($thisfile_asf_codeclistobject['codec_entries_count'] > $max_entries) {
+						$this->warning('ASF Codec List Object claims '.$thisfile_asf_codeclistobject['codec_entries_count'].' entries but only has data for '.$max_entries.', truncating');
+						$thisfile_asf_codeclistobject['codec_entries_count'] = $max_entries;
+					}
 					for ($CodecEntryCounter = 0; $CodecEntryCounter < $thisfile_asf_codeclistobject['codec_entries_count']; $CodecEntryCounter++) {
 						// shortcut
 						$thisfile_asf_codeclistobject['codec_entries'][$CodecEntryCounter] = array();
@@ -385,7 +391,7 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 								$this->warning('[asf][codec_list_object][codec_entries]['.$CodecEntryCounter.'][description] expected to contain comma-separated list of parameters: "'.$thisfile_asf_codeclistobject_codecentries_current['description'].'"');
 							} else {
 
-								list($AudioCodecBitrate, $AudioCodecFrequency, $AudioCodecChannels) = explode(',', $this->TrimConvert($thisfile_asf_codeclistobject_codecentries_current['description']));
+								[$AudioCodecBitrate, $AudioCodecFrequency, $AudioCodecChannels] = explode(',', $this->TrimConvert($thisfile_asf_codeclistobject_codecentries_current['description']));
 								$thisfile_audio['codec'] = $this->TrimConvert($thisfile_asf_codeclistobject_codecentries_current['name']);
 
 								if (!isset($thisfile_audio['bitrate']) && strstr($AudioCodecBitrate, 'kbps')) {
@@ -571,6 +577,13 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$offset += 2;
 					$thisfile_asf_markerobject['name'] = substr($ASFHeaderData, $offset, $thisfile_asf_markerobject['name_length']);
 					$offset += $thisfile_asf_markerobject['name_length'];
+					// prevent memory exhaustion from crafted files: each "Marker Object" marker is at least 30 bytes (8 offset, 8 presentation time, 2 entry length, 4 send time, 4 flags, 4 description length)
+					$max_markers = (int) floor(max(0, strlen($ASFHeaderData) - $offset) / 30);
+					if ($totalMakersCount > $max_markers) {
+						$this->warning('ASF Marker Object claims '.$totalMakersCount.' markers but only has data for '.$max_markers.', truncating');
+						$totalMakersCount = $max_markers;
+						$thisfile_asf_markerobject['markers_count'] = $max_markers;
+					}
 					for ($MarkersCounter = 0; $MarkersCounter < $totalMakersCount; $MarkersCounter++) {
 						$thisfile_asf_markerobject['markers'][$MarkersCounter] = array();
 						$thisfile_asf_markerobject['markers'][$MarkersCounter]['offset']  = LLTools_getid3_lib::LittleEndian2Int(substr($ASFHeaderData, $offset, 8));
@@ -1278,6 +1291,13 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$totalIndexEntriesCount = $thisfile_asf_simpleindexobject['index_entries_count'];
 					$offset += 4;
 
+					// prevent memory exhaustion from crafted files: each "Simple Index Object" entry is at least 6 bytes (4 packet number, 2 packet count) after the 56-byte object header
+					$max_entries = (int) floor(max(0, min($NextObjectSize - 56, $info['avdataend'] - $this->ftell())) / 6);
+					if ($totalIndexEntriesCount > $max_entries) {
+						$this->warning('ASF Simple Index Object claims '.$totalIndexEntriesCount.' entries but only has data for '.$max_entries.', truncating');
+						$totalIndexEntriesCount = $max_entries;
+						$thisfile_asf_simpleindexobject['index_entries_count'] = $max_entries;
+					}
 					$IndexEntriesData = $SimpleIndexObjectData.$this->fread(6 * $totalIndexEntriesCount);
 					for ($IndexEntriesCounter = 0; $IndexEntriesCounter < $totalIndexEntriesCount; $IndexEntriesCounter++) {
 						$thisfile_asf_simpleindexobject['index_entries'][$IndexEntriesCounter]                  = array();
@@ -1353,7 +1373,15 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 						$offset += 8;
 					}
 
-					$ASFIndexObjectData .= $this->fread(4 * $thisfile_asf_asfindexobject['index_specifiers_count'] * $thisfile_asf_asfindexobject['index_entry_count']);
+					// prevent memory exhaustion from crafted files: each "Index Object" entry is at least 4 bytes (one offset) for each index specifier
+					$IndexSpecifiersCount = (int) $thisfile_asf_asfindexobject['index_specifiers_count'];
+					$max_entries = ($IndexSpecifiersCount > 0) ? (int) floor(max(0, min($NextObjectSize - 38 - 12 * $IndexSpecifiersCount, $info['avdataend'] - $this->ftell())) / (4 * $IndexSpecifiersCount)) : 0;
+					if ($totalIndexEntryCount > $max_entries) {
+						$this->warning('ASF Index Object claims '.$totalIndexEntryCount.' entries but only has data for '.$max_entries.', truncating');
+						$totalIndexEntryCount = $max_entries;
+						$thisfile_asf_asfindexobject['index_entry_count'] = $max_entries;
+					}
+					$ASFIndexObjectData .= $this->fread(4 * $IndexSpecifiersCount * $totalIndexEntryCount);
 					for ($IndexEntryCounter = 0; $IndexEntryCounter < $totalIndexEntryCount; $IndexEntryCounter++) {
 						for ($IndexSpecifiersCounter = 0; $IndexSpecifiersCounter < (int) $thisfile_asf_asfindexobject['index_specifiers_count']; $IndexSpecifiersCounter++) {
 							$thisfile_asf_asfindexobject['offsets'][$IndexSpecifiersCounter][$IndexEntryCounter] = LLTools_getid3_lib::LittleEndian2Int(substr($ASFIndexObjectData, $offset, 4));
@@ -1797,6 +1825,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 			if ($thisObject['size'] <= 0) {
 				break;
 			}
+			// record counts below are capped to what fits in this object's own declared size, so a crafted file cannot exhaust memory_limit
+			$objectEnd = min($objectOffset + $thisObject['size'], strlen($asf_header_extension_object_data));
 
 			switch ($thisObject['guid']) {
 				case LLTools_GETID3_ASF_Extended_Stream_Properties_Object:
@@ -1851,6 +1881,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['payload_extension_system_count']    = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
+					// each stream name is at least 4 bytes (2 language ID index, 2 name length)
+					$this->HeaderExtensionCapCount($thisObject['stream_name_count'], $objectEnd - $offset, 4, 'Extended Stream Properties Object stream names');
 					for ($i = 0; $i < $thisObject['stream_name_count']; $i++) {
 						$streamName = array();
 
@@ -1866,6 +1898,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 						$thisObject['stream_names'][$i] = $streamName;
 					}
 
+					// each payload extension system is at least 22 bytes (16 ID, 2 data size, 4 info length)
+					$this->HeaderExtensionCapCount($thisObject['payload_extension_system_count'], $objectEnd - $offset, 22, 'Extended Stream Properties Object payload extension systems');
 					for ($i = 0; $i < $thisObject['payload_extension_system_count']; $i++) {
 						$payloadExtensionSystem = array();
 
@@ -1898,6 +1932,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['stream_numbers_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
+					// each stream number is 2 bytes
+					$this->HeaderExtensionCapCount($thisObject['stream_numbers_count'], $objectEnd - $offset, 2, 'Advanced Mutual Exclusion Object stream numbers');
 					for ($i = 0; $i < $thisObject['stream_numbers_count']; $i++) {
 						$thisObject['stream_numbers'][$i] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 						$offset += 2;
@@ -1909,6 +1945,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['priority_records_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
+					// each priority record is 4 bytes (2 stream number, 2 flags)
+					$this->HeaderExtensionCapCount($thisObject['priority_records_count'], $objectEnd - $offset, 4, 'Stream Prioritization Object priority records');
 					for ($i = 0; $i < $thisObject['priority_records_count']; $i++) {
 						$priorityRecord = array();
 
@@ -1932,6 +1970,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['description_record_counts'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
+					// each description record is at least 12 bytes (2 reserved, 2 stream number, 2 name length, 2 data type, 4 data length)
+					$this->HeaderExtensionCapCount($thisObject['description_record_counts'], $objectEnd - $offset, 12, 'Metadata Object description records');
 					for ($i = 0; $i < $thisObject['description_record_counts']; $i++) {
 						$descriptionRecord = array();
 
@@ -1987,6 +2027,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['language_id_record_counts'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
+					// each language ID record is at least 1 byte (1 length)
+					$this->HeaderExtensionCapCount($thisObject['language_id_record_counts'], $objectEnd - $offset, 1, 'Language List Object language ID records');
 					for ($i = 0; $i < $thisObject['language_id_record_counts']; $i++) {
 						$languageIDrecord = array();
 
@@ -2004,6 +2046,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['description_records_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset,  2));
 					$offset += 2;
 
+					// each description record is at least 12 bytes (2 language list index, 2 stream number, 2 name length, 2 data type, 4 data length)
+					$this->HeaderExtensionCapCount($thisObject['description_records_count'], $objectEnd - $offset, 12, 'Metadata Library Object description records');
 					for ($i = 0; $i < $thisObject['description_records_count']; $i++) {
 						$descriptionRecord = array();
 
@@ -2048,6 +2092,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['index_specifiers_count']    = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 					$offset += 2;
 
+					// each index specifier is 4 bytes (2 stream number, 2 index type)
+					$this->HeaderExtensionCapCount($thisObject['index_specifiers_count'], $objectEnd - $offset, 4, 'Index Specifiers');
 					for ($i = 0; $i < $thisObject['index_specifiers_count']; $i++) {
 						$indexSpecifier = array();
 
@@ -2073,6 +2119,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['index_specifiers_count']     = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 					$offset += 2;
 
+					// each index specifier is 4 bytes (2 stream number, 2 index type)
+					$this->HeaderExtensionCapCount($thisObject['index_specifiers_count'], $objectEnd - $offset, 4, 'Index Specifiers');
 					for ($i = 0; $i < $thisObject['index_specifiers_count']; $i++) {
 						$indexSpecifier = array();
 
@@ -2111,6 +2159,8 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 					$thisObject['index_specifiers_count']     = LLTools_getid3_lib::LittleEndian2Int(substr($asf_header_extension_object_data, $offset, 2));
 					$offset += 2;
 
+					// each index specifier is 4 bytes (2 stream number, 2 index type)
+					$this->HeaderExtensionCapCount($thisObject['index_specifiers_count'], $objectEnd - $offset, 4, 'Index Specifiers');
 					for ($i = 0; $i < $thisObject['index_specifiers_count']; $i++) {
 						$indexSpecifier = array();
 
@@ -2152,6 +2202,22 @@ class LLTools_getid3_asf extends LLTools_getid3_handler
 			$objectOffset += $thisObject['size'];
 		}
 		return $HeaderExtensionObjectParsed;
+	}
+
+	/**
+	 * Caps a record count read from a Header Extension sub-object to the number of records the remaining bytes can hold.
+	 *
+	 * @param int    $count          count read from the file, capped in place
+	 * @param int    $remainingBytes bytes left in the sub-object
+	 * @param int    $minRecordSize  minimum size of one record
+	 * @param string $name           description used in the warning
+	 */
+	private function HeaderExtensionCapCount(&$count, $remainingBytes, $minRecordSize, $name) {
+		$max_records = (int) floor(max(0, $remainingBytes) / $minRecordSize);
+		if ($count > $max_records) {
+			$this->warning('ASF '.$name.': count '.$count.' exceeds the '.$max_records.' that fit in the object data, truncating');
+			$count = $max_records;
+		}
 	}
 
 	/**
