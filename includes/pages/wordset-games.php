@@ -168,6 +168,7 @@ function ll_tools_wordset_games_preview_assets(): array {
     return [
         'space-shooter' => 'media/game-preview-space-shooter-opening.webp',
         'bubble-pop' => 'media/game-preview-bubble-pop-opening.webp',
+        'frog-pond' => 'media/game-preview-frog-pond.webp',
         'line-up' => 'media/game-preview-line-up-opening.webp',
         'unscramble' => 'media/game-preview-unscramble-opening.webp',
         'busy-pictures' => 'media/game-preview-busy-pictures-cow-opening.webp',
@@ -281,7 +282,7 @@ function ll_tools_wordset_games_render_speaking_stack_icon(string $class = 'll-w
 
 /** Public games only read published words. Hosted speaking, scores and level sessions keep their own access checks. */
 function ll_tools_wordset_games_guest_can_play(string $slug): bool {
-    return in_array($slug, ['space-shooter', 'bubble-pop', 'unscramble', 'line-up'], true);
+    return in_array($slug, ['space-shooter', 'bubble-pop', 'frog-pond', 'unscramble', 'line-up'], true);
 }
 
 function ll_tools_wordset_games_base_catalog(?int $user_id = null): array {
@@ -295,6 +296,11 @@ function ll_tools_wordset_games_base_catalog(?int $user_id = null): array {
             'slug' => 'bubble-pop',
             'title' => __('Bubble Pop', 'll-tools-text-domain'),
             'description' => __('Hear the word. Pop the matching bubble.', 'll-tools-text-domain'),
+        ],
+        'frog-pond' => [
+            'slug' => 'frog-pond',
+            'title' => __('Frog Pond', 'll-tools-text-domain'),
+            'description' => __('Listen and choose the matching lily pad to cross the pond.', 'll-tools-text-domain'),
         ],
     ];
     return ll_tools_is_young_child_profile($user_id) ? ['bubble-pop' => $cards['bubble-pop']] : $cards;
@@ -4538,6 +4544,11 @@ function ll_tools_wordset_games_build_catalog(
     ], $include_payload);
 
     $catalog['bubble-pop'] = ll_tools_wordset_games_bubble_catalog_entry($cards['bubble-pop'], $bubble_pop, $include_payload);
+    if ($offline_category_ids === null) {
+        // Both picture games use the same category permissions and caption-free pictures.
+        // Reuse the existing count and bounded candidates without collecting the course again.
+        $catalog['frog-pond'] = $cards['frog-pond'] + $catalog['bubble-pop'];
+    }
 
     $unscramble_pool = $include_payload
         ? ll_tools_wordset_games_build_unscramble_pool($wordset_id, $user_id, $offline_category_ids)
@@ -6701,8 +6712,9 @@ function ll_tools_wordset_games_build_launch_entry(
     }
     $cards = ll_tools_wordset_games_shell_catalog($slug === 'speaking-stack', $uid);
 
-    if ($slug === 'space-shooter' || $slug === 'bubble-pop') {
-        $launch_pool = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $uid, $slug, null, $recent_word_ids, $cycle_word_ids);
+    if (in_array($slug, ['space-shooter', 'bubble-pop', 'frog-pond'], true)) {
+        $pool_slug = $slug === 'frog-pond' ? 'bubble-pop' : $slug;
+        $launch_pool = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $uid, $pool_slug, null, $recent_word_ids, $cycle_word_ids);
         $minimum = (int) ($launch_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
         $available_count = (int) ($launch_pool['available_word_count'] ?? 0);
         $launch_word_cap = $slug === 'space-shooter'

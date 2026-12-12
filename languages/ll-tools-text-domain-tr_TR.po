@@ -18361,6 +18361,50 @@ msgstr "Kabarcık Patlatma"
 msgid "Hear the word. Pop the matching bubble."
 msgstr "Sözü duy. Eşleşen balonu patlatın."
 
+#: includes/pages/wordset-games.php:302
+msgid "Frog Pond"
+msgstr "Kurbağa Göleti"
+
+#: includes/pages/wordset-games.php:303
+msgid "Listen and choose the matching lily pad to cross the pond."
+msgstr "Dinle ve doğru nilüfer yaprağını seçerek göleti geç."
+
+#: includes/pages/wordset-pages.php:27851
+msgid "Listen again"
+msgstr "Tekrar dinle"
+
+#: includes/pages/wordset-pages.php:27853
+msgid "You crossed the pond!"
+msgstr "Göleti geçtin!"
+
+#: includes/pages/wordset-pages.php:27854
+msgid "Sound effects"
+msgstr "Ses efektleri"
+
+#: includes/pages/wordset-pages.php:27858
+msgid "Crossing progress"
+msgstr "Göleti geçme durumu"
+
+#: includes/pages/wordset-pages.php:27859
+msgid "Lily pad"
+msgstr "Nilüfer yaprağı"
+
+#: includes/pages/wordset-pages.php:27860
+msgid "Change prompt type"
+msgstr "Soru türünü değiştir"
+
+#: includes/pages/wordset-pages.php:27861
+msgid "Listen and choose a picture"
+msgstr "Dinle ve bir görsel seç"
+
+#: includes/pages/wordset-pages.php:27862
+msgid "Look and choose a word"
+msgstr "Görsele bak ve bir kelime seç"
+
+#: includes/pages/wordset-pages.php:27863
+msgid "Read and choose a picture"
+msgstr "Oku ve bir görsel seç"
+
 #: includes/pages/wordset-games.php:432 includes/pages/wordset-pages.php:13663 includes/pages/wordset-pages.php:30081
 msgid "Open speaking settings"
 msgstr "Konuşma ayarlarını aç"

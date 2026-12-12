@@ -14082,12 +14082,13 @@ function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): v
     }
     if ($view === 'games') {
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/option-conflicts.js', 'll-tools-option-conflicts', [], true);
+        ll_enqueue_asset_by_timestamp('/js/frog-pond.js', 'll-tools-frog-pond', [], true);
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/audio.js', 'll-wordset-games-audio', ['jquery'], true);
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/progress-tracker.js', 'll-wordset-games-progress-tracker', ['jquery'], true);
         ll_enqueue_asset_by_timestamp(
             '/js/wordset-games.js',
             'll-wordset-games-js',
-            ['jquery', 'll-tools-option-conflicts', 'll-wordset-games-audio', 'll-wordset-games-progress-tracker'],
+            ['jquery', 'll-tools-option-conflicts', 'll-wordset-games-audio', 'll-wordset-games-progress-tracker', 'll-tools-frog-pond'],
             true
         );
         $deps[] = 'll-wordset-games-js';
@@ -27839,6 +27840,30 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'speakingSettingsUrl' => $speaking_settings_url,
         ])
         : [];
+    if ($view === 'games' && isset($games_catalog['frog-pond'])) {
+        $localized_games['frogPond'] = [
+            'assets' => trailingslashit(LL_TOOLS_BASE_URL),
+            'showWords' => !ll_tools_wordset_hide_lesson_text_for_non_text_quiz($wordset_id),
+            'text' => [
+                'title' => $games_catalog['frog-pond']['title'],
+                'close' => __('Close', 'll-tools-text-domain'),
+                'play' => _x('Play', 'launch game action', 'll-tools-text-domain'),
+                'replayAudio' => __('Listen again', 'll-tools-text-domain'),
+                'playAgain' => __('Play again', 'll-tools-text-domain'),
+                'win' => __('You crossed the pond!', 'll-tools-text-domain'),
+                'sound' => __('Sound effects', 'll-tools-text-domain'),
+                'loading' => __('Loading…', 'll-tools-text-domain'),
+                'retry' => __('Try again', 'll-tools-text-domain'),
+                'error' => __('Game is unavailable right now.', 'll-tools-text-domain'),
+                'progress' => __('Crossing progress', 'll-tools-text-domain'),
+                'choice' => __('Lily pad', 'll-tools-text-domain'),
+                'mode' => __('Change prompt type', 'll-tools-text-domain'),
+                'audioPrompt' => __('Listen and choose a picture', 'll-tools-text-domain'),
+                'imagePrompt' => __('Look and choose a word', 'll-tools-text-domain'),
+                'wordPrompt' => __('Read and choose a picture', 'll-tools-text-domain'),
+            ],
+        ];
+    }
     $localized_lazy_cards = $is_main_view ? $lazy_cards_config : [];
     $recorder_queue_selected_row = isset($recorder_queue_rows[0]) && is_array($recorder_queue_rows[0])
         ? $recorder_queue_rows[0]
@@ -30094,6 +30119,9 @@ function ll_tools_wordset_page_enqueue_styles(): void {
     }
     if ($view === 'games' || ll_tools_is_young_child_profile() || ($view === '' && ll_tools_is_middle_child_profile())) {
         ll_enqueue_asset_by_timestamp('/css/wordset-games.css', 'll-wordset-games-css', ['ll-wordset-pages-css']);
+    }
+    if ($view === 'games') {
+        ll_enqueue_asset_by_timestamp('/css/frog-pond.css', 'll-tools-frog-pond-css', ['ll-wordset-games-css']);
     }
 }
 

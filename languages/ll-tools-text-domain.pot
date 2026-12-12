@@ -22017,6 +22017,50 @@ msgstr ""
 msgid "Hear the word. Pop the matching bubble."
 msgstr ""
 
+#: includes/pages/wordset-games.php:302
+msgid "Frog Pond"
+msgstr ""
+
+#: includes/pages/wordset-games.php:303
+msgid "Listen and choose the matching lily pad to cross the pond."
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27851
+msgid "Listen again"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27853
+msgid "You crossed the pond!"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27854
+msgid "Sound effects"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27858
+msgid "Crossing progress"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27859
+msgid "Lily pad"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27860
+msgid "Change prompt type"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27861
+msgid "Listen and choose a picture"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27862
+msgid "Look and choose a word"
+msgstr ""
+
+#: includes/pages/wordset-pages.php:27863
+msgid "Read and choose a picture"
+msgstr ""
+
 #: includes/pages/wordset-games.php:312
 #: includes/taxonomies/word-category-taxonomy.php:3273
 msgid "Unscramble"

@@ -1,0 +1,434 @@
+/* global window, document */
+(function () {
+    'use strict';
+
+    const version = document.currentScript?.src?.split('?')[1] || 'pond=1';
+    const icons = {
+        close: '<path d="m6 6 12 12M6 18 18 6"/>',
+        sound: '<path d="M9 18V5l11-2v13M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.7"/><ellipse cx="17" cy="16" rx="3" ry="2.7"/>',
+        replayAudio: '<path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>',
+        play: '<path fill="currentColor" d="M6 4v16l14-8z"/>',
+        mode: '<path d="M4 11a8 8 0 0 1 14-5l2 3M15 9h5V4M20 13A8 8 0 0 1 6 18l-2-3M9 15H4v5"/>',
+        flag: '<path d="M5 22V3m0 0q4-2 8 0t8 0v11q-4 2-8 0t-8 0z" fill="#ff684c"/>',
+        check: '<path d="m4 12 5 5L20 6"/>'
+    };
+    const svg = key => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[key] + '</svg>';
+
+    function shuffle(items) {
+        const result = items.slice();
+        for (let i = result.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [result[i], result[j]] = [result[j], result[i]];
+        }
+        return result;
+    }
+
+    // Use the bounded launch pool. A valid target needs two mutually compatible
+    // distractors, including the exclusions for the recording actually heard.
+    function planner(words, canPair) {
+        const allowed = new Map();
+        const pair = (a,b) => {
+            const key = a.id + '/' + b.id;
+            if (!allowed.has(key)) {
+                allowed.set(key, a.id !== b.id && a.image !== b.image && a.audio !== b.audio
+                    && (!a.label || !b.label || a.label.normalize().toLowerCase() !== b.label.normalize().toLowerCase())
+                    && canPair(a,b));
+            }
+            return allowed.get(key);
+        };
+        return function plan(excluded, recent, withWords) {
+            const pool = shuffle(words.filter(w => !excluded.has(w) && (!withWords || w.label)));
+            const order = pool.slice().sort((a,b) => recent.lastIndexOf(a) - recent.lastIndexOf(b));
+            for (const target of order) {
+                const compatible = pool.filter(w => pair(target,w));
+                for (const first of compatible) {
+                    const second = compatible.find(w => pair(first,w));
+                    if (second) return {target, row:shuffle([target,first,second])};
+                }
+            }
+            return null;
+        };
+    }
+
+    function imageFor(word) {
+        const img = new Image();
+        img.alt = '';
+        img.draggable = false;
+        img.src = word.image;
+        return img;
+    }
+
+    function open({words, canPair, text, assets, roundSize, onClose}) {
+        const dialog = document.createElement('dialog');
+        const previous = document.activeElement;
+        const controller = new AbortController();
+        const signal = controller.signal;
+        let mediaDeadline = 0;
+        const plan = planner(words, canPair);
+        const blocked = new Set();
+        const recent = [];
+        const count = Math.max(1, Math.min(6, Number(roundSize) || 6));
+        const state = {
+            step:0, lane:0, drift:0, jump:0, shore:0, wrong:-1, miss:0, won:false, count,
+            reduced:window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        };
+        const asset = file => assets + 'media/frog-pond/' + file + '?' + version;
+        const audio = new Audio();
+        const sounds = {};
+        let enabled = true, closed = false, request = 0, sequence = 0, mode = 0;
+        let scene, frame, current, animation, lastRender = 0, dirty = true;
+        let width = 0, height = 0, playId = 0, positionChoices = false;
+        let maxPixels = 1450000, slowFrames = 0;
+        const missed = new Set();
+        const modes = ['audioPrompt','imagePrompt','wordPrompt'];
+        dialog.className = 'll-frog';
+        dialog.dataset.state = 'loading';
+        dialog.setAttribute('aria-label',text.title);
+        dialog.innerHTML = '<canvas aria-hidden="true"></canvas>'
+            + '<div class="ll-frog__bar"><button type="button" data-frog-sound aria-pressed="true"></button>'
+            + '<button type="button" data-frog-mode hidden></button>'
+            + '<div class="ll-frog__progress" role="progressbar"></div>'
+            + '<button type="button" data-frog-close></button></div>'
+            + '<div class="ll-frog__stage" hidden><div class="ll-frog__prompt"></div>'
+            + '<button type="button" data-frog-audio></button>'
+            + '<div class="ll-frog__pads"></div></div>'
+            + '<div class="ll-frog__notice"><strong role="status"></strong>'
+            + '<button type="button" data-frog-again hidden></button></div>';
+        const get = query => dialog.querySelector(query);
+        const canvas = get('canvas'), stage = get('.ll-frog__stage'), prompt = get('.ll-frog__prompt');
+        const notice = get('.ll-frog__notice'), again = get('[data-frog-again]');
+        const bar = get('.ll-frog__progress'), pads = get('.ll-frog__pads');
+        const toggle = get('[data-frog-sound]'), switcher = get('[data-frog-mode]');
+        const listen = get('[data-frog-audio]'), exit = get('[data-frog-close]');
+        function button(el, key, title = text[key]) {
+            el.innerHTML = svg(key);
+            el.title = title;
+            el.setAttribute('aria-label',title);
+        }
+        button(exit,'close');
+        button(toggle,'sound');
+        button(switcher,'mode');
+        button(listen,'replayAudio');
+        bar.setAttribute('aria-label',text.progress);
+        bar.setAttribute('aria-valuemin','0');
+        bar.setAttribute('aria-valuemax',String(count));
+        const dots = Array.from({length:count}, () => bar.appendChild(document.createElement('i')));
+        bar.insertAdjacentHTML('beforeend',svg('flag'));
+        const choices = Array.from({length:3}, (_,i) => {
+            const el = document.createElement('button');
+            el.type = 'button';
+            el.className = 'll-frog__choice';
+            el.addEventListener('click',() => choose(i));
+            return pads.appendChild(el);
+        });
+        function progress() {
+            bar.setAttribute('aria-valuenow',String(state.step));
+            dots.forEach((dot,i) => dot.classList.toggle('filled',i<state.step));
+        }
+        function message(key,action) {
+            stage.hidden = true;
+            notice.hidden = false;
+            get('[role="status"]').textContent = text[key];
+            again.hidden = !action;
+            if (action) {
+                again.textContent = text[action];
+                again.focus({preventScroll:true});
+            }
+        }
+        function effect(name) {
+            if (!enabled || closed) return;
+            const clip = sounds[name];
+            clip.currentTime = 0;
+            clip.play()?.catch(() => {});
+        }
+        function stopAudio() {
+            ++playId;
+            clearTimeout(mediaDeadline);
+            audio.pause();
+            listen.classList.remove('playing','waiting');
+        }
+        function play() {
+            if (closed || mode || dialog.dataset.state !== 'ready') return;
+            stopAudio();
+            const id = playId;
+            if (audio.src !== current.target.audio) audio.src = current.target.audio;
+            audio.currentTime = 0;
+            listen.classList.add('playing');
+            button(listen,'replayAudio');
+            mediaDeadline = setTimeout(() => { if (playId===id && !closed) error(); },15000);
+            audio.play()?.then(() => { if (playId===id) clearTimeout(mediaDeadline); }).catch(err => {
+                if (id !== playId || closed) return;
+                clearTimeout(mediaDeadline);
+                listen.classList.remove('playing');
+                if (err.name === 'NotAllowedError') {
+                    button(listen,'play',text.replayAudio);
+                    listen.classList.add('waiting');
+                    return;
+                }
+                // A departed recording must not leave three unanswerable options.
+                blocked.add(current.target);
+                next();
+            });
+        }
+        audio.onended = () => listen.classList.remove('playing');
+
+        function error() {
+            if (closed) return;
+            stopAudio();
+            dialog.dataset.state = 'error';
+            message('error','retry');
+        }
+        function resize() {
+            width = dialog.clientWidth;
+            height = dialog.clientHeight;
+            const scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(maxPixels / Math.max(1,width*height)));
+            canvas.width = Math.round(width*scale);
+            canvas.height = Math.round(height*scale);
+            dirty = positionChoices = true;
+        }
+        function draw(now) {
+            if (closed || !frame) return;
+            request = requestAnimationFrame(draw);
+            if (!width || !height || (!dirty && !animation && (state.reduced || !scene || now-lastRender<60))) return;
+            if (scene && !state.reduced && lastRender && maxPixels>400000) {
+                // Shed fill cost only on devices consistently missing the frame budget.
+                slowFrames = now-lastRender>100 ? slowFrames+1 : 0;
+                if (slowFrames>=4) {
+                    maxPixels = 360000;
+                    resize();
+                }
+            }
+            lastRender = now;
+            dirty = false;
+            if (animation) {
+                const a = animation;
+                const elapsed = Math.max(0,now-a.start);
+                const p = Math.min(1,elapsed/a.duration);
+                if (!state.reduced) state[a.key] = p;
+                if (!a.landed && p>=.71) {
+                    a.landed = true;
+                    if (a.key==='jump') effect('land');
+                }
+                if (p===1) {
+                    state[a.key] = 0;
+                    animation = null;
+                    a.done();
+                }
+            }
+            const layout = frame(width,height,state,state.reduced ? .6 : now/1000);
+            scene?.render(layout,state);
+            if (!stage.hidden && !state.jump && positionChoices) {
+                positionChoices = false;
+                choices.forEach((el,i) => {
+                    const point = layout.lanes[i];
+                    const flatSpan = width >= height ? .251 : .312;
+                    el.style.left = (scene ? point.left : .5+(i-1)*flatSpan)*100 + '%';
+                    el.style.top = point.top*100 + '%';
+                });
+            }
+        }
+        function animate(key,duration,done) {
+            animation = {key,duration:state.reduced ? 260 : duration,done,start:performance.now()};
+        }
+        function choose(i) {
+            if (closed || dialog.dataset.state !== 'ready' || missed.has(i)) return;
+            stopAudio();
+            choices.forEach(el=>el.disabled=true);
+            switcher.disabled = true;
+            if (current.row[i] !== current.target) {
+                dialog.dataset.state = 'wrong';
+                missed.add(i);
+                choices[i].classList.add('missed');
+                state.wrong = i;
+                effect('splash');
+                animate('miss',790,() => {
+                    state.wrong = -1;
+                    choices.forEach((el,j)=>el.disabled=missed.has(j));
+                    switcher.disabled = false;
+                    dialog.dataset.state = 'ready';
+                    play();
+                });
+                return;
+            }
+            recent.push(current.target);
+            dialog.dataset.state = 'jumping';
+            choices[i].classList.add('correct');
+            state.lane = i-1;
+            effect('hop');
+            animate('jump',1280,() => {
+                state.step++;
+                state.drift += state.lane;
+                state.lane = 0;
+                progress();
+                if (state.step < count) {
+                    next();
+                    return;
+                }
+                stage.hidden = true;
+                effect('hop');
+                animate('shore',1160,() => {
+                    state.won = true;
+                    state.step++;
+                    dialog.dataset.state = 'won';
+                    switcher.hidden = true;
+                    message('win','playAgain');
+                    effect('win');
+                });
+            });
+        }
+        function fitLabel(el) {
+            el.style.fontSize = '';
+            if (!el.textContent) return;
+            const size = parseFloat(getComputedStyle(el).fontSize);
+            for (let px = size; px > 12 && (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth); px -= 1) {
+                el.style.fontSize = (px-1) + 'px';
+            }
+        }
+        function display() {
+            const {target,row} = current;
+            stage.hidden = false;
+            notice.hidden = true;
+            prompt.replaceChildren();
+            prompt.hidden = !mode;
+            if (mode === 1) prompt.append(imageFor(target));
+            if (mode === 2) prompt.textContent = target.label;
+            listen.hidden = !!mode;
+            switcher.hidden = !row.every(w => w.label);
+            switcher.disabled = false;
+            button(switcher,'mode',text.mode + ' · ' + text[modes[(mode+1)%3]]);
+            stage.setAttribute('aria-label',text[modes[mode]]);
+            choices.forEach((el,i) => {
+                const word = row[i];
+                el.classList.toggle('missed',missed.has(i));
+                el.classList.remove('correct');
+                el.disabled = missed.has(i);
+                el.replaceChildren();
+                if (mode===1) el.textContent = word.label;
+                else el.append(imageFor(word));
+                el.setAttribute('aria-label',mode===1 ? word.label : text.choice+' '+(i+1));
+            });
+            if (mode===1) choices.forEach(fitLabel);
+            if (mode===2) fitLabel(prompt);
+            dialog.dataset.state = 'ready';
+            dirty = positionChoices = true;
+            play();
+        }
+
+        async function next() {
+            const id = ++sequence;
+            stage.hidden = true;
+            dialog.dataset.state = 'loading';
+            missed.clear();
+            const slow = setTimeout(() => {
+                if (!closed && id===sequence && dialog.dataset.state==='loading') message('loading');
+            },380);
+            try {
+                // Bound recovery work for stale media and stop a bad lesson cleanly.
+                for (let attempt=0;attempt<4;attempt++) {
+                    const candidate = plan(blocked,recent,!!mode);
+                    if (!candidate) break;
+                    await Promise.all(candidate.row.map(async word => {
+                        const img = imageFor(word);
+                        let deadline;
+                        try {
+                            await Promise.race([img.decode(),new Promise((_,reject) => { deadline=setTimeout(reject,9000); })]);
+                        } catch (_) { blocked.add(word); }
+                        finally { clearTimeout(deadline); }
+                    }));
+                    if (closed || id !== sequence) return;
+                    if (candidate.row.some(w=>blocked.has(w))) continue;
+                    current = candidate;
+                    display();
+                    return;
+                }
+                error();
+            } finally {
+                clearTimeout(slow);
+            }
+        }
+
+        function close() {
+            if (closed) return;
+            closed = true;
+            ++sequence;
+            controller.abort();
+            cancelAnimationFrame(request);
+            resizeObserver.disconnect();
+            stopAudio();
+            for (const clip of [audio,...Object.values(sounds)]) {
+                clip.pause();
+                clip.removeAttribute('src');
+                clip.load();
+            }
+            scene?.dispose();
+            dialog.close();
+            dialog.remove();
+            previous?.focus({preventScroll:true});
+            onClose();
+        }
+        async function start() {
+            message('loading');
+            dialog.dataset.state = 'loading';
+            blocked.clear();
+            recent.length = 0;
+            Object.assign(state,{step:0,drift:0,won:false,wrong:-1,jump:0,shore:0,miss:0,lane:0});
+            progress();
+            try {
+                if (!frame) {
+                    let deadline;
+                    const loading = Promise.all([
+                        import(assets+'js/frog-pond-scene.js?'+version),
+                        fetch(asset('pond.bin'),{signal}).then(resp => {
+                            if (!resp.ok) throw Error('pond');
+                            return resp.arrayBuffer();
+                        })
+                    ]);
+                    const [renderer,bytes] = await Promise.race([
+                        loading, new Promise((_,reject)=>{ deadline = setTimeout(reject,20000); })
+                    ]).finally(()=>clearTimeout(deadline));
+                    if (closed) return;
+                    try { scene = renderer.createScene(canvas,bytes); }
+                    catch (_) { scene = null; }
+                    if (!scene) dialog.classList.add('no-webgl');
+                    frame = renderer.frame;
+                    resize();
+                    request = requestAnimationFrame(draw);
+                }
+                await next();
+            } catch (_) { error(); }
+        }
+        dialog.addEventListener('cancel',e => { e.preventDefault(); close(); });
+        dialog.addEventListener('keydown',e => {
+            if (e.key==='Escape') { e.preventDefault(); close(); }
+            if (!e.repeat && ['1','2','3'].includes(e.key)) choose(Number(e.key)-1);
+        });
+        canvas.addEventListener('webglcontextlost',() => {
+            if (closed) return;
+            dialog.classList.add('no-webgl');
+            scene = null;
+            dirty = positionChoices = true;
+        });
+        exit.onclick = close;
+        listen.onclick = play;
+        toggle.onclick = () => {
+            enabled = !enabled;
+            toggle.setAttribute('aria-pressed',String(enabled));
+            if (!enabled) Object.values(sounds).forEach(s=>s.pause());
+        };
+        switcher.onclick = () => {
+            if (dialog.dataset.state!=='ready') return;
+            stopAudio();
+            mode = (mode+1)%3;
+            display();
+        };
+        again.onclick = start;
+        const resizeObserver = new ResizeObserver(resize);
+        for (const key of ['hop','land','splash','win']) sounds[key] = new Audio(asset(key+'.mp3'));
+        document.body.appendChild(dialog);
+        dialog.showModal();
+        resizeObserver.observe(dialog);
+        start();
+        return close;
+    }
+    window.LLFrogPond = {open};
+})();

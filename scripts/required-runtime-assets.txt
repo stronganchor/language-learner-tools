@@ -147,3 +147,15 @@ media/picture-parts-mouth.webp
 media/picture-parts-details.webp
 media/picture-parts-organs.webp
 media/picture-parts-skeleton.webp
+js/frog-pond.js
+js/frog-pond-scene.js
+css/frog-pond.css
+media/game-preview-frog-pond.webp
+media/frog-pond/pond.bin
+media/frog-pond/hop.mp3
+media/frog-pond/land.mp3
+media/frog-pond/splash.mp3
+media/frog-pond/win.mp3
+media/frog-pond/phone.webp
+media/frog-pond/wide.webp
+media/frog-pond/bank.webp

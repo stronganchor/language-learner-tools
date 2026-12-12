@@ -1018,7 +1018,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $gamesXpath = new DOMXPath($gamesDocument);
         $this->assertSame(0, $gamesXpath->query('//*[@data-ll-wordset-games-transition or @data-ll-wordset-games-home]')->length);
         $this->assertSame($expectedBack, $gamesXpath->evaluate('string(//a[@data-ll-wordset-games-back]/@href)'));
-        foreach (['space-shooter', 'bubble-pop', 'unscramble', 'line-up'] as $slug) {
+        foreach (['space-shooter', 'bubble-pop', 'frog-pond', 'unscramble', 'line-up'] as $slug) {
             $pending = './/*[@data-game-slug="' . $slug . '" and @data-ll-wordset-game-pending and @aria-busy="true"]';
             $this->assertSame(1, $mainXpath->query($pending, $preview)->length, $slug);
             $this->assertSame(1, $gamesXpath->query($pending . '//button[@disabled]')->length, $slug);
@@ -1035,6 +1035,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertArrayHasKey(1, $matches);
         $gamesData = json_decode((string) $matches[1], true);
         $this->assertIsArray($gamesData);
+        $this->assertSame('Frog Pond', $gamesData['games']['frogPond']['text']['title']);
+        $this->assertSame(LL_TOOLS_BASE_URL, $gamesData['games']['frogPond']['assets']);
+        $this->assertTrue($gamesData['games']['frogPond']['showWords']);
         $this->assertSame([], $gamesData['visibleCategoryIds']);
         $this->assertSame([], $gamesData['categories']);
         $progressScope = (string) ($gamesData['progressStorageScope'] ?? '');
@@ -1155,7 +1158,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertTrue(wp_script_is('ll-zipa-games', 'enqueued'), 'Busy Pictures still supports voice identification.');
         $this->assertSame(['bubble-pop'], array_keys(ll_tools_wordset_games_build_catalog($ws, $child, false)));
         $this->assertTrue(ll_tools_wordset_games_build_launch_entry('bubble-pop', $ws, $child)['launchable']);
-        foreach (['space-shooter', 'unscramble', 'line-up', 'speaking-stack', 'speaking-practice'] as $slug) {
+        foreach (['space-shooter', 'frog-pond', 'unscramble', 'line-up', 'speaking-stack', 'speaking-practice'] as $slug) {
             $this->assertNull(ll_tools_wordset_games_build_launch_entry($slug, $ws, $child), $slug);
         }
         $this->assertSame(['bubble-pop'], ll_tools_wordset_level_game_slugs($child));
@@ -4550,8 +4553,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         $full = ll_tools_wordset_games_build_catalog($ws, $uid, true);
         $deferred = ll_tools_wordset_games_build_catalog($ws, $uid, false);
-        foreach (['space-shooter', 'bubble-pop', 'unscramble'] as $slug) {
+        foreach (['space-shooter', 'bubble-pop', 'frog-pond', 'unscramble'] as $slug) {
             $entry = ll_tools_wordset_games_build_launch_entry($slug, $ws, $uid);
+            $this->assertSame($slug, $entry['slug']);
             foreach ([$full[$slug], $entry] as $pool) {
                 $this->assertSame(15, $pool['available_word_count'], $slug);
                 $this->assertEqualsCanonicalizing($expected, array_column($pool['words'], 'id'), $slug);
@@ -4636,7 +4640,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
     public function test_public_catalog_ajax_launches_starter_games_and_keeps_private_wordsets_and_hosted_speech_restricted(): void
     {
-        $fixture = $this->createUnscrambleFixture(false, 'Guest animal', 5, ['unscramble']);
+        $fixture = $this->createUnscrambleFixture(true, 'Guest animal', 5, ['bubble-pop', 'unscramble']);
+        foreach ($fixture['word_ids'] as $id) {
+            $audio = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $id]);
+            update_post_meta($audio, 'audio_file_path', '/wp-content/uploads/guest-animal-' . $id . '.mp3');
+            wp_set_post_terms($audio, ['isolation'], 'recording_type');
+        }
         $ws = $fixture['wordset_id'];
         wp_set_current_user(0);
         $nonce = wp_create_nonce('ll_wordset_guest_games_' . $ws);
@@ -4659,11 +4668,21 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $game = $request('unscramble');
         $this->assertTrue($game['success']);
         $this->assertEqualsCanonicalizing($fixture['word_ids'], array_column($game['data']['game']['words'], 'id'));
+        $frog = $catalog['data']['games']['frog-pond'];
+        $this->assertTrue($frog['payload_deferred']);
+        $this->assertSame([], $frog['words']);
+        $this->assertTrue($frog['launchable']);
+        $launch = $request('frog-pond');
+        $this->assertTrue($launch['success']);
+        $this->assertSame('frog-pond', $launch['data']['game']['slug']);
+        $this->assertEqualsCanonicalizing($fixture['word_ids'], array_column($launch['data']['game']['words'], 'id'));
+        $this->assertArrayNotHasKey('frog-pond', ll_tools_wordset_games_build_catalog($ws, 0, true, [$fixture['category_id']]));
         $this->assertFalse($request('speaking-practice')['success']);
         $this->assertFalse($request('speaking-stack')['success']);
         update_term_meta($ws, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
         $this->assertFalse($request()['success']);
         $this->assertFalse($request('unscramble')['success']);
+        $this->assertFalse($request('frog-pond')['success']);
     }
 
     public function test_unscramble_casing_follows_the_target_language_even_when_titles_are_translations(): void

@@ -1,0 +1,240 @@
+/* Keep theme dialog and button defaults outside this full-screen activity. */
+html:has(dialog.ll-frog[open]) { overflow: hidden !important; }
+dialog.ll-frog[open] {
+    --pond-ink: #104549;
+    --pond-yellow: #ffda49;
+    --pond-card: min(25.3vw, 21.5dvh);
+    --pond-round: clamp(40px, 6.8dvh, 60px);
+    position: fixed !important;
+    inset: 0 !important;
+    display: block;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: #45c9c7;
+    color: var(--pond-ink);
+    font: 700 16px/1.14 ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+    text-align: center;
+    user-select: none;
+    touch-action: manipulation;
+}
+dialog.ll-frog::backdrop { background: #228590; }
+/* Static Blender views keep the listening activity playable without WebGL. */
+dialog.ll-frog.no-webgl canvas { background: url("../media/frog-pond/wide.webp") center / 100% 100%; }
+@media (orientation: portrait) {
+    dialog.ll-frog.no-webgl canvas { background-image: url("../media/frog-pond/phone.webp"); }
+}
+dialog.ll-frog.no-webgl[data-state="won"] canvas { background-image: url("../media/frog-pond/bank.webp"); }
+.ll-frog *, .ll-frog *::before, .ll-frog *::after { box-sizing: border-box; }
+dialog.ll-frog [hidden] { display: none !important; }
+dialog.ll-frog canvas, .ll-frog__stage, .ll-frog__pads {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+dialog.ll-frog button, dialog.ll-frog .ll-frog__prompt {
+    position: relative;
+    appearance: none !important;
+    display: grid;
+    place-items: center;
+    pointer-events: auto;
+    margin: 0;
+    padding: 0;
+    width: var(--pond-round);
+    height: var(--pond-round);
+    min-width: 0;
+    min-height: 0;
+    max-width: none;
+    border-radius: 50%;
+    background: #fffcf0;
+    border: 2px solid #fff;
+    color: var(--pond-ink);
+    box-shadow: 0 3px 0 #b9dec9, 0 6px 12px #00474f4a;
+    font: inherit;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-decoration: none;
+    text-transform: none;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    text-shadow: none;
+    cursor: pointer;
+    opacity: 1;
+    transition: scale .15s, filter .15s, opacity .21s;
+    -webkit-tap-highlight-color: transparent;
+}
+dialog.ll-frog button svg, .ll-frog__progress svg { width: 55%; height: 55%; display: block; }
+dialog.ll-frog button:not(:disabled):active { scale: .92; }
+dialog.ll-frog button:focus-visible { outline: 4px solid #14216f; outline-offset: 5px; }
+@media (hover: hover) {
+    dialog.ll-frog button:not(:disabled):hover { scale: 1.06; filter: brightness(1.04); }
+}
+.ll-frog__bar {
+    position: absolute;
+    z-index: 3;
+    top: max(2.6dvh, env(safe-area-inset-top));
+    left: max(2.4vw, env(safe-area-inset-left));
+    right: max(2.4vw, env(safe-area-inset-right));
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    direction: ltr;
+    pointer-events: none;
+}
+dialog.ll-frog [data-frog-close] { margin-left: auto; }
+.ll-frog [data-frog-sound][aria-pressed="false"]::after {
+    content: "";
+    position: absolute;
+    width: 73%;
+    background: #b43b14;
+    border-radius: 99px;
+    box-shadow: 0 2px white;
+    height: 3px;
+    transform: rotate(45deg);
+}
+.ll-frog__progress {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    display: flex;
+    align-items: center;
+    gap: clamp(4px,1.1vw,10px);
+    border-radius: 99px;
+    color: white;
+    background: #08474cd9;
+    border: 2px solid #dafff89c;
+    padding: clamp(6px,1.05dvh,11px) clamp(9px,1.45vw,18px);
+    box-shadow: 0 4px 9px #00474f33;
+}
+.ll-frog__progress i {
+    width: clamp(10px,2.64vw,19px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #0c4249;
+    border: 2px solid #a6e6d0;
+    transition: background .24s;
+}
+.ll-frog__progress i.filled { background: var(--pond-yellow); border-color: #fff6b4; }
+.ll-frog__progress svg { width: clamp(18px,4.2vw,26px); height: auto; }
+dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt, dialog.ll-frog [data-frog-again] {
+    background: var(--pond-yellow);
+    border: 3px solid #fff6ae;
+    box-shadow: 0 5px 0 #e99825, 0 9px 17px #00474f5e;
+}
+dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt {
+    position: absolute;
+    top: 20%;
+    left: 50%;
+    translate: -50% -50%;
+    width: clamp(53px,11dvh,96px);
+    height: clamp(53px,11dvh,96px);
+}
+dialog.ll-frog [data-frog-audio].waiting,
+dialog.ll-frog [data-frog-audio].playing { animation: ll-frog-wave 1s ease-out infinite; }
+@keyframes ll-frog-wave {
+    from { outline: 3px solid #fff; outline-offset: 0; }
+    to { outline: 1px solid transparent; outline-offset: 18px; }
+}
+dialog.ll-frog .ll-frog__prompt {
+    width: max-content;
+    max-width: min(70vw, 66dvh);
+    min-width: 15dvh;
+    height: auto;
+    min-height: 9dvh;
+    max-height: 17dvh;
+    padding: 1.1dvh 2.2dvh;
+    font-size: clamp(16px,min(5vw,3.4dvh),34px);
+    border-radius: 3dvh;
+    cursor: default;
+}
+dialog.ll-frog .ll-frog__prompt:has(img) { width: 16dvh; height: 16dvh; padding: 0; background: white; }
+dialog.ll-frog .ll-frog__choice {
+    position: absolute;
+    translate: -50% -99%;
+    width: var(--pond-card);
+    height: var(--pond-card);
+    border-radius: 21%;
+    padding: 0;
+    border: clamp(3px,.68dvh,7px) solid white;
+    background: #fff;
+    box-shadow: 0 4px 0 #c6e8d8, 0 9px 10px #03564361;
+    font-size: clamp(13px,min(4.3vw,3dvh),32px);
+    line-height: 1.1;
+}
+dialog.ll-frog .ll-frog__choice::before {
+    content: "";
+    display: block;
+    position: absolute;
+    inset: -4% -7% -35%;
+    border-radius: 24%;
+}
+dialog.ll-frog .ll-frog__choice img, dialog.ll-frog .ll-frog__prompt img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 18%;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    pointer-events: none;
+}
+dialog.ll-frog .ll-frog__choice:has(img), dialog.ll-frog .ll-frog__prompt:has(img) {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: minmax(0,1fr);
+}
+dialog.ll-frog .ll-frog__choice.missed { scale: .72; opacity: .4; filter: grayscale(.84); }
+dialog.ll-frog .ll-frog__choice.correct { border-color: #9cff65; box-shadow: 0 0 0 4px #fff; }
+dialog.ll-frog[data-state="jumping"] .ll-frog__stage {
+    opacity: 0;
+    transition: opacity .2s ease .09s;
+}
+dialog.ll-frog[data-state="jumping"] .ll-frog__choice,
+dialog.ll-frog[data-state="jumping"] [data-frog-audio] { pointer-events: none; }
+.ll-frog__notice {
+    position: absolute;
+    left: 50%;
+    top: 35%;
+    translate: -50% -50%;
+    padding: min(3.3dvh,5vw) min(5dvh,6vw);
+    border: 4px solid #fff;
+    border-radius: 32px;
+    background: #fffcf0;
+    box-shadow: 0 6px 0 #b9dec9, 0 14px 26px #00474f4a;
+    width: max-content;
+    max-width: 90%;
+    font-size: clamp(20px,min(5vw,4.8dvh),46px);
+}
+dialog.ll-frog [data-frog-again] {
+    margin: 2dvh auto .6dvh;
+    width: max-content;
+    height: auto;
+    border-radius: 99px;
+    padding: max(8px,1.4dvh) 1.6em;
+    font-size: clamp(16px,3dvh,28px);
+}
+@media (max-width: 540px) {
+    .ll-frog__bar { gap: 5px; }
+    dialog.ll-frog[open] { --pond-round: 40px; --pond-card: min(27vw,20dvh); }
+    .ll-frog__progress { left: 56%; }
+    dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt { top: 23%; }
+}
+@media (max-height: 480px) {
+    .ll-frog__progress { left: 75%; padding: 4px 8px; }
+    .ll-frog__progress i { width: 10px; }
+    .ll-frog__progress svg { width: 18px; }
+    dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt { top: 15%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    dialog.ll-frog *, dialog.ll-frog button { transition: none !important; animation: none !important; }
+}

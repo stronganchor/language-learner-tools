@@ -2439,6 +2439,54 @@ test('picture game checks the selected prompt audio before deciding if its optio
   });
 });
 
+for (const showWords of [false, true]) {
+  test(`Frog Pond opens from a guest link, preserves practice conflicts and returns to Games (words ${showWords})`, async ({page}) => {
+    await openCatalogHistoryEntry(page, '/games/?keep=1&ll_game=frog-pond');
+    const cfg = buildGamesConfig(false);
+    cfg.games.catalog = {'frog-pond': {title: 'Frog Pond'}};
+    cfg.games.frogPond = {assets: '/plugin/', text: {title: 'Frog Pond'}, showWords};
+    const words = buildSpaceShooterWords();
+    words[0].title = 'Target title';
+    words[3].image = 'lake.jpg';
+    words[0].audio_files.forEach(file => { file.option_blocked_ids = [words[2].id]; });
+    words.push({...words[0], id: 987, audio_files: words[3].audio_files.slice(0, 1)}, {...words[2], id: 988, image: 'new.jpg'});
+    await page.setContent(buildGamesMarkup(false, cfg.games.catalog));
+    for (const content of [jquerySource, optionConflictsSource, wordsetGamesSource]) await page.addScriptTag({content});
+    await page.evaluate(({cfg, words}) => {
+      const game = {slug: 'frog-pond', launchable: true, available_word_count: words.length, minimum_word_count: 5, launch_word_cap: 60};
+      window.jQuery.post = (_, body) => {
+        const response = window.jQuery.Deferred();
+        if (body.action === cfg.games.bootstrapAction) {
+          response.resolve({success: true, data: {games: {'frog-pond': {...game, payload_deferred: true}}}});
+        } else if (body.game_slug === 'frog-pond' && body.nonce === cfg.publicGamesNonce) {
+          window.releaseFrog = () => response.resolve({success: true, data: {game: {...game, words}}});
+        }
+        return response.promise();
+      };
+      window.LLFrogPond = {open(options) {
+        const {words, canPair} = options;
+        window.pond = {
+          label: words[0].label, count: words.length,
+          blocked: canPair(words[0], words[2]), similar: canPair(words[4], words[5])
+        };
+        return () => { window.pond = null; options.onClose(); };
+      }};
+      window.LLWordsetGames.init(document.querySelector('[data-ll-wordset-page]'), cfg);
+    }, {cfg, words});
+    const loading = page.locator('[data-ll-wordset-game-preparing]');
+    await expect(loading).toBeVisible();
+    await page.evaluate(() => window.releaseFrog());
+    await expect(loading).toHaveCount(0);
+    expect(await page.evaluate(() => window.pond)).toEqual({
+      label: showWords ? 'Target title' : '', count: words.length - 2, blocked: false, similar: false
+    });
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => window.pond)).toBeNull();
+    await expect(page).toHaveURL(/games\/\?keep=1$/);
+    await expect(gameLaunchButton(page, 'frog-pond')).toBeEnabled();
+  });
+}
+
 test('a guest can open a starter picture game without becoming a signed-in learner', async ({ page }) => {
   await openCatalogHistoryEntry(page);
   await mountGamesPage(page, { isLoggedIn: false });
