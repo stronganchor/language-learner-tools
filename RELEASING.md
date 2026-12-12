@@ -106,7 +106,7 @@ from that release's checkout so its requirements match the archive.
 - Builds the plugin zip with `git -c core.autocrlf=false archive` so Windows checkout settings cannot change release bytes.
 - Uses `.gitattributes` `export-ignore` rules to exclude repository-only files and folders, including development helpers and internal documentation.
 - Forces the zip root directory to `language-learner-tools/`, which matches the installed plugin directory.
-- Validates required runtime assets, the single plugin root, and the absence of repository-only paths before retaining the zip or pushing `main`. The Bash builder can inspect the zip with either Python or `unzip` and removes unvalidated output on failure.
+- Both builders validate a temporary archive on the destination filesystem before replacing the versioned ZIP. If a build or validation fails, the previous package remains available. The Bash builder inspects the archive with Python or `unzip`.
 
 `tests/e2e/specs/release-package-contracts.spec.js` runs both archive builders
 against disposable local Git repositories. It checks actual archive bytes,
@@ -117,7 +117,7 @@ required assets, export exclusions and failure cleanup without publishing.
 - The uploaded asset name starts with `language-learner-tools` and ends with `.zip`.
 - The zip root folder is `language-learner-tools/`.
 - The zip does not contain `offline-app-builder/`, `tests/`, or other export-ignored paths.
-- The zip does not contain `.codex-remote-attachments/`; conversation attachments are never runtime plugin assets.
+- Both `.codex-attachments/` and `.codex-remote-attachments/` are excluded from the archive, along with the local `debug.log`.
 - The release scripts validate the required runtime asset manifest in
   `scripts/required-runtime-assets.txt`. Add new shared PHP dependencies and
   broadly enqueued public/admin CSS, JS, or media files so dev pushes and stable

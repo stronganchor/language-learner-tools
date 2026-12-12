@@ -90,7 +90,9 @@ tests/bin/run-performance-benchmark.sh
 - Local-backed regression wrappers use `tests/bin/ensure-local-site.cjs` to
   open Local on Windows and start only the registered site matching this
   checkout when it is stopped. The helper waits for readiness, preserves
-  already-running services, and leaves Local open after testing. Use
+  already-running services, and leaves Local open after testing. A slow
+  start response triggers readiness polling within the same overall deadline.
+  The helper issues one start request for the matching site. Use
   `LL_TOOLS_LOCAL_AUTOSTART=0` for a manually managed runtime; startup waits
   default to 120 seconds and are configurable with
   `LL_TOOLS_LOCAL_START_TIMEOUT_SECONDS` (1–600). Playwright discovery, help, and

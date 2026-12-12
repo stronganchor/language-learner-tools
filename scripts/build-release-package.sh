@@ -129,31 +129,31 @@ if [[ -z "${VALIDATOR}" ]]; then
 fi
 
 mkdir -p "$(dirname "${OUTPUT_PATH}")"
+if [[ -d "${OUTPUT_PATH}" ]]; then
+    printf 'Package destination is a directory: %s\n' "${OUTPUT_PATH}" >&2
+    exit 1
+fi
 
-ENTRY_LIST="$(mktemp)"
-OUTPUT_OWNED=0
-ARCHIVE_VALIDATED=0
+# Keep the candidate on the destination filesystem for atomic publication.
+STAGE_DIR="$(mktemp -d "$(dirname "${OUTPUT_PATH}")/.ll-tools-release.XXXXXXXX")"
+ENTRY_LIST="${STAGE_DIR}/entries"
+STAGED_ZIP="${STAGE_DIR}/package.zip"
 cleanup() {
     local status=$?
-    rm -f "${ENTRY_LIST}"
-    if (( OUTPUT_OWNED == 1 && ARCHIVE_VALIDATED == 0 )); then
-        rm -f "${OUTPUT_PATH}"
-    fi
+    rm -f -- "${ENTRY_LIST}" "${STAGED_ZIP}"
+    rmdir -- "${STAGE_DIR}"
     return "${status}"
 }
 trap cleanup EXIT
 
-rm -f "${OUTPUT_PATH}"
-OUTPUT_OWNED=1
-
 git -C "${ROOT_DIR}" -c core.autocrlf=false archive \
     --format=zip \
     --prefix="${PLUGIN_SLUG}/" \
-    --output="${OUTPUT_PATH}" \
+    --output="${STAGED_ZIP}" \
     "${REF}"
 
 if [[ "${VALIDATOR}" == "python" ]]; then
-    "${PYTHON_BIN}" - "${OUTPUT_PATH}" > "${ENTRY_LIST}" <<'PY'
+    "${PYTHON_BIN}" - "${STAGED_ZIP}" > "${ENTRY_LIST}" <<'PY'
 import sys
 import zipfile
 from pathlib import Path
@@ -165,7 +165,7 @@ with zipfile.ZipFile(zip_path) as archive:
         print(name)
 PY
 else
-    unzip -Z1 "${OUTPUT_PATH}" > "${ENTRY_LIST}"
+    unzip -Z1 "${STAGED_ZIP}" > "${ENTRY_LIST}"
 fi
 
 forbidden_prefixes=(
@@ -173,6 +173,7 @@ forbidden_prefixes=(
     '.github/'
     '.agents/'
     '.codex/'
+    '.codex-attachments/'
     '.codex-remote-attachments/'
     '_codex_temp/'
     '.vscode/'
@@ -191,6 +192,7 @@ forbidden_files=(
     'AGENTS.md'
     'build-offline-app-apk.bat'
     'CODEBASE_ARCHITECTURE.md'
+    'debug.log'
     'MAINTENANCE_BACKLOG.md'
     'RELEASING.md'
     'release-plugin.bat'
@@ -257,6 +259,6 @@ if (( ${#missing_assets[@]} > 0 )); then
     exit 1
 fi
 
-ARCHIVE_VALIDATED=1
+mv -f -- "${STAGED_ZIP}" "${OUTPUT_PATH}"
 
 printf 'Built release package: %s\n' "${OUTPUT_PATH}"

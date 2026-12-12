@@ -130,7 +130,7 @@ async function ensureReady(options, io) {
     if (io.now() >= deadline) break;
     let site;
     try { site = await io.site(Math.min(3000, remaining())); } catch (_) {
-      if (!launched) {
+      if (!launched && !started) {
         io.log('Opening Local and waiting for its site API.');
         await io.launch(Math.min(10000, remaining()));
         launched = true;
@@ -147,7 +147,13 @@ async function ensureReady(options, io) {
         // for running/starting/restarting sites, even if a probe is still cold.
         io.log(`Starting Local test site ${site.domain || site.id}.`);
         started = true;
-        await io.start(remaining());
+        try {
+          await io.start(Math.min(3000, remaining()));
+        } catch (error) {
+          // Local can start the services even if its mutation reply times out.
+          // Keep probing the original request within the overall deadline.
+          if (error?.name !== 'TimeoutError') throw error;
+        }
       } else if (!['halted', 'running', 'starting', 'restarting'].includes(site.status)) {
         throw new Error(`Local test site cannot be started automatically from status ${String(site.status).replace(/[^a-z_-]/gi, '')}. Open Local and resolve its site error.`);
       }

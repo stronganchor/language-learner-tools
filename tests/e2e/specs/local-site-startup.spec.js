@@ -37,6 +37,24 @@ test('a stopped matching site is started exactly once', async () => {
   expect(calls.filter(call => call[0] === 'launch')).toHaveLength(0);
 });
 
+test('a delayed start reply leaves time to observe the service without starting it again', async () => {
+  const { io, options, calls } = fixture();
+  options.timeout = 12000;
+  io.start = async timeout => {
+    calls.push(['start', timeout]);
+    await io.sleep(timeout);
+    throw new DOMException('Start reply timed out', 'TimeoutError');
+  };
+  io.ready = async () => io.now() >= 6000;
+  io.site = async () => {
+    if (io.now() > 0) throw new Error('API busy starting services');
+    return { ...site, status: 'halted' };
+  };
+  await expect(ensureReady(options, io)).resolves.toEqual({ launched: false, started: true });
+  expect(calls.filter(call => call[0] === 'start')).toEqual([['start', 3000]]);
+  expect(calls.filter(call => call[0] === 'launch')).toHaveLength(0);
+});
+
 test('Local is opened once when its API is unavailable before starting the matching site', async () => {
   let queries = 0;
   const { io, options, calls } = fixture({ site: async () => {

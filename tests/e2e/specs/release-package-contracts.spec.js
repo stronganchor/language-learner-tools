@@ -46,6 +46,8 @@ function withReleaseFixture(callback, { omittedAsset = '', extraAttributes = '',
     if (forbidden) attributes = attributes.replace(/^\/docs export-ignore\r?\n/m, '');
     write('.gitattributes', attributes + '\n' + extraAttributes);
     write('docs/private-review.md', 'repository-only fixture\n');
+    write('.codex-attachments/review.txt', 'local attachment fixture\n');
+    write('debug.log', 'local diagnostic fixture\n');
     successful(command('git', ['init', '--quiet'], fixture));
     successful(command('git', ['config', 'core.autocrlf', 'true'], fixture));
     successful(command('git', ['add', '.'], fixture));
@@ -112,6 +114,7 @@ $files | ConvertTo-Json -Compress
 for (const builder of ['bash', 'powershell']) {
   test(`${builder} release builder packages every declared asset with exact Git bytes and excludes repository files`, () => {
     withReleaseFixture(({ fixture, assets, write }) => {
+      write(`dist/${slug}-1.2.3.zip`, 'previous package');
       const result = buildArchive(builder, fixture, write);
       successful(result);
       const entries = readArchive(result.archive, fixture);
@@ -124,9 +127,21 @@ for (const builder of ['bash', 'powershell']) {
     });
   });
 
+  test(`${builder} retains the previous package when its replacement fails validation`, () => {
+    withReleaseFixture(({ fixture, write }) => {
+      const previous = Buffer.from('previous package');
+      write(`dist/${slug}-1.2.3.zip`, previous);
+      const result = buildArchive(builder, fixture, write);
+      expect(result.status).not.toBe(0);
+      expect((result.stdout + result.stderr).toLowerCase()).toContain('repository-only path');
+      expect(fs.readFileSync(result.archive)).toEqual(previous);
+      expect(fs.readdirSync(path.dirname(result.archive))).toEqual([path.basename(result.archive)]);
+    }, { forbidden: true });
+  });
+
   for (const failure of ['missing', 'export-ignored', 'forbidden', 'empty-manifest']) {
     test(`${builder} release builder rejects ${failure} runtime contents without retaining an invalid archive`, () => {
-      const asset = 'js/flashcard-widget/main.js';
+      const asset = failure === 'missing' ? 'includes/pages/picture-parts.php' : 'media/picture-parts-tree.webp';
       const options = {
         omittedAsset: failure === 'missing' ? asset : '',
         extraAttributes: failure === 'export-ignored' ? `/${asset} export-ignore\n` : '',
