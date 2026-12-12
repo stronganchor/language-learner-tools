@@ -3,6 +3,46 @@ declare(strict_types=1);
 
 final class WordTextCanonicalFieldsTest extends LL_Tools_TestCase
 {
+    public function test_locale_edits_refresh_stale_metadata_and_retry_without_losing_another_language(): void
+    {
+        global $wpdb;
+        $word = (int) self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        $key = LL_TOOLS_WORD_TRANSLATIONS_META_KEY;
+        update_post_meta($word, $key, ['de' => 'Weg']);
+        get_post_meta($word);
+        $stale = wp_cache_get($word, 'post_meta');
+        update_post_meta($word, $key, ['de' => 'Pfad']);
+        wp_cache_set($word, $stale, 'post_meta');
+        $this->assertSame(['de' => 'Weg'], ll_tools_get_word_translation_map($word));
+        $expected = ['de' => 'Pfad', 'en' => 'Path\\road'];
+        $this->assertSame($expected, ll_tools_update_word_translation_for_locale($word, 'en', 'Path\\road', false, $saved));
+        $this->assertTrue($saved);
+
+        $lease = ll_tools_mutation_job_acquire('word_translation_map', (string) $word);
+        $this->assertNotWPError($lease);
+        try {
+            $this->assertSame($expected, ll_tools_update_word_translation_for_locale($word, 'de', '', false, $saved));
+            $this->assertFalse($saved);
+        } finally {
+            ll_tools_mutation_job_release($lease);
+        }
+
+        $fail = static fn(string $sql) => str_contains($sql, "FROM {$wpdb->postmeta} WHERE post_id IN")
+            ? 'SELECT * FROM ll_tools_missing_translation_meta' : $sql;
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            ll_tools_update_word_translation_for_locale($word, 'de', 'Straße', false, $saved);
+            $this->assertFalse($saved);
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($previous);
+        }
+        $this->assertSame($expected, ll_tools_get_word_translation_map($word));
+        $this->assertSame(['en' => 'Path\\road'], ll_tools_update_word_translation_for_locale($word, 'de', '', false, $saved));
+        $this->assertTrue($saved);
+    }
+
     public function test_canonical_target_and_locale_translation_map_drive_display_text(): void
     {
         $wordset_id = $this->createTerm('wordset', 'Canonical Text Wordset', 'canonical-text-wordset');

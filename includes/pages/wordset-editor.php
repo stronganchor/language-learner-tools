@@ -3183,8 +3183,8 @@ function ll_tools_wordset_editor_restore_quick_update(int $word_id, array $histo
             }
         }
         if ($locale !== '') {
-            $translations = ll_tools_update_word_translation_for_locale($word_id, $locale, $prior_locale_text, false);
-            if (($translations[$locale] ?? '') !== $prior_locale_text) {
+            ll_tools_update_word_translation_for_locale($word_id, $locale, $prior_locale_text, false, $saved);
+            if (!$saved) {
                 return false;
             }
         }

@@ -3,6 +3,7 @@ if (!defined('WPINC')) {
     die;
 }
 require_once __DIR__ . '/complete-source-reads.php';
+require_once __DIR__ . '/mutation-job-state.php';
 
 if (!defined('LL_TOOLS_WORD_TRANSLATIONS_META_KEY')) {
     define('LL_TOOLS_WORD_TRANSLATIONS_META_KEY', 'll_word_translations');
@@ -277,45 +278,60 @@ function ll_tools_get_word_translation_map(int $word_id): array {
 }
 
 function ll_tools_update_word_translation_map(int $word_id, array $translations, bool $mirror_legacy = true): array {
-    $word_id = (int) $word_id;
+    return ll_tools_mutate_word_translation_map($word_id, static fn(array $current) => $translations, $mirror_legacy);
+}
+
+/** Each locale edit shares a serialized map with all other editors of this word. */
+function ll_tools_mutate_word_translation_map(int $word_id, callable $apply, bool $mirror_legacy, ?bool &$saved = null): array {
+    $saved = false;
     if ($word_id <= 0) {
         return [];
     }
 
-    $translations = ll_tools_normalize_word_translation_map($translations);
-    if (empty($translations)) {
-        return delete_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY)
-            ? [] : ll_tools_get_word_translation_map($word_id);
+    $lease = ll_tools_mutation_job_acquire('word_translation_map', (string) $word_id);
+    if (is_wp_error($lease)) {
+        return ll_tools_get_word_translation_map($word_id);
     }
-
-    if (!update_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY, wp_slash($translations))) {
-        $stored = ll_tools_get_word_translation_map($word_id);
-        if ($stored !== $translations) {
-            return $stored;
+    try {
+        // A previous lookup in this request can predate a concurrent edit.
+        wp_cache_delete($word_id, 'post_meta');
+        $read = static fn() => ll_tools_get_word_translation_map($word_id);
+        $current = ll_tools_with_complete_source_reads($read, static fn() => null);
+        if ($current === null || !ll_tools_mutation_job_owns($lease)) {
+            return $current ?? [];
         }
+        $translations = ll_tools_normalize_word_translation_map($apply($current));
+        if (empty($translations)) {
+            delete_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY);
+        } else {
+            update_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY, wp_slash($translations));
+        }
+        $stored = ll_tools_with_complete_source_reads($read, static fn() => null);
+        if ($stored !== $translations) {
+            return $stored ?? $current;
+        }
+        if ($mirror_legacy && $stored) {
+            ll_tools_maybe_mirror_default_translation_to_legacy_meta($word_id, $stored);
+        }
+        $saved = true;
+        return $stored;
+    } finally {
+        ll_tools_mutation_job_release($lease);
     }
-    if ($mirror_legacy) {
-        ll_tools_maybe_mirror_default_translation_to_legacy_meta($word_id, $translations);
-    }
-    return $translations;
 }
 
-function ll_tools_update_word_translation_for_locale(int $word_id, string $locale, string $text, bool $mirror_legacy = true): array {
-    $word_id = (int) $word_id;
+function ll_tools_update_word_translation_for_locale(int $word_id, string $locale, string $text, bool $mirror_legacy = true, ?bool &$saved = null): array {
+    $saved = false;
     $locale = ll_tools_normalize_translation_locale($locale);
     if ($word_id <= 0 || $locale === '') {
         return ll_tools_get_word_translation_map($word_id);
     }
 
-    $translations = ll_tools_get_word_translation_map($word_id);
     $text = ll_tools_sanitize_word_translation_text($text);
-    if ($text === '') {
-        unset($translations[$locale]);
-    } else {
+    return ll_tools_mutate_word_translation_map($word_id, static function (array $translations) use ($locale, $text): array {
         $translations[$locale] = $text;
-    }
-
-    return ll_tools_update_word_translation_map($word_id, $translations, $mirror_legacy);
+        return $translations;
+    }, $mirror_legacy, $saved);
 }
 
 function ll_tools_get_word_translation_for_locale(int $word_id, string $locale, bool $fallback_to_legacy = true): string {
@@ -430,8 +446,8 @@ function ll_tools_update_word_default_translation_text(int $word_id, string $tex
 
     $text = ll_tools_sanitize_word_translation_text($text);
     $locale = ll_tools_get_default_translation_locale_for_word($word_id);
-    $translations = ll_tools_update_word_translation_for_locale($word_id, $locale, $text, false);
-    if ($locale !== '' && ($translations[$locale] ?? '') !== $text) {
+    $translations = ll_tools_update_word_translation_for_locale($word_id, $locale, $text, false, $map_saved);
+    if ($locale !== '' && !$map_saved) {
         return $translations;
     }
 
