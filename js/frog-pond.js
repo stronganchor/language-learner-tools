@@ -189,15 +189,20 @@
         function draw(now) {
             if (closed || !frame) return;
             request = requestAnimationFrame(draw);
-            if (!width || !height || (!dirty && !animation && (state.reduced || !scene || now-lastRender<60))) return;
-            if (scene && !state.reduced && lastRender && maxPixels>400000) {
-                // Shed fill cost only on devices consistently missing the frame budget.
-                slowFrames = now-lastRender>100 ? slowFrames+1 : 0;
-                if (slowFrames>=4) {
-                    maxPixels = 360000;
+            const interval = now-lastRender;
+            const idle = !animation;
+            if (!width || !height) return;
+            if (!dirty && idle && (state.reduced || !scene || slowFrames>=2 || interval<60)) return;
+            // Preserve input responsiveness on software renderers. When frames
+            // repeatedly overrun, let the resting pond stand until the next action.
+            if (!dirty && scene && !state.reduced && lastRender && slowFrames<2) {
+                slowFrames = interval>125 ? slowFrames+1 : 0;
+                if (slowFrames===2 && width*height>300000) {
+                    maxPixels = 300000;
                     resize();
                 }
             }
+            if (!dirty && animation && interval<(slowFrames>=2 ? 85 : 25)) return;
             lastRender = now;
             dirty = false;
             if (animation) {
@@ -216,7 +221,7 @@
                 }
             }
             const layout = frame(width,height,state,state.reduced ? .6 : now/1000);
-            scene?.render(layout,state);
+            if (!(state.reduced && animation)) scene?.render(layout,state);
             if (!stage.hidden && !state.jump && positionChoices) {
                 positionChoices = false;
                 choices.forEach((el,i) => {
@@ -280,7 +285,10 @@
             el.style.fontSize = '';
             if (!el.textContent) return;
             const size = parseFloat(getComputedStyle(el).fontSize);
-            for (let px = size; px > 12 && (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth); px -= 1) {
+            // Measure the letters alone. The larger transparent tap target
+            // intentionally extends below the button over the lily pad.
+            const content = el.querySelector('span') || el;
+            for (let px = size; px > 12 && (content.scrollHeight > el.clientHeight || content.scrollWidth > el.clientWidth); px -= 1) {
                 el.style.fontSize = (px-1) + 'px';
             }
         }
@@ -303,7 +311,7 @@
                 el.classList.remove('correct');
                 el.disabled = missed.has(i);
                 el.replaceChildren();
-                if (mode===1) el.textContent = word.label;
+                if (mode===1) el.appendChild(document.createElement('span')).textContent = word.label;
                 else el.append(imageFor(word));
                 el.setAttribute('aria-label',mode===1 ? word.label : text.choice+' '+(i+1));
             });
@@ -398,10 +406,13 @@
             } catch (_) { error(); }
         }
         dialog.addEventListener('cancel',e => { e.preventDefault(); close(); });
-        dialog.addEventListener('keydown',e => {
+        // Disabling a selected button or hiding the replay control can move
+        // focus back to the body. Keep shortcuts available for the entire run.
+        document.addEventListener('keydown',e => {
+            if (!dialog.open || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
             if (e.key==='Escape') { e.preventDefault(); close(); }
             if (!e.repeat && ['1','2','3'].includes(e.key)) choose(Number(e.key)-1);
-        });
+        },{signal});
         canvas.addEventListener('webglcontextlost',() => {
             if (closed) return;
             dialog.classList.add('no-webgl');

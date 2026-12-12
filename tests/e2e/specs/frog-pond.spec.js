@@ -141,6 +141,14 @@ test('no WebGL still permits a retry and clean keyboard exit', async ({page}) =>
   await page.keyboard.press(String(miss + 1));
   await expect(choices.nth(miss)).toBeDisabled();
   await expect(game).toHaveAttribute('data-state', 'ready');
+  await game.locator('[data-frog-audio]').focus();
+  for (let i=1; i<=2; i++) {
+    const items = await imageChoices(choices);
+    const clip = (await heard(page)).at(-1);
+    await page.keyboard.press(String(items.findIndex(w => w.audio === clip) + 1));
+    await expect(game.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', String(i));
+    await expect(game).toHaveAttribute('data-state', 'ready');
+  }
   await page.keyboard.press('Escape');
   await expect(game).toBeHidden();
   expect(errors).toEqual([]);
@@ -159,6 +167,7 @@ test('phone users can switch prompts and choose among three distinct compatible 
   await expect(choices).toHaveCount(3);
   const labels = (await choices.allTextContents()).map(label => label.trim().toLowerCase());
   expect([...labels].sort()).toEqual([...groups[(target.id - 1) % 2]].sort());
+  expect(await choices.first().evaluate(e => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(14);
   for (const button of await choices.all()) await expect(button).toBeInViewport({ratio: 0.98});
   await choices.nth(labels.indexOf(target.label)).click();
   await expect(game).toHaveAttribute('data-state', 'ready');
