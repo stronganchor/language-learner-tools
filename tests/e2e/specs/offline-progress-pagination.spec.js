@@ -257,6 +257,7 @@ test('a local exposure during the last pages stays visible in the snapshot sent 
   refreshing = true;
   await beginSync(page);
   await expect.poll(() => held).toBe(true);
+  await page.clock.setFixedTime(new Date('2026-01-03T04:05:06Z'));
   await track(page, 7100);
   await track(page, 7101);
   release();
@@ -299,4 +300,45 @@ test('a delayed page in one tab cannot replace a later completed readback from a
   expect(original.map(request => request.first)).toEqual([1, 1001, 2001]);
   await openTracker(page);
   await expect.poll(() => hydratedCount(page, 24)).toBe(ids.length - 2000);
+});
+
+test('an acknowledged offline exposure cannot hide years of server history recorded in the same timestamp second', async ({ page }) => {
+  const requests = await installServer(page, () => {}, id => id === 7100 ? 24 : 23);
+  await openTracker(page);
+  // WordPress stores timestamps to the second, including a server acknowledgement of this exposure.
+  await page.clock.setFixedTime(new Date('2026-01-03T04:05:06Z'));
+  const event = await track(page, 7100);
+  await beginSync(page);
+  await finishSync(page);
+  expect(requests[0].eventIds).toEqual([event]);
+  const coverage = await page.evaluate(() => {
+    const word = { id: 7100 };
+    window.LLFlashcards.ProgressTracker.hydrateWords([word]);
+    return word.progress_total_coverage;
+  });
+  expect(coverage).toBe(24);
+});
+
+test('a first-device exposure during the initial readback adds to previously unseen server history', async ({ page }) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let held = false;
+  await installServer(page, async info => {
+    if (info.action === readAction && info.first === 7001) {
+      held = true;
+      await gate;
+    }
+  });
+  await openTracker(page);
+  await beginSync(page);
+  await expect.poll(() => held).toBe(true);
+  await track(page, 7100);
+  release();
+  await finishSync(page);
+  const result = await page.evaluate(() => {
+    const word = { id: 7100 };
+    window.LLFlashcards.ProgressTracker.hydrateWords([word]);
+    return { coverage: word.progress_total_coverage, practice: word.practice_exposure_count };
+  });
+  expect(result).toEqual({ coverage: 24, practice: 9 });
 });
