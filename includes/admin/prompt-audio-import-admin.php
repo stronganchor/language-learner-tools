@@ -265,29 +265,14 @@ function ll_tools_render_prompt_audio_import_page(): void {
                 }
 
                 update_post_meta((int) $post_id, LL_TOOLS_PROMPT_CARD_PROMPT_TEXT_META_KEY, wp_slash($prompt_text));
-
-                if ($category_id > 0) {
-                    $set_terms = wp_set_post_terms((int) $post_id, [$category_id], 'word-category', false);
-                    if (is_wp_error($set_terms)) {
-                        $errors[] = sprintf(
-                            /* translators: 1: prompt title, 2: error message */
-                            __('The prompt "%1$s" was created but could not be assigned to the category: %2$s', 'll-tools-text-domain'),
-                            esc_html(get_the_title((int) $post_id)),
-                            esc_html($set_terms->get_error_message())
-                        );
-                    }
+                if (get_post_meta((int) $post_id, LL_TOOLS_PROMPT_CARD_PROMPT_TEXT_META_KEY, true) !== $prompt_text) {
+                    $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, ll_tools_prompt_audio_import_normalize_title($prompt_text, $title));
+                    continue;
                 }
 
-                if ($selected_wordset > 0) {
-                    $set_ws = wp_set_object_terms((int) $post_id, [$selected_wordset], 'wordset', false);
-                    if (is_wp_error($set_ws)) {
-                        $errors[] = sprintf(
-                            /* translators: 1: prompt title, 2: error message */
-                            __('The prompt "%1$s" was created but could not be assigned to the word set: %2$s', 'll-tools-text-domain'),
-                            esc_html(get_the_title((int) $post_id)),
-                            esc_html($set_ws->get_error_message())
-                        );
-                    }
+                if (!ll_tools_assign_import_draft_scope((int) $post_id, $category_id, $selected_wordset)) {
+                    $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, ll_tools_prompt_audio_import_normalize_title($prompt_text, $title));
+                    continue;
                 }
 
                 $created++;

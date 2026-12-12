@@ -361,6 +361,35 @@ function ll_tools_bulk_word_import_parse_line($raw_line): array {
     return ['title' => $title, 'translation' => $translation, 'extra_columns' => $extra];
 }
 
+/** An incomplete new draft must not shadow the same spreadsheet row on retry. */
+function ll_tools_import_incomplete_draft_error(int $post_id, string $label): string {
+    $draft = get_post($post_id);
+    if ($draft instanceof WP_Post && $draft->post_status === 'draft' && (int) $draft->post_author === get_current_user_id()
+        && wp_trash_post($post_id) && in_array(get_post_status($post_id), ['trash', false], true)) {
+        return sprintf(__('Could not save all fields for "%s". Retry this row.', 'll-tools-text-domain'), esc_html($label));
+    }
+    return sprintf(
+        /* translators: 1: imported title, 2: ID of the incomplete post */
+        __('Could not save all fields for "%1$s". Check post #%2$d before retrying this row.', 'll-tools-text-domain'),
+        esc_html($label), $post_id
+    );
+}
+
+function ll_tools_assign_import_draft_scope(int $post_id, int $category_id, int $wordset_id): bool {
+    $terms = ['word-category' => $category_id, 'wordset' => $wordset_id];
+    foreach ($terms as $taxonomy => $term_id) {
+        if ($term_id > 0 && is_wp_error(wp_set_object_terms($post_id, [$term_id], $taxonomy, false))) {
+            return false;
+        }
+    }
+    foreach ($terms as $taxonomy => $term_id) {
+        if ($term_id > 0 && !has_term($term_id, $taxonomy, $post_id)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * Render the Bulk Word Import page.
  */
@@ -402,7 +431,7 @@ function ll_tools_render_bulk_word_import_page() {
             }
         }
 
-        if (empty($errors) && !array_filter(array_column($parsed_rows, 0), static fn(string $title): bool => $title !== '')) {
+        if (empty($errors) && !array_filter(array_column($parsed_rows, 0), static fn(string $title): bool => ll_tools_sanitize_word_target_text($title) !== '')) {
             $errors[] = __('Please provide at least one word to import.', 'll-tools-text-domain');
         }
 
@@ -462,7 +491,7 @@ function ll_tools_render_bulk_word_import_page() {
                     $rows_with_ignored_extra_columns++;
                 }
 
-                $normalized = ll_tools_import_capitalize_word($word, $selected_wordset);
+                $normalized = ll_tools_import_capitalize_word(ll_tools_sanitize_word_target_text($word), $selected_wordset);
                 if ($normalized === '') {
                     $skipped_empty++;
                     continue;
@@ -493,37 +522,21 @@ function ll_tools_render_bulk_word_import_page() {
                     continue;
                 }
 
-                if ($category_id > 0) {
-                    $set_terms = wp_set_post_terms($post_id, [$category_id], 'word-category', false);
-                    if (is_wp_error($set_terms)) {
-                        $errors[] = sprintf(
-                            __('The word "%1$s" was created but could not be assigned to the category: %2$s', 'll-tools-text-domain'),
-                            esc_html($normalized),
-                            esc_html($set_terms->get_error_message())
-                        );
-                    }
+                if (!ll_tools_assign_import_draft_scope((int) $post_id, $category_id, $selected_wordset)) {
+                    $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, $normalized);
+                    continue;
                 }
 
-                if ($selected_wordset > 0) {
-                    $set_ws = wp_set_object_terms($post_id, [$selected_wordset], 'wordset', false);
-                    if (is_wp_error($set_ws)) {
-                        $errors[] = sprintf(
-                            __('The word "%1$s" was created but could not be assigned to the word set: %2$s', 'll-tools-text-domain'),
-                            esc_html($normalized),
-                            esc_html($set_ws->get_error_message())
-                        );
-                    }
-                }
-
-                if (function_exists('ll_tools_update_word_target_text')) {
-                    ll_tools_update_word_target_text((int) $post_id, $normalized, true);
+                if (is_wp_error(ll_tools_update_word_target_text((int) $post_id, $normalized, true))) {
+                    $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, $normalized);
+                    continue;
                 }
 
                 if ($translation !== '') {
-                    if (function_exists('ll_tools_update_word_default_translation_text')) {
-                        ll_tools_update_word_default_translation_text((int) $post_id, $translation, true);
-                    } else {
-                        update_post_meta($post_id, 'word_translation', wp_slash($translation));
+                    ll_tools_update_word_default_translation_text((int) $post_id, $translation, true, $saved);
+                    if (!$saved) {
+                        $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, $normalized);
+                        continue;
                     }
                     $created_with_translation++;
                 }

@@ -160,6 +160,32 @@ final class BulkWordImportAdminTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_failed_translation_leaves_the_row_available_for_retry(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'll_bulk_word_import_nonce' => wp_create_nonce('ll_bulk_word_import'),
+            'll_word_list' => "Retry import\tConfirmed translation",
+        ];
+        $_REQUEST = $_POST;
+        $block = static fn($check, $id, $key) => $key === 'word_translation' ? false : $check;
+        add_filter('update_post_metadata', $block, 10, 3);
+        try {
+            ob_start();
+            ll_tools_render_bulk_word_import_page();
+            $this->assertStringContainsString('Retry this row.', (string) ob_get_clean());
+        } finally {
+            remove_filter('update_post_metadata', $block);
+        }
+        $this->assertSame([], ll_tools_find_existing_word_ids_by_title_in_wordset('Retry import', 0));
+        ob_start();
+        try { ll_tools_render_bulk_word_import_page(); } finally { ob_end_clean(); }
+        $ids = ll_tools_find_existing_word_ids_by_title_in_wordset('Retry import', 0);
+        $this->assertCount(1, $ids);
+        $this->assertSame('Confirmed translation', get_post_meta((int) $ids[0], 'word_translation', true));
+    }
+
     public function test_bulk_word_import_rejects_over_limit_lists_before_creating_content(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);

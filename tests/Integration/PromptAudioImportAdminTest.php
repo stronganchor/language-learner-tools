@@ -170,6 +170,33 @@ final class PromptAudioImportAdminTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_failed_prompt_text_does_not_leave_a_blank_draft_in_the_recording_queue(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'll_prompt_audio_import_nonce' => wp_create_nonce('ll_prompt_audio_import'),
+            'll_prompt_audio_list' => "Listen again\tRetry prompt card",
+        ];
+        $_REQUEST = $_POST;
+        $block = static fn($check, $id, $key) => $key === LL_TOOLS_PROMPT_CARD_PROMPT_TEXT_META_KEY ? false : $check;
+        add_filter('update_post_metadata', $block, 10, 3);
+        try {
+            ob_start();
+            ll_tools_render_prompt_audio_import_page();
+            $this->assertStringContainsString('Retry this row.', (string) ob_get_clean());
+        } finally {
+            remove_filter('update_post_metadata', $block);
+        }
+        $query = ['post_type' => LL_TOOLS_PROMPT_CARD_POST_TYPE, 'post_status' => 'draft', 'title' => 'Retry prompt card', 'fields' => 'ids'];
+        $this->assertSame([], get_posts($query));
+        ob_start();
+        try { ll_tools_render_prompt_audio_import_page(); } finally { ob_end_clean(); }
+        $ids = get_posts($query);
+        $this->assertCount(1, $ids);
+        $this->assertSame('Listen again', get_post_meta($ids[0], LL_TOOLS_PROMPT_CARD_PROMPT_TEXT_META_KEY, true));
+    }
+
     public function test_prompt_audio_import_rejects_over_limit_lists_before_creating_content(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
