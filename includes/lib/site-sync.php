@@ -1589,15 +1589,17 @@ function ll_tools_site_sync_build_push_plan(array $local_snapshot, array $remote
             $plan['stats']['fields_to_apply'] += count($push_fields);
         }
 
-        foreach ($conflict_fields as $conflict) {
-            $review_field = in_array((string) $conflict['field'], ['recording_text', 'recording_ipa'], true)
-                ? (string) $conflict['field']
-                : ((string) $conflict['field'] === 'recording_translation' ? 'recording_text' : 'recording_ipa');
+        $conflicting_keys = array_column($conflict_fields, 'field');
+        // Flagging replaces the review fields and note. Keep a conflict in those
+        // fields available for the explicit local/live resolution actions.
+        if ($conflict_fields && !array_intersect($conflicting_keys, ['needs_review', 'review_fields', 'review_note'])) {
+            $review_fields = array_map(static fn(string $field): string =>
+                $field === 'recording_translation' ? 'recording_text' : $field, $conflicting_keys);
             $review_update = [
                 'recording_id' => (int) ($remote_record['recording']['id'] ?? 0),
                 'needs_review' => true,
-                'review_fields' => [$review_field],
-                'review_note' => ll_tools_site_sync_build_conflict_note($conflict),
+                'review_fields' => ll_tools_site_sync_normalize_review_fields($review_fields),
+                'review_note' => implode("\n\n", array_map('ll_tools_site_sync_build_conflict_note', $conflict_fields)),
             ];
             if (!ll_tools_site_sync_conflict_review_update_already_applied($remote_values, $review_update)) {
                 $plan['conflict_review_updates'][] = $review_update;
@@ -1808,23 +1810,16 @@ function ll_tools_site_sync_get_or_create_local_category_from_remote(array $remo
 
     $sync_id = trim((string) ($remote_category['sync_id'] ?? ''));
     $term_id = ll_tools_site_sync_find_local_category_by_sync_id($sync_id, $wordset_id);
-    if ($term_id > 0) {
-        return $term_id;
-    }
-
     $slug = sanitize_title((string) ($remote_category['slug'] ?? ''));
-    if ($slug !== '') {
+    if (!$term_id && $slug !== '') {
         $existing = get_term_by('slug', $slug, 'word-category');
         if ($existing instanceof WP_Term) {
-            $owner_id = function_exists('ll_tools_get_category_wordset_owner_id')
-                ? (int) ll_tools_get_category_wordset_owner_id($existing)
-                : 0;
+            $owner_id = ll_tools_get_category_wordset_owner_id($existing, $complete);
+            if (!$complete) {
+                return 0;
+            }
             if ($owner_id <= 0 || $owner_id === $wordset_id) {
                 $term_id = (int) $existing->term_id;
-                if ($sync_id !== '') {
-                    update_term_meta($term_id, ll_tools_site_sync_uuid_meta_key(), $sync_id);
-                }
-                return $term_id;
             }
         }
     }
@@ -1834,29 +1829,26 @@ function ll_tools_site_sync_get_or_create_local_category_from_remote(array $remo
         $name = $slug !== '' ? $slug : __('Synced category', 'll-tools-text-domain');
     }
 
-    $insert_args = [];
-    if ($slug !== '') {
-        $insert_args['slug'] = $slug;
+    if (!$term_id) {
+        $created = ll_tools_create_or_get_wordset_category($name, $wordset_id, $slug !== '' ? ['slug' => $slug] : []);
+        if (is_wp_error($created)) {
+            return 0;
+        }
+        $term_id = (int) $created;
     }
-
-    $inserted = wp_insert_term($name, 'word-category', $insert_args);
-    if (is_wp_error($inserted) && $inserted->get_error_code() === 'term_exists') {
-        $term_id = (int) $inserted->get_error_data();
-    } elseif (is_wp_error($inserted)) {
+    if (!$term_id) {
         return 0;
-    } else {
-        $term_id = (int) ($inserted['term_id'] ?? 0);
     }
-
-    if ($term_id > 0) {
-        if ($sync_id !== '') {
-            update_term_meta($term_id, ll_tools_site_sync_uuid_meta_key(), $sync_id);
-        }
-        if (function_exists('ll_tools_set_category_wordset_owner')) {
-            ll_tools_set_category_wordset_owner($term_id, $wordset_id, $term_id);
-        }
+    $owner_id = ll_tools_get_category_wordset_owner_id($term_id, $complete);
+    if (!$complete || ($owner_id && $owner_id !== $wordset_id)) {
+        return 0;
     }
-
+    if (!$owner_id && ll_tools_is_wordset_isolation_enabled()) {
+        $term_id = ll_tools_get_or_create_isolated_category_copy($term_id, $wordset_id);
+    }
+    if ($term_id > 0 && $sync_id !== '') {
+        update_term_meta($term_id, ll_tools_site_sync_uuid_meta_key(), $sync_id);
+    }
     return $term_id;
 }
 
@@ -2110,12 +2102,16 @@ function ll_tools_site_sync_update_external_attachment_metadata(int $attachment_
     }
 }
 
-function ll_tools_site_sync_find_word_image_by_sync_id(string $sync_id): int {
+function ll_tools_site_sync_find_word_image_by_sync_id(string $sync_id, int $wordset_id = 0): int {
     $sync_id = trim($sync_id);
     if ($sync_id === '') {
         return 0;
     }
 
+    $meta_query = [['key' => ll_tools_site_sync_uuid_meta_key(), 'value' => $sync_id]];
+    if ($wordset_id > 0) {
+        $meta_query[] = ll_tools_get_word_image_owner_meta_query([$wordset_id]);
+    }
     $matches = get_posts([
         'post_type' => 'word_images',
         'post_status' => ['publish', 'draft', 'pending', 'private', 'future'],
@@ -2123,12 +2119,7 @@ function ll_tools_site_sync_find_word_image_by_sync_id(string $sync_id): int {
         'fields' => 'ids',
         'no_found_rows' => true,
         'suppress_filters' => true,
-        'meta_query' => [
-            [
-                'key' => ll_tools_site_sync_uuid_meta_key(),
-                'value' => $sync_id,
-            ],
-        ],
+        'meta_query' => $meta_query,
     ]);
 
     return !empty($matches) ? (int) $matches[0] : 0;
@@ -2170,7 +2161,7 @@ function ll_tools_site_sync_find_word_image_by_slug(string $slug, int $wordset_i
 function ll_tools_site_sync_get_or_create_word_image_for_remote(int $word_id, int $wordset_id, array $remote_word_image) {
     $remote_word_image = ll_tools_site_sync_normalize_record_media(['word_image' => $remote_word_image])['word_image'];
     $remote_sync_id = trim((string) ($remote_word_image['sync_id'] ?? ''));
-    $word_image_id = $remote_sync_id !== '' ? ll_tools_site_sync_find_word_image_by_sync_id($remote_sync_id) : 0;
+    $word_image_id = $remote_sync_id !== '' ? ll_tools_site_sync_find_word_image_by_sync_id($remote_sync_id, $wordset_id) : 0;
 
     if ($word_image_id <= 0 && function_exists('ll_tools_get_canonical_word_image_post_id_for_word')) {
         $word_image_id = (int) ll_tools_get_canonical_word_image_post_id_for_word($word_id, true);
@@ -2178,6 +2169,20 @@ function ll_tools_site_sync_get_or_create_word_image_for_remote(int $word_id, in
 
     if ($word_image_id <= 0) {
         $word_image_id = ll_tools_site_sync_find_word_image_by_slug((string) ($remote_word_image['slug'] ?? ''), $wordset_id);
+    }
+
+    if ($word_image_id > 0 && $wordset_id > 0) {
+        if (ll_tools_is_wordset_isolation_enabled()) {
+            $word_image_id = ll_tools_get_effective_word_image_id_for_wordset($word_image_id, $wordset_id);
+            if (!$word_image_id) {
+                return new WP_Error('ll_tools_site_sync_word_image_missing', __('Could not create the synced word image.', 'll-tools-text-domain'));
+            }
+        } else {
+            $owner_id = ll_tools_get_word_image_wordset_owner_id($word_image_id);
+            if ($owner_id && $owner_id !== $wordset_id) {
+                $word_image_id = 0;
+            }
+        }
     }
 
     if ($word_image_id <= 0) {
@@ -2224,7 +2229,7 @@ function ll_tools_site_sync_get_or_create_word_image_for_remote(int $word_id, in
         wp_set_post_terms($word_image_id, array_map('intval', (array) $category_ids), 'word-category', false);
     }
 
-    if ($wordset_id > 0 && function_exists('ll_tools_set_word_image_wordset_owner')) {
+    if ($wordset_id > 0 && !ll_tools_get_word_image_wordset_owner_id($word_image_id)) {
         ll_tools_set_word_image_wordset_owner($word_image_id, $wordset_id, $word_image_id);
     }
 
@@ -2503,6 +2508,36 @@ function ll_tools_site_sync_merge_base_snapshot_after_pull(array $base_snapshot,
     $merged['record_count'] = count($records);
     $merged['generated_at_gmt'] = gmdate('c');
     return $merged;
+}
+
+/** Confirm the final requested values, including conflict flags, before any further push. */
+function ll_tools_site_sync_remote_updates_verified(array $snapshot, array $updates): bool {
+    $pending = [];
+    $field_keys = array_flip(ll_tools_site_sync_transcription_value_keys());
+    foreach ($updates as $update) {
+        $id = (int) ($update['recording_id'] ?? 0);
+        $pending[$id] = array_replace($pending[$id] ?? [], array_intersect_key($update, $field_keys));
+    }
+    if (!$pending) {
+        return true;
+    }
+    foreach ($snapshot['records'] as $record) {
+        $id = (int) ($record['recording']['id'] ?? 0);
+        if (!isset($pending[$id])) {
+            continue;
+        }
+        $values = (array) ($record['values'] ?? []);
+        foreach ($pending[$id] as $field => $wanted) {
+            if (!array_key_exists($field, $values) || !ll_tools_site_sync_values_equal($values[$field], $wanted)) {
+                return false;
+            }
+        }
+        unset($pending[$id]);
+        if (!$pending) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function ll_tools_site_sync_merge_base_snapshot_after_push(array $base_snapshot, array $fresh_remote_snapshot, array $sent_updates): array {

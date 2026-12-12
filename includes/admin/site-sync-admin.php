@@ -370,10 +370,24 @@ function ll_tools_site_sync_send_remote_transcription_updates(array $connection,
             return $response;
         }
 
-        $summary['matched_count'] += (int) ($response['matched_count'] ?? 0);
-        $summary['updated_count'] += (int) ($response['updated_count'] ?? 0);
+        $messages = [];
+        foreach ((array) ($response['errors'] ?? []) as $error) {
+            $message = is_array($error) ? ($error['message'] ?? '') : $error;
+            if (is_string($message) && trim($message) !== '') {
+                $messages[] = sanitize_text_field($message);
+            }
+        }
+        $matched = $response['matched_count'] ?? null;
+        $updated = $response['updated_count'] ?? null;
+        if (!empty($response['errors']) || !is_int($matched) || $matched !== count($chunk)
+            || !is_int($updated) || $updated < 0 || $updated > $matched) {
+            return new WP_Error('ll_tools_site_sync_remote_write_failed', $messages
+                ? implode(' ', array_unique($messages))
+                : __('This save could not be verified. Check the recording before starting a new save.', 'll-tools-text-domain'));
+        }
+        $summary['matched_count'] += $matched;
+        $summary['updated_count'] += $updated;
         $summary['updated'] = array_merge($summary['updated'], array_values((array) ($response['updated'] ?? [])));
-        $summary['errors'] = array_merge($summary['errors'], array_values((array) ($response['errors'] ?? [])));
         $summary['batch']['request_count']++;
         usleep(300000);
     }
@@ -851,6 +865,11 @@ function ll_tools_site_sync_apply_push_batch(array $connection, string $password
     $fresh_remote_snapshot = ll_tools_site_sync_fetch_remote_snapshot($connection, $password, false);
     if (is_wp_error($fresh_remote_snapshot)) {
         $result['errors'][] = $fresh_remote_snapshot->get_error_message();
+        return $result;
+    }
+
+    if (!ll_tools_site_sync_remote_updates_verified($fresh_remote_snapshot, array_merge($remote_updates_to_send, $conflict_review_updates_to_send))) {
+        $result['errors'][] = __('This save could not be verified. Check the recording before starting a new save.', 'll-tools-text-domain');
         return $result;
     }
 
