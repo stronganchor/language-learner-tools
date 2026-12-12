@@ -5229,6 +5229,57 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         ll_tools_dictionary_import_release_job_lock('lock-test-job');
     }
 
+    public function test_dictionary_job_start_serializes_uploads_and_only_publishes_confirmed_checkpoints(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'll-start-');
+        $this->assertNotFalse($file);
+        file_put_contents($file, "entry\tdefinition\nAva\twater\n");
+        $files = $_FILES;
+        $_FILES['ll_dictionary_tsv'] = ['tmp_name' => $file, 'name' => 'fixture.tsv'];
+        $busy = null;
+        $rejected_id = '';
+        $veto = false;
+        $options = ['skip_backup_snapshot' => true];
+        $interleave = function ($new, $option, $old) use (&$busy, &$veto, &$rejected_id, $options) {
+            if (!str_starts_with($option, LL_TOOLS_DICTIONARY_IMPORT_JOB_OPTION_PREFIX) || !isset($new['id'])) {
+                return $new;
+            }
+            if ($veto) {
+                $rejected_id = $new['id'];
+                return $old;
+            }
+            $this->assertSame('', ll_tools_dictionary_import_get_active_job_id());
+            $busy = ll_tools_dictionary_import_start_job('import_tsv', $options);
+            return $new;
+        };
+        add_filter('pre_update_option', $interleave, 10, 3);
+        try {
+            $job = ll_tools_dictionary_import_start_job('import_tsv', $options);
+            $this->assertIsArray($job);
+            $this->assertWPError($busy);
+            $this->assertSame('ll_tools_mutation_job_locked', $busy->get_error_code());
+            $this->assertArrayNotHasKey('start_lease', $job['options']);
+            $this->assertSame($job['id'], ll_tools_dictionary_import_get_active_job_id());
+            $existing = ll_tools_dictionary_import_start_job('import_tsv', $options);
+            $this->assertSame($job['id'], $existing->get_error_data()['running']['id']);
+            remove_filter('pre_update_option', $interleave);
+            $this->assertSame('completed', ll_tools_dictionary_import_advance_job($job['id'])['status']);
+
+            $veto = true;
+            add_filter('pre_update_option', $interleave, 10, 3);
+            $failed = ll_tools_dictionary_import_start_job('import_tsv', $options);
+            $this->assertWPError($failed);
+            $this->assertNotSame('', $rejected_id);
+            $this->assertSame('', ll_tools_dictionary_import_get_active_job_id());
+            $this->assertNull(ll_tools_dictionary_import_get_running_job());
+            $this->assertDirectoryDoesNotExist(ll_tools_dictionary_import_get_job_dir($rejected_id));
+        } finally {
+            $_FILES = $files;
+            remove_filter('pre_update_option', $interleave);
+            @unlink($file);
+        }
+    }
+
     public function test_dictionary_worker_observes_the_stored_job_after_claiming_ownership(): void
     {
         $id = 'worker-reads-checkpoint';
