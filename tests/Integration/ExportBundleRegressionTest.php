@@ -386,6 +386,57 @@ final class ExportBundleRegressionTest extends LL_Tools_TestCase
         }
     }
 
+    public static function damagedBundleArtifacts(): array
+    {
+        return [['zip'], ['media'], ['manifest']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('damagedBundleArtifacts')]
+    public function test_missing_prepared_bundle_content_never_publishes_a_partial_download(string $fault): void
+    {
+        $fixture = $this->create_full_bundle_fixture();
+        $oneFile = static fn(): int => 1;
+        add_filter('ll_tools_export_batch_max_files_per_request', $oneFile);
+        $job = [];
+        try {
+            $start = ll_tools_export_prepare_batch_job([
+                'll_word_category' => (string) $fixture['category_id'], 'll_export_include_full' => '1',
+                'll_full_export_wordset_id' => (string) $fixture['wordset_id'], 'll_allow_large_export' => '1',
+            ]);
+            $this->assertIsArray($start);
+            for ($step = 0; $step < 10; $step++) {
+                $job = ll_tools_export_load_batch_job($start['token']);
+                $this->assertIsArray($job);
+                if (!empty($job['payload_written'])) { break; }
+                $this->assertIsArray(ll_tools_export_run_batch_job($start['token']));
+            }
+            $this->assertTrue($job['payload_written']);
+            $this->assertGreaterThan($job['cursor'], $job['total_files']);
+            if ($fault === 'zip') {
+                $this->assertTrue(unlink($job['zip_path']));
+            } elseif ($fault === 'media') {
+                $lines = file($job['attachment_manifest_path']);
+                $next = json_decode($lines[$job['cursor']], true);
+                file_put_contents($next['path'], 'changed after preparation');
+            } else {
+                // A legacy job can adopt an already-shortened manifest.
+                $lines = file($job['attachment_manifest_path']);
+                file_put_contents($job['attachment_manifest_path'], implode('', array_slice($lines, 0, $job['cursor'])));
+                unset($job['append_offsets']);
+                $this->assertTrue(ll_tools_export_write_batch_job_manifest($job['manifest_path'], $job));
+            }
+            $result = ll_tools_export_run_batch_job($start['token']);
+            $this->assertWPError($result);
+            $this->assertFalse(get_transient(ll_tools_export_download_transient_key($start['token'])));
+        } finally {
+            remove_filter('ll_tools_export_batch_max_files_per_request', $oneFile);
+            if ($job) {
+                ll_tools_export_delete_batch_job_artifacts($job, true);
+                delete_transient(ll_tools_export_download_transient_key($job['token']));
+            }
+        }
+    }
+
     public static function sourceReadFailures(): array
     {
         return [['candidate'], ['metadata'], ['relationships']];

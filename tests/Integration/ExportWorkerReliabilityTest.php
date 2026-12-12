@@ -113,9 +113,22 @@ final class ExportWorkerReliabilityTest extends LL_Tools_TestCase
         ll_tools_export_run_batch_job($job['token']);
         $saved = ll_tools_export_load_batch_job($job['token']);
         file_put_contents($job['jsonl_path'], '');
+        $this->assertWPError(ll_tools_export_write_batch_job_manifest($job['manifest_path'], $saved));
         $this->assertWPError(ll_tools_export_run_batch_job($job['token']));
         $this->assertSame($saved, ll_tools_export_load_batch_job($job['token']));
         $this->assertFalse(get_transient(ll_tools_export_download_transient_key($job['token'])));
+    }
+
+    public function test_missing_committed_audio_archive_cannot_be_replaced_by_a_later_stt_batch(): void
+    {
+        $job = $this->createJob();
+        $this->assertSame(1, ll_tools_export_run_batch_job($job['token'])['sampleCount']);
+        $this->assertTrue(unlink($job['zip_path']));
+        $result = ll_tools_export_run_batch_job($job['token']);
+        $this->assertWPError($result);
+        $this->assertSame('ll_tools_stt_export_zip_open_failed', $result->get_error_code());
+        $this->assertFalse(get_transient(ll_tools_export_download_transient_key($job['token'])));
+        $this->assertFileDoesNotExist($job['zip_path']);
     }
 
     public function test_failed_candidate_read_does_not_complete_existing_partial_export(): void
@@ -240,6 +253,9 @@ final class ExportWorkerReliabilityTest extends LL_Tools_TestCase
             $this->assertIsString($csv);
             $rows = array_map(static fn(string $line): array => json_decode($line, true), explode("\n", trim($jsonl)));
             $this->assertSame($titles, array_column($rows, 'word_title'));
+            foreach ($rows as $row) {
+                $this->assertSame("fake audio bytes\n", $zip->getFromName($row['audio']));
+            }
             $lines = explode("\n", trim($csv));
             $this->assertCount(count($titles) + 1, $lines);
             $this->assertSame('audio', str_getcsv($lines[0], ',', '"', '\\')[0]);

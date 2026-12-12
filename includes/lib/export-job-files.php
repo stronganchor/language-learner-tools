@@ -35,7 +35,9 @@ function ll_tools_export_capture_append_offsets(array $job) {
     foreach (ll_tools_export_append_paths($job) as $key => $path) {
         clearstatcache(true, $path);
         $size = is_file($path) ? @filesize($path) : 0;
-        if ($size === false) { return ll_tools_mutation_job_recovery_error(); }
+        if ($size === false || $size < ($job['append_offsets'][$key] ?? 0)) {
+            return ll_tools_mutation_job_recovery_error();
+        }
         $offsets[$key] = $size;
     }
     return $offsets;
@@ -84,6 +86,33 @@ function ll_tools_export_write_all($handle, string $bytes): bool {
         $written = fwrite($handle, substr($bytes, $offset));
         if ($written === false || $written === 0) { return false; }
         $offset += $written;
+    }
+    return true;
+}
+
+function ll_tools_export_write_staged_bytes(string $path, string $bytes, bool $append = false): bool {
+    $flags = LOCK_EX | ($append ? FILE_APPEND : 0);
+    return @file_put_contents($path, $bytes, $flags) === strlen($bytes);
+}
+
+function ll_tools_export_file_size(string $path) {
+    if ($path === '') { return false; }
+    clearstatcache(true, $path);
+    return is_file($path) ? @filesize($path) : false;
+}
+
+function ll_tools_export_archive_matches_checkpoint(array $job): bool {
+    $size = ll_tools_export_file_size((string) ($job['zip_path'] ?? ''));
+    return is_int($size) && $size > 0 && (!isset($job['zip_bytes']) || $job['zip_bytes'] === $size);
+}
+
+/** A resumed job must still have the archive entries its checkpoint promised. */
+function ll_tools_export_open_batch_zip(ZipArchive $zip, array $job, int $committed_entries, bool $expect_payload = false): bool {
+    $flags = $committed_entries > 0 ? 0 : ZipArchive::CREATE | ZipArchive::OVERWRITE;
+    if ($zip->open((string) $job['zip_path'], $flags) !== true) { return false; }
+    if ($zip->numFiles < $committed_entries || ($expect_payload && $zip->locateName('data.json') === false)) {
+        $zip->close();
+        return false;
     }
     return true;
 }
