@@ -2,6 +2,7 @@
 if (!defined('WPINC')) { die; }
 
 require_once __DIR__ . '/../lib/complete-source-reads.php';
+require_once __DIR__ . '/../lib/site-request-cache.php';
 
 if (!defined('LL_TOOLS_CATEGORY_VISIBILITY_META_KEY')) {
     define('LL_TOOLS_CATEGORY_VISIBILITY_META_KEY', 'll_category_visibility');
@@ -382,7 +383,7 @@ function ll_tools_get_word_category_ids_for_wordset_posts(
         'post_statuses' => $post_statuses,
     ]));
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if ($category_id <= 0 && isset($request_cache[$cache_key])) {
         return $request_cache[$cache_key];
     }
@@ -2735,7 +2736,7 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
         $cache_group = 'll_tools_quiz_category';
         $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-        static $request_cache = [];
+        $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
         if (isset($request_cache[$cache_key]) && is_string($request_cache[$cache_key])) {
             return $request_cache[$cache_key];
         }
@@ -3089,7 +3090,7 @@ function ll_tools_get_category_quiz_config($term, ?bool &$complete = null): arra
     $cache_group = 'll_tools_quiz_category';
     $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if ($complete && isset($request_cache[$cache_key]) && is_array($request_cache[$cache_key])) {
         return $request_cache[$cache_key];
     }
@@ -5172,7 +5173,7 @@ function ll_tools_get_desired_recording_types_for_word($word_id, ?bool &$complet
 }
 
 function &ll_tools_preferred_speaker_cache_store(): array {
-    static $cache = [];
+    $cache =& ll_tools_site_request_cache(__FUNCTION__);
     return $cache;
 }
 
@@ -6298,7 +6299,7 @@ function ll_tools_user_can_view_admin_notices(): bool {
  * @return int
  */
 function ll_tools_get_category_published_word_count($term, $wordset_ids = []): int {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6395,7 +6396,7 @@ function ll_tools_get_category_published_word_count($term, $wordset_ids = []): i
  * @return WP_Term[]
  */
 function ll_tools_get_category_published_wordset_terms($term): array {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6491,7 +6492,7 @@ function ll_tools_get_category_published_wordset_terms($term): array {
  * @return WP_Term|null
  */
 function ll_tools_get_category_quiz_presentation_single_mismatch_wordset_term($term): ?WP_Term {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6553,7 +6554,7 @@ function ll_tools_get_category_quiz_presentation_single_mismatch_wordset_term($t
  * @return array<string,int>
  */
 function ll_tools_get_audio_prompt_category_option_counts($term, $wordset_ids = []): array {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6618,7 +6619,7 @@ function ll_tools_get_audio_prompt_category_option_counts($term, $wordset_ids = 
  * @return array|null
  */
 function ll_tools_get_category_quiz_presentation_mismatch_data($term, array $args = []): ?array {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6960,7 +6961,7 @@ function ll_tools_resolve_audio_file_url($audio_path): string {
         $audio_path = (is_ssl() ? 'https:' : 'http:') . $audio_path;
     }
 
-    static $resolved_cache = [];
+    $resolved_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (isset($resolved_cache[$audio_path])) {
         return $resolved_cache[$audio_path];
     }
@@ -7039,7 +7040,7 @@ function ll_tools_resolve_image_file_url($image_url): string {
         $image_url = (is_ssl() ? 'https:' : 'http:') . $image_url;
     }
 
-    static $resolved_cache = [];
+    $resolved_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (isset($resolved_cache[$image_url])) {
         return $resolved_cache[$image_url];
     }
@@ -7710,7 +7711,7 @@ function ll_tools_get_renderable_category_item_ids($categoryName, $displayMode =
     $ids_cache_group = 'll_tools_words_ids';
     $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (array_key_exists($ids_cache_key, $request_cache)) {
         return $request_cache[$ids_cache_key];
     }
@@ -8794,7 +8795,7 @@ function ll_get_words_by_category_count(
     $cache_ttl = 6 * HOUR_IN_SECONDS;
     $count_cache_group = 'll_tools_words_count';
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (array_key_exists($count_cache_key, $request_cache)) {
         return (int) $request_cache[$count_cache_key];
     }
@@ -9320,7 +9321,7 @@ function ll_tools_count_gender_eligible_words_for_category(
     $count_cache_group = 'll_tools_words_count';
     $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (array_key_exists($count_cache_key, $request_cache)) {
         return (int) $request_cache[$count_cache_key];
     }
@@ -9634,7 +9635,7 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
     $cache_key = ll_tools_get_words_cache_key($term_id, $wordset_terms, $prompt_type, $option_type, $cache_flags);
     $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (!$disable_words_cache && isset($request_cache[$cache_key])) {
         return $request_cache[$cache_key];
     }
@@ -11044,7 +11045,7 @@ function ll_render_category_selection_field( $post_type ) {
  * @return string
  */
 function ll_tools_get_category_admin_selection_label( $term ) {
-    static $cache = [];
+    $cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if ( ! ( $term instanceof WP_Term ) ) {
         $term = get_term( $term, 'word-category' );
@@ -11241,7 +11242,7 @@ function ll_can_category_generate_quiz(
         ? (string) ll_tools_get_quiz_content_cache_epoch($wordset_key_parts)
         : 'qce-unavailable';
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     $request_cache_key = md5(wp_json_encode([
         'term_id' => $term_id,
         'term_slug' => isset($term->slug) ? (string) $term->slug : '',
@@ -11472,7 +11473,7 @@ function ll_tools_get_quizzable_category_ids($wordset_ids = [], int $min_word_co
     global $wpdb;
 
     $complete = true;
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     $requested_wordset_ids = array_values(array_filter(array_map('intval', (array) $wordset_ids), static function (int $id): bool {
         return $id > 0;

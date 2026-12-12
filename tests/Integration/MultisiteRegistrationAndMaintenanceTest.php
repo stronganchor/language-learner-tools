@@ -167,6 +167,34 @@ final class MultisiteRegistrationAndMaintenanceTest extends LL_Tools_TestCase
         return ['site' => [false], 'network' => [true]];
     }
 
+    public function test_taxonomy_and_media_lookups_follow_the_current_blog(): void
+    {
+        $other = (int) self::factory()->blog->create();
+        $wordset = (int) self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Main site QA wordset']);
+        $category = (int) self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Main site QA category']);
+        update_term_meta($category, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $wordset);
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        $this->assertNotWPError(wp_set_object_terms($word, [$wordset], 'wordset'));
+        $this->assertNotWPError(wp_set_object_terms($word, [$category], 'word-category'));
+        $this->assertSame([$category], wp_get_object_terms($word, 'word-category', ['fields' => 'ids']));
+        $path = '/wp-content/uploads/qa-site-recording.mp3';
+        $this->assertContains($wordset, ll_tools_get_visible_vocab_term_ids_for_request('wordset'));
+        $this->assertContains($category, ll_tools_get_word_category_ids_for_wordset_posts($wordset, ['words'], ['draft']));
+        $url = ll_tools_resolve_audio_file_url($path);
+        $this->assertSame(site_url($path), $url);
+        switch_to_blog($other);
+        try {
+            $this->assertNotContains($wordset, ll_tools_get_visible_vocab_term_ids_for_request('wordset'));
+            $this->assertSame([], ll_tools_get_word_category_ids_for_wordset_posts($wordset, ['words'], ['draft']));
+            $this->assertNotSame($url, site_url($path));
+            $this->assertSame(site_url($path), ll_tools_resolve_audio_file_url($path));
+        } finally {
+            restore_current_blog();
+        }
+        $this->assertContains($wordset, ll_tools_get_visible_vocab_term_ids_for_request('wordset'));
+        $this->assertSame($url, ll_tools_resolve_audio_file_url($path));
+    }
+
     public function test_recorder_queue_invalidates_each_modified_site_and_restores_the_calling_site(): void
     {
         $original = get_current_blog_id();

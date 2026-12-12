@@ -2,6 +2,7 @@
 if (!defined('WPINC')) { die; }
 
 require_once __DIR__ . '/../lib/complete-source-reads.php';
+require_once __DIR__ . '/../lib/site-request-cache.php';
 
 if (!defined('LL_TOOLS_WORDSET_VISIBILITY_META_KEY')) {
     define('LL_TOOLS_WORDSET_VISIBILITY_META_KEY', 'll_wordset_visibility');
@@ -372,9 +373,9 @@ function ll_tools_wordset_normalize_answer_option_font_family($value): string {
 }
 
 function ll_tools_wordset_get_available_answer_option_font_families(): array {
-    static $cache = null;
-    if (is_array($cache)) {
-        return $cache;
+    $cache =& ll_tools_site_request_cache(__FUNCTION__);
+    if (isset($cache['fonts'])) {
+        return $cache['fonts'];
     }
 
     $fonts = [];
@@ -401,8 +402,7 @@ function ll_tools_wordset_get_available_answer_option_font_families(): array {
         return strcasecmp($a, $b);
     });
 
-    $cache = array_values($normalized_fonts);
-    return $cache;
+    return $cache['fonts'] = array_values($normalized_fonts);
 }
 
 function ll_tools_wordset_sanitize_answer_option_font_family_choice($value): string {
@@ -1134,33 +1134,36 @@ function ll_tools_get_visible_vocab_term_ids_for_request(string $taxonomy, int $
 
     $user_id = $user_id > 0 ? $user_id : (int) get_current_user_id();
     $cache_key = $taxonomy . ':' . $user_id;
-    static $term_cache = [];
+    $term_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (isset($term_cache[$cache_key])) {
         return $term_cache[$cache_key];
     }
 
-    $term_ids = get_terms([
+    $term_ids = ll_tools_with_complete_source_reads(static fn() => get_terms([
         'taxonomy' => $taxonomy,
         'hide_empty' => false,
         'fields' => 'ids',
         'suppress_filter' => true,
-    ]);
+    ]), static fn() => null);
     if (!is_array($term_ids)) {
-        $term_cache[$cache_key] = [];
         return [];
     }
 
+    $complete = true;
     if ($taxonomy === 'wordset') {
-        $term_cache[$cache_key] = ll_tools_filter_viewable_wordset_ids($term_ids, $user_id);
+        $visible = ll_tools_filter_viewable_wordset_ids($term_ids, $user_id, $complete);
     } else {
-        $term_cache[$cache_key] = function_exists('ll_tools_filter_category_ids_for_user')
-            ? ll_tools_filter_category_ids_for_user($term_ids, $user_id)
+        $visible = function_exists('ll_tools_filter_category_ids_for_user')
+            ? ll_tools_filter_category_ids_for_user($term_ids, $user_id, $complete)
             : array_values(array_filter(array_map('intval', $term_ids), static function (int $term_id): bool {
                 return $term_id > 0;
             }));
     }
 
-    return $term_cache[$cache_key];
+    if ($complete) {
+        $term_cache[$cache_key] = $visible;
+    }
+    return $visible;
 }
 
 function ll_tools_get_vocab_access_tax_query(int $user_id = 0): array {
@@ -3193,7 +3196,7 @@ function ll_tools_wordset_answer_option_preview_cache_key(int $wordset_id): stri
 function ll_tools_wordset_get_answer_option_preview_samples(int $wordset_id): array {
     global $wpdb;
 
-    static $runtime_cache = [];
+    $runtime_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if ($wordset_id <= 0) {
         return [];
@@ -4726,7 +4729,7 @@ function ll_tools_get_active_wordset_id($explicit = 0, ?bool &$complete = null):
     $explicit = (int) $explicit;
     $cache_group = 'll_tools_wordset';
     $cache_ttl = 15 * MINUTE_IN_SECONDS;
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     $cache_key = '';
     $cache_miss = false;
 

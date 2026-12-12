@@ -171,6 +171,32 @@ final class CategoryPrivacyAccessTest extends LL_Tools_TestCase
         $this->assertTrue($complete);
     }
 
+    public function test_visible_term_list_retries_after_an_incomplete_taxonomy_query(): void
+    {
+        global $wpdb;
+        $user_id = (int) self::factory()->user->create(['role' => 'subscriber']);
+        $wordset_id = $this->ensure_term('wordset', 'Visible after retry', 'visible-after-retry');
+        $injected = false;
+        $fail = static function (string $query) use ($wpdb, &$injected): string {
+            if (!$injected && str_contains($query, "FROM {$wpdb->terms} ") && str_contains($query, "'wordset'")) {
+                $injected = true;
+                return 'SELECT * FROM ll_tools_missing_wordset_terms';
+            }
+            return $query;
+        };
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            $this->assertSame([], ll_tools_get_visible_vocab_term_ids_for_request('wordset', $user_id));
+            $this->assertTrue($injected);
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($previous);
+            $wpdb->last_error = '';
+        }
+        $this->assertContains($wordset_id, ll_tools_get_visible_vocab_term_ids_for_request('wordset', $user_id));
+    }
+
     public function test_wordset_visibility_recovers_all_private_terms_in_a_failed_lazyload(): void
     {
         global $wpdb;
