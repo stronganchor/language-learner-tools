@@ -1281,6 +1281,14 @@ function ll_tools_sanitize_user_study_goals(array $raw): array {
     ];
 }
 
+/** Read goals without repairing stored IDs when source data is incomplete. */
+function ll_tools_read_user_study_goals(int $user_id) {
+    return ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_sanitize_user_study_goals((array) get_user_meta($user_id, LL_TOOLS_USER_GOALS_META, true)),
+        static fn() => new WP_Error('study_goals_unavailable', __('Something went wrong. Please try again.', 'll-tools-text-domain'))
+    );
+}
+
 function ll_tools_get_user_study_goals($user_id = 0): array {
     $uid = (int) ($user_id ?: get_current_user_id());
     if ($uid <= 0) {
@@ -7391,10 +7399,7 @@ function ll_tools_user_study_save_goals_request(
         $user_id,
         static function () use ($user_id, $goals_raw, $wordset_id, $category_ids, $keep_hidden_categories) {
             if ($keep_hidden_categories) {
-                $current_goals = ll_tools_with_complete_source_reads(
-                    static fn() => ll_tools_sanitize_user_study_goals((array) get_user_meta($user_id, LL_TOOLS_USER_GOALS_META, true)),
-                    static fn() => new WP_Error('study_goals_unavailable', __('Something went wrong. Please try again.', 'll-tools-text-domain'))
-                );
+                $current_goals = ll_tools_read_user_study_goals($user_id);
                 if (is_wp_error($current_goals)) {
                     return $current_goals;
                 }

@@ -156,6 +156,39 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
         $this->assertSame($goals, ll_tools_get_user_study_goals($user_id));
     }
 
+    public function test_hidden_categories_retries_a_failed_lesson_catalog_read(): void
+    {
+        global $wpdb;
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $fixture = $this->createWordsetFixture();
+        ll_tools_save_user_study_goals(['ignored_category_ids' => [$fixture['hidden_category_id']]], $user);
+        set_query_var('ll_wordset_view', 'hidden-categories');
+        $faults = 0;
+        $failLookup = static function (string $query) use (&$faults): string {
+            if (str_contains($query, 'll_vocab_lesson') && str_contains($query, LL_TOOLS_VOCAB_LESSON_WORDSET_META)
+                && str_contains($query, 'ORDER BY') && str_starts_with(ltrim($query), 'SELECT')) {
+                ++$faults;
+                return 'SELECT ll_tools_missing_lesson_catalog_column';
+            }
+            return $query;
+        };
+        $oldSuppression = $wpdb->suppress_errors(true);
+        add_filter('query', $failLookup);
+        try {
+            $html = ll_tools_render_wordset_page_content($fixture['wordset_id'], ['show_title' => false]);
+        } finally {
+            remove_filter('query', $failLookup);
+            $wpdb->suppress_errors($oldSuppression);
+        }
+        $this->assertGreaterThan(0, $faults);
+        $this->assertStringContainsString('Could not load categories.', $html);
+        $this->assertStringNotContainsString('No hidden categories in this word set.', $html);
+        $this->assertStringContainsString('data-ll-hidden-row', ll_tools_render_wordset_page_content(
+            $fixture['wordset_id'], ['show_title' => false]
+        ));
+    }
+
     public function test_ownerless_category_mutation_checks_only_the_requested_content_and_retries_read_errors(): void
     {
         global $wpdb;

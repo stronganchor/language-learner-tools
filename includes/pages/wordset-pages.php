@@ -3410,23 +3410,24 @@ function ll_tools_wordset_page_get_published_vocab_lesson_category_map(int $word
 
     try {
         global $wpdb;
-        $wpdb->last_error = '';
-        $lesson_posts = get_posts([
-        'post_type'      => 'll_vocab_lesson',
-        'post_status'    => 'publish',
-        'posts_per_page' => -1,
-        'fields'         => 'ids',
-        'no_found_rows'  => true,
-        'cache_results'  => false,
-        'orderby'        => 'ID',
-        'order'          => 'ASC',
-        'meta_query'     => [
-            [
-                'key'   => LL_TOOLS_VOCAB_LESSON_WORDSET_META,
-                'value' => (string) $wordset_id,
-            ],
-        ],
-        ]);
+        $lesson_posts = ll_tools_with_complete_source_reads(
+            static fn() => get_posts([
+                'post_type'      => 'll_vocab_lesson',
+                'post_status'    => 'publish',
+                'posts_per_page' => -1,
+                'fields'         => 'ids',
+                'no_found_rows'  => true,
+                'cache_results'  => false,
+                'orderby'        => 'ID',
+                'order'          => 'ASC',
+                'meta_query'     => [[
+                    'key'   => LL_TOOLS_VOCAB_LESSON_WORDSET_META,
+                    'value' => (string) $wordset_id,
+                ]],
+            ]),
+            static fn() => null
+        );
+        $query_complete = is_array($lesson_posts);
         if (!ll_tools_wordset_page_renew_cache_rebuild_lock($cache_key, 120)) {
             $fallback = $latest_last_known();
             return $fallback ?? [
@@ -3435,7 +3436,6 @@ function ll_tools_wordset_page_get_published_vocab_lesson_category_map(int $word
                 'complete' => false,
             ];
         }
-        $query_complete = $wpdb->last_error === '';
         $lesson_posts = array_values(array_filter(array_map('intval', (array) $lesson_posts), static function (int $lesson_id): bool {
             return $lesson_id > 0;
         }));
@@ -25661,16 +25661,24 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         && !$settings_tool_needs_full_category_catalog;
     $defer_main_category_previews = $is_main_view
         && (bool) apply_filters('ll_tools_wordset_page_defer_main_category_previews', true, $wordset_id);
-    $hidden_categories_goals = $is_hidden_categories_view && $requested_settings_study_access && function_exists('ll_tools_get_user_study_goals')
-        ? ll_tools_get_user_study_goals(get_current_user_id())
+    $hidden_categories_goals = $is_hidden_categories_view && $requested_settings_study_access
+        ? ll_tools_read_user_study_goals(get_current_user_id())
         : null;
+    $hidden_goals_complete = !is_wp_error($hidden_categories_goals);
+    if (!$hidden_goals_complete) {
+        $hidden_categories_goals = ll_tools_default_user_study_goals();
+    }
     $category_args = ['defer_previews' => $defer_main_category_previews || $is_hidden_categories_view];
     if ($is_hidden_categories_view) {
         $category_args['category_ids'] = (array) ($hidden_categories_goals['ignored_category_ids'] ?? []);
     }
+    $categories_complete = true;
     $categories = ($use_paged_category_manager || $skip_full_category_catalog)
         ? []
-        : ll_tools_get_wordset_page_categories($wordset_id, $preview_limit, $category_args);
+        : ll_tools_get_wordset_page_categories($wordset_id, $preview_limit, $category_args, $categories_complete);
+    if ($is_hidden_categories_view && !$categories_complete) {
+        $categories = [];
+    }
     $wordset_url = ll_tools_get_wordset_page_view_url($wordset_term);
     $subpage_return_url = ll_tools_wordset_page_get_subpage_return_url($wordset_term);
     $settings_navigation_back_url = $subpage_return_url;
@@ -27953,7 +27961,12 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 </div>
             <?php else : ?>
                 <section class="ll-wordset-hidden-categories" data-ll-wordset-hidden-list>
-                    <?php if (empty($hidden_categories)) : ?>
+                    <?php if (!$hidden_goals_complete || !$categories_complete) : ?>
+                        <div class="ll-wordset-empty" role="status">
+                            <?php echo esc_html__('Could not load categories.', 'll-tools-text-domain'); ?>
+                            <a class="ll-study-btn ll-vocab-lesson-mode-button" href="<?php echo esc_url($hidden_categories_url); ?>"><?php esc_html_e('Retry', 'll-tools-text-domain'); ?></a>
+                        </div>
+                    <?php elseif (empty($hidden_categories)) : ?>
                         <div class="ll-wordset-empty">
                             <?php echo esc_html__('No hidden categories in this word set.', 'll-tools-text-domain'); ?>
                         </div>
