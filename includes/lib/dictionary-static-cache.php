@@ -26,7 +26,7 @@ if (!defined('LL_TOOLS_DICTIONARY_STATIC_CACHE_REBUILD_LOCK_OPTION_PREFIX')) {
 }
 
 if (!defined('LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA')) {
-    define('LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA', 4);
+    define('LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA', 5);
 }
 
 if (!defined('LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA_OPTION')) {
@@ -788,15 +788,10 @@ function ll_tools_is_cacheable_dictionary_request(): bool {
 }
 
 /**
- * Return the uploads-backed static-cache directory.
+ * Return the validated dictionary cache directory, or an empty string when unavailable.
  */
 function ll_tools_dictionary_static_cache_dir(): string {
-    $uploads = wp_upload_dir(null, false, false);
-    if (!empty($uploads['error']) || empty($uploads['basedir'])) {
-        return '';
-    }
-
-    return trailingslashit((string) $uploads['basedir']) . LL_TOOLS_DICTIONARY_STATIC_CACHE_DIRNAME;
+    return ll_tools_static_cache_directory(LL_TOOLS_DICTIONARY_STATIC_CACHE_DIRNAME);
 }
 
 function ll_tools_dictionary_static_cache_quarantine_file(): string {
@@ -820,7 +815,7 @@ function ll_tools_dictionary_static_cache_is_quarantined(?string $file = null): 
 
 function ll_tools_dictionary_static_cache_open_publication_lock(int $operation, int $wait_ms = 0) {
     $dir = ll_tools_dictionary_static_cache_dir();
-    if ($dir === '' || !wp_mkdir_p($dir)) {
+    if (!ll_tools_static_cache_prepare_directory($dir)) {
         return null;
     }
 
@@ -1204,13 +1199,6 @@ function ll_tools_dictionary_static_cache_send_headers(string $cache_status, boo
     header('Cache-Control: ' . ll_tools_dictionary_static_cache_cache_control_value($public_cache));
 }
 
-/**
- * Send no-store headers for non-default anonymous dictionary locale variants.
- */
-function ll_tools_dictionary_static_cache_send_locale_bypass_headers(string $reason): void {
-    ll_tools_dictionary_static_cache_send_bypass_headers($reason);
-}
-
 function ll_tools_dictionary_static_cache_send_bypass_headers(string $reason): void {
     if (headers_sent()) {
         return;
@@ -1224,18 +1212,25 @@ function ll_tools_dictionary_static_cache_send_bypass_headers(string $reason): v
     header('Vary: Accept-Language, Cookie', false);
 }
 
-/** Admit uncached free-text HTML without spending the budget for crawlable browse routes. */
-function ll_tools_dictionary_static_cache_reserve_search(): array {
-    $peer = ll_tools_dictionary_live_search_rate_limit_status();
+/** Reserve anonymous rendering across keys. Keep search traffic separate from crawlable pages. */
+function ll_tools_dictionary_static_cache_reserve_html(bool $is_search): array {
+    $peer = $is_search ? ll_tools_dictionary_live_search_rate_limit_status() : ll_tools_public_ajax_reserve_counter(
+        'll_dict_live_search_rl_',
+        'html-browse-peer:' . ll_tools_dictionary_live_search_client_identifier(),
+        max(1, (int) apply_filters('ll_tools_dictionary_html_browse_peer_limit', 60)),
+        ll_tools_dictionary_live_search_rate_limit_window()
+    );
     if (empty($peer['allowed'])) {
         return $peer;
     }
 
-    $limit = max(1, (int) apply_filters('ll_tools_dictionary_html_search_site_limit', 120));
+    $limit = $is_search
+        ? apply_filters('ll_tools_dictionary_html_search_site_limit', 120)
+        : apply_filters('ll_tools_dictionary_html_browse_site_limit', 240);
     $site = ll_tools_public_ajax_reserve_counter(
         'll_dict_live_search_rl_',
-        'html-search-site',
-        $limit,
+        $is_search ? 'html-search-site' : 'html-browse-site',
+        max(1, (int) $limit),
         ll_tools_dictionary_live_search_rate_limit_window()
     );
     if (empty($site['allowed'])) {
@@ -1244,21 +1239,48 @@ function ll_tools_dictionary_static_cache_reserve_search(): array {
     return $site;
 }
 
-function ll_tools_dictionary_static_cache_admit_search(string $bypass_reason): void {
-    $reservation = ll_tools_dictionary_static_cache_reserve_search();
-    ll_tools_dictionary_static_cache_send_bypass_headers(!empty($reservation['allowed']) ? $bypass_reason : 'search-rate-limit');
-    if (empty($reservation['allowed'])) {
-        if (!headers_sent()) {
-            header('Retry-After: ' . max(1, (int) ($reservation['retry_after'] ?? 1)));
+function ll_tools_dictionary_static_cache_admit_html(bool $is_search, string $bypass_reason, string $owned_key = '', string $generation = ''): void {
+    $reservation = ll_tools_dictionary_static_cache_reserve_html($is_search);
+    if (!empty($reservation['allowed'])) {
+        $GLOBALS['ll_tools_dictionary_html_admitted'] = true;
+        if ($bypass_reason !== '') {
+            ll_tools_dictionary_static_cache_send_bypass_headers($bypass_reason);
         }
-        wp_die(esc_html__('Too many dictionary searches. Please wait a moment and try again.', 'll-tools-text-domain'), '', ['response' => 429]);
+        return;
     }
+
+    if ($owned_key !== '') {
+        ll_tools_dictionary_static_cache_release_rebuild_lock($owned_key);
+        $cached = ll_tools_dictionary_static_cache_read_prepared_file(ll_tools_dictionary_static_cache_file_path($owned_key), $generation);
+        if ($cached !== null) {
+            ll_tools_dictionary_static_cache_send_prepared_file_response($cached, 'STALE', false, strtoupper((string) $_SERVER['REQUEST_METHOD']));
+        }
+    }
+    ll_tools_dictionary_static_cache_send_bypass_headers($is_search ? 'search-rate-limit' : 'browse-rate-limit');
+    if (!headers_sent()) {
+        header('Retry-After: ' . max(1, (int) ($reservation['retry_after'] ?? 1)));
+    }
+    $message = $is_search
+        ? esc_html__('Too many dictionary searches. Please wait a moment and try again.', 'll-tools-text-domain')
+        : esc_html__('Too many requests. Please wait a moment and try again.', 'll-tools-text-domain');
+    wp_die($message, '', ['response' => 429]);
+}
+
+/** Limit files to the page permalink, entry links and paged alphabet links. */
+function ll_tools_dictionary_static_cache_can_capture(array $identity, array $args): bool {
+    if (array_diff_key($args, array_flip(['ll_dictionary_entry', 'll_dictionary_letter', 'll_dictionary_page']))) {
+        return false;
+    }
+    $permalink = get_permalink((int) $identity['page_id']);
+    $path = rawurldecode((string) wp_parse_url((string) $permalink, PHP_URL_PATH));
+    return $permalink && '/' . trim($path, '/') === $identity['path'];
 }
 
 /**
  * Serve or start capturing one anonymous public dictionary page request.
  */
 function ll_tools_serve_dictionary_static_cache(): void {
+    unset($GLOBALS['ll_tools_dictionary_html_admitted']);
     if (!ll_tools_dictionary_static_cache_has_safe_canonical_request_shape()) {
         return;
     }
@@ -1275,19 +1297,13 @@ function ll_tools_serve_dictionary_static_cache(): void {
     $normalized_args = ll_tools_dictionary_static_cache_normalize_query_args();
     $is_search = isset($normalized_args['ll_dictionary_q']) && $normalized_args['ll_dictionary_q'] !== '';
     if (is_front_page() || is_home()) {
-        if ($is_search) {
-            ll_tools_dictionary_static_cache_admit_search('dynamic-search');
-        }
+        ll_tools_dictionary_static_cache_admit_html($is_search, 'front-page');
         return;
     }
 
     $locale_bypass_reason = ll_tools_dictionary_static_cache_locale_bypass_reason();
     if ($locale_bypass_reason !== '') {
-        if ($is_search) {
-            ll_tools_dictionary_static_cache_admit_search($locale_bypass_reason);
-        } else {
-            ll_tools_dictionary_static_cache_send_locale_bypass_headers($locale_bypass_reason);
-        }
+        ll_tools_dictionary_static_cache_admit_html($is_search, $locale_bypass_reason);
         ll_tools_dictionary_static_cache_debug_log('locale_bypass', [
             'reason' => $locale_bypass_reason,
             'current_locale' => ll_tools_dictionary_static_cache_current_public_locale(),
@@ -1301,11 +1317,7 @@ function ll_tools_serve_dictionary_static_cache(): void {
     $generation = ll_tools_dictionary_static_cache_generation();
     if ($generation === ''
         || (int) get_option(LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA_OPTION, 0) < LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA) {
-        if ($is_search) {
-            ll_tools_dictionary_static_cache_admit_search('cache-unavailable');
-        } else {
-            ll_tools_dictionary_static_cache_send_bypass_headers('cache-unavailable');
-        }
+        ll_tools_dictionary_static_cache_admit_html($is_search, 'cache-unavailable');
         return;
     }
     $key = ll_tools_dictionary_static_cache_key($identity, null, null, $generation);
@@ -1324,48 +1336,66 @@ function ll_tools_serve_dictionary_static_cache(): void {
         }
     }
 
-    if ($is_search) {
+    if (!ll_tools_dictionary_static_cache_can_capture($identity, $normalized_args)) {
         if (ll_tools_dictionary_static_cache_file_is_stale($file, $ttl)) {
             $output_html = ll_tools_dictionary_static_cache_read_prepared_file($file, $generation);
             if (is_string($output_html)) {
                 ll_tools_dictionary_static_cache_send_prepared_file_response($output_html, 'STALE', false, $method);
             }
         }
-        // Arbitrary searches can reuse current files but cannot create an
-        // unbounded set of new HTML files. Their results still use query caches.
-        ll_tools_dictionary_static_cache_admit_search('dynamic-search');
+        // Existing files remain readable, but arbitrary filter combinations
+        // cannot add files or acquire per-key rebuild leases.
+        ll_tools_dictionary_static_cache_admit_html($is_search, $is_search ? 'dynamic-search' : 'dynamic-filter');
         return;
     }
 
-    $lock_acquired = false;
-    if ($file !== '') {
-        $lock_acquired = ll_tools_dictionary_static_cache_acquire_rebuild_lock($key);
-        if (!$lock_acquired && ll_tools_dictionary_static_cache_file_is_stale($file, $ttl)) {
-            $output_html = ll_tools_dictionary_static_cache_read_prepared_file($file, $generation);
-            if (is_string($output_html)) {
-                ll_tools_dictionary_static_cache_debug_log('stale', [
-                    'key' => $key,
-                    'reason' => 'rebuild_lock',
-                    'args' => ll_tools_dictionary_static_cache_normalize_query_args(),
-                ]);
-                ll_tools_dictionary_static_cache_send_prepared_file_response($output_html, 'STALE', false, $method);
+    if ($file === '' || !ll_tools_dictionary_static_cache_acquire_rebuild_lock($key)) {
+        $owner = $file !== '' && (int) ll_tools_public_static_cache_read_generation_option(
+            ll_tools_dictionary_static_cache_rebuild_lock_option($key)
+        ) > time();
+        $cached = ll_tools_public_ajax_wait_for_value(static function () use ($file, $generation) {
+            if ($file !== '') {
+                clearstatcache(true, $file);
             }
+            return ll_tools_dictionary_static_cache_read_prepared_file($file, $generation);
+        }, $owner ? 150 : 0, 50);
+        if ($cached !== null) {
+            $fresh = ll_tools_dictionary_static_cache_file_is_fresh($file, $ttl);
+            ll_tools_dictionary_static_cache_send_prepared_file_response($cached, $fresh ? 'HIT' : 'STALE', $fresh, $method);
         }
+        if (!$owner) {
+            // A storage failure must not take the dictionary offline.
+            ll_tools_dictionary_static_cache_admit_html(false, 'cache-unavailable');
+            return;
+        }
+        ll_tools_dictionary_static_cache_send_bypass_headers('cache-warming');
+        if (!headers_sent()) {
+            header('Retry-After: 1');
+        }
+        wp_die(esc_html__('Dictionary data is temporarily unavailable. Please try again in a moment.', 'll-tools-text-domain'), '', ['response' => 503]);
+        return;
     }
 
+    // The previous owner may have published between our first read and acquisition.
+    clearstatcache(true, $file);
+    if (ll_tools_dictionary_static_cache_file_is_fresh($file, $ttl)) {
+        $cached = ll_tools_dictionary_static_cache_read_prepared_file($file, $generation);
+        if ($cached !== null) {
+            ll_tools_dictionary_static_cache_release_rebuild_lock($key);
+            ll_tools_dictionary_static_cache_send_prepared_file_response($cached, 'HIT', true, $method);
+        }
+    }
+    ll_tools_dictionary_static_cache_admit_html(false, '', $key, $generation);
     ll_tools_dictionary_static_cache_send_headers('MISS', false);
     ll_tools_dictionary_static_cache_debug_log('miss', [
         'key' => $key,
-        'args' => ll_tools_dictionary_static_cache_normalize_query_args(),
-        'lock_acquired' => $lock_acquired ? 1 : 0,
+        'args' => $normalized_args,
     ]);
-
-    if ($file === '' || !$lock_acquired) {
-        return;
-    }
 
     $GLOBALS['ll_tools_dictionary_static_cache_request'] = [
         'active' => true,
+        'args' => $normalized_args,
+        'publishable' => null,
         'key' => $key,
         'file' => $file,
         'lock_acquired' => true,
@@ -1421,6 +1451,10 @@ function ll_tools_store_dictionary_static_cache(): void {
     $release_lock = !empty($context['lock_acquired']) && !empty($context['key']);
 
     try {
+        if (empty($context['publishable'])) {
+            ll_tools_dictionary_static_cache_send_bypass_headers('incomplete-render');
+            return;
+        }
         if ((int) get_option(LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA_OPTION, 0) < LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA) {
             return;
         }
@@ -1464,7 +1498,8 @@ function ll_tools_store_dictionary_static_cache(): void {
 
         $file = (string) $context['file'];
         $dir = dirname($file);
-        if (!wp_mkdir_p($dir) || !is_dir($dir) || !is_writable($dir)) {
+        if ($dir !== ll_tools_dictionary_static_cache_dir()
+            || !ll_tools_static_cache_prepare_directory($dir) || !is_dir($dir) || !is_writable($dir)) {
             ll_tools_dictionary_static_cache_debug_log('skip_unwritable_dir', [
                 'dir' => basename($dir),
             ]);
@@ -1472,8 +1507,11 @@ function ll_tools_store_dictionary_static_cache(): void {
         }
 
         $index = trailingslashit($dir) . 'index.html';
-        if (!file_exists($index)) {
-            @file_put_contents($index, '');
+        if (!file_exists($index) && !is_link($index)) {
+            $handle = @fopen($index, 'xb');
+            if ($handle) {
+                @fclose($handle);
+            }
         }
 
         $stored_html = ll_tools_dictionary_static_cache_prepare_html_for_storage($html);
@@ -1488,7 +1526,7 @@ function ll_tools_store_dictionary_static_cache(): void {
 
         $tmp = $file . '.tmp-' . wp_generate_password(12, false, false);
         $written = @file_put_contents($tmp, $stored_html, LOCK_EX);
-        if ($written === false) {
+        if ($written !== strlen($stored_html)) {
             @unlink($tmp);
             ll_tools_dictionary_static_cache_debug_log('write_failed', [
                 'file' => basename($file),

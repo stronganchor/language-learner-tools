@@ -3729,6 +3729,12 @@ function ll_tools_dictionary_render_toolbar_panel(
     $search_scopes = ll_tools_dictionary_shortcode_resolve_search_scopes($search_scopes);
     $source_ids = ll_tools_dictionary_shortcode_resolve_source_ids_from_request(['ll_dictionary_source' => $source_ids]);
     $context = ll_tools_dictionary_build_toolbar_panel_context($wordset_id, $source_ids, $dialect);
+    // Check against the real alphabet already loaded for this wordset. The
+    // selected letter alone is user input, even when normalized to one glyph.
+    if (!empty($GLOBALS['ll_tools_dictionary_static_cache_request']['active'])
+        && (!empty($context['retryable']) || ($letter !== '' && !in_array($letter, $context['letters'], true)))) {
+        $GLOBALS['ll_tools_dictionary_static_cache_request']['publishable'] = false;
+    }
     if (!empty($context['retryable'])) {
         return '<div class="ll-dictionary__toolbar-panel ll-dictionary__toolbar-panel--retryable" role="status" data-ll-dictionary-toolbar-panel>'
             . esc_html((string) ($context['message'] ?? __('Dictionary data is temporarily unavailable. Please try again in a moment.', 'll-tools-text-domain')))
@@ -4495,6 +4501,13 @@ function ll_tools_dictionary_shortcode($atts = [], $content = null, $tag = ''): 
     // Keep later render helpers and static/global request consumers from
     // re-reading an oversized filter after it has been defaulted safely.
     $_GET = ll_tools_dictionary_public_filter_bounded_request($_GET);
+    // A template, widget, or preview query can reach the shortcode without
+    // passing through the dedicated dictionary page's template_redirect hook.
+    if (empty($GLOBALS['ll_tools_dictionary_html_admitted']) && !is_user_logged_in()
+        && !is_admin() && !wp_doing_ajax() && !wp_doing_cron() && !(defined('REST_REQUEST') && REST_REQUEST)) {
+        $args = ll_tools_dictionary_static_cache_normalize_query_args();
+        ll_tools_dictionary_static_cache_admit_html(isset($args['ll_dictionary_q']), 'dynamic-template');
+    }
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
@@ -4689,7 +4702,23 @@ function ll_tools_dictionary_shortcode($atts = [], $content = null, $tag = ''): 
     </section>
     <?php
 
-    return (string) ob_get_clean();
+    $html = (string) ob_get_clean();
+    if (!empty($GLOBALS['ll_tools_dictionary_static_cache_request']['active'])) {
+        // A published entry may still be invisible in this shortcode's scope.
+        // Never persist a missing detail, clamped page, or partial result.
+        $capture = $GLOBALS['ll_tools_dictionary_static_cache_request'];
+        $args = $capture['args'];
+        $complete = empty($query['retryable']) && !ll_tools_dictionary_browser_get_query_error();
+        if (isset($args['ll_dictionary_entry'])) {
+            $complete = $complete && (int) $args['ll_dictionary_entry'] === $requested_entry_id
+                && strpos($html, 'data-ll-dictionary-detail>') !== false;
+        } elseif (isset($args['ll_dictionary_letter'])) {
+            $complete = $complete && !empty($query['items']) && $letter === $args['ll_dictionary_letter']
+                && (int) ($args['ll_dictionary_page'] ?? 1) === (int) $query['page'];
+        }
+        $GLOBALS['ll_tools_dictionary_static_cache_request']['publishable'] = ($capture['publishable'] ?? true) && $complete;
+    }
+    return $html;
 }
 
 add_shortcode('ll_dictionary', 'll_tools_dictionary_shortcode');
