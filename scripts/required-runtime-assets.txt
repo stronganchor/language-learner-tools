@@ -59,6 +59,7 @@ js/recording-history.js
 js/vocab-lesson-page.js
 js/word-grid.js
 js/quiz-pages.js
+js/flashcard-asset-loader.js
 js/self-check-shared.js
 js/flashcard-widget/main.js
 js/flashcard-widget/loader.js
