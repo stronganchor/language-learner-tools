@@ -8032,7 +8032,9 @@ function ll_tools_rest_automation_translation_category_belongs_to_wordset(WP_Ter
         }
     }
 
-    return in_array((int) $category->term_id, ll_tools_rest_automation_translation_category_ids_for_wordset($wordset_id), true);
+    return (bool) ll_tools_get_word_category_ids_for_wordset_posts(
+        $wordset_id, ['words'], ['publish', 'future', 'draft', 'pending', 'private'], (int) $category->term_id
+    );
 }
 
 function ll_tools_rest_automation_translation_resolve_category(WP_Term $wordset_term, array $item) {
@@ -8555,7 +8557,8 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
             $dry_run
         );
         $changed = !empty($result['changed']);
-        if ($changed && !$dry_run) {
+        // A lost readback can follow a successful write. An identical retry may be a no-op.
+        if (!$dry_run && ($changed || !empty($result['write_attempted']))) {
             if ($resolved['entity_type'] === 'category') {
                 $changed_category_ids[] = (int) $resolved['object_id'];
             } elseif ($resolved['entity_type'] === 'lesson') {
@@ -8569,6 +8572,7 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
             'object_type' => (string) $resolved['object_type'],
             'object_id' => (int) $resolved['object_id'],
             'label' => (string) $resolved['label'],
+            'confirmed' => !empty($result['confirmed']),
             'changed' => $changed,
             'updates' => (array) $resolved['updates'],
             'before' => (array) ($result['before'] ?? []),
@@ -8591,7 +8595,7 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
         }
     }
 
-    return rest_ensure_response([
+    $summary = [
         'generated_at_gmt' => gmdate('c'),
         'dry_run' => $dry_run,
         'changed' => !empty(array_filter($results, static function (array $result): bool {
@@ -8601,8 +8605,15 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
             return !empty($result['changed']);
         })),
         'results' => $results,
-        'after' => ll_tools_rest_automation_wordset_translations_payload($wordset_term, $locale),
-    ]);
+    ];
+    if (in_array(false, array_column($results, 'confirmed'), true)) {
+        return new WP_Error('ll_tools_rest_translation_write_unconfirmed',
+            __('One or more translation items could not be applied.', 'll-tools-text-domain'),
+            ['status' => 503] + $summary);
+    }
+    $summary['after'] = $request->has_param('include_after') && !rest_sanitize_boolean($request->get_param('include_after'))
+        ? null : ll_tools_rest_automation_wordset_translations_payload($wordset_term, $locale);
+    return rest_ensure_response($summary);
 }
 
 function ll_tools_rest_automation_wordset_profile(WP_REST_Request $request) {

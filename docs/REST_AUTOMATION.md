@@ -352,6 +352,12 @@ Routes:
 - `POST /corpus-texts/import`
 - `GET /corpus-texts/{slug}`
 
+Translation writes accept `"include_after": false` to return the per-item
+results and skip building the complete catalog. The default includes the
+catalog in `after`. HTTP 503 includes each item's `confirmed` flag and the
+count of confirmed changes. Retrying the same fields preserves already-saved
+values and applies outstanding changes.
+
 Translation automation should identify lessons by `id` (preferred) or by an
 explicit stable slug selector, for example:
 
