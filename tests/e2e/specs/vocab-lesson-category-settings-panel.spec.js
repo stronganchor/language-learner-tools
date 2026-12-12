@@ -391,9 +391,15 @@ async function mountCategorySettingsHarness(page, viewport, options = {}) {
               window.__llLineupSequence[currentIndex + 1] = wordId;
               window.__llLineupSequence[currentIndex] = next;
             }
-            window.__llLineupRequests.push({ action, mutation, wordId });
+            window.__llLineupRequests.push({ action, mutation, wordId,
+              expectedPosition: value('expected_position'), timeout: Number(options.timeout || 0) });
             window.__llCategorySettingsServerRevision += 1;
             window.__llCategorySettingsServerWriter = { clientId: '', sequence: 0 };
+            if (window.__loseNextLineupReply) {
+              window.__loseNextLineupReply = false;
+              if (options.timeout) deferred.reject({ status: 0 }, 'timeout');
+              return;
+            }
             deferred.resolve({
               success: true,
               data: {
@@ -563,6 +569,19 @@ test('lesson category settings panel opens, reorders Line-Up, and closes cleanly
   await page.locator('[data-ll-category-settings-close]').click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await expect(panel).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('a lost Line-Up move reply refreshes the committed position and releases the editor', async ({ page }) => {
+  await mountCategorySettingsHarness(page, { width: 1366, height: 900 }, { lineupRequestTimeoutMs: 4321 });
+  await page.locator('.ll-vocab-lesson-category-settings-trigger').click();
+  const item = page.locator('[data-ll-lineup-sequence-item][data-word-id="41"]');
+  await expect(item).toHaveAttribute('data-position', '1');
+  await page.evaluate(() => { window.__loseNextLineupReply = true; });
+  await item.locator('[data-ll-lineup-mutation="move_down"]').click();
+  await expect(item).toHaveAttribute('data-position', '2', { timeout: 3000 });
+  await expect(page.locator('[data-ll-category-lineup-manager]')).toHaveAttribute('aria-busy', 'false');
+  const moves = await page.evaluate(() => window.__llLineupRequests.filter(request => request.mutation));
+  expect(moves).toEqual([expect.objectContaining({ wordId: 41, expectedPosition: '1', timeout: 4321 })]);
 });
 
 test('Line-Up manager pages stored order and searches bounded candidate pages', async ({ page }) => {

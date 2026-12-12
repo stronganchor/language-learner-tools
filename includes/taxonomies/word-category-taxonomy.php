@@ -3988,10 +3988,18 @@ function ll_tools_apply_category_lineup_sequence_mutation($term, array $request)
     if (!$word_id_valid || $word_id <= 0) {
         return new WP_Error('lineup_word', __('Select a valid word.', 'll-tools-text-domain'));
     }
+    $expected_position = null;
+    if (array_key_exists('expected_position', $request)) {
+        $position_valid = true;
+        $expected_position = ll_tools_category_lineup_request_integer($request['expected_position'], true, $position_valid);
+        if (!$position_valid) {
+            return new WP_Error('lineup_position', __('Invalid Line-Up update.', 'll-tools-text-domain'));
+        }
+    }
 
     return ll_tools_run_vocab_lesson_category_settings_external_mutation(
         (int) $term->term_id,
-        static function () use ($term, $mutation, $word_id) {
+        static function () use ($term, $mutation, $word_id, $expected_position) {
             global $wpdb;
 
             $config_complete = true;
@@ -4006,6 +4014,14 @@ function ll_tools_apply_category_lineup_sequence_mutation($term, array $request)
             }
             $sequence_ids = array_values(array_map('intval', (array) ($config['word_ids'] ?? [])));
             $index = array_search($word_id, $sequence_ids, true);
+            $position = $index === false ? 0 : $index + 1;
+            if ($expected_position !== null && $position !== $expected_position) {
+                return ll_tools_word_category_shared_settings_error(
+                    'lineup_position',
+                    __('Unable to update the Line-Up sequence right now.', 'll-tools-text-domain'),
+                    409
+                );
+            }
 
             if ($mutation === 'reset') {
                 if ($index !== false) {

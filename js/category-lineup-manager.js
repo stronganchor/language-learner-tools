@@ -48,18 +48,14 @@
         return context;
     }
 
-    function managerRequest(action, context, data, requestOptions) {
-        var ajaxOptions = {
+    function managerRequest(action, context, data) {
+        return $.ajax({
             url: ajaxUrl,
             method: 'POST',
             dataType: 'json',
+            timeout: requestTimeoutMs,
             data: $.extend({ action: action }, context, data || {})
-        };
-        var timeout = requestOptions && parseInt(requestOptions.timeout, 10);
-        if (timeout > 0) {
-            ajaxOptions.timeout = timeout;
-        }
-        return $.ajax(ajaxOptions);
+        });
     }
 
     function pageSummary(page, totalPages) {
@@ -404,11 +400,13 @@
 
         function loadView(view) {
             var isSequence = view === 'sequence';
+            var $list = $manager.find(isSequence ? '[data-ll-lineup-sequence-list]' : '[data-ll-lineup-candidate-list]');
             var tokenKey = isSequence ? 'sequenceToken' : 'candidateToken';
             var page = isSequence ? state.sequencePage : state.candidatePage;
             state[tokenKey] += 1;
             var token = state[tokenKey];
             state.pendingRequests += 1;
+            $list.prop('inert', true);
             setBusy($manager, true);
             setReadStatus($manager, view, message('loading', 'Loading Line-Up words...'), 'loading');
 
@@ -417,13 +415,11 @@
                 page: page,
                 per_page: pageSize,
                 search: isSequence ? '' : state.candidateSearch
-            }, {
-                timeout: requestTimeoutMs
             }).done(function (response) {
                 if (token !== state[tokenKey]) {
                     return;
                 }
-                if (!response || response.success !== true || !response.data) {
+                if (!response || response.success !== true || !response.data || !Array.isArray(response.data.items)) {
                     setReadStatus($manager, view, responseMessage(response, message('loadError', 'Unable to load Line-Up words right now.')), 'error');
                     return;
                 }
@@ -436,6 +432,7 @@
                     state.candidatePage = Math.max(1, parseInt(response.data.page, 10) || 1);
                     renderCandidates($manager, response.data);
                 }
+                $list.prop('inert', false);
                 setReadStatus($manager, view, '', 'idle');
             }).fail(function (jqXHR) {
                 if (token !== state[tokenKey]) {
@@ -474,7 +471,8 @@
             setStatus($manager, message('updating', 'Updating sequence...'), 'loading');
             managerRequest(updateAction, context, {
                 mutation: mutation,
-                word_id: wordId
+                word_id: wordId,
+                expected_position: position
             }).done(function (response) {
                 if (!response || response.success !== true || !response.data) {
                     setStatus($manager, responseMessage(response, message('updateError', 'Unable to update the Line-Up sequence right now.')), 'error');
@@ -499,8 +497,6 @@
                 }
 
                 setStatus($manager, responseMessage(response, message('updated', 'Sequence updated.')), 'success');
-                loadView('sequence');
-                loadView('candidates');
             }).fail(function (jqXHR) {
                 setStatus(
                     $manager,
@@ -509,7 +505,9 @@
                 );
             }).always(function () {
                 state.mutating = false;
-                setBusy($manager, state.pendingRequests > 0);
+                // A lost reply can follow a committed move. Refresh the rows before offering another move.
+                loadView('sequence');
+                loadView('candidates');
             });
         }
 
@@ -529,8 +527,11 @@
         $manager.on('click', '[data-ll-lineup-retry-view]', function () {
             var view = String($(this).attr('data-ll-lineup-retry-view') || '');
             if (view === 'sequence' || view === 'candidates') {
-                loadView(view);
-                focusReadView($manager, view);
+                loadView(view).done(function () {
+                    if (document.activeElement === document.body) {
+                        focusReadView($manager, view);
+                    }
+                });
             }
         });
         $manager.on('click', '[data-ll-lineup-search]', function () {

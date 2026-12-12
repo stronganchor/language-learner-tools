@@ -182,6 +182,25 @@ final class CategoryLineupManagerTest extends LL_Tools_TestCase
         $this->assertSame('rtl', (string) get_term_meta($category_id, LL_TOOLS_CATEGORY_LINEUP_DIRECTION_META_KEY, true));
     }
 
+    public function test_a_retried_move_from_the_same_position_does_not_move_the_word_twice(): void
+    {
+        $category_id = $this->createCategory();
+        $first = $this->createWord($category_id, 'First');
+        $second = $this->createWord($category_id, 'Second');
+        $third = $this->createWord($category_id, 'Third');
+        update_term_meta($category_id, LL_TOOLS_CATEGORY_LINEUP_WORD_ORDER_META_KEY, [$first, $second, $third]);
+
+        $request = ['mutation' => 'move_down', 'word_id' => $first, 'expected_position' => '1'];
+        $this->assertIsArray(ll_tools_apply_category_lineup_sequence_mutation($category_id, $request));
+        $repeat = ll_tools_apply_category_lineup_sequence_mutation($category_id, $request);
+        $this->assertWPError($repeat);
+        $this->assertSame(409, $repeat->get_error_data()['status']);
+        $this->assertSame([$second, $first, $third], $this->storedOrder($category_id));
+        $request['expected_position'] = '2';
+        $this->assertIsArray(ll_tools_apply_category_lineup_sequence_mutation($category_id, $request));
+        $this->assertSame([$second, $third, $first], $this->storedOrder($category_id));
+    }
+
     private function createCategory(): int
     {
         $term = wp_insert_term(
