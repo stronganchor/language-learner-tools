@@ -182,6 +182,9 @@ function ll_tools_lms_assignment_word_presentation(array $word, string $type, bo
     if ($text_type !== '') {
         $text = $text_type === 'text_title' ? (string) ($word['title'] ?? '') : (string) ($word['translation'] ?? '');
     }
+    if (!$prompt && $type === 'text_audio') {
+        $text = (string) ($word['label'] ?? $text);
+    }
     if (($prompt && ll_tools_quiz_prompt_type_has_image($type)) || (!$prompt && ll_tools_quiz_option_type_has_image($type))) {
         $image = ll_tools_resolve_image_file_url((string) ($word['image'] ?? ''));
     }
@@ -195,9 +198,13 @@ function ll_tools_lms_assignment_word_presentation(array $word, string $type, bo
 function ll_tools_lms_assignment_distractor_allowed(array $target, array $other, string $recording_type): bool {
     $other_id = (int) $other['id'];
     $target_id = (int) $target['id'];
-    if ($target_id === $other_id || !empty($other['is_specific_wrong_answer_only']) || !empty($other['is_prompt_card_support_only'])) { return false; }
+    if ($target_id === $other_id || !empty($other['is_prompt_card_support_only'])) { return false; }
     $specific = array_map('intval', (array) ($target['specific_wrong_answer_ids'] ?? []));
     if ($specific !== [] && !in_array($other_id, $specific, true)) { return false; }
+    if (!empty($other['is_specific_wrong_answer_only'])) {
+        $owners = array_map('intval', (array) ($other['specific_wrong_answer_owner_ids'] ?? []));
+        if ($specific === [] || !in_array($target_id, $owners, true)) { return false; }
+    }
     foreach ([[$target, $other_id], [$other, $target_id]] as $pair) {
         if (in_array($pair[1], array_map('intval', (array) ($pair[0]['option_blocked_ids'] ?? [])), true)) { return false; }
         if ($recording_type !== '' && in_array($pair[1], array_map('intval', (array) ($pair[0]['option_blocked_ids_by_recording_type'][$recording_type] ?? [])), true)) { return false; }
@@ -291,15 +298,23 @@ function ll_tools_lms_assignment_create_from_category(
         return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('The vocabulary could not be read. Please try again.', 'll-tools-text-domain'), 503);
     }
     if (!$complete || (!$select_usable_words && count($rows) !== count($ids))) { return ll_tools_lms_assignment_experience_error('assignment_source_unavailable', __('Every selected word needs the category’s configured quiz media.', 'll-tools-text-domain'), 409); }
+    $option_ids = $ids;
     $by_id = [];
+    $answer_only_by_id = [];
     foreach ($rows as $word) {
+        if (!empty($word['is_specific_wrong_answer_only']) && empty($word['is_prompt_card']) && empty($word['is_prompt_card_support_only'])
+            && ($full_lesson || $can_auto_select)
+        ) {
+            $answer_only_by_id[(int) $word['id']] = $word;
+            continue;
+        }
         if (!empty($word['is_prompt_card']) || !empty($word['is_prompt_card_support_only']) || !empty($word['is_specific_wrong_answer_only'])) {
             if ($select_usable_words) { continue; }
             return ll_tools_lms_assignment_experience_error('assignment_unsupported_word', __('This pilot supports ordinary vocabulary words only.', 'll-tools-text-domain'));
         }
         $by_id[(int) $word['id']] = $word;
     }
-    if ($select_usable_words) {
+    if ($select_usable_words || $answer_only_by_id !== []) {
         $by_id = array_intersect_key($by_id, array_fill_keys($ids, true));
         $ids = array_values(array_intersect($ids, array_keys($by_id)));
         if (count($ids) < 5) {
@@ -344,8 +359,10 @@ function ll_tools_lms_assignment_create_from_category(
                 if (count($answer_options) === 4) { break; }
             }
         }
-        foreach ($use_authored_texts ? [] : $ids as $other_id) {
-            $other = $by_id[$other_id];
+        $other_ids = empty($target['specific_wrong_answer_ids']) ? $ids : $option_ids;
+        foreach ($use_authored_texts ? [] : $other_ids as $other_id) {
+            $other = $by_id[$other_id] ?? $answer_only_by_id[$other_id] ?? null;
+            if ($other === null) { continue; }
             if (!ll_tools_lms_assignment_distractor_allowed($target, $other, $recording_type)) { continue; }
             if (ll_tools_quiz_option_type_has_image($option_type)) {
                 $same_image = !empty($target['image_attachment_id']) && (int) $target['image_attachment_id'] === (int) ($other['image_attachment_id'] ?? 0);

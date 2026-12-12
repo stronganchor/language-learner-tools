@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
 final class LmsAssignmentExperienceTest extends LL_Tools_TestCase
 {
     protected function setUp(): void
@@ -209,6 +211,86 @@ final class LmsAssignmentExperienceTest extends LL_Tools_TestCase
         $wrong = array_filter($options, static fn($option) => !$option['correct']);
         $this->assertEqualsCanonicalizing($expectedWrong, array_column(array_column($wrong, 'presentation'), 'text'));
         $this->assertSame([$correct], array_column(array_column(array_filter($options, static fn($option) => $option['correct']), 'presentation'), 'text'));
+    }
+
+    public static function authoredAudioSupportQuestionCounts(): array
+    {
+        return ['below the short limit' => [5], 'above the short limit' => [16]];
+    }
+
+    #[DataProvider('authoredAudioSupportQuestionCounts')]
+    public function test_authored_audio_support_cards_are_only_choices_for_their_own_graded_questions(int $questionCount): void
+    {
+        $fixture = $this->fixture($questionCount + 2);
+        $questions = array_slice($fixture['words'], 0, $questionCount);
+        $support = array_slice($fixture['words'], $questionCount);
+        update_term_meta($fixture['category'], 'll_quiz_prompt_type', 'image');
+        update_term_meta($fixture['category'], 'll_quiz_option_type', 'text_audio');
+        if (!term_exists('isolation', 'recording_type')) {
+            $this->assertIsArray(wp_insert_term('Isolation', 'recording_type', ['slug' => 'isolation']));
+        }
+        $audioPaths = [];
+        foreach ($fixture['words'] as $wordId) {
+            $audioId = self::factory()->post->create([
+                'post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $wordId,
+                'post_title' => 'Graded answer recording',
+            ]);
+            $audioPaths[$wordId] = '/wp-content/uploads/assignment-choice-' . $audioId . '.mp3';
+            update_post_meta($audioId, 'audio_file_path', $audioPaths[$wordId]);
+            wp_set_object_terms($audioId, ['isolation'], 'recording_type');
+        }
+        foreach ($questions as $wordId) {
+            $attachmentId = self::factory()->post->create([
+                'post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'image/jpeg',
+            ]);
+            update_post_meta($attachmentId, '_wp_attached_file', '2026/12/assignment-question-' . $wordId . '.jpg');
+            $this->assertNotFalse(set_post_thumbnail($wordId, $attachmentId));
+        }
+        $authored = [$questions[0] => $support[0], $questions[1] => $support[1]];
+        foreach ($authored as $questionId => $supportId) {
+            update_post_meta($questionId, LL_TOOLS_SPECIFIC_WRONG_ANSWERS_META_KEY, [$supportId]);
+        }
+        delete_post_meta($support[0], 'translation');
+        delete_post_meta($support[0], 'word_translation');
+        ll_tools_rebuild_specific_wrong_answer_owner_map();
+        $ownerScope = ll_tools_get_specific_wrong_answer_owner_scope($support);
+        $this->assertTrue($ownerScope['complete']);
+        foreach ($authored as $questionId => $supportId) {
+            $this->assertSame([$questionId], $ownerScope['owner_map'][$supportId]);
+        }
+        ll_tools_reset_word_practice_recording_types_request_cache();
+        wp_set_current_user($fixture['teacher']);
+
+        foreach ([false, true] as $fullLesson) {
+            $assignment = ll_tools_lms_assignment_create_from_category(
+                $fixture['class'], $fixture['category'], [], $fixture['teacher'], !$fullLesson, $fullLesson
+            );
+            $this->assertIsArray($assignment, is_wp_error($assignment) ? $assignment->get_error_message() : '');
+            $revision = ll_tools_lms_assignment_get_revision((int) $assignment['current_revision_id']);
+            $manifest = ll_tools_lms_assignment_revision_manifest($revision);
+            $this->assertIsArray($manifest);
+            $wordIds = array_column(array_column($manifest['items'], 'vocabulary'), 'word_id');
+            $this->assertEqualsCanonicalizing($fullLesson ? $questions : array_slice($questions, 0, 15), $wordIds);
+            foreach ($manifest['items'] as $item) {
+                $wordId = $item['vocabulary']['word_id'];
+                $this->assertNotSame('', $item['prompt']['image']);
+                $wrong = array_values(array_filter($item['options'], static fn($option) => !$option['correct']));
+                $wrongAudio = array_map(
+                    static fn($option) => wp_parse_url($option['presentation']['audio'], PHP_URL_PATH),
+                    $wrong
+                );
+                if (isset($authored[$wordId])) {
+                    $this->assertSame([$audioPaths[$authored[$wordId]]], $wrongAudio);
+                    if ($authored[$wordId] === $support[0]) {
+                        $this->assertSame(get_the_title($support[0]), $wrong[0]['presentation']['text']);
+                    }
+                } else {
+                    foreach ($support as $supportId) {
+                        $this->assertNotContains($audioPaths[$supportId], $wrongAudio);
+                    }
+                }
+            }
+        }
     }
 
     public function test_server_answers_project_exact_word_progress_once_and_best_grade_is_separate(): void
