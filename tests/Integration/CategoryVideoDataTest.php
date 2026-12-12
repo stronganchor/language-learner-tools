@@ -143,6 +143,38 @@ final class CategoryVideoDataTest extends LL_Tools_TestCase
         $this->assertFalse($speakers['has_more']);
     }
 
+    public function test_speaker_cursor_groups_recordings_and_keeps_missing_users_without_individual_user_queries(): void
+    {
+        global $wpdb;
+        $word = $this->word();
+        $missing = 700000000;
+        foreach ([$missing + 1, $missing, $this->speaker, $missing, $this->speaker] as $speaker) {
+            $this->audio($word, $speaker);
+        }
+        $reads = [];
+        $watch = static function (string $query) use ($wpdb, &$reads): string {
+            if (str_contains($query, "FROM {$wpdb->users} ") || str_contains($query, "JOIN {$wpdb->users} ")) {
+                $reads[] = $query;
+            }
+            return $query;
+        };
+        add_filter('query', $watch);
+        try {
+            $page = ll_tools_category_video_get_sources($this->wordset, $this->category);
+        } finally {
+            remove_filter('query', $watch);
+        }
+        $this->assertNotWPError($page);
+        $this->assertSame([$this->speaker, $missing, $missing + 1], array_column($page['speakers'], 'id'));
+        $this->assertSame('Video speaker', $page['speakers'][0]['name']);
+        $this->assertSame(sprintf(__('Speaker %d', 'll-tools-text-domain'), $missing), $page['speakers'][1]['name']);
+        $this->assertCount(1, $reads);
+        $next = ll_tools_category_video_get_sources($this->wordset, $this->category, $missing);
+        $this->assertSame([$page['speakers'][2]], $next['speakers']);
+        $this->assertSame($missing + 1, $next['next_cursor']);
+        $this->assertFalse($next['has_more']);
+    }
+
     public function test_requires_both_administration_and_ll_tools_access(): void
     {
         wp_set_current_user($this->speaker);

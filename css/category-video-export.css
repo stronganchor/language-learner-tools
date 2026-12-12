@@ -15,6 +15,7 @@
 .ll-video .description { color: #53636a; line-height: 1.6; }
 .ll-video .ll-video-checkbox { display: flex; gap: 8px; align-items: center; margin-top: 20px; }
 .ll-video .ll-video-checkbox input { margin: 0; }
+.ll-video #ll-video-word-section { min-width: 0; margin: 0; padding: 0; border: 0; }
 .ll-video .ll-video-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 0 10px; }
 .ll-video .ll-video-selection strong { flex-basis: 100%; }
 .ll-video .ll-video-words { list-style: none; margin: 0; padding: 0; max-height: 490px; overflow-y: auto; }

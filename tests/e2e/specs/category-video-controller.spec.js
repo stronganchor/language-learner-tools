@@ -33,9 +33,11 @@ async function mountController(page, { pages = 1 } = {}) {
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><div id="ll-category-video">
       <label>Word set<select id="ll-video-wordset"></select></label><label>Category<select id="ll-video-category"></select></label><label>Speaker<select id="ll-video-speaker"></select></label>
       <button id="ll-video-load">Load</button><button id="ll-video-retry-sources">Retry sources</button>
-      <div id="ll-video-word-section" hidden><ol id="ll-video-words"></ol><details id="ll-video-skipped"><summary></summary><ul></ul></details><p id="ll-video-page-status"></p><button id="ll-video-more">More</button></div>
+      <fieldset id="ll-video-word-section" hidden>
+        <button id="ll-video-select-all">All</button><button id="ll-video-select-none">None</button><span id="ll-video-count"></span>
+        <ol id="ll-video-words"></ol><details id="ll-video-skipped"><summary></summary><ul></ul></details><p id="ll-video-page-status"></p><button id="ll-video-more">More</button>
+      </fieldset>
       <fieldset id="ll-video-settings"><label>Title<input id="ll-video-title"></label><label>Shape<select id="ll-video-layout"><option value="portrait">Portrait</option></select></label><label>Repeats<select id="ll-video-repeats"><option value="1">Once</option></select></label><label>Pause<input id="ll-video-gap" value="1"></label><label>Thinking time<input id="ll-video-recall" value="0"></label><label><input id="ll-video-show-text" type="checkbox" checked>Written word</label></fieldset>
-      <button id="ll-video-select-all">All</button><button id="ll-video-select-none">None</button><span id="ll-video-count"></span>
       <canvas id="ll-video-canvas"></canvas><button id="ll-video-prepare">Prepare</button><button id="ll-video-play">Play</button><button id="ll-video-record">Create</button><button id="ll-video-stop">Stop</button>
       <progress id="ll-video-progress"></progress><p id="ll-video-status"></p><div id="ll-video-result" hidden><p id="ll-video-result-note" hidden>Earlier selection and settings</p><video></video><a id="ll-video-download"></a><div id="ll-video-result-settings"></div></div>
     </div>` });
@@ -53,7 +55,10 @@ async function mountController(page, { pages = 1 } = {}) {
       changed: 'Changed', moveUp: 'Up', moveDown: 'Down', preparing: '%1$d / %2$d', ready: '%1$d words %2$s', playing: '%1$s / %2$s', recording: '%1$s / %2$s', download: 'Download %s', finished: 'Finished'
     } };
     window.LLToolsCategoryVideoRenderer = { create: () => ({
-      prepare: async items => ({ itemCount: items.length, duration: 1 }), dispose() {}, cancel() {},
+      prepare: async items => {
+        if (window.holdPrepare) await new Promise(resolve => { window.finishPrepare = resolve; });
+        return { itemCount: items.length, duration: 1 };
+      }, dispose() {}, cancel() {},
       play: async () => {
         if (window.nextRender === 'fail') throw Object.assign(new Error('native encoder detail'), { code: 'recording_failed' });
         if (window.nextRender === 'cancel') throw Object.assign(new Error(), { code: 'canceled' });
@@ -126,7 +131,7 @@ test('category video appends candidate rows once and reorders existing controls 
   expect(await page.evaluate(() => window.createdWordRows)).toBe(1000);
   expect(await page.evaluate(() => window.firstWordRow === document.querySelector('#ll-video-words li'))).toBe(true);
   await page.evaluate(() => {
-    window.idleDisabledWrites = 0;
+    window.wordDisabledWrites = 0;
     window.selectionWrites = 0;
     const words = document.querySelector('#ll-video-words');
     const checked = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
@@ -142,7 +147,7 @@ test('category video appends candidate rows once and reorders existing controls 
       Object.defineProperty(prototype, 'disabled', {
         ...disabled,
         set(value) {
-          if (words.contains(this)) window.idleDisabledWrites++;
+          if (words.contains(this)) window.wordDisabledWrites++;
           disabled.set.call(this, value);
         }
       });
@@ -158,7 +163,17 @@ test('category video appends candidate rows once and reorders existing controls 
   await page.click('#ll-video-select-all');
   expect(await page.evaluate(() => window.selectionWrites)).toBe(60);
   await expect(page.locator('#ll-video-words li').nth(30).locator('input')).not.toBeChecked();
-  expect(await page.evaluate(() => window.idleDisabledWrites)).toBe(0);
+  await page.evaluate(() => { window.holdPrepare = true; });
+  await page.click('#ll-video-prepare');
+  const first = page.locator('#ll-video-words li').first();
+  await expect(first.locator('input')).toBeDisabled();
+  await expect(first.locator('button').first()).toBeDisabled();
+  await expect(page.locator('#ll-video-select-none')).toBeDisabled();
+  await page.evaluate(() => window.finishPrepare());
+  await expect(first.locator('input')).toBeEnabled();
+  await expect(first.locator('button').first()).toBeEnabled();
+  await expect(page.locator('#ll-video-words input:checked')).toHaveCount(30);
+  expect(await page.evaluate(() => window.wordDisabledWrites)).toBe(0);
 });
 
 test('category video retains the last accepted page when a continuation cursor stalls', async ({ page }) => {
