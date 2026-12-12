@@ -77,12 +77,18 @@ test('content lesson route renders media, transcript cues, notes, and related vo
   await expect(cueButtons.nth(1)).toContainText(fixture.cues[1].text);
   await expect(page.locator('.ll-content-lesson-stage__count')).toHaveText(`${fixture.cues.length} cues`);
 
+  // Capture the seek inside the browser before playback advances while the
+  // test runner waits for the next frame or cross-process assertion.
+  await media.evaluate(element => {
+    element.addEventListener('seeking', () => {
+      element.dataset.cueSeekTime = String(element.currentTime);
+      element.pause();
+    }, { once: true });
+  });
   await cueButtons.nth(0).click();
   await expect(cueButtons.nth(0)).toHaveAttribute('aria-pressed', 'true');
-  const cueCurrentTime = await media.evaluate((element) => {
-    element.pause();
-    return element.currentTime;
-  });
+  await expect(media).toHaveAttribute('data-cue-seek-time', /\d/);
+  const cueCurrentTime = Number(await media.getAttribute('data-cue-seek-time'));
   expect(cueCurrentTime).toBeGreaterThanOrEqual(0.9);
   expect(cueCurrentTime).toBeLessThan(1.5);
 
@@ -328,6 +334,6 @@ test('retained lesson shadow route permanently redirects to its public source', 
 
   await page.goto(fixture.retainedShadowPath, { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveURL(new RegExp(`${fixture.retainedSourcePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
-  await expect(page.getByRole('heading', { name: fixture.retainedSourceTitle })).toBeVisible();
+  await expect(page.getByRole('heading', { name: fixture.retainedSourceTitle, level: 1, exact: true })).toBeVisible();
   await expect(page.getByText('This retained public source remains the canonical lesson URL.')).toBeVisible();
 });
