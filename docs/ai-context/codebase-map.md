@@ -78,6 +78,8 @@ and representative guards rather than every file.
 
 ## Boundaries that filenames can hide
 
+- Offline study preferences, the saved session and pending progress each distinguish an unreadable storage record from a missing record. Merge edits made during failed reads into the recovered record. Browser regressions are in `flashcard-study-prefs-save.spec.js`, `prompt-card-progress-tracker.spec.js` and `offline-app-shell-launcher.spec.js`.
+
 - `includes/admin/` does not mean admin-only. Bootstrap always loads shared
   upload handlers, API integrations, word-option rules, and the example-sentence
   migration worker. Most other admin modules load for admin/WP-CLI/tests.

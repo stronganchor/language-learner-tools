@@ -1,6 +1,6 @@
 # Maintenance Backlog
 
-Updated December 4, 2026 during the authorized audit follow-up.
+Updated December 12, 2026 during the repository QA pass.
 The original September 18 evidence and line numbers below refer to
 `ed4405812767784e1d4e3eb688fc9ebbf632a41b` (6.7.39); current status notes identify
 the implemented follow-up without erasing that history. This maintenance pass
@@ -14,18 +14,26 @@ being folded into a small opportunistic fix.
 - Cache placement and CDN denial for current and retired generated HTML still
   need host verification. Guest collection keeps its existing default. The site
   owner decides activation policy and retention after deactivation. The report
-  warns when admission is capped, and its 7/30-day distinct rollup still needs
-  measured MySQL/MariaDB cost before changing freshness or presentation.
+  warns when admission is capped. On December 12, a MySQL 8.0.35 fixture with
+  600,000 address-days and 34,500 distinct addresses produced identical counts
+  with one rollup and two reads in a transaction. Median times across three
+  runs were 182 vs. 206 ms for seven days and 496 vs. 635 ms for 30 days.
+  MariaDB 10.4.32 returned the same counts. Its median times were 58 vs. 117 ms
+  for seven days and 279 vs. 243 ms for 30 days. Retain the single rollup
+  pending measurements of actual report traffic and hosting conditions.
 - Free-text dictionary HTML now uses a cold admission budget and stops writing
   arbitrary search HTML files. Keep historical file cleanup and cold browse
   and entry latency on the host performance worklist.
 - Hidden Categories skips an empty learner scope and limits card hydration to
   the learner's hidden IDs. Cold shared eligibility and populated preview
   latency still need measurements at realistic scope sizes.
-- Reading back offline snapshots with more than 5,000 word IDs and paging the
-  staff translation catalog need a compatible protocol design. Cold recorder and
-  legacy wordset attribution, Category Video speaker SQL, and device decoder
-  memory need matched measurements. Keep native device acceptance separate
+- New offline exports negotiate read-only progress pages with the server.
+  Old installed bundles retain the 5,000-ID response. A 7,001-word Android
+  fixture resumed after a process restart, and dense 8,019-word Chromium
+  fixtures recovered after interrupted writes. Translation writes can omit
+  the catalog with `include_after=false`. Paging the staff catalog read
+  remains open. Cold recorder and legacy wordset attribution, Category Video
+  speaker SQL, and device decoder memory need matched measurements. Keep native device acceptance separate
   from browser or Windows debug build results.
 - The older release branch remains a separate integration concern. Verify the
   isolated getID3 analyzer, bundled updater parser and Android builder lockfile
