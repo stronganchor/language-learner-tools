@@ -433,6 +433,10 @@ if (have_posts()) {
             ll_tools_word_grid_enqueue_frontend_assets_for_context($grid_context);
         }
         $lesson_page_script_deps = ['jquery'];
+        if (!empty($category_hidden_config)) {
+            ll_enqueue_asset_by_timestamp('/js/study-mutation-retry.js', 'll-tools-study-mutation-retry', [], true);
+            $lesson_page_script_deps[] = 'll-tools-study-mutation-retry';
+        }
         if ($defer_grid) {
             $lesson_page_script_deps[] = 'll-tools-word-grid';
         }

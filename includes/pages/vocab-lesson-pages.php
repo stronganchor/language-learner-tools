@@ -2121,14 +2121,15 @@ function ll_tools_vocab_lesson_get_wordset_term_taxonomy_id(int $wordset_id, ?bo
 /**
  * @return array<int,array{term_taxonomy_id:int,term_id:int,depth:int}>
  */
-function ll_tools_vocab_lesson_get_word_category_depth_rows(?bool &$complete = null): array {
+function ll_tools_vocab_lesson_get_word_category_depth_rows(?bool &$complete = null, array $category_ids = []): array {
     global $wpdb;
 
     $complete = true;
+    $scope = $category_ids ? ' AND term_id IN (' . implode(',', array_fill(0, count($category_ids), '%d')) . ')' : '';
     $wpdb->last_error = '';
     $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT term_taxonomy_id, term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = %s",
-        'word-category'
+        "SELECT term_taxonomy_id, term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = %s{$scope}",
+        array_merge(['word-category'], $category_ids)
     ), ARRAY_A);
     $complete = $wpdb->last_error === '';
     if (empty($rows)) {
@@ -2660,53 +2661,52 @@ function ll_tools_get_vocab_lesson_deepest_counts_for_wordset(int $wordset_id, b
         }
     }
 
-    $complete = true;
-    $term_taxonomy_complete = true;
-    $wordset_tt_id = ll_tools_vocab_lesson_get_wordset_term_taxonomy_id($wordset_id, $term_taxonomy_complete);
-    $complete = $complete && $term_taxonomy_complete;
-    $depth_rows_complete = true;
-    $depth_rows = ll_tools_vocab_lesson_get_word_category_depth_rows($depth_rows_complete);
-    $depth_by_term_taxonomy_id = ll_tools_vocab_lesson_depth_by_term_taxonomy_id($depth_rows);
-    $complete = $complete && $depth_rows_complete;
-    if ($wordset_tt_id <= 0 || empty($depth_by_term_taxonomy_id)) {
-        $result = ['all' => [], 'with_images' => [], 'complete' => $complete];
-        if ($complete) {
-            $request_cache[$cache_key] = $result;
-            wp_cache_set($cache_key, $result, 'll_tools', $cache_ttl);
-            set_transient($cache_key, $result, $cache_ttl);
-        }
-        return $result;
-    }
-
-    $prompt_card_post_type = defined('LL_TOOLS_PROMPT_CARD_POST_TYPE') ? LL_TOOLS_PROMPT_CARD_POST_TYPE : 'll_prompt_card';
-    $wrong_answer_complete = true;
-    $excluded_word_ids = ll_tools_vocab_lesson_get_specific_wrong_answer_only_word_ids($wordset_id, [], $wrong_answer_complete);
-    $complete = $complete && $wrong_answer_complete;
-
-    $word_all_complete = true;
-    $word_all_counts = ll_tools_vocab_lesson_count_word_deepest_categories($wordset_id, $wordset_tt_id, $depth_by_term_taxonomy_id, false, $excluded_word_ids, [], $word_all_complete);
-    $complete = $complete && $word_all_complete;
-    $word_image_complete = true;
-    $word_image_counts = ll_tools_vocab_lesson_count_word_deepest_categories($wordset_id, $wordset_tt_id, $depth_by_term_taxonomy_id, true, $excluded_word_ids, [], $word_image_complete);
-    $complete = $complete && $word_image_complete;
-    $prompt_all_complete = true;
-    $prompt_card_all_counts = ll_tools_vocab_lesson_count_prompt_card_deepest_categories($wordset_id, $wordset_tt_id, $depth_by_term_taxonomy_id, $prompt_card_post_type, false, [], $prompt_all_complete);
-    $complete = $complete && $prompt_all_complete;
-    $prompt_image_complete = true;
-    $prompt_card_image_counts = ll_tools_vocab_lesson_count_prompt_card_deepest_categories($wordset_id, $wordset_tt_id, $depth_by_term_taxonomy_id, $prompt_card_post_type, true, [], $prompt_image_complete);
-    $complete = $complete && $prompt_image_complete;
-
-    $result = [
-        'all' => ll_tools_vocab_lesson_merge_count_maps($word_all_counts, $prompt_card_all_counts),
-        'with_images' => ll_tools_vocab_lesson_merge_count_maps($word_image_counts, $prompt_card_image_counts),
-        'complete' => $complete,
-    ];
-    if ($complete) {
+    $result = ll_tools_build_vocab_lesson_deepest_counts($wordset_id);
+    if ($result['complete']) {
         $request_cache[$cache_key] = $result;
         wp_cache_set($cache_key, $result, 'll_tools', $cache_ttl);
         set_transient($cache_key, $result, $cache_ttl);
     }
     return $result;
+}
+
+// A scoped read must never publish a partial result under the full wordset cache key.
+function ll_tools_build_vocab_lesson_deepest_counts(int $wordset_id, array $category_ids = []): array {
+    $complete = true;
+    $term_taxonomy_complete = true;
+    $wordset_tt_id = ll_tools_vocab_lesson_get_wordset_term_taxonomy_id($wordset_id, $term_taxonomy_complete);
+    $complete = $complete && $term_taxonomy_complete;
+    $depth_rows_complete = true;
+    $depth_rows = ll_tools_vocab_lesson_get_word_category_depth_rows($depth_rows_complete, $category_ids);
+    $depth_by_term_taxonomy_id = ll_tools_vocab_lesson_depth_by_term_taxonomy_id($depth_rows);
+    $complete = $complete && $depth_rows_complete;
+    if ($wordset_tt_id <= 0 || empty($depth_by_term_taxonomy_id)) {
+        return ['all' => [], 'with_images' => [], 'complete' => $complete];
+    }
+
+    $prompt_card_post_type = defined('LL_TOOLS_PROMPT_CARD_POST_TYPE') ? LL_TOOLS_PROMPT_CARD_POST_TYPE : 'll_prompt_card';
+    $wrong_answer_complete = true;
+    $excluded_word_ids = ll_tools_vocab_lesson_get_specific_wrong_answer_only_word_ids($wordset_id, $category_ids, $wrong_answer_complete);
+    $complete = $complete && $wrong_answer_complete;
+
+    $word_all_complete = true;
+    $word_all_counts = ll_tools_vocab_lesson_count_word_deepest_categories($wordset_id, $wordset_tt_id, $depth_by_term_taxonomy_id, false, $excluded_word_ids, $category_ids, $word_all_complete);
+    $complete = $complete && $word_all_complete;
+    $word_image_complete = true;
+    $word_image_counts = ll_tools_vocab_lesson_count_word_deepest_categories($wordset_id, $wordset_tt_id, $depth_by_term_taxonomy_id, true, $excluded_word_ids, $category_ids, $word_image_complete);
+    $complete = $complete && $word_image_complete;
+    $prompt_all_complete = true;
+    $prompt_card_all_counts = ll_tools_vocab_lesson_count_prompt_card_deepest_categories($wordset_id, $wordset_tt_id, $depth_by_term_taxonomy_id, $prompt_card_post_type, false, $category_ids, $prompt_all_complete);
+    $complete = $complete && $prompt_all_complete;
+    $prompt_image_complete = true;
+    $prompt_card_image_counts = ll_tools_vocab_lesson_count_prompt_card_deepest_categories($wordset_id, $wordset_tt_id, $depth_by_term_taxonomy_id, $prompt_card_post_type, true, $category_ids, $prompt_image_complete);
+    $complete = $complete && $prompt_image_complete;
+
+    return [
+        'all' => ll_tools_vocab_lesson_merge_count_maps($word_all_counts, $prompt_card_all_counts),
+        'with_images' => ll_tools_vocab_lesson_merge_count_maps($word_image_counts, $prompt_card_image_counts),
+        'complete' => $complete,
+    ];
 }
 
 function ll_tools_get_vocab_lesson_category_word_count($category, int $wordset_id, ?array $counts = null, ?bool &$complete = null): int {

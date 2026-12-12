@@ -11819,12 +11819,9 @@
                     finish(!!(res && res.success), [res]);
                 })
                 .fail(function (xhr, status, error) {
-                    const data = xhr && xhr.responseJSON && xhr.responseJSON.data;
-                    const retryAfter = Math.max(1, Number(data && data.retry_after) || 1);
-                    if (xhr && xhr.status === 503 && data && data.retryable === true
-                        && data.code === 'user_data_mutation_lock_unavailable'
-                        && retryAfter <= 5 && job.attempts < 4) {
-                        window.setTimeout(send, retryAfter * 1000);
+                    const delay = window.llToolsStudyMutationRetryDelay?.(xhr, job.attempts);
+                    if (delay) {
+                        window.setTimeout(send, delay);
                         return;
                     }
                     finish(false, [xhr, status, error]);
@@ -18960,6 +18957,65 @@
     }
 
     function bindHiddenPageInteractions() {
+        const paging = cfg.hiddenPaging || {};
+        const remaining = uniqueIntList(paging.remaining || []);
+        const $pager = $root.find('[data-ll-hidden-pager]');
+        const $grid = $root.find('.ll-wordset-hidden-list');
+        $pager.on('click', '[data-ll-hidden-load-more]', function () {
+            const $button = $(this);
+            if (!remaining.length || $button.attr('aria-disabled') === 'true') { return; }
+            const ids = remaining.slice(0, paging.batchSize);
+            const $status = $pager.find('[data-ll-hidden-load-status]');
+            const failed = function () {
+                $status.text(i18n.loadMoreCardsError);
+                $button.text(i18n.saveRetry);
+            };
+            $status.empty();
+            $button.attr('aria-disabled', 'true').text(i18n.loadingMoreCards);
+            $.ajax({
+                url: ajaxUrl, type: 'POST', dataType: 'json', timeout: 30000,
+                data: {
+                    action: 'll_tools_wordset_page_hidden_cards', nonce: nonce,
+                    wordset_id: wordsetId, category_ids: ids, preview_limit: paging.previewLimit
+                }
+            }).done(function (response) {
+                const data = response && response.success && response.data;
+                if (!data || typeof data.html !== 'string' || !Number.isInteger(data.consumed)
+                    || data.consumed < 1 || data.consumed > ids.length) {
+                    failed();
+                    return;
+                }
+                // An ID can legitimately disappear after an access or goal change.
+                // Commit the cursor only after validating the entire returned batch.
+                const $cards = $($.parseHTML(data.html)).filter(function () { return this.nodeType === 1; });
+                let previous = -1;
+                const valid = $cards.toArray().every(function (card) {
+                    const index = ids.indexOf(Number(card.getAttribute('data-cat-id')));
+                    if (!card.hasAttribute('data-ll-hidden-row') || index <= previous || index >= data.consumed) {
+                        return false;
+                    }
+                    previous = index;
+                    return true;
+                });
+                if (!valid || (data.html.trim() && !$cards.length)) {
+                    failed();
+                    return;
+                }
+                remaining.splice(0, data.consumed);
+                $grid.append($cards);
+                scheduleWordsetTextPreviewRefit(0, $grid[0]);
+                $button.text(i18n.loadMoreCards);
+                if (!remaining.length) {
+                    $pager.prop('hidden', true);
+                }
+                if ($button.is(':focus') || !remaining.length) {
+                    $cards.find('a, button').first().trigger('focus');
+                }
+            }).fail(failed).always(function () {
+                $button.removeAttr('aria-disabled');
+            });
+        });
+
         $root.on('click', '[data-ll-wordset-hidden-toggle]', function (e) {
             e.preventDefault();
             const $button = $(this);

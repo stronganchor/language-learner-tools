@@ -220,12 +220,9 @@
                 }).done(function (response) {
                     finish(response, true);
                 }).fail(function (xhr) {
-                    const data = xhr.responseJSON?.data;
-                    const retryAfter = Math.max(1, Number(data && data.retry_after) || 1);
-                    // Match the hub: only the typed pre-write refusal can be replayed.
-                    if (xhr.status === 503 && data?.code === 'user_data_mutation_lock_unavailable'
-                        && data.retryable === true && retryAfter <= 5 && attempts < 4) {
-                        window.setTimeout(send, retryAfter * 1000);
+                    const delay = window.llToolsStudyMutationRetryDelay?.(xhr, attempts);
+                    if (delay) {
+                        window.setTimeout(send, delay);
                         return;
                     }
                     finish(xhr.responseJSON, false);

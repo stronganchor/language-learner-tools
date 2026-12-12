@@ -8,6 +8,7 @@ const lessonPath = '/wordsets/starter/lessons/fruit/';
 const asset = (name) => fs.readFileSync(path.resolve(__dirname, '../../../', name), 'utf8');
 const scripts = {
   '/jquery.js': fs.readFileSync(require.resolve('jquery'), 'utf8'),
+  '/retry.js': asset('js/study-mutation-retry.js'),
   '/wordset-pages.js': asset('js/wordset-pages.js'),
   '/vocab-lesson-page.js': asset('js/vocab-lesson-page.js')
 };
@@ -18,7 +19,7 @@ const categories = [
   { id: 12, name: 'Animals', preview: ['Cat', 'Dog'], url: '/wordsets/starter/lessons/animals/?ll_from_hidden_categories=1' }
 ];
 
-function renderHiddenList(hiddenIds) {
+function renderHiddenList(hiddenIds, hiddenPaging = null) {
   const cards = categories.filter(({ id }) => hiddenIds.has(id)).map(({ id, name, preview, url }) => `
     <article class="ll-wordset-card ll-wordset-card--hidden-management" data-ll-hidden-row data-cat-id="${id}" data-cat-name="${name}" data-hidden="1">
       <div class="ll-wordset-card__top">
@@ -42,11 +43,12 @@ function renderHiddenList(hiddenIds) {
       </div>
     </article>`).join('');
   const config = {
-    view: 'hidden-categories', isLoggedIn: true, ajaxUrl: '/wp-admin/admin-ajax.php',
+    view: 'hidden-categories', isLoggedIn: true, ajaxUrl: '/wp-admin/admin-ajax.php', hiddenPaging,
     nonce: 'study-nonce', wordsetId: 77,
     goals: { ignored_category_ids: Array.from(hiddenIds) },
     categories: categories.map(({ id, name, url }) => ({ id, name, url, hidden: hiddenIds.has(id) })),
     i18n: {
+      loadMoreCards: 'Load more', loadingMoreCards: 'Loading', saveRetry: 'Retry', loadMoreCardsError: 'Unable to load.',
       hideCategoryAria: 'Hide %s', unhideCategoryAria: 'Unhide %s',
       hiddenCategoryHide: 'Hide', hiddenCategoryUnhide: 'Unhide',
       hiddenCategoryHidden: 'Hidden', hiddenCategoryVisible: 'Visible',
@@ -59,9 +61,14 @@ function renderHiddenList(hiddenIds) {
     <header class="ll-wordset-subpage-head"><h1 class="ll-wordset-title">Hidden Categories</h1></header>
     <section data-ll-wordset-hidden-list>
       <div class="ll-wordset-grid ll-wordset-hidden-list">${cards}</div>
+      <div data-ll-hidden-pager ${hiddenPaging ? '' : 'hidden'}>
+        <span role="status" data-ll-hidden-load-status></span>
+        <button data-ll-hidden-load-more>Load more</button>
+      </div>
     </section>
   </main>
   <script src="/jquery.js"></script>
+  <script src="/retry.js"></script>
   <script>window.llWordsetPageData = ${JSON.stringify(config)};</script>
   <script src="/wordset-pages.js"></script>`;
 }
@@ -88,6 +95,7 @@ function renderLesson(hidden) {
     <p>Apple</p>
   </main>
   <script src="/jquery.js"></script>
+  <script src="/retry.js"></script>
   <script>window.llToolsVocabLessonData = ${JSON.stringify(config)};</script>
   <script src="/vocab-lesson-page.js"></script>`;
 }
@@ -191,6 +199,56 @@ test('hidden cards remain reversible in place and link to a lesson that can upda
     action: 'll_user_study_set_category_hidden', category_id: '11', hidden,
     nonce: 'study-nonce', wordset_id: '77'
   })));
+});
+
+test('failed pages retry the same IDs and append in place after visibility changes', async ({ page }) => {
+  const requests = [];
+  const markup = renderHiddenList(new Set([12])).match(/<article[\s\S]*?<\/article>/)[0];
+  await page.route(`${origin}/**`, async route => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (Object.hasOwn(scripts, pathname)) {
+      await route.fulfill({ contentType: 'application/javascript', body: scripts[pathname] });
+    } else if (pathname === hiddenPath) {
+      await route.fulfill({ contentType: 'text/html', body: renderHiddenList(new Set([11]), {
+        remaining: [13, 12], batchSize: 2, previewLimit: 2
+      }) });
+    } else if (pathname === '/wp-admin/admin-ajax.php') {
+      const post = new URLSearchParams(request.postData());
+      if (post.get('action') === 'll_user_study_set_category_hidden') {
+        const hidden = post.get('hidden') === '1';
+        await route.fulfill({ json: { success: true, data: { hidden, ignored_category_ids: hidden ? [11, 12] : [12] } } });
+        return;
+      }
+      expect(post.get('action')).toBe('ll_tools_wordset_page_hidden_cards');
+      requests.push(post.getAll('category_ids[]'));
+      if (requests.length === 1) {
+        await route.fulfill({ status: 503, json: { success: false } });
+      } else {
+        // The cap dropped and the next category is no longer accessible.
+        const html = requests.length === 2 ? '' : markup;
+        await route.fulfill({ json: { success: true, data: { html, consumed: 1 } } });
+      }
+    } else {
+      await route.abort();
+    }
+  });
+  await page.goto(`${origin}${hiddenPath}`);
+  const first = page.locator('[data-ll-hidden-row]').first();
+  await first.getByRole('button', { name: 'Unhide Fruit' }).click();
+  await expect(first).toHaveAttribute('data-hidden', '0');
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(page.locator('[data-ll-hidden-load-status]')).toHaveText('Unable to load.');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(page.locator('[data-ll-hidden-pager]')).toBeHidden();
+  expect(requests).toEqual([['13', '12'], ['13', '12'], ['12']]);
+  await expect(first).toHaveAttribute('data-hidden', '0');
+  await expect(page.locator('[data-ll-hidden-row] h2')).toHaveText(['Fruit', 'Animals']);
+  await page.getByRole('button', { name: 'Unhide Animals' }).click();
+  await expect(page.getByRole('button', { name: 'Hide Animals', exact: true })).toBeVisible();
+  await first.getByRole('button', { name: 'Hide Fruit', exact: true }).click();
+  await expect(first).toHaveAttribute('data-hidden', '1');
 });
 
 test('lesson visibility retries only bounded pre-write lock refusals', async ({ page }) => {

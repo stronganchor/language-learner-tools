@@ -123,6 +123,75 @@ final class WordsetProgressHiddenCategoriesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Unhide lesson', $lesson_html);
     }
 
+    public function test_hidden_preview_batches_are_bounded_reversible_and_recheck_current_access(): void
+    {
+        global $wpdb;
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $fixture = $this->createWordsetFixture();
+        $wordset = $fixture['wordset_id'];
+        $ids = [$fixture['visible_category_id'], $fixture['hidden_category_id']];
+        ll_tools_save_user_study_goals(['ignored_category_ids' => $ids], $user);
+        set_query_var('ll_wordset_view', 'hidden-categories');
+        $one = static fn(): int => 1;
+        $reads = 0;
+        $watch = static function ($ttl) use (&$reads) {
+            ++$reads;
+            return $ttl;
+        };
+        add_filter('ll_tools_wordset_page_lazy_cards_request_id_cap', $one);
+        add_filter('ll_tools_wordset_page_preview_cache_ttl', $watch);
+        try {
+            $html = ll_tools_render_wordset_page_content($wordset, ['show_title' => false]);
+            $this->assertSame(1, $reads);
+            $this->assertSame(1, substr_count($html, 'data-ll-hidden-row'));
+            $this->assertStringContainsString('data-ll-hidden-load-more', $html);
+            $localized = (string) wp_scripts()->get_data('ll-wordset-pages-js', 'data');
+            preg_match('/var llWordsetPageData = (\{.*?\});/s', $localized, $matches);
+            $config = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
+            $this->assertCount(1, $config['categories']);
+            $this->assertSame(1, $config['hiddenPaging']['batchSize']);
+            $this->assertCount(1, $config['hiddenPaging']['remaining']);
+            $remaining = $config['hiddenPaging']['remaining'][0];
+            $first = (int) $config['categories'][0]['id'];
+            $this->assertEqualsCanonicalizing($ids, [$first, $remaining]);
+
+            $this->assertNotWPError(ll_tools_user_study_set_category_hidden_request($user, $wordset, $first, false));
+            $this->assertSame(['html' => '', 'consumed' => 1], ll_tools_wordset_page_read_hidden_batch($wordset, [$first, $remaining], 2));
+            $this->assertSame(1, $reads);
+            $this->assertWPError(ll_tools_wordset_page_read_hidden_batch($wordset, array_fill(0, 13, $remaining), 2));
+
+            $fault = static function ($sql, WP_Query $query) {
+                return $query->get('post_type') === 'words' && $query->get('fields') === 'ids'
+                    ? 'SELECT ll_tools_missing_preview_column' : $sql;
+            };
+            $old = $wpdb->suppress_errors(true);
+            add_filter('posts_request', $fault, 10, 2);
+            try {
+                $this->assertWPError(ll_tools_wordset_page_read_hidden_batch($wordset, [$remaining], 2));
+            } finally {
+                remove_filter('posts_request', $fault);
+                $wpdb->suppress_errors($old);
+            }
+            $batch = ll_tools_wordset_page_read_hidden_batch($wordset, [$remaining], 2);
+            $this->assertNotWPError($batch);
+            $this->assertSame(3, $reads, 'The failed preview must not be cached.');
+            $this->assertSame(1, $batch['consumed']);
+            $this->assertStringContainsString('data-cat-id="' . $remaining . '"', $batch['html']);
+            $this->assertStringContainsString('ll_from_hidden_categories=1', $batch['html']);
+            $this->assertStringContainsString('data-ll-wordset-hidden-toggle', $batch['html']);
+
+            update_term_meta($remaining, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+            update_term_meta($remaining, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, 'private');
+            $this->assertSame(['html' => '', 'consumed' => 1], ll_tools_wordset_page_read_hidden_batch($wordset, [$remaining], 2));
+            wp_set_current_user(0);
+            $this->assertWPError(ll_tools_wordset_page_read_hidden_batch($wordset, [$remaining], 2));
+        } finally {
+            remove_filter('ll_tools_wordset_page_lazy_cards_request_id_cap', $one);
+            remove_filter('ll_tools_wordset_page_preview_cache_ttl', $watch);
+        }
+    }
+
     public function test_category_hide_mutation_preserves_other_goals_and_rejects_unavailable_categories(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
