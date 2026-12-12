@@ -136,7 +136,9 @@ Then run:
 npm run build:release -- /absolute/path/to/ll-tools-offline-app.zip
 ```
 
-The signing configuration is written to the ignored `capacitor.config.json`
+The release builder uses the Android SDK Build Tools `apksigner` to generate
+APK signatures accepted by current Android versions. The signing configuration
+is written to the ignored `capacitor.config.json`
 for the release command and rewritten without signing secrets in its `finally`
 handler. Keep that file private during the build. Successful debug and release
 commands report their respective output directories under

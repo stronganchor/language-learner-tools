@@ -179,6 +179,7 @@ export function buildCapacitorConfig(manifest, options = {}) {
       keystorePassword,
       keystoreAlias,
       keystoreAliasPassword,
+      signingType: 'apksigner',
       releaseType: 'APK'
     };
   }

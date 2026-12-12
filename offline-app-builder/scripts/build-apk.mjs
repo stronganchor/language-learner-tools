@@ -58,9 +58,9 @@ function getCapacitorInvocation() {
   };
 }
 
-function runCapacitor(args) {
+function runCapacitor(args, options) {
   const { cmd, prefixArgs } = getCapacitorInvocation();
-  run(cmd, [...prefixArgs, ...args]);
+  run(cmd, [...prefixArgs, ...args], options);
 }
 
 function detectJavaHome() {
@@ -115,7 +115,20 @@ function detectAndroidSdkRoot() {
   return '';
 }
 
-function buildCommandEnv(extraEnv = {}) {
+function getAndroidSignerDirectory(sdkRoot) {
+  if (!sdkRoot) return '';
+  const buildsDir = path.join(sdkRoot, 'build-tools');
+  if (!fs.existsSync(buildsDir)) return '';
+  const signer = process.platform === 'win32' ? 'apksigner.bat' : 'apksigner';
+  const revisions = fs.readdirSync(buildsDir).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+  for (const revision of revisions) {
+    const directory = path.join(buildsDir, revision);
+    if (fs.existsSync(path.join(directory, signer))) return directory;
+  }
+  return '';
+}
+
+function buildCommandEnv(extraEnv = {}, includeAndroidSigner = false) {
   const env = {
     ...process.env,
     ...extraEnv
@@ -136,31 +149,36 @@ function buildCommandEnv(extraEnv = {}) {
     }
   }
 
+  const pathEntries = [];
+  if (includeAndroidSigner) {
+    const signerDirectory = getAndroidSignerDirectory(androidSdkRoot);
+    if (signerDirectory) pathEntries.push(signerDirectory);
+  }
   if (process.platform === 'win32') {
-    const pathEntries = [];
     if (env.JAVA_HOME) {
       pathEntries.push(path.join(env.JAVA_HOME, 'bin'));
     }
     if (env.ANDROID_HOME) {
       pathEntries.push(path.join(env.ANDROID_HOME, 'platform-tools'));
     }
-    if (pathEntries.length) {
-      const currentPath = env.Path || env.PATH || '';
-      env.Path = `${pathEntries.join(';')};${currentPath}`;
-      env.PATH = env.Path;
-    }
+  }
+  if (pathEntries.length) {
+    const pathKey = process.platform === 'win32'
+      ? Object.keys(env).find((key) => key.toUpperCase() === 'PATH') || 'Path'
+      : 'PATH';
+    env[pathKey] = [...pathEntries, env[pathKey] || ''].join(path.delimiter);
   }
 
   return env;
 }
 
 function run(cmd, args, options = {}) {
-  const { env: extraEnv, ...rest } = options;
+  const { env: extraEnv, includeAndroidSigner, ...rest } = options;
   execFileSync(cmd, args, {
     cwd: ROOT_DIR,
     stdio: 'inherit',
     shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(cmd),
-    env: buildCommandEnv(extraEnv),
+    env: buildCommandEnv(extraEnv, includeAndroidSigner),
     ...rest
   });
 }
@@ -258,7 +276,7 @@ function buildDebug() {
 function buildRelease(preparedState) {
   writeCapacitorConfig(preparedState.manifest, { includeSigning: true });
   try {
-    runCapacitor(['build', 'android', '--androidreleasetype', 'APK']);
+    runCapacitor(['build', 'android', '--androidreleasetype', 'APK'], { includeAndroidSigner: true });
     printOutputHints('release');
   } finally {
     writeCapacitorConfig(preparedState.manifest);
