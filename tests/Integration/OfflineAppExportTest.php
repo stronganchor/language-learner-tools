@@ -3,6 +3,26 @@ declare(strict_types=1);
 
 final class OfflineAppExportTest extends LL_Tools_TestCase
 {
+    public function test_android_package_metadata_is_buildable_for_new_and_resumed_exports(): void
+    {
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset', 'slug' => 'fixture.quiz']);
+        $this->assertSame('app_cards.app2026', ll_tools_offline_app_sanitize_app_id_suffix('_cards.2026', $wordset));
+        $this->assertSame('language.quiz_2', ll_tools_offline_app_sanitize_app_id_suffix('language.quiz_2', $wordset));
+        $this->assertSame(2147483647, ll_tools_offline_app_version_code('0002147483647'));
+        $this->assertSame(1, ll_tools_offline_app_version_code(null));
+        foreach (['0', '12abc', '1.5', '2e3', '2147483648', [1]] as $value) {
+            $request = ['ll_offline_wordset_id' => $wordset->term_id, 'll_offline_version_code' => $value];
+            foreach ([
+                ll_tools_offline_app_parse_export_request($request),
+                ll_tools_offline_app_export_prepare_job($request),
+                ll_tools_build_offline_app_bundle(['wordset_id' => $wordset->term_id, 'version_code' => $value]),
+                ll_tools_offline_app_export_build_payload(['options' => ['wordset_id' => $wordset->term_id, 'version_code' => $value]]),
+            ] as $result) {
+                $this->assertWPError($result);
+                $this->assertSame('ll_tools_offline_app_invalid_version_code', $result->get_error_code());
+            }
+        }
+    }
     private const ONE_PIXEL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgQf4xX0AAAAASUVORK5CYII=';
 
     public function test_web_bundle_staging_refuses_unwritable_data_and_shell_destinations(): void

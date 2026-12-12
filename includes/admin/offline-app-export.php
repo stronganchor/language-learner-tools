@@ -903,7 +903,7 @@ function ll_tools_render_offline_app_export_page(): void {
                             <label for="ll-offline-version-code"><?php esc_html_e('Version Code', 'll-tools-text-domain'); ?></label>
                         </th>
                         <td>
-                            <input type="number" class="small-text" min="1" step="1" name="ll_offline_version_code" id="ll-offline-version-code" value="1" required>
+                            <input type="number" class="small-text" min="1" max="2147483647" step="1" name="ll_offline_version_code" id="ll-offline-version-code" value="1" required>
                             <p class="description"><?php esc_html_e('Integer version for Android builds. Increase this when distributing an updated APK.', 'll-tools-text-domain'); ?></p>
                         </td>
                     </tr>
@@ -1349,7 +1349,26 @@ function ll_tools_offline_app_get_wordset_category_options(int $wordset_id): arr
     return $request_cache[$wordset_id];
 }
 
+/** @return int|WP_Error Android stores the version code in a signed 32-bit integer. */
+function ll_tools_offline_app_version_code($value) {
+    if ($value === null || $value === '') {
+        return 1;
+    }
+    $digits = is_int($value) || is_string($value) ? trim((string) $value) : '';
+    if (ctype_digit($digits)) {
+        $digits = ltrim($digits, '0');
+        if ($digits !== '' && (strlen($digits) < 10 || (strlen($digits) === 10 && strcmp($digits, '2147483647') <= 0))) {
+            return (int) $digits;
+        }
+    }
+    return new WP_Error('ll_tools_offline_app_invalid_version_code', __('Android version code must be a whole number between 1 and 2147483647.', 'll-tools-text-domain'));
+}
+
 function ll_tools_offline_app_parse_export_request(array $request) {
+    $version_code = ll_tools_offline_app_version_code($request['ll_offline_version_code'] ?? null);
+    if (is_wp_error($version_code)) {
+        return $version_code;
+    }
     $wordset_id = isset($request['ll_offline_wordset_id']) ? (int) wp_unslash((string) $request['ll_offline_wordset_id']) : 0;
     if ($wordset_id <= 0) {
         return new WP_Error('ll_tools_offline_app_missing_wordset', __('Select a word set to export.', 'll-tools-text-domain'));
@@ -1413,11 +1432,6 @@ function ll_tools_offline_app_parse_export_request(array $request) {
         : ll_tools_get_plugin_version_string();
     if ($version_name === '') {
         $version_name = '1.0.0';
-    }
-
-    $version_code = isset($request['ll_offline_version_code']) ? (int) wp_unslash((string) $request['ll_offline_version_code']) : 1;
-    if ($version_code < 1) {
-        $version_code = 1;
     }
 
     $app_id_suffix = isset($request['ll_offline_app_id_suffix'])
@@ -1622,6 +1636,10 @@ function ll_tools_offline_app_export_load_job(string $token, bool $enforce_owner
 }
 
 function ll_tools_offline_app_export_prepare_job(array $request) {
+    $version_code = ll_tools_offline_app_version_code($request['ll_offline_version_code'] ?? null);
+    if (is_wp_error($version_code)) {
+        return $version_code;
+    }
     if (!class_exists('ZipArchive')) {
         return new WP_Error('ll_tools_offline_app_zip_unavailable', __('ZipArchive is not available on this server.', 'll-tools-text-domain'));
     }
@@ -1659,7 +1677,6 @@ function ll_tools_offline_app_export_prepare_job(array $request) {
     if ($version_name === '') {
         $version_name = '1.0.0';
     }
-    $version_code = max(1, isset($request['ll_offline_version_code']) ? (int) $request['ll_offline_version_code'] : 1);
     $app_id_suffix = ll_tools_offline_app_sanitize_app_id_suffix(
         isset($request['ll_offline_app_id_suffix']) ? wp_unslash((string) $request['ll_offline_app_id_suffix']) : '',
         $wordset
@@ -2844,6 +2861,10 @@ function ll_tools_offline_app_get_sync_messages(): array {
 
 function ll_tools_offline_app_export_build_payload(array $job) {
     $options = (array) ($job['options'] ?? []);
+    $version_code = ll_tools_offline_app_version_code($options['version_code'] ?? null);
+    if (is_wp_error($version_code)) {
+        return $version_code;
+    }
     $wordset_id = (int) ($options['wordset_id'] ?? 0);
     $wordset = $wordset_id > 0 ? get_term($wordset_id, 'wordset') : null;
     if (!($wordset instanceof WP_Term) || is_wp_error($wordset)) {
@@ -2862,8 +2883,7 @@ function ll_tools_offline_app_export_build_payload(array $job) {
     $games = ll_tools_offline_app_export_rewrite_games_from_lookup($games, $job);
     $app_name = (string) ($options['app_name'] ?? get_bloginfo('name'));
     $version_name = (string) ($options['version_name'] ?? ll_tools_get_plugin_version_string());
-    $version_code = max(1, (int) ($options['version_code'] ?? 1));
-    $app_id = 'com.lltools.offline.' . (string) ($options['app_id_suffix'] ?? 'offline.quiz');
+    $app_id = 'com.lltools.offline.' . ll_tools_offline_app_sanitize_app_id_suffix((string) ($options['app_id_suffix'] ?? 'offline.quiz'), $wordset);
     $app_icon_manifest = is_array($job['app_icon_manifest'] ?? null) ? $job['app_icon_manifest'] : [];
     $launcher_categories = ll_tools_offline_app_export_build_launcher_categories($categories_with_state);
     $first_category_name = (string) ($categories[0]['name'] ?? '');
@@ -3445,6 +3465,10 @@ function ll_tools_handle_export_offline_app(): void {
 }
 
 function ll_tools_build_offline_app_bundle(array $options = []) {
+    $version_code = ll_tools_offline_app_version_code($options['version_code'] ?? null);
+    if (is_wp_error($version_code)) {
+        return $version_code;
+    }
     do_action('ll_tools_offline_app_full_builder_started', $options);
     $wordset_id = isset($options['wordset_id']) ? (int) $options['wordset_id'] : 0;
     if ($wordset_id <= 0) {
@@ -3468,7 +3492,6 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
     if ($version_name === '') {
         $version_name = '1.0.0';
     }
-    $version_code = max(1, (int) ($options['version_code'] ?? 1));
     $app_id_suffix = ll_tools_offline_app_sanitize_app_id_suffix((string) ($options['app_id_suffix'] ?? ''), $wordset);
     $app_id = 'com.lltools.offline.' . $app_id_suffix;
     $app_icon_payload = ll_tools_offline_app_resolve_icon_payload((int) ($options['app_icon_attachment_id'] ?? 0));
@@ -4451,7 +4474,7 @@ function ll_tools_offline_app_sanitize_app_id_suffix(string $raw_suffix, WP_Term
         if ($segment === '') {
             continue;
         }
-        if (!preg_match('/^[a-z_]/', $segment)) {
+        if (!preg_match('/^[a-z]/', $segment)) {
             $segment = 'app' . $segment;
         }
         $sanitized[] = $segment;

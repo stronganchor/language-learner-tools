@@ -62,9 +62,25 @@ export function sanitizeSegment(value, fallback = 'app') {
       if (!trimmed) {
         return fallback;
       }
-      return /^[a-z_]/.test(trimmed) ? trimmed : `app${trimmed}`;
+      return /^[a-z]/.test(trimmed) ? trimmed : `app${trimmed}`;
     })
     .join('.');
+}
+
+export function resolveAndroidApplicationId(manifest) {
+  const sanitized = sanitizeSegment(manifest?.android?.appId, 'com.lltools.offline.app');
+  return sanitized.includes('.') ? sanitized : `com.lltools.offline.${sanitized}`;
+}
+
+export function resolveAndroidVersionCode(manifest) {
+  const value = manifest?.app?.versionCode;
+  if (value == null || value === '') return 1;
+  const digits = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  const code = Number(digits);
+  if (!/^\d+$/.test(digits) || !Number.isInteger(code) || code < 1 || code > 2147483647) {
+    throw new Error('Android versionCode must be an integer from 1 to 2147483647.');
+  }
+  return code;
 }
 
 function readManifest(bundleRoot) {
@@ -76,6 +92,7 @@ function readManifest(bundleRoot) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
     throw new Error(`Invalid bundle-manifest.json in ${bundleRoot}`);
   }
+  resolveAndroidVersionCode(manifest);
   return manifest;
 }
 
@@ -167,7 +184,7 @@ export function validateArchiveEntries(zip, destinationRoot, limits = {}) {
 
 export function buildCapacitorConfig(manifest, options = {}) {
   const includeSigning = options.includeSigning === true;
-  const appId = sanitizeSegment(manifest?.android?.appId, 'com.lltools.offline.app');
+  const appId = resolveAndroidApplicationId(manifest);
   const appName = String(manifest?.app?.name || 'LL Tools Offline Quiz');
   const config = {
     appId,

@@ -3,7 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { prepareBundle, repairOfflineShellIndexHtml, sanitizeSegment, writeCapacitorConfig } from './prepare-bundle.mjs';
+import { prepareBundle, repairOfflineShellIndexHtml, resolveAndroidApplicationId, resolveAndroidVersionCode, writeCapacitorConfig } from './prepare-bundle.mjs';
 import { applyBundledAppIcon } from './apply-app-icon.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -209,19 +209,20 @@ function applyAndroidOverrides() {
 }
 
 function escapePropertiesValue(value) {
-  return String(value).replace(/([\\:=#!])/g, '\\$1');
+  // Gradle uses Properties.load(InputStream), whose text encoding is ISO-8859-1.
+  return String(value).replace(/([\\:=#!])/g, '\\$1').replace(/[^\x20-\x7e]/g,
+    char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
 }
 
 export function resolveAndroidPackageConfig(manifest) {
-  const rawVersionCode = Number.parseInt(String(manifest?.app?.versionCode || ''), 10);
   return {
-    applicationId: sanitizeSegment(manifest?.android?.appId, 'com.lltools.offline.app'),
-    versionCode: Number.isSafeInteger(rawVersionCode) && rawVersionCode > 0 ? rawVersionCode : 1,
+    applicationId: resolveAndroidApplicationId(manifest),
+    versionCode: resolveAndroidVersionCode(manifest),
     versionName: String(manifest?.app?.versionName || '1.0').trim() || '1.0'
   };
 }
 
-export function writeAndroidAppProperties(preparedState) {
+export function writeAndroidAppProperties(preparedState, propertiesPath = ANDROID_APP_PROPERTIES_PATH) {
   const config = resolveAndroidPackageConfig(preparedState?.manifest || {});
   const contents = [
     `applicationId=${escapePropertiesValue(config.applicationId)}`,
@@ -229,7 +230,7 @@ export function writeAndroidAppProperties(preparedState) {
     `versionName=${escapePropertiesValue(config.versionName)}`,
     ''
   ].join('\n');
-  fs.writeFileSync(ANDROID_APP_PROPERTIES_PATH, contents, 'utf8');
+  fs.writeFileSync(propertiesPath, contents, 'ascii');
   return config;
 }
 

@@ -102,6 +102,12 @@ npm run build:debug -- /absolute/path/to/ll-tools-offline-app.zip
 
 The script creates the Android project on first run with `npx cap add android`, syncs the web assets, and builds a debug APK.
 
+The export’s Android version code accepts whole numbers from 1 through
+2,147,483,647. Keep the application ID stable and increase the version code for
+an upgrade. The display version can contain Unicode text. The builder retains
+valid exported package IDs. For older exports with an invalid leading digit or
+underscore, it prefixes the affected component with `app`.
+
 ## Windows batch shortcut
 
 From the plugin root on Windows, you can run:
