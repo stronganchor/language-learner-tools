@@ -6,13 +6,23 @@ const script = path.resolve(__dirname, '../../../js/editor-hub.js');
 const categories = ['first', 'second'].map(slug => ({ slug, name: slug, count: 2 }));
 const initialItems = [11, 12].map(id => ({ word_id: id, word_text: `Word ${id}` }));
 
-test('failed category switches keep the visible Editor Hub word as the save target', async ({ page }) => {
+async function mountEditorHub(page, options = {}) {
   await page.route(origin + '/', route => route.fulfill({ contentType: 'text/html', body: `
     <main data-ll-editor-hub>
       <select data-ll-category-select></select><div data-ll-card></div>
       <button data-ll-skip>Skip</button><button data-ll-reload>Reload</button><button data-ll-save>Save</button>
       <span data-ll-status></span><span data-ll-current-num></span><span data-ll-total-num></span>
     </main>` }));
+  await page.goto(origin + '/');
+  await page.addScriptTag({ path: require.resolve('jquery') });
+  await page.evaluate(({ origin, categories, initialItems, options }) => {
+    window.ll_editor_hub_data = { ajax_url: origin + '/ajax', nonce: 'nonce', wordset_id: 2,
+      selected_category: 'first', categories, items: initialItems, ...options };
+  }, { origin, categories, initialItems, options });
+  await page.addScriptTag({ path: script });
+}
+
+test('failed category switches keep the visible Editor Hub word as the save target', async ({ page }) => {
   const writes = [];
   let failSecond = true;
   let secondReads = 0;
@@ -20,7 +30,7 @@ test('failed category switches keep the visible Editor Hub word as the save targ
     const fields = new URLSearchParams(route.request().postData());
     if (fields.get('action') === 'll_tools_word_grid_update_word') {
       writes.push({ id: fields.get('word_id'), text: fields.get('word_text') });
-      return route.fulfill({ json: { success: true, data: {} } });
+      return route.fulfill({ json: { success: true, data: { word_id: Number(fields.get('word_id')) } } });
     }
     if (fields.get('category') === 'second') {
       secondReads++;
@@ -29,13 +39,7 @@ test('failed category switches keep the visible Editor Hub word as the save targ
     }
     return route.fulfill({ json: { success: true, data: { items: initialItems, selected_category: 'first' } } });
   });
-  await page.goto(origin + '/');
-  await page.addScriptTag({ path: require.resolve('jquery') });
-  await page.evaluate(({ origin, categories, initialItems }) => {
-    window.ll_editor_hub_data = { ajax_url: origin + '/ajax', nonce: 'nonce', wordset_id: 2,
-      selected_category: 'first', categories, items: initialItems };
-  }, { origin, categories, initialItems });
-  await page.addScriptTag({ path: script });
+  await mountEditorHub(page);
 
   await page.getByRole('button', { name: 'Skip' }).click();
   const word = page.locator('[data-word-field="word_text"]');
@@ -58,4 +62,30 @@ test('failed category switches keep the visible Editor Hub word as the save targ
   await expect(word).toHaveValue('Word 21');
   await expect(category).toHaveValue('second');
   expect(secondReads).toBe(2);
+});
+
+test('editing a note keeps a saved grammar choice that is no longer offered for new words', async ({ page }) => {
+  const saved = [];
+  await page.route(origin + '/ajax', route => {
+    const fields = new URLSearchParams(route.request().postData());
+    if (fields.get('action') === 'll_tools_word_grid_update_word') {
+      saved.push({ gender: fields.get('grammatical_gender'), note: fields.get('word_note') });
+      return route.fulfill({ json: { success: true, data: { word_id: 11 } } });
+    }
+    return route.fulfill({ json: { success: true, data: { items: [], selected_category: 'first' } } });
+  });
+  await mountEditorHub(page, {
+    items: [{ ...initialItems[0], part_of_speech: { slug: 'noun' }, grammatical_gender: { value: 'common', label: 'Common gender' } }],
+    ui_options: { flags: { gender: true }, gender: [{ value: 'feminine', label: 'Feminine' }],
+      part_of_speech: [{ value: 'noun', label: 'Noun' }, { value: 'verb', label: 'Verb' }] }
+  });
+  const gender = page.locator('[data-word-field="grammatical_gender"]');
+  await expect(gender).toHaveValue('common');
+  await expect(gender.locator('option:checked')).toHaveText('Common gender');
+  await page.locator('[data-word-field="part_of_speech"]').selectOption('verb');
+  await page.locator('[data-word-field="part_of_speech"]').selectOption('noun');
+  await expect(gender).toHaveValue('common');
+  await page.locator('[data-word-field="word_note"]').fill('Corrected spelling');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => saved).toEqual([{ gender: 'common', note: 'Corrected spelling' }]);
 });

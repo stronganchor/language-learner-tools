@@ -254,8 +254,9 @@
         $totalNum.text(String(total));
     }
 
-    function buildSelectOptions(rows, selectedValue) {
+    function buildSelectOptions(rows, selectedValue, currentLabel) {
         const selected = (selectedValue || '').toString();
+        let selectedFound = false;
         let html = '<option value="">' + escapeHtml(t('none', 'None')) + '</option>';
         (Array.isArray(rows) ? rows : []).forEach(function (row) {
             const value = (row && row.value ? row.value : '').toString();
@@ -263,9 +264,13 @@
                 return;
             }
             const label = (row && row.label ? row.label : value).toString();
-            const isSelected = selected === value ? ' selected' : '';
-            html += '<option value="' + escapeHtml(value) + '"' + isSelected + '>' + escapeHtml(label) + '</option>';
+            const isSelected = selected === value;
+            selectedFound = selectedFound || isSelected;
+            html += '<option value="' + escapeHtml(value) + '"' + (isSelected ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
         });
+        if (selected && !selectedFound) {
+            html += '<option value="' + escapeHtml(selected) + '" selected>' + escapeHtml(currentLabel || selected) + '</option>';
+        }
         return html;
     }
 
@@ -478,34 +483,34 @@
 
         html += '<div class="ll-editor-hub-field' + posMissing + '">';
         html += '<label>' + escapeHtml(t('part_of_speech', 'Part of speech')) + '</label>';
-        html += '<select data-word-field="part_of_speech">' + buildSelectOptions(uiOptions.part_of_speech || [], posSlug) + '</select>';
+        html += '<select data-word-field="part_of_speech">' + buildSelectOptions(uiOptions.part_of_speech || [], posSlug, itemFieldValue(item, 'part_of_speech.label')) + '</select>';
         html += '</div>';
 
         if (uiOptions.flags && uiOptions.flags.gender) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--noun' + genderMissing + '" data-field-wrap="grammatical_gender">';
             html += '<label>' + escapeHtml(t('gender', 'Gender')) + '</label>';
-            html += '<select data-word-field="grammatical_gender">' + buildSelectOptions(uiOptions.gender || [], genderValue) + '</select>';
+            html += '<select data-word-field="grammatical_gender">' + buildSelectOptions(uiOptions.gender || [], genderValue, itemFieldValue(item, 'grammatical_gender.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.plurality) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--noun' + pluralityMissing + '" data-field-wrap="grammatical_plurality">';
             html += '<label>' + escapeHtml(t('plurality', 'Plurality')) + '</label>';
-            html += '<select data-word-field="grammatical_plurality">' + buildSelectOptions(uiOptions.plurality || [], pluralityValue) + '</select>';
+            html += '<select data-word-field="grammatical_plurality">' + buildSelectOptions(uiOptions.plurality || [], pluralityValue, itemFieldValue(item, 'grammatical_plurality.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.verb_tense) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--verb' + verbTenseMissing + '" data-field-wrap="verb_tense">';
             html += '<label>' + escapeHtml(t('verb_tense', 'Verb tense')) + '</label>';
-            html += '<select data-word-field="verb_tense">' + buildSelectOptions(uiOptions.verb_tense || [], verbTenseValue) + '</select>';
+            html += '<select data-word-field="verb_tense">' + buildSelectOptions(uiOptions.verb_tense || [], verbTenseValue, itemFieldValue(item, 'verb_tense.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.verb_mood) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--verb' + verbMoodMissing + '" data-field-wrap="verb_mood">';
             html += '<label>' + escapeHtml(t('verb_mood', 'Verb mood')) + '</label>';
-            html += '<select data-word-field="verb_mood">' + buildSelectOptions(uiOptions.verb_mood || [], verbMoodValue) + '</select>';
+            html += '<select data-word-field="verb_mood">' + buildSelectOptions(uiOptions.verb_mood || [], verbMoodValue, itemFieldValue(item, 'verb_mood.label')) + '</select>';
             html += '</div>';
         }
 
@@ -535,7 +540,6 @@
                 $select.prop('disabled', false);
             } else {
                 $wrap.addClass('is-hidden');
-                $select.val('');
                 $select.prop('disabled', true);
             }
         });
@@ -548,7 +552,6 @@
                 $select.prop('disabled', false);
             } else {
                 $wrap.addClass('is-hidden');
-                $select.val('');
                 $select.prop('disabled', true);
             }
         });
@@ -664,10 +667,10 @@
             dictionary_entry_id: dictionaryEntryId,
             dictionary_entry_title: dictionaryEntryTitle,
             part_of_speech: ($card.find('[data-word-field="part_of_speech"]').val() || '').toString(),
-            grammatical_gender: ($card.find('[data-word-field="grammatical_gender"]').val() || '').toString(),
-            grammatical_plurality: ($card.find('[data-word-field="grammatical_plurality"]').val() || '').toString(),
-            verb_tense: ($card.find('[data-word-field="verb_tense"]').val() || '').toString(),
-            verb_mood: ($card.find('[data-word-field="verb_mood"]').val() || '').toString(),
+            grammatical_gender: ($card.find('[data-word-field="grammatical_gender"]:enabled').val() || '').toString(),
+            grammatical_plurality: ($card.find('[data-word-field="grammatical_plurality"]:enabled').val() || '').toString(),
+            verb_tense: ($card.find('[data-word-field="verb_tense"]:enabled').val() || '').toString(),
+            verb_mood: ($card.find('[data-word-field="verb_mood"]:enabled').val() || '').toString(),
             recordings: JSON.stringify(recordings)
         };
 
