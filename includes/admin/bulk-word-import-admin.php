@@ -300,6 +300,9 @@ function ll_tools_read_import_spreadsheet(string $paste, int $max_rows, int &$sk
     $field_start = true;
     $tabs = $commas = 0;
     $second_tab = $second_comma = null;
+    $copy_from = $start;
+    $quoted_prefix = '';
+    $inserted_quotes = 0;
     $length = strlen($paste);
     $rows = [];
 
@@ -307,12 +310,30 @@ function ll_tools_read_import_spreadsheet(string $paste, int $max_rows, int &$sk
         $char = $paste[$i] ?? "\n";
         if ($char === '"' && $field_start) {
             // Spreadsheet exports escape an embedded quote by doubling it.
+            $legacy_quote_open = false;
             do {
                 $end = strpos($paste, '"', $i + 1);
                 if ($end === false) {
                     return new WP_Error('unclosed_quote', __('A quoted field is missing its closing quotation mark.', 'll-tools-text-domain'));
                 }
                 $i = $end;
+                // Older pastes also used backslash-quoted speech. Convert an
+                // interior escaped quote to CSV's doubled form while preserving
+                // the literal backslash. A trailing path separator closes normally.
+                if ($paste[$i - 1] === '\\') {
+                    $next = $i + 1 + strspn($paste, ' ', $i + 1);
+                    $suffix = $paste[$next] ?? "\n";
+                    $boundary = ",\t\n";
+                    if (($legacy_quote_open && $suffix === ',')
+                        || ($suffix === '"' && str_contains($boundary, $paste[$next + 1] ?? "\n"))
+                        || ($suffix !== '"' && !str_contains($boundary, $suffix))) {
+                        $quoted_prefix .= substr($paste, $copy_from, $i - $copy_from + 1) . '"';
+                        $copy_from = $i + 1;
+                        $legacy_quote_open = !$legacy_quote_open;
+                        ++$inserted_quotes;
+                        continue;
+                    }
+                }
                 if (($paste[$i + 1] ?? '') !== '"') {
                     break;
                 }
@@ -321,8 +342,10 @@ function ll_tools_read_import_spreadsheet(string $paste, int $max_rows, int &$sk
             $field_start = false;
         } elseif ($char === "\n") {
             // Prefer spreadsheet tabs. Ignore remaining columns without allocating them.
-            $stop = ($tabs ? $second_tab : $second_comma) ?? $i;
-            $line = substr($paste, $start, $stop - $start);
+            $width = ($tabs ? $second_tab : $second_comma) ?? ($i - $start + $inserted_quotes);
+            $line = $inserted_quotes
+                ? substr($quoted_prefix . substr($paste, $copy_from, $i - $copy_from), 0, $width)
+                : substr($paste, $start, $width);
             $cells = str_getcsv($line, $tabs ? "\t" : ',', '"', '');
             $row = [trim((string) $cells[0]), trim((string) ($cells[1] ?? '')), max(0, ($tabs ?: $commas) - 1)];
             if ($row === ['', '', 0]) {
@@ -334,17 +357,20 @@ function ll_tools_read_import_spreadsheet(string $paste, int $max_rows, int &$sk
                 }
             }
             $start = $i + 1;
+            $copy_from = $start;
+            $quoted_prefix = '';
+            $inserted_quotes = 0;
             $tabs = $commas = 0;
             $second_tab = $second_comma = null;
             $field_start = true;
         } elseif ($char === "\t") {
             if (++$tabs === 2) {
-                $second_tab = $i;
+                $second_tab = $i - $start + $inserted_quotes;
             }
             $field_start = true;
         } elseif ($char === ',') {
             if (++$commas === 2) {
-                $second_comma = $i;
+                $second_comma = $i - $start + $inserted_quotes;
             }
             $field_start = $tabs === 0;
         } elseif ($char !== ' ') {

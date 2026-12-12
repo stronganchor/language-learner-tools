@@ -141,6 +141,25 @@ final class BulkWordImportAdminTest extends LL_Tools_TestCase
         $this->assertSame('left\\right', get_post_meta($this->findWordIdByTitle('Back\\slash'), 'word_translation', true));
     }
 
+    public function test_pasted_quoted_speech_preserves_legacy_backslashes_and_spreadsheet_quotes(): void
+    {
+        $empty = 0;
+        $paste = implode("\n", [
+            'word,"He said \"yes\", then left.",ignored,extra',
+            '"C:\",path',
+            '"A ""quoted"" title"' . "\t" . '"say \"hi\""' . "\t" . 'extra',
+            '"call \"hello\"","first' . "\n" . 'second ""line""",unused',
+            'next,ordinary',
+        ]);
+        $this->assertSame([
+            ['word', 'He said \"yes\", then left.', 2],
+            ['C:\\', 'path', 0],
+            ['A "quoted" title', 'say \"hi\"', 1],
+            ['call \"hello\"', "first\nsecond \"line\"", 1],
+            ['next', 'ordinary', 0],
+        ], ll_tools_read_import_spreadsheet($paste, 5, $empty));
+    }
+
     public function test_empty_titles_and_unclosed_quotes_cannot_create_a_category_or_partial_words(): void
     {
         wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
