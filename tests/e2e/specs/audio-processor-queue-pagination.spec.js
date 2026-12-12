@@ -52,6 +52,7 @@ async function mountAudioProcessor(page, options = {}) {
       recordings: [],
       recordingTypes: [],
       recordingTypeIcons: {},
+      queueRequestTimeoutMs: fixtureOptions.stallSecondPage ? 300 : 30000,
       i18n: {
         queueLoading: 'Loading recordings...',
         queueLoadFailed: 'Could not load recordings. Please try again.',
@@ -120,6 +121,9 @@ async function mountAudioProcessor(page, options = {}) {
         });
       }
       if (tab === 'queue' && requestedPage === 2) {
+        if (fixtureOptions.stallSecondPage && window.__queueFetchCalls.filter(call => call === 'queue:2').length === 1) {
+          return { ok: true, json: () => new Promise(() => {}) };
+        }
         return responseFor({
           tab,
           page: 2,
@@ -154,11 +158,77 @@ async function mountAudioProcessor(page, options = {}) {
 
       return responseFor({}, false);
     };
-  }, { autoFallback: !!options.autoFallback, holdInitialQueue: !!options.holdInitialQueue });
+  }, { autoFallback: !!options.autoFallback, holdInitialQueue: !!options.holdInitialQueue,
+    stallSecondPage: !!options.stallSecondPage });
 
   await page.addScriptTag({ path: audioProcessorJsPath });
-  await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
+  if (!options.lateLoad) {
+    await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
+  }
 }
+
+test('a stalled second queue page retries the same page and cursor after delayed script loading', async ({ page }) => {
+  await mountAudioProcessor(page, { stallSecondPage: true, lateLoad: true });
+  const queue = page.locator('.ll-recordings-list[data-tab="queue"]');
+  await expect(queue.locator('[data-id="101"]')).toBeVisible({ timeout: 3000 });
+  await queue.locator('.ll-queue-page-next').click();
+  const retry = queue.locator('.ll-queue-retry');
+  await expect(retry).toBeVisible({ timeout: 3000 });
+  await retry.click();
+  await expect(queue.locator('[data-id="103"]')).toBeVisible();
+  expect(await page.evaluate(() => window.__queueCursorCalls)).toEqual([
+    'queue:1:', 'queue:2:queue-page-2-cursor', 'queue:2:queue-page-2-cursor'
+  ]);
+});
+
+test('word detail changes remain editable until a matching save response arrives', async ({ page }) => {
+  await mountAudioProcessor(page);
+  const row = page.locator('.ll-recordings-list[data-tab="queue"] [data-id="101"]');
+  await row.evaluate(element => element.insertAdjacentHTML('beforeend', `
+    <div class="ll-word-title-block" data-parent-word-id="1101" data-word-text="First" data-store-in-title="1">
+      <button class="ll-edit-word-title-btn">Edit</button><div class="ll-word-title-editor" hidden>
+        <input class="ll-word-title-input"><input class="ll-word-translation-input">
+        <button class="ll-save-word-title-btn">Save</button><button class="ll-cancel-word-title-btn">Cancel</button>
+      </div></div>`));
+  await page.clock.install();
+  await page.evaluate(() => {
+    let attempt = 0;
+    window.alert = () => {};
+    window.fetch = async () => {
+      attempt++;
+      if (attempt === 1) return { ok: true, json: () => new Promise(() => {}) };
+      return Response.json({ success: true, data: { word_id: attempt === 2 ? 1102 : 1101,
+        wordText: 'Edited', translationText: '', storeInTitle: true } });
+    };
+  });
+  await row.getByRole('button', { name: 'Edit' }).click();
+  const word = row.locator('.ll-word-title-input');
+  await word.fill('Edited');
+  const save = row.locator('.ll-save-word-title-btn');
+  await save.click();
+  await page.clock.fastForward(60000);
+  await expect(save).toBeEnabled({ timeout: 2000 });
+  await save.click();
+  await expect(word).toBeVisible();
+  await expect(word).toHaveValue('Edited');
+  await expect(row.locator('.ll-word-title-block')).toHaveAttribute('data-word-text', 'First');
+  await save.click();
+  await expect(row.locator('.ll-word-title-block')).toHaveAttribute('data-word-text', 'Edited');
+  await expect(word).toBeHidden();
+});
+
+test('a slow initial queue does not clear the selection on a manually opened tab', async ({ page }) => {
+  await mountAudioProcessor(page, { autoFallback: true, holdInitialQueue: true });
+  await page.locator('.ll-audio-processor-tab[data-tab="duplicates"]').click();
+  const selected = page.locator('.ll-recordings-list[data-tab="duplicates"] .ll-recording-checkbox');
+  await selected.check();
+  await page.evaluate(() => window.__releaseInitialQueue());
+  const queue = page.locator('.ll-recordings-list[data-tab="queue"]');
+  await expect(queue).toHaveAttribute('data-loading', 'false');
+  await expect(selected).toBeChecked({ timeout: 2000 });
+  await expect(page.locator('#ll-selected-count')).toHaveText('1');
+  expect(await page.evaluate(() => window.__queueFetchCalls)).toEqual(['queue:1', 'duplicates:1']);
+});
 
 test('audio processor lazily pages queues and keeps page-local selection behavior', async ({ page }) => {
   await mountAudioProcessor(page, { holdInitialQueue: true });

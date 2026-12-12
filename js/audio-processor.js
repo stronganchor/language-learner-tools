@@ -44,9 +44,8 @@
     const deleteConcurrency = Math.max(1, Math.min(8, parseInt(window.llAudioProcessor && window.llAudioProcessor.deleteConcurrency, 10) || 4));
     const deleteRequestTimeoutMs = Math.max(25, Math.min(120000, parseInt(window.llAudioProcessor && window.llAudioProcessor.deleteRequestTimeoutMs, 10) || 15000));
     const processRequestTimeoutMs = Math.max(25, Math.min(120000, parseInt(window.llAudioProcessor && window.llAudioProcessor.processRequestTimeoutMs, 10) || 30000));
+    const queueRequestTimeoutMs = Math.max(25, Math.min(120000, Number(window.llAudioProcessor?.queueRequestTimeoutMs) || 30000));
     const saveRequestTimeoutMs = 45000;
-
-    document.addEventListener('DOMContentLoaded', init);
 
     function t(key, fallback) {
         if (Object.prototype.hasOwnProperty.call(i18n, key) && typeof i18n[key] === 'string' && i18n[key] !== '') {
@@ -430,38 +429,27 @@
     }
 
     async function saveWordDetails(parentWordId, wordText, translationText) {
-        const response = await fetch(window.llAudioProcessor.ajaxUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: new URLSearchParams({
-                action: 'll_audio_processor_update_word_text',
-                nonce: window.llAudioProcessor.nonce,
-                word_id: parentWordId,
-                word_text: wordText,
-                translation_text: translationText
-            })
-        });
-
-        const result = await response.json();
-        if (!result.success) {
-            const fallback = t('wordSaveFailed', 'Could not update word details.');
-            const detail = typeof result.data === 'string'
-                ? result.data
-                : (result.data && typeof result.data.message === 'string' ? result.data.message : fallback);
-            throw new Error(detail || fallback);
+        const fallback = t('wordSaveFailed', 'Could not update word details.');
+        let reply;
+        try {
+            reply = await postProcessorJson(new URLSearchParams({
+                action: 'll_audio_processor_update_word_text', nonce: window.llAudioProcessor.nonce,
+                word_id: parentWordId, word_text: wordText, translation_text: translationText
+            }), saveRequestTimeoutMs);
+        } catch (error) {
+            throw new Error(fallback);
         }
-
-        if (!result.data || typeof result.data.wordText !== 'string') {
-            return {
-                wordText,
-                translationText,
-                storeInTitle: true
-            };
+        const { response, result } = reply;
+        const details = result?.data;
+        if (!response.ok || result?.success !== true) {
+            const message = typeof details === 'string' ? details : details?.message;
+            throw new Error(typeof message === 'string' && message ? message : fallback);
         }
-
-        return result.data;
+        if (Number(details?.word_id) !== parentWordId || typeof details.wordText !== 'string'
+            || !details.wordText.trim() || typeof details.translationText !== 'string' || typeof details.storeInTitle !== 'boolean') {
+            throw new Error(fallback);
+        }
+        return details;
     }
 
     async function saveWordDetailsFromBlock(block) {
@@ -501,15 +489,9 @@
 
         try {
             const payload = await saveWordDetails(parentWordId, wordText, translationText);
-            const nextWordText = (payload && typeof payload.wordText === 'string' && payload.wordText.trim() !== '')
-                ? payload.wordText.trim()
-                : wordText;
-            const nextTranslationText = (payload && typeof payload.translationText === 'string')
-                ? payload.translationText.trim()
-                : translationText;
-            const nextStoreInTitle = payload && typeof payload.storeInTitle === 'boolean'
-                ? payload.storeInTitle
-                : storeInTitle;
+            const nextWordText = payload.wordText.trim();
+            const nextTranslationText = payload.translationText.trim();
+            const nextStoreInTitle = payload.storeInTitle;
 
             syncWordDetailsAcrossState(parentWordId, nextWordText, nextTranslationText, nextStoreInTitle);
             applyWordDetailsToDom(parentWordId, nextWordText, nextTranslationText, nextStoreInTitle);
@@ -875,7 +857,7 @@
         }
 
         if (list.dataset.loaded !== 'true' && list.dataset.loading !== 'true') {
-            loadQueuePage(tab, parseInt(list.dataset.page || '1', 10) || 1);
+            loadQueuePage(tab, Number(list.dataset.requestedPage || list.dataset.page) || 1);
         }
     }
 
@@ -909,7 +891,10 @@
             );
         list.dataset.loading = 'true';
         list.dataset.loaded = 'false';
-        clearSelections();
+        list.dataset.requestedPage = String(page);
+        if (state.activeTab === tab) {
+            clearSelections();
+        }
         items.innerHTML = '';
         items.setAttribute('aria-busy', 'true');
         if (pagination) {
@@ -918,26 +903,20 @@
         setQueueStatus(list, t('queueLoading', 'Loading recordings...'), 'loading');
 
         try {
-            const response = await fetch(window.llAudioProcessor.ajaxUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded'
-                },
-                body: new URLSearchParams({
-                    action: 'll_audio_processor_load_queue_page',
-                    nonce: window.llAudioProcessor.nonce,
-                    tab,
-                    page: String(page),
-                    cursor: requestCursor
-                })
-            });
-            const payload = await response.json();
-            if (!response.ok || !payload || !payload.success || !payload.data) {
+            const { response, result: payload } = await postProcessorJson(new URLSearchParams({
+                action: 'll_audio_processor_load_queue_page',
+                nonce: window.llAudioProcessor.nonce,
+                tab,
+                page: String(page),
+                cursor: requestCursor
+            }), queueRequestTimeoutMs);
+            if (!response.ok || payload?.success !== true || payload.data?.tab !== tab
+                || !Array.isArray(payload.data.recordings) || typeof payload.data.html !== 'string') {
                 throw new Error('queue_load_failed');
             }
 
             const data = payload.data;
-            const recordings = Array.isArray(data.recordings) ? data.recordings : [];
+            const recordings = data.recordings;
             state.queueRecordings[tab] = recordings;
             if (state.activeTab === tab) {
                 state.recordings = recordings;
@@ -986,6 +965,7 @@
             const tabsWrapper = document.querySelector('.ll-audio-processor-tabs');
             const shouldFindFirstWorkTab = !options.skipAutoSelect
                 && tab === 'queue'
+                && state.activeTab === 'queue'
                 && currentPage === 1
                 && recordings.length === 0
                 && tabsWrapper
@@ -993,6 +973,7 @@
             if (shouldFindFirstWorkTab) {
                 tabsWrapper.dataset.autoSelectWork = 'false';
                 for (const candidateTab of ['duplicates', 'reprocess']) {
+                    if (state.activeTab !== 'queue') break;
                     const candidateData = await loadQueuePage(candidateTab, 1, { skipAutoSelect: true });
                     if (
                         candidateData
@@ -1146,7 +1127,7 @@
             const queueList = e.target.closest ? e.target.closest('.ll-recordings-list') : null;
             if (e.target.closest && e.target.closest('.ll-queue-retry')) {
                 if (queueList) {
-                    loadQueuePage(queueList.dataset.tab || state.activeTab, parseInt(queueList.dataset.page || '1', 10) || 1);
+                    loadQueuePage(queueList.dataset.tab || state.activeTab, Number(queueList.dataset.requestedPage || queueList.dataset.page) || 1);
                 }
             } else if (e.target.closest && e.target.closest('.ll-queue-page-previous')) {
                 if (queueList) {
@@ -2729,23 +2710,8 @@
             }
         }
 
-        const controller = typeof AbortController === 'function' ? new AbortController() : null;
-        let timer;
         try {
-            const request = fetch(window.llAudioProcessor.ajaxUrl, {
-                method: 'POST',
-                body: data.saveForm,
-                signal: controller?.signal
-            });
-            const {response, result} = await Promise.race([
-                request.then(async response => ({response, result: await response.json()})),
-                new Promise((_, reject) => {
-                    timer = setTimeout(() => {
-                        controller?.abort();
-                        reject(new Error('audio_processor_save_timeout'));
-                    }, saveRequestTimeoutMs);
-                })
-            ]);
+            const { response, result } = await postProcessorJson(data.saveForm, saveRequestTimeoutMs);
             const receipt = result?.data;
             if (response.ok && result?.success === true
                 && receipt?.audio_post_id === postId
@@ -2762,8 +2728,6 @@
             }
         } catch (error) {
             console.error(`Could not confirm the save for ${data.recording.title}:`, error);
-        } finally {
-            clearTimeout(timer);
         }
 
         // Keep the exact upload and request ID until the server can confirm its outcome.
@@ -2878,5 +2842,30 @@
         if (confirm(t('cancelReviewConfirm', 'Are you sure you want to cancel? All processing will be lost.'))) {
             location.reload();
         }
+    }
+
+    async function postProcessorJson(body, timeoutMs) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let timer;
+        try {
+            const request = fetch(window.llAudioProcessor.ajaxUrl, { method: 'POST', body, signal: controller?.signal });
+            return await Promise.race([
+                request.then(async response => ({ response, result: await response.json() })),
+                new Promise((_, reject) => {
+                    timer = setTimeout(() => {
+                        controller?.abort();
+                        reject(new Error('audio_processor_timeout'));
+                    }, timeoutMs);
+                })
+            ]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init, { once: true });
+    } else {
+        init();
     }
 })();
