@@ -1900,7 +1900,7 @@ function ll_tools_offline_app_export_run_step(string $token) {
         }
         $phase = (string) ($job['phase'] ?? 'categories');
         if ($phase === 'categories') {
-            $result = ll_tools_offline_app_export_run_category_step($job);
+            $result = ll_tools_export_with_complete_source_reads(static fn() => ll_tools_offline_app_export_run_category_step($job));
         } elseif ($phase === 'words') {
             $result = ll_tools_offline_app_export_run_word_step($job);
         } elseif ($phase === 'media') {
@@ -1914,6 +1914,12 @@ function ll_tools_offline_app_export_run_step(string $token) {
         }
 
         if (is_wp_error($result)) {
+            if ($result->get_error_code() === 'll_tools_export_source_unavailable') {
+                // The source readers return this error before changing any staged file.
+                $job['step_pending'] = false;
+                $saved = ll_tools_offline_app_export_save_job($job);
+                return is_wp_error($saved) ? $saved : $result;
+            }
             return ll_tools_offline_app_export_fail_job($job, $result);
         }
         $result['step_pending'] = false;
@@ -1954,6 +1960,7 @@ function ll_tools_ajax_offline_app_export_step(): void {
     $job = ll_tools_offline_app_export_run_step($token);
     if (is_wp_error($job)) {
         $status = $job->get_error_code() === 'll_tools_offline_app_job_busy' ? 409 : 400;
+        if ($job->get_error_code() === 'll_tools_export_source_unavailable') { $status = 503; }
         $terminal = in_array($job->get_error_code(), [
             'll_tools_offline_app_job_not_found', 'll_tools_offline_app_job_expired',
             'll_tools_offline_app_job_forbidden', 'll_tools_offline_app_job_manifest_missing',
@@ -1981,7 +1988,7 @@ function ll_tools_handle_offline_app_export_download(): void {
     ll_tools_stream_download_file($zip_path, (string) ($job['filename'] ?? 'll-tools-offline-app.zip'), 'application/zip');
 }
 
-function ll_tools_offline_app_export_category_has_word(int $wordset_id, int $category_id): bool {
+function ll_tools_offline_app_export_category_has_word(int $wordset_id, int $category_id) {
     global $wpdb;
     $sql = $wpdb->prepare(
         "SELECT p.ID
@@ -2004,10 +2011,11 @@ function ll_tools_offline_app_export_category_has_word(int $wordset_id, int $cat
         'word-category',
         $category_id
     );
-    return (int) $wpdb->get_var($sql) > 0;
+    $id = $wpdb->get_var($sql);
+    return $wpdb->last_error !== '' ? ll_tools_export_source_read_error() : (int) $id > 0;
 }
 
-function ll_tools_offline_app_export_get_category_id_page(array $job, int $limit): array {
+function ll_tools_offline_app_export_get_category_id_page(array $job, int $limit) {
     $options = (array) ($job['options'] ?? []);
     if ((string) ($options['category_scope'] ?? 'all') === 'custom') {
         $ids = ll_tools_offline_app_normalize_id_list((array) ($options['category_ids'] ?? []));
@@ -2047,7 +2055,9 @@ function ll_tools_offline_app_export_get_category_id_page(array $job, int $limit
         $cursor,
         $query_limit
     );
-    $rows = ll_tools_offline_app_normalize_id_list(array_map('intval', (array) $wpdb->get_col($sql)));
+    $rows = $wpdb->get_col($sql);
+    if ($wpdb->last_error !== '' || !is_array($rows)) { return ll_tools_export_source_read_error(); }
+    $rows = ll_tools_offline_app_normalize_id_list(array_map('intval', $rows));
     $has_more = count($rows) > $limit;
     $ids = array_slice($rows, 0, $limit);
     return [
@@ -2104,6 +2114,7 @@ function ll_tools_offline_app_export_build_category_definition(int $wordset_id, 
 function ll_tools_offline_app_export_run_category_step(array $job) {
     $batch_size = ll_tools_offline_app_export_category_batch_size();
     $page = ll_tools_offline_app_export_get_category_id_page($job, $batch_size);
+    if (is_wp_error($page)) { return $page; }
     $wordset_id = (int) (($job['options'] ?? [])['wordset_id'] ?? 0);
     $processed = 0;
     foreach ((array) ($page['ids'] ?? []) as $category_id) {
@@ -2116,7 +2127,9 @@ function ll_tools_offline_app_export_run_category_step(array $job) {
         if (function_exists('ll_tools_user_can_view_category') && !ll_tools_user_can_view_category($term)) {
             continue;
         }
-        if (!ll_tools_offline_app_export_category_has_word($wordset_id, $category_id)) {
+        $has_word = ll_tools_offline_app_export_category_has_word($wordset_id, $category_id);
+        if (is_wp_error($has_word)) { return $has_word; }
+        if (!$has_word) {
             continue;
         }
         $job['categories'][] = ll_tools_offline_app_export_build_category_definition($wordset_id, $term);
@@ -2158,7 +2171,7 @@ function ll_tools_offline_app_export_run_category_step(array $job) {
     return $job;
 }
 
-function ll_tools_offline_app_export_get_word_id_page(int $wordset_id, int $category_id, int $after_id, int $limit): array {
+function ll_tools_offline_app_export_get_word_id_page(int $wordset_id, int $category_id, int $after_id, int $limit) {
     global $wpdb;
     $query_limit = $limit + 1;
     $sql = $wpdb->prepare(
@@ -2186,7 +2199,9 @@ function ll_tools_offline_app_export_get_word_id_page(int $wordset_id, int $cate
         $category_id,
         $query_limit
     );
-    $rows = ll_tools_offline_app_normalize_id_list(array_map('intval', (array) $wpdb->get_col($sql)));
+    $rows = $wpdb->get_col($sql);
+    if ($wpdb->last_error !== '' || !is_array($rows)) { return ll_tools_export_source_read_error(); }
+    $rows = ll_tools_offline_app_normalize_id_list(array_map('intval', $rows));
     return [
         'ids' => array_slice($rows, 0, $limit),
         'has_more' => count($rows) > $limit,
@@ -2473,17 +2488,11 @@ function ll_tools_offline_app_export_register_static_assets(array &$job) {
     return true;
 }
 
-function ll_tools_offline_app_export_run_word_step(array $job) {
-    $categories = array_values((array) ($job['categories'] ?? []));
-    $category_index = max(0, (int) ($job['word_category_index'] ?? 0));
-    if ($category_index >= count($categories)) {
-        return new WP_Error('ll_tools_offline_app_job_word_cursor_invalid', __('Offline app export word progress is invalid.', 'll-tools-text-domain'));
-    }
-    $category = is_array($categories[$category_index] ?? null) ? $categories[$category_index] : [];
+function ll_tools_offline_app_export_read_word_batch(array $job, array $category, int $wordset_id) {
     $category_id = (int) ($category['id'] ?? 0);
-    $wordset_id = (int) (($job['options'] ?? [])['wordset_id'] ?? 0);
     $batch_size = ll_tools_offline_app_export_word_batch_size();
     $page = ll_tools_offline_app_export_get_word_id_page($wordset_id, $category_id, (int) ($job['word_cursor'] ?? 0), $batch_size);
+    if (is_wp_error($page)) { return $page; }
     $candidate_ids = array_values((array) ($page['ids'] ?? []));
     $term = $category_id > 0 ? get_term($category_id, 'word-category') : null;
     if (!($term instanceof WP_Term) || is_wp_error($term)) {
@@ -2495,7 +2504,9 @@ function ll_tools_offline_app_export_run_word_step(array $job) {
         $config = $category;
         $config['__candidate_word_ids'] = array_map('intval', $candidate_ids);
         $config['__skip_quiz_config_merge'] = true;
-        $rows = ll_get_words_by_category($term, (string) ($category['option_type'] ?? 'image'), [$wordset_id], $config);
+        $complete = true;
+        $rows = ll_get_words_by_category($term, (string) ($category['option_type'] ?? 'image'), [$wordset_id], $config, $complete);
+        if (!$complete) { return ll_tools_export_source_read_error(); }
         $rows = ll_tools_offline_app_filter_words_to_wordset((array) $rows, $wordset_id);
     }
 
@@ -2510,21 +2521,39 @@ function ll_tools_offline_app_export_run_word_step(array $job) {
         $asset_entries,
         $warnings
     );
-    foreach ($asset_entries as $asset_entry) {
+    return [
+        'ids' => $candidate_ids, 'has_more' => $page['has_more'], 'words' => $rewritten_rows,
+        'assets' => $asset_entries, 'warnings' => $warnings, 'gender' => ll_tools_offline_app_get_gender_runtime_config($wordset_id),
+    ];
+}
+
+function ll_tools_offline_app_export_run_word_step(array $job) {
+    $categories = array_values((array) ($job['categories'] ?? []));
+    $category_index = max(0, (int) ($job['word_category_index'] ?? 0));
+    if ($category_index >= count($categories)) {
+        return new WP_Error('ll_tools_offline_app_job_word_cursor_invalid', __('Offline app export word progress is invalid.', 'll-tools-text-domain'));
+    }
+    $category = is_array($categories[$category_index] ?? null) ? $categories[$category_index] : [];
+    $category_id = (int) ($category['id'] ?? 0);
+    $wordset_id = (int) (($job['options'] ?? [])['wordset_id'] ?? 0);
+    $page = ll_tools_export_with_complete_source_reads(static fn() => ll_tools_offline_app_export_read_word_batch($job, $category, $wordset_id));
+    if (is_wp_error($page)) { return $page; }
+    $candidate_ids = $page['ids'];
+    foreach ($page['assets'] as $asset_entry) {
         $registered = ll_tools_offline_app_export_register_asset($job, (array) $asset_entry);
         if (is_wp_error($registered)) {
             return $registered;
         }
     }
-    foreach ($warnings as $warning) {
+    foreach ($page['warnings'] as $warning) {
         $saved_warning = ll_tools_offline_app_export_add_warning($job, (string) $warning);
         if (is_wp_error($saved_warning)) {
             return $saved_warning;
         }
     }
 
-    $gender_runtime = ll_tools_offline_app_get_gender_runtime_config($wordset_id);
-    foreach ($rewritten_rows as $word) {
+    $gender_runtime = $page['gender'];
+    foreach ($page['words'] as $word) {
         if (!is_array($word)) {
             continue;
         }
@@ -3048,7 +3077,7 @@ function ll_tools_offline_app_export_write_readme(array $job, array $payload_dat
 }
 
 function ll_tools_offline_app_export_initialize_data(array $job) {
-    $payload_data = ll_tools_offline_app_export_build_payload($job);
+    $payload_data = ll_tools_export_with_complete_source_reads(static fn() => ll_tools_offline_app_export_build_payload($job));
     if (is_wp_error($payload_data)) {
         return $payload_data;
     }

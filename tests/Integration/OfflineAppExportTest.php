@@ -919,6 +919,74 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_interrupted_source_reads_can_resume_without_skipping_categories_or_words(): void
+    {
+        global $wpdb;
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = wp_insert_term('Offline read recovery ' . wp_generate_uuid4(), 'wordset');
+        $category = wp_insert_term('Offline read recovery ' . wp_generate_uuid4(), 'word-category');
+        $wordset_id = (int) $wordset['term_id'];
+        $category_id = (int) $category['term_id'];
+        $first = $this->createPublishedOfflineTextWord('Offline read alpha', 'alpha', $category_id, $wordset_id);
+        $this->createPublishedOfflineTextWord('Offline read beta', 'beta', $category_id, $wordset_id);
+        $this->applyOfflineWordsetCategoryConfig($this->getOfflineWordCategoryId($first), $wordset_id, 'text_title', 'text_translation');
+        $one_word = static fn(): int => 1;
+        add_filter('ll_tools_offline_app_export_word_batch_size', $one_word);
+        add_filter('ll_tools_quiz_min_words', $one_word);
+        $token = '';
+        try {
+            $start = ll_tools_offline_app_export_prepare_job(['ll_offline_wordset_id' => $wordset_id]);
+            $this->assertIsArray($start);
+            $token = $start['token'];
+            foreach (['categories' => 'SELECT DISTINCT tt_cat.term_id', 'words' => 'SELECT DISTINCT p.ID'] as $phase => $needle) {
+                if ($phase === 'words') {
+                    $first_batch = ll_tools_offline_app_export_run_step($token);
+                    $this->assertSame(1, $first_batch['batch']['words']);
+                }
+                $before = ll_tools_offline_app_export_load_job($token);
+                $this->assertSame($phase, $before['phase']);
+                $failure = static fn(string $query): string => str_contains($query, $needle) && str_contains($query, 'tr_ws')
+                    ? 'SELECT * FROM ll_tools_missing_offline_export_source' : $query;
+                $suppressed = $wpdb->suppress_errors(true);
+                add_filter('query', $failure);
+                try { $result = ll_tools_offline_app_export_run_step($token); }
+                finally { remove_filter('query', $failure); $wpdb->suppress_errors($suppressed); }
+                $this->assertWPError($result);
+                $this->assertSame('ll_tools_export_source_unavailable', $result->get_error_code());
+                $after = ll_tools_offline_app_export_load_job($token);
+                $this->assertFalse($after['step_pending']);
+                foreach (['phase', 'category_cursor', 'word_cursor', 'processed_categories', 'processed_words', 'usable_words'] as $key) {
+                    $this->assertSame($before[$key], $after[$key], $key);
+                }
+                $this->assertIsArray(ll_tools_offline_app_export_run_step($token));
+            }
+            $recovered = ll_tools_offline_app_export_load_job($token);
+            $this->assertSame(2, $recovered['usable_words']);
+            $this->assertSame('media', $recovered['phase']);
+            for ($i = 0; $i < 30 && $recovered['phase'] === 'media'; $i++) {
+                $recovered = ll_tools_offline_app_export_run_step($token);
+                $this->assertIsArray($recovered);
+            }
+            $this->assertSame('data', $recovered['phase']);
+            wp_cache_delete($wordset_id, 'terms');
+            $failure = static fn(string $query): string => str_contains($query, "FROM {$wpdb->terms} AS t INNER JOIN {$wpdb->term_taxonomy} AS tt")
+                ? 'SELECT * FROM ll_tools_missing_offline_export_source' : $query;
+            $suppressed = $wpdb->suppress_errors(true);
+            add_filter('query', $failure);
+            try { $result = ll_tools_offline_app_export_run_step($token); }
+            finally { remove_filter('query', $failure); $wpdb->suppress_errors($suppressed); }
+            $this->assertWPError($result);
+            $this->assertSame('ll_tools_export_source_unavailable', $result->get_error_code());
+            $this->assertSame('init', ll_tools_offline_app_export_load_job($token)['data_stage']);
+            $this->assertIsArray(ll_tools_offline_app_export_run_step($token));
+            $this->assertSame('first_rows', ll_tools_offline_app_export_load_job($token)['data_stage']);
+        } finally {
+            remove_filter('ll_tools_offline_app_export_word_batch_size', $one_word);
+            remove_filter('ll_tools_quiz_min_words', $one_word);
+            if ($token !== '') { ll_tools_offline_app_export_delete_job($token); }
+        }
+    }
+
     public function test_offline_app_export_job_starts_cheap_and_caps_every_phase(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
