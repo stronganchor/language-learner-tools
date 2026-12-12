@@ -95,7 +95,8 @@
 
                 mediaFrame.on('select', function () {
                     var selection = mediaFrame.state().get('selection');
-                    var attachment = selection && selection.first ? selection.first().toJSON() : null;
+                    var model = selection && selection.first ? selection.first() : null;
+                    var attachment = model && typeof model.toJSON === 'function' ? model.toJSON() : null;
                     if (!attachment || !attachment.id) {
                         return;
                     }
@@ -120,12 +121,13 @@
         renderState();
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
-        var pickers = document.querySelectorAll('[data-ll-wordset-button-image-picker]');
-        if (!pickers.length) {
-            return;
-        }
+    function initPickers() {
+        document.querySelectorAll('[data-ll-wordset-button-image-picker]').forEach(initWordsetButtonImagePicker);
+    }
 
-        pickers.forEach(initWordsetButtonImagePicker);
-    });
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initPickers, { once: true });
+    } else {
+        initPickers();
+    }
 })();
