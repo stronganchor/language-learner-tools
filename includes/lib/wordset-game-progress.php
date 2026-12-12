@@ -39,6 +39,24 @@ function ll_tools_wordset_games_progress_scope(int $wordset_id, int $user_id, ?b
 function ll_tools_wordset_games_starter_category_id(int $wordset_id, ?bool &$complete = null): int {
     $complete = true;
     if ($wordset_id <= 0) { return 0; }
+    // A course may choose a specific owned lesson without matching translated names.
+    // The game pools still enforce visibility, exclusions and each game's media rules.
+    global $wpdb;
+    $wpdb->last_error = '';
+    $configured = get_term_meta($wordset_id, 'll_tools_games_starter_category_id', true);
+    if ($wpdb->last_error !== '') {
+        $complete = false;
+        return 0;
+    }
+    if ($configured !== '') {
+        $id = filter_var($configured, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$id || ll_tools_get_category_wordset_owner_id($id, $complete) !== $wordset_id || !$complete) {
+            return 0;
+        }
+        $members = ll_tools_wordset_games_query_word_ids_for_category_batch($wordset_id, $id, 1, 0, $complete);
+        return $complete && $members ? $id : 0;
+    }
+
     $name = (string) apply_filters('ll_tools_wordset_games_starter_lesson_name', 'Hayvanlar 1', $wordset_id);
     if ($name === '') { return 0; }
     $candidates = get_terms(['taxonomy' => 'word-category', 'name' => $name, 'hide_empty' => false, 'fields' => 'ids']);

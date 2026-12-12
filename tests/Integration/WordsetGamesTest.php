@@ -440,6 +440,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $wordsetId = $fixture['wordset_id'];
         $wordIds = $fixture['eligible_word_ids'];
         [$curatedWord, $authoredWord] = $wordIds;
+        // This word is compared with Self Check, which accepts at most three tokens.
+        $authoredRecording = ll_tools_wordset_games_get_word_audio_posts($authoredWord)[0];
+        update_post_meta($authoredRecording->ID, 'recording_ipa', 'launch ipa 2');
+        delete_post_meta($authoredRecording->ID, 'recording_text');
         $approvedRecording = ll_tools_wordset_games_get_word_audio_posts($curatedWord)[0];
         $untranscribedRecording = ll_tools_wordset_games_get_word_audio_posts($wordIds[5])[0];
         delete_post_meta($untranscribedRecording->ID, 'recording_ipa');
@@ -474,7 +478,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('Reviewed Word', $targets[0]['title']);
         $this->assertSame('reviewed ipa', $targets[0]['recording_ipa']);
         $this->assertSame(['reviewed alternative'], $targets[0]['ipaVariants']);
-        $this->assertSame('speaking launch ipa 2', $targets[1]['recording_ipa']);
+        $this->assertSame('launch ipa 2', $targets[1]['recording_ipa']);
         $this->assertStringEndsWith('/speaking-launch-word-2-isolation.mp3', $targets[1]['audioUrl']);
         $this->assertSame(
             ll_tools_zipa_self_check_reference($wordsetId, $authoredWord, $settings),
@@ -4967,6 +4971,31 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertCount($expectedCap, (array) ($entry['words'] ?? []));
             $this->assertTrue((bool) ($entry['launchable'] ?? false));
         }
+    }
+
+    public function test_explicit_game_starter_requires_owned_members_and_respects_study_history(): void
+    {
+        $f = $this->createLineupFixture('en', null, 8, ['line-up']);
+        $ws = (int) $f['wordset_id'];
+        $cat = $this->resolveEffectiveCategoryId((int) $f['category_id'], $ws);
+        $uid = self::factory()->user->create();
+        $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $empty = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($empty, $ws);
+        ll_tools_set_category_wordset_owner($cat, $ws);
+        $key = 'll_tools_games_starter_category_id';
+        update_term_meta($other, $key, $cat);
+        $this->assertSame(0, ll_tools_wordset_games_starter_category_id($other, $complete));
+        $this->assertTrue($complete);
+        update_term_meta($ws, $key, $empty);
+        $this->assertSame(0, ll_tools_wordset_games_starter_category_id($ws, $complete));
+        update_term_meta($ws, $key, $cat);
+        $this->assertSame($cat, ll_tools_wordset_games_progress_scope($ws, 0, $complete)['starter_category_id']);
+        $this->assertTrue($complete);
+        $this->assertSame(1, ll_tools_wordset_games_build_lineup_pool($ws, $uid)['available_sequence_count']);
+        $this->seedWordProgressRow($uid, $f['word_ids'][0], $cat, $ws, ['total_coverage' => 1]);
+        $this->assertSame(0, ll_tools_wordset_games_progress_scope($ws, $uid, $complete)['starter_category_id']);
+        $this->assertTrue($complete);
     }
 
     public function test_speaking_games_start_only_in_hayvanlar_until_the_learner_studies_any_word(): void
