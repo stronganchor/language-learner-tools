@@ -16,16 +16,29 @@ export const DEFAULT_ARCHIVE_LIMITS = Object.freeze({
 });
 const HARD_MAX_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024;
 
-function repairOfflineShellIndexHtml(webRoot) {
+export function repairOfflineShellIndexHtml(webRoot) {
   const indexPath = path.join(webRoot, 'index.html');
   if (!fs.existsSync(indexPath)) {
     return;
   }
 
   const original = fs.readFileSync(indexPath, 'utf8');
-  const repaired = original
+  let repaired = original
     .replace(/(src=|href=)"https?:\/\/\.\//g, '$1"./')
     .replace(/(src=|href=)'https?:\/\/\.\//g, "$1'./");
+
+  // Earlier exports initialized widget globals in the launcher, after the
+  // options and audio modules had already read them during script evaluation.
+  const dataScript = /<script\s+src=["']\.\/data\/offline-data\.js["']\s*>\s*<\/script>/i.exec(repaired);
+  const widgetStart = repaired.search(/<script\s+src=["']\.\/plugin\/js\/flashcard-widget\//i);
+  if (dataScript && widgetStart > dataScript.index) {
+    const afterData = dataScript.index + dataScript[0].length;
+    if (!/\bllToolsFlashcardsData\s*=/.test(repaired.slice(afterData, widgetStart))) {
+      const initialization = '\n<script>window.llToolsFlashcardsData = window.llToolsOfflineData.flashcards || {};\n'
+        + 'window.llToolsFlashcardsMessages = window.llToolsOfflineData.messages || {};</script>';
+      repaired = repaired.slice(0, afterData) + initialization + repaired.slice(afterData);
+    }
+  }
 
   if (repaired !== original) {
     fs.writeFileSync(indexPath, repaired, 'utf8');

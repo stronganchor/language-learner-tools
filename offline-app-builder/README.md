@@ -63,6 +63,7 @@ export fails with a request to start a new export; replaying that uncertain
 append would corrupt the bundle.
 On WSL, `/mnt/c/...` and `C:\...` bundle paths are both supported.
 Each build syncs the current bundle into Android before packaging and refreshes its launcher name. A bundle with an app icon supplies the launcher artwork. A bundle without one restores the Capacitor icons, including in a previously branded workspace.
+Preparation and Android packaging repair older exported shells that loaded the quiz widget before exposing its configuration. Rebuilding a previously prepared bundle applies this repair to the packaged assets.
 If the bundle includes a wordset-specific offline STT bundle, it is kept under `workspace/bundle/www/content/stt-models/...` and packaged into the APK with the rest of the web assets.
 Archive preparation rejects compressed zip files larger than 2 GiB before opening them, absolute/traversal paths, symbolic links, more than 20,000 entries, entries larger than 2 GiB, and archives larger than 4 GiB uncompressed. Code-level overrides of the compressed-file limit remain hard-capped at 4 GiB. IPA training `data.json` entries are capped at 128 MiB before they are read into memory.
 

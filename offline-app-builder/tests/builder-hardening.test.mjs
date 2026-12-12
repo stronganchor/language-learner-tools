@@ -11,10 +11,31 @@ import {
   validateArchiveEntries,
   validateArchiveFileSize,
   prepareBundle,
+  repairOfflineShellIndexHtml,
 } from '../scripts/prepare-bundle.mjs';
 import { resolveAndroidPackageConfig } from '../scripts/build-apk.mjs';
 import { applyBundledAppIcon, resolvePreparedIcon } from '../scripts/apply-app-icon.mjs';
 import { readTrainingBundleData } from '../scripts/inject-stt-bundle.mjs';
+
+test('older exported shells initialize widget settings before the first widget and keep one initializer across rebuilds', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'll-tools-old-shell-'));
+  t.after(() => fs.removeSync(dir));
+  const input = path.join(dir, 'input');
+  const dataTag = '<script src="./data/offline-data.js"></script>';
+  const widgetTag = '<script src="./plugin/js/flashcard-widget/options.js"></script>';
+  const html = dataTag + '\n' + widgetTag;
+  fs.outputJsonSync(path.join(input, 'bundle-manifest.json'), { app: { name: 'Fixture' } });
+  fs.outputFileSync(path.join(input, 'www/index.html'), html);
+  const state = prepareBundle(input, { rootDir: path.join(dir, 'builder') });
+  const staged = path.join(state.webRoot, 'index.html');
+  const repaired = fs.readFileSync(staged, 'utf8');
+  assert.equal(fs.readFileSync(path.join(input, 'www/index.html'), 'utf8'), html);
+  const initialization = repaired.slice(dataTag.length, repaired.indexOf(widgetTag));
+  assert.match(initialization, /window\.llToolsFlashcardsData = window\.llToolsOfflineData\.flashcards/);
+  assert.match(initialization, /window\.llToolsFlashcardsMessages = window\.llToolsOfflineData\.messages/);
+  repairOfflineShellIndexHtml(state.webRoot);
+  assert.equal(fs.readFileSync(staged, 'utf8'), repaired);
+});
 
 test('persistent Capacitor config excludes release signing secrets', () => {
   const previous = {

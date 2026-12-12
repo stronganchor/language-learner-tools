@@ -3,7 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { prepareBundle, sanitizeSegment, writeCapacitorConfig } from './prepare-bundle.mjs';
+import { prepareBundle, repairOfflineShellIndexHtml, sanitizeSegment, writeCapacitorConfig } from './prepare-bundle.mjs';
 import { applyBundledAppIcon } from './apply-app-icon.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -300,6 +300,8 @@ async function main() {
   writeAndroidAppProperties(preparedState);
   // Capacitor's build command uses the assets already copied into Android.
   runCapacitor(['sync', 'android']);
+  // A previously prepared workspace can be built without an explicit input.
+  repairOfflineShellIndexHtml(path.join(ANDROID_DIR, 'app', 'src', 'main', 'assets', 'public'));
   writeLauncherLabel(config.appName);
   await applyBundledAppIcon(preparedState);
 
