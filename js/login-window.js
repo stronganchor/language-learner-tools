@@ -123,15 +123,13 @@
 
     function requestServerSuggestion() {
       var email = String(emailInput.value || "").trim();
-      var currentRequest;
+      var currentRequest = requestId;
       var body;
 
       if (isCustomUsername() || !ajaxConfig.ajaxUrl || !ajaxConfig.suggestUsernameNonce || !/.+@.+\..+/.test(email)) {
         return;
       }
 
-      currentRequest = requestId + 1;
-      requestId = currentRequest;
       body = new URLSearchParams();
       body.set("action", "ll_tools_suggest_learner_username");
       body.set("nonce", ajaxConfig.suggestUsernameNonce);
@@ -169,6 +167,8 @@
     function updateFromEmail() {
       var localSuggestion;
 
+      requestId += 1;
+      window.clearTimeout(debounceTimer);
       if (isCustomUsername()) {
         return;
       }
@@ -176,7 +176,6 @@
       localSuggestion = localUsernameSuggestion(emailInput.value);
       setSuggestedUsername(localSuggestion);
 
-      window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(requestServerSuggestion, 250);
     }
 
@@ -251,10 +250,16 @@
     initFocus(root);
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
+  function initLoginWindows() {
     var roots = document.querySelectorAll("[data-ll-tools-login-window]");
     for (var i = 0; i < roots.length; i += 1) {
       initLoginWindow(roots[i]);
     }
-  });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initLoginWindows, { once: true });
+  } else {
+    initLoginWindows();
+  }
 })();
