@@ -347,18 +347,18 @@
             html += '</div>';
 
             html += '<div class="ll-editor-hub-field' + textMissingClass + '">';
-            html += '<label>' + escapeHtml(t('recording_text', 'Text')) + '</label>';
-            html += '<input type="text" data-recording-field="text" value="' + escapeHtml(textValue) + '" />';
+            html += '<label for="ll-editor-hub-recording-' + recId + '-text">' + escapeHtml(t('recording_text', 'Text')) + '</label>';
+            html += '<input type="text" id="ll-editor-hub-recording-' + recId + '-text" data-recording-field="text" value="' + escapeHtml(textValue) + '" />';
             html += '</div>';
 
             html += '<div class="ll-editor-hub-field' + translationMissingClass + '">';
-            html += '<label>' + escapeHtml(t('recording_translation', 'Translation')) + '</label>';
-            html += '<input type="text" data-recording-field="translation" value="' + escapeHtml(translationValue) + '" />';
+            html += '<label for="ll-editor-hub-recording-' + recId + '-translation">' + escapeHtml(t('recording_translation', 'Translation')) + '</label>';
+            html += '<input type="text" id="ll-editor-hub-recording-' + recId + '-translation" data-recording-field="translation" value="' + escapeHtml(translationValue) + '" />';
             html += '</div>';
 
             html += '<div class="ll-editor-hub-field' + ipaMissingClass + '">';
-            html += '<label>' + escapeHtml(t('recording_ipa', 'Pronunciation')) + '</label>';
-            html += '<input type="text" data-recording-field="ipa" value="' + escapeHtml(ipaValue) + '" />';
+            html += '<label for="ll-editor-hub-recording-' + recId + '-ipa">' + escapeHtml(t('recording_ipa', 'Pronunciation')) + '</label>';
+            html += '<input type="text" id="ll-editor-hub-recording-' + recId + '-ipa" data-recording-field="ipa" value="' + escapeHtml(ipaValue) + '" />';
             html += '</div>';
 
             html += '</div>';
@@ -454,63 +454,63 @@
         html += '<section class="ll-editor-hub-section">';
 
         html += '<div class="ll-editor-hub-field' + wordMissing + '">';
-        html += '<label>' + escapeHtml(t('word', 'Word')) + '</label>';
-        html += '<input type="text" data-word-field="word_text" value="' + escapeHtml(wordText) + '" />';
+        html += '<label for="ll-editor-hub-word-text">' + escapeHtml(t('word', 'Word')) + '</label>';
+        html += '<input type="text" id="ll-editor-hub-word-text" data-word-field="word_text" value="' + escapeHtml(wordText) + '" />';
         html += '</div>';
 
         html += '<div class="ll-editor-hub-field' + translationMissing + '">';
-        html += '<label>' + escapeHtml(t('translation', 'Translation')) + '</label>';
-        html += '<input type="text" data-word-field="word_translation" value="' + escapeHtml(wordTranslation) + '" />';
+        html += '<label for="ll-editor-hub-word-translation">' + escapeHtml(t('translation', 'Translation')) + '</label>';
+        html += '<input type="text" id="ll-editor-hub-word-translation" data-word-field="word_translation" value="' + escapeHtml(wordTranslation) + '" />';
         html += '</div>';
 
         html += '<div class="ll-editor-hub-field' + noteMissing + '">';
-        html += '<label>' + escapeHtml(t('note', 'Note')) + '</label>';
-        html += '<textarea rows="3" data-word-field="word_note">' + escapeHtml(wordNote) + '</textarea>';
+        html += '<label for="ll-editor-hub-word-note">' + escapeHtml(t('note', 'Note')) + '</label>';
+        html += '<textarea rows="3" id="ll-editor-hub-word-note" data-word-field="word_note">' + escapeHtml(wordNote) + '</textarea>';
         html += '</div>';
 
         if (answerOptionsTextOnly) {
             html += '<div class="ll-editor-hub-field">';
-            html += '<label>' + escapeHtml(t('wrong_answer_options', 'Wrong answer options (one per line)')) + '</label>';
-            html += '<textarea rows="4" dir="auto" data-word-field="specific_wrong_answer_texts">' + escapeHtml(wrongAnswerTexts) + '</textarea>';
+            html += '<label for="ll-editor-hub-specific-wrong-answer-texts">' + escapeHtml(t('wrong_answer_options', 'Wrong answer options (one per line)')) + '</label>';
+            html += '<textarea rows="4" dir="auto" id="ll-editor-hub-specific-wrong-answer-texts" data-word-field="specific_wrong_answer_texts">' + escapeHtml(wrongAnswerTexts) + '</textarea>';
             html += '</div>';
         }
 
         html += '<div class="ll-editor-hub-field' + dictMissing + '">';
-        html += '<label>' + escapeHtml(t('dictionary_entry', 'Dictionary entry')) + '</label>';
-        html += '<input type="text" data-word-field="dictionary_entry_lookup" value="' + escapeHtml(dictTitle) + '" placeholder="' + escapeHtml(t('dictionary_placeholder', 'Type to select or create dictionary entry')) + '" autocomplete="off" />';
+        html += '<label for="ll-editor-hub-dictionary-entry-lookup">' + escapeHtml(t('dictionary_entry', 'Dictionary entry')) + '</label>';
+        html += '<input type="text" id="ll-editor-hub-dictionary-entry-lookup" data-word-field="dictionary_entry_lookup" value="' + escapeHtml(dictTitle) + '" placeholder="' + escapeHtml(t('dictionary_placeholder', 'Type to select or create dictionary entry')) + '" autocomplete="off" />';
         html += '<input type="hidden" data-word-field="dictionary_entry_id" value="' + escapeHtml(dictId) + '" />';
         html += '</div>';
 
         html += '<div class="ll-editor-hub-field' + posMissing + '">';
-        html += '<label>' + escapeHtml(t('part_of_speech', 'Part of speech')) + '</label>';
-        html += '<select data-word-field="part_of_speech">' + buildSelectOptions(uiOptions.part_of_speech || [], posSlug, itemFieldValue(item, 'part_of_speech.label')) + '</select>';
+        html += '<label for="ll-editor-hub-part-of-speech">' + escapeHtml(t('part_of_speech', 'Part of speech')) + '</label>';
+        html += '<select id="ll-editor-hub-part-of-speech" data-word-field="part_of_speech">' + buildSelectOptions(uiOptions.part_of_speech || [], posSlug, itemFieldValue(item, 'part_of_speech.label')) + '</select>';
         html += '</div>';
 
         if (uiOptions.flags && uiOptions.flags.gender) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--noun' + genderMissing + '" data-field-wrap="grammatical_gender">';
-            html += '<label>' + escapeHtml(t('gender', 'Gender')) + '</label>';
-            html += '<select data-word-field="grammatical_gender">' + buildSelectOptions(uiOptions.gender || [], genderValue, itemFieldValue(item, 'grammatical_gender.label')) + '</select>';
+            html += '<label for="ll-editor-hub-grammatical-gender">' + escapeHtml(t('gender', 'Gender')) + '</label>';
+            html += '<select id="ll-editor-hub-grammatical-gender" data-word-field="grammatical_gender">' + buildSelectOptions(uiOptions.gender || [], genderValue, itemFieldValue(item, 'grammatical_gender.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.plurality) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--noun' + pluralityMissing + '" data-field-wrap="grammatical_plurality">';
-            html += '<label>' + escapeHtml(t('plurality', 'Plurality')) + '</label>';
-            html += '<select data-word-field="grammatical_plurality">' + buildSelectOptions(uiOptions.plurality || [], pluralityValue, itemFieldValue(item, 'grammatical_plurality.label')) + '</select>';
+            html += '<label for="ll-editor-hub-grammatical-plurality">' + escapeHtml(t('plurality', 'Plurality')) + '</label>';
+            html += '<select id="ll-editor-hub-grammatical-plurality" data-word-field="grammatical_plurality">' + buildSelectOptions(uiOptions.plurality || [], pluralityValue, itemFieldValue(item, 'grammatical_plurality.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.verb_tense) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--verb' + verbTenseMissing + '" data-field-wrap="verb_tense">';
-            html += '<label>' + escapeHtml(t('verb_tense', 'Verb tense')) + '</label>';
-            html += '<select data-word-field="verb_tense">' + buildSelectOptions(uiOptions.verb_tense || [], verbTenseValue, itemFieldValue(item, 'verb_tense.label')) + '</select>';
+            html += '<label for="ll-editor-hub-verb-tense">' + escapeHtml(t('verb_tense', 'Verb tense')) + '</label>';
+            html += '<select id="ll-editor-hub-verb-tense" data-word-field="verb_tense">' + buildSelectOptions(uiOptions.verb_tense || [], verbTenseValue, itemFieldValue(item, 'verb_tense.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.verb_mood) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--verb' + verbMoodMissing + '" data-field-wrap="verb_mood">';
-            html += '<label>' + escapeHtml(t('verb_mood', 'Verb mood')) + '</label>';
-            html += '<select data-word-field="verb_mood">' + buildSelectOptions(uiOptions.verb_mood || [], verbMoodValue, itemFieldValue(item, 'verb_mood.label')) + '</select>';
+            html += '<label for="ll-editor-hub-verb-mood">' + escapeHtml(t('verb_mood', 'Verb mood')) + '</label>';
+            html += '<select id="ll-editor-hub-verb-mood" data-word-field="verb_mood">' + buildSelectOptions(uiOptions.verb_mood || [], verbMoodValue, itemFieldValue(item, 'verb_mood.label')) + '</select>';
             html += '</div>';
         }
 

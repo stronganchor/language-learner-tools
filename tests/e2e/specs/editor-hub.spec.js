@@ -89,3 +89,24 @@ test('editing a note keeps a saved grammar choice that is no longer offered for 
   await page.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => saved).toEqual([{ gender: 'common', note: 'Corrected spelling' }]);
 });
+
+test('Editor Hub text, grammar and recording labels focus their own controls', async ({ page }) => {
+  const recordingItems = [51, 52].map(id => ({ id, label: `Recording ${id}` }));
+  await mountEditorHub(page, {
+    items: [{ ...initialItems[0], recordings: recordingItems, answer_options_text_only: true,
+      part_of_speech: { slug: 'noun' } }],
+    ui_options: { flags: { gender: true, plurality: true, verb_tense: true, verb_mood: true },
+      part_of_speech: [{ value: 'noun', label: 'Noun' }, { value: 'verb', label: 'Verb' }] },
+    i18n: { word: 'Kelime', recording_ipa: 'Söyleyiş' }
+  });
+  const card = page.locator('[data-ll-card]');
+  await expect(card.getByRole('textbox', { name: 'Kelime', exact: true })).toHaveValue('Word 11');
+  const labels = await card.locator('.ll-editor-hub-field label').evaluateAll(elements => elements.map(label => (
+    Boolean(label.control) && label.control === label.parentElement.querySelector('input, textarea, select')
+  )));
+  expect(labels.length).toBe(16);
+  expect(labels.every(Boolean)).toBe(true);
+  const lastRecording = card.locator('[data-recording-id="52"]');
+  await lastRecording.getByText('Söyleyiş', { exact: true }).click();
+  await expect(lastRecording.getByRole('textbox', { name: 'Söyleyiş' })).toBeFocused();
+});
