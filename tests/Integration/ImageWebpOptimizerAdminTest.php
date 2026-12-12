@@ -333,6 +333,37 @@ final class ImageWebpOptimizerAdminTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('Optimizer Secret Label', $html);
     }
 
+    public function test_failed_queue_item_read_can_be_retried_without_a_partial_index(): void
+    {
+        global $wpdb;
+        [$first, $second] = $this->createWordImagePosts(2, 'webp-queue-retry');
+        $_POST = ['nonce' => wp_create_nonce(LL_TOOLS_WEBP_OPTIMIZER_NONCE_ACTION), 'include_non_flagged' => '1', 'ids_only' => '1'];
+        $_REQUEST = $_POST;
+        $interrupted = false;
+        $fail = static function ($value, $id, $key) use ($second, $wpdb, &$interrupted) {
+            if ((int) $id === $second && $key === '_thumbnail_id') {
+                $interrupted = true;
+                $wpdb->last_error = 'test image metadata unavailable';
+                return 0;
+            }
+            return $value;
+        };
+        add_filter('get_post_metadata', $fail, 10, 3);
+        try {
+            $response = $this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax');
+            $this->assertTrue($interrupted);
+            $this->assertFalse($response['success']);
+            $this->assertArrayNotHasKey('ids', $response['data']);
+        } finally {
+            remove_filter('get_post_metadata', $fail);
+            $wpdb->last_error = '';
+        }
+        $response = $this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax');
+        $this->assertTrue($response['success']);
+        $this->assertContains($first, $response['data']['ids']);
+        $this->assertContains($second, $response['data']['ids']);
+    }
+
     public function test_visibility_change_during_index_build_discards_ids_and_summary(): void
     {
         $scope = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Optimizer Changing Scope']);

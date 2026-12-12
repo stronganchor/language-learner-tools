@@ -118,6 +118,14 @@ function ll_tools_get_webp_optimizer_summary_snapshot(): array {
     return ['status' => 'pending', 'count' => null];
 }
 
+/** @return array|WP_Error A readable image, an excluded image, or an incomplete source read. */
+function ll_tools_webp_optimizer_read_queue_item(int $id, bool $with_presentation = true) {
+    return ll_tools_with_complete_source_reads(static function () use ($id, $with_presentation) {
+        $item = ll_tools_webp_optimizer_build_item($id, $complete, $with_presentation);
+        return $complete ? $item : ll_tools_webp_optimizer_summary_source_error();
+    }, 'll_tools_webp_optimizer_summary_source_error');
+}
+
 /** One bounded image page, using the optimizer's exact visibility and conversion predicates. */
 function ll_tools_webp_optimizer_summary_step(array $state) {
     global $wpdb;
@@ -132,11 +140,7 @@ function ll_tools_webp_optimizer_summary_step(array $state) {
     foreach ($ids as $id) {
         // Check each item's final query before the next cached item can clear
         // last_error in its own permission helpers.
-        $item = ll_tools_with_complete_source_reads(static function () use ($id) {
-            $complete = true;
-            $item = ll_tools_webp_optimizer_build_item((int) $id, $complete);
-            return $complete ? $item : ll_tools_webp_optimizer_summary_source_error();
-        }, 'll_tools_webp_optimizer_summary_source_error');
+        $item = ll_tools_webp_optimizer_read_queue_item((int) $id, false);
         if (is_wp_error($item)) { return $item; }
         if (!empty($item['needs_conversion'])) { $state['count']++; }
         $state['cursor'] = (int) $id;

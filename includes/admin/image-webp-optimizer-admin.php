@@ -859,7 +859,8 @@ function ll_tools_webp_optimizer_sort_queue_rows(array &$rows): void {
     });
 }
 
-function ll_tools_webp_optimizer_build_queue_index(array $args, int $scan_batch_size): array {
+function ll_tools_webp_optimizer_build_queue_index(array $args, int $scan_batch_size, ?bool &$complete = null): array {
+    $complete = true;
     $cache_ttl = ll_tools_webp_optimizer_queue_index_cache_ttl();
     $cache_key = ll_tools_webp_optimizer_queue_index_cache_key($args, $scan_batch_size);
     if ($cache_ttl > 0) {
@@ -876,19 +877,26 @@ function ll_tools_webp_optimizer_build_queue_index(array $args, int $scan_batch_
 
     do {
         $query_args = ll_tools_webp_optimizer_queue_base_query_args($args, $scan_batch_size, $scan_page);
-        $post_ids = get_posts($query_args);
-        $post_ids = array_values(array_filter(array_map('intval', (array) $post_ids), static function (int $post_id): bool {
-            return $post_id > 0;
-        }));
-
-        if (!empty($post_ids) && function_exists('_prime_post_caches')) {
-            _prime_post_caches($post_ids, false, true);
+        $post_ids = ll_tools_with_complete_source_reads(static function () use ($query_args) {
+            $ids = array_filter(array_map('intval', get_posts($query_args)), static fn(int $id): bool => $id > 0);
+            if ($ids && function_exists('_prime_post_caches')) {
+                _prime_post_caches($ids, false, true);
+            }
+            return $ids;
+        }, 'll_tools_webp_optimizer_summary_source_error');
+        if (is_wp_error($post_ids)) {
+            $complete = false;
+            return [];
         }
 
         foreach ($post_ids as $post_id) {
             // The index needs exact access, filtering and conversion facts.
             // Build card links and previews only when hydrating the visible page.
-            $item = ll_tools_webp_optimizer_build_item($post_id, with_presentation: false);
+            $item = ll_tools_webp_optimizer_read_queue_item($post_id, false);
+            if (is_wp_error($item)) {
+                $complete = false;
+                return [];
+            }
             if (empty($item) || !ll_tools_webp_optimizer_item_matches_filters($item, $args)) {
                 continue;
             }
@@ -937,9 +945,8 @@ function ll_tools_webp_optimizer_build_queue_index(array $args, int $scan_batch_
     ];
 
     if (ll_tools_webp_optimizer_queue_index_cache_key($args, $scan_batch_size) !== $cache_key) {
-        $empty_summary = ll_tools_webp_optimizer_queue_summary_template();
-        $empty_summary['queued_bytes_label'] = ll_tools_webp_optimizer_bytes_label(0);
-        return ['rows' => [], 'ids' => [], 'summary' => $empty_summary, 'total_items' => 0, 'scan_batch_size' => $scan_batch_size];
+        $complete = false;
+        return [];
     }
     if ($cache_ttl > 0) {
         set_transient($cache_key, $index, $cache_ttl);
@@ -948,7 +955,7 @@ function ll_tools_webp_optimizer_build_queue_index(array $args, int $scan_batch_
     return $index;
 }
 
-function ll_tools_webp_optimizer_get_queue(array $args = []): array {
+function ll_tools_webp_optimizer_get_queue(array $args = [], ?bool &$complete = null): array {
     $defaults = [
         'category_id' => 0,
         'search' => '',
@@ -968,7 +975,7 @@ function ll_tools_webp_optimizer_get_queue(array $args = []): array {
     $args['include_non_flagged'] = $include_non_flagged;
 
     $scan_batch_size = ll_tools_webp_optimizer_queue_scan_batch_size($per_page);
-    $index = ll_tools_webp_optimizer_build_queue_index($args, $scan_batch_size);
+    $index = ll_tools_webp_optimizer_build_queue_index($args, $scan_batch_size, $complete);
     $rows = isset($index['rows']) && is_array($index['rows']) ? array_values($index['rows']) : [];
     $summary = isset($index['summary']) && is_array($index['summary']) ? (array) $index['summary'] : ll_tools_webp_optimizer_queue_summary_template();
     if (!isset($summary['queued_bytes_label'])) {
@@ -998,7 +1005,12 @@ function ll_tools_webp_optimizer_get_queue(array $args = []): array {
             continue;
         }
 
-        $item = ll_tools_webp_optimizer_build_item($word_image_id);
+        $item = ll_tools_webp_optimizer_read_queue_item($word_image_id);
+        if (is_wp_error($item)) {
+            $complete = false;
+            $paged_rows = [];
+            break;
+        }
         if (empty($item) || !ll_tools_webp_optimizer_item_matches_filters($item, $args)) {
             continue;
         }
@@ -1848,12 +1860,15 @@ function ll_tools_webp_optimizer_queue_ajax(): void {
         'search' => $search,
         'ids_only' => $ids_only,
         'include_non_flagged' => $include_non_flagged,
-    ]);
+    ], $complete);
 
     $focus_item = [];
     $focus_word_image_id = isset($_POST['focus_word_image_id']) ? (int) $_POST['focus_word_image_id'] : 0;
-    if ($focus_word_image_id > 0) {
-        $focus_item = ll_tools_webp_optimizer_build_item($focus_word_image_id);
+    if ($complete && $focus_word_image_id > 0) {
+        $focus_item = ll_tools_webp_optimizer_read_queue_item($focus_word_image_id);
+    }
+    if (!$complete || is_wp_error($focus_item)) {
+        wp_send_json_error(['message' => __('Could not load the WebP optimization queue.', 'll-tools-text-domain')], 503);
     }
 
     wp_send_json_success([
