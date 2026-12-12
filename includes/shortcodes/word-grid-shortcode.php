@@ -8328,27 +8328,13 @@ function ll_tools_word_grid_update_word_handler() {
         }
     }
 
-    if (function_exists('ll_tools_update_word_target_text')) {
-        ll_tools_update_word_target_text($word_id, $word_text, true);
-    } else {
-        wp_update_post([
-            'ID' => $word_id,
-            'post_title' => $word_text,
-        ]);
+    $updated = ll_tools_update_word_target_text($word_id, $word_text, true);
+    if (is_wp_error($updated)) {
+        wp_send_json_error(['message' => $updated->get_error_message()], 503);
     }
 
-    if (function_exists('ll_tools_update_word_default_translation_text')) {
-        ll_tools_update_word_default_translation_text($word_id, $translation_text, true);
-    } elseif ($translation_text !== '') {
-        update_post_meta($word_id, 'word_translation', $translation_text);
-    } else {
-        delete_post_meta($word_id, 'word_translation');
-    }
-
-    if ($translation_text !== '') {
-        update_post_meta($word_id, 'word_english_meaning', $translation_text);
-    } else {
-        delete_post_meta($word_id, 'word_english_meaning');
+    if (!ll_tools_save_word_editor_translation($word_id, $translation_text)) {
+        wp_send_json_error(['message' => __('Could not update word details.', 'll-tools-text-domain')], 503);
     }
 
     $word_note = trim((string) get_post_meta($word_id, 'll_word_usage_note', true));

@@ -105,4 +105,20 @@ final class WordTextCanonicalFieldsTest extends LL_Tools_TestCase
 
         return (int) $created['term_id'];
     }
+
+    public function test_failed_target_write_preserves_the_previous_title(): void
+    {
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_title' => 'Original']);
+        $deny = static fn($check, $id, $key) => $id === $word && $key === LL_TOOLS_WORD_TARGET_TEXT_META_KEY ? false : $check;
+        add_filter('update_post_metadata', $deny, 10, 3);
+        try {
+            $this->assertWPError(ll_tools_update_word_target_text($word, 'New target'));
+            $this->assertSame('Original', get_post($word)->post_title);
+            $this->assertSame('', ll_tools_get_word_target_text($word, false));
+        } finally {
+            remove_filter('update_post_metadata', $deny);
+        }
+        $this->assertNotWPError(ll_tools_update_word_target_text($word, 'New target'));
+        $this->assertSame('New target', get_post($word)->post_title);
+    }
 }

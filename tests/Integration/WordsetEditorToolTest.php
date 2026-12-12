@@ -1055,6 +1055,48 @@ final class WordsetEditorToolTest extends LL_Tools_TestCase
         $this->assertSame('Beta Word', get_the_title((int) $fixture['beta_word_id']));
         $this->assertSame('Beta Translation', (string) get_post_meta((int) $fixture['beta_word_id'], 'word_translation', true));
         $this->assertSame('', (string) get_post_meta((int) $fixture['beta_word_id'], 'word_english_meaning', true));
+        $this->assertSame('Beta Word', ll_tools_get_word_target_text((int) $fixture['beta_word_id']));
+        $this->assertFalse(metadata_exists('post', (int) $fixture['beta_word_id'], LL_TOOLS_WORD_TARGET_TEXT_META_KEY));
+    }
+
+    public function test_translation_only_quick_edit_and_undo_preserve_legacy_word_roles_and_other_locales(): void
+    {
+        $this->loginEditor();
+        $fixture = $this->createFixture('legacy-quick-edit');
+        $wordset = (int) $fixture['wordset_id'];
+        $word = (int) $fixture['beta_word_id'];
+        update_term_meta($wordset, LL_TOOLS_WORDSET_WORD_TITLE_LANGUAGE_ROLE_META_KEY, 'translation');
+        update_term_meta($wordset, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'English');
+        wp_update_post(['ID' => $word, 'post_title' => 'Slippery']);
+        delete_post_meta($word, LL_TOOLS_WORD_TARGET_TEXT_META_KEY);
+        update_post_meta($word, 'word_translation', 'Gij');
+        delete_post_meta($word, LL_TOOLS_WORD_TRANSLATIONS_META_KEY);
+        $this->assertSame('Gij', ll_tools_get_word_target_text($word));
+        $_POST = [
+            'll_wordset_manager_editor_action' => 'quick_update',
+            'll_wordset_manager_editor_wordset_id' => (string) $wordset,
+            'll_wordset_manager_editor_nonce' => wp_create_nonce('ll_wordset_manager_editor_' . $wordset),
+            'll_wordset_editor_word_id' => (string) $word,
+            'll_wordset_editor_word_title' => 'Gij',
+            'll_wordset_editor_word_translation' => wp_slash('Slick\\slippery'),
+            'll_wordset_tool' => 'editor',
+        ];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $term = get_term($wordset, 'wordset');
+        $_SERVER['REQUEST_URI'] = $this->requestUriFromUrl(ll_tools_get_wordset_settings_tool_url($term, 'editor'));
+        set_query_var('ll_wordset_page', $term->slug);
+        set_query_var('ll_wordset_view', 'settings');
+        $this->captureRedirect('ll_tools_wordset_page_handle_manager_editor_action');
+        $this->assertSame('Gij', get_post($word)->post_title);
+        $this->assertSame('Slick\\slippery', ll_tools_get_word_translation_map($word)['en']);
+        ll_tools_update_word_translation_for_locale($word, 'de', 'Glatt', false);
+        $history = ll_tools_wordset_editor_get_recent_actions($wordset, 1);
+        $this->assertSame(1, ll_tools_wordset_editor_undo_action($history[0]['id'], $wordset));
+        $this->assertSame('Slippery', get_post($word)->post_title);
+        $this->assertFalse(metadata_exists('post', $word, LL_TOOLS_WORD_TARGET_TEXT_META_KEY));
+        $this->assertSame('Gij', get_post_meta($word, 'word_translation', true));
+        $this->assertSame(['de' => 'Glatt'], ll_tools_get_word_translation_map($word));
+        $this->assertSame('Slippery', ll_tools_get_word_text_parts($word)['translation_text']);
     }
 
     public function test_saved_filter_views_can_be_created_rendered_and_deleted(): void

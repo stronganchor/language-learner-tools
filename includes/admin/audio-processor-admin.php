@@ -2054,18 +2054,8 @@ function ll_audio_processor_update_word_text_handler() {
         wp_send_json_error(__('Could not update word details.', 'll-tools-text-domain'));
     }
 
-    if ($translation_text !== '') {
-        update_post_meta($word_id, 'word_english_meaning', $translation_text);
-    } else {
-        delete_post_meta($word_id, 'word_english_meaning');
-    }
-
-    if (function_exists('ll_tools_update_word_default_translation_text')) {
-        ll_tools_update_word_default_translation_text($word_id, $translation_text, true);
-    } elseif ($translation_text !== '') {
-        update_post_meta($word_id, 'word_translation', $translation_text);
-    } else {
-        delete_post_meta($word_id, 'word_translation');
+    if (!ll_tools_save_word_editor_translation($word_id, $translation_text)) {
+        wp_send_json_error(__('Could not update word details.', 'll-tools-text-domain'), 503);
     }
 
     $word_values = ll_audio_processor_get_word_editor_values($word_id);

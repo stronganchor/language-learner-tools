@@ -2,6 +2,7 @@
 if (!defined('WPINC')) {
     die;
 }
+require_once __DIR__ . '/complete-source-reads.php';
 
 if (!defined('LL_TOOLS_WORD_TRANSLATIONS_META_KEY')) {
     define('LL_TOOLS_WORD_TRANSLATIONS_META_KEY', 'll_word_translations');
@@ -213,6 +214,15 @@ function ll_tools_update_word_target_text(int $word_id, string $target_text, boo
         update_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, wp_slash($target_text));
     }
 
+    $verified = ll_tools_with_complete_source_reads(
+        static fn() => $target_text === ''
+            ? !metadata_exists('post', $word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY)
+            : get_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, true) === $target_text,
+        static fn() => false
+    );
+    if (!$verified) {
+        return new WP_Error('ll_tools_word_target_write_failed', __('Failed to update word text', 'll-tools-text-domain'));
+    }
     if ($mirror_post_title && $target_text !== '') {
         return wp_update_post([
             'ID' => $word_id,
@@ -411,7 +421,8 @@ function ll_tools_maybe_mirror_default_translation_to_legacy_meta(int $word_id, 
     }
 }
 
-function ll_tools_update_word_default_translation_text(int $word_id, string $text, bool $mirror_legacy = true): array {
+function ll_tools_update_word_default_translation_text(int $word_id, string $text, bool $mirror_legacy = true, ?bool &$saved = null): array {
+    $saved = false;
     $word_id = (int) $word_id;
     if ($word_id <= 0) {
         return [];
@@ -420,23 +431,50 @@ function ll_tools_update_word_default_translation_text(int $word_id, string $tex
     $text = ll_tools_sanitize_word_translation_text($text);
     $locale = ll_tools_get_default_translation_locale_for_word($word_id);
     $translations = ll_tools_update_word_translation_for_locale($word_id, $locale, $text, false);
-    if (!$mirror_legacy || ($locale !== '' && ($translations[$locale] ?? '') !== $text)
-        || !ll_tools_word_translation_meta_stores_default_translation($word_id)) {
+    if ($locale !== '' && ($translations[$locale] ?? '') !== $text) {
         return $translations;
     }
 
-    $previous = ll_tools_default_translation_legacy_mirror_guard(true);
-    try {
-        if ($text === '') {
-            delete_post_meta($word_id, 'word_translation');
-        } else {
-            update_post_meta($word_id, 'word_translation', wp_slash($text));
+    $store_legacy = $mirror_legacy && ll_tools_word_translation_meta_stores_default_translation($word_id);
+    if ($store_legacy) {
+        $previous = ll_tools_default_translation_legacy_mirror_guard(true);
+        try {
+            if ($text === '') {
+                delete_post_meta($word_id, 'word_translation');
+            } else {
+                update_post_meta($word_id, 'word_translation', wp_slash($text));
+            }
+        } finally {
+            ll_tools_default_translation_legacy_mirror_guard($previous);
         }
-    } finally {
-        ll_tools_default_translation_legacy_mirror_guard($previous);
     }
-
+    if (func_num_args() >= 4) {
+        $saved = ll_tools_with_complete_source_reads(
+            static fn() => ($locale !== '' || $store_legacy)
+                && (!$store_legacy || get_post_meta($word_id, 'word_translation', true) === $text)
+                && ($locale === '' || (ll_tools_get_word_translation_map($word_id)[$locale] ?? '') === $text),
+            static fn() => false
+        );
+    }
     return $translations;
+}
+
+/** Save the translation fields shared by the lesson, wordset and recording editors. */
+function ll_tools_save_word_editor_translation(int $word_id, string $text): bool {
+    $text = ll_tools_sanitize_word_translation_text($text);
+    ll_tools_update_word_default_translation_text($word_id, $text, true, $saved);
+    if (!$saved) {
+        return false;
+    }
+    if ($text === '') {
+        delete_post_meta($word_id, 'word_english_meaning');
+    } else {
+        update_post_meta($word_id, 'word_english_meaning', wp_slash($text));
+    }
+    return ll_tools_with_complete_source_reads(
+        static fn() => get_post_meta($word_id, 'word_english_meaning', true) === $text,
+        static fn() => false
+    );
 }
 
 function ll_tools_get_word_text_parts(int $word_id, ?string $translation_locale = null, bool $fallback_to_legacy = true, ?array $wordset_ids = null): array {
