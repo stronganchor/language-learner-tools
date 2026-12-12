@@ -5793,3 +5793,26 @@ msgstr "अपने शब्दों के साथ खेलने के 
 #: includes/pages/wordset-pages.php:29148
 msgid "Play with your in-progress words and save results to your practice history."
 msgstr "जो शब्द आप सीख रहे हैं, उनके साथ खेलें और नतीजे अपने अभ्यास इतिहास में सहेजें।"
+
+#. ll-tools-public-key: 7fc422c23799e3047d4fcae31ce859f761ab1b84
+#: includes/admin/audio-image-matcher.php:59
+#: includes/admin/category-video-export.php:34 includes/lib/word-copy.php:460
+#: includes/pages/picture-parts.php:84
+#: includes/pages/wordset-transcription-review.php:283
+#: includes/shortcodes/editor-hub-shortcode.php:1066
+msgid "Loading…"
+msgstr "लोड हो रहा है…"
+
+#. ll-tools-public-key: b42c2c5e8d8f763f0a2ccbe7408fb6b39a54c4ff
+#: includes/admin/audio-image-matcher.php:74
+#: includes/pages/wordset-pages.php:27966
+msgid "Could not load categories."
+msgstr "श्रेणियाँ लोड नहीं हो सकीं।"
+
+#. ll-tools-public-key: 2057217aff571e8c7f0c0f5441fbbce8598e767d
+#: includes/pages/quiz-pages.php:2164
+#: includes/pages/wordset-pages.php:27267
+#: includes/pages/wordset-transcription-review.php:291
+#: templates/vocab-lesson-template.php:1413
+msgid "Reload"
+msgstr "फिर से लोड करें"

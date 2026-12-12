@@ -27,12 +27,6 @@ msgid_plural "%d published words"
 msgstr[0] "%d yayımlanmış kelime"
 msgstr[1] "%d yayımlanmış kelime"
 
-#. translators: 1: completed file count, 2: total file count
-#: includes/admin/audio-processor-admin.php:148
-#, php-format
-msgid "%1$d / %2$d complete"
-msgstr "%1$d / %2$d tamamlandı"
-
 #: includes/admin/image-aspect-normalizer-admin.php:93
 #, php-format
 msgid "%1$d images need fixes out of %2$d tracked images."
@@ -1619,12 +1613,6 @@ msgstr "%d uyarı(lar) ile tamamlandı. Aşağıdaki hata listesini kontrol et."
 #: includes/admin/export-import.php:3862
 msgid "Completed with errors"
 msgstr "Hatalarla tamamlandı"
-
-#. translators: 1: saved file count, 2: failed file count
-#: includes/admin/audio-processor-admin.php:145
-#, php-format
-msgid "Completed with errors: %1$d saved, %2$d failed."
-msgstr "Hatalarla tamamlandı: %1$d kaydedildi, %2$d başarısız oldu."
 
 #: includes/admin/admin-dashboard-menu.php:975
 msgid "Configuration and taxonomy pages used for setup and maintenance."
@@ -5146,10 +5134,6 @@ msgstr "Editör hub sayfası bulunamadı."
 msgid "No featured image attached."
 msgstr "Öne çıkan görsel eklenmemiştir."
 
-#: includes/admin/audio-processor-admin.php:134
-msgid "No files to save."
-msgstr "Kaydedilecek dosya yok."
-
 #: includes/admin/settings.php:475
 msgid "No fonts found. Please ensure fonts are enqueued by your theme or the Use Any Font plugin."
 msgstr "Yazı tipi bulunamadı. Yazı tiplerinin teman veya Use Any Font eklentisi tarafından yüklendiğinden emin ol."
@@ -5283,7 +5267,7 @@ msgstr "Bu seçim için hiçbir quiz kelimesi mevcut değildir."
 
 #: includes/taxonomies/wordset-taxonomy.php:2963
 msgid "No quizzable categories were found for this word set yet. Add words/categories first, then refresh this page."
-msgstr "Bu kelime seti için henüz quiz’e uygun kategori bulunamadı. Önce kelimeleri/kategorileri ekleyin, sonra bu sayfayı yenileyin."
+msgstr "Bu kelime seti için henüz quiz’e uygun kategori bulunamadı. Önce kelime veya kategori ekle, sonra bu sayfayı yenile."
 
 #: includes/shortcodes/quiz-pages-shortcodes.php:3321
 msgid "No quizzes found."
@@ -8057,16 +8041,6 @@ msgstr "Tam dışa aktarma için seçilen kelime seti geçersiz."
 msgid "The source image file is missing or unreadable."
 msgstr "Kaynak görüntü dosyası eksik veya okunamıyor."
 
-#: includes/admin/bulk-word-import-admin.php:440
-#, php-format
-msgid "The word \"%1$s\" was created but could not be assigned to the category: %2$s"
-msgstr "\"%1$s\" kelimesi oluşturuldu ancak şu kategoriye atanamadı: %2$s"
-
-#: includes/admin/bulk-word-import-admin.php:451
-#, php-format
-msgid "The word \"%1$s\" was created but could not be assigned to the word set: %2$s"
-msgstr "\"%1$s\" kelimesi oluşturuldu ancak kelime setine atanamadı: %2$s"
-
 #: includes/taxonomies/wordset-taxonomy.php:3644
 msgid "These settings are used for quiz answer-option text. Font family and font weight are also applied to this word set's lesson/word-grid word text where supported."
 msgstr "Bu ayarlar quiz cevap-seçenek metni için kullanılır. Yazı tipi ailesi ve yazı tipi ağırlığı, desteklendiği durumlarda bu kelime setinin ders/kelime tablosu kelime metnine de uygulanır."
@@ -8605,10 +8579,6 @@ msgstr "Bu içe aktarmayı geri al? Bu, bu içe aktarma tarafından oluşturulan
 #: includes/pages/wordset-editor.php:5135
 msgid "Undone"
 msgstr "Bitmemiş"
-
-#: includes/admin/audio-processor-admin.php:146
-msgid "Unexpected error while saving. Please try again."
-msgstr "Kaydederken beklenmeyen hata. Lütfen tekrar dene."
 
 #: includes/pages/wordset-pages.php:7479
 #: includes/pages/wordset-pages.php:23385
@@ -12266,11 +12236,11 @@ msgstr "İncelenmesi gereken %3$d transkripsiyondan %1$d-%2$d tanesi gösteriliy
 #: includes/admin/ipa-keyboard-admin.php:466
 #, php-format
 msgid "Showing the first %1$d results. Narrow the search to see more."
-msgstr "İlk %1$d sonuç gösteriliyor. Daha fazlasını görmek için aramayı daraltın."
+msgstr "İlk %1$d sonuç gösteriliyor. Daha fazlasını görmek için aramanı daralt."
 
 #: includes/admin/ipa-keyboard-admin.php:473
 msgid "Checks"
-msgstr "Çekler"
+msgstr "Kontroller"
 
 #: includes/admin/ipa-keyboard-admin.php:475
 msgid "No categories"
@@ -12638,7 +12608,7 @@ msgstr "Bu kelime setinden çıkarılan eşlemeler. Öneri hatalarını düzeltm
 
 #: includes/admin/ipa-keyboard-admin.php:660
 msgid "Characters used in this word set. Update recordings or add new characters to the keyboard."
-msgstr "Bu kelime setinde kullanılan karakterler. Kayıtları güncelleyin veya klavyeye yeni karakterler ekleyin."
+msgstr "Bu kelime setinde kullanılan karakterler. Kayıtları güncelle veya klavyeye yeni karakterler ekle."
 
 #: includes/admin/ipa-keyboard-admin.php:662
 #: includes/lib/wordset-language-settings.php:1353
@@ -13573,18 +13543,6 @@ msgstr "Lütfen içe aktarmak için en az bir soru gir."
 #: includes/admin/prompt-audio-import-admin.php:292
 msgid "Prompt cards are not available in this installation."
 msgstr "Bu kurulumda soru kartları kullanılamıyor."
-
-#. translators: 1: prompt title, 2: error message
-#: includes/admin/prompt-audio-import-admin.php:341
-#, php-format
-msgid "The prompt \"%1$s\" was created but could not be assigned to the category: %2$s"
-msgstr "\"%1$s\" sorusu oluşturuldu ancak kategoriye atanamadı: %2$s"
-
-#. translators: 1: prompt title, 2: error message
-#: includes/admin/prompt-audio-import-admin.php:353
-#, php-format
-msgid "The prompt \"%1$s\" was created but could not be assigned to the word set: %2$s"
-msgstr "\"%1$s\" sorusu oluşturuldu ancak kelime setine atanamadı: %2$s"
 
 #: includes/admin/prompt-audio-import-admin.php:367
 #, php-format
@@ -15333,7 +15291,7 @@ msgstr "örneğin özel karakterler"
 
 #: includes/lib/wordset-language-settings.php:1380
 msgid "Characters used in this word set’s transcription field. Update recordings or add new characters to the keyboard."
-msgstr "Bu kelime setinin transkripsiyon alanında kullanılan karakterler. Kayıtları güncelleyin veya klavyeye yeni karakterler ekleyin."
+msgstr "Bu kelime setinin transkripsiyon alanında kullanılan karakterler. Kayıtları güncelle veya klavyeye yeni karakterler ekle."
 
 #: includes/lib/wordset-language-settings.php:1382
 msgid "Transcription suggestions"
@@ -26266,10 +26224,6 @@ msgstr "%1$d numaralı gönderi güncellenemedi: %2$s"
 msgid "Build Offline App Bundle"
 msgstr "Çevrimdışı Uygulama Paketini Oluştur"
 
-#: includes/admin/offline-app-export.php:931
-msgid "The export request failed. You can retry the build without losing a completed bundle."
-msgstr "Dışa aktarma isteği başarısız oldu. Tamamlanmış bir paketi kaybetmeden derlemeyi yeniden deneyebilirsin."
-
 #: includes/admin/offline-app-export.php:1625
 msgid "Could not access the uploads directory for the offline app export job."
 msgstr "Çevrimdışı uygulama dışa aktarma işi için “uploads” dizinine erişilemedi."
@@ -31224,3 +31178,72 @@ msgstr "Kendi kelimelerinle oynamak için oturum aç"
 #: includes/pages/wordset-pages.php:29148
 msgid "Play with your in-progress words and save results to your practice history."
 msgstr "Öğrenmekte olduğun kelimelerle oyna ve sonuçları alıştırma geçmişine kaydet."
+
+#. translators: 1: confirmed saved count, 2: attempted count, 3: count needing
+#. attention
+#: includes/admin/audio-processor-admin.php:144
+msgid "%1$d of %2$d recordings confirmed saved. %3$d need attention."
+msgstr ""
+"%2$d kaydın %1$d tanesinin kaydedildiği doğrulandı. %3$d tanesini kontrol "
+"et."
+
+#. translators: %d: recordings remaining in the review
+#: includes/admin/audio-processor-admin.php:146
+msgid "Retry remaining (%d)"
+msgstr "Kalanları yeniden dene (%d)"
+
+#: includes/admin/audio-processor-admin.php:147
+msgid "Could not prepare this recording. Try again."
+msgstr "Bu kayıt hazırlanamadı. Yeniden dene."
+
+#: includes/admin/audio-processor-admin.php:148
+msgid ""
+"The server could not confirm this save. Retry to check or finish saving it."
+msgstr ""
+"Sunucu kaydetme işlemini doğrulayamadı. Kaydı kontrol etmek veya kaydetmeyi "
+"tamamlamak için yeniden dene."
+
+#. translators: 1: files attempted so far, 2: total file count
+#: includes/admin/audio-processor-admin.php:150
+msgid "%1$d of %2$d attempted"
+msgstr "%2$d kaydın %1$d tanesi denendi"
+
+#: includes/admin/audio-processor-admin.php:1674
+msgid ""
+"This save could not be verified. Check the recording before starting a new "
+"save."
+msgstr ""
+"Kaydetme işlemi doğrulanamadı. Yeniden kaydetmeden önce kaydı kontrol et."
+
+#: includes/admin/audio-processor-admin.php:1867
+msgid "The recording has changed. Reload it before saving."
+msgstr "Kayıt değişti. Kaydetmeden önce yeniden yükle."
+
+#: includes/admin/audio-processor-admin.php:1967
+msgid "Invalid audio save request."
+msgstr "Geçersiz ses kaydı kaydetme isteği."
+
+#: includes/admin/audio-processor-admin.php:1971
+msgid "The recording is being saved or deleted. Try again shortly."
+msgstr "Kayıt kaydediliyor veya siliniyor. Biraz sonra yeniden dene."
+
+#: includes/admin/bulk-word-import-admin.php:313
+msgid "A quoted field is missing its closing quotation mark."
+msgstr "Tırnak içine alınmış bir alanın kapanış tırnağı eksik."
+
+#: includes/admin/offline-app-export.php:1364
+msgid "Android version code must be a whole number between 1 and 2147483647."
+msgstr "Android sürüm kodu 1 ile 2147483647 arasında bir tam sayı olmalıdır."
+
+#. translators: 1: imported title, 2: ID of the incomplete post
+#: includes/admin/bulk-word-import-admin.php:373
+msgid ""
+"Could not save all fields for \"%1$s\". Check post #%2$d before retrying "
+"this row."
+msgstr ""
+"\"%1$s\" için tüm alanlar kaydedilemedi. Bu satırı yeniden denemeden önce "
+"%2$d numaralı yazıyı kontrol edin."
+
+#: includes/admin/bulk-word-import-admin.php:369
+msgid "Could not save all fields for \"%s\". Retry this row."
+msgstr "\"%s\" için tüm alanlar kaydedilemedi. Bu satırı yeniden deneyin."

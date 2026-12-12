@@ -5791,3 +5791,26 @@ msgstr "Faça login para jogar com suas palavras"
 #: includes/pages/wordset-pages.php:29148
 msgid "Play with your in-progress words and save results to your practice history."
 msgstr "Jogue com as palavras que você está aprendendo e salve os resultados no seu histórico de prática."
+
+#. ll-tools-public-key: 7fc422c23799e3047d4fcae31ce859f761ab1b84
+#: includes/admin/audio-image-matcher.php:59
+#: includes/admin/category-video-export.php:34 includes/lib/word-copy.php:460
+#: includes/pages/picture-parts.php:84
+#: includes/pages/wordset-transcription-review.php:283
+#: includes/shortcodes/editor-hub-shortcode.php:1066
+msgid "Loading…"
+msgstr "Carregando…"
+
+#. ll-tools-public-key: b42c2c5e8d8f763f0a2ccbe7408fb6b39a54c4ff
+#: includes/admin/audio-image-matcher.php:74
+#: includes/pages/wordset-pages.php:27966
+msgid "Could not load categories."
+msgstr "Não foi possível carregar as categorias."
+
+#. ll-tools-public-key: 2057217aff571e8c7f0c0f5441fbbce8598e767d
+#: includes/pages/quiz-pages.php:2164
+#: includes/pages/wordset-pages.php:27267
+#: includes/pages/wordset-transcription-review.php:291
+#: templates/vocab-lesson-template.php:1413
+msgid "Reload"
+msgstr "Recarregar"

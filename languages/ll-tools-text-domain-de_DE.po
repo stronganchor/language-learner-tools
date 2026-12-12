@@ -750,10 +750,6 @@ msgstr "Audioprozessor - Language Learner Tools"
 msgid "LL Audio Processor"
 msgstr "LL Audioprozessor"
 
-#: includes/admin/audio-processor-admin.php:134
-msgid "No files to save."
-msgstr "Keine Dateien zu speichern."
-
 #. translators: %d: number of processed audio files ready to save
 #: includes/admin/audio-processor-admin.php:136
 #, php-format
@@ -796,22 +792,6 @@ msgstr "Wird gespeichert: %1$s (%2$d/%3$d)"
 #, php-format
 msgid "Success! Saved %1$d of %2$d files."
 msgstr "Erfolg! Du hast %1$d von %2$d Dateien gespeichert."
-
-#. translators: 1: saved file count, 2: failed file count
-#: includes/admin/audio-processor-admin.php:145
-#, php-format
-msgid "Completed with errors: %1$d saved, %2$d failed."
-msgstr "Abgeschlossen mit Fehlern: %1$d gespeichert, %2$d fehlgeschlagen."
-
-#: includes/admin/audio-processor-admin.php:146
-msgid "Unexpected error while saving. Please try again."
-msgstr "Unerwarteter Fehler beim Speichern. Bitte versuche es noch einmal."
-
-#. translators: 1: completed file count, 2: total file count
-#: includes/admin/audio-processor-admin.php:148
-#, php-format
-msgid "%1$d / %2$d complete"
-msgstr "%1$d / %2$d komplett"
 
 #: includes/admin/audio-processor-admin.php:149
 msgid "Saving is still in progress. Leaving this page will interrupt uploads."
@@ -1686,16 +1666,6 @@ msgstr "Bitte gib mindestens eine Vokabel zum Importieren an."
 #, php-format
 msgid "Failed to create \"%1$s\": %2$s"
 msgstr "Fehlgeschlagen beim Erstellen von \"%1$s\": %2$s"
-
-#: includes/admin/bulk-word-import-admin.php:440
-#, php-format
-msgid "The word \"%1$s\" was created but could not be assigned to the category: %2$s"
-msgstr "Die Vokabel \"%1$s\" wurde erstellt, konnte aber nicht der Kategorie zugewiesen werden: %2$s"
-
-#: includes/admin/bulk-word-import-admin.php:451
-#, php-format
-msgid "The word \"%1$s\" was created but could not be assigned to the word set: %2$s"
-msgstr "Die Vokabel \"%1$s\" wurde erstellt, konnte aber nicht dem Vokabelset zugewiesen werden: %2$s"
 
 #: includes/admin/bulk-word-import-admin.php:478
 #, php-format
@@ -8242,18 +8212,6 @@ msgstr "Bitte gib mindestens eine Aufforderung zum Importieren an."
 #: includes/admin/prompt-audio-import-admin.php:292
 msgid "Prompt cards are not available in this installation."
 msgstr "Prompt-Karten sind in dieser Installation nicht verfügbar."
-
-#. translators: 1: prompt title, 2: error message
-#: includes/admin/prompt-audio-import-admin.php:341
-#, php-format
-msgid "The prompt \"%1$s\" was created but could not be assigned to the category: %2$s"
-msgstr "Der Prompt \"%1$s\" wurde erstellt, konnte aber nicht der Kategorie zugeordnet werden: %2$s"
-
-#. translators: 1: prompt title, 2: error message
-#: includes/admin/prompt-audio-import-admin.php:353
-#, php-format
-msgid "The prompt \"%1$s\" was created but could not be assigned to the word set: %2$s"
-msgstr "Der Prompt \"%1$s\" wurde erstellt, konnte aber nicht dem Vokabelset zugeordnet werden: %2$s"
 
 #: includes/admin/prompt-audio-import-admin.php:367
 #, php-format
@@ -26121,10 +26079,6 @@ msgstr "Offline-App-Paket erstellen"
 msgid "Categories could not be loaded. Select the word set again to retry."
 msgstr "Die Kategorien konnten nicht geladen werden. Wähle das Vokabelset erneut aus, um es noch einmal zu versuchen."
 
-#: includes/admin/offline-app-export.php:931
-msgid "The export request failed. You can retry the build without losing a completed bundle."
-msgstr "Die Exportanfrage ist fehlgeschlagen. Du kannst die Erstellung erneut versuchen, ohne ein fertiges Paket zu verlieren."
-
 #: includes/admin/offline-app-export.php:1625
 msgid "Could not access the uploads directory for the offline app export job."
 msgstr "Für den Offline-App-Exportauftrag konnte nicht auf das Upload-Verzeichnis zugegriffen werden."
@@ -31305,3 +31259,79 @@ msgstr "Melde dich an, um mit deinen Vokabeln zu spielen"
 #: includes/pages/wordset-pages.php:29148
 msgid "Play with your in-progress words and save results to your practice history."
 msgstr "Spiele mit den Vokabeln, die du gerade lernst, und speichere die Ergebnisse in deinem Übungsverlauf."
+
+#. translators: 1: confirmed saved count, 2: attempted count, 3: count needing
+#. attention
+#: includes/admin/audio-processor-admin.php:144
+msgid "%1$d of %2$d recordings confirmed saved. %3$d need attention."
+msgstr ""
+"Speicherung für %1$d von %2$d Aufnahmen bestätigt. %3$d müssen überprüft "
+"werden."
+
+#. translators: %d: recordings remaining in the review
+#: includes/admin/audio-processor-admin.php:146
+msgid "Retry remaining (%d)"
+msgstr "Erneut versuchen (noch %d)"
+
+#: includes/admin/audio-processor-admin.php:147
+msgid "Could not prepare this recording. Try again."
+msgstr "Diese Aufnahme konnte nicht vorbereitet werden. Versuche es erneut."
+
+#: includes/admin/audio-processor-admin.php:148
+msgid ""
+"The server could not confirm this save. Retry to check or finish saving it."
+msgstr ""
+"Der Server konnte die Speicherung nicht bestätigen. Versuche es erneut, um "
+"sie zu prüfen oder abzuschließen."
+
+#. translators: 1: files attempted so far, 2: total file count
+#: includes/admin/audio-processor-admin.php:150
+msgid "%1$d of %2$d attempted"
+msgstr "Versuche: %1$d von %2$d"
+
+#: includes/admin/audio-processor-admin.php:1674
+msgid ""
+"This save could not be verified. Check the recording before starting a new "
+"save."
+msgstr ""
+"Die Speicherung konnte nicht überprüft werden. Prüfe die Aufnahme, bevor du "
+"erneut speicherst."
+
+#: includes/admin/audio-processor-admin.php:1867
+msgid "The recording has changed. Reload it before saving."
+msgstr "Die Aufnahme wurde geändert. Lade sie vor dem Speichern neu."
+
+#: includes/admin/audio-processor-admin.php:1967
+msgid "Invalid audio save request."
+msgstr "Ungültige Anforderung zum Speichern von Audiodaten."
+
+#: includes/admin/audio-processor-admin.php:1971
+msgid "The recording is being saved or deleted. Try again shortly."
+msgstr ""
+"Die Aufnahme wird gerade gespeichert oder gelöscht. Versuche es gleich noch "
+"einmal."
+
+#: includes/admin/bulk-word-import-admin.php:313
+msgid "A quoted field is missing its closing quotation mark."
+msgstr "Bei einem Feld fehlt das schließende Anführungszeichen."
+
+#: includes/admin/offline-app-export.php:1364
+msgid "Android version code must be a whole number between 1 and 2147483647."
+msgstr ""
+"Der Android-Versionscode muss eine ganze Zahl zwischen 1 und 2147483647 "
+"sein."
+
+#. translators: 1: imported title, 2: ID of the incomplete post
+#: includes/admin/bulk-word-import-admin.php:373
+msgid ""
+"Could not save all fields for \"%1$s\". Check post #%2$d before retrying "
+"this row."
+msgstr ""
+"Für „%1$s“ konnten nicht alle Felder gespeichert werden. Prüfe Beitrag Nr. "
+"%2$d, bevor du diese Zeile erneut importierst."
+
+#: includes/admin/bulk-word-import-admin.php:369
+msgid "Could not save all fields for \"%s\". Retry this row."
+msgstr ""
+"Für „%s“ konnten nicht alle Felder gespeichert werden. Importiere diese "
+"Zeile erneut."
