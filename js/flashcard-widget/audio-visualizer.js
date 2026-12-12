@@ -13,7 +13,8 @@
     let container = null;
     let bars = [];
     let rafId = null;
-    let audioContext = null;
+    let audioContext = namespace.pendingVisualizerContext || null;
+    delete namespace.pendingVisualizerContext;
     let analyser = null;
     let analyserData = null;
     let timeDomainData = null;

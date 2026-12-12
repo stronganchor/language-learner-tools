@@ -1137,6 +1137,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
 
     $messages = ll_flashcards_get_messages();
     if ($defer_assets) {
+        ll_enqueue_asset_by_timestamp('/js/flashcard-asset-loader.js', 'll-tools-flashcard-asset-loader', [], true);
         // Let regular widgets and shared dependencies print first, in either shortcode order.
         // WordPress emits only the remaining handles, with their normal localization and filters.
         add_action('wp_footer', static function () use ($styles, $localized_data, $messages) {
@@ -1194,6 +1195,10 @@ ll_tools_flashcard_widget_reset_render_guard();
  * @return string
  */
 function ll_tools_flashcard_widget($atts) {
+    return ll_tools_render_flashcard_widget($atts);
+}
+
+function ll_tools_render_flashcard_widget($atts, bool $defer_assets = false) {
     if (ll_tools_flashcard_widget_is_rendered_once()) {
         // The widget template uses fixed IDs and must only be emitted once per request.
         // Additional launches on the page reuse the same popup container.
@@ -1264,7 +1269,7 @@ function ll_tools_flashcard_widget($atts) {
     $category_label_text = ll_flashcards_category_label($selected_category_data, $firstCategoryName, $embed, $wordset_ids);
 
     // 5) assets + localized data for JS - NOW INCLUDES WORDSET
-    $localized_data = ll_flashcards_enqueue_and_localize($atts, $categories, $preselected, $words_data, $firstCategoryName, $catalog_page);
+    $localized_data = ll_flashcards_enqueue_and_localize($atts, $categories, $preselected, $words_data, $firstCategoryName, $catalog_page, $defer_assets);
 
     // 6) render the template (single source of truth for markup)
     if (!function_exists('ll_tools_render_template')) {

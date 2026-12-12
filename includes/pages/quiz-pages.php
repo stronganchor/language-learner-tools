@@ -2161,6 +2161,7 @@ function ll_qp_enqueue_popup_assets(): void {
             'loadErrorLabel' => __('The quiz could not be loaded.', 'll-tools-text-domain'),
             'loadTimeoutLabel' => __('The quiz is taking too long to load.', 'll-tools-text-domain'),
             'retryLabel' => __('Retry', 'll-tools-text-domain'),
+            'reloadLabel' => __('Reload', 'll-tools-text-domain'),
             'openDirectLabel' => __('Open quiz in a new tab', 'll-tools-text-domain'),
         ],
     ]);

@@ -172,6 +172,7 @@
     let progressSelectionLaunchDismissClickHandler = null;
     let progressSelectionLaunchDismissKeyHandler = null;
     let flashcardLaunchRequest = null;
+    let pendingFlashcardAssetUi = null;
     let flashcardLaunchToken = 0;
     let flashcardLaunchOwner = '';
     let analyticsWordRenderTimer = null;
@@ -708,10 +709,18 @@
 
     function warmupFlashcardVisualizerContext() {
         try {
-            const ll = window.LLFlashcards || {};
+            const ll = window.LLFlashcards || (window.LLFlashcards = {});
             const viz = ll.AudioVisualizer;
-            if (!viz || typeof viz.warmup !== 'function') { return; }
-            const p = viz.warmup();
+            let p;
+            if (viz && typeof viz.warmup === 'function') {
+                p = viz.warmup();
+            } else if (document.querySelector('template[data-ll-quiz-assets]')) {
+                // Mobile browsers need the listening context resumed in the original gesture.
+                const Context = window.AudioContext || window.webkitAudioContext;
+                if (!Context) return;
+                const ctx = ll.pendingVisualizerContext || (ll.pendingVisualizerContext = new Context());
+                if (ctx.state !== 'running') p = ctx.resume();
+            }
             if (p && typeof p.catch === 'function') {
                 p.catch(function () { return false; });
             }
@@ -14574,6 +14583,7 @@
         flashcardLaunchToken += 1;
         flashcardLaunchRequest = null;
         flashcardLaunchOwner = '';
+        if (pendingFlashcardAssetUi) closeFlashcardLaunchLoadingState(pendingFlashcardAssetUi);
         if (shouldCancelProgressLaunch) {
             cancelProgressSelectionLaunch({ skipFlashcardLaunchCancel: true });
         }
@@ -17055,6 +17065,7 @@
     }
 
     function openFlashcardLaunchLoadingState() {
+        $('#ll-wordset-quiz-reload').remove();
         pauseMainCategorySearchForFlashcardLaunch();
         const $popup = $('#ll-tools-flashcard-popup');
         const $quizPopup = $('#ll-tools-flashcard-quiz-popup');
@@ -17089,7 +17100,7 @@
             try { window.LLFlashcards.Dom.showLoading(); } catch (_) { /* no-op */ }
         }
 
-        return {
+        const ui = {
             $popup: $popup,
             $quizPopup: $quizPopup,
             $loadingStatus: $loadingStatus,
@@ -17098,10 +17109,50 @@
             quizPopupAriaHidden: quizPopupAriaHidden,
             loadingStatusWasHidden: loadingStatusWasHidden
         };
+        const assets = document.querySelector('template[data-ll-quiz-assets]');
+        if (assets) {
+            pendingFlashcardAssetUi = ui;
+            ui.trigger = document.activeElement;
+            $quizPopup.addClass('ll-wordset-quiz-assets-pending');
+            const close = $quizPopup.find('#ll-tools-close-flashcard')[0];
+            if (close) close.focus();
+            const handlePendingInput = function (event) {
+                if (event.type === 'keydown' && event.key === 'Tab' && close) {
+                    event.preventDefault();
+                    close.focus();
+                    return;
+                }
+                if (event.type === 'keydown' && event.key !== 'Escape') return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                cancelFlashcardLaunch();
+            };
+            if (close) close.addEventListener('click', handlePendingInput, true);
+            document.addEventListener('keydown', handlePendingInput, true);
+            ui.releaseAssetFeedback = function () {
+                $quizPopup.removeClass('ll-wordset-quiz-assets-pending');
+                if (close) close.removeEventListener('click', handlePendingInput, true);
+                document.removeEventListener('keydown', handlePendingInput, true);
+                pendingFlashcardAssetUi = null;
+                ui.releaseAssetFeedback = null;
+            };
+            ui.assetsReady = new Promise(function (resolve) {
+                if (typeof window.llToolsLoadFlashcardAssets !== 'function') {
+                    resolve(false);
+                    return;
+                }
+                const timeout = window.setTimeout(() => resolve('timeout'), 30000);
+                window.llToolsLoadFlashcardAssets(assets)
+                    .then(() => resolve(true), () => resolve(false))
+                    .finally(() => window.clearTimeout(timeout));
+            });
+        }
+        return ui;
     }
 
     function closeFlashcardLaunchLoadingState(launchUi) {
         const ui = (launchUi && typeof launchUi === 'object') ? launchUi : {};
+        if (ui.releaseAssetFeedback) ui.releaseAssetFeedback();
         const $popup = (ui.$popup && ui.$popup.length) ? ui.$popup : $('#ll-tools-flashcard-popup');
         const $quizPopup = (ui.$quizPopup && ui.$quizPopup.length) ? ui.$quizPopup : $('#ll-tools-flashcard-quiz-popup');
         const $loadingStatus = (ui.$loadingStatus && ui.$loadingStatus.length)
@@ -17131,6 +17182,7 @@
             $quizPopup.hide();
             $popup.hide();
             resumeMainCategorySearchAfterFlashcardClose();
+            if (ui.trigger && ui.trigger.isConnected) ui.trigger.focus();
         }
     }
 
@@ -17653,6 +17705,33 @@
             }
         };
 
+        const commitWhenAssetsReady = function (...args) {
+            if (!launchUi.assetsReady) {
+                commitFlashcardLaunch(...args);
+                return;
+            }
+            launchUi.assetsReady.then(function (ready) {
+                if (!launchIsCurrent()) {
+                    rejectStaleLaunch();
+                    return;
+                }
+                if (ready === 'timeout') {
+                    abortLaunch('');
+                    const notice = $('<div>', { id: 'll-wordset-quiz-reload', class: 'll-wordset-early-quiz-status', role: 'alert' })
+                        .text(i18n.quizAssetTimeout || i18n.selectionLaunchError || '').appendTo('body');
+                    const reload = $('<button>', { type: 'button', class: 'll-wordset-quiz-reload-button' })
+                        .text(i18n.reload || '').on('click', () => window.location.reload()).appendTo(notice);
+                    reload.trigger('focus');
+                    return;
+                }
+                if (!ready) {
+                    abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
+                    return;
+                }
+                if (launchUi.releaseAssetFeedback) launchUi.releaseAssetFeedback();
+                commitFlashcardLaunch(...args);
+            });
+        };
         const shouldFastStartListeningWithoutSession = finalMode === 'listening' && sessionIds.length === 0;
         if (shouldFastStartListeningWithoutSession) {
             let selectedCats = categories.filter(function (cat) {
@@ -17668,7 +17747,7 @@
             // The flashcard widget will load categories incrementally; a parallel bulk
             // fetch can monopolize the server and delay first audio on large selections.
 
-            commitFlashcardLaunch(selectedCats, [], requestedCategoryLabelOverride, null);
+            commitWhenAssetsReady(selectedCats, [], requestedCategoryLabelOverride, null);
             return;
         }
 
@@ -17890,7 +17969,7 @@
             } else {
                 selectedCats = shuffleList(selectedCats);
             }
-            commitFlashcardLaunch(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
+            commitWhenAssetsReady(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
         }).fail(function () {
             if (!launchIsCurrent()) {
                 rejectStaleLaunch();
@@ -18248,6 +18327,10 @@
             return;
         }
 
+        // A cold hub may also need the recommended activity. Start its quiz download
+        // and show the dismissible loading state while that request is in flight.
+        const recommendationUi = document.querySelector('template[data-ll-quiz-assets]')
+            ? openFlashcardLaunchLoadingState() : null;
         refreshRecommendation({
             preferredMode: preferredMode,
             forceRefresh: true,
@@ -18257,6 +18340,7 @@
             }
         }).always(function () {
             if (!recommendationLaunchIsCurrent()) { return; }
+            if (recommendationUi) closeFlashcardLaunchLoadingState(recommendationUi);
             const refreshed = resolvePreferredNextActivity(preferredMode);
             if (refreshed) {
                 launchWithActivity(refreshed, 'wordset_top_start_refreshed');

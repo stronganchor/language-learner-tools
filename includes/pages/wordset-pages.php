@@ -27263,6 +27263,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'noLearnedWordsInSelection' => __('No learned words are available for this selection.', 'll-tools-text-domain'),
             'noStarredHardWordsInSelection' => __('No starred hard words are available for this selection.', 'll-tools-text-domain'),
             'selectionLaunchError' => __('Something went wrong. Please try again.', 'll-tools-text-domain'),
+            'quizAssetTimeout' => __('The quiz is taking too long to load.', 'll-tools-text-domain'),
+            'reload' => __('Reload', 'll-tools-text-domain'),
             'hiddenCountLabel' => __('Hidden Categories', 'll-tools-text-domain'),
             'queueEmpty' => __('No upcoming activities yet.', 'll-tools-text-domain'),
             'queueRemove' => __('Remove activity', 'll-tools-text-domain'),
@@ -27383,6 +27385,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     <<?php echo esc_html($wrapper_tag); ?>
         class="<?php echo esc_attr(implode(' ', $classes)); ?>"
         data-ll-wordset-page
+        <?php if ($view === '' && !empty($args['defer_quiz_assets'])) : ?>
+            data-ll-early-quiz-label="<?php echo esc_attr__('Loading quiz...', 'll-tools-text-domain'); ?>"
+        <?php endif; ?>
         data-ll-wordset-view="<?php echo esc_attr($view === '' ? 'main' : $view); ?>"
         data-ll-visible-category-count="<?php echo esc_attr($visible_category_count); ?>"
         data-ll-wordset-id="<?php echo esc_attr($wordset_id); ?>">
@@ -28449,14 +28454,32 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 </button>
             </div>
 
-            <div class="ll-wordset-flashcard-host" data-ll-wordset-flashcard-host>
+            <?php if (!empty($args['defer_quiz_assets']) && ($GLOBALS['shortcode_tags']['flashcard_widget'] ?? null) === 'll_tools_flashcard_widget') : ?>
                 <?php
-                echo do_shortcode(sprintf(
-                    '[flashcard_widget embed="false" wordset="%s" wordset_fallback="false" quiz_mode="practice" launch_context="dashboard"]',
-                    esc_attr($wordset_term->slug)
-                ));
+                // Let any standalone widget in the theme own the single popup and its configuration.
+                // Print the hub fallback immediately before WordPress prints its footer scripts.
+                add_action('wp_footer', static function () use ($wordset_term) {
+                    if (ll_tools_flashcard_widget_is_rendered_once()) {
+                        return;
+                    }
+                    echo '<div class="ll-wordset-flashcard-host" data-ll-wordset-flashcard-host>';
+                    echo ll_tools_render_flashcard_widget([
+                        'wordset' => $wordset_term->slug,
+                        'launch_context' => 'dashboard',
+                    ], true);
+                    echo '</div>';
+                }, 19);
                 ?>
-            </div>
+            <?php else : ?>
+                <div class="ll-wordset-flashcard-host" data-ll-wordset-flashcard-host>
+                    <?php
+                    echo do_shortcode(sprintf(
+                        '[flashcard_widget embed="false" wordset="%s" wordset_fallback="false" quiz_mode="practice" launch_context="dashboard"]',
+                        esc_attr($wordset_term->slug)
+                    ));
+                    ?>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
     </<?php echo esc_html($wrapper_tag); ?>>
     <?php
@@ -28947,6 +28970,10 @@ function ll_tools_wordset_page_enqueue_assets() {
         return;
     }
     ll_tools_wordset_page_enqueue_styles();
+    if (ll_tools_get_wordset_page_view() === '') {
+        // Capture native quiz button activation while the footer runtime is downloading.
+        ll_enqueue_asset_by_timestamp('/js/flashcard-asset-loader.js', 'll-tools-flashcard-asset-loader');
+    }
     ll_tools_wordset_page_enqueue_scripts();
     if (ll_tools_get_wordset_page_view() === 'settings'
         && ll_tools_get_wordset_settings_tool() === 'transcription-review'

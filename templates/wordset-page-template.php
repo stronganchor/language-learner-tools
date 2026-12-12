@@ -47,6 +47,6 @@ status_header(200);
 
 get_header();
 if (function_exists('ll_tools_render_wordset_page_content')) {
-    echo ll_tools_render_wordset_page_content($wordset);
+    echo ll_tools_render_wordset_page_content($wordset, ['defer_quiz_assets' => true]);
 }
 get_footer();

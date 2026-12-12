@@ -36,56 +36,7 @@
     var modalAttemptNumber = 0;
     var modalBackgroundState = [];
 
-    // Activate the original WordPress tags, including their localized data, in dependency order.
-    var gridAssetsLoading = null;
     var gridLaunch = null;
-    function activateGridAssets(template) {
-        if (gridAssetsLoading) return gridAssetsLoading;
-        var tags = Array.from(template.content.querySelectorAll('link, style, script'));
-        var hints = [];
-        tags.forEach(function (tag) {
-            var isScript = tag.tagName === 'SCRIPT' && tag.src;
-            var isStyle = tag.tagName === 'LINK' && tag.rel === 'stylesheet';
-            if (!isScript && !isStyle) return;
-            var hint = document.createElement('link');
-            hint.rel = 'preload';
-            hint.as = isScript ? 'script' : 'style';
-            hint.href = isScript ? tag.src : tag.href;
-            if (tag.media) hint.media = tag.media;
-            if (tag.crossOrigin !== null) hint.crossOrigin = tag.crossOrigin;
-            if (tag.integrity) hint.integrity = tag.integrity;
-            if (tag.nonce) hint.nonce = tag.nonce;
-            document.head.appendChild(hint);
-            hints.push(hint);
-        });
-        function activate(tag) {
-            var node = document.createElement(tag.localName);
-            Array.from(tag.attributes).forEach(function (attr) { node.setAttribute(attr.name, attr.value); });
-            if (tag.nonce) node.nonce = tag.nonce;
-            node.textContent = tag.textContent;
-            return new Promise(function (resolve, reject) {
-                function done() { tag.remove(); resolve(); }
-                var external = node.tagName === 'LINK' || (node.tagName === 'SCRIPT' && node.src);
-                if (external) {
-                    node.onload = done;
-                    node.onerror = function () { node.remove(); reject(new Error('Quiz asset failed')); };
-                }
-                document.head.appendChild(node);
-                if (!external) done();
-            });
-        }
-        gridAssetsLoading = tags.reduce(function (ready, tag) {
-            return ready.then(function () { return activate(tag); });
-        }, Promise.resolve()).then(function () {
-            if (typeof window.initFlashcardWidget !== 'function') throw new Error('Quiz unavailable');
-            template.remove();
-        }).finally(function () {
-            hints.forEach(function (hint) { hint.remove(); });
-            gridAssetsLoading = null;
-        });
-        return gridAssetsLoading;
-    }
-
     window.llLoadQuizGridAssets = function (trigger, open) {
         if (gridLaunch) gridLaunch.cancel();
         var template = document.querySelector('template[data-ll-quiz-assets]');
@@ -105,7 +56,7 @@
             gridLaunch = null;
         } };
         gridLaunch = request;
-        function showRecovery(message) {
+        function showRecovery(message, timedOut) {
             if (gridLaunch !== request || request.ended) return;
             request.ended = true;
             clearTimeout(timer);
@@ -114,8 +65,9 @@
             var retry = document.createElement('button');
             retry.type = 'button';
             retry.className = 'll-quiz-pages-catalog-retry';
-            retry.textContent = retryLabel;
-            retry.onclick = function () { window.llLoadQuizGridAssets(trigger, open); };
+            retry.textContent = timedOut ? (labelCfg.reloadLabel || 'Reload') : retryLabel;
+            retry.onclick = timedOut ? function () { window.location.reload(); }
+                : function () { window.llLoadQuizGridAssets(trigger, open); };
             status.appendChild(retry);
             if (trigger && trigger.href) {
                 var link = document.createElement('a');
@@ -127,8 +79,12 @@
                 status.appendChild(link);
             }
         }
-        var timer = setTimeout(function () { showRecovery(loadTimeoutLabel); }, 30000);
-        activateGridAssets(template).then(function () {
+        var timer = setTimeout(function () { showRecovery(loadTimeoutLabel, true); }, 30000);
+        if (typeof window.llToolsLoadFlashcardAssets !== 'function') {
+            showRecovery(loadErrorLabel);
+            return;
+        }
+        window.llToolsLoadFlashcardAssets(template).then(function () {
             if (gridLaunch !== request || request.ended) return;
             request.cancel();
             open();
