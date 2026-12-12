@@ -6301,146 +6301,75 @@ function ll_tools_import_choose_external_audio_match(string $reference, array $c
  * @return string
  */
 function ll_tools_import_decode_external_csv_text($value): string {
-    $text = (string) $value;
-    if ($text === '') {
-        return '';
-    }
+    return ll_tools_import_convert_external_csv_bytes_to_utf8((string) $value);
+}
 
-    $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
-    if ($text === '') {
-        return '';
-    }
-
-    if ((function_exists('mb_check_encoding') && mb_check_encoding($text, 'UTF-8')) || preg_match('//u', $text) === 1) {
-        return $text;
-    }
-
-    $encodings = ['CP1255', 'Windows-1255', 'ISO-8859-8', 'Windows-1252', 'ISO-8859-1'];
-
-    if (function_exists('mb_detect_encoding')) {
-        $detect_encodings = $encodings;
-        if (function_exists('mb_list_encodings')) {
-            $available = array_map('strtoupper', (array) mb_list_encodings());
-            $detect_encodings = array_values(array_filter($detect_encodings, static function (string $encoding) use ($available): bool {
-                return in_array(strtoupper($encoding), $available, true);
-            }));
-        }
-        if (empty($detect_encodings)) {
-            $detect_encodings = ['ISO-8859-1'];
-        }
-        try {
-            $detected = mb_detect_encoding($text, array_merge(['UTF-8'], $detect_encodings), true);
-        } catch (Throwable $e) {
-            $detected = false;
-        }
-        if (is_string($detected) && $detected !== '' && strcasecmp($detected, 'UTF-8') !== 0) {
-            array_unshift($encodings, $detected);
-            $encodings = array_values(array_unique($encodings));
-        }
-    }
-
-    foreach ($encodings as $encoding) {
-        $converted = '';
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                $converted = (string) mb_convert_encoding($text, 'UTF-8', (string) $encoding);
-            } catch (Throwable $e) {
-                $converted = '';
-            }
-        }
-        if ($converted === '' && function_exists('iconv')) {
-            $iconv = @iconv((string) $encoding, 'UTF-8//IGNORE', $text);
-            $converted = is_string($iconv) ? $iconv : '';
-        }
-
-        if ($converted === '') {
-            continue;
-        }
-        if (!function_exists('mb_check_encoding') || mb_check_encoding($converted, 'UTF-8')) {
+/** Convert a known source encoding without dropping unsupported bytes. */
+function ll_tools_import_transcode_csv_bytes(string $bytes, string $encoding): ?string {
+    if (function_exists('iconv')) {
+        $converted = @iconv($encoding, 'UTF-8', $bytes);
+        if (is_string($converted)) {
             return $converted;
         }
     }
-
-    return $text;
+    if (function_exists('mb_convert_encoding')) {
+        try {
+            if (mb_check_encoding($bytes, $encoding)) {
+                return mb_convert_encoding($bytes, 'UTF-8', $encoding);
+            }
+        } catch (ValueError $error) {
+            // mbstring supports different encoding names from iconv.
+        }
+    }
+    return null;
 }
 
-/**
- * Convert raw CSV bytes to UTF-8 for robust parsing (supports BOM/UTF-16 bundles).
- *
- * @param string $contents
- * @return string
- */
+/** Decode the whole CSV before splitting its rows and fields. */
 function ll_tools_import_convert_external_csv_bytes_to_utf8(string $contents): string {
     if ($contents === '') {
         return '';
     }
-
-    // UTF-8 BOM
-    if (strncmp($contents, "\xEF\xBB\xBF", 3) === 0) {
+    if (str_starts_with($contents, "\xEF\xBB\xBF")) {
         $contents = substr($contents, 3);
     }
-
-    $bom_source_encoding = '';
-    if (strncmp($contents, "\xFF\xFE\x00\x00", 4) === 0) {
-        $bom_source_encoding = 'UTF-32LE';
-    } elseif (strncmp($contents, "\x00\x00\xFE\xFF", 4) === 0) {
-        $bom_source_encoding = 'UTF-32BE';
-    } elseif (strncmp($contents, "\xFF\xFE", 2) === 0) {
-        $bom_source_encoding = 'UTF-16LE';
-    } elseif (strncmp($contents, "\xFE\xFF", 2) === 0) {
-        $bom_source_encoding = 'UTF-16BE';
-    }
-
-    if ($bom_source_encoding !== '') {
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                return (string) mb_convert_encoding($contents, 'UTF-8', $bom_source_encoding);
-            } catch (Throwable $e) {
-                // fall through to additional detection/conversion paths.
-            }
-        }
-        if (function_exists('iconv')) {
-            $iconv = @iconv($bom_source_encoding, 'UTF-8//IGNORE', $contents);
-            if (is_string($iconv) && $iconv !== '') {
-                return $iconv;
-            }
+    $markers = ["\xFF\xFE\x00\x00" => 'UTF-32LE', "\x00\x00\xFE\xFF" => 'UTF-32BE',
+        "\xFF\xFE" => 'UTF-16LE', "\xFE\xFF" => 'UTF-16BE'];
+    foreach ($markers as $marker => $encoding) {
+        if (str_starts_with($contents, $marker)) {
+            return ll_tools_import_transcode_csv_bytes(substr($contents, strlen($marker)), $encoding) ?? $contents;
         }
     }
 
-    if ((function_exists('mb_check_encoding') && mb_check_encoding($contents, 'UTF-8')) || preg_match('//u', $contents) === 1) {
+    // The supported column headers are ASCII. Their NUL positions distinguish
+    // a BOM-less wide CSV from single-byte data that also converts as UTF-16.
+    $start = substr($contents, 0, 16);
+    if (str_contains($start, "\x00")) {
+        $headers = ['UTF-32LE' => '/^(?:[\x09\x20-\x7E]\x00{3}){2}/',
+            'UTF-32BE' => '/^(?:\x00{3}[\x09\x20-\x7E]){2}/',
+            'UTF-16LE' => '/^(?:[\x09\x20-\x7E]\x00){2}/',
+            'UTF-16BE' => '/^(?:\x00[\x09\x20-\x7E]){2}/'];
+        foreach ($headers as $encoding => $pattern) {
+            if (preg_match($pattern, $start)) {
+                return ll_tools_import_transcode_csv_bytes($contents, $encoding) ?? $contents;
+            }
+        }
+    }
+    if (preg_match('//u', $contents) === 1) {
         return $contents;
     }
 
-    $candidates = [
-        'UTF-16LE',
-        'UTF-16BE',
-        'UTF-32LE',
-        'UTF-32BE',
-        'CP1255',
-        'Windows-1255',
-        'ISO-8859-8',
-        'Windows-1252',
-        'ISO-8859-1',
-    ];
-
-    foreach ($candidates as $source_encoding) {
-        $converted = '';
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                $converted = (string) mb_convert_encoding($contents, 'UTF-8', (string) $source_encoding);
-            } catch (Throwable $e) {
-                $converted = '';
-            }
-        }
-        if ($converted === '' && function_exists('iconv')) {
-            $iconv = @iconv($source_encoding, 'UTF-8//IGNORE', $contents);
-            $converted = is_string($iconv) ? $iconv : '';
-        }
-        if ($converted !== '' && (!function_exists('mb_check_encoding') || mb_check_encoding($converted, 'UTF-8'))) {
+    // Single-byte alphabets overlap. Hebrew words contain consecutive letter
+    // bytes, optionally with vowel points, separated from surrounding Latin text.
+    preg_match('/[\x80-\xFF]/', $contents, $first_non_ascii, PREG_OFFSET_CAPTURE);
+    $sample_start = max(0, (int) ($first_non_ascii[0][1] ?? 0) - 1);
+    $hebrew_words = preg_match('/(?<![A-Za-z\xC0-\xFA])(?:[\xE0-\xFA][\xC0-\xD8]*){2,}(?![A-Za-z\xC0-\xFA])/', substr($contents, $sample_start, 65536));
+    $encodings = $hebrew_words ? ['Windows-1255', 'CP1255', 'ISO-8859-8'] : ['Windows-1252', 'ISO-8859-1'];
+    foreach ($encodings as $encoding) {
+        $converted = ll_tools_import_transcode_csv_bytes($contents, $encoding);
+        if ($converted !== null) {
             return $converted;
         }
     }
-
     return $contents;
 }
 
