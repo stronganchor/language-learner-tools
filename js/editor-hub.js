@@ -787,8 +787,8 @@
         setBusy(true);
         setStatus(t('saving', 'Saving…'), 'info');
 
-        $.post(ajaxUrl, payload).done(function (res) {
-            if (!res || res.success !== true) {
+        $.ajax({ url: ajaxUrl, method: 'POST', data: payload, dataType: 'json', timeout: 60000 }).done(function (res) {
+            if (!res || res.success !== true || Number(res.data?.word_id) !== savedWordId) {
                 setStatus(t('save_error', 'Unable to save changes.'), 'error');
                 setBusy(false);
                 return;

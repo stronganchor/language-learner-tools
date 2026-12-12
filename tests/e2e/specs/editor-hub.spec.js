@@ -146,3 +146,40 @@ test('loading a category leaves previously cached word data alone and keeps cata
   await expect(category.locator('[value="second"]')).toHaveText('Second (0)');
   expect(secondReads).toBe(2);
 });
+
+test('the Editor Hub keeps its draft on a stalled save or a response for another word', async ({ page }) => {
+  let writes = 0;
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(origin + '/ajax', async route => {
+    const fields = new URLSearchParams(route.request().postData());
+    if (fields.get('action') !== 'll_tools_word_grid_update_word') {
+      return route.fulfill({ json: { success: true, data: { items: [initialItems[1]], selected_category: 'first' } } });
+    }
+    writes++;
+    if (writes === 1) {
+      await held;
+      return route.abort().catch(() => {});
+    }
+    return route.fulfill({ json: { success: true, data: { word_id: writes === 2 ? 12 : 11 } } });
+  });
+  await mountEditorHub(page);
+  await page.clock.install();
+  const word = page.getByRole('textbox', { name: 'Word', exact: true });
+  const save = page.getByRole('button', { name: 'Save' });
+  await word.fill('Retain this edit');
+  try {
+    await save.click();
+    await expect.poll(() => writes).toBe(1);
+    await page.clock.fastForward(61000);
+    await expect(save).toBeEnabled({ timeout: 2000 });
+  } finally {
+    release();
+  }
+  await expect(word).toHaveValue('Retain this edit');
+  await save.click();
+  await expect(page.locator('[data-ll-status]')).toHaveText('Unable to save changes.');
+  await expect(word).toHaveValue('Retain this edit');
+  await save.click();
+  await expect(word).toHaveValue('Word 12');
+});
