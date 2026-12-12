@@ -1,5 +1,6 @@
 .ll-wordset-utility-bar--shared {
-    width: min(1200px, calc(100vw - 2rem));
+    box-sizing: border-box;
+    width: min(100%, 1200px, calc(100vw - 2rem));
     max-width: 100%;
     margin: 0.75rem auto 0.75rem;
     display: flex;
@@ -9,6 +10,7 @@
 }
 
 .ll-wordset-utility-bar__identity {
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
@@ -217,7 +219,7 @@
 
 @media (max-width: 800px) {
     .ll-wordset-utility-bar--shared {
-        width: calc(100vw - 1.25rem);
+        width: min(100%, calc(100vw - 1.25rem));
         align-items: stretch;
         flex-direction: column;
         margin-top: 0.5rem;
