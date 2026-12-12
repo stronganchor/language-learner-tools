@@ -63,6 +63,50 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_offline_game_sequences_and_unscramble_prompts_use_only_packaged_media(): void
+    {
+        $word = ['id' => 42, 'title' => 'Answer', 'image' => 'https://source.invalid/picture.jpg',
+            'audio' => 'https://source.invalid/clip.mp3', 'speaking_best_correct_audio_url' => 'https://source.invalid/clip.mp3'];
+        $catalog = [
+            'line-up' => ['sequences' => [['category_id' => 3, 'words' => [$word, ['id' => 99] + $word]]]],
+            'unscramble' => ['words' => [$word + [
+                'unscramble_prompt_type' => 'image', 'unscramble_prompt_image' => $word['image'], 'unscramble_answer_text' => 'Answer',
+            ]]],
+        ];
+        $bundled = ['image' => './content/images/42.jpg', 'audio' => './content/audio/42.mp3', 'audio_files' => []];
+        $direct = ll_tools_offline_app_rewrite_catalog_media($catalog, [42 => $bundled]);
+        $root = trailingslashit(get_temp_dir()) . 'll-offline-game-media-' . wp_generate_uuid4();
+        $this->assertTrue(wp_mkdir_p($root . '/word-lookup'));
+        try {
+            file_put_contents($root . '/word-lookup/42.json', wp_json_encode($bundled));
+            $streamed = ll_tools_offline_app_export_rewrite_games_from_lookup(['catalog' => $catalog], ['job_dir' => $root]);
+            $this->assertSame($direct, $streamed['catalog']);
+            $this->assertStringNotContainsString('source.invalid', wp_json_encode($direct));
+            $this->assertSame($bundled['audio'], $direct['line-up']['sequences'][0]['words'][0]['audio']);
+            $this->assertSame('', $direct['line-up']['sequences'][0]['words'][1]['image']);
+            $this->assertSame($bundled['image'], $direct['unscramble']['words'][0]['unscramble_prompt_image']);
+        } finally {
+            ll_tools_rrmdir($root);
+        }
+    }
+
+    public function test_primary_word_audio_is_packaged_when_alternate_recordings_are_absent(): void
+    {
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        $audio = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+        $path = $this->create_audio_upload_file('offline-primary.mp3');
+        update_post_meta($audio, 'audio_file_path', $path);
+        $registry = ['audio' => [], 'images' => []];
+        $entries = [];
+        $warnings = [];
+        $rewritten = ll_tools_offline_app_rewrite_category_words(
+            [['id' => $word, 'title' => 'Primary audio', 'audio' => ll_tools_resolve_audio_file_url($path)]],
+            'Audio', ['prompt_type' => 'audio', 'option_type' => 'text_title'], $registry, $entries, $warnings
+        );
+        $this->assertCount(1, $rewritten);
+        $this->assertSame('./' . $entries[0]['relative_path'], $rewritten[0]['audio']);
+    }
+
     private function assertArchiveRuntimeAssets(ZipArchive $zip): void
     {
         $html = $zip->getFromName('www/index.html');

@@ -2541,6 +2541,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->setCategoryEnabledGames($baseCategoryId, ['line-up']);
         update_term_meta($baseCategoryId, 'll_category_lineup_word_order', $fixture['word_ids']);
 
+        $categoryWords = [$baseCategoryId => $fixture['word_ids']];
         for ($categoryIndex = 2; $categoryIndex <= 6; $categoryIndex++) {
             $term = wp_insert_term(
                 'Lineup Bounded Category ' . $categoryIndex . ' ' . wp_generate_password(5, false),
@@ -2564,6 +2565,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $effectiveCategoryId = $this->resolveEffectiveCategoryId($categoryId, $wordsetId);
             $this->setCategoryEnabledGames($effectiveCategoryId, ['line-up']);
             update_term_meta($effectiveCategoryId, 'll_category_lineup_word_order', $wordIds);
+            $categoryWords[$effectiveCategoryId] = $wordIds;
         }
 
         $sequenceCapFilter = static function (): int {
@@ -2622,6 +2624,22 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         $this->assertGreaterThan(0, $candidateQueries);
         $this->assertLessThanOrEqual(8, $candidateQueries);
+        $omitted = array_values(array_diff(array_keys($categoryWords), array_column($launch['sequences'], 'category_id')));
+        $selected = $omitted[0];
+        add_filter('ll_tools_wordset_games_lineup_launch_sequence_cap', $sequenceCapFilter);
+        add_filter('ll_tools_wordset_games_lineup_launch_word_cap', $wordCapFilter);
+        try {
+            $offline = ll_tools_offline_app_build_games_payload($wordsetId, get_term($wordsetId, 'wordset'), [$selected], []);
+        } finally {
+            remove_filter('ll_tools_wordset_games_lineup_launch_sequence_cap', $sequenceCapFilter);
+            remove_filter('ll_tools_wordset_games_lineup_launch_word_cap', $wordCapFilter);
+        }
+        $lineup = $offline['catalog']['line-up'];
+        $this->assertTrue($lineup['launchable']);
+        $this->assertSame(1, $lineup['available_sequence_count']);
+        $this->assertSame(1, $lineup['launch_word_count']);
+        $this->assertSame([$selected], array_column($lineup['sequences'], 'category_id'));
+        $this->assertSame(array_slice($categoryWords[$selected], 0, 5), array_column($lineup['sequences'][0]['words'], 'id'));
     }
 
     public function test_unscramble_launch_uses_text_clues_when_available(): void

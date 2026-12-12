@@ -519,6 +519,14 @@ function ll_tools_wordset_games_visible_categories(
         return [];
     }
 
+    // Restrict the candidate list before game-specific checks and launch caps.
+    $category_scope = apply_filters('ll_tools_wordset_games_candidate_category_ids', null, $wordset_id);
+    if (is_array($category_scope)) {
+        $scope = array_fill_keys(array_map('intval', $category_scope), true);
+        $categories_payload = array_values(array_filter($categories_payload, static fn($row): bool =>
+            is_array($row) && isset($scope[(int) ($row['id'] ?? 0)])));
+    }
+
     if ($game_slug !== '' && function_exists('ll_tools_is_category_enabled_for_game')) {
         $enabled_categories = [];
         foreach ($categories_payload as $row) {

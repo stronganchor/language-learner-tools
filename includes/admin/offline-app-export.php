@@ -100,6 +100,18 @@ function ll_tools_offline_app_filter_games_catalog_to_categories(array $catalog,
             continue;
         }
 
+        if ($slug === 'line-up') {
+            $sequences = ll_tools_offline_app_filter_game_entry_words_by_category_ids((array) ($entry['sequences'] ?? []), $allowed_category_ids);
+            $count = count($sequences);
+            $launchable = !empty($entry['launchable']) && $count >= max(1, (int) ($entry['minimum_sequence_count'] ?? 1));
+            $filtered_catalog[$slug] = array_merge($entry, [
+                'category_ids' => array_values(array_intersect((array) ($entry['category_ids'] ?? []), $allowed_category_ids)),
+                'sequences' => $sequences, 'available_sequence_count' => $count, 'available_word_count' => $count,
+                'launch_sequence_count' => $count, 'launch_word_count' => $count,
+                'launchable' => $launchable, 'reason_code' => $launchable ? '' : (($entry['reason_code'] ?? '') ?: 'lineup_not_configured'),
+            ]);
+            continue;
+        }
         $filtered_words = ll_tools_offline_app_filter_game_entry_words_by_category_ids(
             isset($entry['words']) && is_array($entry['words']) ? $entry['words'] : [],
             $allowed_category_ids
@@ -182,26 +194,42 @@ function ll_tools_offline_app_build_games_word_lookup(array $offline_category_da
     return $lookup;
 }
 
-function ll_tools_offline_app_rewrite_games_entry_words(array $words, array $offline_word_lookup): array {
+/** Accept a word map from the direct exporter or a per-ID reader for a streaming job. */
+function ll_tools_offline_app_rewrite_games_entry_words(array $words, $offline_word_lookup): array {
     return array_values(array_map(static function ($word) use ($offline_word_lookup) {
         if (!is_array($word)) {
             return $word;
         }
 
         $word_id = (int) ($word['id'] ?? 0);
-        if ($word_id <= 0 || empty($offline_word_lookup[$word_id]) || !is_array($offline_word_lookup[$word_id])) {
-            return $word;
-        }
-
-        $offline_word = $offline_word_lookup[$word_id];
-        return array_merge($word, [
-            'image' => (string) ($offline_word['image'] ?? ($word['image'] ?? '')),
-            'audio' => (string) ($offline_word['audio'] ?? ($word['audio'] ?? '')),
-            'audio_files' => isset($offline_word['audio_files']) && is_array($offline_word['audio_files'])
-                ? $offline_word['audio_files']
-                : (isset($word['audio_files']) && is_array($word['audio_files']) ? $word['audio_files'] : []),
+        $offline_word = is_array($offline_word_lookup) ? ($offline_word_lookup[$word_id] ?? []) : $offline_word_lookup($word_id);
+        $word = array_merge($word, [
+            'image' => (string) ($offline_word['image'] ?? ''),
+            'audio' => (string) ($offline_word['audio'] ?? ''),
+            'audio_files' => (array) ($offline_word['audio_files'] ?? []),
         ]);
+        if (array_key_exists('speaking_best_correct_audio_url', $word)) {
+            // The game can select from the packaged recordings using its usual type preference.
+            $word['speaking_best_correct_audio_url'] = '';
+        }
+        if (($word['unscramble_prompt_type'] ?? '') === 'image') {
+            $prompt = ll_tools_wordset_games_resolve_unscramble_prompt($word, (string) ($word['unscramble_answer_text'] ?? ''));
+            $word['unscramble_prompt_type'] = $prompt['type'];
+            $word['unscramble_prompt_text'] = $prompt['text'];
+            $word['unscramble_prompt_image'] = $prompt['image'];
+        }
+        return $word;
     }, $words));
+}
+
+function ll_tools_offline_app_rewrite_catalog_media(array $catalog, $offline_word_lookup): array {
+    foreach ($catalog as $slug => $entry) {
+        $catalog[$slug]['words'] = ll_tools_offline_app_rewrite_games_entry_words((array) ($entry['words'] ?? []), $offline_word_lookup);
+        foreach ((array) ($entry['sequences'] ?? []) as $index => $sequence) {
+            $catalog[$slug]['sequences'][$index]['words'] = ll_tools_offline_app_rewrite_games_entry_words((array) ($sequence['words'] ?? []), $offline_word_lookup);
+        }
+    }
+    return $catalog;
 }
 
 function ll_tools_offline_app_read_json_file(string $path): array {
@@ -418,7 +446,7 @@ function ll_tools_offline_app_resolve_wordset_stt_bundle(int $wordset_id, WP_Ter
     ];
 }
 
-function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $wordset_term, array $allowed_category_ids, array $offline_category_data = [], array &$warnings = []): array {
+function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $wordset_term, array $allowed_category_ids, ?array $offline_category_data = null, array &$warnings = []): array {
     $frontend_config = function_exists('ll_tools_get_wordset_games_frontend_config')
         ? ll_tools_get_wordset_games_frontend_config($wordset_id)
         : [];
@@ -426,19 +454,19 @@ function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $word
     $games_i18n = function_exists('ll_tools_get_wordset_games_i18n_messages')
         ? ll_tools_get_wordset_games_i18n_messages()
         : [];
-    $catalog = function_exists('ll_tools_wordset_games_build_catalog')
-        ? ll_tools_wordset_games_build_catalog($wordset_id, 0)
-        : [];
+    $limit_scope = static function ($scope, int $current_wordset) use ($wordset_id, $allowed_category_ids) {
+        if ($current_wordset !== $wordset_id) { return $scope; }
+        return is_array($scope) ? array_intersect($scope, $allowed_category_ids) : $allowed_category_ids;
+    };
+    add_filter('ll_tools_wordset_games_candidate_category_ids', $limit_scope, 10, 2);
+    try {
+        $catalog = function_exists('ll_tools_wordset_games_build_catalog') ? ll_tools_wordset_games_build_catalog($wordset_id, 0) : [];
+    } finally {
+        remove_filter('ll_tools_wordset_games_candidate_category_ids', $limit_scope);
+    }
     $catalog = ll_tools_offline_app_filter_games_catalog_to_categories($catalog, $allowed_category_ids);
-    $offline_word_lookup = ll_tools_offline_app_build_games_word_lookup($offline_category_data);
-    foreach ($catalog as $slug => $entry) {
-        if (!is_array($entry)) {
-            continue;
-        }
-        $catalog[$slug]['words'] = ll_tools_offline_app_rewrite_games_entry_words(
-            isset($entry['words']) && is_array($entry['words']) ? $entry['words'] : [],
-            $offline_word_lookup
-        );
+    if ($offline_category_data !== null) {
+        $catalog = ll_tools_offline_app_rewrite_catalog_media($catalog, ll_tools_offline_app_build_games_word_lookup($offline_category_data));
     }
 
     if (isset($catalog['speaking-practice']) && is_array($catalog['speaking-practice'])) {
@@ -2773,29 +2801,9 @@ function ll_tools_offline_app_export_rewrite_games_from_lookup(array $games, arr
     if (empty($games['catalog']) || !is_array($games['catalog'])) {
         return $games;
     }
-    foreach ($games['catalog'] as $slug => $entry) {
-        if (!is_array($entry) || empty($entry['words']) || !is_array($entry['words'])) {
-            continue;
-        }
-        foreach ($entry['words'] as $index => $word) {
-            if (!is_array($word)) {
-                continue;
-            }
-            $word_id = (int) ($word['id'] ?? 0);
-            $lookup_path = trailingslashit((string) $job['job_dir']) . 'word-lookup/' . $word_id . '.json';
-            $offline_word = ll_tools_offline_app_read_json_file($lookup_path);
-            if (empty($offline_word)) {
-                continue;
-            }
-            $games['catalog'][$slug]['words'][$index] = array_merge($word, [
-                'image' => (string) ($offline_word['image'] ?? ($word['image'] ?? '')),
-                'audio' => (string) ($offline_word['audio'] ?? ($word['audio'] ?? '')),
-                'audio_files' => isset($offline_word['audio_files']) && is_array($offline_word['audio_files'])
-                    ? $offline_word['audio_files']
-                    : (array) ($word['audio_files'] ?? []),
-            ]);
-        }
-    }
+    $lookup_dir = trailingslashit((string) $job['job_dir']) . 'word-lookup/';
+    $games['catalog'] = ll_tools_offline_app_rewrite_catalog_media($games['catalog'], static fn(int $id): array =>
+        $id > 0 ? ll_tools_offline_app_read_json_file($lookup_dir . $id . '.json') : []);
     return $games;
 }
 
@@ -2842,7 +2850,10 @@ function ll_tools_offline_app_export_build_payload(array $job) {
         return (int) ($category['id'] ?? 0);
     }, $categories)));
     $warnings = ll_tools_offline_app_export_read_warnings($job);
-    $games = ll_tools_offline_app_build_games_payload($wordset_id, $wordset, $exported_category_ids, [], $warnings);
+    $games = ll_tools_offline_app_build_games_payload($wordset_id, $wordset, $exported_category_ids, null, $warnings);
+    foreach ((array) ($games['catalog'] ?? []) as $entry) {
+        if (($entry['source_complete'] ?? true) === false) { return ll_tools_export_source_read_error(); }
+    }
     $games = ll_tools_offline_app_export_rewrite_games_from_lookup($games, $job);
     $app_name = (string) ($options['app_name'] ?? get_bloginfo('name'));
     $version_name = (string) ($options['version_name'] ?? ll_tools_get_plugin_version_string());
@@ -3938,7 +3949,6 @@ function ll_tools_offline_app_rewrite_category_words(array $words, string $categ
             continue;
         }
 
-        $word['audio'] = '';
         $word['has_audio'] = false;
         $word['has_image'] = false;
 
