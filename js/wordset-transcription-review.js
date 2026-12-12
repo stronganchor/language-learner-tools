@@ -30,15 +30,23 @@
         return node;
     }
     async function request(action, data, fallback) {
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(), Number(config.requestTimeoutMs) || 25000);
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let timer;
+        const deadline = new Promise((_, reject) => {
+            timer = window.setTimeout(() => {
+                controller?.abort();
+                reject(new Error(fallback));
+            }, Number(config.requestTimeoutMs) || 25000);
+        });
         try {
-            const response = await fetch(config.ajaxUrl, {
-                method: 'POST', credentials: 'same-origin', signal: controller.signal,
+            const options = {
+                method: 'POST', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
                 body: new URLSearchParams(Object.assign({ action, nonce: config.nonce, wordset_id: config.wordsetId, locale: config.locale || '' }, data))
-            });
-            const result = await response.json();
+            };
+            if (controller) options.signal = controller.signal;
+            const response = await Promise.race([fetch(config.ajaxUrl, options), deadline]);
+            const result = await Promise.race([response.json(), deadline]);
             if (!response.ok || !result || result.success !== true || !result.data) {
                 const error = new Error(fallback);
                 // Keep validated server messages, but never display native
@@ -53,6 +61,14 @@
     }
     function dirty() {
         return Array.from(states.values()).some(state => state.running || state.failed || state.queue.size > 0);
+    }
+    function hasReviewFields(row) {
+        const id = Number(row?.recording_id);
+        if (!Number.isSafeInteger(id) || id <= 0 || !row.revisions || !row.review_fields
+            || typeof row.review_fields !== 'object' || typeof row.needs_review !== 'boolean') return false;
+        return ['recording_text', 'recording_ipa', 'review_note'].every(field =>
+            typeof row[field] === 'string' && typeof row.revisions[field] === 'string' && row.revisions[field].length > 0
+        ) && typeof row.revisions.review_fields === 'string' && row.revisions.review_fields.length > 0;
     }
     function updatePages() {
         previous.disabled = loading || pageIndex === 0;
@@ -76,7 +92,7 @@
                 recording_id: state.row.recording_id, field, value, expected: state.row.revisions[field]
             }, messages.saveError);
             const row = data.recording;
-            if (!row || !row.revisions || Number(row.recording_id) !== Number(state.row.recording_id)) throw new Error(messages.saveError);
+            if (!hasReviewFields(row) || Number(row.recording_id) !== Number(state.row.recording_id)) throw new Error(messages.saveError);
             state.row.revisions[field] = row.revisions[field];
             if (field === 'review_note') state.row.revisions.review_fields = row.revisions.review_fields;
             state.row[field] = row[field];
@@ -164,14 +180,19 @@
         state.reload.hidden = true;
         state.reload.addEventListener('click', async () => {
             if (state.running) return;
-            state.reload.disabled = true;
+            const controls = card.querySelectorAll('textarea:not(:disabled), button:not(:disabled)');
+            controls.forEach(control => { control.disabled = true; });
+            card.setAttribute('aria-busy', 'true');
             try {
                 const data = await request('ll_tools_get_wordset_transcription_review', { recording_id: row.recording_id }, messages.error);
-                if (!data.recording || Number(data.recording.recording_id) !== Number(row.recording_id)) throw new Error(messages.error);
+                if (!hasReviewFields(data.recording) || Number(data.recording.recording_id) !== Number(row.recording_id)) throw new Error(messages.error);
                 window.clearTimeout(state.timer);
                 card.replaceWith(renderRow(data.recording));
             } catch (error) { state.message.textContent = error.displayMessage || messages.error; }
-            finally { state.reload.disabled = false; }
+            finally {
+                controls.forEach(control => { control.disabled = false; });
+                card.setAttribute('aria-busy', 'false');
+            }
         });
         updateReview(state, row);
         footer.append(state.badge, state.reviewButton, state.message, state.reload);
@@ -190,7 +211,7 @@
         try {
             const data = await request('ll_tools_get_wordset_transcription_review', Object.assign({}, criteria, { cursor: reset ? 0 : (cursors[index] || 0) }), messages.error);
             if (token !== generation) return;
-            if (!Array.isArray(data.recordings) || !Number.isFinite(Number(data.next_cursor))) throw new Error(messages.error);
+            if (!Array.isArray(data.recordings) || !data.recordings.every(hasReviewFields) || !Number.isFinite(Number(data.next_cursor))) throw new Error(messages.error);
             states.clear();
             list.replaceChildren(...data.recordings.map(renderRow));
             if (reset) cursors = [0];
