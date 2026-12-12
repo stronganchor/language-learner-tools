@@ -1014,8 +1014,12 @@ Body fields:
 
 Dry runs and writes return compact `before` and `after` values. The response
 includes legacy `word_english_meaning` for inspection, but writes are applied to
-`word_translation` and dictionary links only. The write cap defaults to 10 rows
-and is capped at 25 rows unless the site customizes the REST automation filters.
+`word_translation` and dictionary links only. `changed_count` counts planned
+rows. Check `updated_count` and `errors` after a write. If a translation is
+busy or its saved value cannot be verified, the row appears in `errors`.
+Read the current fields before retrying a partial row. The write cap defaults
+to 10 rows and is capped at 25 rows unless the site customizes the REST
+automation filters.
 
 ### `POST /wordsets/{wordset}/word-category-updates`
 

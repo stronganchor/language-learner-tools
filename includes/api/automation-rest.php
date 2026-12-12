@@ -4150,16 +4150,28 @@ function ll_tools_rest_automation_word_helper_updates(WP_REST_Request $request) 
                         break;
                     }
                 } elseif ($field === 'word_translation' && function_exists('ll_tools_update_word_default_translation_text')) {
-                    ll_tools_update_word_default_translation_text($word_id, (string) (($change['after'][$field] ?? '')), true);
+                    ll_tools_update_word_default_translation_text($word_id, (string) $change['after'][$field], true, $saved);
+                    if (!$saved) {
+                        $summary['errors'][] = [
+                            'index' => (int) $change['index'],
+                            'word_id' => $word_id,
+                            'word_slug' => (string) $change['word_slug'],
+                            'message' => __('One or more translation items could not be applied.', 'll-tools-text-domain'),
+                        ];
+                        $apply_failed = true;
+                        break;
+                    }
                 } else {
                     $value = (string) (($change['after'][$field] ?? ''));
                     if ($value === '') {
                         delete_post_meta($word_id, $field);
                     } else {
-                        update_post_meta($word_id, $field, $value);
+                        update_post_meta($word_id, $field, wp_slash($value));
                     }
                 }
             }
+            // A write may have succeeded before a later field or its readback failed.
+            $changed_word_ids[] = $word_id;
             if ($apply_failed) {
                 continue;
             }
@@ -4175,7 +4187,6 @@ function ll_tools_rest_automation_word_helper_updates(WP_REST_Request $request) 
                 'after' => (array) ($change['after'] ?? []),
             ];
             $summary['updated_count']++;
-            $changed_word_ids[] = $word_id;
         }
 
         $changed_word_ids = array_values(array_unique(array_filter(array_map('intval', $changed_word_ids))));

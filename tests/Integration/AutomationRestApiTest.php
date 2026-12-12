@@ -1248,6 +1248,30 @@ final class AutomationRestApiTest extends LL_Tools_TestCase
         $this->assertSame('not_in_wordset', (string) ($data['skipped'][1]['reason'] ?? ''));
     }
 
+    public function test_word_helper_update_retries_a_locked_translation_without_reporting_success(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = $this->ensure_term('wordset', 'Busy helper', 'busy-helper');
+        update_term_meta($wordset, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'English');
+        $word = $this->create_word($wordset, [], 'Helper', 'Old');
+        $route = '/ll-tools/v1/wordsets/busy-helper/word-helper-updates';
+        $payload = ['updates' => [['word_id' => $word, 'old_helper_translation' => 'Old', 'helper_translation' => 'New']]];
+        $lease = ll_tools_mutation_job_acquire('word_translation_map', (string) $word);
+        $this->assertNotWPError($lease);
+        try {
+            $blocked = $this->dispatch_ll_tools_rest_request('POST', $route, $payload)->get_data();
+            $this->assertSame(0, $blocked['updated_count']);
+            $this->assertSame($word, $blocked['errors'][0]['word_id']);
+            $this->assertSame('Old', get_post_meta($word, 'word_translation', true));
+        } finally {
+            ll_tools_mutation_job_release($lease);
+        }
+        $retry = $this->dispatch_ll_tools_rest_request('POST', $route, $payload)->get_data();
+        $this->assertSame(1, $retry['updated_count']);
+        $this->assertSame('New', ll_tools_get_word_translation_map($word)['en']);
+        $this->assertSame('New', get_post_meta($word, 'word_translation', true));
+    }
+
     public function test_word_helper_updates_route_links_dictionary_entries_by_id(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);

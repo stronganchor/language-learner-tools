@@ -3,6 +3,75 @@ declare(strict_types=1);
 
 final class WordTextCanonicalFieldsTest extends LL_Tools_TestCase
 {
+    public function test_legacy_translation_add_update_and_delete_are_retryable_during_a_locale_edit(): void
+    {
+        $wordset = $this->createTerm('wordset', 'Legacy editor', 'legacy-editor');
+        update_term_meta($wordset, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'English');
+        $word = (int) self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        wp_set_object_terms($word, [$wordset], 'wordset');
+        ll_tools_update_word_translation_for_locale($word, 'de', 'Weg', false);
+        $lease = ll_tools_mutation_job_acquire('word_translation_map', (string) $word);
+        $this->assertNotWPError($lease);
+        try {
+            $this->assertFalse(add_post_meta($word, 'word_translation', 'Path'));
+            $this->assertFalse(metadata_exists('post', $word, 'word_translation'));
+        } finally {
+            ll_tools_mutation_job_release($lease);
+        }
+        $this->assertNotFalse(add_post_meta($word, 'word_translation', 'Path'));
+        $lease = ll_tools_mutation_job_acquire('word_translation_map', (string) $word);
+        $this->assertNotWPError($lease);
+        try {
+            $this->assertFalse(update_post_meta($word, 'word_translation', 'Road'));
+            $this->assertFalse(delete_post_meta($word, 'word_translation'));
+            $this->assertSame('Path', get_post_meta($word, 'word_translation', true));
+            $this->assertSame(['de' => 'Weg', 'en' => 'Path'], ll_tools_get_word_translation_map($word));
+        } finally {
+            ll_tools_mutation_job_release($lease);
+        }
+        $this->assertTrue(update_post_meta($word, 'word_translation', 'Road'));
+        $this->assertSame(['de' => 'Weg', 'en' => 'Road'], ll_tools_get_word_translation_map($word));
+        $this->assertTrue(delete_post_meta($word, 'word_translation'));
+        $this->assertSame(['de' => 'Weg'], ll_tools_get_word_translation_map($word));
+    }
+
+    public function test_legacy_write_can_finish_after_overlapping_edit_without_replaying_superseded_text(): void
+    {
+        global $wp_filter;
+        $wordset = $this->createTerm('wordset', 'Overlap', 'translation-overlap');
+        update_term_meta($wordset, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'English');
+        $word = (int) self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        wp_set_object_terms($word, [$wordset], 'wordset');
+        update_post_meta($word, 'word_translation', 'First');
+        $lease = null;
+        $overlap = static function ($meta_id, $id, $key) use ($word, &$lease) {
+            if ($id === $word && $key === 'word_translation') {
+                $lease = ll_tools_mutation_job_acquire('word_translation_map', (string) $word);
+            }
+        };
+        // Capture the retry without running unrelated WordPress shutdown tasks.
+        $original = $wp_filter['shutdown'];
+        $deferred = new WP_Hook();
+        $wp_filter['shutdown'] = $deferred;
+        add_action('update_post_meta', $overlap, 10, 3);
+        try {
+            $this->assertTrue(update_post_meta($word, 'word_translation', 'Second'));
+            $this->assertIsArray($lease);
+            $this->assertSame('First', ll_tools_get_word_translation_map($word)['en']);
+        } finally {
+            remove_action('update_post_meta', $overlap);
+            $wp_filter['shutdown'] = $original;
+            if (is_array($lease)) {
+                ll_tools_mutation_job_release($lease);
+            }
+        }
+        $deferred->do_action([]);
+        $this->assertSame('Second', ll_tools_get_word_translation_map($word)['en']);
+        update_post_meta($word, 'word_translation', 'Latest');
+        $deferred->do_action([]);
+        $this->assertSame('Latest', ll_tools_get_word_translation_map($word)['en']);
+    }
+
     public function test_locale_edits_refresh_stale_metadata_and_retry_without_losing_another_language(): void
     {
         global $wpdb;
