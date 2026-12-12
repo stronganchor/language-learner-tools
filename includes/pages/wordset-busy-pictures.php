@@ -1,6 +1,7 @@
 <?php
 defined('ABSPATH') || exit;
 
+const LL_TOOLS_BUSY_PICTURES_3D_RELEASE_KEY = 'll_tools_busy_pictures_3d_release';
 const LL_TOOLS_BUSY_PICTURES_SCENES_META_KEY = 'll_tools_busy_pictures_scenes_v1';
 const LL_TOOLS_BUSY_PICTURES_YES_WORD_META_KEY = 'll_tools_busy_pictures_yes_word_id';
 const LL_TOOLS_BUSY_PICTURES_NO_WORD_META_KEY = 'll_tools_busy_pictures_no_word_id';
@@ -750,6 +751,44 @@ function ll_tools_busy_pictures_enqueue(array $config): void {
         $config,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
     ) . ';', 'before');
+}
+
+/**
+ * A release is a self-contained, anonymous game served by this site. Never derive
+ * script paths or links from an arbitrary URL or fall back to another course.
+ */
+function ll_tools_busy_pictures_render_3d_card(int $wordset_id): void {
+    $release = get_term_meta($wordset_id, LL_TOOLS_BUSY_PICTURES_3D_RELEASE_KEY, true);
+    if (!is_array($release) || !is_string($release['id'] ?? null)
+        || !preg_match('/\A[a-f0-9]{16}\z/', $release['id'])
+        || !is_int($release['places'] ?? null) || $release['places'] < 1
+        || get_term_meta($wordset_id, 'll_wordset_visibility', true) !== 'public') {
+        return;
+    }
+
+    $path = '/ll-games/' . $wordset_id . '/' . $release['id'] . '/';
+    if (!is_readable(WP_CONTENT_DIR . $path . 'index.html') || !is_readable(WP_CONTENT_DIR . $path . 'cover.webp')) {
+        return;
+    }
+    $url = content_url($path);
+    $title = __('Busy Pictures 3D', 'll-tools-text-domain');
+    /* translators: %d is the number of places to explore. */
+    $count = sprintf(_n('%d place', '%d places', $release['places'], 'll-tools-text-domain'), $release['places']);
+    ?>
+    <article class="ll-wordset-game-card is-launchable" data-ll-busy-pictures-3d-card>
+        <div class="ll-wordset-game-card__preview">
+            <img src="<?php echo esc_url($url . 'cover.webp'); ?>" alt="" loading="lazy" decoding="async">
+        </div>
+        <div class="ll-wordset-game-card__body">
+            <h2 class="ll-wordset-game-card__title"><?php echo esc_html($title); ?></h2>
+            <p class="ll-wordset-game-card__description"><?php esc_html_e('Explore in 3D. Tap to hear a word, then listen and find it.', 'll-tools-text-domain'); ?></p>
+            <p class="ll-wordset-game-card__status"><?php echo esc_html($count); ?></p>
+        </div>
+        <div class="ll-wordset-game-card__actions">
+            <a class="ll-wordset-game-card__launch" href="<?php echo esc_url($url . 'index.html'); ?>"><?php echo esc_html_x('Play', 'launch game action', 'll-tools-text-domain'); ?><span class="screen-reader-text"> <?php echo esc_html($title); ?></span></a>
+        </div>
+    </article>
+    <?php
 }
 
 function ll_tools_busy_pictures_render_card(array $config): void {

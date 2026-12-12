@@ -135,6 +135,46 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Back to games', $markup);
     }
 
+    public function test_3d_card_requires_a_public_matching_installed_release_and_a_real_games_page(): void
+    {
+        $id = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $other = (int) self::factory()->term->create(['taxonomy' => 'wordset']);
+        $args = ['wordset_term' => get_term($id, 'wordset'), 'busy_pictures' => [
+            'text' => ['title' => 'Test', 'description' => 'Test'], 'scenes' => [],
+        ]];
+        $release = ['id' => bin2hex(random_bytes(8)), 'places' => 42];
+        $path = '/ll-games/' . $id . '/' . $release['id'] . '/';
+        $file = WP_CONTENT_DIR . $path;
+        $card = 'data-ll-busy-pictures-3d-card';
+        update_term_meta($id, 'll_wordset_visibility', 'public');
+        update_term_meta($id, LL_TOOLS_BUSY_PICTURES_3D_RELEASE_KEY, $release);
+        $this->assertStringNotContainsString($card, ll_tools_render_wordset_games_shell($args));
+        $this->assertTrue(wp_mkdir_p($file));
+        try {
+            file_put_contents($file . 'index.html', 'test');
+            file_put_contents($file . 'cover.webp', 'test');
+            $out = ll_tools_render_wordset_games_shell($args);
+            $this->assertSame(1, substr_count($out, $card));
+            $this->assertStringContainsString($path . 'index.html', $out);
+            $this->assertStringContainsString($path . 'cover.webp', $out);
+            $this->assertStringContainsString('42 places', $out);
+            $this->assertStringContainsString($card, ll_tools_render_wordset_games_shell($args + ['as_modal' => true]));
+            foreach (['preview_only', 'young_direct'] as $flag) {
+                $this->assertStringNotContainsString($card, ll_tools_render_wordset_games_shell($args + [$flag => true]));
+            }
+            $this->assertStringNotContainsString($card, ll_tools_render_wordset_games_shell(['wordset_term' => get_term($other, 'wordset')] + $args));
+            update_term_meta($id, 'll_wordset_visibility', 'private');
+            $this->assertStringNotContainsString($card, ll_tools_render_wordset_games_shell($args));
+            update_term_meta($id, 'll_wordset_visibility', 'public');
+            update_term_meta($id, LL_TOOLS_BUSY_PICTURES_3D_RELEASE_KEY, ['id' => '../' . $id . '/' . $release['id']] + $release);
+            $this->assertStringNotContainsString($card, ll_tools_render_wordset_games_shell($args));
+        } finally {
+            unlink($file . 'index.html');
+            unlink($file . 'cover.webp');
+            rmdir($file);
+        }
+    }
+
     public function test_busy_pictures_only_exposes_playable_targets_from_the_current_wordset(): void
     {
         wp_set_current_user(0);

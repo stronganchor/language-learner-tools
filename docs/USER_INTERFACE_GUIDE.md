@@ -110,3 +110,12 @@ The daily pilot uses a profile-specific wordset ID in the `_ll_gender_grammar_da
 - Test muted or failed audio, a slow response and recovery, grayscale or forced colors, and reduced motion. Confirm that visual state and recovery remain clear. Where the learning content requires audio, verify that any optional alternative is discoverable.
 - Compare the result with the shared components it replaces or extends. Verify the supported user roles, child restrictions, and offline or embedded variants whenever the change affects them.
 - Add a focused regression for the mechanic or state that could break. Prefer assertions on meaningful action names, state changes, layout stability, and access over snapshots of a whole page.
+
+
+## Optional Busy Pictures 3D releases
+
+Keep game artwork and audio in a separate, immutable release for each course. The Games shell adds a link after the original Busy Pictures card only for a public wordset with a configured game, outside the preview and young learner routes. There is no shared JavaScript or 3D download on the Games page.
+
+Use a tested, anonymous, public-only export in `WP_CONTENT_DIR/ll-games/<wordset-id>/<release-id>/`. Use 16 lower-case hex digits from the release hash as the release ID. Verify the complete export, including `index.html`, `cover.webp`, relative model paths and every audio track before adding the wordset term metadata `ll_tools_busy_pictures_3d_release`. The value is an array with a string `id` and a positive integer `places`. No external URL, private media or learner-specific data belongs in this export. Hiding the card does not restrict direct access to static files.
+
+On activation or rollback, invalidate the public static cache for this wordset, check the anonymous Games page and follow the link. The original game stays available. To withdraw an export, remove its exact metadata, retire its static files and purge any cached copies of those assets.

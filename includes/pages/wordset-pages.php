@@ -30205,6 +30205,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
 
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
                 <?php if ($busy_pictures) { ll_tools_busy_pictures_render_card($busy_pictures); } ?>
+                <?php if ($busy_pictures && !$young_direct && !$preview_only) { ll_tools_busy_pictures_render_3d_card((int) $wordset_term->term_id); } ?>
                 <?php if ($show_picture_parts) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
                 <?php if (!$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
