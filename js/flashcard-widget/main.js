@@ -6273,8 +6273,10 @@
     if ($ && typeof $.fn !== 'undefined' && typeof document !== 'undefined') {
         $(document).on('lltools:remote-sync-snapshot', function (_event, payload) {
             const snapshot = (payload && typeof payload === 'object') ? payload : {};
-            mergeOfflineStudyPrefsFromRemoteState(snapshot.state || {});
-            flushOfflineStudyPrefsSync(false);
+            if (snapshot.state && typeof snapshot.state === 'object') {
+                mergeOfflineStudyPrefsFromRemoteState(snapshot.state);
+                flushOfflineStudyPrefsSync(false);
+            }
         });
         $(document).on('lltools:offline-auth-context-updated', function () {
             flushOfflineStudyPrefsSync(false);

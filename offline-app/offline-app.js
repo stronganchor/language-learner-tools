@@ -1433,7 +1433,9 @@
                 ? formatMessage(syncMessages.connectedAsLabel, [user.display_name || user.login || ''])
                 : syncMessages.localOnlyLabel;
 
-            if (pending > 0) {
+            if (state.reading_word_progress) {
+                metaEl.textContent = syncMessages.syncInProgressLabel;
+            } else if (pending > 0) {
                 metaEl.textContent = formatMessage(syncMessages.syncPendingLabel, [pending]);
             } else if (auth.last_sync_at) {
                 metaEl.textContent = syncMessages.syncIdleLabel;
@@ -2166,7 +2168,10 @@
 
         function applyProgressPayload(payload) {
             const source = (payload && typeof payload === 'object') ? payload : {};
-            const nextWordProgress = {};
+            const nextWordProgress = source.word_progress_partial ? wordProgressById : {};
+            if (source.word_progress_partial) {
+                (source.scope_word_ids || []).forEach(function (id) { delete nextWordProgress[id]; });
+            }
             const rawWordProgress = (source.progress_words && typeof source.progress_words === 'object') ? source.progress_words : {};
             Object.keys(rawWordProgress).forEach(function (wordId) {
                 const normalizedWordId = parseInt(wordId, 10) || 0;

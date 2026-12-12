@@ -59,6 +59,11 @@
     let sessionStoreKey = '';
     const restoredProgressJournalKeys = {};
     let progressJournalGeneration = 0;
+    let wordPageDatabase = null;
+    let wordReadback = null;
+    let wordReadbackBusy = false;
+    let pagedRemoteWords = {};
+    let wordPageStorageFailed = false;
     let syncRetryNotBeforeMs = 0;
     let syncRetryFailureCode = '';
     let guestActivityDay = '';
@@ -836,6 +841,9 @@
         store.expires_at = sanitizeString(session.expires_at || session.expiresAt || '');
         store.user = (session.user && typeof session.user === 'object') ? cloneValue(session.user) : {};
         if (store.auth_token !== previousToken) {
+            clearPublishedWordReadback();
+            wordReadback = null;
+            wordPageStorageFailed = false;
             resetSyncRetryBackoff(true);
             savePendingEvents();
         }
@@ -855,6 +863,9 @@
         store.expires_at = '';
         store.user = {};
         if (hadToken) {
+            clearPublishedWordReadback();
+            wordReadback = null;
+            wordPageStorageFailed = false;
             resetSyncRetryBackoff(true);
             savePendingEvents();
         }
@@ -978,10 +989,11 @@
             return null;
         }
         const wid = toInt(wordId);
-        if (!wid || !store.words[String(wid)] || typeof store.words[String(wid)] !== 'object') {
-            return null;
-        }
-        return store.words[String(wid)];
+        const local = store.words[String(wid)];
+        const remote = pagedRemoteWords[String(wid)];
+        if (!local || !remote) return local || remote || null;
+        return parseTimestampMs(local.updated_at || local.last_seen_at, 0) >= parseTimestampMs(remote.updated_at || remote.last_seen_at, 0)
+            ? local : remote;
     }
 
     function getLocalPromptCardRow(promptCardId) {
@@ -1068,7 +1080,7 @@
         word.progress_status = getStatus(row);
         word.status = word.progress_status;
         word.difficulty_score = Math.max(0, difficultyScore(row));
-        if (row.gender_progress && typeof row.gender_progress === 'object' && Object.keys(row.gender_progress).length) {
+        if (row.gender_progress && typeof row.gender_progress === 'object' && (row.reset_progress || Object.keys(row.gender_progress).length)) {
             word.gender_progress = cloneValue(row.gender_progress);
         }
     }
@@ -1284,7 +1296,7 @@
             practice_required_recording_types: [],
             practice_correct_recording_types: [],
             gender_progress: {}
-        }, cloneValue(store.words[key] || {}));
+        }, cloneValue(getLocalRow(wordId) || {}));
 
         row.last_mode = normalizeMode(event.mode);
         row.last_seen_at = mysqlUtcFromMs(eventMs);
@@ -1630,13 +1642,13 @@
         return ids;
     }
 
-    function handleSyncSuccess(data) {
+    function handleSyncSuccess(data, deferSnapshot) {
         // The active request already consumed any retry timer. Preserve a
         // separate debounce scheduled by newer activity so a partial success
         // cannot strand its failed UUIDs and the newer events together.
         resetSyncRetryBackoff(false);
         const store = getLocalStore();
-        if (store) {
+        if (store && !deferSnapshot) {
             store.last_synced_at = isoFromMs(Date.now());
             store.last_sync_error = '';
             saveLocalStore();
@@ -1644,6 +1656,14 @@
         if (data && typeof data === 'object') {
             if (data.state && typeof data.state === 'object') {
                 saveStudyState(data.state);
+            }
+            if (deferSnapshot) {
+                // Apply this request's settings immediately while keeping the last
+                // complete set of word rows on screen during the paged read.
+                const acknowledgement = Object.assign({}, data, { word_progress_partial: true, scope_word_ids: [], progress_words: {} });
+                emitDocumentEvent('lltools:remote-sync-snapshot', acknowledgement);
+                emitSyncStateChanged();
+                return;
             }
             if (data.progress_words && typeof data.progress_words === 'object') {
                 mergeRemoteProgressRows(data.progress_words);
@@ -1712,6 +1732,7 @@
             return $.post(cfg.ajaxUrl, {
                 action: cfg.syncAction,
                 auth_token: sanitizeString(session.auth_token || ''),
+                ...(opts.requestWordPages ? { word_progress_version: '1' } : {}),
                 events: JSON.stringify(batch || []),
                 state: JSON.stringify(getOfflineStatePayload()),
                 word_ids: JSON.stringify(wordIds)
@@ -1726,7 +1747,7 @@
         });
     }
 
-    function flush(options) {
+    function flushBatch(options) {
         const opts = (options && typeof options === 'object') ? options : {};
         if (isOfflineRuntime()) {
             const prefs = root.LLFlashcards.OfflineStudyPrefsSync;
@@ -1773,6 +1794,7 @@
 
         inFlight = true;
         const batchJournalGeneration = progressJournalGeneration;
+        const offlineToken = isOfflineRuntime() ? getOfflineSyncSession().auth_token : null;
         const batch = opts.allowEmpty ? queue.slice(0, MAX_BATCH_SIZE) : queue.slice(0, MAX_BATCH_SIZE);
         inFlightBatch = batch.slice();
         queue = queue.slice(batch.length);
@@ -1845,8 +1867,15 @@
                     settle({ queued: queue.length, stale_context: true }, false);
                     return;
                 }
+                if (offlineToken && offlineToken !== getOfflineSyncSession().auth_token) {
+                    const remaining = res && res.success && res.data ? getFailedBatchEvents(batch, res.data) : batch;
+                    if (remaining.length) handleSyncFailure(remaining, 'request_failed');
+                    settle({ queued: queue.length, stale_context: true }, false);
+                    return;
+                }
                 if (res && res.success && res.data) {
-                    handleSyncSuccess(res.data);
+                    if (opts.partialWordSnapshot) res.data.word_progress_partial = true;
+                    handleSyncSuccess(res.data, opts.requestWordPages && toInt(res.data.word_progress_page_size) > 0);
                     const failedBatch = getFailedBatchEvents(batch, res.data);
                     if (failedBatch.length) {
                         handleSyncFailure(failedBatch, 'request_failed');
@@ -1894,6 +1923,227 @@
                 }, true);
             });
         });
+    }
+
+    function openWordPageDatabase() {
+        if (!wordPageDatabase) {
+            wordPageDatabase = new Promise(function (resolve, reject) {
+                const request = root.indexedDB.open('lltools-offline-word-progress-v1', 1);
+                request.onupgradeneeded = function () { request.result.createObjectStore('pages'); };
+                request.onsuccess = function () { resolve(request.result); };
+                request.onerror = function () { reject(request.error); };
+            }).catch(function (error) { wordPageDatabase = null; throw error; });
+        }
+        return wordPageDatabase;
+    }
+
+    function wordReadbackKey() {
+        const session = getSessionStore();
+        const userId = toInt(session && session.user && session.user.id);
+        return session && session.auth_token && userId
+            ? JSON.stringify([getOfflineSyncConfig().ajaxUrl, getWordsetStorageSuffix(), userId])
+            : '';
+    }
+
+    function wordPageRange(key) {
+        return root.IDBKeyRange.bound([key, -3], [key, Number.MAX_SAFE_INTEGER]);
+    }
+
+    async function loadWordReadback(key) {
+        if (wordReadback && wordReadback.key === key) return wordReadback;
+        const database = await openWordPageDatabase();
+        const state = { key: key, header: null, next: 0, rows: {}, complete: null };
+        await new Promise(function (resolve, reject) {
+            const tx = database.transaction('pages');
+            const request = tx.objectStore('pages').openCursor(wordPageRange(key));
+            request.onsuccess = function () {
+                const cursor = request.result;
+                if (!cursor) return;
+                const offset = cursor.key[1];
+                if (offset === -3) state.complete = { header: cursor.value, rows: {} };
+                else if (offset === -2) state.header = cursor.value;
+                else if (offset === -1) state.next = cursor.value.next;
+                else if (state.header && offset === state.header.generation) Object.assign(state.rows, cursor.value);
+                else if (state.complete && offset === state.complete.header.generation) Object.assign(state.complete.rows, cursor.value);
+                cursor.continue();
+            };
+            tx.oncomplete = resolve;
+            tx.onabort = function () { reject(tx.error); };
+        });
+        if (state.complete && state.header && state.complete.header.generation === state.header.generation) state.complete.rows = state.rows;
+        if (wordReadbackKey() === key && (!wordReadback || wordReadback.key !== key)) wordReadback = state;
+        return state;
+    }
+
+    async function saveWordPage(state, offset, count, rows, begin) {
+        const database = await openWordPageDatabase();
+        await new Promise(function (resolve, reject) {
+            const tx = database.transaction('pages', 'readwrite');
+            const pages = tx.objectStore('pages');
+            // Allocate a staging generation or verify its cursor in the same transaction
+            // as the page write. Another tab can refresh the same account and wordset.
+            let replaced = false;
+            const read = pages.get([state.key, begin ? -3 : -1]);
+            read.onsuccess = function () {
+                const prior = read.result;
+                if (begin) {
+                    state.header.generation = prior ? 1 - prior.generation : 0;
+                    const start = [state.key, state.header.generation, 0];
+                    const end = [state.key, state.header.generation, Number.MAX_SAFE_INTEGER];
+                    pages.delete(root.IDBKeyRange.bound(start, end));
+                    pages.put(state.header, [state.key, -2]);
+                } else if (!prior || prior.id !== state.header.id || prior.next !== offset) {
+                    replaced = true;
+                    tx.abort();
+                    return;
+                }
+                pages.put(rows, [state.key, state.header.generation, offset]);
+                pages.put({ id: state.header.id, next: offset + count }, [state.key, -1]);
+                if (offset + count === state.header.ids.length) pages.put(state.header, [state.key, -3]);
+            };
+            tx.oncomplete = resolve;
+            tx.onabort = function () { reject(replaced ? { code: 'snapshot_replaced' } : tx.error); };
+        });
+        state.next = offset + count;
+        Object.assign(state.rows, rows);
+        if (state.next === state.header.ids.length) state.complete = { header: state.header, rows: state.rows };
+        wordPageStorageFailed = false;
+    }
+
+    function readWordPage(ajaxUrl, token, ids) {
+        return new Promise(function (resolve, reject) {
+            const request = $.post(ajaxUrl, {
+                action: 'll_tools_offline_app_word_progress_v1',
+                auth_token: token,
+                word_ids: JSON.stringify(ids)
+            });
+            const timer = root.setTimeout(function () {
+                reject({ code: 'request_timeout' });
+                if (typeof request.abort === 'function') request.abort('timeout');
+            }, getSyncRequestTimeoutMs());
+            request.done(function (res) {
+                root.clearTimeout(timer);
+                if (res && res.success && res.data && res.data.word_progress_version === 1) resolve(res.data);
+                else reject(progressSyncFailureResponse(null, res));
+            }).fail(function (xhr) {
+                root.clearTimeout(timer);
+                reject(progressSyncFailureResponse(xhr));
+            });
+        });
+    }
+
+    function sameWordPage(ids, received, start) {
+        return Array.isArray(received) && received.length > 0
+            && received.every(function (id, index) { return id === ids[start + index]; });
+    }
+
+    function clearPublishedWordReadback() {
+        const ids = Object.keys(pagedRemoteWords).map(toInt);
+        if (ids.length) publishWordReadback({ rows: {}, header: { ids: ids, base: {} } });
+    }
+
+    function publishWordReadback(state) {
+        const previousRows = pagedRemoteWords;
+        pagedRemoteWords = state.rows;
+        const changes = new Map();
+        const rows = {};
+        state.header.ids.forEach(function (id) {
+            const row = getLocalRow(id);
+            if (row) {
+                rows[id] = row;
+                changes.set(id, row);
+            } else if (previousRows[id]) {
+                changes.set(id, { reset_progress: true, gender_progress: {} });
+            }
+        });
+        updateLoadedProgress(changes);
+        const data = Object.assign({}, state.header.base, { progress_words: rows, scope_word_ids: state.header.ids });
+        emitDocumentEvent('lltools:progress-updated', data);
+        emitDocumentEvent('lltools:remote-sync-snapshot', data);
+        return data;
+    }
+
+    async function syncWordPages(ids, opts, key) {
+        wordReadbackBusy = true;
+        emitSyncStateChanged();
+        const token = getOfflineSyncSession().auth_token;
+        const stillCurrent = function () { return key === wordReadbackKey() && token === getSessionStore().auth_token; };
+        let result = { queued: queue.length };
+        try {
+            let state = await loadWordReadback(key);
+            if (!stillCurrent()) return { stale_context: true };
+            const header = state.header;
+            const resume = header && state.next < ids.length
+                && header.ids.length === ids.length && sameWordPage(ids, header.ids, 0);
+            if (!resume) {
+                // A downgraded server still supplies the original 5,000-ID view.
+                const first = ids.slice(0, 5000);
+                result = await flushBatch(Object.assign({}, opts, { wordIds: first, requestWordPages: true }));
+                if (!stillCurrent()) return { stale_context: true };
+                const data = result.data;
+                if (!data || !toInt(data.word_progress_page_size)) return result;
+                delete result.data;
+                const accepted = data.scope_word_ids;
+                if (!Array.isArray(accepted) || (accepted.length && !sameWordPage(first, accepted, 0))) throw { code: 'request_failed' };
+                const base = Object.assign({}, data);
+                delete base.scope_word_ids;
+                delete base.progress_words;
+                // The write acknowledgement has already applied these settings.
+                // A later page or next launch must not restore them over newer edits.
+                delete base.state;
+                delete base.goals;
+                state = {
+                    key: key, complete: state.complete, rows: {}, next: 0,
+                    header: { id: buildId('snapshot'), ids: ids, size: Math.min(1000, toInt(data.word_progress_page_size)), base: base }
+                };
+                await saveWordPage(state, 0, accepted.length, data.progress_words || {}, true);
+                if (!stillCurrent()) return { stale_context: true };
+                wordReadback = state;
+            }
+            while (state.next < ids.length) {
+                const page = ids.slice(state.next, state.next + state.header.size);
+                const data = await readWordPage(getOfflineSyncConfig().ajaxUrl, token, page);
+                if (!stillCurrent()) return { stale_context: true };
+                if (!sameWordPage(page, data.scope_word_ids, 0)) throw { code: 'request_failed' };
+                await saveWordPage(state, state.next, data.scope_word_ids.length, data.progress_words || {});
+                if (!stillCurrent()) return { stale_context: true };
+            }
+            result.data = publishWordReadback(state);
+            const store = getLocalStore();
+            if (store) {
+                store.last_synced_at = isoFromMs(Date.now());
+                store.last_sync_error = '';
+                saveLocalStore(store);
+            }
+            emitSyncStateChanged();
+            return result;
+        } catch (failure) {
+            if (!stillCurrent()) return { stale_context: true };
+            wordPageStorageFailed = !!(failure && failure.name && /Error$/.test(failure.name));
+            const code = typeof (failure && failure.code) === 'string' ? failure.code : 'request_failed';
+            if (code === 'snapshot_replaced') wordReadback = null;
+            handleSyncFailure([], code);
+            const delay = failure && failure.retryable ? applySyncRetryBackoff(failure) : 0;
+            return Object.assign(result, { failed: true, error: code, retry_after_ms: delay, local_storage_failed: wordPageStorageFailed });
+        } finally {
+            wordReadbackBusy = false;
+            emitSyncStateChanged();
+            if (queue.length && canSyncNow()) scheduleFlush(50);
+        }
+    }
+
+    function flush(options) {
+        const opts = options || {};
+        if (!isOfflineRuntime() || (!queue.length && !opts.allowEmpty) || !canSyncNow() || !getLocalStore()
+            || getSyncRetryAfterMs() > 0 || !wordReadbackKey()) return flushBatch(opts);
+        const ids = toIntList(opts.wordIds || opts.word_ids || collectOfflineWordIds());
+        if (ids.length <= 1000) return flushBatch(opts);
+        if (!opts.allowEmpty) {
+            const changedIds = toIntList(queue.slice(0, MAX_BATCH_SIZE).map(function (event) { return event.word_id; }));
+            return flushBatch(Object.assign({}, opts, { wordIds: changedIds, partialWordSnapshot: true }));
+        }
+        if (wordReadbackBusy || inFlight) return Promise.resolve({ queued: queue.length, in_flight: true });
+        return syncWordPages(ids, opts, wordReadbackKey());
     }
 
     function syncFromServer(options) {
@@ -2095,9 +2345,10 @@
         return {
             queued: queue.length,
             pending: queue.length,
+            reading_word_progress: wordReadbackBusy,
             queue_at_capacity: queue.length + inFlightBatch.length >= MAX_QUEUE,
             queue_was_truncated: bufferedQueueWasTruncated || !!(store && store.queue_was_truncated),
-            local_storage_failed: isOfflineRuntime() && (!store || !session || localStoreWriteFailed),
+            local_storage_failed: isOfflineRuntime() && (!store || !session || localStoreWriteFailed || wordPageStorageFailed),
             can_sync: canSyncNow(),
             backing_off: retryAfterMs > 0,
             retry_after_ms: retryAfterMs,
@@ -2132,6 +2383,15 @@
 
     if (canPersistLocally()) {
         getLocalStore();
+        const key = wordReadbackKey();
+        if (key && root.indexedDB) {
+            loadWordReadback(key).then(function (state) {
+                if (key === wordReadbackKey() && state.complete && pagedRemoteWords !== state.complete.rows
+                    && (!wordReadback || !wordReadback.complete || wordReadback.complete.header.id === state.complete.header.id)) {
+                    publishWordReadback(state.complete);
+                }
+            }).catch(function () { /* A new sync can retry unavailable storage. */ });
+        }
     } else {
         restoreWpProgressJournal();
     }

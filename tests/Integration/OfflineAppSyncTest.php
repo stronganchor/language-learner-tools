@@ -1364,6 +1364,63 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_large_word_progress_continuations_read_current_rows_without_replaying_other_device_state(): void
+    {
+        $user = self::factory()->user->create();
+        $first = ll_tools_offline_app_create_session($user, ['device_id' => 'device-one']);
+        $second = ll_tools_offline_app_create_session($user, ['device_id' => 'device-two']);
+        $fixture = $this->createOfflineSyncFixture();
+        $ids = range(1000000, 1005000);
+        $ids[] = $fixture['word_id'];
+        $legacy = $this->runOfflineSyncRequest(['auth_token' => $first['token'], 'word_ids' => wp_json_encode($ids)]);
+        $this->assertTrue($legacy['success']);
+        $this->assertArrayNotHasKey('word_progress_page_size', $legacy['data']);
+        $this->assertCount(5000, $legacy['data']['scope_word_ids']);
+        $event = [
+            'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure', 'mode' => 'practice',
+            'word_id' => $fixture['word_id'], 'category_id' => $fixture['category_id'], 'wordset_id' => $fixture['wordset_id'],
+        ];
+        $state = ['wordset_id' => $fixture['wordset_id'], 'starred_word_ids' => [$fixture['word_id']], 'fast_transitions' => true];
+        $write = $this->runOfflineSyncRequest([
+            'auth_token' => $second['token'], 'events' => wp_json_encode([$event]), 'state' => wp_json_encode($state),
+            'word_progress_version' => '1', 'word_ids' => '[]',
+        ]);
+        $this->assertTrue($write['success']);
+        $size = $write['data']['word_progress_page_size'];
+        $this->assertSame(1000, $size);
+        $event['event_uuid'] = wp_generate_uuid4();
+        $before = ll_tools_get_user_study_state($user);
+        foreach (array_chunk($ids, $size) as $pageIds) {
+            $page = $this->runOfflineSyncRequest([
+                'auth_token' => $first['token'], 'word_ids' => wp_json_encode($pageIds),
+                'events' => wp_json_encode([$event]), 'state' => wp_json_encode(['starred_word_ids' => [], 'fast_transitions' => false]),
+            ], true);
+            $this->assertTrue($page['success']);
+            $this->assertSame($pageIds, $page['data']['scope_word_ids']);
+            $this->assertArrayNotHasKey('stats', $page['data']);
+        }
+        $this->assertSame(1, $page['data']['progress_words'][$fixture['word_id']]['total_coverage']);
+        $this->assertSame($before, ll_tools_get_user_study_state($user));
+        global $wpdb;
+        $table = ll_tools_user_progress_table_names()['words'];
+        $fault = static function (string $sql) use ($table): string {
+            return strpos($sql, "SELECT * FROM {$table} WHERE user_id") !== false ? 'SELECT * FROM ll_missing_readback_fixture' : $sql;
+        };
+        $request = ['auth_token' => $first['token'], 'word_ids' => wp_json_encode([$fixture['word_id']])];
+        $previous = $wpdb->suppress_errors();
+        add_filter('query', $fault);
+        try {
+            $interrupted = $this->runOfflineSyncRequest($request, true);
+            $this->assertFalse($interrupted['success']);
+            $this->assertSame('progress_readback_unavailable', $interrupted['data']['code']);
+        } finally {
+            remove_filter('query', $fault);
+            $wpdb->suppress_errors($previous);
+        }
+        $retry = $this->runOfflineSyncRequest($request, true);
+        $this->assertSame(1, $retry['data']['progress_words'][$fixture['word_id']]['total_coverage']);
+    }
+
     public function test_offline_app_sync_request_throttle_limits_repeated_valid_token_responses(): void
     {
         $ip = '198.51.100.20';
@@ -1980,14 +2037,18 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
         ];
     }
 
-    private function runOfflineSyncRequest(array $post): array
+    private function runOfflineSyncRequest(array $post, bool $wordPage = false): array
     {
         $_POST = $post;
         $_REQUEST = $post;
 
         try {
-            return $this->run_json_endpoint(static function (): void {
-                ll_tools_offline_app_sync_ajax();
+            return $this->run_json_endpoint(static function () use ($wordPage): void {
+                if ($wordPage) {
+                    ll_tools_offline_app_word_progress_page_ajax();
+                } else {
+                    ll_tools_offline_app_sync_ajax();
+                }
             });
         } finally {
             $_POST = [];
