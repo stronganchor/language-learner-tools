@@ -352,6 +352,20 @@ Routes:
 - `POST /corpus-texts/import`
 - `GET /corpus-texts/{slug}`
 
+For a large translation catalog, request one collection at a time. For example,
+`GET /wordsets/french/translations?catalog=categories&per_page=50&after_id=0`
+returns the wordset, locale, supported fields, up to 50 categories and a
+`pagination` object. Use `catalog=lessons` for the independent lesson cursor.
+Both use the same permissions, membership rules and entity fields as a full read.
+
+In pagination version 1, rows are ordered by increasing ID. Keep the wordset,
+locale and collection fixed and pass `pagination.next_after_id` as `after_id`
+until `has_more` is false and the next cursor is null. The default page size
+is 50, with a range of 1–100. Cursors are nonnegative integers. Invalid paging
+parameters return HTTP 400. Retry the same cursor on HTTP 503. This is a live
+read, so restart from zero to pick up changes to earlier rows. Omitting all
+three paging parameters preserves the full, display-sorted catalog.
+
 Translation writes accept `"include_after": false` to return the per-item
 results and skip building the complete catalog. The default includes the
 catalog in `after`. HTTP 503 includes each item's `confirmed` flag and the

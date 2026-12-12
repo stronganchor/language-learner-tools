@@ -28,14 +28,154 @@ final class AutomationTranslationLessonLookupTest extends LL_Tools_TestCase
         return $id;
     }
 
-    private function request(WP_Term $wordset, array $params): WP_REST_Request
+    private function request(WP_Term $wordset, array $params, string $method = 'POST'): WP_REST_Request
     {
-        $request = new WP_REST_Request('POST', '/ll-tools/v1/wordsets/' . $wordset->slug . '/translations');
+        $request = new WP_REST_Request($method, '/ll-tools/v1/wordsets/' . $wordset->slug . '/translations');
         $request->set_param('wordset', $wordset->slug);
         foreach ($params as $key => $value) {
             $request->set_param($key, $value);
         }
         return $request;
+    }
+
+    private function readCatalog(WP_Term $wordset, array $params)
+    {
+        return ll_tools_rest_automation_wordset_translations($this->request($wordset, $params, 'GET'));
+    }
+
+    public function test_catalog_pages_keep_owned_and_assigned_categories_in_scope_without_duplicate_ids(): void
+    {
+        $wordset = $this->wordset();
+        $foreign = $this->wordset();
+        $category = static fn($name) => self::factory()->term->create(['taxonomy' => 'word-category', 'name' => $name]);
+        $first = $category('Zebra');
+        $unrelated = $category('Other');
+        $second = $category('Bee');
+        $last = $category('Ant');
+        update_term_meta($first, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $wordset->term_id);
+        update_term_meta($unrelated, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $foreign->term_id);
+        update_term_meta($second, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $wordset->term_id);
+        // Assign while owned so normal editing hooks don't isolate a copy.
+        update_term_meta($last, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $wordset->term_id);
+        foreach ([$wordset, $wordset, $foreign] as $scope) {
+            $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+            wp_set_object_terms($word, [(int) $scope->term_id], 'wordset');
+            wp_set_object_terms($word, $scope === $foreign ? [$unrelated] : [$second, $last], 'word-category');
+        }
+        // Simulate a legacy category whose only membership is via words.
+        delete_term_meta($last, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY);
+        $params = ['catalog' => 'categories', 'per_page' => '2'];
+        $page = $this->readCatalog($wordset, $params)->get_data();
+        $this->assertSame([$first, $second], array_column($page['categories'], 'id'));
+        $this->assertArrayNotHasKey('lessons', $page);
+        $this->assertSame(1, $page['pagination']['version']);
+        $this->assertSame($second, $page['pagination']['next_after_id']);
+        $tail = $this->readCatalog($wordset, $params + ['after_id' => (string) $second])->get_data();
+        $this->assertSame([$last], array_column($tail['categories'], 'id'));
+        $this->assertFalse($tail['pagination']['has_more']);
+        $this->assertNull($tail['pagination']['next_after_id']);
+        $legacy = $this->readCatalog($wordset, [])->get_data();
+        $this->assertArrayNotHasKey('pagination', $legacy);
+        $this->assertSame([$last, $second, $first], array_column($legacy['categories'], 'id'));
+        $this->assertSame($legacy['categories'][0], $tail['categories'][0]);
+    }
+
+    public function test_lesson_page_only_hydrates_the_requested_rows_and_excludes_other_wordsets_and_trash(): void
+    {
+        $wordset = $this->wordset();
+        $first = $this->lesson($wordset, 'Zulu', 'zulu', 'll_vocab_lesson', 'private');
+        $this->lesson($this->wordset(), 'Foreign', 'foreign');
+        $this->lesson($wordset, 'Discarded', 'discarded', 'll_content_lesson', 'trash');
+        $last = $this->lesson($wordset, 'Alpha', 'alpha');
+        $read = [];
+        $observer = static function ($title, $id) use (&$read) {
+            $read[] = $id;
+            return $title;
+        };
+        $params = ['catalog' => 'lessons', 'per_page' => 1];
+        add_filter('the_title', $observer, 10, 2);
+        try {
+            $page = $this->readCatalog($wordset, $params)->get_data();
+        } finally {
+            remove_filter('the_title', $observer, 10);
+        }
+        $this->assertSame([$first], array_column($page['lessons'], 'id'));
+        $this->assertNotContains($last, $read, 'The lookahead ID must not be formatted.');
+        $this->assertArrayNotHasKey('categories', $page);
+        $this->assertTrue($page['pagination']['has_more']);
+        $this->assertSame($first, $page['pagination']['next_after_id']);
+        $tail = $this->readCatalog($wordset, $params + ['after_id' => $first])->get_data();
+        $this->assertSame([$last], array_column($tail['lessons'], 'id'));
+        $this->assertNull($tail['pagination']['next_after_id']);
+        $empty = $this->readCatalog($wordset, $params + ['after_id' => $last])->get_data();
+        $this->assertSame([], $empty['lessons']);
+        $this->assertFalse($empty['pagination']['has_more']);
+    }
+
+    public function test_invalid_catalog_parameters_never_trigger_the_full_catalog(): void
+    {
+        $wordset = $this->wordset();
+        foreach ([['per_page' => 5], ['catalog' => 'all'], ['catalog' => ['categories']],
+            ['catalog' => 'categories', 'per_page' => 0], ['catalog' => 'lessons', 'per_page' => 101],
+            ['catalog' => 'categories', 'after_id' => '-1'], ['catalog' => 'lessons', 'after_id' => '99999999999999999999'],
+            ['catalog' => 'lessons', 'after_id' => ['3']]] as $invalid) {
+            $result = $this->readCatalog($wordset, $invalid);
+            $this->assertWPError($result);
+            $this->assertSame(400, $result->get_error_data()['status']);
+        }
+    }
+
+    public function test_large_lesson_catalog_uses_keyset_limits_and_leaves_the_rest_unhydrated(): void
+    {
+        global $wpdb;
+        $wordset = $this->wordset();
+        $ids = [];
+        for ($i = 0; $i < 251; $i++) {
+            $wpdb->insert($wpdb->posts, [
+                'post_type' => 'll_content_lesson', 'post_status' => 'draft',
+                'post_title' => 'Lesson ' . (251 - $i), 'post_name' => 'bulk-' . $i,
+                'post_content' => '', 'post_excerpt' => str_repeat('Sample excerpt ', 30),
+                'to_ping' => '', 'pinged' => '', 'post_content_filtered' => '',
+            ]);
+            $id = (int) $wpdb->insert_id;
+            $ids[] = $id;
+            $wpdb->insert($wpdb->postmeta, [
+                'post_id' => $id, 'meta_key' => LL_TOOLS_CONTENT_LESSON_WORDSET_META,
+                'meta_value' => (string) $wordset->term_id,
+            ]);
+        }
+        $seen = [];
+        $after = 0;
+        foreach ([100, 100, 51] as $count) {
+            $data = $this->readCatalog($wordset, ['catalog' => 'lessons', 'after_id' => $after, 'per_page' => 100])->get_data();
+            $this->assertCount($count, $data['lessons']);
+            $seen = array_merge($seen, array_column($data['lessons'], 'id'));
+            $after = $data['pagination']['next_after_id'];
+            if ($after !== null) {
+                $this->assertFalse(wp_cache_get($ids[count($seen)], 'posts'));
+                $this->assertFalse(wp_cache_get($ids[count($seen)], 'post_meta'));
+            }
+        }
+        $this->assertNull($after);
+        $this->assertSame($ids, $seen);
+    }
+
+    public function test_failed_catalog_query_does_not_advertise_the_final_page(): void
+    {
+        global $wpdb;
+        $wordset = $this->wordset();
+        $fail = static fn($sql) => str_contains($sql, 'SELECT category.term_id FROM') ? 'SELECT * FROM ll_missing_catalog_table' : $sql;
+        $previous = $wpdb->suppress_errors();
+        add_filter('query', $fail);
+        try {
+            $result = $this->readCatalog($wordset, ['catalog' => 'categories']);
+            $this->assertWPError($result);
+            $this->assertSame(503, $result->get_error_data()['status']);
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($previous);
+        }
+        $this->assertSame([], $this->readCatalog($wordset, ['catalog' => 'categories'])->get_data()['categories']);
     }
 
     /** @return array<int,WP_Post> */
