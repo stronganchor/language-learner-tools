@@ -198,6 +198,7 @@ test('Site Sync stops after malformed or stalled batch progress and allows an ex
     [{ progress: { ...batchProgress, sent_remote_updates: -1 } }],
     [{ progress: { ...batchProgress, next_remote_updates: '2 remaining' } }],
     [{ progress: { ...batchProgress, sent_remote_updates: 0 } }],
+    [{ progress: { ...batchProgress, total_remote_updates: 2, total_conflict_review_updates: 0 } }],
     [{ progress: { ...batchProgress, done: true } }],
     [{ progress: batchProgress }, { progress: batchProgress }]
   ];

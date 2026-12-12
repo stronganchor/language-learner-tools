@@ -201,7 +201,14 @@
           var sent = progress.sent_remote_updates + progress.sent_conflict_review_updates;
           var remaining = progress.next_remote_updates + (mode === 'flag' ? progress.next_conflict_review_updates : 0);
           var done = progress.done;
-          if (done !== (remaining === 0) || (!done && (sent === 0 || (previousRemaining !== null && remaining >= previousRemaining)))) {
+          var hasTotals = 'total_remote_updates' in progress || 'total_conflict_review_updates' in progress;
+          if (hasTotals && (!Number.isSafeInteger(progress.total_remote_updates) || progress.total_remote_updates < progress.sent_remote_updates ||
+              !Number.isSafeInteger(progress.total_conflict_review_updates) || progress.total_conflict_review_updates < progress.sent_conflict_review_updates)) {
+            throw userFacingError(t('applyFailed'));
+          }
+          var initial = hasTotals ? progress.total_remote_updates + (mode === 'flag' ? progress.total_conflict_review_updates : 0) : null;
+          if (done !== (remaining === 0) || (!done && (sent === 0 || (initial !== null && remaining >= initial) ||
+              (previousRemaining !== null && remaining >= previousRemaining)))) {
             throw userFacingError(t('applyFailed'));
           }
           processed += sent;
