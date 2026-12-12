@@ -860,6 +860,12 @@ $document_direction = is_rtl() ? 'rtl' : 'ltr';
 
   <?php foreach ($scripts as $src) : ?>
     <script src="<?php echo $escape_asset_url($src); ?>"></script>
+    <?php if ($src === './data/offline-data.js') : ?>
+      <script>
+        window.llToolsFlashcardsData = window.llToolsOfflineData.flashcards || {};
+        window.llToolsFlashcardsMessages = window.llToolsOfflineData.messages || {};
+      </script>
+    <?php endif; ?>
   <?php endforeach; ?>
   <?php ll_tools_render_flashcard_repeat_button_init_script(); ?>
 </body>

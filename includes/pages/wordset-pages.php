@@ -24976,6 +24976,25 @@ function ll_tools_wordset_page_render_settings_upload_tool(string $title, string
     return (string) ob_get_clean();
 }
 
+function ll_tools_offline_app_enqueue_export_job_script(?array $current_job, int $wordset_id = 0): void {
+    ll_enqueue_asset_by_timestamp('/js/wordset-offline-export.js', 'll-wordset-offline-export-js', [], true);
+    wp_localize_script('ll-wordset-offline-export-js', 'llWordsetOfflineExportData', [
+        'ajaxUrl' => admin_url('admin-ajax.php'),
+        'startAction' => 'll_tools_offline_app_export_start',
+        'stepAction' => 'll_tools_offline_app_export_step',
+        'stepRequestTimeoutMs' => max(5000, min(120000, (int) apply_filters(
+            'll_tools_wordset_offline_export_step_request_timeout_ms', 20000, $wordset_id
+        ))),
+        'nonce' => wp_create_nonce('ll_tools_offline_app_export_job'),
+        'currentJob' => $current_job,
+        'strings' => [
+            'requestFailed' => __('The export request failed. Resume the job to continue from its last completed batch.', 'll-tools-text-domain'),
+            'requestTimedOut' => __('The request timed out. Please try again.', 'll-tools-text-domain'),
+            'paused' => __('Offline app export paused', 'll-tools-text-domain'),
+        ],
+    ]);
+}
+
 function ll_tools_wordset_page_render_settings_offline_app_tool(
     WP_Term $wordset_term,
     int $wordset_id,
@@ -25016,33 +25035,11 @@ function ll_tools_wordset_page_render_settings_offline_app_tool(
         }
     }
 
-    ll_enqueue_asset_by_timestamp(
-        '/js/wordset-offline-export.js',
-        'll-wordset-offline-export-js',
-        [],
-        true
-    );
+    ll_tools_offline_app_enqueue_export_job_script($current_job, $wordset_id);
     ll_enqueue_asset_by_timestamp(
         '/css/wordset-offline-export.css',
         'll-wordset-offline-export-css'
     );
-    wp_localize_script('ll-wordset-offline-export-js', 'llWordsetOfflineExportData', [
-        'ajaxUrl' => admin_url('admin-ajax.php'),
-        'startAction' => 'll_tools_offline_app_export_start',
-        'stepAction' => 'll_tools_offline_app_export_step',
-        'stepRequestTimeoutMs' => max(5000, min(120000, (int) apply_filters(
-            'll_tools_wordset_offline_export_step_request_timeout_ms',
-            20000,
-            $wordset_id
-        ))),
-        'nonce' => wp_create_nonce('ll_tools_offline_app_export_job'),
-        'currentJob' => $current_job,
-        'strings' => [
-            'requestFailed' => __('The export request failed. Resume the job to continue from its last completed batch.', 'll-tools-text-domain'),
-            'requestTimedOut' => __('The request timed out. Please try again.', 'll-tools-text-domain'),
-            'paused' => __('Offline app export paused', 'll-tools-text-domain'),
-        ],
-    ]);
 
     ob_start();
     ?>

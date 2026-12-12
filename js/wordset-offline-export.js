@@ -21,17 +21,23 @@
     var activeToken = '';
     var running = false;
     var activeJobTerminal = true;
-    var stepRequestGeneration = 0;
-    var submitInitiallyDisabled = !!(submitButton && submitButton.disabled);
+    var requestGeneration = 0;
+    var pendingStart = null;
+    var formUnavailable = !!(submitButton && submitButton.disabled);
 
     if (!form || !submitButton || !jobPanel || !jobPhase || !jobStatus || !jobProgress || !jobError || !resumeButton || !downloadLink) {
         return;
     }
 
     function setSubmitState() {
-        submitButton.disabled = submitInitiallyDisabled || running || (activeToken !== '' && !activeJobTerminal);
+        submitButton.disabled = formUnavailable || running || !activeJobTerminal;
         submitButton.setAttribute('aria-busy', running ? 'true' : 'false');
     }
+
+    submitButton.addEventListener('ll-export-availability', function (event) {
+        formUnavailable = !event.detail;
+        setSubmitState();
+    });
 
     function rememberJobToken(token) {
         token = String(token || '').trim();
@@ -84,7 +90,9 @@
 
     function renderRequestError(error) {
         running = false;
-        activeJobTerminal = activeToken === '';
+        if (error && error.jobTerminal) activeToken = '';
+        if (error && error.startRejected) pendingStart = null;
+        activeJobTerminal = activeToken === '' && !pendingStart;
         jobPanel.hidden = false;
         jobPanel.classList.add('is-failed');
         jobPanel.classList.remove('is-complete');
@@ -94,7 +102,7 @@
         jobError.textContent = error && error.llToolsUserMessage
             ? String(error.llToolsUserMessage)
             : String(strings.requestFailed || '');
-        resumeButton.hidden = activeToken === '';
+        resumeButton.hidden = activeJobTerminal;
         downloadLink.hidden = true;
         setSubmitState();
     }
@@ -111,7 +119,13 @@
                 var message = payload && payload.data && payload.data.message
                     ? String(payload.data.message)
                     : String(strings.requestFailed || '');
-                throw userFacingError(message);
+                var error = userFacingError(message);
+                error.jobTerminal = !!(payload && payload.data && payload.data.terminal);
+                error.startRejected = response.status === 400 && payload && payload.success === false;
+                throw error;
+            }
+            if (!payload.data.token || ['queued', 'processing', 'completed', 'failed'].indexOf(payload.data.status) === -1) {
+                throw userFacingError(strings.requestFailed);
             }
             return payload.data;
         });
@@ -128,8 +142,11 @@
         payload.set('nonce', String(config.nonce || ''));
         payload.set('token', token);
 
-        stepRequestGeneration += 1;
-        var requestGeneration = stepRequestGeneration;
+        requestJob(payload);
+    }
+
+    function requestJob(payload) {
+        var generation = ++requestGeneration;
         var settled = false;
         var controller = typeof window.AbortController === 'function'
             ? new window.AbortController()
@@ -144,7 +161,7 @@
         }
 
         function settleRequest(callback) {
-            if (settled || requestGeneration !== stepRequestGeneration) {
+            if (settled || generation !== requestGeneration) {
                 return false;
             }
             settled = true;
@@ -164,10 +181,11 @@
 
         fetch(config.ajaxUrl, requestOptions).then(parseResponse).then(function (job) {
             settleRequest(function () {
+                pendingStart = null;
                 renderJob(job);
                 if (running) {
                     window.setTimeout(function () {
-                        requestStep(String(job.token || token));
+                        requestStep(job.token);
                     }, 150);
                 }
             });
@@ -180,7 +198,7 @@
 
     form.addEventListener('submit', function (event) {
         event.preventDefault();
-        if (running || submitInitiallyDisabled) {
+        if (running || formUnavailable || !activeJobTerminal) {
             return;
         }
 
@@ -189,24 +207,18 @@
         activeJobTerminal = false;
         setSubmitState();
 
-        var payload = new FormData(form);
-        payload.set('action', String(config.startAction || ''));
-        payload.set('nonce', String(config.nonce || ''));
-
-        fetch(config.ajaxUrl, {
-            method: 'POST',
-            body: payload,
-            credentials: 'same-origin'
-        }).then(parseResponse).then(function (job) {
-            renderJob(job);
-            if (running) {
-                requestStep(String(job.token || ''));
-            }
-        }).catch(renderRequestError);
+        pendingStart = new FormData(form);
+        pendingStart.set('action', String(config.startAction || ''));
+        pendingStart.set('nonce', String(config.nonce || ''));
+        var requestId = window.crypto && window.crypto.getRandomValues
+            ? window.crypto.getRandomValues(new Uint32Array(4)).join('-')
+            : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+        pendingStart.set('ll_offline_request_id', requestId);
+        requestJob(pendingStart);
     });
 
     resumeButton.addEventListener('click', function () {
-        if (running || !activeToken) {
+        if (running || (!activeToken && !pendingStart)) {
             return;
         }
         running = true;
@@ -214,7 +226,11 @@
         jobError.hidden = true;
         jobPanel.classList.remove('is-failed');
         setSubmitState();
-        requestStep(activeToken);
+        if (pendingStart) {
+            requestJob(pendingStart);
+        } else {
+            requestStep(activeToken);
+        }
     });
 
     if (config.currentJob && config.currentJob.token) {

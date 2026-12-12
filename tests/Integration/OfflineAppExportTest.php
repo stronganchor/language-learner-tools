@@ -33,12 +33,17 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
         $job_dir = $root . '/job';
         $this->assertTrue(wp_mkdir_p($direct_dir));
         $this->assertTrue(wp_mkdir_p($job_dir));
-        $payload = ['app' => ['title' => 'Runtime parity'], 'flashcards' => ['quiz_mode' => 'listening']];
+        $payload = ['app' => ['title' => 'Runtime parity'], 'flashcards' => ['quiz_mode' => 'listening', 'sortLocale' => 'fr_FR']];
         try {
             $this->assertTrue(ll_tools_offline_app_stage_web_bundle($direct_dir, $payload, [], [], ['Fixture warning'], []));
             $this->assertTrue(ll_tools_offline_app_export_write_shell($job_dir, $payload, ['Fixture warning'], []));
             $html = (string) file_get_contents($direct_dir . '/index.html');
             $this->assertSame($html, file_get_contents($job_dir . '/index.html'));
+            $this->assertStringContainsString('<html lang="fr-FR"', $html);
+            $this->assertMatchesRegularExpression(
+                '~src="\./data/offline-data\.js".*?window\.llToolsFlashcardsData\s*=.*?window\.llToolsFlashcardsMessages\s*=.*?src="\./plugin/js/flashcard-widget/~s',
+                $html
+            );
             preg_match_all('/<(?:script|link)\b[^>]*(?:src|href)="(\.\/[^\"]+)"/', $html, $matches);
             $this->assertNotEmpty($matches[1]);
             foreach ($matches[1] as $reference) {
@@ -103,6 +108,51 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
             $this->assertTrue(ll_tools_current_user_can_offline_app_export());
         } finally {
             remove_filter('ll_tools_offline_app_export_capability', $filter);
+        }
+    }
+
+    public function test_repeated_export_start_recovers_the_owned_checkpoint_and_contends_with_active_steps(): void
+    {
+        if (!class_exists('ZipArchive')) {
+            $this->markTestSkipped('ZipArchive is required for offline export job coverage.');
+        }
+        $owner = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($owner);
+        $wordset = wp_insert_term('Replayable offline start', 'wordset');
+        $this->assertIsArray($wordset);
+        $request = ['ll_offline_wordset_id' => $wordset['term_id'], 'll_offline_request_id' => wp_generate_uuid4()];
+        $tokens = [];
+        $lock = null;
+        try {
+            $start = ll_tools_offline_app_export_prepare_job($request);
+            $this->assertIsArray($start);
+            $token = $tokens[] = $start['token'];
+            $lock = ll_tools_offline_app_export_acquire_job_lock($token);
+            $this->assertIsResource($lock);
+            $busy = ll_tools_offline_app_export_prepare_job($request);
+            $this->assertWPError($busy);
+            $this->assertSame('ll_tools_offline_app_job_busy', $busy->get_error_code());
+            ll_tools_offline_app_export_release_job_lock($lock);
+
+            $advanced = ll_tools_offline_app_export_run_step($token);
+            $this->assertIsArray($advanced);
+            $replay = ll_tools_offline_app_export_prepare_job($request);
+            $this->assertSame($token, $replay['token']);
+            $this->assertSame($advanced['status'], $replay['status']);
+            $this->assertSame($advanced['progress'], $replay['progress']);
+
+            $changed = ll_tools_offline_app_export_prepare_job($request + ['ll_offline_version_code' => 2]);
+            $tokens[] = $changed['token'];
+            $this->assertNotSame($token, $changed['token']);
+            wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+            $other = ll_tools_offline_app_export_prepare_job($request);
+            $tokens[] = $other['token'];
+            $this->assertNotSame($token, $other['token']);
+        } finally {
+            ll_tools_offline_app_export_release_job_lock($lock);
+            foreach ($tokens as $token) {
+                ll_tools_offline_app_export_delete_job($token);
+            }
         }
     }
 
@@ -322,6 +372,8 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
 
         $this->assertStringContainsString('const categoriesByWordset = {};', $html);
         $this->assertStringContainsString('ll_tools_offline_app_export_categories', $html);
+        $this->assertStringContainsString('data-ll-wordset-offline-export-resume', $html);
+        $this->assertTrue(wp_script_is('ll-wordset-offline-export-js', 'enqueued'));
         foreach ($category_names as $category_name) {
             $this->assertStringNotContainsString($category_name, $html);
         }
@@ -1214,6 +1266,70 @@ final class OfflineAppExportTest extends LL_Tools_TestCase
             $this->assertSame('[', file_get_contents($job['data_path']));
             $this->assertSame('finished archive sentinel', file_get_contents($job['zip_path']));
         } finally {
+            ll_tools_offline_app_export_delete_job($job['token']);
+        }
+    }
+
+    public function test_resumed_export_rejects_missing_archive_and_truncated_manifest(): void
+    {
+        $one_file = static fn(): int => 1;
+        add_filter('ll_tools_offline_app_export_zip_batch_size', $one_file);
+        try {
+            foreach (['missing', 'manifest', 'asset', 'completed'] as $fault) {
+                $job = $this->createStreamingExportJob();
+                try {
+                    $job['phase'] = 'zip';
+                    $job['zip_path'] = $job['job_dir'] . '/bundle.zip';
+                    $job['zip_manifest_path'] = $job['job_dir'] . '/zip.ndjson';
+                    foreach (['first', 'second'] as $name) {
+                        $path = $job['job_dir'] . '/' . $name . '.txt';
+                        file_put_contents($path, $name);
+                        $this->assertTrue(ll_tools_offline_app_export_append_zip_entry($job, $path, $name . '.txt'));
+                    }
+                    $this->assertTrue(ll_tools_offline_app_export_save_job($job));
+                    $this->assertSame('processing', ll_tools_offline_app_export_run_step($job['token'])['status']);
+                    if ($fault === 'missing') {
+                        unlink($job['zip_path']);
+                    } elseif ($fault === 'manifest') {
+                        $entries = file($job['zip_manifest_path']);
+                        file_put_contents($job['zip_manifest_path'], $entries[0]);
+                    } elseif ($fault === 'asset') {
+                        file_put_contents($job['job_dir'] . '/second.txt', '');
+                    } else {
+                        $finished = ll_tools_offline_app_export_run_step($job['token']);
+                        if ($finished['status'] === 'processing') {
+                            $finished = ll_tools_offline_app_export_run_step($job['token']);
+                        }
+                        $this->assertSame('completed', $finished['status']);
+                        file_put_contents($job['zip_path'], 'truncated');
+                    }
+                    $result = ll_tools_offline_app_export_run_step($job['token']);
+                    $this->assertSame('failed', $result['status'], $fault);
+                    $this->assertArrayNotHasKey('downloadUrl', $result, $fault);
+                } finally {
+                    ll_tools_offline_app_export_delete_job($job['token']);
+                }
+            }
+        } finally {
+            remove_filter('ll_tools_offline_app_export_zip_batch_size', $one_file);
+        }
+    }
+
+    public function test_truncated_offline_data_between_steps_is_never_replaced_with_a_partial_script(): void
+    {
+        $job = $this->createStreamingExportJob();
+        $one_row = static fn(): int => 1;
+        add_filter('ll_tools_offline_app_export_data_batch_size', $one_row);
+        try {
+            $first = ll_tools_offline_app_export_run_step($job['token']);
+            $this->assertSame('processing', $first['status']);
+            file_put_contents($job['data_path'], '[');
+            $result = ll_tools_offline_app_export_run_step($job['token']);
+            $this->assertSame('failed', $result['status']);
+            $this->assertArrayNotHasKey('downloadUrl', $result);
+            $this->assertSame('[', file_get_contents($job['data_path']));
+        } finally {
+            remove_filter('ll_tools_offline_app_export_data_batch_size', $one_row);
             ll_tools_offline_app_export_delete_job($job['token']);
         }
     }
