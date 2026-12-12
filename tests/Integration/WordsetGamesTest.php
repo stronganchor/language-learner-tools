@@ -279,6 +279,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([], array_values(array_intersect(['words', 'word_audio', 'attachment'], $reads)));
         $this->assertSame(['rotationKey', 'request', 'correctSoundUrl', 'transitionSoundUrl', 'text'], array_keys($catalog));
         $this->assertLessThan(4096, strlen(wp_json_encode($catalog)));
+        $this->assertSame($catalog['text']['listen'], $catalog['text']['description']);
         ob_start();
         ll_tools_busy_pictures_render_card(['text' => $catalog['text'], 'preview_only' => true]);
         $preview = ob_get_clean();
@@ -472,6 +473,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             'ipaAliases' => [$curatedWord => ['reviewed alternative']],
         ]));
 
+        $this->assertSame(ll_tools_busy_pictures_text()['description'], ll_tools_busy_pictures_frontend_catalog($wordsetId)['text']['description']);
         $settings = ll_tools_zipa_get_settings($wordsetId);
         $targets = ll_tools_busy_pictures_config($wordsetId)['scenes'][0]['targets'];
         $this->assertSame(array_slice($wordIds, 0, 6), array_column($targets, 'id'));

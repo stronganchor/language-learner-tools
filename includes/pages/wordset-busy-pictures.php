@@ -45,6 +45,10 @@ function ll_tools_busy_pictures_frontend_catalog(int $wordset_id): array {
     if (!ll_tools_busy_pictures_has_authored_scenes($wordset_id)) {
         return [];
     }
+    $text = ll_tools_busy_pictures_text();
+    if (!ll_tools_zipa_can_play($wordset_id, ll_tools_zipa_get_settings($wordset_id))) {
+        $text['description'] = $text['listen'];
+    }
     return [
         'rotationKey' => ll_tools_busy_pictures_rotation_key($wordset_id),
         'request' => [
@@ -54,7 +58,7 @@ function ll_tools_busy_pictures_frontend_catalog(int $wordset_id): array {
         ],
         'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-correct.mp3',
         'transitionSoundUrl' => LL_TOOLS_BASE_URL . 'media/busy-pictures-transition.mp3',
-        'text' => ll_tools_busy_pictures_text(),
+        'text' => $text,
     ];
 }
 
