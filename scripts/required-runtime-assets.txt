@@ -21,12 +21,16 @@ vendor/getid3/getid3.lib.php
 vendor/getid3/module.tag.id3v2.php
 includes/lib/ipa-keyboard-analysis.php
 includes/lib/ipa-keyboard-inventory.php
+includes/pages/picture-parts.php
+includes/pages/wordset-games.php
 css/language-learner-tools.css
 css/login-window.css
 css/frontend-utility-menu.css
 css/ipa-fonts.css
 css/language-switcher.css
 css/wordset-pages.css
+css/wordset-games.css
+css/picture-parts.css
 css/word-copy-dialog.css
 css/wordset-transcription-review.css
 css/recording-history.css
@@ -46,6 +50,8 @@ js/locale-sort.js
 js/public-viewport-guard.js
 js/wordset-buttons-refresh.js
 js/wordset-pages.js
+js/wordset-games.js
+js/picture-parts.js
 js/word-copy-dialog.js
 js/wordset-transcription-review.js
 js/recording-history.js
@@ -62,5 +68,7 @@ js/flashcard-widget/audio-visualizer.js
 offline-app/speaking-score.js
 offline-app/offline-app.js
 media/right-answer.mp3
+media/picture-parts-tree.webp
+media/picture-parts-tree-thumbnail.webp
 media/wrong-answer.mp3
 media/.htaccess

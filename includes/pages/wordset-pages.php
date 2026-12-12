@@ -13743,6 +13743,15 @@ function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): v
     $deps = ['jquery'];
 
     if ($view === 'games') {
+        $wordset_term = $wordset_term ?? ll_tools_get_wordset_page_term();
+        if ($wordset_term instanceof WP_Term
+            && function_exists('ll_tools_picture_parts_is_available')
+            && ll_tools_picture_parts_is_available((int) $wordset_term->term_id)) {
+            ll_tools_enqueue_picture_parts_assets();
+        }
+        if (!is_user_logged_in()) {
+            return;
+        }
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/option-conflicts.js', 'll-tools-option-conflicts', [], true);
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/audio.js', 'll-wordset-games-audio', ['jquery'], true);
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/progress-tracker.js', 'll-wordset-games-progress-tracker', ['jquery'], true);
@@ -13753,13 +13762,6 @@ function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): v
             true
         );
         $deps[] = 'll-wordset-games-js';
-
-        $wordset_term = $wordset_term ?? ll_tools_get_wordset_page_term();
-        if ($wordset_term instanceof WP_Term
-            && function_exists('ll_tools_picture_parts_is_available')
-            && ll_tools_picture_parts_is_available((int) $wordset_term->term_id)) {
-            ll_tools_enqueue_picture_parts_assets();
-        }
     }
 
     if ($needs_locale_sort) {
@@ -25624,6 +25626,27 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }
 
     $wordset_id = (int) $wordset_term->term_id;
+    if ($view === 'games' && !is_user_logged_in()) {
+        ll_tools_wordset_page_enqueue_styles();
+        ll_tools_wordset_page_enqueue_scripts($wordset_term);
+        $html = $show_title ? ll_tools_render_frontend_user_utility_menu([
+            'current_area' => 'wordset_games',
+            'wordset' => $wordset_term,
+            'current_url' => ll_tools_get_current_request_url(),
+        ]) : '';
+        if (function_exists('ll_tools_teacher_class_render_frontend_notice')) {
+            $html .= ll_tools_teacher_class_render_frontend_notice();
+        }
+        $html .= ll_tools_render_wordset_games_shell([
+            'wordset_term' => $wordset_term,
+            'games_catalog' => ll_tools_wordset_games_base_catalog(),
+            'back_url' => ll_tools_wordset_page_resolve_back_url($wordset_term),
+            'include_picture_parts' => true,
+        ]);
+        return '<' . $wrapper_tag . ' class="' . esc_attr(implode(' ', $classes))
+            . '" data-ll-wordset-page data-ll-wordset-view="games" data-ll-wordset-id="' . esc_attr($wordset_id)
+            . '">' . $html . '</' . $wrapper_tag . '>';
+    }
     $raw_settings_tool_for_previews = ($view === 'settings') ? ll_tools_get_wordset_settings_tool() : '';
     $requested_settings_study_access = is_user_logged_in()
         && (!function_exists('ll_tools_user_study_can_access') || ll_tools_user_study_can_access());
@@ -29041,6 +29064,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
         </header>
 
         <section class="ll-wordset-games-page" data-ll-wordset-games-root>
+            <?php if ($is_study_user) : ?>
             <section
                 class="ll-wordset-games-length"
                 data-ll-wordset-game-length-picker
@@ -29075,6 +29099,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     <?php endforeach; ?>
                 </div>
             </section>
+            <?php endif; ?>
 
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
@@ -29153,8 +29178,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     'registration_submit_label' => __('Create account', 'll-tools-text-domain'),
                 ]);
                 ?>
-            <?php endif; ?>
-
+            <?php else : ?>
             <div class="ll-wordset-game-run-modal" data-ll-wordset-game-run-modal hidden>
                 <div class="ll-wordset-game-run-modal__backdrop" data-ll-wordset-game-run-dismiss aria-hidden="true"></div>
                 <section class="ll-wordset-game-run-modal__dialog" data-ll-wordset-game-run-dialog role="dialog" aria-modal="true" aria-label="<?php echo esc_attr__('Wordset game', 'll-tools-text-domain'); ?>">
@@ -29432,6 +29456,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     </section>
                 </section>
             </div>
+            <?php endif; ?>
         </section>
     <?php if ($as_modal) : ?>
             </section>

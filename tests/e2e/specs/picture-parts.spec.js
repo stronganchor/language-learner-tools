@@ -36,7 +36,7 @@ async function visitGames(page) {
   const scene = config.LLToolsPictureParts;
   const files = new Set([
     '/css/wordset-pages.css', '/css/wordset-games.css', ...Object.values(assets),
-    new URL(scene.imageUrl).pathname
+    new URL(scene.imageUrl).pathname, '/media/picture-parts-tree-thumbnail.webp'
   ]);
   await page.route(`${origin}/**`, route => {
     const { pathname } = new URL(route.request().url());
@@ -47,7 +47,7 @@ async function visitGames(page) {
     const scripts = [...files].filter(file => file.endsWith('.js')).map(file => `<script src="${file}"></script>`).join('');
     const localized = JSON.stringify(config).replace(/</g, '\\u003c');
     return route.fulfill({
-      contentType: 'text/html',
+      contentType: 'text/html; charset=utf-8',
       body: `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1">
         ${links}<main class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="games">${html}</main>
         <script>Object.assign(window, ${localized});</script>${scripts}</html>`
@@ -56,6 +56,36 @@ async function visitGames(page) {
   await page.goto(origin + gamesPath);
   return scene;
 }
+
+test('gallery uses a thumbnail and a stalled practice scene can be retried inside the dialog', async ({ page }) => {
+  const requests = [];
+  page.on('request', request => requests.push(request.url()));
+  const scene = await visitGames(page);
+  await expect(page.locator('.ll-wordset-game-card__thumbnail')).toHaveJSProperty('naturalWidth', 204);
+  expect(requests).not.toContain(scene.imageUrl);
+  await page.clock.install();
+  let heldRequest;
+  await page.route(scene.imageUrl, route => { heldRequest = route; }, { times: 1 });
+  await page.locator(launch('practice')).click();
+  const dialog = page.getByRole('dialog', { name: scene.title });
+  const status = dialog.locator('.ll-picture-parts__status');
+  const stage = dialog.locator('.ll-picture-parts__scene');
+  await expect(stage).toHaveAttribute('aria-busy', 'true');
+  await page.clock.fastForward(400);
+  await expect(status).toHaveText(scene.i18n.loading);
+  await expect(dialog.locator('.ll-picture-parts__prompt')).toBeEmpty();
+  await page.clock.fastForward(15000);
+  await expect(status).toHaveText(scene.i18n.imageError);
+  await expect(stage).not.toHaveAttribute('aria-busy', 'true');
+  const retry = dialog.getByRole('button', { name: scene.i18n.retryImage });
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await heldRequest.abort().catch(() => {});
+  await expect(stage).toHaveAttribute('data-image-state', 'ready');
+  await expect(dialog.locator('.ll-picture-parts__prompt')).not.toBeEmpty();
+  await expect(retry).toBeHidden();
+  await expect(dialog.getByRole('button', { name: scene.i18n.close })).toBeFocused();
+});
 
 test('Games offers both modes and Learn highlights each selected part', async ({ page }) => {
   await page.addInitScript(() => {

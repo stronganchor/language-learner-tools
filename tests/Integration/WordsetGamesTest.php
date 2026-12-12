@@ -234,6 +234,21 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $gamesHtml
         );
         $this->assertStringNotContainsString('data-ll-wordset-game-launch', $gamesHtml);
+
+        // The test bootstrap shares the enqueue queue across simulated requests.
+        foreach (['ll-picture-parts-js', 'll-wordset-pages-js', 'll-wordset-games-js'] as $handle) {
+            wp_dequeue_script($handle);
+        }
+        set_query_var('ll_wordset_view', 'games');
+        $guestPage = ll_tools_render_wordset_page_content($wordset, ['wrapper_tag' => 'section']);
+        $this->assertStringContainsString('<section class="ll-wordset-page ll-wordset-page--games"', $guestPage);
+        $this->assertStringContainsString('data-ll-picture-parts-launch="learn"', $guestPage);
+        $this->assertStringContainsString('ll_tools_auth=login', $guestPage);
+        $this->assertStringNotContainsString('data-ll-wordset-game-run-modal', $guestPage);
+        $this->assertStringNotContainsString('data-ll-wordset-game-length-picker', $guestPage);
+        $this->assertTrue(wp_script_is('ll-picture-parts-js', 'enqueued'));
+        $this->assertFalse(wp_script_is('ll-wordset-games-js', 'enqueued'));
+        $this->assertFalse(wp_script_is('ll-wordset-pages-js', 'enqueued'));
     }
 
     public function test_wordset_page_shows_games_navigation_when_picture_parts_is_available_without_enabled_categories(): void

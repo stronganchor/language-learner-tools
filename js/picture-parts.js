@@ -18,6 +18,7 @@
     let questions = [];
     let questionIndex = 0;
     let nextTimer;
+    let cancelImageLoad;
 
     function element(tag, name, text) {
         const node = document.createElement(tag);
@@ -70,11 +71,6 @@
 
     const scene = element('div', 'scene');
     scene.style.setProperty('--ll-picture-parts-aspect', config.width / config.height);
-    const image = element('img', 'image');
-    image.alt = '';
-    image.width = config.width;
-    image.height = config.height;
-    image.draggable = false;
     const overlay = svgElement('svg', {
         class: 'll-picture-parts__overlay', viewBox: `0 0 ${config.width} ${config.height}`,
     });
@@ -87,7 +83,12 @@
         start('practice');
     });
     replay.hidden = true;
-    feedback.append(status, replay);
+    const retryImage = button('retry', i18n.retryImage, () => {
+        close.focus();
+        loadImage();
+    });
+    retryImage.hidden = true;
+    feedback.append(status, replay, retryImage);
 
     const paths = regions.map((region, index) => {
         const path = svgElement('path', {
@@ -103,7 +104,7 @@
         overlay.append(path);
         return {region, path, practiceLabel: region.keyboardLabel || i18n.regionLabel.replace(/%(?:1\$)?d/, index + 1)};
     });
-    scene.append(image, overlay);
+    scene.append(overlay);
     const panel = element('div', 'panel');
     panel.append(header, controls, scene, feedback);
     dialog.append(panel);
@@ -241,17 +242,52 @@
                 [questions[index], questions[other]] = [questions[other], questions[index]];
             }
             questionIndex = 0;
-            nextQuestion();
+            if (scene.dataset.imageState === 'ready') nextQuestion();
+            else setWord();
         } else {
             setWord();
         }
     }
 
-    image.addEventListener('load', () => { scene.dataset.imageState = 'ready'; });
-    image.addEventListener('error', () => {
-        scene.dataset.imageState = 'error';
-        setFeedback(i18n.imageError, 'incorrect');
-    });
+    function loadImage() {
+        if (cancelImageLoad) cancelImageLoad();
+        retryImage.hidden = true;
+        scene.dataset.imageState = 'loading';
+        scene.setAttribute('aria-busy', 'true');
+        setFeedback('', '');
+        const image = element('img', 'image');
+        image.alt = '';
+        image.width = config.width;
+        image.height = config.height;
+        image.draggable = false;
+        scene.prepend(image);
+        const loadingCue = window.setTimeout(() => setFeedback(i18n.loading, ''), 250);
+        const deadline = window.setTimeout(() => finish(false), 15000);
+        function clear() {
+            image.onload = null;
+            image.onerror = null;
+            window.clearTimeout(loadingCue);
+            window.clearTimeout(deadline);
+            scene.removeAttribute('aria-busy');
+            cancelImageLoad = undefined;
+        }
+        cancelImageLoad = () => {
+            clear();
+            image.removeAttribute('src');
+            image.remove();
+        };
+        function finish(ready) {
+            if (!ready) cancelImageLoad();
+            else clear();
+            scene.dataset.imageState = ready ? 'ready' : 'error';
+            retryImage.hidden = ready;
+            setFeedback(ready ? '' : i18n.imageError, ready ? '' : 'incorrect');
+            if (ready && dialog.open && dialog.dataset.mode === 'practice') nextQuestion();
+        }
+        image.onload = () => finish(true);
+        image.onerror = () => finish(false);
+        image.src = config.imageUrl;
+    }
 
     document.addEventListener('click', event => {
         const launcher = event.target.closest('[data-ll-picture-parts-launch]');
@@ -260,15 +296,12 @@
         opener = launcher;
         dialog.showModal();
         start(mode);
-        if (scene.dataset.imageState !== 'ready') {
-            if (scene.dataset.imageState === 'error') image.removeAttribute('src');
-            scene.dataset.imageState = 'loading';
-            image.src = config.imageUrl;
-        }
+        if (scene.dataset.imageState !== 'ready') loadImage();
     });
 
     dialog.addEventListener('close', () => {
         if (dialog.open) return;
+        if (cancelImageLoad) cancelImageLoad();
         window.clearTimeout(nextTimer);
         nextTimer = undefined;
         stopAudio();

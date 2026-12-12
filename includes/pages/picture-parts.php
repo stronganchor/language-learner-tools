@@ -81,6 +81,8 @@ function ll_tools_enqueue_picture_parts_assets(): void {
         /* translators: %d: Region number. */
         'regionLabel' => __('Picture region %d', 'll-tools-text-domain'),
         'imageError' => __('The picture could not load.', 'll-tools-text-domain'),
+        'loading' => __('Loading…', 'll-tools-text-domain'),
+        'retryImage' => __('Retry', 'll-tools-text-domain'),
     ];
     wp_localize_script($script_handle, 'LLToolsPictureParts', $config);
 }
@@ -91,7 +93,7 @@ function ll_tools_render_picture_parts_card(): void {
         <div class="ll-wordset-game-card__icon" aria-hidden="true">
             <img
                 class="ll-wordset-game-card__thumbnail"
-                src="<?php echo esc_url(ll_tools_picture_parts_image_url()); ?>"
+                src="<?php echo esc_url(LL_TOOLS_BASE_URL . 'media/picture-parts-tree-thumbnail.webp'); ?>"
                 width="68" height="68" loading="lazy" decoding="async" alt="">
         </div>
         <div class="ll-wordset-game-card__body">
