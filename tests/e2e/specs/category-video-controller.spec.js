@@ -182,3 +182,33 @@ test('category video retains the last accepted page when a continuation cursor s
   await expect(page.locator('#ll-video-count')).toHaveText('30 / 50');
   await expect(page.locator('#ll-video-skipped')).toBeHidden();
 });
+
+test('a failed page read preserves the prepared video, its selection and its order', async ({ page }) => {
+  await mountController(page, {pages: 3});
+  await page.click('#ll-video-load');
+  const rows = page.locator('#ll-video-words li');
+  await expect(rows).toHaveCount(25);
+  await rows.first().locator('input').uncheck();
+  await rows.nth(1).getByRole('button').first().click();
+  const order = await rows.locator('strong').allTextContents();
+  await page.click('#ll-video-prepare');
+  await expect(page.locator('#ll-video-record')).toBeEnabled();
+
+  await page.evaluate(() => { window.requestFailure = 'network'; });
+  for (const action of ['more', 'load']) {
+    await page.click('#ll-video-' + action);
+    await expect(page.locator('#ll-video-status')).toHaveText('Kategori yüklenemedi. Yeniden dene.');
+    await expect(page.locator('#ll-video-count')).toHaveText('24 / 25');
+    expect(await rows.locator('strong').allTextContents()).toEqual(order);
+    await expect(page.locator('#ll-video-record')).toBeEnabled({timeout: 2000});
+  }
+
+  await page.evaluate(() => { window.requestFailure = ''; });
+  await page.click('#ll-video-more');
+  await expect(rows).toHaveCount(50);
+  await expect(page.locator('#ll-video-record')).toBeDisabled();
+  await page.click('#ll-video-prepare');
+  await page.click('#ll-video-more');
+  await expect(rows).toHaveCount(75);
+  await expect(page.locator('#ll-video-record')).toBeEnabled();
+});

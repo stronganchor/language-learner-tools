@@ -244,15 +244,17 @@
     }
 
     async function loadWords(signal, append) {
-        if (!append) resetWords();
-        invalidate(); status(strings.loading);
+        status(strings.loading);
+        const requestedCursor = append ? cursor : 0;
         const result = await request('ll_tools_category_video_items', {
             wordset_id: el('wordset').value, category_id: el('category').value,
-            speaker_id: el('speaker').value || 0, cursor: append ? cursor : 0
+            speaker_id: el('speaker').value || 0, cursor: requestedCursor
         }, signal);
         if (!Array.isArray(result.items) || !Array.isArray(result.skipped)) throw new Error(strings.requestError);
         const next = Number(result.next_cursor);
-        if (result.has_more && !(next > cursor)) throw new Error(strings.requestError);
+        if (result.has_more && !(next > requestedCursor)) throw new Error(strings.requestError);
+        if (!append) resetWords();
+        const previousSelectedCount = selected.size;
         const existing = new Set();
         const appendFrom = items.length;
         const skippedFrom = skipped.length;
@@ -264,6 +266,7 @@
         skipped.push(...result.skipped);
         cursor = next;
         hasMore = !!result.has_more;
+        if (append && selected.size !== previousSelectedCount) invalidate();
         el('word-section').hidden = false;
         renderWords({ appendFrom, skippedFrom });
         status(items.length ? strings.chooseWords : strings.empty);
