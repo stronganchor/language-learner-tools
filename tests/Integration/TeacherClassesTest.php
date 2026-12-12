@@ -317,6 +317,7 @@ final class TeacherClassesTest extends LL_Tools_TestCase
         $original_get = $_GET;
         $original_request = $_REQUEST;
 
+        $original_post = $_POST;
         $_GET[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG] = $token;
         $_REQUEST[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG] = $token;
         ll_tools_teacher_class_reset_invite_request_context();
@@ -324,7 +325,16 @@ final class TeacherClassesTest extends LL_Tools_TestCase
         try {
             $this->assertTrue(ll_tools_is_learner_self_registration_available());
             $this->assertTrue(ll_tools_teacher_class_current_request_allows_signup_registration());
+            unset($_GET[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG], $_REQUEST[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG]);
+            ll_tools_teacher_class_reset_invite_request_context();
+            $_POST['redirect_to'] = add_query_arg(LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG, $token, home_url('/'));
+            $this->assertTrue(ll_tools_is_learner_self_registration_available());
+            $existing = ll_tools_teacher_class_build_invite_token((int) $class_id, ['mode' => 'existing', 'email' => 'assigned@example.org']);
+            $this->assertNotSame('', $existing);
+            $_POST['redirect_to'] = add_query_arg(LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG, $existing, home_url('/'));
+            $this->assertFalse(ll_tools_is_learner_self_registration_available());
         } finally {
+            $_POST = $original_post;
             $_GET = $original_get;
             $_REQUEST = $original_request;
             ll_tools_teacher_class_reset_invite_request_context();
