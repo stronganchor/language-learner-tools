@@ -61,7 +61,7 @@ async function mountMatcher(page, scenario) {
       initialWordsetId: 0,
       initialCategoryId: 11,
       initialCategoryRows: [{ id: 11, slug: 'category', label: 'Category' }],
-      requestTimeoutMs: ['timeout', 'assign-slow'].includes(activeScenario) ? 40 : 1000,
+      requestTimeoutMs: ['timeout', 'body-timeout', 'assign-slow'].includes(activeScenario) ? 40 : 1000,
       i18n: {
         loadingDefault: 'Loading...',
         loadingCategories: 'Loading categories...',
@@ -128,6 +128,9 @@ async function mountMatcher(page, scenario) {
 
       if (action === 'll_aim_get_next') {
         state.nextCalls += 1;
+        if (activeScenario === 'body-timeout' && state.nextCalls === 1) {
+          return Promise.resolve({ok: true, json: () => new Promise(resolve => { state.finishOldBody = resolve; })});
+        }
         if (activeScenario === 'timeout' && state.nextCalls === 1) {
           return new Promise((resolve, reject) => {
             options.signal.addEventListener('abort', () => {
@@ -230,6 +233,16 @@ test('matcher aborts a timed-out next-audio request and allows retry', async ({ 
   await expect(page.locator('#ll-aim-word-title')).toHaveText('Word 2');
   await expect(page.locator('#ll-aim-images .ll-aim-card')).toHaveCount(2);
   expect(await page.evaluate(() => window.__llAimTest.nextCalls)).toBe(2);
+});
+
+test('a stalled next-audio response body releases the matcher for retry', async ({ page }) => {
+  await mountMatcher(page, 'body-timeout');
+  await page.locator('#ll-aim-start').click();
+  await expect(page.locator('#ll-aim-status')).toHaveText('The request timed out. Please try again.', {timeout: 2000});
+  await page.locator('#ll-aim-retry').click();
+  await expect(page.locator('#ll-aim-word-title')).toHaveText('Word 2');
+  await page.evaluate(() => window.__llAimTest.finishOldBody({success: true, data: {item: null}}));
+  await expect(page.locator('#ll-aim-word-title')).toHaveText('Word 2');
 });
 
 test('matcher restores the current choice after a failed assignment and retries once', async ({ page }) => {

@@ -1295,11 +1295,10 @@
         pendingRecordingStop = {
             controls,
             timerId: window.setTimeout(() => {
-                const pending = pendingRecordingStop;
-                if (!pending) return;
+                if (!pendingRecordingStop) return;
 
                 clearPendingRecordingStop({ keepDisabled: true });
-                stopRecordingNow(pending.controls);
+                stopRecordingNow();
             }, recordingStopDelayMs)
         };
     }
@@ -5268,12 +5267,7 @@
 
     function resetRecordingState() {
         const el = window.llRecorder;
-        stopMicLevelVisualizer();
         discardActiveRecordingCapture();
-        if (timerInterval) {
-            clearInterval(timerInterval);
-            timerInterval = null;
-        }
         clearNewWordStatus();
         if (el.recordBtn) {
             el.recordBtn.style.display = 'inline-flex';
@@ -5599,21 +5593,22 @@
         return msg;
     }
 
-    function stopRecordingNow(controlsOverride) {
-        const controls = controlsOverride || activeRecordingControls || getActiveControls();
-        stopMicLevelVisualizer(controls);
-
+    function releaseRecordingInputs(session) {
+        if (!session?.stream) return;
+        stopMicLevelVisualizer(session.controls);
         if (timerInterval) {
             clearInterval(timerInterval);
             timerInterval = null;
         }
+        session.stream.getTracks().forEach(track => track.stop());
+        session.stream = null;
+    }
 
-        const recorder = mediaRecorder;
-        if (recorder && recorder.state === 'recording') {
-            recorder.stop();
-            if (recorder.stream && typeof recorder.stream.getTracks === 'function') {
-                recorder.stream.getTracks().forEach(track => track.stop());
-            }
+    function stopRecordingNow() {
+        const session = activeRecordingSession;
+        if (session && session.recorder.state === 'recording') {
+            session.recorder.stop();
+            releaseRecordingInputs(session);
         }
     }
 
@@ -5633,10 +5628,7 @@
                     recorder.stop();
                 }
             } catch (_) { /* recorder may already be stopping */ }
-            const stream = session?.stream || recorder.stream;
-            if (stream && typeof stream.getTracks === 'function') {
-                stream.getTracks().forEach(track => track.stop());
-            }
+            releaseRecordingInputs(session);
         }
 
         activeRecordingSession = null;
@@ -5657,7 +5649,7 @@
             queueRecordingStop(controls);
             return;
         }
-        stopRecordingNow(controls);
+        stopRecordingNow();
     }
 
     function updateTimer() {
@@ -5676,10 +5668,16 @@
         }
         const el = window.llRecorder;
         const controls = session.controls || activeRecordingControls || getActiveControls();
-        stopMicLevelVisualizer(controls);
+        clearPendingRecordingStop({ keepDisabled: true });
+        releaseRecordingInputs(session);
 
         const mimeType = session.recorder.mimeType || 'audio/webm';
         const recordedBlob = new Blob(session.chunks, { type: mimeType });
+        if (!recordedBlob.size) {
+            resetRecordingState();
+            showStatus(i18n.no_blob || 'No audio captured. Please record before saving.', 'error');
+            return;
+        }
         currentBlob = recordedBlob;
 
         if (controls.recordBtn) {

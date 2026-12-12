@@ -123,8 +123,7 @@
         function cancel() {
             serial += 1;
             if (pending) {
-                window.clearTimeout(pending.timer);
-                pending.controller.abort();
+                pending.cancel();
                 pending = null;
             }
             controls(false);
@@ -134,19 +133,21 @@
             cancel();
             pausePlayers();
             var requestSerial = serial;
-            var controller = new AbortController();
+            var controller = typeof AbortController === 'function' ? new AbortController() : null;
             lastRequest = { cursor: cursor, history: targetHistory.slice() };
             message.textContent = strings.loading || '';
             retry.hidden = true;
             controls(true);
             var timer;
             var deadline = new Promise(function (_resolve, reject) {
-                timer = window.setTimeout(function () {
-                    controller.abort();
-                    reject(new Error('timeout'));
-                }, Math.max(100, Math.min(30000, Number(config.requestTimeoutMs) || 15000)));
+                function stopRequest() {
+                    window.clearTimeout(timer);
+                    if (controller) controller.abort();
+                    reject(new Error('cancelled'));
+                }
+                pending = { cancel: stopRequest };
+                timer = window.setTimeout(stopRequest, Math.max(100, Math.min(30000, Number(config.requestTimeoutMs) || 15000)));
             });
-            pending = { controller: controller, timer: timer };
             var form = new URLSearchParams({
                 action: 'll_tools_recording_history', nonce: config.nonce || '',
                 wordset_id: wordset, cursor: cursor, locale: config.locale || ''
@@ -154,10 +155,12 @@
             try {
                 // The deadline covers a stalled response body as well as fetch.
                 var data = await Promise.race([deadline, (async function () {
-                    var response = await window.fetch(config.ajaxUrl, {
+                    var options = {
                         method: 'POST', credentials: 'same-origin', cache: 'no-store',
-                        body: form, signal: controller.signal
-                    });
+                        body: form
+                    };
+                    if (controller) options.signal = controller.signal;
+                    var response = await window.fetch(config.ajaxUrl, options);
                     var result = await response.json();
                     if (!response.ok || !result || result.success !== true || !result.data
                         || !Array.isArray(result.data.items) || result.data.items.length > 20

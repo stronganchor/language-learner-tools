@@ -60,6 +60,34 @@ async function readButtonPresentation(button) {
   });
 }
 
+test('word audio can play and stop when the shortcode script loads after DOM readiness', async ({ page }) => {
+  await page.setContent(`
+    <button class="ll-word-audio__button" aria-controls="word-audio" data-audio-id="word-audio"></button>
+    <audio id="word-audio"></audio>
+  `);
+  await page.evaluate(() => {
+    window.ll_word_audio_data = { controls: { playLabel: 'Listen', pauseLabel: 'Pause' } };
+    const audio = document.querySelector('audio');
+    let paused = true;
+    Object.defineProperty(audio, 'paused', { get: () => paused });
+    audio.play = () => {
+      paused = false;
+      audio.dispatchEvent(new Event('play'));
+      return Promise.resolve();
+    };
+    audio.pause = () => {
+      paused = true;
+      audio.dispatchEvent(new Event('pause'));
+    };
+  });
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/word-audio.js') });
+  const button = page.getByRole('button');
+  await button.click();
+  expect(await button.getAttribute('aria-label')).toBe('Pause');
+  await button.click();
+  expect(await button.getAttribute('aria-label')).toBe('Listen');
+});
+
 test('word audio control resists generic theme button styling', async ({ page }) => {
   await page.goto('about:blank');
   await page.setContent(`

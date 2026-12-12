@@ -34,6 +34,7 @@ async function installFakeRecorderRuntime(page) {
 
       start() {
         this.state = 'recording';
+        window.__llActiveRecorder = this;
       }
 
       stop() {
@@ -325,6 +326,48 @@ test('new-word Escape never discards an active or completed recording', async ({
   await page.keyboard.press('Escape');
   await expect(overlay).toBeVisible();
   await expect(page.locator('#ll-new-word-playback-controls')).toBeVisible();
+});
+
+test('an empty capture keeps the draft and lets the speaker record again', async ({ page }) => {
+  await installFakeRecorderRuntime(page);
+  await mountNewWordRecorderFixture(page);
+  await openNewWordPanel(page);
+  const recordButton = page.locator('#ll-new-word-record-btn');
+  const target = page.locator('#ll-new-word-text-target');
+  await target.fill('draft word');
+  await recordButton.click();
+  await page.evaluate(() => window.__llResolveRecorderMic());
+  await expect(recordButton).toHaveClass(/recording/);
+  await page.evaluate(() => { window.__llActiveRecorder.ondataavailable = null; });
+  await recordButton.click();
+
+  await expect(page.locator('#ll-new-word-status')).toContainText('No audio captured', { timeout: 3000 });
+  await expect(page.locator('#ll-new-word-playback-controls')).toBeHidden();
+  await expect(page.locator('#ll-new-word-start')).toBeDisabled();
+  await expect(target).toHaveValue('draft word');
+  await recordButton.click();
+  await page.evaluate(() => window.__llResolveRecorderMic());
+  await expect(recordButton).toHaveClass(/recording/);
+  await page.evaluate(() => window.__llActiveRecorder.stop());
+  await expect(page.locator('#ll-new-word-playback-controls')).toBeVisible();
+});
+
+test('when the browser ends a recording the timer stops and the captured audio stays playable', async ({ page }) => {
+  await installFakeRecorderRuntime(page);
+  await mountNewWordRecorderFixture(page);
+  await openNewWordPanel(page);
+  await page.clock.install();
+  const recordButton = page.locator('#ll-new-word-record-btn');
+  await recordButton.click();
+  await page.evaluate(() => window.__llResolveRecorderMic());
+  await expect(recordButton).toHaveClass(/recording/);
+  await page.evaluate(() => window.__llActiveRecorder.stop());
+  await expect(page.locator('#ll-new-word-playback-controls')).toBeVisible();
+  const timer = page.locator('#ll-new-word-recording-timer');
+  const duration = await timer.textContent();
+  await page.clock.fastForward(5000);
+  expect(await timer.textContent()).toBe(duration);
+  expect(await page.evaluate(() => window.__llTrackStopCount)).toBeGreaterThan(0);
 });
 
 test('processed-review dialog contains focus and ignores Escape until the user chooses an action', async ({ page }) => {
