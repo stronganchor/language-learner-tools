@@ -23,6 +23,13 @@ against both that prompt and the isolation. Each egg gets three clips
 alternating introduction and isolation, starting with either, like Learn.
 Questions, retries and replays use the question recording.
 
+Hungry Monsters keeps one word per picture and reserves space for both genders
+before the 36-word launch cap. If only one gender is available, the game stays
+unavailable for that sample. Each round, including Play Again, picks three
+masculine and three feminine words, taking review priorities first within each
+gender. Smaller pools use the longest round with at most one extra word of
+either gender. Shuffle the chosen pictures before teaching them.
+
 The bounded decks include legacy WAV recordings with MP3 filenames.
 Only these local WAV files are cached with a corrected extension under
 `uploads/ll-tools-game-audio/` so WebKit receives the correct media type.

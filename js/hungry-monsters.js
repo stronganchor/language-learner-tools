@@ -42,15 +42,20 @@
     }
 
     function deal(words, count) {
-        const deck = shuffle(words).sort((a,b) => (b.game_priority || 0) - (a.game_priority || 0));
-        const different = deck.findIndex(word => word.gender !== deck[0].gender);
-        if (different >= count && count > 1) deck[count - 1] = deck[different];
-        return deck.slice(0, count);
+        // Choose review targets within each gender, then hide the selection
+        // order so neither the first monster nor a fixed pattern gives a hint.
+        const ranked = shuffle(words).sort((a,b) => (b.game_priority || 0) - (a.game_priority || 0));
+        const half = Math.floor(count / 2);
+        const deck = genders.flatMap(gender => ranked.filter(word => word.gender === gender).slice(0, half));
+        if (count % 2) deck.push(ranked.find(word => !deck.includes(word)));
+        return shuffle(deck);
     }
 
     function open({words, assets, text, onClose, onAnswer, roundSize = 6}) {
         const pool = words.filter(w => genders.includes(w.gender) && w.audio && w.intro && (w.image || w.label));
-        const size = Math.max(1, Math.min(Number(roundSize) || 6, pool.length, 10));
+        const pairs = Math.min(...genders.map(gender => pool.filter(word => word.gender === gender).length));
+        if (!pairs) throw new Error('not_enough_compatible_words');
+        const size = Math.min(Math.max(2, Math.floor(Number(roundSize) || 6)), pool.length, 2 * pairs + 1, 10);
         const previous = document.activeElement;
         const dialog = document.createElement('dialog');
         dialog.className = 'll-hungry';
@@ -429,7 +434,6 @@
         }
 
         function start() {
-            if (!pool.length) { noticeFor(start); return; }
             deck = deal(pool, size);
             index = 0;
             measureCard();

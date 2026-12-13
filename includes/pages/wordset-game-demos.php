@@ -155,6 +155,46 @@ function ll_tools_game_demo_audio_url(string $url, array $uploads): string {
     return $base . $folder . '/' . $name;
 }
 
+/** Keep both genders in the launch window, even when the highest priorities all agree. */
+function ll_tools_bingol_monster_pool(array $ranked): array {
+    // One word per picture. Where two words share a picture, use the rarer
+    // gender first, breaking ties by the existing learner priority.
+    $pictures = [];
+    foreach ($ranked as $index => $card) {
+        $picture = !empty($card['image_attachment_id']) ? $card['image_attachment_id'] : $card['image'];
+        $pictures[$picture][$card['gender']] ??= $index;
+    }
+    $groups = ['masculine' => [], 'feminine' => []];
+    $shared = [];
+    foreach ($pictures as $choices) {
+        if (count($choices) === 1) {
+            $groups[array_key_first($choices)][] = reset($choices);
+        } else {
+            $shared[] = $choices;
+        }
+    }
+    foreach ($shared as $choices) {
+        $gender = match (count($groups['masculine']) <=> count($groups['feminine'])) {
+            -1 => 'masculine',
+            1 => 'feminine',
+            default => array_key_first($choices),
+        };
+        $groups[$gender][] = $choices[$gender];
+    }
+    $pairs = min(array_map('count', $groups));
+    if (!$pairs) {
+        return [];
+    }
+    // Reserve half the 36 places for each gender and reuse any spare places.
+    $limit = 36 - min(18, $pairs);
+    $keep = [];
+    foreach ($groups as $indices) {
+        sort($indices);
+        array_push($keep, ...array_slice($indices, 0, $limit));
+    }
+    return array_values(array_intersect_key($ranked, array_flip($keep)));
+}
+
 /** Share a bounded sample between the two public cards. Use the same lesson
  * and word windows for availability and launch. The games shuffle each round.
  */
@@ -245,25 +285,31 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
         $ws, $uid, 'bubble-pop', $candidates, $categories
     )['words'];
     $recordings = ll_tools_gender_game_reviewed_audio(array_column($rows, 'id'), 0);
-    $uploads = $payload ? wp_get_upload_dir() : [];
-    $urls = [];
     foreach ($rows as $row) {
         $id = (int) $row['id'];
         $audio = $recordings[$id] ?? [];
         foreach (array_keys($decks) as $key) {
-            if (count($decks[$key]) >= 36) {
+            if ($key === 'dragon-hatchery' && count($decks[$key]) >= 36) {
                 continue;
             }
             $card = $key === 'hungry-monsters'
                 ? ll_tools_game_demo_word($row, $genders[$id] ?? '', $audio)
                 : ll_tools_game_demo_card($row, $audio, true);
-            if (!$card) {
-                continue;
+            if ($card) {
+                $decks[$key][] = $card;
             }
-            if (!$payload) {
-                $decks[$key][] = $id;
-                continue;
-            }
+        }
+    }
+    if (isset($decks['hungry-monsters'])) {
+        $decks['hungry-monsters'] = ll_tools_bingol_monster_pool($decks['hungry-monsters']);
+    }
+    if (!$payload) {
+        return array_map(static fn($deck) => array_column($deck, 'id'), $decks);
+    }
+    $uploads = wp_get_upload_dir();
+    $urls = [];
+    foreach ($decks as $key => $deck) {
+        foreach ($deck as $index => $card) {
             foreach (['audio', 'intro', 'question'] as $field) {
                 $url = $card[$field];
                 if ($url !== '') {
@@ -273,7 +319,7 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
             foreach ($card['audio_files'] as $i => $clip) {
                 $card['audio_files'][$i]['url'] = $urls[$clip['url']];
             }
-            $decks[$key][] = $card;
+            $decks[$key][$index] = $card;
         }
     }
     return $decks;

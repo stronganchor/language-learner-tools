@@ -146,6 +146,51 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_bingol_monster_pool_reserves_both_genders_before_the_launch_cap(): void
+    {
+        $cards = [];
+        foreach (range(1, 60) as $id) {
+            $cards[] = [
+                'id' => $id, 'image' => $id . '.jpg',
+                'gender' => $id <= 40 ? 'masculine' : 'feminine',
+            ];
+        }
+        $this->assertSame([], ll_tools_bingol_monster_pool(array_slice($cards, 0, 40)));
+        $this->assertSame(
+            array_merge(range(1, 18), range(41, 58)),
+            array_column(ll_tools_bingol_monster_pool($cards), 'id')
+        );
+
+        // A scarce gender beyond the cutoff can share a picture with a
+        // higher-ranked word. Include the picture only once, even across sizes.
+        $cards[0]['image_attachment_id'] = $cards[40]['image_attachment_id'] = 45;
+        $cards[2]['image'] = $cards[1]['image'];
+        $this->assertSame(
+            array_merge([2], range(4, 35), range(41, 43)),
+            array_column(ll_tools_bingol_monster_pool(array_slice($cards, 0, 43)), 'id')
+        );
+    }
+
+    public function test_bingol_monsters_requires_both_genders_at_catalog_and_launch(): void
+    {
+        [$ws, , , $ids] = $this->createBingolPictureFixture();
+        update_post_meta($ids[0], 'll_grammatical_gender', 'feminine');
+        $this->completeLlToolsSimulatedRequest();
+        wp_set_current_user(0);
+        $site = static fn(): string => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        try {
+            $catalog = ll_tools_wordset_games_build_catalog($ws, 0, false);
+            $this->assertFalse($catalog['hungry-monsters']['launchable']);
+            $this->assertTrue($catalog['dragon-hatchery']['launchable']);
+            $entry = ll_tools_wordset_games_build_launch_entry('hungry-monsters', $ws);
+            $this->assertFalse($entry['launchable']);
+            $this->assertSame([], $entry['words']);
+        } finally {
+            remove_filter('home_url', $site);
+        }
+    }
+
     public static function monsterAges(): array
     {
         return [

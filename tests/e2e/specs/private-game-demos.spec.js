@@ -108,21 +108,39 @@ async function mount(page) {
     });
 }
 
-test('Hungry Monsters keeps goal words ahead of the six-card cutoff and teaches both genders', async ({page}) => {
+test('Hungry Monsters prioritizes review words within each half of a six-card round', async ({page}) => {
     await mount(page);
     await page.evaluate(() => {
         Math.random = () => .9999;
         for (const word of window.gameFixture.words) {
-            word.game_priority = word.id > 2 ? 1 : 0;
-            word.gender = word.id > 2 ? 'feminine' : 'masculine';
+            word.game_priority = word.gender === 'feminine' ? 2 : Number(word.id === 8);
         }
     });
     await page.locator('#monsters').click();
     const queue = page.locator('.ll-hungry__slot img');
     await expect(queue).toHaveCount(6);
-    expect(await queue.evaluateAll(images => images.map(img => img.src)))
-        .toEqual([3, 4, 5, 6, 7, 1].map(id => words[id - 1].image));
+    expect(await queue.evaluateAll(images => images.map(img => img.src).sort()))
+        .toEqual([1, 2, 3, 4, 5, 8].map(id => words[id - 1].image));
     await page.keyboard.press('Escape');
+});
+
+test('Hungry Monsters shortens sparse rounds to keep the split within one card', async ({page}) => {
+    await mount(page);
+    for (const [blue, pink, count] of [[2, 6, 5], [7, 1, 3], [2, 2, 4]]) {
+        await page.evaluate(({words, blue, pink}) => {
+            window.gameFixture.words = words.slice(0, blue + pink).map((word, i) => ({
+                ...word, gender: i < blue ? 'masculine' : 'feminine',
+            }));
+        }, {words, blue, pink});
+        await page.locator('#monsters').click();
+        const queue = page.locator('.ll-hungry__slot img');
+        await expect(queue).toHaveCount(count);
+        await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', String(count));
+        const images = await queue.evaluateAll(items => items.map(img => img.src));
+        expect(new Set(images).size).toBe(count);
+        expect(words.slice(0, blue).filter(word => images.includes(word.image))).toHaveLength(Math.min(blue, Math.ceil(count / 2)));
+        await page.keyboard.press('Escape');
+    }
 });
 
 test('the opening teaches the deck in order, then every prompt gets both voices and correct meals get narration', async ({page}) => {
@@ -138,7 +156,6 @@ test('the opening teaches the deck in order, then every prompt gets both voices 
     await play.click();
     const scene = page.locator('dialog.ll-hungry');
     await expect(scene).toHaveAttribute('data-renderer', 'webgl');
-    const genders = new Set();
     await expect(scene).toHaveAttribute('data-state', 'ready');
     const queue = scene.locator('.ll-hungry__slot');
     const order = await queue.locator('img').evaluateAll(images => images.map(img => img.src));
@@ -153,7 +170,6 @@ test('the opening teaches the deck in order, then every prompt gets both voices 
         await expect(scene.locator('.ll-hungry__slot.waiting')).toHaveCount(6-i);
         await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(i);
         await expect(queue.nth(i)).toHaveClass(/current/);
-        genders.add(word.gender);
         expected.push(word.audio, assets.masculine, assets.feminine);
         if (!i) {
             await scene.locator('[data-monsters-replay]').click();
@@ -175,7 +191,7 @@ test('the opening teaches the deck in order, then every prompt gets both voices 
         [deck[0].id, false, true, 'isolation'], ...deck.map((word, i) => [word.id, true, i > 0, 'isolation'])
     ]);
     expect(await page.evaluate(() => window.heard)).toEqual(expected);
-    expect(genders.size).toBe(2);
+    expect(deck.filter(word => word.gender === 'feminine')).toHaveLength(3);
     await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(6);
     expect(await page.evaluate(() => window.speakers)).toEqual([
         ...deck.map(w => w.gender), ...Array(8).fill(['masculine', 'feminine']).flat(),
@@ -183,6 +199,15 @@ test('the opening teaches the deck in order, then every prompt gets both voices 
     expect(await page.evaluate(() => window.narration)).toEqual([
         ...Array(6).fill(['present', false]), ...Array(6).fill(['intro', false]),
     ]);
+    // Even when every high-priority choice favors blue, Play Again deals 3+3.
+    await page.evaluate(() => {
+        for (const word of window.gameFixture.words) word.game_priority = Number(word.gender === 'masculine');
+    });
+    await scene.locator('[data-monsters-again]').click();
+    await expect(scene.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+    const replay = await queue.locator('img').evaluateAll(images => images.map(img => img.src));
+    expect(new Set(replay).size).toBe(6);
+    expect(words.filter(word => word.gender === 'masculine' && replay.includes(word.image))).toHaveLength(3);
     await scene.locator('[data-monsters-close]').click();
     await expect(play).toBeFocused();
 });
