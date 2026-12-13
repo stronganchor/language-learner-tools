@@ -73,6 +73,8 @@
 
         function picture(url) {
             const image = new Image();
+            image.alt = '';
+            image.draggable = false;
             const controller = new AbortController();
             controllers.add(controller);
             controller.signal.onabort = () => image.removeAttribute('src');
@@ -113,7 +115,7 @@
             }
         }
 
-        async function load(target) {
+        async function load(target, onLoad) {
             // Keep one cursor owner. Do not stop at sparse progress windows.
             // A deadline limits consecutive unavailable windows or broken files.
             const deadline = performance.now() + 30000;
@@ -124,7 +126,10 @@
                 }
                 const batch = waiting.splice(0, target - ready.length);
                 async function worker() {
-                    while (!closed && batch.length) await preload(batch.shift());
+                    while (!closed && batch.length) {
+                        await preload(batch.shift());
+                        if (!closed) onLoad?.(ready.length, target);
+                    }
                 }
                 await Promise.all(Array.from({ length: Math.min(5, batch.length) }, worker));
             }
@@ -149,8 +154,8 @@
         }
 
         return {
-            async prepare(count) {
-                await load(count + 4);
+            async prepare(count, onLoad) {
+                await load(count + 4, onLoad);
                 if (!closed && ready.length < 6) throw new Error(options.text.empty);
             },
             take(board) {

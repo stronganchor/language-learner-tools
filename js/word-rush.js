@@ -132,17 +132,13 @@
             }
         }
         function makeSlot(lane, y) {
-            const el = document.createElement('button'),
-                pic = document.createElement('img');
+            const el = document.createElement('button');
             el.type = 'button';
             el.className = 'orb';
             el.style.width = el.style.height = D + 'px';
             el.disabled = true;
-            pic.alt = '';
-            pic.draggable = false;
-            el.append(pic);
             lanes.append(el);
-            const s = { el, pic, lane, y, x: 0, item: null, prompt: null, after: 0, phase: Math.random() * 6.28 };
+            const s = { el, lane, y, x: 0, item: null, prompt: null, after: 0, phase: Math.random() * 6.28 };
             el.addEventListener('pointerdown', (e) => {
                 if (e.button !== 0 || mode !== 'play') return;
                 e.preventDefault();
@@ -167,7 +163,9 @@
             s.appeared = run.elapsed;
             s.el.hidden = false;
             s.el.disabled = mode !== 'play';
-            s.pic.src = word.image;
+            // Masked URLs can be non-cacheable. Mount the decoded node so
+            // every target is visible immediately, including during refills.
+            s.el.replaceChildren(word.pic);
             s.el.setAttribute('aria-label', word.translation || word.title);
         }
         function reset() {
@@ -285,7 +283,9 @@
                 g.lineCap = 'round';
                 if (!reduced.matches) {
                     g.beginPath();
-                    g.arc(0, 0, D * (0.38 + k * 0.24), 0, Math.PI * 2);
+                    const side = D * (0.74 + k * 0.36);
+                    if (g.roundRect) g.roundRect(-side / 2, -side / 2, side, side, side * 0.2);
+                    else g.rect(-side / 2, -side / 2, side, side);
                     g.stroke();
                     for (let n = 0; n < 11; n++) {
                         const theta = n * 2.4,
@@ -703,7 +703,9 @@
                 const aspect = field.clientHeight / field.clientWidth;
                 rows = aspect > 1.34 ? 5 : aspect < 0.63 ? 3 : 4;
                 deck = window.LLWordRushDeck.create(options, ac);
-                await deck.prepare(cols * (rows + 1));
+                await deck.prepare(cols * rows, (loaded, total) => {
+                    if (!closed) $('#wr-detail').textContent = loaded + ' / ' + total;
+                });
                 if (closed) return;
                 reset();
                 screen('ready');

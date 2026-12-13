@@ -18,7 +18,7 @@ async function serve(page, {hold} = {}) {
         const file = new URL(request.url()).pathname.slice(1);
         if (!file) return route.fulfill({contentType: 'text/html', body:
             '<main><section data-ll-wordset-games-root><canvas data-ll-wordset-game-canvas></canvas></section></main>'});
-        if (file.endsWith('.svg')) return route.fulfill({contentType: 'image/svg+xml', body:
+        if (file.endsWith('.svg')) return route.fulfill({contentType: 'image/svg+xml', headers: {'Cache-Control': 'no-store'}, body:
             '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><text y="64">' + file + '</text></svg>'});
         if (file.endsWith('.mp3')) return route.fulfill({path: path.join(root, 'media/daily-transcription-audio-prime.mp3')});
         const form = new URLSearchParams(request.postData());
@@ -57,6 +57,12 @@ async function mount(page, options) {
         });
         // Observe actual decoded clip starts, not a correct-answer flag supplied by the game.
         const urls = new WeakMap(), ids = new WeakMap();
+        const decodeImage = HTMLImageElement.prototype.decode;
+        const decoded = window.decoded = new WeakSet();
+        HTMLImageElement.prototype.decode = async function () {
+            await decodeImage.call(this);
+            decoded.add(this);
+        };
         const read = Response.prototype.arrayBuffer;
         Response.prototype.arrayBuffer = async function () {
             const bytes = await read.call(this);
@@ -122,6 +128,9 @@ for (const mobile of [false, true]) {
         test('rounded squares accept all open calls in any order and count one wrong attempt on the oldest', async ({page}) => {
             const {game, events, decks, errors} = await mount(page);
             await expect(game.locator('#wr-start')).toBeEnabled();
+            expect(await game.locator('.orb:not([hidden]) img').evaluateAll(images =>
+                images.length >= 6 && images.every(img => decoded.has(img) && img.complete && img.naturalWidth > 0)
+            )).toBe(true);
             expect(decks[0]).toMatchObject({wordset_id: '77', nonce: 'rush'});
             expect(events).toEqual([]);
             await game.locator('#wr-start').click();
