@@ -17,14 +17,6 @@
         toys:'<path d="M5 11L16 5l11 6v12l-11 5-11-5zM5 11l11 6 11-6M16 17v11M11 8l11 6"/>',
         room:'<path d="M3 15L16 4l13 11M7 13v14h7v-9h5v9h6V13"/>',
         star:'<path stroke-width="1.5" fill="currentColor" d="M16 3l4.2 8.4 9.1 1.3-6.6 6.4 1.6 9.1L16 24l-8.3 4.2 1.6-9.1-6.6-6.4 9.1-1.3z"/>',
-        up:'<path d="M5 27h22M16 21V4M8 12l8-8 8 8" stroke-width="3.5"/>',
-        down:'<path d="M5 28h22M16 4v17M8 13l8 8 8-8" stroke-width="3.5"/>',
-        give:'<path d="M3 23l5-5h9q4 0 3 4H12m8-1 6-4q5-1 3 3l-10 8H7"/><path d="M15 13V3m-5 5 5-5 5 5"/>',
-        open:'<path d="M11 25H4V5h15v3"/><path fill="#9adacd" d="M27 28l-13-4V4l13 4z"/><circle cx="23" cy="17" r=".6"/>',
-        shut:'<path fill="#9adacd" d="M7 4h18v23H7z"/><path d="M4 28h24M18 16h3"/>',
-        knock:'<path d="M11 29l-3-7 1-8q0-3 4-1l1-2q2-2 4 0 3-2 5 1 4-2 4 3l-1 8-3 6M13 13v4m5-6v5m5-4v5M4 4l3 4m6-6v4M2 13h3"/>',
-        on:'<path fill="#ffc34a" d="M12 23c0-4-4-5-4-10a8 8 0 1 1 16 0c0 5-4 6-4 10z"/><path d="M13 27h6M5 5 3 3m24 2 2-2M4 14H2m26 0h2"/>',
-        off:'<path d="M12 23c0-4-4-5-4-10a8 8 0 1 1 16 0c0 5-4 6-4 10zM13 27h6M4 4l24 24"/>',
         hint:'<path fill="#fff7de" stroke="#854420" stroke-width="1.6" d="M12 27 4 17q-1-4 3-3l5 4V4q2-4 5 0v9q2-4 5 0 3-2 4 2 4-1 3 4l-3 9z"/>'
     };
     function icon(id) {
@@ -47,9 +39,14 @@
             if(last[0].split('-')[0]===first[2].split('-')[0])last.reverse();
             return [...first,...last,'door-shut'];
         }
-        const [a,b,c]=shuffle(['bird','lion','ball']);
-        return [a+'-up',b+'-up',a+'-down','cow-up',b+'-down','cow-down',
-            c+'-up','cow-up',c+'-down','cow-give'];
+        // The outer pair and the inner pair occupy opposite sides in
+        // both layouts. Keep a hand free on the same side as its next toy.
+        const [a,b]=shuffle(['bird','ball']);
+        const [c,d]=shuffle(['cow','lion']);
+        const [x,y]=shuffle([a,b]);
+        const [u,w]=shuffle([c,d]);
+        return [a+'-up',b+'-up',x+'-down',y+'-down',c+'-up',d+'-up',
+            u+'-down',w+'-down','cow-up','cow-give'];
     }
 
     // Decoded once per visit. Sample the recording itself for lip motion,
@@ -104,7 +101,7 @@
         }
         function effect(verb,duration) {
             if(verb==='knock') {
-                for(const t of [.37,.48,.59]) {
+                for(const t of [.4,.496,.593]) {
                     tone(196,duration*t,.22,.14,104);
                     tone(430,duration*t,.09,.078,210);
                 }
@@ -145,7 +142,6 @@
         }
         const canvas=el('canvas','world');
         const field=el('div','field');
-        const menu=el('div','verbs');
         const bar=el('div','bar');
         const badge=el('div','badge',bar);
         const meter=el('div','meter',bar);
@@ -159,17 +155,15 @@
         const tabs=['toys','room'].map((k,i)=>button(chapters,'tab',text[k],k,()=>reset(i===1)));
         const reward=el('div','reward');
         reward.innerHTML=icon('star');
-        let scene,audio,frame,mode='loading',room=false,queue=[],index=0,state={},action=null,selected='';
-        let hits={},targets={},lastPaint=0,lastTry=0,errors=0,hinted=false,drag=null;
-        const observer=new ResizeObserver(()=>{ scene?.resize();layoutNeeded=true;lastPaint=0; });
+        let scene,audio,frame,mode='loading',room=false,queue=[],index=0,state={},action=null;
+        let hits={},targets={},lastPaint=0,lastTry=0,errors=0,hinted=false,drag=null,returning=null;
+        const observer=new ResizeObserver(()=>{ resetPointer();scene?.resize();layoutNeeded=true;lastPaint=0; });
         observer.observe(canvas);
         dialog.addEventListener('cancel',ev=>{
             ev.preventDefault();
-            if(selected)deselect();else close();
+            if(drag)resetPointer(true);else close();
         });
-        dialog.addEventListener('click',e=>{
-            if(!e.target.closest('button'))deselect();
-        });
+        window.addEventListener('blur',()=>resetPointer(true),{signal});
         dialog.showModal();
         function close() {
             if(signal.aborted)return;
@@ -204,18 +198,12 @@
             display('error');
             offer(text.retry,'again',text.error);
         }
-        function deselect() {
-            selected='';
-            menu.hidden=true;
-            menu.replaceChildren();
-            for(const b of Object.values(targets))b.classList.remove('chosen');
-        }
         function reset(second) {
             room=second;
             state={};action=null;index=0;
             queue=sequence(room);
             tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(Number(room)===i)));
-            deselect();field.replaceChildren();targets={};
+            resetPointer();field.replaceChildren();targets={};
             display('ready');
             offer(text.play,'play',text.title);
             lastPaint=0;
@@ -238,52 +226,119 @@
             audio.resume().catch(fail);
             audio.play(queue[index]);
         }
-        function position(node,x,y) {
-            node.style.left=Math.round(x)+'px';node.style.top=Math.round(y)+'px';
-        }
+        // Freeze screen-space targets at the start of the turn. The moving
+        // hand and toy can then follow the pointer without chasing hit boxes.
         let layoutNeeded=true;
         function layout() {
             for(const [id,b] of Object.entries(targets)) {
                 const h=hits[id];
-                if(!h)continue;
-                position(b,h.x,h.y);
-                b.style.width=Math.round(h.w)+'px';b.style.height=Math.round(h.h)+'px';
+                b.style.left=Math.round(h.x)+'px';
+                b.style.top=Math.round(h.y)+'px';
+                b.style.width=Math.round(h.w)+'px';
+                b.style.height=Math.round(h.h)+'px';
             }
-            if(!selected)return;
-            const p=hits[selected], edge=menu.offsetWidth/2+8;
-            const h=menu.offsetHeight/2;
-            const x=Math.min(canvas.clientWidth-edge,Math.max(edge,p.x));
-            const above=p.y-p.h/2-h-9;
-            const below=p.y+p.h/2+h+9;
-            const spaceBelow=below+h<canvas.clientHeight-58;
-            const y=above<h+64 || (p.y>canvas.clientHeight*.56 && spaceBelow)?below:above;
-            position(menu,x,Math.min(canvas.clientHeight-h-10,y));
         }
         function clearHint() {
-            for (const t of dialog.querySelectorAll('.guided'))t.classList.remove('guided');
+            for (const t of field.querySelectorAll('.guided,.receiver'))t.classList.remove('guided','receiver');
         }
         function hint() {
             const [id,verb]=queue[index].split('-');
-            const target=selected===id?menu.querySelector('[data-verb="'+verb+'"]'):targets[id];
-            target.classList.add('guided');
+            const node=targets[verb==='open'&&id==='door'?'handle':id];
+            if(node.classList.contains('guided'))return;
+            let dx=0,dy=0;
+            const {x,y,h}=hits[id];
+            if(verb==='give') {
+                dx=hits.teacher.x-x;dy=hits.teacher.y-y;
+                targets.teacher.classList.add('receiver');
+            } else if(verb==='down') {
+                dx=hits[id+'Pad'].x-x;dy=hits[id+'Pad'].y-y;
+            } else if(verb==='up')dy=-Math.min(h,canvas.clientHeight*.21);
+            else if(id==='light')dy=Math.min(h*.36,56);
+            else if(id==='cupboard')dx=(verb==='open'?-1:1)*Math.min(h*.42,68);
+            else if(verb==='shut')dx=Math.min(h*.2,68);
+            node.style.setProperty('--say-x',dx+'px');
+            node.style.setProperty('--say-y',dy+'px');
+            node.classList.add('guided');
         }
-        function select(id,event) {
-            if(mode!=='turn')return;
-            if(drag?.swiped&&event.detail){drag=null;return;}
-            const same=id===selected;
-            deselect();clearHint();
-            if(same)return;
-            selected=id;
-            lastTry=performance.now();
-            targets[id].classList.add('chosen');
-            for (const verb of actionsFor(id)) {
-                const b=button(menu,'action',text[verb],verb,()=>answer(id,verb));
-                b.dataset.verb=verb;
-                b.title=text[verb];
+        function sideFor(id) {
+            if(room)return 0;
+            if(state[id])return state[id];
+            const preferred=hits[id].x<canvas.clientWidth/2?-1:1;
+            return Object.values(state).includes(preferred)?-preferred:preferred;
+        }
+        function tapped(id) {
+            if(id==='handle')return ['door','open'];
+            if(id==='teacher')return ['cow','give'];
+            if(id.endsWith('Pad'))return [id.slice(0,-3),'down'];
+            if(id==='door')return [id,state.door?'shut':'knock'];
+            if(id==='light')return [id,state.light?'off':'on'];
+            if(id==='cupboard')return [id,state.cupboard?'shut':'open'];
+            return [id,state[id]?'down':'up'];
+        }
+        function inside(id,x,y,pad=0) {
+            const r=hits[id];
+            return r && Math.abs(x-r.x)<=r.w*.5+pad && Math.abs(y-r.y)<=r.h*.5+pad;
+        }
+        function gesture(d) {
+            if(d.travel<13||d.origin.endsWith('Pad')||d.origin==='teacher')return tapped(d.origin);
+            const {id,dx,dy}=d;
+            if(id==='door') {
+                if(Math.abs(dx)>Math.abs(dy)*.55)return [id,dx<0?'open':'shut'];
+                return [id,dy>0?'open':'shut'];
             }
-            menu.hidden=false;
-            layout();
-            if(!event.detail)menu.firstChild.focus({preventScroll:true});
+            if(id==='cupboard') {
+                const out=(d.x<hits.cupboard.x?-1:1)*dx;
+                if(Math.abs(d.x-hits.cupboard.x)<hits.cupboard.w*.11 || Math.abs(dy)>Math.abs(dx))
+                    return tapped(id);
+                return [id,out>0?'open':'shut'];
+            }
+            if(id==='light')return tapped(id);
+            if(state[id] && inside('teacher',d.x+dx,d.y+dy,12) && Math.abs(dx)>13 && Math.abs(dx)>Math.abs(dy)*.32)
+                return [id,'give'];
+            if(Math.abs(dy)>13)return [id,dy<0?'up':'down'];
+            return tapped(id);
+        }
+        function resetPointer(cancelled=false) {
+            if(!drag)return;
+            if(cancelled && drag.started && !reduced) {
+                returning={...drag,backAt:performance.now()};
+            }
+            const node=targets[drag.origin];
+            if(node.hasPointerCapture(drag.pointer))node.releasePointerCapture(drag.pointer);
+            node.classList.remove('grabbing');
+            targets.teacher?.classList.remove('receiver');
+            drag=null;
+            lastTry=performance.now();
+        }
+        function startPointer(e,id) {
+            if(mode!=='turn'||drag||!e.isPrimary||e.button!==0)return;
+            returning=null;
+            const object=id==='handle'?'door':id;
+            clearHint();
+            drag={origin:id,id:object,side:sideFor(object),pointer:e.pointerId,
+                x:e.clientX,y:e.clientY,dx:0,dy:0,travel:0,extend:0,distance:0};
+            e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        function track(e) {
+            if(!drag||e.pointerId!==drag.pointer)return;
+            const d=drag;
+            d.dx=e.clientX-d.x;d.dy=e.clientY-d.y;
+            d.travel=Math.hypot(d.dx,d.dy);
+            if(d.travel>=10 && !d.started) {
+                d.started=performance.now();
+                targets[d.origin].classList.add('grabbing');
+            }
+            d.distance=Math.min(1,d.travel/Math.max(62,hits[d.id].h*.58));
+            targets.teacher?.classList.toggle('receiver',
+                d.id==='cow'&&!!state.cow&&inside('teacher',e.clientX,e.clientY,18));
+        }
+        function endPointer(e) {
+            if(!drag||e.pointerId!==drag.pointer)return;
+            track(e);
+            const d=drag;
+            const [id,verb]=gesture(d);
+            resetPointer();
+            answer(id,verb,d.started&&d.id===id&&d.travel>=13?d:null);
         }
         function turn() {
             errors=0;hinted=false;
@@ -294,32 +349,36 @@
             meter.setAttribute('aria-label',text.progress+' '+index+' / '+queue.length);
             for(let i=0;i<queue.length;i++)el('i',i<index?'done':i===index?'now':'dot',meter);
             field.replaceChildren();targets={};
-            for(const id of room?furniture:toys) {
-                const b=targets[id]=button(field,'target',text[id],null,e=>select(id,e));
+            const ids=room?[...furniture,...(state.door?[]:['handle'])]:[
+                ...(state.cow?['teacher']:[]),
+                ...toys.filter(id=>state[id]).map(id=>id+'Pad'), ...toys
+            ];
+            for(const id of ids) {
+                const [object,verb]=tapped(id);
+                const b=targets[id]=button(field,'target',text[verb]+' · '+text[object],null,e=>{
+                    // Keyboard and assistive activation. Pointer actions commit
+                    // on release and must not also trigger a synthetic click.
+                    if(e.detail===0)answer(object,verb);
+                });
                 b.dataset.object=id;
                 b.innerHTML='<span>'+icon('hint')+'</span>';
-                b.onpointerdown=e=>{
-                    if(!e.isPrimary)return;
-                    drag={id,y:e.clientY,swiped:false};
-                    b.setPointerCapture(e.pointerId);
-                };
-                b.onpointerup=e=>{
-                    if(room||!drag||drag.id!==id||!e.isPrimary)return;
-                    const diff=e.clientY-drag.y;
-                    if(Math.abs(diff)<32)return;
-                    drag.swiped=true;
-                    answer(id,diff<0?'up':'down');
+                b.onpointerdown=e=>startPointer(e,id);
+                b.onpointermove=track;
+                b.onpointerup=endPointer;
+                b.onpointercancel=b.onlostpointercapture=e=>{
+                    if(e.pointerId===drag?.pointer)resetPointer(true);
                 };
             }
             layoutNeeded=true;
             draw(performance.now());
             repeat();
         }
-        function answer(id,verb) {
+        function answer(id,verb,gesture=null) {
             if(mode!=='turn')return;
-            clearHint();deselect();
+            clearHint();resetPointer();
             if(queue[index]!==id+'-'+verb) {
                 const node=targets[id];
+                if(gesture&&!reduced)returning={...gesture,backAt:performance.now()};
                 errors++;
                 if(!reduced)node.animate([{translate:'0'},{translate:'-7px'},{translate:'7px'},{translate:'0'}],260);
                 node.classList.add('retry');
@@ -327,11 +386,10 @@
                 repeat();
                 return;
             }
+            returning=null;
             display('move');
-            const preferred=hits[id].x<canvas.clientWidth/2?-1:1;
-            const side=room?0:state[id] || (Object.values(state).includes(preferred)?-preferred:preferred);
-            const duration=reduced?780:room?2030:1320;
-            action={id,verb,side,at:performance.now(),duration,t:0};
+            const duration=reduced?720:room?2180:verb==='give'?2180:gesture?1020:1430;
+            action={id,verb,side:sideFor(id),at:performance.now(),duration,t:0,drag:gesture};
             audio.stop();audio.effect(verb,duration/1000);
         }
         function finish() {
@@ -348,7 +406,17 @@
         }
         function draw(now) {
             const mouth=audio.lips();
-            hits=scene.render({time:now/1000,room,voice:mouth,state,action,reduced});
+            let tracking=drag?.started?drag:null;
+            if(tracking)tracking.extend=Math.min(1,Math.max(0,(now-drag.started)/145));
+            else if(returning) {
+                const t=Math.min(1,Math.max(0,(now-returning.backAt)/275));
+                const weight=1-t*t*(3-2*t);
+                if(t===1)returning=null;
+                else tracking={...returning,dx:returning.dx*weight,dy:returning.dy*weight,
+                    distance:returning.distance*weight,extend:returning.extend*weight};
+            }
+            const next=scene.render({time:now/1000,room,voice:mouth,state,action,reduced,drag:tracking});
+            if(!tracking)hits=next;
             voice.classList.toggle('talking',mouth>.1);
             if(mode==='turn'&&layoutNeeded){layout();layoutNeeded=false;}
         }
@@ -358,26 +426,25 @@
             if(mode==='error'||document.hidden)return;
             if(mode==='move') {
                 action.t=Math.max(0,Math.min(1,(now-action.at)/action.duration));
-                if(action.t>.73&&!action.rewarded) {
+                if(action.t>(action.verb==='give' ? .885 : .75)&&!action.rewarded) {
                     action.rewarded=true;
                     audio.reward(index===queue.length-1);
                     meter.children[index].className='ll-say-done';
                     if(!reduced)reward.animate([{opacity:0,transform:'scale(.35)'},{opacity:1,offset:.34,transform:'scale(1.25)'},{opacity:0,transform:'translateY(-60%)'}],570);
                 }
                 if(action.t===1)finish();
-            } else if(mode==='turn') {
+            } else if(mode==='turn'&&!drag) {
                 const elapsed=now-lastTry;
                 if(elapsed>4900&&!hinted) {hinted=true;repeat();}
-                if(elapsed>(errors?1700:hinted?2800:Infinity))hint();
+                if(elapsed>(errors?1700:hinted?2300:index===0?3200:Infinity))hint();
             }
             // Cap background animation while the player considers a move.
-            const delay=mode==='move'?16:audio.lips()>0?32:81;
+            const delay=mode==='move'||drag?.started||returning?16:audio.lips()>0?32:81;
             if(now-lastPaint<delay)return;
             lastPaint=now;
             draw(now);
         }
         display('loading');
-        menu.hidden=true;
         status.textContent=text.loading;
         async function load() {
             audio=soundBank(base,version,signal);

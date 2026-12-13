@@ -3,11 +3,11 @@ const path=require('node:path');
 const root=path.resolve(__dirname,'../../..');
 const host='https://commands.test/';
 test.use({
-    video:'off', viewport:{width:390,height:844}, contextOptions:{reducedMotion:'reduce'},
+    video:'off', hasTouch:true, viewport:{width:390,height:844}, contextOptions:{reducedMotion:'reduce'},
     launchOptions:{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']},
 });
 
-test('Do What I Say plays real cues, retries, both first-person chapters, replay and exit', async ({page})=>{
+test('Do What I Say uses taps, swipes and direct handoffs through both recorded chapters', async ({page})=>{
     test.setTimeout(120000);
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -42,19 +42,59 @@ test('Do What I Say plays real cues, retries, both first-person chapters, replay
     const play=game.locator('.ll-say-start');
     const check=async n=>expect(game).toHaveAttribute('data-mode',n,{timeout:15000});
     const cue=()=>page.evaluate(()=>window.heard.at(-1));
-    const choose=async (id,verb)=>{
-        await game.locator('[data-object="'+id+'"]').click();
-        await game.locator('[data-verb="'+verb+'"]').click();
+    const object=id=>game.locator('[data-object="'+id+'"]');
+    const point=async (id,fraction=.5)=>{
+        const target=object(id);
+        await expect(target).toBeVisible();
+        const box=await target.boundingBox();
+        return {x:box.x+box.width*fraction,y:box.y+box.height/2};
+    };
+    const drag=async (from,to)=>{
+        await page.mouse.move(from.x,from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x,to.y,{steps:4});
+        await check('turn');
+        await page.mouse.up();
+    };
+    const swipe=async (id,dx,dy,fraction)=>{
+        const from=await point(id,fraction);
+        await drag(from,{x:from.x+dx,y:from.y+dy});
+    };
+    const choose=async (id,verb,index)=>{
+        if(verb==='give')return drag(await point(id),await point('teacher'));
+        if(id==='door'&&verb==='open')return object('handle').click();
+        if(id==='door'&&verb==='shut')return swipe(id,100,0);
+        if(id==='cupboard'&&verb==='open')return swipe(id,-90,0,.25);
+        if(id==='light'&&verb==='on')return swipe(id,0,72);
+        if(verb==='up'&&index===0)return swipe(id,0,-92);
+        if(verb==='down'&&id==='cow')return swipe(id,0,120);
+        return object(id).tap();
     };
     await check('ready');
     await play.click();
+    await check('turn');
     const first=await cue();
+    const toy=first.split('-')[0];
+    expect(first).toMatch(/-up$/);
     await game.locator('.ll-say-voice').click();
     expect(await cue()).toBe(first);
-    await choose(first.split('-')[0],'down');
+
+    // A cancelled touch must not pick up the toy or leave a stale drag
+    // that turns the next, deliberately wrong, swipe into a synthetic tap.
+    const touch=await page.context().newCDPSession(page);
+    const start=await point(toy);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...start,y:start.y-76}]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+    await touch.detach();
     await check('turn');
+    const before=await page.evaluate(()=>window.heard.length);
+    await swipe(toy,0,87);
+    await expect.poll(()=>page.evaluate(()=>window.heard.length)).toBeGreaterThan(before);
     expect(await cue()).toBe(first);
+    await check('turn');
     await expect(game.locator('.ll-say-done')).toHaveCount(0);
+    await expect(game.locator('[data-verb]')).toHaveCount(0);
     const used=new Set();
     for (const [part,size] of [10,7].entries()) {
         for(let i=0;i<size;i++) {
@@ -62,15 +102,9 @@ test('Do What I Say plays real cues, retries, both first-person chapters, replay
             await expect(game.locator('.ll-say-done')).toHaveCount(i);
             const name=await cue();
             used.add(name);
-            if(!part && !i) {
-                const toy=game.locator('[data-object="'+name.split('-')[0]+'"]');
-                const pos=await toy.boundingBox();
-                await page.mouse.move(pos.x+pos.width/2,pos.y+pos.height/2);
-                await page.mouse.down();
-                await page.mouse.move(pos.x+pos.width/2,pos.y-45,{steps:3});
-                await page.mouse.up();
-            } else await choose(...name.split('-'));
+            await choose(...name.split('-'),i);
             await expect(game.locator('.ll-say-done')).toHaveCount(i+1);
+            await expect(game.locator('[data-verb]')).toHaveCount(0);
         }
         if(!part) {
             await check('between');

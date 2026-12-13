@@ -24,10 +24,29 @@ sys.path[:0]=[str(lib),str(lib.parent/'atelier'),str(lib.parent/'home')]
 import hands,arms
 src=(lib/'hands.py').read_text(encoding='utf8')
 src=src[src.index('def form('):src.index('def sculpt(')]
-src=src.replace('angles=(17-3*j,1,-28)','angles=(-66,-124,-172)')
-exec(src,hands.__dict__)
-fist=boy.shape_key_add(name='Knock',from_mix=False)
-fist.data.foreach_set('co',[q for p in hands.form('grip',True)[0] for q in (-p.x*.828,p.y*.922,p.z*.887)])
+# Keep the exact ring topology and warmth attributes from the film. Re-pose
+# each digit at the three interphalangeal bends, including a separate thumb
+# path for opposing a curved surface, a small pull bead, or a doorknob.
+def fingers(name,angles,thumb):
+    code=src.replace('angles=(17-3*j,1,-28)','angles='+angles)
+    code=code.replace('digit(loop,list(map(V,knots[style]))','digit(loop,list(map(V,'+repr(thumb)+'))')
+    scope=dict(vars(hands))
+    exec(code,scope)
+    pts=scope['form']('grip',True)[0]
+    pose=boy.shape_key_add(name=name,from_mix=False)
+    pose.data.foreach_set('co',[q for p in pts for q in (-p.x*.828,p.y*.922,p.z*.887)])
+fingers('Knock','(-70+2*j,-130,-168)',[
+    (.08,-.03,.08),(.10,-.056,.085),(.13,-.079,.071),(.15,-.095,.06),
+    (.17,-.111,.039),(.181,-.119,.022),(.185,-.119,.005),(.187,-.117,-.005)])
+fingers('Scoop','(-22+3*j,-48+3*j,-73+4*j)',[
+    (.076,-.026,.089),(.083,-.045,.102),(.097,-.068,.116),(.109,-.096,.124),
+    (.12,-.124,.122),(.128,-.15,.11),(.135,-.163,.097),(.14,-.167,.089)])
+fingers('Pinch','[(-55,-112,-158),(-48,-95,-147),(-26,-69,-118),(-10,-57,-119)][j]',[
+    (.085,-.018,.085),(.104,-.041,.104),(.13,-.065,.118),(.162,-.087,.127),
+    (.194,-.109,.129),(.216,-.13,.119),(.232,-.142,.099),(.238,-.146,.085)])
+fingers('Clasp','(-32+2*j,-93,-142)',[
+    (.085,-.021,.082),(.106,-.047,.093),(.120,-.069,.097),(.142,-.095,.094),
+    (.155,-.115,.088),(.165,-.13,.079),(.176,-.141,.065),(.189,-.144,.052)])
 for ob in s.objects:
     for mod in ob.modifiers:
         if mod.type=='SUBSURF':
@@ -35,7 +54,7 @@ for ob in s.objects:
     if ob.type=='CURVE':
         ob.data.bevel_resolution=0
         ob.data.resolution_u=min(ob.data.resolution_u,4)
-    elif ob.type=='MESH' and ob!=boy and ob.name not in ('Yen • left','Teacher • Left hand') and ob.name not in ('Cavity','Teeth','Lower lip','Upper lip') and len(ob.data.polygons)>80:
+    elif ob.type=='MESH' and ob!=boy and not ob.name.startswith(('Yen •','Teacher •')) and ob.name not in ('Cavity','Teeth','Lower lip','Upper lip') and len(ob.data.polygons)>80:
         if ob.name.startswith(('Hemming','Stepped','Raised','Carved','Cabinet','Casework')):continue
         r=ob.modifiers.new('Interactive detail','DECIMATE')
         r.ratio=.34 if len(ob.data.polygons)>900 else .55
@@ -101,29 +120,58 @@ scarf=[o for o in model.children_recursive if o.parent.name=='Shoulders' and o.n
 group('face',head,[o for o in face if o not in eyes+lips]+scarf,.17)
 group('mouth',head,lips)
 group('lashes',head,[o for o in eyes if o.name.startswith('Eyelash')])
-receiving=[O['Yen • left'],O['Teacher • Left hand']]
+# A two-arm exchange. Solve a succession of elbow/wrist frames on the
+# original clothing rig; do not interpolate straight through the torso.
+receiving=[O[n] for n in ['Yen • left','Teacher • Left hand','Yen • right','Teacher • Right hand']]
 group('body',model,[o for o in model.children_recursive if o not in face+scarf+receiving],.32)
-group('arm',model,receiving,.12)
-sleeve,hand=receiving
-wrist=hand.parent
-wrist.animation_data_clear()
-sleeve.data.shape_keys.animation_data_clear()
-hand.data.shape_keys.animation_data_clear()
-for k in hand.data.shape_keys.key_blocks:k.value=0.
-shoulder=V((.531,0,3.492))
-rest=arms.frames(shoulder,*arms.simple(1)[:2])
-e,w=arms.solve(shoulder,V((.78,-.92,2.79)))
-frame=arms.frames(shoulder,e,w)
-wrist.location=w
-wrist.rotation_quaternion=arms.axes(V((-.29,-1,.12)),V((0,0,-1)))
-for i,k in enumerate(list(sleeve.data.shape_keys.key_blocks)[1:]):
-    k.value=frame[i//3][i%3]-rest[i//3][i%3]
-morph('arm',model,receiving)
+group('arm',model,receiving,.105)
+def prepare_arm(side):
+    sleeve,hand=receiving[:2] if side>0 else receiving[2:]
+    wrist=hand.parent
+    rest_rot=wrist.rotation_quaternion.copy()
+    wrist.animation_data_clear()
+    sleeve.data.shape_keys.animation_data_clear()
+    hand.data.shape_keys.animation_data_clear()
+    for k in hand.data.shape_keys.key_blocks:k.value=0.
+    shoulder=V((side*.531,0,3.492))
+    rest=arms.frames(shoulder,*arms.simple(side)[:2])
+    def pose(y,z,x,facing,grip):
+        # Target, finger and knuckle vectors expressed in camera coordinates.
+        aim=V((x,-y,z))
+        delta=aim-shoulder
+        length=min(delta.length,arms.UPPER+arms.LOWER-.002)
+        axis=delta.normalized()
+        h=(arms.UPPER**2-arms.LOWER**2+length**2)/(2*length)
+        pole=V((side*.61,.56,-1))
+        elbow=shoulder+axis*h+(pole-axis*pole.dot(axis)).normalized()*math.sqrt(max(0,arms.UPPER**2-h*h))
+        end=shoulder+axis*length
+        frame=arms.frames(shoulder,elbow,end)
+        wrist.location=end
+        finger=V((-side*.41,-.91,.17))
+        knuckles=V((.46,.05,-side*.89))
+        wrist.rotation_quaternion=rest_rot.slerp(arms.axes(finger,finger.cross(knuckles)),facing)
+        hand.data.shape_keys.key_blocks['Swing'].value=grip
+        for i,k in enumerate(list(sleeve.data.shape_keys.key_blocks)[1:]):
+            k.value=frame[i//3][i%3]-rest[i//3][i%3]
+    return pose
+left=prepare_arm(1)
+right=prepare_arm(-1)
+# Lift from the hip, offer open palms, bear the weight, draw the toy in.
+for l,r in [
+    ((.64,2.43,.79,.32,.08),(.54,2.32,-.765,.21,.10)),
+    ((.92,2.66,.54,.76,.04),(.86,2.59,-.63,.66,.05)),
+    ((1.09,2.79,.322,1,0),(1.084,2.79,-.322,1,0)),
+    ((1.06,2.755,.268,1,.47),(1.06,2.755,-.268,1,.45)),
+    ((.78,2.88,.296,1,.56),(.78,2.88,-.236,1,.53)),
+]:
+    left(*l)
+    right(*r)
+    morph('arm',model,receiving)
 model['Mouth']=1.
 model.update_tag()
 morph('mouth',head,lips)
 group('hand',boy,[boy],.04)
-for name in ['Point','Swing','Knock']:
+for name in ['Point','Swing','Knock','Scoop','Pinch','Clasp']:
     k=boy.data.shape_keys.key_blocks[name];k.value=1.
     morph('hand',boy,[boy])
     k.value=0.
@@ -136,7 +184,12 @@ for k,obj in [('lamp','Çıla • porcelain and pleated linen'),('cabinet','Cher
     if k=='window':obs=[o for o in obs if not o.name.startswith('window |')]
     for part,sub in [('door','Door • left pivot'),('west','West • cupboard hinge'),('east','East • cupboard hinge')]:
         if O[sub] in obs:
-            group(part,sub,below(sub),.15)
+            pieces=below(sub)
+            if part=='door':
+                handle=O['Handle']
+                group('lever',sub,[handle],.06)
+                pieces.remove(handle)
+            group(part,sub,pieces,.15)
             obs=[o for o in obs if o not in below(sub)]
     group(k,obj,obs,.16 if k not in ('carpet','curtains') else 0)
 def shade(p,n,c,t,r):

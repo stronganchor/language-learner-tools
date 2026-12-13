@@ -186,6 +186,8 @@ export async function createScene(canvas, file) {
     const entrance=group(back,-3.15,.03,.3,.91);
     wallShadow(entrance,.07,2.85,-.14,5.47,8.72,.42);
     const leaf=model(entrance,'door',-1.352,0,0);
+    const pivot=group(leaf,2.55,2.75,.28);
+    model(pivot,'lever',-2.55,-2.75,-.28);
     model(entrance,'doorcase');
     sheet(entrance,2.71,5.68,vista,0,2.89,-.07);
     const chest=group(back,3.14,.02,1.12);
@@ -227,34 +229,107 @@ export async function createScene(canvas, file) {
         const cast=shadow(pad,.015,.021,.01,1,.73,.8);
         return {id,i,toy,pad,cast,base:v(),size:.83};
     });
-    // The same continuous hand mesh on each side, with the saffron jersey
-    // and ribbed cuff following the line from Emir's elbow to his wrist.
-    const arms=sides.map(side=>{
-        const sleeve=group(world), palm=group(world);
-        const hand=model(palm,'hand');
-        hand.scale.x=side;
-        const cloth=0xe86725, rib=0xb74515;
-        shape(sleeve,new T.CylinderGeometry(.126,.168,1,24),cloth,0,-.605,0);
-        for(let j=0;j<8;j++) {
-            const r=.106+.009*sin(j/7*PI);
-            shape(sleeve,new T.CylinderGeometry(r,r,.017,24),j%2?0xd4571c:rib,0,-.018-j*.015,0);
+    // Build the jersey around a bent forearm. The cuff is measured in wrist
+    // space, not stretched between the camera and the target. Transport the
+    // sleeve cross-section along the curve so a turning wrist cannot twist it.
+    const steps = 28;
+    const profile = [
+        [0,.075,0],[.012,.091,0],[.022,.093,1],[.03,.091,0],[.044,.092,0],
+        [.052,.094,1],[.061,.092,0],[.078,.094,0],[.088,.092,0],[.099,.095,1],
+        [.106,.104,2],[.122,.117,2],[.145,.123,2],[.166,.119,2],[.19,.114,2],
+        [.217,.118,2],[.252,.127,2],[.280,.125,2],[.31,.121,2],[.347,.125,2],
+        [.40,.129,2],[.47,.134,2],[.54,.141,2],[.62,.144,2],[.71,.148,2],
+        [.80,.152,2],[.90,.153,2],[1,.157,2]
+    ];
+    function sleeveMesh() {
+        const geo=new T.BufferGeometry(), colors=[], indices=[];
+        const dye=[0xc45220,0xa23e15,0xeb6929].map(c=>new T.Color(c));
+        for(const [i,[, ,band]] of profile.entries()) {
+            for(let k=0;k<steps;k++) {
+                const j=i*steps+k, next=i*steps+(k+1)%steps;
+                const weave=band===2 ? .98+.024*cos(k*1.35+i*.41) : .93+.07*cos(PI*k);
+                colors.push(...dye[band].clone().multiplyScalar(weave).toArray());
+                if(i)indices.push(j-steps,next-steps,j, j,next-steps,next);
+            }
         }
-        oval(sleeve,.135,.09,.135,cloth,0,-.176,0);
-        return {sleeve,palm,hand,side};
+        const attr=new T.BufferAttribute(new Float32Array(colors.length),3);
+        geo.setAttribute('position',attr.setUsage(T.DynamicDrawUsage));
+        geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+        geo.setIndex(indices);
+        const mesh=add(world,new T.Mesh(geo,painted));
+        mesh.frustumCulled=false;
+        return mesh;
+    }
+    const arms=sides.map(side=>{
+        const palm=group(world), hand=model(palm,'hand');
+        hand.scale.x=side;
+        hand.frustumCulled=false;
+        return {sleeve:sleeveMesh(),palm,hand};
     });
-    function reach(side,at,elbow,grip,point,turn=0,scale=1) {
+    const mix=(a,b,t)=>a+(b-a)*t;
+    const phase=(t,start,end)=>ease((t-start)/(end-start));
+    function bend(sleeve,wrist,elbow,rotation,scale) {
+        const geo=sleeve.geometry, attr=geo.attributes.position;
+        const line=elbow.clone().sub(wrist);
+        const length=max(.58,line.length()/scale);
+        const along=line.normalize();
+        const start=v(0,0,1).applyQuaternion(rotation).lerp(along,.42).normalize();
+        const across=v(1,0,0).applyQuaternion(rotation);
+        const center=v(), axis=v(), vertical=v();
+        for(const [i,[at,r]] of profile.entries()) {
+            const d=at<=.25 ? at : .25+(at-.25)*(length-.25)/.75;
+            const fall=Math.exp(-d/.27);
+            center.copy(wrist).addScaledVector(along,scale*d)
+                .addScaledVector(start,.27*scale*(1-fall)).addScaledVector(along,-.27*scale*(1-fall));
+            // The elbow is lower than the hand. Keep its bend out of
+            // the fitted cuff and distribute it over the jersey.
+            const u=clamp((d-.16)/(length-.16));
+            center.y-=.12*sin(PI*u)*u;
+            axis.copy(along).lerp(start,fall);
+            axis.y-=.12*(sin(PI*u)+u*PI*cos(PI*u))/(scale*(length-.16));
+            axis.normalize();
+            across.addScaledVector(axis,-across.dot(axis)).normalize();
+            vertical.crossVectors(axis,across);
+            for(let k=0;k<steps;k++) {
+                const angle=2*PI*k/steps;
+                const cloth=at>.102 ? .004*sin(angle*5+at*14)+.002*sin(angle*3-at*20) : .0013*cos(k*PI);
+                const x=(r+cloth)*cos(angle)*scale, y=(r+cloth)*sin(angle)*scale;
+                attr.setXYZ(i*steps+k,center.x+x*across.x+y*vertical.x,
+                    center.y+x*across.y+y*vertical.y,center.z+x*across.z+y*vertical.z);
+            }
+        }
+        attr.needsUpdate=true;
+        geo.computeVertexNormals();
+    }
+    // Contact is a point *inside* the fingers. Rotating the wrist about it
+    // keeps the knuckles on the panel and the fingertips on the handle.
+    function reach(side,view,contact,anchor,angles,amount,curl,shape,scale,spread) {
+        if(amount<.003)return;
         const {sleeve,palm,hand}=arms[side>0?1:0];
-        palm.visible=sleeve.visible=true;
+        sleeve.visible=palm.visible=true;
         palm.scale.setScalar(scale);
-        palm.position.copy(at);
-        palm.rotation.set(-.03,turn,-side*(.1+point*1.14),'YXZ');
-        hand.morphTargetInfluences[0]=point;
-        hand.morphTargetInfluences[1]=grip;
-        hand.morphTargetInfluences[2]=0;
-        sleeve.position.copy(at);
-        const line=at.clone().sub(elbow);
-        sleeve.scale.set(scale,max(1,line.length()),scale);
-        sleeve.quaternion.setFromUnitVectors(v(0,1,0),line.normalize());
+        palm.rotation.set(mix(.48,angles.x,amount),mix(side*.23,angles.y,amount),
+            mix(side*.5,angles.z,amount),'YXZ');
+        anchor.x*=side;
+        const wrist=contact.clone().sub(anchor.multiplyScalar(scale).applyQuaternion(palm.quaternion));
+        const rest=view.clone().add(v(side*.54,-1.79,-.74));
+        const arc=sin(amount*PI);
+        palm.position.copy(rest).lerp(wrist,amount);
+        palm.position.x+=side*.105*arc;
+        palm.position.y+=.19*arc;
+        palm.position.z+=.12*arc;
+        const weights=hand.morphTargetInfluences;
+        weights.fill(0);
+        weights[1]=.42*(1-amount);
+        weights[shape]+=curl;
+        const elbow=view.clone().add(v(side*spread,-1.1,-.18));
+        elbow.x+=.13*(palm.position.x-view.x)+side*.06*arc;
+        elbow.y+=.16*(palm.position.y-view.y)-.19;
+        bend(sleeve,palm.position,elbow,palm.quaternion,scale);
+    }
+    function receive(pose) {
+        const weights=givingArm.morphTargetInfluences;
+        for(let i=0;i<weights.length;i++)weights[i]=max(0,1-Math.abs(pose-i-1));
     }
     let ratio=1,portrait=false,sw=1,sh=1;
     function resize() {
@@ -276,25 +351,31 @@ export async function createScene(canvas, file) {
         const q=projection(center.clone().add(v(width/2,height/2)));
         return {...p,w:max(46,2*Math.abs(p.x-q.x)),h:max(46,2*Math.abs(p.y-q.y))};
     }
-    function animateActor(time,voice,look,nod) {
+    function animateActor(time,voice,look,nod,attention) {
         const blink=1-.97*max(0,1-Math.abs(time%4.26-3.91)*11);
-        for(const eye of eyes)eye.scale.y=blink;
+        for(const eye of eyes) {
+            eye.scale.y=blink;
+            eye.children[1].position.y=-.005-.018*attention;
+        }
         lashes.scale.y=blink;
         lashes.position.y=.476*(1-blink);
         mouth.morphTargetInfluences[0]=voice;
         teacher.rotation.z=.009*sin(time*1.57);
         body.scale.y=1+.0025*sin(time*2.31);
         head.position.y=4.04*body.scale.y;
-        head.rotation.set(.055+.009*sin(time*1.9)+.055*nod+.02*voice,look+.025*sin(time*1.27),.033*sin(1.44*time)+.036*voice);
+        head.rotation.set(.055+.146*attention+.009*sin(time*1.9)+.055*nod+.02*voice,look+.025*sin(time*1.27),.033*sin(1.44*time)+.036*voice);
     }
-    function render({time,room,voice,state,action,reduced}) {
+    function render({time,room,voice,state,action,reduced,drag}) {
         const hits={};
         const a=action||{}, t=a.t||0;
         const object=a.id, verb=a.verb;
-        const move=ease((t-.25)/.46);
-        const lean=ease(t/.31)*(1-ease((t-.74)/.26));
-        givingArm.morphTargetInfluences[0]=verb==='give'?ease(t/.52):(state.cow==='given'?1:0);
-        const success=sin(PI*ease((t-.57)/.43));
+        const move=phase(t,.36,.695);
+        const lean=phase(t,.012,.343)*(1-phase(t,.712,1));
+        const exchange=verb==='give', delivered=state.cow==='given';
+        const ready=exchange?phase(t,.04,.48):0;
+        const attention=delivered ? 0.45:exchange?phase(t,0,.318)*(1-.55*phase(t,.75,1)):0;
+        receive(delivered?5:exchange?ready*3+phase(t,.56,.674)+phase(t,.696,.964):0);
+        const success=sin(PI*phase(t,.625,1));
         const narrow=clamp((1.27-ratio)/.39);
         table.visible=!room;
         for (const arm of arms)arm.sleeve.visible=arm.palm.visible=false;
@@ -327,13 +408,25 @@ export async function createScene(canvas, file) {
         }
         const view=v(0,height,forward);
         camera.fov=fov;camera.updateProjectionMatrix();
-        const progress=(id,positive)=>object===id?(verb===positive?move:1-move):Number(!!state[id]);
+        function progress(id,positive) {
+            const start=Number(!!state[id]);
+            const pull=(a.drag||drag);
+            const begin=pull?.id===id?mix(start,1-start,pull.distance*.42):start;
+            return object===id?mix(begin,verb===positive?1:0,move):begin;
+        }
         const doorOpen=verb==='knock'?0:progress('door','open');
         const cabinetOpen=progress('cupboard','open');
-        leaf.rotation.y=doorOpen*1.09;
+        // The door opens toward Emir. The lever turns around its own
+        // spindle before the leaf follows the pull.
+        leaf.rotation.y=-doorOpen*.98;
+        const unlatch=object==='door'&&verb!=='knock'?
+            phase(t,.305,.379)*(1-phase(t,.59,.711)):0;
+        pivot.rotation.z=.325*unlatch;
         west.rotation.y=-cabinetOpen*1.27;east.rotation.y=cabinetOpen*1.27;
-        const lit=progress('light','on');
-        const drop=object==='light' ? .14*sin(move*PI) : 0;
+        const lit=object==='light'?mix(Number(!!state.light),verb==='on'?1:0,phase(t,.48,.522)):Number(!!state.light);
+        const tension=(a.drag||drag);
+        const partial=tension?.id==='light' ? 0.086*tension.distance:0;
+        const drop=object==='light'?mix(partial,.128,phase(t,.38,.51))*(1-phase(t,.53,.695)):partial;
         if(pull!==drop) {
             for(const i of links) {
                 const y=fixed[i*3+1];
@@ -349,30 +442,64 @@ export async function createScene(canvas, file) {
         main.intensity=1.77+lit*.23;
         world.updateMatrixWorld();
         if(room && action) {
-            const knock=verb==='knock';
-            const pulse=knock ? .5+.5*cos(PI*6*move) : 0;
-            const target=object==='light'?light.localToWorld(v(.36,.54-drop,.18)):
-                object==='cupboard'?west.localToWorld(v(.97,0,.15)):
-                leaf.localToWorld(knock?v(1.73,3.17,.15):v(2.37,2.75,.29));
+            const knock=verb==='knock', cupboard=object==='cupboard', cordPull=object==='light';
+            const touch=phase(t,.123,.342)*(1-phase(t,.73,.924));
+            const grasp=phase(t,.224,.341)*(1-phase(t,.688,.769));
             const side=object==='door'?-1:1;
-            const follow=(object==='cupboard'?target.clone().setX(dx+.42):target.clone()).add(v(-side*.42,object==='cupboard' ? 0.89:.4,2.15+compressed*.76));
-            view.lerp(follow,lean*(reduced ? 0.42:.93));
-            tilt+=lean*(object==='cupboard' ? 0.31:.11)*(1-.26*compressed);
-            const elbow=view.clone().add(v(.52*side,-1.37,-.34));
-            const wrist=target.clone().add(v(.04*side,-.01,.33+pulse*.2));
-            const start=view.clone().add(v(.48*side,-1.28,-.95));
-            wrist.lerp(start,1-lean);
-            reach(side,wrist,elbow,object==='light'?0:.92,object==='light'?1:0,side*.18,1.38);
-            if(knock) {
-                arms[0].hand.morphTargetInfluences[1]=0;
-                arms[0].hand.morphTargetInfluences[2]=lean;
+            const aim=cupboard?chest.localToWorld(v(0,.62,.85)):
+                cordPull?light.localToWorld(v(.14,.65,.23)):
+                entrance.localToWorld(v(knock ? 0.51:.66,knock?3.14:2.79,.32));
+            // The body steps forward first. Keep the camera independent of
+            // the swinging panel and the three quick impacts.
+            const follow=aim.clone().add(v(-side*(cupboard?0:.19),cupboard ? 0.82:.44,
+                (cupboard?3.26:2.25)+compressed*.72));
+            if(!knock&&side<0) {
+                follow.x-=(1.24-.47*compressed)*doorOpen;
+                follow.z+=doorOpen*1.39;
             }
-            if(object==='cupboard') {
-                const other=east.localToWorld(v(-.97,0,.15)).add(v(.02,-.01,.33));
-                other.lerp(start,1-lean);
-                const left=wrist.clone();
-                reach(-1,left,view.clone().add(v(-.54,-1.25,-.36)),.8,0,-.1,1.35);
-                reach(1,other,elbow,.8,0,.1,1.35);
+            if(!reduced) {
+                view.lerp(follow,lean*.944);
+                view.y-=.074*sin(lean*PI);
+                tilt+=lean*(cupboard ? 0.208:.111)*(1-compressed*.23);
+            }
+            if(cupboard) {
+                for(const s of sides) {
+                    const part=s<0?west:east;
+                    const turn=s<0?west.rotation.y:-east.rotation.y;
+                    const delay=s<0?0:.021;
+                    const knob=part.localToWorld(v(-s*.97,0,.113));
+                    reach(s,view,knob,v(-.10,.019,-.193),
+                        v(.003,s*(.10+.31*turn),s*(.29+.34*grasp)),
+                        phase(t,.121+delay,.34+delay)*(1-phase(t,.732+delay,.928+delay)),
+                        .92*grasp,5,1.42,.81);
+                }
+            } else if(cordPull) {
+                reach(1,view,light.localToWorld(v(.36,.54-drop,.18)),
+                    v(-.096,.064,-.205),v(.31-.35*drop,.23,.17+.13*grasp),
+                    touch,grasp,4,1.34,.73);
+            } else if(knock) {
+                const stroke=phase(t,.30,.693);
+                const impact=Math.pow(.5-.5*cos(6*PI*stroke),1.36);
+                const panel=leaf.localToWorld(v(1.79,3.14,.143));
+                panel.z+=.224*(1-impact);
+                panel.y+=.095*(1-impact);
+                reach(-1,view,panel,v(-.023,.045,-.21),v(.48-.36*impact,-.18,-.55-.13*impact),
+                    touch,.96*phase(t,.135,.31)*(1-phase(t,.75,.895)),2,1.56,.65);
+            } else {
+                const handle=pivot.localToWorld(v(-.213,-.004,.019));
+                reach(-1,view,handle,v(-.087,.006,-.184),
+                    v(.42-.105*grasp,-.41+.83*doorOpen,-.24-.76*grasp+.18*unlatch),
+                    touch,.91*grasp,5,1.49,1.17);
+            }
+        }
+        if(!room && !reduced) {
+            if(verb==='give') {
+                const step=phase(t,0,.465)*(1-phase(t,.79,1));
+                view.z-=step*(portrait ? .69:1.31);
+                tilt-=.034*step;
+            } else if(action) {
+                view.z-=.065*lean;
+                tilt+=.024*lean;
             }
         }
         camera.position.copy(view);
@@ -381,51 +508,106 @@ export async function createScene(canvas, file) {
         let look=0;
         if(room) {
             hits.door=bounds(entrance.localToWorld(v(-.13*doorOpen,2.82,.22*doorOpen)),2.85*entrance.scale.x,5.22*entrance.scale.y);
+            hits.handle=bounds(leaf.localToWorld(v(2.345,2.745,.28)),.69*entrance.scale.x,.64*entrance.scale.y);
             hits.light=bounds(light.localToWorld(v(0,.86,0)),1.68,1.99);
             hits.cupboard=bounds(chest.localToWorld(v(0,.62,.56)),3.3*chest.scale.x,1.78);
             if(action) look=(object==='door'?-.34:.34)*lean;
         } else {
             const spread=portrait?min(1,ratio/.57):1-.24*narrow;
+            const teacherArea=bounds(v(0,3.56,-1.63),1.85,2.96);
+            hits.teacher=teacherArea;
             for(const {i,id,base,toy,pad,cast} of toys) {
                 const column=portrait?(i%2)*2-1:i-1.5;
-                const scale=portrait?(i<2 ? 0.74:.626)*spread:.82*spread;
-                if(portrait) base.set(column*.475*spread,level+.021,i<2 ? 0.88:2.57);
+                const scale=portrait?(i<2 ? .74:.626)*spread:.82*spread;
+                if(portrait) base.set(column*.475*spread,level+.021,i<2 ? .88:2.57);
                 else base.set(column*1.023*spread,level+.021,1.69-.125*Math.abs(column));
                 pad.position.copy(base);pad.position.y-=.016;
                 pad.scale.setScalar(scale*1.14);
-                const active=object===id;
+                const active=object===id, dragging=drag?.id===id;
                 const giving=active && verb==='give';
-                const lifted=active?(verb==='up'?move:verb==='down'?1-move:1):typeof state[id]==='number'?1:0;
-                const rest=state[id]==='given';
-                const handSide=active?a.side:state[id];
-                const held=v(handSide*(portrait ? 0.49*spread:.965*spread),portrait?2.78:2.85,portrait?2.24:1.91);
-                const gift=v(.748,2.916,-.75);
-                const loc=base.clone();
-                if(rest)loc.copy(gift);
-                else if(lifted) loc.lerp(held,lifted);
-                if(giving) loc.lerp(gift,move);
-                const arc=active?sin(move*PI):0;
-                loc.y+=.122*arc;
+                const taking=active && verb==='up';
+                const down=active && verb==='down';
+                const wasHeld=typeof state[id]==='number';
+                const handSide=active?a.side:dragging?drag.side:wasHeld?state[id]:1;
+                const given=state[id]==='given';
+                const hold=v(handSide*(portrait ? 0.49:.965)*spread,portrait?2.78:2.85,portrait?2.24:1.91);
+                const loc=(wasHeld?hold:base).clone();
+                const initial=active?a.drag:dragging?drag:null;
+                const settle=giving?phase(t,.08,.558):taking?phase(t,initial ? 0.045:.34,.855):phase(t,.08,.63);
+                let lift=wasHeld?1:0;
+                if(initial) {
+                    // Project the grabbed point back into the room. Ease into
+                    // depth when carrying the cow toward the teacher; a screen
+                    // drag to her face should not cover her with a giant toy.
+                    const units=(forward-loc.z)*2*Math.tan(fov*PI/360)/sh;
+                    loc.x+=initial.dx*units;
+                    loc.y=max(level+.021,loc.y-initial.dy*units);
+                    if(wasHeld&&id==='cow') {
+                        const near=1-phase(Math.abs(loc.x),.12,Math.abs(hold.x));
+                        const toward=near*phase(loc.y,hold.y-.32,hold.y+.06);
+                        loc.lerp(v(0,2.96,.23),.79*toward);
+                    }
+                    lift=clamp((loc.y-base.y)/(hold.y-base.y));
+                }
+                if(taking) {
+                    loc.lerp(hold,settle);
+                    lift=mix(lift,1,settle);
+                } else if(down) {
+                    loc.lerp(base,settle);
+                    lift*=1-settle;
+                } else if(giving||given) {
+                    // Hold through the overlap. Her palms take the weight
+                    // before his fingers open and before she draws it in.
+                    const weight=given?1:phase(t,.56,.674);
+                    const cradle=given?1:phase(t,.696,.964);
+                    const contact=v(.032*cradle,2.925-.055*weight+.125*cradle,-.578-.283*cradle);
+                    loc.lerp(contact,given?1:settle);
+                    lift=1;
+                }
+                const arc=active?sin(settle*PI):0;
+                const rest=active?(taking?phase(t,.85,1):down?phase(t,.64,.78):0):0;
+                loc.y+=arc*(giving ? 0.104:.14)-.019*sin(rest*PI);
+                loc.z+=.1*arc;
+                if(!reduced && !given) {
+                    const sway=lift*(giving?1-settle:1);
+                    loc.y+=.011*sin(time*2.38+handSide*.51)*sway;
+                    loc.x+=.006*sin(time*1.73)*sway;
+                }
+                const roll=-column*.094*(1-lift);
+                toy.rotation.set(-.052*lift+.09*arc,roll+handSide*.14*arc,handSide*(-.075*arc+.023*sin(rest*PI)));
                 toy.position.copy(loc);
                 toy.scale.setScalar(scale);
-                toy.rotation.set(0,-column*.098+arc*.22,arc*.063);
-                cast.material.opacity=rest?0:.76-.59*lifted;
-                if(active||lifted) {
-                    const h=handSide;
-                    const w=scale*(id==='ball' ? 0.445:.36);
-                    const grip=active?(giving?1-ease((t-.67)/.18):verb==='up'?ease(t/.29):1-ease((t-.69)/.19)):1;
-                    const wrist=loc.clone().add(v(h*(w-.042),scale*.319,.294));
-                    const from=view.clone().add(v(h*.57,-1.54,-.73));
-                    const contact=active?(verb==='up'?ease(t/.29):1-ease((t-.73)/.27)):1;
-                    wrist.lerp(from,1-contact);
-                    const elbow=view.clone().add(v(h*1.31,-1.04,-.33));
-                    reach(h,wrist,elbow,grip*.76,0,h*.04,1.49);
-                    if(active)look=column*.09*lean;
+                cast.material.opacity=.76-.63*lift;
+                cast.scale.setScalar(1+.22*lift);
+                if(active||wasHeld||dragging) {
+                    const s=handSide;
+                    const at=dragging?drag.extend:initial?.extend||0;
+                    const amount=wasHeld?1:mix(at,1,phase(t,0,.304));
+                    const release=giving?phase(t,.661,.905):down?phase(t,.726,.989):0;
+                    const curl=wasHeld?1:mix(at,1,phase(t,.19,.35));
+                    const open=giving?phase(t,.599,.712):down?phase(t,.642,.77):0;
+                    const grip=curl*(1-open);
+                    const radius={ball:.489,lion:.245,bird:.295,cow:.252}[id];
+                    const y={ball:.44,lion:.278,bird:.349,cow:.313}[id];
+                    const contact=v(s*radius,y,0).multiplyScalar(scale).applyQuaternion(toy.quaternion).add(loc);
+                    contact.x+=s*(.11*(1-grip)+.09*arc*(1-grip));
+                    contact.z+=scale*(id==='ball' ? 0.096:.04);
+                    contact.y+=.056*(1-grip);
+                    const wristTurn=.18+.14*arc;
+                    // Pronate on approach, ease back with the weight and
+                    // let the fingers straighten ahead of the wrist.
+                    const relaxing=1-grip;
+                    reach(s,view,contact,v(-.046,.01,-.124),
+                        v(.16+.18*lift-.062*arc+.14*relaxing,s*(.31-.17*arc+.17*relaxing),s*(.46*relaxing-wristTurn)),
+                        amount*(1-release),grip*(id==='ball' ? 0.56:.93),3,1.39*min(1,.56+scale*.65),
+                        mix(.79,1.16,lift)+.12*arc);
+                    if(active)look=column*.108*lean*(giving?1-settle:1);
                 }
                 hits[id]=bounds(loc.clone().add(v(0,scale*.44,0)),scale*1.07,scale*1.12);
+                hits[id+'Pad']=bounds(base.clone(),scale*1.12,scale*.48);
             }
         }
-        animateActor(reduced?0:time,voice,look,success);
+        animateActor(reduced?0:time,voice,look,success,attention);
         renderer.render(world,camera);
         return hits;
     }

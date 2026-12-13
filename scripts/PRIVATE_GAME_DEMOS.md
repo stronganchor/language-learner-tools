@@ -14,13 +14,16 @@ to `LLDoWhatISay.open()`. This preview uses a fixed set of recorded commands.
 It skips the lesson selector, public game catalog, study credit and offline exports.
 
 The current demo requires WebGL 2, Web Audio and gzip DecompressionStream.
-The learner can choose either chapter. Tap an object and select its action,
-or swipe a toy up or down. The teacher models the instruction again on a miss
-and gives a delayed visual hint. Two hands allow overlapping pickups.
-Ten toy turns include a second pickup so the cow can be given to the teacher.
-Seven room turns use the light, door and cupboard. Only the teacher cues are
-bundled. The source classroom videos and Blender project stay outside the
-plugin. As with the other games, the launcher is private and the media URLs
+The learner can choose either chapter. Across ten toy turns, tap or swipe a
+toy up or down. Tap its empty mat to put it back. To give the cow, pick it
+up and drag it to the teacher or tap her. Across seven room turns, tap the
+closed door panel to knock, tap its handle to open it or swipe left to open
+and right to shut. Tap the cupboard or drag a panel outward or inward.
+Tap the light or pull its cord. The same targets support keyboard activation.
+Wrong actions replay the cue. A delayed hand hint models the gesture.
+
+Only the teacher cues are bundled. The source classroom videos and Blender
+project stay outside the plugin. As with the other games, the launcher is private and the media URLs
 are ordinary static plugin files.
 
 To regenerate the model, open the original Ev Eşyası production tree with
@@ -29,12 +32,16 @@ directories adjacent. The exporter works in memory and leaves the file intact.
 
     blender -b passages/Gecisler.blend --python-exit-code 1 -P scripts/do-what-i-say/build.py -- media/do-what-i-say
 
-The film's continuous hand and shape keys drive picking, pointing and knocking.
+Emir's wrists turn independently of his sleeves. The hand poses grip toys,
+operate the door lever and pinch the cord. The teacher reaches with both
+hands and supports the cow before Emir releases it.
 The binary contains gzip-compressed indexed geometry, vertex colors and
 alternate poses consumed by js/do-what-i-say-scene.js. Use the corresponding
 teacher-only cuts from the First 14 collection plus the door knock and cow
-handoff from the full recording list. Encode each mono clip at 32 kHz, 80 kbps
-without file metadata. Run do-what-i-say.spec.js to exercise all 16 audio buffers
+handoff from the full recording list. For cupboard-open.mp3 use the second
+take of “Ina dwolav hak” in 20251104 ber hak.mp4 from 77.321 to 78.367
+seconds. Encode each mono clip at 32 kHz and 80 kbps without file metadata.
+Run do-what-i-say.spec.js to exercise all 16 audio buffers
 and actions against the real model on phone and desktop layouts.
 
 The Bingöl decks require reviewed clips. Other courses that opt into Dragon

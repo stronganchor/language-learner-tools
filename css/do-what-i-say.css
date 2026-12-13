@@ -40,7 +40,7 @@ dialog.ll-say button.ll-say-exit,dialog.ll-say button.ll-say-voice {
 dialog.ll-say button.ll-say-exit {right:max(var(--edge),env(safe-area-inset-right))}
 dialog.ll-say button.ll-say-voice {left:max(var(--edge),env(safe-area-inset-left))}
 dialog.ll-say button.talking {background:var(--gold)}
-.ll-say .ll-say-bar,.ll-say .ll-say-verbs,.ll-say .ll-say-call {
+.ll-say .ll-say-bar,.ll-say .ll-say-call {
     position:absolute; z-index:4; display:flex; align-items:center; gap:10px; padding:9px 13px;
     border:2px solid #fff3cb; background:#0b4643f2; color:var(--ivory);
     box-shadow:0 3px 0 #622e1385,0 8px 14px #4d260f47;
@@ -63,23 +63,29 @@ dialog.ll-say button.ll-say-start {background:var(--gold);box-shadow:0 3px 0 #bf
 .ll-say .ll-say-reward {position:absolute;inset:42% auto auto 44%;width:12%;height:15%;z-index:5;pointer-events:none;opacity:0;color:var(--gold);filter:drop-shadow(0 4px 0 #af5524)}
 .ll-say .ll-say-reward svg {stroke:#fff2b7}
 dialog.ll-say button.ll-say-target {
-    position:absolute; transform:translate(-50%,-50%); box-shadow:none; background:none;
+    position:absolute; transform:translate(-50%,-50%); box-shadow:none; background:none; cursor:grab;
     border-radius:27%; border:3px solid transparent;
 }
 .ll-say .ll-say-target[data-object="door"],.ll-say .ll-say-target[data-object="cupboard"] {border-radius:14px}
 .ll-say .ll-say-target span {display:none}
-dialog.ll-say button.ll-say-target.chosen,dialog.ll-say button.guided {
+dialog.ll-say button.ll-say-target.receiver,dialog.ll-say button.guided {
     border-color:#fff7bb; box-shadow:0 0 15px 4px #ffba2a9c,inset 0 0 17px #ffdf6b82;
 }
 dialog.ll-say button.ll-say-target.retry {border-color:#ff8a66; background:#f559442e}
 dialog.ll-say button.guided span {
     display:block;position:absolute; width:var(--size);height:var(--size);left:52%;top:52%;
-    filter:drop-shadow(0 2px 3px #44220788);animation:ll-say-point .91s infinite alternate ease-in-out;
+    filter:drop-shadow(0 2px 3px #44220788);
+    pointer-events:none;transform-origin:40% 20%; animation:ll-say-point 1.6s ease-in-out infinite;
 }
 dialog.ll-say button.guided span svg {width:100%;height:100%}
-.ll-say .ll-say-verbs {transform:translate(-50%,-50%);z-index:6;padding:10px 12px 13px;gap:12px}
-dialog.ll-say button.ll-say-action.guided {background:var(--gold);animation:ll-say-point .77s infinite alternate}
-@keyframes ll-say-point {to {scale:1.14;translate:0 4px}}
+dialog.ll-say button.ll-say-target.grabbing {cursor:grabbing}
+dialog.ll-say button[data-object=teacher],dialog.ll-say button[data-object$=Pad] {cursor:pointer}
+@keyframes ll-say-point {
+    0% {transform:translate(0,0) scale(1.08)}
+    15% {transform:translate(0,0) scale(.87)}
+    68% {opacity:1;transform:translate(var(--say-x),var(--say-y)) scale(1.04)}
+    90%,100% {opacity:0;transform:translate(var(--say-x),var(--say-y))}
+}
 @media (hover:hover) {
     dialog.ll-say button:not(.ll-say-target):hover {scale:1.06}
     dialog.ll-say button.ll-say-target:hover {border-color:#fff3beaa}
