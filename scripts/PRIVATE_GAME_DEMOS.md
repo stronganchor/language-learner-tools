@@ -35,9 +35,10 @@ The cache is disposable. Original files and other lessons are unchanged.
   and recording. Without an answer the cues play in order (isolation, male
   laughter, female laughter), including on a miss or replay. Each monster
   shuffles its own four takes independently of the word. Keep distinct rhythms
-  and accents across the four phrases. The pink monster uses three spoken
-  `ha` syllables with audible /h/ and an open vowel. Giggles can sound like
-  `he` and obscure the agreement cue. After four seconds
+  and accents across the four phrases. Each pink cue uses one continuous
+  recorded laugh. Blend the onset of a spoken `ha` into each beat so the
+  /h/ stays audible and the open vowel stays clear. Separate synthesized
+  syllables sounded mechanical in the quiz. After four seconds
   in the ready state, both arrows appear. A reviewed
   question plays only if it has the matching standalone agreement word
   (`ho` or `ha`) without the opposite cue. Answering interrupts the hint.

@@ -5,15 +5,25 @@ python scripts/hungry-monsters-voices.py SOURCE_DIR --output media/hungry-monste
 Use Python, NumPy, SciPy, SoundFile and FFmpeg with libmp3lame.
 For the two bites see scripts/hungry-monsters-munch.py.
 
-For spoken ha, use --ha-only to skip the other sounds. Install onnxruntime
-(tested with 1.32.0 CPU) and place tokenizer.json, onnx/model_quantized.onnx
-and voices/af_heart.bin together in SOURCE_DIR using their basenames.
-Kokoro 82M v1.0 ONNX, revision 1939ad2a8e416c0acfeecc08a694d14ef25f2231
-https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX (Apache 2.0).
-Synthesis runs offline. Only the finished MP3s ship with the game.
+Use --ha-only to rebuild just the four pink monster cues.
+Place the following Bingöl Merkez course recordings in SOURCE_DIR named by
+recording ID, e.g. 5292.wav. Keep the originals outside the plugin. Each
+provides only the aspirated onset of a carefully spoken ha.
 
-For ho, place the CC0 1.0 HQ previews below in SOURCE_DIR named by ID.
+    5292.wav  Ekmek_question_5292_1764911277.mp3
+    5304.wav  Tavuk_question_5304_1764911264.mp3
+    6291.wav  Cay_question_6291_1765395537.mp3
+    6307.wav  Su_question_6307_1765395516.mp3
+
+Place the following Freesound CC0 HQ previews in SOURCE_DIR named by ID.
 https://creativecommons.org/publicdomain/zero/1.0/
+
+    Ha performances by mvVoiceActing
+    https://freesound.org/people/mvVoiceActing/sounds/238638/
+    https://freesound.org/people/mvVoiceActing/sounds/219778/
+    https://freesound.org/people/mvVoiceActing/sounds/238639/
+    https://freesound.org/people/mvVoiceActing/sounds/223851/
+    https://cdn.freesound.org/previews/{id//1000}/{id}_3298571-hq.mp3
 
     331333.mp3  "Santa Claus Merry Christmas Ho-Ho-Ho.mp3" by metaepitome
     https://freesound.org/people/metaepitome/sounds/331333/
@@ -26,7 +36,6 @@ https://creativecommons.org/publicdomain/zero/1.0/
     https://cdn.freesound.org/previews/110/110642_1903175-hq.mp3
 """
 import argparse
-import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -46,16 +55,22 @@ HO_CUTS = [
     (110642, [(.564, .799, .885), (.855, 1.055, .886), (1.083, 1.839, .962)]),
 ]
 
-# Each row is a complete performance. Place independent spoken /hɑ/
-# syllables on a new rhythm, varying which syllable receives the accent.
-# (start in seconds, syllable index, playback rate, cut time, gain)
+# Beginning of /h/ and onset of voicing in each course recording (seconds).
+HA_ONSETS = {
+    5292: (.637, .724),
+    5304: (.626, .710),
+    6291: (.587, .684),
+    6307: (.570, .673),
+}
+
+# One continuous laugh per cue, preserving the performer's breath and timing.
+# (preview ID, start, end, speed, [(vowel time, onset ID, relative level), ...])
 HA_PHRASES = [
-    [(.012, 0, 1.125, .258, .93), (.266, 1, 1.18, .253, .89), (.545, 3, 1.025, .329, .90)],
-    [(.012, 2, 1.205, .276, 1), (.241, 0, 1.11, .254, .86), (.581, 1, 1.02, .335, .84)],
-    [(.012, 1, 1.02, .307, .90), (.351, 3, 1.235, .278, 1), (.613, 0, 1.155, .317, .87)],
-    [(.012, 1, 1.175, .245, 1), (.238, 2, 1.055, .248, .77), (.466, 4, 1.23, .288, .94)],
+    (238638, .888, 1.678, .916, [(.956, 6291, 1), (1.206, 5292, 1), (1.441, 5304, .97)]),
+    (219778, .910, 1.649, .922, [(.979, 5304, .75), (1.201, 5292, 1), (1.463, 6307, 1.88)]),
+    (238639, 16.343, 17.022, .877, [(16.399, 5292, .94), (16.592, 6291, 1), (16.822, 5304, 1.08)]),
+    (223851, 1.259, 1.980, 1.044, [(1.321, 5304, .90), (1.551, 6291, 1.22), (1.771, 5292, 1.11)]),
 ]
-HA_RATE = 24000
 
 
 def ho_ho_ho(path, cuts):
@@ -90,46 +105,48 @@ def ho_ho_ho(path, cuts):
     return clip
 
 
-def spoken_ha(source):
-    """Render the open vowel explicitly. Spelling laughter as text can give a giggle."""
-    import onnxruntime as ort
-
-    vocab = json.loads((source / "tokenizer.json").read_text("utf-8"))["model"]["vocab"]
-    style = np.fromfile(source / "af_heart.bin", dtype=np.float32).reshape(-1, 1, 256)
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 3
-    session = ort.InferenceSession(str(source / "model_quantized.onnx"), sess_options=options,
-                                   providers=["CPUExecutionProvider"])
-    syllables = []
-    for punctuation, speed in [("!", 1.02), (".", 1.10), (",", 1.0), ("?", 1.0), (",", 1.24)]:
-        ids = [vocab[c] for c in "hˈɑ" + punctuation]
-        audio = session.run(None, {
-            "input_ids": [[0, *ids, 0]],
-            "style": style[len(ids)],
-            "speed": np.array([speed], dtype=np.float32),
-        })[0].flatten()
-        # Retain the quiet aspiration before the voiced part of /ha/.
-        first = np.flatnonzero(np.abs(audio) > np.max(np.abs(audio)) * .012)[0]
-        syllables.append(audio[max(0, first - 1100):])
-    return syllables
+def excerpt(path, start, end, cutoff):
+    data, rate = sf.read(path, always_2d=True)
+    samples = signal.resample_poly(data.mean(axis=1), RATE, rate)
+    if len(samples) < round(end * RATE):
+        raise ValueError(f"Expected the full recording of {path}")
+    clip = samples[round(start * RATE):round(end * RATE)]
+    return signal.sosfilt(signal.butter(3, cutoff, fs=RATE, btype="high", output="sos"), clip)
 
 
-def ha_ha_ha(syllables, phrase):
-    parts = []
-    cursor = 0
-    for start, index, speed, end, gain in phrase:
-        # Release the open vowel before the model trails off into a glide.
-        call = syllables[index][round(.031 * HA_RATE):round(end * HA_RATE)]
-        call = signal.resample(call, round(len(call) / speed))
-        call[:144] *= np.linspace(0, 1, 144)
-        call[-1100:] *= np.linspace(1, 0, 1100) ** 1.35
-        offset = round(start * HA_RATE)
-        parts.extend([np.zeros(offset - cursor), call * (gain / np.max(np.abs(call)))])
-        cursor = offset + len(call)
-    parts.append(np.zeros(round(.04 * HA_RATE)))
-    highpass = signal.butter(2, 95, fs=HA_RATE, btype="highpass", output="sos")
-    clip = signal.sosfilt(highpass, np.concatenate(parts))
-    return signal.resample_poly(clip, RATE, HA_RATE)
+def fade(clip, attack, release):
+    times = np.arange(len(clip)) / RATE
+    duration = len(clip) / RATE
+    return clip * np.interp(times, [0, attack, duration - release, duration], [0, 1, 1, 0])
+
+
+def ha_breaths(source):
+    breaths = {}
+    for recording, (start, vowel) in HA_ONSETS.items():
+        # Crossfade just into the vowel. Measure the breath before the vowel
+        # and limit the louder voiced transition so it doesn't sound doubled.
+        air = excerpt(source / f"{recording}.wav", start, vowel + .024, 260)
+        level = np.std(air[round(.018 * RATE):round((vowel - start - .003) * RATE)])
+        air = fade(np.tanh(air / (5 * level)) * 5, .023, .033)
+        speed = 1.12
+        breaths[recording] = (signal.resample(air, round(len(air) / speed)), (vowel - start) / speed)
+    return breaths
+
+
+def ha_ha_ha(source, breaths, preview, start, end, speed, accents):
+    laugh = excerpt(source / f"{preview}.mp3", start, end, 140)
+    # Balance the syllables without cutting the phrase into separate clips.
+    times = [vowel + offset for vowel, _, _ in accents for offset in (-.036, .117)]
+    levels = [gain for _, _, gain in accents]
+    laugh *= np.interp(np.arange(len(laugh)) / RATE + start, times, np.repeat(levels, 2))
+    laugh = fade(signal.resample(laugh, round(len(laugh) / speed)), .045, .061)
+    lead = .068
+    clip = np.pad(laugh / np.std(laugh), (round(lead * RATE), round(.054 * RATE)))
+    for vowel, recording, _ in accents:
+        breath, duration = breaths[recording]
+        offset = round((lead + (vowel - start) / speed + .010 - duration) * RATE)
+        clip[offset:offset+len(breath)] += breath * .60
+    return clip
 
 
 def correct():
@@ -159,8 +176,8 @@ def encode(samples, output, work, level_in, drive, level_out):
 
 def main():
     parser = argparse.ArgumentParser(description="Rebuild the Hungry Monsters MP3s.")
-    parser.add_argument("source", type=Path, help="Directory of Kokoro files and Freesound previews")
-    parser.add_argument("--ha-only", action="store_true", help="Rebuild just the four spoken ha cues")
+    parser.add_argument("source", type=Path, help="Directory of course recordings and Freesound previews")
+    parser.add_argument("--ha-only", action="store_true", help="Rebuild just the four ha cues")
     parser.add_argument("--output", type=Path, default=Path.cwd())
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -172,9 +189,9 @@ def main():
                 suffix = "" if index == 1 else f"-{index}"
                 encode(samples, args.output / f"ho-ho-ho{suffix}.mp3", work, -17.4, 1.41, -17.6)
             encode(correct(), args.output / "correct.mp3", work, -21, .87, -21)
-        syllables = spoken_ha(args.source)
+        breaths = ha_breaths(args.source)
         for index, phrase in enumerate(HA_PHRASES, 1):
-            samples = ha_ha_ha(syllables, phrase)
+            samples = ha_ha_ha(args.source, breaths, *phrase)
             suffix = "" if index == 1 else f"-{index}"
             encode(samples, args.output / f"ha-ha-ha{suffix}.mp3", work, -19.4, 1, -19)
 
