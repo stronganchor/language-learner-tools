@@ -1270,6 +1270,83 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_frog_pond_starter_keeps_partial_child_progress_playable_without_changing_bubble_pop_or_adults(): void
+    {
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $starter = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($starter, $ws);
+        update_term_meta($ws, 'll_tools_games_starter_category_id', $starter);
+        update_term_meta($starter, 'll_quiz_prompt_type', 'audio');
+        update_term_meta($starter, 'll_quiz_option_type', 'image');
+        $this->setCategoryEnabledGames($starter, ['bubble-pop']);
+        $words = [];
+        for ($i = 0; $i < 6; ++$i) {
+            $words[] = $this->createWordWithGameMedia("Pond $i", "Picture $i", $starter, $ws, true, ['isolation' => "Pond $i"]);
+        }
+        $noImage = $this->createWordWithGameMedia('Audio only', 'No picture', $starter, $ws, false, ['isolation' => 'Audio only']);
+        update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['words' => [$words[5]]]);
+        $visible = array_slice($words, 0, 5);
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        foreach (['0-4' => 0, '5-9' => 1, '10+' => 4, 'adult' => 1] as $age => $studied) {
+            $child = $age !== 'adult';
+            $uid = $child ? self::factory()->user->create(['role' => 'subscriber']) : $parent;
+            if ($child) {
+                $this->assertTrue(ll_tools_family_link_child($parent, $uid));
+                $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $uid, $age));
+            }
+            wp_set_current_user($uid);
+            $this->seedWordProgressRow($uid, $noImage, $starter, $ws, ['total_coverage' => 1]);
+            foreach (array_slice($visible, 0, $studied) as $id) {
+                $this->seedWordProgressRow($uid, $id, $starter, $ws, ['total_coverage' => 1]);
+            }
+            $this->assertTrue(ll_tools_wordset_games_progress_scope($ws, $uid)['has_progress']);
+            $expected = $child ? $visible : array_slice($visible, 0, $studied);
+            foreach ([false, true] as $full) {
+                $catalog = ll_tools_wordset_games_build_catalog($ws, $uid, $full);
+                $this->assertSame($studied, $catalog['bubble-pop']['available_word_count'], $age);
+                $this->assertFalse($catalog['bubble-pop']['launchable'], $age);
+                $frog = $catalog['frog-pond'];
+                $this->assertSame($child, $frog['launchable'], $age);
+                $this->assertSame(count($expected), $frog['available_word_count'], $age);
+                $this->assertEqualsCanonicalizing($full ? $expected : [], array_column($frog['words'], 'id'), $age);
+            }
+            $launch = ll_tools_wordset_games_build_launch_entry('frog-pond', $ws, $uid);
+            $this->assertSame($child, $launch['launchable'], $age);
+            $this->assertEqualsCanonicalizing($expected, array_column($launch['words'], 'id'), $age);
+            $this->assertFalse(ll_tools_wordset_games_build_launch_entry('bubble-pop', $ws, $uid)['launchable'], $age);
+        }
+    }
+
+    public function test_frog_pond_starter_respects_lesson_visibility_and_game_settings_even_with_prior_progress(): void
+    {
+        $fixture = $this->createGamesFixture(6);
+        $ws = $fixture['wordset_id'];
+        $starter = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        $this->assertNotWPError(wp_update_term($starter, 'word-category', ['name' => 'Hayvanlar 1']));
+        $this->assertSame($starter, ll_tools_wordset_games_starter_category_id($ws));
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, '0-4'));
+        wp_set_current_user($child);
+        $this->seedWordProgressRow($child, $fixture['missing_image_word_id'], $starter, $ws, ['total_coverage' => 1]);
+        $this->assertTrue(ll_tools_wordset_games_build_launch_entry('frog-pond', $ws, $child)['launchable']);
+        foreach (['hidden', 'game disabled'] as $reason) {
+            update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, $reason === 'hidden' ? ['categories' => [$starter]] : []);
+            if ($reason === 'game disabled') {
+                $this->setCategoryEnabledGames($starter, ['space-shooter']);
+            }
+            foreach ([false, true] as $full) {
+                $catalog = ll_tools_wordset_games_build_catalog($ws, $child, $full);
+                $this->assertFalse($catalog['frog-pond']['launchable'], $reason);
+                $this->assertSame(0, $catalog['frog-pond']['available_word_count'], $reason);
+            }
+            $entry = ll_tools_wordset_games_build_launch_entry('frog-pond', $ws, $child);
+            $this->assertFalse($entry['launchable'], $reason);
+            $this->assertSame([], $entry['words'], $reason);
+        }
+    }
+
     public function test_child_selection_plans_exclude_restricted_words_and_the_youngest_profiles_cannot_open_advanced_modes(): void
     {
         $fixture = $this->createGamesFixture(10);

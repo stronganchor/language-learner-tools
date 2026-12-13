@@ -54,6 +54,11 @@ or **Ages 10+** if no other range was set.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
 
+Frog Pond uses the child's studied picture words when enough are available.
+If the child has started studying but cannot play a full round yet, Frog Pond
+can use the course's starter lesson. The same game permissions, child content
+filters and media requirements apply. Bubble Pop keeps its own study cycle.
+
 The game buttons on the two youngest home pages use the Games catalog
 animations, with still previews for reduced motion. On phones the buttons
 stack one per row.

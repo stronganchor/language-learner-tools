@@ -2716,7 +2716,8 @@ function ll_tools_wordset_games_build_practice_launch_pool(
     string $game_slug = '',
     ?array $offline_category_ids = null,
     array $recent_word_ids = [],
-    ?array $cycle_word_ids = null
+    ?array $cycle_word_ids = null,
+    bool $starter_only = false
 ): array {
     $cap = ll_tools_wordset_games_space_shooter_launch_word_cap();
     if ($game_slug === 'bubble-pop') {
@@ -2725,7 +2726,7 @@ function ll_tools_wordset_games_build_practice_launch_pool(
         $cap = ll_tools_wordset_games_unscramble_launch_word_cap();
     }
     $plan = ll_tools_wordset_games_build_practice_deferred_count_pool(
-        $wordset_id, $user_id, $game_slug, $cap, $offline_category_ids, null, $recent_word_ids, $cycle_word_ids
+        $wordset_id, $user_id, $game_slug, $cap, $offline_category_ids, null, $recent_word_ids, $cycle_word_ids, $starter_only
     );
     $categories = $plan['categories'];
     $words = [];
@@ -2751,6 +2752,7 @@ function ll_tools_wordset_games_build_practice_launch_pool(
         'launch_word_count' => count($words),
         'launchable' => count($words) >= $plan['minimum_word_count'],
         'pool_source' => substr($plan['pool_source'], 0, -strlen('_deferred_count')),
+        'source_complete' => $plan['source_complete'],
         'category_ids' => $plan['category_ids'],
         'enabled_category_count' => count($plan['category_ids']),
         'words' => $words,
@@ -3225,6 +3227,7 @@ function ll_tools_wordset_games_finalize_deferred_count_pool(array $source_pool,
         'launch_word_count' => min($available_word_count, $resolved_launch_word_cap),
         'launchable' => $available_word_count >= $minimum_word_count,
         'pool_source' => isset($source_pool['pool_source']) ? (string) $source_pool['pool_source'] : 'deferred_count',
+        'source_complete' => !empty($source_pool['source_complete']),
         'category_ids' => ll_tools_wordset_games_pool_category_ids($source_pool),
         'words' => [],
     ];
@@ -3457,7 +3460,8 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     ?array $offline_category_ids = null,
     ?array $bubble_count_category_ids = null,
     array $recent_word_ids = [],
-    ?array $cycle_word_ids = null
+    ?array $cycle_word_ids = null,
+    bool $starter_only = false
 ): array {
     $uid = $offline_category_ids === null ? (int) ($user_id ?: get_current_user_id()) : 0;
     $categories = ll_tools_wordset_games_visible_categories(
@@ -3467,7 +3471,9 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     $cycle_enabled = $game_slug === 'bubble-pop' && $offline_category_ids === null && $uid > 0 && $cycle_word_ids !== null;
     $cycle_source_complete = $complete;
     if ($offline_category_ids === null && $categories) {
-        $scope = ll_tools_wordset_games_progress_scope($wordset_id, $uid, $scope_complete);
+        $scope = $starter_only
+            ? ['has_progress' => false, 'starter_category_id' => ll_tools_wordset_games_starter_category_id($wordset_id, $scope_complete)]
+            : ll_tools_wordset_games_progress_scope($wordset_id, $uid, $scope_complete);
         $cycle_source_complete = $cycle_source_complete && $scope_complete;
         $use_progress = $scope['has_progress'];
         if (!$use_progress) {
@@ -3564,6 +3570,7 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     $plan = [
         'minimum_word_count' => ll_tools_wordset_games_min_word_count(),
         'pool_source' => $source . '_deferred_count',
+        'source_complete' => $cycle_source_complete && $ids_complete && $caption_data_complete,
         'category_ids' => $category_ids,
         'categories' => $categories,
         'available_word_count' => $count,
@@ -4491,11 +4498,33 @@ function ll_tools_wordset_games_bubble_catalog_entry(array $card, array $pool, b
     ], $include_payload);
 }
 
-/** Both picture games use the same category permissions and bounded, caption-free practice pool. */
-function ll_tools_wordset_games_picture_catalog_entries(array $cards, array $pool, bool $include_payload, bool $online): array {
+/** A child can have study history before learning enough pictured words for a round.
+ * Reuse the course starter with the child's own game, word and category restrictions.
+ * Never change pools on an incomplete progress read or modify Bubble Pop's cycle.
+ */
+function ll_tools_wordset_games_frog_pool(int $wordset_id, int $user_id, array $pool, bool $include_payload): array {
+    $uid = $user_id ?: get_current_user_id();
+    if (!empty($pool['launchable']) || empty($pool['source_complete'])
+        || !str_starts_with($pool['pool_source'], 'studied') || ll_tools_child_profile_age_range($uid) === '') {
+        return $pool;
+    }
+    $starter = $include_payload
+        ? ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $uid, 'bubble-pop', starter_only: true)
+        : ll_tools_wordset_games_finalize_deferred_count_pool(
+            ll_tools_wordset_games_build_practice_deferred_count_pool($wordset_id, $uid, 'bubble-pop', starter_only: true),
+            'bubble-pop', ll_tools_wordset_games_bubble_pop_launch_word_cap()
+        );
+    return !empty($starter['source_complete']) && !empty($starter['launchable']) ? $starter : $pool;
+}
+
+/** Both picture games share the same category permissions and bounded, caption-free practice pool. */
+function ll_tools_wordset_games_picture_catalog_entries(
+    array $cards, array $pool, bool $include_payload, bool $online, int $wordset_id, int $user_id
+): array {
     $entries = ['bubble-pop' => ll_tools_wordset_games_bubble_catalog_entry($cards['bubble-pop'], $pool, $include_payload)];
     if ($online) {
-        $entries['frog-pond'] = $cards['frog-pond'] + $entries['bubble-pop'];
+        $frog = ll_tools_wordset_games_frog_pool($wordset_id, $user_id, $pool, $include_payload);
+        $entries['frog-pond'] = ll_tools_wordset_games_bubble_catalog_entry($cards['frog-pond'], $frog, $include_payload);
     }
     return $entries;
 }
@@ -4516,7 +4545,7 @@ function ll_tools_wordset_games_build_catalog(
                 ll_tools_wordset_games_build_practice_deferred_count_pool($wordset_id, $user_id, 'bubble-pop'),
                 'bubble-pop', ll_tools_wordset_games_bubble_pop_launch_word_cap()
             );
-        return ll_tools_wordset_games_picture_catalog_entries($cards, $bubble_pop, $include_payload, $offline_category_ids === null);
+        return ll_tools_wordset_games_picture_catalog_entries($cards, $bubble_pop, $include_payload, $offline_category_ids === null, $wordset_id, $user_id);
     }
     if ($include_payload) {
         $space_shooter = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $user_id, 'space-shooter', $offline_category_ids);
@@ -4556,7 +4585,7 @@ function ll_tools_wordset_games_build_catalog(
         'words' => isset($space_shooter['words']) && is_array($space_shooter['words']) ? $space_shooter['words'] : [],
     ], $include_payload);
 
-    $catalog += ll_tools_wordset_games_picture_catalog_entries($cards, $bubble_pop, $include_payload, $offline_category_ids === null);
+    $catalog += ll_tools_wordset_games_picture_catalog_entries($cards, $bubble_pop, $include_payload, $offline_category_ids === null, $wordset_id, $user_id);
 
     $unscramble_pool = $include_payload
         ? ll_tools_wordset_games_build_unscramble_pool($wordset_id, $user_id, $offline_category_ids)
@@ -6723,6 +6752,9 @@ function ll_tools_wordset_games_build_launch_entry(
     if (in_array($slug, ['space-shooter', 'bubble-pop', 'frog-pond'], true)) {
         $pool_slug = $slug === 'frog-pond' ? 'bubble-pop' : $slug;
         $launch_pool = ll_tools_wordset_games_build_practice_launch_pool($wordset_id, $uid, $pool_slug, null, $recent_word_ids, $cycle_word_ids);
+        if ($slug === 'frog-pond') {
+            $launch_pool = ll_tools_wordset_games_frog_pool($wordset_id, $uid, $launch_pool, true);
+        }
         $minimum = (int) ($launch_pool['minimum_word_count'] ?? ll_tools_wordset_games_min_word_count());
         $available_count = (int) ($launch_pool['available_word_count'] ?? 0);
         $launch_word_cap = $slug === 'space-shooter'
