@@ -75,7 +75,7 @@
         const missed = new Set();
         const initial = {
             step:0, lane:0, standing:0, jump:0, shore:0, wrong:-1, miss:0, won:false,
-            mistakes:0, sinking:false, lost:false
+            mistakes:0, sinking:false, lost:false, reveal:-1
         };
         const state = {
             ...initial, count, missed,
@@ -93,6 +93,7 @@
         dialog.dataset.state = 'loading';
         dialog.setAttribute('aria-label',text.title);
         dialog.innerHTML = '<canvas aria-hidden="true"></canvas>'
+            + '<canvas class="ll-frog__water" aria-hidden="true"></canvas>'
             + '<div class="ll-frog__bar"><button type="button" data-frog-sound aria-pressed="true"></button>'
             + '<button type="button" data-frog-mode hidden></button>'
             + '<div class="ll-frog__progress" role="progressbar"></div>'
@@ -139,7 +140,7 @@
             dots.forEach((dot,i) => dot.classList.toggle('filled',i<state.step));
         }
         function message(key,action) {
-            stage.hidden = true;
+            stage.hidden = !(key==='gameOver' && state.reveal>=0);
             notice.hidden = false;
             status.textContent = text[key];
             if (preReader) status.nextElementSibling.innerHTML = svg(key === 'win' ? 'check' : key);
@@ -163,19 +164,20 @@
             listen.classList.remove('playing','waiting');
         }
         function play() {
-            if (closed || mode || dialog.dataset.state !== 'ready') return;
+            const reviewing = state.lost && state.reveal>=0;
+            if (closed || mode || (!reviewing && dialog.dataset.state !== 'ready')) return;
             stopAudio();
             const id = playId;
             if (audio.src !== current.target.audio) audio.src = current.target.audio;
             audio.currentTime = 0;
             listen.classList.add('playing');
             button(listen,'replayAudio');
-            mediaDeadline = setTimeout(() => { if (playId===id && !closed) error(); },15000);
+            if (!reviewing) mediaDeadline = setTimeout(() => { if (playId===id && !closed) error(); },15000);
             audio.play()?.then(() => { if (playId===id) clearTimeout(mediaDeadline); }).catch(err => {
                 if (id !== playId || closed) return;
                 clearTimeout(mediaDeadline);
                 listen.classList.remove('playing');
-                if (err.name === 'NotAllowedError') {
+                if (reviewing || err.name === 'NotAllowedError') {
                     button(listen,'play',text.replayAudio);
                     listen.classList.add('waiting');
                     return;
@@ -243,32 +245,41 @@
             }
             const layout = frame(width,height,state,state.reduced ? .6 : now/1000);
             if (!(state.reduced && animation)) scene?.render(layout,state);
-            if (stage.hidden || state.jump || state.shore) return;
-            if (scene && !state.reduced) {
-                choices.forEach((el,i) => {
-                    // Move the artwork with the leaf, leaving the hit area stationary.
-                    const pad = layout.lanes[i];
-                    if (pad) el.style.setProperty('--pond-bob', (pad.bob*height).toFixed(2)+'px');
-                });
+            if (stage.hidden || !layout.lanes.length || (state.reduced && animation)) return;
+            // The fallback has a fixed camera. It shares the immersion clock
+            // with the live scene, but its pads stay in their original lanes.
+            const reposition = positionChoices || state.jump || state.lost;
+            let points = layout.lanes;
+            if (!scene && reposition) {
+                const portrait = window.matchMedia('(orientation: portrait)').matches;
+                points = frame(portrait ? 504 : 1080,portrait ? 1008 : 670,
+                    {...initial, count:6},.58).lanes;
             }
             if (positionChoices) {
-                positionChoices = false;
-                // The static art uses two fixed cameras, independent of the
-                // viewport aspect ratio. Use the same projected pad centers.
-                const portrait = window.matchMedia('(orientation: portrait)').matches;
-                const points = scene ? layout.lanes : frame(portrait ? 504 : 1080,
-                    portrait ? 1008 : 670, {...state, step:0, standing:0, count:6, jump:0, shore:0}, .58).lanes;
-                // Keep the full leaf tappable without spilling into the next lane.
                 const targetWidth = (points[1].left-points[0].left)*width*.91;
                 pads.style.setProperty('--pond-target',targetWidth+'px');
-                choices.forEach((el,i) => {
-                    const point = points[i];
-                    el.style.left = point.left*100 + '%';
-                    el.style.top = point.top*100 + '%';
-                });
                 if (mode===1) choices.forEach(fitLabel);
                 if (mode===2) fitLabel(prompt);
+                positionChoices = false;
             }
+            choices.forEach((el,i) => {
+                const pad = layout.lanes[i];
+                if (reposition) {
+                    el.style.left = points[i].left*100 + '%';
+                    el.style.top = (scene ? points[i].top : state.lost ? .765 : points[i].top)*100 + '%';
+                }
+                // Only the tile bobs. The button stays still until the row is locked.
+                const bob = scene ? pad.bob : 0;
+                el.style.setProperty('--pond-bob', (bob*height).toFixed(2)+'px');
+                if (pad.card || pad.phase) {
+                    el.style.setProperty('--pond-dive',pad.card.toFixed(4));
+                    el.style.setProperty('--pond-roll',pad.roll.toFixed(4)+'rad');
+                    el.style.setProperty('--pond-leaf',pad.sink.toFixed(4));
+                    el.classList.toggle('immersing',pad.card>0 && pad.card<1);
+                    el.classList.toggle('dipped',pad.card===1);
+                    el.classList.toggle('submerged',pad.card===1 && pad.sink===1);
+                }
+            });
         }
         function animate(key,duration,done,end=1) {
             animation = {key,duration:state.reduced ? 260/end : duration,end,done,start:performance.now()};
@@ -287,7 +298,7 @@
                 choices[i].classList.add('missed');
                 state.wrong = i;
                 effect('splash');
-                animate('miss',790,() => {
+                animate('miss',1080,() => {
                     state.wrong = -1;
                     choices.forEach((el,j)=>el.disabled=missed.has(j));
                     switcher.disabled = false;
@@ -299,13 +310,25 @@
             state.lane = i-1;
             const duration = 1120 + 105*Math.abs(state.lane-state.standing);
             if (state.sinking) {
+                // Only the single-miss group sees the solution on a loss.
+                if (mistakeLimit===1) state.reveal=current.row.indexOf(current.target);
                 dialog.dataset.state = 'sinking';
                 // Give the frog time to hit the leaf, sink and leave a ring of bubbles.
                 animate('jump',duration,() => {
                     state.lost = true;
                     dialog.dataset.state = 'lost';
                     switcher.hidden = true;
+                    if (state.reveal>=0) {
+                        const correct=choices[state.reveal];
+                        correct.classList.add('correct');
+                        correct.insertAdjacentHTML('beforeend','<span class="ll-frog__check">'+svg('check')+'</span>');
+                        if (current.target.label) correct.setAttribute('aria-label',current.target.label);
+                        dialog.classList.toggle('ll-frog--right',state.reveal===2);
+                        dialog.classList.add('ll-frog--review');
+                        positionChoices=true;
+                    }
                     message('gameOver','playAgain');
+                    if (state.reveal>=0 && !mode) play();
                 },1.65);
                 return;
             }
@@ -363,13 +386,18 @@
             choices.forEach((el,i) => {
                 const word = row[i];
                 el.classList.toggle('missed',missed.has(i));
-                el.classList.remove('correct');
+                el.classList.remove('correct','immersing','dipped');
+                el.classList.toggle('submerged',missed.has(i));
+                for (const prop of ['--pond-roll','--pond-dive','--pond-leaf']) el.style.removeProperty(prop);
                 el.disabled = missed.has(i);
                 const tile = document.createElement('span');
                 tile.className = 'll-frog__tile';
                 if (mode===1) tile.appendChild(document.createElement('span')).textContent = word.label;
                 else tile.append(imageFor(word));
-                el.replaceChildren(tile);
+                const surface = document.createElement('span');
+                surface.className = 'll-frog__surface';
+                surface.append(tile);
+                el.replaceChildren(surface);
                 el.setAttribute('aria-label',mode===1 ? word.label : text.choice+' '+(i+1));
             });
             dialog.dataset.state = 'ready';
@@ -430,6 +458,8 @@
             onClose();
         }
         async function start() {
+            stopAudio();
+            dialog.classList.remove('ll-frog--review');
             message('loading');
             dialog.dataset.state = 'loading';
             blocked.clear();
@@ -451,7 +481,7 @@
                         loading, new Promise((_,reject)=>{ deadline = setTimeout(reject,20000); })
                     ]).finally(()=>clearTimeout(deadline));
                     if (closed) return;
-                    try { scene = renderer.createScene(canvas,bytes); }
+                    try { scene = renderer.createScene(canvas,bytes,get('.ll-frog__water')); }
                     catch (_) { scene = null; }
                     if (!scene) dialog.classList.add('no-webgl');
                     frame = renderer.frame;
@@ -473,7 +503,7 @@
             if (closed) return;
             dialog.classList.add('no-webgl');
             scene = null;
-            dialog.classList.remove('ll-frog--right');
+            dialog.classList.toggle('ll-frog--right',state.lost && state.reveal===2);
             choices.forEach(el=>el.style.removeProperty('--pond-bob'));
             dirty = positionChoices = true;
         });

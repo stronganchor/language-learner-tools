@@ -23,7 +23,7 @@ const fs = require('node:fs');
                 canvas.width = width;
                 canvas.height = height;
                 const state = {step,count:6,lane:0,standing:0,jump:0,shore:0,miss:0,wrong:-1,won:step===7,
-                    sinking:lost,lost,missed:new Set(step===0 ? [0,1,2] : [])};
+                    sinking:lost,lost,missed:new Set(step===0 || lost ? [0,1,2] : [])};
                 const layout = frame(width,height,state,.58);
                 if (cover) {
                     layout.rx = 3.97;

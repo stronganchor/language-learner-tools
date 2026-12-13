@@ -62,6 +62,7 @@ filters and media requirements apply. Bubble Pop keeps its own study cycle.
 In Frog Pond, children ages 0–4 can keep trying and the frog never sinks.
 For ages 5–9, the frog sinks on the second mistake of a crossing.
 For ages 10+, adults and guests, the frog sinks on the first mistake.
+Both wrong pads sink and the correct answer stays visible until replay.
 The same rules apply from the home shortcut and the Games page, including
 when the course hides written choices.
 

@@ -11,7 +11,9 @@ The camera follows the frog through a fixed circular pond. The three large
 front pads are the only choices. The next rows come into view as the camera
 advances. In `js/frog-pond-scene.js`, `frame` projects all pads and computes
 the frog's flight. The same leaf heights animate the images and words
-inside stationary HTML buttons. The water samples a low-resolution
+inside stationary HTML buttons. A single immersion curve drives each
+departing leaf, its picture or word, and its ripples. During a leap the
+pond draws behind the choices and the frog draws in front of them. The water samples a low-resolution
 reflected view of the same Blender meshes. Regenerate the preview and
 static views whenever this framing or the water changes.
 
@@ -22,7 +24,9 @@ matching a picture to a word and matching a word to a picture. A missed pad
 sinks for every player. The family profile controls how many mistakes
 end the crossing. Ages 0–4 can retry indefinitely, ages 5–9 lose on the
 second miss, and everyone else loses on the first. A fatal miss sends
-the frog onto the sinking pad. Replaying resets the mistake count.
+the frog onto the sinking pad. For ages 10+, adults and guests, the
+other wrong pad sinks too. The correct answer stays visible until replay.
+Listening mode repeats the recording. Replaying resets the mistake count.
 Number keys 1–3 also select pads. Escape closes the activity.
 
 ## Rebuilding assets

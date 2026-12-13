@@ -68,6 +68,7 @@ uniform vec3 view;
 uniform vec3 stream;
 uniform vec2 shore;
 uniform vec4 waves[6];
+uniform vec3 immersions;
 uniform vec4 splash;
 uniform sampler2D reflection;
 float hash(vec2 p) {
@@ -140,9 +141,18 @@ void main() {
         vec2 q=(local-waves[i].xy)/waves[i].zw;
         float r=length(q)+.029*(b-.5);
         float age=fract(t*.48+float(i)*.31);
-        col*=1.-.38*(1.-smoothstep(.64,1.24,length(q-vec2(.09,.08))));
+        float fall=0.;
+        if(i<3) fall=immersions[i];
+        float afloat=1.-smoothstep(.09,.53,fall);
+        col*=1.-.38*afloat*(1.-smoothstep(.64,1.24,length(q-vec2(.09,.08))));
         float ring=abs(r-1.03-.23*age);
-        col+=vec3(.34,.32,.24)*(1.-smoothstep(.003,.025,ring))*(1.-age)*(.46+a);
+        col+=vec3(.34,.32,.24)*(1.-smoothstep(.003,.025,ring))*(1.-age)*(.46+a)*afloat;
+        // Each leaf displaces its own water, even when two sink at once.
+        float trail=r-.73-.96*fall;
+        float foam=smoothstep(.0,.19,fall)*(1.-smoothstep(.32,1.,fall));
+        float crest1=1.-smoothstep(.0,.065,abs(trail+.047*(b-.5)));
+        float crest2=1.-smoothstep(.0,.045,abs(trail+.25+.036*a));
+        col+=vec3(.53,.65,.63)*(crest1+.49*crest2)*foam*(.37+.65*a);
     }
     col+=vec3(.66,.86,.88)*wake*(.35+.65*cos(crest*18.));
     gl_FragColor=vec4(col,1.);
@@ -162,7 +172,7 @@ function program(gl, vs, fs) {
     gl.linkProgram(id);
     if (!gl.getProgramParameter(id, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(id));
     const uniforms = {id};
-    for (const key of ['model','view','light','alpha','stream','waves','splash','shore','reflection','mirrorZ']) {
+    for (const key of ['model','view','light','alpha','stream','waves','splash','shore','reflection','mirrorZ','immersions']) {
         uniforms[key] = gl.getUniformLocation(id, key);
     }
     return uniforms;
@@ -265,6 +275,15 @@ function garden(draw, layout) {
     }
 }
 
+// The card, the leaf and its wake use a single clock. The rim dips first,
+// then rolls as water runs across the leaf. The wake outlasts the leaf.
+function immersion(phase, side) {
+    const sink=ease((phase-.07)/.77);
+    const tip=sin(PI*ease(phase/.86));
+    return {phase,sink,tilt:.32*tip,roll:side*.18*tip,
+        drop:.46*sink+.19*ease(phase/.36), card:ease((phase-.05)/.82)};
+}
+
 // All scenery uses fixed world metres. Only the camera moves between rows.
 // Limit lateral tracking so all three choices fit even on a narrow phone.
 export function frame(width, height, state, time) {
@@ -272,15 +291,18 @@ export function frame(width, height, state, time) {
     const {step,count,lane,standing=0,jump,shore:finish,miss,wrong,sinking,lost} = state;
     const leap=lost ? 1.65 : finish || jump;
     const travel=clamp((leap-.16)/.55);
-    const pan=ease((leap-.19)/.8);
+    const reveal=state.reveal>=0;
+    const follow=ease((leap-.19)/.8);
+    // A little extra distance leaves all three lanes in view for the answer.
+    const pan=follow*(reveal ? .62 : 1);
     const span=min(w*.326,count===1 ? 2.66 : count===2 ? 3.47 : 3.83), rx=span*(.44+.021*ease((9-w)/4)), ry=min(1.12,rx*1.2);
     const scroll=(step+pan)*stride;
-    const track=mix(standing,lane,pan)*span*.218;
+    const track=mix(standing,reveal ? 0 : lane,follow)*span*.218;
     const center=(count+1)*stride/2;
     // Leave enough room around the side leaves in shorter games too.
     const shore={center,radius:center-(count<3 ? .61 : .98)};
     const impact=clamp((leap-.71)/.29);
-    const plunge=sinking ? ease((leap-.73)/.71) : 0;
+    const plunge=sinking ? ease((leap-.76)/.68) : 0;
     const dip=.105*Math.exp(-impact*3.6)*sin(impact*PI*3);
     function row(n) {
         const y=n*stride-scroll;
@@ -291,17 +313,23 @@ export function frame(width, height, state, time) {
             const x=i*span-track;
             const target=active && i===lane;
             const removed=active && state.missed?.has(index);
-            let sink=removed ? 1 : 0;
-            if (active && wrong===index) sink=ease(miss/.8);
-            if (target && sinking) sink=plunge;
-            // Once the right answer is chosen, only the landing leaf remains.
-            if (active && !target && !sinking && !removed) sink=ease((jump-.21)/.56);
-            if (!active && n===step && i!==standing) sink=1;
+            let phase=removed || (n===step && i!==standing) ? 1 : 0;
+            if (active && wrong===index) phase=miss;
+            if (target && sinking) phase=clamp((leap-.71)/.86);
+            if (active && !target && !removed) {
+                if (!sinking) phase=clamp((jump-.075-.032*index)/.85);
+                else if (reveal && index!==state.reveal) phase=clamp((leap-.52)/.89);
+            }
+            const motion=immersion(phase,i || -1);
+            // The frog lands on top of the chosen picture. Let that picture
+            // settle behind it, leaving the supporting leaf on a good jump.
+            if (target && jump && !sinking) motion.card=ease((jump-.44)/.39);
+            if (active && sinking && !reveal && !target && !removed) motion.card=ease((leap-.61)/.72);
             const lift=.065*sin(time*2.1+i*2+n) - (target ? dip : 0);
-            const z=.06+lift-.72*sink;
+            const z=.06+lift-motion.drop;
             const projected=scale-k*z*pitch;
             return {
-                x,y,z,rx,ry,sink,yaw:[.53,-.51,.61][index],
+                x,y,z,rx,ry,...motion,yaw:[.53,-.51,.61][index],
                 left:.5+x/(scale*w),top,
                 bob:horizon-(y*pitch+z*depth)*.1/projected-top
             };
@@ -317,22 +345,32 @@ export function frame(width, height, state, time) {
     const fx=standing*span+dx*travel-track, fy=(travel-pan)*stride;
     const arc=4*travel*(1-travel);
     const base=mix(current[standing+1]?.z ?? -.08,lanes[lane+1]?.z ?? -.08,travel)+.08;
-    const z=base+(1.52+.085*abs(dx))*arc-2.05*plunge;
+    const z=base+(1.52+.085*abs(dx))*arc-2.14*plunge;
     return {w,span,rx,ry,rows,lanes,current,travel,pan,scroll,track,leap,t:time,shore,
         fx,fy,z,dx,arc,impact,plunge};
 }
 
 // Build one set of poses for both the visible scene and its reflection.
-function objects(draw, layout, state) {
+function objects(draw, foreground, layout, state) {
     const {w,rx,ry,lanes,rows,current,travel,leap,t,fx,fy,z,dx,arc,impact,plunge,cover} = layout;
     const {lane,miss,wrong,won,reduced,sinking,lost} = state;
     garden(draw,layout);
     function leaf(p,i) {
         if (p.sink===1 || p.y>groundY(0)+p.ry || p.y<-3.5) return;
-        const tilt=.017*sin(t*2+i+p.y*.2)-.32*sin(PI*p.sink);
+        const tilt=.017*sin(t*2+i+p.y*.2)-p.tilt;
         const base=pose(p.x,p.y,p.z,p.rx,p.ry,min(1,p.rx),0,tilt);
-        const brightness=1-.18*ease((p.y-stride)/stride)-.16*p.sink;
-        draw('pad',pose(0,0,0,1,1,1,p.yaw,0,base),brightness);
+        const brightness=1-.18*ease((p.y-stride)/stride)-.23*p.sink;
+        draw('pad',pose(0,0,0,1,1,1,p.yaw+p.roll,0,base),brightness);
+        if (p.phase>0 && p.phase<1) {
+            // Air escapes along the submerged edge, then the last bubbles pop.
+            for (let j=0;j<12;j++) {
+                const age=(p.phase-.13-j*.044)/.34;
+                if (age<=0 || age>=1) continue;
+                const a=2.4*j+i, d=(.047+.026*sin(j))*sin(PI*age);
+                foreground('bead',pose(p.x+cos(a)*p.rx*(.86-.24*age),
+                    p.y+sin(a)*p.ry*(.86-.24*age),.04+.44*age,d,d,d*1.21));
+            }
+        }
     }
     if (cover) {
         draw('pad',pose(0,0,.02,rx,ry,1,.56));
@@ -352,7 +390,7 @@ function objects(draw, layout, state) {
         const tilt=.41*arc*(2*travel-1)-.38*plunge;
         const heightZ=z+(won && !reduced ? .22*abs(sin(4*t)) : 0);
         const root=pose(fx,fy,heightZ,size,size,size,yaw,tilt);
-        frog(draw,root,t,extension,squat,cheer);
+        frog(foreground,root,t,extension,squat,cheer);
         if (arc<.96 && !plunge) {
             const ground=mix(current[state.standing+1]?.z ?? -.08,lanes[lane+1]?.z ?? -.08,travel)+.10;
             for (const spread of [.72,.92,1.08]) {
@@ -376,22 +414,23 @@ function objects(draw, layout, state) {
         const a=j*2.4, r=rx*(.69+.8*u);
         const height=4*u*(1-u)*strength*(.7+.3*sin(j*3));
         const d=.094*(1-u*.59);
-        draw('bead',pose(wet.x+cos(a)*r,wet.y+sin(a)*r,height,d,d,d*1.7,a));
+        foreground('bead',pose(wet.x+cos(a)*r,wet.y+sin(a)*r,height,d,d,d*1.7,a));
     }
     if (sinking) {
         for (let j=0;j<14;j++) {
             const u=clamp((wave-.21-.036*j)*3.5);
             if (!u || u===1) continue;
             const d=(.095+.042*sin(j*4))*sin(PI*u);
-            draw('bead',pose(wet.x+.83*sin(j*5),wet.y+.59*cos(j*2),u*.57,d));
+            foreground('bead',pose(wet.x+.83*sin(j*5),wet.y+.59*cos(j*2),u*.57,d));
         }
     }
     return [wet.x,wet.y,rx*.71+wave*strength*1.73,1-wave];
 }
 
-export function createScene(canvas, bytes) {
-    const gl = canvas.getContext('webgl', {antialias:true,alpha:false,powerPreference:'low-power'});
+export function createScene(canvas, bytes, backdrop) {
+    const gl = canvas.getContext('webgl', {antialias:true,alpha:true,powerPreference:'low-power'});
     if (!gl) return null;
+    const waterLayer=backdrop?.getContext('2d',{alpha:false});
     const length = new DataView(bytes).getUint32(0,true);
     const [size, parts] = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)));
     const solid = program(gl,vertex,fragment);
@@ -406,7 +445,7 @@ export function createScene(canvas, bytes) {
     const geometry = buffer(gl.ARRAY_BUFFER,new Uint8Array(bytes,4+length,size));
     const indices = buffer(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(bytes,4+length+size));
     gl.enableVertexAttribArray(0);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     function draw(name, matrix, light=1, alpha=1) {
         const [offset,count] = parts[name];
         gl.uniformMatrix4fv(solid.model,false,matrix);
@@ -426,10 +465,10 @@ export function createScene(canvas, bytes) {
     function render(layout, state) {
         const {w,lanes,current,scroll,track,t,shore,cover} = layout;
         const width=canvas.width, height=canvas.height;
-        const opaque=[], shadows=[];
+        const opaque=[], shadows=[], foreground=[];
         const splash=objects((name,model,light,alpha)=>{
             (alpha===undefined ? opaque : shadows).push([name,model,light,alpha]);
-        },layout,state);
+        },(...args)=>foreground.push(args),layout,state);
         const tw=Math.ceil(width/3), th=Math.ceil(height/3);
         gl.bindFramebuffer(gl.FRAMEBUFFER,mirror);
         if (mw!==tw || mh!==th) {
@@ -457,6 +496,7 @@ export function createScene(canvas, bytes) {
         gl.viewport(0,0,mw,mh);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         geometryPass(-1);
+        for (const item of foreground) draw(...item);
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
         gl.viewport(0,0,width,height);
         gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -471,10 +511,11 @@ export function createScene(canvas, bytes) {
         gl.uniform3f(pond.stream,t,track,scroll);
         gl.uniform2f(pond.shore,shore.center,shore.radius);
         const waves=[];
-        for (const p of cover ? [{x:0,y:0,rx:layout.rx,ry:layout.ry}] : [...lanes,...current]) {
-            if (!(p.sink>.47)) waves.push(p.x,p.y,p.rx,p.ry);
+        for (const p of cover ? [{x:0,y:0,rx:layout.rx,ry:layout.ry}] : [...lanes,...current.filter(p=>p.sink<1)]) {
+            waves.push(p.x,p.y,p.rx,p.ry);
         }
         while (waves.length<24) waves.push(0,-50,1,1);
+        gl.uniform3f(pond.immersions,...[0,1,2].map(i=>!cover && lanes[i] ? lanes[i].phase : 0));
         gl.uniform4fv(pond.waves,waves);
         gl.uniform4fv(pond.splash,splash);
         gl.drawArrays(gl.TRIANGLES,0,3);
@@ -484,6 +525,20 @@ export function createScene(canvas, bytes) {
         for (const item of shadows) draw(...item);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
+        // During a leap the HTML pictures belong between the pond and the
+        // frog. Save the pond color only, retaining depth for the frog and
+        // spray. The normal resting view needs no extra canvas copy.
+        const layered=!!(waterLayer && state.jump && !state.reduced);
+        if (layered) {
+            if (backdrop.width!==width || backdrop.height!==height) {
+                backdrop.width=width;
+                backdrop.height=height;
+            }
+            waterLayer.drawImage(canvas,0,0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+        canvas.classList.toggle('ll-frog__foreground',layered);
+        for (const item of foreground) draw(...item);
     }
     return {
         render,

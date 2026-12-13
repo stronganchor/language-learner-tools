@@ -163,6 +163,31 @@ test('bobbing art follows its own pad, a safe miss leaves the frog up and a fata
   await game.locator('[data-frog-close]').click();
 });
 
+test('all three lanes share the same leaf and card motion on a miss, a jump or a reveal', async ({page}) => {
+  const {game} = await mount(page);
+  const result = await page.evaluate(async () => {
+    const {frame} = await import('/js/frog-pond-scene.js');
+    const state = {step:1,count:6,standing:-1,lane:0,jump:0,shore:0,wrong:-1,miss:0};
+    const row = changes => frame(390,844,{...state,...changes},.6).lanes;
+    return [0,1,2].map(i => {
+      const reveal = (i+1)%3, lane = i-1, missed = new Set([i]);
+      const safe = row({wrong:i,miss:.4,missed})[i];
+      const leaving = row({lane:reveal-1,jump:.075+.032*i+.85*.4})[i];
+      const landed = row({lane,sinking:true,reveal,jump:.71+.86*.4})[i];
+      const other = row({lane:(i+2)%3-1,sinking:true,reveal,jump:.52+.89*.4})[i];
+      const final = row({lane,sinking:true,reveal,lost:true});
+      return {
+        moving: safe.sink>0 && safe.sink<1 && safe.card>0 && safe.card<1 && Math.abs(safe.roll)>0,
+        matched: [leaving,landed,other].every(p=>['sink','tilt','roll','card','drop'].every(k=>Math.abs(p[k]-safe[k])<1e-6)),
+        removed: row({missed})[i].card===1,
+        revealed: final.every((p,j)=>p.sink===p.card && p.sink===(j===reveal ? 0 : 1)),
+      };
+    });
+  });
+  for (const lane of result) expect(lane).toEqual({moving:true,matched:true,removed:true,revealed:true});
+  await game.locator('[data-frog-close]').click();
+});
+
 async function answers(page, choices) {
   const row = await imageChoices(choices);
   const clip = (await heard(page)).at(-1);
@@ -176,6 +201,7 @@ async function retryMistake(game, miss) {
   await expect(game).toHaveAttribute('data-state', 'ready');
   await expect(miss).toBeDisabled();
   await expect(miss).toHaveClass(/\bmissed\b/);
+  await expect(game.locator('.ll-frog__choice.correct')).toHaveCount(0);
   expect(await game.evaluate(() => window.frogTest.phases.slice(-2))).toEqual(['wrong', 'ready']);
 }
 
@@ -187,16 +213,51 @@ async function loseCrossing(game, miss) {
   await expect(game.locator('[data-frog-again]')).toHaveAccessibleName('Play again');
 }
 
-for (const [profile, limit] of [['guests by default', undefined], ['older players', 1]]) {
-  test(`the first wrong choice ends the crossing for ${profile}`, async ({page}) => {
+for (const [profile, limit, answer] of [
+  ['guests by default', undefined, 'picture'],
+  ['older players', 1, 'word'],
+]) {
+  test(`the first wrong choice ends the crossing for ${profile} and reveals only the correct ${answer}`, async ({page}) => {
+    await page.setViewportSize({width: 320, height: 568});
     await page.emulateMedia({reducedMotion: 'reduce'});
     const {game, choices, errors} = await mount(page, limit);
-    const {miss} = await answers(page, choices);
+    const {hit, miss} = await answers(page, choices);
+    const image = await hit.locator('img').getAttribute('src');
+    const label = words.find(word => word.image === image).label;
+    if (answer === 'word') {
+      await game.locator('[data-frog-mode]').click();
+      await expect(game.locator('.ll-frog__prompt img')).toHaveAttribute('src', image);
+      await expect(hit).toHaveText(label);
+    }
     await loseCrossing(game, miss);
     await expect(game.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '0');
+    await expect(choices).toHaveCount(3);
+    await expect(game.locator('.ll-frog__choice:visible')).toHaveCount(1);
+    await expect(game.locator('.ll-frog__choice.correct')).toHaveCount(1);
+    await expect(hit).toHaveClass(/\bcorrect\b/);
+    await expect(hit).toBeDisabled();
+    await expect(hit).toBeVisible();
+    if (answer === 'word') {
+      await expect(hit).toHaveText(label);
+      await expect(hit.locator('.ll-frog__tile > span')).toBeVisible();
+    } else {
+      await expect(hit.locator('img')).toHaveAttribute('src', image);
+      await expect(hit.locator('img')).toBeVisible();
+      const prompt = words.find(word => word.image === image).audio;
+      expect(await heard(page)).toEqual([prompt,prompt]);
+      await game.locator('[data-frog-audio]').click();
+      expect(await heard(page)).toEqual([prompt,prompt,prompt]);
+    }
+    const tile = hit.locator('.ll-frog__tile');
+    await expect(tile).toBeInViewport({ratio: 0.98});
+    const card = await tile.boundingBox();
+    const notice = await game.locator('.ll-frog__notice').boundingBox();
+    expect(card.x + card.width <= notice.x || notice.x + notice.width <= card.x ||
+      card.y + card.height <= notice.y || notice.y + notice.height <= card.y).toBe(true);
     await game.locator('[data-frog-again]').click();
     await expect(game).toHaveAttribute('data-state', 'ready');
-    await expect(game.locator('.ll-frog__choice:enabled')).toHaveCount(3);
+    await expect(game.locator('.ll-frog__choice:visible:enabled')).toHaveCount(3);
+    await expect(game.locator('.ll-frog__choice.correct')).toHaveCount(0);
     await game.locator('[data-frog-close]').click();
     expect(errors).toEqual([]);
   });
@@ -214,6 +275,8 @@ test('middle players lose on a second miss across rows and recover their allowan
   await expect(game).toHaveAttribute('data-state', 'ready');
   await expect(game.locator('.ll-frog__choice.missed')).toHaveCount(0);
   await loseCrossing(game, (await answers(page, choices)).miss);
+  await expect(game.locator('.ll-frog__choice:visible')).toHaveCount(0);
+  await expect(game.locator('.ll-frog__choice.correct')).toHaveCount(0);
   await expect(progress).toHaveAttribute('aria-valuenow', '1');
   await game.locator('[data-frog-again]').click();
   await expect(game).toHaveAttribute('data-state', 'ready');
@@ -288,6 +351,19 @@ test('youngest players can replay, retry both wrong pads and cross in six correc
   await game.locator('[data-frog-close]').click();
   await expect(game).toBeHidden();
   expect(await page.evaluate(() => window.frogTest.closed)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('without WebGL only the correct answer stays up after a loss', async ({page}) => {
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  const {game, choices, errors} = await mount(page,1);
+  const {hit,miss} = await answers(page,choices);
+  await loseCrossing(game,miss);
+  await expect(game).toHaveClass(/no-webgl/);
+  await expect(hit).toBeVisible();
+  await expect(hit).toHaveClass(/correct/);
+  await expect(game.locator('.ll-frog__choice:visible')).toHaveCount(1);
+  await game.locator('[data-frog-close]').click();
   expect(errors).toEqual([]);
 });
 
