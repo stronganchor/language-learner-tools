@@ -960,6 +960,7 @@ wordset can opt into it.
 - Practice mode: standard multiple-choice quiz with adaptive option count.
   - Audio prompt preference: `question` first, then `isolation`, then `introduction` (set in `js/flashcard-widget/modes/practice.js`).
 - Learning mode: guided introduction + mastery tracking.
+- Private game demos on the Bingol Merkez Games page are gated on the server by `ll_tools_game_demos_allowed()`. Only the owner's full catalog gets the private launcher and bounded animal deck. It reuses reviewed isolation and introduction recordings, and preserves picture conflicts. The demo scripts never write study progress. Hungry Monsters plays the isolation and matching laugh, then the introduction after a correct feeding. Dragon Hatchery introduces a pair, adds eggs as recall improves, and hatches each after three correct answers. Keep these demos out of the public game registry, recommendations and offline export.
   - Implementation: `js/flashcard-widget/modes/learning.js` + `selection.js`.
   - State highlights: `introducedWordIDs`, `wordIntroductionProgress`, `wordCorrectCounts`, `wrongAnswerQueue` (with `dueTurn`), `learningChoiceCount`, `learningCorrectStreak`.
   - Defaults: `MIN_CHOICE_COUNT` = 2, `MAX_CHOICE_COUNT` = 6, `MIN_CORRECT_COUNT` = 3.

@@ -212,6 +212,7 @@ require_once(__DIR__ . '/pages/wordset-zipa-games.php');
 require_once(__DIR__ . '/pages/wordset-busy-pictures.php');
 require_once(__DIR__ . '/pages/picture-parts.php');
 require_once(__DIR__ . '/pages/wordset-gender-game.php');
+require_once(__DIR__ . '/pages/wordset-game-demos.php');
 require_once(__DIR__ . '/pages/wordset-pages.php');
 require_once(__DIR__ . '/pages/wordset-editor.php');
 require_once(__DIR__ . '/pages/wordset-transcription-review.php');

@@ -30045,6 +30045,9 @@ function ll_tools_wordset_page_enqueue_assets() {
         if ($gender_game_requested) {
             return;
         }
+        if ($wordset_term instanceof WP_Term && ll_tools_game_demos_allowed($wordset_term)) {
+            ll_tools_enqueue_game_demos($wordset_term);
+        }
     } elseif ($wordset_term instanceof WP_Term && ll_tools_gender_game_daily_home($wordset_term)
         && ll_tools_user_can_view_wordset($wordset_term)) {
         ll_tools_gender_game_enqueue($wordset_term, true);
@@ -30241,7 +30244,8 @@ function ll_tools_render_wordset_games_shell(array $args): string {
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
                 <?php if ($busy_pictures) { ll_tools_busy_pictures_render_card($busy_pictures); } ?>
                 <?php if ($busy_pictures && !$young_direct && !$preview_only) { ll_tools_busy_pictures_render_3d_card((int) $wordset_term->term_id); } ?>
-                <?php if ($show_picture_parts) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
+                <?php $private_demos = !$preview_only && !$young_direct && !$as_modal && ll_tools_game_demos_allowed($wordset_term); ?>
+                <?php if ($show_picture_parts && !$private_demos) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
                 <?php if (!$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
@@ -30295,6 +30299,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         </div>
                     </article>
                 <?php endforeach; ?>
+                <?php if ($private_demos) { ll_tools_render_game_demos($wordset_term, $show_picture_parts); } ?>
             </div>
             <?php if ($preview_only) : ?>
                 </section>

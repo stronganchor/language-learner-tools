@@ -37,6 +37,58 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_private_games_never_launch_through_the_public_catalog_or_another_administrator(): void
+    {
+        $term = get_term(self::factory()->term->create(['taxonomy' => 'wordset']), 'wordset');
+        $term->term_id = 7970;
+        $term->slug = 'bingol-merkez';
+        $admin = self::factory()->user->create(['role' => 'administrator']);
+        if ($admin === 2) {
+            $admin = self::factory()->user->create(['role' => 'administrator']);
+        }
+        $site = static fn() => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        try {
+            foreach ([0, $admin] as $id) {
+                wp_set_current_user($id);
+                foreach (['hungry-monsters', 'dragon-hatchery'] as $slug) {
+                    $_GET['ll_game'] = $slug;
+                    $this->assertFalse(ll_tools_game_demos_allowed($term));
+                    $this->assertSame([], ll_tools_game_demo_words($term));
+                    $this->assertFalse(ll_tools_wordset_games_guest_can_play($slug));
+                    $this->assertArrayNotHasKey($slug, ll_tools_wordset_games_shell_catalog());
+                    ll_tools_enqueue_game_demos($term);
+                    $this->assertFalse(wp_script_is('ll-' . $slug, 'enqueued'));
+                    $this->assertFalse(wp_style_is('ll-' . $slug . '-css', 'enqueued'));
+                }
+            }
+        } finally {
+            remove_filter('home_url', $site);
+        }
+    }
+
+    public function test_monster_cues_require_matching_isolation_and_introduction_recordings(): void
+    {
+        $word = [
+            'id' => 12, 'image' => 'cat.webp', 'title' => 'Cat',
+            'audio_files' => [['url' => 'cat.mp3', 'recording_type' => 'isolation', 'option_blocked_ids' => [13]]],
+        ];
+        $clips = [
+            'isolation' => ['url' => 'cat.mp3', 'text' => 'Pısing'],
+            'question' => ['url' => 'question.mp3'],
+        ];
+        $this->assertSame([], ll_tools_game_demo_word($word, 'feminine', $clips));
+        $clips['introduction'] = ['url' => 'intro.mp3'];
+        $card = ll_tools_game_demo_word($word, 'feminine', $clips);
+        $this->assertSame('intro.mp3', $card['intro']);
+        $this->assertSame('cat.mp3', $card['audio']);
+        $this->assertSame([13], $card['audio_files'][0]['option_blocked_ids']);
+        $this->assertSame([], ll_tools_game_demo_word($word, 'other', $clips));
+        $this->assertSame([], ll_tools_game_demo_word($word + ['grammatical_plurality' => 'Plural'], 'feminine', $clips));
+        $clips['isolation']['url'] = 'wrong-word.mp3';
+        $this->assertSame([], ll_tools_game_demo_word($word, 'feminine', $clips));
+    }
+
     public function test_gender_game_pilot_requires_both_genders_and_exact_reviewed_source_recordings(): void
     {
         wp_set_current_user(0);
