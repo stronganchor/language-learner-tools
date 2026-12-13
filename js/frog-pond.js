@@ -151,11 +151,18 @@
                 again.focus({preventScroll:true});
             }
         }
+        function restartClip(clip) {
+            // play() restarts an ended clip. Seeking first can make WebKit
+            // silently pause the automatic answer replay at zero seconds.
+            if (!clip.ended) clip.currentTime = 0;
+            return clip.play();
+        }
         function effect(name) {
             if (!enabled || closed) return;
-            const clip = sounds[name];
-            clip.currentTime = 0;
-            clip.play()?.catch(() => {});
+            restartClip(sounds[name])?.catch(() => {});
+        }
+        function stopEffects() {
+            Object.values(sounds).forEach(clip => clip.pause());
         }
         function stopAudio() {
             ++playId;
@@ -167,13 +174,19 @@
             const reviewing = state.lost && state.reveal>=0;
             if (closed || mode || (!reviewing && dialog.dataset.state !== 'ready')) return;
             stopAudio();
+            // On reduced motion a jump finishes before its splash or landing
+            // sound. Keep the next word clear even when replay starts early.
+            stopEffects();
             const id = playId;
-            if (audio.src !== current.target.audio) audio.src = current.target.audio;
-            audio.currentTime = 0;
+            if (audio.error || audio.src !== current.target.audio) audio.src = current.target.audio;
             listen.classList.add('playing');
             button(listen,'replayAudio');
             if (!reviewing) mediaDeadline = setTimeout(() => { if (playId===id && !closed) error(); },15000);
-            audio.play()?.then(() => { if (playId===id) clearTimeout(mediaDeadline); }).catch(err => {
+            Promise.resolve(restartClip(audio)).then(() => {
+                if (playId!==id || closed) return;
+                clearTimeout(mediaDeadline);
+                if (!reviewing) choices.forEach((el,i)=>el.disabled=missed.has(i));
+            }).catch(err => {
                 if (id !== playId || closed) return;
                 clearTimeout(mediaDeadline);
                 listen.classList.remove('playing');
@@ -195,12 +208,23 @@
             dialog.dataset.state = 'error';
             message('error','retry');
         }
+        // WebKit can stop presenting WebGL frames after resizing the drawing
+        // buffer. Keep a bounded square there, as in Dragon Hatchery. The
+        // camera and the answer buttons still use the actual viewport.
+        const stableBuffer = navigator.vendor === 'Apple Computer, Inc.';
+        let bufferReady = false;
         function resize() {
             width = dialog.clientWidth;
             height = dialog.clientHeight;
             const scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(maxPixels / Math.max(1,width*height)));
-            canvas.width = Math.round(width*scale);
-            canvas.height = Math.round(height*scale);
+            if (!stableBuffer) {
+                canvas.width = Math.round(width*scale);
+                canvas.height = Math.round(height*scale);
+            } else if (!bufferReady && width && height) {
+                const side = Math.min(1024, Math.round(Math.max(width,height)*scale));
+                canvas.width = canvas.height = side;
+                bufferReady = true;
+            }
             dirty = positionChoices = true;
         }
         function draw(now) {
@@ -214,7 +238,7 @@
             // pictures and their leaves on the same animation clock.
             if (!dirty && scene && !state.reduced && lastRender && slowFrames<2) {
                 slowFrames = interval>125 ? slowFrames+1 : 0;
-                if (slowFrames===2 && width*height>300000) {
+                if (!stableBuffer && slowFrames===2 && width*height>300000) {
                     maxPixels = 300000;
                     resize();
                 }
@@ -285,7 +309,7 @@
             animation = {key,duration:state.reduced ? 260/end : duration,end,done,start:performance.now()};
         }
         function choose(i) {
-            if (closed || dialog.dataset.state !== 'ready' || missed.has(i)) return;
+            if (closed || dialog.dataset.state !== 'ready' || choices[i].disabled) return;
             stopAudio();
             choices.forEach(el=>el.disabled=true);
             switcher.disabled = true;
@@ -389,7 +413,9 @@
                 el.classList.remove('correct','immersing','dipped');
                 el.classList.toggle('submerged',missed.has(i));
                 for (const prop of ['--pond-roll','--pond-dive','--pond-leaf']) el.style.removeProperty(prop);
-                el.disabled = missed.has(i);
+                // The first recording may be slow or require an explicit tap.
+                // Never charge a learner for a guess before the clue starts.
+                el.disabled = !mode || missed.has(i);
                 const tile = document.createElement('span');
                 tile.className = 'll-frog__tile';
                 if (mode===1) tile.appendChild(document.createElement('span')).textContent = word.label;
@@ -512,7 +538,7 @@
         toggle.onclick = () => {
             enabled = !enabled;
             toggle.setAttribute('aria-pressed',String(enabled));
-            if (!enabled) Object.values(sounds).forEach(s=>s.pause());
+            if (!enabled) stopEffects();
         };
         switcher.onclick = () => {
             if (dialog.dataset.state!=='ready') return;

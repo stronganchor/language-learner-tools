@@ -169,6 +169,7 @@ function ll_tools_wordset_games_preview_assets(): array {
         'space-shooter' => 'media/game-preview-space-shooter-opening.webp',
         'bubble-pop' => 'media/game-preview-bubble-pop-opening.webp',
         'frog-pond' => 'media/game-preview-frog-pond.webp',
+        'dragon-hatchery' => 'media/game-preview-dragon-hatchery.webp',
         'line-up' => 'media/game-preview-line-up-opening.webp',
         'unscramble' => 'media/game-preview-unscramble-opening.webp',
         'busy-pictures' => 'media/game-preview-busy-pictures-cow-opening.webp',
@@ -280,12 +281,25 @@ function ll_tools_wordset_games_render_speaking_stack_icon(string $class = 'll-w
     return ll_tools_wordset_games_render_game_icon('speaking-stack', $class);
 }
 
+/** An owned starter opts this course into the two online listening games.
+ * Do not change starter lessons, lesson settings or recommendations for other games.
+ */
+function ll_tools_wordset_games_picture_starter(int $wordset_id): int {
+    if ($wordset_id <= 0) { return 0; }
+    $id = filter_var(get_term_meta($wordset_id, 'll_tools_picture_games_starter_category_id', true),
+        FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    return $id && ll_tools_get_category_wordset_owner_id($id, $complete) === $wordset_id && $complete ? $id : 0;
+}
+
 /** Public games only read published words. Hosted speaking, scores and level sessions keep their own access checks. */
-function ll_tools_wordset_games_guest_can_play(string $slug): bool {
+function ll_tools_wordset_games_guest_can_play(string $slug, int $wordset_id = 0): bool {
+    if ($slug === 'dragon-hatchery') {
+        return ll_tools_wordset_games_picture_starter($wordset_id) > 0;
+    }
     return in_array($slug, ['space-shooter', 'bubble-pop', 'frog-pond', 'unscramble', 'line-up'], true);
 }
 
-function ll_tools_wordset_games_base_catalog(?int $user_id = null): array {
+function ll_tools_wordset_games_base_catalog(?int $user_id = null, int $wordset_id = 0): array {
     $cards = [
         'space-shooter' => [
             'slug' => 'space-shooter',
@@ -303,14 +317,24 @@ function ll_tools_wordset_games_base_catalog(?int $user_id = null): array {
             'description' => __('Listen and choose the matching lily pad to cross the pond.', 'll-tools-text-domain'),
         ],
     ];
-    return ll_tools_is_young_child_profile($user_id)
-        ? ['bubble-pop' => $cards['bubble-pop'], 'frog-pond' => $cards['frog-pond']]
-        : $cards;
+    if (ll_tools_wordset_games_picture_starter($wordset_id)) {
+        $cards['dragon-hatchery'] = [
+            'slug' => 'dragon-hatchery',
+            'title' => __('Dragon Hatchery', 'll-tools-text-domain'),
+            'description' => __('Listen and choose the matching picture to hatch each dragon.', 'll-tools-text-domain'),
+        ];
+        // These are often the only games a new learner can play.
+        $cards = ['frog-pond' => $cards['frog-pond'], 'dragon-hatchery' => $cards['dragon-hatchery']] + $cards;
+    }
+    if (ll_tools_is_young_child_profile($user_id)) {
+        unset($cards['space-shooter']);
+    }
+    return $cards;
 }
 
 /** Initial card labels only. The bootstrap checks which games and words this learner can play. */
-function ll_tools_wordset_games_shell_catalog(bool $include_native_speaking = true, ?int $user_id = null): array {
-    $cards = ll_tools_wordset_games_base_catalog($user_id);
+function ll_tools_wordset_games_shell_catalog(bool $include_native_speaking = true, ?int $user_id = null, int $wordset_id = 0): array {
+    $cards = ll_tools_wordset_games_base_catalog($user_id, $wordset_id);
     if (!isset($cards['space-shooter'])) {
         return $cards;
     }
@@ -354,7 +378,8 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
     }
     $show_all_games = $middle_child && $all_games_url !== '';
     $busy = ll_tools_busy_pictures_frontend_catalog($wordset_id);
-    if (!$bubble && !$busy && !$show_all_games) {
+    $picture_starter = ll_tools_wordset_games_picture_starter($wordset_id);
+    if (!$bubble && !$busy && !$show_all_games && !$picture_starter) {
         return;
     }
     $games = [];
@@ -364,10 +389,15 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
         ll_tools_busy_pictures_enqueue($busy);
         $games['busy-pictures'] = $busy['text']['title'];
     }
-    if ($bubble) {
-        $cards = ll_tools_wordset_games_base_catalog();
-        $games['bubble-pop'] = $cards['bubble-pop']['title'];
+    if ($bubble || $picture_starter) {
+        $cards = ll_tools_wordset_games_base_catalog(wordset_id: $wordset_id);
+        if ($bubble) {
+            $games['bubble-pop'] = $cards['bubble-pop']['title'];
+        }
         $games['frog-pond'] = $cards['frog-pond']['title'];
+        if (isset($cards['dragon-hatchery'])) {
+            $games['dragon-hatchery'] = $cards['dragon-hatchery']['title'];
+        }
     }
     ?>
     <div class="ll-wordset-young-games" data-ll-young-child-games>
@@ -396,7 +426,7 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
         <?php endif; ?>
     </div>
     <?php
-    if ($bubble) {
+    if ($bubble || $picture_starter) {
         echo ll_tools_render_wordset_games_shell([
             'wordset_term' => ll_tools_resolve_wordset_term($wordset_id),
             'young_direct' => true,
@@ -695,7 +725,24 @@ function ll_tools_wordset_games_visible_categories(
             }
 
             $enabled_games_complete = true;
-            if (ll_tools_is_category_enabled_for_game($category_id, $game_slug, $enabled_games_complete)) {
+            // Older courses often have no game settings at all. Only the two
+            // opted-in games may use these lessons. Respect explicit exclusions,
+            // including empty arrays and settings inherited from a source lesson.
+            if ($game_slug === 'frog-pond') {
+                $category = ll_tools_resolve_word_category_term($category_id, $enabled_games_complete);
+                if (!$category instanceof WP_Term || !$enabled_games_complete) {
+                    $complete = false;
+                    $source_operation = 'category_enabled_games';
+                    return [];
+                }
+                $settings = ll_tools_get_category_meta_with_source_fallback(
+                    $category, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, false, $enabled_games_complete
+                );
+                $enabled = $settings === '' || in_array('bubble-pop', ll_tools_normalize_category_enabled_games($settings), true);
+            } else {
+                $enabled = ll_tools_is_category_enabled_for_game($category_id, $game_slug, $enabled_games_complete);
+            }
+            if ($enabled) {
                 $enabled_categories[] = $row;
             }
             if (!$enabled_games_complete) {
@@ -3468,11 +3515,12 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     ?array $bubble_count_category_ids = null,
     array $recent_word_ids = [],
     ?array $cycle_word_ids = null,
-    bool $starter_only = false
+    bool $starter_only = false,
+    int $picture_starter_id = 0
 ): array {
     $uid = $offline_category_ids === null ? (int) ($user_id ?: get_current_user_id()) : 0;
     $categories = ll_tools_wordset_games_visible_categories(
-        $wordset_id, $uid, $game_slug, $complete, $operation, $offline_category_ids
+        $wordset_id, $uid, $picture_starter_id ? 'frog-pond' : $game_slug, $complete, $operation, $offline_category_ids
     );
     $use_progress = false;
     $cycle_enabled = $game_slug === 'bubble-pop' && $offline_category_ids === null && $uid > 0 && $cycle_word_ids !== null;
@@ -3484,7 +3532,7 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
         $cycle_source_complete = $cycle_source_complete && $scope_complete;
         $use_progress = $scope['has_progress'];
         if (!$use_progress) {
-            $starter_id = $scope['starter_category_id'];
+            $starter_id = $picture_starter_id ?: $scope['starter_category_id'];
             $categories = array_values(array_filter($categories, static function (array $category) use ($starter_id): bool {
                 return (int) $category['id'] === $starter_id;
             }));
@@ -4594,14 +4642,43 @@ function ll_tools_wordset_games_frog_pool(int $wordset_id, int $user_id, array $
     return !empty($starter['source_complete']) && !empty($starter['launchable']) ? $starter : $pool;
 }
 
-/** Both picture games share the same category permissions and bounded, caption-free practice pool. */
+/** Share one caption-free plan between the two games. Only use the starter
+ * after a complete read, including when too few studied pictures are ready.
+ */
+function ll_tools_wordset_games_picture_pool(int $wordset_id, int $uid, int $starter, bool $payload): array {
+    $cap = ll_tools_wordset_games_bubble_pop_launch_word_cap();
+    $plan = ll_tools_wordset_games_build_practice_deferred_count_pool(
+        $wordset_id, $uid, 'bubble-pop', $payload ? $cap : 0, picture_starter_id: $starter
+    );
+    if ($plan['source_complete'] && str_starts_with($plan['pool_source'], 'studied')
+        && $plan['available_word_count'] < $plan['minimum_word_count']) {
+        $plan = ll_tools_wordset_games_build_practice_deferred_count_pool(
+            $wordset_id, $uid, 'bubble-pop', $payload ? $cap : 0, starter_only: true, picture_starter_id: $starter
+        );
+    }
+    if (!$plan['source_complete']) {
+        $plan['available_word_count'] = 0;
+        $plan['launch_candidate_words'] = [];
+    }
+    return $payload
+        ? ll_tools_wordset_games_hydrate_practice_plan($wordset_id, $uid, 'bubble-pop', $cap, $plan)
+        : ll_tools_wordset_games_finalize_deferred_count_pool($plan, 'bubble-pop', $cap);
+}
+
+/** Picture games share the same media and conflict checks. */
 function ll_tools_wordset_games_picture_catalog_entries(
     array $cards, array $pool, bool $include_payload, bool $online, int $wordset_id, int $user_id
 ): array {
     $entries = ['bubble-pop' => ll_tools_wordset_games_bubble_catalog_entry($cards['bubble-pop'], $pool, $include_payload)];
     if ($online) {
-        $frog = ll_tools_wordset_games_frog_pool($wordset_id, $user_id, $pool, $include_payload);
+        $starter = ll_tools_wordset_games_picture_starter($wordset_id);
+        $frog = $starter
+            ? ll_tools_wordset_games_picture_pool($wordset_id, $user_id, $starter, $include_payload)
+            : ll_tools_wordset_games_frog_pool($wordset_id, $user_id, $pool, $include_payload);
         $entries['frog-pond'] = ll_tools_wordset_games_bubble_catalog_entry($cards['frog-pond'], $frog, $include_payload);
+        if ($starter && isset($cards['dragon-hatchery'])) {
+            $entries['dragon-hatchery'] = ll_tools_wordset_games_bubble_catalog_entry($cards['dragon-hatchery'], $frog, $include_payload);
+        }
     }
     return $entries;
 }
@@ -4613,7 +4690,7 @@ function ll_tools_wordset_games_build_catalog(
     ?array $offline_category_ids = null,
     bool $include_native_speaking = true
 ): array {
-    $cards = ll_tools_wordset_games_shell_catalog($include_native_speaking, $user_id ?: get_current_user_id());
+    $cards = ll_tools_wordset_games_shell_catalog($include_native_speaking, $user_id ?: get_current_user_id(), $wordset_id);
     $catalog = [];
     if (!isset($cards['space-shooter'])) {
         $bubble_pop = $include_payload
@@ -6775,7 +6852,7 @@ function ll_tools_wordset_games_validate_catalog_request(bool $is_launch = false
         }
         check_ajax_referer('ll_user_study', 'nonce');
     } else {
-        if ($is_launch && !ll_tools_wordset_games_guest_can_play(sanitize_key(wp_unslash($_POST['game_slug'] ?? '')))) {
+        if ($is_launch && !ll_tools_wordset_games_guest_can_play(sanitize_key(wp_unslash($_POST['game_slug'] ?? '')), $wordset_id)) {
             wp_send_json_error(['message' => __('Login required.', 'll-tools-text-domain')], 401);
         }
         if (!check_ajax_referer('ll_wordset_guest_games_' . $wordset_id, 'nonce', false)) {
@@ -6821,10 +6898,17 @@ function ll_tools_wordset_games_build_launch_entry(
 ): ?array {
     $slug = sanitize_key($slug);
     $uid = (int) ($user_id ?: get_current_user_id());
-    if (ll_tools_is_young_child_profile($uid) && !in_array($slug, ['bubble-pop', 'frog-pond'], true)) {
+    $cards = ll_tools_wordset_games_shell_catalog($slug === 'speaking-stack', $uid, $wordset_id);
+    if ((ll_tools_is_young_child_profile($uid) || $slug === 'dragon-hatchery') && !isset($cards[$slug])) {
         return null;
     }
-    $cards = ll_tools_wordset_games_shell_catalog($slug === 'speaking-stack', $uid);
+    if (in_array($slug, ['frog-pond', 'dragon-hatchery'], true)) {
+        $starter = ll_tools_wordset_games_picture_starter($wordset_id);
+        if ($starter) {
+            $pool = ll_tools_wordset_games_picture_pool($wordset_id, $uid, $starter, true);
+            return ll_tools_wordset_games_bubble_catalog_entry($cards[$slug], $pool, true);
+        }
+    }
 
     if (in_array($slug, ['space-shooter', 'bubble-pop', 'frog-pond'], true)) {
         $pool_slug = $slug === 'frog-pond' ? 'bubble-pop' : $slug;

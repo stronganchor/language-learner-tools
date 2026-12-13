@@ -29797,3 +29797,93 @@ msgstr "%s Sekunden"
 #: includes/admin/audio-processor-admin.php:249
 msgid "Processing settings"
 msgstr "Audioeinstellungen"
+
+#: includes/pages/wordset-busy-pictures.php:774
+msgid "Busy Pictures 3D"
+msgstr "3D-Wimmelbilder"
+
+#: includes/pages/wordset-busy-pictures.php:776
+msgid "%d place"
+msgid_plural "%d places"
+msgstr[0] "%d Ort"
+msgstr[1] "%d Orte"
+
+#: includes/pages/wordset-busy-pictures.php:784
+msgid "Explore in 3D. Tap to hear a word, then listen and find it."
+msgstr "Entdecke die Welt in 3D. Tippe, um ein Wort zu hören. Hör dann zu und finde es."
+
+#: includes/pages/wordset-game-demos.php:203
+msgid "Private demos"
+msgstr "Private Demos"
+
+#: includes/pages/wordset-game-demos.php:204
+msgid "Hungry Monsters"
+msgstr "Hungrige Monster"
+
+#: includes/pages/wordset-game-demos.php:205 includes/pages/wordset-games.php:323 includes/pages/wordset-pages.php:27884
+msgid "Dragon Hatchery"
+msgstr "Drachenbrutstätte"
+
+#: includes/pages/wordset-game-demos.php:206
+msgid "Explore Bingöl"
+msgstr "Entdecke Bingöl"
+
+#: includes/pages/wordset-game-demos.php:207 includes/pages/wordset-pages.php:27864
+msgid "Sound effects"
+msgstr "Soundeffekte"
+
+#: includes/pages/wordset-game-demos.php:210
+msgid "Two happy monsters!"
+msgstr "Zwei glückliche Monster!"
+
+#: includes/pages/wordset-game-demos.php:211 includes/pages/wordset-pages.php:27885
+msgid "All your dragons have hatched!"
+msgstr "Alle deine Drachen sind geschlüpft!"
+
+#: includes/pages/wordset-games.php:316
+msgid "Frog Pond"
+msgstr "Froschteich"
+
+#: includes/pages/wordset-games.php:317
+msgid "Listen and choose the matching lily pad to cross the pond."
+msgstr "Hör zu und wähle das passende Seerosenblatt, um über den Teich zu kommen."
+
+#: includes/pages/wordset-games.php:324
+msgid "Listen and choose the matching picture to hatch each dragon."
+msgstr "Hör zu und wähle das passende Bild, damit jeder Drache schlüpft."
+
+#: includes/pages/wordset-pages.php:27860
+msgid "Listen again"
+msgstr "Noch einmal anhören"
+
+#: includes/pages/wordset-pages.php:27862
+msgid "You crossed the pond!"
+msgstr "Du hast den Teich überquert!"
+
+#: includes/pages/wordset-pages.php:27863
+msgid "Game over"
+msgstr "Spiel vorbei"
+
+#: includes/pages/wordset-pages.php:27868
+msgid "Crossing progress"
+msgstr "Fortschritt bei der Überquerung"
+
+#: includes/pages/wordset-pages.php:27869
+msgid "Lily pad"
+msgstr "Seerosenblatt"
+
+#: includes/pages/wordset-pages.php:27870
+msgid "Change prompt type"
+msgstr "Aufgabentyp wechseln"
+
+#: includes/pages/wordset-pages.php:27871
+msgid "Listen and choose a picture"
+msgstr "Hör zu und wähle ein Bild"
+
+#: includes/pages/wordset-pages.php:27872
+msgid "Look and choose a word"
+msgstr "Schau hin und wähle ein Wort"
+
+#: includes/pages/wordset-pages.php:27873
+msgid "Read and choose a picture"
+msgstr "Lies und wähle ein Bild"

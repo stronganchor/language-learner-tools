@@ -1,6 +1,6 @@
 html:has(dialog.ll-dragon[open]) { overflow: hidden !important; }
 dialog.ll-dragon[open] {
-    --control: clamp(40px, 7dvh, 64px);
+    --control: clamp(44px, 7dvh, 64px);
     --top: max(10px, 2.5dvh, env(safe-area-inset-top));
     --bottom: max(10px, 2.5dvh, env(safe-area-inset-bottom));
     --space: calc(100dvh - var(--control) - var(--top) - var(--bottom) - 64px);

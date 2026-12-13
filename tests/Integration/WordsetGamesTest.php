@@ -1252,6 +1252,32 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('ll-wordset-game-card__launch--login', $gamesHtml);
     }
 
+    public function test_opted_in_child_home_loads_both_picture_games_even_without_bubble_pop(): void
+    {
+        $fixture = $this->createGamesFixture(6);
+        $ws = $fixture['wordset_id'];
+        $category = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        delete_term_meta($fixture['category_id'], LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY);
+        delete_term_meta($category, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY);
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $category);
+        $child = $fixture['user_id'];
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, '0-4'));
+        wp_set_current_user($child);
+        set_query_var('ll_wordset_page', get_term($ws, 'wordset')->slug);
+        set_query_var('ll_wordset_view', '');
+        $home = ll_tools_render_wordset_page_content($ws);
+        $this->assertStringContainsString('data-ll-young-frog-pond', $home);
+        $this->assertStringContainsString('data-ll-young-dragon-hatchery', $home);
+        $this->assertStringNotContainsString('data-ll-young-bubble-pop', $home);
+        $this->assertStringContainsString('data-ll-young-game-run', $home);
+        $this->assertTrue(wp_style_is('ll-dragon-hatchery-css', 'enqueued'));
+        $this->assertContains('ll-dragon-hatchery', wp_scripts()->registered['ll-wordset-games-js']->deps);
+        $this->assertTrue(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws, $child)['launchable']);
+        $this->assertNull(ll_tools_wordset_games_build_launch_entry('space-shooter', $ws, $child));
+    }
+
     public function test_young_child_home_has_direct_picture_games_without_catalog_ui(): void
     {
         $fixture = $this->createGamesFixture(6);
@@ -5031,12 +5057,63 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('frog-pond', $launch['data']['game']['slug']);
         $this->assertEqualsCanonicalizing($fixture['word_ids'], array_column($launch['data']['game']['words'], 'id'));
         $this->assertArrayNotHasKey('frog-pond', ll_tools_wordset_games_build_catalog($ws, 0, true, [$fixture['category_id']]));
+        $this->assertFalse($request('dragon-hatchery')['success']);
+        $category = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $category);
+        $dragon = $request()['data']['games']['dragon-hatchery'];
+        $this->assertTrue($dragon['launchable']);
+        $this->assertTrue($dragon['payload_deferred']);
+        $this->assertSame([], $dragon['words']);
+        $this->assertEqualsCanonicalizing($fixture['word_ids'], array_column($request('dragon-hatchery')['data']['game']['words'], 'id'));
+        $this->assertArrayNotHasKey('dragon-hatchery', ll_tools_wordset_games_build_catalog($ws, 0, true, [$category]));
+        $this->assertFalse($request('hungry-monsters')['success']);
         $this->assertFalse($request('speaking-practice')['success']);
         $this->assertFalse($request('speaking-stack')['success']);
         update_term_meta($ws, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
         $this->assertFalse($request()['success']);
         $this->assertFalse($request('unscramble')['success']);
         $this->assertFalse($request('frog-pond')['success']);
+        $this->assertFalse($request('dragon-hatchery')['success']);
+    }
+
+    public function test_picture_game_opt_in_works_on_legacy_lessons_with_no_other_games_and_respects_exclusions(): void
+    {
+        $fixture = $this->createUnscrambleFixture(true, 'Animals', 6);
+        $ws = $fixture['wordset_id'];
+        $category = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        $uid = $fixture['user_id'];
+        $key = 'll_tools_picture_games_starter_category_id';
+        delete_term_meta($fixture['category_id'], LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY);
+        wp_update_term($category, 'word-category', ['name' => 'Animals']);
+        delete_term_meta($category, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY);
+        foreach ($fixture['word_ids'] as $id) {
+            $audio = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $id]);
+            update_post_meta($audio, 'audio_file_path', '/wp-content/uploads/animal-' . $id . '.mp3');
+            wp_set_post_terms($audio, ['isolation'], 'recording_type');
+        }
+        $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_term_meta($other, $key, $category);
+        $this->assertNull(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $other, $uid));
+        update_term_meta($ws, $key, $category);
+        $this->seedWordProgressRow($uid, $fixture['word_ids'][0], $category, $ws, ['total_coverage' => 1]);
+        foreach ([0, $uid] as $user) {
+            wp_set_current_user($user);
+            $catalog = ll_tools_wordset_games_build_catalog($ws, $user, false);
+            $this->assertFalse($catalog['bubble-pop']['launchable']);
+            foreach (['frog-pond', 'dragon-hatchery'] as $game) {
+                $this->assertTrue($catalog[$game]['launchable']);
+                $this->assertSame(6, $catalog[$game]['available_word_count']);
+                $this->assertEqualsCanonicalizing($fixture['word_ids'], array_column(ll_tools_wordset_games_build_launch_entry($game, $ws, $user)['words'], 'id'));
+            }
+        }
+        foreach (array_slice($fixture['word_ids'], 1, 4) as $id) {
+            $this->seedWordProgressRow($uid, $id, $category, $ws, ['total_coverage' => 1]);
+        }
+        $this->assertCount(5, ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws, $uid)['words']);
+        $this->setCategoryEnabledGames($category, []);
+        foreach (['frog-pond', 'dragon-hatchery'] as $game) {
+            $this->assertFalse(ll_tools_wordset_games_build_launch_entry($game, $ws, $uid)['launchable']);
+        }
     }
 
     public function test_unscramble_casing_follows_the_target_language_even_when_titles_are_translations(): void

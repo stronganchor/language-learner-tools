@@ -3,8 +3,10 @@
 The Bingöl Merkez owner can open the two newest demos from the bottom of
 the Games page. Access is checked in `includes/pages/wordset-game-demos.php`
 before loading any vocabulary or registering the demo launcher. Neither demo
-records study progress. Keep the preview links, game code and vocabulary out
-of the shared catalog and offline export.
+records study progress. Keep the owner links and vocabulary out of the
+shared catalog and offline export. The separate course version of Dragon
+Hatchery reuses the renderer with the learner's authorized picture-game
+pool and can teach with isolation audio alone.
 
 Both demos sample the visible Bubble Pop lessons across levels, taking
 at most five words from each of twelve random lesson windows before

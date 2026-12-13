@@ -54,6 +54,11 @@ or **Ages 10+** if no other range was set.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
 
+A course with a picture-game starter also offers Dragon Hatchery. Both games
+use the starter until five eligible studied pictures are available. Each dragon
+hatches after three correct answers. The two games can open from the child
+home even if the course has no Bubble Pop lessons.
+
 Frog Pond uses the child's studied picture words when enough are available.
 If the child has started studying but cannot play a full round yet, Frog Pond
 can use the course's starter lesson. The same game permissions, child content

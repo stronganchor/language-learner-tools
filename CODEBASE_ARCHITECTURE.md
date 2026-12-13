@@ -325,12 +325,12 @@ module list.
 - includes/api/automation-rest.php
 - includes/api/lms-rest.php
 - includes/admin/word-option-rules-admin.php
+- includes/admin/audio-processor-admin.php
 - includes/admin/admin-dashboard-menu.php
 - includes/admin/missing-audio-admin-page.php
 - includes/admin/audio-image-matcher.php
 - includes/admin/settings.php
 - includes/admin/zipa-settings.php
-- includes/admin/audio-processor-admin.php
 - includes/admin/login-blocks-admin.php
 - includes/admin/recording-types-admin.php
 - includes/admin/metabox-word-audio-parent.php
@@ -366,6 +366,8 @@ module list.
 - includes/pages/wordset-zipa-games.php
 - includes/pages/wordset-busy-pictures.php
 - includes/pages/picture-parts.php
+- includes/pages/wordset-gender-game.php
+- includes/pages/wordset-game-demos.php
 - includes/pages/wordset-pages.php
 - includes/pages/wordset-editor.php
 - includes/pages/wordset-transcription-review.php
@@ -960,7 +962,8 @@ wordset can opt into it.
 - Practice mode: standard multiple-choice quiz with adaptive option count.
   - Audio prompt preference: `question` first, then `isolation`, then `introduction` (set in `js/flashcard-widget/modes/practice.js`).
 - Learning mode: guided introduction + mastery tracking.
-- Private game demos on the Bingöl Merkez Games page are gated on the server by `ll_tools_game_demos_allowed()`. Only the owner's full catalog gets the private launcher and two bounded decks sampled from visible, caption-free Bubble Pop lessons. It reuses reviewed isolation and introduction recordings, and preserves picture conflicts. The demo scripts never write study progress. Hungry Monsters teaches the dealt pictures in order with pointing and a single matching laugh. Recall accepts an answer as soon as the picture appears. It cancels the incoming animation and any remaining audio. Otherwise isolation plays first, followed by blue then pink, with each voice cycling through four takes independently. Both arrows appear after four idle seconds, with an optional reviewed ho/ha question. Correct feeding plays the munch, chime and narrator introduction in order. Only laughter uses the talking jaw. Dragon Hatchery accepts pictured words without a gender, introduces a pair with the three-clip Learn sequence, asks the recorded question on each recall, adds eggs as recall improves, and hatches each after three correct answers. Both games load their Blender meshes and shared Three.js module at launch. Dragon Hatchery samples the Blender timeline in `scripts/dragon-hatchery/animation.py` at 24 fps for the scene and its fallback loops. Keep egg poses independent of the answer, and retain still poses for reduced motion. See `scripts/PRIVATE_GAME_DEMOS.md` for rebuilding. Keep these demos out of the public game registry, recommendations and offline export.
+- Frog Pond and Dragon Hatchery are online listening games. An owned lesson ID in wordset term meta `ll_tools_picture_games_starter_category_id` enables the pair from the catalog and child shortcuts. The two games share a bounded media plan for visible, caption-free pictures with practice audio. Use studied pictures once five qualify, otherwise use the chosen starter. On opted-in courses, old lessons without game settings qualify alongside Bubble Pop lessons. Explicit exclusions, private access, child restrictions and prompt conflicts still apply. This does not enable unrelated games or change course recommendations. Without an opt-in, Frog Pond follows the existing Bubble Pop and child starter rules and Dragon Hatchery stays out of the course catalog.
+- Private game demos on the Bingöl Merkez Games page are gated on the server by `ll_tools_game_demos_allowed()`. Only the owner's full catalog gets the private launcher and two bounded decks sampled from visible, caption-free Bubble Pop lessons. It reuses reviewed isolation and introduction recordings, and preserves picture conflicts. The demo scripts never write study progress. Hungry Monsters teaches the dealt pictures in order with pointing and a single matching laugh. Recall accepts an answer as soon as the picture appears. It cancels the incoming animation and any remaining audio. Otherwise isolation plays first, followed by blue then pink, with each voice cycling through four takes independently. Both arrows appear after four idle seconds, with an optional reviewed ho/ha question. Correct feeding plays the munch, chime and narrator introduction in order. Only laughter uses the talking jaw. Dragon Hatchery accepts pictured words without a gender, introduces a pair with the three-clip Learn sequence, asks the recorded question on each recall, adds eggs as recall improves, and hatches each after three correct answers. Both games load their Blender meshes and shared Three.js module at launch. Dragon Hatchery samples the Blender timeline in `scripts/dragon-hatchery/animation.py` at 24 fps for the scene and its fallback loops. Keep egg poses independent of the answer, and retain still poses for reduced motion. See `scripts/PRIVATE_GAME_DEMOS.md` for rebuilding. Keep the owner decks and launcher separate from the course games, recommendations and offline export.
   - Implementation: `js/flashcard-widget/modes/learning.js` + `selection.js`.
   - State highlights: `introducedWordIDs`, `wordIntroductionProgress`, `wordCorrectCounts`, `wrongAnswerQueue` (with `dueTurn`), `learningChoiceCount`, `learningCorrectStreak`.
   - Defaults: `MIN_CHOICE_COUNT` = 2, `MAX_CHOICE_COUNT` = 6, `MIN_CORRECT_COUNT` = 3.

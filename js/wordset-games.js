@@ -8,7 +8,8 @@
     const SPACE_SHOOTER_SHOT_SECONDS = 0.68;
     const BUBBLE_POP_GAME_SLUG = 'bubble-pop';
     const FROG_POND_GAME_SLUG = 'frog-pond';
-    const CHILD_PICTURE_GAMES = [BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG];
+    const DRAGON_GAME_SLUG = 'dragon-hatchery';
+    const CHILD_PICTURE_GAMES = [BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG, DRAGON_GAME_SLUG];
     const BUBBLE_POP_CARD_COUNT = 4;
     const BUBBLE_POP_FIRST_BONUS_LIFE = 60;
     const BUBBLE_POP_BONUS_LIFE_INTERVAL = 20;
@@ -4069,7 +4070,7 @@
 
     function canPlayCatalogCard(ctx, slug) {
         return !!(ctx && (ctx.isLoggedIn || ctx.offlineMode || isBrowserSpeakingGame(ctx, slug)
-            || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG, UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
+            || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, ...CHILD_PICTURE_GAMES, UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
     }
 
     function getCardStatusText(ctx, entry) {
@@ -4128,7 +4129,9 @@
         const speaking = normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG;
         const optional = speaking || (card.nativeShell && [UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(normalizedSlug));
         // Preserve the last confirmed visibility while refreshing the catalog.
-        const shouldHide = optional && (isLoading ? card.$card.prop('hidden') : (!entry || !!entry.hidden));
+        const noLesson = ctx.dragonHatchery && [DEFAULT_GAME_SLUG, BUBBLE_POP_GAME_SLUG].includes(normalizedSlug)
+            && !isLoading && entry && !entry.launchable && !entry.category_ids?.length;
+        const shouldHide = !!noLesson || (optional && (isLoading ? card.$card.prop('hidden') : (!entry || !!entry.hidden)));
         card.$card.prop('hidden', shouldHide);
         card.$card.toggleClass('is-loading', !!isLoading);
         if (shouldHide) {
@@ -4633,9 +4636,11 @@
         closeSpeakingAudioContext(launch.audioContext);
     }
 
-    function openFrogPond(ctx, entry) {
-        const cfg = ctx.frogPond;
-        if (!cfg || typeof root.LLFrogPond?.open !== 'function') throw new Error('frog_pond_unavailable');
+    function openPictureGame(ctx, entry) {
+        const dragon = entry.slug === DRAGON_GAME_SLUG;
+        const cfg = dragon ? ctx.dragonHatchery : ctx.frogPond;
+        const game = dragon ? root.LLDragonHatchery : root.LLFrogPond;
+        if (!cfg || typeof game?.open !== 'function') throw new Error('picture_game_unavailable');
         const images = new Set();
         const recordings = new Set();
         const words = [];
@@ -4645,29 +4650,43 @@
             if (!prompt.url || recordings.has(prompt.url) || images.has(word.image)) continue;
             images.add(word.image);
             recordings.add(prompt.url);
-            words.push({
-                id: word.id, image: word.image, audio: prompt.url, label: cfg.showWords && !ctx.preReader ? word.title.trim() : '',
-                source: word, prompt
-            });
+            const card = {
+                id: word.id, image: word.image, audio: prompt.url, source: word, prompt,
+                label: ctx.frogPond?.showWords && !ctx.preReader ? word.title.trim() : ''
+            };
+            if (dragon) {
+                // Keep the exact clips for option checks. Courses with only one
+                // recording use it for teaching and recall.
+                const clip = type => types.includes(type)
+                    ? word.audio_files.find(file => file.recording_type === type && file.url !== prompt.url)?.url
+                    : '';
+                card.intro = clip('introduction') || '';
+                card.question = clip('question') || '';
+            }
+            words.push(card);
+            if (dragon && words.length === 36) break;
         }
-        if (words.length < 3) throw new Error('not_enough_compatible_words');
-        // Any of these three choices can be the next target. Check the actual
-        // recording's exclusions as well as the shared image and word rules.
-        const allows = (a, b) => wordsCanShareRound(a.source, b.source, a.prompt.recordingType)
-            && getPromptOptionPool(a.source, [b.source], a.prompt).length > 0;
-        ctx.closeFrogPond = root.LLFrogPond.open({
+        if (words.length < (dragon ? 2 : 3)) throw new Error('not_enough_compatible_words');
+        // Any choice can become the next target. Check the exclusions of
+        // both the normal prompt and the optional Dragon recall question.
+        const allowsPrompt = (a, b, prompt) => wordsCanShareRound(a.source, b.source, prompt.recordingType)
+            && getPromptOptionPool(a.source, [b.source], prompt).length > 0;
+        const allows = (a, b) => allowsPrompt(a, b, a.prompt)
+            && (!a.question || (a.question !== b.audio && a.question !== b.question
+                && allowsPrompt(a, b, {url: a.question, recordingType: 'question'})));
+        ctx.closePictureGame = game.open({
             words,
             preReader: ctx.preReader,
             mistakeLimit: cfg.mistakeLimit ?? 1,
             canPair: (a, b) => a.id !== b.id && allows(a, b) && allows(b, a),
-            roundSize: resolveRoundGoalCount(getSelectedRoundOption(ctx), words.length),
+            roundSize: dragon ? 4 : resolveRoundGoalCount(getSelectedRoundOption(ctx), words.length),
             text: cfg.text,
             assets: cfg.assets,
             onClose() {
-                if (!ctx.closeFrogPond) return;
-                ctx.closeFrogPond = null;
+                if (!ctx.closePictureGame) return;
+                ctx.closePictureGame = null;
                 showCatalog(ctx);
-                ctx.catalogCards[FROG_POND_GAME_SLUG]?.$launchButton.get(0)?.focus({ preventScroll: true });
+                ctx.catalogCards[entry.slug]?.$launchButton.get(0)?.focus({ preventScroll: true });
             }
         });
         hideOverlay(ctx);
@@ -4739,8 +4758,8 @@
                 throw new Error('game_launch_unavailable');
             }
 
-            if (normalizedSlug === FROG_POND_GAME_SLUG) {
-                openFrogPond(ctx, entry);
+            if (normalizedSlug === FROG_POND_GAME_SLUG || normalizedSlug === DRAGON_GAME_SLUG) {
+                openPictureGame(ctx, entry);
                 return entry;
             }
             if (scope && entry.provider === 'embedded_model' && isBrowserSpeakingGame(ctx, normalizedSlug)
@@ -5487,7 +5506,7 @@
     }
 
     function isGameGuardActive(ctx) {
-        return !!gameInteractionGuard.active && (isRunModalVisible(ctx) || !!ctx?.closeFrogPond);
+        return !!gameInteractionGuard.active && (isRunModalVisible(ctx) || !!ctx?.closePictureGame);
     }
 
     function activateGameInteractionGuard() {
@@ -5669,9 +5688,9 @@
 
     function resetGamesSurface(ctx, options) {
         const opts = (options && typeof options === 'object') ? options : {};
-        if (ctx.closeFrogPond) {
-            const close = ctx.closeFrogPond;
-            ctx.closeFrogPond = null;
+        if (ctx.closePictureGame) {
+            const close = ctx.closePictureGame;
+            ctx.closePictureGame = null;
             close();
         }
         const shortcut = ctx.directPictureGame && CHILD_PICTURE_GAMES.includes(ctx.activeGameSlug)
@@ -13315,6 +13334,7 @@
             wrongHitVolume: 0.2
         });
         gameConfigs[FROG_POND_GAME_SLUG] = { slug: FROG_POND_GAME_SLUG, cardCount: 3 };
+        gameConfigs[DRAGON_GAME_SLUG] = { slug: DRAGON_GAME_SLUG, cardCount: 2 };
         gameConfigs[BUBBLE_POP_GAME_SLUG] = buildGameConfig({ ...bubblePop, cardCount: BUBBLE_POP_CARD_COUNT }, {
             slug: BUBBLE_POP_GAME_SLUG,
             lives: 3,
@@ -13435,7 +13455,8 @@
             catalogEntries: {},
             activeGameSlug: '',
             frogPond: gamesCfg.frogPond,
-            closeFrogPond: null,
+            dragonHatchery: gamesCfg.dragonHatchery,
+            closePictureGame: null,
             $card: defaultCard ? defaultCard.$card : $(),
             $cardStatus: defaultCard ? defaultCard.$status : $(),
             $cardCount: defaultCard ? defaultCard.$count : $(),
@@ -13671,15 +13692,16 @@
         } else if (ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode || ctx.staticCatalog) {
             bootstrapCatalog(ctx);
             const url = new URL(root.location.href);
-            if (ctx.frogPond && ctx.catalogCards[FROG_POND_GAME_SLUG]
-                && (url.searchParams.get('ll_game') === FROG_POND_GAME_SLUG || handoff.get('ll_game') === FROG_POND_GAME_SLUG)) {
+            const pictureSlug = url.searchParams.get('ll_game') || handoff.get('ll_game');
+            if (((pictureSlug === FROG_POND_GAME_SLUG && ctx.frogPond)
+                || (pictureSlug === DRAGON_GAME_SLUG && ctx.dragonHatchery)) && ctx.catalogCards[pictureSlug]) {
                 url.searchParams.delete('ll_game');
-                if (handoff.get('ll_game') === FROG_POND_GAME_SLUG) {
+                if (handoff.get('ll_game') === pictureSlug) {
                     handoff.delete('ll_game');
                     url.hash = handoff.toString();
                 }
                 root.history.replaceState(root.history.state, '', url.href);
-                launchGame(ctx, FROG_POND_GAME_SLUG, true);
+                launchGame(ctx, pictureSlug, true);
             } else if (handoff.get('ll_game') === 'bubble-pop' && ctx.catalogCards['bubble-pop']) {
                 root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
                 launchGame(ctx, 'bubble-pop', true);

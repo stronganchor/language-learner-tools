@@ -230,21 +230,32 @@ export function createScene(canvas,bytes,transparent=false,backdrop=null) {
     // pictures, then render the transparent nests and dragons above them.
     const landscape = backdrop?.getContext('2d');
     horizon.visible = !transparent && !backdrop;
-    let lastSky = -Infinity, lastRise;
+    // After a WebGL resize WebKit can present the intermediate sky over
+    // the cards instead of the final dragons. Keep a single bounded square
+    // buffer there. Both layers fill the viewport and the camera corrects
+    // the proportions for every orientation, as it does for a change of DPR.
+    const stableBuffer = landscape && navigator.vendor === 'Apple Computer, Inc.';
+    let viewWidth, viewHeight, lastSky = -Infinity, lastRise;
     const slots = palettes.map((_,k)=>nest(lib,scene,k));
     function draw(width,height,items,t,flight,still=false) {
-        const resized = canvas.width!==width || canvas.height!==height;
+        const resized = viewWidth!==width || viewHeight!==height;
         if (resized) {
-            renderer.setSize(width,height,false);
+            if (!stableBuffer) renderer.setSize(width,height,false);
+            else if (!viewWidth) {
+                const side = min(1024,max(width,height));
+                renderer.setSize(side,side,false);
+            }
+            viewWidth = width;
+            viewHeight = height;
             camera.aspect = width/height;
             camera.updateProjectionMatrix();
         }
         const rise = smooth(flight/1.9);
         // The clouds drift slowly, but take-off needs a fresh sky each frame.
         if (landscape && (resized || t-lastSky >= .125 || rise!==lastRise)) {
-            if (backdrop.width!==width || backdrop.height!==height) {
-                backdrop.width = width;
-                backdrop.height = height;
+            if (backdrop.width!==canvas.width || backdrop.height!==canvas.height) {
+                backdrop.width = canvas.width;
+                backdrop.height = canvas.height;
             }
             sky(t,rise);
             horizon.visible = true;

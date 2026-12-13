@@ -2500,6 +2500,50 @@ for (const showWords of [false, true]) {
   });
 }
 
+test('Dragon Hatchery uses guest launch, blocks conflicting question audio and restores the catalog', async ({page}) => {
+  await openCatalogHistoryEntry(page, '/games/?keep=1&ll_game=dragon-hatchery');
+  const cfg = buildGamesConfig(false);
+  const slug = 'dragon-hatchery';
+  cfg.games.catalog = {[slug]: {title: 'Dragon Hatchery'}};
+  cfg.games.dragonHatchery = {assets: {base: '/plugin/'}, text: {title: 'Dragon Hatchery'}};
+  cfg.games.frogPond = {showWords: false};
+  const words = buildSpaceShooterWords();
+  words[0].audio_files[0].option_blocked_ids = [words[2].id];
+  words[0].audio_files.push({recording_type: 'introduction', url: 'intro.mp3'}, {recording_type: 'isolation', url: 'word.mp3'});
+  await page.setContent(buildGamesMarkup(false, cfg.games.catalog));
+  for (const content of [jquerySource, optionConflictsSource, wordsetGamesSource]) await page.addScriptTag({content});
+  await page.evaluate(({cfg, words, slug}) => {
+    const game = {slug, launchable: true, available_word_count: words.length, minimum_word_count: 5, launch_word_cap: 60};
+    window.jQuery.post = (_, body) => {
+      const response = window.jQuery.Deferred();
+      if (body.action === cfg.games.bootstrapAction) {
+        response.resolve({success: true, data: {games: {[slug]: {...game, payload_deferred: true}}}});
+      } else if (body.game_slug === slug && body.nonce === cfg.publicGamesNonce) {
+        response.resolve({success: true, data: {game: {...game, words}}});
+      }
+      return response.promise();
+    };
+    window.LLDragonHatchery = {open({words, canPair, onClose, text, roundSize}) {
+      const {audio, intro, question, label} = words[0];
+      window.hatch = {audio, intro, question, label, title: text.title, roundSize,
+        blocked: canPair(words[2], words[0]), allowed: canPair(words[1], words[2])};
+      window.exitHatchery = onClose;
+      return () => { window.hatch = null; onClose(); };
+    }};
+    window.LLWordsetGames.init(document.querySelector('[data-ll-wordset-page]'), cfg);
+  }, {cfg, words, slug});
+  await expect.poll(() => page.evaluate(() => window.hatch)).toEqual({
+    audio: 'word.mp3', intro: 'intro.mp3', question: 'https://example.test/audio/101-question.mp3',
+    label: '', title: 'Dragon Hatchery', roundSize: 4, blocked: false, allowed: true
+  });
+  await page.evaluate(() => window.exitHatchery());
+  await expect(gameLaunchButton(page, slug)).toBeFocused();
+  await expect(page).toHaveURL(/games\/\?keep=1$/);
+  await gameLaunchButton(page, slug).click();
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => window.hatch)).toBeNull();
+});
+
 test('a guest can open a starter picture game without becoming a signed-in learner', async ({ page }) => {
   await openCatalogHistoryEntry(page);
   await mountGamesPage(page, { isLoggedIn: false });
@@ -6253,16 +6297,17 @@ test('wrong answers replay the prompt quickly and never cost more than one life 
       window.LLWordsetGames.__debug.resolvePrompt('wrong');
     });
 
-    await page.waitForFunction(() => {
+    const wrongCue = slug === 'bubble-pop' ? 'wrong-answer' : 'wrong-feedback';
+    await page.waitForFunction((cue) => {
       const events = Array.isArray(window.__audioEventLog) ? window.__audioEventLog : [];
-      return events.includes('wrong-feedback')
-        && events.includes('wrong-feedback-ended')
+      return events.includes(cue)
+        && events.includes(cue + '-ended')
         && events.some((entry) => entry.startsWith('prompt:') && !entry.endsWith('-ended'));
-    });
+    }, wrongCue, { timeout: 5000 });
 
     const audioEventsAfterWrong = await page.evaluate(() => window.__audioEventLog.slice());
-    const wrongFeedbackIndex = audioEventsAfterWrong.indexOf('wrong-feedback');
-    const wrongFeedbackEndedIndex = audioEventsAfterWrong.indexOf('wrong-feedback-ended');
+    const wrongFeedbackIndex = audioEventsAfterWrong.indexOf(wrongCue);
+    const wrongFeedbackEndedIndex = audioEventsAfterWrong.indexOf(wrongCue + '-ended');
     const replayedPromptIndex = audioEventsAfterWrong.findIndex((entry, index) =>
       index > wrongFeedbackIndex
       && entry.startsWith('prompt:')
@@ -6272,7 +6317,12 @@ test('wrong answers replay the prompt quickly and never cost more than one life 
     expect(wrongFeedbackIndex).toBeGreaterThanOrEqual(0);
     expect(wrongFeedbackEndedIndex).toBeGreaterThan(wrongFeedbackIndex);
     expect(replayedPromptIndex).toBeGreaterThan(wrongFeedbackIndex);
-    expect(replayedPromptIndex).toBeLessThan(wrongFeedbackEndedIndex);
+    // Bubble Pop lets its standard cue finish. Space Shooter overlaps the hit sound.
+    if (slug === 'bubble-pop') {
+      expect(replayedPromptIndex).toBeGreaterThan(wrongFeedbackEndedIndex);
+    } else {
+      expect(replayedPromptIndex).toBeLessThan(wrongFeedbackEndedIndex);
+    }
 
     const afterWrongState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
     expect(afterWrongState).toBeTruthy();
@@ -6299,13 +6349,9 @@ test('wrong answers replay the prompt quickly and never cost more than one life 
     expect(afterTimeoutState.lives).toBe(2);
 
     if (slug === 'bubble-pop') {
-      expect(
-        afterTimeoutState.cardSnapshot.some((card) =>
-          card.promptId === afterWrongState.promptId
-          && card.resolvedFalling
-          && !card.exploding
-        )
-      ).toBe(true);
+      // By the next prompt, all bubbles from the timed-out round have cleared.
+      expect(afterTimeoutState.cardSnapshot.length).toBeGreaterThan(0);
+      expect(afterTimeoutState.cardSnapshot.every(card => card.promptId === afterTimeoutState.promptId)).toBe(true);
     }
 
     await closeRunPopup(page);
@@ -7549,14 +7595,19 @@ test('bubble pop floats options upward and resolves clicks through the canvas', 
   await mountGamesPage(page, { isLoggedIn: true });
 
   await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
+  // Advance only by measured frame windows, without counting browser round trips.
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 2000));
   await page.evaluate(() => {
     window.LLWordsetGames.__debug.launch('bubble-pop');
   });
 
-  await page.waitForFunction(() => {
-    const run = window.LLWordsetGames.__debug.getRunState();
-    return !!(run && run.slug === 'bubble-pop' && run.targetWordId && run.activeCardCount === 4 && !run.awaitingPrompt);
-  });
+  await expect.poll(async () => {
+    await page.clock.runFor(50);
+    return page.evaluate(() => {
+      const run = window.LLWordsetGames.__debug.getRunState();
+      return !!(run && run.slug === 'bubble-pop' && run.targetWordId && run.activeCardCount === 4 && !run.awaitingPrompt);
+    });
+  }, { intervals: [10, 25, 50] }).toBe(true);
 
   await expect(page.locator('[data-ll-wordset-game-stage]')).toHaveAttribute('data-ll-wordset-active-game', 'bubble-pop');
   await expect(page.locator('[data-ll-wordset-game-controls]')).toBeHidden();
@@ -7704,6 +7755,7 @@ test('bubble pop floats options upward and resolves clicks through the canvas', 
     };
   });
   expect(forcedSideExit).toBeTruthy();
+  await page.clock.resume();
   await expect.poll(async () => page.evaluate((releaseKey) => {
     const run = window.LLWordsetGames.__debug.getRunState();
     const card = run && run.cardSnapshot.find((candidate) =>

@@ -1,4 +1,5 @@
 <?php
+defined('ABSPATH') || exit;
 // Bingöl Merkez pilot. Reviewed question clips use the same speaker and noun + ho/ha + ça da frame.
 // Mask timestamps in the source clips were checked against the isolation recordings and reviewed IPA.
 // Each question ID precedes its noun resume, agreement cut start, and agreement cut end in source seconds.

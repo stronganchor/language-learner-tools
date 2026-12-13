@@ -8,8 +8,13 @@ test.use({
     launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
 });
 
-for (const renderer of ['webgl', 'fallback']) {
-    test(`Dragon Hatchery keeps the egg in front of a glowing picture (${renderer})`, async ({page}) => {
+for (const mode of ['webgl', 'fallback', 'stable buffer']) {
+    test(`Dragon Hatchery keeps the egg in front of a glowing picture (${mode})`, async ({page}) => {
+        const renderer = mode === 'fallback' ? 'fallback' : 'webgl';
+        if (mode === 'stable buffer') {
+            // Exercise the WebKit resize path in the standard Chromium suite.
+            await page.addInitScript(() => Object.defineProperty(navigator, 'vendor', {value: 'Apple Computer, Inc.'}));
+        }
         await page.route(origin + '**', route => {
             const file = new URL(route.request().url()).pathname.slice(1);
             if (!file) return route.fulfill({contentType: 'text/html', body:
@@ -45,9 +50,16 @@ for (const renderer of ['webgl', 'fallback']) {
         const egg = page.locator('.ll-dragon__egg.introducing');
         await expect(egg).toBeVisible();
         await expect(page.locator('dialog.ll-dragon')).toHaveAttribute('data-renderer', renderer);
+        const sizes = () => page.locator('.ll-dragon canvas').evaluateAll(nodes => nodes.map(el => [el.width, el.height]));
+        const initial = await sizes();
         for (const viewport of [{width:390, height:844}, {width:1280, height:760}]) {
             await page.setViewportSize(viewport);
             await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            if (mode === 'stable buffer') {
+                expect(await sizes()).toEqual(initial);
+                expect(initial[0]).toEqual(initial[1]);
+                expect(initial[0][0]).toBeLessThanOrEqual(1024);
+            }
             const box = await egg.boundingBox();
             const sample = (offset, x = .5) => page.screenshot({clip: {
                 x: Math.round(box.x + box.width*x) - 4, y: Math.round(box.y + offset*box.width) - 4,

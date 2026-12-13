@@ -7012,3 +7012,95 @@ msgstr "Escuchando…"
 #: includes/shortcodes/flashcard-widget.php:771
 msgid "Checking your word…"
 msgstr "Comprobando tu palabra…"
+
+#. ll-tools-public-key: b19bf5dc872575f30061c32a6dffd1a372a8008c
+#: includes/pages/wordset-busy-pictures.php:774
+msgid "Busy Pictures 3D"
+msgstr "Explora la imagen en 3D"
+
+#. ll-tools-public-key: 79abc5a72f7d55392b8663f8fbcd5f9afb71e276
+#: includes/pages/wordset-busy-pictures.php:776
+msgid "%d place"
+msgid_plural "%d places"
+msgstr[0] "%d lugar"
+msgstr[1] "%d lugares"
+
+#. ll-tools-public-key: 23df02710ee4b1a406fbdb53bc0300951492068d
+#: includes/pages/wordset-busy-pictures.php:784
+msgid "Explore in 3D. Tap to hear a word, then listen and find it."
+msgstr "Explora en 3D. Toca para oír una palabra. Luego escucha y búscala."
+
+#. ll-tools-public-key: f092e0209dbb0e76007c3dd930875984fc3eedf8
+#: includes/pages/wordset-games.php:316
+msgid "Frog Pond"
+msgstr "El estanque de las ranas"
+
+#. ll-tools-public-key: e5f97e21697d422ffa6f8ea2e94674ad57a60450
+#: includes/pages/wordset-games.php:317
+msgid "Listen and choose the matching lily pad to cross the pond."
+msgstr "Escucha y elige la hoja de nenúfar correcta para cruzar el estanque."
+
+#. ll-tools-public-key: e1973fb54eadfa3bf725ea5cc62093cc4dbf7764
+#: includes/pages/wordset-games.php:323 includes/pages/wordset-pages.php:27884
+msgid "Dragon Hatchery"
+msgstr "Criadero de dragones"
+
+#. ll-tools-public-key: dfe55bcf1f8a26b6176ec37df2151a96b916306b
+#: includes/pages/wordset-games.php:324
+msgid "Listen and choose the matching picture to hatch each dragon."
+msgstr "Escucha y elige la imagen correcta para que cada dragón salga del cascarón."
+
+#. ll-tools-public-key: bbf6ebebe47d17e7ea05a1a332e8944bad7bd57c
+#: includes/pages/wordset-pages.php:27860
+msgid "Listen again"
+msgstr "Volver a escuchar"
+
+#. ll-tools-public-key: fb41604b65678c4137105c85ec48cb14374a85d6
+#: includes/pages/wordset-pages.php:27862
+msgid "You crossed the pond!"
+msgstr "¡Has cruzado el estanque!"
+
+#. ll-tools-public-key: 5acab1cf964f40a5d8a0b3e2bc50489d4c7cb83f
+#: includes/pages/wordset-pages.php:27863
+msgid "Game over"
+msgstr "Fin de la partida"
+
+#. ll-tools-public-key: ee965db224ad650736bcbb6fb9c54166c5dc802d
+#: includes/pages/wordset-pages.php:27864
+msgid "Sound effects"
+msgstr "Efectos de sonido"
+
+#. ll-tools-public-key: c3117beef2f05d7ff4ebe6a11643f16e1c32f6ca
+#: includes/pages/wordset-pages.php:27868
+msgid "Crossing progress"
+msgstr "Progreso al cruzar el estanque"
+
+#. ll-tools-public-key: dadb3a3c7c6ccc58d234cf7855136ddaf1f21fc5
+#: includes/pages/wordset-pages.php:27869
+msgid "Lily pad"
+msgstr "Hoja de nenúfar"
+
+#. ll-tools-public-key: fc663fcf95a29db2d35c5b429d48134518664502
+#: includes/pages/wordset-pages.php:27870
+msgid "Change prompt type"
+msgstr "Cambiar el tipo de pregunta"
+
+#. ll-tools-public-key: 7441e272163548eeaff3e09631d429211b6a083e
+#: includes/pages/wordset-pages.php:27871
+msgid "Listen and choose a picture"
+msgstr "Escucha y elige una imagen"
+
+#. ll-tools-public-key: 6b9e8f8b4e4260f3a7bc68f8f7138960f29bf7e0
+#: includes/pages/wordset-pages.php:27872
+msgid "Look and choose a word"
+msgstr "Mira y elige una palabra"
+
+#. ll-tools-public-key: bd816728cf0594d9d49d5d89251e899366c60c5e
+#: includes/pages/wordset-pages.php:27873
+msgid "Read and choose a picture"
+msgstr "Lee y elige una imagen"
+
+#. ll-tools-public-key: c26774d2e0065a68a96f47a8c00a7fb946f28d14
+#: includes/pages/wordset-pages.php:27885
+msgid "All your dragons have hatched!"
+msgstr "¡Todos tus dragones han salido del cascarón!"

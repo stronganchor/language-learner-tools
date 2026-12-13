@@ -1,4 +1,5 @@
 <?php
+defined('ABSPATH') || exit;
 
 /**
  * Match a recognizer's IPA to a deck using an explicit wordset profile.

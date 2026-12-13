@@ -4,7 +4,7 @@ dialog.ll-frog[open] {
     --pond-ink: #104549;
     --pond-yellow: #ffda49;
     --pond-card: min(25vw, 18.3dvh);
-    --pond-round: clamp(40px, 6.8dvh, 60px);
+    --pond-round: clamp(44px, 6.8dvh, 60px);
     position: fixed !important;
     inset: 0 !important;
     display: block;
@@ -168,6 +168,7 @@ dialog.ll-frog.ll-frog--right [data-frog-audio],
 dialog.ll-frog.ll-frog--right .ll-frog__prompt { left: calc(50% - min(33vw, 30dvh)); }
 dialog.ll-frog [data-frog-audio].waiting,
 dialog.ll-frog [data-frog-audio].playing { animation: ll-frog-wave 1s ease-out infinite; }
+dialog.ll-frog [data-frog-audio].waiting { box-shadow: 0 0 0 5px white, 0 0 0 9px var(--pond-ink); }
 @keyframes ll-frog-wave {
     from { outline: 3px solid #fff; outline-offset: 0; }
     to { outline: 1px solid transparent; outline-offset: 18px; }
@@ -343,13 +344,26 @@ dialog.ll-frog .ll-frog__notice--picture [data-frog-again] {
 }
 @media (max-width: 540px) {
     .ll-frog__bar { gap: 5px; }
-    dialog.ll-frog[open] { --pond-round: 40px; }
+    dialog.ll-frog[open] { --pond-round: 44px; }
     .ll-frog__progress { left: 56%; }
 }
 @media (max-height: 480px) {
     .ll-frog__progress { padding: 4px 8px; }
     .ll-frog__progress i { width: 10px; }
     .ll-frog__progress svg { width: 18px; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+    /* Let longer phrases use the width of their own lane above the pad.
+       The space beside the frog can only fit a short word on a phone. */
+    dialog.ll-frog .ll-frog__choice:has(.ll-frog__tile > span) {
+        width: min(var(--pond-target), 30dvh);
+        height: 23dvh;
+    }
+    dialog.ll-frog[open] .ll-frog__prompt:not(:has(img)) {
+        top: 25%;
+        left: 50%;
+        max-width: 80vw;
+    }
 }
 @media (max-aspect-ratio: 11/10) {
     dialog.ll-frog[open] { --pond-card: min(25vw, 16.3dvh); }
@@ -362,7 +376,7 @@ dialog.ll-frog .ll-frog__notice--picture [data-frog-again] {
         min-height: 0;
     }
     dialog.ll-frog[open] .ll-frog__prompt:not(:has(img)) {
-        top: 14%;
+        top: max(14%, calc(max(2.6dvh, env(safe-area-inset-top)) + var(--pond-round) + 9dvh));
         left: 50%;
         max-width: 80vw;
         font-size: clamp(15px, 4.7vw, 26px);

@@ -36,7 +36,9 @@
     function plan(words, size, canPair) {
         const pool = shuffled(words.filter(word => word.audio && word.image));
         let best = [];
-        for (const first of pool.slice(0, 12)) {
+        // Launchers bound this deck to 36 cards. The only compatible pair
+        // can be near the end, especially with shared picture exclusions.
+        for (const first of pool) {
             const group = [first];
             for (const word of pool) {
                 if (group.every(other => other.id !== word.id && other.audio !== word.audio
@@ -222,23 +224,34 @@
             listen.classList.remove('playing','waiting');
             resume = null;
         }
-        function message(key, action) {
+        function message(key, action, handler = start) {
             notice.hidden = false;
             status.textContent = text[key];
             again.hidden = !action;
             if (action) {
+                again.onclick = handler;
                 button(again, 'again', text[action]);
                 again.focus({preventScroll:true});
             }
         }
-        function fail() {
+        function fail(retry) {
             stop();
             state('error');
-            message('error','retry');
+            message('error','retry', retry);
         }
-        function play(url, done, fallback) {
-            if (unavailable.has(url) && fallback && fallback !== url) return play(fallback, done);
+        function play(clips, done) {
             stop();
+            const url = clips.find(clip => clip && !unavailable.has(clip));
+            if (!url) {
+                // Preserve the current prompt or teaching repetition on Retry,
+                // including all the eggs the learner has already hatched.
+                return fail(() => {
+                    notice.hidden = true;
+                    clips.forEach(clip => unavailable.delete(clip));
+                    state(done ? 'intro' : 'prompt');
+                    play(clips, done);
+                });
+            }
             const id = playback;
             const failed = err => {
                 if (id !== playback || closed) return;
@@ -247,12 +260,10 @@
                     listen.disabled = false;
                     button(listen, 'play', text.replayAudio);
                     listen.classList.add('waiting');
-                    resume = () => play(url, done, fallback);
-                } else if (fallback && fallback !== url) {
-                    unavailable.add(url);
-                    play(fallback, done);
+                    resume = () => play(clips, done);
                 } else {
-                    fail();
+                    unavailable.add(url);
+                    play(clips, done);
                 }
             };
             button(listen, 'replayAudio');
@@ -263,10 +274,13 @@
                 if (closed || id !== playback) return;
                 stop();
                 if (done) done();
+                else if (dialog.dataset.state === 'prompt') state('ready');
             };
             audio.onerror = failed;
             if (audio.error || audio.getAttribute('src') !== url) audio.src = url;
-            audio.currentTime = 0;
+            // play() rewinds a finished recording. Seeking it first can
+            // make WebKit immediately pause the second repetition.
+            else if (!audio.ended) audio.currentTime = 0;
             audio.play().then(() => {
                 if (!closed && id === playback && !done) state('ready');
             }).catch(failed);
@@ -303,20 +317,21 @@
             const sequence = introduction(egg.word);
             let index = 0;
             function repeat() {
-                const url = sequence[index];
-                play(url, () => {
+                play([sequence[index], audio, intro], () => {
                     if (++index < sequence.length) return after(introGap, repeat);
                     after(520, () => {
                         egg.el.classList.remove('introducing');
                         done();
                     });
-                }, url === intro ? audio : intro);
+                });
             }
             after(280, repeat);
         }
         function playQuestion() {
+            // Only the question and isolation clips are checked against
+            // all answer choices. Keep introductions in the teaching phase.
             const {question, audio} = target.word;
-            play(question || audio, null, audio);
+            play([question, audio]);
         }
         function ask() {
             state('prompt');
@@ -382,29 +397,33 @@
             stop();
             unavailable.clear();
             target = null;
-            board.replaceChildren();
-            eggs = plan(words, size, canPair).map(makeEgg);
-            state('loading');
             message('loading');
-            progress.setAttribute('aria-valuemax',eggs.length);
-            progress.setAttribute('aria-valuenow',0);
-            progress.innerHTML = icon('egg').repeat(eggs.length);
-            if (eggs.length < 2) return fail();
+            const broken = new Set();
+            const deadline = new Promise((_, reject) => { timer = setTimeout(reject, 12000); });
             try {
-                // A picture can fail before the module finishes loading. Keep
-                // that in-flight scene on Retry so two render loops cannot race.
-                sceneReady = sceneReady || loadScene();
-                await Promise.race([
-                    Promise.all([sceneReady, ...eggs.map(egg => egg.img.decode())]),
-                    new Promise((_, reject) => { timer = setTimeout(reject, 12000); })
-                ]);
+                // Redeal once without broken pictures. Both hands share the
+                // same deadline and scene so Retry cannot start a second loop.
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    board.replaceChildren();
+                    eggs = plan(words.filter(w => !broken.has(w.image)), size, canPair).map(makeEgg);
+                    state('loading');
+                    progress.setAttribute('aria-valuemax',eggs.length);
+                    progress.setAttribute('aria-valuenow',0);
+                    progress.innerHTML = icon('egg').repeat(eggs.length);
+                    if (eggs.length < 2) return fail();
+                    sceneReady = sceneReady || loadScene();
+                    const pictures = eggs.map(egg => egg.img.decode().catch(() => broken.add(egg.word.image)));
+                    await Promise.race([Promise.all([sceneReady, ...pictures]), deadline]);
+                    if (closed) return;
+                    if (!eggs.some(egg => broken.has(egg.word.image))) break;
+                    if (attempt) return fail();
+                }
             } catch (_) {
                 if (!closed) fail();
                 return;
             } finally {
                 clearTimeout(timer);
             }
-            if (closed) return;
             notice.hidden = true;
             announce(eggs[0], () => announce(eggs[1], next));
         }
@@ -436,7 +455,6 @@
             if (soundOn) effect([659,988]);
             else soundContext?.suspend().catch(() => {});
         };
-        again.onclick = start;
         exit.onclick = close;
         dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
         document.addEventListener('keydown', e => {

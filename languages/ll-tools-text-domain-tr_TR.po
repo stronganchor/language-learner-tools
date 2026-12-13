@@ -29832,3 +29832,45 @@ msgstr "%s saniye"
 #: includes/admin/audio-processor-admin.php:249
 msgid "Processing settings"
 msgstr "İşleme ayarları"
+
+#: includes/pages/wordset-busy-pictures.php:774
+msgid "Busy Pictures 3D"
+msgstr "3D Resim Keşfi"
+
+#: includes/pages/wordset-busy-pictures.php:776
+msgid "%d place"
+msgid_plural "%d places"
+msgstr[0] "%d yer"
+msgstr[1] "%d yer"
+
+#: includes/pages/wordset-busy-pictures.php:784
+msgid "Explore in 3D. Tap to hear a word, then listen and find it."
+msgstr "3 boyutlu dünyayı keşfet. Kelimeyi duymak için dokun, sonra dinle ve bul."
+
+#: includes/pages/wordset-game-demos.php:203
+msgid "Private demos"
+msgstr "Özel demolar"
+
+#: includes/pages/wordset-game-demos.php:204
+msgid "Hungry Monsters"
+msgstr "Aç Canavarlar"
+
+#: includes/pages/wordset-game-demos.php:205 includes/pages/wordset-games.php:323 includes/pages/wordset-pages.php:27884
+msgid "Dragon Hatchery"
+msgstr "Ejderha Yumurtaları"
+
+#: includes/pages/wordset-game-demos.php:206
+msgid "Explore Bingöl"
+msgstr "Bingöl’de Keşif"
+
+#: includes/pages/wordset-game-demos.php:210
+msgid "Two happy monsters!"
+msgstr "İki canavar da doydu!"
+
+#: includes/pages/wordset-game-demos.php:211 includes/pages/wordset-pages.php:27885
+msgid "All your dragons have hatched!"
+msgstr "Tüm ejderhaların yumurtadan çıktı!"
+
+#: includes/pages/wordset-games.php:324
+msgid "Listen and choose the matching picture to hatch each dragon."
+msgstr "Her ejderhayı yumurtadan çıkarmak için dinle ve doğru resmi seç."

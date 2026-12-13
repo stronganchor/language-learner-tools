@@ -26252,8 +26252,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ll_tools_get_wordset_page_view_url($wordset_term, 'progress'),
         $subpage_return_url
     );
+    $picture_starter = ($is_main_view || $view === 'games') ? ll_tools_wordset_games_picture_starter($wordset_id) : 0;
     $show_games_link = $is_main_view && (
-        ll_tools_picture_parts_is_available($wordset_id)
+        $picture_starter
+        || ll_tools_picture_parts_is_available($wordset_id)
         || !function_exists('ll_tools_wordset_games_has_enabled_categories')
         || ll_tools_wordset_games_has_enabled_categories($wordset_id)
         || ll_tools_busy_pictures_has_authored_scenes($wordset_id)
@@ -27797,8 +27799,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $games_catalog = [];
     $show_games_preview = $show_games_link && $show_title && !$young_home;
     $young_bubble_game = $child_game_shortcuts && $is_study_user && ll_tools_wordset_games_has_enabled_categories($wordset_id);
-    $has_games_runtime = $view === 'games' || $young_bubble_game;
-    if ($young_bubble_game) {
+    $young_picture_game = $young_bubble_game || ($child_game_shortcuts && $is_study_user && $picture_starter);
+    $has_games_runtime = $view === 'games' || $young_picture_game;
+    if ($young_picture_game) {
         ll_enqueue_asset_by_timestamp('/js/frog-pond.js', 'll-tools-frog-pond', [], true);
         // The quiz widget already supplies these shared dependencies on the child home.
         ll_enqueue_asset_by_timestamp('/js/wordset-games.js', 'll-wordset-games-js', [
@@ -27811,8 +27814,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $include_native_speaking = $is_study_user && !$zipa_catalog_pending && !$preview_zipa
             && ll_tools_user_can_access_wordset_speaking_games($wordset_term);
         $games_catalog = $is_study_user || !is_user_logged_in()
-            ? ll_tools_wordset_games_shell_catalog($include_native_speaking)
-            : ll_tools_wordset_games_base_catalog();
+            ? ll_tools_wordset_games_shell_catalog($include_native_speaking, wordset_id: $wordset_id)
+            : ll_tools_wordset_games_base_catalog(wordset_id: $wordset_id);
     }
     $games_frontend_config = ($has_games_runtime && function_exists('ll_tools_get_wordset_games_frontend_config'))
         ? ll_tools_get_wordset_games_frontend_config($wordset_id)
@@ -27836,12 +27839,12 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $localized_games = $has_games_runtime
         ? array_merge($games_frontend_config, [
             'catalog' => $games_catalog,
-            'directPictureGame' => $young_bubble_game,
+            'directPictureGame' => $young_picture_game,
             'canManageSettings' => $can_manage_wordset_content,
             'speakingSettingsUrl' => $speaking_settings_url,
         ])
         : [];
-    if ($young_bubble_game || ($view === 'games' && isset($games_catalog['frog-pond']))) {
+    if ($young_picture_game || ($view === 'games' && isset($games_catalog['frog-pond']))) {
         $localized_games['frogPond'] = [
             'assets' => trailingslashit(LL_TOOLS_BASE_URL),
             'showWords' => empty($games_frontend_config['preReader']) && !ll_tools_wordset_hide_lesson_text_for_non_text_quiz($wordset_id),
@@ -27869,6 +27872,21 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 'imagePrompt' => __('Look and choose a word', 'll-tools-text-domain'),
                 'wordPrompt' => __('Read and choose a picture', 'll-tools-text-domain'),
             ],
+        ];
+    }
+    if ($picture_starter && $has_games_runtime) {
+        ll_enqueue_asset_by_timestamp('/js/dragon-hatchery.js', 'll-dragon-hatchery', [], true);
+        wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-dragon-hatchery';
+        $localized_games['dragonHatchery'] = [
+            'assets' => ['base' => trailingslashit(LL_TOOLS_BASE_URL), 'version' => LL_TOOLS_VERSION],
+            'text' => [
+                'title' => __('Dragon Hatchery', 'll-tools-text-domain'),
+                'win' => __('All your dragons have hatched!', 'll-tools-text-domain'),
+                'again' => __('Play again', 'll-tools-text-domain'),
+                'progress' => __('Progress', 'll-tools-text-domain'),
+            ] + array_intersect_key($localized_games['frogPond']['text'], array_flip([
+                'close', 'play', 'replayAudio', 'sound', 'loading', 'retry', 'error',
+            ])),
         ];
     }
     $localized_lazy_cards = $is_main_view ? $lazy_cards_config : [];
@@ -30132,6 +30150,10 @@ function ll_tools_wordset_page_enqueue_styles(): void {
     }
     if ($view === 'games' || ($view === '' && ll_tools_is_restricted_child_profile())) {
         ll_enqueue_asset_by_timestamp('/css/frog-pond.css', 'll-tools-frog-pond-css', ['ll-wordset-games-css']);
+        $term = ll_tools_get_wordset_page_term();
+        if ($term instanceof WP_Term && ll_tools_wordset_games_picture_starter((int) $term->term_id)) {
+            ll_enqueue_asset_by_timestamp('/css/dragon-hatchery.css', 'll-dragon-hatchery-css', ['ll-wordset-games-css']);
+        }
     }
 }
 
@@ -30251,7 +30273,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     <?php if (!is_array($game_row)) { continue; } ?>
                     <?php
                     $zipa_pending = isset($zipa_catalog[$game_slug]);
-                    $can_play = $is_study_user || (!is_user_logged_in() && ll_tools_wordset_games_guest_can_play((string) $game_slug));
+                    $can_play = $is_study_user || (!is_user_logged_in() && ll_tools_wordset_games_guest_can_play((string) $game_slug, (int) $wordset_term->term_id));
                     $game_pending = $catalog_pending && $can_play && !$zipa_pending;
                     $initially_hidden = !$zipa_pending && (
                         in_array((string) $game_slug, ['speaking-practice', 'speaking-stack'], true)

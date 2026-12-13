@@ -15,7 +15,7 @@ const words = Array.from({length: 24}, (_, i) => ({
   image: site + 'words/' + (i + 1) + '.svg',
 }));
 
-async function mount(page, mistakeLimit) {
+async function mount(page, mistakeLimit, wordList = words) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route(site + '**', route => {
@@ -72,7 +72,7 @@ async function mount(page, mistakeLimit) {
     const dialog = document.querySelector('dialog.ll-frog');
     new MutationObserver(() => state.phases.push(dialog.dataset.state))
       .observe(dialog, {attributes: true, attributeFilter: ['data-state']});
-  }, {site, words, mistakeLimit});
+  }, {site, words: wordList, mistakeLimit});
   const game = page.locator('dialog.ll-frog');
   await expect(game).toBeVisible();
   await expect(game).toHaveAttribute('data-state', 'ready');
@@ -390,6 +390,116 @@ test('no WebGL still permits a retry and clean keyboard exit', async ({page}) =>
   await page.keyboard.press('Escape');
   await expect(game).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test('an ended prompt can replay automatically after a miss without a second seek', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const {game, choices, errors} = await mount(page);
+  // WebKit may silently pause a finished recording when a scripted seek
+  // competes with the implicit rewind performed by play().
+  await page.evaluate(() => {
+    const proto = HTMLMediaElement.prototype;
+    const time = Object.getOwnPropertyDescriptor(proto, 'currentTime');
+    window.frogTest.rewinds = [];
+    Object.defineProperty(proto, 'ended', {get() { return this.src.includes('/words/'); }});
+    Object.defineProperty(proto, 'currentTime', {
+      get() { return this.ended ? 1 : time.get.call(this); },
+      set(value) {
+        if (this.ended) window.frogTest.rewinds.push(this.src);
+        time.set.call(this, value);
+      },
+    });
+  });
+  const [prompt] = await heard(page);
+  await loseCrossing(game, (await answers(page, choices)).miss);
+  await game.locator('[data-frog-audio]').click();
+  expect(await heard(page)).toEqual([prompt, prompt, prompt]);
+  expect(await page.evaluate(() => window.frogTest.rewinds)).toEqual([]);
+  await game.locator('[data-frog-close]').click();
+  expect(errors).toEqual([]);
+});
+
+test('a blocked recording keeps taps and number keys inactive until playback starts', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const {game, choices, errors} = await mount(page);
+  await page.evaluate(() => {
+    const original = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.includes('/words/')) {
+        HTMLMediaElement.prototype.play = original;
+        return Promise.reject(new DOMException('Tap to play', 'NotAllowedError'));
+      }
+      return original.call(this);
+    };
+  });
+  await (await answers(page, choices)).hit.click();
+  const speaker = game.locator('[data-frog-audio]');
+  await expect(speaker).toHaveClass(/waiting/);
+  await expect(game.locator('.ll-frog__choice:disabled')).toHaveCount(3);
+  await page.keyboard.press('1');
+  await expect(game).toHaveAttribute('data-state', 'ready');
+  await speaker.click();
+  await expect(game.locator('.ll-frog__choice:enabled')).toHaveCount(3);
+  await (await answers(page, choices)).hit.click();
+  await expect(game.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '2');
+  await game.locator('[data-frog-close]').click();
+  expect(errors).toEqual([]);
+});
+
+test.describe('touch layouts', () => {
+  test.use({hasTouch: true});
+  test('the WebKit drawing buffer stays fixed while the pads and camera rotate together', async ({page}) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'vendor', {value: 'Apple Computer, Inc.'}));
+    await page.setViewportSize({width: 390, height: 844});
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    const {game, choices, errors} = await mount(page);
+    const size = () => game.locator('canvas').first().evaluate(el => [el.width, el.height]);
+    const initial = await size();
+    expect(initial[0]).toBe(initial[1]);
+    expect(initial[0]).toBeLessThanOrEqual(1024);
+    for (const viewport of [{width: 844, height: 390}, {width: 390, height: 844}]) {
+      await page.setViewportSize(viewport);
+      await expect.poll(() => choices.evaluateAll(async (nodes, {width, height}) => {
+        const {frame} = await import('/js/frog-pond-scene.js');
+        const {lanes} = frame(width, height, {step:0,count:6,lane:0,jump:0,shore:0,wrong:-1,miss:0}, .6);
+        return nodes.length === 3 && nodes.every((el, i) => {
+          const box = el.getBoundingClientRect();
+          return Math.abs(box.x + box.width / 2 - lanes[i].left * width) < 1 &&
+            Math.abs(box.y + .98 * box.height - lanes[i].top * height) < 1;
+        });
+      }, viewport)).toBe(true);
+      expect(await size()).toEqual(initial);
+    }
+    await (await answers(page, choices)).hit.tap();
+    await expect(game.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '1');
+    await game.locator('[data-frog-close]').tap();
+    expect(errors).toEqual([]);
+  });
+
+  test('longer word choices and prompts fit after rotating a small phone', async ({page}) => {
+    await page.setViewportSize({width: 320, height: 568});
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    const phrases = words.map(word => ({...word, label: 'Do you usually eat breakfast in the morning? ' + (word.id % 6)}));
+    const {game, choices, errors} = await mount(page, 1, phrases);
+    const mode = game.locator('[data-frog-mode]');
+    const tiles = choices.locator('.ll-frog__tile');
+    const fits = nodes => nodes.length === 3 && nodes.every(el =>
+      el.firstElementChild.offsetHeight <= el.clientHeight && el.firstElementChild.scrollWidth <= el.clientWidth);
+    await mode.tap();
+    await expect.poll(() => tiles.evaluateAll(fits)).toBe(true);
+    await page.setViewportSize({width: 568, height: 320});
+    await expect(game).toHaveCSS('height', '320px');
+    await expect.poll(() => tiles.evaluateAll(fits)).toBe(true);
+    await mode.tap();
+    const prompt = game.locator('.ll-frog__prompt');
+    await expect.poll(() => prompt.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+    const box = await prompt.boundingBox();
+    const progress = await game.locator('[role="progressbar"]').boundingBox();
+    expect(box.y).toBeGreaterThan(progress.y + progress.height);
+    expect(box.y + box.height).toBeLessThan((await choices.first().boundingBox()).y);
+    await game.locator('[data-frog-close]').tap();
+    expect(errors).toEqual([]);
+  });
 });
 
 test('phone users can switch prompts and choose among three distinct compatible labels', async ({page}) => {
