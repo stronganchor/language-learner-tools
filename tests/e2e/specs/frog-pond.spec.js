@@ -15,7 +15,7 @@ const words = Array.from({length: 24}, (_, i) => ({
   image: site + 'words/' + (i + 1) + '.svg',
 }));
 
-async function mount(page) {
+async function mount(page, mistakeLimit) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route(site + '**', route => {
@@ -36,15 +36,16 @@ async function mount(page) {
     if (/^words\/\d+\.mp3$/.test(file)) {
       return route.fulfill({path: path.join(root, 'media/daily-transcription-audio-prime.mp3')});
     }
-    if (file === 'js/frog-pond-scene.js' || /^media\/frog-pond\/(pond\.bin|[\w-]+\.mp3)$/.test(file)) {
+    if (file === 'css/frog-pond.css' || /^media\/frog-pond\/[\w-]+\.webp$/.test(file) ||
+        file === 'js/frog-pond-scene.js' || /^media\/frog-pond\/(pond\.bin|[\w-]+\.mp3)$/.test(file)) {
       return route.fulfill({path: path.join(root, file)});
     }
     return route.fulfill({status: 404});
   });
   await page.goto(site);
-  await page.addStyleTag({path: path.join(root, 'css/frog-pond.css')});
+  await page.addStyleTag({url: site + 'css/frog-pond.css'});
   await page.addScriptTag({path: path.join(root, 'js/frog-pond.js')});
-  await page.evaluate(({site, words}) => {
+  await page.evaluate(({site, words, mistakeLimit}) => {
     const state = window.frogTest = {heard: [], closed: 0, phases: []};
     HTMLMediaElement.prototype.play = function () {
       if (this.src.startsWith(site + 'words/')) state.heard.push(this.src);
@@ -56,9 +57,10 @@ async function mount(page) {
     };
     state.close = window.LLFrogPond.open({
       words, roundSize: 6, assets: site,
+      ...(mistakeLimit === undefined ? {} : {mistakeLimit}),
       text: {
         title: 'Frog Pond', close: 'Close', play: 'Play', replayAudio: 'Listen again', playAgain: 'Play again',
-        win: 'You crossed the pond!', sound: 'Sound effects', loading: 'Loading…', retry: 'Try again',
+        win: 'You crossed the pond!', gameOver: 'Into the water!', sound: 'Sound effects', loading: 'Loading…', retry: 'Try again',
         error: 'Game unavailable', progress: 'Crossing progress', choice: 'Lily pad', mode: 'Change prompt type',
         audioPrompt: 'Listen and choose a picture', imagePrompt: 'Look and choose a word', wordPrompt: 'Read and choose a picture',
       },
@@ -70,7 +72,7 @@ async function mount(page) {
     const dialog = document.querySelector('dialog.ll-frog');
     new MutationObserver(() => state.phases.push(dialog.dataset.state))
       .observe(dialog, {attributes: true, attributeFilter: ['data-state']});
-  }, {site, words});
+  }, {site, words, mistakeLimit});
   const game = page.locator('dialog.ll-frog');
   await expect(game).toBeVisible();
   await expect(game).toHaveAttribute('data-state', 'ready');
@@ -89,46 +91,163 @@ async function imageChoices(choices) {
   return sources.map(src => words.find(word => word.image === src));
 }
 
-test('the round pond shows every remaining row and carries it into the next choice', async ({page}) => {
+test('the camera follows each leap through a fixed round pond without moving the landing or future rows', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'});
   const {game, choices} = await mount(page);
-  const results = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const {frame} = await import('/js/frog-pond-scene.js');
-    const layouts = [];
     for (const [width,height] of [[1366,768],[844,390],[800,800],[768,1024],[390,844],[320,568]]) {
-      const state = {count:6,lane:1,miss:0,wrong:-1,shore:0};
-      const snapshot = (step,jump=0) => frame(width,height,{...state,step,jump},.6);
-      for(let step=0;step<6;step++){
-        const {rows,shore,w} = snapshot(step);
-        const landing=snapshot(step,1);
-        const next=snapshot(step+1);
-        const advances = landing.rows.length === next.rows.length+1 && next.rows.every((row,i) =>
-          row.every((pad,j) => {
-            const previous = landing.rows[i+1][j];
-            return Math.hypot(previous.left-pad.left,previous.top-pad.top)<1e-6;
-          }));
-        layouts.push({
-          step, rows:rows.length,
-          inWater: rows.every(row=>row.length===3 && row.every(({left,top}) =>
-            left>0 && left<1 && top>0 && top<1 &&
-            Math.hypot((left-.5)*w/shore.rx,(top-shore.cy)*10/shore.ry)<1)),
-          separated: rows.every((row,i)=>!i || row[1].top<rows[i-1][1].top-.02),
-          advances,
-          shoreMoved: next.shore.cy-next.shore.ry/10>shore.cy-shore.ry/10
-        });
+      for (const count of [1,2,3,6]) {
+        const state = {count,miss:0,wrong:-1,shore:0};
+        const snapshot = (step,standing,lane,jump=0) => frame(width,height,{...state,step,standing,lane,jump},.6);
+        const start = snapshot(0,0,0);
+        const check = (ok,label) => {
+          if (!ok) throw Error(label+' at '+width+'x'+height+' for '+count+' rows');
+        };
+        for (let step=0;step<count;step++) {
+          for (const lane of [-1,0,1]) {
+            const standing = step ? -lane : 0;
+            const from = snapshot(step,standing,lane);
+            const landing = snapshot(step,standing,lane,1);
+            const next = snapshot(step+1,lane,0);
+            check(from.lanes.every(p=>p.left>.127 && p.left<.873 && p.top>.5 && p.top<.6),'active choices on screen');
+            check(from.rows.slice(0,3).every(row=>row.length===3 && row.every(p=>p.top>0 && p.top<1)),'approaching rows');
+            check(Math.abs(landing.fx-next.fx)<1e-6 && Math.abs(landing.z-next.z)<1e-6,'continuous landing');
+            check(landing.scroll>from.scroll && next.scroll===landing.scroll,'forward camera');
+            for (const phase of [0,.16,.435,.71,.93,1]) {
+              const f = snapshot(step,standing,lane,phase);
+              check(f.shore.radius===start.shore.radius && f.shore.center===start.shore.center,'fixed shoreline');
+              check(f.rows.length===count-step && f.rows.every((row,n)=>row.every((p,i)=>{
+                const original = start.rows[step+n][i];
+                const x=p.x+f.track, y=p.y+f.scroll;
+                return Math.abs(original.x-x)<1e-6 && Math.abs(original.y-y)<1e-6 &&
+                  Math.hypot(x,y-f.shore.center)+Math.max(p.rx,p.ry)<f.shore.radius;
+              })),'fixed rows inside pond');
+              if (phase===.435) check(Math.abs(f.travel-.5)<1e-6 && f.z>1.5 && f.pan>0 && f.pan<f.travel,'midflight camera lag');
+              if (phase===.71) check(Math.hypot(f.fx-f.lanes[lane+1].x,f.fy-f.lanes[lane+1].y)<1e-6,'foot contact');
+            }
+          }
+        }
       }
     }
-    return layouts;
   });
-  for (const result of results) {
-    expect(result).toMatchObject({rows:6-result.step,inWater:true,separated:true,advances:true,shoreMoved:true});
-  }
   await expect(choices).toHaveCount(3);
   await game.locator('[data-frog-close]').click();
 });
 
-test('listen, replay, retry a miss and cross the pond in six correct jumps', async ({page}) => {
-  const {game, choices, errors} = await mount(page);
+test('bobbing art follows its own pad, a safe miss leaves the frog up and a fatal jump submerges both', async ({page}) => {
+  const {game,choices} = await mount(page);
+  const result = await page.evaluate(async () => {
+    const {frame} = await import('/js/frog-pond-scene.js');
+    const state = {step:2,standing:-1,count:6,lane:1,jump:0,shore:0,wrong:-1,miss:0};
+    const pose = (changes={},t=.6) => frame(390,844,{...state,...changes},t);
+    const bobbing = pose().lanes.every((p,i)=>Math.abs(p.bob-pose({},1.6).lanes[i].bob)>.001);
+    const miss = pose({miss:.9,wrong:2,missed:new Set([2])});
+    const landed = pose({sinking:true,jump:.71});
+    const sunk = pose({sinking:true,jump:1.51});
+    return {
+      bobbing,
+      safe:miss.z===pose().z && miss.lanes[2].sink===1 && miss.rows[1][2].sink===0,
+      contact:landed.z>0 && landed.lanes[2].sink===0 && Math.abs(landed.fx-landed.lanes[2].x)<1e-6,
+      gone:sunk.z< -2 && sunk.lanes[2].sink===1 && sunk.lanes[1].sink===0,
+    };
+  });
+  expect(result).toEqual({bobbing:true,safe:true,contact:true,gone:true});
+  if (!await game.evaluate(d=>d.classList.contains('no-webgl'))) {
+    const positions = () => choices.locator('.ll-frog__tile').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    const first = await positions();
+    await expect.poll(async ()=>(await positions()).some((y,i)=>Math.abs(y-first[i])>1)).toBe(true);
+  }
+  const {miss}=await answers(page,choices);
+  await loseCrossing(game,miss);
+  await game.locator('[data-frog-close]').click();
+});
+
+async function answers(page, choices) {
+  const row = await imageChoices(choices);
+  const clip = (await heard(page)).at(-1);
+  const index = row.findIndex(word => word.audio === clip);
+  expect(index).toBeGreaterThanOrEqual(0);
+  return {hit: choices.nth(index), miss: choices.nth((index + 1) % 3)};
+}
+
+async function retryMistake(game, miss) {
+  await miss.click();
+  await expect(game).toHaveAttribute('data-state', 'ready');
+  await expect(miss).toBeDisabled();
+  await expect(miss).toHaveClass(/\bmissed\b/);
+  expect(await game.evaluate(() => window.frogTest.phases.slice(-2))).toEqual(['wrong', 'ready']);
+}
+
+async function loseCrossing(game, miss) {
+  await miss.click();
+  await expect(game).toHaveAttribute('data-state', 'lost');
+  expect(await game.evaluate(() => window.frogTest.phases.slice(-2))).toEqual(['sinking', 'lost']);
+  await expect(game.locator('[role="status"]')).toHaveText('Into the water!');
+  await expect(game.locator('[data-frog-again]')).toHaveAccessibleName('Play again');
+}
+
+for (const [profile, limit] of [['guests by default', undefined], ['older players', 1]]) {
+  test(`the first wrong choice ends the crossing for ${profile}`, async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    const {game, choices, errors} = await mount(page, limit);
+    const {miss} = await answers(page, choices);
+    await loseCrossing(game, miss);
+    await expect(game.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '0');
+    await game.locator('[data-frog-again]').click();
+    await expect(game).toHaveAttribute('data-state', 'ready');
+    await expect(game.locator('.ll-frog__choice:enabled')).toHaveCount(3);
+    await game.locator('[data-frog-close]').click();
+    expect(errors).toEqual([]);
+  });
+}
+
+test('middle players lose on a second miss across rows and recover their allowance on replay', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const {game, choices, errors} = await mount(page, 2);
+  const progress = game.locator('[role="progressbar"]');
+  const first = await answers(page, choices);
+  await retryMistake(game, first.miss);
+  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+  await first.hit.click();
+  await expect(progress).toHaveAttribute('aria-valuenow', '1');
+  await expect(game).toHaveAttribute('data-state', 'ready');
+  await expect(game.locator('.ll-frog__choice.missed')).toHaveCount(0);
+  await loseCrossing(game, (await answers(page, choices)).miss);
+  await expect(progress).toHaveAttribute('aria-valuenow', '1');
+  await game.locator('[data-frog-again]').click();
+  await expect(game).toHaveAttribute('data-state', 'ready');
+  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+  await retryMistake(game, (await answers(page, choices)).miss);
+  await game.locator('[data-frog-close]').click();
+  expect(errors).toEqual([]);
+});
+
+test('youngest players can replay, retry both wrong pads and cross in six correct jumps', async ({page}) => {
+  const {game, choices, errors} = await mount(page, 0);
+  await expect(choices.locator('span.ll-frog__tile img')).toHaveCount(3);
+  // Bobbing belongs to the artwork. Each button must keep receiving taps
+  // at the same point, including when a slow renderer lowers its frame rate.
+  await expect(choices.first()).toBeInViewport();
+  const stable = await choices.evaluateAll(async buttons => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    await frame();
+    const centers = buttons.map(button => {
+      const {x, y, width, height} = button.getBoundingClientRect();
+      return [x + width / 2, y + height / 2];
+    });
+    for (let i = 0; i < 6; i++) {
+      await frame();
+      for (const [index, button] of buttons.entries()) {
+        const [cx, cy] = centers[index];
+        const {x, y, width, height} = button.getBoundingClientRect();
+        if (Math.hypot(cx - x - width / 2, cy - y - height / 2) > 0.1 ||
+          !button.contains(document.elementFromPoint(cx, cy))) return false;
+      }
+    }
+    return true;
+  });
+  expect(stable).toBe(true);
   let previous = 0;
   for (let step = 1; step <= 6; step++) {
     await expect.poll(async () => (await heard(page)).length).toBeGreaterThan(previous);
@@ -147,12 +266,15 @@ test('listen, replay, retry a miss and cross the pond in six correct jumps', asy
       await expect.poll(() => heard(page)).toEqual([...before, clip]);
       await effects.click();
       await expect(effects).toHaveAttribute('aria-pressed', 'true');
-      const miss = choices.nth(row.findIndex(word => word.id !== target.id));
-      await miss.click();
-      expect(await page.evaluate(() => window.frogTest.phases)).toContain('wrong');
-      await expect(game).toHaveAttribute('data-state', 'ready');
-      await expect(miss).toBeDisabled();
+      for (const [index, word] of row.entries()) {
+        if (word !== target) await retryMistake(game, choices.nth(index));
+      }
+      await expect(game.locator('.ll-frog__choice.missed:disabled')).toHaveCount(2);
+      await expect(game.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '0');
       expect(await imageChoices(choices)).toEqual(row);
+    } else if (step === 2) {
+      await expect(game.locator('.ll-frog__choice:enabled')).toHaveCount(3);
+      await retryMistake(game, choices.nth(row.findIndex(word => word !== target)));
     }
     previous = (await heard(page)).length;
     await choices.nth(row.indexOf(target)).click();
@@ -171,7 +293,7 @@ test('listen, replay, retry a miss and cross the pond in six correct jumps', asy
 
 test('no WebGL still permits a retry and clean keyboard exit', async ({page}) => {
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
-  const {game, choices, errors} = await mount(page);
+  const {game, choices, errors} = await mount(page, 2);
   await expect(game).toHaveClass(/no-webgl/);
   const row = await imageChoices(choices);
   const audio = (await heard(page)).at(-1);
@@ -187,6 +309,8 @@ test('no WebGL still permits a retry and clean keyboard exit', async ({page}) =>
     await expect(game.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', String(i));
     await expect(game).toHaveAttribute('data-state', 'ready');
   }
+  await loseCrossing(game,(await answers(page,choices)).miss);
+  await expect(game).toHaveCSS('background-image',/lost\.webp/);
   await page.keyboard.press('Escape');
   await expect(game).toBeHidden();
   expect(errors).toEqual([]);

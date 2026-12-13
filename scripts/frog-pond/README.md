@@ -7,18 +7,23 @@ image conflicts before choosing the three pads. There is no score submission
 or offline export. The round ends after six correct choices, or fewer if
 the selected round or available word count is smaller.
 
-The higher camera frames the round bank and all remaining rows. The three
-large front pads are the only choices. Other rows advance into that position
-as the frog moves. In `js/frog-pond-scene.js`, `slot` describes the six
-projected rows and `frame` shares their positions with the answer buttons.
-Regenerate the preview and static views whenever this framing changes.
+The camera follows the frog through a fixed circular pond. The three large
+front pads are the only choices. The next rows come into view as the camera
+advances. In `js/frog-pond-scene.js`, `frame` projects all pads and computes
+the frog's flight. The same leaf heights animate the images and words
+inside stationary HTML buttons. The water samples a low-resolution
+reflected view of the same Blender meshes. Regenerate the preview and
+static views whenever this framing or the water changes.
 
 The first prompt plays automatically when allowed by the browser. The yellow
 speaker repeats the prompt. The music button mutes effects independently.
 Where lesson text is visible, the circular arrows switch between listening,
 matching a picture to a word and matching a word to a picture. A missed pad
-splashes and becomes unavailable until the next prompt. Number keys 1–3
-also select pads. Escape closes the activity.
+sinks for every player. The family profile controls how many mistakes
+end the crossing. Ages 0–4 can retry indefinitely, ages 5–9 lose on the
+second miss, and everyone else loses on the first. A fatal miss sends
+the frog onto the sinking pad. Replaying resets the mistake count.
+Number keys 1–3 also select pads. Escape closes the activity.
 
 ## Rebuilding assets
 

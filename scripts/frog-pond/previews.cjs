@@ -19,10 +19,11 @@ const fs = require('node:fs');
             const {frame,createScene} = await import('/js/frog-pond-scene.js');
             const canvas = document.querySelector('canvas');
             const scene = createScene(canvas,await (await fetch('/media/frog-pond/pond.bin')).arrayBuffer());
-            window.paint = (width,height,cover,step) => {
+            window.paint = (width,height,cover,step,lost=false) => {
                 canvas.width = width;
                 canvas.height = height;
-                const state = {step,count:6,lane:0,jump:0,shore:0,miss:0,wrong:-1,drift:0,won:step===7};
+                const state = {step,count:6,lane:0,standing:0,jump:0,shore:0,miss:0,wrong:-1,won:step===7,
+                    sinking:lost,lost,missed:new Set(step===0 ? [0,1,2] : [])};
                 const layout = frame(width,height,state,.58);
                 if (cover) {
                     layout.rx = 3.97;
@@ -38,6 +39,7 @@ const fs = require('node:fs');
             ['game-preview-frog-pond', 960,600,true,2],
             ['frog-pond/wide', 1080,670,false,0],
             ['frog-pond/phone', 504,1008,false,0],
+            ['frog-pond/lost', 800,620,false,2,true],
             ['frog-pond/bank', 800,620,false,7],
         ]) {
             const [file,...args] = params;

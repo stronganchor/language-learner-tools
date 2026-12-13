@@ -4658,6 +4658,7 @@
         ctx.closeFrogPond = root.LLFrogPond.open({
             words,
             preReader: ctx.preReader,
+            mistakeLimit: cfg.mistakeLimit ?? 1,
             canPair: (a, b) => a.id !== b.id && allows(a, b) && allows(b, a),
             roundSize: resolveRoundGoalCount(getSelectedRoundOption(ctx), words.length),
             text: cfg.text,

@@ -159,3 +159,4 @@ media/frog-pond/win.mp3
 media/frog-pond/phone.webp
 media/frog-pond/wide.webp
 media/frog-pond/bank.webp
+media/frog-pond/lost.webp

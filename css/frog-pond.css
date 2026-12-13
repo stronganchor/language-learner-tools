@@ -32,6 +32,24 @@ dialog.ll-frog.no-webgl[open] { background: url("../media/frog-pond/wide.webp") 
     dialog.ll-frog.no-webgl[open] { background-image: url("../media/frog-pond/phone.webp"); }
 }
 dialog.ll-frog.no-webgl[open][data-state="won"] { background-image: url("../media/frog-pond/bank.webp"); }
+dialog.ll-frog.no-webgl[open][data-state="lost"] { background-image: url("../media/frog-pond/lost.webp"); }
+/* Keep these leaves separate from the fallback background so each miss
+   can remove a choice even after a graphics context is lost. */
+dialog.ll-frog.no-webgl .ll-frog__choice::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: var(--pond-target);
+    height: min(20vw, 13dvh);
+    top: 98%;
+    translate: 0 -50%;
+    border-radius: 50%;
+    background: repeating-conic-gradient(from 8deg, #d8f488 0deg 1deg, transparent 2deg 35deg),
+        radial-gradient(ellipse, #74be37 5%, #a6eb34 90%);
+    border: 2px solid #dbff78;
+    box-shadow: 0 4px #58a83b, 0 7px 9px #03485399;
+    clip-path: polygon(-10% -10%,110% -10%,110% 120%,89% 120%,50% 44%,65% 120%,-10% 120%);
+}
 .ll-frog *, .ll-frog *::before, .ll-frog *::after { box-sizing: border-box; }
 dialog.ll-frog [hidden] { display: none !important; }
 dialog.ll-frog canvas, .ll-frog__stage, .ll-frog__pads {
@@ -134,11 +152,13 @@ dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt, dialog.ll-fro
 dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt {
     position: absolute;
     top: 81%;
-    left: calc(50% + min(29vw, 30dvh));
+    left: calc(50% + min(33vw, 30dvh));
     translate: -50% -50%;
     width: clamp(53px,11dvh,96px);
     height: clamp(53px,11dvh,96px);
 }
+dialog.ll-frog.ll-frog--right [data-frog-audio],
+dialog.ll-frog.ll-frog--right .ll-frog__prompt { left: calc(50% - min(33vw, 30dvh)); }
 dialog.ll-frog [data-frog-audio].waiting,
 dialog.ll-frog [data-frog-audio].playing { animation: ll-frog-wave 1s ease-out infinite; }
 @keyframes ll-frog-wave {
@@ -164,12 +184,24 @@ dialog.ll-frog .ll-frog__choice {
     width: var(--pond-card);
     height: var(--pond-card);
     border-radius: 21%;
-    padding: 0;
-    border: clamp(3px,.68dvh,7px) solid white;
-    background: #fff;
-    box-shadow: 0 4px 0 #c6e8d8, 0 9px 10px #03564361;
+    border: 0;
+    background: none;
+    box-shadow: none;
     font-size: clamp(13px,min(4.3vw,3dvh),32px);
     line-height: 1.1;
+}
+dialog.ll-frog .ll-frog__tile {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    grid-template: minmax(0,1fr) / minmax(0,1fr);
+    translate: 0 var(--pond-bob, 0px);
+    border: clamp(3px,.68dvh,7px) solid white;
+    border-radius: inherit;
+    background: #fff;
+    box-shadow: 0 4px 0 #c6e8d8, 0 9px 10px #03564361;
+    pointer-events: none;
 }
 dialog.ll-frog .ll-frog__choice::before {
     content: "";
@@ -194,18 +226,22 @@ dialog.ll-frog .ll-frog__choice img, dialog.ll-frog .ll-frog__prompt img {
     box-shadow: none;
     pointer-events: none;
 }
-dialog.ll-frog .ll-frog__choice:has(img), dialog.ll-frog .ll-frog__prompt:has(img) {
+dialog.ll-frog .ll-frog__prompt:has(img) {
     grid-template-columns: minmax(0,1fr);
     grid-template-rows: minmax(0,1fr);
 }
-dialog.ll-frog .ll-frog__choice.missed { scale: .72; opacity: .4; filter: grayscale(.84); }
-dialog.ll-frog .ll-frog__choice.correct { border-color: #9cff65; box-shadow: 0 0 0 4px #fff; }
-dialog.ll-frog[data-state="jumping"] .ll-frog__stage {
+dialog.ll-frog .ll-frog__choice.missed {
+    opacity: 0;
+    scale: .74;
+    pointer-events: none;
+    transition: opacity .35s, scale .38s;
+}
+dialog.ll-frog .ll-frog__choice.correct .ll-frog__tile { border-color: #9cff65; box-shadow: 0 0 0 4px #fff; }
+dialog.ll-frog:is([data-state="jumping"],[data-state="sinking"]) .ll-frog__stage {
     opacity: 0;
     transition: opacity .2s ease .09s;
 }
-dialog.ll-frog[data-state="jumping"] .ll-frog__choice,
-dialog.ll-frog[data-state="jumping"] [data-frog-audio] { pointer-events: none; }
+dialog.ll-frog:is([data-state="jumping"],[data-state="sinking"]) .ll-frog__stage button { pointer-events: none; }
 .ll-frog__notice {
     position: absolute;
     left: 50%;
@@ -260,22 +296,18 @@ dialog.ll-frog .ll-frog__notice--picture [data-frog-again] {
     dialog.ll-frog[open] { --pond-card: min(25vw, 16.3dvh); }
 }
 @media (max-aspect-ratio: 9/10) {
-    dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt {
-        top: 13.8%;
-        left: 50%;
-        width: 8.6dvh;
-        height: 8.6dvh;
+    dialog.ll-frog [data-frog-audio], dialog.ll-frog .ll-frog__prompt:has(img) {
+        width: min(21vw, 10dvh);
+        height: min(21vw, 10dvh);
         min-width: 0;
+        min-height: 0;
     }
-    dialog.ll-frog .ll-frog__prompt {
-        width: max-content;
+    dialog.ll-frog[open] .ll-frog__prompt:not(:has(img)) {
+        top: 14%;
+        left: 50%;
         max-width: 80vw;
         font-size: clamp(15px, 4.7vw, 26px);
         padding: .6dvh 2dvh;
-    }
-    dialog.ll-frog .ll-frog__prompt:has(img) {
-        width: 9.5dvh;
-        height: 9.5dvh;
     }
 }
 @media (prefers-reduced-motion: reduce) {

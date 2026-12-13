@@ -22033,6 +22033,10 @@ msgstr ""
 msgid "You crossed the pond!"
 msgstr ""
 
+#: includes/pages/wordset-pages.php:27860
+msgid "Game over"
+msgstr ""
+
 #: includes/pages/wordset-pages.php:27854
 msgid "Sound effects"
 msgstr ""

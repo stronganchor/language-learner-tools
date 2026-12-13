@@ -2455,7 +2455,7 @@ for (const showWords of [false, true]) {
     await openCatalogHistoryEntry(page, '/games/?keep=1&ll_game=frog-pond');
     const cfg = buildGamesConfig(false);
     cfg.games.catalog = {'frog-pond': {title: 'Frog Pond'}};
-    cfg.games.frogPond = {assets: '/plugin/', text: {title: 'Frog Pond'}, showWords};
+    cfg.games.frogPond = {assets: '/plugin/', text: {title: 'Frog Pond', gameOver: 'Game over'}, showWords};
     const words = buildSpaceShooterWords();
     words[0].title = 'Target title';
     words[3].image = 'lake.jpg';
@@ -2477,6 +2477,7 @@ for (const showWords of [false, true]) {
       window.LLFrogPond = {open(options) {
         const {words, canPair} = options;
         window.pond = {
+          mistakeLimit: options.mistakeLimit, gameOver: options.text.gameOver,
           label: words[0].label, count: words.length,
           blocked: canPair(words[0], words[2]), similar: canPair(words[4], words[5])
         };
@@ -2489,6 +2490,7 @@ for (const showWords of [false, true]) {
     await page.evaluate(() => window.releaseFrog());
     await expect(loading).toHaveCount(0);
     expect(await page.evaluate(() => window.pond)).toEqual({
+      mistakeLimit: 1, gameOver: 'Game over',
       label: showWords ? 'Target title' : '', count: words.length - 2, blocked: false, similar: false
     });
     await page.goBack();
@@ -7097,6 +7099,7 @@ test('child home previews stack on phones, share a desktop row, and honor reduce
 for (const [profile, showWords] of [['young', false], ['middle', true], ['middle', false]]) {
   test(`${profile} child opens Frog Pond directly and returns to its shortcut (words ${showWords})`, async ({ page }) => {
     const preReader = profile === 'young';
+    const mistakeLimit = profile === 'young' ? 0 : 2;
     await page.setViewportSize({ width: 390, height: 780 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openCatalogHistoryEntry(page, '/wordsets/test-wordset/');
@@ -7113,7 +7116,7 @@ for (const [profile, showWords] of [['young', false], ['middle', true], ['middle
       directPictureGame: preReader ? true : 'text',
       configOverrides: { games: {
         catalog: { 'frog-pond': { slug: 'frog-pond', title: 'Frog Pond' } },
-        frogPond: { assets: '/', showWords, text: {
+        frogPond: { assets: '/', showWords, mistakeLimit, text: {
           title: 'Frog Pond', close: 'Close', choice: 'Lily pad', error: 'Game unavailable', retry: 'Try again'
         } }
       } }
@@ -7122,6 +7125,13 @@ for (const [profile, showWords] of [['young', false], ['middle', true], ['middle
     await page.evaluate(fetch => { window.fetch = fetch; }, nativeFetch);
     await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/frog-pond.css') });
     await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/frog-pond.js') });
+    await page.evaluate(() => {
+      const open = window.LLFrogPond.open;
+      window.LLFrogPond.open = options => {
+        window.__frogSettings = { preReader: options.preReader, mistakeLimit: options.mistakeLimit };
+        return open(options);
+      };
+    });
     const launch = page.getByRole('button', { name: 'Frog Pond' });
     await launch.click();
     const pond = page.getByRole('dialog', { name: 'Frog Pond' });
@@ -7133,12 +7143,15 @@ for (const [profile, showWords] of [['young', false], ['middle', true], ['middle
       await retry.click();
     }
     await expect(pond).toHaveAttribute('data-state', 'ready');
+    expect(await page.evaluate(() => window.__frogSettings)).toEqual({preReader, mistakeLimit});
     await expect(pond.locator('.ll-frog__choice img')).toHaveCount(3);
     await expect.poll(() => page.evaluate(() => window.__audioEventLog.some(label => label.startsWith('prompt:')))).toBe(true);
     const mode = pond.locator('[data-frog-mode]');
     if (showWords) {
       await mode.click();
-      await expect(pond.locator('.ll-frog__choice span')).toHaveCount(3);
+      const labels = pond.locator('.ll-frog__choice .ll-frog__tile > span');
+      await expect(labels).toHaveCount(3);
+      await expect(labels).toHaveText([/\S/, /\S/, /\S/]);
     } else {
       await expect(mode).toBeHidden();
     }

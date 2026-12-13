@@ -18377,6 +18377,10 @@ msgstr "Tekrar dinle"
 msgid "You crossed the pond!"
 msgstr "Göleti geçtin!"
 
+#: includes/pages/wordset-pages.php:27860
+msgid "Game over"
+msgstr "Oyun bitti"
+
 #: includes/pages/wordset-pages.php:27854
 msgid "Sound effects"
 msgstr "Ses efektleri"

@@ -1038,6 +1038,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('Frog Pond', $gamesData['games']['frogPond']['text']['title']);
         $this->assertSame(LL_TOOLS_BASE_URL, $gamesData['games']['frogPond']['assets']);
         $this->assertTrue($gamesData['games']['frogPond']['showWords']);
+        $this->assertSame(1, $gamesData['games']['frogPond']['mistakeLimit']);
+        $this->assertSame('Game over', $gamesData['games']['frogPond']['text']['gameOver']);
         $this->assertSame([], $gamesData['visibleCategoryIds']);
         $this->assertSame([], $gamesData['categories']);
         $progressScope = (string) ($gamesData['progressStorageScope'] ?? '');
@@ -1149,7 +1151,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('data-ll-young-child-games', $home);
         $this->assertMatchesRegularExpression('/<button[^>]+aria-label="Busy Pictures"[^>]+data-ll-busy-pictures-open/s', $home);
         $this->assertMatchesRegularExpression('/<button[^>]+aria-label="Bubble Pop"[^>]+data-ll-young-bubble-pop/s', $home);
-        $this->assertChildHomeUsesCatalogGamePreviews($home);
+        $this->assertChildHomeUsesCatalogGamePreviews($home, 0);
         $this->assertStringContainsString('data-ll-young-game-run', $home);
         $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $home);
         $this->assertStringNotContainsString('data-ll-wordset-game-length-picker', $home);
@@ -1192,7 +1194,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         set_query_var('ll_wordset_view', '');
         $home = ll_tools_render_wordset_page_content($wordset_id);
         $this->assertMatchesRegularExpression('/data-ll-young-child-games.*?<button[^>]+data-ll-busy-pictures-open.*?<button[^>]+data-ll-young-bubble-pop.*?<a[^>]+ll-wordset-young-games__all.*?<span>All games<\/span>/s', $home);
-        $this->assertChildHomeUsesCatalogGamePreviews($home);
+        $this->assertChildHomeUsesCatalogGamePreviews($home, 2);
         $this->assertStringContainsString(esc_url(ll_tools_get_wordset_page_view_url($wordset, 'games')), $home);
         $this->assertStringContainsString('data-ll-young-game-run="text"', $home);
         $this->assertStringContainsString('data-ll-wordset-game-return aria-label="Close">Close</button>', $home);
@@ -1213,7 +1215,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('"busyPicturesOnly":false', $zipa);
     }
 
-    private function assertChildHomeUsesCatalogGamePreviews(string $home): void
+    private function assertChildHomeUsesCatalogGamePreviews(string $home, int $mistakeLimit): void
     {
         $this->assertMatchesRegularExpression('/<button[^>]+aria-label="Frog Pond"[^>]+data-ll-young-frog-pond[^>]*>.*?game-preview-frog-pond\.webp/s', $home);
         $this->assertTrue(wp_script_is('ll-tools-frog-pond', 'enqueued'));
@@ -1224,6 +1226,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $games = json_decode($matches[1], true)['games'];
         $this->assertTrue($games['directPictureGame']);
         $this->assertSame('Frog Pond', $games['frogPond']['text']['title']);
+        $this->assertSame($mistakeLimit, $games['frogPond']['mistakeLimit']);
         $this->assertSame(!ll_tools_is_young_child_profile(), $games['frogPond']['showWords']);
         $stills = ll_tools_wordset_games_preview_assets();
         $clips = ll_tools_wordset_games_motion_preview_assets();
@@ -1235,6 +1238,32 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertStringContainsString('srcset="' . esc_url(LL_TOOLS_BASE_URL . $clips[$slug]) . '"', $preview, $slug);
             $this->assertStringContainsString('src="' . esc_url(LL_TOOLS_BASE_URL . $stills[$slug]) . '"', $preview, $slug);
             $this->assertStringContainsString('loading="lazy"', $preview, $slug);
+        }
+    }
+
+    public function test_frog_pond_games_page_uses_profile_mistake_limits_even_when_words_are_hidden(): void
+    {
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        $ws = (int) $wordset->term_id;
+        update_term_meta($ws, 'll_wordset_hide_lesson_text_for_non_text_quiz', 1);
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        foreach (['guest' => 1, '5-9' => 2, '10+' => 1] as $profile => $limit) {
+            if ($profile !== 'guest') {
+                $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, $profile));
+            }
+            wp_set_current_user($profile === 'guest' ? 0 : $child);
+            set_query_var('ll_wordset_page', $wordset->slug);
+            set_query_var('ll_wordset_view', 'games');
+            ll_tools_render_wordset_page_content($ws);
+            $localized = (string) wp_scripts()->get_data('ll-wordset-pages-js', 'data');
+            $this->assertGreaterThan(0, preg_match_all('/var llWordsetPageData = (\{.*\});/', $localized, $matches));
+            $games = json_decode(end($matches[1]), true)['games'];
+            $this->assertFalse($games['preReader'], $profile);
+            $this->assertFalse($games['frogPond']['showWords'], $profile);
+            $this->assertSame($limit, $games['frogPond']['mistakeLimit'], $profile);
+            $this->completeLlToolsSimulatedRequest();
         }
     }
 

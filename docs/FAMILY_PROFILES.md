@@ -59,6 +59,12 @@ If the child has started studying but cannot play a full round yet, Frog Pond
 can use the course's starter lesson. The same game permissions, child content
 filters and media requirements apply. Bubble Pop keeps its own study cycle.
 
+In Frog Pond, children ages 0–4 can keep trying and the frog never sinks.
+For ages 5–9, the frog sinks on the second mistake of a crossing.
+For ages 10+, adults and guests, the frog sinks on the first mistake.
+The same rules apply from the home shortcut and the Games page, including
+when the course hides written choices.
+
 The game buttons on the two youngest home pages use the Games catalog
 animations, with still previews for reduced motion. On phones the buttons
 stack one per row.
