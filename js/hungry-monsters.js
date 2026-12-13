@@ -20,7 +20,7 @@
     // Vowel peaks in seconds, in the same order as the four recordings.
     const laughPeaks = {
         masculine: [[.240,.494,.823], [.115,.404,.873], [.215,.589,1.013], [.120,.389,.718]],
-        feminine: [[.120,.360,.645], [.125,.390,.710], [.120,.325,.555], [.125,.370,.685]]
+        feminine: [[.117,.361,.660], [.109,.347,.689], [.121,.449,.714], [.107,.347,.545]]
     };
 
     function shuffle(items) {

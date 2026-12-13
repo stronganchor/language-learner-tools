@@ -2,10 +2,18 @@
 
 python scripts/hungry-monsters-voices.py SOURCE_DIR --output media/hungry-monsters
 
-Place the HQ MP3 previews below in SOURCE_DIR named by ID, e.g. 331333.mp3.
-All are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 Use Python, NumPy, SciPy, SoundFile and FFmpeg with libmp3lame.
 For the two bites see scripts/hungry-monsters-munch.py.
+
+For spoken ha, use --ha-only to skip the other sounds. Install onnxruntime
+(tested with 1.32.0 CPU) and place tokenizer.json, onnx/model_quantized.onnx
+and voices/af_heart.bin together in SOURCE_DIR using their basenames.
+Kokoro 82M v1.0 ONNX, revision 1939ad2a8e416c0acfeecc08a694d14ef25f2231
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX (Apache 2.0).
+Synthesis runs offline. Only the finished MP3s ship with the game.
+
+For ho, place the CC0 1.0 HQ previews below in SOURCE_DIR named by ID.
+https://creativecommons.org/publicdomain/zero/1.0/
 
     331333.mp3  "Santa Claus Merry Christmas Ho-Ho-Ho.mp3" by metaepitome
     https://freesound.org/people/metaepitome/sounds/331333/
@@ -16,18 +24,9 @@ For the two bites see scripts/hungry-monsters-munch.py.
     110642.mp3  "santa - ho ho ho #2.wav" by canucklovingbrit
     https://freesound.org/people/canucklovingbrit/sounds/110642/
     https://cdn.freesound.org/previews/110/110642_1903175-hq.mp3
-    238638.mp3, 219778.mp3 and 238639.mp3 by mvVoiceActing
-    https://freesound.org/people/mvVoiceActing/sounds/238638/
-    https://freesound.org/people/mvVoiceActing/sounds/219778/
-    https://freesound.org/people/mvVoiceActing/sounds/238639/
-    https://cdn.freesound.org/previews/238/238638_3298571-hq.mp3
-    https://cdn.freesound.org/previews/219/219778_3298571-hq.mp3
-    https://cdn.freesound.org/previews/238/238639_3298571-hq.mp3
-    622008.mp3 by rydra_wong
-    https://freesound.org/people/rydra_wong/sounds/622008/
-    https://cdn.freesound.org/previews/622/622008_13685159-hq.mp3
 """
 import argparse
+import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -47,14 +46,16 @@ HO_CUTS = [
     (110642, [(.564, .799, .885), (.855, 1.055, .886), (1.083, 1.839, .962)]),
 ]
 
-# Four separate performances. Preserve each voice at its original pitch
-# and speed. The final field adds seconds of space at selected breath gaps.
-HA_CUTS = [
-    (238638, .880, 1.686, [(1.371, .036)]),
-    (219778, .900, 1.641, [(1.183, .042), (1.433, .075)]),
-    (238639, 16.323, 17.030, []),
-    (622008, 1.316, 2.011, [(1.588, .038), (1.799, .101)]),
+# Each row is a complete performance. Place independent spoken /hɑ/
+# syllables on a new rhythm, varying which syllable receives the accent.
+# (start in seconds, syllable index, playback rate, cut time, gain)
+HA_PHRASES = [
+    [(.012, 0, 1.125, .258, .93), (.266, 1, 1.18, .253, .89), (.545, 3, 1.025, .329, .90)],
+    [(.012, 2, 1.205, .276, 1), (.241, 0, 1.11, .254, .86), (.581, 1, 1.02, .335, .84)],
+    [(.012, 1, 1.02, .307, .90), (.351, 3, 1.235, .278, 1), (.613, 0, 1.155, .317, .87)],
+    [(.012, 1, 1.175, .245, 1), (.238, 2, 1.055, .248, .77), (.466, 4, 1.23, .288, .94)],
 ]
+HA_RATE = 24000
 
 
 def ho_ho_ho(path, cuts):
@@ -89,25 +90,46 @@ def ho_ho_ho(path, cuts):
     return clip
 
 
-def ha_ha_ha(path, start, end, pauses):
-    first, last = round(start * RATE), round(end * RATE)
-    data, rate = sf.read(path, start=first, stop=last, always_2d=True)
-    if rate != RATE or len(data) != last - first:
-        raise ValueError(f"Expected the full 44.1 kHz HQ preview of {path}")
-    clip = signal.sosfilt(signal.butter(3, 185, fs=RATE, btype="high", output="sos"), data.mean(axis=1))
-    if path.stem == "219778":
-        # Soften the first accent and bring out the quiet third syllable.
-        clip *= np.interp(np.arange(len(clip)) / RATE + start,
-                          [.900, 1.147, 1.190, 1.401, 1.438, 1.640],
-                          [.58, .58, .72, .72, 1.37, 1.37])
-    clip[:720] *= np.linspace(0, 1, 720)
-    clip[-2320:] *= np.linspace(1, 0, 2320)
-    for time, extra in reversed(pauses):
-        cut = round((time - start) * RATE)
-        clip[cut-190:cut] *= np.linspace(1, 0, 190)
-        clip[cut:cut+190] *= np.linspace(0, 1, 190)
-        clip = np.concatenate((clip[:cut], np.zeros(round(extra * RATE)), clip[cut:]))
-    return np.pad(clip, (0, round(.064 * RATE)))
+def spoken_ha(source):
+    """Render the open vowel explicitly. Spelling laughter as text can give a giggle."""
+    import onnxruntime as ort
+
+    vocab = json.loads((source / "tokenizer.json").read_text("utf-8"))["model"]["vocab"]
+    style = np.fromfile(source / "af_heart.bin", dtype=np.float32).reshape(-1, 1, 256)
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 3
+    session = ort.InferenceSession(str(source / "model_quantized.onnx"), sess_options=options,
+                                   providers=["CPUExecutionProvider"])
+    syllables = []
+    for punctuation, speed in [("!", 1.02), (".", 1.10), (",", 1.0), ("?", 1.0), (",", 1.24)]:
+        ids = [vocab[c] for c in "hˈɑ" + punctuation]
+        audio = session.run(None, {
+            "input_ids": [[0, *ids, 0]],
+            "style": style[len(ids)],
+            "speed": np.array([speed], dtype=np.float32),
+        })[0].flatten()
+        # Retain the quiet aspiration before the voiced part of /ha/.
+        first = np.flatnonzero(np.abs(audio) > np.max(np.abs(audio)) * .012)[0]
+        syllables.append(audio[max(0, first - 1100):])
+    return syllables
+
+
+def ha_ha_ha(syllables, phrase):
+    parts = []
+    cursor = 0
+    for start, index, speed, end, gain in phrase:
+        # Release the open vowel before the model trails off into a glide.
+        call = syllables[index][round(.031 * HA_RATE):round(end * HA_RATE)]
+        call = signal.resample(call, round(len(call) / speed))
+        call[:144] *= np.linspace(0, 1, 144)
+        call[-1100:] *= np.linspace(1, 0, 1100) ** 1.35
+        offset = round(start * HA_RATE)
+        parts.extend([np.zeros(offset - cursor), call * (gain / np.max(np.abs(call)))])
+        cursor = offset + len(call)
+    parts.append(np.zeros(round(.04 * HA_RATE)))
+    highpass = signal.butter(2, 95, fs=HA_RATE, btype="highpass", output="sos")
+    clip = signal.sosfilt(highpass, np.concatenate(parts))
+    return signal.resample_poly(clip, RATE, HA_RATE)
 
 
 def correct():
@@ -137,21 +159,24 @@ def encode(samples, output, work, level_in, drive, level_out):
 
 def main():
     parser = argparse.ArgumentParser(description="Rebuild the Hungry Monsters MP3s.")
-    parser.add_argument("source", type=Path, help="Directory of local Freesound HQ previews named by ID")
+    parser.add_argument("source", type=Path, help="Directory of Kokoro files and Freesound previews")
+    parser.add_argument("--ha-only", action="store_true", help="Rebuild just the four spoken ha cues")
     parser.add_argument("--output", type=Path, default=Path.cwd())
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=args.output) as tmp:
         work = Path(tmp)
-        for stem, builder, cuts, levels in [
-            ("ho-ho-ho", ho_ho_ho, HO_CUTS, (-17.4, 1.41, -17.6)),
-            ("ha-ha-ha", ha_ha_ha, HA_CUTS, (-19.4, 1, -19)),
-        ]:
-            for number, (source, *settings) in enumerate(cuts, 1):
-                samples = builder(args.source / f"{source}.mp3", *settings)
-                suffix = "" if number == 1 else f"-{number}"
-                encode(samples, args.output / f"{stem}{suffix}.mp3", work, *levels)
-        encode(correct(), args.output / "correct.mp3", work, -21, .87, -21)
+        if not args.ha_only:
+            for index, (source, cuts) in enumerate(HO_CUTS, 1):
+                samples = ho_ho_ho(args.source / f"{source}.mp3", cuts)
+                suffix = "" if index == 1 else f"-{index}"
+                encode(samples, args.output / f"ho-ho-ho{suffix}.mp3", work, -17.4, 1.41, -17.6)
+            encode(correct(), args.output / "correct.mp3", work, -21, .87, -21)
+        syllables = spoken_ha(args.source)
+        for index, phrase in enumerate(HA_PHRASES, 1):
+            samples = ha_ha_ha(syllables, phrase)
+            suffix = "" if index == 1 else f"-{index}"
+            encode(samples, args.output / f"ha-ha-ha{suffix}.mp3", work, -19.4, 1, -19)
 
 
 if __name__ == "__main__":
