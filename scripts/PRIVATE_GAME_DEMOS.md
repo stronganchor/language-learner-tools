@@ -19,12 +19,15 @@ The cache is disposable. Original files and other lessons are unchanged.
   accept taps, dragging and keys 1 or 2. An answer cancels the current flight
   and recording. Without an answer the cues play in order (isolation, male
   laughter, female laughter), including on a miss or replay. Each monster
-  shuffles its own four takes independently of the word. After four seconds
+  shuffles its own four takes independently of the word. Keep four distinct
+  recorded phrases per monster. Replaying one take with different pitch
+  curves was too hard to distinguish in the quiz. After four seconds
   in the ready state, both arrows appear. A reviewed
   question plays only if it has the matching standalone agreement word
   (`ho` or `ha`) without the opposite cue. Answering interrupts the hint.
-  A successful feeding plays a munch, a chime and the narrator's introduction.
-  Only laughter should drive the talking jaw. See `hungry-monsters-voices.py`
+  A successful feeding plays that monster's two bites, a chime and the
+  narrator's introduction. Both the laughs and the bites follow the audio
+  clock. Leave the jaw resting during narration. See `hungry-monsters-voices.py`
   and `hungry-monsters-munch.py` for audio sources and rebuilds. When editing
   a recording, check `laughPeaks` in `js/hungry-monsters.js` and the bite
   timing in `js/hungry-monsters-scene.js` against the new audio.

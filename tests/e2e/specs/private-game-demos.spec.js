@@ -11,7 +11,7 @@ const words = Array.from({length: 8}, (_, n) => ({
     audio_files: [{url: origin + n + '.mp3', recording_type: 'isolation'}],
 }));
 const assets = {base: origin, version: 'test', masculine: origin + 'ho-ho-ho.mp3', feminine: origin + 'ha-ha-ha.mp3',
-    munch: origin + 'munch.mp3', correct: origin + 'correct.mp3'};
+    munch: {masculine: origin + 'munch-ho.mp3', feminine: origin + 'munch-ha.mp3'}, correct: origin + 'correct.mp3'};
 test.use({
     video: 'off', contextOptions: {reducedMotion: 'reduce'}, viewport: {width: 390, height: 844},
     launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
@@ -106,7 +106,7 @@ test('the opening teaches the deck in order, then every prompt gets both laughs 
         await expect(scene.locator('[data-monster].speaking')).toHaveCount(0);
         expect(await page.evaluate(() => window.heard)).toEqual(expected);
         await scene.locator('[data-monster="' + word.gender + '"]').click();
-        expected.push(assets.munch, assets.correct, word.intro);
+        expected.push(assets.munch[word.gender], assets.correct, word.intro);
     }
     await expect(scene).toHaveAttribute('data-state', 'won');
     expect(await page.evaluate(() => window.heard)).toEqual(expected);
@@ -200,7 +200,7 @@ test.describe('early monster answers', () => {
             await expect(scene).toHaveAttribute('data-state','chew');
             await expect(scene.locator('[data-monster].speaking')).toHaveCount(0);
             await page.evaluate(() => window.release());
-            expected.push(assets.munch, assets.correct, word.intro);
+            expected.push(assets.munch[word.gender], assets.correct, word.intro);
         }
         await expect(scene).toHaveAttribute('data-state','ready');
         await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(4);
@@ -233,7 +233,7 @@ test.describe('early monster answers', () => {
         await expect(scene).toHaveAttribute('data-state','ready');
         const next = words[Number(await scene.locator('[data-word-id]').getAttribute('data-word-id')) - 1];
         expect(await page.evaluate(() => window.heard.slice(12))).toEqual([
-            assets.munch, assets.correct, word.intro, next.audio, assets.masculine, assets.feminine,
+            assets.munch[word.gender], assets.correct, word.intro, next.audio, assets.masculine, assets.feminine,
         ]);
         await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(1);
         await page.keyboard.press('Escape');

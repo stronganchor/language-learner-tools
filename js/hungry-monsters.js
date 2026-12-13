@@ -19,8 +19,8 @@
 
     // Vowel peaks in seconds, in the same order as the four recordings.
     const laughPeaks = {
-        masculine: [[.14,.438,.925], [.142,.411,.956], [.122,.460,.856], [.140,.423,.835]],
-        feminine: [[.171,.509,.822], [.183,.486,.825], [.167,.469,.751], [.188,.569,.819]]
+        masculine: [[.240,.494,.823], [.115,.404,.873], [.215,.589,1.013], [.120,.389,.718]],
+        feminine: [[.120,.360,.645], [.125,.390,.710], [.120,.325,.555], [.125,.370,.685]]
     };
 
     function shuffle(items) {
@@ -475,7 +475,7 @@
             state(right ? 'chew' : 'spit');
             button.classList.add(dialog.dataset.state);
             if (right) {
-                clip(assets.munch, () => {
+                clip(assets.munch[active], () => {
                     active = null;
                     button.classList.remove('chew');
                     state('reward');

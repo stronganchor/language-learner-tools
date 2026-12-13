@@ -268,6 +268,7 @@ function actor(tag, side, scene, model) {
     const marker = new THREE.Vector3(0,-.96,.978);
     const point = pointingArm(tag,side,scene,model);
     const gender = side<0?'masculine':'feminine';
+    const biteTimes = side<0 ? [.230,.593] : [.230,.484];
     let previousPhase, start, lastTime=0, focus=0;
     function animate(now,state,tall,reduced,camera,width,height) {
         const t = reduced ? 0 : now/1000;
@@ -284,13 +285,12 @@ function actor(tag, side, scene, model) {
         const breath = sin(t*2.43+side);
         const rocking = sin(t*1.69+side);
         const eating = phase==='eating' ? ease(dt/.25) : 0;
-        // Follow the recording rather than elapsed render time so a slow
-        // audio start won't put the jaw ahead of the apple crunch.
+        // Close on the two soft crunches as each monster finishes the /m/.
         let bite = 0;
         if (phase==='chew') {
             const seconds = state.voiceTime ?? dt;
-            for (const beat of [.112,.290,.573]) {
-                const gap = (seconds-beat)/(beat===.573 ? .091 : .078);
+            for (const beat of biteTimes) {
+                const gap = (seconds-beat)/.087;
                 bite = max(bite, exp(-gap*gap));
             }
         }
@@ -303,9 +303,9 @@ function actor(tag, side, scene, model) {
         const laugh = phase==='laugh' || phase==='present-laugh';
         let pulse = 0;
         if (laugh && play) {
-            const beats = state.beats || (side<0 ? [.14,.438,.925] : [.171,.509,.822]);
+            const beats = state.beats || [];
             for (const beat of beats) {
-                const width = side<0 && beat===beats[2] ? .19 : .1;
+                const width = side<0 && beat===beats[2] && beat>.85 ? .17 : .1;
                 const gap = ((state.voiceTime || 0)-beat)/width;
                 pulse = max(pulse,exp(-gap*gap));
             }
