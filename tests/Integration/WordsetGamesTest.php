@@ -67,6 +67,38 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_private_games_cache_only_local_mislabeled_wav_recordings(): void
+    {
+        $dir = get_temp_dir() . 'll-demo-' . wp_generate_uuid4();
+        $uploads = ['basedir' => $dir, 'baseurl' => 'https://example.test/uploads'];
+        $url = $uploads['baseurl'] . '/word.mp3';
+        $source = $dir . '/word.mp3';
+        $wav = 'RIFF' . pack('V', 36) . 'WAVE' . str_repeat("\0", 32);
+        $this->assertTrue(wp_mkdir_p($dir));
+        try {
+            file_put_contents($source, str_repeat('MP3', 40));
+            $this->assertSame($url, ll_tools_game_demo_audio_url($url, $uploads));
+            file_put_contents($source, $wav);
+            clearstatcache(true, $source);
+            $other = 'https://elsewhere.test/uploads/word.mp3';
+            $this->assertSame($other, ll_tools_game_demo_audio_url($other, $uploads));
+            $fixed = ll_tools_game_demo_audio_url($url, $uploads);
+            $this->assertStringEndsWith('.wav', $fixed);
+            $this->assertSame($fixed, ll_tools_game_demo_audio_url($url, $uploads));
+            $this->assertSame($wav, file_get_contents(str_replace($uploads['baseurl'], $dir, $fixed)));
+            $this->assertSame($wav, file_get_contents($source));
+        } finally {
+            foreach (glob($dir . '/ll-tools-game-audio/*.wav') as $file) {
+                unlink($file);
+            }
+            if (is_dir($dir . '/ll-tools-game-audio')) {
+                rmdir($dir . '/ll-tools-game-audio');
+            }
+            unlink($source);
+            rmdir($dir);
+        }
+    }
+
     public function test_monster_cues_require_matching_isolation_and_introduction_recordings(): void
     {
         $word = [

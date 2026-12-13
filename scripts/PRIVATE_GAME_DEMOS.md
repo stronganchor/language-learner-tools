@@ -1,0 +1,40 @@
+# Private 3D game demos
+
+The Bingöl Merkez owner can open the two newest demos from the bottom of
+the Games page. Access is checked in `includes/pages/wordset-game-demos.php`
+before loading any vocabulary or registering the demo launcher. Neither demo
+records study progress. Keep the preview links, game code and vocabulary out
+of the shared catalog and offline export.
+
+The bounded demo deck includes legacy WAV recordings with MP3 filenames.
+Only these local WAV files are cached with a corrected extension under
+`uploads/ll-tools-game-audio/` so WebKit receives the correct media type.
+The cache is disposable. Original files and other lessons are unchanged.
+
+## Scene sources
+
+- [Hungry Monsters](hungry-monsters/README.md) uses two animated jaw rigs
+  and mouth positions projected from the Blender models into the browser.
+  The game always plays isolation, masculine laughter and feminine laughter,
+  including after a miss or a replay. Only a successful feeding plays the
+  word's introduction. The voice rebuild script documents the source recordings
+  and processing. Update `laughPeaks` in `js/hungry-monsters.js` if timings change.
+- [Dragon Hatchery](dragon-hatchery/README.md) uses each egg's three
+  correct recalls to control the shell, head, wings and flight.
+
+The game scripts import a scene module at launch using the plugin version as
+a cache key. Both modules use the same local Three.js ES module. The minified
+module and adjacent MIT license can be regenerated in the plugin directory
+using Node and npm.
+
+```sh
+npm install --prefix test-results/3d --ignore-scripts --no-audit --no-fund --no-save three@0.180.0 esbuild@0.25.12
+node test-results/3d/node_modules/esbuild/bin/esbuild test-results/3d/node_modules/three/build/three.module.js --bundle --format=esm --minify --legal-comments=inline --outfile=js/vendor/three-0.180.0.module.js
+cp test-results/3d/node_modules/three/LICENSE js/vendor/three-LICENSE.txt
+```
+
+When upgrading Three.js, change both imports together and keep the license.
+Run `private-game-demos.spec.js` with Chromium and `WordsetGamesTest` for
+the PHP access checks. Check the live desktop and mobile scenes, including
+correct and wrong answers, with real recordings. Devices without WebGL 2
+use still renders of the Blender scenes and the same game logic.

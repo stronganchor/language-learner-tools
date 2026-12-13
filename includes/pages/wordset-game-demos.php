@@ -40,11 +40,58 @@ function ll_tools_game_demo_word(array $word, string $gender, array $recordings)
     return [];
 }
 
+/**
+ * Some older recordings are WAV data saved as .mp3. WebKit rejects them
+ * when served as audio/mpeg. Keep the originals and serve a byte-identical
+ * .wav from the local uploads cache, with native HTTP range support.
+ */
+function ll_tools_game_demo_audio_url(string $url, array $uploads): string {
+    if (empty($uploads['baseurl']) || empty($uploads['basedir']) || !empty($uploads['error'])) {
+        return $url;
+    }
+    $base = trailingslashit($uploads['baseurl']);
+    $clean = explode('?', $url, 2)[0];
+    if (strpos($clean, $base) !== 0 || !preg_match('/\.mp3$/i', $clean)) {
+        return $url;
+    }
+    $root = realpath($uploads['basedir']);
+    $file = $root ? realpath($root . '/' . rawurldecode(substr($clean, strlen($base)))) : false;
+    if (!$file || strpos($file, $root . DIRECTORY_SEPARATOR) !== 0 || !is_file($file) || !is_readable($file)) {
+        return $url;
+    }
+    $size = filesize($file);
+    if ($size < 44 || $size > 2 * MB_IN_BYTES) {
+        return $url;
+    }
+    $header = file_get_contents($file, false, null, 0, 12);
+    if (substr($header, 0, 4) !== 'RIFF' || substr($header, 8, 4) !== 'WAVE') {
+        return $url;
+    }
+    $folder = 'll-tools-game-audio';
+    $dir = $root . '/' . $folder;
+    $name = hash('sha256', $file . '|' . filemtime($file) . '|' . $size) . '.wav';
+    $cache = $dir . '/' . $name;
+    if (is_link($dir) || is_link($cache)) {
+        return $url;
+    }
+    if (!is_file($cache) || filesize($cache) !== $size) {
+        if (!wp_mkdir_p($dir) || !wp_is_writable($dir)) {
+            return $url;
+        }
+        $bytes = file_get_contents($file);
+        if (strlen($bytes) !== $size || file_put_contents($cache, $bytes, LOCK_EX) !== $size) {
+            return $url;
+        }
+    }
+    return $base . $folder . '/' . $name;
+}
+
 function ll_tools_game_demo_words(WP_Term $term): array {
     if (!ll_tools_game_demos_allowed($term)) {
         return [];
     }
     $words = [];
+    $uploads = wp_get_upload_dir();
     // Hayvanlar 1 and 2. Bound the candidate query before fetching any images or recordings.
     foreach ([8203, 8183] as $category_id) {
         $candidates = ll_tools_gender_game_word_candidates($term, $category_id, null, 16);
@@ -63,6 +110,9 @@ function ll_tools_game_demo_words(WP_Term $term): array {
             $id = (int) $row['id'];
             $word = ll_tools_game_demo_word($row, $candidates[$id] ?? '', $audio[$id] ?? []);
             if ($word) {
+                $word['audio'] = ll_tools_game_demo_audio_url($word['audio'], $uploads);
+                $word['audio_files'][0]['url'] = $word['audio'];
+                $word['intro'] = ll_tools_game_demo_audio_url($word['intro'], $uploads);
                 $words[$id] = $word;
             }
         }
@@ -118,8 +168,10 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
         'words' => ll_tools_game_demo_words($term),
         'text' => ll_tools_game_demo_text(),
         'assets' => [
-            'masculine' => LL_TOOLS_BASE_URL . 'media/ho-ho-ho.mp3',
-            'feminine' => LL_TOOLS_BASE_URL . 'media/ha-ha-ha.mp3',
+            'base' => LL_TOOLS_BASE_URL,
+            'version' => LL_TOOLS_VERSION,
+            'masculine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/ho-ho-ho.mp3',
+            'feminine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/ha-ha-ha.mp3',
         ],
     ]);
 }
@@ -140,7 +192,7 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
             <?php foreach (['hungry-monsters', 'dragon-hatchery'] as $slug) : ?>
                 <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="<?php echo esc_attr($slug); ?>">
                     <div class="ll-wordset-game-card__preview">
-                        <img loading="lazy" decoding="async" src="<?php echo esc_url(LL_TOOLS_BASE_URL . 'media/game-preview-' . $slug . '.webp'); ?>" alt="">
+                        <img loading="lazy" decoding="async" src="<?php echo esc_url(LL_TOOLS_BASE_URL . 'media/game-preview-' . $slug . '.webp?ver=' . LL_TOOLS_VERSION); ?>" alt="">
                     </div>
                     <div class="ll-wordset-game-card__body">
                         <h3 class="ll-wordset-game-card__title"><?php echo esc_html($text[$slug]); ?></h3>

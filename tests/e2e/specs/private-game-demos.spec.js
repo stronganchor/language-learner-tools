@@ -9,8 +9,11 @@ const words = Array.from({length: 8}, (_, n) => ({
     label: 'Animal ' + n, audio: origin + n + '.mp3', intro: origin + n + '-intro.mp3',
     audio_files: [{url: origin + n + '.mp3', recording_type: 'isolation'}],
 }));
-const assets = {masculine: origin + 'ho-ho-ho.mp3', feminine: origin + 'ha-ha-ha.mp3'};
-test.use({video: 'off', reducedMotion: 'reduce', viewport: {width: 390, height: 844}});
+const assets = {base: origin, version: 'test', masculine: origin + 'ho-ho-ho.mp3', feminine: origin + 'ha-ha-ha.mp3'};
+test.use({
+    video: 'off', reducedMotion: 'reduce', viewport: {width: 390, height: 844},
+    launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
+});
 
 async function mount(page) {
     await page.route(origin + '**', route => {
@@ -22,6 +25,11 @@ async function mount(page) {
                     <img src="/2.svg"><h3 class="ll-wordset-game-card__title">${game}</h3>
                     <button data-ll-demo-play>Play</button></article>`).join('')}</section></div>`});
         }
+        const file = new URL(route.request().url()).pathname.slice(1);
+        if (/^js\/(?:vendor\/three-[\d.]+\.module|(?:hungry-monsters|dragon-hatchery)-scene)\.js$/.test(file)
+            || /^media\/(?:hungry-monsters|dragon-hatchery)\/[\w-]+\.(?:bin|webp)$/.test(file)) {
+            return route.fulfill({path: path.join(root, file)});
+        }
         if (route.request().url().endsWith('.svg')) {
             return route.fulfill({contentType: 'image/svg+xml', body:
                 '<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg"><circle cx="100" cy="100" r="70"/></svg>'});
@@ -32,9 +40,14 @@ async function mount(page) {
     await page.evaluate(config => {
         window.LLToolsGameDemos = config;
         window.heard = [];
+        window.speakers = [];
         HTMLMediaElement.prototype.play = function () {
             const url = this.src;
             window.heard.push(url);
+            this.dispatchEvent(new Event('playing'));
+            if (url === config.assets.masculine || url === config.assets.feminine) {
+                window.speakers.push(document.querySelector('[data-monster].speaking')?.dataset.monster);
+            }
             setTimeout(() => {
                 if (url === this.src) this.dispatchEvent(new Event('ended'));
             }, 50);
@@ -51,11 +64,12 @@ async function mount(page) {
         .toEqual([...games, 'adventure']);
 }
 
-test('each monster laughs after the noun and introduces it only after a correct meal', async ({page}) => {
+test('every noun and replay gets both laughs in a fixed order, with the introduction only after eating', async ({page}) => {
     await mount(page);
     const play = page.locator('[data-ll-demo-play]').first();
     await play.click();
     const scene = page.locator('dialog.ll-hungry');
+    await expect(scene).toHaveAttribute('data-renderer', 'webgl');
     const genders = new Set();
     const expected = [];
     for (let i = 0; i < 6; i++) {
@@ -63,12 +77,17 @@ test('each monster laughs after the noun and introduces it only after a correct 
         const id = Number(await scene.locator('[data-word-id]').getAttribute('data-word-id'));
         const word = words[id - 1];
         genders.add(word.gender);
-        expected.push(word.audio, assets[word.gender]);
+        expected.push(word.audio, assets.masculine, assets.feminine);
         if (!i) {
+            await scene.locator('[data-monsters-replay]').click();
+            await expect(scene).toHaveAttribute('data-state', 'ready');
+            expected.push(word.audio, assets.masculine, assets.feminine);
             await scene.locator('[data-monster]:not([data-monster="' + word.gender + '"])').click();
             await expect(scene).toHaveAttribute('data-state', 'ready');
-            expected.push(word.audio, assets[word.gender]);
+            expected.push(word.audio, assets.masculine, assets.feminine);
+            await page.setViewportSize({width: 810, height: 520});
         }
+        await expect(scene.locator('[data-monster].speaking')).toHaveCount(0);
         expect(await page.evaluate(() => window.heard)).toEqual(expected);
         await scene.locator('[data-monster="' + word.gender + '"]').click();
         expected.push(word.intro);
@@ -76,6 +95,7 @@ test('each monster laughs after the noun and introduces it only after a correct 
     await expect(scene).toHaveAttribute('data-state', 'won');
     expect(await page.evaluate(() => window.heard)).toEqual(expected);
     expect(genders.size).toBe(2);
+    expect(await page.evaluate(() => window.speakers)).toEqual(Array(8).fill(['masculine', 'feminine']).flat());
     await scene.locator('[data-monsters-close]').click();
     await expect(play).toBeFocused();
 });
@@ -84,6 +104,7 @@ test('each egg needs three recalls before the final flight', async ({page}) => {
     await mount(page);
     await page.locator('[data-ll-demo-play]').last().click();
     const scene = page.locator('dialog.ll-dragon');
+    await expect(scene).toHaveAttribute('data-renderer', 'webgl');
     for (let turn = 0; turn < 12; turn++) {
         await expect(scene).toHaveAttribute('data-state', 'ready');
         const url = await scene.locator('audio').getAttribute('src');
@@ -106,4 +127,55 @@ test('each egg needs three recalls before the final flight', async ({page}) => {
     await expect(scene.locator('[data-stage="0"]')).toHaveCount(4);
     await page.keyboard.press('Escape');
     await expect(scene).toHaveCount(0);
+});
+
+test('a blocked second voice resumes on the same laugh before either choice becomes available', async ({page}) => {
+    await mount(page);
+    await page.evaluate(() => {
+        const play = HTMLMediaElement.prototype.play;
+        let blocked = false;
+        HTMLMediaElement.prototype.play = function () {
+            if (!blocked && this.src === window.LLToolsGameDemos.assets.feminine) {
+                blocked = true;
+                return Promise.reject(new DOMException('Gesture required', 'NotAllowedError'));
+            }
+            return play.call(this);
+        };
+    });
+    await page.locator('[data-ll-demo-play]').first().click();
+    const scene = page.locator('dialog.ll-hungry');
+    await expect(scene).toHaveAttribute('data-state', 'retry');
+    await expect(scene.locator('[data-monster][aria-disabled="true"]')).toHaveCount(2);
+    await page.keyboard.press('1');
+    const cue = await page.evaluate(() => window.heard);
+    expect(cue.length).toBe(2);
+    expect(cue[1]).toBe(assets.masculine);
+    await scene.locator('[data-monsters-again]').click();
+    await expect(scene).toHaveAttribute('data-state', 'ready');
+    expect(await page.evaluate(() => window.heard)).toEqual([...cue, assets.feminine]);
+    await expect(scene.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '0');
+    await page.keyboard.press('Escape');
+});
+
+test('both demos have a playable fallback without WebGL', async ({page}) => {
+    await mount(page);
+    await page.evaluate(() => {
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+            return type.startsWith('webgl') ? null : original.call(this, type, ...args);
+        };
+    });
+    const buttons = page.locator('[data-ll-demo-play]');
+    await buttons.first().click();
+    const scene = page.locator('dialog.ll-hungry');
+    await expect(scene).toHaveAttribute('data-renderer', 'fallback');
+    await expect(scene).toHaveAttribute('data-state', 'ready');
+    expect(await page.evaluate(() => window.heard.slice(-2))).toEqual([assets.masculine, assets.feminine]);
+    await expect.poll(() => scene.locator('.ll-hungry__still').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await scene.locator('[data-monsters-close]').click();
+    await buttons.last().click();
+    await expect(page.locator('dialog.ll-dragon')).toHaveAttribute('data-renderer', 'fallback');
+    await expect(page.locator('dialog.ll-dragon')).toHaveAttribute('data-state', 'ready');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
 });

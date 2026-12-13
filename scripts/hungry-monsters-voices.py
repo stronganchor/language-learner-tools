@@ -1,112 +1,123 @@
-"""Generate two original synthetic monster voices. Uses no speech samples.
-Run in an empty output directory with NumPy, SciPy, SoundFile and ffmpeg installed.
+"""Build the two Hungry Monsters cues from local Freesound HQ previews.
+
+python scripts/hungry-monsters-voices.py 110641.mp3 511171.mp3 --output media/hungry-monsters
+
+Both creators released their recordings under CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+  "santa - ho ho ho #1.wav" by canucklovingbrit
+  https://freesound.org/people/canucklovingbrit/sounds/110641/
+  https://cdn.freesound.org/previews/110/110641_1903175-hq.mp3
+
+  "Laugh - female" by giordrix
+  https://freesound.org/people/giordrix/sounds/511171/
+  https://cdn.freesound.org/previews/511/511171_9099977-hq.mp3
+
+No downloads. Use the 48 kHz HQ MP3s for the edit points below. Tested with
+Python 3.13, NumPy 1.26.4, SciPy 1.15.2, SoundFile 0.13.1 (libsndfile 1.2.2)
+and FFmpeg 7.0.1 with libmp3lame on PATH. Other builds can change MP3 bytes.
 """
+import argparse
 from pathlib import Path
-from math import pi
-import numpy as np
-import scipy.signal as sp
-import scipy.ndimage as nd
-import soundfile as sf
 import subprocess
-SR=32000
-rng=np.random.default_rng(57392)
-def filtered(x,f,kind='lowpass',order=2):
-    return sp.sosfilt(sp.butter(order,f,btype=kind,fs=SR,output='sos'),x)
-def rms(x,s=.017):
-    return np.sqrt(np.maximum(0,nd.uniform_filter1d(nd.uniform_filter1d(x*x,round(SR*s*1.2)),round(SR*s*.8)))+1e-11)
-def unit(x):
-    return x/np.std(x)
-def reson(x,f,bw):
-    rad=np.exp(-pi*bw/SR)
-    a=2*rad*np.cos(2*pi*f/SR)
-    b=-rad*rad
-    y=np.zeros_like(x)
-    g=1-a-b
-    m=n=0.
-    for i in range(x.size):
-        y[i]=g[i]*x[i]+a[i]*m+b*n
-        n,m=m,y[i]
-    return y
-def syllable(ho,dur,pitches,opening=1.,roughness=1.):
-    t=np.arange(int(SR*dur))/SR
-    u=t/dur
-    def noise(): return rng.standard_normal(len(t))
-    def flutter(f): return unit(filtered(noise(),f))
-    def interp(vals,x=None):
-        if x is None: x=np.linspace(0,1,len(vals))
-        return np.interp(u,x,vals)
-    # flexible glottal pressure pulse, varying onset and intonation
-    f0=interp(pitches,[0,.17,.32,.54,.80,1])
-    f0*=1+flutter(26)*(.03 if ho else .013)+flutter(84)*(.023 if ho else .008)
-    if ho: f0*=1+.05*np.sin(2*pi*37*t+.56*flutter(13))
-    n=np.cumsum(f0)/SR
-    phi=n%1
-    op=(.58 if ho else .652)+interp([.13,.07,-.015,.0,.07,.15])+.012*flutter(20)
-    peak=op*(.689 if ho else .70)
-    flow=np.where(phi<peak,(1-np.cos(pi*phi/peak))/2,np.where(phi<op,np.cos(pi/2*(phi-peak)/(op-peak)),0))
-    amp=1+.058*flutter(47)
-    if ho:
-        amp=amp+roughness*(.4*np.cos(pi*n-.4)+.52*np.sin(2*pi*36*t+.66*flutter(13)))
-    else:
-        amp=amp+.07*np.sin(pi*n-.8)
-    src=np.diff(flow*amp,prepend=0)
-    src=unit(filtered(src,3900 if ho else 4700,order=1))
-    glottal=src/rms(src,.023)
-    aspir=unit(filtered(noise(),5400))*((.83+.76*flow))
-    vowel=interp([0,.01,.09,.53,1,.96,.76,.35,0],[0,.15,.22,.28,.36,.5,.70,.86,1])
-    h=interp([0,.47,.86,.88,.65,.38,.235,.244,.15,0],[0,.06,.125,.18,.25,.34,.48,.70,.855,1])
-    mix=glottal*vowel+aspir*h
-    if ho:
-        freqs=[[449,494,462,364,283],[852,900,851,780,677],[2280,2330,2280,2260,2210],[2990]*5,[3670]*5,[4720]*5]
-        bws=[90,102,126,182,300,400]
-    else:
-        freqs=[[886,954,955,911,867],[1720,1760,1740,1700,1635],[3010,3090,3030,2990,2890],[4120]*5,[4870]*5,[5700]*5]
-        bws=[131,139,193,193,260,380]
-    x=mix
-    for i,(a,bw) in enumerate(zip(freqs,bws)):
-        x=reson(x,interp(a)*opening*(1+.006*flutter(13)),bw)
-    x=filtered(x,84,'highpass')
-    x=unit(filtered(x,3600 if ho else 2800))
-    x=x/np.maximum(.05,rms(x,.023))
-    ve=interp([0,.009,.045,.39,1,.86,.47,.21,.09,0],[0,.17,.22,.27,.34,.48,.65,.75,.89,1])
-    be=interp([0,.14,.33,.44,.29,.056,.05,.08,.034,0],[0,.06,.125,.18,.25,.34,.48,.70,.855,1])
-    hfast=unit(filtered(filtered(aspir,450 if ho else 1050,'highpass'),2390 if ho else 3230))
-    hfast=unit(reson(hfast,interp([950,970,900,814] if ho else [1740,1710,1640,1570]),450))
-    x=x*(ve*.85+be*1.15) + (.155*be + .013*ve)*hfast
-    x*=np.minimum(u/.05,1)*np.minimum((1-u)/.075,1)
-    return x
-def clip(ho):
-    if ho:
-        parts=[
-        (.387, [116,158,181,155,140,103], .99, .93,.0,1.0),
-        (.353, [114,129,145,136,107,90],1.025,1.,.331,.88),
-        (.506, [108,148,185,121,84,74], .975,1.15,.627,.94)]
-    else:
-        parts=[
-        (.351,[256,335,403,372,302,281], 1.01,1,.0,1.0),
-        (.328,[313,433,467,426,349,316], 1.04,1,.287,.84),
-        (.425,[328,428,458,346,279,257], .978,1,.548,.93)]
-    y=np.zeros(int(SR*(parts[-1][4]+parts[-1][0]+.135)))
-    for d,f,op,r,delay,a in parts:
-        ix=round((delay+.018)*SR)
-        x=syllable(ho,d,f,op,r)*a
-        y[ix:ix+len(x)] += x
-    y=y+.08*filtered(y,2200,'highpass')
-    if ho: y=y+.45*filtered(y,820,'highpass',1)
-    if not ho:
-        y=y-.31*filtered(y,[1300,2100],'bandpass',1)
-    y=np.tanh(y*(.45 if ho else .18))
-    ir=rng.normal(size=round(.115*SR))*np.exp(-np.arange(round(.115*SR))/(.027*SR))
-    ir[:round(.013*SR)]=0
-    ir=filtered(ir,5400)
-    ir=ir/np.linalg.norm(ir)*.114
-    ir[0]=1
-    y=sp.fftconvolve(y,ir)[:len(y)]
-    y=y/np.max(np.abs(y))*.79
-    return y
-if __name__=='__main__':
-    for ho,name in [(True,'ho-ho-ho'),(False,'ha-ha-ha')]:
-        x=clip(ho)*10**((-2 if ho else -1.5)/20)
-        sf.write(name+'.wav',x,SR)
-        print(name, len(x)/SR, np.amax(abs(x)),20*np.log10(np.std(x)))
-        subprocess.check_call(['ffmpeg','-y','-loglevel','error','-i',name+'.wav','-codec:a','libmp3lame','-b:a','112k',name+'.mp3'])
+from tempfile import TemporaryDirectory
+
+import numpy as np
+from scipy import signal
+import soundfile as sf
+
+SOURCE_RATE = 48000
+RATE = 44100
+
+
+def read_mono(path, seconds):
+    data, rate = sf.read(path, frames=round(seconds * SOURCE_RATE), always_2d=True)
+    if rate != SOURCE_RATE or len(data) < round(seconds * SOURCE_RATE):
+        raise ValueError(f"Expected the full 48 kHz HQ preview for {path}")
+    return data.mean(axis=1)
+
+
+def adjust(samples, filters, work):
+    source, target = work / "cut.wav", work / "adjusted.wav"
+    sf.write(source, samples / np.max(np.abs(samples)), SOURCE_RATE)
+    subprocess.run([
+        "ffmpeg", "-loglevel", "error", "-y", "-i", source,
+        "-af", filters, "-c:a", "pcm_f32le", target,
+    ], check=True)
+    return sf.read(target)[0]
+
+
+def ho_ho_ho(path, work):
+    # Keep the last three calls, shorten the first pause and deepen the voice.
+    source = read_mono(path, 2.218)
+    calls = []
+    for start, end in [(0.812, 1.130), (1.201, 2.218)]:
+        call = source[round(start * SOURCE_RATE):round(end * SOURCE_RATE)].copy()
+        attack, release = round(0.012 * SOURCE_RATE), round(0.024 * SOURCE_RATE)
+        call[:attack] *= np.linspace(0, 1, attack)
+        call[-release:] *= np.linspace(1, 0, release)
+        calls.append(call)
+    return adjust(np.concatenate(calls), (
+        "asetrate=41472,aresample=44100,atempo=1.162,highpass=f=80,"
+        "bass=g=3:f=170,treble=g=3:f=2700"
+    ), work)
+
+
+def ha_ha_ha(path, work):
+    # Extend the breaths between syllables and taper their volume independently.
+    source = read_mono(path, 12.417)
+    calls = []
+    for start, end, gains in [
+        (11.807, 12.008, [0, .94, .91, .94, 1, .84]),
+        (11.980, 12.184, [.12, 1.07, 1.08, 1, .94, .85]),
+        (12.151, 12.417, [0, .75, 1.17, 1.2, 1.16, 1.07, .91, .86, .69, 0]),
+    ]:
+        call = source[round(start * SOURCE_RATE):round(end * SOURCE_RATE)]
+        calls.append(call * np.interp(np.linspace(0, 1, len(call)), np.linspace(0, 1, len(gains)), gains))
+    padded = np.pad(np.concatenate(calls), (round(.014 * SOURCE_RATE), round(.1 * SOURCE_RATE)))
+    voice = adjust(padded, (
+        "asetrate=51648,aresample=44100,atempo=0.584,highpass=f=82,"
+        "bass=g=1:f=390,treble=g=-3.4:f=3200"
+    ), work)
+
+    # Add short, repeatable room reflections and a soft final decay.
+    t = np.arange(0, .21, 1 / RATE)
+    noise = np.random.default_rng(811105).standard_normal(len(t))
+    room = signal.sosfilt(signal.butter(2, 4400, fs=RATE, output="sos"), noise) * np.exp(-t / .057)
+    room[t < .014] = 0
+    room *= .148 / np.linalg.norm(room)
+    room[0] = 1
+    voice = signal.fftconvolve(voice, room)[:round(1.126 * RATE)]
+    fade = round(.075 * RATE)
+    voice[-fade:] *= np.cos(np.linspace(0, np.pi / 2, fade)) ** 2
+    return voice
+
+
+def encode(samples, output, work, level_in, drive, level_out):
+    samples *= 10 ** (level_in / 20) / np.std(samples)
+    samples = np.tanh(samples * drive)
+    samples *= min(.85 / np.max(np.abs(samples)), 10 ** (level_out / 20) / np.std(samples))
+    wav = work / "master.wav"
+    sf.write(wav, samples, RATE)
+    subprocess.run([
+        "ffmpeg", "-loglevel", "error", "-y", "-i", wav,
+        "-b:a", "128k", "-codec:a", "libmp3lame", output,
+    ], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Rebuild the two Hungry Monsters MP3s.")
+    parser.add_argument("ho", type=Path, help="Local HQ preview of Freesound 110641")
+    parser.add_argument("ha", type=Path, help="Local HQ preview of Freesound 511171")
+    parser.add_argument("--output", type=Path, default=Path.cwd())
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=args.output) as tmp:
+        work = Path(tmp)
+        ho, ha = ho_ho_ho(args.ho, work), ha_ha_ha(args.ha, work)
+        encode(ho, args.output / "ho-ho-ho.mp3", work, -17.4, 1.14, -17.4)
+        encode(ha, args.output / "ha-ha-ha.mp3", work, -17.6, 1.25, -17.5)
+
+
+if __name__ == "__main__":
+    main()

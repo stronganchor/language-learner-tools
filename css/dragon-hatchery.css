@@ -20,7 +20,10 @@ dialog.ll-dragon[open] {
     overflow: hidden;
     overscroll-behavior: contain;
     color: #17475b;
-    background: #64cbe5;
+    background: radial-gradient(ellipse at 45% 62%,#ffefbf 0%,transparent 49%),
+        linear-gradient(#459bfa,#96e4ff 48%,#fff2bd 78%,#ffcaab);
+    background-size: cover;
+    background-position: center;
     font: 700 clamp(18px,3.8vmin,28px)/1.25 ui-rounded, "Trebuchet MS", system-ui, sans-serif;
     text-align: center;
     user-select: none;
@@ -200,28 +203,25 @@ dialog.ll-dragon .ll-dragon__art {
     aspect-ratio: 240 / 224;
     overflow: visible;
     pointer-events: none;
-    animation: lld-float 4s ease-in-out var(--delay) infinite;
+    background: center / contain no-repeat;
+    opacity: 1;
 }
-@keyframes lld-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(2.5%); } }
 .ll-dragon__egg::before {
     content: "";
     position: absolute;
     z-index: -1;
     inset: -7% -12%;
-    background: radial-gradient(ellipse, #fffde0ed 28%, #ffef7199 45%, transparent 70%);
+    background: radial-gradient(ellipse at 50% 31%, #fffde0db 24%, #ffef7177 39%, transparent 54%);
     opacity: 0;
     transition: opacity .2s;
 }
 .ll-dragon__egg:is(.introducing,.reward)::before { opacity: 1; }
 dialog.ll-dragon[data-state="intro"] .ll-dragon__egg:not(.introducing) { opacity: .48; filter: saturate(.6); }
 .ll-dragon__egg.introducing .ll-dragon__picture { animation: lld-pop .65s; }
-.ll-dragon__egg.introducing .ll-dragon__shell { animation: lld-rock .8s ease-in-out infinite; }
 .ll-dragon__egg.reward .ll-dragon__picture { animation: lld-pop .5s; box-shadow: 0 0 0 6px #68ffac, 0 0 24px 12px #fff899; }
-.ll-dragon__egg.reward .ll-dragon__art { animation: lld-rock .5s; }
 dialog.ll-dragon .ll-dragon__egg.missed { filter: saturate(.23); opacity: .61; animation: lld-shake .48s; }
 .ll-dragon__egg.missed .ll-dragon__picture { box-shadow: 0 0 0 7px #ef453c; }
 @keyframes lld-pop { 0% { scale: .68; } 52% { scale: 1.12; } 100% { scale: 1; } }
-@keyframes lld-rock { 20% { rotate: 6deg; } 45% { rotate: -6deg; } 70% { rotate: 3deg; } }
 @keyframes lld-shake { 20%,60% { translate: -5% 0; } 40%,80% { translate: 5% 0; } }
 .ll-dragon__burst {
     position: absolute;
@@ -246,44 +246,13 @@ dialog.ll-dragon .ll-dragon__egg.missed { filter: saturate(.23); opacity: .61; a
     100% { transform: rotate(var(--angle)) translateY(-480%); opacity: 0; }
 }
 
-/* Every recall changes the actual shell, from a crack through a peek to flight. */
-.ll-dragon__baby, .ll-dragon__crack { display: none; }
-.ll-dragon__egg[data-stage="1"] .ll-dragon__crack,
-.ll-dragon__egg[data-stage="2"] .ll-dragon__baby,
-.ll-dragon__egg[data-stage="3"] .ll-dragon__baby { display: block; }
-.ll-dragon__egg[data-stage="2"] .ll-dragon__wings, .ll-dragon__egg[data-stage="3"] .ll-dragon__shell { display: none; }
-.ll-dragon__egg[data-stage="2"] .ll-dragon__cap { transform: translate(68px, -14px) rotate(9deg) scale(.45); }
-.ll-dragon__egg[data-stage="2"] .ll-dragon__baby { transform: translate(8px, 5px) scale(.93); }
-.ll-dragon__shell, .ll-dragon__eyes, .ll-dragon__wings, .ll-dragon__head {
-    transform-box: fill-box;
-    transform-origin: center;
-}
-.ll-dragon__eyes { animation: lld-blink 4s var(--delay) infinite; }
-.ll-dragon__head { animation: lld-look 3s ease-in-out var(--delay) infinite; }
-.ll-dragon__wings { animation: lld-flap .68s ease-in-out var(--delay) infinite; }
-@keyframes lld-blink { 0%,90%,96%,100% { transform: scaleY(1); } 93% { transform: scaleY(.06); } }
-@keyframes lld-look { 0%,100% { transform: rotate(2deg); } 50% { transform: rotate(-4deg) translateY(4%); } }
-@keyframes lld-flap { 0%,100% { transform: scaleY(1); } 50% { transform: scaleY(.58) translateY(25%); } }
-
-/* The entire flock leaves its islands together and keeps soaring at results. */
-.ll-dragon:is([data-state="won"],[data-state="flying"]) :is(.ll-dragon__picture,.ll-dragon__straw,.ll-dragon__isle) {
+.ll-dragon:is([data-state="won"],[data-state="flying"]) .ll-dragon__picture {
     opacity: 0;
-    transition: opacity .38s;
+    transition: opacity .33s;
 }
-.ll-dragon:is([data-state="won"],[data-state="flying"]) .ll-dragon__art {
-    animation: lld-launch 1.6s ease-in-out both;
+.ll-dragon[data-renderer="fallback"]:is([data-state="won"],[data-state="flying"]) .ll-dragon__art {
+    transform: translateY(-32%);
 }
-.ll-dragon:is([data-state="won"],[data-state="flying"]) .ll-dragon__baby {
-    animation: lld-flight 2.4s ease-in-out var(--delay) infinite;
-}
-.ll-dragon:is([data-state="won"],[data-state="flying"]) .ll-dragon__wings { animation-duration: .32s; }
-@keyframes lld-launch {
-    0% { transform: translateY(0); }
-    12% { transform: translateY(6%) scaleY(.9); }
-    55% { transform: translateY(-67%) rotate(6deg); }
-    100% { transform: translateY(-32%); }
-}
-@keyframes lld-flight { 0%,100% { transform: translateY(-6%); } 50% { transform: translateY(6%); } }
 .ll-dragon__notice {
     position: absolute;
     left: 50%;
@@ -315,5 +284,4 @@ dialog.ll-dragon:is([data-state="error"],[data-state="won"]) .ll-dragon__progres
 }
 @media (prefers-reduced-motion: reduce) {
     dialog.ll-dragon *, dialog.ll-dragon *::before, dialog.ll-dragon *::after { animation: none !important; transition: none !important; }
-    .ll-dragon:is([data-state="won"],[data-state="flying"]) .ll-dragon__art { transform: translateY(-32%); }
 }
