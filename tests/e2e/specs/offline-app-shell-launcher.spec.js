@@ -448,6 +448,14 @@ test('offline games use current local progress and retain authored Line Up order
   });
   expect(await entries()).toEqual({ words: [101, 102, 104, 105, 201, 202], ready: true, ordered: [[105, 102, 101]] });
   await page.evaluate(() => {
+    window.llToolsFlashcardsData.userStudyState.starred_word_ids = [103, 104];
+  });
+  // The unstudied star stays ineligible. The learned star can displace
+  // another learned word without moving any card in the authored answer.
+  expect(await entries()).toEqual({ words: [101, 102, 104, 105, 201, 202], ready: true, ordered: [[104, 102, 101]] });
+  expect(await page.evaluate(() => window.__offlineSpeakingBridge.getCatalog()['space-shooter'].words
+    .map(word => word.game_priority))).toEqual([1, 1, 2, 0, 1, 1]);
+  await page.evaluate(() => {
     window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = words => words.forEach(word => {
       word.progress_status = word.id === 205 ? 'studied' : 'new';
     });

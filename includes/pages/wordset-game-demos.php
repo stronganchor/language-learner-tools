@@ -79,6 +79,7 @@ function ll_tools_game_demo_card(array $word, array $recordings, bool $dragon): 
         'audio_files' => array_values($clips),
     ] + array_intersect_key($word, array_flip([
         'id', 'title', 'translation', 'image', 'image_attachment_id', 'similar_word_id',
+        'category_id', 'category_name', 'practice_recording_types', 'game_priority',
         'option_blocked_ids', 'option_blocked_ids_by_recording_type', 'option_blocked_image_keys',
         'option_image_keys', 'option_image_hash', 'option_image_hash_threshold',
         'option_image_source_word_id', 'option_similar_image_allowed_ids',
@@ -171,6 +172,29 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
     $seed = $uid . ':' . intdiv(time(), HOUR_IN_SECONDS) . ':';
     $rank = static fn(int $a, int $b): int => crc32($seed . $a) <=> crc32($seed . $b);
     usort($lessons, $rank);
+    $priorities = ll_tools_wordset_games_priorities($ws, $uid, $lessons);
+    if ($priorities) {
+        // The ordinary rotating sample can miss a learner's entire review list.
+        // Add at most 24 targets from a bounded, membership-checked window.
+        $goal_ids = array_keys($priorities['goals'] + $priorities['stars']);
+        usort($goal_ids, $rank);
+        $recent = ll_tools_wordset_games_query_progress_word_ids_for_wordset($ws, $uid, 120);
+        $window = array_unique(array_merge(array_slice($goal_ids, 0, 120), $recent));
+        $visible = ll_tools_wordset_games_filter_visible_candidate_word_ids($window, $ws, $lessons);
+        $preferred = ll_tools_wordset_games_scoped_candidate_rows($visible, $uid, $lessons, $checked, $priorities);
+        usort($preferred, static fn($a, $b) => ($b['game_priority'] <=> $a['game_priority']) ?: $rank($a['id'], $b['id']));
+        $extra = [];
+        foreach (array_slice($preferred, 0, 24) as $word) {
+            if (!$checked || !$word['game_priority']) { break; }
+            $extra[$word['category_id']][] = $word['id'];
+            $ids[] = $word['id'];
+        }
+        if (isset($decks['hungry-monsters'])) {
+            foreach ($extra as $cid => $sample) {
+                $genders += ll_tools_gender_game_word_candidates($term, $cid, $sample, count($sample));
+            }
+        }
+    }
     foreach (array_slice($lessons, 0, 12) as $category_id) {
         $category = get_term($category_id, 'word-category');
         if (!$category instanceof WP_Term) {
@@ -196,7 +220,7 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
         'post_type' => 'words', 'post_status' => 'publish', 'has_password' => false,
         'post__in' => $ids, 'orderby' => 'post__in', 'posts_per_page' => count($ids), 'fields' => 'ids',
     ]);
-    $candidates = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($public_ids, $uid, $lessons, $complete);
+    $candidates = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($public_ids, $uid, $lessons, $complete, $priorities);
     $captioned = ll_tools_wordset_games_bubble_captioned_words(array_column($candidates, 'id'), $ws, $checked);
     if (!$complete || !$checked) {
         return $decks;
@@ -204,6 +228,9 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
     $candidates = array_filter($candidates, static function ($row) use ($captioned) {
         return !isset($captioned[$row['id']]);
     });
+    if ($priorities) {
+        usort($candidates, static fn($a, $b) => $b['game_priority'] <=> $a['game_priority']);
+    }
     $rows = ll_tools_wordset_games_collect_visible_words_for_candidate_pool(
         $ws, $uid, 'bubble-pop', $candidates, $categories
     )['words'];

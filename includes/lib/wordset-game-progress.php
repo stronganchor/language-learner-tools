@@ -73,3 +73,95 @@ function ll_tools_wordset_games_starter_category_id(int $wordset_id, ?bool &$com
     }
     return 0;
 }
+
+/**
+ * Read the learner's current targets without generating or updating a daily board.
+ * Never use these IDs to grant access. Every game intersects them with its own
+ * eligible candidates before capping media hydration.
+ */
+function ll_tools_wordset_games_priorities(int $ws, int $uid, array $categories, bool $check_answers = true): array {
+    if ($uid <= 0 || $ws <= 0 || !$categories) { return []; }
+    $now = time();
+    $board = ll_tools_wordset_level_daily_has_board($uid, $ws, $now)
+        ? get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['items'] : null;
+    $study = $check_answers ? ll_tools_wordset_level_daily_study($uid, $ws, ll_tools_wordset_level_day_start($now)) : [];
+    if (is_wp_error($study)) { $study = []; }
+    $answers = ll_tools_wordset_level_daily_vocabulary_credit($study['outcomes'] ?? [], $study['gender_outcomes'] ?? []);
+    $review = ll_tools_wordset_level_daily_vocabulary_credit($study['review_outcomes'] ?? [], $study['gender_outcomes'] ?? []);
+    $goals = [];
+    $stars = array_fill_keys(ll_tools_get_user_study_starred_word_ids($uid), true);
+    $reasons = ll_tools_wordset_level_daily_reasons(ll_tools_is_young_child_profile($uid), ll_tools_is_middle_child_profile($uid));
+    foreach (array_intersect($reasons, ['starred', 'due', 'working']) as $reason) {
+        $item = $board[$reason] ?? [];
+        $credit = $reason === 'starred' ? $review : $answers;
+        $remaining = [];
+        $done = 0;
+        foreach (($item['ids'] ?? []) as $id) {
+            if (($credit[$id] ?? 0) > ($item['after_id'] ?? 0)) {
+                ++$done;
+            } elseif ($reason !== 'starred' || isset($stars[$id])) {
+                $remaining[] = $id;
+            }
+        }
+        // Give unfinished goals first choice, then words that still earn extra credit.
+        $open = max($done, $item['carried_done'] ?? 0) < ($item['target'] ?? 0);
+        foreach ($remaining as $id) {
+            $goals[$id] = ($goals[$id] ?? 0) + ($open ? 4 : 0) + ($reason === 'working' ? 1 : 2);
+        }
+    }
+    $stars = array_diff_key($stars, $review);
+    // Direct visits can precede today's overview. Use the learner's review
+    // intervals on the compact batches we already read, without loading a course.
+    $live_due = $board === null && ll_tools_child_profile_allows_due_review($uid);
+    $days = [];
+    if ($live_due && get_user_meta($uid, LL_TOOLS_LEVEL_REVIEW_INTERVALS_META, true)) {
+        $groups = ll_tools_wordset_curriculum_groups($ws, $categories);
+        if (!is_wp_error($groups)) {
+            $intervals = ll_tools_wordset_level_intervals($uid, $ws, array_keys($groups['levels']));
+            if (!is_wp_error($intervals)) {
+                foreach ($groups['levels'] as $level => $ids) {
+                    $days += array_fill_keys($ids, $intervals[$level]);
+                }
+            }
+        }
+    }
+    return compact('ws', 'uid', 'now', 'goals', 'stars', 'answers', 'live_due', 'days');
+}
+
+/** Higher ranks win before each cap. Only an integer travels with an authorized card. */
+function ll_tools_wordset_games_rank_batch(array $priorities, array $rows, array $categories_by_word): array {
+    if (!$priorities) { return []; }
+    $due = [];
+    if ($priorities['live_due'] && $rows) {
+        $intervals = [];
+        foreach ($categories_by_word as $id => $categories) {
+            foreach ($categories as $cid) {
+                $intervals[$id] = min($intervals[$id] ?? 365, $priorities['days'][$cid] ?? 30);
+            }
+        }
+        $rows = array_intersect_key($rows, $categories_by_word);
+        ll_tools_context_review_mark_rows($priorities['uid'], $priorities['ws'], $rows, array_keys($rows),
+            30, $priorities['now'], $complete, $intervals);
+        $zone = wp_timezone();
+        foreach ($rows as $id => $row) {
+            if ($complete && ll_tools_user_progress_word_is_studied($row)
+                && ll_tools_context_review_word_due($row, $intervals[$id] ?? 30, $priorities['now'], $zone)) {
+                $due[$id] = true;
+            }
+        }
+    }
+    $ranks = [];
+    foreach ($categories_by_word as $id => $_) {
+        $goals = $priorities['goals'][$id] ?? 0;
+        if ($goals) {
+            $ranks[$id] = 2 + $goals;
+        } elseif (!isset($priorities['answers'][$id])) {
+            if (isset($priorities['stars'][$id]) || isset($due[$id])) {
+                $ranks[$id] = 2;
+            } elseif (ll_tools_user_progress_word_status($rows[$id] ?? []) === 'studied') {
+                $ranks[$id] = 1;
+            }
+        }
+    }
+    return $ranks;
+}

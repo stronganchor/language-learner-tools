@@ -35,6 +35,10 @@
     // every pair against the launcher's recording and image exclusions.
     function plan(words, size, canPair) {
         const pool = shuffled(words.filter(word => word.audio && word.image));
+        // Priority affects which cards enter the round. Randomize ties before
+        // choosing a compatible set, then deal it in an independent order.
+        const priority = word => Number(word.game_priority) || 0;
+        pool.sort((a,b) => priority(b) - priority(a));
         let best = [];
         // Launchers bound this deck to 36 cards. The only compatible pair
         // can be near the end, especially with shared picture exclusions.
@@ -44,15 +48,15 @@
                 if (group.every(other => other.id !== word.id && other.audio !== word.audio
                     && other.image !== word.image && canPair(other, word))) {
                     group.push(word);
-                    if (group.length === size) return group;
+                    if (group.length === size) return shuffled(group);
                 }
             }
             if (group.length > best.length) best = group;
         }
-        return best;
+        return shuffled(best);
     }
 
-    function open({words, canPair, text, onClose, roundSize, assets}) {
+    function open({words, canPair, text, onClose, onAnswer, roundSize, assets}) {
         const size = Math.min(4, Math.max(2, Math.floor(Number(roundSize)) || 4));
         const dialog = document.createElement('dialog');
         const controller = new AbortController();
@@ -345,8 +349,8 @@
                 announce(eggs[active.length], () => next(true));
                 return;
             }
-            const options = active.filter(egg => egg.hits < 3 && egg !== target);
-            if (!options.length) {
+            const unhatched = active.filter(egg => egg.hits < 3);
+            if (!unhatched.length) {
                 state('flying');
                 effect([523,659,784,1047,988,1175,1568], .15);
                 after(reduced ? 300 : 2650, () => {
@@ -355,10 +359,15 @@
                 });
                 return;
             }
-            // Mix a familiar word in after an introduction, so learners cannot
-            // simply tap the newest picture. Otherwise favor the least practiced.
-            const lowest = Math.min(...options.map(egg => egg.hits));
-            const candidates = options.filter(egg => justIntroduced ? egg.hits < 2 : egg.hits === lowest);
+            // Teaching already spaces out the questions. Give every unhatched
+            // egg equal odds directly afterwards, even the previous target.
+            // Between introductions space repeats and favor less practiced eggs.
+            let candidates = unhatched;
+            if (!justIntroduced && unhatched.length > 1) {
+                const spaced = unhatched.filter(egg => egg !== target);
+                const lowest = Math.min(...spaced.map(egg => egg.hits));
+                candidates = spaced.filter(egg => egg.hits === lowest);
+            }
             target = candidates[Math.floor(Math.random() * candidates.length)];
             ask();
         }
@@ -366,6 +375,13 @@
             if (closed || dialog.dataset.state !== 'ready' || egg.el.hidden || egg.missed) return;
             stop();
             state('feedback');
+            const word = target.word;
+            onAnswer?.({
+                word, selectedWord: egg.word, correct: egg === target,
+                firstAttempt: !eggs.some(item => item.missed),
+                recordingType: word.question && audio.getAttribute('src') === word.question
+                    ? 'question' : (word.prompt?.recordingType || 'isolation')
+            });
             if (egg !== target) {
                 egg.missed = true;
                 egg.el.classList.add('missed');
@@ -425,7 +441,7 @@
                 clearTimeout(timer);
             }
             notice.hidden = true;
-            announce(eggs[0], () => announce(eggs[1], next));
+            announce(eggs[0], () => announce(eggs[1], () => next(true)));
         }
         function close() {
             if (closed) return;

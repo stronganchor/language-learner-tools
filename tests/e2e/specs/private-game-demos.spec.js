@@ -108,8 +108,32 @@ async function mount(page) {
     });
 }
 
+test('Hungry Monsters keeps goal words ahead of the six-card cutoff and teaches both genders', async ({page}) => {
+    await mount(page);
+    await page.evaluate(() => {
+        Math.random = () => .9999;
+        for (const word of window.gameFixture.words) {
+            word.game_priority = word.id > 2 ? 1 : 0;
+            word.gender = word.id > 2 ? 'feminine' : 'masculine';
+        }
+    });
+    await page.locator('#monsters').click();
+    const queue = page.locator('.ll-hungry__slot img');
+    await expect(queue).toHaveCount(6);
+    expect(await queue.evaluateAll(images => images.map(img => img.src)))
+        .toEqual([3, 4, 5, 6, 7, 1].map(id => words[id - 1].image));
+    await page.keyboard.press('Escape');
+});
+
 test('the opening teaches the deck in order, then every prompt gets both laughs and correct meals get narration', async ({page}) => {
     await mount(page);
+    await page.evaluate(() => {
+        window.answers = [];
+        const open = window.LLHungryMonsters.open;
+        window.LLHungryMonsters.open = options => open({...options, onAnswer({word, correct, firstAttempt, recordingType}) {
+            window.answers.push([word.id, correct, firstAttempt, recordingType]);
+        }});
+    });
     const play = page.locator('#monsters');
     await play.click();
     const scene = page.locator('dialog.ll-hungry');
@@ -134,6 +158,7 @@ test('the opening teaches the deck in order, then every prompt gets both laughs 
         if (!i) {
             await scene.locator('[data-monsters-replay]').click();
             await expect(scene).toHaveAttribute('data-state', 'ready');
+            expect(await page.evaluate(() => window.answers)).toEqual([]);
             expected.push(word.audio, assets.masculine, assets.feminine);
             await scene.locator('[data-monster]:not([data-monster="' + word.gender + '"])').click();
             await expect(scene).toHaveAttribute('data-state', 'ready');
@@ -146,6 +171,9 @@ test('the opening teaches the deck in order, then every prompt gets both laughs 
         expected.push(assets.munch, assets.correct, word.intro);
     }
     await expect(scene).toHaveAttribute('data-state', 'won');
+    expect(await page.evaluate(() => window.answers)).toEqual([
+        [deck[0].id, false, true, 'isolation'], ...deck.map((word, i) => [word.id, true, i > 0, 'isolation'])
+    ]);
     expect(await page.evaluate(() => window.heard)).toEqual(expected);
     expect(genders.size).toBe(2);
     await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(6);

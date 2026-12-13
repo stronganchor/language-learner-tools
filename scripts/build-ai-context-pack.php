@@ -914,6 +914,8 @@ function ll_tools_context_pack_definitions(): array
                 'includes/pages/wordset-games.php',
                 'includes/pages/wordset-game-demos.php',
                 'includes/lib/wordset-game-progress.php',
+                'includes/lib/wordset-level-daily.php',
+                'includes/lib/wordset-level-game.php',
                 'includes/pages/wordset-zipa-games.php',
                 'includes/admin/zipa-settings.php',
                 'includes/lib/zipa-*.php',

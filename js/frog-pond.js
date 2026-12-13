@@ -42,7 +42,10 @@
         };
         return function plan(excluded, recent, withWords) {
             const pool = shuffle(words.filter(w => !excluded.has(w) && (!withWords || w.label)));
-            const order = pool.slice().sort((a,b) => recent.lastIndexOf(a) - recent.lastIndexOf(b));
+            // Use each playable target before repeating, with outstanding
+            // goals first. The distractors and the landing lane stay random.
+            const order = pool.slice().sort((a,b) => recent.lastIndexOf(a) - recent.lastIndexOf(b)
+                || (b.game_priority || 0) - (a.game_priority || 0));
             for (const target of order) {
                 const compatible = pool.filter(w => pair(target,w));
                 for (const first of compatible) {
@@ -62,7 +65,7 @@
         return img;
     }
 
-    function open({words, canPair, text, assets, roundSize, onClose, preReader = false, mistakeLimit = 1}) {
+    function open({words, canPair, text, assets, roundSize, onClose, onAnswer, preReader = false, mistakeLimit = 1}) {
         const dialog = document.createElement('dialog');
         const previous = document.activeElement;
         const controller = new AbortController();
@@ -314,6 +317,11 @@
             choices.forEach(el=>el.disabled=true);
             switcher.disabled = true;
             const wrong = current.row[i] !== current.target;
+            onAnswer?.({
+                word: current.target, selectedWord: current.row[i], correct: !wrong,
+                firstAttempt: !missed.size,
+                recordingType: mode ? '' : (current.target.prompt?.recordingType || 'isolation')
+            });
             if (wrong) state.mistakes++;
             state.sinking = wrong && mistakeLimit > 0 && state.mistakes >= mistakeLimit;
             if (wrong && !state.sinking) {

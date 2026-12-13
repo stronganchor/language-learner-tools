@@ -392,6 +392,22 @@ test('no WebGL still permits a retry and clean keyboard exit', async ({page}) =>
   expect(errors).toEqual([]);
 });
 
+test('Frog Pond asks for eligible goal words first, then uses fresh words before repeats', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  // The odd group has only two distinct labels, so its highest-ranked
+  // candidate cannot make a safe row and must be skipped.
+  const cards = words.slice(0, 6).filter(w => w.id !== 5).map(w => ({
+    ...w, game_priority: ({1: 4, 6: 3, 4: 2})[w.id] || 0,
+  }));
+  const {game, choices} = await mount(page, 1, cards);
+  for (const id of [6, 4, 2]) {
+    await expect(game).toHaveAttribute('data-state', 'ready');
+    expect((await heard(page)).at(-1)).toBe(words[id - 1].audio);
+    await (await answers(page, choices)).hit.click();
+  }
+  await game.locator('[data-frog-close]').click();
+});
+
 test('an ended prompt can replay automatically after a miss without a second seek', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'});
   const {game, choices, errors} = await mount(page);

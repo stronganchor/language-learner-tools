@@ -2458,6 +2458,7 @@ for (const showWords of [false, true]) {
     cfg.games.frogPond = {assets: '/plugin/', text: {title: 'Frog Pond', gameOver: 'Game over'}, showWords};
     const words = buildSpaceShooterWords();
     words[0].title = 'Target title';
+    words[0].game_priority = 5; // A guest must ignore any personal weighting.
     words[3].image = 'lake.jpg';
     words[0].audio_files.forEach(file => { file.option_blocked_ids = [words[2].id]; });
     words.push({...words[0], id: 987, audio_files: words[3].audio_files.slice(0, 1)}, {...words[2], id: 988, image: 'new.jpg'});
@@ -2478,7 +2479,7 @@ for (const showWords of [false, true]) {
         const {words, canPair} = options;
         window.pond = {
           mistakeLimit: options.mistakeLimit, gameOver: options.text.gameOver,
-          label: words[0].label, count: words.length,
+          label: words[0].label, count: words.length, priority: words[0].game_priority,
           blocked: canPair(words[0], words[2]), similar: canPair(words[4], words[5])
         };
         return () => { window.pond = null; options.onClose(); };
@@ -2491,7 +2492,7 @@ for (const showWords of [false, true]) {
     await expect(loading).toHaveCount(0);
     expect(await page.evaluate(() => window.pond)).toEqual({
       mistakeLimit: 1, gameOver: 'Game over',
-      label: showWords ? 'Target title' : '', count: words.length - 2, blocked: false, similar: false
+      label: showWords ? 'Target title' : '', count: words.length - 2, priority: 0, blocked: false, similar: false
     });
     await page.goBack();
     await expect.poll(() => page.evaluate(() => window.pond)).toBeNull();
@@ -2544,10 +2545,10 @@ test('Dragon Hatchery uses guest launch, blocks conflicting question audio and r
   await expect.poll(() => page.evaluate(() => window.hatch)).toBeNull();
 });
 
-for (const shortcut of ['hungry-monsters', 'dragon-hatchery']) {
-  test(`Bingöl guests can open ${shortcut} by link and the other game from the public catalog`, async ({page}) => {
+for (const [shortcut, isLoggedIn] of [['hungry-monsters', false], ['dragon-hatchery', false], ['dragon-hatchery', true]]) {
+  test(`Bingöl ${isLoggedIn ? 'learners' : 'guests'} can open ${shortcut} by link and the other game from the public catalog`, async ({page}) => {
     await openCatalogHistoryEntry(page, '/games/?keep=1&ll_game=' + shortcut);
-    const cfg = buildGamesConfig(false);
+    const cfg = buildGamesConfig(isLoggedIn);
     cfg.games.hungryMonsters = {assets: {munch: 'crunch.mp3'}, text: {title: 'Hungry Monsters', win: 'Two happy monsters!'}};
     cfg.games.dragonHatchery = {assets: {base: '/plugin/'}, text: {title: 'Dragon Hatchery'}};
     cfg.games.catalog = {
@@ -2556,6 +2557,8 @@ for (const shortcut of ['hungry-monsters', 'dragon-hatchery']) {
     };
     const dragons = buildSpaceShooterWords().slice(0, 4).map(({id, title}, i) => ({
       id, title, image: id + '.jpg', audio: id + '.mp3', intro: id + '-intro.mp3', question: id + '-question.mp3',
+      game_priority: isLoggedIn && i === 0 ? 3 : 0,
+      category_id: 11, category_name: 'Set A', practice_recording_types: ['isolation', 'question'],
       audio_files: [
         {recording_type: 'isolation', url: id + '.mp3'},
         {recording_type: 'question', url: id + '-question.mp3', option_blocked_ids: i === 0 ? [103] : []}
@@ -2568,17 +2571,23 @@ for (const shortcut of ['hungry-monsters', 'dragon-hatchery']) {
     }));
     const decks = {'hungry-monsters': monsters, 'dragon-hatchery': dragons};
     await page.setContent(buildGamesMarkup(false, cfg.games.catalog));
-    for (const content of [jquerySource, optionConflictsSource, wordsetGamesSource]) await page.addScriptTag({content});
+    for (const content of [jquerySource, optionConflictsSource]) await page.addScriptTag({content});
+    await page.addScriptTag({path: path.resolve(__dirname, '../../../js/flashcard-widget/progress-tracker.js')});
+    await page.addScriptTag({content: wordsetGamesSource});
     await page.evaluate(({cfg, decks}) => {
+      window.practice = [];
       const games = Object.fromEntries(Object.entries(decks).map(([slug, words]) => [slug, {
         slug, launchable: true, payload_deferred: true, available_word_count: words.length,
         minimum_word_count: 2, launch_word_cap: 36, words: []
       }]));
-      window.jQuery.post = (_, {action, game_slug: slug, nonce}) => {
+      window.jQuery.post = (_, {action, game_slug: slug, nonce, events}) => {
         const response = window.jQuery.Deferred();
-        if (nonce !== cfg.publicGamesNonce) return response.reject().promise();
+        if (nonce !== (cfg.nonce || cfg.publicGamesNonce)) return response.reject().promise();
         if (action === cfg.games.bootstrapAction) {
           response.resolve({success: true, data: {games}});
+        } else if (action === 'll_user_study_progress_batch') {
+          window.practice.push(...JSON.parse(events));
+          response.resolve({success: true, data: {}});
         } else if (action === cfg.games.launchAction && games[slug]) {
           response.resolve({success: true, data: {game: {...games[slug], payload_deferred: false, words: decks[slug]}}});
         } else response.reject();
@@ -2610,7 +2619,32 @@ for (const shortcut of ['hungry-monsters', 'dragon-hatchery']) {
       expect(result.clips).toEqual(decks[slug].map(({audio, intro, question}) => ({audio, intro, question})));
       if (slug === 'hungry-monsters') expect(result).toMatchObject({munch: 'crunch.mp3', genders: ['masculine', 'feminine']});
       else expect(result).toMatchObject({conflict: false, allowed: true});
-      await page.evaluate(() => window.openedGame.onClose());
+      const recordingType = slug === 'hungry-monsters' ? 'isolation' : 'question';
+      const {events, priorities, queued} = await page.evaluate(recordingType => {
+        const {words, onAnswer, onClose} = window.openedGame;
+        const word = words.find(w => w.id === 101);
+        const start = window.practice.length;
+        onAnswer({word, recordingType, selectedWord: words.find(w => w.id === 102), correct: false, firstAttempt: true});
+        const afterMiss = word.game_priority;
+        onAnswer({word, recordingType, selectedWord: word, correct: true, firstAttempt: false});
+        onClose();
+        onAnswer({word, recordingType, correct: true, firstAttempt: true});
+        const {queued} = window.LLFlashcards.ProgressTracker.getSyncState();
+        return {events: window.practice.slice(start), priorities: [afterMiss, word.game_priority], queued};
+      }, recordingType);
+      expect(queued).toBe(0);
+      if (isLoggedIn) {
+        expect(priorities).toEqual([3, 0]);
+        expect(events.map(e => e.event_type)).toEqual(['word_exposure', 'word_outcome', 'word_outcome']);
+        for (const event of events) {
+          expect(event).toMatchObject({
+            mode: 'practice', wordset_id: 77, word_id: 101, category_id: 11, category_name: 'Set A',
+            payload: {game_slug: slug, recording_type: recordingType, available_recording_types: ['isolation', 'question']}
+          });
+        }
+        expect(events[1]).toMatchObject({is_correct: false, had_wrong_before: false, payload: {wrong_hit: true}});
+        expect(events[2]).toMatchObject({is_correct: true, had_wrong_before: true});
+      } else expect(events).toEqual([]);
       await expect(gameLaunchButton(page, slug)).toBeFocused();
       await expect(page).toHaveURL(/games\/\?keep=1$/);
     }
@@ -6076,6 +6110,88 @@ test('space shooter keeps touch controls visible on short mobile viewports', asy
   await closeRunPopup(page);
 });
 
+test('Frog Pond retains a goal word when its picture is shared with another candidate', async ({page}) => {
+  const words = buildLargeSpaceShooterWords(10).map((word, i) => ({
+    ...word, image: buildSvgImage(200 + i, 160, '#257259'),
+  }));
+  words.at(-1).image = words[0].image;
+  words.at(-1).game_priority = 3;
+  await mountGamesPage(page, {
+    isLoggedIn: true, directPictureGame: true, words,
+    configOverrides: {games:{frogPond:{assets:'/', text:{title:'Frog Pond'}}}},
+  });
+  await page.evaluate(() => {
+    window.LLFrogPond = {open({words}) {
+      window.pondCards = words.map(({id, game_priority}) => [id, game_priority]);
+      return () => {};
+    }};
+  });
+  await page.getByRole('button', {name:'Frog Pond'}).click();
+  await expect.poll(() => page.evaluate(() => window.pondCards?.length)).toBe(words.length - 1);
+  const cards = await page.evaluate(() => window.pondCards);
+  expect(cards[0]).toEqual([words.at(-1).id, 3]);
+  expect(cards.map(([id]) => id)).not.toContain(words[0].id);
+});
+
+for (const slug of ['space-shooter', 'bubble-pop', 'speaking-practice', 'speaking-stack']) {
+  test(slug + ' starts with eligible goal words before applying its usual fallback preference', async ({page}) => {
+    const speaking = slug.startsWith('speaking-');
+    const words = buildSpeakingStackWords(30).map((word, i) => ({
+      ...word, option_blocked_ids: [], similar_word_id: '',
+      image: buildSvgImage(200 + i, 160, '#257259'),
+      progress_status: (i < 25) === speaking ? 'mastered' : 'studied',
+      game_priority: i >= 25 ? i - 24 : 0,
+    }));
+    await mountGamesPage(page, {
+      isLoggedIn: true, words,
+      configOverrides: {games: {catalog: {[slug]: {slug, title: slug}}}},
+    });
+    await page.locator('[data-ll-wordset-game-length-option][data-word-count="20"]').click();
+    await gameLaunchButton(page, slug).click();
+    if (!speaking) await waitForActivePrompt(page, slug);
+    await page.waitForFunction(slug => {
+      const run = window.LLWordsetGames.__ctx.run;
+      return run?.slug === slug && (run.prompt || slug === 'speaking-stack');
+    }, slug);
+    const {targets, first} = await page.evaluate(() => {
+      const run = window.LLWordsetGames.__ctx.run;
+      return {
+        targets: (run.slug.startsWith('speaking-') ? run.words : run.playableTargets).map(w => w.id),
+        first: run.slug === 'speaking-stack' ? run.words[0].id : run.prompt.target.id,
+      };
+    });
+    expect(new Set(targets).size).toBe(20);
+    expect(targets).toEqual(expect.arrayContaining(words.slice(-5).map(w => w.id)));
+    expect(first).toBe(words.at(-1).id);
+  });
+}
+
+test('Line Up prioritizes whole goal sequences without reordering their words', async ({page}) => {
+  const [first] = buildLineupSequences();
+  const next = {...first, category_id:89, game_priority:4, words:first.words.slice().reverse()};
+  await mountGamesPage(page, {
+    isLoggedIn:true, lineupSequences:[first, next],
+    configOverrides:{games:{catalog:{'line-up':{slug:'line-up', title:'Line Up'}}}},
+  });
+  await gameLaunchButton(page, 'line-up').click();
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.run?.sequences.map(sequence =>
+    sequence.words.map(w => w.id)))).toEqual([[304,303,302,301], [301,302,303,304]]);
+});
+
+test('Unscramble caps its launch pool after checking goal priority and tile eligibility', async ({page}) => {
+  const unscrambleWords = buildUnscrambleWords().map((word, i) => ({...word, game_priority: i}));
+  unscrambleWords[4].unscramble_units = [];
+  await mountGamesPage(page, {
+    isLoggedIn:true, unscrambleWords,
+    configOverrides: {games: {
+      catalog: {unscramble: {slug:'unscramble', title:'Unscramble'}},
+      unscramble: {minimumWordCount:1, maxLoadedWords:2},
+    }},
+  });
+  await gameLaunchButton(page, 'unscramble').click();
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.run?.words.map(w => w.id))).toEqual([404, 403]);
+});
+
 test('a selected 20-word picture game keeps all five in-progress targets and fills with learned words', async ({ page }) => {
   const words = buildLargeSpaceShooterWords(60).map((word, i) => ({
     ...word, progress_status: i >= 55 ? 'studied' : 'mastered',
@@ -6874,6 +6990,7 @@ test('Bubble Pop loads another batch during play and visits the full pool before
     return {
       ...word,
       image: buildSvgImage(180 + index, 180, '#0284c7'),
+      game_priority: (index + 1) % batchSize === 0 ? 3 : 0,
       category_id: categoryId,
       category_ids: [categoryId],
       option_blocked_ids: [],
@@ -6957,6 +7074,9 @@ test('Bubble Pop loads another batch during play and visits the full pool before
   // The first run answers more words than the launch can hold. The short runs
   // then cross the old 120-word history limit and leave a single new target.
   await expectFreshRun(30);
+  // A fresh goal near the back of each batch should be the first prompt.
+  expect([...shown][0]).toBe(words[batchSize - 1].id);
+  expect([...shown][batchSize]).toBe(words[2 * batchSize - 1].id);
   expect(await page.evaluate(() => window.__bubbleCycleRequests.length)).toBeGreaterThan(1);
 
   while (shown.size < 120) await expectFreshRun(15);
@@ -7265,6 +7385,14 @@ for (const [profile, showWords] of [['young', false], ['middle', true], ['middle
     expect(await page.evaluate(() => window.__frogSettings)).toEqual({preReader, mistakeLimit});
     await expect(pond.locator('.ll-frog__choice img')).toHaveCount(3);
     await expect.poll(() => page.evaluate(() => window.__audioEventLog.some(label => label.startsWith('prompt:')))).toBe(true);
+    const {target, lane, type} = await pond.locator('.ll-frog__choice img').evaluateAll(images => {
+      const clip = window.__audioEventLog.find(label => label.startsWith('prompt:')).slice(7);
+      const target = window.__gameBootstrapWords.find(word => word.audio_files.some(file => file.url.endsWith(clip)));
+      const type = target.audio_files.find(file => file.url.endsWith(clip)).recording_type;
+      return {target, lane: images.findIndex(img => img.src === target.image), type};
+    });
+    expect(lane).toBeGreaterThanOrEqual(0);
+    await pond.locator('[data-frog-audio]').click();
     const mode = pond.locator('[data-frog-mode]');
     if (showWords) {
       await mode.click();
@@ -7274,6 +7402,20 @@ for (const [profile, showWords] of [['young', false], ['middle', true], ['middle
     } else {
       await expect(mode).toBeHidden();
     }
+    expect(await page.evaluate(() => window.__queuedProgressEvents)).toEqual([]);
+    const pad = pond.locator('.ll-frog__choice').nth(lane);
+    await expect(pad).toBeEnabled();
+    await page.keyboard.press(String((lane + 1) % 3 + 1));
+    await expect(pad).toBeEnabled();
+    await page.keyboard.press(String(lane + 1));
+    const events = await page.evaluate(() => window.__queuedProgressEvents);
+    expect(events.map(event => event.type)).toEqual(['word_exposure', 'word_outcome', 'word_outcome']);
+    expect(events[1].entry).toMatchObject({isCorrect: false, word: {id: target.id}});
+    expect(events[2].entry).toMatchObject({
+      mode: 'practice', wordsetId: 77, word: {id: target.id}, categoryId: target.category_id,
+      isCorrect: true, hadWrongBefore: true,
+      payload: {game_slug: 'frog-pond', recording_type: showWords ? '' : type}
+    });
     await pond.getByRole('button', { name: 'Close' }).click();
     await expect(pond).toHaveCount(0);
     await expect(launch).toBeFocused();

@@ -1684,12 +1684,22 @@
         }
         const studied = new Map(progress.filter(word => ['studied', 'mastered'].includes(word.progress_status))
             .map(word => [word.id, word.progress_status]));
+        // An exported deck has no current daily board. Only rank cards that
+        // pass the local profile's existing study or starter eligibility.
+        const starIds = (root.llToolsStudyPrefs && root.llToolsStudyPrefs.starredWordIds)
+            || flash.starredWordIds || (flash.userStudyState && flash.userStudyState.starred_word_ids);
+        const starred = new Set(Array.isArray(starIds) ? starIds.map(toInt).filter(Boolean) : []);
         function eligible(words, categoryId) {
             return (words || []).filter(word => studied.size
                 ? studied.has(toInt(word.id))
                 : !!starter && (categoryId === starter || toInt(word.category_id) === starter
                     || (word.category_ids || []).some(id => toInt(id) === starter)))
-                .map(word => Object.assign({}, word, { progress_status: studied.get(toInt(word.id)) || 'new' }));
+                .map(word => {
+                    const id = toInt(word.id);
+                    const status = studied.get(id) || 'new';
+                    return Object.assign({}, word, { progress_status: status,
+                        game_priority: starred.has(id) ? 2 : (status === 'studied' ? 1 : 0) });
+                });
         }
         const catalog = {};
         Object.keys(base).forEach(slug => {
@@ -1698,13 +1708,14 @@
                 const sequences = (entry.sequences || []).map(sequence => {
                     const words = eligible(sequence.words, toInt(sequence.category_id));
                     const cap = toInt(entry.sequence_word_cap) || 24;
-                    const preferred = words.filter(word => word.progress_status === 'studied');
-                    const ids = new Set(preferred.concat(words.filter(word => word.progress_status !== 'studied'))
+                    const ids = new Set(words.slice().sort((a, b) => b.game_priority - a.game_priority)
                         .slice(0, cap).map(word => word.id));
-                    return Object.assign({}, sequence, { words: words.filter(word => ids.has(word.id)), word_count: ids.size,
-                        studied_word_count: Math.min(preferred.length, cap) });
+                    const selected = words.filter(word => ids.has(word.id));
+                    return Object.assign({}, sequence, { words: selected, word_count: ids.size,
+                        game_priority: selected.reduce((sum, word) => sum + word.game_priority, 0),
+                        studied_word_count: selected.filter(word => word.progress_status === 'studied').length });
                 }).filter(sequence => sequence.word_count >= (toInt(entry.minimum_sequence_length) || 3))
-                    .sort((a, b) => b.studied_word_count - a.studied_word_count);
+                    .sort((a, b) => b.game_priority - a.game_priority || b.studied_word_count - a.studied_word_count);
                 const count = sequences.length;
                 catalog[slug] = Object.assign({}, entry, { sequences, available_sequence_count: count,
                     available_word_count: count, launch_sequence_count: Math.min(count, entry.launch_sequence_cap || count),

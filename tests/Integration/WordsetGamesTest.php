@@ -5149,6 +5149,61 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertFalse($request('dragon-hatchery')['success']);
     }
 
+    public function test_game_launch_priorities_survive_caps_and_only_scored_answers_retire_daily_targets(): void
+    {
+        $fixture = $this->createGamesFixture(12);
+        $uid = $fixture['user_id'];
+        $ws = $fixture['wordset_id'];
+        $cid = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        wp_set_current_user($uid);
+        ll_tools_set_category_wordset_owner($cid, $ws);
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $cid);
+        [$star, $due, $working] = $fixture['eligible_word_ids'];
+        $mastery = ['total_coverage' => 6, 'coverage_practice' => 6, 'correct_clean' => 4, 'stage' => 6];
+        $this->seedWordProgressRow($uid, $star, $cid, $ws, $mastery);
+        $this->seedWordProgressRow($uid, $due, $cid, $ws, $mastery + ['last_seen_at' => gmdate('Y-m-d H:i:s', time() - 31 * DAY_IN_SECONDS)]);
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [$star, $fixture['missing_image_word_id']]);
+        $cap = static fn(): int => 5;
+        $filters = ['ll_tools_wordset_games_space_shooter_launch_word_cap', 'll_tools_wordset_games_bubble_pop_launch_word_cap'];
+        foreach ($filters as $filter) { add_filter($filter, $cap); }
+        try {
+            foreach (['space-shooter', 'bubble-pop', 'frog-pond', 'dragon-hatchery'] as $slug) {
+                $words = ll_tools_wordset_games_build_launch_entry($slug, $ws, $uid)['words'];
+                $this->assertCount(5, $words, $slug);
+                $this->assertEqualsCanonicalizing([$star, $due], array_slice(array_column($words, 'id'), 0, 2), $slug);
+                $this->assertGreaterThan($words[2]['game_priority'], $words[0]['game_priority']);
+                $this->assertNotContains($fixture['missing_image_word_id'], array_column($words, 'id'));
+            }
+            $this->assertFalse(ll_tools_wordset_level_daily_has_board($uid, $ws, time()));
+            $day = ll_tools_wordset_level_day_start(time());
+            $board = ['items' => [
+                'due' => ['ids' => [$due], 'target' => 1],
+                'starred' => ['ids' => [$star, $due], 'target' => 2],
+                'working' => ['ids' => [$working], 'target' => 1],
+            ]];
+            update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [$star, $due]);
+            update_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), ['day' => $day->format('Y-m-d'), 'goals' => [$ws => $board]]);
+            $launch = static fn() => array_column(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws, $uid)['words'], 'id');
+            $this->assertSame([$due, $star, $working], array_slice($launch(), 0, 3));
+            $answer = static fn($correct) => ll_tools_process_progress_events_batch($uid, [[
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
+                'word_id' => $due, 'category_id' => $cid, 'wordset_id' => $ws, 'is_correct' => $correct,
+                'had_wrong_before' => $correct, 'payload' => ['game_slug' => 'dragon-hatchery', 'event_source' => 'dragon_hatchery'],
+            ]])['processed'];
+            $this->assertSame(1, $answer(false));
+            $this->assertSame($due, $launch()[0], 'A miss must not clear a frozen review target.');
+            $this->assertSame(1, $answer(true));
+            $this->assertNotContains($due, $launch());
+            $study = ll_tools_wordset_level_daily_study($uid, $ws, $day);
+            $eligible = array_fill_keys([$star, $due, $working], ['category_id' => $cid, 'due' => false]);
+            $result = ll_tools_wordset_level_daily_result($ws, $day->format('Y-m-d'), $board, $eligible, [],
+                [$star => true, $due => true], $study['outcomes'], [], $study['studied']);
+            $this->assertSame(['due' => 1, 'working' => 0, 'starred' => 1], array_column($result['goals'], 'done', 'reason'));
+        } finally {
+            foreach ($filters as $filter) { remove_filter($filter, $cap); }
+        }
+    }
+
     public function test_picture_game_opt_in_works_on_legacy_lessons_with_no_other_games_and_respects_exclusions(): void
     {
         $fixture = $this->createUnscrambleFixture(true, 'Animals', 6);
@@ -5179,6 +5234,19 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 $this->assertEqualsCanonicalizing($fixture['word_ids'], array_column(ll_tools_wordset_games_build_launch_entry($game, $ws, $user)['words'], 'id'));
             }
         }
+        $another = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Another lesson']);
+        ll_tools_set_category_wordset_owner($another, $ws);
+        $this->setCategoryEnabledGames($another, ['bubble-pop']);
+        $outside = $this->createWordWithGameMedia('Star', 'Star', $another, $ws, true, ['isolation' => 'Star']);
+        $this->seedWordProgressRow($uid, $outside, $another, $ws, ['total_coverage' => 1]);
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [$outside]);
+        foreach (['frog-pond', 'dragon-hatchery'] as $game) {
+            $this->assertSame(7, ll_tools_wordset_games_build_catalog($ws, $uid, false)[$game]['available_word_count']);
+            $deck = ll_tools_wordset_games_build_launch_entry($game, $ws, $uid)['words'];
+            $this->assertCount(7, $deck);
+            $this->assertSame($outside, $deck[0]['id']);
+        }
+        $this->setCategoryEnabledGames($another, []);
         foreach (array_slice($fixture['word_ids'], 1, 4) as $id) {
             $this->seedWordProgressRow($uid, $id, $category, $ws, ['total_coverage' => 1]);
         }
@@ -5608,12 +5676,19 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         wp_update_post(['ID' => $ids[7], 'post_password' => 'private']);
         $curated = array_map(static fn($index) => $ids[$index], [3, 5, 7, 0, 4, 1, 2]);
+        update_user_meta($user, ll_tools_wordset_level_daily_meta_key(), [
+            'day' => ll_tools_wordset_level_day_start(time())->format('Y-m-d'),
+            'goals' => [$ws => ['items' => ['due' => ['target' => 2, 'ids' => [$ids[3], $ids[0], $ids[7], $ids[4]]]]]],
+        ]);
         foreach ([false, true] as $hosted) {
             $catalog = ll_tools_zipa_build_catalog($ws, ['cardIds' => $curated], $hosted);
             $this->assertSame($hosted ? ['speaking-practice', 'speaking-stack'] : ['speaking-stack'], array_keys($catalog));
             foreach ($catalog as $entry) {
-                $this->assertSame([$ids[5], $ids[0], $ids[2], $ids[3], $ids[1]], array_column($entry['words'], 'id'));
-                $this->assertSame(['mastered', 'mastered', 'mastered', 'studied', 'studied'], array_column($entry['words'], 'progress_status'));
+                $this->assertSame([$ids[0], $ids[3], $ids[1], $ids[5], $ids[2]], array_column($entry['words'], 'id'));
+                $ranks = array_column($entry['words'], 'game_priority');
+                $this->assertGreaterThan(2, $ranks[0]);
+                $this->assertSame([$ranks[0], $ranks[0], 1, 0, 0], $ranks);
+                $this->assertSame(['mastered', 'studied', 'studied', 'mastered', 'mastered'], array_column($entry['words'], 'progress_status'));
                 $this->assertSame($hosted, array_key_exists('score_roster_nonce', $entry));
             }
         }
@@ -5645,6 +5720,28 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     public function test_speaking_catalog_payload_uses_capped_candidate_pool(): void
     {
         $fixture = $this->createSpeakingGamesFixture(10);
+        $oldest = $fixture['eligible_word_ids'][0];
+        $ws = $fixture['wordset_id'];
+        wp_set_current_user($fixture['user_id']);
+        update_user_meta($fixture['user_id'], ll_tools_wordset_level_daily_meta_key(), [
+            'day' => ll_tools_wordset_level_day_start(time())->format('Y-m-d'),
+            'goals' => [$ws => ['items' => ['due' => ['target' => 1, 'ids' => [$oldest]]]]],
+        ]);
+        // Simulate a course whose oldest goal is outside all ordinary ZIPA
+        // windows. Its ID must come from the independently gated goal query.
+        $omitOldest = static function (string $sql) use ($oldest): string {
+            return str_contains($sql, 'clip.post_parent = word.ID')
+                ? str_replace('AND word.ID < ', "AND word.ID <> {$oldest} AND word.ID < ", $sql)
+                : $sql;
+        };
+        add_filter('query', $omitOldest);
+        try {
+            $zipa = ll_tools_zipa_build_cards($ws, [], 'speaking-stack');
+        } finally {
+            remove_filter('query', $omitOldest);
+        }
+        $this->assertSame($oldest, array_key_first($zipa));
+        $this->assertGreaterThan(2, $zipa[$oldest]['game_priority']);
         $practiceCapFilter = static function (): int {
             return 7;
         };
@@ -5682,6 +5779,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame(10, (int) ($stackCountPool['available_word_count'] ?? 0));
         $this->assertCount(8, (array) ($stackCountPool['launch_candidate_words'] ?? []));
         $this->assertCount(8, (array) ($stackCountPool['launch_candidate_word_ids'] ?? []));
+        foreach ([$practiceCountPool, $stackCountPool] as $pool) {
+            $this->assertSame($oldest, $pool['launch_candidate_word_ids'][0]);
+        }
 
         $entries = [
             7 => $preview,
@@ -5690,6 +5790,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertArrayNotHasKey('speaking-practice', $catalog);
         foreach ($entries as $expectedCap => $entry) {
             $this->assertIsArray($entry);
+            $this->assertSame($oldest, $entry['words'][0]['id']);
+            $this->assertSame($zipa[$oldest]['game_priority'], $entry['words'][0]['game_priority']);
             $this->assertSame(10, (int) ($entry['available_word_count'] ?? 0));
             $this->assertSame($expectedCap, (int) ($entry['launch_word_cap'] ?? 0));
             $this->assertSame($expectedCap, (int) ($entry['launch_word_count'] ?? 0));
@@ -5748,6 +5850,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     public function test_speaking_text_deferred_count_pool_pages_fallback_progress_and_audio_checks(): void
     {
         $fixture = $this->createSpeakingGamesFixture(60);
+        // A pending goal on the second 50-ID page must displace recent words.
+        $oldest = $fixture['eligible_word_ids'][0];
+        update_user_meta($fixture['user_id'], ll_tools_wordset_level_daily_meta_key(), [
+            'day' => ll_tools_wordset_level_day_start(time())->format('Y-m-d'),
+            'goals' => [$fixture['wordset_id'] => ['items' => ['due' => ['target' => 1, 'ids' => [$oldest]]]]],
+        ]);
         update_term_meta((int) $fixture['wordset_id'], LL_TOOLS_WORDSET_LOCAL_TRANSCRIPTION_TARGET_META_KEY, 'recording_text');
         update_term_meta((int) $fixture['wordset_id'], LL_TOOLS_WORDSET_SPEAKING_GAME_TARGET_META_KEY, 'recording_text');
         foreach (array_values((array) ($fixture['eligible_word_ids'] ?? [])) as $index => $wordId) {
@@ -5811,6 +5919,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         $this->assertSame('recording_text', (string) ($countPool['target_field'] ?? ''));
         $this->assertSame(60, (int) ($countPool['available_word_count'] ?? 0));
+        $this->assertSame($oldest, $countPool['launch_candidate_word_ids'][0]);
+        $this->assertGreaterThan(2, $countPool['launch_candidate_words'][0]['game_priority']);
         $this->assertCount(7, (array) ($countPool['launch_candidate_words'] ?? []));
         $this->assertCount(7, (array) ($countPool['launch_candidate_word_ids'] ?? []));
         $this->assertSame([], $capturedFullProgressScans, 'Speaking text fallback should not SELECT * all mastered progress rows before capping launch candidates.');
@@ -5819,7 +5929,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertLessThanOrEqual(50, max($capturedAudioParentInSizes), 'Speaking text fallback should keep isolation-audio probes bounded.');
     }
 
-    public function test_speaking_practice_prioritizes_learned_text_prompts_then_includes_studied(): void
+    public function test_speaking_practice_prioritizes_in_progress_text_prompts_before_learned_backfill(): void
     {
         $userId = self::factory()->user->create(['role' => 'subscriber']);
         $wordset = wp_insert_term('Speaking Games Wordset ' . wp_generate_password(6, false), 'wordset');
@@ -5940,7 +6050,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $returnedIds = array_values(array_filter(array_map(static function ($row): int {
             return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
         }, (array) ($entry['words'] ?? []))));
-        $this->assertSame($studiedWordId, end($returnedIds));
+        $this->assertSame($studiedWordId, $returnedIds[0]);
+        $this->assertSame(1, $entry['words'][0]['game_priority']);
         sort($returnedIds);
         $expectedIds = array_merge($wordIds, [$studiedWordId]);
         sort($expectedIds);
@@ -6023,7 +6134,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('kæt', (string) ($displayTexts['ipa'] ?? ''));
     }
 
-    public function test_speaking_stack_prioritizes_learned_pictures_then_includes_studied(): void
+    public function test_speaking_stack_prioritizes_in_progress_pictures_before_learned_backfill(): void
     {
         $userId = self::factory()->user->create(['role' => 'subscriber']);
         $wordset = wp_insert_term('Speaking Stack Wordset ' . wp_generate_password(6, false), 'wordset');
@@ -6135,7 +6246,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $returnedIds = array_values(array_filter(array_map(static function ($row): int {
             return is_array($row) ? (int) ($row['id'] ?? 0) : 0;
         }, (array) ($catalog['speaking-stack']['words'] ?? []))));
-        $this->assertSame($studiedImageWordId, end($returnedIds));
+        $this->assertSame($studiedImageWordId, $returnedIds[0]);
+        $this->assertSame(1, $catalog['speaking-stack']['words'][0]['game_priority']);
         sort($returnedIds);
         $learnedWordIds[] = $studiedImageWordId;
         sort($learnedWordIds);

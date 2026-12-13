@@ -597,8 +597,14 @@
         return buildSpeakingDiffMarkup(displayText, targetText, variant);
     }
 
+    // Shuffle ties, then bring the learner's outstanding goals to the front
+    // even in an uncapped round. Never apply this to answer positions.
+    function byGamePriority(a, b) {
+        return b.game_priority - a.game_priority;
+    }
+
     function buildSpeakingPromptDeck(words, recentWordIds) {
-        const shuffled = shuffle(words);
+        const shuffled = shuffle(words).sort(byGamePriority);
         const recentIds = Array.isArray(recentWordIds) ? recentWordIds.map(toInt).filter(Boolean) : [];
         if (shuffled.length <= 1 || !recentIds.length) {
             return shuffled;
@@ -731,9 +737,20 @@
         if (words.length <= count) return words.slice();
         const preferLearned = slug === SPEAKING_PRACTICE_GAME_SLUG || slug === SPEAKING_STACK_GAME_SLUG;
         const preferredStatus = preferLearned ? 'mastered' : 'studied';
-        const preferred = words.filter(word => word.progress_status === preferredStatus);
-        if (preferred.length >= count) return limitLaunchWords(preferred, count);
-        return preferred.concat(limitLaunchWords(words.filter(word => word.progress_status !== preferredStatus), count - preferred.length));
+        // Keep category rotation within each priority. With no personal
+        // priorities, retain the original speaking and practice preferences.
+        const groups = new Map();
+        for (const word of words) {
+            const rank = word.game_priority > 0 ? word.game_priority + 1 : Number(word.progress_status === preferredStatus);
+            if (!groups.has(rank)) groups.set(rank, []);
+            groups.get(rank).push(word);
+        }
+        const selected = [];
+        for (const rank of Array.from(groups.keys()).sort((a, b) => b - a)) {
+            selected.push(...limitLaunchWords(groups.get(rank), count - selected.length));
+            if (selected.length >= count) break;
+        }
+        return selected;
     }
 
     function getOptionConflicts() {
@@ -827,7 +844,7 @@
             });
     }
 
-    function normalizeWord(rawWord) {
+    function normalizeWord(rawWord, ctx) {
         const word = (rawWord && typeof rawWord === 'object') ? rawWord : {};
         const categoryIds = uniqueIntList(word.category_ids || []);
         const categoryId = toInt(word.category_id) || (categoryIds.length ? categoryIds[0] : 0);
@@ -866,6 +883,7 @@
                 ? uniqueStringList(word.practice_correct_recording_types)
                 : [],
             progress_status: String(word.progress_status || 'new'),
+            game_priority: ctx?.isLoggedIn ? toInt(word.game_priority) : 0,
             practice_exposure_count: toInt(word.practice_exposure_count),
             game_prompt_recording_types: Array.isArray(word.game_prompt_recording_types)
                 ? uniqueStringList(word.game_prompt_recording_types)
@@ -909,8 +927,8 @@
         return source.toLowerCase().normalize('NFC');
     }
 
-    function prepareUnscrambleWord(rawWord, locale) {
-        const word = normalizeWord(rawWord);
+    function prepareUnscrambleWord(rawWord, locale, ctx) {
+        const word = normalizeWord(rawWord, ctx);
         // Case the whole answer first so context-sensitive letters such as final sigma stay correct.
         const answer = lowercaseUnscrambleText(word.unscramble_answer_text, locale);
         const letters = segmentGraphemes(answer);
@@ -927,10 +945,10 @@
         return (direction === 'rtl' || direction === 'ltr') ? direction : 'ltr';
     }
 
-    function normalizeLineupSequence(rawSequence) {
+    function normalizeLineupSequence(rawSequence, ctx) {
         const sequence = (rawSequence && typeof rawSequence === 'object') ? rawSequence : {};
         const words = (Array.isArray(sequence.words) ? sequence.words : [])
-            .map(normalizeWord)
+            .map(raw => normalizeWord(raw, ctx))
             .filter(function (word) {
                 return word.id > 0 && String(word.title || word.label || '').trim() !== '';
             });
@@ -939,6 +957,7 @@
             category_id: toInt(sequence.category_id),
             category_name: String(sequence.category_name || ''),
             category_slug: String(sequence.category_slug || ''),
+            game_priority: ctx.isLoggedIn ? toInt(sequence.game_priority) : 0,
             direction: normalizeLineupDirection(sequence.direction),
             word_count: Math.max(words.length, toInt(sequence.word_count)),
             words: words
@@ -3863,8 +3882,8 @@
 
     // Bingöl supplies the reviewed clips as a set. Keep them together through
     // catalog preparation and repeat launches instead of selecting a new take.
-    function reviewedPictureWord(raw, monsters) {
-        const word = normalizeWord(raw);
+    function reviewedPictureWord(raw, monsters, ctx) {
+        const word = normalizeWord(raw, ctx);
         if (word.id <= 0 || !word.image || !word.audio || !raw?.intro || raw.intro === word.audio) return null;
         word.intro = String(raw.intro);
         word.question = String(raw.question || '');
@@ -3920,7 +3939,7 @@
                 });
             }
             const eligibleWords = (Array.isArray(entry.words) ? entry.words : [])
-                .map(word => prepareUnscrambleWord(word, gameConfig?.casingLocale))
+                .map(word => prepareUnscrambleWord(word, gameConfig?.casingLocale, ctx))
                 .filter(function (word) {
                     const unitCount = Math.max(
                         0,
@@ -3969,7 +3988,7 @@
                     || 3
             );
             const eligibleSequences = (Array.isArray(entry.sequences) ? entry.sequences : [])
-                .map(normalizeLineupSequence)
+                .map(raw => normalizeLineupSequence(raw, ctx))
                 .filter(function (sequence) {
                     return Array.isArray(sequence.words) && sequence.words.length >= minimumSequenceLength;
                 });
@@ -4004,7 +4023,8 @@
                     category_ids: uniqueIntList(entry.category_ids || [])
                 });
             }
-            const sequences = eligibleSequences.slice(0, maxLoadedSequences);
+            // Rank whole sequences. Their authored answer order is immutable.
+            const sequences = eligibleSequences.sort(byGamePriority).slice(0, maxLoadedSequences);
 
             return $.extend({}, entry, {
                 slug: normalizedSlug,
@@ -4051,8 +4071,8 @@
         const monsters = normalizedSlug === MONSTERS_GAME_SLUG;
         const reviewedDragon = normalizedSlug === DRAGON_GAME_SLUG && rows.some(row => row?.intro && row?.question);
         const eligibleWords = monsters || reviewedDragon
-            ? rows.map(raw => reviewedPictureWord(raw, monsters)).filter(Boolean)
-            : rows.map(normalizeWord).filter(function (word) {
+            ? rows.map(raw => reviewedPictureWord(raw, monsters, ctx)).filter(Boolean)
+            : rows.map(raw => normalizeWord(raw, ctx)).filter(function (word) {
                 if (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG) {
                     return word.id > 0
                         && String(word.speaking_target_text || '').trim() !== ''
@@ -4682,11 +4702,15 @@
     }
 
     function pictureGameWords(ctx, entry, dragon) {
-        if (entry.slug === MONSTERS_GAME_SLUG || entry.reviewedDragon) return entry.words;
+        // Play Again can lower a completed target's rank in the open game.
+        // Keep the source catalog and its reviewed recordings intact.
+        if (entry.slug === MONSTERS_GAME_SLUG || entry.reviewedDragon) return entry.words.map(word => ({...word}));
         const images = new Set();
         const recordings = new Set();
         const words = [];
-        for (const word of entry.words) {
+        // Retain the preferred example before de-duplicating shared pictures
+        // and recordings or applying the smaller Dragon Hatchery deck cap.
+        for (const word of entry.words.slice().sort(byGamePriority)) {
             const types = getGamePromptRecordingTypes(word);
             const prompt = selectPromptAudio(word, types.includes('isolation') ? ['isolation'] : types);
             if (!prompt.url || recordings.has(prompt.url) || images.has(word.image)) continue;
@@ -4694,6 +4718,7 @@
             recordings.add(prompt.url);
             const card = {
                 id: word.id, image: word.image, audio: prompt.url, source: word, prompt,
+                game_priority: word.game_priority,
                 label: ctx.frogPond?.showWords && !ctx.preReader ? word.title.trim() : ''
             };
             if (dragon) {
@@ -4719,7 +4744,9 @@
         if (!cfg || typeof game?.open !== 'function') throw new Error('picture_game_unavailable');
         const words = pictureGameWords(ctx, entry, dragon);
         if (words.length < (dragon || monsters ? 2 : 3)) throw new Error('not_enough_compatible_words');
-        ctx.closePictureGame = game.open({
+        const eventSource = entry.slug.replace(/-/g, '_');
+        let answered = false;
+        const close = game.open({
             words,
             preReader: ctx.preReader,
             mistakeLimit: cfg.mistakeLimit ?? 1,
@@ -4727,13 +4754,28 @@
             roundSize: monsters ? Math.min(6, words.length) : dragon ? 4 : resolveRoundGoalCount(getSelectedRoundOption(ctx), words.length),
             text: cfg.text,
             assets: cfg.assets,
+            onAnswer({ word, correct, firstAttempt, recordingType }) {
+                if (!ctx.isLoggedIn || api.__ctx !== ctx || ctx.closePictureGame !== close) return;
+                // Only scored choices count. Teaching, replays and retries do
+                // not add another exposure, and a miss belongs to the target.
+                const prompt = { target: word.source || word, gameSlug: entry.slug, recordingType };
+                if (firstAttempt) queueExposureOnce(ctx, prompt, { event_source: eventSource });
+                queueOutcome(ctx, prompt, correct, correct && !firstAttempt, {
+                    event_source: eventSource, ...(!correct && { wrong_hit: true })
+                });
+                // Keep still-unanswered goals ahead on the next deal in this game.
+                if (correct) word.game_priority = 0;
+                answered = true;
+            },
             onClose() {
-                if (!ctx.closePictureGame) return;
+                if (answered) flushProgress(ctx);
+                if (ctx.closePictureGame !== close) return;
                 ctx.closePictureGame = null;
                 showCatalog(ctx);
                 ctx.catalogCards[entry.slug]?.$launchButton.get(0)?.focus({ preventScroll: true });
             }
         });
+        ctx.closePictureGame = close;
         hideOverlay(ctx);
         ctx.$stage.removeAttr('data-ll-wordset-game-preparing').prop('hidden', true);
         setRunModalOpen(ctx, false);
@@ -5813,7 +5855,7 @@
         if (!run.promptDeck.length && !run.bubbleCycle) {
             run.promptDeck = isBubblePopRun(ctx, run)
                 ? selectBubbleRoundTargets(ctx, run.playableTargets)
-                : shuffle(run.playableTargets);
+                : shuffle(run.playableTargets).sort(byGamePriority);
         }
         while (run.promptDeck.length) {
             const candidate = run.promptDeck.shift();
@@ -5951,7 +5993,7 @@
         const playable = new Set(run.playableTargets.map(word => word.id));
         const candidates = entry.bubble_cycle_candidate_ids || entry.words.map(word => word.id);
         skipUnavailableBubbleWords(ctx, uniqueIntList(candidates).filter(id => !exclusions.has(id) && !playable.has(id)));
-        run.promptDeck = shuffle(run.playableTargets.filter(word => !exclusions.has(word.id)));
+        run.promptDeck = shuffle(run.playableTargets.filter(word => !exclusions.has(word.id))).sort(byGamePriority);
         if (run.promptDeck.length > 1 && run.promptDeck[0].id === run.bubblePreviousCycleLast) {
             run.promptDeck.push(run.promptDeck.shift());
         }
@@ -7627,22 +7669,17 @@
         const historyKey = normalizeGameSlug(gameSlug || '');
         const previousSignature = String(ctx.runWordOrderHistory[historyKey] || '');
         const fallbackSignature = previousSignature || getOrderedIdSignature(words);
-        let shuffledWords = shuffleAvoidingSignatures(words, fallbackSignature, 18);
-        let shuffledSignature = getOrderedIdSignature(shuffledWords);
-
-        if (shuffledSignature === fallbackSignature) {
-            const baseSignature = getOrderedIdSignature(words);
-            if (baseSignature !== fallbackSignature) {
-                shuffledWords = words.slice();
-                shuffledSignature = baseSignature;
-            } else {
-                const rotatedWords = words.slice(1).concat(words.slice(0, 1));
-                shuffledWords = rotatedWords.length === words.length ? rotatedWords : words.slice();
-                shuffledSignature = getOrderedIdSignature(shuffledWords);
+        const shuffledWords = shuffle(words).sort(byGamePriority);
+        if (getOrderedIdSignature(shuffledWords) === fallbackSignature) {
+            // Avoid repeating the last deal without pushing a goal behind
+            // a lower-ranked prompt. A strict ranking has only one order.
+            const tie = shuffledWords.findIndex((word, i) => i > 0 && word.game_priority === shuffledWords[i - 1].game_priority);
+            if (tie > 0) {
+                [shuffledWords[tie - 1], shuffledWords[tie]] = [shuffledWords[tie], shuffledWords[tie - 1]];
             }
         }
 
-        ctx.runWordOrderHistory[historyKey] = shuffledSignature;
+        ctx.runWordOrderHistory[historyKey] = getOrderedIdSignature(shuffledWords);
         return shuffledWords;
     }
 
@@ -7660,7 +7697,7 @@
         const count = Math.min(roundGoal || words.length, words.length);
         const recency = new Map(getBubbleCycle(ctx).shown.map((id, index) => [id, index]));
         const fresh = words.filter(word => !recency.has(word.id));
-        const preferred = shuffle(selectGameWords(BUBBLE_POP_GAME_SLUG, fresh, count));
+        const preferred = shuffle(selectGameWords(BUBBLE_POP_GAME_SLUG, fresh, count)).sort(byGamePriority);
         if (preferred.length === count) return preferred;
         const older = words.filter(word => recency.has(word.id))
             .sort((left, right) => recency.get(right.id) - recency.get(left.id));
@@ -12440,7 +12477,7 @@
     function startSpeakingStackRun(ctx, entry) {
         const keepModalOpen = isRunModalVisible(ctx);
         const selectedWords = selectRoundWords(entry, getEntryRoundGoalCount(ctx, entry));
-        const shuffledWords = shuffle(selectedWords.slice());
+        const shuffledWords = shuffle(selectedWords).sort(byGamePriority);
         const launchedAt = currentTimestamp();
         const speakingStackConfig = getGameConfig(ctx, SPEAKING_STACK_GAME_SLUG) || {};
         const initialSpawnCount = Math.max(1, toInt(speakingStackConfig.initialSpawnCount) || 3);

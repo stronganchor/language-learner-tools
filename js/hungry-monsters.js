@@ -48,13 +48,13 @@
     }
 
     function deal(words, count) {
-        const deck = shuffle(words);
+        const deck = shuffle(words).sort((a,b) => (b.game_priority || 0) - (a.game_priority || 0));
         const different = deck.findIndex(word => word.gender !== deck[0].gender);
         if (different >= count && count > 1) deck[count - 1] = deck[different];
         return deck.slice(0, count);
     }
 
-    function open({words, assets, text, onClose, roundSize = 6}) {
+    function open({words, assets, text, onClose, onAnswer, roundSize = 6}) {
         const pool = words.filter(w => genders.includes(w.gender) && w.audio && w.intro && (w.image || w.label));
         const size = Math.max(1, Math.min(Number(roundSize) || 6, pool.length, 10));
         const previous = document.activeElement;
@@ -101,6 +101,7 @@
         const audio = new Audio();
         const voices = Object.fromEntries(genders.map(gender => [gender, voicePicker(assets[gender], laughPeaks[gender])]));
         let deck, index, retry, drag, stopClip, flight, hintTimer, closed = false;
+        let firstAttempt, recordingType;
         const target = () => deck[index];
         const match = () => monsters.find(button => button.dataset.monster === target().gender);
         const canFeed = () => ['retrieve', 'isolation', 'laugh', 'ready'].includes(dialog.dataset.state);
@@ -314,6 +315,8 @@
             audio.onended = () => finish(true);
             audio.onerror = () => finish(false);
             audio.onplaying = () => {
+                if (phase === 'isolation') recordingType = 'isolation';
+                if (phase === 'ready' && url === target().question) recordingType = 'question';
                 lastFrame = 0;
                 speaking = speaker?.dataset.monster;
                 beats = options.beats;
@@ -419,6 +422,9 @@
 
         function next() {
             active = null;
+            firstAttempt = true;
+            // A learner can answer during retrieval, before either cue plays.
+            recordingType = '';
             progress.setAttribute('aria-valuenow', String(index));
             if (index === deck.length) {
                 noticeFor(null);
@@ -460,6 +466,9 @@
             flight?.cancel();
             active = button.dataset.monster;
             state('eating');
+            const right = button === match();
+            onAnswer?.({word: target(), correct: right, firstAttempt, recordingType});
+            firstAttempt = false;
             drag = null;
             card.style.transform = '';
             const meal = card.getBoundingClientRect();
@@ -469,7 +478,6 @@
             const bite = 'translate(' + dx + 'px,' + dy + 'px) scale(.1) rotate(16deg)';
             await move([{transform:from}, {transform:bite}], 410);
             if (closed) return;
-            const right = button === match();
             card.style.visibility = 'hidden';
             flight?.cancel();
             state(right ? 'chew' : 'spit');

@@ -9,7 +9,7 @@ admin links. Keep its access check separate from the public games.
 The Bingöl decks require reviewed clips. Other courses that opt into Dragon
 Hatchery with an owned starter can still teach with isolation audio alone.
 Hungry Monsters follows the advanced gender quiz profile restrictions.
-Neither game records study progress or ships in offline exports.
+Signed-in choices record Practice results. Introductions and replays do not count. Both games stay out of offline exports.
 
 Both games sample the current viewer's visible Bubble Pop lessons across levels,
 taking at most five words from each of twelve lesson windows before loading media.
