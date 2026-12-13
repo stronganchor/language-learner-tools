@@ -13,7 +13,7 @@
 }
 
 @container ll-young-games (min-width: 45rem) {
-    .ll-wordset-young-games__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ll-wordset-young-games__cards { grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); }
 }
 
 @media (max-width: 60rem) and (hover: none) and (pointer: coarse) {

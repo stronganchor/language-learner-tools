@@ -8,6 +8,7 @@
     const SPACE_SHOOTER_SHOT_SECONDS = 0.68;
     const BUBBLE_POP_GAME_SLUG = 'bubble-pop';
     const FROG_POND_GAME_SLUG = 'frog-pond';
+    const CHILD_PICTURE_GAMES = [BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG];
     const BUBBLE_POP_CARD_COUNT = 4;
     const BUBBLE_POP_FIRST_BONUS_LIFE = 60;
     const BUBBLE_POP_BONUS_LIFE_INTERVAL = 20;
@@ -4645,7 +4646,7 @@
             images.add(word.image);
             recordings.add(prompt.url);
             words.push({
-                id: word.id, image: word.image, audio: prompt.url, label: cfg.showWords ? word.title.trim() : '',
+                id: word.id, image: word.image, audio: prompt.url, label: cfg.showWords && !ctx.preReader ? word.title.trim() : '',
                 source: word, prompt
             });
         }
@@ -4656,6 +4657,7 @@
             && getPromptOptionPool(a.source, [b.source], a.prompt).length > 0;
         ctx.closeFrogPond = root.LLFrogPond.open({
             words,
+            preReader: ctx.preReader,
             canPair: (a, b) => a.id !== b.id && allows(a, b) && allows(b, a),
             roundSize: resolveRoundGoalCount(getSelectedRoundOption(ctx), words.length),
             text: cfg.text,
@@ -4682,7 +4684,7 @@
             : (cachedBubble || getPreparedCatalogEntry(ctx, normalizedSlug));
         // A home shortcut can request the signed launch while the catalog totals are still loading.
         const pendingShortcut = fromCatalogShortcut && canPlayCatalogCard(ctx, normalizedSlug)
-            && (ctx.catalogCards[normalizedSlug] || (ctx.directPictureGame && normalizedSlug === BUBBLE_POP_GAME_SLUG));
+            && (ctx.catalogCards[normalizedSlug] || (ctx.directPictureGame && CHILD_PICTURE_GAMES.includes(normalizedSlug)));
         if ((!pendingShortcut && !fallbackEntry?.launchable) || (
             !scope && isBrowserSpeakingGame(ctx, normalizedSlug)
             && (!ctx.browserSpeakingBridge || !ctx.browserSpeakingBridge.isSpeakingReady())
@@ -5671,7 +5673,8 @@
             ctx.closeFrogPond = null;
             close();
         }
-        const restoreFocus = ctx.directPictureGame && isRunModalVisible(ctx);
+        const shortcut = ctx.directPictureGame && CHILD_PICTURE_GAMES.includes(ctx.activeGameSlug)
+            ? ctx.$page.find('[data-ll-young-' + ctx.activeGameSlug + ']').get(0) : null;
         if (!opts.keepModalOpen) {
             clearPendingLaunch(ctx);
         }
@@ -5682,9 +5685,7 @@
         ctx.$stage.removeAttr('data-ll-wordset-game-preparing').prop('hidden', true);
         if (!opts.keepModalOpen) {
             setRunModalOpen(ctx, false);
-            if (restoreFocus) {
-                ctx.$page.find('[data-ll-young-bubble-pop]').get(0)?.focus({preventScroll: true});
-            }
+            shortcut?.focus({preventScroll: true});
             deactivateGameInteractionGuard({
                 historyAlreadyHandled: !!opts.historyAlreadyHandled
             });
@@ -12874,9 +12875,11 @@
     function bindDom(ctx) {
         ctx.$page.off(MODULE_NS);
         if (ctx.directPictureGame) {
-            ctx.$page.on('click' + MODULE_NS, '[data-ll-young-bubble-pop]', function () {
-                launchGame(ctx, BUBBLE_POP_GAME_SLUG, true);
-            });
+            for (const slug of CHILD_PICTURE_GAMES) {
+                ctx.$page.on('click' + MODULE_NS, '[data-ll-young-' + slug + ']', function () {
+                    launchGame(ctx, slug, true);
+                });
+            }
         }
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-launch]', function (event) {
             event.preventDefault();
@@ -13643,9 +13646,10 @@
 
         const handoff = new URLSearchParams(root.location.hash.slice(1));
         if (ctx.directPictureGame) {
-            if (handoff.get('ll_game') === BUBBLE_POP_GAME_SLUG) {
+            const shortcut = handoff.get('ll_game');
+            if (CHILD_PICTURE_GAMES.includes(shortcut) && ctx.$page.find('[data-ll-young-' + shortcut + ']').length) {
                 root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
-                launchGame(ctx, BUBBLE_POP_GAME_SLUG, true);
+                launchGame(ctx, shortcut, true);
             }
             return ctx;
         }

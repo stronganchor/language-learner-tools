@@ -228,6 +228,24 @@ dialog.ll-frog [data-frog-again] {
     padding: max(8px,1.4dvh) 1.6em;
     font-size: clamp(16px,3dvh,28px);
 }
+.ll-frog__notice--picture [role="status"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.ll-frog__notice--picture > span svg {
+    display: block;
+    margin: auto;
+    width: var(--pond-round);
+    height: var(--pond-round);
+}
+dialog.ll-frog .ll-frog__notice--picture [data-frog-again] {
+    width: max(60px, 11dvh);
+    height: max(60px, 11dvh);
+    padding: 0;
+}
 @media (max-width: 540px) {
     .ll-frog__bar { gap: 5px; }
     dialog.ll-frog[open] { --pond-round: 40px; }

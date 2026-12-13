@@ -10,7 +10,10 @@
         play: '<path fill="currentColor" d="M6 4v16l14-8z"/>',
         mode: '<path d="M4 11a8 8 0 0 1 14-5l2 3M15 9h5V4M20 13A8 8 0 0 1 6 18l-2-3M9 15H4v5"/>',
         flag: '<path d="M5 22V3m0 0q4-2 8 0t8 0v11q-4 2-8 0t-8 0z" fill="#ff684c"/>',
-        check: '<path d="m4 12 5 5L20 6"/>'
+        check: '<path d="m4 12 5 5L20 6"/>',
+        loading: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+        error: '<path d="M12 3 2 21h20zM12 10v4m0 3v.1"/>',
+        again: '<path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/>'
     };
     const svg = key => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[key] + '</svg>';
 
@@ -58,7 +61,7 @@
         return img;
     }
 
-    function open({words, canPair, text, assets, roundSize, onClose}) {
+    function open({words, canPair, text, assets, roundSize, onClose, preReader = false}) {
         const dialog = document.createElement('dialog');
         const previous = document.activeElement;
         const controller = new AbortController();
@@ -97,6 +100,11 @@
         const get = query => dialog.querySelector(query);
         const canvas = get('canvas'), stage = get('.ll-frog__stage'), prompt = get('.ll-frog__prompt');
         const notice = get('.ll-frog__notice'), again = get('[data-frog-again]');
+        const status = get('[role="status"]');
+        if (preReader) {
+            notice.classList.add('ll-frog__notice--picture');
+            status.insertAdjacentHTML('afterend', '<span aria-hidden="true"></span>');
+        }
         const bar = get('.ll-frog__progress'), pads = get('.ll-frog__pads');
         const toggle = get('[data-frog-sound]'), switcher = get('[data-frog-mode]');
         const listen = get('[data-frog-audio]'), exit = get('[data-frog-close]');
@@ -128,10 +136,12 @@
         function message(key,action) {
             stage.hidden = true;
             notice.hidden = false;
-            get('[role="status"]').textContent = text[key];
+            status.textContent = text[key];
+            if (preReader) status.nextElementSibling.innerHTML = svg(key === 'win' ? 'check' : key);
             again.hidden = !action;
             if (action) {
-                again.textContent = text[action];
+                if (preReader) button(again,'again',text[action]);
+                else again.textContent = text[action];
                 again.focus({preventScroll:true});
             }
         }

@@ -1278,6 +1278,10 @@ async function mountGamesPage(page, {
           this._queueReady();
         }
 
+        removeAttribute(key) {
+          if (key === 'src') this.src = '';
+        }
+
         load() {
           this._queueReady();
         }
@@ -1914,6 +1918,11 @@ async function mountGamesPage(page, {
                 )
               }
             });
+          } else if (slug === 'frog-pond') {
+            deferred.resolve({
+              success: true,
+              data: { wordset_id: 77, game: buildLaunchEntry(slug, 'Frog Pond', '', window.__gameBootstrapWords) }
+            });
           } else if (slug === 'bubble-pop') {
             deferred.resolve({
               success: true,
@@ -2013,16 +2022,18 @@ async function mountGamesPage(page, {
       window.llWordsetPageData.youngChildHome = !withText;
       window.llWordsetPageData.games.directPictureGame = true;
       window.llWordsetPageData.games.preReader = !withText;
+      if (!withText) window.llWordsetPageData.games.catalog = [];
       page.querySelector('[data-ll-wordset-games-root]').dataset.llYoungGameRun = withText ? 'text' : '';
       page.querySelector('.ll-wordset-subpage-head').remove();
       page.querySelector('[data-ll-wordset-games-catalog]').remove();
       page.querySelector('[data-ll-wordset-game-length-picker]').remove();
       page.insertAdjacentHTML('afterbegin', '<button type="button" data-ll-young-bubble-pop aria-label="Bubble Pop"><svg aria-hidden="true"></svg></button>');
+      page.querySelector('[data-ll-young-bubble-pop]').insertAdjacentHTML('afterend', '<button type="button" data-ll-young-frog-pond aria-label="Frog Pond"><svg aria-hidden="true"></svg></button>');
       const close = page.querySelector('[data-ll-wordset-game-return]');
       close.setAttribute('aria-label', 'Close');
       if (withText) {
         close.textContent = 'Close';
-        page.querySelector('[data-ll-young-bubble-pop]').insertAdjacentHTML('afterend', '<a href="games/" class="ll-wordset-link-chip--games">All games</a>');
+        page.querySelector('[data-ll-young-frog-pond]').insertAdjacentHTML('afterend', '<a href="games/" class="ll-wordset-link-chip--games">All games</a>');
       } else {
         page.querySelector('[data-ll-wordset-game-replay]').innerHTML = '<svg class="ll-wordset-young-game__resume" aria-hidden="true"></svg><svg class="ll-wordset-young-game__replay" aria-hidden="true"></svg>';
         close.innerHTML = '<svg aria-hidden="true"></svg>';
@@ -6992,20 +7003,21 @@ test('rotating Bubble Pop preserves the current round and keeps all four picture
   await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__debug.getRunState().coins)).toBe(1);
 });
 
-test('child home previews stack on phones, grow on desktop, and honor reduced motion', async ({ browser, page }) => {
+test('child home previews stack on phones, share a desktop row, and honor reduced motion', async ({ browser, page }) => {
   const origin = 'https://child-game-previews.test';
   const shortcuts = [
     ['Busy Pictures', 'busy-pictures-cow', 'data-ll-busy-pictures-open'],
-    ['Bubble Pop', 'bubble-pop', 'data-ll-young-bubble-pop']
+    ['Bubble Pop', 'bubble-pop', 'data-ll-young-bubble-pop'],
+    ['Frog Pond', 'frog-pond', 'data-ll-young-frog-pond']
   ];
-  const filename = (stem, variant) => 'game-preview-' + stem + '-' + variant + '.webp';
+  const filename = (stem, variant) => 'game-preview-' + stem + (stem === 'frog-pond' ? '' : '-' + variant) + '.webp';
   const url = (stem, variant) => origin + '/media/' + filename(stem, variant);
   const cards = shortcuts.map(([label, stem, opener]) => `
     <div class="ll-wordset-young-game">
       <button class="ll-wordset-young-game__button" type="button" aria-label="${label}" ${opener}>
         <span class="ll-wordset-young-game__image" aria-hidden="true">
           <picture>
-            <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="${url(stem, 'loop')}">
+            ${stem === 'frog-pond' ? '' : `<source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="${url(stem, 'loop')}">`}
             <img src="${url(stem, 'opening')}" width="640" height="400" loading="lazy" alt="">
           </picture>
         </span>
@@ -7030,11 +7042,15 @@ test('child home previews stack on phones, grow on desktop, and honor reduced mo
   };
   const cardBoxes = target => Promise.all(shortcuts.map(([label]) => target.getByRole('button', { name: label }).boundingBox()));
   const expectSingleColumn = async target => {
-    const [first, second] = await cardBoxes(target);
+    const [first, ...rest] = await cardBoxes(target);
     expect(first.width).toBeGreaterThan(315);
-    expect(second.width).toBeCloseTo(first.width, 1);
-    expect(second.x).toBeCloseTo(first.x, 1);
-    expect(second.y).toBeGreaterThan(first.y + first.height);
+    let previous = first;
+    for (const box of rest) {
+      expect(box.width).toBeCloseTo(first.width, 1);
+      expect(box.x).toBeCloseTo(first.x, 1);
+      expect(box.y).toBeGreaterThan(previous.y + previous.height);
+      previous = box;
+    }
   };
 
   const phone = await browser.newContext({
@@ -7063,12 +7079,77 @@ test('child home previews stack on phones, grow on desktop, and honor reduced mo
 
   await page.setViewportSize({ width: 1200, height: 850 });
   await mountPreview(page);
-  const [first, second] = await cardBoxes(page);
-  expect(first.width).toBeGreaterThan(440);
-  expect(second.width).toBeCloseTo(first.width, 1);
-  expect(second.y).toBeCloseTo(first.y, 1);
+  const [first, second, third] = await cardBoxes(page);
+  expect(first.width).toBeGreaterThan(315);
+  for (const box of [second, third]) {
+    expect(box.width).toBeCloseTo(first.width, 1);
+    expect(box.y).toBeCloseTo(first.y, 1);
+  }
   expect(second.x).toBeGreaterThan(first.x + first.width);
+  expect(third.x).toBeGreaterThan(second.x + second.width);
+  // A course without Busy Pictures still fills the row with its remaining shortcuts.
+  await page.locator('.ll-wordset-young-game').first().evaluate(node => node.remove());
+  const pair = await page.locator('.ll-wordset-young-game__button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+  expect(pair[0]).toBeGreaterThan(440);
+  expect(pair[1]).toBeCloseTo(pair[0], 1);
 });
+
+for (const [profile, showWords] of [['young', false], ['middle', true], ['middle', false]]) {
+  test(`${profile} child opens Frog Pond directly and returns to its shortcut (words ${showWords})`, async ({ page }) => {
+    const preReader = profile === 'young';
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCatalogHistoryEntry(page, '/wordsets/test-wordset/');
+    const home = page.url();
+    const nativeFetch = await page.evaluateHandle(() => window.fetch);
+    for (const asset of ['js/frog-pond-scene.js', 'media/frog-pond/pond.bin']) {
+      await page.route('**/' + asset + '?*', route => route.fulfill({ path: path.resolve(__dirname, '../../..', asset) }));
+    }
+    if (preReader) {
+      await page.route('**/media/frog-pond/pond.bin?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    }
+    await mountGamesPage(page, {
+      isLoggedIn: true,
+      directPictureGame: preReader ? true : 'text',
+      configOverrides: { games: {
+        catalog: { 'frog-pond': { slug: 'frog-pond', title: 'Frog Pond' } },
+        frogPond: { assets: '/', showWords, text: {
+          title: 'Frog Pond', close: 'Close', choice: 'Lily pad', error: 'Game unavailable', retry: 'Try again'
+        } }
+      } }
+    });
+    // Fetch the local scene instead of using the speaking-game mock.
+    await page.evaluate(fetch => { window.fetch = fetch; }, nativeFetch);
+    await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/frog-pond.css') });
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/frog-pond.js') });
+    const launch = page.getByRole('button', { name: 'Frog Pond' });
+    await launch.click();
+    const pond = page.getByRole('dialog', { name: 'Frog Pond' });
+    if (preReader) {
+      const retry = pond.getByRole('button', { name: 'Try again' });
+      await expect(pond.getByRole('status')).toHaveText('Game unavailable');
+      await expect(retry).toHaveText('');
+      await expect(retry.locator('svg')).toBeVisible();
+      await retry.click();
+    }
+    await expect(pond).toHaveAttribute('data-state', 'ready');
+    await expect(pond.locator('.ll-frog__choice img')).toHaveCount(3);
+    await expect.poll(() => page.evaluate(() => window.__audioEventLog.some(label => label.startsWith('prompt:')))).toBe(true);
+    const mode = pond.locator('[data-frog-mode]');
+    if (showWords) {
+      await mode.click();
+      await expect(pond.locator('.ll-frog__choice span')).toHaveCount(3);
+    } else {
+      await expect(mode).toBeHidden();
+    }
+    await pond.getByRole('button', { name: 'Close' }).click();
+    await expect(pond).toHaveCount(0);
+    await expect(launch).toBeFocused();
+    await expect(page).toHaveURL(home);
+    expect(await page.evaluate(() => window.__gameAjaxCalls.filter(call => call.action.startsWith('ll_wordset_games_'))))
+      .toEqual([{ action: 'll_wordset_games_launch', game_slug: 'frog-pond' }]);
+  });
+}
 
 test('young child opens and closes Bubble Pop on the wordset without fetching a catalog', async ({ page }) => {
   await openCatalogHistoryEntry(page, '/wordsets/test-wordset/');

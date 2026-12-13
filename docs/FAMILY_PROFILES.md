@@ -33,8 +33,9 @@ parent adds a birth year. Clearing the year restores the previous range
 or **Ages 10+** if no other range was set.
 
 - **Ages 0–4** shows pictures and icons for lessons and games.
-  Bubble Pop and Busy Pictures launch from their picture buttons above the
-  lesson cards. Bubble Pop cycles through its words until the player closes it.
+  Busy Pictures, Bubble Pop and Frog Pond launch from picture buttons above
+  the lesson cards. Frog Pond uses pictures and icons without written choices.
+  Bubble Pop cycles through its words until the player closes it.
   Lesson cards launch quizzes directly. The page offers lessons
   with Learn or Practice exercises playable with pictures or sound. Lesson cards
   earn their first star after any study and reach five when all words are learned.
@@ -48,7 +49,7 @@ or **Ages 10+** if no other range was set.
   and the word count. The red Hard button starts practice for that level's hard
   words. Levels open to quiz
   buttons and lessons. This view offers lesson pages, daily goals, and progress.
-  Busy Pictures and Bubble Pop launch from picture buttons, with a link to the
+  Busy Pictures, Bubble Pop and Frog Pond launch from picture buttons, with a link to the
   full games page below. Study uses Learn, Practice, and Listen.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
