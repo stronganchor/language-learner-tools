@@ -1,0 +1,200 @@
+<?php
+declare(strict_types=1);
+
+final class WordRushTest extends LL_Tools_TestCase
+{
+    private int $lesson;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        ll_tools_install_user_progress_schema();
+        $user = static fn(array $data) => ['ID' => 2] + $data;
+        $course = static fn(array $data) => ['term_id' => 7970] + $data;
+        add_filter('wp_pre_insert_user_data', $user);
+        add_filter('wp_insert_term_data', $course);
+        try {
+            $owner = self::factory()->user->create(['role' => 'administrator']);
+            self::factory()->term->create(['taxonomy' => 'wordset', 'slug' => 'bingol-merkez']);
+        } finally {
+            remove_filter('wp_pre_insert_user_data', $user);
+            remove_filter('wp_insert_term_data', $course);
+        }
+        wp_set_current_user($owner);
+        add_filter('home_url', [$this, 'site']);
+        $this->lesson = $this->lesson(7970);
+        foreach (['isolation', 'question'] as $type) {
+            if (!term_exists($type, 'recording_type')) {
+                wp_insert_term($type, 'recording_type', ['slug' => $type]);
+            }
+        }
+    }
+
+    public function site(): string
+    {
+        return 'https://zazacaogren.com/';
+    }
+
+    protected function tearDown(): void
+    {
+        remove_filter('home_url', [$this, 'site']);
+        parent::tearDown();
+    }
+
+    private function lesson(int $ws): int
+    {
+        $cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($cid, $ws);
+        update_term_meta($cid, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, []);
+        return $cid;
+    }
+
+    private function study(int $id, array $progress): void
+    {
+        global $wpdb;
+        $now = gmdate('Y-m-d H:i:s');
+        $wpdb->insert(ll_tools_user_progress_table_names()['words'], $progress + [
+            'user_id' => 2, 'word_id' => $id, 'first_seen_at' => $now, 'last_seen_at' => $now, 'updated_at' => $now,
+        ]);
+    }
+
+    private function clip(int $id, string $type, string $password = ''): int
+    {
+        $audio = self::factory()->post->create([
+            'post_type' => 'word_audio', 'post_parent' => $id, 'post_status' => 'publish', 'post_password' => $password,
+        ]);
+        update_post_meta($audio, 'audio_file_path', "/wp-content/uploads/rush-$id-$audio-$type.mp3");
+        wp_set_post_terms($audio, [$type], 'recording_type');
+        return $audio;
+    }
+
+    private function word(?array $progress = ['total_coverage' => 1], int $cid = 0, int $ws = 7970): int
+    {
+        $id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        wp_set_post_terms($id, [$cid ?: $this->lesson], 'word-category');
+        wp_set_post_terms($id, [$ws], 'wordset');
+        $image = self::factory()->post->create([
+            'post_type' => 'attachment', 'post_mime_type' => 'image/jpeg', 'post_status' => 'inherit',
+        ]);
+        update_post_meta($image, '_wp_attached_file', "2026/12/rush-$id.jpg");
+        set_post_thumbnail($id, $image);
+        if ($progress !== null) { $this->study($id, $progress); }
+        return $id;
+    }
+
+    private function request(array $parameters = []): array
+    {
+        $post = $_POST;
+        $request = $_REQUEST;
+        $_REQUEST = $_POST = $parameters + ['nonce' => wp_create_nonce('ll_tools_word_rush_deck'), 'wordset_id' => 7970];
+        $stop = static fn() => static function (): void { throw new RuntimeException('wp_die'); };
+        add_filter('wp_doing_ajax', '__return_true');
+        add_filter('wp_die_ajax_handler', $stop);
+        ob_start();
+        try {
+            do_action('wp_ajax_ll_tools_word_rush_deck');
+        } catch (RuntimeException $e) {
+            $this->assertSame('wp_die', $e->getMessage());
+        } finally {
+            $output = ob_get_clean();
+            remove_filter('wp_die_ajax_handler', $stop);
+            remove_filter('wp_doing_ajax', '__return_true');
+            $_POST = $post;
+            $_REQUEST = $request;
+        }
+        return json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    public function test_owner_gate_nonce_and_no_fallback_to_starter_or_guest(): void
+    {
+        $this->assertFalse(has_action('wp_ajax_nopriv_ll_tools_word_rush_deck'));
+        $this->assertSame(['success' => true, 'data' => ['words' => [], 'cursor' => '', 'more' => false]], $this->request());
+        $this->assertFalse($this->request(['nonce' => 'bad'])['success']);
+        $this->assertFalse($this->request(['wordset_id' => self::factory()->term->create(['taxonomy' => 'wordset'])])['success']);
+        $this->assertFalse($this->request(['cursor' => '2:999;'])['success']);
+        $this->assertFalse($this->request(['cursor' => []])['success']);
+        $deny = static fn(array $caps) => ['view_ll_tools' => false] + $caps;
+        add_filter('user_has_cap', $deny, 99);
+        try {
+            $this->assertFalse($this->request()['success']);
+        } finally {
+            remove_filter('user_has_cap', $deny, 99);
+        }
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $this->assertFalse($this->request()['success']);
+    }
+
+    public function test_only_visible_studied_and_learned_picture_words_with_public_isolation_are_returned(): void
+    {
+        $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $hidden = $this->lesson(7970);
+        update_user_meta(2, LL_TOOLS_USER_GOALS_META, ['ignored_category_ids' => [$hidden]]);
+        $learned = $this->word(['mastery_unlocked' => 1, 'correct_clean' => 5, 'wordset_id' => $other]);
+        $retry = $this->word(['correct_after_retry' => 1]);
+        $miss = $this->word(['incorrect' => 1]);
+        $exposed = $this->word();
+        $isolation = $this->clip($learned, 'isolation');
+        update_post_meta($isolation, '_ll_quiz_blocked_option_word_ids', [$retry]);
+        $this->clip($learned, 'question');
+        $this->clip($learned, 'isolation', 'protected');
+        $noPicture = $this->word();
+        delete_post_thumbnail($noPicture);
+        $protected = $this->word();
+        wp_update_post(['ID' => $protected, 'post_password' => 'protected']);
+        $private = $this->word();
+        wp_update_post(['ID' => $private, 'post_status' => 'private']);
+        $this->clip($this->word(), 'question');
+        $this->clip($this->word(), 'isolation', 'protected');
+        $draft = $this->clip($this->word(), 'isolation');
+        wp_update_post(['ID' => $draft, 'post_status' => 'draft']);
+        foreach ([$retry, $miss, $exposed, $noPicture, $protected, $private, $this->word([]), $this->word(null),
+            $this->word(['user_id' => 100, 'correct_clean' => 3]), $this->word(['total_coverage' => 1], $hidden),
+            $this->word(['total_coverage' => 1], $this->lesson($other), $other)] as $id) {
+            $this->clip($id, 'isolation');
+        }
+        $this->completeLlToolsSimulatedRequest();
+        $result = $this->request();
+        $this->assertTrue($result['success']);
+        $this->assertFalse($result['data']['more']);
+        $words = array_column($result['data']['words'], null, 'id');
+        $this->assertEqualsCanonicalizing([$learned, $retry, $miss, $exposed], array_keys($words));
+        $card = $words[$learned];
+        $this->assertSame($this->lesson, $card['category_id']);
+        $this->assertNotEmpty($card['category_name']);
+        $this->assertNotEmpty($card['image']);
+        $this->assertNotEmpty($card['option_image_keys']);
+        $this->assertStringEndsWith("-$isolation-isolation.mp3", $card['audio']);
+        $this->assertSame($card['audio'], $card['audio_files'][0]['url']);
+        $this->assertSame([$retry], $card['audio_files'][0]['option_blocked_ids']);
+        $this->assertEqualsCanonicalizing(['isolation', 'question'], $card['practice_recording_types']);
+    }
+
+    public function test_shuffled_pages_wrap_without_skips_or_repeats_and_advance_past_sparse_windows(): void
+    {
+        $ids = [];
+        for ($i = 0; $i < 51; ++$i) {
+            $id = $this->word();
+            $this->clip($id, 'isolation');
+            $ids[] = $id;
+        }
+        $this->completeLlToolsSimulatedRequest();
+        $first = $this->request()['data'];
+        $this->assertCount(48, $first['words']);
+        $this->assertTrue($first['more']);
+        $second = $this->request(['cursor' => $first['cursor']])['data'];
+        $this->assertFalse($second['more']);
+        $this->assertSame('', $second['cursor']);
+        $this->assertEqualsCanonicalizing($ids, array_column(array_merge($first['words'], $second['words']), 'id'));
+
+        $last = end($ids);
+        for ($i = 1; $i <= 193; ++$i) {
+            $this->study($last + 5000 + $i, []);
+        }
+        $sparse = $this->request(['cursor' => "$last:$last"])['data'];
+        $this->assertSame([], $sparse['words']);
+        $this->assertTrue($sparse['more']);
+        $next = $this->request(['cursor' => $sparse['cursor']])['data'];
+        $this->assertCount(48, $next['words']);
+        $this->assertTrue($next['more']);
+    }
+}

@@ -13721,6 +13721,39 @@
         if (ctx && ctx.offlineMode && !ctx.run) bootstrapCatalog(ctx);
     };
 
+    // Word Rush can have several spoken targets pending. The game owns their
+    // individual attempts. Use the same study queue and cache invalidation as
+    // public picture games, with no outcome for an unanswered target.
+    api.createWordRushProgress = function ({ wordsetId } = {}) {
+        const ctx = api.__ctx;
+        const tracker = getTracker();
+        if (!ctx?.isLoggedIn || ctx.offlineMode || !ctx.wordsetId || ctx.wordsetId !== toInt(wordsetId)
+            || !tracker?.canSyncNow?.()) return null;
+
+        let closed = false;
+        const current = () => !closed && ctx === api.__ctx && tracker === getTracker();
+        const prompt = word => ({ target: word, gameSlug: 'word-rush', recordingType: 'isolation' });
+        const flush = () => current()
+            ? tracker.flush({ immediate: true, waitForInFlight: true })
+            : Promise.resolve({ stale_context: true });
+        return {
+            expose(word) {
+                return current() ? queueExposureOnce(ctx, prompt(word), { event_source: 'word_rush' }) : null;
+            },
+            outcome(word, correct, hadWrongBefore) {
+                return current() ? queueOutcome(ctx, prompt(word), correct, correct && hadWrongBefore, {
+                    event_source: 'word_rush', ...(!correct && { wrong_hit: true })
+                }) : null;
+            },
+            flush,
+            destroy() {
+                const pending = flush();
+                closed = true;
+                return pending;
+            }
+        };
+    };
+
     api.init = function (rootEl, cfg) {
         if (!rootEl) {
             return null;

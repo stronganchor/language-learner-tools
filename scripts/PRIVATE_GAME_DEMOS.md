@@ -6,7 +6,30 @@ for Bingöl Merkez. Direct links use `?ll_game=dragon-hatchery` or
 endpoint. The owner-only section is reserved for the remaining previews and
 admin links. Keep its access check separate from the public games.
 
-Do What I Say (Dediğimi Yap) leads the private section. The owner can use
+## Word Rush
+
+Word Rush (Kelime Yarışı) leads the owner's private section on Bingöl Merkez.
+Use `?ll_demo=word-rush`. Both the launcher and the authenticated, nonce-checked
+`ll_tools_word_rush_deck` action require `ll_tools_game_demos_allowed()`.
+Only opening the game requests a deck. Starting at a random position in this
+user's progress index, the game reads successive pages and wraps once. Each
+card must belong to the course, be learned or in progress, and resolve a usable
+picture and published isolation recording. Lesson game settings do not limit
+the deck. Only a small buffer of pictures and recordings is preloaded.
+
+Up to four spoken words can remain on screen. A hit resolves its own target.
+A distractor counts against the oldest open call and marks only that word
+as a retry. Letting a tile drift out slows the game without scoring an error.
+The first deliberate attempt records exposure. Each answer uses the online
+Practice tracker, including its recording type and retry queue. Review playback
+is unscored. Sprint bests are local to the account, course and browser.
+Test the server selection in `WordRushTest`, the counters in
+`UserProgressPracticeRecordingTypesTest` and the browser in the two Word Rush
+specs. Intercept progress when testing with the live owner account.
+
+## Do What I Say
+
+Do What I Say (Dediğimi Yap) follows Word Rush. The owner can use
 `?ll_demo=do-what-i-say` on the Bingöl Merkez Games page to open it directly.
 Only `ll_tools_game_demos_allowed()` grants access to the card and launcher.
 `js/wordset-game-demos.js` passes the localized labels and plugin asset root

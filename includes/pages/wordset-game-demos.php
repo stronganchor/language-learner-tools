@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit;
+require_once __DIR__ . '/word-rush.php';
 
 /** This course also offers a broader Level 1 starter in the public pond. */
 function ll_tools_is_bingol_game_wordset(WP_Term $term): bool {
@@ -402,6 +403,85 @@ function ll_tools_do_what_i_say_text(): array {
     ]));
 }
 
+function ll_tools_word_rush_text(): array {
+    $english = [
+        'title' => __('Word Rush', 'll-tools-text-domain'),
+        'back' => __('Back to Games', 'll-tools-text-domain'),
+        'correct' => __('Correct answers', 'll-tools-text-domain'),
+        'streak' => __('Streak', 'll-tools-text-domain'),
+        'pause' => __('Pause', 'll-tools-text-domain'),
+        'instructions' => __('Tap the pictures you hear in any order before they leave the screen.', 'll-tools-text-domain'),
+        'length' => __('Length of run', 'll-tools-text-domain'),
+        'timed' => __('60 sec', 'll-tools-text-domain'),
+        'endless' => __('Endless', 'll-tools-text-domain'),
+        'pending' => __('Unanswered words', 'll-tools-text-domain'),
+        'pace' => __('Pace', 'll-tools-text-domain'),
+        'end' => __('End run', 'll-tools-text-domain'),
+        'resume' => __('Resume', 'll-tools-text-domain'),
+        'best' => __('Best', 'll-tools-text-domain'),
+        'rush' => __('Rush', 'll-tools-text-domain'),
+        'last' => __('Last calls', 'll-tools-text-domain'),
+        'vsBest' => __('vs best', 'll-tools-text-domain'),
+        'triple' => __('Triple!', 'll-tools-text-domain'),
+        'paused' => __('Paused', 'll-tools-text-domain'),
+        'record' => __('Personal best', 'll-tools-text-domain'),
+        'timeUp' => __('Time up', 'll-tools-text-domain'),
+        'done' => __('Run complete', 'll-tools-text-domain'),
+        'peak' => __('Best streak', 'll-tools-text-domain'),
+        'clean' => __('First try', 'll-tools-text-domain'),
+        'corrected' => __('Corrected', 'll-tools-text-domain'),
+        'wrong' => __('Wrong taps', 'll-tools-text-domain'),
+        'missed' => __('Slipped by', 'll-tools-text-domain'),
+        'againAudio' => __('Listen again', 'll-tools-text-domain'),
+        'sync' => __('Practice progress could not be saved. Reload the page and try again.', 'll-tools-text-domain'),
+        'empty' => __('This game needs more studied words with pictures and individual recordings.', 'll-tools-text-domain'),
+        'audioError' => __('Could not play the audio. Check your connection and try again.', 'll-tools-text-domain'),
+        'saving' => __('Saving…', 'll-tools-text-domain'),
+        'saved' => __('Practice progress saved', 'll-tools-text-domain'),
+        'queued' => __('Practice progress is waiting to sync.', 'll-tools-text-domain'),
+    ];
+    $turkish = [
+        'title' => 'Kelime Yarışı',
+        'back' => 'Oyunlara dön',
+        'correct' => 'Doğru cevaplar',
+        'streak' => 'Seri',
+        'pause' => 'Duraklat',
+        'instructions' => 'Duyduğun kelimelerin resimlerine ekrandan çıkmadan önce istediğin sırayla dokun.',
+        'length' => 'Oyun süresi',
+        'timed' => '60 sn',
+        'endless' => 'Süresiz',
+        'pending' => 'Bekleyen kelimeler',
+        'pace' => 'Hız',
+        'end' => 'Oyunu bitir',
+        'resume' => 'Devam et',
+        'best' => 'Rekor',
+        'rush' => 'Tam hız',
+        'last' => 'Son tur',
+        'vsBest' => 'rekora göre',
+        'triple' => 'Üçlü!',
+        'paused' => 'Duraklatıldı',
+        'record' => 'Yeni rekor',
+        'timeUp' => 'Süre doldu',
+        'done' => 'Oyun bitti',
+        'peak' => 'En uzun seri',
+        'clean' => 'İlk denemede doğru',
+        'corrected' => 'Düzeltilen',
+        'wrong' => 'Yanlış seçim',
+        'missed' => 'Kaçan',
+        'againAudio' => 'Tekrar dinle',
+        'sync' => 'Alıştırma ilerlemesi kaydedilemedi. Sayfayı yenileyip tekrar dene.',
+        'empty' => 'Oyun için resimli ve tek başına seslendirilmiş daha fazla kelime çalışman gerekiyor.',
+        'audioError' => 'Ses çalınamadı. Bağlantını kontrol edip tekrar dene.',
+        'saving' => 'Kaydediliyor…',
+        'saved' => 'Alıştırma ilerlemesi kaydedildi',
+        'queued' => 'Alıştırma ilerlemesi eşitlemeyi bekliyor.',
+    ];
+    $language = explode('_', ll_tools_current_entity_translation_locale())[0];
+    return ($language === 'tr' ? $turkish : $english) + array_intersect_key(ll_tools_game_demo_text(), array_flip([
+        'play', 'again', 'error', 'loading', 'retry',
+    ]));
+}
+
 function ll_tools_enqueue_game_demos(WP_Term $term): void {
     if (!ll_tools_game_demos_allowed($term)) {
         return;
@@ -415,9 +495,20 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
     ll_enqueue_asset_by_timestamp('/css/wordset-game-demos.css', 'll-wordset-game-demos-css', ['ll-wordset-pages-css']);
     ll_enqueue_asset_by_timestamp('/css/do-what-i-say.css', 'll-do-what-i-say-css', ['ll-wordset-game-demos-css']);
     ll_enqueue_asset_by_timestamp('/js/do-what-i-say.js', 'll-do-what-i-say', [], true);
-    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', ['ll-do-what-i-say'], true);
+    ll_enqueue_asset_by_timestamp('/css/word-rush.css', 'll-word-rush-css', ['ll-wordset-game-demos-css']);
+    ll_enqueue_asset_by_timestamp('/js/word-rush-ui.js', 'll-word-rush-ui', [], true);
+    ll_enqueue_asset_by_timestamp('/js/word-rush-deck.js', 'll-word-rush-deck', ['ll-tools-option-conflicts'], true);
+    ll_enqueue_asset_by_timestamp('/js/word-rush.js', 'll-word-rush', ['ll-word-rush-ui', 'll-word-rush-deck', 'll-wordset-pages-js'], true);
+    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', ['ll-do-what-i-say', 'll-word-rush'], true);
     wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', [
         'text' => ll_tools_game_demo_text(),
+        'rush' => [
+            'text' => ll_tools_word_rush_text(),
+            'wordsetId' => (int) $term->term_id,
+            'userId' => get_current_user_id(),
+            'ajaxUrl' => admin_url('admin-ajax.php'),
+            'nonce' => wp_create_nonce('ll_tools_word_rush_deck'),
+        ],
         'say' => [
             'text' => ll_tools_do_what_i_say_text(),
             'assets' => ['base' => LL_TOOLS_BASE_URL, 'version' => LL_TOOLS_VERSION],
@@ -455,7 +546,10 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
         return;
     }
     $text = ll_tools_game_demo_text();
-    $say = ll_tools_do_what_i_say_text();
+    $cards = [
+        'word-rush' => [ll_tools_word_rush_text()['title'], 'media/game-preview-word-rush.webp'],
+        'do-what-i-say' => [ll_tools_do_what_i_say_text()['title'], 'media/do-what-i-say/card.webp'],
+    ];
     ?>
     <section class="ll-game-demos" data-ll-game-demos aria-labelledby="ll-game-demos-title">
         <h2 id="ll-game-demos-title">
@@ -463,21 +557,23 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
             <?php echo esc_html($text['section']); ?>
         </h2>
         <div class="ll-wordset-games-catalog">
-            <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="do-what-i-say">
+            <?php foreach ($cards as $slug => [$title, $image]) : ?>
+            <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="<?php echo esc_attr($slug); ?>">
                 <div class="ll-wordset-game-card__preview">
-                    <img src="<?php echo esc_url(LL_TOOLS_BASE_URL . 'media/do-what-i-say/card.webp?ver=' . LL_TOOLS_VERSION); ?>" alt="" loading="lazy" decoding="async">
+                    <img src="<?php echo esc_url(LL_TOOLS_BASE_URL . $image . '?ver=' . LL_TOOLS_VERSION); ?>" alt="" loading="lazy" decoding="async">
                 </div>
                 <div class="ll-wordset-game-card__body">
-                    <h3 class="ll-wordset-game-card__title"><?php echo esc_html($say['title']); ?></h3>
+                    <h3 class="ll-wordset-game-card__title"><?php echo esc_html($title); ?></h3>
                 </div>
                 <div class="ll-wordset-game-card__actions">
                     <button type="button" class="ll-wordset-game-card__launch" data-ll-demo-play aria-haspopup="dialog"
-                        aria-label="<?php echo esc_attr($text['play'] . ' ' . $say['title']); ?>">
+                        aria-label="<?php echo esc_attr($text['play'] . ' ' . $title); ?>">
                         <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><path d="M1 0 12 7 1 14Z"/></svg>
                         <?php echo esc_html($text['play']); ?>
                     </button>
                 </div>
             </article>
+            <?php endforeach; ?>
             <?php if (function_exists('zo_bingol_explorer_allowed') && zo_bingol_explorer_allowed()) : ?>
                 <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="explorer">
                     <div class="ll-wordset-game-card__preview ll-game-demos__map" aria-hidden="true">

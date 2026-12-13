@@ -55,7 +55,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 ob_start();
                 ll_tools_render_game_demos($term, false);
                 $this->assertSame('', ob_get_clean());
-                foreach (['hungry-monsters', 'dragon-hatchery', 'do-what-i-say'] as $slug) {
+                foreach (['hungry-monsters', 'dragon-hatchery', 'do-what-i-say', 'word-rush'] as $slug) {
                     $_GET['ll_game'] = $slug;
                     $this->assertFalse(ll_tools_game_demos_allowed($term));
                     $this->assertFalse(ll_tools_wordset_games_guest_can_play($slug));
@@ -94,6 +94,11 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             ll_tools_render_game_demos($term, false);
             $html = ob_get_clean();
             $this->assertStringContainsString('data-ll-demo-card="do-what-i-say"', $html);
+            $this->assertStringContainsString('data-ll-demo-card="word-rush"', $html);
+            $this->assertLessThan(strpos($html, 'do-what-i-say'), strpos($html, 'word-rush'));
+            $this->assertArrayNotHasKey('word-rush', ll_tools_wordset_games_shell_catalog(false, $owner, $ws));
+            $this->assertNull(ll_tools_wordset_games_build_launch_entry('word-rush', $ws, $owner));
+            $this->assertFalse(ll_tools_wordset_games_guest_can_play('word-rush', $ws));
             $this->assertStringContainsString('media/do-what-i-say/card.webp', $html);
             $this->assertStringContainsString('data-ll-demo-play', $html);
             $this->assertStringNotContainsString('data-ll-wordset-game-launch', $html);

@@ -17,13 +17,14 @@ test.use({
     launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
 });
 
-async function renderPrivateSection(page, {adventure = false, explorer = false, say = false} = {}) {
+async function renderPrivateSection(page, {adventure = false, explorer = false, say = false, rush = false} = {}) {
     await page.setContent(`
         <div data-ll-wordset-games-root>
             ${adventure ? '<a href="/adventure/" data-zo-adventure><img src="/1.svg"><strong>Adventure</strong></a>' : ''}
             <section data-ll-game-demos>
                 <h2>Private demos</h2>
                 <div class="ll-wordset-games-catalog">
+                    ${rush ? '<article data-ll-demo-card="word-rush"><button data-ll-demo-play>Play</button></article>' : ''}
                     ${say ? '<article data-ll-demo-card="do-what-i-say"><img alt=""><button data-ll-demo-play>Play</button></article>' : ''}
                     ${explorer ? '<article data-ll-demo-card="explorer">Explore</article>' : ''}
                 </div>
@@ -32,6 +33,8 @@ async function renderPrivateSection(page, {adventure = false, explorer = false, 
     await page.evaluate(() => {
         window.LLToolsGameDemos = {text: {play: 'Play'}, say: {text: {title: 'Dediğimi Yap'}, assets: {version: 'test'}}};
         window.launches = [];
+        window.LLToolsGameDemos.rush = {text: {title: 'Word Rush'}, wordsetId: 7970};
+        window.LLWordRush = {open(options) { window.launches.push(options); }};
         window.LLDoWhatISay = {open(options) { window.launches.push(options); }};
     });
     await page.addScriptTag({path: path.join(root, 'js/wordset-game-demos.js')});
@@ -48,7 +51,21 @@ test('the private section prepends the authorized adventure without either publi
         .toEqual(['adventure', 'explorer']);
 });
 
-test('the command game leads private demos and consumes only its owner shortcut', async ({page}) => {
+test('Word Rush leads private demos and consumes only its owner shortcut', async ({page}) => {
+    await page.route(origin + '**', route => route.fulfill({body: '', contentType: 'text/html'}));
+    await page.goto(origin + '?ll_demo=word-rush&keep=1');
+    const section = await renderPrivateSection(page, {rush: true, say: true, adventure: true});
+    await expect(page).toHaveURL(origin + '?keep=1');
+    expect(await section.locator('[data-ll-demo-card]').evaluateAll(cards => cards.map(c => c.dataset.llDemoCard)))
+        .toEqual(['word-rush', 'do-what-i-say', 'adventure']);
+    expect(await page.evaluate(() => window.launches.map(o => [o.text.title, o.wordsetId]))).toEqual([['Word Rush', 7970]]);
+    await page.evaluate(() => window.launches[0].onClose());
+    await expect(section.locator('[data-ll-demo-card="word-rush"] button')).toBeFocused();
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => window.launches.length)).toBe(2);
+});
+
+test('the command game consumes only its owner shortcut', async ({page}) => {
     await page.route(origin + '**', route => route.fulfill({body: '', contentType: 'text/html'}));
     await page.goto(origin + '?ll_demo=do-what-i-say&keep=1');
     const section = await renderPrivateSection(page, {adventure: true, explorer: true, say: true});

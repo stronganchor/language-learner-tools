@@ -11,6 +11,34 @@ final class UserProgressPracticeRecordingTypesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_word_rush_scores_isolation_hits_and_corrections_as_practice(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        [$id, $cid, $ws] = $this->createScopedWordWithRecordingTypes([
+            'question' => 'Find this', 'isolation' => 'Example',
+        ]);
+        $events = [];
+        foreach ([[false, false], [true, true], [true, false]] as [$correct, $retry]) {
+            $events[] = [
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
+                'word_id' => $id, 'category_id' => $cid, 'wordset_id' => $ws,
+                'is_correct' => $correct, 'had_wrong_before' => $retry,
+                'payload' => [
+                    'recording_type' => 'isolation', 'available_recording_types' => ['question', 'isolation'],
+                    'game_slug' => 'word-rush', 'event_source' => 'word_rush', 'wrong_hit' => !$correct,
+                ],
+            ];
+        }
+        $stats = ll_tools_process_progress_events_batch($uid, $events);
+        $this->assertSame(3, (int) $stats['processed']);
+        $row = ll_tools_get_user_word_progress_rows($uid, [$id])[$id];
+        foreach (['incorrect', 'correct_after_retry', 'correct_clean'] as $counter) {
+            $this->assertSame(1, (int) $row[$counter], $counter);
+        }
+        $this->assertSame(['isolation'], $row['practice_correct_recording_types']);
+        $this->assertSame(['question', 'isolation'], $row['practice_required_recording_types_resolved']);
+    }
+
     public function test_practice_mastery_requires_all_recording_types_once_tracking_is_present(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
