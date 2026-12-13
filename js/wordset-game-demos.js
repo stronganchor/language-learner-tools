@@ -26,9 +26,11 @@
         const rules = window.LLToolsOptionConflicts;
         return a.id !== b.id && a.audio !== b.audio
             && Number(a.similar_word_id) !== b.id && Number(b.similar_word_id) !== a.id
-            && !rules.wordsConflictForOptions(a, b, { imageOptions: true, promptRecordingType: 'isolation' })
-            && !rules.promptAudioBlocksOption(a.audio_files[0], b, true)
-            && !rules.promptAudioBlocksOption(b.audio_files[0], a, true);
+            && (!a.question || a.question !== b.question)
+            && ['isolation', 'question'].every(promptRecordingType =>
+                !rules.wordsConflictForOptions(a, b, {imageOptions: true, promptRecordingType}))
+            && !a.audio_files.some(clip => rules.promptAudioBlocksOption(clip, b, true))
+            && !b.audio_files.some(clip => rules.promptAudioBlocksOption(clip, a, true));
     }
 
     let close = null;
@@ -37,7 +39,8 @@
         const slug = card.dataset.llDemoCard;
         const monsters = slug === 'hungry-monsters';
         const game = monsters ? window.LLHungryMonsters : window.LLDragonHatchery;
-        const {words, text, assets} = config;
+        const {text, assets} = config;
+        const words = monsters ? config.words : (config.dragonWords || config.words);
         close = game.open({
             words, assets, canPair, roundSize: monsters ? 6 : 4,
             text: {...text, title: text[slug], win: monsters ? text.winMonsters : text.winDragon},

@@ -6,7 +6,16 @@ before loading any vocabulary or registering the demo launcher. Neither demo
 records study progress. Keep the preview links, game code and vocabulary out
 of the shared catalog and offline export.
 
-The bounded demo deck includes legacy WAV recordings with MP3 filenames.
+Both demos sample the visible Bubble Pop lessons across levels, taking
+at most five words from each of twelve random lesson windows before
+loading media. Reject captioned words, unsupported images and prompt
+support cards. Only Hungry Monsters requires singular gender. Dragon
+Hatchery needs a distinct reviewed question and checks image conflicts
+against both that prompt and the isolation. Each egg gets three clips
+alternating introduction and isolation, starting with either, like Learn.
+Questions, retries and replays use the question recording.
+
+The bounded demo decks include legacy WAV recordings with MP3 filenames.
 Only these local WAV files are cached with a corrected extension under
 `uploads/ll-tools-game-audio/` so WebKit receives the correct media type.
 The cache is disposable. Original files and other lessons are unchanged.

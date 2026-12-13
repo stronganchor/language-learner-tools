@@ -60,7 +60,7 @@ async function mount(page) {
             }, 50);
             return Promise.resolve();
         };
-    }, {words, assets, text: {play: 'Play', 'hungry-monsters': 'Monsters', 'dragon-hatchery': 'Dragons'}});
+    }, {words, dragonWords: words, assets, text: {play: 'Play', 'hungry-monsters': 'Monsters', 'dragon-hatchery': 'Dragons'}});
     await page.addScriptTag({path: path.join(root, 'js/flashcard-widget/option-conflicts.js')});
     for (const name of [...games, 'wordset-game-demos']) {
         await page.addStyleTag({path: path.join(root, 'css/' + name + '.css')});
@@ -321,6 +321,42 @@ test('3D eggs and dragons move through hatching and flight, with still poses for
     });
 });
 
+test('dragon introductions resume at the blocked repetition and missing audio falls back to isolation', async ({page}) => {
+    await mount(page);
+    await page.evaluate(() => {
+        const config = window.LLToolsGameDemos;
+        config.dragonWords = config.dragonWords.slice(0, 2).map((word, i) => ({...word, intro: i ? word.intro : ''}));
+        const play = HTMLMediaElement.prototype.play;
+        let blocked = false;
+        HTMLMediaElement.prototype.play = function () {
+            if (this.src.endsWith('-intro.mp3') || this.src.endsWith('-question.mp3')) {
+                return Promise.reject(new DOMException('Missing clip', 'NotSupportedError'));
+            }
+            if (!blocked && window.heard.length === 1) {
+                blocked = true;
+                return Promise.reject(new DOMException('Tap to continue', 'NotAllowedError'));
+            }
+            return play.call(this);
+        };
+    });
+    await page.locator('[data-ll-demo-play]').last().click();
+    const scene = page.locator('dialog.ll-dragon');
+    const speaker = scene.locator('[data-dragon-audio]');
+    await expect(speaker).toHaveClass(/waiting/);
+    await expect(scene.locator('.introducing')).toHaveCount(1);
+    await expect(scene.locator('[data-dragon-egg]:enabled')).toHaveCount(0);
+    await speaker.click();
+    await expect(scene).toHaveAttribute('data-state', 'ready');
+    const order = await scene.locator('[data-dragon-egg]').evaluateAll(eggs => eggs.map(egg => Number(egg.dataset.wordId)));
+    const heard = await page.evaluate(() => window.heard);
+    expect(order).toHaveLength(2);
+    expect(heard.slice(0, 6)).toEqual(order.flatMap(id => Array(3).fill(words[id - 1].audio)));
+    expect(order.map(id => words[id - 1].audio)).toContain(heard[6]);
+    await speaker.click();
+    expect(await page.evaluate(() => window.heard)).toEqual([...heard, heard[6]]);
+    await page.keyboard.press('Escape');
+});
+
 test('replaying or missing a moving egg leaves it intact until the correct recall', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'no-preference'});
     await mount(page);
@@ -330,7 +366,7 @@ test('replaying or missing a moving egg leaves it intact until the correct recal
     await expect(scene).toHaveAttribute('data-renderer', 'webgl');
     await expect(scene).toHaveAttribute('data-state', 'ready');
     const prompt = await scene.locator('audio').getAttribute('src');
-    const id = words.find(word => word.audio === prompt).id;
+    const id = words.find(word => word.question === prompt).id;
     const target = scene.locator('[data-word-id="' + id + '"]');
     const wrong = scene.locator('[data-dragon-egg]:visible:not([data-word-id="' + id + '"])');
     const heard = await page.evaluate(() => window.heard);
@@ -348,7 +384,7 @@ test('replaying or missing a moving egg leaves it intact until the correct recal
     await expect(play).toBeFocused();
 });
 
-test('each egg needs three recalls before the final flight', async ({page}) => {
+test('each egg gets three alternating introductions and needs three correct questions before flight', async ({page}) => {
     await mount(page);
     await page.locator('[data-ll-demo-play]').last().click();
     const scene = page.locator('dialog.ll-dragon');
@@ -356,7 +392,7 @@ test('each egg needs three recalls before the final flight', async ({page}) => {
     for (let turn = 0; turn < 12; turn++) {
         await expect(scene).toHaveAttribute('data-state', 'ready');
         const url = await scene.locator('audio').getAttribute('src');
-        const word = words.find(row => row.audio === url);
+        const word = words.find(row => row.question === url);
         const target = scene.locator('[data-word-id="' + word.id + '"]');
         if (!turn) {
             await expect(scene.locator('[data-dragon-egg]:visible')).toHaveCount(2);
@@ -371,6 +407,17 @@ test('each egg needs three recalls before the final flight', async ({page}) => {
     }
     await expect(scene).toHaveAttribute('data-state', 'won');
     await expect(scene.locator('[data-stage="3"]')).toHaveCount(4);
+    const heard = await page.evaluate(() => window.heard);
+    const introductions = heard.filter(url => !url.endsWith('-question.mp3'));
+    expect(heard).toHaveLength(12 + 13); // 12 teaching clips, 12 questions and a miss.
+    expect(introductions).toHaveLength(12);
+    expect(heard.slice(0, 6)).toEqual(introductions.slice(0, 6));
+    const order = await scene.locator('[data-dragon-egg]').evaluateAll(eggs => eggs.map(egg => Number(egg.dataset.wordId)));
+    order.forEach((id, index) => {
+        const {intro, audio} = words[id - 1];
+        const clips = introductions.slice(3 * index, 3 * index + 3);
+        expect([[intro, audio, intro], [audio, intro, audio]]).toContainEqual(clips);
+    });
     await scene.locator('[data-dragon-again]').click();
     await expect(scene.locator('[data-stage="0"]')).toHaveCount(4);
     await page.keyboard.press('Escape');

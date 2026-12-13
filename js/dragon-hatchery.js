@@ -14,6 +14,13 @@
         + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[key] + '</svg>';
 
     const colors = ['#37e4ad','#e29aff','#ffb637','#68dfff'];
+    const introGap = 800;
+
+    // Match Learning's buildIntroductionAudioPattern for each new picture.
+    function introduction({intro, audio}) {
+        if (!intro || intro === audio) return [audio, audio, audio];
+        return Math.random() < .5 ? [intro, audio, intro] : [audio, intro, audio];
+    }
 
     function shuffled(list) {
         const items = list.slice();
@@ -73,6 +80,7 @@
         const progress = get('[role="progressbar"]'), board = get('.ll-dragon__board');
         const status = get('[role="status"]'), notice = get('.ll-dragon__notice');
         const audio = get('audio');
+        const unavailable = new Set();
         let eggs, target, soundContext, soundOn = true, closed = false;
         let timer, mediaTimeout, playback = 0, resume;
         const canvas = get('.ll-dragon__sky'), backdrop = get('.ll-dragon__valley');
@@ -229,6 +237,7 @@
             message('error','retry');
         }
         function play(url, done, fallback) {
+            if (unavailable.has(url) && fallback && fallback !== url) return play(fallback, done);
             stop();
             const id = playback;
             const failed = err => {
@@ -240,7 +249,8 @@
                     listen.classList.add('waiting');
                     resume = () => play(url, done, fallback);
                 } else if (fallback && fallback !== url) {
-                    play(fallback, () => done(true));
+                    unavailable.add(url);
+                    play(fallback, done);
                 } else {
                     fail();
                 }
@@ -255,7 +265,7 @@
                 if (done) done();
             };
             audio.onerror = failed;
-            if (audio.getAttribute('src') !== url) audio.src = url;
+            if (audio.error || audio.getAttribute('src') !== url) audio.src = url;
             audio.currentTime = 0;
             audio.play().then(() => {
                 if (!closed && id === playback && !done) state('ready');
@@ -290,18 +300,27 @@
             board.dataset.count = eggs.filter(item => !item.el.hidden).length;
             egg.el.classList.add('introducing');
             const {intro, audio} = egg.word;
-            after(280, () => play(intro || audio, usedFallback => {
-                const finish = () => after(450, () => {
-                    egg.el.classList.remove('introducing');
-                    done();
-                });
-                if (!usedFallback && intro && intro !== audio) after(220, () => play(audio, finish));
-                else finish();
-            }, audio));
+            const sequence = introduction(egg.word);
+            let index = 0;
+            function repeat() {
+                const url = sequence[index];
+                play(url, () => {
+                    if (++index < sequence.length) return after(introGap, repeat);
+                    after(520, () => {
+                        egg.el.classList.remove('introducing');
+                        done();
+                    });
+                }, url === intro ? audio : intro);
+            }
+            after(280, repeat);
+        }
+        function playQuestion() {
+            const {question, audio} = target.word;
+            play(question || audio, null, audio);
         }
         function ask() {
             state('prompt');
-            after(340, () => play(target.word.audio));
+            after(340, playQuestion);
         }
         function next(justIntroduced = false) {
             const active = eggs.filter(egg => !egg.el.hidden);
@@ -361,6 +380,7 @@
 
         async function start() {
             stop();
+            unavailable.clear();
             target = null;
             board.replaceChildren();
             eggs = plan(words, size, canPair).map(makeEgg);
@@ -408,7 +428,7 @@
         }
         listen.onclick = () => {
             if (resume) resume();
-            else if (dialog.dataset.state === 'ready') play(target.word.audio);
+            else if (dialog.dataset.state === 'ready') playQuestion();
         };
         sound.onclick = () => {
             soundOn = !soundOn;

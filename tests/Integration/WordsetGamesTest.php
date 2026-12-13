@@ -131,6 +131,31 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([], ll_tools_game_demo_word($word, 'feminine', $clips));
     }
 
+    public function test_dragon_uses_an_exact_question_without_requiring_a_singular_gender_or_hint(): void
+    {
+        $word = [
+            'id' => 32, 'title' => 'Windows', 'image' => 'windows.webp', 'grammatical_plurality' => 'plural',
+            'audio_files' => [
+                ['url' => 'word.wav', 'recording_type' => 'isolation'],
+                ['url' => 'ask.wav', 'recording_type' => 'question', 'option_blocked_ids' => [41]],
+            ],
+        ];
+        $clips = [
+            'isolation' => ['url' => 'word.wav', 'text' => 'Windows'],
+            'introduction' => ['url' => 'intro.wav'],
+            'question' => ['url' => 'ask.wav', 'text' => 'Where are the windows?'],
+        ];
+        $this->assertSame([], ll_tools_game_demo_word($word, '', $clips));
+        $dragon = ll_tools_game_demo_card($word, $clips, true);
+        $this->assertSame('ask.wav', $dragon['question']);
+        $this->assertSame([41], $dragon['audio_files'][1]['option_blocked_ids']);
+        $this->assertSame([], ll_tools_game_demo_card($word + ['is_prompt_card_support_only' => true], $clips, true));
+        foreach (['word.wav', 'intro.wav', 'mismatch.wav', ''] as $wrong) {
+            $clips['question']['url'] = $wrong;
+            $this->assertSame([], ll_tools_game_demo_card($word, $clips, true));
+        }
+    }
+
     public function test_gender_game_pilot_requires_both_genders_and_exact_reviewed_source_recordings(): void
     {
         wp_set_current_user(0);
@@ -1390,6 +1415,86 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertGreaterThanOrEqual(5, count($ids), $age);
             $this->assertNotContains($hidden, $ids, $age);
             $this->assertNotContains($fixture['out_of_scope_word_id'], $ids, $age);
+        }
+    }
+
+    public function test_bingol_frog_pond_broadens_only_the_default_starter_to_level_one_picture_lessons(): void
+    {
+        $fixture = static fn(array $data): array => ['term_id' => 7970] + $data;
+        add_filter('wp_insert_term_data', $fixture);
+        try {
+            $ws = self::factory()->term->create(['taxonomy' => 'wordset', 'slug' => 'bingol-merkez']);
+        } finally {
+            remove_filter('wp_insert_term_data', $fixture);
+        }
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        $lessons = $ids = [];
+        foreach ([
+            'Hayvanlar 1' => ['Dog', 'Cat', 'Sheep', 'Horse', 'Goat'],
+            'Fruit' => ['Lemon', 'Pear', 'Apple'],
+            'Kitchen' => ['Cup', 'Plate', 'Spoon'],
+            'Captioned' => ['My cup'],
+            'Disabled' => ['Chair'],
+            'Advanced' => ['Chandelier'],
+        ] as $name => $labels) {
+            $cid = $lessons[$name] = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => $name]);
+            ll_tools_set_category_wordset_owner($cid, $ws);
+            update_term_meta($cid, 'll_quiz_prompt_type', 'audio');
+            update_term_meta($cid, 'll_quiz_option_type', $name === 'Captioned' ? 'image_text_translation' : 'image');
+            $this->setCategoryEnabledGames($cid, $name === 'Disabled' ? ['space-shooter'] : ['bubble-pop']);
+            foreach ($labels as $label) {
+                $ids[$name][] = $this->createWordWithGameMedia($label, $label, $cid, $ws, true, ['isolation' => $label]);
+            }
+        }
+        update_term_meta($ws, 'll_wordset_category_ordering_mode', 'prerequisite');
+        update_term_meta($ws, 'll_wordset_category_prerequisites', [$lessons['Advanced'] => [$lessons['Kitchen']]]);
+        wp_set_post_terms($ids['Captioned'][0], [$lessons['Kitchen']], 'word-category', true);
+        $this->completeLlToolsSimulatedRequest();
+        $animals = $ids['Hayvanlar 1'];
+        $other = array_merge($ids['Fruit'], $ids['Kitchen']);
+        $level = array_merge($animals, $other);
+        wp_set_current_user(0);
+        $this->assertEqualsCanonicalizing($animals, array_column(ll_tools_wordset_games_build_launch_entry('frog-pond', $ws)['words'], 'id'));
+        $site = static fn(): string => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        try {
+            foreach ([0, $uid] as $user) {
+                wp_set_current_user($user);
+                $catalog = ll_tools_wordset_games_build_catalog($ws, $user, false);
+                $this->assertSame(count($animals), $catalog['bubble-pop']['available_word_count']);
+                $this->assertSame(count($level), $catalog['frog-pond']['available_word_count']);
+                $this->assertSame([], $catalog['frog-pond']['words']);
+                $_REQUEST = $_POST = [
+                    'wordset_id' => $ws, 'game_slug' => 'frog-pond',
+                    'nonce' => wp_create_nonce($user ? 'll_user_study' : 'll_wordset_guest_games_' . $ws),
+                ];
+                $response = $this->runJsonEndpoint('ll_tools_wordset_games_launch_ajax');
+                $this->assertTrue($response['success']);
+                $this->assertEqualsCanonicalizing($level, array_column($response['data']['game']['words'], 'id'));
+            }
+            update_term_meta($ws, 'll_tools_games_starter_category_id', $lessons['Hayvanlar 1']);
+            $this->assertEqualsCanonicalizing($animals, array_column(ll_tools_wordset_games_build_launch_entry('frog-pond', $ws)['words'], 'id'));
+            delete_term_meta($ws, 'll_tools_games_starter_category_id');
+            foreach (['Fruit', 'Kitchen'] as $name) {
+                foreach ($ids[$name] as $id) {
+                    $this->seedWordProgressRow($uid, $id, $lessons[$name], $ws, ['total_coverage' => 1]);
+                }
+            }
+            $this->completeLlToolsSimulatedRequest();
+            $this->assertEqualsCanonicalizing($other, array_column(ll_tools_wordset_games_build_launch_entry('frog-pond', $ws)['words'], 'id'));
+            $child = self::factory()->user->create(['role' => 'subscriber']);
+            $this->assertTrue(ll_tools_family_link_child($uid, $child));
+            $this->assertIsArray(ll_tools_family_set_child_age_range($uid, $child, '5-9'));
+            $hidden = $ids['Kitchen'][0];
+            update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['words' => [$hidden]]);
+            $this->seedWordProgressRow($child, $ids['Fruit'][0], $lessons['Fruit'], $ws, ['total_coverage' => 1]);
+            wp_set_current_user($child);
+            $this->completeLlToolsSimulatedRequest();
+            $entry = ll_tools_wordset_games_build_launch_entry('frog-pond', $ws);
+            $this->assertEqualsCanonicalizing(array_diff($level, [$hidden]), array_column($entry['words'], 'id'));
+        } finally {
+            remove_filter('home_url', $site);
+            $_REQUEST = $_POST = [];
         }
     }
 

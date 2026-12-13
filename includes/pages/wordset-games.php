@@ -2728,6 +2728,13 @@ function ll_tools_wordset_games_build_practice_launch_pool(
     $plan = ll_tools_wordset_games_build_practice_deferred_count_pool(
         $wordset_id, $user_id, $game_slug, $cap, $offline_category_ids, null, $recent_word_ids, $cycle_word_ids, $starter_only
     );
+    return ll_tools_wordset_games_hydrate_practice_plan($wordset_id, $user_id, $game_slug, $cap, $plan, $offline_category_ids);
+}
+
+/** Hydrate only the selected candidates, using identical media and conflict data for the picture games. */
+function ll_tools_wordset_games_hydrate_practice_plan(
+    int $wordset_id, int $user_id, string $game_slug, int $cap, array $plan, ?array $offline_category_ids = null
+): array {
     $categories = $plan['categories'];
     $words = [];
     foreach (array_chunk($plan['launch_candidate_words'], min($cap, 100)) as $batch) {
@@ -4498,14 +4505,84 @@ function ll_tools_wordset_games_bubble_catalog_entry(array $card, array $pool, b
     ], $include_payload);
 }
 
+/** Broaden only the default Bingöl starter. Project the curriculum onto the same
+ * visible lessons as Bubble Pop before reading any words. Keep guest counts and
+ * launches stable and bounded even if the course acquires oversized lessons.
+ */
+function ll_tools_wordset_games_frog_first_level_pool(int $wordset_id, int $uid, bool $include_payload): ?array {
+    $term = get_term($wordset_id, 'wordset');
+    if (!$term instanceof WP_Term || !ll_tools_is_bingol_game_wordset($term)
+        || get_term_meta($wordset_id, 'll_tools_games_starter_category_id', true) !== ''
+        || apply_filters('ll_tools_wordset_games_starter_lesson_name', 'Hayvanlar 1', $wordset_id) !== 'Hayvanlar 1') {
+        return null;
+    }
+    $visible = ll_tools_wordset_games_visible_categories($wordset_id, $uid, 'bubble-pop', $complete);
+    if (!$complete || !$visible) { return null; }
+    $groups = ll_tools_wordset_curriculum_groups($wordset_id, array_column($visible, 'id'));
+    if (is_wp_error($groups) || empty($groups['levels'][1])) { return null; }
+
+    // Rotate oversized lesson and word windows daily so a cap never permanently
+    // hides later entries. The catalog and launch share this same bounded sample.
+    $day = intdiv(time(), DAY_IN_SECONDS);
+    $category_ids = $groups['levels'][1];
+    $lesson_count = count($category_ids);
+    $first = $day * min(24, $lesson_count);
+    if ($lesson_count > 24) {
+        $start = $first % $lesson_count;
+        $category_ids = array_slice(array_merge($category_ids, $category_ids), $start, 24);
+    }
+    $limit = intdiv(480, count($category_ids));
+    $ids = [];
+    foreach ($category_ids as $position => $cid) {
+        $category = get_term($cid, 'word-category');
+        if (!$category instanceof WP_Term) { return null; }
+        $offset = 0;
+        if ($category->count > $limit) {
+            $size = ll_tools_get_category_published_word_count($category, [$wordset_id]);
+            $visit = intdiv($first + $position, $lesson_count);
+            $window = ($visit + $cid) % max(1, (int) ceil($size / $limit));
+            $offset = min($window * $limit, max(0, $size - $limit));
+        }
+        $batch = ll_tools_wordset_games_query_word_ids_for_category_batch($wordset_id, $cid, $limit, $offset, $complete);
+        if (!$complete) { return null; }
+        foreach ($batch as $id) { $ids[$id] = $id; }
+    }
+    $rows = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids(array_values($ids), $uid, $category_ids, $complete);
+    if (!$complete || !$rows) { return null; }
+    $captioned = ll_tools_wordset_games_bubble_captioned_words(array_column($rows, 'id'), $wordset_id, $complete);
+    if (!$complete) { return null; }
+    $rows = array_values(array_filter($rows, static fn(array $row): bool => !isset($captioned[$row['id']])));
+    $cap = ll_tools_wordset_games_bubble_pop_launch_word_cap();
+    $plan = [
+        'pool_source' => 'starter_level_one_deferred_count',
+        'source_complete' => true,
+        'category_ids' => $category_ids,
+        'minimum_word_count' => ll_tools_wordset_games_min_word_count(),
+        'available_word_count' => count($rows),
+    ];
+    if (!$include_payload) {
+        return ll_tools_wordset_games_finalize_deferred_count_pool($plan, 'bubble-pop', $cap);
+    }
+    $plan['categories'] = array_values(array_intersect_key(array_column($visible, null, 'id'), array_flip($category_ids)));
+    shuffle($rows);
+    $plan['launch_candidate_words'] = ll_tools_wordset_games_limit_bubble_launch_words($rows, $cap);
+    return ll_tools_wordset_games_hydrate_practice_plan($wordset_id, $uid, 'bubble-pop', $cap, $plan);
+}
+
 /** A child can have study history before learning enough pictured words for a round.
  * Reuse the course starter with the child's own game, word and category restrictions.
  * Never change pools on an incomplete progress read or modify Bubble Pop's cycle.
  */
 function ll_tools_wordset_games_frog_pool(int $wordset_id, int $user_id, array $pool, bool $include_payload): array {
     $uid = $user_id ?: get_current_user_id();
-    if (!empty($pool['launchable']) || empty($pool['source_complete'])
-        || !str_starts_with($pool['pool_source'], 'studied') || ll_tools_child_profile_age_range($uid) === '') {
+    if (empty($pool['source_complete'])) { return $pool; }
+    $starter_pool = str_starts_with($pool['pool_source'], 'starter');
+    $child_fallback = empty($pool['launchable']) && str_starts_with($pool['pool_source'], 'studied')
+        && ll_tools_child_profile_age_range($uid) !== '';
+    if (!$starter_pool && !$child_fallback) { return $pool; }
+    $level = ll_tools_wordset_games_frog_first_level_pool($wordset_id, $uid, $include_payload);
+    if (!empty($level['launchable'])) { return $level; }
+    if (!$child_fallback) {
         return $pool;
     }
     $starter = $include_payload

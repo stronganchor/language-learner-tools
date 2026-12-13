@@ -1,10 +1,15 @@
 <?php
 defined('ABSPATH') || exit;
 
-/** The private Bingöl preview belongs to one account, including on sites with multiple administrators. */
-function ll_tools_game_demos_allowed(WP_Term $term): bool {
+/** This course also offers a broader Level 1 starter in the public pond. */
+function ll_tools_is_bingol_game_wordset(WP_Term $term): bool {
     return $term->taxonomy === 'wordset' && (int) $term->term_id === 7970 && $term->slug === 'bingol-merkez'
-        && get_current_user_id() === 2 && wp_parse_url(home_url('/'), PHP_URL_HOST) === 'zazacaogren.com'
+        && wp_parse_url(home_url('/'), PHP_URL_HOST) === 'zazacaogren.com';
+}
+
+/** The private preview belongs to one account, including on sites with multiple administrators. */
+function ll_tools_game_demos_allowed(WP_Term $term): bool {
+    return get_current_user_id() === 2 && ll_tools_is_bingol_game_wordset($term)
         && ll_tools_current_user_can_manage_wordset_content($term) && ll_tools_user_can_view_wordset($term)
         && !ll_tools_is_restricted_child_profile();
 }
@@ -20,36 +25,60 @@ function ll_tools_game_demo_question(array $question, string $gender): string {
     return $cues === [$expected] ? $question['url'] : '';
 }
 
-/** Keep the real isolation and introduction for the same word. Never substitute a question. */
-function ll_tools_game_demo_word(array $word, string $gender, array $recordings): array {
+/** Retain conflict metadata for the exact clips used in this round. */
+function ll_tools_game_demo_card(array $word, array $recordings, bool $dragon): array {
     $isolation = $recordings['isolation']['url'] ?? '';
     $intro = $recordings['introduction']['url'] ?? '';
-    if (!in_array($gender, ['masculine', 'feminine'], true) || !$isolation || !$intro || $intro === $isolation
-        || empty($word['image']) || !empty($word['is_prompt_card_support_only'])
+    $question = $recordings['question']['url'] ?? '';
+    if (!$isolation || !$intro || $intro === $isolation || empty($word['image'])
+        || !empty($word['is_prompt_card_support_only'])) {
+        return [];
+    }
+    $required = ['isolation' => $isolation];
+    if ($dragon) {
+        if (!$question || $question === $isolation || $question === $intro) {
+            return [];
+        }
+        $required['question'] = $question;
+    }
+    $clips = [];
+    foreach ($word['audio_files'] ?? [] as $clip) {
+        $type = $clip['recording_type'] ?? '';
+        if (isset($required[$type]) && $required[$type] === ($clip['url'] ?? '')) {
+            $clips[$type] = array_intersect_key($clip, array_flip([
+                'url', 'recording_type', 'recording_text', 'option_blocked_ids', 'option_blocked_image_keys',
+            ]));
+        }
+    }
+    if (count($clips) !== count($required)) {
+        return [];
+    }
+    return [
+        'label' => ($recordings['isolation']['text'] ?? '') ?: $word['title'],
+        'audio' => $isolation,
+        'intro' => $intro,
+        'question' => $question,
+        'audio_files' => array_values($clips),
+    ] + array_intersect_key($word, array_flip([
+        'id', 'title', 'translation', 'image', 'image_attachment_id', 'similar_word_id',
+        'option_blocked_ids', 'option_blocked_ids_by_recording_type', 'option_blocked_image_keys',
+        'option_image_keys', 'option_image_hash', 'option_image_hash_threshold',
+        'option_image_source_word_id', 'option_similar_image_allowed_ids',
+    ]));
+}
+
+/** Only Monster needs a singular gender and an agreement-matched idle hint. */
+function ll_tools_game_demo_word(array $word, string $gender, array $recordings): array {
+    if (!in_array($gender, ['masculine', 'feminine'], true)
         || !in_array(strtolower(trim($word['grammatical_plurality'] ?? '')), ['', 'singular', 'sg', 'tekil'], true)) {
         return [];
     }
-    foreach ($word['audio_files'] ?? [] as $clip) {
-        if ($clip['recording_type'] !== 'isolation' || $clip['url'] !== $isolation) {
-            continue;
-        }
-        return [
-            'label' => $recordings['isolation']['text'] ?: $word['title'],
-            'gender' => $gender,
-            'audio' => $isolation,
-            'intro' => $intro,
-            'question' => ll_tools_game_demo_question($recordings['question'] ?? [], $gender),
-            'audio_files' => [array_intersect_key($clip, array_flip([
-                'url', 'recording_type', 'recording_text', 'option_blocked_ids', 'option_blocked_image_keys',
-            ]))],
-        ] + array_intersect_key($word, array_flip([
-            'id', 'title', 'translation', 'image', 'image_attachment_id', 'similar_word_id',
-            'option_blocked_ids', 'option_blocked_ids_by_recording_type', 'option_blocked_image_keys',
-            'option_image_keys', 'option_image_hash', 'option_image_hash_threshold',
-            'option_image_source_word_id', 'option_similar_image_allowed_ids',
-        ]));
+    $card = ll_tools_game_demo_card($word, $recordings, false);
+    if ($card) {
+        $card['gender'] = $gender;
+        $card['question'] = ll_tools_game_demo_question($recordings['question'] ?? [], $gender);
     }
-    return [];
+    return $card;
 }
 
 /**
@@ -98,41 +127,75 @@ function ll_tools_game_demo_audio_url(string $url, array $uploads): string {
     return $base . $folder . '/' . $name;
 }
 
+/** Sample bounded windows before loading any pictures or audio. */
 function ll_tools_game_demo_words(WP_Term $term): array {
     if (!ll_tools_game_demos_allowed($term)) {
         return [];
     }
-    $words = [];
+    $ws = (int) $term->term_id;
+    $uid = get_current_user_id();
+    $decks = ['words' => [], 'dragonWords' => []];
+    $categories = ll_tools_wordset_games_visible_categories($ws, $uid, 'bubble-pop', $complete);
+    if (!$complete || !$categories) {
+        return $decks;
+    }
+    $ids = [];
+    $genders = [];
+    $lessons = array_column($categories, 'id');
+    shuffle($lessons);
+    foreach (array_slice($lessons, 0, 12) as $category_id) {
+        $category = get_term($category_id, 'word-category');
+        if (!$category instanceof WP_Term) {
+            continue;
+        }
+        $offset = wp_rand(0, max(0, (int) $category->count - 16));
+        $batch = ll_tools_wordset_games_query_word_ids_for_category_batch($ws, $category_id, 16, $offset, $complete);
+        if (!$complete || !$batch) {
+            continue;
+        }
+        shuffle($batch);
+        $sample = array_slice($batch, 0, 5);
+        array_push($ids, ...$sample);
+        $genders += ll_tools_gender_game_word_candidates($term, $category_id, $sample, count($sample));
+    }
+    $candidates = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($ids, $uid, $lessons, $complete);
+    $captioned = ll_tools_wordset_games_bubble_captioned_words(array_column($candidates, 'id'), $ws, $checked);
+    if (!$complete || !$checked) {
+        return $decks;
+    }
+    $candidates = array_filter($candidates, static function ($row) use ($captioned) {
+        return !isset($captioned[$row['id']]);
+    });
+    $rows = ll_tools_wordset_games_collect_visible_words_for_candidate_pool(
+        $ws, $uid, 'bubble-pop', $candidates, $categories
+    )['words'];
+    $recordings = ll_tools_gender_game_reviewed_audio(array_column($rows, 'id'), 0);
     $uploads = wp_get_upload_dir();
-    // Hayvanlar 1 and 2. Bound the candidate query before fetching any images or recordings.
-    foreach ([8203, 8183] as $category_id) {
-        $candidates = ll_tools_gender_game_word_candidates($term, $category_id, null, 16);
-        if (!$candidates) {
-            continue;
-        }
-        $ids = array_keys($candidates);
-        $rows = ll_get_words_by_category(get_term($category_id, 'word-category'), 'image', (int) $term->term_id, [
-            '__candidate_word_ids' => $ids,
-        ], $complete);
-        if (!$complete) {
-            continue;
-        }
-        $audio = ll_tools_gender_game_reviewed_audio($ids, 0);
-        foreach ($rows as $row) {
-            $id = (int) $row['id'];
-            $word = ll_tools_game_demo_word($row, $candidates[$id] ?? '', $audio[$id] ?? []);
-            if ($word) {
-                $word['audio'] = ll_tools_game_demo_audio_url($word['audio'], $uploads);
-                $word['audio_files'][0]['url'] = $word['audio'];
-                $word['intro'] = ll_tools_game_demo_audio_url($word['intro'], $uploads);
-                if ($word['question']) {
-                    $word['question'] = ll_tools_game_demo_audio_url($word['question'], $uploads);
-                }
-                $words[$id] = $word;
+    $urls = [];
+    foreach ($rows as $row) {
+        $id = (int) $row['id'];
+        $audio = $recordings[$id] ?? [];
+        $cards = [
+            'words' => ll_tools_game_demo_word($row, $genders[$id] ?? '', $audio),
+            'dragonWords' => ll_tools_game_demo_card($row, $audio, true),
+        ];
+        foreach ($cards as $key => $card) {
+            if (!$card || count($decks[$key]) >= 36) {
+                continue;
             }
+            foreach (['audio', 'intro', 'question'] as $field) {
+                $url = $card[$field];
+                if ($url !== '') {
+                    $card[$field] = $urls[$url] ??= ll_tools_game_demo_audio_url($url, $uploads);
+                }
+            }
+            foreach ($card['audio_files'] as $i => $clip) {
+                $card['audio_files'][$i]['url'] = $urls[$clip['url']];
+            }
+            $decks[$key][] = $card;
         }
     }
-    return array_values($words);
+    return $decks;
 }
 
 function ll_tools_game_demo_text(): array {
@@ -186,8 +249,7 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
         }
         return $takes;
     };
-    wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', [
-        'words' => ll_tools_game_demo_words($term),
+    wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', ll_tools_game_demo_words($term) + [
         'text' => ll_tools_game_demo_text(),
         'assets' => [
             'base' => LL_TOOLS_BASE_URL,
