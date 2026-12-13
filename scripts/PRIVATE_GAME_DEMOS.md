@@ -13,15 +13,21 @@ The cache is disposable. Original files and other lessons are unchanged.
 
 ## Scene sources
 
-- [Hungry Monsters](hungry-monsters/README.md) uses two animated jaw rigs
-  and mouth positions projected from the Blender models into the browser.
-  The game always plays isolation, masculine laughter and feminine laughter,
-  including after a miss or a replay. Only a successful feeding plays the
-  word's introduction. The voice rebuild script documents the source recordings
-  and processing. Update `laughPeaks` in `js/hungry-monsters.js` if timings change.
+- [Hungry Monsters](hungry-monsters/README.md) introduces the dealt pictures
+  in order. The corresponding monster points during the introduction, laughs,
+  then the picture moves into its slot. Recall always plays isolation, male
+  laughter and female laughter in that order, including on a miss or replay.
+  After four seconds in the ready state, both arrows appear. A reviewed
+  question plays only if it has the matching standalone agreement word
+  (`ho` or `ha`) without the opposite cue. Answering interrupts the hint.
+  A successful feeding plays a munch, a chime and the narrator's introduction.
+  Only laughter should drive the talking jaw. The voice rebuild script documents
+  the sources and effects. Update `laughPeaks` in `js/hungry-monsters.js` if timings change.
 - [Dragon Hatchery](dragon-hatchery/README.md) uses each egg's three
   correct recalls to advance a keyframed Blender timeline. The same
   joint movements are rendered into fallback loops for non-WebGL devices.
+  The valley goes behind the picture layer, and a transparent foreground
+  canvas keeps eggs and dragons in front of the pictures and their halos.
 
 The game scripts import a scene module at launch using the plugin version as
 a cache key. Both modules use the same local Three.js ES module. The minified
@@ -35,7 +41,7 @@ cp test-results/3d/node_modules/three/LICENSE js/vendor/three-LICENSE.txt
 ```
 
 When upgrading Three.js, change both imports together and keep the license.
-Run `private-game-demos.spec.js` with Chromium and `WordsetGamesTest` for
+Run `private-game-demos.spec.js` and `dragon-layers.spec.js` with Chromium and `WordsetGamesTest` for
 the PHP access checks. Check the live desktop and mobile scenes, including
 correct and wrong answers, with real recordings. Devices without WebGL 2
 use rendered views of the Blender scenes with the same game logic.

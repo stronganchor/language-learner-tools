@@ -160,6 +160,25 @@ def skin(tag, fur, light, dark):
               [.09,.106,.076,.041,.021,.001],16)
 
 
+def pointing_arm(tag, fur, light, dark):
+    # Presentation pose. The curved arm joins a separate wrist at X=1 so
+    # it can reach the plate without stretching the hand on narrower screens.
+    arm, hand = tag+'Reach', tag+'Point'
+    sweep(arm,fur,[(-.14,.095,.019),(.03,.04,0),(.24,.02,-.071),(.494,.005,-.093),
+                   (.727,0,-.068),(.92,0,-.012),(1,0,0)],
+          [.058,.169,.168,.151,.144,.139,.127],16)
+    orb(hand,fur,(.138,0,0),(.247,.177,.214),22,power=.87)
+    # The first digit is extended. Two rounded knuckles tuck into the palm.
+    sweep(hand,fur,[(.164,0,.089),(.286,-.006,.12),(.399,-.006,.127),
+                    (.592,-.012,.115),(.656,-.012,.116),(.687,-.011,.117),(.698,-.01,.117)],
+          [.12,.113,.103,.098,.082,.045,.001],16)
+    for k in range(2):
+        orb(hand,dark,(.307-.069*k,-.032,-.013-.119*k),(.102,.163,.082),16)
+        orb(hand,fur,(.332-.069*k,-.048,-.009-.122*k),(.109,.161,.076),18)
+    orb(hand,light,(.122,-.155,-.016),(.124,.042,.115),16)
+    orb(hand,fur,(.123,-.136,.103),(.096,.099,.172),18,(.31,-.63,0))
+
+
 def character(tag, fur, light, dark, accent, pupil):
     male = tag=='blue'
     skin(tag,fur,light,dark)
@@ -230,6 +249,7 @@ def character(tag, fur, light, dark, accent, pupil):
             orb(arm,fur,((.091+i*.105)*s,-.681,-.046-.044*abs(i)),(.081,.115,.138),14,(.34,.15*i*s,0))
         orb(arm,light,(.061*s,-.78,-.168),(.11,.036,.09),14)
         orb(arm,fur,(-.068*s,-.725,-.2),(.09,.086,.123),14,(-.2,-.61*s,0))
+    pointing_arm(tag,fur,light,dark)
     orb(tag+'Skin',dark,(0,-1.036,1.434),(.131,.117,.092),22)
     orb(tag+'Skin',light,(-.035,-1.135,1.47),(.041,.016,.021),12)
     for i in (-1,0,1):
@@ -308,6 +328,16 @@ for side,tag in [(-1,'blue'),(1,'pink')]:
         pivot(tag+'Foot'+str(s),(.492*s,-.06,.155),body)
     if tag=='pink':
         pivot('bow',(.579,-.484,2.419),body,(0,.38,0))
+    # Hide the alternate pose in the rest view. It shares the shoulder
+    # with the inward arm in the game and is mirrored for the pink monster.
+    reach=pivot(tag+'Reach',(-side*.82,-.61,1.012),body)
+    reach.scale.x=-side
+    hand=pivot(tag+'Point',(1,0,0),reach)
+    for joint in [reach,hand]:
+        for obj in joint.children:
+            if obj.type == 'MESH':
+                obj.hide_set(True)
+                obj.hide_render=True
 for i,name in enumerate(['daisy','poppy','aster','bush','mushroom','tree','hill','far','grass','cloud']):
     pivot(name,(((i%6)-2.5)*3,4+(i//6)*4,0))
 scene.render.engine='CYCLES'
@@ -325,7 +355,7 @@ from mathutils.bvhtree import BVHTree
 bpy.context.view_layer.update()
 coords, facets = [], []
 for name, objects in parts.items():
-    if not name.startswith(('blue','pink','bow')) or 'Lid' in name:
+    if not name.startswith(('blue','pink','bow')) or 'Lid' in name or name.endswith(('Reach','Point')):
         continue
     for obj, _ in objects:
         base = len(coords)
@@ -364,7 +394,7 @@ for name,items in parts.items():
             triangles.extend(base+i for i in face.vertices)
         for v in geo.vertices:
             color=paint if isinstance(paint,str) else paint[v.index]
-            if 'Lid' not in name:
+            if 'Lid' not in name and not name.endswith(('Reach','Point')):
                 color=baked_color(v,obj,color)
             attrs.extend(struct.pack('<3h3b3s',*[round(x*4096) for x in v.co],*[round(x*127) for x in v.normal],bytes.fromhex(color)))
         if geo.shape_keys:

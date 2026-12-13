@@ -53,6 +53,7 @@
         dialog.setAttribute('aria-label',text.title);
         dialog.innerHTML = `
             <canvas class="ll-dragon__sky" aria-hidden="true"></canvas>
+            <canvas class="ll-dragon__valley" aria-hidden="true"></canvas>
             <div class="ll-dragon__glitter" aria-hidden="true"></div>
             <div class="ll-dragon__bar">
                 <button type="button" data-dragon-sound aria-pressed="true"></button>
@@ -74,7 +75,7 @@
         const audio = get('audio');
         let eggs, target, soundContext, soundOn = true, closed = false;
         let timer, mediaTimeout, playback = 0, resume;
-        const canvas = get('canvas');
+        const canvas = get('.ll-dragon__sky'), backdrop = get('.ll-dragon__valley');
         const suffix = '?ver=' + encodeURIComponent(assets.version || '');
         const asset = file => assets.base + 'media/dragon-hatchery/' + file + suffix;
         let scene, sceneReady, frame, previousFrame = 0, flight = 0, dirty = true;
@@ -117,7 +118,7 @@
             scene?.dispose();
             scene = null;
             dialog.dataset.renderer = 'fallback';
-            canvas.hidden = true;
+            canvas.hidden = backdrop.hidden = true;
             dialog.style.backgroundImage = 'url("' + asset('valley.webp') + '")';
             eggs.forEach(setStill);
         }
@@ -148,7 +149,7 @@
                     deadline = setTimeout(reject,10000);
                 })]);
                 if (closed) return;
-                scene = lib.createScene(canvas,bytes);
+                scene = lib.createScene(canvas,bytes,false,backdrop);
                 dialog.dataset.renderer = 'webgl';
                 draw(performance.now());
             } catch (_) {

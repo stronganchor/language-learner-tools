@@ -194,7 +194,7 @@ function pose(slot,egg,k,t,flight,still) {
     root.rotation.x = .146-.12*flying;
 }
 
-export function createScene(canvas,bytes,transparent=false) {
+export function createScene(canvas,bytes,transparent=false,backdrop=null) {
     const gl = canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'});
     if (!gl) throw Error('webgl2');
     const renderer = new THREE.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true});
@@ -226,15 +226,36 @@ export function createScene(canvas,bytes,transparent=false) {
     const horizon = new THREE.Group();
     scene.add(horizon);
     const sky = valley(lib,horizon);
-    horizon.visible=!transparent;
+    // Keep one WebGL context. Copy the distant valley behind the HTML
+    // pictures, then render the transparent nests and dragons above them.
+    const landscape = backdrop?.getContext('2d');
+    horizon.visible = !transparent && !backdrop;
+    let lastSky = -Infinity, lastRise;
     const slots = palettes.map((_,k)=>nest(lib,scene,k));
     function draw(width,height,items,t,flight,still=false) {
-        if (canvas.width!==width || canvas.height!==height) {
+        const resized = canvas.width!==width || canvas.height!==height;
+        if (resized) {
             renderer.setSize(width,height,false);
             camera.aspect = width/height;
             camera.updateProjectionMatrix();
         }
-        sky(t,smooth(flight/1.9));
+        const rise = smooth(flight/1.9);
+        // The clouds drift slowly, but take-off needs a fresh sky each frame.
+        if (landscape && (resized || t-lastSky >= .125 || rise!==lastRise)) {
+            if (backdrop.width!==width || backdrop.height!==height) {
+                backdrop.width = width;
+                backdrop.height = height;
+            }
+            sky(t,rise);
+            horizon.visible = true;
+            for (const slot of slots) slot.root.visible = false;
+            renderer.render(scene,camera);
+            landscape.globalCompositeOperation = 'copy';
+            landscape.drawImage(canvas,0,0);
+            horizon.visible = false;
+            lastSky = t;
+            lastRise = rise;
+        } else if (horizon.visible) sky(t,rise);
         slots.forEach((slot,i)=>{
             const {root} = slot;
             const item = items[i];

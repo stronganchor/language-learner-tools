@@ -7,9 +7,11 @@ const games = ['hungry-monsters', 'dragon-hatchery'];
 const words = Array.from({length: 8}, (_, n) => ({
     id: n + 1, image: origin + n + '.svg', gender: n % 2 ? 'masculine' : 'feminine',
     label: 'Animal ' + n, audio: origin + n + '.mp3', intro: origin + n + '-intro.mp3',
+    question: origin + n + '-question.mp3',
     audio_files: [{url: origin + n + '.mp3', recording_type: 'isolation'}],
 }));
-const assets = {base: origin, version: 'test', masculine: origin + 'ho-ho-ho.mp3', feminine: origin + 'ha-ha-ha.mp3'};
+const assets = {base: origin, version: 'test', masculine: origin + 'ho-ho-ho.mp3', feminine: origin + 'ha-ha-ha.mp3',
+    munch: origin + 'munch.mp3', correct: origin + 'correct.mp3'};
 test.use({
     video: 'off', contextOptions: {reducedMotion: 'reduce'}, viewport: {width: 390, height: 844},
     launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
@@ -41,10 +43,15 @@ async function mount(page) {
         window.LLToolsGameDemos = config;
         window.heard = [];
         window.speakers = [];
+        window.narration = [];
         HTMLMediaElement.prototype.play = function () {
             const url = this.src;
             window.heard.push(url);
             this.dispatchEvent(new Event('playing'));
+            if (url.endsWith('-intro.mp3')) {
+                window.narration.push([document.querySelector('dialog').dataset.state,
+                    !!document.querySelector('[data-monster].speaking')]);
+            }
             if (url === config.assets.masculine || url === config.assets.feminine) {
                 window.speakers.push(document.querySelector('[data-monster].speaking')?.dataset.monster);
             }
@@ -64,18 +71,27 @@ async function mount(page) {
         .toEqual([...games, 'adventure']);
 }
 
-test('every noun and replay gets both laughs in a fixed order, with the introduction only after eating', async ({page}) => {
+test('the opening teaches the deck in order, then every prompt gets both laughs and correct meals get narration', async ({page}) => {
     await mount(page);
     const play = page.locator('[data-ll-demo-play]').first();
     await play.click();
     const scene = page.locator('dialog.ll-hungry');
     await expect(scene).toHaveAttribute('data-renderer', 'webgl');
     const genders = new Set();
-    const expected = [];
+    await expect(scene).toHaveAttribute('data-state', 'ready');
+    const queue = scene.locator('.ll-hungry__slot');
+    const order = await queue.locator('img').evaluateAll(images => images.map(img => img.src));
+    const deck = order.map(src => words.find(w => w.image === src));
+    expect(new Set(order).size).toBe(6);
+    const expected = deck.flatMap(w => [w.intro, assets[w.gender]]);
     for (let i = 0; i < 6; i++) {
         await expect(scene).toHaveAttribute('data-state', 'ready');
         const id = Number(await scene.locator('[data-word-id]').getAttribute('data-word-id'));
         const word = words[id - 1];
+        expect(word).toEqual(deck[i]);
+        await expect(scene.locator('.ll-hungry__slot.waiting')).toHaveCount(6-i);
+        await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(i);
+        await expect(queue.nth(i)).toHaveClass(/current/);
         genders.add(word.gender);
         expected.push(word.audio, assets.masculine, assets.feminine);
         if (!i) {
@@ -90,15 +106,55 @@ test('every noun and replay gets both laughs in a fixed order, with the introduc
         await expect(scene.locator('[data-monster].speaking')).toHaveCount(0);
         expect(await page.evaluate(() => window.heard)).toEqual(expected);
         await scene.locator('[data-monster="' + word.gender + '"]').click();
-        expected.push(word.intro);
+        expected.push(assets.munch, assets.correct, word.intro);
     }
     await expect(scene).toHaveAttribute('data-state', 'won');
     expect(await page.evaluate(() => window.heard)).toEqual(expected);
     expect(genders.size).toBe(2);
-    expect(await page.evaluate(() => window.speakers)).toEqual(Array(8).fill(['masculine', 'feminine']).flat());
+    await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(6);
+    expect(await page.evaluate(() => window.speakers)).toEqual([
+        ...deck.map(w => w.gender), ...Array(8).fill(['masculine', 'feminine']).flat(),
+    ]);
+    expect(await page.evaluate(() => window.narration)).toEqual([
+        ...Array(6).fill(['present', false]), ...Array(6).fill(['intro', false]),
+    ]);
     await scene.locator('[data-monsters-close]').click();
     await expect(play).toBeFocused();
 });
+
+for (const hasQuestion of [true,false]) {
+    test('idle arrows point both ways and a learner can answer ' + (hasQuestion ? 'during the question' : 'without a question'), async ({page}) => {
+        await mount(page);
+        await page.evaluate(hasQuestion => {
+            if (!hasQuestion) window.LLToolsGameDemos.words.forEach(w => w.question = '');
+            const play = HTMLMediaElement.prototype.play;
+            HTMLMediaElement.prototype.play = function () {
+                if (!this.src.endsWith('-question.mp3')) return play.call(this);
+                window.heard.push(this.src);
+                // Hold the question open to check answering interrupts it.
+                return Promise.resolve();
+            };
+        },hasQuestion);
+        const scene = page.locator('.ll-hungry');
+        await page.locator('[data-ll-demo-play]').first().click();
+        await expect(scene).toHaveAttribute('data-state','ready');
+        const arrows = scene.locator('.ll-hungry__arrows');
+        await expect(arrows).toBeHidden();
+        const word = words[Number(await scene.locator('[data-word-id]').getAttribute('data-word-id'))-1];
+        const heard = await page.evaluate(() => window.heard);
+        await expect(arrows).toBeVisible();
+        const path = await arrows.locator('path').first().getAttribute('d');
+        expect(path.match(/Q/g)).toHaveLength(2);
+        expect(path).not.toContain('NaN');
+        expect(await page.evaluate(() => window.heard)).toEqual(hasQuestion ? [...heard,word.question] : heard);
+        await scene.locator('[data-monster="'+word.gender+'"]').click();
+        await expect(arrows).toBeHidden();
+        await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(1);
+        await expect(scene).toHaveAttribute('data-state','ready');
+        await page.keyboard.press('Escape');
+        await expect(scene).toHaveCount(0);
+    });
+}
 
 test('3D eggs and dragons move through hatching and flight, with still poses for reduced motion', async ({page}) => {
     await mount(page);
@@ -209,7 +265,7 @@ test('a blocked second voice resumes on the same laugh before either choice beco
         const play = HTMLMediaElement.prototype.play;
         let blocked = false;
         HTMLMediaElement.prototype.play = function () {
-            if (!blocked && this.src === window.LLToolsGameDemos.assets.feminine) {
+            if (!blocked && document.querySelector('dialog').dataset.state === 'laugh' && this.src === window.LLToolsGameDemos.assets.feminine) {
                 blocked = true;
                 return Promise.reject(new DOMException('Gesture required', 'NotAllowedError'));
             }
@@ -222,8 +278,8 @@ test('a blocked second voice resumes on the same laugh before either choice beco
     await expect(scene.locator('[data-monster][aria-disabled="true"]')).toHaveCount(2);
     await page.keyboard.press('1');
     const cue = await page.evaluate(() => window.heard);
-    expect(cue.length).toBe(2);
-    expect(cue[1]).toBe(assets.masculine);
+    expect(cue.length).toBe(14);
+    expect(cue.at(-1)).toBe(assets.masculine);
     await scene.locator('[data-monsters-again]').click();
     await expect(scene).toHaveAttribute('data-state', 'ready');
     expect(await page.evaluate(() => window.heard)).toEqual([...cue, assets.feminine]);

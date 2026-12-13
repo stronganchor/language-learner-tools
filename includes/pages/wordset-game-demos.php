@@ -9,7 +9,18 @@ function ll_tools_game_demos_allowed(WP_Term $term): bool {
         && !ll_tools_is_restricted_child_profile();
 }
 
-/** Keep only the real isolation and introduction for the same word. Never substitute a question. */
+/** A reviewed question can provide an idle hint only with an unambiguous agreement word. */
+function ll_tools_game_demo_question(array $question, string $gender): string {
+    $text = (string) ($question['text'] ?? '');
+    if (empty($question['url']) || !preg_match_all('/(?<![\p{L}\p{M}\p{N}_])(?:ho|ha)(?![\p{L}\p{M}\p{N}_])/iu', $text, $matches)) {
+        return '';
+    }
+    $cues = array_unique(array_map('strtolower', $matches[0]));
+    $expected = ['masculine' => 'ho', 'feminine' => 'ha'][$gender] ?? '';
+    return $cues === [$expected] ? $question['url'] : '';
+}
+
+/** Keep the real isolation and introduction for the same word. Never substitute a question. */
 function ll_tools_game_demo_word(array $word, string $gender, array $recordings): array {
     $isolation = $recordings['isolation']['url'] ?? '';
     $intro = $recordings['introduction']['url'] ?? '';
@@ -27,6 +38,7 @@ function ll_tools_game_demo_word(array $word, string $gender, array $recordings)
             'gender' => $gender,
             'audio' => $isolation,
             'intro' => $intro,
+            'question' => ll_tools_game_demo_question($recordings['question'] ?? [], $gender),
             'audio_files' => [array_intersect_key($clip, array_flip([
                 'url', 'recording_type', 'recording_text', 'option_blocked_ids', 'option_blocked_image_keys',
             ]))],
@@ -113,6 +125,9 @@ function ll_tools_game_demo_words(WP_Term $term): array {
                 $word['audio'] = ll_tools_game_demo_audio_url($word['audio'], $uploads);
                 $word['audio_files'][0]['url'] = $word['audio'];
                 $word['intro'] = ll_tools_game_demo_audio_url($word['intro'], $uploads);
+                if ($word['question']) {
+                    $word['question'] = ll_tools_game_demo_audio_url($word['question'], $uploads);
+                }
                 $words[$id] = $word;
             }
         }
@@ -171,7 +186,9 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
             'base' => LL_TOOLS_BASE_URL,
             'version' => LL_TOOLS_VERSION,
             'masculine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/ho-ho-ho.mp3',
-            'feminine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/ha-ha-ha.mp3',
+            'feminine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/ha-ha-ha.mp3?ver=' . LL_TOOLS_VERSION,
+            'munch' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/munch.mp3?ver=' . LL_TOOLS_VERSION,
+            'correct' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/correct.mp3?ver=' . LL_TOOLS_VERSION,
         ],
     ]);
 }

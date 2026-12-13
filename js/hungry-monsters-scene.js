@@ -209,6 +209,44 @@ function makeMeadow(scene, model, bank, materials) {
     };
 }
 
+// The shoulder follows the turning body. Aim along the line from that joint
+// to the card and stop just before its edge. Keep the wrist and index finger
+// at their natural proportions as the plate moves from beside to above.
+function pointingArm(tag,side,scene,model) {
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+    const arm = model(tag+'Reach',pivot,[0,0,0]);
+    const hand = model(tag+'Point',pivot,[1,0,0]);
+    const screen = new THREE.Vector3();
+    return (body,picture,camera,width,height,tall,amount,t) => {
+        pivot.visible = amount > 0;
+        if (!pivot.visible) return;
+        pivot.position.set(-side*(tall ? .951 : .758),-.604,1.01);
+        body.localToWorld(pivot.position);
+        screen.copy(pivot.position).applyMatrix4(camera.matrixWorldInverse);
+        const pixels = -.5*height*camera.projectionMatrix.elements[5]/screen.z;
+        screen.applyMatrix4(camera.projectionMatrix);
+        const dx = (picture?.x ?? .5*width)-.5*(1+screen.x)*width;
+        const dy = .5*(1-screen.y)*height-(picture?.y ?? (tall ? .32 : .54)*height);
+        const w = picture?.width || (tall ? min(width*.48,height*.28) : min(width*.21,height*.31));
+        const h = picture?.height || w;
+        const edge = .5/max(Math.abs(dx)/w, Math.abs(dy)/h, .5);
+        const gap = Math.hypot(dx,dy)*(1-edge)/pixels;
+        const size = max(.71,min(1.08,gap/1.06));
+        const extension = max(.105,min(tall ? 1.08 : .64,gap-.7*size-.079));
+        const angle = Math.atan2(dy,-side*dx)-.097-.69*(1-amount);
+        pivot.quaternion.copy(camera.quaternion);
+        pivot.rotateX(-PI/2);
+        pivot.rotateY(side*angle);
+        pivot.scale.set(-side,1,1);
+        const wrist = .107+(extension-.107)*amount*(.94+.06*sin(t*8.4));
+        arm.scale.set(wrist,size,size);
+        hand.position.x = wrist;
+        hand.scale.setScalar(size*(.78+.22*amount));
+        hand.rotation.x = .088*sin(t*6)-.12;
+    };
+}
+
 function actor(tag, side, scene, model) {
     const root = new THREE.Group();
     scene.add(root);
@@ -228,13 +266,18 @@ function actor(tag, side, scene, model) {
         return {s,eye,iris,lid,brow,arm,foot};
     });
     const marker = new THREE.Vector3(0,-.96,.978);
+    const point = pointingArm(tag,side,scene,model);
     const gender = side<0?'masculine':'feminine';
     let previousPhase, start, lastTime=0, focus=0;
-    function animate(now,state,tall,reduced) {
+    function animate(now,state,tall,reduced,camera,width,height) {
         const t = reduced ? 0 : now/1000;
         const active = state.gender===gender;
-        const phase = active || state.phase==='won' ? state.phase : 'idle';
-        if (previousPhase!==phase) { start=t; previousPhase=phase; }
+        const lowering = state.phase==='store' && (previousPhase==='present-laugh' || previousPhase==='store');
+        const phase = active || lowering || state.phase==='won' ? state.phase : 'idle';
+        if (previousPhase!==phase) {
+            if (phase!=='present-laugh' || previousPhase!=='present') start=t;
+            previousPhase=phase;
+        }
         const dt = max(0,t-start);
         const play = !reduced;
         const blink = play ? clamp(1-11*Math.abs((t+(side<0 ? .87 : 2.45))%4.22-2.1)) : 0;
@@ -246,8 +289,9 @@ function actor(tag, side, scene, model) {
         const won = phase==='won' && play;
         const jump = won ? (t*1.31+side*.17)%1 : 0;
         const hop = .405*jump*(1-jump)*4;
-        const laugh = phase==='laugh';
-        const talk = phase==='intro';
+        const presenting = phase==='present' || phase==='present-laugh';
+        const eager = presenting ? (play ? ease(dt/.26) : 1) : lowering && play ? 1-ease(dt/.23) : 0;
+        const laugh = phase==='laugh' || phase==='present-laugh';
         let pulse = 0;
         if (laugh && play) {
             const beats = state.beats || (side<0 ? [.14,.438,.925] : [.185,.49,.83]);
@@ -261,7 +305,8 @@ function actor(tag, side, scene, model) {
         lastTime=t;
         let flex = .2+.075*breath-.18*max(eating,focus);
         if (laugh) flex = .92-.91*pulse;
-        if (talk) flex = .46+.36*sin(dt*28+sin(dt*10));
+        if (phase==='present') flex = .05;
+        if (state.phase==='intro') flex = .19;
         if (wrong) flex = .73+.21*cos(dt*15);
         if (phase==='chew') flex = bite;
         if (!play) flex = .04;
@@ -273,10 +318,10 @@ function actor(tag, side, scene, model) {
         fangs.position.z = 1.26*(1-fangs.scale.z);
         const lively = focus+.6*eating;
         root.position.z=hop;
-        body.position.z=.018*breath+.064*pulse+.026*lively;
-        body.position.y=-.073*lively;
-        body.rotation.set(.048*pulse+.08*lively-.047*bite-.046*hop,
-            side*.019*rocking+.03*hop,wrong ? .125*sin(dt*33) : .022*rocking);
+        body.position.z=.018*breath+.064*pulse+.026*lively+eager*(.055+.044*sin(t*8.4));
+        body.position.y=-.073*lively-.098*eager;
+        body.rotation.set(.048*pulse+.08*lively-.047*bite-.046*hop-(tall ? .173 : .021)*eager,
+            side*(.019*rocking+.09*eager)+.03*hop,wrong ? .125*sin(dt*33) : .022*rocking-side*.143*eager);
         body.scale.set(1-.014*breath-.024*pulse+.025*bite,1+.017*breath,1+.018*breath+.024*pulse-.029*bite);
         for(const {s,eye,iris,lid,brow,arm,foot} of pairs) {
             const squint = max(blink,wrong && play ? .89:0,.57*bite,.15*pulse);
@@ -287,17 +332,19 @@ function actor(tag, side, scene, model) {
             // Swivel both eyes towards the offered picture, then track it down
             // as it reaches the lip. Keep pupils set into the eye spheres.
             const track = phase==='eating' ? sin(PI*clamp(dt/.41)) : 0;
-            iris.rotation.z=-s*(.057+.047*eating)-side*(.051+focus*.044+.143*track)+.017*rocking;
-            iris.rotation.x=(tall ? -.104 : .021)-.024*breath+.17*eating;
-            brow.position.z=2.207+.017*breath+.057*max(lively,pulse)-.054*(wrong?1:0);
+            iris.rotation.z=-s*(.057+.047*eating)-side*(.051+focus*.044+.143*track+(tall ? .11 : .308)*eager)+.017*rocking;
+            iris.rotation.x=(tall ? -.104 : .021)-.024*breath+.17*eating+(tall ? -.264 : .082)*eager;
+            brow.position.z=2.207+.017*breath+.057*max(lively,pulse,eager)-.054*(wrong?1:0);
             brow.rotation.y=s*(wrong?-.38:.043*rocking);
-            arm.rotation.y=-s*(.07*breath+.42*pulse+.5*lively+hop*1.14);
+            arm.visible = !eager || s===side;
+            arm.rotation.y=-s*(.07*breath+.42*pulse+.5*lively+hop*1.14+eager*(.52+.18*sin(8.4*t)));
             arm.rotation.x=-.15*rocking-.36*pulse-.28*lively-1.1*hop;
             arm.rotation.z=s*(.03*rocking-.124*bite+.20*hop);
             foot.rotation.z=s*(.115+.1*hop);
             foot.rotation.x=s*hop*.62;
         }
         if (bow) bow.rotation.y=.38+.049*breath+.104*pulse;
+        point(body,state.picture,camera,width,height,tall,eager,t);
         return hop;
     }
     return {root,body,gender,side,marker,animate};
@@ -373,7 +420,7 @@ export async function createScene(canvas,{assets,signal,reduced=false}) {
         meadow.animate(reduced ? 0:time*.001);
         for(const actor of actors) {
             const {side,gender,root,body,marker}=actor;
-            const hop=actor.animate(time,state,tall,reduced);
+            const hop=actor.animate(time,state,tall,reduced,camera,width,height);
             meadow.field.leap.value[side<0?'x':'y']=hop;
             root.updateMatrixWorld();
             point.set(0,0,1.45).applyMatrix4(root.matrixWorld).project(camera);

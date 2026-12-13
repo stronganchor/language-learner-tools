@@ -33,13 +33,16 @@ dialog.ll-dragon::backdrop { background: #17475b; }
 dialog.ll-dragon, .ll-dragon *, .ll-dragon *::before, .ll-dragon *::after { box-sizing: border-box; }
 dialog.ll-dragon [hidden], dialog.ll-dragon audio { display: none !important; }
 dialog.ll-dragon svg { display: block; max-width: none; }
-dialog.ll-dragon .ll-dragon__sky, .ll-dragon__glitter {
+dialog.ll-dragon .ll-dragon__sky, .ll-dragon__valley, .ll-dragon__glitter {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     pointer-events: none;
 }
+/* Clouds, cards, foreground models, controls. Only the cards handle taps. */
+.ll-dragon__sky { z-index: 1; }
+.ll-dragon__progress, .ll-dragon__notice { z-index: 2; }
 .ll-dragon__glitter i, .ll-dragon__burst i {
     position: absolute;
     display: block;
@@ -138,6 +141,8 @@ dialog.ll-dragon:is([data-state="won"],[data-state="flying"]) [data-dragon-audio
 /* A portrait screen switches to two rows as the third egg is introduced. */
 .ll-dragon__board {
     position: relative;
+    isolation: isolate;
+    overflow: visible;
     direction: ltr;
     display: flex;
     align-self: center;
@@ -170,7 +175,7 @@ dialog.ll-dragon button.ll-dragon__egg {
     border: none;
     box-shadow: none !important;
     border-radius: 16%;
-    isolation: isolate;
+    overflow: visible !important;
 }
 .ll-dragon__picture {
     display: block;
@@ -198,6 +203,8 @@ dialog.ll-dragon .ll-dragon__picture img {
     pointer-events: none;
 }
 dialog.ll-dragon .ll-dragon__art {
+    position: relative;
+    z-index: 1;
     width: 100%;
     height: auto;
     aspect-ratio: 240 / 224;
@@ -210,17 +217,22 @@ dialog.ll-dragon .ll-dragon__art {
     content: "";
     position: absolute;
     z-index: -1;
-    inset: -7% -12%;
-    background: radial-gradient(ellipse at 50% 31%, #fffde0db 24%, #ffef7177 39%, transparent 54%);
+    pointer-events: none;
+    /* Centre a full circular halo on the picture and fade before its edge. */
+    left: -8%;
+    top: 0;
+    width: 116%;
+    aspect-ratio: 1;
+    translate: 0 -20%;
+    background: radial-gradient(closest-side, #fffde0db 52%, #ffef7177 72%, transparent 100%);
     opacity: 0;
     transition: opacity .2s;
 }
 .ll-dragon__egg:is(.introducing,.reward)::before { opacity: 1; }
-dialog.ll-dragon[data-state="intro"] .ll-dragon__egg:not(.introducing) { opacity: .48; filter: saturate(.6); }
+dialog.ll-dragon[data-state="intro"] .ll-dragon__egg:not(.introducing) .ll-dragon__picture { opacity: .48; filter: saturate(.6); }
 .ll-dragon__egg.introducing .ll-dragon__picture { animation: lld-pop .65s; }
 .ll-dragon__egg.reward .ll-dragon__picture { animation: lld-pop .5s; box-shadow: 0 0 0 6px #68ffac, 0 0 24px 12px #fff899; }
-dialog.ll-dragon .ll-dragon__egg.missed { filter: saturate(.23); opacity: .61; animation: lld-shake .48s; }
-.ll-dragon__egg.missed .ll-dragon__picture { box-shadow: 0 0 0 7px #ef453c; }
+.ll-dragon__egg.missed .ll-dragon__picture { filter: saturate(.23); opacity: .61; animation: lld-shake .48s; box-shadow: 0 0 0 7px #ef453c; }
 @keyframes lld-pop { 0% { scale: .68; } 52% { scale: 1.12; } 100% { scale: 1; } }
 @keyframes lld-shake { 20%,60% { translate: -5% 0; } 40%,80% { translate: 5% 0; } }
 .ll-dragon__burst {

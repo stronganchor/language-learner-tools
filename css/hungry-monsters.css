@@ -105,23 +105,58 @@ dialog.ll-hungry [data-monsters-close] {
 .ll-hungry__progress {
     display: flex;
     align-items: center;
-    gap: min(.95vw, 12px);
-    padding: clamp(5px, .95dvh, 10px) clamp(10px, 1.7vw, 24px);
+    gap: min(.89vw, 10px);
+    padding: clamp(4px, .74dvh, 8px) clamp(6px, 1.55vw, 18px);
     border: 3px solid #ffffffc9;
     border-radius: 99px;
     background: #156380d9;
     box-shadow: 0 4px 9px #0548642e;
-    max-width: calc(100% - var(--hungry-round) * 2 - 12px);
+    max-width: calc(100% - var(--hungry-round) * 2 - 14px);
 }
-.ll-hungry__progress svg {
-    width: clamp(15px, min(6vw, 4.5dvh), 39px);
-    height: auto;
+.ll-hungry__slot {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: min(9vw, 6.8dvh, 58px);
+    aspect-ratio: 1;
     min-width: 0;
     color: #0b455f;
+}
+.ll-hungry__slot svg {
+    position: absolute;
+    width: 86%;
+    height: 86%;
     stroke: #91e3ee;
     stroke-width: 1.4;
 }
-.ll-hungry__progress .filled {
+.ll-hungry__slot > span {
+    position: absolute;
+    display: none;
+    place-items: center;
+    inset: 0;
+    border: 2px solid #fff;
+    background: #fff;
+    border-radius: 27%;
+    box-shadow: 0 2px 3px #00344e77;
+    overflow: hidden;
+    font-size: 10px;
+    overflow-wrap: anywhere;
+}
+.ll-hungry__slot.waiting > span { display: grid; }
+.ll-hungry__slot.current > span {
+    border-color: #ffd638;
+    box-shadow: 0 0 0 2px #ffd638;
+}
+dialog.ll-hungry .ll-hungry__slot img {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    border: none;
+    object-fit: contain;
+}
+.ll-hungry__progress .filled svg {
     color: #ffcc1a;
     stroke: #fff8a8;
     animation: ll-hungry-star .45s ease-out;
@@ -170,6 +205,8 @@ dialog.ll-hungry button[data-monster] {
 }
 .ll-hungry [data-monster="feminine"] .ll-hungry__voice { right: auto; left: 3%; }
 .ll-hungry .speaking .ll-hungry__voice { display: block; }
+.ll-hungry[data-state="present-laugh"] [data-monster="masculine"] .ll-hungry__voice { left: 3%; right: auto; }
+.ll-hungry[data-state="present-laugh"] [data-monster="feminine"] .ll-hungry__voice { left: auto; right: 3%; }
 .ll-hungry__voice svg { width: 100%; height: 100%; }
 
 .ll-hungry__tray {
@@ -225,9 +262,31 @@ dialog.ll-hungry .ll-hungry__card img {
     pointer-events: none;
 }
 .ll-hungry__listen { position: absolute; top: -14%; right: -7%; }
-.ll-hungry[data-state="isolation"] .ll-hungry__listen { animation: ll-hungry-pulse .68s infinite alternate; }
-.ll-hungry:not([data-state="isolation"], [data-state="laugh"], [data-state="ready"]) .ll-hungry__listen,
+.ll-hungry:is([data-state="isolation"], [data-state="present"], [data-state="intro"]) .ll-hungry__listen {
+    animation: ll-hungry-pulse .68s infinite alternate;
+}
+.ll-hungry[data-state="intro"] .ll-hungry__listen {
+    top: auto;
+    right: auto;
+    bottom: 3%;
+    width: calc(var(--hungry-round) * 1.4);
+    height: calc(var(--hungry-round) * 1.4);
+}
+.ll-hungry:not([data-state="isolation"], [data-state="laugh"], [data-state="ready"], [data-state="present"], [data-state="intro"]) .ll-hungry__listen,
 .ll-hungry:is([data-state="won"], [data-state="retry"]) .ll-hungry__tray { visibility: hidden; }
+.ll-hungry__arrows {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    filter: drop-shadow(0 3px 1px #04456966);
+    animation: ll-hungry-hint .86s ease-in-out infinite alternate;
+}
+.ll-hungry__arrows path { stroke: #154362; stroke-width: clamp(9px, 1.45vmin, 15px); }
+.ll-hungry__arrows path + path { stroke: #ffdc45; stroke-width: clamp(5px, .86vmin, 9px); }
+@keyframes ll-hungry-hint { from { opacity: .72; } to { opacity: 1; } }
 .ll-hungry__reaction {
     position: absolute;
     top: -7%;

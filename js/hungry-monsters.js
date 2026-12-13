@@ -18,7 +18,7 @@
     }
 
     // Vowel peaks in the recorded laughter, in seconds.
-    const laughPeaks = {masculine: [.14, .438, .925], feminine: [.185, .49, .83]};
+    const laughPeaks = {masculine: [.14, .438, .925], feminine: [.171, .509, .822]};
 
     function deal(words, count) {
         const deck = words.slice();
@@ -43,7 +43,7 @@
             <img class="ll-hungry__still" hidden alt="">
             <div class="ll-hungry__loading" role="status"></div>
             <div class="ll-hungry__bar">
-                <div class="ll-hungry__progress" role="progressbar" aria-valuemin="0">${icon('star').repeat(size)}</div>
+                <div class="ll-hungry__progress" role="progressbar" aria-valuemin="0"></div>
                 <button type="button" data-monsters-close>${icon('close')}</button>
             </div>
             <div class="ll-hungry__scene">
@@ -57,6 +57,9 @@
                         <span class="ll-hungry__listen">${icon('audio')}</span>
                     </button>
                 </div>
+                <svg class="ll-hungry__arrows" hidden aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                    <path/><path/>
+                </svg>
             </div>
             <div class="ll-hungry__status" hidden>
                 <strong role="status"></strong>
@@ -69,11 +72,11 @@
         const notice = get('.ll-hungry__status');
         const again = get('[data-monsters-again]');
         const progress = get('[role="progressbar"]');
-        const stars = Array.from(progress.children);
+        const arrows = get('.ll-hungry__arrows');
         const monsters = Array.from(dialog.querySelectorAll('[data-monster]'));
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
         const audio = new Audio();
-        let deck, index, retry, drag, stopClip, flight, closed = false;
+        let deck, index, retry, drag, stopClip, flight, hintTimer, closed = false;
         const target = () => deck[index];
         const match = () => monsters.find(button => button.dataset.monster === target().gender);
 
@@ -85,7 +88,12 @@
         const version = '?ver=' + encodeURIComponent(assets.version);
         const bounds = new Map();
         let scene, frame, hover, active, speaking, sceneTimeout;
-        let lastFrame = 0, lastPhase;
+        let lastFrame = 0, lastPhase, picture;
+
+        function measureCard() {
+            const {left,top,width,height} = replay.getBoundingClientRect();
+            picture = {x:left+width/2, y:top+height/2, width, height};
+        }
 
         function position(button, box) {
             bounds.set(button, box);
@@ -104,12 +112,13 @@
             lastFrame = time;
             lastPhase = phase;
             scene.render(time, {
-                phase, gender: speaking || active, hover: phase === 'ready' ? hover : null,
+                phase, picture, gender: speaking || active, hover: phase === 'ready' ? hover : null,
                 voiceTime: speaking ? audio.currentTime : 0,
                 voiceDuration: speaking ? audio.duration : 0,
                 beats: speaking ? laughPeaks[speaking] : null
             });
             for (const button of monsters) position(button, scene.bounds(button.dataset.monster));
+            if (!arrows.hasAttribute('hidden')) placeArrows();
         }
 
         // A WebGL-free browser gets a still from the same 3D scene. Project
@@ -119,7 +128,8 @@
             const tall = width <= 1.1 * height;
             const ratio = tall ? .55 : 1.6;
             const w = Math.min(width, height * ratio), h = w / ratio;
-            const url = media + (tall ? 'tall.webp' : 'wide.webp') + version;
+            const pointing = ['present','present-laugh'].includes(dialog.dataset.state);
+            const url = media + (tall ? 'tall' : 'wide') + (pointing ? '-' + active : '') + '.webp' + version;
             if (still.getAttribute('src') !== url) still.src = url;
             for (const [i, button] of monsters.entries()) {
                 const x = (width - w) / 2 + w * (tall ? (.248 + .504 * i) : (.205 + .59 * i));
@@ -133,11 +143,13 @@
         }
 
         function resize() {
+            measureCard();
             if (scene) {
                 scene.resize();
                 lastFrame = 0;
             } else if (dialog.dataset.renderer === 'fallback') {
                 fitStill();
+                if (!arrows.hasAttribute('hidden')) placeArrows();
             }
         }
 
@@ -172,8 +184,9 @@
                 clearTimeout(sceneTimeout);
                 scene = nextScene;
                 scene.resize();
-                draw(performance.now());
                 dialog.dataset.renderer = 'webgl';
+                measureCard();
+                draw(performance.now());
             } catch (_) {
                 if (!closed) fallback();
                 return;
@@ -186,14 +199,53 @@
         canvas.addEventListener('webglcontextlost', fallback, {signal});
 
         function state(name) {
+            if (dialog.dataset.state === 'ready') clearHint();
             dialog.dataset.state = name;
+            lastFrame = 0;
+            if (dialog.dataset.renderer === 'fallback') fitStill();
             for (const button of monsters) button.setAttribute('aria-disabled', String(name !== 'ready'));
             replay.setAttribute('aria-disabled', String(name !== 'ready'));
+            if (name === 'ready') scheduleHint();
         }
 
-        function fillStars() {
-            progress.setAttribute('aria-valuenow', String(index));
-            stars.forEach((star, i) => star.classList.toggle('filled', i < index));
+        // Both paths use the same styling and the two projected mouths.
+        // Nothing about these arrows depends on the gender of the noun.
+        function placeArrows() {
+            const {x,y,width:w,height:h} = picture;
+            const tall = dialog.clientWidth <= 1.1*dialog.clientHeight;
+            const paths = monsters.map((monster,i) => {
+                const box = bounds.get(monster);
+                if (!box) return '';
+                const side = i ? 1 : -1;
+                const sx = x + side*w*(tall ? .24 : .39);
+                const sy = y + h*(tall ? .65 : .53);
+                const ex = box.mouthX - side*box.width*(tall ? .05 : .21);
+                const ey = tall ? box.top + box.height*.06 : box.mouthY + box.height*.075;
+                const cx = tall ? ex : sx+side*w*.26;
+                const cy = tall ? sy+(ey-sy)*.22 : Math.min(dialog.clientHeight*.93,Math.max(sy,ey)+h*.54);
+                const angle = Math.atan2(ey-cy,ex-cx);
+                const length = Math.min(26, Math.max(10, w*.099), Math.hypot(ex-sx,ey-sy)*.34);
+                const head = a => (ex-length*Math.cos(a))+' '+(ey-length*Math.sin(a));
+                return 'M'+sx+' '+sy+' Q'+cx+' '+cy+' '+ex+' '+ey+
+                    ' M'+head(angle-.68)+' L'+ex+' '+ey+' '+head(angle+.68);
+            });
+            for (const path of arrows.children) path.setAttribute('d',paths.join(' '));
+        }
+
+        function scheduleHint() {
+            clearTimeout(hintTimer);
+            hintTimer = setTimeout(() => {
+                if (closed || drag || dialog.dataset.state !== 'ready') return;
+                measureCard();
+                placeArrows();
+                arrows.removeAttribute('hidden');
+                if (target().question) clip(target().question, () => {}, null, true);
+            }, 4000);
+        }
+        function clearHint() {
+            clearTimeout(hintTimer);
+            arrows.setAttribute('hidden', '');
+            if (dialog.dataset.state === 'ready') stopClip?.(null);
         }
 
         function noticeFor(action, needsGesture = false) {
@@ -208,7 +260,9 @@
 
         // A failed or gesture-blocked clip resumes at that clip. No wrong
         // replay, audio failure or interrupted introduction earns a star.
-        function clip(url, onDone, speaker) {
+        function clip(url, onDone, speaker, optional = false) {
+            if (closed) return;
+            if (!url && optional) return onDone();
             const phase = dialog.dataset.state;
             let deadline;
             function finish(result, needsGesture = false) {
@@ -219,8 +273,9 @@
                 stopClip = null;
                 speaker?.classList.remove('speaking');
                 speaking = null;
-                if (closed) return;
-                if (result) onDone();
+                lastFrame = 0;
+                if (closed || result === null) return;
+                if (result || optional) onDone();
                 else noticeFor(() => {
                     state(phase);
                     clip(url, onDone, speaker);
@@ -228,12 +283,13 @@
             }
             function watch() {
                 clearTimeout(deadline);
-                deadline = setTimeout(() => finish(false), 15000);
+                deadline = setTimeout(() => finish(false), optional ? 3500 : 15000);
             }
             stopClip = finish;
             audio.onended = () => finish(true);
             audio.onerror = () => finish(false);
             audio.onplaying = () => {
+                lastFrame = 0;
                 speaking = speaker?.dataset.monster;
                 speaker?.classList.add('speaking');
             };
@@ -243,8 +299,8 @@
             audio.play().catch(error => finish(false, error?.name === 'NotAllowedError'));
         }
 
-        // Every noun gets the same two cues in the same order. The gender
-        // of the word is only consulted once the player feeds a monster.
+        // After the lesson, every noun gets both cues in the same order.
+        // During recall neither monster points or signals the answer.
         function prompt() {
             active = null;
             state('isolation');
@@ -256,30 +312,85 @@
             });
         }
 
-        function next() {
+        function showPicture(container, word) {
+            container.textContent = word.label || '';
+            if (!word.image) return;
+            const img = new Image();
+            img.draggable = false;
+            img.alt = word.label || '';
+            img.onerror = () => {
+                if (!container.contains(img)) return;
+                if (word.label) container.textContent = word.label;
+                else container.innerHTML = icon('audio');
+            };
+            container.replaceChildren(img);
+            img.src = word.image;
+        }
+
+        function showCard() {
+            replay.dataset.wordId = String(target().id);
+            card.style.visibility = '';
+            showPicture(card, target());
+        }
+
+        async function move(frames, duration) {
+            if (reduced.matches) return;
+            flight = card.animate(frames, {duration, easing:'ease-in-out', fill:'forwards'});
+            await flight.finished.catch(() => {});
+        }
+
+        // Store each picture in the same slot from which it will be dealt.
+        // The remaining queue stays visible until those cards are eaten.
+        function slotTransform(slot) {
+            const dest = slot.getBoundingClientRect();
+            const src = replay.getBoundingClientRect();
+            const dx = dest.left + dest.width/2 - src.left - src.width/2;
+            const dy = dest.top + dest.height/2 - src.top - src.height/2;
+            return 'translate('+dx+'px,'+dy+'px) scale('+dest.width/src.width+')';
+        }
+
+        async function storeCard() {
             active = null;
-            fillStars();
+            state('store');
+            const slot = progress.children[index];
+            await move([{transform:'none'}, {transform:slotTransform(slot)}], 440);
+            if (closed) return;
+            slot.classList.add('waiting');
+            card.style.visibility = 'hidden';
+            flight?.cancel();
+            index++;
+            if (index < deck.length) present();
+            else {
+                index = 0;
+                next();
+            }
+        }
+
+        function present() {
+            showCard();
+            active = target().gender;
+            state('present');
+            const button = match();
+            clip(target().intro, () => {
+                state('present-laugh');
+                clip(assets[active], storeCard, button);
+            });
+        }
+
+        async function next() {
+            active = null;
+            progress.setAttribute('aria-valuenow', String(index));
             if (index === deck.length) {
                 noticeFor(null);
                 return;
             }
-            const word = target();
-            state('loading');
-            card.style.visibility = '';
-            replay.dataset.wordId = String(word.id);
-            card.textContent = word.label || '';
-            if (word.image) {
-                const img = new Image();
-                img.draggable = false;
-                img.alt = word.label || '';
-                img.onerror = () => {
-                    if (!card.contains(img)) return;
-                    if (word.label) card.textContent = word.label;
-                    else card.innerHTML = icon('audio');
-                };
-                card.replaceChildren(img);
-                img.src = word.image;
-            }
+            const slot = progress.children[index];
+            slot.classList.add('current');
+            state('retrieve');
+            showCard();
+            await move([{transform:slotTransform(slot)}, {transform:'none'}], 330);
+            if (closed) return;
+            flight?.cancel();
             prompt();
         }
 
@@ -287,7 +398,17 @@
             if (!pool.length) { noticeFor(start); return; }
             deck = deal(pool, size);
             index = 0;
-            next();
+            measureCard();
+            progress.setAttribute('aria-valuenow', '0');
+            progress.replaceChildren(...deck.map(word => {
+                const slot = document.createElement('span');
+                slot.className = 'll-hungry__slot';
+                slot.setAttribute('aria-hidden','true');
+                slot.innerHTML = icon('star') + '<span></span>';
+                showPicture(slot.lastElementChild, word);
+                return slot;
+            }));
+            present();
         }
 
         function dragOffset(event) {
@@ -307,28 +428,35 @@
             const dx = mouth.mouthX - meal.left - meal.width/2;
             const dy = mouth.mouthY - meal.top - meal.height/2;
             const bite = 'translate(' + dx + 'px,' + dy + 'px) scale(.1) rotate(16deg)';
-            async function move(frames, duration) {
-                flight = card.animate(frames, {duration:reduced.matches ? 40 : duration, easing:'ease-in-out', fill:'forwards'});
-                await flight.finished.catch(() => {});
-            }
             await move([{transform:from}, {transform:bite}], 410);
             if (closed) return;
             const right = button === match();
             card.style.visibility = 'hidden';
-            flight.cancel();
+            flight?.cancel();
             state(right ? 'chew' : 'spit');
             button.classList.add(dialog.dataset.state);
-            await new Promise(resolve => setTimeout(resolve, reduced.matches ? 90 : 550));
-            if (closed) return;
-            button.classList.remove('chew','spit');
             if (right) {
-                state('intro');
-                clip(target().intro, () => { index++; next(); }, button);
+                clip(assets.munch, () => {
+                    active = null;
+                    button.classList.remove('chew');
+                    state('reward');
+                    const slot = progress.children[index];
+                    slot.classList.remove('waiting','current');
+                    slot.classList.add('filled');
+                    clip(assets.correct, () => {
+                        // This is the lesson narrator. Only laughter drives a monster's mouth.
+                        state('intro');
+                        clip(target().intro, () => { index++; next(); });
+                    }, null, true);
+                }, null, true);
             } else {
+                await new Promise(resolve => setTimeout(resolve, reduced.matches ? 90 : 550));
+                if (closed) return;
+                button.classList.remove('spit');
                 card.style.visibility = '';
                 await move([{transform:bite}, {transform:'translateY(-12%) scale(1.05)'}, {transform:'none'}], 400);
                 if (closed) return;
-                flight.cancel();
+                flight?.cancel();
                 prompt();
             }
         }
@@ -336,12 +464,13 @@
         function close() {
             if (closed) return;
             closed = true;
+            clearHint();
             controller.abort();
             clearTimeout(sceneTimeout);
             cancelAnimationFrame(frame);
             observer.disconnect();
             scene?.dispose();
-            stopClip?.(false);
+            stopClip?.(null);
             audio.removeAttribute('src');
             audio.load();
             flight?.cancel();
@@ -373,6 +502,7 @@
 
         replay.onpointerdown = event => {
             if (dialog.dataset.state !== 'ready' || drag || !event.isPrimary || event.button !== 0) return;
+            clearHint();
             drag = {x:event.clientX, y:event.clientY};
             replay.setPointerCapture(event.pointerId);
         };
@@ -388,10 +518,15 @@
                     && event.clientY >= box.top && event.clientY < box.bottom;
             });
             if (button) feed(button, dragOffset(event));
+            else scheduleHint();
             card.style.transform = '';
             drag = null;
         };
-        replay.onpointercancel = () => { drag = null; card.style.transform = ''; };
+        replay.onpointercancel = () => {
+            drag = null;
+            card.style.transform = '';
+            if (dialog.dataset.state === 'ready') scheduleHint();
+        };
         dialog.oncancel = event => { event.preventDefault(); close(); };
         dialog.onkeydown = event => {
             if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;

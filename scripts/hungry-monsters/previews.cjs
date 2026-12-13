@@ -31,6 +31,7 @@ fs.mkdirSync(test,{recursive:true});
             const scene=await createScene(canvas,{assets:'/'});
             window.frame=([time,state])=>{
                 scene.resize();
+                if (state.phase==='present') scene.render(time-400,state);
                 scene.render(time,state);
                 return [canvas.toDataURL('image/webp',.92).split(',')[1],scene.bounds('masculine'),scene.bounds('feminine')];
             };
@@ -44,6 +45,12 @@ fs.mkdirSync(test,{recursive:true});
             fs.writeFileSync(file,buf);
             console.log(path.basename(file),buf.length,areas.map(box=>[box.left,box.top,box.width,box.height,box.mouthX,box.mouthY].map(Math.round)));
         }
+        for (const [name,w,h] of [['wide',1200,750],['tall',550,1000]]) {
+            for (const gender of ['masculine','feminine']) {
+                await save(out+'/'+name+'-'+gender+'.webp',w,h,1700,{phase:'present',gender});
+            }
+        }
+        if (process.argv.includes('--pointing')) return;
         await save(out+'/wide.webp',1200,750,0);
         await save(out+'/tall.webp',550,1000,0);
         if(process.argv.includes('--inspect')){

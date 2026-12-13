@@ -114,6 +114,16 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $card = ll_tools_game_demo_word($word, 'feminine', $clips);
         $this->assertSame('intro.mp3', $card['intro']);
         $this->assertSame('cat.mp3', $card['audio']);
+        $this->assertSame('', $card['question']);
+        $clips['question']['text'] = 'Pısing HA ça da?';
+        $this->assertSame('question.mp3', ll_tools_game_demo_word($word, 'feminine', $clips)['question']);
+        $this->assertSame('', ll_tools_game_demo_word($word, 'masculine', $clips)['question']);
+        foreach (['hane', 'Şaha', 'êha', 'haş', 'ho ha', 'ha2', 'ha_lık', 'Pısing ça da?'] as $false_cue) {
+            $clips['question']['text'] = $false_cue;
+            $this->assertSame('', ll_tools_game_demo_word($word, 'feminine', $clips)['question']);
+        }
+        $clips['question']['text'] = 'Dik (ho) ça da?';
+        $this->assertSame('question.mp3', ll_tools_game_demo_word($word, 'masculine', $clips)['question']);
         $this->assertSame([13], $card['audio_files'][0]['option_blocked_ids']);
         $this->assertSame([], ll_tools_game_demo_word($word, 'other', $clips));
         $this->assertSame([], ll_tools_game_demo_word($word + ['grammatical_plurality' => 'Plural'], 'feminine', $clips));
