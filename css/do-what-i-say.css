@@ -1,0 +1,95 @@
+dialog.ll-say {
+    --jade:#10504c; --ivory:#fff9e8; --gold:#ffce5b;
+    --size:clamp(45px,7.8vmin,64px);
+    --edge:clamp(10px,2vmin,25px);
+    --top:max(var(--edge),env(safe-area-inset-top));
+    --bottom:max(var(--edge),env(safe-area-inset-bottom));
+    position:fixed!important; inset:0!important; z-index:2147483647;
+    width:100vw!important; height:100vh!important; height:100dvh!important;
+    max-width:none!important; max-height:none!important;
+    border:0!important; border-radius:0!important; padding:0!important; margin:0!important;
+    overflow:hidden!important; background:#173e39; color:var(--ivory);
+    box-sizing:border-box; font:800 18px/1.2 system-ui,sans-serif; direction:ltr;
+    user-select:none; -webkit-user-select:none; touch-action:none; overscroll-behavior:none;
+}
+dialog.ll-say::backdrop { background:#173e39 }
+dialog.ll-say [hidden] {display:none!important}
+dialog.ll-say .ll-say-world,dialog.ll-say .ll-say-field,dialog.ll-say::before {
+    display:block; width:100%; height:100%; max-width:none; position:absolute; inset:0;
+}
+dialog.ll-say::before {
+    content:""; pointer-events:none; z-index:1;
+    background:radial-gradient(ellipse at 50% 47%,transparent 51%,#4f1e082a 100%),
+        linear-gradient(to bottom,#29150940,transparent 16%,transparent 84%,#411b0f59);
+}
+.ll-say .ll-say-field {z-index:2}
+dialog.ll-say button {
+    all:unset; position:relative; box-sizing:border-box; display:grid; place-items:center;
+    width:var(--size); height:var(--size); flex:none; border-radius:50%; cursor:pointer;
+    background:var(--ivory); color:var(--jade); touch-action:none;
+    box-shadow:0 4px 0 #a97944,0 6px 15px #55260540,inset 0 0 0 2px #fff;
+    -webkit-tap-highlight-color:transparent; transition:scale .14s,background-color .14s;
+}
+dialog.ll-say button::before,dialog.ll-say button::after {display:none!important}
+dialog.ll-say button:focus-visible {outline:4px solid white;outline-offset:4px}
+dialog.ll-say button:disabled {cursor:default;opacity:.64}
+dialog.ll-say svg {display:block; width:63%;height:63%;pointer-events:none; overflow:visible;}
+dialog.ll-say button.ll-say-exit,dialog.ll-say button.ll-say-voice {
+    z-index:5; position:absolute; top:var(--top);
+}
+dialog.ll-say button.ll-say-exit {right:max(var(--edge),env(safe-area-inset-right))}
+dialog.ll-say button.ll-say-voice {left:max(var(--edge),env(safe-area-inset-left))}
+dialog.ll-say button.talking {background:var(--gold)}
+.ll-say .ll-say-bar,.ll-say .ll-say-verbs,.ll-say .ll-say-call {
+    position:absolute; z-index:4; display:flex; align-items:center; gap:10px; padding:9px 13px;
+    border:2px solid #fff3cb; background:#0b4643f2; color:var(--ivory);
+    box-shadow:0 3px 0 #622e1385,0 8px 14px #4d260f47;
+    border-radius:80px;
+}
+.ll-say .ll-say-call,.ll-say .ll-say-bar {bottom:var(--bottom);left:50%;transform:translateX(-50%)}
+.ll-say .ll-say-call {max-width:94vw; width:max-content;padding:8px 11px 10px 25px;gap:15px}
+.ll-say .ll-say-status {font-size:clamp(18px,3.2vmin,30px); letter-spacing:-.025em; color:var(--ivory)}
+.ll-say[data-mode="loading"] .ll-say-call,.ll-say[data-mode="error"] .ll-say-call {bottom:45%;padding:16px 22px}
+.ll-say .ll-say-chapters {display:flex;align-items:center;gap:6px;padding-left:12px;border-left:1px solid #fff5}
+dialog.ll-say button.ll-say-tab {width:calc(var(--size)*.85);height:calc(var(--size)*.85);color:var(--ivory);background:transparent;box-shadow:none}
+dialog.ll-say button.ll-say-tab[aria-pressed=true] {color:#073c39;background:#a1e4cc}
+dialog.ll-say button.ll-say-start {background:var(--gold);box-shadow:0 3px 0 #bf701f,inset 0 0 0 2px #ffdf92}
+.ll-say .ll-say-meter {display:flex;align-items:center;gap:clamp(5px,.9vmin,12px)}
+.ll-say .ll-say-meter i {display:block;border-radius:50%;width:clamp(10px,1.6vmin,16px);aspect-ratio:1;background:#39736b;box-shadow:inset 0 0 0 1.5px #78b1a1}
+.ll-say i.ll-say-now {background:var(--ivory);box-shadow:0 0 0 2px #769e89}
+.ll-say i.ll-say-done {background:var(--gold);box-shadow:inset 0 -2px #ca8131}
+.ll-say .ll-say-badge {width:25px;height:25px}
+.ll-say .ll-say-badge svg,.ll-say .ll-say-reward svg {width:100%;height:100%}
+.ll-say .ll-say-reward {position:absolute;inset:42% auto auto 44%;width:12%;height:15%;z-index:5;pointer-events:none;opacity:0;color:var(--gold);filter:drop-shadow(0 4px 0 #af5524)}
+.ll-say .ll-say-reward svg {stroke:#fff2b7}
+dialog.ll-say button.ll-say-target {
+    position:absolute; transform:translate(-50%,-50%); box-shadow:none; background:none;
+    border-radius:27%; border:3px solid transparent;
+}
+.ll-say .ll-say-target[data-object="door"],.ll-say .ll-say-target[data-object="cupboard"] {border-radius:14px}
+.ll-say .ll-say-target span {display:none}
+dialog.ll-say button.ll-say-target.chosen,dialog.ll-say button.guided {
+    border-color:#fff7bb; box-shadow:0 0 15px 4px #ffba2a9c,inset 0 0 17px #ffdf6b82;
+}
+dialog.ll-say button.ll-say-target.retry {border-color:#ff8a66; background:#f559442e}
+dialog.ll-say button.guided span {
+    display:block;position:absolute; width:var(--size);height:var(--size);left:52%;top:52%;
+    filter:drop-shadow(0 2px 3px #44220788);animation:ll-say-point .91s infinite alternate ease-in-out;
+}
+dialog.ll-say button.guided span svg {width:100%;height:100%}
+.ll-say .ll-say-verbs {transform:translate(-50%,-50%);z-index:6;padding:10px 12px 13px;gap:12px}
+dialog.ll-say button.ll-say-action.guided {background:var(--gold);animation:ll-say-point .77s infinite alternate}
+@keyframes ll-say-point {to {scale:1.14;translate:0 4px}}
+@media (hover:hover) {
+    dialog.ll-say button:not(.ll-say-target):hover {scale:1.06}
+    dialog.ll-say button.ll-say-target:hover {border-color:#fff3beaa}
+}
+dialog.ll-say button:not(.ll-say-target):active {scale:.94}
+@media (max-width:540px),(max-height:500px) {
+    .ll-say .ll-say-call {gap:9px;padding:7px 8px 9px 16px;}
+    .ll-say .ll-say-chapters {gap:2px;padding-left:6px}
+    .ll-say .ll-say-bar {padding:4px 10px}
+}
+@media (prefers-reduced-motion:reduce) {
+    dialog.ll-say * {animation:none!important;transition:none!important}
+}

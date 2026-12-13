@@ -17,18 +17,23 @@ test.use({
     launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
 });
 
-async function renderPrivateSection(page, {adventure = false, explorer = false} = {}) {
+async function renderPrivateSection(page, {adventure = false, explorer = false, say = false} = {}) {
     await page.setContent(`
         <div data-ll-wordset-games-root>
             ${adventure ? '<a href="/adventure/" data-zo-adventure><img src="/1.svg"><strong>Adventure</strong></a>' : ''}
             <section data-ll-game-demos>
                 <h2>Private demos</h2>
                 <div class="ll-wordset-games-catalog">
+                    ${say ? '<article data-ll-demo-card="do-what-i-say"><img alt=""><button data-ll-demo-play>Play</button></article>' : ''}
                     ${explorer ? '<article data-ll-demo-card="explorer">Explore</article>' : ''}
                 </div>
             </section>
         </div>`);
-    await page.evaluate(() => { window.LLToolsGameDemos = {text: {play: 'Play'}}; });
+    await page.evaluate(() => {
+        window.LLToolsGameDemos = {text: {play: 'Play'}, say: {text: {title: 'Dediğimi Yap'}, assets: {version: 'test'}}};
+        window.launches = [];
+        window.LLDoWhatISay = {open(options) { window.launches.push(options); }};
+    });
     await page.addScriptTag({path: path.join(root, 'js/wordset-game-demos.js')});
     return page.locator('[data-ll-game-demos]');
 }
@@ -41,6 +46,21 @@ test('the private section prepends the authorized adventure without either publi
     await expect(section.locator('h3')).toHaveText('Adventure');
     expect(await section.locator('[data-ll-demo-card]').evaluateAll(cards => cards.map(c => c.dataset.llDemoCard)))
         .toEqual(['adventure', 'explorer']);
+});
+
+test('the command game leads private demos and consumes only its owner shortcut', async ({page}) => {
+    await page.route(origin + '**', route => route.fulfill({body: '', contentType: 'text/html'}));
+    await page.goto(origin + '?ll_demo=do-what-i-say&keep=1');
+    const section = await renderPrivateSection(page, {adventure: true, explorer: true, say: true});
+    expect(await section.locator('[data-ll-demo-card]').evaluateAll(cards => cards.map(c => c.dataset.llDemoCard)))
+        .toEqual(['do-what-i-say', 'adventure', 'explorer']);
+    await expect(page).toHaveURL(origin + '?keep=1');
+    expect(await page.evaluate(() => window.launches.map(o => [o.text.title, o.assets.version]))).toEqual([['Dediğimi Yap', 'test']]);
+    await page.evaluate(() => window.launches[0].onClose());
+    await expect(section.locator('[data-ll-demo-play]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await section.locator('[data-ll-demo-card="do-what-i-say"] img').dispatchEvent('click');
+    expect(await page.evaluate(() => window.launches.length)).toBe(3);
 });
 
 test('the private section hides only when there are no remaining demos', async ({page}) => {

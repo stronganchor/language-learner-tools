@@ -364,6 +364,44 @@ function ll_tools_game_demo_text(): array {
     ];
 }
 
+/** Keep the fixed recording preview separate from the public picture game settings. */
+function ll_tools_do_what_i_say_text(): array {
+    $common = ll_tools_gender_game_text();
+    $english = [
+        'title' => __('Do What I Say', 'll-tools-text-domain'),
+        'toys' => __('Toys', 'll-tools-text-domain'),
+        'room' => __('Room', 'll-tools-text-domain'),
+        'up' => __('Pick up', 'll-tools-text-domain'),
+        'down' => __('Put down', 'll-tools-text-domain'),
+        'open' => __('Open', 'll-tools-text-domain'),
+        'shut' => __('Close', 'll-tools-text-domain'),
+        'on' => __('Turn on', 'll-tools-text-domain'),
+        'off' => __('Turn off', 'll-tools-text-domain'),
+        'give' => __('Give', 'll-tools-text-domain'),
+        'knock' => __('Knock', 'll-tools-text-domain'),
+        'door' => __('Door', 'll-tools-text-domain'),
+        'light' => __('Light', 'll-tools-text-domain'),
+        'cupboard' => __('Cupboard', 'll-tools-text-domain'),
+        'bird' => __('Bird', 'll-tools-text-domain'),
+        'lion' => __('Lion', 'll-tools-text-domain'),
+        'cow' => __('Cow', 'll-tools-text-domain'),
+        'ball' => __('Ball', 'll-tools-text-domain'),
+    ];
+    $turkish = [
+        'title' => 'Dediğimi Yap', 'toys' => 'Oyuncaklar', 'room' => 'Oda',
+        'up' => 'Al', 'down' => 'Bırak', 'open' => 'Aç', 'shut' => 'Kapat',
+        'on' => 'Aç', 'off' => 'Kapat', 'give' => 'Ver', 'knock' => 'Kapıyı çal',
+        'door' => 'Kapı', 'light' => 'Işık', 'cupboard' => 'Dolap',
+        'bird' => 'Kuş', 'lion' => 'Aslan', 'cow' => 'İnek', 'ball' => 'Top',
+    ];
+    $language = explode('_', ll_tools_current_entity_translation_locale())[0];
+    return ($language === 'tr' ? $turkish : $english) + [
+        'next' => $common['next'], 'win' => $common['goodJob'], 'audioError' => $common['audioError'],
+    ] + array_intersect_key(ll_tools_game_demo_text(), array_flip([
+        'play', 'again', 'close', 'replayAudio', 'error', 'loading', 'progress', 'retry', 'sound',
+    ]));
+}
+
 function ll_tools_enqueue_game_demos(WP_Term $term): void {
     if (!ll_tools_game_demos_allowed($term)) {
         return;
@@ -375,8 +413,16 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
         nocache_headers();
     }
     ll_enqueue_asset_by_timestamp('/css/wordset-game-demos.css', 'll-wordset-game-demos-css', ['ll-wordset-pages-css']);
-    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', [], true);
-    wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', ['text' => ll_tools_game_demo_text()]);
+    ll_enqueue_asset_by_timestamp('/css/do-what-i-say.css', 'll-do-what-i-say-css', ['ll-wordset-game-demos-css']);
+    ll_enqueue_asset_by_timestamp('/js/do-what-i-say.js', 'll-do-what-i-say', [], true);
+    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', ['ll-do-what-i-say'], true);
+    wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', [
+        'text' => ll_tools_game_demo_text(),
+        'say' => [
+            'text' => ll_tools_do_what_i_say_text(),
+            'assets' => ['base' => LL_TOOLS_BASE_URL, 'version' => LL_TOOLS_VERSION],
+        ],
+    ]);
 }
 
 function ll_tools_hungry_monsters_config(): array {
@@ -409,6 +455,7 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
         return;
     }
     $text = ll_tools_game_demo_text();
+    $say = ll_tools_do_what_i_say_text();
     ?>
     <section class="ll-game-demos" data-ll-game-demos aria-labelledby="ll-game-demos-title">
         <h2 id="ll-game-demos-title">
@@ -416,6 +463,21 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
             <?php echo esc_html($text['section']); ?>
         </h2>
         <div class="ll-wordset-games-catalog">
+            <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="do-what-i-say">
+                <div class="ll-wordset-game-card__preview">
+                    <img src="<?php echo esc_url(LL_TOOLS_BASE_URL . 'media/do-what-i-say/card.webp?ver=' . LL_TOOLS_VERSION); ?>" alt="" loading="lazy" decoding="async">
+                </div>
+                <div class="ll-wordset-game-card__body">
+                    <h3 class="ll-wordset-game-card__title"><?php echo esc_html($say['title']); ?></h3>
+                </div>
+                <div class="ll-wordset-game-card__actions">
+                    <button type="button" class="ll-wordset-game-card__launch" data-ll-demo-play aria-haspopup="dialog"
+                        aria-label="<?php echo esc_attr($text['play'] . ' ' . $say['title']); ?>">
+                        <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><path d="M1 0 12 7 1 14Z"/></svg>
+                        <?php echo esc_html($text['play']); ?>
+                    </button>
+                </div>
+            </article>
             <?php if (function_exists('zo_bingol_explorer_allowed') && zo_bingol_explorer_allowed()) : ?>
                 <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="explorer">
                     <div class="ll-wordset-game-card__preview ll-game-demos__map" aria-hidden="true">

@@ -6,6 +6,37 @@ for Bingöl Merkez. Direct links use `?ll_game=dragon-hatchery` or
 endpoint. The owner-only section is reserved for the remaining previews and
 admin links. Keep its access check separate from the public games.
 
+Do What I Say (Dediğimi Yap) leads the private section. The owner can use
+`?ll_demo=do-what-i-say` on the Bingöl Merkez Games page to open it directly.
+Only `ll_tools_game_demos_allowed()` grants access to the card and launcher.
+`js/wordset-game-demos.js` passes the localized labels and plugin asset root
+to `LLDoWhatISay.open()`. This preview uses a fixed set of recorded commands.
+It skips the lesson selector, public game catalog, study credit and offline exports.
+
+The current demo requires WebGL 2, Web Audio and gzip DecompressionStream.
+The learner can choose either chapter. Tap an object and select its action,
+or swipe a toy up or down. The teacher models the instruction again on a miss
+and gives a delayed visual hint. Two hands allow overlapping pickups.
+Ten toy turns include a second pickup so the cow can be given to the teacher.
+Seven room turns use the light, door and cupboard. Only the teacher cues are
+bundled. The source classroom videos and Blender project stay outside the
+plugin. As with the other games, the launcher is private and the media URLs
+are ordinary static plugin files.
+
+To regenerate the model, open the original Ev Eşyası production tree with
+Blender 4.5 in background mode. Keep the original passages, atelier and home
+directories adjacent. The exporter works in memory and leaves the file intact.
+
+    blender -b passages/Gecisler.blend --python-exit-code 1 -P scripts/do-what-i-say/build.py -- media/do-what-i-say
+
+The film's continuous hand and shape keys drive picking, pointing and knocking.
+The binary contains gzip-compressed indexed geometry, vertex colors and
+alternate poses consumed by js/do-what-i-say-scene.js. Use the corresponding
+teacher-only cuts from the First 14 collection plus the door knock and cow
+handoff from the full recording list. Encode each mono clip at 32 kHz, 80 kbps
+without file metadata. Run do-what-i-say.spec.js to exercise all 16 audio buffers
+and actions against the real model on phone and desktop layouts.
+
 The Bingöl decks require reviewed clips. Other courses that opt into Dragon
 Hatchery with an owned starter can still teach with isolation audio alone.
 Hungry Monsters adds a direct home shortcut for the 5–9 group and children
@@ -71,7 +102,7 @@ node test-results/3d/node_modules/esbuild/bin/esbuild test-results/3d/node_modul
 cp test-results/3d/node_modules/three/LICENSE js/vendor/three-LICENSE.txt
 ```
 
-When upgrading Three.js, change both imports together and keep the license.
+When upgrading Three.js, change all scene imports together and keep the license.
 Run `private-game-demos.spec.js` and `dragon-layers.spec.js` with Chromium and `WordsetGamesTest` for
 the PHP access checks. Check the live desktop and mobile scenes, including
 correct and wrong answers, with real recordings. Devices without WebGL 2

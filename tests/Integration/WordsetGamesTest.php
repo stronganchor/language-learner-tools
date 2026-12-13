@@ -51,7 +51,11 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         try {
             foreach ([0, $admin] as $id) {
                 wp_set_current_user($id);
-                foreach (['hungry-monsters', 'dragon-hatchery'] as $slug) {
+                $_GET['ll_demo'] = 'do-what-i-say';
+                ob_start();
+                ll_tools_render_game_demos($term, false);
+                $this->assertSame('', ob_get_clean());
+                foreach (['hungry-monsters', 'dragon-hatchery', 'do-what-i-say'] as $slug) {
                     $_GET['ll_game'] = $slug;
                     $this->assertFalse(ll_tools_game_demos_allowed($term));
                     $this->assertFalse(ll_tools_wordset_games_guest_can_play($slug));
@@ -61,6 +65,43 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                     $this->assertFalse(wp_style_is('ll-' . $slug . '-css', 'enqueued'));
                 }
             }
+        } finally {
+            remove_filter('home_url', $site);
+        }
+    }
+
+    public function test_do_what_i_say_is_an_owner_preview_outside_the_launch_catalog(): void
+    {
+        // Seed the two IDs used by the site-specific preview gate in the test database.
+        $fixture = static fn(array $data): array => ['ID' => 2] + $data;
+        add_filter('wp_pre_insert_user_data', $fixture);
+        try {
+            $owner = self::factory()->user->create(['role' => 'administrator']);
+        } finally {
+            remove_filter('wp_pre_insert_user_data', $fixture);
+        }
+        [$ws, $student] = $this->createBingolPictureFixture();
+        $term = get_term($ws, 'wordset');
+        wp_set_current_user($owner);
+        $this->assertFalse(ll_tools_game_demos_allowed($term));
+        $site = static fn(): string => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        try {
+            $this->assertTrue(ll_tools_game_demos_allowed($term));
+            $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+            $this->assertFalse(ll_tools_game_demos_allowed(get_term($other, 'wordset')));
+            ob_start();
+            ll_tools_render_game_demos($term, false);
+            $html = ob_get_clean();
+            $this->assertStringContainsString('data-ll-demo-card="do-what-i-say"', $html);
+            $this->assertStringContainsString('media/do-what-i-say/card.webp', $html);
+            $this->assertStringContainsString('data-ll-demo-play', $html);
+            $this->assertStringNotContainsString('data-ll-wordset-game-launch', $html);
+            $this->assertArrayNotHasKey('do-what-i-say', ll_tools_wordset_games_shell_catalog(false, $owner, $ws));
+            $this->assertNull(ll_tools_wordset_games_build_launch_entry('do-what-i-say', $ws, $owner));
+            $this->assertFalse(ll_tools_wordset_games_guest_can_play('do-what-i-say', $ws));
+            wp_set_current_user($student);
+            $this->assertFalse(ll_tools_game_demos_allowed($term));
         } finally {
             remove_filter('home_url', $site);
         }
