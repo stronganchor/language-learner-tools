@@ -5,6 +5,7 @@ Blender Z up, faces -Y. Each exported joint is a parented, editable Blender empt
 import bpy
 import json
 import random
+import runpy
 import struct
 from math import sin, cos, pi, tau, sqrt
 from mathutils import Vector, Euler
@@ -181,9 +182,11 @@ def surface(a,h):
     return Vector((r*sin(a),-r*cos(a),1.102+1.04*h))
 
 
-ball(joint('whole'), skin, (0,0,1.102), (.771,.771,1.048),60,taper=.18)
+shell = joint('shell')
+ball(joint('whole', parent=shell), skin, (0,0,1.102), (.765,.765,1.04),60,taper=.18)
 for top in (False,True):
-    shell = joint('cap' if top else 'cup')
+    # Split along the zigzag rim so five curved panels peel away separately.
+    pieces = [joint('cap', parent=shell)] if top else [joint('cup'+str(i), parent=shell) for i in range(5)]
     rim = []
     for j in range(61):
         a = tau*j/60
@@ -192,10 +195,16 @@ for top in (False,True):
     for i in range(17):
         t = sin(i*pi/32)
         rows.append([surface(a,h*(1-t)+(.99999 if top else -.99999)*t) for a,h in rim])
-    grid(shell, skin, rows, False, not top)
     inner = [[Vector((p.x*.945,p.y*.945,1.102+(p.z-1.102)*.953)) for p in row] for row in rows]
-    grid(shell, 'ecab6a', inner, False, top)
-    grid(shell, ivory, [rows[0],inner[0]], False, top)
+    for n, piece in enumerate(pieces):
+        section = slice(None) if top else slice(n*12, n*12+13)
+        outside, inside = [[row[section] for row in grid_rows] for grid_rows in (rows, inner)]
+        grid(piece, skin, outside, False, not top)
+        grid(piece, 'ecab6a', inside, False, top)
+        grid(piece, ivory, [outside[0],inside[0]], False, top)
+        if not top:
+            for j in (0,-1):
+                grid(piece, ivory, [[p[j] for p in outside],[p[j] for p in inside]], False, j==0)
     for h,n,offset,r,color in ((-.45,9,.33,.107,spot),(-.63,9,.72,.048,gold),(.305,11,.13,.062,glow),(.565,8,-.24,.127,spot),(.776,8,.03,.048,gold)):
         if (h>0)!=top:
             continue
@@ -203,9 +212,12 @@ for top in (False,True):
             a = tau*j/n+offset
             point = surface(a,h)
             normal = (surface(a+.01,h)-point).cross(surface(a,h+.01)-point).normalized()
-            ball(shell, color, point-normal*.014, (r,r*.93,.038), 12, normal.to_track_quat('Z','Y').to_euler())
+            piece = pieces[int((a % tau) / tau * len(pieces))]
+            for parent in (piece, 'whole'):
+                ball(parent, color, point-normal*.014, (r,r*.93,.038), 12, normal.to_track_quat('Z','Y').to_euler())
     if top:
-        ball(shell, gold, (0,0,2.113), (.103,.103,.054), 16)
+        for parent in ('cap', 'whole'):
+            ball(parent, gold, (0,0,2.113), (.103,.103,.054), 16)
 
 # Woven branch nest above moss, wildflowers and facets of a suspended island.
 island = joint('island')
@@ -282,18 +294,19 @@ for name,pivot in parts.items():
             faces.extend(start+i for i in triangle.vertices)
     chunks[name] = [first,len(faces)-first,list(pivot.location),pivot.parent.name if pivot.parent else None]
 assert len(points)//13 < 65536
-header = json.dumps([len(points)//13,chunks],separators=(',',':')).encode()
+animate = runpy.run_path(str(Path(__file__).with_name('animation.py')))['animate']
+motion = animate(scene, parts)
+header = json.dumps([len(points)//13,chunks,motion],separators=(',',':')).encode()
 header += b' ' * (-len(header)%4)
 assets = ROOT/'media/dragon-hatchery'
 assets.mkdir(exist_ok=True, parents=True)
 with (assets/'hatchery.bin').open('wb') as out:
     out.write(struct.pack('<I',len(header))+header+points+struct.pack('<%dH'%len(faces),*faces))
 print('Hatchery:',len(points)//13,'vertices',len(faces)//3,'triangles')
-parts['body'].location.z = .14
-for part in ('cap','cup','whole'):
-    parts[part].location.x = -3.1
 for i,key in enumerate(('peak','fir','cloud','shard','spark')):
-    parts[key].location = ((i-2)*2,4,-1)
+    parts[key].hide_set(True)
+    parts[key].hide_render = True
+scene.frame_set(1)
 scene.world = bpy.data.worlds.new('Alpine sky')
 scene.world.color = (.74,.91,1)
 folder = ROOT/'test-results/dragon-hatchery'

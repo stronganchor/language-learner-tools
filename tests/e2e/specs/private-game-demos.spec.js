@@ -11,7 +11,7 @@ const words = Array.from({length: 8}, (_, n) => ({
 }));
 const assets = {base: origin, version: 'test', masculine: origin + 'ho-ho-ho.mp3', feminine: origin + 'ha-ha-ha.mp3'};
 test.use({
-    video: 'off', reducedMotion: 'reduce', viewport: {width: 390, height: 844},
+    video: 'off', contextOptions: {reducedMotion: 'reduce'}, viewport: {width: 390, height: 844},
     launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
 });
 
@@ -100,6 +100,80 @@ test('every noun and replay gets both laughs in a fixed order, with the introduc
     await expect(play).toBeFocused();
 });
 
+test('3D eggs and dragons move through hatching and flight, with still poses for reduced motion', async ({page}) => {
+    await mount(page);
+    const changes = await page.evaluate(async () => {
+        // A transparent scene excludes the moving valley and clouds. Sample
+        // above the nest at fixed times, independent of screen refresh rate.
+        const {createScene} = await import('/js/dragon-hatchery-scene.js');
+        const bytes = await (await fetch('/media/dragon-hatchery/hatchery.bin')).arrayBuffer();
+        const canvas = document.createElement('canvas');
+        const scene = createScene(canvas, bytes, true);
+        const gl = canvas.getContext('webgl2');
+        scene.reduceLoad();
+        function frame(hits, flight, time, still, age) {
+            scene.draw(192, 192, [{x: .5, y: .5, width: 1, lift: 0, age, hits}], time, flight, still);
+            const pixels = new Uint8Array(192 * 128 * 4);
+            gl.readPixels(0, 64, 192, 128, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            return pixels;
+        }
+        function changedPixels(a, b) {
+            let count = 0;
+            for (let i = 0; i < a.length; i += 4) {
+                if (Math.abs(a[i] - b[i]) + Math.abs(a[i+1] - b[i+1]) + Math.abs(a[i+2] - b[i+2]) > 60) count++;
+            }
+            return count;
+        }
+        try {
+            return [0, 1, 2, 3, 4].map(stage => {
+                const hits = Math.min(stage, 3);
+                const loop = (time, still) => frame(hits, stage === 4 ? 3 + time : 0, time, still, 10 + time);
+                const settled = loop(.67, false);
+                const early = frame(hits, stage === 4 ? .25 : 0, .67, false, stage === 4 ? 10 : .25);
+                return {
+                    transition: changedPixels(early, settled),
+                    moving: changedPixels(loop(.1, false), settled),
+                    still: changedPixels(loop(.1, true), loop(.67, true)),
+                };
+            });
+        } finally {
+            scene.dispose();
+        }
+    });
+    changes.forEach(({transition, moving, still}, stage) => {
+        if (stage > 0) expect(transition, 'entering stage ' + stage).toBeGreaterThan(100);
+        expect(moving, 'animation at stage ' + stage).toBeGreaterThan(100);
+        expect(still, 'reduced motion at stage ' + stage).toBe(0);
+    });
+});
+
+test('replaying or missing a moving egg leaves it intact until the correct recall', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await mount(page);
+    const play = page.locator('[data-ll-demo-play]').last();
+    await play.click();
+    const scene = page.locator('dialog.ll-dragon');
+    await expect(scene).toHaveAttribute('data-renderer', 'webgl');
+    await expect(scene).toHaveAttribute('data-state', 'ready');
+    const prompt = await scene.locator('audio').getAttribute('src');
+    const id = words.find(word => word.audio === prompt).id;
+    const target = scene.locator('[data-word-id="' + id + '"]');
+    const wrong = scene.locator('[data-dragon-egg]:visible:not([data-word-id="' + id + '"])');
+    const heard = await page.evaluate(() => window.heard);
+    await scene.locator('[data-dragon-audio]').click();
+    await wrong.click();
+    await expect(scene).toHaveAttribute('data-state', 'ready');
+    expect(await page.evaluate(() => window.heard)).toEqual([...heard, prompt, prompt]);
+    await expect(wrong).toBeDisabled();
+    await expect(scene.locator('[data-stage="0"]')).toHaveCount(4);
+    await target.click();
+    await expect(target).toHaveAttribute('data-stage', '1');
+    await expect(scene.locator('[data-stage="0"]')).toHaveCount(3);
+    await scene.locator('[data-dragon-close]').click();
+    await expect(scene).toHaveCount(0);
+    await expect(play).toBeFocused();
+});
+
 test('each egg needs three recalls before the final flight', async ({page}) => {
     await mount(page);
     await page.locator('[data-ll-demo-play]').last().click();
@@ -176,6 +250,17 @@ test('both demos have a playable fallback without WebGL', async ({page}) => {
     await buttons.last().click();
     await expect(page.locator('dialog.ll-dragon')).toHaveAttribute('data-renderer', 'fallback');
     await expect(page.locator('dialog.ll-dragon')).toHaveAttribute('data-state', 'ready');
+    const egg = page.locator('[data-dragon-egg="0"] .ll-dragon__art');
+    await expect(egg).toHaveCSS('background-image', /0-0\.webp/);
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog[open]')).toHaveCount(0);
+
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    const [animation] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/0-0-motion.webp')),
+        buttons.last().click(),
+    ]);
+    await expect(egg).toHaveCSS('background-image', /0-0-motion\.webp/);
+    expect((await animation.body()).includes('ANMF')).toBe(true);
+    await page.keyboard.press('Escape');
 });

@@ -17,7 +17,7 @@ const palettes = [
 function library(bytes, material) {
     const view = new DataView(bytes);
     const length = view.getUint32(0,true);
-    const [count, parts] = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)));
+    const [count, parts, motion] = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)));
     const xyz = new Float32Array(count*3), normals = new Int8Array(count*3);
     const paint = palettes.map(() => new Uint8Array(count*3));
     const tint = new THREE.Color();
@@ -62,11 +62,18 @@ function library(bytes, material) {
     function dragon(parent,k) {
         const rig = {};
         for (const [name,part] of Object.entries(parts)) {
-            if (name==='body' || part[3]) rig[name] = mesh(name,rig[part[3]] || parent,k);
+            if (name==='shell') {
+                rig.shell = new THREE.Group();
+                parent.add(rig.shell);
+            } else if (name==='body' || part[3]) {
+                rig[name] = mesh(name,rig[part[3]] || parent,k);
+            } else continue;
+            // Blender XYZ uses the opposite multiplication order to Three.js.
+            rig[name].rotation.order = 'ZYX';
         }
         return rig;
     }
-    return {mesh,dragon,dispose:()=>geometries.forEach(geo=>geo.dispose())};
+    return {mesh,dragon,motion,dispose:()=>geometries.forEach(geo=>geo.dispose())};
 }
 
 function valley(lib,group) {
@@ -95,84 +102,88 @@ function valley(lib,group) {
     };
 }
 
+// Each loop is a pair of Blender frame numbers. In between are the
+// one-shot crack, peek, hatch and take-off actions. Blend out of whatever
+// idle pose was on screen when a learner answered, without resetting time.
+function animate(rig, motion) {
+    const {fps,loops} = motion;
+    const tracks = motion.tracks.map(([name,property,axis,start,samples]) => {
+        const vector = rig[name][property];
+        function at(frame) {
+            // The seamless shell is swapped for the six fitted pieces on
+            // a single Blender frame. Never interpolate their visibility.
+            if (axis==='*' && (name==='whole' || name==='cap' || name.startsWith('cup')) && frame<54) {
+                frame = Math.floor(frame);
+            }
+            const x = max(0,min(samples.length-1,frame-start));
+            const i = Math.floor(x);
+            return samples[i]+(x-i)*(samples[Math.ceil(x)]-samples[i]);
+        }
+        return (frame,other,weight) => {
+            const value = weight ? at(frame)*(1-weight)+at(other)*weight : at(frame);
+            if (axis==='*') {
+                rig[name].visible = value>.001;
+                vector.setScalar(value);
+            } else vector[axis] = value;
+        };
+    });
+    function loop(stage,time) {
+        const [first,last] = loops[stage];
+        return first+time*fps%(last-first);
+    }
+    return (stage,age,time,still) => {
+        let frame = loops[stage][0], other, weight=0;
+        if (!still) {
+            const from = stage ? loops[stage-1][1] : frame;
+            const elapsed = age*fps;
+            if (stage && elapsed < frame-from) {
+                frame = from+elapsed;
+                if (elapsed<4) {
+                    other = loop(stage-1,time);
+                    weight = 1-smooth(elapsed/4);
+                } else if (loops[stage][0]-frame<4) {
+                    other = loop(stage,time);
+                    weight = smooth(1-(loops[stage][0]-frame)/4);
+                }
+            } else frame = loop(stage,time);
+        }
+        for (const apply of tracks) apply(frame,other,weight);
+    };
+}
+
 function nest(lib,scene,k) {
-    const root = new THREE.Group(), base = new THREE.Group();
+    const root = new THREE.Group();
     scene.add(root);
-    root.add(base);
-    lib.mesh('island',base);
-    const shell = new THREE.Group();
-    base.add(shell);
-    const cap = lib.mesh('cap',shell,k), cup = lib.mesh('cup',shell,k), whole = lib.mesh('whole',shell,k);
+    const base = lib.mesh('island',root);
     const rig = lib.dragon(root,k);
+    const play = animate(rig,lib.motion);
     const shards = Array.from({length:11},(_,i)=>{
         const m = lib.mesh(i%2 ? 'spark' : 'shard',root,k);
         m.castShadow = false;
         return m;
     });
-    return {root,base,shell,cap,cup,whole,rig,shards};
+    return {root,base,rig,shards,play};
 }
 
 function pose(slot,egg,k,t,flight,still) {
-    const {root,base,shell,cap,cup,whole,rig,shards} = slot;
-    const stage = egg.hits;
-    const age = egg.age;
-    const bob = still ? 0 : sin(t*2.9+k*2);
-    const flying = smooth(flight/1.25);
-    const start = smooth((age-.09)/.41);
-    const peek = stage===2 ? start : stage===3 ? 1 : 0;
-    const hatch = stage===3 ? smooth(age/.55) : 0;
-    const bounce = stage===3 ? sin(PI*clamp(age/.76)) : 0;
-    const wiggle = still ? 0 : egg.intro ? sin(t*8)*.09 : egg.missed ? sin(t*24)*.1 : .024*sin(t*1.75+k);
+    const {root,base,rig,shards,play} = slot;
+    const stage = flight>0 ? 4 : egg.hits;
+    const age = flight>0 ? flight : egg.age;
+    const time = t+.417*k;
+    const flying = smooth((flight-.21)/1.28);
+    play(stage,age,time,still);
+    if (!still) {
+        // Introductions and mistakes move only the relevant nest. During
+        // recall the idle phases are independent of the requested word.
+        if (egg.intro) rig.shell.rotation.y += .094*sin(4*PI*time);
+        if (egg.missed) root.position.x += root.scale.x*.07*sin(8*PI*time);
+    }
     base.visible = flying<1;
     base.position.z = -flying*3.45;
-    shell.rotation.y = wiggle+(stage===1 ? sin(age*29)*.135*max(0,1-age/.7) : 0);
-    whole.visible = stage===0;
-    cap.visible = stage<2 || (stage===2 && age<.74);
-    cup.visible = hatch<1;
-    // The cap leaves on a ballistic arc. The cup drops out as the dragon
-    // pushes off the nest. This preserves their matching, toothed rims.
-    if (stage===2) {
-        const p = clamp(age/.74);
-        cap.rotation.y = p*3.6;
-        cap.position.set(-sin(p*3.6)*1.32+p*.92,p*2,1.32*(1-cos(p*3.6))+2.1*p-4.4*p*p);
-        cap.scale.setScalar(1-.94*smooth((p-.41)/.59));
-    } else {
-        cap.rotation.y=stage===1 ? .042+.019*bob : 0;
-        cap.position.set(0,0,stage===1 ? .095+.198*sin(clamp(age/.62)*PI) : 0);
-        cap.scale.setScalar(1);
-    }
-    cup.position.z = -.11*peek-.5*hatch;
-    cup.scale.setScalar(1-.79*hatch);
-    const dragon = rig.body;
-    dragon.visible = peek>0;
-    if (dragon.visible) {
-        const growth = (.53+.31*peek+.16*hatch)*(1-.08*flying);
-        const pulse = still ? 0 : .022*sin(t*3+k);
-        const jump = sin(PI*clamp(flight/.85));
-        dragon.scale.set(growth,growth,growth*(1+pulse));
-        dragon.position.set(0,-.02-.17*bounce,.142+.068*(1-hatch)-.48*(1-peek)+.416*bounce+.26*jump+.065*bob*flying);
-        dragon.rotation.set(-.19*flying+.045*bounce,.09*bob*flying,still ? 0 : .13*sin(t*1.35+k)+.15*flying*cos(t*1.9));
-        rig.head.rotation.set(-.105-.052*bob+.17*flying,.088*bob,still ? 0 : .118*cos(t*1.58+k));
-        rig.jaw.rotation.x = .14+.06*bob+.24*bounce;
-        rig.tail.visible = hatch>.63;
-        rig.tail.rotation.z = .19*bob;
-        const blink = still ? 1 : 1-.955*max(0,1-Math.abs((t+k*.63)%3.94-3.6)/.096);
-        for (const s of [-1,1]) {
-            rig['eye'+s].scale.z = blink;
-            rig['ear'+s].rotation.y = s*(.092*bob-.14*bounce);
-            rig['hand'+s].rotation.x = -.17-.063*bob+.36*flying;
-            rig['hand'+s].rotation.y = -s*(.07+.32*bounce+.4*flying);
-            rig['foot'+s].rotation.x = .05+.83*flying+.33*bounce;
-            const wing = rig['wing'+s];
-            wing.visible = hatch>0;
-            const beat = still ? 0 : sin((flying>0 ? 13 : 6)*t+k);
-            wing.rotation.z = s*(1.55*(1-hatch)+.31+.18*beat);
-            wing.rotation.y = s*(.11+.096*beat+flying*(.16+.48*beat)-.25*bounce);
-        }
-    }
-    const p = age/.78;
+    // Short bursts coincide with the first knock, cap lift and shell break.
+    const p = (age-.18)/.82;
     shards.forEach((m,i)=>{
-        m.visible = stage>0 && p<1 && !still;
+        m.visible = stage>0 && stage<4 && p>=0 && p<1 && !still;
         if (!m.visible) return;
         const a = 2*PI*i/shards.length;
         const radius = .43+p*1.23;
@@ -229,12 +240,17 @@ export function createScene(canvas,bytes,transparent=false) {
             const item = items[i];
             root.visible = !!item;
             if (!item) return;
-            const lag = max(0,flight-.108*i);
-            const fly = smooth(lag/1.25);
+            const lag = max(0,flight-.16*i);
+            const fly = smooth((lag-.2)/1.3);
             const scale = item.width*span/3.35;
             const yaw = (item.x-.5)*camera.aspect;
-            const wobble = still ? 0 : .031*sin(t*1.96+i*1.13);
+            const wobble = still ? 0 : .031*sin(t*PI*(fly ? 2 : 1)+i*1.13);
             root.position.set(yaw*span, -1.53*fly, (.5-item.y)*span+scale*(wobble-.791)+item.lift*span*fly);
+            if (fly && !still) {
+                const swoop = sin(PI*clamp((lag-.21)/1.89));
+                root.position.y -= 1.6*swoop;
+                root.position.x += scale*(i%2 ? -1 : 1)*(.19*swoop+.07*fly*sin(t*2*PI+i));
+            }
             root.scale.setScalar(scale);
             root.rotation.z=-yaw*.248+.061*sin(i*2.74);
             pose(slot,item,i,t,lag,still);

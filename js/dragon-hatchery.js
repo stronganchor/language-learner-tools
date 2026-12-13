@@ -123,7 +123,8 @@
         }
         function setStill(egg,i) {
             if (dialog.dataset.renderer !== 'fallback') return;
-            egg.art.style.backgroundImage = 'url("' + asset(i + '-' + (flight ? 4 : egg.hits) + '.webp') + '")';
+            const file = i + '-' + (flight ? 4 : egg.hits) + (reduced ? '.webp' : '-motion.webp');
+            egg.art.style.backgroundImage = 'url("' + asset(file) + '")';
         }
         canvas.addEventListener('webglcontextlost', staticView);
         async function loadScene() {
@@ -313,7 +314,7 @@
             if (!options.length) {
                 state('flying');
                 effect([523,659,784,1047,988,1175,1568], .15);
-                after(reduced ? 300 : 1950, () => {
+                after(reduced ? 300 : 2650, () => {
                     state('won');
                     message('win','again');
                 });
@@ -345,7 +346,9 @@
             const hatched = eggs.filter(item => item.hits === 3).length;
             progress.setAttribute('aria-valuenow',hatched);
             progress.children[eggs.indexOf(egg)].classList.toggle('hatched',egg.hits === 3);
-            after(egg.hits === 3 ? 1220 : 780, () => {
+            // Let the 24, 30 and 36-frame Blender actions finish before
+            // introducing a picture or rearranging the nests.
+            after(reduced ? 480 : egg.hits * 250 + 750, () => {
                 egg.el.classList.remove('reward');
                 eggs.forEach(item => {
                     item.missed = false;

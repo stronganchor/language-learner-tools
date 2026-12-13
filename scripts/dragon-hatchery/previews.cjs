@@ -36,7 +36,7 @@ const folder = path.join(root,'media/dragon-hatchery');
             const item = (hits,x,y,width) => ({x,y,width,hits,age:10,lift:0});
             window.still = (index,hits) => {
                 const row = [];
-                row[index]=item(Math.min(3,hits),.5,.5,1.071);
+                row[index]=item(Math.min(3,hits),.5,hits===4 ? .57 : .524,.95);
                 clear.draw(480,448,row,0,hits===4 ? 3 : 0,true);
                 return layer.toDataURL('image/webp',.92);
             };

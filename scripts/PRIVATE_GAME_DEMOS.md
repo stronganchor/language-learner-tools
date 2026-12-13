@@ -20,7 +20,8 @@ The cache is disposable. Original files and other lessons are unchanged.
   word's introduction. The voice rebuild script documents the source recordings
   and processing. Update `laughPeaks` in `js/hungry-monsters.js` if timings change.
 - [Dragon Hatchery](dragon-hatchery/README.md) uses each egg's three
-  correct recalls to control the shell, head, wings and flight.
+  correct recalls to advance a keyframed Blender timeline. The same
+  joint movements are rendered into fallback loops for non-WebGL devices.
 
 The game scripts import a scene module at launch using the plugin version as
 a cache key. Both modules use the same local Three.js ES module. The minified
@@ -37,4 +38,5 @@ When upgrading Three.js, change both imports together and keep the license.
 Run `private-game-demos.spec.js` with Chromium and `WordsetGamesTest` for
 the PHP access checks. Check the live desktop and mobile scenes, including
 correct and wrong answers, with real recordings. Devices without WebGL 2
-use still renders of the Blender scenes and the same game logic.
+use rendered views of the Blender scenes with the same game logic.
+Dragon Hatchery uses still poses when reduced motion is enabled.
