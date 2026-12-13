@@ -1,24 +1,20 @@
-"""Rebuild Hungry Monsters' two voiced bites with soft corn puff crunches.
+"""Rebuild the Hungry Monsters munch from two local Freesound HQ previews.
 
-python scripts/hungry-monsters-munch.py 172134.mp3 172139.mp3 382660.mp3 --output media/hungry-monsters
+python scripts/hungry-monsters-munch.py 275015.mp3 398757.mp3 --output media/hungry-monsters
 
-The three recordings come from Freesound under Creative Commons Zero (CC0).
+Both recordings were released under Creative Commons Zero (CC0 1.0).
 https://creativecommons.org/publicdomain/zero/1.0/
 
-  "Nom_D_01.wav" by PaulMorek
-  https://freesound.org/people/PaulMorek/sounds/172134/
-  https://cdn.freesound.org/previews/172/172134_172194-hq.mp3
+  "Bite (Apple)" by wadaltmon, 44.1 kHz stereo
+  https://freesound.org/people/wadaltmon/sounds/275015/
+  https://cdn.freesound.org/previews/275/275015_4675419-hq.mp3
 
-  "Nom_D_02.wav" by PaulMorek
-  https://freesound.org/people/PaulMorek/sounds/172139/
-  https://cdn.freesound.org/previews/172/172139_172194-hq.mp3
+  "apple - bite & chew.wav" by Anthousai, 48 kHz stereo
+  https://freesound.org/people/Anthousai/sounds/398757/
+  https://cdn.freesound.org/previews/398/398757_5923045-hq.mp3
 
-  "Chomp on Chip.wav" by bbrocer
-  https://freesound.org/people/bbrocer/sounds/382660/
-  https://cdn.freesound.org/previews/382/382660_4297074-hq.mp3
-
-Use the local 44.1 kHz HQ MP3 previews, NumPy, SciPy, SoundFile and
-FFmpeg with libmp3lame on PATH. No network requests are made.
+Use the same NumPy, SciPy, SoundFile and FFmpeg environment as
+hungry-monsters-voices.py. No external files are downloaded by this script.
 """
 import argparse
 from pathlib import Path
@@ -32,58 +28,47 @@ import soundfile as sf
 RATE = 44100
 
 
-def segment(path, start, end, speed, lowpass):
-    first, last = round(start * RATE), round(end * RATE)
+def segment(path, expected_rate, start, end, speed):
+    """Trim the bite or chew, then soften sharp transients before mixing."""
+    first, last = round(start * expected_rate), round(end * expected_rate)
     samples, rate = sf.read(path, start=first, stop=last, always_2d=True)
-    if rate != RATE or len(samples) != last - first:
-        raise ValueError(f"Expected the full 44.1 kHz HQ preview for {path}")
-    clip = signal.resample(samples.mean(axis=1), round(len(samples) / speed))
-    band = signal.butter(3, (104, lowpass), "bandpass", fs=RATE, output="sos")
+    if rate != expected_rate or len(samples) != last - first:
+        raise ValueError(f"Expected the full {expected_rate} Hz HQ preview for {path}")
+    mono = samples.mean(axis=1)
+    clip = signal.resample(mono, round(RATE * len(mono) / rate / speed))
+    band = signal.butter(2, (95, 10400), 'bandpass', fs=RATE, output='sos')
     clip = signal.sosfilt(band, clip)
-    clip = np.tanh(clip / np.std(clip) * .29)
-    clip[:240] *= np.linspace(0, 1, 240)
-    clip[-1350:] *= np.linspace(1, 0, 1350)
+    clip = np.tanh(clip / np.std(clip) * .38)
+    clip[:180] *= np.linspace(0, 1, 180)
+    clip[-1200:] *= np.linspace(1, 0, 1200)
     return clip / np.std(clip)
 
 
-def bite(args, speed):
-    # Drop each soft puff crunch into the closing /m/ of a different
-    # vocalization. At 1.085x the crunches peak at .23 and .59 seconds,
-    # at 1.56x they peak at .23 and .48 seconds.
-    om = segment(args.om, 0, .400, speed, 6200)
-    nom = segment(args.nom, 0, .465, speed * .956, 6200)
-    gap = (len(om) - round(.005 * RATE)) / RATE
-    tracks = [
-        (.015, om, 1.0),
-        (.015 + gap, nom, .91),
-        (.156, segment(args.puff, 3.996, 4.200, .795, 3600), .53),
-        (.151 + gap, segment(args.puff, 5.020, 5.220, .885, 3600), .42),
-    ]
-    length = max(round(t * RATE) + len(clip) for t, clip, _ in tracks)
-    mix = np.zeros(length + round(.027 * RATE))
-    for t, clip, level in tracks:
-        start = round(t * RATE)
-        mix[start:start + len(clip)] += clip * level
-    mix *= min(10 ** (-22 / 20) / np.std(mix), .82 / np.max(np.abs(mix)))
-    return mix
-
-
 def main():
-    parser = argparse.ArgumentParser(description="Rebuild both monster bites.")
-    parser.add_argument("om", type=Path, help="Local HQ preview of Freesound 172134")
-    parser.add_argument("nom", type=Path, help="Local HQ preview of Freesound 172139")
-    parser.add_argument("puff", type=Path, help="Local HQ preview of Freesound 382660")
+    parser = argparse.ArgumentParser(description="Rebuild the apple munch effect.")
+    parser.add_argument("bite", type=Path, help="Local HQ preview of Freesound 275015")
+    parser.add_argument("chew", type=Path, help="Local HQ preview of Freesound 398757")
     parser.add_argument("--output", type=Path, default=Path.cwd())
     args = parser.parse_args()
+
+    # The two strongest snaps land at 112 and 290 ms. Keep the second
+    # recording softer for a final chew at 573 ms before the reward chime.
+    bite = segment(args.bite, 44100, .083, .700, 1.13)
+    chew = segment(args.chew, 48000, .849, 1.137, .96)
+    first, second = round(.010 * RATE), round(.425 * RATE)
+    mix = np.zeros(second + len(chew))
+    mix[first:first + len(bite)] += bite
+    mix[second:] += .63 * chew
+    mix *= 10 ** (-20.9 / 20) / np.std(mix)
+
     args.output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=args.output) as tmp:
         wav = Path(tmp) / "master.wav"
-        for filename, speed in [("munch-ho.mp3", 1.085), ("munch-ha.mp3", 1.56)]:
-            sf.write(wav, bite(args, speed), RATE)
-            subprocess.run([
-                "ffmpeg", "-loglevel", "error", "-y", "-i", wav,
-                "-b:a", "128k", "-codec:a", "libmp3lame", args.output / filename,
-            ], check=True)
+        sf.write(wav, mix, RATE)
+        subprocess.run([
+            "ffmpeg", "-loglevel", "error", "-y", "-i", wav,
+            "-b:a", "128k", "-codec:a", "libmp3lame", args.output / "munch.mp3",
+        ], check=True)
 
 
 if __name__ == "__main__":

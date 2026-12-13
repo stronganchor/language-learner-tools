@@ -475,7 +475,7 @@
             state(right ? 'chew' : 'spit');
             button.classList.add(dialog.dataset.state);
             if (right) {
-                clip(assets.munch[active], () => {
+                clip(assets.munch, () => {
                     active = null;
                     button.classList.remove('chew');
                     state('reward');

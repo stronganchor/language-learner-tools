@@ -268,7 +268,7 @@ function actor(tag, side, scene, model) {
     const marker = new THREE.Vector3(0,-.96,.978);
     const point = pointingArm(tag,side,scene,model);
     const gender = side<0?'masculine':'feminine';
-    const biteTimes = side<0 ? [.230,.593] : [.230,.484];
+    const biteTimes = [.112,.290,.573];
     let previousPhase, start, lastTime=0, focus=0;
     function animate(now,state,tall,reduced,camera,width,height) {
         const t = reduced ? 0 : now/1000;
@@ -285,12 +285,12 @@ function actor(tag, side, scene, model) {
         const breath = sin(t*2.43+side);
         const rocking = sin(t*1.69+side);
         const eating = phase==='eating' ? ease(dt/.25) : 0;
-        // Close on the two soft crunches as each monster finishes the /m/.
+        // Follow the two sharp apple snaps and the softer final chew on the audio clock.
         let bite = 0;
         if (phase==='chew') {
             const seconds = state.voiceTime ?? dt;
             for (const beat of biteTimes) {
-                const gap = (seconds-beat)/.087;
+                const gap = (seconds-beat)/(beat===.573 ? .091 : .078);
                 bite = max(bite, exp(-gap*gap));
             }
         }

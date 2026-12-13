@@ -34,7 +34,7 @@ The cache is disposable. Original files and other lessons are unchanged.
   in the ready state, both arrows appear. A reviewed
   question plays only if it has the matching standalone agreement word
   (`ho` or `ha`) without the opposite cue. Answering interrupts the hint.
-  A successful feeding plays that monster's two bites, a chime and the
+  A successful feeding plays the shared apple crunch, a chime and the
   narrator's introduction. Both the laughs and the bites follow the audio
   clock. Leave the jaw resting during narration. See `hungry-monsters-voices.py`
   and `hungry-monsters-munch.py` for audio sources and rebuilds. When editing

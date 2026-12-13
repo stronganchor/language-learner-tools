@@ -256,10 +256,7 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
             'version' => LL_TOOLS_VERSION,
             'masculine' => $laughs('ho-ho-ho'),
             'feminine' => $laughs('ha-ha-ha'),
-            'munch' => [
-                'masculine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/munch-ho.mp3?ver=' . LL_TOOLS_VERSION,
-                'feminine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/munch-ha.mp3?ver=' . LL_TOOLS_VERSION,
-            ],
+            'munch' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/munch.mp3?ver=' . LL_TOOLS_VERSION,
             'correct' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/correct.mp3?ver=' . LL_TOOLS_VERSION,
         ],
     ]);
